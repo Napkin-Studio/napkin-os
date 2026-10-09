@@ -9,8 +9,13 @@ Pause with `touch <run-dir>/PAUSE` (remove it to go on); stop with Ctrl-C or
 timeouts are waited out, never failed (control.py).
 
 The research and model ports come from the same environment the middleware
-reads (NAPKIN_RESEARCH_URL, NAPKIN_MODEL_*), so any napkin.research/1 service or a
-production service is a configuration swap. Per unit (leaf, lens):
+reads (NAPKIN_RESEARCH_URL, NAPKIN_RESEARCH_WEB, NAPKIN_MODEL_*), so any
+napkin.research/1 service, research in process (websearch.py: Tavily, Nova, or a
+self-hosted SearXNG), or a local OpenAI-compatible model is a configuration swap.
+With --shadow, a System 1 checker (NAPKIN_JEV_*: jev, or Laya served locally)
+scores each page before the choice and each written fact against its quotes;
+the scores go in units.jsonl under `laya` and decide nothing (shadow.py).
+Per unit (leaf, lens):
 
   1. research: one targeted search per group of the lens's measures (the
      measure list), naming the sources to try first for the market;
@@ -48,15 +53,17 @@ from pathlib import Path
 import httpx
 
 from ..config import Settings
+from ..jev import JevPort
 from ..doc import LENS_NAMESPACE, LENSES, market_list
 from ..model import ModelPort, Usage, build_wire
 from ..model_routes import Routes
 from ..pipeline.research import LENS_QUESTIONS, UNITS
 from ..research import ResearchPort
+from ..websearch import web_research
 from ..rules.figures import NUM, quote_supports
 from ..rules.quotes import find_quote
 from ..rules.tiering import registrable, tier_for
-from . import pagecheck
+from . import pagecheck, shadow
 from .control import Control, GaveUp, Stopped
 from .store import Store
 
@@ -136,8 +143,10 @@ def _h(*parts) -> str:
 class Seeder:
     def __init__(self, store: Store, model: ModelPort, research: ResearchPort, market: str, leaf_names: dict,
                  regulated: dict, log_path: Path | None, control: Control, max_sources: int = 8,
-                 measures: dict | None = None, groups: dict | None = None, preferred: dict | None = None):
+                 measures: dict | None = None, groups: dict | None = None, preferred: dict | None = None,
+                 checker: JevPort | None = None):
         self.store, self.model, self.research, self.market = store, model, research, market
+        self.checker = checker                  # System 1 in shadow (shadow.py), or None
         self.control = control
         self.measures = measures or {}          # lens -> [measure rows], from layers.measures
         self.groups = groups or {}              # lens -> {group: what that search looks for}
@@ -156,10 +165,12 @@ class Seeder:
                 fh.write(line + "\n")
 
     def _model(self, purpose, system, payload, schema, max_tokens):
+        # The route's model and effort are in the key: two models in one run dir never share answers.
+        route = self.model.routes.resolve(purpose)
         return self.control.call(purpose, lambda: self.model.call(
             purpose, system, payload, schema, usage=self.usage, attribution=f"{HANDLER} {ORG}",
             max_tokens=max_tokens, headers={"X-Napkin-Handler": HANDLER, "X-Napkin-Job": "seed"}),
-            cache_key=[purpose, system, payload, schema])
+            cache_key=[purpose, system, payload, schema, route.model, route.effort])
 
     def _page(self, url, quotes, published):
         """(capture or None, drop reasons), cached: a resumed run re-uses the same reading (same capture id)."""
@@ -174,7 +185,8 @@ class Seeder:
         return {"leaf": leaf, "lens": lens, "market": self.market, "phase": phase, "searches": 0, "sources": 0,
                 "verified_sources": 0, "passages_kept": 0, "passages_dropped": 0, "dropped_by_reason": {},
                 "facts_proposed": 0, "facts_rejected": {}, "outcomes": {}, "measures_proposed": 0,
-                "corroboration": {"attempted": 0, "corroborated": 0, "other": {}}, "cell": None, "error": None}
+                "corroboration": {"attempted": 0, "corroborated": 0, "other": {}}, "cell": None, "error": None,
+                "laya": {"pages": [], "facts": []} if self.checker else None}
 
     def _guarded(self, row, work):
         """Run one unit's phase; a stop, a give-up or an error is recorded, never raised."""
@@ -266,12 +278,16 @@ class Seeder:
         return self.unit_cell(leaf, lens)
 
     # -- research ----------------------------------------------------------------
-    def _search(self, query: str, lens: str, leaf: str, max_sources: int) -> list[dict]:
+    def _search(self, query: str, lens: str, leaf: str, max_sources: int, row: dict) -> list[dict]:
         query = query[:500]
         res = self.control.call("research", lambda: self.research.search(
             query, lens, self.market, category=leaf, max_sources=max_sources,
             attribution={"handler": HANDLER, "job": "seed"}),
             cache_key=[query, lens, self.market, leaf, max_sources])
+        screened = (res.get("trace") or {}).get("screen")
+        if row.get("laya") is not None and isinstance(screened, list):
+            chosen = {s["url"] for s in res["sources"]}
+            row["laya"]["pages"] += [{**x, "chosen": x["url"] in chosen} for x in screened]
         return res["sources"]
 
     def _checked(self, conn, found: list[dict], row: dict, prefix: str) -> list[dict]:
@@ -301,7 +317,7 @@ class Seeder:
             q = (f"{name} in {market_list([self.market])} ({self.market}): {text}. Latest figures (2025 or 2026), "
                  f"with the year they describe." + (f" Try first: {', '.join(prefer[:6])}." if prefer else ""))
             row["searches"] += 1
-            for s in self._search(q, lens, leaf, 6):
+            for s in self._search(q, lens, leaf, 6, row):
                 if s["url"] in found:
                     have = found[s["url"]]["excerpts"]
                     have += [e for e in s["excerpts"] if e not in have]
@@ -372,6 +388,10 @@ class Seeder:
                 row["facts_rejected"][reason] = row["facts_rejected"].get(reason, 0) + 1
                 continue
             row["outcomes"][out["outcome"]] = row["outcomes"].get(out["outcome"], 0) + 1
+            if self.checker:
+                row["laya"]["facts"].append({"fact": out["fact"], "key": fact["key"], "value": fact["value"],
+                                             "unit": fact["unit"], "quotes": [e["quote"] for e in evidence],
+                                             "p": shadow.fact(self.checker, fact, evidence)})
             written.append({"fact": out["fact"], "outcome": out["outcome"], "measure": by_key[fact["key"]],
                             "qualifier": fact.get("qualifier"), "value": fact["value"], "unit": fact["unit"],
                             "market": fact["market"], "period_start": fact.get("period_start"),
@@ -418,7 +438,8 @@ class Seeder:
                  f"not {next(iter(w['publishers']))}, that states this figure.")
             row["searches"] += 1
             row["corroboration"]["attempted"] += 1
-            srcs = self._checked(conn, self._search(q, lens, leaf, 4), row, f"c{row['corroboration']['attempted']}_")
+            found = self._search(q, lens, leaf, 4, row)
+            srcs = self._checked(conn, found, row, f"c{row['corroboration']['attempted']}_")
             if not srcs:
                 continue
             focus = (f"Extract only the measure {m['key'].split('.', 1)[1]}"
@@ -590,6 +611,9 @@ def main(argv=None) -> int:
     ap.add_argument("--lenses", nargs="*", default=LENSES)
     ap.add_argument("--concurrency", type=int, default=4)
     ap.add_argument("--max-sources", type=int, default=8)
+    ap.add_argument("--shadow", action="store_true",
+                    help="score pages and facts with the System 1 checker at NAPKIN_JEV_* (jev, or Laya locally); "
+                         "logged only, decides nothing")
     ap.add_argument("--run-dir", type=Path, required=True,
                     help="holds PAUSE / STOP, status.json, units.jsonl and the call cache; reuse it to resume")
     a = ap.parse_args(argv)
@@ -600,12 +624,20 @@ def main(argv=None) -> int:
         ap.error("--market must be a country code (IE, GB, …)")
 
     settings = Settings.from_env()
-    if not settings.research_url:
-        ap.error("NAPKIN_RESEARCH_URL is not set")
+    if not settings.research_url and not settings.research_web:
+        ap.error("set NAPKIN_RESEARCH_URL (a research service) or NAPKIN_RESEARCH_WEB (research in process)")
+    if a.shadow and not settings.jev_api_key:
+        ap.error("--shadow needs NAPKIN_JEV_API_KEY (any value for a local Laya) and NAPKIN_JEV_BASE_URL")
     wire = build_wire(settings)
     model = ModelPort(wire, settings.model, settings.model_timeout,
                       routes=Routes(wire.api, settings.model, settings.vision_model, settings.model_routes))
-    research = ResearchPort(settings.research_url, settings.research_timeout, token=settings.research_token)
+    checker = JevPort(settings.jev_api_key, settings.jev_model, settings.jev_base_url) if a.shadow else None
+    if settings.research_url:
+        research = ResearchPort(settings.research_url, settings.research_timeout, token=settings.research_token)
+    else:
+        research = web_research(settings, model)
+        if checker:
+            research.screen = lambda q, market, cands: shadow.screen(checker, q, market, cands)
     store = Store(a.dsn, ORG)
 
     with store.connect() as conn:
@@ -627,7 +659,7 @@ def main(argv=None) -> int:
     if missing:
         ap.error(f"no measures loaded for {missing}: migrate the database (seeds data/measures.json)")
     seeder = Seeder(store, model, research, a.market, names, regulated, a.log, control, a.max_sources,
-                    measures=measures, groups=groups, preferred=preferred)
+                    measures=measures, groups=groups, preferred=preferred, checker=checker)
     units = [(leaf, lens) for leaf in leaves for lens in a.lenses]
     control.progress["total"] = 2 * len(units)       # phase A (facts) and phase C (cells)
     control.write_status()

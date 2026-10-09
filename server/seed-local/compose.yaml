@@ -1,0 +1,51 @@
+# The category seed's services on one DGX Spark (GB10, aarch64): no paid service.
+# See README.md. Everything listens on localhost only.
+name: napkin-seed
+
+services:
+  vllm:
+    # NVIDIA's vLLM build for Grace Blackwell (aarch64 + GB10).
+    image: nvcr.io/nvidia/vllm:26.09-py3
+    command: >
+      vllm serve ${SEED_MODEL:-openai/gpt-oss-120b}
+      --served-model-name ${SEED_MODEL_NAME:-gpt-oss-120b}
+      --host 0.0.0.0 --port 8000
+      --gpu-memory-utilization ${SEED_GPU_MEMORY:-0.70}
+      --max-model-len ${SEED_MAX_MODEL_LEN:-65536}
+      --max-num-seqs ${SEED_MAX_SEQS:-8}
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["${HOME}/.cache/huggingface:/root/.cache/huggingface"]
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    restart: unless-stopped
+
+  searxng:
+    image: searxng/searxng:2026.10.7-6671d89be
+    ports: ["127.0.0.1:8888:8080"]
+    volumes: ["./searxng/settings.yml:/etc/searxng/settings.yml:ro"]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in spark.env}
+    restart: unless-stopped
+
+  laya:
+    build: {context: ., dockerfile: laya.Dockerfile}
+    ports: ["127.0.0.1:8001:8000"]
+    volumes: ["${HOME}/.cache/huggingface:/root/.cache/huggingface"]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in spark.env}
+      CATEGORY_APP_PASSWORD: ${CATEGORY_APP_PASSWORD:?set CATEGORY_APP_PASSWORD in spark.env}
+    volumes:
+      - napkin-category:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-category.sh:ro
+    restart: unless-stopped
+
+volumes:
+  napkin-category:

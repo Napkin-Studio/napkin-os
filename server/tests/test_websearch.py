@@ -1,5 +1,5 @@
 """Web research in process (napkin/websearch.py): Tavily, Nova when it fails,
-and the quote check. No network: Tavily and the pages are an httpx mock,
+SearXNG, the shadow screen, and the quote check. No network: Tavily and the pages are an httpx mock,
 Nova and the model are fakes."""
 
 import json
@@ -9,7 +9,8 @@ import httpx
 
 from napkin.model import ModelError
 from napkin.research import ResearchError
-from napkin.websearch import WebResearch, today
+from napkin.config import Settings
+from napkin.websearch import WebResearch, today, web_research
 
 PAGE = ("# Population and Migration Estimates April 2026\n\nPublished: 24 August 2026\n\n"
         "The population of Ireland was estimated at **5,526,000** in April 2026, an increase of 66,900 "
@@ -55,12 +56,16 @@ class FakeNova:
               for u in self.urls)]}}}
 
 
-def transport(tavily=None, tavily_status=200, pages=None, seen=None):
+def transport(tavily=None, tavily_status=200, pages=None, seen=None, searxng=None, searxng_status=200):
     pages = pages or {}
 
     def handle(req: httpx.Request):
         if seen is not None:
             seen.append(req)
+        if req.url.host == "searx.local":
+            if searxng_status != 200:
+                return httpx.Response(searxng_status, text="Too Many Requests")
+            return httpx.Response(200, json=searxng)
         if req.url.host == "api.tavily.com":
             if tavily_status != 200:
                 return httpx.Response(tavily_status, json={"detail": {"error": "Usage limit exceeded"}})
@@ -211,6 +216,79 @@ class NovaTest(unittest.TestCase):
                            transport=transport(tavily_status=503))
         with self.assertRaisesRegex(ResearchError, "Tavily returned 503.*Nova grounding failed"):
             research(port)
+
+
+class SearxngTest(unittest.TestCase):
+    HTML = NovaTest.HTML
+
+    @staticmethod
+    def found(*urls, down=()):
+        return {"query": "q", "results": [{"url": u, "title": "t", "content": "snippet"} for u in urls],
+                "unresponsive_engines": [[e, "too many requests"] for e in down]}
+
+    def test_finds_pages_reads_them_and_checks_the_quotes(self):
+        seen = []
+        model = FakeModel({"sources": [{"n": 1, "publisher": "CSO", "quotes": [
+            "The population of Ireland was estimated at 5,526,000 in April 2026.",
+            "Ireland's population is 9 million."]}]})
+        port = WebResearch(model, None, nova=False, searxng_url="http://searx.local/", transport=transport(
+            searxng=self.found("https://www.cso.ie/pme", "https://www.reddit.com/r/ireland/x",
+                               "https://gone.example.com/x", "https://www.cso.ie/pme"),
+            pages={"https://www.cso.ie/pme": self.HTML}, seen=seen))
+        out = research(port)
+        [src] = out["sources"]
+        self.assertEqual(src["excerpts"], ["The population of Ireland was estimated at 5,526,000 in April 2026."])
+        self.assertEqual(out["trace"]["backend"], "searxng")
+        self.assertEqual(out["trace"]["cost_usd"], 0.0)
+        self.assertEqual(out["trace"]["dropped"]["quote_not_on_page"], 1)
+        # the query asked for JSON in the market's language; social sites never fetched, duplicates once
+        q = seen[0].url.params
+        self.assertEqual((q["format"], q["language"]), ("json", "en-IE"))
+        fetched = [str(r.url) for r in seen[1:]]
+        self.assertEqual(sorted(fetched), ["https://gone.example.com/x", "https://www.cso.ie/pme"])
+        # the model read the page text, as on the Nova path
+        self.assertIn("page_text", model.calls[0][1]["candidates"][0])
+
+    def test_nothing_found_names_the_engines_that_did_not_answer(self):
+        port = WebResearch(FakeModel({"sources": []}), None, nova=False, searxng_url="http://searx.local",
+                           transport=transport(searxng=self.found(down=["google", "brave"])))
+        with self.assertRaisesRegex(ResearchError, r"SearXNG found nothing \(unresponsive: google, brave\)"):
+            research(port)
+
+    def test_its_own_limit_is_a_limit(self):
+        from napkin.seed.control import is_limit
+        port = WebResearch(FakeModel({"sources": []}), None, nova=False, searxng_url="http://searx.local",
+                           transport=transport(searxng_status=429))
+        with self.assertRaises(ResearchError) as e:
+            research(port)
+        self.assertTrue(is_limit(e.exception))
+
+    def test_searxng_mode_needs_its_url_and_uses_no_paid_service(self):
+        with self.assertRaisesRegex(SystemExit, "NAPKIN_SEARXNG_URL"):
+            web_research(Settings(research_web="searxng"), FakeModel())
+        port = web_research(Settings(research_web="searxng", searxng_url="http://searx.local",
+                                     tavily_api_key="tvly-x"), FakeModel())
+        self.assertEqual((port.searxng_url, port.tavily_key, port.nova), ("http://searx.local", None, False))
+
+
+class ScreenTest(unittest.TestCase):
+    def test_the_screen_is_logged_and_changes_nothing(self):
+        model = FakeModel({"sources": [{"n": 1, "publisher": "CSO", "lines": [1]}]})
+        port = WebResearch(model, "k", nova=False, transport=transport(tavily_body([CSO, FORUM])))
+        port.screen = lambda q, market, cands: [{"url": c["url"], "p": 0.0} for c in cands]
+        out = research(port)
+        self.assertEqual(len(out["sources"]), 1)
+        self.assertEqual([x["p"] for x in out["trace"]["screen"]], [0.0, 0.0])
+
+    def test_a_failing_screen_never_fails_the_search(self):
+        def boom(q, market, cands):
+            raise RuntimeError("laya down")
+        port = WebResearch(FakeModel({"sources": [{"n": 1, "publisher": "CSO", "lines": [1]}]}), "k", nova=False,
+                           transport=transport(tavily_body([CSO])))
+        port.screen = boom
+        out = research(port)
+        self.assertEqual(len(out["sources"]), 1)
+        self.assertIn("laya down", out["trace"]["screen"]["error"])
 
 
 if __name__ == "__main__":

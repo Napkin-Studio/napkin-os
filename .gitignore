@@ -61,3 +61,6 @@ engine/rag/golden/labels/client/
 
 # Research run measurements (server/tools)
 runs/metrics/
+
+# Seed run dirs: cached pages and model answers
+server/runs/

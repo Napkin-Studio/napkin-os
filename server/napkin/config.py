@@ -28,9 +28,11 @@ see any of it.
   NAPKIN_RESEARCH_TIMEOUT      seconds per research call (900)
   NAPKIN_RESEARCH_CONCURRENCY  research units in flight at once (8)
   NAPKIN_RESEARCH_WEB          research in process, with no research service (napkin/websearch.py):
-                               tavily (Tavily, Nova grounding when it fails) | tavily-only | nova;
+                               tavily (Tavily, Nova grounding when it fails) | tavily-only | nova |
+                               searxng (a self-hosted SearXNG finds the pages; no paid service);
                                unset = tavily when NAPKIN_TAVILY_API_KEY is set. NAPKIN_RESEARCH_URL wins
   NAPKIN_TAVILY_API_KEY        Tavily's API key
+  NAPKIN_SEARXNG_URL           the SearXNG root, with its JSON format turned on (searxng only)
   NAPKIN_NOVA_REGION           where Nova web grounding runs (us-east-1; US regions only)
   NAPKIN_NOVA_MODEL            the grounding model (us.amazon.nova-2-lite-v1:0)
   NAPKIN_RETRIEVAL_URL         retrieval service root; unset = drafters get no passages
@@ -92,6 +94,7 @@ class Settings:
     research_concurrency: int = 8
     research_web: str = ""
     tavily_api_key: str | None = None
+    searxng_url: str | None = None
     nova_region: str = "us-east-1"
     nova_model: str = "us.amazon.nova-2-lite-v1:0"
     retrieval_url: str | None = None
@@ -153,6 +156,7 @@ class Settings:
                    research_web=(e("NAPKIN_RESEARCH_WEB") or ("tavily" if e("NAPKIN_TAVILY_API_KEY") else ""))
                    .strip().lower(),
                    tavily_api_key=e("NAPKIN_TAVILY_API_KEY") or None,
+                   searxng_url=e("NAPKIN_SEARXNG_URL") or None,
                    nova_region=e("NAPKIN_NOVA_REGION") or "us-east-1",
                    nova_model=e("NAPKIN_NOVA_MODEL") or "us.amazon.nova-2-lite-v1:0",
                    retrieval_url=e("NAPKIN_RETRIEVAL_URL") or None,

@@ -1,6 +1,7 @@
 """The research port in process: `napkin.research/1` (peripherals.md §2) without
 a research service. Tavily searches; when Tavily fails, Amazon Nova's web
-grounding on Bedrock finds the sources and the pages are read here.
+grounding on Bedrock finds the sources and the pages are read here. Or, with no
+paid service at all, a self-hosted SearXNG finds the pages and they are read here.
 
   search(query, lens, market, ...) -> {sources: [{id, url, publisher, title,
       retrieved_at, published_at?, excerpts: [quote]}], trace: {backend, queries, ...}}
@@ -13,6 +14,8 @@ How a search runs:
      in one call. No page is fetched here.
      Nova (the failover): Nova 2 Lite answers the question with web grounding;
      only its cited URLs are kept, and each page is fetched and read here.
+     SearXNG (searxng mode): its ranked URLs, social sites left out, the first
+     SEARXNG_PAGES fetched and read here, as Nova's are.
   2. Tavily's passages are split into sentences, and only the sentences the
      page itself holds are kept (its passages are stitched from several
      places and carry captions and menus).
@@ -39,6 +42,7 @@ import io
 import logging
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -60,6 +64,8 @@ HEAD_CHARS = 1200                  # the top of a page, where a publication date
 PAGE_CHARS = 9000                  # what the model reads of a fetched page (Nova path)
 FETCH_BYTES = 4_000_000
 FETCH_TIMEOUT = 20.0
+SEARXNG_PAGES = 8                  # pages fetched per search; the model reads them all in one call
+FETCH_WORKERS = 6
 
 # What each lens looks for (campaign-clan.md §7), to steer the choice.
 LENSES = {
@@ -312,18 +318,26 @@ def pdf_text(data: bytes) -> str:
 
 class WebResearch:
     """`napkin.research/1` in process. `tavily_key` None: Nova only; `nova`
-    False: Tavily only. `model_port` picks and checks; `nova_client` and
-    `transport` replace the Bedrock client and the HTTP transport in tests."""
+    False: Tavily only; `searxng_url`: SearXNG only (no Tavily, no Nova).
+    `model_port` picks and checks; `nova_client` and `transport` replace the
+    Bedrock client and the HTTP transport in tests. `screen`, when set, is
+    called with (question, market, candidates) before the choice and what it
+    returns goes in the trace as `screen`; it never changes the choice."""
 
     def __init__(self, model_port, tavily_key: str | None, *, nova: bool = True, nova_region: str = NOVA_REGION,
-                 nova_model: str = NOVA_MODEL, timeout: float = 120.0, transport=None, nova_client=None):
-        if not tavily_key and not nova:
+                 nova_model: str = NOVA_MODEL, timeout: float = 120.0, transport=None, nova_client=None,
+                 searxng_url: str | None = None):
+        if searxng_url:
+            tavily_key, nova = None, False
+        elif not tavily_key and not nova:
             raise ValueError("web research needs a Tavily key, Nova, or both")
+        self.searxng_url = searxng_url.rstrip("/") if searxng_url else None
         self.model_port, self.tavily_key, self.nova = model_port, tavily_key, nova
         self.nova_region, self.nova_model, self.timeout = nova_region, nova_model, timeout
         self._http = httpx.Client(timeout=timeout, transport=transport, follow_redirects=True,
                                   headers={"User-Agent": "NapkinResearch/1 (+https://napkin.ie)"})
         self._nova_client = nova_client
+        self.screen = None
 
     # ------------------------------------------------------------ the port
 
@@ -334,7 +348,10 @@ class WebResearch:
             raise ResearchError("research needs a question")
         market = (market or "").strip().upper()
         backend, credits, failed = None, 0, None
-        if self.tavily_key:
+        if self.searxng_url:
+            cands = self._searxng(q, market)
+            backend = "searxng"
+        elif self.tavily_key:
             try:
                 cands, credits = self._tavily(q, market, max_sources)
                 backend = "tavily"
@@ -349,16 +366,25 @@ class WebResearch:
             except ResearchError as e:
                 raise ResearchError(f"{failed}; then {e}" if failed else str(e)) from None
             backend = "nova-grounding"
+        screened = None
+        if self.screen and cands:
+            try:
+                screened = self.screen(q, market, cands)
+            except Exception as e:  # noqa: BLE001 - a shadow never fails a search
+                screened = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
         retrieved = today()
         usage = Usage()
         sources, drops = self._select(q, lens, market, cands, max_sources, retrieved, usage)
         trace = {"backend": backend, "queries": [q],
                  "model": next(iter(usage.by_model), None),
-                 "cost_usd": round(credits * TAVILY_CREDIT_USD, 4) if backend == "tavily" else None,
+                 "cost_usd": round(credits * TAVILY_CREDIT_USD, 4) if backend == "tavily"
+                 else 0.0 if backend == "searxng" else None,
                  "cached": False, "candidates": len(cands), "dropped": drops,
                  "tokens": {"input": usage.input_tokens, "output": usage.output_tokens}}
         if failed:
             trace["failover"] = failed
+        if screened is not None:
+            trace["screen"] = screened
         return {"sources": sources, "trace": trace}
 
     # ------------------------------------------------------------ Tavily
@@ -406,6 +432,41 @@ class WebResearch:
         if isinstance(usage.get("credits"), (int, float)):
             credits = usage["credits"]
         return cands, credits
+
+    # ------------------------------------------------------------ SearXNG
+
+    def _searxng(self, q: str, market: str) -> list[dict]:
+        params = {"q": q, "format": "json", "safesearch": "0"}
+        if market in COUNTRIES:
+            params["language"] = f"en-{market}"
+        try:
+            r = self._http.get(self.searxng_url + "/search", params=params)
+        except httpx.TimeoutException as e:
+            raise ResearchError(f"SearXNG timed out after {self.timeout:.0f}s") from e
+        except httpx.HTTPError as e:
+            raise ResearchError(f"SearXNG unreachable ({type(e).__name__})") from e
+        if r.status_code != 200:
+            # 403 here is SearXNG with its JSON format turned off (settings.yml search.formats).
+            raise ResearchError(f"SearXNG returned {r.status_code}")
+        try:
+            out = r.json()
+        except ValueError as e:
+            raise ResearchError("SearXNG returned a body that is not JSON") from e
+        urls: list[str] = []
+        for res in out.get("results") or [] if isinstance(out, dict) else []:
+            u = normalise_url(res.get("url")) if isinstance(res, dict) else None
+            host = (urlsplit(u).hostname or "") if u else ""
+            if u and u not in urls and not any(host == d or host.endswith("." + d) for d in SOCIAL):
+                urls.append(u)
+        if not urls:
+            down = [e[0] for e in out.get("unresponsive_engines") or [] if isinstance(e, list) and e] \
+                if isinstance(out, dict) else []
+            # SearXNG's own 429 is the limit control.py waits out; an engine that would not
+            # answer is named, so a run's gaps say which engines throttled it.
+            raise ResearchError("SearXNG found nothing" + (f" (unresponsive: {', '.join(down)})" if down else ""))
+        with ThreadPoolExecutor(FETCH_WORKERS) as pool:
+            pages = list(pool.map(self._fetch, urls[:SEARXNG_PAGES]))
+        return [p for p in pages if p]
 
     # ------------------------------------------------------------ Nova
 
@@ -553,8 +614,13 @@ class WebResearch:
 def web_research(settings, model_port) -> WebResearch:
     """The port NAPKIN_RESEARCH_WEB names (config.py)."""
     mode = settings.research_web
-    if mode not in ("tavily", "tavily-only", "nova"):
-        raise SystemExit(f"NAPKIN_RESEARCH_WEB must be tavily, tavily-only or nova, not {mode!r}")
+    if mode not in ("tavily", "tavily-only", "nova", "searxng"):
+        raise SystemExit(f"NAPKIN_RESEARCH_WEB must be tavily, tavily-only, nova or searxng, not {mode!r}")
+    if mode == "searxng":
+        if not settings.searxng_url:
+            raise SystemExit("NAPKIN_RESEARCH_WEB=searxng needs NAPKIN_SEARXNG_URL")
+        return WebResearch(model_port, None, nova=False, searxng_url=settings.searxng_url,
+                           timeout=min(settings.research_timeout, 180.0))
     if mode != "nova" and not settings.tavily_api_key:
         raise SystemExit(f"NAPKIN_RESEARCH_WEB={mode} needs NAPKIN_TAVILY_API_KEY")
     return WebResearch(model_port, settings.tavily_api_key if mode != "nova" else None,
