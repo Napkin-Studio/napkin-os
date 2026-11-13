@@ -72,6 +72,14 @@ for (const size of SIZES) {
     await expect(page.getByTestId('judge-test').first()).toHaveAttribute('data-value', 'fail') // the failed tests come first
     await expect(page.getByTestId('judge-test').first()).toContainText('Fixture evidence')
     await shot(page, 'judge-card-why', size)
+    // The run's cost is read in one place: the Decisions drawer, By time. The page itself shows no cost, no price and no figure of money.
+    expect(await page.locator('body').innerText()).not.toMatch(/\bcosts?\b|\bprices?\b|\bcents?\b|\beuros?\b|0\.02/i)
+    await page.getByTestId('decisions').click()
+    const drawer = page.getByTestId('decisions-drawer')
+    await expect(drawer).toBeVisible()
+    await drawer.locator('[data-dv="time"]').click()
+    await expect(drawer.getByTestId('decision-row').filter({ hasText: 'This run cost 0.02' })).toHaveCount(1)
+    await shot(page, 'judge-decisions-cost', size)
     await ctx.close()
   })
 
