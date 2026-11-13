@@ -28,14 +28,17 @@ export const ROUTE_NAME: Record<Route, string> = {
 
 export const DIM_NAME = { idea: 'Idea', craft: 'Craft', effect: 'Effect' } as const
 
-/** What a run costs, said before it starts. */
-export function priceLine(setup: JudgeCardView['setup'] | undefined): string {
+/** What Judge says before a run: whether it is set up. No price and no cost: those are recorded per job and read in Decisions. */
+export function setupLine(setup: JudgeCardView['setup'] | undefined): string {
   if (!setup) return ''
   if (!setup.configured) return 'Judge is not set up here, so nothing can be scored yet.'
-  if (setup.backend === 'fixture') return 'Judge answers from fixture scores here. Nothing is charged and no model is called.'
-  if (setup.price_eur === null) return 'Judge reads this version once. The price of a run is not set yet.'
-  const euro = setup.price_eur < 1 ? `${Math.round(setup.price_eur * 100)} cent${Math.round(setup.price_eur * 100) === 1 ? '' : 's'}` : `${setup.price_eur.toFixed(2)} euro`
-  return `Judge reads this version once. A run costs about ${euro}, and the spend cap is checked before it starts.`
+  return 'Judge reads this version once. Confidential parts are never read.'
+}
+
+/** The line under a score when parts were left out: a count and none of their words. */
+export function notReadLine(n: number): string | null {
+  if (!n || n < 1) return null
+  return `Judge did not read ${n} confidential ${n === 1 ? 'part' : 'parts'}`
 }
 
 /** The failed tests first, then the passed, each in the order the rubric gives. */

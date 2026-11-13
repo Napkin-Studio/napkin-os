@@ -210,3 +210,18 @@ test('a part named by its key reads by the label the host gives it', () => {
   assert.equal(plain('Checked the new the barrier: it answers the note.'), 'Checked the new barrier: it answers the note.')
   assert.equal(plain('Proposed a effectiveness_evidence finding for a person to verify'), 'Proposed an effectiveness point for you to check')
 })
+
+test('a run is worded with its cost in the decision tree, and a refused run costs nothing', () => {
+  const view = { cites: {}, decisions: [] } as unknown as DecisionsView
+  const ran = block({ kind: 'run_cost', action: 'run_cost', run_cost: { charged_eur: 0.02, estimate_eur: 0.05, guard: 'allowed' } }, agent('judge'))
+  assert.equal(didWhat(ran, view), 'this run cost 0.02')
+  const refused = block({ kind: 'run_cost', action: 'run_cost', run_cost: { charged_eur: 0, estimate_eur: 0.05, guard: 'refused' } }, agent('judge'))
+  assert.match(didWhat(refused, view), /refused before it started\. It cost nothing/)
+})
+
+test('a recorded budget is worded in the tree and keeps no figure when none was sent', () => {
+  const view = { cites: {}, decisions: [] } as unknown as DecisionsView
+  const set = block({ kind: 'set_budget', action: 'set_budget', set_budget: { hours: 80 } }, { kind: 'person', id: 'sam@wk', name: 'sam@wk' })
+  assert.equal(didWhat(set, view), 'recorded the budget: 80 hours')
+  assert.equal(didWhat(block({ kind: 'set_budget', action: 'set_budget' }, agent('x')), view), 'recorded the budget')
+})

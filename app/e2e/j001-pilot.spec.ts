@@ -253,7 +253,8 @@ for (const size of SIZES) {
     await mgr.page.goto('/#door-agency-dashboard')
     await mgr.page.reload()
     await expect(mgr.page.getByTestId('dashboard')).toBeVisible()
-    await expect(mgr.page.getByTestId(/^tile-(stage|risk|hours|waiting|scores|results)$/)).toHaveCount(6)
+    await expect(mgr.page.getByTestId(/^tile-(stage|risk|hours|waiting|scores|results)$/)).toHaveCount(5) // stage, risk, waiting, scores, results: no hours tile
+    await expect(mgr.page.getByTestId('tile-hours')).toHaveCount(0)
     const row = mgr.page.getByTestId('tile-stage').locator(`[data-job="${job.job}"]`)
     await expect(row).toHaveAttribute('data-stage', 'client-brief')
     // the number on the tile is a link, and it opens the job page (or Live jobs, for several jobs)
@@ -633,7 +634,8 @@ for (const size of SIZES) {
       await expect(failed).toBeVisible()
       expect((await failed.locator('.ns-line').allInnerTexts()).filter(Boolean)).toHaveLength(1) // one plain line
       await expect(failed).not.toContainText(/exception|stack|[{}]/i)
-      await expect(failed).toContainText('The reserved estimate is returned')
+      await expect(failed).toContainText('That did not run. Nothing was changed.')
+      expect(await failed.innerText(), 'the line holds no digit').not.toMatch(/\d/)
       await expect.poll(async () => (await sessionOf(page)).quota.used).toBe(before) // the credits come back
       await expect(app.locator('body')).toContainText(ask) // the inputs stay
       // The provider is back: Try again runs it again, and that run is charged.
@@ -698,6 +700,13 @@ for (const size of SIZES) {
     expect(everything, 'the planner\'s raw notes are not the client\'s to read').not.toContain(READY_BRIEF.brief_input)
     // the allow list: what the brief also keeps for the agency (capture, review, passages) is not shown
     expect(everything).toContain(READY_BRIEF.insight)
+    // a confidential part is the client's own: its full words are on the client's page, with no tag and no gap
+    expect(everything).toContain(READY_BRIEF.audience)
+    await cp.getByRole('button', { name: 'Read the full brief' }).click()
+    const full = cp.frameLocator('[data-testid="client-link-full"]').locator('body')
+    await expect(full.getByRole('heading', { name: 'Audience' })).toBeVisible()
+    await expect(full).toContainText('Drinkers aged 25 to 34')
+    await expect(full).not.toContainText(/confidential/i)
     for (const w of INTERNAL_WORDS) expect(everything, `the agency's ${w} is not the client's to read`).not.toContain(w)
     for (const d of await chainOf(page, brief.token)) expect(everything).not.toContain(d.id ?? 'no id')
     await cp.getByRole('button', { name: 'Confirm' }).click()

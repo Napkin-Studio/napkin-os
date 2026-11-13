@@ -101,7 +101,8 @@ for (const size of SIZES) {
     // The second reviewer's comment, near the same spot, through the API as the page makes it.
     const second = await browser.newContext({ baseURL: rosterURL })
     const link = round.links[1].path.replace(/^\/c\//, '')
-    const r = await second.request.post(`/c/${link}/comment`, { data: { piece: 1, pin: { x: 0.42, y: 0.4 }, tag: 'preference', text: 'Cooler here.' } })
+    // tagged to a brief point that is marked confidential (the audience): the client owns it, so the tag is accepted and the comment lands
+    const r = await second.request.post(`/c/${link}/comment`, { data: { piece: 1, pin: { x: 0.42, y: 0.4 }, tag: 'audience', text: 'Cooler here.' } })
     expect(r.status(), await r.text()).toBe(200)
     // and the first, pinned on the piece, to be flagged against it
     const first = await browser.newContext({ baseURL: rosterURL })
@@ -115,6 +116,7 @@ for (const size of SIZES) {
     expect(merged.comments).toHaveLength(3)
     expect(merged.comments.filter(c => c.flags.includes('same spot')).map(c => c.text).sort()).toEqual(['Cooler here.', 'Warmer here.'])
     expect(merged.comments.some(c => c.tag === 'proposition' || c.tag === 'single_minded_proposition')).toBe(true)
+    expect(merged.comments.find(c => c.text === 'Cooler here.')?.tag, 'the comment on a confidential point landed with its tag').toBe('audience')
     expect(merged.round).toBe(1)
     expect(merged.rounds_in_scope).toBe(3)
     await page.goto('/'); await page.goto(`/#job-${job.job}`); await page.reload()
@@ -133,7 +135,8 @@ for (const size of SIZES) {
     const planted0 = plantCanary({ ...READY_BRIEF, internal: AGENCY_ONLY })
     // The six fields the Brief gate reads for its items stay as the seed has them (a canary sentence makes the proposition two sentences and the gate will not let the planner sign); the canary is in every other free-text field.
     const gateKeys = ['single_minded_proposition', 'insight', 'objectives', 'desired_response', 'famous', 'measurement'] as const
-    const doc = { ...planted0.doc, ...Object.fromEntries(gateKeys.map(k => [k, READY_BRIEF[k]])) }
+    // The audience is marked confidential: the client reads its full words, so the replies hold it (the mark is a list of keys, not text).
+    const doc = { ...planted0.doc, ...Object.fromEntries(gateKeys.map(k => [k, READY_BRIEF[k]])), confidential_fields: ['audience'] }
     const planted = planted0.planted
     expect(planted, 'the canary is in every free-text field').toBeGreaterThan(10)
     const patched = await page.request.post(`/s/${job.brief.token}/patch-data`, { data: { patch: doc, agent: 'j001-seed', action: 'seed: canary in every field' } })
@@ -151,6 +154,9 @@ for (const size of SIZES) {
     expect(bodies.filter(b => /Judge score|Banned list|idea card/i.test(b) && b.includes(CANARY_SENTENCE))).toEqual([])
     // The replies hold the allowed fields: the planted sentence is in the words the client may read, and nowhere else.
     expect(bodies.some(b => b.includes(CANARY_SENTENCE)), 'the allowed fields reach the page').toBe(true)
+    // ... and the confidential part's words are there too, with no tag and no gap.
+    const audience = (doc as { audience: string }).audience.slice(0, 40)
+    expect(bodies.some(b => b.includes(audience)), 'the confidential audience reaches the client').toBe(true)
     // A used link shows one plain line.
     await cp.getByRole('button', { name: 'Approve', exact: true }).click()
     await expect(cp.getByTestId('client-link-done')).toBeVisible()

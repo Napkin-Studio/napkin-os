@@ -169,21 +169,18 @@ function LogoStep({ onSaved }: { onSaved: () => Promise<void> }) {
 
 function NameStep({ onSaved }: { onSaved: (name: string) => void }) {
   const [name, setName] = useState('')
-  const [cap, setCap] = useState('')
   const [phase, setPhase] = useState<'loading' | 'ready' | 'saving' | 'saved' | 'failed'>('loading')
   const [said, setSaid] = useState('')
   useEffect(() => {
     void readSettings().then(r => {
-      if (r.ok) { setName(r.data.name); setCap(r.data.credit_cap_month_eur ? String(r.data.credit_cap_month_eur) : '') }
+      if (r.ok) setName(r.data.name)
       setPhase('ready')
     })
   }, [])
   if (phase === 'loading') return <Loading what="your agency's name" rows={2} />
   const save = async () => {
     setPhase('saving'); setSaid('')
-    const amount = cap.trim() === '' ? 0 : Number(cap.replace(',', '.'))
-    if (!Number.isFinite(amount) || amount < 0) { setSaid('The monthly cap is an amount in euros, not below zero.'); setPhase('ready'); return }
-    const r = await saveSettings({ name, credit_cap_month_eur: amount })
+    const r = await saveSettings({ name })
     if (r.ok) { setPhase('saved'); onSaved(r.data.name); return }
     setSaid(r.status === 400 ? r.message : ''); setPhase('failed')
   }
@@ -191,10 +188,6 @@ function NameStep({ onSaved }: { onSaved: (name: string) => void }) {
     <form className="su-body su-form" onSubmit={e => { e.preventDefault(); void save() }} data-testid="setup-name-form">
       <label className="su-lab">Agency name
         <input type="text" value={name} maxLength={120} autoComplete="organization" data-testid="setup-name" onChange={e => { setName(e.target.value); setPhase('ready') }} />
-      </label>
-      <label className="su-lab">Monthly credit cap, in euros
-        <input type="text" inputMode="decimal" value={cap} data-testid="setup-cap" onChange={e => { setCap(e.target.value); setPhase('ready') }} />
-        <small>What the agency means to spend on AI in a month. Napkin shows it here. It does not stop anything yet.</small>
       </label>
       {said && <p className="su-warn" role="alert">{said}</p>}
       {phase === 'failed' && <FailedSave onRetry={() => void save()} primary={false} compact />}

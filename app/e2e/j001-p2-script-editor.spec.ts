@@ -236,7 +236,9 @@ for (const size of SIZES) {
     const failed = page.locator('[data-state="run-failed"]')
     await expect(failed).toBeVisible()
     expect((await failed.locator('.ns-line').allInnerTexts()).filter(Boolean)).toHaveLength(1) // one plain line
-    expect((await sessionOf(page)).quota.used, 'the credits come back').toBe(quotaBefore)
+    await expect(failed).toContainText('That did not run. Nothing was changed.')
+    expect(await failed.innerText(), 'the line holds no digit').not.toMatch(/\d/)
+    expect((await sessionOf(page)).quota.used, 'the quota is unchanged: an API fact, not a screen').toBe(quotaBefore)
     await expect(app.locator('textarea[data-id="b1"][data-field="text"]')).toHaveValue('Tonight, try something new.')
     expect((await chainOf(page, doc.token)).length).toBe(chainBefore)
     await ctx.close()

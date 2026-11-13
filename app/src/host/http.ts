@@ -28,6 +28,7 @@ import type {
   JobPatch,
   JobRights,
   JobView,
+  JobDecisionsView,
   RouteStep,
   LibraryFilter,
   LibraryListing,
@@ -188,10 +189,27 @@ async function jobWrite(method: 'POST' | 'PATCH', path: string, body: unknown): 
 }
 
 /** Open a job for a client (`POST /jobs`): planning, account service, management and producers. */
-export const openJob = (body: { client_id: string; title?: string; due?: string; budget_hours?: number }) => jobWrite('POST', '', body)
+export const openJob = (body: { client_id: string; title?: string; due?: string }) => jobWrite('POST', '', body)
 
-/** Change a job's title, owner, deadline or budget in hours (`PATCH /jobs/{number}`). */
+/** Change a job's title, owner or deadline (`PATCH /jobs/{number}`). */
 export const updateJob = (number: string, patch: JobPatch) => jobWrite('PATCH', `/${encodeURIComponent(number)}`, patch)
+
+/** A job's own chain, read in its Decisions (`GET /jobs/{number}/decisions`); null when it cannot be read. */
+export async function jobDecisions(number: string): Promise<JobDecisionsView | null> {
+  try {
+    const r = await fetch(`${await base()}/jobs/${encodeURIComponent(number)}/decisions`, { credentials: 'same-origin' })
+    return r.ok ? ((await r.json()) as JobDecisionsView) : null
+  } catch { return null }
+}
+
+/** Record a job's budget as a `set_budget` decision (`POST /jobs/{number}/budget`): the Money roles only. */
+export async function recordBudget(number: string, hours: number): Promise<JobSaved> {
+  try {
+    const r = await fetch(`${await base()}/jobs/${encodeURIComponent(number)}/budget`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hours }) })
+    const answer = await r.json().catch(() => null) as { error?: string } | null
+    return r.ok ? { ok: true } : { ok: false, status: r.status, message: answer?.error ?? '' }
+  } catch { return { ok: false, status: 0, message: '' } }
+}
 
 /** What a route save came to: done, refused with the server's own sentence (`400`), or why not (`403`, or a failure). */
 export type RouteSaved = { ok: true } | { ok: false; status: number; message: string }

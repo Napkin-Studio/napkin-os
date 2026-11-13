@@ -476,11 +476,15 @@ export interface JobDocument {
 /** What this person may do with jobs; the server refuses the write in any case. */
 export interface JobRights { manage: boolean; budget: boolean }
 
+/** One line of a job's own chain (`GET /jobs/{number}/decisions`): a person's or an agent's decision on the job. A budget's hours are sent to the Money roles only. */
+export interface JobDecisionRow { id: string | null; kind: string | null; action: string; agent: string; actor: string | null; at: string; what: string; hours: number | null }
+export interface JobDecisionsView { job: string; decisions: JobDecisionRow[]; can_record_budget: boolean }
+
 /** One job page's answer (`GET /jobs/{number}`): the job as this person may see it, what it asks of them, and what they may do. */
 export interface JobView { job: JobEntry; needs: JobNeed[]; can: JobRights }
 
 /** What a person may change on a job (`PATCH /jobs/{number}`); `due: null` clears the deadline. */
-export interface JobPatch { title?: string; owner?: string; due?: string | null; budget_hours?: number }
+export interface JobPatch { title?: string; owner?: string; due?: string | null }
 
 /** A job named on a dashboard tile. */
 export interface JobLine { number: string; client: string; client_id: string; line: string }
@@ -552,7 +556,7 @@ export interface JudgeCardView {
   pieces: string[]
   can_score: boolean
   why_not: string | null
-  setup: { backend: string | null; configured: boolean; price_eur: number | null; trust: 'none' | 'shadow' | 'earned'; not_trusted: string; calibration: string; rubric_version: string }
+  setup: { backend: string | null; configured: boolean; trust: 'none' | 'shadow' | 'earned'; not_trusted: string; calibration: string; rubric_version: string }
   score: null | {
     id: string; at: string; version: string
     /** The work is still the version that was scored. */
@@ -571,6 +575,9 @@ export interface JudgeCardView {
     judge_version: string
     overruled: null | { route: 'team' | 'cd'; at: string; reason: string }
     decided: 'kept' | 'returned' | null
+    /** Confidential parts Judge left out of the request: a count, never their words. */
+    not_read: number
+    not_read_line: string | null
   }
   older: { id: string; at: string; total: number; version: string; route: string }[]
   can_overrule: boolean

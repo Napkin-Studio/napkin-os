@@ -154,7 +154,7 @@ for (const size of SIZES) {
     await fresh.ctx.close()
   })
 
-  test(s('S3', 'account service opens a job from Live jobs and sets its budget; planning changes the deadline and never sees the budget'), async ({ browser }) => {
+  test(s('S3', 'account service opens a job from Live jobs and records its budget in Decisions; planning changes the deadline and never sees a budget'), async ({ browser }) => {
     const { ctx, page } = await open(browser, size, 'white', { roster: true })
     await signIn(page, PEOPLE.accountService)
     const job = await seedJ001(page, { ready: true, fresh: true })
@@ -167,22 +167,36 @@ for (const size of SIZES) {
     await page.getByTestId('open-f-client').selectOption(job.client)
     await page.getByTestId('open-f-title').fill('Winter bar night')
     await page.getByTestId('open-f-due').fill('2026-12-30')
-    await page.getByTestId('open-f-budget').fill('80')
+    await expect(page.getByTestId('open-f-budget'), 'the open form has no budget field').toHaveCount(0)
     await page.getByTestId('open-save').click()
     await expect(page).toHaveURL(/#job-J\d{3,6}$/)
     await expect(page.getByTestId('job-title')).toContainText('Winter bar night')
-    await expect(page.getByTestId('job-budget')).toContainText('80 hours')
     const number = page.url().split('#job-')[1]
-    // account service changes the title, owner and deadline on the page, and the budget
+    // account service changes the deadline on the page; no budget control is there for any role
     await page.getByTestId('job-edit').click()
     await page.getByTestId('job-f-due').fill('2026-12-23')
-    await page.getByTestId('job-f-budget').fill('90')
+    await expect(page.getByTestId('job-f-budget')).toHaveCount(0)
     await page.getByTestId('job-save').click()
     await expect(page.getByTestId('job-due')).toContainText('23 Dec')
-    await expect(page.getByTestId('job-budget')).toContainText('90 hours')
-    if (shots) await page.screenshot({ path: `${shots}/job-page-money-${size.tag}.png`, fullPage: true })
+    await expect(page.getByTestId('job-budget')).toHaveCount(0)
+    // The Money role records the budget from the job's Decisions: 80 hours, as a set_budget decision.
+    await page.getByTestId('job-decisions-open').click()
+    const drawer = page.getByTestId('job-decisions')
+    await expect(drawer).toBeVisible()
+    await drawer.getByTestId('job-budget-hours').fill('80')
+    await drawer.getByTestId('job-budget-save').click()
+    await expect(drawer.locator('[data-testid="job-decision-row"][data-kind="set_budget"]')).toContainText('80 hours')
+    if (shots) await page.screenshot({ path: `${shots}/job-decisions-money-${size.tag}.png`, fullPage: size.width < 1000 })
+    await drawer.getByRole('button', { name: 'Close decisions' }).click()
+    // The page itself shows no figure: not the budget, not hours, not a price.
+    await expect(page.getByTestId('job-file')).not.toContainText(/80|budget|hours|price|cost/i)
+    const chain = (await (await page.request.get(`${job.api}/jobs/${number}/decisions`)).json()) as { decisions: { kind: string; actor: string; hours: number | null }[] }
+    const set = chain.decisions.filter(d => d.kind === 'set_budget')
+    expect(set, 'the job\'s chain holds set_budget').toHaveLength(1)
+    expect(set[0].hours).toBe(80)
+    expect(set[0].actor).toContain(PEOPLE.accountService.username)
 
-    // planning may change the deadline; the budget is not sent to it and the server refuses it
+    // planning may change the deadline; no budget figure is sent to it, its PATCH and its set_budget are refused
     await signIn(page, PEOPLE.planning)
     await goto(page, `job-${number}`)
     await expect(page.getByTestId('job-budget')).toHaveCount(0)
@@ -191,7 +205,12 @@ for (const size of SIZES) {
     await page.getByTestId('job-f-due').fill('2027-01-08')
     await page.getByTestId('job-save').click()
     await expect(page.getByTestId('job-due')).toContainText('8 Jan')
+    await page.getByTestId('job-decisions-open').click()
+    await expect(page.getByTestId('job-decisions')).toBeVisible()
+    await expect(page.getByTestId('job-budget-form'), 'planning has no Record the budget').toHaveCount(0)
+    await expect(page.getByTestId('job-decisions')).not.toContainText('80')
     expect((await page.request.patch(`${job.api}/jobs/${number}`, { data: { budget_hours: 5 } })).status()).toBe(403)
+    expect((await page.request.post(`${job.api}/jobs/${number}/budget`, { data: { hours: 5 } })).status()).toBe(403)
     const list = (await (await page.request.get(`${job.api}/jobs`)).json()) as { number: string; budget_hours?: number }[]
     expect(list.find(j => j.number === number), 'the job is listed').toBeTruthy()
     expect(list.every(j => !('budget_hours' in j)), 'no job in the list carries a budget for planning').toBe(true)

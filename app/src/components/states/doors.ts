@@ -59,7 +59,7 @@ export const DOORS: readonly Door[] = [
     example: { title: A, lines: ['J001, Client A. Brief signed. Territories next, due Friday.'] } },
   { id: 'approvals', name: 'Approvals', homes: ['account-service'], appId: null, line: 'Who approves each stage of a job, and by when, goes here.', verb: 'Set the route for J001',
     example: { title: A, lines: ['J001 waits on the creative director for the brief, due Friday.'] } },
-  { id: 'scope-estimates', name: 'Scope and estimates', homes: ['account-service', 'producer'], appId: null, line: 'What a job covers and what it costs goes here.', verb: 'Start an estimate',
+  { id: 'scope-estimates', name: 'Scope and estimates', homes: ['account-service', 'producer'], appId: null, line: 'What a job covers and what it needs goes here.', verb: 'Start an estimate',
     example: { title: A, lines: ['Scope: three territories, two rounds of changes.'] } },
   { id: 'agency-dashboard', name: 'Agency dashboard', homes: ['management'], appId: null, line: 'Six plain numbers about the agency go here.', verb: 'See the J001 numbers',
     example: { title: A, lines: ['Live jobs: 1. Briefs signed this month: 1.'] } },

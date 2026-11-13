@@ -16,18 +16,18 @@ import type { DashboardView, JudgeCardView, JudgeTest, JobEntry, PieceScore } fr
 import { tiles } from '../src/shell/home/dashboardModel.ts'
 import { JudgeBand } from '../src/shell/judge/JudgeBand.tsx'
 import { JudgeScoresBody } from '../src/shell/judge/JudgeScoresPage.tsx'
-import { countsOf, failedFirst, headline, priceLine, refusalLine, rowsOf, standing, staleLine } from '../src/shell/judge/judgeModel.ts'
+import { countsOf, failedFirst, headline, notReadLine, setupLine, refusalLine, rowsOf, standing, staleLine } from '../src/shell/judge/judgeModel.ts'
 import type { Judge } from '../src/shell/judge/useJudge.ts'
 
 const test_ = (id: string, value: 'pass' | 'fail', dim: JudgeTest['dim'] = 'idea'): JudgeTest => ({
   id, dim, method: 'llm', value, evidence: `The line for ${id}.`, reason_code: value === 'pass' ? 'pass' : `judge.fail.${id}`, question: `Question of ${id}?`,
 })
-const SETUP: JudgeCardView['setup'] = { backend: 'fixture', configured: true, price_eur: null, trust: 'none', not_trusted: 'Judge is not yet trusted here. Advice only.', calibration: 'The 24 is advice until Judge has earned trust: 60 decided pieces.', rubric_version: '1' }
+const SETUP: JudgeCardView['setup'] = { backend: 'fixture', configured: true, trust: 'none', not_trusted: 'Judge is not yet trusted here. Advice only.', calibration: 'The 24 is advice until Judge has earned trust: 60 decided pieces.', rubric_version: '1' }
 const SCORE = (over: Partial<NonNullable<JudgeCardView['score']>> = {}): NonNullable<JudgeCardView['score']> => ({
   id: 'd_1', at: '2026-11-12T10:00:00Z', version: 'abc', current: true, out_of_date: false, total: 22, sub: { idea: 7, craft: 7, effect: 8 },
   tests: [test_('idea.a', 'pass'), test_('idea.b', 'fail'), test_('craft.c', 'fail', 'craft'), test_('effect.d', 'pass', 'effect')],
   advised_route: 'team', route: 'team', brave: false, route_line: 'Advised: back to the team with the notes. Judge is not yet trusted here. Advice only.', trust: 'none',
-  judge_version: 'rubric-1/fixture/none/none', overruled: null, decided: null, ...over,
+  judge_version: 'rubric-1/fixture/none/none', overruled: null, decided: null, not_read: 0, not_read_line: null, ...over,
 })
 const CARD = (over: Partial<JudgeCardView> = {}): JudgeCardView => ({
   ok: true, kind: 'script', piece: 'script', pieces: ['script'], can_score: true, why_not: null, setup: SETUP, score: SCORE(), older: [], can_overrule: false, creative_director_named: true, ...over,
@@ -76,11 +76,12 @@ test('only the creative director is offered the overrule, and an overruled score
   assert.doesNotMatch(over, /data-testid="judge-overrule"/)
 })
 
-test('with no score it says what a run costs before it starts, or that Judge is not set up, or why it cannot score yet', () => {
-  assert.match(band(CARD({ score: null })), /Judge answers from fixture scores here\. Nothing is charged/)
-  assert.match(priceLine({ ...SETUP, backend: 'llm-judge', price_eur: 0.04 }), /About 4 cents|costs about 4 cents/)
-  assert.match(priceLine({ ...SETUP, backend: 'llm-judge', price_eur: null }), /price of a run is not set/)
-  assert.match(priceLine({ ...SETUP, backend: null, configured: false }), /not set up here/)
+test('with no score it says that Judge is not set up, or why it cannot score yet, and never a price', () => {
+  const ready = band(CARD({ score: null }))
+  assert.match(ready, /Judge reads this version once/)
+  assert.doesNotMatch(ready, /cent|euro|cost|price|charged|\d/i, 'no price and no figure before a run')
+  assert.match(setupLine({ ...SETUP, backend: null, configured: false }), /not set up here/)
+  assert.doesNotMatch(setupLine(SETUP), /cent|euro|cost|price|credit|budget/i)
   assert.match(band(CARD({ score: null, why_not: 'Choose a route first. Judge scores the chosen route.' })), /Choose a route first/)
   assert.equal(band(null), '')
   // a refusal is said in the host's words
@@ -131,4 +132,13 @@ test('the dashboard tile keeps its wording, reads as before with no scores, and 
   assert.match(some.line, /Average 24 out of 30\. 1 Brave, 1 overruled\. 57 more decided pieces before Judge's 24 is more than advice\./)
   assert.equal(some.jobs[0].job.number, 'J001')
   assert.doesNotMatch(JSON.stringify(some), /person|author|writer/i)
+})
+
+test('the card says how many confidential parts Judge did not read, and holds no words from them', () => {
+  assert.equal(notReadLine(0), null)
+  assert.equal(notReadLine(1), 'Judge did not read 1 confidential part')
+  assert.equal(notReadLine(3), 'Judge did not read 3 confidential parts')
+  const html = band(CARD({ score: SCORE({ not_read: 2, not_read_line: 'Judge did not read 2 confidential parts' }) }))
+  assert.match(html, /data-testid="judge-not-read"[^>]*>Judge did not read 2 confidential parts</)
+  assert.doesNotMatch(band(CARD()), /judge-not-read/)
 })

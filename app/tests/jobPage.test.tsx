@@ -18,7 +18,7 @@ import type { JobDocument, JobEntry, JobNeed, JobView } from '../src/host/types.
 import { jobNeedRow } from '../src/shell/home/model.ts'
 import { jobHref, jobLink } from '../src/shell/home/dashboardModel.ts'
 import {
-  budgetLine, changedBriefOf, docLine, dueLine, formOf, formProblem, nextNeed, orderLive, patchOf, saveOutcome, stageLine, waitingLine,
+  changedBriefOf, docLine, dueLine, formOf, formProblem, nextNeed, orderLive, patchOf, saveOutcome, stageLine, waitingLine,
 } from '../src/shell/job/jobModel.ts'
 import { JobBody } from '../src/shell/job/JobPage.tsx'
 import { LiveJobsBody } from '../src/shell/job/LiveJobs.tsx'
@@ -55,13 +55,6 @@ test('Live jobs: soonest deadline first, none last, ties in the order opened', (
   assert.deepEqual(orderLive(jobs).map(j => j.number), ['J003', 'J002', 'J004', 'J001'])
 })
 
-test('a budget is only worded when the role was sent it', () => {
-  assert.equal(budgetLine(job()), null)
-  assert.equal(budgetLine(job('J001', { budget_hours: null })), null)
-  assert.equal(budgetLine(job('J001', { budget_hours: 120 })), '120 hours')
-  assert.equal(budgetLine(job('J001', { budget_hours: 1 })), '1 hour')
-})
-
 test('a signed brief that moved on is the Changed brief, vN to vN+1', () => {
   assert.equal(changedBriefOf(job()), null)
   const c = changedBriefOf(job('J001', { documents: [doc({ version: 1, changed_since_lock: true })] }))
@@ -77,16 +70,14 @@ test('the next action is the first need on this job', () => {
   assert.equal(nextNeed([need({ job: 'J002' }), need()], 'J001')?.action, 'Sign the brief')
 })
 
-test('the form sends only what changed, and the budget only to a role that may set it', () => {
+test('the form sends only what changed, and never a budget', () => {
   const j = job('J001', { budget_hours: 120 })
-  assert.equal(patchOf(j, formOf(j), true), null)
-  assert.deepEqual(patchOf(j, { ...formOf(j), due: '2026-12-25' }, true), { due: '2026-12-25' })
-  assert.deepEqual(patchOf(j, { ...formOf(j), due: '' }, true), { due: null })
-  assert.deepEqual(patchOf(j, { ...formOf(j), title: ' New  ', budget: '90' }, true), { title: 'New', budget_hours: 90 })
-  assert.deepEqual(patchOf(j, { ...formOf(j), budget: '90' }, false), null)
-  assert.match(formProblem({ ...formOf(j), title: ' ' }, true) ?? '', /title/)
-  assert.match(formProblem({ ...formOf(j), budget: '-3' }, true) ?? '', /budget/)
-  assert.equal(formProblem(formOf(j), true), null)
+  assert.equal(patchOf(j, formOf(j)), null)
+  assert.deepEqual(patchOf(j, { ...formOf(j), due: '2026-12-25' }), { due: '2026-12-25' })
+  assert.deepEqual(patchOf(j, { ...formOf(j), due: '' }), { due: null })
+  assert.deepEqual(patchOf(j, { ...formOf(j), title: ' New  ' }), { title: 'New' })
+  assert.match(formProblem({ ...formOf(j), title: ' ' }) ?? '', /title/)
+  assert.equal(formProblem(formOf(j)), null)
   assert.deepEqual(['saved', 'refused', 'problem', 'problem', 'failed'], [
     saveOutcome({ ok: true }), saveOutcome({ ok: false, status: 403, message: '' }), saveOutcome({ ok: false, status: 400, message: 'x' }), saveOutcome({ ok: false, status: 409, message: 'x' }), saveOutcome({ ok: false, status: 0, message: '' }),
   ])
@@ -139,9 +130,10 @@ test('a changed brief is two lines and one button, and the other need is not a s
   assert.equal((html.match(/ns-primary/g) || []).length, 1)
 })
 
-test('a role sent the budget sees it; the change form shows the budget field only to a role that may set it', () => {
+test('no role sees a budget on the page, and the change form has no budget field', () => {
   const money = page(view({ job: job('J001', { budget_hours: 120 }), can: { manage: true, budget: true } }))
-  assert.match(money, /data-testid="job-budget">120 hours/)
+  assert.doesNotMatch(money, /data-testid="job-budget"|job-f-budget|120 hours|Budget/)
+  assert.match(money, /data-testid="job-decisions-open"/, 'the budget is read and set in the job\'s Decisions')
   const none = page(view({ can: { manage: false, budget: false } }))
   assert.doesNotMatch(none, /data-testid="job-edit"/, 'no control for a role that may not change a job')
   assert.match(page(view()), /data-testid="job-edit"/)
@@ -205,8 +197,8 @@ test('a role that may not open a job is not given the button, and says who may',
   assert.match(html, /data-testid="live-no-open"/)
 })
 
-// The shell's one reader of budget_hours besides the dashboard (which reads GET /dashboard) is the job page.
-test('budget_hours is read in the shell only where the server sends it to the Money roles', () => {
+// The shell reads a job's hours nowhere: the figure is in the job's Decisions and the dashboard no longer draws it.
+test('budget_hours is named in the shell only by the types the server answers with', () => {
   // the runner bundles each test into tests/.run-*/, so the shell's source is two levels up
   const root = new URL('../../src', import.meta.url).pathname
   const hits: string[] = []
@@ -218,5 +210,5 @@ test('budget_hours is read in the shell only where the server sends it to the Mo
     }
   }
   walk(root)
-  assert.deepEqual(hits.sort(), ['host/http.ts', 'host/types.ts', 'shell/job/LiveJobs.tsx', 'shell/job/jobModel.ts'].sort())
+  assert.deepEqual(hits.sort(), ['host/types.ts'])
 })

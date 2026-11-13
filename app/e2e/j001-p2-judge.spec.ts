@@ -12,9 +12,12 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
-import { asMe, lockBrief, PEOPLE, seedJ001, signBrief } from './seed/j001'
-import { chainOf, control, middlewareLog, open, SIZES, sessionOf, signIn, type Decision } from './pilot'
+import { asMe, lockBrief, PEOPLE, READY_BRIEF, seedJ001, signBrief } from './seed/j001'
+import { chainOf, control, middlewareLog, middlewareReceived, open, SIZES, sessionOf, signIn, type Decision } from './pilot'
 import { CANARY_SENTENCE } from './seed/j001/p2/wall.mjs'
+
+/** A second canary, planted in a part marked confidential: Judge must never read it (test 62). */
+const CONFIDENTIAL_CANARY = 'Confidential canary of Client A: the second flavour is peat'
 import { OVERRULE_REASON } from './seed/j001/p2/judge.mjs'
 import { RADIO_SCRIPT, SCRIPT_EDITOR_APP } from './seed/j001/p2/script-editor.mjs'
 import { PHASE2 } from './phase2/tests.mjs'
@@ -143,15 +146,34 @@ for (const size of SIZES) {
     await signIn(page, PEOPLE.planning) // a job is opened by planning, then the copywriter writes in it
     const job = await seedJ001(page, { ready: true, fresh: true })
     await signIn(page, PEOPLE.copywriter)
-    const planted = { ...RADIO_SCRIPT, script: { ...RADIO_SCRIPT.script, beats: [{ ...RADIO_SCRIPT.script.beats[0], text: CANARY_SENTENCE }] } }
+    // the first canary is in an open beat; the second is in a beat marked confidential, and the brief's audience is confidential too
+    const planted = {
+      ...RADIO_SCRIPT,
+      script: { ...RADIO_SCRIPT.script, beats: [{ ...RADIO_SCRIPT.script.beats[0], text: CANARY_SENTENCE }, { ...RADIO_SCRIPT.script.beats[1], id: 'b2', text: CONFIDENTIAL_CANARY }] },
+      confidential_fields: ['script.beats[b2]'],
+    }
     const doc = await piece(page, job, planted)
-    await score(page, doc.token)
+    await control(page, { variant: { judge_work: 'score24' } }) // a variant a test left behind must not decide this one
+    expect((await score(page, doc.token)).status()).toBe(200)
+    const [scored] = await verdicts(page, doc.token)
+    expect((scored.judge as { not_read?: number } | undefined)?.not_read, 'the verdict counts the parts it did not read: a beat and the brief\'s audience').toBe(2)
     await signIn(page, PEOPLE.management)
     const telemetry = await (await page.request.get(`${job.api}/judge/telemetry`)).text()
     expect(telemetry).not.toContain(CANARY_SENTENCE)
     expect(telemetry).not.toContain('Tonight')
+    expect(telemetry).not.toContain(CONFIDENTIAL_CANARY)
     // The request that left to the middleware held no more than the work and the approved brief fields; the log holds task names only.
     expect((await middlewareLog(page)).some(e => e.task === 'judge_work')).toBe(true)
+    // What the stand-in received: the open canary left (the work is read), the confidential one and the confidential audience did not.
+    const received = (await middlewareReceived(page)).join('\n')
+    expect(received).toContain(CANARY_SENTENCE)
+    expect(received).not.toContain(CONFIDENTIAL_CANARY)
+    expect(received).not.toContain(READY_BRIEF.audience)
+    // ... and the card says how many it did not read, with no words from them.
+    await open1(page, job)
+    await expect(page.getByTestId('judge-not-read')).toHaveText('Judge did not read 2 confidential parts')
+    await shot(page, 'judge-card-not-read', size)
+    expect(await page.getByTestId('judge-band').innerText()).not.toContain('second flavour')
     // Judge refuses, with the middleware's own words, when the client's AI switch is off and on a route that is not EU-pinned
     // (the stand-in makes the refusal the real handler makes; nothing is written, and the credits come back).
     await signIn(page, PEOPLE.copywriter)
@@ -167,6 +189,13 @@ for (const size of SIZES) {
     expect(await notEu.text()).toMatch(/not_eu/)
     expect((await verdicts(page, doc.token)).length, 'a refusal writes nothing').toBe(before)
     expect((await sessionOf(page)).quota.used, 'a refusal returns its credit').toBe(credits)
+    // The spend guard's refusal says so without a figure.
+    await control(page, { variant: { judge_work: 'spend' } })
+    const spent = await score(page, doc.token)
+    expect(spent.status()).toBe(429)
+    const line = await spent.text()
+    expect(line).toContain('Paid runs are off here. Nothing was sent.')
+    expect(line.replace(/spend_refused/g, '')).not.toMatch(/\d/)
     await ctx.close()
   })
 
@@ -183,7 +212,9 @@ for (const size of SIZES) {
     const failed = page.locator('[data-state="run-failed"]')
     await expect(failed).toBeVisible()
     expect((await failed.locator('.ns-line').allInnerTexts()).filter(Boolean)).toHaveLength(1)
-    expect((await sessionOf(page)).quota.used).toBe(credits) // the credits come back
+    await expect(failed).toContainText('That did not run. Nothing was changed.')
+    expect(await failed.innerText(), 'the line holds no digit').not.toMatch(/\d/)
+    expect((await sessionOf(page)).quota.used).toBe(credits) // the quota is unchanged: an API fact, not a screen
     await shot(page, 'judge-run-failed', size)
     // The creative director can still decide.
     await signIn(page, PEOPLE.creativeDirector)

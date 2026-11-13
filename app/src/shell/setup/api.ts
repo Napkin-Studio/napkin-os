@@ -38,9 +38,9 @@ export interface SetupStatus {
 }
 export const readSetup = () => call<SetupStatus>('setup')
 
-export interface Settings { name: string; credit_cap_month_eur?: number; time_zone?: string }
+export interface Settings { name: string; time_zone?: string }
 export const readSettings = () => call<Settings>('agency')
-export const saveSettings = (patch: { name?: string; credit_cap_month_eur?: number; time_zone?: string }) =>
+export const saveSettings = (patch: { name?: string; time_zone?: string }) =>
   call<Settings>('agency', { method: 'PUT', json: patch })
 
 export type ImportKind = 'people' | 'clients' | 'jobs'

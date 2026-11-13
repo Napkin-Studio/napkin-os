@@ -10,7 +10,7 @@
 
 import { useId, useState } from 'react'
 import type { JudgeCardView } from '../../host/types'
-import { DIM_NAME, failedFirst, headline, NOT_TRUSTED, priceLine, staleLine } from './judgeModel'
+import { DIM_NAME, failedFirst, headline, NOT_TRUSTED, notReadLine, setupLine, staleLine } from './judgeModel'
 import type { Judge } from './useJudge'
 import '../gate/gate.css'
 import './judge.css'
@@ -38,10 +38,10 @@ function Band({ card, judge }: { card: JudgeCardView; judge: Judge }) {
     <section className="bg-band jb-band" data-testid="judge-band" aria-label="Judge">
       <div className="bg-bar">
         <span className="bg-tag">Judge</span>
-        <span className="bg-sum" data-testid="judge-line">{s ? headline(s) : card.why_not ?? priceLine(card.setup)}</span>
+        <span className="bg-sum" data-testid="judge-line">{s ? headline(s) : card.why_not ?? setupLine(card.setup)}</span>
         {s && <button type="button" className="ch-btn jb-btn" aria-expanded={why} data-testid="judge-why" onClick={() => setWhy(o => !o)}>{why ? 'Hide why' : 'See why'}</button>}
       </div>
-      {!s && !card.why_not && <p className="jb-note" data-testid="judge-price">{priceLine(card.setup)} Judge advises. The creative director decides.</p>}
+      {!s && !card.why_not && <p className="jb-note" data-testid="judge-setup">{setupLine(card.setup)} Judge advises. The creative director decides.</p>}
       {judge.line && <p className="jb-note jb-warn" role="status" data-testid="judge-refusal">{judge.line}</p>}
       {s && (
         <div className="jb-card" data-testid="score-card" data-route={s.route} data-trust={s.trust}>
@@ -52,6 +52,7 @@ function Band({ card, judge }: { card: JudgeCardView; judge: Judge }) {
             </ul>
           </div>
           <p className="jb-route" data-testid="judge-route">{s.route_line}</p>
+          {notReadLine(s.not_read) && <p className="jb-note" data-testid="judge-not-read">{notReadLine(s.not_read)}</p>}
           {s.trust !== 'earned' && <p className="jb-note" data-testid="judge-calibration">{card.setup.calibration}</p>}
           {s.overruled && <p className="jb-note" data-testid="judge-overruled">The creative director overruled Judge: {s.overruled.reason}</p>}
           {stale && <p className="jb-note jb-warn" data-testid="judge-stale">{stale}</p>}

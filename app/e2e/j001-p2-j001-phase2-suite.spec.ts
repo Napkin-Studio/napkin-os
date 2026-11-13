@@ -12,7 +12,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { CANARY } from './seed/j001/canary.mjs'
 import { answerFor, answeredTasks } from './seed/j001/p2/answers.mjs'
 import { PHASE2 } from './phase2/tests.mjs'
-import { chainOf, MODES, middlewareLog, open, SIZES, signIn } from './pilot'
+import { chainOf, MODES, middlewareLog, middlewareReceived, open, SIZES, signIn } from './pilot'
 import type { Phase2Page } from './phase2/pages'
 import { PEOPLE, READY_BRIEF, seedJ001, type SeededJob } from './seed/j001'
 import { seedPhase2 } from './seed/j001/p2'
@@ -119,6 +119,9 @@ for (const size of SIZES) {
         // No interface text holds an em dash (suite_copy checks the source, this reads what is drawn).
         const text = await page.evaluate(() => document.body.innerText)
         if (text.includes('—')) problems.push(`${p.name} ${mode}: an em dash is on the page`)
+        // No price, cost, credit or hours figure on any page (costs are read in Decisions only). The word budget alone is a part of a brief.
+        const price = text.match(/[€£]\s?\d|\bcents?\b|\beuros?\b|\bcredits?\b|\bprices?\b|\bcosts?\b|budget in hours|hours against budget|monthly credit cap/i)
+        if (price) problems.push(`${p.name} ${mode}: a price is on the page (${price[0]})`)
       }
       await ctx.close()
     }
@@ -148,6 +151,9 @@ for (const size of SIZES) {
     //    and no fixture answer names a model.
     const log = await middlewareLog(page)
     expect(log.filter(e => 'model' in e), 'a model event in the run log').toEqual([])
+    // The brief's audience is confidential: no run log line and no request the stand-in received holds it.
+    expect(JSON.stringify(log)).not.toContain(READY_BRIEF.audience)
+    expect((await middlewareReceived(page)).join('\n')).not.toContain(READY_BRIEF.audience)
     for (const task of answeredTasks()) {
       const result = (answerFor(task)?.result ?? {}) as { model?: unknown }
       expect(result.model ?? null, `the ${task} fixture names no model`).toBeNull()
@@ -165,6 +171,8 @@ for (const size of SIZES) {
       const served = (x: ReturnType<typeof trace>) => Object.values(x.source_of).flatMap(f => Object.values(f))
       const award = /^(cannes|effie|warc)$/i
       expect(served(trace()).filter(s => award.test(s))).toEqual([])
+      // no retrieval trace holds the confidential canary (the brief's audience)
+      expect(JSON.stringify(trace())).not.toContain(READY_BRIEF.audience)
       expect(served(trace('--ignore-filter')).filter(s => award.test(s))).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })

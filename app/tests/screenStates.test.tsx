@@ -286,11 +286,11 @@ test('a saved report arriving after another write does not bring a failed one ba
 
 // ── 3. a failed run (pilot 15) ──────────────────────────────────────────────
 
-test('a failed run says one plain line, returns the estimate, keeps the inputs, and Try again works', async () => {
+test('a failed run says one plain line with no figure, and Try again works', async () => {
   for (const why of ['provider', 'refused', 'timeout', 'other'] as const) {
     const line = runFailedLine(why)
-    assert.match(line, /reserved estimate is returned/)
-    assert.match(line, /your inputs are kept/)
+    assert.equal(line, 'That did not run. Nothing was changed.')
+    assert.doesNotMatch(line, /\d/, 'no digit: no figure, no count')
     assert.equal(line.split('. ').length, 2, 'two short sentences, one line')
   }
   let tried = 0

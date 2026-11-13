@@ -79,6 +79,11 @@ export async function control(page: Page, body: object) {
   expect(r.status(), 'the stand-in middleware took the control message').toBe(200)
 }
 
+/** The body of each judge_work request the stand-in received, oldest first: what actually left the vault. */
+export async function middlewareReceived(page: Page): Promise<string[]> {
+  return (await (await page.request.get(`${mwControl}/received`)).json()) as string[]
+}
+
 /** What the stand-in middleware was asked, newest last: `{ task, at }` for every request, and nothing else. */
 export async function middlewareLog(page: Page): Promise<{ task: string; at: string; model?: unknown }[]> {
   return (await (await page.request.get(`${mwControl}/log`)).json()) as { task: string; at: string }[]

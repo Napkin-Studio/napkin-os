@@ -58,6 +58,8 @@ export const READY_BRIEF = {
       text: 'Passage kept for the planner: a licensed line from an earlier whiskey campaign.', text_sha256: '0'.repeat(64), pack_version: 'sha256:00', retrieved_at: '2026-11-10T09:00:00Z',
     },
   },
+  // One part of the brief is confidential: the client still reads it (test 17), and Napkin's own systems never take it in (tests 27, 62, 73).
+  confidential_fields: ['audience'],
   // Who signs this brief: the planner first, then the creative director (the people in people.ts).
   signers: [{ role: 'planner', person: 'aoife@wk' }, { role: 'creative_director', person: 'dara@wk' }],
 }

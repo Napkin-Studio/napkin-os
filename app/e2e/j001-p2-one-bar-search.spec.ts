@@ -112,6 +112,11 @@ for (const size of SIZES) {
     // The bar's own results carry no document's words: an allow list of fields, and nothing else.
     const allowed = ['client_id', 'id', 'job', 'jobs', 'kind', 'line', 'open', 'route', 'title']
     for (const g of (await search(page, QUERY)).groups) for (const i of g.items) expect(Object.keys(i).filter(k => !allowed.includes(k))).toEqual([])
+    // Napkin's own systems take nothing from a confidential part: the brief's author searches for a canary word planted in the
+    // confidential audience (and a word of the open proposition, to show the search works) and finds nothing of the audience.
+    const planted = await page.request.post(`/s/${job.brief.token}/patch-data`, { data: { patch: { audience: 'Zephyrcanary drinkers who choose a whiskey for the occasion.' }, agent: 'human', action: 'edit the audience' } })
+    expect(planted.status(), await planted.text()).toBe(200)
+    expect((await search(page, 'zephyrcanary')).total, 'a confidential part is not in the index').toBe(0)
     // A person in a second agency finds nothing of J001 (their own workspace is another tenant).
     await signIn(page, PEOPLE.otherAgency)
     const other = (await (await page.request.get('/api/session')).json()) as { tenant: string }
