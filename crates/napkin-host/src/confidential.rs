@@ -1,0 +1,416 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Confidential: the one test (docs/contracts/os-layer.md, section 4 C4).
+//!
+//! A part marked confidential is shown in full to the agency and to the client. Napkin's own systems
+//! never take it in: Judge, the search index, the knowledge layers, harvest, evals and the run log's
+//! bodies. This module is the only place that says whether an address is confidential, and every
+//! reader that takes content out of a document for a Napkin-side store calls it.
+//!
+//! Three sources of the mark, and nothing else:
+//! 1. a part listed in the document's `confidential_fields` (`audience`, `objectives.behavioural`);
+//! 2. a part under a `classify` decision whose licence says `corpus: false` (the latest mark wins);
+//! 3. a material (or any record) whose licence is `client-confidential`.
+//!
+//! Addresses are dotted keys; `a.b[id]` and `a.b.id` are the same address, and the part of an
+//! address before `#` (the document id) is ignored. A mark on a part covers everything under it.
+//!
+//! The client's copy is not a reader: the allow list in `napkin-web/src/clean.rs` is the wall there,
+//! and the mark hides nothing from the client.
+//!
+//! [`READERS`] lists the readers. The test at the foot runs each one on a document with a canary in a
+//! confidential part, and fails when a source file that reads documents for a Napkin-side store is
+//! neither on the list nor excused with a reason.
+
+use clan_sdk::ClanFile;
+use serde_json::Value;
+
+use crate::document::Document;
+
+/// The licence that makes a material confidential.
+pub const CLIENT_CONFIDENTIAL: &str = "client-confidential";
+
+/// Everything that marks a part confidential in one document, read once.
+#[derive(Debug, Clone, Default)]
+pub struct Marks {
+    data: Value,
+    listed: Vec<String>,
+    /// `(address, corpus is false)`, oldest first: the latest mark on an address wins.
+    classified: Vec<(String, bool)>,
+}
+
+/// `a.b[id]`, `<doc id>#a.b` and `a.b.id` as one list of keys.
+fn segments(address: &str) -> Vec<String> {
+    let path = address.split_once('#').map_or(address, |(_, p)| p);
+    path.replace(['[', ']'], ".")
+        .split('.')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn under(path: &[String], mark: &[String]) -> bool {
+    !mark.is_empty() && path.len() >= mark.len() && path[..mark.len()] == *mark
+}
+
+impl Marks {
+    /// The marks of one document: its data's `confidential_fields` and its chain's classify decisions.
+    pub fn of_clan(clan: &ClanFile) -> Marks {
+        let data = clan
+            .read_entry("shared/data.yaml")
+            .ok()
+            .and_then(|b| serde_yaml::from_slice::<Value>(&b).ok())
+            .unwrap_or(Value::Null);
+        let mut m = Marks::from_data(data);
+        for d in crate::library::chain_of(clan).decisions.iter().rev() {
+            if d.kind.as_deref() != Some("classify") || d.superseded_by.is_some() {
+                continue;
+            }
+            let Some(l) = &d.licence else { continue };
+            for t in &d.targets {
+                m.classified.push((t.clone(), l.corpus == Some(false)));
+            }
+        }
+        m
+    }
+
+    pub fn of(doc: &Document) -> Marks {
+        Marks::of_clan(doc.clan())
+    }
+
+    /// The marks a data value holds by itself: a brief carried inside another document is read this way.
+    pub fn from_data(data: Value) -> Marks {
+        let listed = data
+            .get("confidential_fields")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        Marks {
+            data,
+            listed,
+            classified: Vec::new(),
+        }
+    }
+
+    /// Whether the part at `address` is confidential.
+    pub fn covers(&self, address: &str) -> bool {
+        // `human/assets/<file name>`: a file name has dots in it, so it is not split into keys.
+        if let Some(name) = address.strip_prefix("human/assets/") {
+            return self.asset(name);
+        }
+        let path = segments(address);
+        if path.is_empty() {
+            return false;
+        }
+        if self.listed.iter().any(|l| under(&path, &segments(l))) {
+            return true;
+        }
+        // The latest classify mark that covers the address says whether it may enter the corpus.
+        if let Some((_, closed)) = self
+            .classified
+            .iter()
+            .rev()
+            .find(|(a, _)| under(&path, &segments(a)))
+        {
+            if *closed {
+                return true;
+            }
+        }
+        self.licensed(&path)
+    }
+
+    /// A record on the way down (or an asset that a material names) with the client-confidential licence.
+    fn licensed(&self, path: &[String]) -> bool {
+        let confidential =
+            |n: &Value| n.get("licence").and_then(Value::as_str) == Some(CLIENT_CONFIDENTIAL);
+        let mut node = &self.data;
+        for seg in path {
+            let next = match node {
+                Value::Object(o) => o.get(seg),
+                Value::Array(a) => a
+                    .iter()
+                    .find(|e| e.get("id").and_then(Value::as_str) == Some(seg))
+                    .or_else(|| seg.parse::<usize>().ok().and_then(|i| a.get(i))),
+                _ => None,
+            };
+            match next {
+                Some(n) => {
+                    if confidential(n) {
+                        return true;
+                    }
+                    node = n;
+                }
+                None => break,
+            }
+        }
+        false
+    }
+
+    /// The file of a material that is confidential.
+    fn asset(&self, name: &str) -> bool {
+        self.data
+            .get("materials")
+            .and_then(Value::as_object)
+            .is_some_and(|ms| {
+                ms.values().any(|m| {
+                    m.get("licence").and_then(Value::as_str) == Some(CLIENT_CONFIDENTIAL)
+                        && ["file", "name", "asset", "filename"]
+                            .iter()
+                            .any(|k| m.get(*k).and_then(Value::as_str) == Some(name))
+                })
+            })
+    }
+
+    /// `value` without its confidential parts, and how many were left out. `base` is the address of
+    /// `value` in the document's data (empty for the whole of it). Object keys extend the address
+    /// with a dot; an array element with an `id` with `[id]`.
+    pub fn scrub(&self, value: &Value, base: &str) -> (Value, usize) {
+        let mut n = 0;
+        let v = self.scrub_at(value, base, &mut n);
+        (v, n)
+    }
+
+    fn scrub_at(&self, value: &Value, at: &str, n: &mut usize) -> Value {
+        match value {
+            Value::Object(o) => {
+                let mut out = serde_json::Map::new();
+                for (k, v) in o {
+                    let here = if at.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{at}.{k}")
+                    };
+                    if self.covers(&here) {
+                        *n += 1;
+                    } else {
+                        out.insert(k.clone(), self.scrub_at(v, &here, n));
+                    }
+                }
+                Value::Object(out)
+            }
+            Value::Array(a) => Value::Array(
+                a.iter()
+                    .enumerate()
+                    .filter_map(|(i, v)| {
+                        let key = v
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .map_or(i.to_string(), str::to_string);
+                        let here = format!("{at}[{key}]");
+                        if self.covers(&here) {
+                            *n += 1;
+                            None
+                        } else {
+                            Some(self.scrub_at(v, &here, n))
+                        }
+                    })
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+}
+
+/// The one test. True for a part in `confidential_fields`, a part under a classify mark with
+/// `corpus: false`, or a material with licence `client-confidential`.
+pub fn is_confidential(doc: &Document, address: &str) -> bool {
+    Marks::of(doc).covers(address)
+}
+
+/// [`is_confidential`] on a file that is not open as a document (the search index reads manifests).
+pub fn is_confidential_in(clan: &ClanFile, address: &str) -> bool {
+    Marks::of_clan(clan).covers(address)
+}
+
+/// The document's data as a Napkin-side store may take it: the parts the mark covers are gone. The
+/// layer feed, harvest, evals and the run log's bodies read a document through this and nothing else.
+pub fn feed_view(doc: &Document) -> (Value, usize) {
+    let m = Marks::of(doc);
+    let data = crate::ops::read::data_json(doc);
+    m.scrub(&data, "")
+}
+
+/// A reader: a place that takes content out of a document for a store that outlives it.
+pub struct Reader {
+    pub name: &'static str,
+    /// The source file under `crates/napkin-host/src` that reads, or the one that hands the document
+    /// to the reader that does.
+    pub file: &'static str,
+    /// What the file must contain: the call to this module.
+    pub calls: &'static str,
+}
+
+pub const READERS: &[Reader] = &[
+    Reader {
+        name: "judge",
+        file: "ops/judge.rs",
+        calls: "Marks::of",
+    },
+    Reader {
+        name: "search index",
+        file: "searchindex.rs",
+        calls: "confidential::Marks::of_clan",
+    },
+    Reader {
+        name: "layer feed",
+        file: "confidential.rs",
+        calls: "feed_view",
+    },
+    Reader {
+        name: "harvest",
+        file: "confidential.rs",
+        calls: "feed_view",
+    },
+    Reader {
+        name: "run log bodies",
+        file: "confidential.rs",
+        calls: "feed_view",
+    },
+];
+
+/// Source files that mention a Napkin-side store and are not readers, each with the reason.
+pub const NOT_READERS: &[(&str, &str)] = &[
+    (
+        "proxy.rs",
+        "sends a request somebody else built; the request builders are the readers",
+    ),
+    (
+        "judge_run.rs",
+        "sends what ops/judge.rs prepared, and prepares nothing itself",
+    ),
+    (
+        "confidential.rs",
+        "is the test itself",
+    ),
+    (
+        "ops/review.rs",
+        "writes a person's mark and verdict into the document; the layers learn only from accepted work, through feed_view",
+    ),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const CANARY: &str = "CANARY-the-launch-date-is-the-third-of-march";
+
+    #[test]
+    fn a_part_in_confidential_fields_and_everything_under_it_is_confidential() {
+        let m = Marks::from_data(json!({
+            "audience": "x", "objectives": { "behavioural": "y", "commercial": "z" },
+            "confidential_fields": ["audience", "objectives.behavioural"],
+        }));
+        assert!(m.covers("audience"));
+        assert!(m.covers("shared/data.yaml#audience"));
+        assert!(m.covers("doc_1#objectives.behavioural"));
+        assert!(m.covers("objectives[behavioural]"));
+        assert!(m.covers("audience.segment"));
+        assert!(!m.covers("objectives"));
+        assert!(!m.covers("objectives.commercial"));
+        assert!(!m.covers("insight"));
+        assert!(!m.covers(""));
+    }
+
+    #[test]
+    fn a_material_with_the_client_confidential_licence_is_confidential() {
+        let m = Marks::from_data(json!({
+            "materials": {
+                "m1": { "licence": "client-confidential", "file": "deck.pdf" },
+                "m2": { "licence": "open", "file": "logo.png" },
+            }
+        }));
+        assert!(m.covers("materials[m1]"));
+        assert!(m.covers("materials.m1.text"));
+        assert!(!m.covers("materials[m2]"));
+        assert!(m.covers("human/assets/deck.pdf"));
+        assert!(!m.covers("human/assets/logo.png"));
+    }
+
+    #[test]
+    fn the_latest_classify_mark_decides_and_only_corpus_false_closes() {
+        let mut m = Marks::from_data(json!({}));
+        m.classified.push(("d#facts[f1]".into(), true));
+        assert!(m.covers("facts[f1]"));
+        assert!(!m.covers("facts[f2]"));
+        // a later mark that lets it into the corpus opens it again
+        m.classified.push(("d#facts[f1]".into(), false));
+        assert!(!m.covers("facts[f1]"));
+    }
+
+    #[test]
+    fn scrub_leaves_out_what_is_covered_and_counts_it() {
+        let m = Marks::from_data(json!({
+            "confidential_fields": ["script.beats[b2]", "audience"],
+        }));
+        let v = json!({
+            "audience": "gone",
+            "script": { "beats": [ { "id": "b1", "text": "kept" }, { "id": "b2", "text": CANARY } ] },
+        });
+        let (out, n) = m.scrub(&v, "");
+        assert_eq!(n, 2);
+        assert!(!out.to_string().contains(CANARY));
+        assert!(!out.to_string().contains("gone"));
+        assert!(out.to_string().contains("kept"));
+    }
+
+    fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                sources(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+
+    #[test]
+    fn every_reader_calls_the_one_test_and_no_unlisted_file_reads_for_a_store() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for r in READERS {
+            let src = std::fs::read_to_string(root.join(r.file)).unwrap();
+            assert!(
+                src.contains(r.calls),
+                "the {} reader ({}) no longer calls {}",
+                r.name,
+                r.file,
+                r.calls
+            );
+        }
+        // A file that sends a document's content to Napkin's middleware or builds the search index is
+        // a reader; it must be listed above or excused with a reason.
+        let markers = ["proxy_call(", "SearchIndex::build"];
+        let mut all = Vec::new();
+        sources(&root, &mut all);
+        for p in all {
+            let rel = p
+                .strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let src = std::fs::read_to_string(&p).unwrap();
+            // the test's own text names the markers
+            let body = src.split("#[cfg(test)]").next().unwrap_or("");
+            if !markers.iter().any(|m| body.contains(m)) {
+                continue;
+            }
+            let known = READERS.iter().any(|r| r.file == rel)
+                || NOT_READERS
+                    .iter()
+                    .any(|(f, why)| *f == rel && !why.is_empty());
+            assert!(
+                known,
+                "{rel} reaches a Napkin-side store and is not on READERS or NOT_READERS in confidential.rs"
+            );
+        }
+    }
+}

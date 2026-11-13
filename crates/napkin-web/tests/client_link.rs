@@ -783,6 +783,9 @@ async fn the_clients_brief_holds_the_allow_listed_fields_and_nothing_the_brief_a
     ]
     .iter()
     .map(|k| format!("MK_{k}"))
+    // the confidential parts (audience, insight, objectives.behavioural) are the client's own, so
+    // they are here with their full words: the mark is not a filter on the client's link
+    .chain(["audience", "insight"].iter().map(|k| format!("MK_{k}")))
     .chain(
         [
             "tone_and_world",
@@ -796,6 +799,7 @@ async fn the_clients_brief_holds_the_allow_listed_fields_and_nothing_the_brief_a
     .chain(
         [
             "objectives_commercial",
+            "objectives_behavioural",
             "objectives_attitudinal",
             "desired_response_think",
             "desired_response_feel",
@@ -805,7 +809,6 @@ async fn the_clients_brief_holds_the_allow_listed_fields_and_nothing_the_brief_a
         .map(|k| format!("MK_{k}")),
     )
     .collect();
-    // the confidential parts (audience, insight, objectives.behavioural) are not here
     let got = markers(&v.text());
     assert_eq!(
         got,
@@ -816,8 +819,8 @@ async fn the_clients_brief_holds_the_allow_listed_fields_and_nothing_the_brief_a
     );
     // the summary the client reads first draws on the same fields
     assert!(markers(&page["summary"].to_string()).is_subset(&want));
-    assert!(page["summary"].to_string().contains("MK_background"));
-    assert!(!page["summary"].to_string().contains("MK_insight"));
+    // a confidential part reads in the summary as any other part does: the insight leads "What we are solving"
+    assert!(page["summary"].to_string().contains("MK_insight"));
     // and nothing from the brief's own drawing of itself
     let html = page["html"].as_str().unwrap();
     assert!(!html.contains("internal_extra") && !html.contains("planner"));

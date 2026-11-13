@@ -76,26 +76,10 @@ fn beat_leaf(v: &Value) -> Option<String> {
     }
 }
 
-/// Parts a person marked Confidential: the whole field (`audience`) or one part of it
-/// (`objectives.commercial`). The strict reading of the contract for the link (§7.5.9): the
-/// client's own link does not show them.
-fn confidential(data: &Value) -> Vec<String> {
-    data.get("confidential_fields")
-        .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|k| k.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// One allow-listed field as the client reads it: its schema's shape and no more, and none of
-/// it if confidential. `None` when there are no words.
-fn body_of(app: &str, key: &str, data: &Value, conf: &[String]) -> Option<Body> {
-    if conf.iter().any(|c| c == key) {
-        return None;
-    }
+/// One allow-listed field as the client reads it: its schema's shape and no more. The client owns
+/// the confidential parts, so the mark hides nothing here: the allow list is the wall.
+/// `None` when there are no words.
+fn body_of(app: &str, key: &str, data: &Value) -> Option<Body> {
     let v = data.get(key)?;
     let v = match v {
         Value::Object(o) if o.contains_key("value") && o.contains_key("origin") => &o["value"],
@@ -114,7 +98,6 @@ fn body_of(app: &str, key: &str, data: &Value, conf: &[String]) -> Option<Body> 
             let o = v.as_object()?;
             let got: Vec<(&'static str, String)> = parts
                 .iter()
-                .filter(|(sub, _)| !conf.iter().any(|c| *c == format!("{key}.{sub}")))
                 .filter_map(|(sub, label)| Some((*label, leaf(o.get(*sub)?)?)))
                 .collect();
             (!got.is_empty()).then_some(Body::Parts(got))
@@ -189,7 +172,7 @@ fn body_html(b: &Body) -> String {
 }
 
 /// The whole brief as one readable page, drawn from the brief's data by the allow list
-/// [`FIELDS`] and nothing else, in that order; a field with no words, or a confidential one, is
+/// [`FIELDS`] and nothing else, in that order; a field with no words is
 /// left out. Scripts there are none. (The export of an app's own view is the app's page with its
 /// script stripped, which for the Brief Maker is an empty form, so a brief is drawn from its data
 /// here.) The heading is the document's own title, not a field of the data.
@@ -197,11 +180,10 @@ pub fn sheet(doc: &Document) -> Option<String> {
     let spec = client_pieces::spec_of(doc)?;
     let data = read::data_json(doc);
     data.as_object()?;
-    let conf = confidential(&data);
     let title = doc.title().trim().to_string();
     let mut body = String::new();
     for (k, label) in spec.fields {
-        let Some(b) = body_of(spec.app_id, k, &data, &conf) else {
+        let Some(b) = body_of(spec.app_id, k, &data) else {
             continue;
         };
         body.push_str(&format!(
@@ -225,7 +207,6 @@ p{{margin:0 0 10px;overflow-wrap:anywhere}}b{{font-weight:600}}ul,ol{{margin:0 0
 
 pub fn page_of(doc: &Document) -> Page {
     let data = read::data_json(doc);
-    let conf = confidential(&data);
     // the short sections are the brief's own; another document type shows its page in full
     let brief = gate::applies(doc);
     let summary = SECTIONS
@@ -233,7 +214,7 @@ pub fn page_of(doc: &Document) -> Page {
         .filter(|_| brief)
         .filter_map(|(label, keys)| {
             keys.iter()
-                .filter_map(|k| body_of(gate::BRIEF_MAKER, k, &data, &conf))
+                .filter_map(|k| body_of(gate::BRIEF_MAKER, k, &data))
                 .map(|b| text_of(&b))
                 .find(|t| !t.is_empty())
                 .map(|text| Section { label, text })
@@ -281,15 +262,12 @@ mod tests {
         assert_eq!(leaf(&v).as_deref(), Some("Younger drinkers pass it by."));
         assert_eq!(leaf(&json!(["a", "b"])), None);
         let data = json!({ "tone_and_world": ["a", { "note": "x" }, "b"], "audience": "x" });
-        let tone = body_of(gate::BRIEF_MAKER, "tone_and_world", &data, &[]).unwrap();
+        let tone = body_of(gate::BRIEF_MAKER, "tone_and_world", &data).unwrap();
         assert_eq!(text_of(&tone), "a b");
-        assert!(body_of(
-            gate::BRIEF_MAKER,
-            "audience",
-            &data,
-            &["audience".to_string()]
-        )
-        .is_none());
+        // a confidential mark hides nothing from the client
+        let data = json!({ "audience": "x", "confidential_fields": ["audience"] });
+        let a = body_of(gate::BRIEF_MAKER, "audience", &data).unwrap();
+        assert_eq!(text_of(&a), "x");
     }
 
     #[test]

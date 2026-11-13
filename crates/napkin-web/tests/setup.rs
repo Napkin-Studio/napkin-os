@@ -195,33 +195,31 @@ async fn post_file(
 }
 
 #[tokio::test]
-async fn the_settings_hold_a_name_a_cap_and_a_zone_and_an_admin_changes_them() {
+async fn the_settings_hold_a_name_and_a_zone_and_no_cap_and_an_admin_changes_them() {
     let r = rig();
     let cara = sign_in(&r, "cara@cr").await;
     let url = format!("/api/t/{}/agency", cara.tenant);
     let (st, s, _) = call(&r, "GET", &url, Some(&cara.cookie), None).await;
     assert_eq!(st, StatusCode::OK);
-    for k in ["name", "credit_cap_month_eur", "time_zone", "look"] {
+    for k in ["name", "time_zone", "look"] {
         assert!(s.get(k).is_some(), "{k}");
     }
+    assert!(
+        s.get("credit_cap_month_eur").is_none(),
+        "no cap in the agency's settings"
+    );
     let (st, s, _) = call(
         &r,
         "PUT",
         &url,
         Some(&cara.cookie),
-        Some(json!({ "name": "Agency C", "credit_cap_month_eur": 2500 })),
+        Some(json!({ "name": "Agency C", "credit_cap_month_eur": 2500 })), // a cap in the body is ignored
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(
-        (s["name"].as_str(), s["credit_cap_month_eur"].as_f64()),
-        (Some("Agency C"), Some(2500.0))
-    );
-    for bad in [
-        json!({ "credit_cap_month_eur": -5 }),
-        json!({ "credit_cap_month_eur": "lots" }),
-        json!({ "credit_cap_month_eur": null, "time_zone": "no way" }),
-    ] {
+    assert_eq!(s["name"].as_str(), Some("Agency C"));
+    assert!(s.get("credit_cap_month_eur").is_none());
+    for bad in [json!({ "time_zone": "no way" }), json!({ "name": 5 })] {
         let (st, _, _) = call(&r, "PUT", &url, Some(&cara.cookie), Some(bad)).await;
         assert_eq!(st, StatusCode::BAD_REQUEST);
     }

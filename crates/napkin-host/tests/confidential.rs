@@ -1,0 +1,462 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Confidential (features/align-confidential-prices.clan): one host function says whether an address is
+//! confidential, and every Napkin-side reader calls it. Three sources of the mark (`confidential_fields`, a
+//! classify decision with `corpus: false`, a material with licence `client-confidential`) are each found; each
+//! reader (Judge, the search index, the layer feed, harvest, the run log's bodies) runs on a document with a canary in a
+//! confidential part and never holds it; a run's cost and a point's tag follow the rule.
+
+use std::sync::Arc;
+
+use clan_sdk::decision::Licence;
+use clan_sdk::{ClanBuilder, ClanFile, Decision, DecisionChain};
+use napkin_host::confidential::{self, Marks};
+use napkin_host::jobindex::JobIndex;
+use napkin_host::ops::client_pieces;
+use napkin_host::ops::judge::{self, RunCost};
+use napkin_host::searchindex::SearchIndex;
+use napkin_host::{Actor, Ctx, DocId, Document, FsStore, Session};
+use serde_json::{json, Value};
+
+const SCRIPT_EDITOR: &str = "ie.napkin.script-editor";
+const BRIEF_MAKER: &str = "ie.napkin.brief-maker";
+const PIPELINE: &[u8] = b"pipeline: napkin-script-editor\nversion: 1\nrequest_kind: middleware\ntasks:\n  judge_work:\n    handler: judge_work@1\n    kind: script\n";
+
+const CANARY_BEAT: &str = "CANARY-beat-the-launch-is-the-third-of-march";
+const CANARY_AUDIENCE: &str = "CANARY-audience-people-who-drink-at-the-golf-club";
+const CANARY_MARKED: &str = "CANARY-marked-the-second-flavour-is-peat";
+const CANARY_MATERIAL: &str = "CANARY-material.pdf";
+
+fn clan(
+    title: &str,
+    app: &str,
+    job: Option<&str>,
+    data: &Value,
+    chain: Option<DecisionChain>,
+    assets: &[(&str, &[u8])],
+) -> Vec<u8> {
+    let base = ClanFile::from_bytes(
+        clan_sdk::create(clan_sdk::CreateOptions {
+            title: title.into(),
+            brief: "a document".into(),
+            document_type: None,
+            no_render: false,
+            schema: None,
+        })
+        .unwrap(),
+    )
+    .unwrap();
+    let mut m = base.manifest().clone();
+    m.app = Some(clan_sdk::AppInfo {
+        home: None,
+        name: title.into(),
+        app_id: app.into(),
+        version: "0.1.0".into(),
+        icon: None,
+        entry: "human/index.html".into(),
+        schema: None,
+        prompt_templates: vec![],
+        data_seed: None,
+        spinoff: None,
+        attach: None,
+    });
+    m.job = job.map(String::from);
+    let mut b = ClanBuilder::new(m);
+    for (path, bytes) in base.read_all_entries().unwrap() {
+        if path != clan_sdk::MANIFEST_PATH
+            && path != "shared/data.yaml"
+            && path != "agent/decision-chain.yaml"
+        {
+            b.add_entry(path, bytes);
+        }
+    }
+    b.add_entry(
+        "shared/data.yaml",
+        serde_yaml::to_string(data).unwrap().into_bytes(),
+    );
+    if let Some(c) = chain {
+        b.add_entry("agent/decision-chain.yaml", c.to_yaml().unwrap());
+    }
+    if app == SCRIPT_EDITOR {
+        b.add_entry("app/pipeline.yaml", PIPELINE.to_vec());
+    }
+    for (name, bytes) in assets {
+        b.add_entry(format!("human/assets/{name}"), bytes.to_vec());
+    }
+    b.build().unwrap()
+}
+
+/// A classify mark on `address`: it may not enter the corpus.
+fn classified(address: &str) -> DecisionChain {
+    let mut d = Decision::default();
+    d.id = Some("d_01TESTCLASSIFY".into());
+    d.kind = Some("classify".into());
+    d.agent = "human:maeve@wk".into();
+    d.action = "classify".into();
+    d.targets = vec![address.into()];
+    d.rationale = "Under NDA".into();
+    d.timestamp = "2026-11-13T09:00:00Z".into();
+    d.licence = Some(Licence {
+        model: Some(true),
+        export: Some(true),
+        corpus: Some(false),
+        ..Default::default()
+    });
+    DecisionChain { decisions: vec![d] }
+}
+
+/// A script whose second beat is confidential (listed), whose third is marked by a classify decision, with the work's own material.
+fn script() -> Value {
+    json!({
+        "format": "radio", "slot_s": 30, "proposition": "The easy way in.",
+        "script": { "beats": [
+            { "id": "b1", "kind": "voice", "role": "FVO", "text": "Tonight, try something new." },
+            { "id": "b2", "kind": "voice", "role": "MVO", "text": CANARY_BEAT },
+            { "id": "b3", "kind": "voice", "role": "FVO", "text": CANARY_MARKED },
+        ], "proposals": [], "seq": 1 },
+        "checks": { "mandatory": [], "banned": [] },
+        "confidential_fields": ["script.beats[b2]"],
+        "materials": { "m1": { "licence": "client-confidential", "file": CANARY_MATERIAL, "text": "CANARY-material-text" },
+                       "m2": { "licence": "open", "file": "logo.png", "text": "open words" } },
+    })
+}
+
+fn brief() -> Value {
+    json!({
+        "single_minded_proposition": "The easy way into Irish whiskey.",
+        "insight": "Younger drinkers think Irish whiskey is for someone else.",
+        "objectives": { "commercial": "Grow bar sales by 8%.", "behavioural": "CANARY-behaviour-a-second-visit" },
+        "audience": CANARY_AUDIENCE,
+        "confidential_fields": ["audience", "objectives.behavioural"],
+        "signers": [{ "role": "creative_director", "person": "dara@wk" }],
+    })
+}
+
+struct Rig {
+    dir: tempfile::TempDir,
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
+    }
+    fn write(&self, file: &str, bytes: Vec<u8>) -> DocId {
+        std::fs::create_dir_all(self.dir.path().join("documents")).unwrap();
+        let id = DocId::from(self.dir.path().join("documents").join(file));
+        std::fs::write(id.as_str(), bytes).unwrap();
+        id
+    }
+    fn store(&self) -> Arc<FsStore> {
+        Arc::new(FsStore::new(self.dir.path().to_path_buf()))
+    }
+    fn doc(&self, id: &DocId) -> Document {
+        Document::from_bytes(id.clone(), std::fs::read(id.as_str()).unwrap()).unwrap()
+    }
+}
+
+/// The job: a script (beat b2 listed, beat b3 under a classify mark) and its brief (audience, behavioural).
+fn job_rig() -> (Rig, DocId, DocId) {
+    let rig = Rig::new();
+    let b = rig.write(
+        "brief.clan",
+        clan("Brief", BRIEF_MAKER, Some("J001"), &brief(), None, &[]),
+    );
+    // the script's own id is the document's id; the classify mark names beat b3 under it
+    let probe = rig.write(
+        "probe.clan",
+        clan("Script", SCRIPT_EDITOR, Some("J001"), &script(), None, &[]),
+    );
+    let sid = rig.doc(&probe).clan().document_id().to_string();
+    std::fs::remove_file(probe.as_str()).unwrap();
+    let s = rig.write(
+        "script.clan",
+        clan(
+            "Script",
+            SCRIPT_EDITOR,
+            Some("J001"),
+            &script(),
+            Some(classified(&format!("{sid}#script.beats[b3]"))),
+            &[("CANARY-material.pdf", b"x"), ("logo.png", b"y")],
+        ),
+    );
+    (rig, s, b)
+}
+
+#[test]
+fn the_three_sources_of_the_mark_are_each_found_by_the_one_function() {
+    let (rig, s, b) = job_rig();
+    let script = rig.doc(&s);
+    let sid = script.clan().document_id().to_string();
+    // 1. a part in confidential_fields
+    assert!(confidential::is_confidential(&script, "script.beats[b2]"));
+    assert!(confidential::is_confidential(&rig.doc(&b), "audience"));
+    assert!(confidential::is_confidential(
+        &rig.doc(&b),
+        "objectives.behavioural"
+    ));
+    assert!(!confidential::is_confidential(
+        &rig.doc(&b),
+        "objectives.commercial"
+    ));
+    // 2. a part under a classify mark with corpus false
+    assert!(confidential::is_confidential(
+        &script,
+        &format!("{sid}#script.beats[b3]")
+    ));
+    assert!(!confidential::is_confidential(&script, "script.beats[b1]"));
+    // 3. a material with licence client-confidential
+    assert!(confidential::is_confidential(&script, "materials[m1]"));
+    assert!(confidential::is_confidential(
+        &script,
+        &format!("human/assets/{CANARY_MATERIAL}")
+    ));
+    assert!(!confidential::is_confidential(&script, "materials[m2]"));
+    assert!(!confidential::is_confidential(
+        &script,
+        "human/assets/logo.png"
+    ));
+    // a document with no mark has nothing confidential
+    let plain = rig.write(
+        "plain.clan",
+        clan(
+            "Plain",
+            SCRIPT_EDITOR,
+            None,
+            &json!({ "format": "radio" }),
+            None,
+            &[],
+        ),
+    );
+    assert!(!confidential::is_confidential(&rig.doc(&plain), "format"));
+}
+
+// ── the readers ─────────────────────────────────────────────────────────────
+
+#[test]
+fn judge_never_reads_a_confidential_part_and_the_verdict_counts_what_it_left_out() {
+    let (rig, s, _b) = job_rig();
+    let store = rig.store();
+    let ctx = Ctx::new(Actor::human("maeve@wk").unwrap());
+    let doc = rig.doc(&s);
+    let p = judge::prepare(&*store, &ctx, &doc, None).unwrap();
+    let request = p.request(doc.version().as_str()).to_string();
+    for canary in [
+        CANARY_BEAT,
+        CANARY_MARKED,
+        CANARY_AUDIENCE,
+        "CANARY-behaviour",
+        "CANARY-material",
+    ] {
+        assert!(!request.contains(canary), "{canary} left in the request");
+    }
+    assert!(
+        request.contains("Tonight, try something new."),
+        "the rest of the work still leaves"
+    );
+    assert!(
+        request.contains("The easy way into Irish whiskey."),
+        "and the brief's open fields"
+    );
+    // the beats b2 and b3 and the brief's audience and behavioural part: four left out
+    assert_eq!(
+        p.not_read, 4,
+        "work {} + brief {}",
+        p.piece.not_read, p.brief.not_read
+    );
+    // the card says how many, and holds no words from them
+    let me = Session::with_ctx(store.clone(), Ctx::new(Actor::human("maeve@wk").unwrap()));
+    me.open(s.clone()).unwrap();
+    let a = judge::Answered {
+        handler: "judge_work@1.0".into(),
+        backend: "fixture".into(),
+        model: None,
+        prompt_hash: None,
+        rubric_version: judge::rubric().version.clone(),
+        price_eur: 0.0,
+        not_read: 0,
+    };
+    let tests: Vec<Value> = judge::rubric()
+        .tests_for(p.piece.kind.id())
+        .iter()
+        .map(|t| json!({ "id": t.id, "value": "pass", "evidence": "ok" }))
+        .collect();
+    let t = judge::tally(p.piece.kind, &tests).unwrap();
+    let by = Ctx::new(Actor::process("judge").unwrap())
+        .with_handler(&a.handler)
+        .with_backend(&a.backend);
+    me.perform(&by, |c, d| judge::score_outcome(c, d, &p, &t, &a, "none"))
+        .unwrap();
+    let card = me.read(|d| judge::card(&*store, &ctx, d, None)).unwrap();
+    assert_eq!(card["score"]["not_read"], 4);
+    assert_eq!(
+        card["score"]["not_read_line"],
+        "Judge did not read 4 confidential parts"
+    );
+    assert!(
+        !card.to_string().contains("CANARY"),
+        "no words from a confidential part on the card"
+    );
+}
+
+#[test]
+fn the_search_index_lists_no_file_of_a_confidential_material() {
+    let (rig, _s, _b) = job_rig();
+    let store = rig.store();
+    let jobs = JobIndex::build(&*store, chrono::Utc::now()).unwrap();
+    let index = SearchIndex::build(&*store, &jobs).unwrap();
+    let all = serde_json::to_string(
+        &index
+            .entries
+            .iter()
+            .map(|e| (&e.title, &e.line, &e.title_tokens, &e.fact_tokens))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    assert!(
+        !all.to_lowercase().contains("canary"),
+        "a confidential part is in the index: {all}"
+    );
+    assert!(
+        all.contains("logo.png"),
+        "the open asset is listed, so the index was really built"
+    );
+}
+
+/// The layer feed, harvest, evals and the run log's bodies take a document through one view.
+#[test]
+fn the_layer_feed_harvest_and_the_run_log_take_the_documents_data_through_the_one_view() {
+    let (rig, s, _b) = job_rig();
+    let doc = rig.doc(&s);
+    for reader in confidential::READERS {
+        let (view, left_out) = confidential::feed_view(&doc);
+        let text = view.to_string();
+        assert!(
+            !text.contains("CANARY"),
+            "the {} reader holds a canary: {text}",
+            reader.name
+        );
+        assert!(
+            text.contains("Tonight, try something new."),
+            "the {} reader still gets the open work",
+            reader.name
+        );
+        assert_eq!(
+            left_out, 3,
+            "{}: two beats and the material, counted",
+            reader.name
+        );
+    }
+}
+
+#[test]
+fn every_reader_is_on_the_list_and_none_was_dropped() {
+    let names: Vec<&str> = confidential::READERS.iter().map(|r| r.name).collect();
+    for want in [
+        "judge",
+        "search index",
+        "layer feed",
+        "harvest",
+        "run log bodies",
+    ] {
+        assert!(
+            names.contains(&want),
+            "{want} is not a reader on the list: {names:?}"
+        );
+    }
+}
+
+// ── the client and the cost ─────────────────────────────────────────────────
+
+#[test]
+fn a_comment_may_be_tagged_to_a_confidential_brief_point() {
+    let (rig, _s, b) = job_rig();
+    let doc = rig.doc(&b);
+    assert!(
+        client_pieces::point_allowed(&doc, "audience"),
+        "confidential, and the client sees it"
+    );
+    assert!(client_pieces::point_allowed(&doc, "insight"));
+    assert!(
+        !client_pieces::point_allowed(&doc, "planner_notes"),
+        "a field the spec does not show is still refused"
+    );
+    assert!(!client_pieces::point_allowed(&doc, "confidential_fields"));
+}
+
+#[test]
+fn a_run_writes_one_run_cost_decision_with_numbers_and_ids_only() {
+    let (rig, s, _b) = job_rig();
+    let store = rig.store();
+    let me = Session::with_ctx(store, Ctx::new(Actor::human("maeve@wk").unwrap()));
+    me.open(s.clone()).unwrap();
+    let by = Ctx::new(Actor::process("judge").unwrap()).with_handler("judge_work@1.0");
+    let ok = RunCost::from_usage(
+        Some(&json!({ "estimate_eur": 0.05, "charged_eur": 0.02, "route": "eu.model" })),
+        0.0,
+    );
+    me.perform(&by, |c, d| judge::run_cost_outcome(c, d, &ok))
+        .unwrap();
+    let no = RunCost::refused(0.05);
+    me.perform(&by, |c, d| judge::run_cost_outcome(c, d, &no))
+        .unwrap();
+    let chain = DecisionChain::from_yaml(
+        &ClanFile::open(s.as_str())
+            .unwrap()
+            .read_entry("agent/decision-chain.yaml")
+            .unwrap(),
+    )
+    .unwrap();
+    let costs: Vec<&Decision> = chain
+        .decisions
+        .iter()
+        .filter(|d| d.kind.as_deref() == Some("run_cost"))
+        .collect();
+    assert_eq!(costs.len(), 2);
+    for d in &costs {
+        assert_eq!(d.agent, "judge", "attributed to the task's agent");
+        assert_eq!(d.action, "run_cost");
+        let rc = serde_json::to_value(&d.extra["run_cost"]).unwrap();
+        for k in [
+            "document",
+            "version",
+            "task",
+            "route",
+            "estimate_eur",
+            "charged_eur",
+            "guard",
+            "at",
+        ] {
+            assert!(rc.get(k).is_some(), "{k}");
+        }
+        assert_eq!(
+            rc.as_object().unwrap().len(),
+            8,
+            "nothing else rides along: {rc}"
+        );
+        assert!(!serde_json::to_string(d).unwrap().contains("CANARY"));
+    }
+    let refused = serde_json::to_value(&costs[0].extra["run_cost"]).unwrap();
+    assert_eq!(
+        (refused["guard"].clone(), refused["charged_eur"].clone()),
+        (json!("refused"), json!(0.0))
+    );
+    let allowed = serde_json::to_value(&costs[1].extra["run_cost"]).unwrap();
+    assert_eq!(
+        (
+            allowed["guard"].clone(),
+            allowed["charged_eur"].clone(),
+            allowed["route"].clone()
+        ),
+        (json!("allowed"), json!(0.02), json!("eu.model"))
+    );
+}
+
+#[test]
+fn marks_read_from_a_carried_brief_use_its_own_confidential_list() {
+    let m = Marks::from_data(brief());
+    assert!(m.covers("audience") && m.covers("objectives.behavioural") && !m.covers("insight"));
+}

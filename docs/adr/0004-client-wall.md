@@ -36,6 +36,8 @@ A fake canary key set on the server is in no response the browser gets and not i
 
 ## What this changes, and what it reopens
 
+- **The allow list is the wall; Confidential is not a client filter** (owner, 13 Nov 2026). A part marked confidential is the client's own and is shown to the client in full. Only Napkin's own systems never take it in, through `confidential::is_confidential` (`docs/contracts/os-layer.md` section 4 C4).
+
 - **The 30 Sep 2026 decision to accept global Bedrock profiles** (`docs/contracts/peripherals.md` section 1.9; `server/napkin/model_routes.py`) conflicts with line 3. This ADR takes the strictest reading: EU-pinned for client work. EU profiles cost about 10% more. **Open for Shrey**: confirm the pin, or record an exception per route in `model_route_exceptions.json`, with who decided and when. A regression is then a decision, not an outage.
 - **Web search** falls back to Nova grounding in `us-east-1`. Under the pin the fallback is off.
 - **Where the DPAs are held, and who holds them**, is open. `0004-providers.md` writes "not recorded" wherever the repo does not say.

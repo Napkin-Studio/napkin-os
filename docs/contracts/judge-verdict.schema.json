@@ -66,7 +66,8 @@
             "work_kind": { "enum": ["script", "idea_route", "visual_brief"] },
             "work_hash": { "type": "string" },
             "piece": { "type": "string" },
-            "price_eur": { "type": "number", "minimum": 0 }
+            "price_eur": { "type": "number", "minimum": 0 },
+            "not_read": { "type": "integer", "minimum": 0 }
           }
         }
       }

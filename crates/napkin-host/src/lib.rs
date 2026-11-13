@@ -24,6 +24,7 @@ pub mod agency;
 pub mod alerts;
 pub mod audit;
 pub mod clients;
+pub mod confidential;
 pub mod config;
 pub mod ctx;
 pub mod document;

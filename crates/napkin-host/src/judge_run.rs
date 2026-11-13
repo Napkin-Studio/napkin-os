@@ -72,7 +72,21 @@ pub async fn run(
         ctx.scope.agency.as_deref(),
     )
     .await;
+    let by_judge = || {
+        Actor::process(judge::AGENT).map(|a| {
+            Ctx::new(a)
+                .with_scope(ctx.scope.clone())
+                .with_handler(judge::HANDLER)
+        })
+    };
     if reply.get("ok").and_then(Value::as_bool) != Some(true) {
+        // A run the spend guard refused still costs a line in the job's chain: nothing was charged.
+        if reply.pointer("/error/type").and_then(Value::as_str) == Some("spend_refused") {
+            let cost = judge::RunCost::refused(judge::price_set().unwrap_or(0.0));
+            if let Ok(by) = by_judge() {
+                let _ = session.perform(&by, |c, d| judge::run_cost_outcome(c, d, &cost));
+            }
+        }
         return Err(failure(&reply));
     }
     let data = reply.get("data").cloned().unwrap_or(Value::Null);
@@ -87,9 +101,15 @@ pub async fn run(
     let done = session.perform(&by, |c, d| {
         judge::score_outcome(c, d, &prepared, &tally, &answered, trust)
     })?;
+    // The run's cost, from the envelope's usage, is one decision in the same chain.
+    let cost = judge::RunCost::from_usage(data.get("usage"), answered.price_eur);
+    let mut events = done.events;
+    if let Ok(paid) = session.perform(&by, |c, d| judge::run_cost_outcome(c, d, &cost)) {
+        events.extend(paid.events);
+    }
     let card = session.read(|d| judge::card(&*store, ctx, d, Some(&prepared.piece.key)))?;
     let mut out = card;
     out["scored"] = done.reply;
     out["clan"] = session.document_now().unwrap_or(Value::Null);
-    Ok((out, done.events))
+    Ok((out, events))
 }

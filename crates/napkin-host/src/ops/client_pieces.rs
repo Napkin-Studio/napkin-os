@@ -403,18 +403,11 @@ pub fn bytes_of(doc: &Document, piece: &Piece) -> Option<(&'static str, Vec<u8>)
     Some((ctype, bytes))
 }
 
-/// A brief point a comment may be tagged to: a field the spec shows and the document has not
-/// marked confidential.
+/// A brief point a comment may be tagged to: any field the spec shows. The client sees every
+/// allow-listed part, confidential or not, so the mark does not limit the tag.
 pub fn point_allowed(doc: &Document, tag: &str) -> bool {
     let Some(spec) = spec_of(doc) else {
         return false;
     };
-    if !spec.fields.iter().any(|(k, _)| *k == tag) {
-        return false;
-    }
-    let data = data_of(doc.clan()).unwrap_or(Value::Null);
-    !data
-        .get("confidential_fields")
-        .and_then(Value::as_array)
-        .is_some_and(|a| a.iter().any(|k| k.as_str() == Some(tag)))
+    spec.fields.iter().any(|(k, _)| *k == tag)
 }

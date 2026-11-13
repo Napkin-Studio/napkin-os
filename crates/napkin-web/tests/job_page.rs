@@ -317,6 +317,7 @@ async fn who_may_open_and_change_a_job_and_who_may_set_its_budget() {
         StatusCode::FORBIDDEN,
         "a planner's budget change is refused"
     );
+    // a budget is not changed by a PATCH for anyone: it is a set_budget decision
     let (s, v) = jobs(
         &r,
         cian,
@@ -325,11 +326,72 @@ async fn who_may_open_and_change_a_job_and_who_may_set_its_budget() {
         Some(json!({ "budget_hours": 90, "owner": "dara@wk" })),
     )
     .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    // set_budget: the Money roles only; a planner is refused and nothing is written
+    let (s, _) = jobs(
+        &r,
+        &who["planning"],
+        "POST",
+        "/J001/budget",
+        Some(json!({ "hours": 80 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "planning cannot record a budget");
+    let (s, v) = jobs(
+        &r,
+        cian,
+        "POST",
+        "/J001/budget",
+        Some(json!({ "hours": -3 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let (s, v) = jobs(
+        &r,
+        cian,
+        "POST",
+        "/J001/budget",
+        Some(json!({ "hours": 80 })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (_, one) = jobs(&r, cian, "GET", "/J001", None).await;
+    assert_eq!(one["job"]["budget_hours"], json!(80.0));
+    // the job's chain holds the decision, by a person; the Money role reads the hours, planning does not
+    let (s, d) = jobs(&r, cian, "GET", "/J001/decisions", None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    let row = d["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kind"] == "set_budget")
+        .expect("the chain holds set_budget");
     assert_eq!(
-        (s, v["budget_hours"].clone()),
-        (StatusCode::OK, json!(90.0)),
-        "{v}"
+        (row["hours"].clone(), d["can_record_budget"].clone()),
+        (json!(80.0), json!(true))
     );
+    assert!(
+        row["agent"].as_str().unwrap().contains('@'),
+        "attributed to a person"
+    );
+    let (s, d) = jobs(&r, &who["planning"], "GET", "/J001/decisions", None).await;
+    assert_eq!(s, StatusCode::OK, "{d}");
+    assert_eq!(d["can_record_budget"], json!(false));
+    for x in d["decisions"].as_array().unwrap() {
+        assert!(x["hours"].is_null(), "no hours for planning: {x}");
+        if x["kind"] == "set_budget" {
+            assert!(
+                !x["what"].as_str().unwrap().contains("hours"),
+                "no figure: {x}"
+            );
+        }
+    }
+    let (_, list) = jobs(&r, &who["planning"], "GET", "", None).await;
+    assert!(list
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|j| j.get("budget_hours").is_none()));
     let (s, v) = jobs(&r, cian, "PATCH", "/J001", Some(json!({ "due": null }))).await;
     assert_eq!((s, v["due"].clone()), (StatusCode::OK, Value::Null), "{v}");
     let (s, _) = jobs(

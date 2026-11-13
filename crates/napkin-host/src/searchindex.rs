@@ -13,7 +13,8 @@
 //! client's name, the job number, the tool's name, a date, the names of the people who wrote in it, and
 //! an asset's file name and type. It never holds a document's words, a budget, an hour or anything from
 //! a timesheet, because nothing here reads them: a document is read only for its manifest, the actors
-//! of its chain and the name of the kind of vault a brain is. The words a person typed in a brief are
+//! of its chain and the name of the kind of vault a brain is. A confidential part is not listed
+//! either (`confidential::Marks`): the index is a Napkin-side reader. The words a person typed in a brief are
 //! out of reach of this module by construction.
 //!
 //! Who may find an entry is not decided here. Each entry carries the route that opens it (`route`) and
@@ -503,13 +504,15 @@ fn facts_of(store: &dyn DocStore, id: &DocId, bytes: Vec<u8>) -> Option<DocFacts
     editors.dedup();
     // What sits in the assets folder, from the archive's own listing (no entry is opened). The type is the
     // manifest's when it registers the file, else the file name's extension.
+    // A file of a confidential material is not listed: no name of it is taken into the index.
+    let marks = crate::confidential::Marks::of_clan(&clan);
     let assets = clan
         .entry_paths()
         .unwrap_or_default()
         .iter()
         .filter_map(|path| {
             let name = path.strip_prefix(ASSET_DIR)?;
-            if name.is_empty() || name.contains('/') {
+            if name.is_empty() || name.contains('/') || marks.covers(path) {
                 return None;
             }
             let ty = m
@@ -526,7 +529,7 @@ fn facts_of(store: &dyn DocStore, id: &DocId, bytes: Vec<u8>) -> Option<DocFacts
         .collect::<Vec<_>>();
     let app_id = m.app.as_ref().map(|a| a.app_id.clone());
     // The one fact a brain's route turns on. Nothing else of the data is read.
-    let vault = (app_id.as_deref() == Some(BRAIN_APP))
+    let vault = (app_id.as_deref() == Some(BRAIN_APP) && !marks.covers("vault"))
         .then(|| {
             let data: serde_yaml::Value =
                 serde_yaml::from_slice(&clan.read_entry("shared/data.yaml").ok()?).ok()?;

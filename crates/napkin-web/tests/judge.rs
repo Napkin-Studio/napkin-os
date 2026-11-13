@@ -149,6 +149,7 @@ fn reply(tests: Vec<Value>) -> String {
         "job": { "id": "job_1", "state": "done", "progress": { "done": 1, "total": 1 } },
         "result": { "tests": tests, "backend": "fixture", "model": null, "rubric_version": judge::rubric().version, "prompt_hash": null, "price_eur": 0 },
         "change": null, "trace": {},
+        "usage": { "estimate_eur": 0.05, "charged_eur": 0.02, "route": "eu.fixture" },
     })
     .to_string()
 }
@@ -247,7 +248,18 @@ async fn the_scoring_route_keeps_each_refusal_writes_nothing_on_a_failure_and_ne
         maeve.clone(),
     );
     session.open(s.clone()).unwrap();
-    let judged = || chain(&file).iter().filter(|d| d.agent == "judge").count();
+    let judged = || {
+        chain(&file)
+            .iter()
+            .filter(|d| d.agent == "judge" && d.kind.as_deref() == Some("verdict"))
+            .count()
+    };
+    let costs = || {
+        chain(&file)
+            .into_iter()
+            .filter(|d| d.kind.as_deref() == Some("run_cost"))
+            .collect::<Vec<_>>()
+    };
 
     // unset: Judge says it is not set up, and nothing is sent anywhere
     std::env::remove_var("NAPKIN_JUDGE_BACKEND");
@@ -328,8 +340,17 @@ async fn the_scoring_route_keeps_each_refusal_writes_nothing_on_a_failure_and_ne
         text.contains("judge_failed") && text.contains("Nothing was changed"),
         "{text}"
     );
-    assert_eq!(judged(), 0, "a refusal and a failure write nothing");
+    assert_eq!(judged(), 0, "a refusal and a failure write no verdict");
     assert_eq!(seen.lock().unwrap().len(), 5);
+    // the spend guard's refusal is the one that leaves a line: one run_cost, refused, nothing charged, numbers and ids only
+    let c = costs();
+    assert_eq!(c.len(), 1, "only spend_refused writes a cost line");
+    let rc = serde_json::to_value(&c[0].extra["run_cost"]).unwrap();
+    assert_eq!(
+        (rc["guard"].clone(), rc["charged_eur"].clone()),
+        (json!("refused"), json!(0.0))
+    );
+    assert_eq!(c[0].agent, "judge");
 
     // a malformed answer is an error and never a pass: a test missing, doubled, unknown, a number for a value, a rubric of another version
     let full = tests_for(Kind::Script, &[]);
@@ -372,6 +393,33 @@ async fn the_scoring_route_keeps_each_refusal_writes_nothing_on_a_failure_and_ne
     let card: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(card["score"]["total"], 28);
     assert_eq!(judged(), 1);
+    // one run_cost beside the score, from the envelope's usage: numbers and ids, attributed, no content
+    let c = costs();
+    assert_eq!(c.len(), 2, "the refused run's line and this run's");
+    let rc = serde_json::to_value(&c[0].extra["run_cost"]).unwrap();
+    assert_eq!(
+        (
+            rc["estimate_eur"].clone(),
+            rc["charged_eur"].clone(),
+            rc["guard"].clone(),
+            rc["route"].clone(),
+            rc["task"].clone()
+        ),
+        (
+            json!(0.05),
+            json!(0.02),
+            json!("allowed"),
+            json!("eu.fixture"),
+            json!("judge_work")
+        )
+    );
+    assert!(rc["document"].is_string() && rc["version"].is_string() && rc["at"].is_string());
+    assert_eq!(c[0].agent, "judge");
+    let text_of_cost = serde_json::to_string(&c[0]).unwrap();
+    assert!(
+        !text_of_cost.contains("Tonight, try something new."),
+        "no content in a cost line"
+    );
     let sent = seen.lock().unwrap()[0].clone();
     assert!(sent.contains("\"judge_work\""));
     assert!(
@@ -449,6 +497,7 @@ fn score(dir: &std::path::Path, s: &DocId, fail: &[&str], trust: &str) {
         prompt_hash: None,
         rubric_version: judge::rubric().version.clone(),
         price_eur: 0.0,
+        not_read: 0,
     };
     let by = Ctx::new(Actor::process("judge").unwrap());
     session

@@ -206,6 +206,7 @@ fn answered() -> judge::Answered {
         prompt_hash: None,
         rubric_version: judge::rubric().version.clone(),
         price_eur: 0.0,
+        not_read: 0,
     }
 }
 

@@ -118,6 +118,7 @@ async fn no_role_finds_a_verdict_a_reviewer_a_link_a_card_or_a_timesheet_line() 
         prompt_hash: None,
         rubric_version: judge::rubric().version.clone(),
         price_eur: 0.0,
+        not_read: 0,
     };
     s.perform(&Ctx::new(Actor::process("judge").unwrap()), |c, d| {
         judge::score_outcome(c, d, &p, &t, &answered, "none")

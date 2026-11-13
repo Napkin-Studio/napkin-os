@@ -34,6 +34,7 @@ use clan_sdk::{Decision, DecisionChain};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::confidential::Marks;
 use crate::ctx::Ctx;
 use crate::document::Document;
 use crate::error::{HostError, HostResult};
@@ -220,6 +221,8 @@ pub struct Piece {
     pub key: String,
     pub kind: Kind,
     pub content: Value,
+    /// Parts left out of `content` because they are confidential (confidential.rs).
+    pub not_read: usize,
 }
 
 /// The pieces of work a document holds that Judge may score, each with its allow-listed content.
@@ -228,7 +231,29 @@ pub fn pieces(doc: &Document) -> Vec<Piece> {
     let Some(kind) = Kind::of(doc) else {
         return Vec::new();
     };
-    let data = read::data_json(doc);
+    // Judge never reads a confidential part: they are gone before anything is picked.
+    // Only what Judge could read is counted: a material it never takes is not "not read".
+    let full = read::data_json(doc);
+    let top: &[&str] = match kind {
+        Kind::Script => &[
+            "format",
+            "slot_s",
+            "proposition",
+            "cast",
+            "script",
+            "checks",
+        ],
+        Kind::VisualBrief => &[
+            "proposition",
+            "tone",
+            "must_show",
+            "never_show",
+            "territory",
+            "reference_frames",
+        ],
+        Kind::IdeaRoute => &["cards", "routes"],
+    };
+    let (data, not_read) = Marks::of(doc).scrub(&pick(&full, top), "");
     match kind {
         Kind::Script => {
             let script = data.get("script").cloned().unwrap_or(Value::Null);
@@ -243,6 +268,7 @@ pub fn pieces(doc: &Document) -> Vec<Piece> {
                 key: "script".into(),
                 kind,
                 content: c,
+                not_read,
             }]
         }
         Kind::VisualBrief => {
@@ -263,6 +289,7 @@ pub fn pieces(doc: &Document) -> Vec<Piece> {
                 key: "territory".into(),
                 kind,
                 content: c,
+                not_read,
             }]
         }
         Kind::IdeaRoute => {
@@ -302,6 +329,7 @@ pub fn pieces(doc: &Document) -> Vec<Piece> {
                         key: format!("routes[{id}]"),
                         kind,
                         content: json!({ "route": pick(r, &["name", "bet"]), "cards": listed }),
+                        not_read,
                     }
                 })
                 .collect()
@@ -410,6 +438,8 @@ pub struct BriefRef {
     pub version: usize,
     /// The brief has moved on since the work took it (a carried brief only).
     pub moved: bool,
+    /// Parts of the brief left out because they are confidential.
+    pub not_read: usize,
 }
 
 fn signed_cd(brief: &Value) -> Option<String> {
@@ -424,12 +454,13 @@ fn signed_cd(brief: &Value) -> Option<String> {
         .filter(|p| !p.is_empty())
 }
 
-fn brief_ref_of(doc: &Document, data: &Value, moved: bool) -> BriefRef {
+fn brief_ref_of(doc: &Document, data: &Value, marks: &Marks, moved: bool) -> BriefRef {
     let chain = review::chain_of(doc).unwrap_or_default();
     let id = doc.clan().document_id();
     let approvals = super::versions::approvals(&chain, id);
-    let fields = pick(data, BRIEF_FIELDS);
+    let (fields, not_read) = marks.scrub(&pick(data, BRIEF_FIELDS), "");
     BriefRef {
+        not_read,
         hash: hash_of(&fields),
         fields,
         creative_director: signed_cd(data),
@@ -449,7 +480,8 @@ pub fn brief_of(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Option<Brief
         .and_then(|u| u.values().find(|b| b.is_object()))
     {
         let moved = super::ideas::brief_status(store, ctx, doc)["changed"] == true;
-        let mut r = brief_ref_of(doc, carried, moved);
+        // a carried brief carries its own marks in its frozen data
+        let mut r = brief_ref_of(doc, carried, &Marks::from_data(carried.clone()), moved);
         if let Some(cd) = signed_cd(carried) {
             r.creative_director = Some(cd);
         }
@@ -480,7 +512,12 @@ pub fn brief_of(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Option<Brief
         }
     }
     let b = found?;
-    Some(brief_ref_of(&b, &read::data_json(&b), false))
+    Some(brief_ref_of(
+        &b,
+        &read::data_json(&b),
+        &Marks::of(&b),
+        false,
+    ))
 }
 
 // ── what is asked, and how it is answered ───────────────────────────────────
@@ -493,6 +530,8 @@ pub struct Prepared {
     pub work_hash: String,
     pub brief: BriefRef,
     pub doc_id: String,
+    /// How many confidential parts were left out of the request (the work's and the brief's).
+    pub not_read: usize,
 }
 
 /// Whether the document's app declares the `judge_work` task in its `app/pipeline.yaml`: a tool sends
@@ -528,6 +567,7 @@ pub fn prepare(
         HostError::conflict("Judge scores work against its brief, and this job has none yet")
     })?;
     Ok(Prepared {
+        not_read: piece.not_read + brief.not_read,
         work_hash: work_hash(&piece),
         piece,
         brief,
@@ -764,7 +804,7 @@ pub fn refusal(kind: &str) -> Option<(u16, &'static str)> {
         }
         "spend_refused" => Some((
             429,
-            "spend_refused: the spend cap stops this run before it starts.",
+            "spend_refused: Paid runs are off here. Nothing was sent.",
         )),
         _ => None,
     }
@@ -781,6 +821,8 @@ pub struct Answered {
     pub prompt_hash: Option<String>,
     pub rubric_version: String,
     pub price_eur: f64,
+    /// Parts the handler itself dropped because a request flagged them confidential.
+    pub not_read: usize,
 }
 
 impl Answered {
@@ -821,6 +863,7 @@ pub fn read_reply(data: &Value) -> HostResult<(Vec<Value>, Answered)> {
             .get("price_eur")
             .and_then(Value::as_f64)
             .unwrap_or(0.0),
+        not_read: result.get("not_read").and_then(Value::as_u64).unwrap_or(0) as usize,
     };
     if a.rubric_version != rubric().version {
         return Err(malformed(format!(
@@ -878,6 +921,7 @@ fn block(p: &Prepared, t: &Tally, a: &Answered, route: Route, trust: &str) -> Va
         "work_hash": p.work_hash,
         "piece": p.piece.key,
         "price_eur": a.price_eur,
+        "not_read": p.not_read + a.not_read,
     })
 }
 
@@ -940,6 +984,80 @@ pub fn score_outcome(
     let id = d.id.clone();
     let reply = json!({ "ok": true, "decision": id, "total": t.total, "route": route.id() });
     write(doc, d, reply, "a piece of work scored")
+}
+
+/// What one run cost, as the middleware's task envelope reports it (`usage`): numbers, a route name and
+/// whether the spend guard let it go. No content.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunCost {
+    pub estimate_eur: f64,
+    pub charged_eur: f64,
+    pub route: String,
+    /// `allowed` or `refused`.
+    pub guard: &'static str,
+}
+
+impl RunCost {
+    /// Read the envelope's `usage` block. A reply with none is a run that cost nothing.
+    pub fn from_usage(usage: Option<&Value>, price_eur: f64) -> RunCost {
+        let n = |k: &str| usage.and_then(|u| u.get(k)).and_then(Value::as_f64);
+        RunCost {
+            estimate_eur: n("estimate_eur").unwrap_or(price_eur),
+            charged_eur: n("charged_eur").unwrap_or(0.0),
+            route: usage
+                .and_then(|u| u.get("route"))
+                .and_then(Value::as_str)
+                .unwrap_or("none")
+                .to_string(),
+            guard: "allowed",
+        }
+    }
+
+    /// A run the spend guard stopped before anything was sent: nothing is charged.
+    pub fn refused(estimate_eur: f64) -> RunCost {
+        RunCost {
+            estimate_eur,
+            charged_eur: 0.0,
+            route: "none".into(),
+            guard: "refused",
+        }
+    }
+}
+
+/// The action and kind of a run's cost.
+pub const RUN_COST: &str = "run_cost";
+
+/// Write one `run_cost` decision in the document's chain, whose agent is the task's agent: the one place a
+/// run's cost is kept, `{document, version, task, route, estimate_eur, charged_eur, guard, at}`, numbers and
+/// ids only. The Decisions drawer is the one place it is read.
+pub fn run_cost_outcome(ctx: &Ctx, doc: &Document, c: &RunCost) -> HostResult<Outcome> {
+    let now = review::now();
+    let mut d = review::decided(
+        ctx,
+        AGENT,
+        RUN_COST,
+        RUN_COST,
+        vec![doc.clan().document_id().to_string()],
+        Vec::new(),
+        "The cost of one run, recorded from the spend guard.".into(),
+        &now,
+    );
+    d.handler = Some(HANDLER.into());
+    d.extra.insert(
+        RUN_COST.into(),
+        to_yaml(&json!({
+            "document": doc.clan().document_id(),
+            "version": doc.version().as_str(),
+            "task": TASK,
+            "route": c.route,
+            "estimate_eur": c.estimate_eur,
+            "charged_eur": c.charged_eur,
+            "guard": c.guard,
+            "at": now,
+        }))?,
+    );
+    let reply = json!({ "ok": true, "decision": d.id });
+    write(doc, d, reply, "a run's cost recorded")
 }
 
 // ── reading the scores back ─────────────────────────────────────────────────
@@ -1285,7 +1403,18 @@ fn card_of(e: &ScoreEntry, current: bool, brief_moved: bool) -> Value {
         "judge_version": text(&e.block, "/version"),
         "overruled": e.overrule.as_ref().map(|o| json!({ "route": o.route.id(), "at": o.at, "reason": o.reason })),
         "decided": e.decided,
+        "not_read": num(&e.block, "/not_read"),
+        "not_read_line": not_read_line(num(&e.block, "/not_read")),
     })
+}
+
+/// What the card says of the confidential parts Judge left out: a count and no words from them.
+pub fn not_read_line(n: u32) -> Option<String> {
+    match n {
+        0 => None,
+        1 => Some("Judge did not read 1 confidential part".into()),
+        n => Some(format!("Judge did not read {n} confidential parts")),
+    }
 }
 
 /// The setup, as the screen needs it before a run: the backend, the price, the trust and what earns it.

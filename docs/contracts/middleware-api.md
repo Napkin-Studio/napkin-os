@@ -214,6 +214,10 @@ Lens ids, in taxonomy order: `market_structure`, `brands_positioning`,
   a `draft_brief` at intake carries `job.questions` instead, §10.3); other
   tasks omit them. `job.question` is non-null exactly when `job.state` is
   `needs_input` and the task is `start_campaign`.
+- `usage` (*added 2026-11-13*, `{ "estimate_eur": 0.0, "charged_eur": 0.0, "route": "..." }`) is what the spend guard
+  let through for this task: the ceiling it counted, what is charged, and the route (the model alias, or the backend's
+  name when none ran). An implementation that ran no model reports zeros. The host writes it as the document's
+  `run_cost` decision (`os-layer.md` §7.8); `trace.usage` below is tokens.
 - `trace.usage` is what was actually spent; an implementation that ran no model
   reports zeros and never an estimate. `trace.model` is `null` when no model ran.
   `trace.hits` lists what was read: facts (`scope` = layer, `source` = origin

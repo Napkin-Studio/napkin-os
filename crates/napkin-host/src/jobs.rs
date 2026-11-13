@@ -347,7 +347,8 @@ pub fn create_job(store: &dyn DocStore, ctx: &Ctx, new: NewJob) -> HostResult<Jo
     Ok(record)
 }
 
-/// What a person may change on a job after it is opened. A field left out is not touched.
+/// What a person may change on a job after it is opened. A field left out is not touched. `budget_hours`
+/// is only here to be refused: a budget is a `set_budget` decision ([`set_budget`]).
 #[derive(Deserialize, Default, Debug)]
 pub struct JobPatch {
     pub title: Option<String>,
@@ -405,12 +406,9 @@ pub fn update_job(
             return Err(HostError::bad_request("due is a date, YYYY-MM-DD"));
         }
     }
-    if patch
-        .budget_hours
-        .is_some_and(|h| !h.is_finite() || !(0.0..=MAX_HOURS).contains(&h))
-    {
+    if patch.budget_hours.is_some() {
         return Err(HostError::bad_request(
-            "budget_hours is a number of hours, not below zero",
+            "a budget is recorded as a decision (POST /jobs/{number}/budget), not changed here",
         ));
     }
     let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
@@ -444,16 +442,6 @@ pub fn update_job(
         job.due = due;
         fields.push("due");
     }
-    if let Some(h) = patch.budget_hours.filter(|h| Some(*h) != job.budget_hours) {
-        said.push(format!(
-            "Set the budget of {number} from {} to {h} hours.",
-            job.budget_hours
-                .map(|b| format!("{b} hours"))
-                .unwrap_or_else(|| "none".into())
-        ));
-        job.budget_hours = Some(h);
-        fields.push("budget_hours");
-    }
     let record = job.clone();
     if fields.is_empty() {
         return Ok(record);
@@ -474,6 +462,64 @@ pub fn update_job(
     );
     write_registry(store, &reg, base, Some(decision))?;
     Ok(record)
+}
+
+/// The kind and action of a budget recorded on a job.
+pub const SET_BUDGET: &str = "set_budget";
+
+/// Record a job's budget in hours as one `set_budget` decision, by a person, in the registry's chain (the
+/// job's chain): it replaces the figure the job holds as data, which only the Money roles are ever sent. A bad
+/// value is a `400`, an unknown job a `404`, no person a `403`.
+pub fn set_budget(
+    store: &dyn DocStore,
+    ctx: &Ctx,
+    number: &str,
+    hours: f64,
+) -> HostResult<JobRecord> {
+    let who = person_of(ctx)?;
+    if !hours.is_finite() || !(0.0..=MAX_HOURS).contains(&hours) {
+        return Err(HostError::bad_request("hours is a number, not below zero"));
+    }
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut reg, base) = read_registry(store)?;
+    let job = reg
+        .jobs
+        .iter_mut()
+        .find(|j| j.number == number)
+        .ok_or_else(|| HostError::not_found(format!("no such job: {number}")))?;
+    job.budget_hours = Some(hours);
+    let record = job.clone();
+    let mut decision = registry_decision(
+        ctx,
+        &who,
+        SET_BUDGET,
+        number,
+        "budget_hours",
+        format!("Recorded the budget of {number}: {hours} hours."),
+        chrono::Utc::now(),
+    );
+    decision.kind = Some(SET_BUDGET.into());
+    decision.extra.insert(
+        SET_BUDGET.into(),
+        serde_yaml::to_value(serde_json::json!({ "job": number, "hours": hours }))
+            .map_err(|e| HostError::internal(e.to_string()))?,
+    );
+    write_registry(store, &reg, base, Some(decision))?;
+    Ok(record)
+}
+
+/// The decisions in the registry's chain that are about one job, newest first: the job's own chain.
+pub fn decisions_of(store: &dyn DocStore, number: &str) -> HostResult<Vec<Decision>> {
+    let id = registry_id(store)?;
+    if !store.exists(&id) {
+        return Ok(Vec::new());
+    }
+    let clan = ClanFile::from_bytes(store.read(&id)?)?;
+    Ok(chain_of(&clan)?
+        .decisions
+        .into_iter()
+        .filter(|d| d.targets.iter().any(|t| t == number))
+        .collect())
 }
 
 fn next_ordinal(reg: &Registry) -> u32 {

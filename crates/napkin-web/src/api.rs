@@ -81,6 +81,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/jobs/{number}", get(get_job).patch(update_job))
         .route("/t/{tenant}/jobs/{number}/stage", get(job_stage))
         .route("/t/{tenant}/jobs/{number}/route", put(set_route))
+        .route("/t/{tenant}/jobs/{number}/budget", post(set_budget))
+        .route("/t/{tenant}/jobs/{number}/decisions", get(job_decisions))
         .route("/t/{tenant}/dashboard", get(dashboard))
         .route("/t/{tenant}/judge/telemetry", get(judge_telemetry))
         .route(
@@ -531,6 +533,73 @@ async fn set_route(
     let job = napkin_host::jobs::set_route(&*ws.store, &acting, &number, body.route)?;
     napkin_host::jobs::fill_signers(&*ws.store, &acting, &number, &|id| ws.session(id))?;
     Ok(Json(job))
+}
+
+#[derive(Deserialize)]
+struct BudgetBody {
+    hours: f64,
+}
+
+/// Record a job's budget in hours as a `set_budget` decision in the job's chain (features/align-confidential-
+/// prices.clan). Only the Money roles; every other role is a 403, and nothing is written. The figure is read
+/// back only in the job's Decisions.
+async fn set_budget(
+    State(ctx): Ctx,
+    Acting(acting): Acting,
+    Tenant(tenant): Tenant,
+    user: Option<Extension<crate::auth::Account>>,
+    Path((_t, number)): Path<(String, String)>,
+    Json(body): Json<BudgetBody>,
+) -> ApiResult<Json<Value>> {
+    let roles = roles_of(&user);
+    if !crate::roles::may_set_budget(&roles) {
+        return Err(refuse(
+            "Only account service, management and producers record a job's budget.",
+        ));
+    }
+    let ws = ctx.workspace(&tenant);
+    napkin_host::jobs::set_budget(&*ws.store, &acting, &number, body.hours)?;
+    Ok(Json(serde_json::json!({ "ok": true, "job": number })))
+}
+
+/// The decisions of one job's own chain, newest first, each in the words the host wrote and the person
+/// or agent behind it. A budget decision's hours are shown only to the Money roles; for any other role
+/// the line says a budget was recorded and holds no figure. A number not in this agency is a 404.
+async fn job_decisions(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    user: Option<Extension<crate::auth::Account>>,
+    Path((_t, number)): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let ws = ctx.workspace(&tenant);
+    let index = job_index(&ws)?;
+    index
+        .job(&number)
+        .ok_or_else(|| napkin_host::HostError::not_found(format!("no such job: {number}")))?;
+    let roles = roles_of(&user);
+    let money = crate::roles::in_group(&roles, crate::roles::Group::Money) || roles.is_empty();
+    let rows: Vec<Value> = napkin_host::jobs::decisions_of(&*ws.store, &number)?
+        .into_iter()
+        .map(|d| {
+            let hours = d
+                .extra
+                .get("set_budget")
+                .and_then(|v| v.get("hours"))
+                .and_then(|h| h.as_f64());
+            let shown = d.kind.as_deref() != Some("set_budget") || money;
+            serde_json::json!({
+                "id": d.id, "kind": d.kind, "action": d.action, "agent": d.agent,
+                "actor": d.actor, "at": d.timestamp,
+                "what": if shown { d.rationale.clone() } else { format!("Recorded the budget of {number}.") },
+                "hours": if money { hours } else { None },
+            })
+        })
+        .collect();
+    Ok(Json(serde_json::json!({
+        "job": number,
+        "decisions": rows,
+        "can_record_budget": crate::roles::may_set_budget(&roles),
+    })))
 }
 
 /// A job's stage, as its documents' decisions have it. Read-only: it is never typed in.

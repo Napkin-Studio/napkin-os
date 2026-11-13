@@ -290,8 +290,8 @@ fn activate(ctx: &Arc<AppCtx>, account: &Account, state: PersonState) {
 
 // ── the settings ────────────────────────────────────────────────────────────
 
-/// What `GET /agency` answers. An admin gets all four settings and the look; anyone else gets the
-/// agency's name and its look (an allow list: the cap and the time zone are the admin's).
+/// What `GET /agency` answers. An admin gets the settings and the look; anyone else gets the
+/// agency's name and its look (an allow list: the time zone is the admin's).
 async fn get_settings(
     State(ctx): State<Arc<AppCtx>>,
     Tenant(tenant): Tenant,
@@ -303,7 +303,6 @@ async fn get_settings(
     Ok(Json(if admin {
         serde_json::json!({
             "name": reg.settings.name,
-            "credit_cap_month_eur": reg.settings.credit_cap_month_eur,
             "time_zone": reg.settings.time_zone,
             "look": look,
         })
@@ -312,8 +311,7 @@ async fn get_settings(
     }))
 }
 
-/// Change the name, the monthly credit cap or the time zone. A cap that is not a number, or is
-/// below zero, is 400. The cap is stored and shown; nothing enforces it yet.
+/// Change the name or the time zone.
 async fn put_settings(
     State(ctx): State<Arc<AppCtx>>,
     Acting(acting): Acting,
@@ -332,18 +330,8 @@ async fn put_settings(
             Some(_) => Err(ApiError::new(400, format!("{k} is text"))),
         }
     };
-    let cap = match obj.get("credit_cap_month_eur") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(v) => Some(v.as_f64().ok_or_else(|| {
-            ApiError::new(
-                400,
-                "The monthly credit cap is an amount in euros, not below zero.",
-            )
-        })?),
-    };
     let patch = agency::SettingsPatch {
         name: text("name")?,
-        credit_cap_month_eur: cap,
         time_zone: text("time_zone")?,
     };
     let s = agency::set_settings(&*ctx.workspace(&tenant).store, &acting, patch)?;
@@ -351,7 +339,6 @@ async fn put_settings(
     crate::audit::sync_registry(&ctx, &tenant);
     Ok(Json(serde_json::json!({
         "name": s.name,
-        "credit_cap_month_eur": s.credit_cap_month_eur,
         "time_zone": s.time_zone,
         "look": crate::look::read(&ctx, &tenant),
     })))

@@ -1768,6 +1768,7 @@ async fn wall(
 
 #[tokio::test]
 async fn the_brief_wall_shows_the_allow_listed_fields_and_nothing_else() {
+    // seeded as confidential, and all of it is shown: the allow list is the wall, the mark is not
     let hidden = ["audience", "insight", "objectives.behavioural"];
     let (found, seeded_all, _) = wall(BRIEF, "brief-maker", &hidden, &[]).await;
     assert!(
@@ -1775,7 +1776,8 @@ async fn the_brief_wall_shows_the_allow_listed_fields_and_nothing_else() {
         "every key of the schema holds a marker: {}",
         seeded_all.len()
     );
-    let want = expected(BRIEF, &hidden);
+    // a part marked confidential is the client's own: the mark hides nothing on the client's link
+    let want = expected(BRIEF, &[]);
     assert_eq!(
         found,
         want,
@@ -1799,7 +1801,8 @@ async fn the_visual_brief_wall_shows_the_allow_listed_fields_and_nothing_else() 
     )
     .await;
     assert!(seeded_all.len() >= 10);
-    let want = expected(VISUAL, &hidden);
+    // a part marked confidential is the client's own: the mark hides nothing on the client's link
+    let want = expected(VISUAL, &[]);
     assert_eq!(
         found,
         want,
@@ -1818,7 +1821,8 @@ async fn the_script_wall_shows_the_allow_listed_fields_and_nothing_else() {
     let hidden = ["cast"];
     let (found, seeded_all, _) = wall(SCRIPT, "script-editor", &hidden, &[]).await;
     assert!(seeded_all.len() >= 30);
-    let want = expected(SCRIPT, &hidden);
+    // a part marked confidential is the client's own: the mark hides nothing on the client's link
+    let want = expected(SCRIPT, &[]);
     assert_eq!(
         found,
         want,
@@ -1945,6 +1949,7 @@ async fn no_judge_score_evidence_route_or_overrule_reason_reaches_a_reviewer() {
         prompt_hash: None,
         rubric_version: judge::rubric().version.clone(),
         price_eur: 0.0,
+        not_read: 0,
     };
     let by = Ctx::new(Actor::process("judge").unwrap());
     session

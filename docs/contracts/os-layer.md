@@ -130,7 +130,7 @@ one Postgres transaction. This is the single write funnel — the version check
 | Field | Meaning |
 |---|---|
 | `id` | Stable, generated at creation, never content-derived |
-| `kind` | `edit` · `contest` · `resolve` · `verdict` · `classify` · `pin` · `finding` · `verify` · `approve` · `lease` · `backref` (§7) · `client_review` · `unlock` (§7.5) · `sign` (§7.7, the planner's signature on a brief; *added 2026-11-11*) |
+| `kind` | `edit` · `contest` · `resolve` · `verdict` · `classify` · `pin` · `finding` · `verify` · `approve` · `lease` · `backref` (§7) · `client_review` · `unlock` (§7.5) · `sign` (§7.7, the planner's signature on a brief; *added 2026-11-11*) · `run_cost` (a paid run's cost, §7.8) · `set_budget` (a job's budget in hours, §7.8; both *added 2026-11-13*) |
 | `targets[]` | Addresses this decision is about |
 | `cites[]` | Fact pins, sources, findings and decisions it rests on |
 | `superseded_by` | The decision that replaced this one |
@@ -229,6 +229,20 @@ included), never used for evals, golden sets or training, and never kept in
 any Napkin-side store that outlives the agency's own documents (run logs
 with bodies included). Confidential is not an export filter: nothing a client
 sees is filtered by it.
+
+**The one test** (*added 2026-11-13*, features/align-confidential-prices.clan).
+`napkin-host` has one function, `confidential::is_confidential(doc, address)`
+(`crates/napkin-host/src/confidential.rs`), true for a part in
+`confidential_fields`, a part under a classify mark with `corpus: false`
+(the latest mark on it wins) or a material whose licence is
+`client-confidential`. Every reader that takes content out of a document for
+a Napkin-side store calls it, and a test (`READERS` in that file, run on a
+document with a canary in a confidential part) lists them: Judge (the host
+leaves the part out of the request, the handler drops any that arrive, and the
+verdict records `not_read: n`), the search index, the layer feed, harvest and the run log's bodies; the
+designs of napkin-brain's ingest and ask-nap's context skip confidential parts
+through the same function. The client's clean copy is not a reader: the allow
+list is its wall and the mark hides nothing there.
 
 A `classify` decision records the mark. Its licence keeps the C2 shape
 `{model, export, corpus}`: `corpus: false` is the mark; `model` says whether
@@ -837,6 +851,16 @@ else: a `backref` is the only thing a child ever writes to a parent.
    for the parent's reviewer, not a resolution.
 
 Still open: what unsealing means (W5-Z1).
+
+### 7.8 Cost and budget decisions (*added 2026-11-13*)
+
+No screen shows a price, a cost, a credit or hours; costs are recorded per job and read in the Decisions drawer.
+`run_cost` is written by the host into the chain of the document that ran, one per paid run, by the task's agent:
+`{document, version, task, route, estimate_eur, charged_eur, guard: allowed | refused, at}`, numbers and ids only, taken
+from the task envelope's `usage` (`docs/contracts/middleware-api.md` §2). A run the spend guard refuses writes one with
+`guard: refused` and `charged_eur: 0`. `set_budget {job, hours}` is written by a person of the Money group in the job's
+own chain (the registry's), through `POST /jobs/{number}/budget`; `PATCH /jobs/{number}` refuses `budget_hours`.
+`budget_hours` and the hours totals stay in the API for the Money group (403 for the others).
 
 ### 7.5 Client review
 
