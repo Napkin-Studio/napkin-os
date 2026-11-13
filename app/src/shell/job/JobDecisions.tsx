@@ -22,8 +22,9 @@ function when(at: string): string {
 
 /** A person's sign-in (`sam@wk`) as a first name; an agent as it is. */
 function who(row: JobDecisionRow): string {
-  const at = /^([^@\s]+)@[^@\s]+$/.exec(row.agent)
-  if (!at) return row.agent
+  const agent = row.agent.replace(/^(human|process):/, '')
+  const at = /^([^@\s]+)@[^@\s]+$/.exec(agent)
+  if (!at) return agent
   return at[1].split(/[._-]+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }
 
