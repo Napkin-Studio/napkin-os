@@ -387,19 +387,15 @@ impl Session {
         self.read(|d| read::compose_export(d, provenance, no_brand))
     }
 
-    /// Splice each attachment's cached extracted text into `payload`. A no-op
-    /// with nothing open.
-    pub fn attach_extracted_text(&self, payload: &mut Value) {
-        if let Some(d) = self.view.lock().unwrap().open.as_ref() {
-            read::attach_extracted_text(d, payload);
-        }
-    }
-
-    /// `payload` without the text of any confidential part of the open document (and of what it carries).
-    pub fn redact_confidential(&self, payload: &mut Value) {
-        if let Some(d) = self.view.lock().unwrap().open.as_ref() {
-            read::redact_confidential(d, payload);
-        }
+    /// The request an app's `payload` becomes for the middleware (or another kind), built by name from the open document
+    /// (`outgoing.rs`). The only way a document's content leaves.
+    pub fn outgoing(&self, kind: &str, payload: &Value) -> HostResult<crate::outgoing::Outgoing> {
+        let guard = self.view.lock().unwrap();
+        let doc = guard
+            .open
+            .as_ref()
+            .ok_or_else(|| HostError::bad_request("no document is open"))?;
+        crate::outgoing::Outgoing::task(&crate::outgoing::SafeDoc::of(doc), kind, payload)
     }
 
     /// The provenance bundle an agent reads; `null` with nothing open.

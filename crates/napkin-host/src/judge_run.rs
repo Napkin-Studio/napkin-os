@@ -21,6 +21,7 @@ use crate::ctx::{Actor, Ctx};
 use crate::error::{HostError, HostResult};
 use crate::event::HostEvent;
 use crate::ops::{judge, middleware};
+use crate::outgoing::Outgoing;
 use crate::proxy::proxy_call;
 use crate::session::Session;
 
@@ -68,7 +69,7 @@ pub async fn run(
     let reply = proxy_call(
         cfg,
         middleware::REQUEST_KIND,
-        prepared.request(&version),
+        Outgoing::judge(&prepared, &version),
         ctx.scope.agency.as_deref(),
     )
     .await;

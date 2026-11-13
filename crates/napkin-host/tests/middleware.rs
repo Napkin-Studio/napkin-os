@@ -203,7 +203,8 @@ fn the_agent_context_names_the_document_and_carries_the_members() {
     let clan = f.session.clan_context_for_agent();
     // both facts hold the client-confidential licence: Napkin's middleware is never told them
     assert_eq!(clan["facts"].as_array().unwrap().len(), 0);
-    assert_eq!(clan["findings"][0]["id"], "fi_01JA0F2B");
+    // the finding cites a closed fact, so it is closed too (a finding built on a confidential figure restates it)
+    assert_eq!(clan["findings"].as_array().unwrap().len(), 0);
     // The identity survives the write; the revision does not.
     let after = on_disk(&f);
     assert_eq!(clan["id"], after.document_id());
@@ -245,10 +246,11 @@ fn an_uploaded_attachment_reaches_a_middleware_task_as_text() {
 
     // The app sends `{task, input: {attachments}}`; §1 has the host fill in
     // `text`, and an attachment without it grounds nothing.
-    let mut payload = json!({ "task": "extract_ask", "input": {
+    let payload = json!({ "task": "extract_ask", "input": {
         "prompt": "pull the ask out of the email",
         "attachments": [{ "name": "client-email.txt", "sha256": "sha256:00" }] } });
-    f.session.attach_extracted_text(&mut payload);
+    let out = f.session.outgoing("middleware", &payload).unwrap();
+    let payload = out.inspect()["payload"].clone();
     assert_eq!(payload["input"]["attachments"][0]["text"], email);
 
     // A picture goes as its bytes, for the middleware to transcribe (§10.1);
@@ -260,11 +262,16 @@ fn an_uploaded_attachment_reaches_a_middleware_task_as_text() {
     f.session
         .upload_asset("vector.svg", Some("human"), b"<svg/>".to_vec())
         .unwrap();
-    let mut payload = json!({ "task": "draft_brief", "input": { "attachments": [
+    let payload = json!({ "task": "draft_brief", "input": { "attachments": [
         { "name": "mood.png", "sha256": "sha256:01" },
         { "name": "vector.svg", "sha256": "sha256:02" },
         { "name": "client-email.txt", "sha256": "sha256:00" }] } });
-    f.session.attach_extracted_text(&mut payload);
+    let payload = f
+        .session
+        .outgoing("middleware", &payload)
+        .unwrap()
+        .inspect()["payload"]
+        .clone();
     let atts = &payload["input"]["attachments"];
     use base64::Engine as _;
     assert_eq!(atts[0]["image"]["media_type"], "image/png");
@@ -276,8 +283,8 @@ fn an_uploaded_attachment_reaches_a_middleware_task_as_text() {
     assert!(atts[2].get("image").is_none(), "text goes as text");
 
     // The agent's shape is unchanged: top-level attachments, `extracted_text`.
-    let mut agent = json!({ "attachments": [{ "name": "client-email.txt" }] });
-    f.session.attach_extracted_text(&mut agent);
+    let agent = json!({ "attachments": [{ "name": "client-email.txt" }] });
+    let agent = f.session.outgoing("agent", &agent).unwrap().inspect()["payload"].clone();
     assert_eq!(agent["attachments"][0]["extracted_text"], email);
     assert!(agent["attachments"][0].get("text").is_none());
 }

@@ -14,7 +14,6 @@ use clan_sdk::hash::sha256_prefixed;
 use clan_sdk::{export_html, validate, ClanFile, DecisionChain, ExportOptions};
 use serde_json::{json, Value};
 
-use crate::confidential;
 use crate::document::Document;
 use crate::error::{HostError, HostResult};
 use crate::html::{
@@ -313,7 +312,6 @@ fn asset_bytes(doc: &Document, dir: &str, name: &str, suffix: &str) -> Option<Ve
 /// task lists them under `input` and reads it as `text` (middleware-api §1);
 /// an attachment there without it is recorded as unread and grounds nothing.
 pub fn attach_extracted_text(doc: &Document, payload: &mut Value) {
-    drop_confidential_attachments(doc, payload);
     splice_text(doc, payload.get_mut("attachments"), "extracted_text");
     let under_input = payload
         .get_mut("input")
@@ -327,34 +325,6 @@ pub fn attach_extracted_text(doc: &Document, payload: &mut Value) {
         .get_mut("input")
         .and_then(|i| i.get_mut("attachments"));
     splice_documents(doc, under_input);
-}
-
-/// An attachment that is a confidential material's file is not sent.
-fn drop_confidential_attachments(doc: &Document, payload: &mut Value) {
-    let marks = confidential::Marks::of(doc);
-    let keep = |a: &Value| {
-        a.get("name")
-            .and_then(Value::as_str)
-            .is_none_or(|n| !marks.covers(&format!("human/assets/{n}")))
-    };
-    if let Some(l) = payload.get_mut("attachments").and_then(Value::as_array_mut) {
-        l.retain(keep);
-    }
-    if let Some(l) = payload
-        .get_mut("input")
-        .and_then(|i| i.get_mut("attachments"))
-        .and_then(Value::as_array_mut)
-    {
-        l.retain(keep);
-    }
-}
-
-/// `payload`, built by an app from its own data, without the text of any confidential part of the document or
-/// of a carried ancestor.
-pub fn redact_confidential(doc: &Document, payload: &mut Value) {
-    let data = data_json(doc);
-    let (_, _, gone) = confidential::scrubbed_data(doc.clan(), &data);
-    confidential::redact(payload, &gone);
 }
 
 /// The most bytes one PDF `document` may carry, decoded: the model API's own limit.
@@ -490,135 +460,9 @@ fn splice_text(doc: &Document, attachments: Option<&mut Value>, key: &str) {
     }
 }
 
-/// The provenance bundle an agent needs to fill the boxes coherently: the
-/// schema (what boxes exist), current data (the brief so far), the decision
-/// chain (what's been decided + by whom), the agent context, and lineage.
-///
-/// It also says which document and which version it was read from — `id`, the
-/// document's identity (`document_id`, stable across revisions), `revision`,
-/// the manifest id of this revision, and `version`, the snapshot's — which is
-/// what a middleware change must name to be applied, and carries the facts and findings members (empty
-/// lists when the document has none) and the parsed `app/pipeline.yaml` (null
-/// when it has none), which the middleware resolves tasks against. Every key
-/// an existing agent reads is unchanged.
-///
-/// A spun-off document's `data.upstream` — its ancestors' data, frozen, often
-/// larger than the document itself — is sent as a small index instead
-/// ([`upstream_index`], `napkin.middleware/1` §1). The carried pins and
-/// findings arrive in `facts` and `findings`, where they were merged.
-///
-/// A document the brief tasks run on that carries research also gets
-/// `upstream_payload`: the research as the brief engine takes it
-/// ([`upstream_payload`], `napkin.middleware/1` §1, §10.13).
-/// What a client typed into a link, left out of what a model reads. A comment's text and the words of
-/// an answer that came through a review link are an outsider's: they stay in the chain, in the
-/// client's vault, and the agency reads them there, but they are never put into a prompt
-/// (features/client-review-full.clan). A route that is pinned to the EU and asks for them would be
-/// the one way in; none exists yet.
-fn without_outsider_text(mut chain: Value) -> Value {
-    let Some(list) = chain.get_mut("decisions").and_then(Value::as_array_mut) else {
-        return chain;
-    };
-    for d in list {
-        if d.get("kind").and_then(Value::as_str) != Some("client_review") {
-            continue;
-        }
-        let action = d.get("action").and_then(Value::as_str).unwrap_or("");
-        let by_link = d.get("channel").and_then(Value::as_str) == Some("link");
-        let outsider = matches!(
-            action,
-            "client_comment" | "client_comment_withdraw" | "client_advice"
-        ) || (action == "client_answer" && by_link);
-        if !outsider {
-            continue;
-        }
-        if let Some(o) = d.as_object_mut() {
-            o.remove("said");
-            if let Some(c) = o.get_mut("comment").and_then(Value::as_object_mut) {
-                c.remove("text");
-            }
-        }
-    }
-    chain
-}
-
+/// The context an agent is sent: read by name from a safe document (`outgoing.rs`), never copied and subtracted from.
 pub fn clan_context_for_agent(doc: &Document) -> Value {
-    // Everything an agent is told is read from a copy with every confidential part already gone, decided by address
-    // before anything is put in the context (confidential.rs). If the copy cannot be made, nothing is sent.
-    let Some((scrubbed, _)) = confidential::scrubbed_clan(doc.clan()) else {
-        return Value::Null;
-    };
-    let clan = &scrubbed;
-    let yaml_to_json = |p: &str| -> Value {
-        clan.read_entry(p)
-            .ok()
-            .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
-            .and_then(|y| serde_json::to_value(y).ok())
-            .unwrap_or(Value::Null)
-    };
-    let schema: Value = clan
-        .read_entry("agent/output-schema.json")
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or(Value::Null);
-    let m = clan.manifest();
-    let pipeline = yaml_to_json("app/pipeline.yaml");
-    // Cost and budget decisions are not an agent's to read.
-    let mut chain = without_outsider_text(yaml_to_json("agent/decision-chain.yaml"));
-    if let Some(l) = chain.get_mut("decisions").and_then(Value::as_array_mut) {
-        l.retain(|d| {
-            !matches!(
-                d.get("kind").and_then(Value::as_str),
-                Some("run_cost" | "set_budget")
-            )
-        });
-    }
-    let mut context = serde_json::json!({
-        "document_type": m.document_type,
-        "app": m.app.as_ref().map(|a| serde_json::json!({ "name": a.name, "app_id": a.app_id, "version": a.version })),
-        "schema": schema,
-        "data": with_upstream_index(clan, yaml_to_json("shared/data.yaml")),
-        "decision_chain": chain,
-        "context": clan.read_entry_string("agent/context.md").unwrap_or_default(),
-        "lineage": m.lineage.as_ref().map(|l| serde_json::json!({ "parent_id": l.parent_id, "delta": l.delta })),
-        "id": clan.document_id(),
-        "revision": m.id,
-        "version": doc.version().as_str(),
-        "facts": members::list_for_agent(clan, members::FACTS),
-        "findings": members::list_for_agent(clan, members::FINDINGS),
-        // What each fact was read from (publisher, title, link): an agent that
-        // writes from the facts names where they came from.
-        "sources": members::list_for_agent(clan, members::SOURCES),
-        "edits": members::edits_map(clan),
-        "pipeline": pipeline,
-    });
-    // A research started from a brief is told the brief's ask, and only
-    // that: extract_ask proposes from it (features/spinoff-and-links.clan).
-    if let Some(ask) = upstream_ask(clan, &context["pipeline"]) {
-        context["upstream_ask"] = ask;
-    }
-    // The client the document belongs to (its manifest's), so a research
-    // started from the client page knows whose it is (`napkin.middleware/1`
-    // §1, `workspace_client`).
-    if let Some(c) = m.client.as_ref() {
-        context["workspace_client"] = json!({ "id": c.id, "name": c.name });
-    }
-    if runs_brief_tasks(doc, &context["pipeline"]) {
-        // The carried research is printed from the scrubbed copy: its facts, findings and sources are already
-        // filtered by address, so a confidential fact is not in the engine's input at all.
-        if let Some(up) = extract::upstream(clan, &account_people()) {
-            let payload = up.payload;
-            context["upstream_payload"] = payload;
-            if !up.skipped.is_empty() {
-                context["upstream_skipped"] = up
-                    .skipped
-                    .iter()
-                    .map(|s| json!({ "what": s.what, "why": s.why }))
-                    .collect();
-            }
-        }
-    }
-    context
+    crate::outgoing::context(doc)
 }
 
 /// The middleware tasks that read `clan.upstream_payload`.
@@ -699,7 +543,7 @@ pub fn upstream_ask(clan: &ClanFile, pipeline: &Value) -> Option<Value> {
 
 /// Whether the brief tasks run on `doc`: its pipeline declares one, or it is
 /// a Brief Maker document.
-fn runs_brief_tasks(doc: &Document, pipeline: &Value) -> bool {
+pub(crate) fn runs_brief_tasks(doc: &Document, pipeline: &Value) -> bool {
     let declared = pipeline
         .get("tasks")
         .and_then(Value::as_object)
@@ -740,16 +584,6 @@ pub fn account_people() -> extract::Context {
 /// cached (§1.2).
 pub fn upstream_payload(doc: &Document) -> Option<extract::Upstream> {
     extract::upstream(doc.clan(), &account_people())
-}
-
-/// `data` with its `upstream` replaced by [`upstream_index`]; unchanged when
-/// it carries none.
-fn with_upstream_index(clan: &ClanFile, mut data: Value) -> Value {
-    if let Some(up) = data.get(UPSTREAM_KEY).filter(|v| v.is_object()) {
-        let index = upstream_index(clan, up);
-        data[UPSTREAM_KEY] = index;
-    }
-    data
 }
 
 /// What a middleware task is told of each ancestor a document carries

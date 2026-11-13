@@ -43,6 +43,7 @@ pub mod library;
 pub mod listing;
 pub mod log;
 pub mod ops;
+pub mod outgoing;
 #[cfg(feature = "native")]
 pub mod proxy;
 pub mod routes;

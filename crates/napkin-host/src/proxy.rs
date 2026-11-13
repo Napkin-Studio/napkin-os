@@ -12,6 +12,7 @@ use crate::ctx::Ctx;
 use crate::error::{HostError, HostResult};
 use crate::event::HostEvent;
 use crate::ops::middleware;
+use crate::outgoing::Outgoing;
 use crate::session::Session;
 
 /// POST `payload` verbatim to the endpoint resolved for `request_kind`, add
@@ -24,9 +25,10 @@ use crate::session::Session;
 pub async fn proxy_call(
     cfg: &dyn HostConfig,
     request_kind: &str,
-    payload: Value,
+    outgoing: Outgoing,
     agency: Option<&str>,
 ) -> Value {
+    let payload = outgoing.into_body();
     // The middleware never falls back to the agent URL: that endpoint does not
     // speak napkin.middleware/1, and sending it the request (and the document)
     // to refuse its answer afterwards is the fall-through M4 forbids. The app
@@ -128,7 +130,7 @@ pub async fn api_proxy(
         .and_then(|v| v.as_str())
         .unwrap_or("agent")
         .to_string();
-    let mut payload = req.get("payload").cloned().unwrap_or(Value::Null);
+    let payload = req.get("payload").cloned().unwrap_or(Value::Null);
     // Humans first (features/idea-room.clan): an Idea room model task is not proxied until the team's cards
     // (or the creative director) have opened the room. Checked here, where the call is made, never in the page.
     if kind == middleware::REQUEST_KIND {
@@ -145,14 +147,9 @@ pub async fn api_proxy(
             }
         }
     }
-    // Splice each attachment's cached extracted text (the `.extracted/` sidecar)
-    // into the payload so the agent reads document contents, not just filenames.
-    session.attach_extracted_text(&mut payload);
-    // Confidential parts never leave for the middleware, whatever the app put in its request.
-    session.redact_confidential(&mut payload);
-    let clan_ctx = session.clan_context_for_agent();
-    let outgoing =
-        serde_json::json!({ "request_kind": kind, "payload": payload, "clan": clan_ctx });
+    // The request is built by name from the open document and the task's slots (outgoing.rs), and is the only thing
+    // `proxy_call` accepts.
+    let outgoing = session.outgoing(&kind, &payload)?;
     let reply = proxy_call(cfg, &kind, outgoing, ctx.scope.agency.as_deref()).await;
     if kind == middleware::REQUEST_KIND {
         return Ok(session.settle_middleware(ctx, reply));
@@ -162,7 +159,7 @@ pub async fn api_proxy(
 
 /// Home-screen prompt → the unified proxy with `request_kind = "agent"`.
 pub async fn agent_prompt(cfg: &dyn HostConfig, text: &str) -> Value {
-    proxy_call(cfg, "agent", serde_json::json!({ "input": text }), None).await
+    proxy_call(cfg, "agent", Outgoing::prompt(text), None).await
 }
 
 #[cfg(test)]

@@ -286,18 +286,35 @@ fn a_confidential_sources_quote_is_in_no_fact_and_no_pin() {
 fn a_fact_copied_under_a_new_id_stays_closed() {
     let (rig, id) = members_doc(vec![]);
     let sent = open_context(&rig, &id);
-    assert!(
-        !sent.contains("f_copy") && !sent.contains("f_closed"),
-        "{sent}"
+    let v: Value = serde_json::from_str(&sent).unwrap();
+    let ids: Vec<&str> = v["facts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["id"].as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        ["f1"],
+        "only the open fact is sent; the copy under a new id is closed: {sent}"
     );
+    assert!(!v["data"].to_string().contains("f_copy"));
 }
 
 #[test]
 fn a_finding_that_cites_a_closed_fact_is_not_sent() {
     let (rig, id) = members_doc(vec![]);
     let sent = open_context(&rig, &id);
-    assert!(
-        !sent.contains("fi_1"),
+    let v: Value = serde_json::from_str(&sent).unwrap();
+    let ids: Vec<&str> = v["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["id"].as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        ["fi_2"],
         "the finding built on a closed fact went out: {sent}"
     );
     assert!(
@@ -385,5 +402,204 @@ fn no_cost_kind_and_no_cost_key_is_sent() {
         "d_bud",
     ] {
         assert!(!sent.contains(k), "{k} is in what an agent is sent: {sent}");
+    }
+}
+
+// ── files, an app's request, and the seal (written with the builder) ────────────────────────────────────────────────
+
+/// A brief whose material m1 is client-confidential, with its file; and an open file beside it.
+fn with_closed_file() -> (Rig, Session) {
+    let rig = Rig::new();
+    let mut data = brief();
+    data.as_object_mut().unwrap().remove("confidential_fields");
+    data["materials"] = json!({
+        "m1": { "licence": "client-confidential", "file": "Déck One.pdf", "kind": "file" },
+        "m2": { "licence": "open", "file": "logo.png", "kind": "file" },
+    });
+    let id = rig.write(
+        "f.clan",
+        clan(
+            "Brief",
+            BRIEF_MAKER,
+            None,
+            &data,
+            None,
+            &[
+                ("Déck One.pdf", b"secret bytes"),
+                ("logo.png", b"open bytes"),
+            ],
+        ),
+    );
+    let session = Session::with_ctx(rig.store(), Ctx::new(Actor::human("maeve@wk").unwrap()));
+    session.open(id).unwrap();
+    (rig, session)
+}
+
+#[test]
+fn a_confidential_file_is_dropped_under_every_spelling_and_by_hash() {
+    let (_rig, session) = with_closed_file();
+    let nfd = "De\u{301}ck One.pdf";
+    let hash = clan_sdk::hash::sha256_prefixed(b"secret bytes");
+    let names = [
+        "D\u{e9}ck%20One.pdf",
+        "D\u{e9}ck%2520One.pdf",
+        "./D\u{e9}ck One.pdf",
+        "human/assets/D\u{e9}ck One.pdf",
+        "D\u{c9}CK ONE.PDF",
+        nfd,
+    ];
+    let mut atts: Vec<Value> = names.iter().map(|n| json!({ "name": n })).collect();
+    atts.push(json!({ "name": "renamed-copy.pdf", "sha256": hash }));
+    atts.push(json!({ "name": "logo.png" }));
+    let out = session
+        .outgoing(
+            "middleware",
+            &json!({ "task": "extract_ask", "input": { "prompt": "x", "attachments": atts } }),
+        )
+        .unwrap();
+    let sent = out.inspect()["payload"]["input"]["attachments"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert_eq!(sent.len(), 1, "only the open file is attached: {sent:?}");
+    assert_eq!(sent[0]["name"], "logo.png");
+    assert!(
+        !out.inspect()
+            .to_string()
+            .to_lowercase()
+            .contains("deck one")
+            || out.inspect()["clan"]["withheld"]
+                .to_string()
+                .contains("materials"),
+        "the name is in free text"
+    );
+}
+
+#[test]
+fn an_app_payload_keeps_only_its_named_slots() {
+    let (_rig, session) = with_closed_file();
+    let payload = json!({ "task": "regenerate_field", "input": {
+        "field": "insight", "guidance": "warmer",
+        "price": 1234567, "note": "short-str1", "quote": "the launch price is eleven euro and",
+        "text": "a stray text", "image": { "data": "AAAA" }, "extracted_text": "stray" },
+        "extra_top": "kept?" });
+    let out = session.outgoing("middleware", &payload).unwrap();
+    let sent = &out.inspect()["payload"];
+    assert_eq!(sent["input"]["field"], "insight");
+    assert_eq!(sent["input"]["guidance"], "warmer");
+    for dropped in ["price", "note", "quote", "text", "image", "extracted_text"] {
+        assert!(
+            sent["input"].get(dropped).is_none(),
+            "{dropped} is not a slot of regenerate_field"
+        );
+    }
+    assert!(sent.get("extra_top").is_none());
+    assert!(
+        out.inspect()["clan"]["withheld"]["dropped_keys"]
+            .as_u64()
+            .unwrap()
+            >= 6
+    );
+    // a task nobody listed is refused, and a closed id is refused with 422
+    assert_eq!(
+        session
+            .outgoing("middleware", &json!({ "task": "zz_unknown", "input": {} }))
+            .unwrap_err()
+            .status,
+        400
+    );
+}
+
+#[test]
+fn a_task_about_a_closed_part_is_refused() {
+    let rig = Rig::new();
+    let mut data = brief();
+    data["confidential_fields"] = json!(["audience"]);
+    let id = rig.write("g.clan", clan("Brief", BRIEF_MAKER, None, &data, None, &[]));
+    let session = Session::with_ctx(rig.store(), Ctx::new(Actor::human("maeve@wk").unwrap()));
+    session.open(id).unwrap();
+    let e = session
+        .outgoing(
+            "middleware",
+            &json!({ "task": "regenerate_field", "input": { "field": "audience" } }),
+        )
+        .unwrap_err();
+    assert_eq!(e.status, 422, "{e:?}");
+    assert!(session
+        .outgoing(
+            "middleware",
+            &json!({ "task": "regenerate_field", "input": { "field": "insight" } })
+        )
+        .is_ok());
+    // a confidential sentence typed into a PersonText slot of 12 or more characters is blanked by the net
+    let out = session.outgoing("middleware", &json!({ "task": "draft_brief", "input": { "prompt": format!("for {CANARY_AUDIENCE_TEXT} please") } })).unwrap();
+    assert_eq!(out.inspect()["payload"]["input"]["prompt"], "");
+}
+
+const CANARY_AUDIENCE_TEXT: &str = "CANARY-audience-people-who-drink-at-the-golf-club";
+
+fn src(path: &str) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join(path),
+    )
+    .unwrap()
+}
+
+fn all_sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            all_sources(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            out.push(p);
+        }
+    }
+}
+
+/// The seal: the network client is named in one file, an `Outgoing` is opened only by `proxy.rs`, and every `proxy_call(`
+/// is handed a value that came from an `Outgoing::` constructor or from `session.outgoing(`. (The `compile_fail` doctest in
+/// outgoing.rs shows it cannot be built outside the module.)
+#[test]
+fn nothing_reaches_the_network_except_an_outgoing_through_proxy_rs() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    all_sources(&root, &mut files);
+    for f in files {
+        let rel = f
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(&f).unwrap();
+        let body = text.split("#[cfg(test)]").next().unwrap_or("");
+        if body.contains("reqwest::") {
+            assert_eq!(rel, "proxy.rs", "{rel} reaches the network");
+        }
+        if body.contains(".into_body(") {
+            assert!(
+                rel == "proxy.rs" || rel == "outgoing.rs",
+                "{rel} opens an Outgoing"
+            );
+        }
+    }
+    let judge = src("judge_run.rs");
+    assert!(
+        judge.contains("Outgoing::judge("),
+        "judge_run.rs sends only what Outgoing::judge built"
+    );
+    let proxy = src("proxy.rs");
+    assert!(proxy.contains("session.outgoing(") && proxy.contains("Outgoing::prompt("));
+    for (name, text) in [("judge_run.rs", &judge), ("proxy.rs", &proxy)] {
+        for (i, _) in text.match_indices("proxy_call(") {
+            let call = &text[i..(i + 200).min(text.len())];
+            assert!(
+                call.contains("Outgoing::")
+                    || call.contains("outgoing")
+                    || text[..i].ends_with("pub async fn "),
+                "{name}: a proxy_call is handed something not built by Outgoing: {call}"
+            );
+        }
     }
 }

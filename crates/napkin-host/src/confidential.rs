@@ -47,28 +47,6 @@ fn is_member_path(p: &str) -> bool {
         .any(|k| p.starts_with(k))
 }
 
-/// `%20` and friends decoded: a file name is spelled both ways (the document's own and the URI-encoded one).
-fn decoded(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Some(v) = s
-                .get(i + 1..i + 3)
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
-            {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// `a.b[id]`, `<doc id>#a.b` and `a.b.id` as one list of keys.
 fn segments(address: &str) -> Vec<String> {
     let path = address.split_once('#').map_or(address, |(_, p)| p);
@@ -201,6 +179,61 @@ impl Marks {
         self.covers_path(&path)
     }
 
+    /// True when a mark covers `address` **or lies under it**: a write to `objectives` carries `objectives.behavioural`
+    /// in its old words, so it touches a mark on the child.
+    pub fn touches(&self, address: &str) -> bool {
+        if self.covers(address) {
+            return true;
+        }
+        let path = segments(address);
+        if path.is_empty() {
+            return false;
+        }
+        if self.listed.iter().any(|l| under(&segments(l), &path)) {
+            return true;
+        }
+        let mut last: std::collections::BTreeMap<&str, bool> = std::collections::BTreeMap::new();
+        for (a, closed) in &self.classified {
+            last.insert(a.as_str(), *closed);
+        }
+        last.into_iter()
+            .any(|(a, closed)| closed && under(&segments(a), &path))
+    }
+
+    /// The addresses a person marked: the data's own list and every classify mark that closes (what an agent is
+    /// told was left out, as addresses and never as words).
+    pub fn marked_addresses(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.listed.clone();
+        let mut last: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
+        for (a, closed) in &self.classified {
+            last.insert(
+                a.split_once('#').map_or(a.as_str(), |(_, p)| p).to_string(),
+                *closed,
+            );
+        }
+        out.extend(last.into_iter().filter(|(_, c)| *c).map(|(a, _)| a));
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// The materials (by id) whose licence is client-confidential or that a mark covers, with the file names they name.
+    pub fn closed_materials(&self) -> Vec<(String, Vec<String>)> {
+        let Some(ms) = self.data.get("materials").and_then(Value::as_object) else {
+            return Vec::new();
+        };
+        ms.iter()
+            .filter(|(id, _)| self.covers(&format!("materials[{id}]")))
+            .map(|(id, m)| {
+                let names = ["file", "name", "asset", "filename"]
+                    .iter()
+                    .filter_map(|k| m.get(*k).and_then(Value::as_str).map(String::from))
+                    .collect();
+                (id.clone(), names)
+            })
+            .collect()
+    }
+
     fn covers_path(&self, path: &[String]) -> bool {
         let path = path.to_vec();
         if self.listed.iter().any(|l| under(&path, &segments(l))) {
@@ -256,9 +289,9 @@ impl Marks {
                 ms.values().any(|m| {
                     m.get("licence").and_then(Value::as_str) == Some(CLIENT_CONFIDENTIAL)
                         && ["file", "name", "asset", "filename"].iter().any(|k| {
-                            m.get(*k)
-                                .and_then(Value::as_str)
-                                .is_some_and(|f| decoded(f) == decoded(name))
+                            m.get(*k).and_then(Value::as_str).is_some_and(|f| {
+                                crate::outgoing::asset_key(f) == crate::outgoing::asset_key(name)
+                            })
                         })
                 })
             })
@@ -334,29 +367,6 @@ fn leaves(v: &Value, out: &mut Vec<String>) {
     }
 }
 
-/// A last-resort net, never the control: a request an app built from its own data may hold a long sentence of a
-/// confidential part. Only strings of 24 characters or more are looked for (a short one is a word, and "image/png" is
-/// not a secret), and a key that holds bytes or a name is left alone. The real control is structural: what goes out is
-/// built from [`scrubbed_clan`], decided by address before anything is put in the request.
-pub fn redact(value: &mut Value, withheld: &[String]) {
-    const SKIP: [&str; 6] = ["data", "media_type", "name", "uri", "id", "path"];
-    match value {
-        Value::String(s) => {
-            for w in withheld.iter().filter(|w| w.chars().count() >= 24) {
-                if s.contains(w.as_str()) {
-                    *s = s.replace(w.as_str(), "");
-                }
-            }
-        }
-        Value::Array(a) => a.iter_mut().for_each(|x| redact(x, withheld)),
-        Value::Object(o) => o
-            .iter_mut()
-            .filter(|(k, _)| !SKIP.contains(&k.as_str()))
-            .for_each(|(_, x)| redact(x, withheld)),
-        _ => {}
-    }
-}
-
 /// A document's data as a Napkin-side reader may take it: its own confidential parts gone, and the
 /// parts of each carried ancestor (`upstream.<id>`) gone by that ancestor's own marks. Also how many were
 /// left out and the text of each.
@@ -374,113 +384,6 @@ pub fn scrubbed_data(clan: &ClanFile, data: &Value) -> (Value, usize, Vec<String
     let (v, k, g) = Marks::of_clan(clan).scrub_collect(&data, "");
     gone.extend(g);
     (v, n + k, gone)
-}
-
-/// A copy of `clan` with every confidential part gone, decided by address on each node before anything is built from
-/// it: the data (own and carried, projection included), the three members, the edits that name a confidential part,
-/// and the chain (a decision about a confidential target keeps its ids and no words). Everything an agent or a
-/// middleware is told of a document is read from this copy. Also how many parts were left out. `None` when the copy
-/// cannot be made: the caller sends nothing.
-pub fn scrubbed_clan(clan: &ClanFile) -> Option<(ClanFile, usize)> {
-    use crate::ops::members as mem;
-    let marks = Marks::of_clan(clan);
-    let data = clan
-        .read_entry("shared/data.yaml")
-        .ok()
-        .and_then(|b| serde_yaml::from_slice::<Value>(&b).ok())
-        .unwrap_or(Value::Null);
-    let (data, mut n, _) = scrubbed_data(clan, &data);
-    let to_yaml = |v: &Value| serde_yaml::to_string(v).ok().map(String::into_bytes);
-    let mut replaced: Vec<(String, Vec<u8>)> = Vec::new();
-    if !data.is_null() {
-        replaced.push(("shared/data.yaml".into(), to_yaml(&data)?));
-    }
-    for m in [mem::FACTS, mem::FINDINGS, mem::SOURCES] {
-        if !clan.has_entry(m.path) {
-            continue;
-        }
-        let mut doc = mem::read_doc(clan, m).ok()?;
-        let list = mem::list_for_agent(clan, m);
-        let (kept, k) = marks.scrub(&list, m.key);
-        n += k;
-        doc.insert(m.key.into(), serde_yaml::to_value(&kept).ok()?);
-        replaced.push((
-            m.path.into(),
-            serde_yaml::to_string(&doc).ok()?.into_bytes(),
-        ));
-    }
-    if clan.has_entry(mem::EDITS_PATH) {
-        let mut doc = mem::read_doc(clan, mem::EDITS).ok()?;
-        let edits: Vec<serde_yaml::Value> = mem::read_list(clan, mem::EDITS)
-            .ok()?
-            .into_iter()
-            .filter(|e| mem::entry_key(e).is_none_or(|k| !marks.covers(k)))
-            .collect();
-        doc.insert(mem::EDITS.key.into(), serde_yaml::Value::Sequence(edits));
-        replaced.push((
-            mem::EDITS_PATH.into(),
-            serde_yaml::to_string(&doc).ok()?.into_bytes(),
-        ));
-    }
-    // the chain: a decision about a confidential target keeps its ids and none of its words
-    const KEEP: [&str; 16] = [
-        "id",
-        "kind",
-        "agent",
-        "actor",
-        "handler",
-        "backend",
-        "version",
-        "action",
-        "targets",
-        "cites",
-        "superseded_by",
-        "timestamp",
-        "polarity",
-        "reason_code",
-        "licence",
-        "scope",
-    ];
-    if clan.has_entry("agent/decision-chain.yaml") {
-        let mut chain: Value =
-            serde_yaml::from_slice(&clan.read_entry("agent/decision-chain.yaml").ok()?).ok()?;
-        if let Some(l) = chain.get_mut("decisions").and_then(Value::as_array_mut) {
-            for d in l.iter_mut() {
-                let about = d
-                    .get("targets")
-                    .and_then(Value::as_array)
-                    .is_some_and(|t| t.iter().filter_map(Value::as_str).any(|a| marks.covers(a)));
-                if about {
-                    if let Some(o) = d.as_object() {
-                        let mut slim: serde_json::Map<String, Value> = o
-                            .iter()
-                            .filter(|(k, _)| KEEP.contains(&k.as_str()))
-                            .map(|(k, v)| (k.clone(), v.clone()))
-                            .collect();
-                        slim.insert("rationale".into(), Value::String(String::new()));
-                        *d = Value::Object(slim);
-                        n += 1;
-                    }
-                }
-            }
-        }
-        replaced.push(("agent/decision-chain.yaml".into(), to_yaml(&chain)?));
-    }
-    // free text written beside the document cannot be cleaned by address: with a confidential part, it stays home
-    if n > 0 && clan.has_entry("agent/context.md") {
-        replaced.push(("agent/context.md".into(), Vec::new()));
-    }
-    let mut b = clan_sdk::ClanBuilder::new(clan.manifest().clone());
-    for (path, bytes) in clan.read_all_entries().ok()? {
-        if path == clan_sdk::MANIFEST_PATH || replaced.iter().any(|(p, _)| *p == path) {
-            continue;
-        }
-        b.add_entry(path, bytes);
-    }
-    for (path, bytes) in replaced {
-        b.add_entry(path, bytes);
-    }
-    ClanFile::from_bytes(b.build().ok()?).ok().map(|c| (c, n))
 }
 
 /// The one test. True for a part in `confidential_fields`, a part under a classify mark with
@@ -521,22 +424,22 @@ pub const READERS: &[Reader] = &[
     Reader {
         name: "search index",
         file: "searchindex.rs",
-        calls: "confidential::Marks::of_clan",
+        calls: "SafeDoc::of_clan",
     },
     Reader {
         name: "agent context",
-        file: "ops/read.rs",
-        calls: "confidential::scrubbed_data",
+        file: "outgoing.rs",
+        calls: "pub fn context_of",
     },
     Reader {
-        name: "agent payload",
-        file: "ops/read.rs",
-        calls: "confidential::redact(payload",
-    },
-    Reader {
-        name: "proxy",
+        name: "app request to the middleware",
         file: "proxy.rs",
-        calls: "redact_confidential",
+        calls: "session.outgoing(",
+    },
+    Reader {
+        name: "judge request to the middleware",
+        file: "judge_run.rs",
+        calls: "Outgoing::judge(",
     },
 ];
 
@@ -560,10 +463,6 @@ pub const NO_READER_YET: &[(&str, &str)] = &[
 
 /// Source files that mention a Napkin-side store and are not readers, each with the reason.
 pub const NOT_READERS: &[(&str, &str)] = &[
-    (
-        "judge_run.rs",
-        "sends what ops/judge.rs prepared, and prepares nothing itself",
-    ),
     ("confidential.rs", "is the test itself"),
     (
         "ops/review.rs",

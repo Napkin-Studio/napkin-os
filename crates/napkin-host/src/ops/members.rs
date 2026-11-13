@@ -94,7 +94,7 @@ pub fn entry_key(entry: &serde_yaml::Value) -> Option<&str> {
 }
 
 /// The fields of a source record the projection copies, in order.
-const SOURCE_FIELDS: &[&str] = &[
+pub(crate) const SOURCE_FIELDS: &[&str] = &[
     "uri",
     "title",
     "publisher",

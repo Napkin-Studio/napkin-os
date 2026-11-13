@@ -11,6 +11,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use napkin_host::config::ProxyConfig;
+use napkin_host::outgoing::Outgoing;
 use napkin_host::proxy::proxy_call;
 use napkin_host::{HostConfig, WorkspaceConfig};
 
@@ -58,20 +59,30 @@ fn serve_once() -> (String, std::thread::JoinHandle<String>) {
 #[tokio::test]
 async fn a_middleware_request_carries_the_signed_in_persons_agency() {
     let (url, seen) = serve_once();
-    let body = serde_json::json!({"request_kind": "middleware", "payload": {}});
-    proxy_call(&Cfg(url), "middleware", body, Some("javelin")).await;
+    proxy_call(
+        &Cfg(url),
+        "middleware",
+        Outgoing::prompt("hello"),
+        Some("javelin"),
+    )
+    .await;
     assert!(seen.join().unwrap().contains("x-napkin-agency: javelin"));
 }
 
 #[tokio::test]
 async fn no_agency_no_header_and_no_other_kind_gets_one() {
     let (url, seen) = serve_once();
-    let body = serde_json::json!({"request_kind": "middleware", "payload": {}});
-    proxy_call(&Cfg(url), "middleware", body, None).await;
+    proxy_call(&Cfg(url), "middleware", Outgoing::prompt("hello"), None).await;
     assert!(!seen.join().unwrap().contains("x-napkin-agency"));
 
     // The agent endpoint is not the middleware: it never learns the agency.
     let (url, seen) = serve_once();
-    proxy_call(&Cfg(url), "agent", serde_json::json!({}), Some("javelin")).await;
+    proxy_call(
+        &Cfg(url),
+        "agent",
+        Outgoing::prompt("hello"),
+        Some("javelin"),
+    )
+    .await;
     assert!(!seen.join().unwrap().contains("x-napkin-agency"));
 }

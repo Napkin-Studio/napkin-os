@@ -437,19 +437,18 @@ fn the_proxy_path_sends_no_confidential_part_no_cost_and_no_budget() {
         "the rest of the chain goes"
     );
     // an app's own request: the audience typed into the payload and a confidential file attached are taken out
-    let mut payload = json!({
+    let payload = json!({
         "task": "draft_brief",
-        "input": { "ask": format!("Write it for: {CANARY_AUDIENCE}"), "attachments": [{ "name": CANARY_MATERIAL }, { "name": "logo.png" }] },
+        "input": { "ask": format!("Write it for: {CANARY_AUDIENCE}"), "prompt": format!("Write it for: {CANARY_AUDIENCE}"),
+                   "attachments": [{ "name": CANARY_MATERIAL }, { "name": "logo.png" }] },
     });
-    session.attach_extracted_text(&mut payload);
-    session.redact_confidential(&mut payload);
-    let sent = payload.to_string();
+    let sent = session.outgoing("middleware", &payload).unwrap().inspect()["payload"].to_string();
     assert!(!sent.contains(CANARY_AUDIENCE), "{sent}");
     assert!(
         !sent.contains(CANARY_MATERIAL),
         "the confidential file is still attached: {sent}"
     );
-    assert!(sent.contains("logo.png") && sent.contains("Write it for"));
+    assert!(sent.contains("logo.png"));
 }
 
 #[test]
@@ -459,8 +458,8 @@ fn the_readers_on_the_list_are_the_ones_that_exist_and_the_rest_say_so() {
         "judge",
         "search index",
         "agent context",
-        "agent payload",
-        "proxy",
+        "app request to the middleware",
+        "judge request to the middleware",
     ] {
         assert!(names.contains(&want), "{want}: {names:?}");
     }
@@ -615,7 +614,7 @@ fn spun_off() -> (Rig, DocId) {
     let bytes = with_entries(
         bytes,
         &[
-            ("shared/facts.yaml", &format!("facts:\n- {{id: f1, value: '{FACT_CANARY}', licence: open}}\n- {{id: f2, value: an open value, licence: open}}\n")),
+            ("shared/facts.yaml", &format!("facts:\n- {{id: f1, value: '{FACT_CANARY}', licence: open}}\n- {{id: f2, value: an open value, licence: open, sources: [src_o], quotes: {{src_o: an open quote}}}}\n")),
             ("shared/sources.yaml", &format!("sources:\n- {{id: src_c, title: '{SRC_CANARY}', licence: client-confidential}}\n- {{id: src_o, title: an open source, licence: open}}\n")),
             ("agent/context.md", &format!("Notes: {WHY_CANARY}\n")),
         ],
@@ -676,19 +675,15 @@ fn a_request_keeps_its_technical_strings_and_a_file_is_found_by_either_spelling(
     );
     let session = Session::with_ctx(rig.store(), Ctx::new(Actor::human("maeve@wk").unwrap()));
     session.open(id).unwrap();
-    let mut payload = json!({ "input": { "text": "another way in", "attachments": [
-        { "name": "deck%20one.pdf" }, { "name": "deck one.pdf" }, { "name": "logo.png", "media_type": "image/png", "data": "YW5vdGhlcg==" } ] } });
-    session.attach_extracted_text(&mut payload);
-    session.redact_confidential(&mut payload);
-    let sent = payload.to_string();
+    let payload = json!({ "task": "extract_ask", "input": { "prompt": "another way in", "attachments": [
+        { "name": "deck%20one.pdf" }, { "name": "deck one.pdf" }, { "name": "logo.png", "media_type": "image/png" } ] } });
+    let sent = session.outgoing("middleware", &payload).unwrap().inspect()["payload"].to_string();
     assert!(
         !sent.contains("deck"),
         "a confidential file is attached in one spelling: {sent}"
     );
     assert!(
-        sent.contains("image/png")
-            && sent.contains("another way in")
-            && sent.contains("YW5vdGhlcg=="),
+        sent.contains("image/png") && sent.contains("another way in"),
         "{sent}"
     );
 }
