@@ -565,3 +565,130 @@ fn marks_read_from_a_carried_brief_use_its_own_confidential_list() {
     let m = Marks::from_data(brief());
     assert!(m.covers("audience") && m.covers("objectives.behavioural") && !m.covers("insight"));
 }
+
+// ── structural filtering: members, projections, chain, attachments ──────────
+
+/// `bytes` with extra entries (a member file, a context): `clan()` knows only the data and the assets.
+fn with_entries(bytes: Vec<u8>, entries: &[(&str, &str)]) -> Vec<u8> {
+    let c = ClanFile::from_bytes(bytes).unwrap();
+    let mut b = ClanBuilder::new(c.manifest().clone());
+    for (p, x) in c.read_all_entries().unwrap() {
+        if p != clan_sdk::MANIFEST_PATH && !entries.iter().any(|(e, _)| *e == p) {
+            b.add_entry(p, x);
+        }
+    }
+    for (p, x) in entries {
+        b.add_entry(*p, x.as_bytes().to_vec());
+    }
+    b.build().unwrap()
+}
+
+const FACT_CANARY: &str = "CANARY-fact-the-price-floor-is-eleven-euro";
+const SRC_CANARY: &str = "CANARY-source-the-private-panel-of-client-a";
+const WHY_CANARY: &str = "CANARY-why-under-NDA-until-launch";
+
+/// A brief spun off from a research (`research_x`): its facts file holds f1 (marked corpus false by the research's own
+/// classify decision, carried verbatim with the research's id) and f2 (open), src_c is a client-confidential source,
+/// and the projection holds a copy of each by id.
+fn spun_off() -> (Rig, DocId) {
+    let rig = Rig::new();
+    let mut data = brief_without_list();
+    data["projection"] = json!({
+        "pins": { "f1": { "value": FACT_CANARY, "quotes": { "src_c": SRC_CANARY } },
+                  "f2": { "value": "an open value", "quotes": { "src_c": SRC_CANARY, "src_o": "an open quote" } } },
+        "findings": {},
+        "sources": { "src_c": { "title": SRC_CANARY, "licence": "client-confidential" }, "src_o": { "title": "an open source" } },
+    });
+    let mut chain = classified("research_x#facts[f1]");
+    chain.decisions[0].rationale = WHY_CANARY.into();
+    chain.decisions.push(Decision {
+        id: Some("d_about".into()),
+        kind: Some("verdict".into()),
+        agent: "human:maeve@wk".into(),
+        action: "mark".into(),
+        targets: vec!["research_x#facts[f1]".into()],
+        rationale: WHY_CANARY.into(),
+        timestamp: "2026-11-13T09:00:00Z".into(),
+        ..Default::default()
+    });
+    let bytes = clan("Brief", BRIEF_MAKER, Some("J001"), &data, Some(chain), &[]);
+    let bytes = with_entries(
+        bytes,
+        &[
+            ("shared/facts.yaml", &format!("facts:\n- {{id: f1, value: '{FACT_CANARY}', licence: open}}\n- {{id: f2, value: an open value, licence: open}}\n")),
+            ("shared/sources.yaml", &format!("sources:\n- {{id: src_c, title: '{SRC_CANARY}', licence: client-confidential}}\n- {{id: src_o, title: an open source, licence: open}}\n")),
+            ("agent/context.md", &format!("Notes: {WHY_CANARY}\n")),
+        ],
+    );
+    let id = rig.write("child.clan", bytes);
+    (rig, id)
+}
+
+#[test]
+fn a_spun_off_briefs_carried_marks_licences_and_projections_keep_a_fact_out_of_every_reader() {
+    let (rig, id) = spun_off();
+    let doc = rig.doc(&id);
+    // the mark names the research's id: it still holds on the member wherever it lands, and a source's licence holds
+    assert!(confidential::is_confidential(&doc, "facts[f1]"));
+    assert!(confidential::is_confidential(&doc, "sources[src_c]"));
+    assert!(!confidential::is_confidential(&doc, "facts[f2]"));
+    assert!(confidential::is_confidential(&doc, "projection.pins.f1"));
+    assert!(confidential::is_confidential(
+        &doc,
+        "projection.pins.f2.quotes.src_c"
+    ));
+    assert!(!confidential::is_confidential(&doc, "projection.pins.f2"));
+    let context = napkin_host::ops::read::clan_context_for_agent(&doc).to_string();
+    for canary in [FACT_CANARY, SRC_CANARY, WHY_CANARY] {
+        assert!(
+            !context.contains(canary),
+            "{canary} is in the agent context"
+        );
+    }
+    assert!(
+        context.contains("an open value")
+            && context.contains("an open source")
+            && context.contains("an open quote")
+    );
+    let (feed, n) = confidential::feed_view(&doc);
+    for canary in [FACT_CANARY, SRC_CANARY] {
+        assert!(!feed.to_string().contains(canary), "{canary}: {feed}");
+    }
+    assert!(n >= 2);
+}
+
+#[test]
+fn a_request_keeps_its_technical_strings_and_a_file_is_found_by_either_spelling() {
+    // "image/png" and "another" are in a dropped record too; they stay in the request
+    let rig = Rig::new();
+    let mut data = brief();
+    data["materials"] = json!({ "m1": { "licence": "client-confidential", "file": "deck one.pdf", "media_type": "image/png", "text": "another" } });
+    let id = rig.write(
+        "b.clan",
+        clan(
+            "Brief",
+            BRIEF_MAKER,
+            None,
+            &data,
+            None,
+            &[("deck one.pdf", b"x")],
+        ),
+    );
+    let session = Session::with_ctx(rig.store(), Ctx::new(Actor::human("maeve@wk").unwrap()));
+    session.open(id).unwrap();
+    let mut payload = json!({ "input": { "text": "another way in", "attachments": [
+        { "name": "deck%20one.pdf" }, { "name": "deck one.pdf" }, { "name": "logo.png", "media_type": "image/png", "data": "YW5vdGhlcg==" } ] } });
+    session.attach_extracted_text(&mut payload);
+    session.redact_confidential(&mut payload);
+    let sent = payload.to_string();
+    assert!(
+        !sent.contains("deck"),
+        "a confidential file is attached in one spelling: {sent}"
+    );
+    assert!(
+        sent.contains("image/png")
+            && sent.contains("another way in")
+            && sent.contains("YW5vdGhlcg=="),
+        "{sent}"
+    );
+}

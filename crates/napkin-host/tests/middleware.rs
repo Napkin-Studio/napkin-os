@@ -201,7 +201,8 @@ fn the_agent_context_names_the_document_and_carries_the_members() {
 
     settle(&f, reply_for(&clan));
     let clan = f.session.clan_context_for_agent();
-    assert_eq!(clan["facts"].as_array().unwrap().len(), 2);
+    // both facts hold the client-confidential licence: Napkin's middleware is never told them
+    assert_eq!(clan["facts"].as_array().unwrap().len(), 0);
     assert_eq!(clan["findings"][0]["id"], "fi_01JA0F2B");
     // The identity survives the write; the revision does not.
     let after = on_disk(&f);

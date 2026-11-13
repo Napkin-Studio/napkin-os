@@ -543,7 +543,12 @@ fn without_outsider_text(mut chain: Value) -> Value {
 }
 
 pub fn clan_context_for_agent(doc: &Document) -> Value {
-    let clan = doc.clan();
+    // Everything an agent is told is read from a copy with every confidential part already gone, decided by address
+    // before anything is put in the context (confidential.rs). If the copy cannot be made, nothing is sent.
+    let Some((scrubbed, _)) = confidential::scrubbed_clan(doc.clan()) else {
+        return Value::Null;
+    };
+    let clan = &scrubbed;
     let yaml_to_json = |p: &str| -> Value {
         clan.read_entry(p)
             .ok()
@@ -558,14 +563,7 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
         .unwrap_or(Value::Null);
     let m = clan.manifest();
     let pipeline = yaml_to_json("app/pipeline.yaml");
-    // Confidential parts never leave for Napkin's middleware: the document's own, and each carried ancestor's by
-    // its own marks (confidential.rs). Cost and budget decisions are not an agent's to read either.
-    let marks = confidential::Marks::of_clan(clan);
-    let (data, _, _) = confidential::scrubbed_data(clan, &yaml_to_json("shared/data.yaml"));
-    let listed = |member: members::Member, base: &str| {
-        let v = members::list_for_agent(clan, member);
-        marks.scrub(&v, base).0
-    };
+    // Cost and budget decisions are not an agent's to read.
     let mut chain = without_outsider_text(yaml_to_json("agent/decision-chain.yaml"));
     if let Some(l) = chain.get_mut("decisions").and_then(Value::as_array_mut) {
         l.retain(|d| {
@@ -579,39 +577,24 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
         "document_type": m.document_type,
         "app": m.app.as_ref().map(|a| serde_json::json!({ "name": a.name, "app_id": a.app_id, "version": a.version })),
         "schema": schema,
-        "data": with_upstream_index(clan, data),
+        "data": with_upstream_index(clan, yaml_to_json("shared/data.yaml")),
         "decision_chain": chain,
         "context": clan.read_entry_string("agent/context.md").unwrap_or_default(),
         "lineage": m.lineage.as_ref().map(|l| serde_json::json!({ "parent_id": l.parent_id, "delta": l.delta })),
         "id": clan.document_id(),
         "revision": m.id,
         "version": doc.version().as_str(),
-        "facts": listed(members::FACTS, "facts"),
-        "findings": listed(members::FINDINGS, "findings"),
+        "facts": members::list_for_agent(clan, members::FACTS),
+        "findings": members::list_for_agent(clan, members::FINDINGS),
         // What each fact was read from (publisher, title, link): an agent that
         // writes from the facts names where they came from.
-        "sources": listed(members::SOURCES, "sources"),
+        "sources": members::list_for_agent(clan, members::SOURCES),
         "edits": members::edits_map(clan),
         "pipeline": pipeline,
     });
     // A research started from a brief is told the brief's ask, and only
     // that: extract_ask proposes from it (features/spinoff-and-links.clan).
-    if let Some(mut ask) = upstream_ask(clan, &context["pipeline"]) {
-        // the carried brief's confidential parts are not part of the ask
-        let carried = ask["document_id"].as_str().map(str::to_string);
-        let copy = carried.as_deref().and_then(|id| {
-            let d = yaml_to_json("shared/data.yaml");
-            d.get(UPSTREAM_KEY)?
-                .get(id)
-                .cloned()
-                .map(|c| (id.to_string(), c))
-        });
-        if let (Some((id, copy)), Some(f)) =
-            (copy, ask.get_mut("fields").and_then(Value::as_object_mut))
-        {
-            let cm = confidential::Marks::carried(clan, &id, &copy);
-            f.retain(|k, _| !cm.covers(k));
-        }
+    if let Some(ask) = upstream_ask(clan, &context["pipeline"]) {
         context["upstream_ask"] = ask;
     }
     // The client the document belongs to (its manifest's), so a research
@@ -621,16 +604,10 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
         context["workspace_client"] = json!({ "id": c.id, "name": c.name });
     }
     if runs_brief_tasks(doc, &context["pipeline"]) {
-        // A carried research is the engine's printed form of its facts, which cannot be cleaned by address: the
-        // text of every confidential part of the document and of what it carries is taken out of it.
-        if let Some(up) = upstream_payload(doc) {
-            let (_, _, gone) = confidential::scrubbed_data(clan, &yaml_to_json("shared/data.yaml"));
-            let long: Vec<String> = gone
-                .into_iter()
-                .filter(|g| g.chars().count() >= 8)
-                .collect();
-            let mut payload = up.payload;
-            confidential::redact(&mut payload, &long);
+        // The carried research is printed from the scrubbed copy: its facts, findings and sources are already
+        // filtered by address, so a confidential fact is not in the engine's input at all.
+        if let Some(up) = extract::upstream(clan, &account_people()) {
+            let payload = up.payload;
             context["upstream_payload"] = payload;
             if !up.skipped.is_empty() {
                 context["upstream_skipped"] = up
@@ -1336,8 +1313,27 @@ mod tests {
             serde_json::json!([{ "what": "campaign.categories",
                 "why": "no category maps to one of the engine's; the engine chooses its own" }])
         );
-        // It is the printer's output, exactly.
-        assert_eq!(*up, upstream_payload(&b).unwrap().payload);
+        // It is the printer's output over the document with its confidential parts gone: a fact whose licence is
+        // client-confidential is not in it, and every other fact is.
+        let whole = upstream_payload(&b).unwrap().payload;
+        let ids = |v: &Value| -> Vec<String> {
+            v["facts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|f| f["id"].as_str().map(String::from))
+                .collect()
+        };
+        let (kept, all) = (ids(up), ids(&whole));
+        assert!(
+            kept.len() < all.len(),
+            "the example holds a client-confidential fact"
+        );
+        assert!(kept.iter().all(|i| all.contains(i)));
+        assert!(
+            !kept.contains(&"f_01JA0B3R5S".to_string()),
+            "the client's own confidential figure is not sent"
+        );
         // The people are named by the dummy account, never by a raw id.
         let text = up.to_string();
         assert!(text.contains("\"who\":\"Aoife\"") && text.contains("\"who\":\"Ciarán\""));

@@ -612,7 +612,10 @@ async fn job_decisions(
 fn without_budget(line: &str, number: &str) -> String {
     let kept: Vec<&str> = line
         .split_inclusive(". ")
-        .filter(|s| !s.to_ascii_lowercase().contains("budget"))
+        .filter(|s| {
+            let l = s.to_ascii_lowercase();
+            !(l.contains("budget") || l.contains(" hour"))
+        })
         .collect();
     let out = kept.concat();
     if out.trim().is_empty() {

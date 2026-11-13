@@ -293,7 +293,7 @@ def run(req, caps) -> tuple[dict, None, list]:
         return {"quote": quote(backend)}, None, []
     # Confidential parts are left out by the host before the request is built (napkin-host confidential.rs); the
     # request holds no flag and no copy of one, so there is nothing here to drop.
-    given = assemble_input(req.inp)
+    given = assemble_input(req.inp or {})
     kind, content = given["work"]["kind"], given["work"]["content"]
     tests = rubric.tests_for(kind)
     pending = [t for t in tests if t["method"] == "llm"]
