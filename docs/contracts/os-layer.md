@@ -230,6 +230,12 @@ any Napkin-side store that outlives the agency's own documents (run logs
 with bodies included). Confidential is not an export filter: nothing a client
 sees is filtered by it.
 
+**What leaves** (*2026-11-13, replaces the subtract-from-a-copy reading*). Everything sent to the middleware is built by
+name from a `SafeDoc` (`crates/napkin-host/src/outgoing.rs`) into a sealed `Outgoing`, the only value `proxy_call`
+accepts; the mark closes what it names and what it closes (copies, quotes, findings that cite it, files by name and
+hash). A mark's `model` flag is ignored: a closed part is never sent to any agent. A confidential figure a person types into
+a question to an agent is the person's own act, in a typed text slot only.
+
 **The one test** (*added 2026-11-13*, features/align-confidential-prices.clan).
 `napkin-host` has one function, `confidential::is_confidential(doc, address)`
 (`crates/napkin-host/src/confidential.rs`), true for a part in
@@ -1386,8 +1392,9 @@ a piece and another asked for changes) and `same spot` (two reviewers' pins with
 
 **Never in a prompt.** What a client typed into a link (a comment's text, the
 words of an answer by link, a reviewer's advice) stays in the chain, in the
-client's vault. `clan_context_for_agent` removes it from the `decision_chain` it
-sends to the middleware; no EU-pinned route asks for it yet.
+client's vault. The `decision_chain` the host sends to the middleware is an allow list
+(`DECISION_ALLOW` in `outgoing.rs`): a `client_review` entry is sent without `said` or the comment's text, and `before`,
+`reasoning` and every unlisted key are never sent; no EU-pinned route asks for the words yet.
 
 **The emailed code.** Six digits, valid for the window it was made in and the one before.
 Five tries and three mails per link per ten minutes (in memory), and, persisted per link

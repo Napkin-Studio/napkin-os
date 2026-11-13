@@ -54,6 +54,24 @@ name the stand-in, its port, or branch on which implementation answered.
   `app/pipeline.yaml`. The host sends the whole `clan` — the document as it
   holds it now — on **every** request, `job_status` included: a
   `start_campaign` job reads it on each poll (§8.4).
+- **The context is an allow list, built by name** (*2026-11-13*, features/align-confidential-prices.clan;
+  `crates/napkin-host/src/outgoing.rs`). Nothing is copied from the document and subtracted from: each key
+  of `clan` is read by name, and a thing nobody named is not sent. Concretely: `data` holds only the keys of the
+  app's `AGENT_SPECS` row (never `projection` as stored, `upstream`, `locked`, `signers`, `handoffs`,
+  `budget_hours`, `confidential_fields`); `facts`, `findings`, `sources` and `edits` hold only listed fields;
+  `decision_chain` holds only the kinds on `DECISION_ALLOW`, only each kind's listed fields, and **never `before`,
+  `reasoning` or any other key**; `run_cost`, `set_budget` and any kind not listed are not sent, so no cost or budget
+  reaches a task. A part marked Confidential (`confidential_fields`, a classify mark with `corpus: false`, a source or
+  material licensed `client-confidential`) is not sent, nor is what it closes: a fact copied under a new id, a
+  fact left with no open source, a finding that cites a closed fact, a quote from a closed source (the fact keeps its
+  value when one source is open), a decision whose `targets`, `fields_changed`, `before` keys or `cites` touch one
+  (it keeps its ids and no words), and a file of a closed material under any spelling or by hash. `context` (the
+  `agent/context.md` notes) is sent only when the document holds no mark. `clan.withheld` is
+  `{count, addresses[], dropped_keys?}`: addresses and ids, never values, so a task does not draft over a part it
+  was not shown. A request names its task and only the keys its row of `TASK_SLOTS` lists, each typed (id, bool,
+  words, field key, person text, answers, attachments); any other key is dropped and counted; an unknown task is
+  `400`; an id or a field that names a closed part is `422 confidential_target`. The host fills `text`, `image`,
+  `document` and `images` of an attachment from the asset itself.
 - **Upstream is sent as an index** (2026-09-29). A spun-off document holds
   its parent's data frozen at `data.upstream.<id>` (Contract 4 §5), often
   larger than the document itself. The host replaces it in `clan.data` with

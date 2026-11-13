@@ -838,7 +838,9 @@ def stated(value, gate):
 def doc_clan(with_roster=False, pipeline=None):
     clan = {"id": DOC, "version": "1", "app": {"app_id": "campaign-research", "version": "1"},
             "data": {"campaign": {"brand": stated({"ref": "brand/harbour-tonic", "name": "Harbour Tonic"}, "created")}},
-            "facts": [], "findings": [], "decision_chain": {"decisions": []}, "context": "", "lineage": None}
+            "facts": [], "findings": [], "decision_chain": {"decisions": []}, "context": "", "lineage": None,
+            # what the host leaves out, as addresses and ids and never values (middleware-api section 1): a task must take it
+            "withheld": {"count": 0, "addresses": []}}
     if pipeline is not None:
         clan["pipeline"] = pipeline
     if with_roster:
