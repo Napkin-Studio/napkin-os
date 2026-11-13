@@ -1258,7 +1258,8 @@ def poll(doc, inp):
 def envelope(task, handler, job, result, change, hits):
     with_reasoning(change, result)
     return {"api": API, "task": task, "handler": handler, "job": job, "result": result,
-            "change": change, "trace": trace(hits)}
+            "change": change, "trace": trace(hits),
+            "usage": {"estimate_eur": 0.0, "charged_eur": 0.0, "route": "mock"}}  # nothing is charged here
 
 
 # ---------------------------------------------------------------------------

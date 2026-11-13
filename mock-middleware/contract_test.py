@@ -327,6 +327,10 @@ class Suite:
         u = tr.get("usage")
         check(isinstance(u, dict) and all(isinstance(u.get(k), int) and u[k] >= 0
                                           for k in ("input_tokens", "output_tokens")), "trace.usage needs ints")
+        c = body.get("usage")
+        check(isinstance(c, dict) and all(isinstance(c.get(k), (int, float)) and c[k] >= 0
+                                          for k in ("estimate_eur", "charged_eur")) and "route" in c,
+              "usage needs estimate_eur, charged_eur and route")
         return body
 
     def error(self, status, body, want_status, want_types):

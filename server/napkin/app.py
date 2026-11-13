@@ -127,8 +127,9 @@ class Middleware:
                 "usage": caps.usage.as_dict() if caps is not None else {"input_tokens": 0, "output_tokens": 0}}
 
     def envelope(self, task, handler, job, result, change, caps, hits=()):
+        spent = getattr(caps, "spend_usage", None) or {"estimate_eur": 0.0, "charged_eur": 0.0, "route": None}
         return {"api": API, "task": task, "handler": handler, "job": job, "result": result, "change": change,
-                "trace": self.trace(caps, hits)}
+                "trace": self.trace(caps, hits), "usage": spent}
 
     def brief_envelope(self, job, change):
         """Brief Maker's replies (§10.6): the job's own task and handler, the

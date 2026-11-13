@@ -369,3 +369,29 @@ def test_trust_is_earned_only_when_every_number_clears():
     assert not few["earned"] and "30 decided" in " ".join(few["failing"])
     assert not calibrate.report(rows(100, 100, repeat_same=False))["earned"]
     assert calibrate.wilson_lower(0, 0) == 0.0 and 0.8 < calibrate.wilson_lower(95, 100) < 0.95
+
+
+# -- confidential parts (features/align-confidential-prices.clan) -----------------------------------
+
+def test_a_part_flagged_confidential_is_dropped_before_any_check_or_model_sees_it(yes):
+    flagged = json.loads(json.dumps(SCRIPT))
+    flagged["script"]["beats"].append({"id": "b3", "kind": "voice", "role": "FVO", "text": CANARY, "confidential": True})
+    brief = {**BRIEF, "audience": {"confidential": True, "value": CANARY + " audience"}}
+    model = JudgeModel()
+    out = middleware(model).handle(body(content=flagged, brief=brief))
+    assert out["result"]["not_read"] == 2
+    assert model.calls, "the model backend ran"
+    for _, payload, _ in model.calls:
+        assert "Canary" not in json.dumps(payload)
+    assert "Canary" not in json.dumps(out["result"])
+
+
+def test_the_envelope_hands_back_the_runs_cost_and_the_fixture_backend_costs_nothing(yes, monkeypatch):
+    monkeypatch.setenv("NAPKIN_JUDGE_PRICE_EUR", "0.04")
+    out = middleware().handle(body())
+    u = out["usage"]
+    assert u["estimate_eur"] == 0.04 and u["charged_eur"] == 0.04 and u["route"]
+    monkeypatch.setenv("NAPKIN_JUDGE_BACKEND", "fixture")
+    out = middleware().handle(body())
+    assert out["usage"] == {"estimate_eur": 0.0, "charged_eur": 0.0, "route": "fixture"}
+    assert out["result"]["not_read"] == 0
