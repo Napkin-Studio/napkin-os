@@ -587,10 +587,15 @@ async fn job_decisions(
                 .and_then(|v| v.get("hours"))
                 .and_then(|h| h.as_f64());
             let shown = d.kind.as_deref() != Some("set_budget") || money;
+            let said = if money {
+                d.rationale.clone()
+            } else {
+                without_budget(&d.rationale, &number)
+            };
             serde_json::json!({
                 "id": d.id, "kind": d.kind, "action": d.action, "agent": d.agent,
                 "actor": d.actor, "at": d.timestamp,
-                "what": if shown { d.rationale.clone() } else { format!("Recorded the budget of {number}.") },
+                "what": if shown { said } else { format!("Recorded the budget of {number}.") },
                 "hours": if money { hours } else { None },
             })
         })
@@ -600,6 +605,21 @@ async fn job_decisions(
         "decisions": rows,
         "can_record_budget": crate::roles::may_set_budget(&roles),
     })))
+}
+
+/// A line of a job's chain with every sentence that names the budget taken out (older lines of kind edit read
+/// "Set the budget of J001 from none to 80 hours."): what a role that is not sent the hours may read.
+fn without_budget(line: &str, number: &str) -> String {
+    let kept: Vec<&str> = line
+        .split_inclusive(". ")
+        .filter(|s| !s.to_ascii_lowercase().contains("budget"))
+        .collect();
+    let out = kept.concat();
+    if out.trim().is_empty() {
+        format!("Changed {number}.")
+    } else {
+        out.trim().to_string()
+    }
 }
 
 /// A job's stage, as its documents' decisions have it. Read-only: it is never typed in.
@@ -1499,4 +1519,28 @@ fn attachment(content_type: &str, filename: &str, bytes: Vec<u8>) -> Response {
         bytes,
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod budget_words {
+    use super::without_budget;
+
+    #[test]
+    fn an_old_edit_line_loses_its_budget_sentence_and_keeps_the_rest() {
+        assert_eq!(
+            without_budget("Set the budget of J001 from none to 80 hours.", "J001"),
+            "Changed J001."
+        );
+        assert_eq!(
+            without_budget(
+                "Renamed J001 from \"A\" to \"B\". Set the budget of J001 from 40 hours to 90 hours.",
+                "J001"
+            ),
+            "Renamed J001 from \"A\" to \"B\"."
+        );
+        assert_eq!(
+            without_budget("Moved the deadline of J001 from x to y.", "J001"),
+            "Moved the deadline of J001 from x to y."
+        );
+    }
 }

@@ -181,7 +181,7 @@ fn job_rig() -> (Rig, DocId, DocId) {
             SCRIPT_EDITOR,
             Some("J001"),
             &script(),
-            Some(classified(&format!("{sid}#script.beats[b3]"))),
+            Some(classified("script.beats[b3]")),
             &[("CANARY-material.pdf", b"x"), ("logo.png", b"y")],
         ),
     );
@@ -192,7 +192,6 @@ fn job_rig() -> (Rig, DocId, DocId) {
 fn the_three_sources_of_the_mark_are_each_found_by_the_one_function() {
     let (rig, s, b) = job_rig();
     let script = rig.doc(&s);
-    let sid = script.clan().document_id().to_string();
     // 1. a part in confidential_fields
     assert!(confidential::is_confidential(&script, "script.beats[b2]"));
     assert!(confidential::is_confidential(&rig.doc(&b), "audience"));
@@ -205,9 +204,11 @@ fn the_three_sources_of_the_mark_are_each_found_by_the_one_function() {
         "objectives.commercial"
     ));
     // 2. a part under a classify mark with corpus false
-    assert!(confidential::is_confidential(
+    assert!(confidential::is_confidential(&script, "script.beats[b3]"));
+    // a mark that names another document is not this document's
+    assert!(!confidential::is_confidential(
         &script,
-        &format!("{sid}#script.beats[b3]")
+        "other_doc#script.beats[b1]"
     ));
     assert!(!confidential::is_confidential(&script, "script.beats[b1]"));
     // 3. a material with licence client-confidential
@@ -328,46 +329,148 @@ fn the_search_index_lists_no_file_of_a_confidential_material() {
     );
 }
 
-/// The layer feed, harvest, evals and the run log's bodies take a document through one view.
-#[test]
-fn the_layer_feed_harvest_and_the_run_log_take_the_documents_data_through_the_one_view() {
-    let (rig, s, _b) = job_rig();
-    let doc = rig.doc(&s);
-    for reader in confidential::READERS {
-        let (view, left_out) = confidential::feed_view(&doc);
-        let text = view.to_string();
-        assert!(
-            !text.contains("CANARY"),
-            "the {} reader holds a canary: {text}",
-            reader.name
-        );
-        assert!(
-            text.contains("Tonight, try something new."),
-            "the {} reader still gets the open work",
-            reader.name
-        );
-        assert_eq!(
-            left_out, 3,
-            "{}: two beats and the material, counted",
-            reader.name
-        );
-    }
+/// A script that carries a brief (`upstream.brief_x`) whose audience is marked only by a classify decision in the
+/// carrying chain (`brief_x#audience`, corpus false), as a spin-off keeps it.
+fn carrying_rig() -> (Rig, DocId) {
+    let rig = Rig::new();
+    let mut data = script();
+    data["upstream"] = json!({ "brief_x": brief_without_list() });
+    let id = rig.write(
+        "carrier.clan",
+        clan(
+            "Script",
+            SCRIPT_EDITOR,
+            Some("J001"),
+            &data,
+            Some(classified("brief_x#audience")),
+            &[],
+        ),
+    );
+    (rig, id)
+}
+
+fn brief_without_list() -> Value {
+    let mut b = brief();
+    b.as_object_mut().unwrap().remove("confidential_fields");
+    b
 }
 
 #[test]
-fn every_reader_is_on_the_list_and_none_was_dropped() {
+fn a_carried_briefs_classify_mark_is_honoured_by_judge_the_feed_and_the_agent_context() {
+    let (rig, id) = carrying_rig();
+    let store = rig.store();
+    let doc = rig.doc(&id);
+    let ctx = Ctx::new(Actor::human("maeve@wk").unwrap());
+    // Judge
+    let p = judge::prepare(&*store, &ctx, &doc, None).unwrap();
+    let request = p.request(doc.version().as_str()).to_string();
+    assert!(
+        !request.contains(CANARY_AUDIENCE),
+        "the carried audience left in the request"
+    );
+    assert!(request.contains("The easy way into Irish whiskey."));
+    assert!(p.brief.not_read >= 1);
+    // the feed view and the agent context
+    let (view, n) = confidential::feed_view(&doc);
+    assert!(!view.to_string().contains(CANARY_AUDIENCE), "{view}");
+    assert!(n >= 1);
+    let context = napkin_host::ops::read::clan_context_for_agent(&doc).to_string();
+    assert!(
+        !context.contains(CANARY_AUDIENCE),
+        "the carried audience is in the agent's context"
+    );
+    assert!(
+        context.contains("Tonight, try something new."),
+        "the open parts still go"
+    );
+}
+
+/// The agent context and the payload the proxy sends are built from one document: a brief with a confidential audience,
+/// a run's cost and a recorded budget in its chain, and an app that put the audience in its own request.
+#[test]
+fn the_proxy_path_sends_no_confidential_part_no_cost_and_no_budget() {
+    let rig = Rig::new();
+    let mut chain = classified("x#nothing");
+    chain.decisions.clear();
+    for kind in ["run_cost", "set_budget", "edit"] {
+        chain.decisions.push(Decision {
+            id: Some(format!("d_{kind}")),
+            kind: Some(kind.into()),
+            agent: "judge".into(),
+            action: kind.into(),
+            rationale: format!("a {kind} line"),
+            timestamp: "2026-11-13T09:00:00Z".into(),
+            ..Default::default()
+        });
+    }
+    let mut data = brief();
+    data["materials"] = json!({ "m1": { "licence": "client-confidential", "file": CANARY_MATERIAL, "text": "CANARY-material-text" } });
+    let id = rig.write(
+        "b.clan",
+        clan(
+            "Brief",
+            BRIEF_MAKER,
+            Some("J001"),
+            &data,
+            Some(chain),
+            &[(CANARY_MATERIAL, b"x")],
+        ),
+    );
+    let session = Session::with_ctx(rig.store(), Ctx::new(Actor::human("maeve@wk").unwrap()));
+    session.open(id).unwrap();
+    let context = session.clan_context_for_agent().to_string();
+    assert!(
+        !context.contains(CANARY_AUDIENCE),
+        "the audience is in the context the proxy sends"
+    );
+    assert!(!context.contains("CANARY-behaviour") && !context.contains("CANARY-material-text"));
+    assert!(
+        context.contains("The easy way into Irish whiskey."),
+        "the open fields still go"
+    );
+    assert!(
+        !context.contains("a run_cost line") && !context.contains("a set_budget line"),
+        "cost and budget stay out"
+    );
+    assert!(
+        context.contains("a edit line"),
+        "the rest of the chain goes"
+    );
+    // an app's own request: the audience typed into the payload and a confidential file attached are taken out
+    let mut payload = json!({
+        "task": "draft_brief",
+        "input": { "ask": format!("Write it for: {CANARY_AUDIENCE}"), "attachments": [{ "name": CANARY_MATERIAL }, { "name": "logo.png" }] },
+    });
+    session.attach_extracted_text(&mut payload);
+    session.redact_confidential(&mut payload);
+    let sent = payload.to_string();
+    assert!(!sent.contains(CANARY_AUDIENCE), "{sent}");
+    assert!(
+        !sent.contains(CANARY_MATERIAL),
+        "the confidential file is still attached: {sent}"
+    );
+    assert!(sent.contains("logo.png") && sent.contains("Write it for"));
+}
+
+#[test]
+fn the_readers_on_the_list_are_the_ones_that_exist_and_the_rest_say_so() {
     let names: Vec<&str> = confidential::READERS.iter().map(|r| r.name).collect();
     for want in [
         "judge",
         "search index",
-        "layer feed",
-        "harvest",
-        "run log bodies",
+        "agent context",
+        "agent payload",
+        "proxy",
     ] {
-        assert!(
-            names.contains(&want),
-            "{want} is not a reader on the list: {names:?}"
-        );
+        assert!(names.contains(&want), "{want}: {names:?}");
+    }
+    // a store with no reader on this branch is listed as such, with its reason, and is not claimed as tested
+    let none: Vec<&str> = confidential::NO_READER_YET
+        .iter()
+        .map(|(n, _)| *n)
+        .collect();
+    for want in ["layer feed", "harvest", "run log bodies"] {
+        assert!(none.contains(&want) && !names.contains(&want), "{want}");
     }
 }
 

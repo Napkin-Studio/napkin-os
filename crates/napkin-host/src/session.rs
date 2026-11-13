@@ -395,6 +395,13 @@ impl Session {
         }
     }
 
+    /// `payload` without the text of any confidential part of the open document (and of what it carries).
+    pub fn redact_confidential(&self, payload: &mut Value) {
+        if let Some(d) = self.view.lock().unwrap().open.as_ref() {
+            read::redact_confidential(d, payload);
+        }
+    }
+
     /// The provenance bundle an agent reads; `null` with nothing open.
     pub fn clan_context_for_agent(&self) -> Value {
         self.view

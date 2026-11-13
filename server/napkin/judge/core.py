@@ -70,33 +70,6 @@ def work_content(kind: str, c: dict) -> dict:
     return out
 
 
-def drop_confidential(node):
-    """The second place a confidential part is dropped (the host leaves them out first). A part the host flagged
-    `confidential: true`, in the work or the brief, is removed whole, so a part that arrives anyway never reaches a check
-    or a model. Returns (the input without them, how many were dropped)."""
-    if isinstance(node, dict):
-        if node.get("confidential") is True:
-            return None, 1
-        out, n = {}, 0
-        for k, v in node.items():
-            kept, m = drop_confidential(v)
-            n += m
-            if m and kept is None:
-                continue
-            out[k] = kept
-        return out, n
-    if isinstance(node, list):
-        out, n = [], 0
-        for v in node:
-            kept, m = drop_confidential(v)
-            n += m
-            if m and kept is None:
-                continue
-            out.append(kept)
-        return out, n
-    return node, 0
-
-
 def assemble_input(inp: dict) -> dict:
     """The one place the request's input is built from: {work{kind, content}, brief{approved fields}, rubric_version}.
     An allow list at every level; anything else in the request is dropped before a model or a check sees it."""
@@ -318,8 +291,9 @@ def run(req, caps) -> tuple[dict, None, list]:
     backend = backend_name()                       # unset is an error; it never falls through
     if (req.inp or {}).get("quote") is True:
         return {"quote": quote(backend)}, None, []
-    inp, not_read = drop_confidential(req.inp or {})
-    given = assemble_input(inp)
+    # Confidential parts are left out by the host before the request is built (napkin-host confidential.rs); the
+    # request holds no flag and no copy of one, so there is nothing here to drop.
+    given = assemble_input(req.inp)
     kind, content = given["work"]["kind"], given["work"]["content"]
     tests = rubric.tests_for(kind)
     pending = [t for t in tests if t["method"] == "llm"]
@@ -340,7 +314,7 @@ def run(req, caps) -> tuple[dict, None, list]:
         other = llm_answers(caps, given["work"], given["brief"], pending)
         phash = prompt_hash(kind)
     result = {"tests": merge(kind, code, other), "backend": backend, "model": model, "rubric_version": rubric.version(),
-              "prompt_hash": phash, "price_eur": price_eur(backend), "not_read": not_read}
+              "prompt_hash": phash, "price_eur": price_eur(backend)}
     caps.spend_usage = usage                       # the envelope hands it back; the host writes the run_cost decision
     log.info("judge_work kind=%s backend=%s tests=%d fails=%d", kind, backend, len(result["tests"]),
              sum(t["value"] == "fail" for t in result["tests"]))

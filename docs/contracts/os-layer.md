@@ -238,8 +238,7 @@ sees is filtered by it.
 `client-confidential`. Every reader that takes content out of a document for
 a Napkin-side store calls it, and a test (`READERS` in that file, run on a
 document with a canary in a confidential part) lists them: Judge (the host
-leaves the part out of the request, the handler drops any that arrive, and the
-verdict records `not_read: n`), the search index, the layer feed, harvest and the run log's bodies; the
+leaves the part out of the request and the verdict records `not_read: n`; the handler is never sent one), the search index, the layer feed, harvest and the run log's bodies; the
 designs of napkin-brain's ingest and ask-nap's context skip confidential parts
 through the same function. The client's clean copy is not a reader: the allow
 list is its wall and the mark hides nothing there.

@@ -148,6 +148,8 @@ pub async fn api_proxy(
     // Splice each attachment's cached extracted text (the `.extracted/` sidecar)
     // into the payload so the agent reads document contents, not just filenames.
     session.attach_extracted_text(&mut payload);
+    // Confidential parts never leave for the middleware, whatever the app put in its request.
+    session.redact_confidential(&mut payload);
     let clan_ctx = session.clan_context_for_agent();
     let outgoing =
         serde_json::json!({ "request_kind": kind, "payload": payload, "clan": clan_ctx });

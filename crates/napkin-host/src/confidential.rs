@@ -71,7 +71,31 @@ impl Marks {
             }
             let Some(l) = &d.licence else { continue };
             for t in &d.targets {
+                // `<doc id>#path` names one document; a mark on a carried ancestor is read by `carried`
+                if t.split_once('#')
+                    .is_some_and(|(id, _)| id != clan.document_id())
+                {
+                    continue;
+                }
                 m.classified.push((t.clone(), l.corpus == Some(false)));
+            }
+        }
+        m
+    }
+
+    /// The marks of an ancestor's frozen copy (`data.upstream.<id>`) that `clan` carries: the copy's own list and
+    /// licences, and the classify marks in the carrying document's chain that name that ancestor (`<id>#path`).
+    pub fn carried(clan: &ClanFile, id: &str, copy: &Value) -> Marks {
+        let mut m = Marks::from_data(copy.clone());
+        for d in crate::library::chain_of(clan).decisions.iter().rev() {
+            if d.kind.as_deref() != Some("classify") || d.superseded_by.is_some() {
+                continue;
+            }
+            let Some(l) = &d.licence else { continue };
+            for t in &d.targets {
+                if t.split_once('#').is_some_and(|(on, _)| on == id) {
+                    m.classified.push((t.clone(), l.corpus == Some(false)));
+                }
             }
         }
         m
@@ -173,12 +197,20 @@ impl Marks {
     /// `value` in the document's data (empty for the whole of it). Object keys extend the address
     /// with a dot; an array element with an `id` with `[id]`.
     pub fn scrub(&self, value: &Value, base: &str) -> (Value, usize) {
-        let mut n = 0;
-        let v = self.scrub_at(value, base, &mut n);
+        let (v, n, _) = self.scrub_collect(value, base);
         (v, n)
     }
 
-    fn scrub_at(&self, value: &Value, at: &str, n: &mut usize) -> Value {
+    /// [`scrub`](Self::scrub), and the text of every leaf that was left out: what a request built by an
+    /// app (which the host cannot read by address) is then cleaned of.
+    pub fn scrub_collect(&self, value: &Value, base: &str) -> (Value, usize, Vec<String>) {
+        let mut n = 0;
+        let mut gone = Vec::new();
+        let v = self.scrub_at(value, base, &mut n, &mut gone);
+        (v, n, gone)
+    }
+
+    fn scrub_at(&self, value: &Value, at: &str, n: &mut usize, gone: &mut Vec<String>) -> Value {
         match value {
             Value::Object(o) => {
                 let mut out = serde_json::Map::new();
@@ -190,8 +222,9 @@ impl Marks {
                     };
                     if self.covers(&here) {
                         *n += 1;
+                        leaves(v, gone);
                     } else {
-                        out.insert(k.clone(), self.scrub_at(v, &here, n));
+                        out.insert(k.clone(), self.scrub_at(v, &here, n, gone));
                     }
                 }
                 Value::Object(out)
@@ -207,9 +240,10 @@ impl Marks {
                         let here = format!("{at}[{key}]");
                         if self.covers(&here) {
                             *n += 1;
+                            leaves(v, gone);
                             None
                         } else {
-                            Some(self.scrub_at(v, &here, n))
+                            Some(self.scrub_at(v, &here, n, gone))
                         }
                     })
                     .collect(),
@@ -217,6 +251,52 @@ impl Marks {
             other => other.clone(),
         }
     }
+}
+
+/// The strings under a value (at least 4 characters: a word of one letter is not a secret).
+fn leaves(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) if s.trim().chars().count() >= 4 => out.push(s.trim().to_string()),
+        Value::Array(a) => a.iter().for_each(|x| leaves(x, out)),
+        Value::Object(o) => o.values().for_each(|x| leaves(x, out)),
+        _ => {}
+    }
+}
+
+/// `value` with every occurrence of the withheld texts taken out of its strings, and a string that is
+/// nothing but one dropped: a request an app built from its own data cannot name its parts by address.
+pub fn redact(value: &mut Value, withheld: &[String]) {
+    match value {
+        Value::String(s) => {
+            for w in withheld {
+                if s.contains(w.as_str()) {
+                    *s = s.replace(w.as_str(), "");
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| redact(x, withheld)),
+        Value::Object(o) => o.values_mut().for_each(|x| redact(x, withheld)),
+        _ => {}
+    }
+}
+
+/// A document's data as a Napkin-side reader may take it: its own confidential parts gone, and the
+/// parts of each carried ancestor (`upstream.<id>`) gone by that ancestor's own marks. Also how many were
+/// left out and the text of each.
+pub fn scrubbed_data(clan: &ClanFile, data: &Value) -> (Value, usize, Vec<String>) {
+    let mut data = data.clone();
+    let (mut n, mut gone) = (0, Vec::new());
+    if let Some(up) = data.get_mut("upstream").and_then(Value::as_object_mut) {
+        for (id, copy) in up.iter_mut() {
+            let (v, k, g) = Marks::carried(clan, id, copy).scrub_collect(copy, "");
+            *copy = v;
+            n += k;
+            gone.extend(g);
+        }
+    }
+    let (v, k, g) = Marks::of_clan(clan).scrub_collect(&data, "");
+    gone.extend(g);
+    (v, n + k, gone)
 }
 
 /// The one test. True for a part in `confidential_fields`, a part under a classify mark with
@@ -233,9 +313,9 @@ pub fn is_confidential_in(clan: &ClanFile, address: &str) -> bool {
 /// The document's data as a Napkin-side store may take it: the parts the mark covers are gone. The
 /// layer feed, harvest, evals and the run log's bodies read a document through this and nothing else.
 pub fn feed_view(doc: &Document) -> (Value, usize) {
-    let m = Marks::of(doc);
     let data = crate::ops::read::data_json(doc);
-    m.scrub(&data, "")
+    let (v, n, _) = scrubbed_data(doc.clan(), &data);
+    (v, n)
 }
 
 /// A reader: a place that takes content out of a document for a store that outlives it.
@@ -260,39 +340,50 @@ pub const READERS: &[Reader] = &[
         calls: "confidential::Marks::of_clan",
     },
     Reader {
-        name: "layer feed",
-        file: "confidential.rs",
-        calls: "feed_view",
+        name: "agent context",
+        file: "ops/read.rs",
+        calls: "confidential::scrubbed_data",
     },
     Reader {
-        name: "harvest",
-        file: "confidential.rs",
-        calls: "feed_view",
+        name: "agent payload",
+        file: "ops/read.rs",
+        calls: "confidential::redact(payload",
     },
     Reader {
-        name: "run log bodies",
-        file: "confidential.rs",
-        calls: "feed_view",
+        name: "proxy",
+        file: "proxy.rs",
+        calls: "redact_confidential",
     },
+];
+
+/// Napkin-side stores the contract names that have no reader on this branch. Nothing here takes a document's
+/// content out today (checked: no module writes to a layer, harvests, or logs a body from a document), so there
+/// is nothing to test. The reader that first does must call [`is_confidential`] (or [`feed_view`]) and be added to
+/// [`READERS`] with a behavioural test; this list is not a test of anything.
+pub const NO_READER_YET: &[(&str, &str)] = &[
+    (
+        "layer feed",
+        "the layers learn only from accepted work, in the middleware, not built in the host",
+    ),
+    ("harvest", "the client-accepted harvest is not built"),
+    (
+        "run log bodies",
+        "the run log is the middleware's (Python) and keeps bodies off by default; no host reader",
+    ),
+    ("napkin-brain ingest", "not built (record napkin-brain)"),
+    ("ask-nap context", "not built (record ask-nap)"),
 ];
 
 /// Source files that mention a Napkin-side store and are not readers, each with the reason.
 pub const NOT_READERS: &[(&str, &str)] = &[
     (
-        "proxy.rs",
-        "sends a request somebody else built; the request builders are the readers",
-    ),
-    (
         "judge_run.rs",
         "sends what ops/judge.rs prepared, and prepares nothing itself",
     ),
-    (
-        "confidential.rs",
-        "is the test itself",
-    ),
+    ("confidential.rs", "is the test itself"),
     (
         "ops/review.rs",
-        "writes a person's mark and verdict into the document; the layers learn only from accepted work, through feed_view",
+        "writes a person's mark and verdict into the document and reads nothing out of it for a store",
     ),
 ];
 

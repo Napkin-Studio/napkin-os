@@ -474,14 +474,19 @@ fn brief_ref_of(doc: &Document, data: &Value, marks: &Marks, moved: bool) -> Bri
 /// brief), else the job's own brief document in the store (a script written on a job).
 pub fn brief_of(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Option<BriefRef> {
     let data = read::data_json(doc);
-    if let Some(carried) = data
+    if let Some((carried_id, carried)) = data
         .get("upstream")
         .and_then(Value::as_object)
-        .and_then(|u| u.values().find(|b| b.is_object()))
+        .and_then(|u| u.iter().find(|(_, b)| b.is_object()))
     {
         let moved = super::ideas::brief_status(store, ctx, doc)["changed"] == true;
-        // a carried brief carries its own marks in its frozen data
-        let mut r = brief_ref_of(doc, carried, &Marks::from_data(carried.clone()), moved);
+        // a carried brief's marks: its frozen list and licences, and the classify marks on it in this chain
+        let mut r = brief_ref_of(
+            doc,
+            carried,
+            &Marks::carried(doc.clan(), carried_id, carried),
+            moved,
+        );
         if let Some(cd) = signed_cd(carried) {
             r.creative_director = Some(cd);
         }
@@ -821,7 +826,7 @@ pub struct Answered {
     pub prompt_hash: Option<String>,
     pub rubric_version: String,
     pub price_eur: f64,
-    /// Parts the handler itself dropped because a request flagged them confidential.
+    /// Parts the handler reports it did not read (the handler is never sent a confidential part, so 0).
     pub not_read: usize,
 }
 
