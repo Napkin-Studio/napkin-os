@@ -90,20 +90,22 @@ fn clan(
 
 /// A classify mark on `address`: it may not enter the corpus.
 fn classified(address: &str) -> DecisionChain {
-    let mut d = Decision::default();
-    d.id = Some("d_01TESTCLASSIFY".into());
-    d.kind = Some("classify".into());
-    d.agent = "human:maeve@wk".into();
-    d.action = "classify".into();
-    d.targets = vec![address.into()];
-    d.rationale = "Under NDA".into();
-    d.timestamp = "2026-11-13T09:00:00Z".into();
-    d.licence = Some(Licence {
-        model: Some(true),
-        export: Some(true),
-        corpus: Some(false),
+    let d = Decision {
+        id: Some("d_01TESTCLASSIFY".into()),
+        kind: Some("classify".into()),
+        agent: "human:maeve@wk".into(),
+        action: "classify".into(),
+        targets: vec![address.into()],
+        rationale: "Under NDA".into(),
+        timestamp: "2026-11-13T09:00:00Z".into(),
+        licence: Some(Licence {
+            model: Some(true),
+            export: Some(true),
+            corpus: Some(false),
+            ..Default::default()
+        }),
         ..Default::default()
-    });
+    };
     DecisionChain { decisions: vec![d] }
 }
 

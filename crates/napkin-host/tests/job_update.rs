@@ -82,7 +82,7 @@ fn opening_and_changing_a_job_are_attributed_decisions() {
     );
     assert!(!d.timestamp.is_empty());
 
-    // several fields in one save are one entry; a title, an owner and a budget
+    // several fields in one save are one entry; a title, an owner and a deadline
     let all = jobs::update_job(
         &store,
         &ctx("niamh@wk"),
@@ -91,7 +91,7 @@ fn opening_and_changing_a_job_are_attributed_decisions() {
             title: Some("  Autumn   launch two ".into()),
             owner: Some("dara@wk".into()),
             due: Some(None),
-            budget_hours: Some(80.0),
+            ..Default::default()
         },
     )
     .unwrap();
@@ -102,15 +102,12 @@ fn opening_and_changing_a_job_are_attributed_decisions() {
             all.due.clone(),
             all.budget_hours
         ),
-        ("Autumn launch two", "dara@wk", None, Some(80.0))
+        ("Autumn launch two", "dara@wk", None, None)
     );
     let c = chain(&store);
     assert_eq!(c.decisions.len(), 3);
     assert_eq!(c.decisions[0].action, "update_job");
-    assert_eq!(
-        c.decisions[0].fields_changed,
-        ["J001/title,owner,due,budget_hours"]
-    );
+    assert_eq!(c.decisions[0].fields_changed, ["J001/title,owner,due"]);
 
     // a change that changes nothing writes nothing
     jobs::update_job(
@@ -138,6 +135,64 @@ fn opening_and_changing_a_job_are_attributed_decisions() {
     .unwrap();
     assert_eq!(kept.due, None);
     assert_eq!(jobs::get(&store, "J001").unwrap().title, "Kept");
+}
+
+#[test]
+fn a_budget_is_a_set_budget_decision_and_a_patch_cannot_change_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = FsStore::new(dir.path().to_path_buf());
+    let me = ctx("cian@wk");
+    open(&store, &me);
+    let before = chain(&store).decisions.len();
+    // a patch with a budget is refused and writes nothing
+    let e = jobs::update_job(
+        &store,
+        &me,
+        "J001",
+        JobPatch {
+            budget_hours: Some(80.0),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(e.status, 400);
+    assert_eq!(chain(&store).decisions.len(), before);
+    // set_budget writes one attributed decision of its own kind and keeps the figure as data
+    let job = jobs::set_budget(&store, &me, "J001", 80.0).unwrap();
+    assert_eq!(job.budget_hours, Some(80.0));
+    let c = chain(&store);
+    assert_eq!(c.decisions.len(), before + 1);
+    let d = &c.decisions[0];
+    assert_eq!(
+        (d.kind.as_deref(), d.action.as_str(), d.agent.as_str()),
+        (Some("set_budget"), "set_budget", "human:cian@wk")
+    );
+    assert_eq!(d.targets, ["J001"]);
+    assert_eq!(
+        d.extra["set_budget"]["hours"],
+        serde_yaml::to_value(80.0).unwrap()
+    );
+    // the job's own chain reads back; a bad number or an unknown job writes nothing
+    assert_eq!(
+        jobs::decisions_of(&store, "J001").unwrap().len(),
+        before + 1
+    );
+    assert!(jobs::decisions_of(&store, "J404").unwrap().is_empty());
+    for bad in [-1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            jobs::set_budget(&store, &me, "J001", bad)
+                .unwrap_err()
+                .status,
+            400
+        );
+    }
+    assert_eq!(
+        jobs::set_budget(&store, &me, "J404", 5.0)
+            .unwrap_err()
+            .status,
+        404
+    );
+    assert_eq!(chain(&store).decisions.len(), before + 1);
 }
 
 #[test]
