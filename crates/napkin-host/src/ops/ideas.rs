@@ -450,7 +450,7 @@ fn next_id(existing: &[String], prefix: &str) -> String {
 }
 
 /// The brief's own words the room answers, lifted from the copy it carries under `upstream`.
-fn brief_link(data: &Value) -> Value {
+fn brief_link(doc: &Document, data: &Value) -> Value {
     let mut insight = String::new();
     let mut proposition = String::new();
     if let Some(ups) = obj(data, "upstream") {
@@ -463,7 +463,12 @@ fn brief_link(data: &Value) -> Value {
             }
         }
     }
-    json!({ "insight": insight, "proposition": proposition })
+    // a carried brief's confidential insight or proposition is not copied into the card
+    let (no_insight, no_proposition) = crate::confidential::Marks::of(doc).brief_link_closed();
+    json!({
+        "insight": if no_insight { String::new() } else { insight },
+        "proposition": if no_proposition { String::new() } else { proposition },
+    })
 }
 
 /// `POST /ideas/card {text}`: a team card, written by the person in the context.
@@ -483,7 +488,7 @@ pub fn card(ctx: &Ctx, doc: &Document, raw: &str) -> HostResult<Outcome> {
     refuse_while_routes_out(&data)?;
     let id = next_id(&card_ids(&data), "c");
     let now = review::now();
-    let link = brief_link(&data);
+    let link = brief_link(doc, &data);
     data["cards"][&id] = json!({
         "text": text, "by": person_of(&who), "kind": "team", "at": now,
         "brief_link": link, "votes": [], "comments": [], "tests": {},

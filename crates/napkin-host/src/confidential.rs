@@ -39,6 +39,10 @@ pub struct Marks {
     listed: Vec<String>,
     /// `(address, corpus is false)`, oldest first: the latest mark on an address wins.
     classified: Vec<(String, bool)>,
+    /// A card's `brief_link` is a host-made copy of a carried brief's insight and proposition: the mark on the brief's
+    /// field is the mark on its copy (cards.<id>.brief_link.insight / .proposition).
+    link_insight: bool,
+    link_proposition: bool,
 }
 
 fn is_member_path(p: &str) -> bool {
@@ -83,7 +87,17 @@ impl Marks {
                 }
             }
         }
+        let carried: Vec<(String, Value)> = data
+            .get("upstream")
+            .and_then(Value::as_object)
+            .map(|u| u.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default();
         let mut m = Marks::from_data(data);
+        for (id, copy) in &carried {
+            let cm = Marks::carried(clan, id, copy);
+            m.link_insight |= cm.covers("insight");
+            m.link_proposition |= cm.covers("single_minded_proposition");
+        }
         for d in crate::library::chain_of(clan).decisions.iter().rev() {
             if d.kind.as_deref() != Some("classify") || d.superseded_by.is_some() {
                 continue;
@@ -142,6 +156,8 @@ impl Marks {
             data,
             listed,
             classified: Vec::new(),
+            link_insight: false,
+            link_proposition: false,
         }
     }
 
@@ -176,7 +192,22 @@ impl Marks {
                 return false;
             }
         }
+        if path.len() >= 4 && path[0] == "cards" && path[2] == "brief_link" {
+            let copy_closed = match path[3].as_str() {
+                "insight" => self.link_insight,
+                "proposition" => self.link_proposition,
+                _ => false,
+            };
+            if copy_closed {
+                return true;
+            }
+        }
         self.covers_path(&path)
+    }
+
+    /// Whether the carried brief's insight and proposition are closed: a new card's `brief_link` leaves them empty.
+    pub fn brief_link_closed(&self) -> (bool, bool) {
+        (self.link_insight, self.link_proposition)
     }
 
     /// True when a mark covers `address` **or lies under it**: a write to `objectives` carries `objectives.behavioural`
@@ -361,6 +392,10 @@ impl Marks {
 fn leaves(v: &Value, out: &mut Vec<String>) {
     match v {
         Value::String(s) if s.trim().chars().count() >= 4 => out.push(s.trim().to_string()),
+        // a figure of four digits or more is a secret too (a budget, a price)
+        Value::Number(n) if n.to_string().chars().filter(char::is_ascii_digit).count() >= 4 => {
+            out.push(n.to_string())
+        }
         Value::Array(a) => a.iter().for_each(|x| leaves(x, out)),
         Value::Object(o) => o.values().for_each(|x| leaves(x, out)),
         _ => {}
@@ -419,7 +454,7 @@ pub const READERS: &[Reader] = &[
     Reader {
         name: "judge",
         file: "ops/judge.rs",
-        calls: "Marks::of",
+        calls: "SafeDoc::of(doc)",
     },
     Reader {
         name: "search index",

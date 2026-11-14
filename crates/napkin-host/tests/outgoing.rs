@@ -874,43 +874,21 @@ fn rv11_draft_brief_prompt_from_the_app_side() {
 }
 
 #[test]
-fn rv08_the_seal_is_open_through_prompt_and_judge() {
-    use napkin_host::ops::judge::{BriefRef, Kind, Piece, Prepared};
-    use napkin_host::outgoing::Outgoing;
-    let rig = Rig::new();
-    let id = rig.write(
-        "b.clan",
-        clan("Brief", BRIEF_MAKER, None, &brief(), None, &[]),
-    );
-    let doc = rig.doc(&id);
-    // any crate can turn the raw document into an Outgoing: no SafeDoc is involved
-    let raw =
-        String::from_utf8_lossy(&doc.clan().read_entry("shared/data.yaml").unwrap()).to_string();
-    let a = Outgoing::prompt(&raw);
-    let p = Prepared {
-        piece: Piece {
-            key: "script".into(),
-            kind: Kind::Script,
-            content: json!({ "raw": raw }),
-            not_read: 0,
-        },
-        work_hash: "x".into(),
-        brief: BriefRef {
-            fields: json!({ "raw": raw }),
-            hash: "x".into(),
-            creative_director: None,
-            lock: None,
-            version: 1,
-            moved: false,
-            not_read: 0,
-        },
-        doc_id: "d".into(),
-        not_read: 0,
-    };
-    let b = Outgoing::judge(&p, "v1");
-    let leaked = a.inspect().to_string().contains(CANARY_AUDIENCE)
-        && b.inspect().to_string().contains(CANARY_AUDIENCE);
-    assert!(!leaked, "an Outgoing holding a confidential field was built outside outgoing.rs, from public constructors, with no SafeDoc");
+fn the_only_constructors_an_outside_crate_can_reach_are_none() {
+    // `prompt` and `judge` are crate-private, so a hand-built `Prepared` or any text cannot become an `Outgoing` from outside;
+    // the only public constructor is `Outgoing::task`, which takes a `SafeDoc`. (The compile_fail doctest shows the field is private.)
+    let text = src("outgoing.rs");
+    let body = text.split("#[cfg(test)]").next().unwrap();
+    assert!(body.contains("pub(crate) fn prompt(") && body.contains("pub(crate) fn judge("));
+    let public: Vec<&str> = body
+        .lines()
+        .filter(|l| {
+            l.trim_start().starts_with("pub fn ") && l.contains("-> Outgoing")
+                || l.contains("-> HostResult<Outgoing>") && l.trim_start().starts_with("pub fn ")
+        })
+        .collect();
+    assert_eq!(public.len(), 1, "{public:?}");
+    assert!(public[0].contains("fn task("));
 }
 
 #[test]
@@ -943,9 +921,11 @@ fn rvj1_judge_and_agents_read_a_confidential_insight_through_a_cards_brief_link(
     )
     .unwrap();
     assert_eq!(
-        d["cards"]["c1"]["brief_link"]["insight"], insight,
-        "rig: the host copied the insight into the card"
+        d["cards"]["c1"]["brief_link"]["insight"], "",
+        "the host no longer copies a confidential insight into a card"
     );
+    // a card made before the mark, or by an older host, holds the copy: it is closed on every read
+    d["cards"]["c1"]["brief_link"]["insight"] = json!(insight);
     d["routes"] = json!({ "r1": { "name": "Route one", "bet": "a bet", "cards": ["c1"] } });
     d["chosen"] = json!({ "route": "r1" });
     let again = with_entries(
@@ -957,9 +937,7 @@ fn rvj1_judge_and_agents_read_a_confidential_insight_through_a_cards_brief_link(
     let ctx = Ctx::new(Actor::human("maeve@wk").unwrap());
     let store = rig.store();
     let p = judge::prepare(&*store, &ctx, &doc, None).unwrap();
-    let judge_req = napkin_host::outgoing::Outgoing::judge(&p, "v")
-        .inspect()
-        .to_string();
+    let judge_req = p.request("v").to_string();
     assert!(
         !judge_req.contains("\"insight\":\"CANARY")
             || !p.brief.fields.to_string().contains(insight),

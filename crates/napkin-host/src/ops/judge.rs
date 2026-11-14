@@ -34,11 +34,11 @@ use clan_sdk::{Decision, DecisionChain};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::confidential::Marks;
 use crate::ctx::Ctx;
 use crate::document::Document;
 use crate::error::{HostError, HostResult};
 use crate::event::HostEvent;
+use crate::outgoing::SafeDoc;
 use crate::store::{DocId, DocStore};
 
 use super::assemble::{assemble, data_of, Members};
@@ -253,7 +253,7 @@ pub fn pieces(doc: &Document) -> Vec<Piece> {
         ],
         Kind::IdeaRoute => &["cards", "routes"],
     };
-    let (data, not_read) = Marks::of(doc).scrub(&pick(&full, top), "");
+    let (data, not_read) = SafeDoc::of(doc).scrub(&pick(&full, top), "");
     match kind {
         Kind::Script => {
             let script = data.get("script").cloned().unwrap_or(Value::Null);
@@ -454,11 +454,16 @@ fn signed_cd(brief: &Value) -> Option<String> {
         .filter(|p| !p.is_empty())
 }
 
-fn brief_ref_of(doc: &Document, data: &Value, marks: &Marks, moved: bool) -> BriefRef {
+fn brief_ref_of(
+    doc: &Document,
+    data: &Value,
+    scrub: &dyn Fn(&Value) -> (Value, usize),
+    moved: bool,
+) -> BriefRef {
     let chain = review::chain_of(doc).unwrap_or_default();
     let id = doc.clan().document_id();
     let approvals = super::versions::approvals(&chain, id);
-    let (fields, not_read) = marks.scrub(&pick(data, BRIEF_FIELDS), "");
+    let (fields, not_read) = scrub(&pick(data, BRIEF_FIELDS));
     BriefRef {
         not_read,
         hash: hash_of(&fields),
@@ -479,12 +484,13 @@ pub fn brief_of(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Option<Brief
         .and_then(Value::as_object)
         .and_then(|u| u.iter().find(|(_, b)| b.is_object()))
     {
+        let safe = SafeDoc::of(doc);
         let moved = super::ideas::brief_status(store, ctx, doc)["changed"] == true;
         // a carried brief's marks: its frozen list and licences, and the classify marks on it in this chain
         let mut r = brief_ref_of(
             doc,
             carried,
-            &Marks::carried(doc.clan(), carried_id, carried),
+            &|v| safe.scrub_carried(carried_id, carried, v),
             moved,
         );
         if let Some(cd) = signed_cd(carried) {
@@ -520,7 +526,7 @@ pub fn brief_of(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Option<Brief
     Some(brief_ref_of(
         &b,
         &read::data_json(&b),
-        &Marks::of(&b),
+        &|v| SafeDoc::of(&b).scrub(v, ""),
         false,
     ))
 }

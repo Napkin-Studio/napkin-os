@@ -293,7 +293,7 @@ pub fn compose_export(
 /// decode it), while a task names it as written (`a b.pdf`): the lookup missed and the agent
 /// read nothing. Both spellings are tried, so files uploaded then are found without rewriting
 /// their documents.
-fn asset_bytes(doc: &Document, dir: &str, name: &str, suffix: &str) -> Option<Vec<u8>> {
+pub(crate) fn asset_bytes(doc: &Document, dir: &str, name: &str, suffix: &str) -> Option<Vec<u8>> {
     let clan = doc.clan();
     clan.read_entry(&format!("{dir}{name}{suffix}"))
         .ok()

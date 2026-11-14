@@ -295,8 +295,8 @@ const DECISION_CLOSED: &[&str] = &[
 /// One file's key: percent-decoded to a fixed point (three passes), NFC, slashes forward, `./` and `human/assets/` off,
 /// the base name, lower case. Every comparison of a file name goes through this.
 pub fn asset_key(name: &str) -> String {
-    let mut s = name.to_string();
-    for _ in 0..3 {
+    let mut s: String = name.chars().filter(|c| *c != '\0').collect();
+    for _ in 0..8 {
         let d = percent_decode(&s);
         if d == s {
             break;
@@ -304,9 +304,16 @@ pub fn asset_key(name: &str) -> String {
         s = d;
     }
     let s: String = s.nfc().collect::<String>().replace('\\', "/");
-    let s = s.trim_start_matches("./");
-    let s = s.strip_prefix("human/assets/").unwrap_or(s);
-    s.rsplit('/').next().unwrap_or(s).to_lowercase()
+    // a query or a fragment is not part of a name; the base name drops `./`, `..` and `human/assets/` (and `.extracted/`)
+    let s = s.split(['?', '#']).next().unwrap_or("");
+    let base = s.rsplit('/').next().unwrap_or(s);
+    // a plus is a space in a URL, and every kind of space is one space
+    let base: String = base
+        .replace('+', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    base.to_lowercase()
 }
 
 fn percent_decode(s: &str) -> String {
@@ -391,6 +398,7 @@ impl Closed {
             c.materials.insert(id);
             for n in names {
                 c.assets.insert(asset_key(&n));
+                c.assets.insert(format!("{}.txt", asset_key(&n)));
                 if let Ok(bytes) = clan.read_entry(&format!("human/assets/{n}")) {
                     c.assets.insert(clan_sdk::hash::sha256_prefixed(&bytes));
                 }
@@ -409,6 +417,24 @@ impl Closed {
                     if closed_keys.contains(&identity(f)) {
                         c.facts.insert(id.to_string());
                     }
+                }
+            }
+            // the other end of a `replaced_by`: the fact that replaced a closed one, and the one a closed one replaced
+            let replaced: Vec<(String, String)> = rows(facts)
+                .iter()
+                .filter_map(|f| {
+                    Some((
+                        id_of(f)?.to_string(),
+                        cited(f.get("replaced_by")?)?.to_string(),
+                    ))
+                })
+                .collect();
+            for (old, new) in &replaced {
+                if c.facts.contains(old) {
+                    c.facts.insert(new.clone());
+                }
+                if c.facts.contains(new) {
+                    c.facts.insert(old.clone());
                 }
             }
             // a fact left with no open source is closed
@@ -526,6 +552,16 @@ impl<'a> SafeDoc<'a> {
         self.marks.covers(address) || self.closed.names(address)
     }
 
+    /// A value of this document with its confidential parts left out, by address (`base` is its address in the data).
+    pub fn scrub(&self, value: &Value, base: &str) -> (Value, usize) {
+        self.marks.scrub(value, base)
+    }
+
+    /// The same for a carried ancestor's frozen copy (`data.upstream.<id>`), by that ancestor's own marks.
+    pub fn scrub_carried(&self, id: &str, copy: &Value, value: &Value) -> (Value, usize) {
+        Marks::carried(self.clan, id, copy).scrub(value, "")
+    }
+
     pub fn closed(&self) -> &Closed {
         &self.closed
     }
@@ -581,7 +617,7 @@ impl<'a> SafeDoc<'a> {
             if self.marks.covers(&k) {
                 continue;
             }
-            out.insert(k.clone(), self.marks.scrub(v, &k).0);
+            out.insert(k.clone(), self.strip_closed(self.marks.scrub(v, &k).0));
         }
         // the projection is rebuilt from the safe member lists, never copied
         if let Some(p) = raw.get("projection").filter(|p| p.is_object()) {
@@ -591,6 +627,56 @@ impl<'a> SafeDoc<'a> {
             out.insert("upstream".into(), read::upstream_index(self.clan, up));
         }
         Value::Object(out)
+    }
+
+    /// A record that names a closed thing is dropped from the data wherever it sits (a contested value by its `fact_id`,
+    /// a capture item by its `material_id`), and a closed source is not cited or quoted anywhere.
+    fn strip_closed(&self, v: Value) -> Value {
+        match v {
+            Value::Array(a) => Value::Array(
+                a.into_iter()
+                    .filter(|x| !self.names_closed(x))
+                    .map(|x| self.strip_closed(x))
+                    .collect(),
+            ),
+            Value::Object(o) => Value::Object(
+                o.into_iter()
+                    .filter(|(_, x)| !self.names_closed(x))
+                    .map(|(k, x)| {
+                        let x = match (k.as_str(), x) {
+                            ("quotes", Value::Object(q)) => Value::Object(
+                                q.into_iter()
+                                    .filter(|(s, _)| !self.closed.sources.contains(s))
+                                    .collect(),
+                            ),
+                            ("sources", Value::Array(a)) => Value::Array(
+                                a.into_iter()
+                                    .filter(|x| {
+                                        cited(x).is_none_or(|i| !self.closed.sources.contains(i))
+                                    })
+                                    .collect(),
+                            ),
+                            (_, x) => x,
+                        };
+                        (k, self.strip_closed(x))
+                    })
+                    .collect(),
+            ),
+            other => other,
+        }
+    }
+
+    fn names_closed(&self, v: &Value) -> bool {
+        let Some(o) = v.as_object() else { return false };
+        let named = |k: &str, set: &BTreeSet<String>| {
+            o.get(k)
+                .and_then(Value::as_str)
+                .is_some_and(|i| set.contains(i))
+        };
+        named("material_id", &self.closed.materials)
+            || named("fact_id", &self.closed.facts)
+            || named("finding_id", &self.closed.findings)
+            || named("source_id", &self.closed.sources)
     }
 
     /// A material is sent by id with its kind, hash and media type; its name, file and text only when it is open.
@@ -811,8 +897,18 @@ impl<'a> SafeDoc<'a> {
                 "agent/context.md",
                 members::EDITS_PATH,
             ];
+            let by_role = self.clan.manifest().files.iter().any(|f| {
+                f.path == path
+                    && [
+                        members::FACTS_ROLE,
+                        members::FINDINGS_ROLE,
+                        members::SOURCES_ROLE,
+                    ]
+                    .contains(&f.role.as_str())
+            });
             if path == clan_sdk::MANIFEST_PATH
                 || ours.contains(&path.as_str())
+                || by_role
                 || path.starts_with("human/")
             {
                 continue;
@@ -1049,38 +1145,49 @@ impl<'a> SafeDoc<'a> {
     /// The net on a typed text: a string that holds a confidential part of 12 or more characters (whitespace and case
     /// folded) or a closed file's name is emptied. The control is the slot; this is the net.
     fn net(&self, text: &str) -> String {
-        let folded = fold(text);
+        const W: usize = 12;
+        let folded: Vec<char> = fold(text).chars().collect();
         let (_, _, gone) =
             crate::confidential::scrubbed_data(self.clan, &self.json("shared/data.yaml"));
-        let mut secrets: Vec<String> = gone
-            .iter()
-            .map(|g| fold(g))
-            .filter(|g| g.chars().count() >= 12)
-            .collect();
+        let mut leaf: Vec<String> = gone;
         for r in rows(&self.facts).iter().chain(rows(&self.findings)) {
             if id_of(r)
                 .is_some_and(|i| self.closed.facts.contains(i) || self.closed.findings.contains(i))
             {
-                let mut leaf = Vec::new();
                 leaves(r, &mut leaf);
-                secrets.extend(
-                    leaf.iter()
-                        .map(|l| fold(l))
-                        .filter(|g| g.chars().count() >= 12),
-                );
             }
         }
-        secrets.extend(
-            self.closed
-                .assets
-                .iter()
-                .filter(|a| !a.starts_with("sha256"))
-                .cloned(),
-        );
-        if secrets
+        // any 12 characters of a confidential part, whitespace and case folded, anywhere in the text
+        let mut windows: BTreeSet<String> = BTreeSet::new();
+        let mut numbers: BTreeSet<String> = BTreeSet::new();
+        for l in &leaf {
+            let f: Vec<char> = fold(l).chars().collect();
+            for w in f.windows(W) {
+                windows.insert(w.iter().collect());
+            }
+            if l.chars().all(|c| c.is_ascii_digit() || ",.".contains(c)) {
+                numbers.insert(l.chars().filter(char::is_ascii_digit).collect());
+            }
+        }
+        let hit = folded
+            .windows(W)
+            .any(|w| windows.contains(&w.iter().collect::<String>()));
+        let digits_in_text: Vec<String> = folded
             .iter()
-            .any(|s| !s.is_empty() && folded.contains(s.as_str()))
-        {
+            .collect::<String>()
+            .split(|c: char| !c.is_ascii_digit() && c != ',' && c != '.')
+            .map(|t| t.chars().filter(char::is_ascii_digit).collect::<String>())
+            .filter(|t| t.len() >= 4)
+            .collect();
+        let number_hit = digits_in_text.iter().any(|t| numbers.contains(t));
+        // a closed file's name
+        let file_hit = self
+            .closed
+            .assets
+            .iter()
+            .filter(|a| !a.starts_with("sha256") && a.len() >= 4)
+            .any(|a| fold(text).contains(a.as_str()));
+        if hit || number_hit || file_hit {
             String::new()
         } else {
             text.to_string()
@@ -1181,6 +1288,34 @@ impl<'a> SafeDoc<'a> {
         })
     }
 
+    fn drop_closed_files(&self, doc: &Document, p: &mut Value) {
+        let keep = |a: &Value| -> bool {
+            let name = a.get("name").and_then(Value::as_str).unwrap_or("");
+            if let Some(asset) = a.get("asset").and_then(Value::as_str) {
+                if self.closed.assets.contains(&asset_key(asset)) {
+                    return false;
+                }
+            }
+            match read::asset_bytes(doc, "human/assets/", name, "") {
+                Some(bytes) => !self
+                    .closed
+                    .assets
+                    .contains(&clan_sdk::hash::sha256_prefixed(&bytes)),
+                None => true,
+            }
+        };
+        if let Some(l) = p.get_mut("attachments").and_then(Value::as_array_mut) {
+            l.retain(keep);
+        }
+        if let Some(l) = p
+            .get_mut("input")
+            .and_then(|i| i.get_mut("attachments"))
+            .and_then(Value::as_array_mut)
+        {
+            l.retain(keep);
+        }
+    }
+
     /// An app's request, reduced to the slots its task lists. Also how many keys were dropped.
     fn slots(&self, kind: &str, payload: &Value) -> HostResult<(Value, usize)> {
         let mut dropped = 0;
@@ -1264,6 +1399,9 @@ impl Outgoing {
     pub fn task(doc: &SafeDoc, kind: &str, payload: &Value) -> HostResult<Outgoing> {
         let (mut p, dropped) = doc.slots(kind, payload)?;
         if let Some(d) = doc.doc {
+            // the host hashes the bytes it is about to attach and compares them with the closed files: a renamed
+            // copy is caught, and an app-supplied hash is never trusted
+            doc.drop_closed_files(d, &mut p);
             // the host reads each file itself; a `text`, `image` or `document` an app sent was never copied
             read::attach_extracted_text(d, &mut p);
         }
@@ -1277,14 +1415,14 @@ impl Outgoing {
     }
 
     /// Judge's request, built by `ops::judge` from its own allow list.
-    pub fn judge(prepared: &crate::ops::judge::Prepared, doc_version: &str) -> Outgoing {
+    pub(crate) fn judge(prepared: &crate::ops::judge::Prepared, doc_version: &str) -> Outgoing {
         Outgoing {
             body: prepared.request(doc_version),
         }
     }
 
     /// A home prompt: the person's words and no document.
-    pub fn prompt(text: &str) -> Outgoing {
+    pub(crate) fn prompt(text: &str) -> Outgoing {
         Outgoing {
             body: json!({ "input": text }),
         }

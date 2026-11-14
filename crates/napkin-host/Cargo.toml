@@ -39,6 +39,8 @@ default = ["native"]
 native = ["dep:tempfile", "dep:reqwest", "dep:pdf-extract"]
 
 [dev-dependencies]
+# The agency-header test drives the async proxy from inside the crate (an Outgoing cannot be built outside it).
+tokio = { version = "1", features = ["rt", "macros"] }
 # The frame golden's two big inputs are kept gzipped (tests/fixtures/frame).
 flate2 = "1"
 # The score verdict is held to docs/contracts/judge-verdict.schema.json by tests/judge.rs.
