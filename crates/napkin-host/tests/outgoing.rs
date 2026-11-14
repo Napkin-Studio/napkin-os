@@ -603,3 +603,382 @@ fn nothing_reaches_the_network_except_an_outgoing_through_proxy_rs() {
         }
     }
 }
+
+// ── review probes made permanent (fourth review) ────────────────────────────────────────────────────────────────────
+const CAMPAIGN: &str = "ie.napkin.campaign-research";
+
+fn brief_no_list() -> Value {
+    let mut b = brief();
+    b.as_object_mut().unwrap().remove("confidential_fields");
+    b["audience"] = json!("open audience");
+    b["objectives"] = json!({"commercial": "Grow."});
+    b
+}
+
+fn sess(rig: &Rig, id: &DocId) -> Session {
+    let s = Session::with_ctx(rig.store(), Ctx::new(Actor::human("maeve@wk").unwrap()));
+    s.open(id.clone()).unwrap();
+    s
+}
+
+fn sent_all(s: &Session) -> String {
+    s.outgoing(
+        "middleware",
+        &json!({ "task": "draft_brief", "input": { "prompt": "go" } }),
+    )
+    .unwrap()
+    .inspect()
+    .to_string()
+}
+
+fn research_doc(
+    data: Value,
+    facts: &str,
+    findings: &str,
+    decisions: Vec<Decision>,
+) -> (Rig, DocId) {
+    let rig = Rig::new();
+    let id = rig.write(
+        "r.clan",
+        with_entries(
+            clan("Research", CAMPAIGN, None, &data, Some(DecisionChain { decisions }), &[]),
+            &[
+                ("shared/facts.yaml", facts),
+                ("shared/sources.yaml", "sources:\n- {id: src_c, title: a private panel, licence: client-confidential}\n- {id: src_o, title: an open source, licence: open}\n"),
+                ("shared/findings.yaml", findings),
+            ],
+        ),
+    );
+    (rig, id)
+}
+
+#[test]
+fn rv02_closed_source_quote_in_a_contest_value() {
+    let data = json!({ "campaign": { "name": { "value": "Lunasa" } },
+        "selection": { "contested": [ { "id": "ct_1", "key": "awareness", "status": "open", "values": [
+            { "fact_id": "f_a", "value": "0.31", "from": "run1", "sources": ["src_c"], "quotes": { "src_c": CANARY } },
+            { "fact_id": "f_b", "value": "0.40", "from": "run2", "sources": ["src_o"], "quotes": { "src_o": "an open quote" } } ] } ] } });
+    let (rig, id) = research_doc(data, "facts: []\n", "findings: []\n", vec![]);
+    let sent = sess(&rig, &id)
+        .outgoing("middleware", &json!({"task":"compose_report","input":{}}))
+        .unwrap()
+        .inspect()
+        .to_string();
+    assert!(sent.contains("an open quote"), "rig");
+    assert!(
+        !sent.contains(CANARY),
+        "closed source's quote went out in selection.contested"
+    );
+}
+
+#[test]
+fn rv02b_closed_fact_value_in_a_contest_value() {
+    let data = json!({ "campaign": { "name": { "value": "Lunasa" } },
+        "selection": { "contested": [ { "id": "ct_1", "key": "k2", "status": "resolved", "values": [
+            { "fact_id": "f_closed", "value": CANARY, "from": "run1", "sources": ["src_o"] } ] } ] } });
+    let (rig, id) = research_doc(data, &format!("facts:\n- {{id: f_closed, layer: brand, entity: e2, key: k2, value: '{CANARY}', market: IE, sources: [src_o]}}\n"), "findings: []\n", vec![classify("d_c1", "facts[f_closed]")]);
+    let sent = sess(&rig, &id)
+        .outgoing("middleware", &json!({"task":"compose_report","input":{}}))
+        .unwrap()
+        .inspect()
+        .to_string();
+    assert!(
+        !sent.contains(CANARY),
+        "closed fact's value went out by fact_id in selection.contested"
+    );
+}
+
+#[test]
+fn rv02c_closed_material_quote_in_capture() {
+    let rig = Rig::new();
+    let mut data = brief();
+    data.as_object_mut().unwrap().remove("confidential_fields");
+    data["materials"] = json!({ "mat_1": { "kind": "client_brief", "name": "deck.pdf", "sha256": "00", "licence": "client-confidential" } });
+    data["capture"] = json!({ "items": { "cap_1": { "key": "audience", "value": "golfers", "status": "fact", "quote": CANARY, "material_id": "mat_1" } },
+        "how_to_win": [ { "kind": "unstated_needs", "point": "p", "evidence": CANARY, "material_id": "mat_1" } ] });
+    let id = rig.write("b.clan", clan("Brief", BRIEF_MAKER, None, &data, None, &[]));
+    let sent = sent_all(&sess(&rig, &id));
+    assert!(
+        !sent.contains(CANARY),
+        "a closed material's verbatim quote went out in data.capture"
+    );
+}
+
+#[test]
+fn rv10_replaced_by_and_stale_other_end() {
+    let facts = format!("facts:\n- {{id: f_closed, layer: brand, entity: e2, key: k2, value: '{CANARY}', market: IE, version: 3}}\n\
+        - {{id: f_old, layer: brand, entity: e2, key: k2, value: 'old open value', market: IE, version: 2, status: superseded, replaced_by: f_closed, stale: {{current_fact_id: f_closed, current_version: 3, current_value: '{CANARY}'}}}}\n");
+    let (rig, id) = research_doc(
+        json!({"campaign":{}}),
+        &facts,
+        "findings: []\n",
+        vec![classify("d_c1", "facts[f_closed]")],
+    );
+    let sent = sess(&rig, &id)
+        .outgoing("middleware", &json!({"task":"compose_report","input":{}}))
+        .unwrap()
+        .inspect()
+        .to_string();
+    println!("f_old sent: {}", sent.contains("f_old"));
+    assert!(
+        !sent.contains(CANARY),
+        "the closed fact's value went out through the other end (stale.current_value)"
+    );
+}
+
+#[test]
+fn rv05_file_spellings() {
+    let rig = Rig::new();
+    let mut data = brief();
+    data.as_object_mut().unwrap().remove("confidential_fields");
+    data["materials"] = json!({
+        "m1": { "licence": "client-confidential", "name": "Déck One.pdf", "kind": "deck" },
+        "m2": { "licence": "open", "name": "logo.png", "kind": "image" },
+    });
+    let id = rig.write(
+        "f.clan",
+        clan(
+            "Brief",
+            BRIEF_MAKER,
+            None,
+            &data,
+            None,
+            &[
+                ("Déck One.pdf", b"%PDF-secret bytes"),
+                ("copy.pdf", b"%PDF-secret bytes"),
+                ("logo.png", b"open bytes"),
+                (
+                    ".extracted/Déck One.pdf.txt",
+                    b"SIDECAR-SECRET-TEXT-of-the-deck",
+                ),
+                (
+                    ".extracted/copy.pdf.txt",
+                    b"SIDECAR-SECRET-TEXT-of-the-deck",
+                ),
+            ],
+        ),
+    );
+    let s = sess(&rig, &id);
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(b"%PDF-secret bytes");
+    let mut broke = Vec::new();
+    for (label, att) in [
+        ("renamed copy, no sha", json!({ "name": "copy.pdf" })),
+        ("4x encoded", json!({ "name": "D\u{e9}ck%25252520One.pdf" })),
+        (
+            "asset key names it",
+            json!({ "name": "logo.png", "asset": "D\u{e9}ck One.pdf" }),
+        ),
+        ("trailing space", json!({ "name": "D\u{e9}ck One.pdf " })),
+        (
+            "sidecar path",
+            json!({ "name": ".extracted/D\u{e9}ck One.pdf.txt" }),
+        ),
+        ("plus", json!({ "name": "D\u{e9}ck+One.pdf" })),
+        ("nbsp", json!({ "name": "D\u{e9}ck\u{a0}One.pdf" })),
+        ("query", json!({ "name": "D\u{e9}ck One.pdf?x" })),
+        ("dotdot", json!({ "name": "x/../D\u{e9}ck One.pdf" })),
+        ("null", json!({ "name": "D\u{e9}ck One.pdf\u{0}" })),
+    ] {
+        for kind in ["middleware", "agent"] {
+            let p = if kind == "middleware" {
+                json!({ "task": "extract_ask", "input": { "prompt": "x", "attachments": [att] } })
+            } else {
+                json!({ "input": "x", "attachments": [att] })
+            };
+            let out = s.outgoing(kind, &p).unwrap();
+            let body = out.inspect()["payload"].to_string();
+            let bytes = body.contains("SIDECAR-SECRET") || body.contains(&b64);
+            let name =
+                body.to_lowercase().contains("ck one") || body.to_lowercase().contains("one.pdf");
+            if bytes || name {
+                broke.push(format!("{label}/{kind}: content={bytes} name={name}"));
+            }
+        }
+    }
+    assert!(broke.is_empty(), "{broke:#?}");
+}
+
+#[test]
+fn rv09b_member_under_a_remapped_role() {
+    // extract reads members by manifest role; the host's safe copy replaces only the default paths
+    let rig = Rig::new();
+    let mut data = brief_no_list();
+    data["upstream"] = json!({ "research_x": { "campaign": { "name": { "value": "Lunasa" }, "brand": { "value": "Lunasa" } } } });
+    let bytes = clan(
+        "Brief",
+        BRIEF_MAKER,
+        Some("J001"),
+        &data,
+        Some(DecisionChain {
+            decisions: vec![classify("d_c1", "research_x#findings[fi_1]")],
+        }),
+        &[],
+    );
+    let c = ClanFile::from_bytes(bytes).unwrap();
+    let mut m = c.manifest().clone();
+    let mut fe = m.files.first().cloned().expect("a file entry to copy");
+    fe.id = "findings".into();
+    fe.path = "shared/found.yaml".into();
+    fe.role = "findings".into();
+    fe.sha256 = None;
+    m.files.push(fe);
+    let mut b = ClanBuilder::new(m);
+    for (p, x) in c.read_all_entries().unwrap() {
+        if p != clan_sdk::MANIFEST_PATH {
+            b.add_entry(p, x);
+        }
+    }
+    b.add_entry("shared/found.yaml", b"findings:\n- {id: fi_1, statement: 'CANARY-ROLE-finding', status: verified, confidence: high, lens: consumer_culture, cites: []}\n".to_vec());
+    let id = rig.write("child.clan", b.build().unwrap());
+    let sent = sent_all(&sess(&rig, &id));
+    assert!(
+        !sent.contains("CANARY-ROLE"),
+        "a marked finding in a member under a remapped role went out in upstream_payload"
+    );
+}
+
+#[test]
+fn rv11_draft_brief_prompt_from_the_app_side() {
+    let rig = Rig::new();
+    let mut data = brief();
+    let secret = "The client will cut the range to two bottles in March and the launch budget is 250000 euro, held back from the trade.";
+    data["brief_input"] = json!(secret);
+    data["budget_and_scope"] = json!(250000);
+    data["confidential_fields"] = json!(["brief_input", "budget_and_scope", "audience"]);
+    let id = rig.write("b.clan", clan("Brief", BRIEF_MAKER, None, &data, None, &[]));
+    let s = sess(&rig, &id);
+    let mut broke = Vec::new();
+    for (label, prompt) in [
+        ("whole", secret.to_string()),
+        ("first half", secret[..60].to_string()),
+        ("one char dropped", secret[..secret.len() - 1].to_string()),
+        ("punctuation changed", secret.replace(',', ";")),
+        ("number", "the budget is 250000".to_string()),
+    ] {
+        let out = s
+            .outgoing(
+                "middleware",
+                &json!({ "task": "draft_brief", "input": { "prompt": prompt } }),
+            )
+            .unwrap();
+        let p = out.inspect()["payload"]["input"]["prompt"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        if !p.is_empty() {
+            broke.push(format!("{label}: sent {:?}", &p[..p.len().min(50)]));
+        }
+    }
+    assert!(broke.is_empty(), "{broke:#?}");
+}
+
+#[test]
+fn rv08_the_seal_is_open_through_prompt_and_judge() {
+    use napkin_host::ops::judge::{BriefRef, Kind, Piece, Prepared};
+    use napkin_host::outgoing::Outgoing;
+    let rig = Rig::new();
+    let id = rig.write(
+        "b.clan",
+        clan("Brief", BRIEF_MAKER, None, &brief(), None, &[]),
+    );
+    let doc = rig.doc(&id);
+    // any crate can turn the raw document into an Outgoing: no SafeDoc is involved
+    let raw =
+        String::from_utf8_lossy(&doc.clan().read_entry("shared/data.yaml").unwrap()).to_string();
+    let a = Outgoing::prompt(&raw);
+    let p = Prepared {
+        piece: Piece {
+            key: "script".into(),
+            kind: Kind::Script,
+            content: json!({ "raw": raw }),
+            not_read: 0,
+        },
+        work_hash: "x".into(),
+        brief: BriefRef {
+            fields: json!({ "raw": raw }),
+            hash: "x".into(),
+            creative_director: None,
+            lock: None,
+            version: 1,
+            moved: false,
+            not_read: 0,
+        },
+        doc_id: "d".into(),
+        not_read: 0,
+    };
+    let b = Outgoing::judge(&p, "v1");
+    let leaked = a.inspect().to_string().contains(CANARY_AUDIENCE)
+        && b.inspect().to_string().contains(CANARY_AUDIENCE);
+    assert!(!leaked, "an Outgoing holding a confidential field was built outside outgoing.rs, from public constructors, with no SafeDoc");
+}
+
+#[test]
+fn rvj1_judge_and_agents_read_a_confidential_insight_through_a_cards_brief_link() {
+    use napkin_host::ops::judge;
+    let insight = "CANARY-INSIGHT-younger-drinkers-think-it-is-for-someone-else";
+    let rig = Rig::new();
+    let data = json!({ "upstream": { "doc_brief": { "insight": insight, "single_minded_proposition": "The easy way in.",
+        "confidential_fields": ["insight"], "signers": [{ "role": "creative_director", "person": "dara@wk" }] } } });
+    let bytes = with_entries(clan("Room", "ie.napkin.idea-room", Some("J001"), &data, Some(DecisionChain { decisions: vec![] }), &[]),
+        &[("app/pipeline.yaml", "pipeline: napkin-idea-room\nrequest_kind: middleware\nhumans_first:\n  cards: 1\ntasks:\n  judge_work:\n    handler: judge_work@1\n    kind: idea_route\n")]);
+    let id = rig.write("room.clan", bytes);
+    let s = sess(&rig, &id);
+    let r = napkin_host::handle(
+        &s,
+        &napkin_host::NoConfig,
+        napkin_host::HostRequest::new(
+            "/ideas/card",
+            "",
+            json!({ "text": "A card by a person." })
+                .to_string()
+                .into_bytes(),
+        ),
+    );
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    // the host wrote the card; add a route over it the way the room stores one
+    let mut d: Value = serde_json::to_value(
+        serde_yaml::from_str::<serde_yaml::Value>(&s.entry_string("shared/data.yaml").unwrap())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        d["cards"]["c1"]["brief_link"]["insight"], insight,
+        "rig: the host copied the insight into the card"
+    );
+    d["routes"] = json!({ "r1": { "name": "Route one", "bet": "a bet", "cards": ["c1"] } });
+    d["chosen"] = json!({ "route": "r1" });
+    let again = with_entries(
+        std::fs::read(id.as_str()).unwrap(),
+        &[("shared/data.yaml", &serde_yaml::to_string(&d).unwrap())],
+    );
+    let id2 = rig.write("room2.clan", again);
+    let doc = rig.doc(&id2);
+    let ctx = Ctx::new(Actor::human("maeve@wk").unwrap());
+    let store = rig.store();
+    let p = judge::prepare(&*store, &ctx, &doc, None).unwrap();
+    let judge_req = napkin_host::outgoing::Outgoing::judge(&p, "v")
+        .inspect()
+        .to_string();
+    assert!(
+        !judge_req.contains("\"insight\":\"CANARY")
+            || !p.brief.fields.to_string().contains(insight),
+        "rig: brief field itself is scrubbed"
+    );
+    let agent = sess(&rig, &id2)
+        .outgoing(
+            "middleware",
+            &json!({ "task": "ban_default", "input": { "text": "x" } }),
+        )
+        .map(|o| o.inspect().to_string())
+        .unwrap_or_else(|e| format!("ERR {e:?}"));
+    println!(
+        "agent path: {}",
+        if agent.starts_with("ERR") {
+            agent.clone()
+        } else {
+            format!("contains={}", agent.contains(insight))
+        }
+    );
+    assert!(!judge_req.contains(insight), "Judge's request holds the carried brief's confidential insight (cards[].brief_link.insight)");
+}
