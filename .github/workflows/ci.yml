@@ -359,11 +359,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      # The tests encode with the same static ffmpeg the stitch Lambda's layer carries (version, URL and
+      # sha256 read from build-layer.sh, so they cannot drift), not Ubuntu's apt build: 7.x differs from 6.1
+      # in frame rates, scene scores and filter edges. Cached by the script's hash; the download is checked.
+      - name: Cache the Lambda's ffmpeg
+        id: ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-lambda
+          key: ffmpeg-lambda-${{ hashFiles('production-tool/stitch/build-layer.sh') }}
+      - name: Install the Lambda's ffmpeg (the static build build-layer.sh pins)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          script=production-tool/stitch/build-layer.sh
+          version=$(sed -n 's/^FFMPEG_VERSION=//p' "$script")
+          sha=$(sed -n 's/^FFMPEG_SHA256=//p' "$script")
+          tarball="ffmpeg-${version}-amd64-static.tar.xz"
+          curl -fsSL -o "$tarball" "https://johnvansickle.com/ffmpeg/releases/$tarball"
+          echo "$sha  $tarball" | sha256sum -c --quiet -
+          mkdir -p ~/ffmpeg-lambda
+          tar -xJf "$tarball" --strip-components=1 -C ~/ffmpeg-lambda --wildcards '*/ffmpeg' '*/ffprobe'
+      - name: Put the Lambda's ffmpeg on PATH
+        run: |
+          echo "$HOME/ffmpeg-lambda" >> "$GITHUB_PATH"
+          "$HOME/ffmpeg-lambda/ffmpeg" -version | head -1
+      - name: Install fonts (the stitch text tests)
+        run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
       - name: Relay tests (offline)
         working-directory: production-tool/relay
         run: uv run --python 3.12 pytest -q
-      - name: Install ffmpeg (stitch's real-encode test)
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - name: Stitch tests
         working-directory: production-tool/stitch
         run: uv run --python 3.12 pytest -q
