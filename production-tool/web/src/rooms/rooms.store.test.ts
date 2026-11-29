@@ -15,7 +15,7 @@ import { clipLen, cutLength } from './cut'
 import { appendTake, assembleFirstCut, editCut } from './editOps'
 import { boxKeyOf, roomGens, type Box } from './model'
 import type { RoomData } from './Rooms'
-import { compileFor, endCardFrom, newEndCard, readCut, readyTakes, renderPlan, writeCut } from './timeline'
+import { compileFor, endCardFrom, newEndCard, readCut, readyTakes, renderPlan, writeCut } from './timelineModel'
 import { compileWithEndLine } from './endLine'
 import { linkInput } from '../canvas/nodes/nodes'
 

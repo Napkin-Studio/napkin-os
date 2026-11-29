@@ -16,7 +16,7 @@ import { endLineOf, sizesBrief } from '../brief/model'
 import { makeFilmSizes, planFilm, type FilmPlan, type FilmRow, type ShotMethod } from './filmJobs'
 import type { CampaignDeps } from './make'
 import { setsOf, type MasterInfo } from './master'
-import { readCut } from '../rooms/timeline'
+import { readCut } from '../rooms/timelineModel'
 import { cutLength } from '../rooms/cut'
 import './campaign.css'
 

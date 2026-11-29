@@ -14,7 +14,7 @@ import { Booth, type BoothState } from '../ui/booth/Booth'
 import { BoothBox, ScopeChip, WorkingCard } from '../ui/booth/BoothParts'
 import type { ComposedScript } from './compose'
 import { fitSeconds, handsOff as isHandsOff, HANDS_OFF_LINE, NOT_HERE, QUOTA_OUT, SKYE_OPTIONS, WhichItem } from './skye'
-import { shareSeconds, type SkyeScope, type Span } from './skyeBooth'
+import { shareSeconds, type SkyeScope, type Span } from './skyeBoothModel'
 
 type Doc = ProductionDocument
 type StartOpts = { selection?: Span; seconds?: number; explicit?: boolean; instruction?: string; mode?: WriteMode }

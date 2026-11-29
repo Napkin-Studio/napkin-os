@@ -13,7 +13,7 @@ import { brandRows } from '../jobs/context'
 import { scopeOf } from '../model/scope'
 import { addBrandClan, brandClanForJob, brandClanOf, brandClanWords, fetchLogo, freshness, keepBrandClan, linkedLabel, logoAssetOf, newBrandClan, takeBrandClan, type LogoIn } from './model'
 import { brandKit } from '../campaign/layout'
-import { compileFor } from '../rooms/timeline'
+import { compileFor } from '../rooms/timelineModel'
 import { roots } from '../doc/gc'
 import { osBrandClanSource, type OsBrandClanRead } from './os'
 
@@ -286,7 +286,7 @@ describe('acceptance A41, A48, A49, A50, A55', () => {
   const withCard = (d: ProductionDocument, bg = '#14161B') => { d.videos[VIDEO].end_card = { line: 'Cool, lightly.', headline: 'Copperell', bg, s: 2 }; return d }
 
   it('A55: a Brand Clan linked to the Script only gives the end card its logo and colour, with no renders link between Storyboard and Film', async () => {
-    const { compileFor, endCardLook } = await import('../rooms/timeline')
+    const { compileFor, endCardLook } = await import('../rooms/timelineModel')
     const c = clanNode()
     const d = withCard(asset(noBoardLogo(withClans(ex, [c], link(c.id, { kind: 'script', id: SCRIPT })))))
     // a Film made from a storyboard keeps no renders link: the tool reads its storyboard as the main one

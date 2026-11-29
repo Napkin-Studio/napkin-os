@@ -11,7 +11,7 @@ import { mockWrites } from '../relay/mockWrite'
 import { addShots, asset, id, MAYA, modelStore, seedStages, SHA } from '../test/model'
 import { makeAjv, SCHEMA } from '../test/schemas'
 import { discardDraft, DISCARDED_LINE, draftFromBrief, fitSeconds, handsOff, keep, keepMineDraft, landWrites, NEW_SCENE_LINE, neighbours, pickedIdea, proposedOf, sceneForJob, skyeAsks, skyeState, waitingLine, WhichItem, wordDiff, writeInput } from './skye'
-import { secondsNow, wholeScope } from './skyeBooth'
+import { secondsNow, wholeScope } from './skyeBoothModel'
 import { composeScript } from './compose'
 
 async function project() {
