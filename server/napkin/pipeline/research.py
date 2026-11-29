@@ -39,7 +39,8 @@ import threading
 import time as _time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 
-from ..doc import (CONF, ISO_3166, LENS_NAMESPACE, LENSES, LICENCE_RANK, ctx_data, ctx_facts, decision,
+from .. import marks
+from ..doc import (CONF, ISO_3166, LENS_NAMESPACE, LENSES, LICENCE_RANK, ctx_data, ctx_decisions, ctx_facts, decision,
                    field_value, lens_of_key, market_list, read_of)
 from ..layers import layer_source_record, origin_uri
 from ..layers.http import LayersError
@@ -105,6 +106,9 @@ UNITS = list(dict.fromkeys(["proportion", "eur", "gbp", "usd", "count", "units",
                             "km", "kwh", "code", "boolean", *MEASURE_UNITS]))
 NUMERIC_UNITS = ("proportion", "eur", "gbp", "usd", "count", "units", "km", "kwh")
 UNLISTED = "not on the measure list: proposed"
+# a fact resting on a part marked Confidential (no_layers) is kept in the document, never filed or proposed
+KEPT_OUT_WRITE = "kept out of the knowledge layers: it rests on a part marked Confidential"
+KEPT_OUT_PROPOSE = ": kept here, not proposed (it rests on a part marked Confidential)"
 
 SYSTEM = """You extract facts for an advertising agency's research layer from web sources.
 You are given ONE research lens and ONE market, the campaign's subject brand, comparators and
@@ -310,6 +314,22 @@ class Researcher:
         self._rows: dict = {}
         self._row_recs: dict = {}  # source records of every layer row pinned (by `_pin`), by id
         self._rows_lock = threading.Lock()
+        # Confidential (no_layers, marks.py): a part a person marked is never written to the knowledge layers.
+        # The research may still read it and a model may still see it; what it gives stays in this document.
+        self._chain = ctx_decisions(clan)
+        self._doc_no_layers = marks.excluded(self._chain, doc, None, "layers", self.data)
+        self._unfiled_sids: set = set()   # sources of marked materials, never recorded in the layers
+        self._no_layer_idents = {(f.get("entity"), f.get("key"), f.get("market")) for f in ctx_facts(clan)
+                                 if marks.excluded(self._chain, doc, f"facts[{f.get('id')}]", "layers", self.data)}
+
+    def _material_no_layers(self, m) -> bool:
+        return self._doc_no_layers or marks.excluded(self._chain, self.doc, f"materials[{m.id}]", "layers", self.data)
+
+    def kept_out_of_layers(self, c: dict) -> bool:
+        """Whether a candidate fact may not be written to the layers (nor its measure proposed): the document is
+        marked no_layers, it rests on a marked material, or a marked pin already holds its entity, key and market."""
+        return (self._doc_no_layers or any(s in self._unfiled_sids for s in c.get("sources") or [])
+                or (c.get("entity"), c.get("key"), c.get("market")) in self._no_layer_idents)
 
     def _entity_rows(self, layer: str, entity: str) -> list[dict]:
         """Every current row the layers hold for an entity, read once per job. The reuse check of every lens and
@@ -349,7 +369,12 @@ class Researcher:
                 rec = {"uri": uri, "publisher": "Your material", "title": m.name, "tier": "primary",
                        "domain": f"material-{sha[7:19] or slug(m.name)}", "licence": "client-confidential",
                        "retrieved_at": today(), "published_at": None}
-                sid = self.caps.layers.add_source(rec)
+                if self._material_no_layers(m):
+                    # marked Confidential (no_layers): read, never recorded in the layers; its id is this run's own
+                    sid = lid("src_", self.doc, "unfiled-material", uri, n=20)
+                    self._unfiled_sids.add(sid)
+                else:
+                    sid = self.caps.layers.add_source(rec)
                 out.append({"sid": sid, "url": uri, "publisher": rec["publisher"], "title": m.name, "tier": "primary",
                             "domain": rec["domain"], "licence": "client-confidential", "retrieved_at": today(),
                             "published_at": None, "excerpts": ex, "material": m.id})
@@ -938,6 +963,8 @@ class Researcher:
     def propose(self, c: dict) -> tuple[bool, str]:
         """Propose the measure of a fact outside the list, for a planner: (proposed, why it is not filed).
         A proposal that fails is said in the reason; it never stops the job."""
+        if self.kept_out_of_layers(c):
+            return False, (c.get("unlisted_why") or UNLISTED).replace(": proposed", KEPT_OUT_PROPOSE)
         try:
             done = self.caps.layers.propose_measure(self._fact_body(c))
             reason = c.get("unlisted_why") or UNLISTED
@@ -982,7 +1009,13 @@ class Researcher:
         return f
 
     def _write_or_note(self, c: dict, dec: dict, status: str, notes: list) -> dict | None:
-        """`_write`, or None with the fact kept as a note when the layers refuse it."""
+        """`_write`, or None with the fact kept as a note when the layers refuse it, or when it may not reach them
+        (a part it rests on is marked Confidential: no_layers)."""
+        if self.kept_out_of_layers(c) and not self._reuses_row(c, status):
+            n = self._fact_note(c, KEPT_OUT_WRITE)
+            if n["id"] not in {x["id"] for x in notes}:
+                notes.append(n)
+            return None
         try:
             return self._write(c, dec, status=status)
         except LayersError as e:
@@ -1017,9 +1050,15 @@ class Researcher:
                 "sources": c["sources"], "quotes": c.get("quotes") or {}, "licence": lic,
                 "method": c.get("method", "report")}
 
+    @staticmethod
+    def _reuses_row(c: dict, status: str) -> bool:
+        """A layer row reused as it is (nothing written); not when the client's material now backs it outside
+        the brand layer."""
+        return bool(c.get("row") and status == "active"
+                    and not (c.get("confidential") and c["row"]["layer"] != "brand"))
+
     def _write(self, c: dict, dec: dict, status: str) -> dict:
-        # a layer row reused as it is; not when the client's material now backs it outside the brand layer
-        if c.get("row") and status == "active" and not (c.get("confidential") and c["row"]["layer"] != "brand"):
+        if self._reuses_row(c, status):
             return c["row"]
         return self.caps.layers.append({**self._fact_body(c),
                                         **({"status": "contested"} if status == "contested" else {})}, dec)

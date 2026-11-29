@@ -82,12 +82,15 @@ def _write(path: Path, rows: list[dict]) -> None:
 
 
 def _parents() -> list[dict]:
-    """Held-out IPA case parents from the local index, sorted by doc id."""
+    """Held-out IPA case parents from the local index, sorted by doc id. A case marked Confidential for evals
+    (`no_evals` in its frontmatter, carried in the chunk's metadata) never becomes a labelled brief."""
+    import exclusions
     import golden
     rows = [json.loads(l) for l in (INDEX / "chunks.jsonl").open()]
     out = [r for r in rows if (r.get("metadata") or {}).get("source") == "ipa"
            and (r.get("metadata") or {}).get("level") == "parent"
-           and golden.is_holdout(r["metadata"]["doc_id"])]
+           and golden.is_holdout(r["metadata"]["doc_id"])
+           and not exclusions.excluded(r.get("metadata"), "evals")]
     return sorted(out, key=lambda r: r["metadata"]["doc_id"])
 
 
@@ -119,6 +122,17 @@ def cmd_briefs(n: int) -> None:
             rows.append({"doc_id": doc, **{k: obj[k] for k in schema["required"]}})
             _write(OUT / "briefs.jsonl", rows)
             print(f"  brief {len(rows)}: {doc} {obj['brand']} ({obj['category']})", file=sys.stderr)
+
+
+def client_brief_excluded(path: Path) -> bool:
+    """Whether a client brief is marked Confidential for evals: a .md whose frontmatter says `no_evals` (or a
+    classify licence that resolves to it, exclusions.py). Such a brief never enters the labelled set."""
+    if path.suffix.lower() != ".md":
+        return False
+    import chunking
+    import exclusions
+    meta, _ = chunking.parse_frontmatter(path.read_text(errors="replace"))
+    return exclusions.excluded(meta, "evals")
 
 
 def _doc_text(path: Path) -> str:
@@ -154,6 +168,10 @@ def cmd_client_briefs() -> None:
                              "audience": {"type": "string"}}}
     for stem, f in stems.items():
         doc = f"client:{stem}"
+        md = f.with_suffix(".md")   # a .md beside a .docx is the same brief: its frontmatter marks both
+        if client_brief_excluded(f) or (md.exists() and client_brief_excluded(md)):
+            print(f"  client brief {stem}: skipped (marked Confidential: no_evals)", file=sys.stderr)
+            continue
         text = _doc_text(f).strip()
         if doc in done or len(text) < 200:
             continue

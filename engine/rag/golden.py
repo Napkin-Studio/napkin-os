@@ -42,6 +42,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import chunking  # noqa: E402
+import exclusions  # noqa: E402
 
 HOLDOUT_FRACTION = 0.2
 _BULLET = re.compile(r"^\s*[-*•]\s*(.+?)\s*$")
@@ -88,7 +89,7 @@ def cases_for_file(path: Path) -> list[dict]:
     many files share them); `specific` = "<client> <title>" — what a planner types when
     they know the case. Acceptable-answer sets are filled in by build_golden()."""
     meta, body, _source, strategy = chunking._read(path)
-    if strategy in ("skip", "group"):
+    if strategy in ("skip", "group") or exclusions.excluded(meta, "evals"):   # no_evals: never a golden case
         return []
     rq_block, _ = chunking.extract_rq(body)
     doc_id = str(meta.get("framework_id") or meta.get("id") or path.stem)
@@ -139,7 +140,9 @@ def build_golden(corpus: Path) -> tuple[list[dict], set[str]]:
     cases: list[dict] = []
     dandad: list[Path] = []
     for p in files:
-        _, _, _, strategy = chunking._read(p)
+        meta, _, _, strategy = chunking._read(p)
+        if exclusions.excluded(meta, "evals"):          # marked Confidential for evals: no golden case points at it
+            continue
         if strategy == "group":
             dandad.append(p)
         else:

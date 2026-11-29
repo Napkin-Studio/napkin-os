@@ -39,6 +39,7 @@ from datetime import date
 from pathlib import Path
 
 import contract
+import exclusions
 import normalise
 
 # ---- knobs ---------------------------------------------------------------
@@ -313,9 +314,13 @@ def _mk(path: Path, meta: dict, *, source: str | None, doc_id: str, strategy: st
 def _read(path: Path) -> tuple[dict, str, str | None, str]:
     """Read a corpus file and classify it: returns (frontmatter, body, source, strategy).
     Undecodable bytes are replaced rather than raised, so one bad file cannot stop a
-    build."""
+    build. A file marked Confidential for RAG (`no_rag`, exclusions.py) is "skip": the
+    build never chunks, embeds or indexes it, and nothing built on it (goldens, digests)
+    sees it."""
     meta, body = parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
     source = infer_source(path, meta)
+    if exclusions.excluded(meta, "rag"):
+        return meta, body, source, "skip"
     return meta, body, source, strategy_for(source, meta)
 
 
