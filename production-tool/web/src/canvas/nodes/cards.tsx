@@ -6,11 +6,11 @@
 // (cardChrome.ts), which the chrome provides (this file imports no chrome), with
 // plain defaults.
 
-import { compileFor, readCut } from '../../rooms/timeline'
+import { compileFor, readCut } from '../../rooms/timelineModel'
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
 import { discardDraft, keep as keepDraft } from '../../script/skye'
-import { draftLines } from '../../script/skyeBooth'
+import { draftLines } from '../../script/skyeBoothModel'
 import { cameraLabel } from '../../jobs/frameEdit'
 import { askOf } from '../../jobs/runner'
 import { planAskOn } from './planAsk'

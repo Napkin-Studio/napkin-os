@@ -1181,6 +1181,30 @@ LOOK_V3_CSS = """
 """
 
 
+_FAMILY_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9 \-]*")
+_GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"}
+
+
+def _with_fallback(given: str, ours: str) -> str:
+    """A brand's font (a name like ``Georgia``, or a stack) followed by the faces the page carries inline. The PDF is printed on a machine
+    that may not have the brand's face, and a stack that ends there falls to the renderer's default (DejaVu); ending in the embedded
+    Archivo / Source Sans 3 keeps the title a sans we ship. Each family is checked: letters, digits, spaces and hyphens only (quotes
+    only as wrappers), anything else is dropped, so a brand value cannot break out of ``font-family``. A name with a space is quoted.
+    Families are compared whole, so ``Archivo Narrow`` is not ``Archivo``; a stack already naming our first face is left as it is."""
+    kept = []
+    for part in str(given or "").split(","):
+        name = part.strip()
+        if len(name) >= 2 and name[0] == name[-1] and name[0] in "'\"":
+            name = name[1:-1].strip()
+        if not name or not _FAMILY_OK.fullmatch(name):
+            continue
+        kept.append(name.lower() if name.lower() in _GENERIC else f"'{name}'" if " " in name else name)
+    if not kept:
+        return ours
+    first = ours.split(",")[0].strip().strip("'\"").lower()
+    if first in {k.strip("'").lower() for k in kept}:
+        return ", ".join(kept)
+    return ", ".join(kept) + ", " + ours
 #: finish fixes: evidence lines (small blocks) at 14 pt (28 px on the 2 px-per-point stage), as the pptx sets them.
 FINISH_CSS = """
 .b-small{font-size:calc(var(--s)*28px)}.lead.small{font-size:28px}
@@ -1191,8 +1215,8 @@ def theme_css(css: str | None = None, head: str | None = None, body: str | None 
     """A stylesheet with the deck theme filled in (default: the whole web deck's); ``colors``: a brand's
     overrides by THEME key (accent_ink too). Under ``spec.LOOK_V3`` the default fonts are the sans pair and the band CSS is added."""
     v3 = bool(spec.LOOK_V3) and css is None
-    head = head or (LOOK_V3_FONTS if v3 else HEAD_FONT)
-    body = body or (LOOK_V3_BODY if v3 else BODY_FONT)
+    head = _with_fallback(head, LOOK_V3_FONTS) if (head and v3) else head or (LOOK_V3_FONTS if v3 else HEAD_FONT)
+    body = _with_fallback(body, LOOK_V3_BODY) if (body and v3) else body or (LOOK_V3_BODY if v3 else BODY_FONT)
     css = _font_css((css or CSS_LAYOUT + (LOOK_CSS if (spec.LOOK_V2 and look) else "") + CSS_UI + (LOOK_V3_CSS + LOOK_V3_LAYOUT_CSS if v3 else "")
                      + (FINISH_CSS if spec.FINISH else "")).replace("HEAD", head).replace("BODY", body))
     T = {**THEME, **{k: v.lstrip("#") for k, v in (colors or {}).items()}}

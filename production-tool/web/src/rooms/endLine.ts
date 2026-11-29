@@ -8,7 +8,7 @@ import type { Id, ProductionDocument } from '../contracts/types'
 import { briefForJob, endLineOf } from '../brief/model'
 import { shotsOf, storyboardOfVideo } from '../model/selectors'
 import { lineFacts, type LineFact } from '../stages/soundFacts'
-import { compileFor, MENTION_NOTE, PLACE, type Plan } from './timeline'
+import { compileFor, MENTION_NOTE, PLACE, type Plan } from './timelineModel'
 
 /** How long the super holds over the last shot, at most. */
 export const END_LINE_S = 2.5

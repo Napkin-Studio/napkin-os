@@ -392,11 +392,14 @@ def build_command(ffmpeg: str, clips: list[dict], size: tuple[int, int],
         # trimS, so the ad is as long as planned (2026-10-09).
         hold = "" if holds[i] is None else (
             f",tpad=stop_mode=clone:stop_duration={_secs(holds[i])},trim=duration={_secs(holds[i])},setpts=PTS-STARTPTS")
-        if js[i][0] != "cut" or (i + 1 < n and js[i + 1][0] != "cut"):
-            hold += f",fps={fps}"  # xfade needs a constant frame rate and one time base; tpad leaves neither
+        # xfade and concat need a constant frame rate, one time base and a duration on every frame; tpad and
+        # trim leave none (ffmpeg 7: a concat then stacks its pieces' frames on one another, and the last
+        # frame of a retimed clip is lost).
+        hold += f",fps={fps}"
         retime = f"setpts=(PTS-STARTPTS)/{c['speed']:.6f}," if c.get("speed") else ""
-        parts.append(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                     f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{retime}fps={fps},format=yuv420p{hold}[v{i}]")
+        # fps comes first: ffmpeg 7.1 drops a clip's last frame when a scale filter sits before it.
+        parts.append(f"[{i}:v]{retime}fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                     f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p{hold}[v{i}]")
     # Clips joined by transitions form one piece (xfade, the offset counted from the piece's start);
     # pieces and the card are concatenated, so with only cuts this is the one concat it always was.
     labels = []
@@ -412,7 +415,7 @@ def build_command(ffmpeg: str, clips: list[dict], size: tuple[int, int],
         acc = offset + lengths[i]
     parts.append(f"{''.join(f'[{lab}]' for lab in labels)}concat=n={len(labels)}:v=1:a=0[out]")
     cmd += ["-filter_complex", ";".join(parts), "-map", "[out]", "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", str(fps),
             "-movflags", "+faststart", out]
     return cmd
 
