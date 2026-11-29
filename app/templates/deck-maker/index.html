@@ -1967,7 +1967,7 @@ var DeckLogic = (function () {
   function runView(run, deck) {
     var r = isObj(run) ? run : {}, dk = isObj(deck) && isObj(deck.slides) ? deck : { order: [], slides: {} };
     var stages = Array.isArray(r.stages) ? r.stages.filter(isObj) : [];
-    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false };
+    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false };
     var fill = function (o) { Object.keys(o).forEach(function (k) { base[k] = o[k]; }); return base; };
     try {
       if (isObj(r.gate)) return fill({ kind: 'gate', stage: String(r.gate.id || '') });
@@ -1981,6 +1981,7 @@ var DeckLogic = (function () {
         var rows = itemRows(fs, fc, dk, retry ? 'Failed, retrying' : 'Failed');
         return fill({
           kind: 'failed', title: 'Something failed', head: fc.head, grid: !!fc.grid, retryable: retry,
+          changeType: /type picker/i.test(String(err.message || '')),   // the engine refused a type change that needs the person's yes: the Change sheet is where it is given
           lede: plainError(err.message, retry),
           stage: fs ? String(fs.id) : String(err.stage || r.stage || ''),
           items: rows.filter(function (x) { return !x.tail; }), tail: rows.filter(function (x) { return x.tail; }).map(function (x) { return x.title; })
@@ -2316,6 +2317,10 @@ var DeckProd = (function () {
   function data() { return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 3200); }
+  /** The document the host handed back with a reply (reply.clan.data), as this page's copy: the way the bridge takes a middleware reply. */
+  function takeClan(reply) {
+    if (reply && reply.clan && reply.clan.data && typeof reply.clan.data === 'object' && window.__CLAN__) window.__CLAN__.data = reply.clan.data;
+  }
   function put(obj, action, rationale) {
     if (!window.clan || !window.clan.patchData) { toast('No host bridge: changes are not being saved.'); return Promise.resolve(); }
     return window.clan.patchData(obj, { actor: 'human', action: action, rationale: rationale || '', pinned: false });
@@ -3234,6 +3239,7 @@ var DeckProd = (function () {
     var tail = v.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
     var act = v.kind === 'done' ? '<div style="margin-top:18px"><button class="btn go big" data-go="review">Open the deck</button></div>'
       : v.kind === 'failed' ? '<div style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn big' + (v.retryable ? '' : ' go') + '" style="padding:0 20px;font-size:14px" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
+        (v.changeType ? '<button type="button" class="btn big go" style="padding:0 20px;font-size:14px" data-dask="1">Change deck type</button>' : '') +
         '<span class="note">Nothing you approved is lost. The run starts again from this step.</span></div>' : '';
     return '<h1 class="sm" style="margin-bottom:6px">' + esc(v.title) + '</h1>' +
       '<p class="note" style="font-size:15px;max-width:600px;margin-bottom:20px">' + esc(v.lede) + '</p>' +
@@ -3772,6 +3778,11 @@ var DeckProd = (function () {
       return render();
     }
     if (a.dcancel) { view.typeAsk = null; return render(); }
+    if (a.dask) {
+      // From a refused type change: Start's picker with the Change sheet already open on the type that was picked, where the yes is given.
+      var wantT = L.deckTypeOf(s.raw).id, builtT = L.builtTypeOf(s.raw);
+      view.screen = 'start'; view.typeAsk = wantT && builtT && wantT !== builtT && L.cardOf(wantT) ? wantT : null; render(); focusPicker(); return;
+    }
     if (a.dfocus) { focusPicker(); return; }
     if (a.dchange) { view.screen = 'start'; view.typeAsk = null; render(); focusPicker(); return; }
     if (a.dtype || a.dtskip) {
@@ -3874,7 +3885,12 @@ var DeckProd = (function () {
       try {
         Promise.resolve(fetch(clanScheme + '/attach/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: a.prodUpdate }) }))
           .then(function (r) {
-            if (r && r.ok) { prodChanged = []; upLoaded = false; toast('Updated from Production. Build again to put the new finals on the slides.'); render(); return; }
+            if (r && r.ok) {
+              // The host's reply carries the document as it now stands (its upstream snapshot included): take it, or the card keeps the old finals count until a reload.
+              var done = function (b) { takeClan(b); prodChanged = []; upLoaded = false; toast('Updated from Production. Build again to put the new finals on the slides.'); render(); };
+              Promise.resolve(typeof r.json === 'function' ? r.json() : null).then(done, function () { done(null); });
+              return;
+            }
             // The host says why in words (a locked deck keeps what it was made from; nothing changed since): say that.
             Promise.resolve(r && r.json ? r.json() : null).then(function (b) {
               var why = b && (b.message || b.error);
@@ -3888,7 +3904,11 @@ var DeckProd = (function () {
       // The person chose to take the newer kit: the host's attach update. Pictures are not remade by it.
       try {
         Promise.resolve(fetch(clanScheme + '/attach/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: a.kitUpdate }) }))
-          .then(function (r) { if (r && r.ok) { kitChanged = []; upLoaded = false; toast('Updated. The words stay the same; pictures stay until you remake them.'); render(); } else toast('Could not update.'); },
+          .then(function (r) {
+            if (!(r && r.ok)) return toast('Could not update.');
+            var done = function (b) { takeClan(b); kitChanged = []; upLoaded = false; toast('Updated. The words stay the same; pictures stay until you remake them.'); render(); };
+            Promise.resolve(typeof r.json === 'function' ? r.json() : null).then(done, function () { done(null); });
+          },
             function () { toast('Could not update.'); });
       } catch (err) { toast('Could not update.'); }
       return;

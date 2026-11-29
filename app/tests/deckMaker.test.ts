@@ -3375,3 +3375,32 @@ test('beat editor: Approve carries the person\'s storyline with the approval; As
   assert.deepEqual(plain(q.storyline_edit!.beats.map(b => b.key)), ['barrier', 'reframe', 'proposition'])
   assert.match(a.toastEl.textContent, /rewrite the storyline around your edits the next time the deck is built\. Nothing has changed yet\./)
 })
+
+// ── minors from the hand-off (2026-11-29) ──────────────────────────────────────────────────────────────
+test('Update from Production: the Production card shows the new finals count at once, taken from the host reply', async () => {
+  const more = prodDoc({ finals: { ...prodDoc().finals, final_x: { of: { kind: 'picture', id: 'pic_x' }, asset: A('f') } } })
+  const fetchImpl = (url: string) => url.endsWith('/attach/update')
+    ? Promise.resolve({ ok: true, json: () => Promise.resolve({ action: 'update_from_production', clan: { data: { upstream: { 'doc-prod': more } } } }) })
+    : Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ app_id: 'ie.napkin.production', document_id: 'doc-prod', title: 'P', status: 'changed', how: 'made_from', direct: true }] }) })
+  const m = mount({ inputs: { prompt: {} }, upstream: { 'doc-prod': prodDoc() } }, fetchImpl)
+  await new Promise((r) => setTimeout(r, 10))
+  const before = L.productionSummary(prodDoc())!.finals
+  assert.ok(m.app.innerHTML.includes(`${before} finals brought in`))
+  m.click({ prodUpdate: 'doc-prod' })
+  await new Promise((r) => setTimeout(r, 10))
+  assert.ok(m.app.innerHTML.includes(`${before + 1} finals brought in`), 'no reload needed')
+})
+
+test('a refused type change leads to a Change deck type control that opens the Change sheet', () => {
+  const f = fixture('failed') as Record<string, any>
+  f.run.error = { ...f.run.error, message: 'changing this deck to an investor deck needs new writing: the pitch. Confirm it on the type picker (Change); pictures are kept' }
+  f.deck = { ...(f.deck || {}), meta: { ...((f.deck || {}).meta || {}), built_from: { ...(((f.deck || {}).meta || {}).built_from || {}), tier: 'prompt', type: 'agency_pitch' } } }
+  f.inputs = { ...(f.inputs || {}), deck_type: { id: 'investor_seed', by: 'person', at: '2026-11-29T10:00:00Z' } }
+  const m = mount(f)
+  assert.ok(m.app.innerHTML.includes('data-dask="1">Change deck type</button>'))
+  m.click({ dask: '1' })
+  assert.ok(m.app.innerHTML.includes('data-type-picker'))
+  assert.ok(m.app.innerHTML.includes('data-change-sheet'), 'the sheet where the yes is given is open')
+  // an ordinary failure has no such control
+  assert.equal(mount(fixture('failed')).app.innerHTML.includes('data-dask'), false)
+})
