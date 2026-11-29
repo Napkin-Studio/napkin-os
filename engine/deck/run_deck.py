@@ -946,6 +946,8 @@ def main(argv=None):
     ap.add_argument("--prompt-file", type=Path, help="a text file holding the person's prompt")
     ap.add_argument("--answers", type=Path, help="JSON of the person's answers to the intake questions: {qid: {text|option_id, at, skipped?}}")
     ap.add_argument("--research", type=Path)
+    ap.add_argument("--evidence", type=Path, help="the research agent's evidence.json (engine/agent-server/research.py evidence): sourced figures "
+                    "with market, year and URL for the insight, audience and proposition slides")
     ap.add_argument("--stages", required=True, type=Path)
     ap.add_argument("--client", required=True)
     ap.add_argument("--project", required=True)
@@ -1152,6 +1154,12 @@ def main(argv=None):
     _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
     deck_ctx = _brand_upstream(a, deck_ctx)   # the Brand Clan the deck wears, as the middleware carries it (acceptance A60)
     _add_marks(a, inp)
+    if a.evidence:   # pitch-ready: the evidence track's sourced figures (research.py evidence), citable as f_ev<n> with their sources
+        from . import pitch_ready   # noqa: PLC0415
+        ev_facts, ev_sources = pitch_ready.load_evidence(a.evidence)
+        inp.facts.update(ev_facts)
+        inp.sources.update(ev_sources)
+        inp.coverage["evidence_findings"] = len(ev_facts)
     _master_size(a, _explicit_size(a, deck_ctx, answers))   # deck-slide-size: a master/size conflict is refused here, before any paid stage
     prod_up = _production_upstream(a, inp, deck_ctx)   # production-spinoff: the Production project carried whole, unless a --production file was given
     terr_up = _territories_upstream(a, deck_ctx)   # territories-spinoff-out-deck: the routes sent from Territories, carried whole
@@ -1344,6 +1352,30 @@ def main(argv=None):
         if ecopy.get("narrowed"):   # headline narrowing: a recorded e_copy.json without it changes nothing
             rep["stages"]["e"]["narrowing"] = assemble.apply_narrowing(deck, ecopy["narrowed"])
     _red_team(a, deck, inp, profile, rep)
+    if spec.FINISH:   # finish fixes: stage e's and the red team's words pass the same annotation rule as the build's (notes, never the slide)
+        from . import finish as _finish   # noqa: PLC0415
+        moved = _finish.annotations_to_notes([deck["slides"][x] for x in deck["order"]])
+        if moved:
+            deck["meta"].setdefault("finish", {})["annotations_after_copy"] = moved
+    if spec.PITCH_READY and kind != "investor":   # pitch-ready: evidence on the argument, a real cover, the needs-a-person list, no internal code
+        from . import pitch_ready   # noqa: PLC0415
+        bmeta = None
+        if a.brief and a.brief.suffix == ".json" and a.brief.exists():
+            try:
+                bmeta = json.loads(a.brief.read_text()).get("meta")
+            except ValueError:
+                bmeta = None
+        rep["pitch_ready"] = pitch_ready.apply(deck, inp, st, client=a.client, project=a.project, agency=a.agency,
+                                               brief_meta=bmeta if isinstance(bmeta, dict) else None)
+    from . import figures   # the figure guard: a number no input states never reaches a slide (stage b and d's figures rule, backstopped)
+    cut = figures.guard(deck, inp)   # after pitch-ready, so a figure its evidence pass licenses stays
+    if cut:
+        rep["figures_removed"] = cut
+        if spec.PITCH_READY and kind != "investor":   # and on the needs-a-person list (cover notes and appendix)
+            pitch_ready.list_removed_figures(deck)
+    paged = assemble.paginate_sources(deck)   # a Sources table too long for one slide goes on as many pages as it needs
+    if paged:
+        rep["sources_pages"] = 1 + paged
     sources, held, plan_res, stale_gen = {}, [], None, []
     if a.pictures or supplied:   # pictures that already exist: records and assets only; nothing is made, sent or spent
         try:
@@ -1378,6 +1410,16 @@ def main(argv=None):
             wrapped = isinstance(review, dict) and "review" in review
             review = review.get("review", review) if isinstance(review, dict) else {}
             terr = (st.get("c") or {}).get("territories") or []
+            if spec.PICTURE_PLAN and a.images != "off":   # the picture plan: one scene brief per deck and the per-brief names (deck/scene.py)
+                from . import scene as scn   # noqa: PLC0415
+                evm = ""
+                if a.evidence:
+                    try:
+                        evm = str(json.loads(a.evidence.read_text()).get("market") or "")
+                    except (ValueError, OSError):
+                        evm = ""
+                deck["meta"]["scene"] = scn.scene_brief(inp, st, evm)
+                deck["meta"]["scene_names"] = scn.names_for(inp, a.client, [a.project, a.agency])
             if a.images != "off":
                 plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all")
             gen = images.load_generated(a.stages) if a.pictures else None
@@ -1476,6 +1518,11 @@ def main(argv=None):
     rep["stages"]["validate"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
     (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
+    if spec.SHOW_WORK and kind != "investor" and (st.get("d") or {}).get("campaign_line"):   # the concept pack beside the deck (deck/concept_pack.py)
+        from . import concept_pack   # noqa: PLC0415
+        pack = concept_pack.build(st, deck)
+        concept_pack.write(pack, a.out)
+        rep["concept_pack"] = {"files": ["concept_pack.json", "concept_pack.md"], "missing": pack["missing"], "checks": len(pack["checks"])}
     if a.until == "deck":
         rep["slides"] = len(deck["order"])
         rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
