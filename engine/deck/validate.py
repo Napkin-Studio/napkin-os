@@ -423,7 +423,10 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         prefs_size = (deck.get("meta", {}).get("preferences") or {}).get("size") or {}
         lean = (prefs_density.get("level") == "lean" and deck.get("meta", {}).get("format", "pitch") != "full"
                 and prefs_size.get("canvas") != "a4")
-        budget = spec.lean_budget(sl["type"], profile)["body"] if lean else (sl.get("budget") or spec.SLIDE_TYPES[sl["type"]]["words"])
+        # word_budget keeps the type's own budget (and its blocker past 125%) at every density for the first UAT round:
+        # the tighter lean budget is carried by lean_words, which is minor and never gates "ready" (owner decision 6,
+        # 2026-11-29). Once the round confirms the budgets, word_budget at lean can read lean.body as the design says.
+        budget = sl.get("budget") or spec.SLIDE_TYPES[sl["type"]]["words"]   # a written answer's budget comes from its criterion's weight
         w = words(sl)
         if w > budget and sid not in backup:
             add("word_budget", "error" if w > budget * 1.25 else "warn", sid, f"{w} words on screen, budget {budget} for {sl['type']}")
