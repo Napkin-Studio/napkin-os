@@ -28,13 +28,16 @@ def test_round3_refused_words_now_pass(w):
     assert lint.lint_scene(f"a {w} detail on a shop shelf in bright light.") is None
 
 
-def test_numbers_in_words_and_statistics_are_refused():
-    # hard rules only (#374): a number in words is refused here as in lint_text, so a count of visible things is written without one
-    assert "number in words" in lint.lint_scene("one hand holds two cups by a half open door.")
+def test_a_number_in_a_scene_needs_a_source():
+    """Owner, 29 Nov 2026: numbers and figures may be in a picture prompt when the deck's inputs state them (validate.number_corpus);
+    an unsourced one, a small object count included, is refused. The same rule as lint_text, so the two lints agree."""
+    nums = {2.0, 75.0}
+    assert lint.lint_scene("a hand holds two cups by an open door.", numbers=nums) is None
+    assert lint.lint_scene("a poster with 75 per cent off on a shop wall.", numbers=nums) is None
+    assert "no input states" in lint.lint_scene("one hand holds two cups by an open door.", numbers=nums)
+    assert "no input states" in lint.lint_scene("a hundred bags on a shelf.", numbers=nums)
+    assert "number in words" in lint.lint_scene("one hand holds two cups.")   # no corpus: nothing is sourced
     assert lint.lint_scene("a hand holds cups by an open door.") is None
-    assert lint.lint_scene("three in four shoppers walk past the shelf.") is not None
-    assert "number" in lint.lint_scene("a hundred bags on a shelf.")
-    assert lint.lint_scene("a shelf marked per cent off.") == "it holds a statistic"
 
 
 def test_names_and_brands_stay_refused_with_no_deny_or_word_list():
@@ -47,7 +50,8 @@ def test_names_and_brands_stay_refused_with_no_deny_or_word_list():
     with pytest.raises(TypeError):
         lint.lint_scene("a quillfeather on a desk.", deny={"words": {"quillfeather"}})   # the lint takes no deny-list at all
     assert lint.lint_scene("a bowl with a tag reading Tabbel.") is not None   # a capital in mid-sentence
-    assert lint.lint_scene("a bowl at 3pm.") == "it holds a digit"
+    assert "digit" in lint.lint_scene("a bowl at 3pm.")
+    assert lint.lint_scene("a bowl at 3pm.", numbers={3.0}) is None   # a sourced time passes
     assert lint.lint_scene("a shelf in Banksy style.") is not None   # a style of someone
 
 
@@ -222,8 +226,8 @@ def test_stage_g_and_the_plan_ask_about_the_same_slots(plan_on, monkeypatch):
 
 def test_possessives_contractions_and_typographic_marks_are_not_quotation_marks():
     """The six-deck re-render: stage g's cards were refused for an apostrophe ('the household's meter') or a typographic dash."""
-    for t in ["A household's meter turns while the family doesn't notice, late in the day.", "the neighbours' gate stands open."]:
-        assert lint.lint_scene(lint.plain(t)) is None, t
+    for t in ["A household's meter turns while the family doesn't notice, at three o'clock.", "the neighbours' gate stands open."]:
+        assert lint.lint_scene(lint.plain(t), numbers={3.0}) is None, t   # the time is sourced (owner, 29 Nov 2026: a sourced number passes)
     assert lint.plain("The kitchen’s window — grey light.") == "The kitchen's window, grey light."
     assert lint.lint_scene(lint.plain("The kitchen’s window — grey light.")) is None
     assert lint.lint_scene("a sign saying 'open' hangs.") == "it holds a quotation mark"   # a real quotation still fails
@@ -257,3 +261,13 @@ def test_a_person_or_brand_with_a_common_word_name_stays_on_the_names_list():
     assert "brief" in lint.lint_scene("Will walks across a tidy yard at dusk.", names=nw)
     assert "brief" in lint.lint_scene("A bag of kind food on a shelf.", names=nw)
     assert lint.lint_scene("A farmer walks across a tidy yard at dusk.", names=nw) is None
+
+
+def test_the_picture_plan_reads_the_decks_sourced_numbers():
+    """imagegen.sourced_numbers is the figure check's own corpus (validate.number_corpus): a number the brief states is sourced."""
+    inp = _inp(audience="Cat owners with 3 cats or more")
+    deck = {"meta": {"client": "Harrow", "project": "Bowl"}, "order": [], "slides": {}}
+    nums = imagegen.sourced_numbers(deck, inp)
+    assert 3.0 in nums
+    assert lint.lint_scene("three bowls on a kitchen floor.", numbers=nums) is None
+    assert "no input states" in lint.lint_scene("four bowls on a kitchen floor.", numbers=nums)

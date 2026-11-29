@@ -507,8 +507,10 @@ audience when presented. `run_deck` writes one scene brief per deck (`deck.meta.
 locked from the channels and deliverables, the category, the audience, the key visual, the nearest wrong places) and the per-brief names
 (`deck.meta.scene_names`). Stage g gets the brief with each slot's role and returns scene cards as fields (`prompts/g_scene_cards.md`); code
 assembles the subject literal first. The scene lint (`visuals/lint.lint_scene`) keeps hard rules only (owner, 26 Nov 2026, #374): the
-shape (printable ASCII, no quotation mark, no digit, no number in words, no capital in mid-sentence, no style of someone), brands, the
-brief's names in any case, statistics and banned imagery. There is no approved-word list and no Confidential deny-list in it: client
+shape (printable ASCII, no quotation mark, no capital in mid-sentence, no style of someone), brands, the brief's names in any case
+(`lint.names_used`, a common word the brief uses as a name included) and banned imagery. A number or a figure (a digit or a number in
+words, a small count included) passes only when the deck's inputs state it (`imagegen.sourced_numbers`, the figure check's
+`validate.number_corpus`; owner, 29 Nov 2026), and develop's `lint_text` applies the same rule. There is no approved-word list and no Confidential deny-list in it: client
 material reaches the picture tools as it reaches Bedrock (#369). A refused card is re-asked once with its
 reason, then the slot has no picture (never a template). After generation the fit check (local Ollama, else Haiku; never Gemini; only the
 picture and its card are sent) asks whether the picture shows the idea in its setting: one retry with a correction line, else dropped. Labels

@@ -14,6 +14,33 @@ DATA = Path(__file__).resolve().parent / "data"
 #: Well-known brand words that never pass, even lower-cased and even if a word list holds them (the capital check only sees capitalised ones).
 BRAND_WORDS = frozenset("apple coca cola coke pepsi nike adidas google ford amazon facebook instagram twitter microsoft tesla uber netflix samsung sony toyota bmw ikea starbucks mcdonald disney lego visa gucci prada rolex honda nissan walmart tesco oracle intel nvidia yahoo youtube tiktok whatsapp snapchat spotify paypal ebay airbnb zara chanel dior hermes levi reebok puma nestle unilever heineken guinness".split())
 NUMBER_WORDS = set("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion dozen half".split())
+#: A number word's value, for the sourced-number check (owner, 29 Nov 2026).
+WORD_VALUES = {**{w: float(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+                                                      "sixteen seventeen eighteen nineteen twenty".split())},
+               **{w: float(10 * i) for i, w in enumerate("thirty forty fifty sixty seventy eighty ninety".split(), 3)},
+               "hundred": 100.0, "thousand": 1000.0, "million": 1e6, "billion": 1e9, "dozen": 12.0, "half": 0.5}
+_DIGITS = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+
+
+def unsourced_number(text: str, numbers=None) -> str | None:
+    """Why ``text`` may not go to a picture model for a number, or None. Owner decision, 29 Nov 2026 (it replaces "refuse every number"):
+    a digit or a number in words passes only when ``numbers`` (the deck's sourced numbers: deck.validate.number_corpus, the set the figure
+    guard and numbers_trace read, as floats) holds its value. A small object count ('two cups') is a number too. With no corpus nothing is
+    sourced, so every number is refused, as before."""
+    have = {float(n) for n in (numbers or ())}
+    for m in _DIGITS.finditer(str(text or "")):
+        try:
+            v = float(m.group(0).replace(",", ""))
+        except ValueError:
+            v = None
+        if v is None or v not in have:
+            return "it holds a digit no input states" if not have else f"{m.group(0)!r} is a number no input states"
+    for w in tokens(text):
+        if w in NUMBER_WORDS and WORD_VALUES.get(w) not in have:
+            return f"{w!r} is a number in words" + (" no input states" if have else "")
+    return None
+
+
 QUOTES = set("\"'`«»“”‘’„‚‹›「」『』")
 STYLE_OF = re.compile(r"\b(in the style of|style of|in the manner of|inspired by|à la)\b", re.I)
 MARKED_SHARED_WORDS = 3     # a subject that shares this many distinct content words with one marked text is a paraphrase of it
@@ -41,9 +68,10 @@ def tokens(text: str) -> list[str]:
     return re.findall(r"[a-z]+", str(text).lower())
 
 
-def lint_text(text: str, banned=(), deny: dict | None = None, allow=()) -> str | None:
+def lint_text(text: str, banned=(), deny: dict | None = None, allow=(), numbers=None) -> str | None:
     """Why this text may not go to a picture model, or None when it is clean. ``allow``: extra words that pass (the banned imagery named in
-    a 'Never show' line: curated by a pack steward or a brand, and a pack refuses digits and quotes already)."""
+    a 'Never show' line: curated by a pack steward or a brand, and a pack refuses digits and quotes already). ``numbers``: the deck's sourced
+    numbers; a number in the text passes only when it is one of them (unsourced_number)."""
     t = str(text or "")
     if not t.strip():
         return "it is empty"
@@ -55,8 +83,9 @@ def lint_text(text: str, banned=(), deny: dict | None = None, allow=()) -> str |
             return why
     if any(c in QUOTES for c in t):
         return "it holds a quotation mark"
-    if re.search(r"\d", t):
-        return "it holds a digit"
+    why = unsourced_number(t, numbers)   # owner, 29 Nov 2026: a number the deck's inputs state passes; any other is refused
+    if why:
+        return why
     if STYLE_OF.search(t):
         return "it asks for the style of someone"
     # a capital letter that does not start a sentence reads as a name
@@ -65,15 +94,13 @@ def lint_text(text: str, banned=(), deny: dict | None = None, allow=()) -> str |
         if before and before[-1] not in ".!?:(\n":
             return f"{m.group(0)!r} is a capital in mid-sentence (a name)"
     # Hard rules only (owner, 26 Nov 2026): there is no approved-word list any more. A describing word ('unhurried', 'tarmac', 'shopfronts')
-    # passes; a name, a number, a brand, a quotation mark, a style of someone and banned imagery are still refused. (``allowed()`` stays
+    # passes; a name, an unsourced number, a brand, a quotation mark, a style of someone and banned imagery are still refused. (``allowed()`` stays
     # only for the Confidential deny-list below, which #370 removes.)
     if re.search(r"\b[A-Z][a-z]+[- ]style\b", t):      # "Banksy style": a name before "style", even where a sentence starts (the list caught it)
         return "it asks for the style of someone"
     for w in tokens(t):
         if w in BRAND_WORDS or (w.endswith("s") and w[:-1] in BRAND_WORDS):
             return f"{w!r} is a brand name"
-        if w in NUMBER_WORDS:
-            return f"{w!r} is a number in words"
     low = t.lower()
     for b in banned or ():
         if re.search(rf"\b{re.escape(str(b).lower())}s?\b", low):
@@ -120,12 +147,9 @@ def confidential_hit(text: str, deny: dict) -> str | None:
 
 # ---------------------------------------------------------------------------------------------------------- the scene lint (picture plan)
 # Hard rules only (owner decision, 26 Nov 2026, #374): the scene lint refuses exactly what lint_text refuses with no Confidential deny-list
-# and no approved-word list (a printable-ASCII shape, no quotation mark, no digit, no number in words, no capital in mid-sentence, no style
-# of someone, no brand, no banned imagery), plus two name and figure rules of the picture plan: a per-brief name in any case (``names``)
-# and a statistic ('three in four', 'per cent'). An everyday describing word ('kraft', 'kibble', 'pegboard') passes.
-
-STATISTIC = re.compile(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:every\s+)?"
-                       r"(?:two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b|\bper\s?cent\b|\bpercent\b", re.I)
+# and no approved-word list (a printable-ASCII shape, no quotation mark, no capital in mid-sentence, no style of someone, no brand, no banned
+# imagery), plus a per-brief name in any case (``names``). Numbers (owner decision, 29 Nov 2026): a digit or a number in words passes only
+# when the deck's inputs state it (``numbers``, unsourced_number), in both lints. An everyday describing word ('kraft', 'pegboard') passes.
 
 
 #: Words a capital never makes a name on its own (a sentence's first word): pronouns, articles, quantifiers, connectives.
@@ -193,19 +217,18 @@ def unapostrophe(text: str) -> str:
     return re.sub(r"(?<=[A-Za-z]s)'(?=[\s,.;:!?]|$)", "", t)
 
 
-def lint_scene(text: str, banned=(), names: dict | None = None) -> str | None:
+def lint_scene(text: str, banned=(), names: dict | None = None, numbers=None) -> str | None:
     """Why a scene may not go to a picture model, or None when it may (the picture plan's lint, hard rules only). ``lint_text``'s rules with
-    no deny-list and no allow words, on the text with its possessives and contractions unapostrophed; then a statistic, and a brand or
-    per-brief name (``names``: name_words) in any case."""
+    no deny-list and no allow words, on the text with its possessives and contractions unapostrophed (a number passes only when ``numbers``,
+    the deck's sourced numbers, holds it); then a brand or per-brief name (``names``: name_words) in any case, a subject's first word
+    included."""
     t = str(text or "")
     if not t.strip():
         return "it is empty"
     t = unapostrophe(t)   # a possessive or a contraction is not a quotation mark ('the household's meter', 'doesn't')
-    why = lint_text(t, banned)
+    why = lint_text(t, banned, numbers=numbers)   # the same number rule: a figure the deck's inputs state passes (owner, 29 Nov 2026)
     if why:
         return why
-    if STATISTIC.search(t):
-        return "it holds a statistic"
     low = " ".join(tokens(t))
     nm = names or {"words": set(), "phrases": []}
     for ph in nm["phrases"]:

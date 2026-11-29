@@ -211,6 +211,16 @@ def scene_for(deck: dict) -> dict:
     return dict((deck.get("meta") or {}).get("scene") or {})
 
 
+def sourced_numbers(deck: dict, inp) -> set:
+    """The numbers a picture prompt may hold (owner decision, 29 Nov 2026): every number the deck's inputs state, the same corpus the figure
+    guard and numbers_trace read (validate.number_corpus). Empty when it cannot be read, so every number is refused."""
+    from . import validate   # noqa: PLC0415
+    try:
+        return set(validate.number_corpus(deck, inp))
+    except (AttributeError, KeyError, TypeError):
+        return set()
+
+
 def _names_deny(ctx) -> dict:
     """The per-brief names deny-list for the scene lint (deck.meta.scene_names, written by run_deck) and the run's own names."""
     return lint.name_words(list((ctx.deck.get("meta") or {}).get("scene_names") or []) + list(ctx.names or []))
@@ -368,6 +378,7 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
     safe = safe_state(inp, deck, ctx.review)
     banned = list(dict.fromkeys([*safe["banned"], *ctx.style.banned_imagery, *ctx.banned_extra]))
     deny = lint.deny_list(inp.marks)
+    nums = sourced_numbers(deck, inp)   # owner, 29 Nov 2026: a number in a prompt passes only when the deck's inputs state it
     cands = plan_candidates(ctx)
     req = subject_request(deck, inp, ctx.territories, askable(deck, cands), banned, deny)
     rec = ctx.subjects if ctx.subjects is not None else load_subjects(ctx.stages, req)
@@ -430,7 +441,7 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
         subject = str(got.get("subject") or "")[:SUBJECT_MAX]
         source = "stage_g"
         if spec.PICTURE_PLAN:   # the scene lint (hard rules only); a refused card was re-asked once already: no picture, never a fallback
-            why = lint.lint_scene(subject, banned, _names_deny(ctx)) if subject else (got.get("refused") or "no subject yet")
+            why = lint.lint_scene(subject, banned, _names_deny(ctx), numbers=nums) if subject else (got.get("refused") or "no subject yet")
             if why:
                 row.update(status="held", reason=("no picture: the scene was refused (" + why + ")") if subject or got.get("refused") else "no scene card yet: stage g writes it",
                            **({"subject_refused": why} if subject or got.get("refused") else {}))
@@ -438,7 +449,7 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
             row["card"] = {k: got.get(k) for k in ("key_visual", "setting", "must_not") if got.get(k)}
             if spec.MOCKUPS and s["type"] == "execution":   # an execution's picture fills its ad: the fit check also asks it is not an ad itself
                 row["card"].update(role="execution", format=str(s.get("title") or "")[:60])
-        why = None if spec.PICTURE_PLAN else (lint.lint_text(subject, banned, deny) if subject else "no subject yet")
+        why = None if spec.PICTURE_PLAN else (lint.lint_text(subject, banned, deny, numbers=nums) if subject else "no subject yet")
         if why:
             source = "template"
             if subj and subject:   # a subject was written and refused: never a silent fallback, the card and report.json say so
@@ -455,11 +466,11 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
             if subj and why == "would draw on a Confidential part":
                 row.update(status="held", reason="would draw on a Confidential part")
                 continue
-            if lint.lint_text(subject, banned, deny):
+            if lint.lint_text(subject, banned, deny, numbers=nums):
                 row.update(status="held", reason="no safe subject could be written for this slot")
                 continue
         if note:
-            nwhy = lint.lint_text(note, banned, deny)
+            nwhy = lint.lint_text(note, banned, deny, numbers=nums)
             if nwhy:
                 row.update(status="held", reason=f"the Replace note was refused: {nwhy}")
                 continue
@@ -686,10 +697,11 @@ def _cards_to_subjects(obj: dict, scene: dict) -> dict:
 def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: list, key: str) -> tuple:
     """The subjects from stage g's scene cards: linted with the scene lint; the refused ones re-asked once (``redo``: key -> reason), and
     any still refused recorded with an empty subject and the reason (no picture, never a template). ``(subjects, usage)``."""
-    deny, names = lint.deny_list(ctx.inp.marks), _names_deny(ctx)
+    names = _names_deny(ctx)
+    nums = sourced_numbers(ctx.deck, ctx.inp)
     scene = req.get("scene") or {}
     subjects = _cards_to_subjects(obj, scene)
-    bad = {k: (lint.lint_scene(v["subject"], banned, names) if v["subject"] else "no scene card was written") for k, v in subjects.items()}
+    bad = {k: (lint.lint_scene(v["subject"], banned, names, numbers=nums) if v["subject"] else "no scene card was written") for k, v in subjects.items()}
     bad.update({s["key"]: "no scene card was written" for s in req["slots"] if s["key"] not in subjects})
     bad = {k: w for k, w in bad.items() if w}
     if bad:
@@ -701,7 +713,7 @@ def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: l
         fixed = _cards_to_subjects(again, scene)
         for k in list(bad):
             v = fixed.get(k)
-            why = (lint.lint_scene(v["subject"], banned, names) if v and v["subject"] else "no scene card was written")
+            why = (lint.lint_scene(v["subject"], banned, names, numbers=nums) if v and v["subject"] else "no scene card was written")
             if not why:
                 subjects[k] = v
                 del bad[k]

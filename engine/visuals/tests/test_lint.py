@@ -72,3 +72,17 @@ def test_a_marked_confidential_phrase_is_still_refused():
     deny = lint.deny_list([{"path": "s1.title", "text": "the harbour redesign launches next quarter", "kind": "confidential"}])
     assert lint.lint_text("a harbour redesign launches soon", banned=[], deny=deny) is not None
     assert lint.lint_text("a quiet harbour at dawn", banned=[], deny=deny) is None
+
+
+# Owner decision, 29 Nov 2026 (replaces "refuse every number"): a picture prompt may hold a number or a figure the deck's inputs state.
+# ``numbers`` is that corpus (deck.validate.number_corpus, the set the figure guard and numbers_trace read); without one nothing is sourced.
+
+def test_a_sourced_number_passes_and_an_unsourced_one_is_refused():
+    nums = {3.0, 20.0, 30.0}
+    assert lint.lint_text("A table with 3 glasses.", numbers=nums) is None
+    assert lint.lint_text("Twenty glasses on a table.", numbers=nums) is None
+    assert lint.lint_text("A poster offering 30% off.", numbers=nums) is None
+    assert "no input states" in lint.lint_text("A table with 4 glasses.", numbers=nums)
+    assert "no input states" in lint.lint_text("Two cups on a table.", numbers=nums)   # a small object count is a number too
+    assert "digit" in lint.lint_text("A table with 3 glasses.")   # no corpus: nothing is sourced
+    assert "number in words" in lint.lint_text("Two cups on a table.")
