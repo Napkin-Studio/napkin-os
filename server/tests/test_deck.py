@@ -157,6 +157,37 @@ def test_the_persons_storyline_goes_to_the_engine_beside_the_approvals(deck, mon
     assert "storyline_edit" not in plain.posts[0]
 
 
+def test_the_persons_gate_edits_and_asks_go_to_the_engine_and_its_report_comes_back(deck, monkeypatch):
+    """deck-gate-edits: run.territories_edit, run.idea_edit, the proposition and the waiting requests with an id reach the engine as the app
+    wrote them (a request without an id is a record only); the engine's run.human comes back into the document."""
+    gate3 = {"id": "idea", "n": 3, "of": 3, "agent": "idea", "idea": {"line": "L", "executions": []}}
+    v = view("gate", stage="idea", gate=gate3)
+    v["run"]["human"] = {"requests": {"rq1": {"gate": "territories", "kind": "retry", "status": "refused", "message": "a replay cannot write a stage again"}}}
+    v["run"]["mode"] = "replay"   # the page greys out what needs a live run (owner, 2026-11-29)
+    fake = use(monkeypatch, FakeEngine(v))
+    host = Host(data=deck_data(approvals={"storyline": {"by": "Sai", "at": "t", "decision": "approve"}}), schema=SCHEMA)
+    te = {"base": "b" * 64, "by": "You", "at": "t", "territories": [{"id": "t1", "name": "Mine", "thought": "x", "why": ""},
+                                                                     {"id": "t_own_1", "own": True, "name": "Own", "thought": "y", "why": ""}]}
+    ie = {"base": "c" * 64, "by": "You", "at": "t", "line": "Kettle off.", "idea": "Summer tea."}
+    host.data["run"].update(territories_edit=te, idea_edit=ie, storyline_edit={"base": "a" * 64, "by": "You", "at": "t", "proposition": "Tea, outside.",
+                                                                                "beats": [{"key": "audience", "title": "A", "words": "agents"}]},
+                            gate_requests=[{"gate": "storyline", "kind": "edit", "at": "t", "status": "waiting"},
+                                           {"id": "rq1", "gate": "territories", "kind": "retry", "by": "You", "at": "t", "status": "waiting", "note": "braver"},
+                                           {"id": "rq2", "gate": "idea", "kind": "own", "by": "You", "at": "t", "status": "waiting", "own": {"line": "K", "idea": "S"}}])
+    build(deck, host)
+    post = fake.posts[0]
+    assert post["territories_edit"] == {k: te[k] for k in ("base", "territories", "by", "at")}
+    assert post["idea_edit"] == {k: ie[k] for k in ("base", "line", "idea", "by", "at")}
+    assert post["storyline_edit"]["proposition"] == "Tea, outside."
+    assert post["requests"] == [{"id": "rq1", "gate": "territories", "kind": "retry", "by": "You", "at": "t", "note": "braver"},
+                                {"id": "rq2", "gate": "idea", "kind": "own", "by": "You", "at": "t", "own": {"line": "K", "idea": "S"}}]
+    assert host.data["run"]["human"]["requests"]["rq1"]["status"] == "refused" and host.data["run"]["mode"] == "replay"
+    assert host.data["run"]["territories_edit"] == te and len(host.data["run"]["gate_requests"]) == 3, "the middleware never writes the person's keys"
+    plain = use(monkeypatch, FakeEngine(view("gate", stage="territories", gate=GATE2)))
+    build(deck, Host(data=deck_data(), schema=SCHEMA))
+    assert not {"territories_edit", "idea_edit", "requests"} & set(plain.posts[0])
+
+
 def test_after_the_last_gate_the_document_gets_the_deck_validation_evidence_report_and_export_names(deck, monkeypatch):
     use(monkeypatch, FakeEngine(view("building", stage="check"), view("done", stage="review", payload=PAYLOAD, cost=0)))
     host = Host(data=deck_data(), schema=SCHEMA)

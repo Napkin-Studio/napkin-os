@@ -423,12 +423,12 @@
             },
             "editable": {
               "type": "boolean",
-              "description": "deck-beat-editor: the beats can be reworded, reordered, taken out and added to before Approve (an investor deck's story cannot yet)."
+              "description": "The gate's words can be edited before Approve: the beats at gate 1 (deck-beat-editor), the routes at gate 2 and the idea at gate 3 (deck-gate-edits)."
             },
             "base": {
               "type": "string",
               "pattern": "^[0-9a-f]{64}$",
-              "description": "deck-beat-editor: the sha256 of the storyline the beats are from; a storyline_edit names it."
+              "description": "The sha256 of the stage file the gate shows (b_storyline, c_territories or d_idea); the gate's edit names it."
             },
             "checks": {
               "type": "array",
@@ -485,6 +485,19 @@
                   },
                   "why": {
                     "type": "string"
+                  },
+                  "origin": {
+                    "enum": [
+                      "human"
+                    ],
+                    "description": "A route the person brought."
+                  },
+                  "person_words": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The parts of the route in the person's words."
                   }
                 }
               }
@@ -562,6 +575,31 @@
                       }
                     }
                   }
+                },
+                "sentence": {
+                  "type": "string",
+                  "description": "The idea in a sentence (d_idea.idea)."
+                },
+                "words": {
+                  "enum": [
+                    "agents",
+                    "yours"
+                  ]
+                }
+              }
+            },
+            "proposition": {
+              "type": "object",
+              "description": "deck-gate-edits: gate 1's single-minded proposition.",
+              "properties": {
+                "line": {
+                  "type": "string"
+                },
+                "words": {
+                  "enum": [
+                    "agents",
+                    "yours"
+                  ]
                 }
               }
             }
@@ -756,7 +794,7 @@
         },
         "gate_requests": {
           "type": "array",
-          "description": "An edit or retry asked for at a gate, recorded like change_requests; launches nothing.",
+          "description": "An edit, a retry or the person's own idea asked for at a gate. Without an id it is a record and launches nothing; with an id (deck-gate-edits) the next build sends it to the engine, which acts on it once and reports run.human.",
           "items": {
             "type": "object",
             "required": [
@@ -770,7 +808,8 @@
               "kind": {
                 "enum": [
                   "edit",
-                  "retry"
+                  "retry",
+                  "own"
                 ]
               },
               "at": {
@@ -780,6 +819,34 @@
                 "enum": [
                   "waiting"
                 ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "by": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "own": {
+                "type": "object",
+                "required": [
+                  "line",
+                  "idea"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "idea": {
+                    "type": "string",
+                    "maxLength": 600
+                  }
+                }
               }
             }
           }
@@ -835,6 +902,12 @@
             },
             "at": {
               "type": "string"
+            },
+            "proposition": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "deck-gate-edits: the person's single-minded proposition (b_storyline.proposition.line); absent when they left it as the agents wrote it."
             }
           }
         },
@@ -852,6 +925,130 @@
               }
             }
           }
+        },
+        "territories_edit": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "deck-gate-edits: the person's routes at gate 2, written by the app as they edit (null: the agents' version). The engine applies them to stage c when gate 2 is approved, before the idea is written; no model is called.",
+          "required": [
+            "base",
+            "territories"
+          ],
+          "properties": {
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "territories": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 600,
+                    "minLength": 1
+                  },
+                  "thought": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "own": {
+                    "type": "boolean",
+                    "description": "A route of the person's own (id t_own_<n>)."
+                  }
+                }
+              }
+            },
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "idea_edit": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "deck-gate-edits: the idea's line and sentence in the person's words at gate 3 (null: the agents'). The engine applies them to stage d when gate 3 is approved; no model is called.",
+          "required": [
+            "base",
+            "line"
+          ],
+          "properties": {
+            "base": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "line": {
+              "type": "string",
+              "maxLength": 600,
+              "minLength": 1
+            },
+            "idea": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "human": {
+          "type": "object",
+          "description": "deck-gate-edits (engine-owned): what the engine did with each gate request that had an id.",
+          "properties": {
+            "requests": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "gate": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "done",
+                      "refused"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "mode": {
+          "enum": [
+            "replay",
+            "live"
+          ],
+          "description": "deck-gate-edits (engine-owned): how the engine runs this deck. On a replay, Retry and Build the work around my idea are off: they need a live run (owner, 2026-11-29)."
         }
       }
     },

@@ -204,6 +204,15 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .edbar{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .edbar .k{font-family:var(--f-mono);font-size:11px;color:var(--ink3)}
 .edbar .err{font-size:12px;color:var(--warn-fg)}
+/* gates 2 and 3 edited the same way (deck-gate-edits): a route's words and the person's own route, the idea's line and sentence */
+.trow{display:flex;align-items:stretch;border-bottom:1px solid var(--line-soft)}
+.trow>.beat.terr{flex:1;min-width:0;border-bottom:0}
+.trow .tools{display:flex;gap:2px;align-items:center;flex:none;padding-right:12px;opacity:.55}
+.trow:hover .tools,.trow:focus-within .tools{opacity:1}
+.trow .ib{width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:none;color:var(--ink2);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.trow .ib:hover:not(:disabled){border-color:var(--line);background:var(--soft)}
+.trow .ib:disabled{opacity:.3;cursor:not-allowed}
+.beat .bt.il{font-size:22px;font-weight:600;letter-spacing:-.01em}
 .addrow{display:flex;align-items:center;gap:10px;padding:12px 20px;color:var(--ink2);font-size:14px;cursor:pointer;width:100%;border:0;border-top:1px solid var(--line-soft);background:none;text-align:left}
 .addrow:hover:not(:disabled){background:var(--soft)}
 .addrow:disabled{color:var(--ink3);cursor:not-allowed}
@@ -532,7 +541,7 @@ var DeckLogic = (function () {
     var i = stages.findIndex(function (s) { return s.id === gateId; });
     if (i < 0) return null;
     var c = isObj(choice) ? choice : {}, picked = null;
-    var ids = territoriesOf(run.gate).map(function (t) { return t.id; });
+    var tv = terrView(run), ids = (tv ? tv.items : territoriesOf(run.gate)).map(function (t) { return t.id; });   // deck-gate-edits: an own route too
     if (ids.length) {
       picked = c.picked != null ? String(c.picked) : ids.indexOf(run.gate.picked) >= 0 ? run.gate.picked : run.gate.first_pick;
       if (ids.indexOf(picked) < 0) return null;
@@ -570,13 +579,36 @@ var DeckLogic = (function () {
    * change_requests. It launches nothing: the engine acts on it once it is connected. Null for any gate but the open one,
    * or another kind. The patch goes under `run`.
    */
-  function gateRequest(run, gateId, kind, by, at) {
-    if (!isObj(run) || !isObj(run.gate) || run.gate.id !== gateId || (kind !== 'edit' && kind !== 'retry')) return null;
+  // deck-gate-edits (#264's asks): with `extra` the request carries an `id`, and the next build_deck sends it to the engine, which acts on it
+  // once and reports run.human: `note` for a retry (live runs only: a replay refuses it in words), `own` {line, idea} for the person's own
+  // idea at gate 3 (the work is written again around it). Without `extra` it is a record only, as before. Words never go here: each
+  // gate's editor writes them (run.storyline_edit, run.territories_edit, run.idea_edit).
+  var REQ_KINDS = { edit: 1, retry: 1, own: 1 }, NOTE_MAX = 1000, WORDS_MAX = 600;
+  function gateRequest(run, gateId, kind, by, at, extra) {
+    if (!isObj(run) || !isObj(run.gate) || run.gate.id !== gateId || !own(REQ_KINDS, kind)) return null;
     var asked = (Array.isArray(run.gate_requests) ? run.gate_requests : []).filter(isObj);
+    var q = { gate: gateId, kind: kind, at: at, status: 'waiting' };
+    if (isObj(extra)) {
+      if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(str(extra.id)) || kind === 'edit') return null;
+      q = { id: str(extra.id), gate: gateId, kind: kind, by: by, at: at, status: 'waiting' };
+      if (typeof extra.note === 'string' && extra.note.trim()) q.note = extra.note.trim().slice(0, NOTE_MAX);
+      if (kind === 'own') {
+        var ow = isObj(extra.own) ? { line: beatWords(extra.own.line), idea: beatWords(extra.own.idea) } : null;
+        if (gateId !== 'idea' || !ow || !ow.line || !ow.idea || ow.line.length > WORDS_MAX || ow.idea.length > WORDS_MAX) return null;
+        q.own = ow;
+      }
+    } else if (kind === 'own') return null;
     return {
       decisions: decisionsOf(run).concat([{ gate: gateId, kind: kind, by: by, at: at }]),
-      gate_requests: asked.concat([{ gate: gateId, kind: kind, at: at, status: 'waiting' }])
+      gate_requests: asked.concat([q])
     };
+  }
+
+  /** deck-gate-edits: what the engine did with the person's asks at a gate (run.human.requests): [{ id, kind, status, message }]. */
+  function handledAt(run, gateId) {
+    var h = isObj(run) && isObj(run.human) && isObj(run.human.requests) ? run.human.requests : {};
+    return Object.keys(h).filter(function (k) { return isObj(h[k]) && h[k].gate === gateId && (h[k].status === 'done' || h[k].status === 'refused'); })
+      .map(function (k) { return { id: k, kind: str(h[k].kind), status: h[k].status, message: str(h[k].message) }; });
   }
 
   // ── the storyline at gate 1, edited by the person (deck-beat-editor) ──
@@ -629,14 +661,18 @@ var DeckLogic = (function () {
       });
       if (mine.length) beats = mine;
     }
-    return storyOf(g.base, beats, agents, stale);
+    // deck-gate-edits: the single-minded proposition (gate.proposition.line), the person's once they wrote it
+    var propOrig = isObj(g.proposition) ? beatWords(g.proposition.line) : '', prop = propOrig;
+    if (ed && !stale && typeof ed.proposition === 'string' && beatWords(ed.proposition)) prop = beatWords(ed.proposition);
+    return storyOf(g.base, beats, agents, stale, prop, propOrig);
   }
 
-  /** { base, beats, changed, mine, stale } for a working list of beats against the agents' list. */
-  function storyOf(base, beats, agents, stale) {
+  /** { base, beats, changed, mine, stale, prop, propOrig } for a working list of beats (and the proposition) against the agents'. */
+  function storyOf(base, beats, agents, stale, prop, propOrig) {
     var sig = function (l) { return JSON.stringify(l.map(function (b) { return [b.key, b.title]; })); };
-    return { base: base, beats: beats, agents: agents, changed: sig(beats) !== sig(agents), stale: !!stale,
-      mine: beats.filter(function (b) { return b.key === null; }).length };
+    var p = beatWords(prop), po = beatWords(propOrig);
+    return { base: base, beats: beats, agents: agents, changed: sig(beats) !== sig(agents) || p !== po, stale: !!stale,
+      mine: beats.filter(function (b) { return b.key === null; }).length, prop: p, propOrig: po };
   }
 
   /** Where a beat's words come from, for the line under it. */
@@ -654,10 +690,106 @@ var DeckLogic = (function () {
   function storyPatch(view, by, at) {
     if (!isObj(view) || !Array.isArray(view.beats) || !view.beats.length || view.beats.length > BEATS_MAX) return null;
     if (view.beats.some(function (b) { var t = beatWords(b.title); return !t || t.length > BEAT_MAX; })) return null;
-    if (!storyOf(view.base, view.beats, view.agents || [], false).changed) return { storyline_edit: null };
-    return { storyline_edit: { base: view.base, by: str(by), at: str(at), beats: view.beats.map(function (b) {
+    var p = beatWords(view.prop), po = beatWords(view.propOrig);
+    if (p.length > BEAT_MAX || (!p && po)) return null;
+    if (!storyOf(view.base, view.beats, view.agents || [], false, p, po).changed) return { storyline_edit: null };
+    var se = { base: view.base, by: str(by), at: str(at), beats: view.beats.map(function (b) {
       return { key: b.key, title: beatWords(b.title), words: b.key === null || beatWords(b.title) !== b.orig ? 'yours' : 'agents' };
+    }) };
+    if (p && p !== po) se.proposition = p;   // deck-gate-edits: the person's proposition line
+    return { storyline_edit: se };
+  }
+
+  // ── gates 2 and 3, edited the way gate 1 is (deck-gate-edits, Sai for Shrey 2026-11-29: "Extend Shrey's editor") ──
+  // The page keeps a working copy; every change writes run.territories_edit or run.idea_edit {base, …, by, at} (null once it is the
+  // agents' version again). The engine applies it when the gate is approved, before the next stage, with no model call. `base` names
+  // the stage file it was made against: one made against another is not shown as current (the engine refuses it in words).
+  var TERR_FIELDS = ['name', 'thought', 'why'], OWN_ROUTES_MAX = 3;
+
+  /** Gate 2's routes, safe to edit: { base, agents, items, changed, stale, own }, or null when gate 2 is not open or cannot be edited. */
+  function terrView(run) {
+    var g = isObj(run) ? run.gate : null;
+    if (!isObj(g) || g.id !== 'territories' || g.editable !== true || !/^[0-9a-f]{64}$/.test(str(g.base))) return null;
+    var agents = territoriesOf(g).map(function (t) {
+      return { id: t.id, name: beatWords(t.name), thought: beatWords(t.thought), why: beatWords(t.why), own: false,
+        orig: { name: beatWords(t.name), thought: beatWords(t.thought), why: beatWords(t.why) } };
+    });
+    if (!agents.length) return null;
+    var ed = isObj(run.territories_edit) ? run.territories_edit : null, stale = !!ed && ed.base !== g.base, items = agents;
+    if (ed && !stale && Array.isArray(ed.territories)) {
+      var byId = Object.create(null), mine = [];
+      ed.territories.filter(isObj).forEach(function (x) { byId[str(x.id)] = x; });
+      items = agents.map(function (a) {
+        var x = byId[a.id];
+        return x ? { id: a.id, name: beatWords(x.name) || a.name, thought: beatWords(x.thought), why: beatWords(x.why), own: false, orig: a.orig } : a;
+      });
+      ed.territories.filter(function (x) { return isObj(x) && x.own === true && /^t_own_[1-9]\d?$/.test(str(x.id)) && beatWords(x.name); }).forEach(function (x) {
+        if (mine.length < OWN_ROUTES_MAX) mine.push({ id: x.id, name: beatWords(x.name), thought: beatWords(x.thought), why: beatWords(x.why), own: true, orig: null });
+      });
+      items = items.concat(mine);
+    }
+    return terrOf(g.base, items, agents, stale);
+  }
+
+  /** { base, agents, items, changed, stale, own } for a working list of routes against the agents'. */
+  function terrOf(base, items, agents, stale) {
+    var sig = function (l) { return JSON.stringify(l.map(function (t) { return [t.id, t.name, t.thought, t.why]; })); };
+    return { base: base, agents: agents, items: items, changed: sig(items) !== sig(agents), stale: !!stale,
+      own: items.filter(function (t) { return t.own; }).length };
+  }
+
+  /** The parts of a route in the person's words: [] for the agents' words, every part for an own route. */
+  function terrMine(t) {
+    if (!isObj(t)) return [];
+    if (t.own || !t.orig) return TERR_FIELDS.slice();
+    return TERR_FIELDS.filter(function (f) { return beatWords(t[f]) !== t.orig[f]; });
+  }
+
+  /** The next id free for an own route: t_own_1, t_own_2, … */
+  function ownRouteId(items) {
+    var n = 1, ids = (items || []).map(function (t) { return t.id; });
+    while (ids.indexOf('t_own_' + n) >= 0) n += 1;
+    return 't_own_' + n;
+  }
+
+  /**
+   * The patch that saves the person's routes (under `run`): { territories_edit: {base, territories, by, at} }, or { territories_edit: null }
+   * once they are the agents' again. Null when it cannot be saved (a route with no name, an own route with no thought, words too long).
+   */
+  function terrPatch(view, by, at) {
+    if (!isObj(view) || !Array.isArray(view.items) || !view.items.length) return null;
+    var bad = view.items.some(function (t) {
+      return !beatWords(t.name) || (t.own && !beatWords(t.thought)) || TERR_FIELDS.some(function (f) { return beatWords(t[f]).length > WORDS_MAX; });
+    });
+    if (bad || view.items.filter(function (t) { return t.own; }).length > OWN_ROUTES_MAX) return null;
+    if (!terrOf(view.base, view.items, view.agents || [], false).changed) return { territories_edit: null };
+    return { territories_edit: { base: view.base, by: str(by), at: str(at), territories: view.items.map(function (t) {
+      var o = { id: t.id, name: beatWords(t.name), thought: beatWords(t.thought), why: beatWords(t.why) };
+      if (t.own) o.own = true;
+      return o;
     }) } };
+  }
+
+  /** Gate 3's idea, safe to edit: { base, agents: {line, idea}, line, idea, changed, stale }, or null when gate 3 cannot be edited. */
+  function ideaView(run) {
+    var g = isObj(run) ? run.gate : null;
+    if (!isObj(g) || g.id !== 'idea' || g.editable !== true || !/^[0-9a-f]{64}$/.test(str(g.base)) || !isObj(g.idea)) return null;
+    var agents = { line: beatWords(g.idea.line), idea: beatWords(g.idea.sentence) };
+    var ed = isObj(run.idea_edit) ? run.idea_edit : null, stale = !!ed && ed.base !== g.base;
+    var cur = ed && !stale && beatWords(ed.line) ? { line: beatWords(ed.line), idea: beatWords(ed.idea) } : { line: agents.line, idea: agents.idea };
+    return ideaOf(g.base, cur, agents, stale);
+  }
+  function ideaOf(base, cur, agents, stale) {
+    return { base: base, agents: agents, line: cur.line, idea: cur.idea, changed: cur.line !== agents.line || cur.idea !== agents.idea, stale: !!stale };
+  }
+
+  /** The patch that saves the person's idea: { idea_edit: {base, line, idea, by, at} }, { idea_edit: null } when it is the agents', null when it cannot be saved. */
+  function ideaPatch(view, by, at) {
+    if (!isObj(view) || !isObj(view.agents)) return null;
+    var line = beatWords(view.line), idea = beatWords(view.idea);
+    if (!line || line.length > WORDS_MAX || idea.length > WORDS_MAX) return null;
+    if (line === view.agents.line && idea === view.agents.idea) return { idea_edit: null };
+    return { idea_edit: { base: view.base, line: line, idea: idea, by: str(by), at: str(at) } };
   }
 
   // ── the gate registry: what each gate asks for and what it shows (phase 3). Gate id = stage id. ──
@@ -709,7 +841,9 @@ var DeckLogic = (function () {
     var g = isObj(run) && isObj(run.gate) ? run.gate : null;
     if (!g) return null;
     var id = str(g.id), known = own(GATES, id), spec = known ? GATES[id] : GATE_OTHER;
-    var terr = territoriesOf(g), ids = terr.map(function (t) { return t.id; });
+    var tv = terrView(run), terr = tv ? tv.items.map(function (t, i) {   // deck-gate-edits: the person's routes are what gate 2 shows and picks from
+      return { id: t.id, n: pad2(i + 1), name: t.name, thought: t.thought, why: t.why, own: t.own, mine: terrMine(t) };
+    }) : territoriesOf(g), ids = terr.map(function (t) { return t.id; });
     var body = spec.body || (Array.isArray(g.beats) ? 'beats' : terr.length ? 'territories' : isObj(g.idea) ? 'idea' : 'none');
     var out = {
       id: id, n: g.n, of: g.of, known: known, body: body, title: spec.title, lede: spec.lede, approve: spec.approve,
@@ -717,8 +851,10 @@ var DeckLogic = (function () {
       dex: typeof g.dex === 'string' ? g.dex : '', dex_proposed: !!spec.dexProposed,
       territories: terr, first_pick: ids.indexOf(g.first_pick) >= 0 ? g.first_pick : null, picked: null, idea: null,
       asked: (isObj(run) && Array.isArray(run.gate_requests) ? run.gate_requests : []).filter(function (q) {
-        return isObj(q) && q.gate === id && q.status === 'waiting' && (q.kind === 'edit' || q.kind === 'retry');
-      }).map(function (q) { return q.kind; })
+        var done = isObj(q) && q.id && isObj(run.human) && isObj(run.human.requests) && isObj(run.human.requests[q.id]);
+        return isObj(q) && q.gate === id && q.status === 'waiting' && own(REQ_KINDS, q.kind) && !done;
+      }).map(function (q) { return q.kind; }),
+      handled: handledAt(run, id)
     };
     if (body === 'territories') {
       out.picked = ids.indexOf(pick) >= 0 ? pick : ids.indexOf(g.picked) >= 0 ? g.picked : out.first_pick;
@@ -2162,6 +2298,8 @@ var DeckLogic = (function () {
     isPlaceholder: isPlaceholder, blockLines: blockLines, plainNotes: plainNotes, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
+    handledAt: handledAt, terrView: terrView, terrOf: terrOf, terrPatch: terrPatch, terrMine: terrMine, ownRouteId: ownRouteId, ideaView: ideaView, ideaOf: ideaOf,
+    ideaPatch: ideaPatch, OWN_ROUTES_MAX: OWN_ROUTES_MAX, WORDS_MAX: WORDS_MAX,
     GATES: GATES, gateView: gateView, gateHolds: gateHolds, summaryOf: summaryOf, agencyShown: agencyShown, footLabel: footLabel,
     isObj: isObj, own: own
   };
@@ -2334,7 +2472,7 @@ var DeckProd = (function () {
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
   var QUEUED_CHANGE = 'Queued. This change applies the next time the deck is built. Nothing on the slide has changed yet.';
   var CHANGE_WORDS = { shorter: 'Shorter', add_figure: 'Add the figure', rephrase: 'Say it another way' };
-  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null };
+  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null };
   var qdraft = {}; // free-text answers typed but not saved, by question id
   var pending = {}; // inputs picked on the Start screen, written when Build is pressed
   var kitChanged = []; // Style Pack / Brand Clan notices (L.kitNotices); empty when the call fails or nothing moved
@@ -2947,8 +3085,9 @@ var DeckProd = (function () {
     if (!sv) { view.story = null; return null; }
     if (!view.story || view.story.base !== sv.base) {
       view.story = { base: sv.base, agents: sv.agents, beats: sv.beats.map(copyBeat), hist: [], editing: null, warn: null, ask: null, drag: null, draft: null,
+        prop: sv.prop, propOrig: sv.propOrig, perr: '',
         status: sv.stale ? ['Your earlier edit was made against another storyline, so it is not shown here. Edit these beats again.', 'bad'] : null };
-    } else view.story.agents = sv.agents;
+    } else { view.story.agents = sv.agents; view.story.propOrig = sv.propOrig; }
     return view.story;
   }
   function copyBeat(b) { var o = {}; Object.keys(b).forEach(function (k) { o[k] = b[k]; }); return o; }
@@ -2975,7 +3114,7 @@ var DeckProd = (function () {
 
   /** The beats, the add row and the line about the cap, for an editable gate 1. */
   function storyBody(s, st) {
-    return st.beats.map(function (b, i) { return beatRow(st, b, i); }).join('') ||
+    return propRow(st) + st.beats.map(function (b, i) { return beatRow(st, b, i); }).join('') ||
         '<div style="padding:18px 20px;color:var(--ink3);font-size:14px">No beats left. Add one, or reset to the agents’ version.</div>';
   }
 
@@ -2991,14 +3130,15 @@ var DeckProd = (function () {
 
   /** Approve, Ask the agents, Undo and Reset for an editable gate 1, each disabled with its reason. */
   function storyActions(st) {
-    var view_ = L.storyOf(st.base, st.beats, st.agents, false), busy = st.editing !== null;
-    var why = busy ? 'Finish the beat you are writing (⌘↵) before you approve.' : !st.beats.length ? 'The storyline needs at least one beat.' : '';
+    var view_ = L.storyOf(st.base, st.beats, st.agents, false, st.prop, st.propOrig), busy = st.editing !== null;
+    var why = busy ? (st.editing === 'prop' ? 'Finish the proposition you are writing (⌘↵) before you approve.' : 'Finish the beat you are writing (⌘↵) before you approve.') : !st.beats.length ? 'The storyline needs at least one beat.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (view_.changed ? 'Approve my storyline and continue' : 'Approve and continue') + '</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-edit="beats"' + dis(!view_.changed || busy) + '>Ask the agents to rewrite around my edits</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-beat-undo="1"' + dis(!st.hist.length || busy) + '>Undo</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-beat-reset="1"' + dis(!view_.changed || busy) + '>Reset to the agents’ version</button>' +
+      liveBtn('data-retry="storyline"', 'Ask the Deck agent to try again', busy, 'retry') +
       '<div class="why" data-beat-why>' + esc(why || (!view_.changed ? 'Ask the agents and Reset wake up once you change a beat.' : '')) + '</div></div>' +
       '<p class="bstatus' + (st.status && st.status[1] ? ' ' + st.status[1] : '') + '" role="status" aria-live="polite" data-beat-status>' + esc(st.status ? st.status[0] : '') + '</p>' +
       (st.ask === 'reset' ? '<div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="bmh"><div class="box"><h3 id="bmh">Reset to the agents’ version?</h3>' +
@@ -3011,7 +3151,7 @@ var DeckProd = (function () {
     var st = view.story;
     if (!st) return;
     var sp = L.storyPatch(st, 'You', now());
-    if (!sp) { st.status = ['Not saved: every beat needs words, and a storyline holds at most ' + L.BEATS_MAX + ' beats.', 'bad']; render(); return; }
+    if (!sp) { st.status = ['Not saved: every beat and the proposition need words, and a storyline holds at most ' + L.BEATS_MAX + ' beats.', 'bad']; render(); return; }
     st.status = ['Saving…', ''];
     render();
     Promise.resolve(put({ run: sp }, 'edit storyline: ' + what, 'gate 1: the person\'s storyline, applied when gate 1 is approved')).then(function () {
@@ -3028,7 +3168,7 @@ var DeckProd = (function () {
   }
   function beatDone() {
     var st = view.story;
-    if (!st || st.editing === null) return;
+    if (!st || typeof st.editing !== 'number') return;
     var i = st.editing, b = st.beats[i], t = beatText();
     if (t === null) t = L.beatWords(st.draft != null ? st.draft : b.title);
     if (!t) { st.err = 'A beat needs words. Esc puts back what was there.'; return render(); }
@@ -3043,7 +3183,7 @@ var DeckProd = (function () {
   }
   function beatCancel() {
     var st = view.story;
-    if (!st || st.editing === null) return;
+    if (!st || typeof st.editing !== 'number') return;
     var b = st.beats[st.editing];
     if (b && b.key === null && !b.title) { st.beats.splice(st.editing, 1); st.hist.pop(); }
     st.editing = null; st.err = ''; st.draft = null;
@@ -3070,10 +3210,10 @@ var DeckProd = (function () {
   }
   /** Before a redraw: the words being written. After it: put them back, with the caret at the end. */
   function stashBeat() {
-    if (view.story && view.story.editing !== null) { var t = document.getElementById('beatEd'); if (t) view.story.draft = typeof t.innerText === 'string' ? t.innerText : t.textContent; }
+    if (view.story && typeof view.story.editing === 'number') { var t = document.getElementById('beatEd'); if (t) view.story.draft = typeof t.innerText === 'string' ? t.innerText : t.textContent; }
   }
   function restoreBeat() {
-    var st = view.story, el = st && st.editing !== null ? document.getElementById('beatEd') : null;
+    var st = view.story, el = st && typeof st.editing === 'number' ? document.getElementById('beatEd') : null;
     if (!el) return;
     if (st.draft != null) { if ('innerText' in el) el.innerText = st.draft; else el.textContent = st.draft; }
     try {
@@ -3082,6 +3222,269 @@ var DeckProd = (function () {
       var r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
       var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
     } catch (e) { /* no selection API: the words are back, the caret is where the browser puts it */ }
+  }
+
+  // ── gates 1 (the proposition), 2 and 3, edited the way the beats are (deck-gate-edits, Sai for Shrey 2026-11-29: "Extend Shrey's editor") ──
+  // view.terr and view.idea are the working copies while gate 2 or 3 is open; each change saves run.territories_edit or run.idea_edit.
+  // Words are written in place with the beats' .ined (⌘↵ Done, Esc Cancel); Undo is this session's own history; Reset asks first.
+  var FIELD_EDS = { propEd: 1, terrEd_name: 1, terrEd_thought: 1, terrEd_why: 1, ideaEd_line: 1, ideaEd_idea: 1, retryNote: 1 };
+  var fdraft = {};   // the words being written in a field, kept across a redraw
+  /** One place a person writes in place (Brief Maker's .ined, as a beat is written). */
+  function inedField(id, label, text, ph) {
+    return '<div class="ined" id="' + id + '" role="textbox" aria-label="' + esc(label) + '" data-ph="' + esc(ph || label) + '" contenteditable="plaintext-only" spellcheck="true">' + esc(text) + '</div>';
+  }
+  function fieldText(id, fallback) {
+    var el = document.getElementById(id);
+    if (!el) return L.beatWords(fdraft[id] != null ? fdraft[id] : fallback);
+    return L.beatWords(typeof el.innerText === 'string' ? el.innerText : el.textContent);
+  }
+  function edbar(done, cancel, err) {
+    return '<div class="edbar"><button class="btn sm go" type="button" ' + done + '>Done</button><button class="btn sm" type="button" ' + cancel + '>Cancel</button>' +
+      '<span class="k">⌘↵ Done · Esc Cancel</span><span class="err" role="alert">' + esc(err || '') + '</span></div>';
+  }
+  function stashFields() {
+    Object.keys(FIELD_EDS).forEach(function (id) { var el = document.getElementById(id); if (el) fdraft[id] = typeof el.innerText === 'string' ? el.innerText : el.textContent; });
+  }
+  function restoreFields() {
+    var first = null;
+    Object.keys(FIELD_EDS).forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) { delete fdraft[id]; return; }
+      if (fdraft[id] != null) { if ('innerText' in el) el.innerText = fdraft[id]; else el.textContent = fdraft[id]; }
+      if (!first) first = el;
+    });
+    if (!first) return;
+    try {
+      if (first.contentEditable !== 'plaintext-only') first.contentEditable = 'true';
+      if (document.activeElement && FIELD_EDS[document.activeElement.id]) return;
+      first.focus();
+      var r = document.createRange(); r.selectNodeContents(first); r.collapse(false);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    } catch (e) { /* no selection API: the words are back */ }
+  }
+  function clearFields() { fdraft = {}; }
+  function gstatus(x) {
+    return '<p class="bstatus' + (x.status && x.status[1] ? ' ' + x.status[1] : '') + '" role="status" aria-live="polite" data-g-status>' + esc(x.status ? x.status[0] : '') + '</p>';
+  }
+  function resetAsk(what) {
+    return '<div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="gmh"><div class="box"><h3 id="gmh">Reset to the agents’ version?</h3>' +
+      '<p>' + esc(what) + ' Undo can bring them back.</p>' +
+      '<div style="display:flex;gap:8px"><button class="btn go" type="button" data-g-resetok="1">Reset</button><button class="btn" type="button" data-g-resetno="1">Keep it</button></div></div></div>';
+  }
+  /** Save a gate's working copy as its run key; the line under the buttons says Saving…, then Saved or why not. */
+  function saveGate(x, patch, key, what, bad) {
+    if (!patch) { x.status = ['Not saved: ' + bad, 'bad']; render(); return; }
+    x.status = ['Saving…', ''];
+    render();
+    Promise.resolve(put({ run: patch }, 'edit ' + key + ': ' + what, 'gate ' + (key === 'territories' ? 2 : key === 'idea' ? 3 : 1) + ': the person\'s words, applied when the gate is approved')).then(function () {
+      x.status = ['Saved: ' + what + '. Your words are in the document; Approve builds from them.', 'ok']; render();
+    }, function (e) {
+      x.status = ['Not saved: ' + ((e && e.message) || 'the document did not take the change') + '. Your words are still here; try again.', 'bad']; render();
+    });
+  }
+
+  // gate 1's proposition, beside the beats
+  function propRow(st) {
+    var ed = st.editing === 'prop', busy = st.editing !== null, mine = st.prop !== st.propOrig;
+    return '<div class="beat prop" data-prop-row><span class="n">P</span><div style="flex:1;min-width:0"><div class="eyebrow" style="margin-bottom:4px">The single-minded proposition</div>' +
+      (ed ? inedField('propEd', 'Write the proposition', st.prop, 'Write the proposition in one line') + edbar('data-prop-done="1"', 'data-prop-cancel="1"', st.perr)
+        : '<button class="bt" type="button" data-prop-edit="1"' + (busy ? ' disabled' : '') + ' aria-label="Edit the proposition: ' + esc(st.prop || 'none yet') + '">' + esc(st.prop || 'No proposition written yet: write one') + '</button>' +
+          '<div class="src' + (mine ? ' mine' : '') + '">' + (mine ? 'Your words · the proposition slide says them' : st.prop ? 'The agents’ proposition' : 'The agents wrote none') + '</div>') +
+      '</div>' + (mine ? '<span class="pill plain" style="align-self:flex-start">Your words</span>' : '') + '</div>';
+  }
+  function propDone() {
+    var st = view.story;
+    if (!st || st.editing !== 'prop') return;
+    var t = fieldText('propEd', st.prop);
+    if (!t) { st.perr = 'The proposition needs words. Esc puts back what was there.'; return render(); }
+    if (t.length > L.BEAT_MAX) { st.perr = 'The proposition is one line: at most ' + L.BEAT_MAX + ' characters (this one has ' + t.length + ').'; return render(); }
+    st.editing = null; st.perr = ''; clearFields();
+    if (t === st.prop) return render();
+    snapBeats(st, 'proposition');
+    st.hist[st.hist.length - 1].prop = st.prop;
+    st.prop = t;
+    saveStory('the proposition reworded');
+  }
+  function propCancel() {
+    var st = view.story;
+    if (!st || st.editing !== 'prop') return;
+    st.editing = null; st.perr = ''; clearFields();
+    st.status = ['Cancelled: the proposition is as it was.', ''];
+    render();
+  }
+
+  // gate 2: the routes
+  function terrNow(s) {
+    var tv = L.terrView(s.run);
+    if (!tv) { view.terr = null; return null; }
+    if (!view.terr || view.terr.base !== tv.base) {
+      view.terr = { base: tv.base, agents: tv.agents, items: tv.items.map(copyBeat), hist: [], editing: null, err: '', ask: null,
+        status: tv.stale ? ['Your earlier edit was made against other routes, so it is not shown here. Edit these routes again.', 'bad'] : null };
+    } else view.terr.agents = tv.agents;
+    return view.terr;
+  }
+  function terrRow(x, t, i, gv) {
+    var busy = x.editing !== null, on = t.id === gv.picked, mine = L.terrMine(t);
+    if (x.editing === i) {
+      return '<div class="beat terr-ed" data-terr-row="' + i + '"><span class="n">' + esc(pad(i + 1)) + '</span><div style="flex:1;min-width:0;display:grid;gap:10px">' +
+        '<div><div class="eyebrow">Its name</div>' + inedField('terrEd_name', 'Name of route ' + (i + 1), t.name, 'Name the route') + '</div>' +
+        '<div><div class="eyebrow">The thought</div>' + inedField('terrEd_thought', 'The thought of route ' + (i + 1), t.thought, t.own ? 'The thought (needed)' : 'The thought') + '</div>' +
+        '<div><div class="eyebrow">Why it fits</div>' + inedField('terrEd_why', 'Why route ' + (i + 1) + ' fits', t.why, 'Why it fits (optional)') + '</div>' +
+        edbar('data-terr-done="' + i + '"', 'data-terr-cancel="' + i + '"', x.err) + '</div></div>';
+    }
+    return '<div class="trow"><button class="beat terr" data-territory="' + esc(t.id) + '" aria-pressed="' + on + '"' + (busy ? ' disabled' : '') + '><span class="n">' + esc(pad(i + 1)) + '</span><span class="tb">' +
+      '<span class="tn"><span>' + esc(t.name) + '</span>' + (t.id === gv.first_pick ? '<span class="pill ok">Blind judge’s first pick</span>' : '') +
+      (t.own ? '<span class="pill plain">Your own route</span>' : mine.length ? '<span class="pill plain">Your words</span>' : '') + '</span>' +
+      (t.thought ? '<span class="tt">' + esc(t.thought) + '</span>' : '') + (t.why ? '<span class="tw"><b>Why it fits:</b> ' + esc(t.why) + '</span>' : '') +
+      '</span><span class="sel" aria-hidden="true"></span></button>' +
+      '<div class="tools" role="group" aria-label="Route ' + (i + 1) + '"><button class="ib" type="button" data-terr-edit="' + i + '" aria-label="Edit route ' + (i + 1) + '’s words"' + (busy ? ' disabled' : '') + '>✎</button>' +
+      (t.own ? '<button class="ib" type="button" data-terr-del="' + i + '" aria-label="Take your route ' + (i + 1) + ' out"' + (busy ? ' disabled' : '') + '>✕</button>' : '') + '</div></div>';
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function terrBody(x, gv) {
+    return '<div role="group" aria-label="Territories">' + x.items.map(function (t, i) { return terrRow(x, t, i, gv); }).join('') + '</div>';
+  }
+  function terrFoot(x) {
+    var full = x.items.filter(function (t) { return t.own; }).length >= L.OWN_ROUTES_MAX;
+    return '<button class="addrow" type="button" data-terr-add="1"' + (x.editing !== null || full ? ' disabled' : '') + '>＋ Bring your own route' + (full ? ' (at most ' + L.OWN_ROUTES_MAX + ')' : '') + '</button>' +
+      '<div class="bcount">Your route joins the agents’ and is picked once you write it; the idea is then written from it. Change any route’s words with ✎.</div>';
+  }
+  function terrActions(x, gv) {
+    var v = L.terrOf(x.base, x.items, x.agents, false), busy = x.editing !== null;
+    var why = busy ? 'Finish the route you are writing (⌘↵) before you pick.' : !gv.picked ? 'Pick a territory first.' : '';
+    var dis = function (on) { return on ? ' disabled' : ''; };
+    return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+      '<button class="btn go big" id="approve"' + dis(!!why) + '>' + esc(gv.approve) + '</button>' +
+      '<button class="btn big" style="padding:0 20px;font-size:14px" data-terr-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
+      '<button class="btn big" style="padding:0 20px;font-size:14px" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
+      liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs a live run: this deck is a replay.' : '')) + '</div></div>' + gstatus(x) +
+      (x.ask === 'reset' ? resetAsk('Every route goes back to how the agents wrote it, and your own routes are taken out.') : '');
+  }
+  function terrDone() {
+    var x = view.terr;
+    if (!x || x.editing === null) return;
+    var i = x.editing, t = x.items[i];
+    var got = { name: fieldText('terrEd_name', t.name), thought: fieldText('terrEd_thought', t.thought), why: fieldText('terrEd_why', t.why) };
+    if (!got.name) { x.err = 'A route needs a name. Esc puts back what was there.'; return render(); }
+    if (t.own && !got.thought) { x.err = 'Your route needs its thought: one or two lines on what it says.'; return render(); }
+    var long = ['name', 'thought', 'why'].filter(function (f) { return got[f].length > L.WORDS_MAX; })[0];
+    if (long) { x.err = 'Keep each part under ' + L.WORDS_MAX + ' characters (the ' + long + ' has ' + got[long].length + ').'; return render(); }
+    var added = t.own && !t.name;
+    x.editing = null; x.err = ''; clearFields();
+    if (!added && got.name === t.name && got.thought === t.thought && got.why === t.why) return render();
+    if (!added) x.hist.push({ items: x.items.map(copyBeat), what: 'reword' });
+    t.name = got.name; t.thought = got.thought; t.why = got.why;
+    if (added) view.pick = t.id;   // #264: your own route is your pick
+    saveGate(x, L.terrPatch(x, 'You', now()), 'territories', added ? 'your route “' + t.name + '” added and picked' : 'route ' + (i + 1) + ' reworded',
+      'every route needs a name, and your own a thought.');
+  }
+  function terrCancel() {
+    var x = view.terr;
+    if (!x || x.editing === null) return;
+    var t = x.items[x.editing];
+    if (t && t.own && !t.name) { x.items.splice(x.editing, 1); x.hist.pop(); }
+    x.editing = null; x.err = ''; clearFields();
+    x.status = ['Cancelled: the route is as it was.', ''];
+    render();
+  }
+
+  // gate 3: the idea line and the sentence
+  function ideaNow(s) {
+    var iv = L.ideaView(s.run);
+    if (!iv) { view.idea = null; return null; }
+    if (!view.idea || view.idea.base !== iv.base) {
+      view.idea = { base: iv.base, agents: iv.agents, line: iv.line, idea: iv.idea, hist: [], editing: null, err: '', ask: null,
+        status: iv.stale ? ['Your earlier edit was made against another idea, so it is not shown here. Edit the idea again.', 'bad'] : null };
+    } else view.idea.agents = iv.agents;
+    return view.idea;
+  }
+  function ideaPart(x, key, label) {
+    var ed = x.editing === key, busy = x.editing !== null, v = x[key], mine = v !== x.agents[key];
+    var big = key === 'line';
+    return '<div class="beat' + (big ? ' iline' : '') + '"><div style="flex:1;min-width:0"><div class="eyebrow" style="margin-bottom:6px">' + esc(label) + '</div>' +
+      (ed ? inedField('ideaEd_' + key, 'Write ' + label.toLowerCase(), v, 'Write ' + label.toLowerCase()) + edbar('data-idea-done="' + key + '"', 'data-idea-cancel="' + key + '"', x.err)
+        : '<button class="bt' + (big ? ' il' : '') + '" type="button" data-idea-edit="' + key + '"' + (busy ? ' disabled' : '') + ' aria-label="Edit ' + esc(label.toLowerCase()) + '">' + esc(v || (big ? '' : 'No sentence yet: write one')) + '</button>' +
+          '<div class="src' + (mine ? ' mine' : '') + '">' + (mine ? 'Your words' : 'The agents’ words') + '</div>') +
+      '</div>' + (mine ? '<span class="pill plain" style="align-self:flex-start">Your words</span>' : '') + '</div>';
+  }
+  function ideaActions(x, gv) {
+    var v = L.ideaOf(x.base, x, x.agents, false), busy = x.editing !== null;
+    var why = busy ? 'Finish the words you are writing (⌘↵) before you approve.' : '';
+    var dis = function (on) { return on ? ' disabled' : ''; };
+    return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+      '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (v.changed ? 'Approve my idea and continue' : esc(gv.approve)) + '</button>' +
+      liveBtn('data-own-idea="1"', 'Build the work around my idea', !v.changed || busy, 'own') +
+      '<button class="btn big" style="padding:0 20px;font-size:14px" data-idea-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
+      '<button class="btn big" style="padding:0 20px;font-size:14px" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
+      liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need a live run: this deck is a replay. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
+      (x.ask === 'reset' ? resetAsk('The line and the sentence go back to how the agents wrote them.') : '');
+  }
+  function ideaDone() {
+    var x = view.idea;
+    if (!x || x.editing === null) return;
+    var key = x.editing, t = fieldText('ideaEd_' + key, x[key]);
+    if (key === 'line' && !t) { x.err = 'The idea needs its line. Esc puts back what was there.'; return render(); }
+    if (t.length > L.WORDS_MAX) { x.err = 'At most ' + L.WORDS_MAX + ' characters (this has ' + t.length + ').'; return render(); }
+    x.editing = null; x.err = ''; clearFields();
+    if (t === x[key]) return render();
+    x.hist.push({ line: x.line, idea: x.idea, what: key });
+    x[key] = t;
+    saveGate(x, L.ideaPatch(x, 'You', now()), 'idea', (key === 'line' ? 'the idea line' : 'the sentence') + ' reworded', 'the idea needs its line.');
+  }
+  function ideaCancel() {
+    var x = view.idea;
+    if (!x || x.editing === null) return;
+    x.editing = null; x.err = ''; clearFields();
+    x.status = ['Cancelled: the idea is as it was.', ''];
+    render();
+  }
+
+  // the asks (#264): try again with a note, and build the work around your own idea. With an engine behind the document each is sent with an
+  // id and the next step starts; without one it is a record, as before. What the engine did comes back in run.human, said under the gate.
+  /** The run as the page shows it: gate 2's routes in the working copy (the person's own route is pickable before the save lands). */
+  function runNow(run) {
+    var x = view.terr, g = run && run.gate;
+    if (!x || !g || g.id !== 'territories' || g.base !== x.base) return run;
+    var tp = L.terrPatch(x, 'You', '');
+    if (!tp) return run;
+    var o = {};
+    Object.keys(run).forEach(function (k) { o[k] = run[k]; });
+    o.territories_edit = tp.territories_edit;
+    return o;
+  }
+  // Owner (Sai, 2026-11-29): on a replay the asks that need the model are off, said in words; the engine refuses one that arrives anyway.
+  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs a live run: this deck is a replay.',
+    own: 'Building the work around your idea needs a live run: this deck is a replay.' };
+  function isReplay() { var s = d(); return !!(s && s.run && s.run.mode === 'replay'); }
+  /** A button that needs a live run: off on a replay, with the reason as its title. */
+  function liveBtn(attrs, label, off, kind) {
+    var replay = isReplay();
+    return '<button class="btn big" style="padding:0 20px;font-size:14px" ' + attrs + (off || replay ? ' disabled' : '') +
+      (replay ? ' title="' + esc(NEEDS_LIVE[kind]) + '"' : '') + '>' + esc(label) + '</button>';
+  }
+  var reqSeq = 0;
+  function requestId() { reqSeq += 1; return 'gr_' + Date.now().toString(36) + '_' + reqSeq; }
+  function retryPanel(gv) {
+    if (!view.retry || view.retry !== gv.id) return '';
+    return '<div class="card" data-retry-panel style="padding:18px;margin-top:14px"><div class="eyebrow">Ask the Deck agent to try again</div>' +
+      '<p class="note">It writes this step once more, from what came before it. It needs a live run: a replay says it cannot. Your note goes with it.</p>' +
+      '<div style="margin-top:10px">' + inedField('retryNote', 'Your note for the Deck agent (optional)', '', 'Your note (optional): what to do differently') + '</div>' +
+      '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn go" type="button" data-retry-send="1">Try again</button><button class="btn" type="button" data-retry-cancel="1">Cancel</button></div></div>';
+  }
+  function handledNotes(gv) {
+    return (gv.handled || []).map(function (h) {
+      return '<p class="note" role="status" data-handled="' + esc(h.status) + '">' + (h.status === 'done' ? 'Done: ' : 'Not done: ') + esc(h.message) + '</p>';
+    }).join('');
+  }
+  function sendAsk(s, kind, extra, said) {
+    if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
+    var gid = s.run.gate.id, req = L.gateRequest(s.run, gid, kind, 'You', now(), extra);
+    if (!req) { toast(kind === 'own' ? 'Write the line and the sentence first.' : 'That cannot be sent at this gate.'); return; }
+    var wrote = put({ run: req }, kind + ' ' + gid, 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ': sent to the engine');
+    toast(said);
+    Promise.resolve(wrote).then(startBuild);
   }
 
 
@@ -3094,6 +3497,15 @@ var DeckProd = (function () {
         return '<div class="beat"><span class="n">' + esc(b.n) + '</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.35">' + esc(b.title) + '</div><div class="mono eyebrow" style="margin-top:3px;text-transform:none;letter-spacing:0">' + esc(b.src) + '</div></div><span class="pill ' + c[1] + '">' + c[0] + '</span></div>';
       }).join('') +
         (gate.more_beats ? '<div style="padding:11px 20px;font-size:13px;color:var(--ink3)">+ ' + esc(gate.more_beats) + ' more beats, then the appendix</div>' : '');
+    }
+    var tx = gv.body === 'territories' && s ? terrNow(s) : null;
+    if (tx) return terrBody(tx, gv);   // deck-gate-edits: the routes the person can reword, and their own
+    var ix = gv.body === 'idea' && s ? ideaNow(s) : null;
+    if (ix && gv.idea) {
+      return ideaPart(ix, 'line', 'The idea line') + ideaPart(ix, 'idea', 'The idea in a sentence') + gv.idea.executions.map(function (e) {
+        return '<div class="beat"><span class="n">' + esc(e.n) + '</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.35">' + esc(e.channel) + '</div>' +
+          (e.summary ? '<div class="ex">' + esc(e.summary) + '</div>' : '') + '</div>' + (e.tag ? '<span class="pill ' + e.tone + '">' + esc(e.tag) + '</span>' : '') + '</div>';
+      }).join('');
     }
     if (gv.body === 'territories') {
       // Each territory is a button: pressing it picks it (view state only); Pick this territory writes the pick.
@@ -3123,13 +3535,19 @@ var DeckProd = (function () {
   /** Approve (or Pick), Edit and Ask the Deck agent. Edit and Ask record a request; once one waits, the gate says so. */
   function gateActions(gv, s) {
     var st = gv.body === 'beats' && s ? storyNow(s) : null;
-    if (st) return storyActions(st) + (gv.asked.indexOf('edit') >= 0 ? '<p class="note asked" role="status" data-asked>You asked the agents to rewrite around your edits. Queued: it applies the next time the deck is built. Nothing has changed yet.</p>' : '');
+    var more = retryPanel(gv) + handledNotes(gv);   // deck-gate-edits: the retry's note, and what the engine did with each ask
+    if (st) return storyActions(st) + (gv.asked.indexOf('edit') >= 0 ? '<p class="note asked" role="status" data-asked>You asked the agents to rewrite around your edits. Queued: it applies the next time the deck is built. Nothing has changed yet.</p>' : '') + more;
+    var tx = gv.body === 'territories' && s ? terrNow(s) : null, ix = gv.body === 'idea' && s ? ideaNow(s) : null;
+    var waits = gv.asked.length ? '<p class="note asked" role="status" data-asked>You asked ' + (gv.asked.indexOf('own') >= 0 ? 'for the work to be written around your idea' : gv.asked.indexOf('retry') >= 0 ? 'the Deck agent to try again' : 'for an edit') +
+      (mwOn() ? '. It goes to the engine with the next build.' : '. Queued: it applies the next time the deck is built. Nothing has changed yet.') + '</p>' : '';
+    if (tx) return terrActions(tx, gv) + waits + more;
+    if (ix) return ideaActions(ix, gv) + waits + more;
     var none = gv.body === 'territories' && !gv.picked;
     var asked = gv.asked.length ? '<p class="note asked" role="status" data-asked>You asked ' + (gv.asked.indexOf('edit') >= 0 && gv.asked.indexOf('retry') >= 0 ? 'for an edit and a new try'
       : gv.asked.indexOf('edit') >= 0 ? 'for an edit' : 'the Deck agent to try again') + '. Queued: it applies the next time the deck is built. Nothing has changed yet.</p>' : '';
     return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn go big" id="approve"' + (none ? ' disabled' : '') + '>' + esc(gv.approve) + '</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-edit="' + esc(gv.edit_key) + '">' + esc(gv.edit_label) + '</button><button class="btn big" style="padding:0 20px;font-size:14px" data-retry="' + esc(gv.id) + '">Ask the Deck agent to try again</button></div>' +
-      (gv.body === 'beats' ? '' : '<p class="note" style="margin-top:12px;font-size:13px">' + (none ? 'Pick a territory first. ' : '') + 'Every approve, edit or retry is recorded with who did it.</p>') + asked;
+      (gv.body === 'beats' ? '' : '<p class="note" style="margin-top:12px;font-size:13px">' + (none ? 'Pick a territory first. ' : '') + 'Every approve, edit or retry is recorded with who did it.</p>') + asked + more;
   }
 
   function build(s) {
@@ -3138,11 +3556,15 @@ var DeckProd = (function () {
       var glyph = st.status === 'done' ? '✓' : st.status === 'now' ? '•' : st.status === 'failed' ? '!' : '';
       return '<div class="stage ' + st.status + '"><span class="ring ' + st.status + '" aria-hidden="true">' + glyph + '</span><div><b>' + esc(st.name) + '</b><span class="s">' + esc(st.sub) + '</span></div></div>';
     }).join('');
-    var main, gv = gate ? L.gateView(run, view.pick) : null; // the gate registry: words and body for the open gate
+    var main, gv = gate ? L.gateView(runNow(run), view.pick) : null; // the gate registry: words and body for the open gate
     // An open gate: the agent asks. Its sphere rises and shrinks, and the gate card shows under it.
     var story = gate && gv.body === 'beats' ? storyNow(s) : null;   // gate 1 the person can edit (deck-beat-editor): its add row and cap line stay in view
-    if (gate) main = askStage(who, true, gateHead(gv) + '<div class="card gcard" style="overflow:hidden">' + dexRow(gv) + '<div class="gbody' + (story ? ' story' : '') + '">' + gateBody(gv, gate, s) + '</div>' +
-      (story ? storyFoot(s, story) : '') + '</div>' + gateActions(gv, s));
+    var terr = gate && gv.body === 'territories' ? terrNow(s) : null;   // gate 2 the person can edit (deck-gate-edits): its add row stays in view
+    if (!gate || gv.body !== 'territories') view.terr = null;
+    if (!gate || gv.body !== 'idea') view.idea = null;
+    if (!gate || view.retry !== gate.id) view.retry = null;
+    if (gate) main = askStage(who, true, gateHead(gv) + '<div class="card gcard" style="overflow:hidden">' + dexRow(gv) + '<div class="gbody' + (story || terr ? ' story' : '') + '">' + gateBody(gv, gate, s) + '</div>' +
+      (story ? storyFoot(s, story) : terr ? terrFoot(terr) : '') + '</div>' + gateActions(gv, s));
     else view.story = null;   // gate 1 closed: the working copy of the beats goes with it
     // With no gate open: running (a live feed), failed, done, or waiting for an engine that is not connected.
     var rv = gate ? null : L.runView(run, s.deck), live = rv && rv.kind !== 'waiting';
@@ -3159,6 +3581,8 @@ var DeckProd = (function () {
       (gate ? '<div class="card" style="padding:20px"><div style="display:flex;align-items:center;gap:12px">' +
         '<div><div style="font-size:14px;font-weight:600">Waiting for you</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(gv.hold) + '</div></div></div><div class="rule"></div>' +
         (view.story ? '<p class="note" style="margin-bottom:8px">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
+        (view.terr ? '<p class="note" style="margin-bottom:8px">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
+        (view.idea ? '<p class="note" style="margin-bottom:8px">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
         '<p class="note">' + esc(gv.next) + '</p></div>' : '')) +
       (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note" style="background:var(--soft);border-radius:18px;padding:16px 20px">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div></aside></main>';
   }
@@ -3496,6 +3920,7 @@ var DeckProd = (function () {
     var focusSel = focusId ? '' : focusAgain(ae);
     stashDraft();
     stashBeat();
+    stashFields();
     var before = cardBefore();
     askWant = null;
     var body = scr === 'start' ? start(s) : scr === 'build' ? build(s) : scr === 'review' ? review(s) : presentScreen(s);
@@ -3507,6 +3932,7 @@ var DeckProd = (function () {
     document.title = 'Deck Maker';
     restoreDrafts(s);
     restoreBeat();
+    restoreFields();
     if (focusId) {
       var fe = document.getElementById(focusId);
       if (fe && fe.focus) {
@@ -3732,16 +4158,20 @@ var DeckProd = (function () {
     var t = e.target.closest('button'); if (!t) return;
     var s = d(), a = t.dataset;
     if (a.orb !== undefined) return pressOrb();
-    if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno)) {
+    if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno ||
+        a.propEdit || a.propDone || a.propCancel)) {
       var st = view.story;   // gate 1's storyline (deck-beat-editor): each change is saved as the person's run.storyline_edit
       if (a.beatDone) return beatDone();
       if (a.beatCancel) return beatCancel();
+      if (a.propDone) return propDone();   // deck-gate-edits: the proposition, written in place like a beat
+      if (a.propCancel) return propCancel();
       if (a.beatResetno) { st.ask = null; return render(); }
       if (a.beatResetok) {
-        st.ask = null; snapBeats(st, 'reset'); st.beats = st.agents.map(copyBeat); st.warn = null;
+        st.ask = null; snapBeats(st, 'reset'); st.hist[st.hist.length - 1].prop = st.prop; st.beats = st.agents.map(copyBeat); st.prop = st.propOrig; st.warn = null;
         return saveStory('reset to the agents’ version');
       }
-      if (st.editing !== null) { toast('Finish the beat you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (st.editing !== null) { toast('Finish what you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (a.propEdit) { st.editing = 'prop'; st.perr = ''; st.warn = null; clearFields(); return render(); }
       if (a.beatEdit) { st.editing = Number(a.beatEdit); st.draft = null; st.err = ''; st.warn = null; return render(); }
       if (a.beatUp) return beatMove(Number(a.beatUp), Number(a.beatUp) - 1);
       if (a.beatDown) return beatMove(Number(a.beatDown), Number(a.beatDown) + 1);
@@ -3759,11 +4189,93 @@ var DeckProd = (function () {
         var h = st.hist.pop();
         if (!h) return;
         st.beats = h.beats; st.warn = null;
+        if (h.prop !== undefined) st.prop = h.prop;
         toast('Undone.');
         return saveStory('undone (' + h.what + ')');
       }
       if (a.beatReset) { st.ask = 'reset'; return render(); }
       return;
+    }
+    if (view.terr && (a.terrEdit || a.terrDone || a.terrCancel || a.terrAdd || a.terrDel || a.terrUndo)) {
+      var tx = view.terr;   // gate 2's routes (deck-gate-edits): each change is saved as the person's run.territories_edit
+      if (a.terrDone) return terrDone();
+      if (a.terrCancel) return terrCancel();
+      if (tx.editing !== null) { toast('Finish the route you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (a.terrEdit) { tx.editing = Number(a.terrEdit); tx.err = ''; clearFields(); return render(); }
+      if (a.terrAdd) {
+        if (tx.items.filter(function (t) { return t.own; }).length >= L.OWN_ROUTES_MAX) { toast('Bring at most ' + L.OWN_ROUTES_MAX + ' routes of your own.'); return; }
+        tx.hist.push({ items: tx.items.map(copyBeat), what: 'add' });
+        tx.items.push({ id: L.ownRouteId(tx.items), name: '', thought: '', why: '', own: true, orig: null });
+        tx.editing = tx.items.length - 1; tx.err = ''; clearFields();
+        return render();
+      }
+      if (a.terrDel) {
+        var gone = tx.items[Number(a.terrDel)];
+        if (!gone || !gone.own) return;
+        tx.hist.push({ items: tx.items.map(copyBeat), what: 'take out' });
+        tx.items.splice(Number(a.terrDel), 1);
+        if (view.pick === gone.id) view.pick = null;
+        return saveGate(tx, L.terrPatch(tx, 'You', now()), 'territories', 'your route taken out', 'every route needs a name.');
+      }
+      if (a.terrUndo) {
+        var th = tx.hist.pop();
+        if (!th) return;
+        tx.items = th.items;
+        if (view.pick && !tx.items.some(function (t) { return t.id === view.pick; })) view.pick = null;
+        toast('Undone.');
+        return saveGate(tx, L.terrPatch(tx, 'You', now()), 'territories', 'undone (' + th.what + ')', 'every route needs a name.');
+      }
+      return;
+    }
+    if (view.idea && (a.ideaEdit || a.ideaDone || a.ideaCancel || a.ideaUndo)) {
+      var ix = view.idea;   // gate 3's idea (deck-gate-edits): each change is saved as the person's run.idea_edit
+      if (a.ideaDone) return ideaDone();
+      if (a.ideaCancel) return ideaCancel();
+      if (ix.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (a.ideaEdit) { ix.editing = a.ideaEdit === 'idea' ? 'idea' : 'line'; ix.err = ''; clearFields(); return render(); }
+      if (a.ideaUndo) {
+        var ih = ix.hist.pop();
+        if (!ih) return;
+        ix.line = ih.line; ix.idea = ih.idea;
+        toast('Undone.');
+        return saveGate(ix, L.ideaPatch(ix, 'You', now()), 'idea', 'undone (' + ih.what + ')', 'the idea needs its line.');
+      }
+      return;
+    }
+    if (a.gReset || a.gResetok || a.gResetno) {   // Reset at gate 2 or 3: asked first, as the beats' Reset is
+      var gx = view.terr || view.idea;
+      if (!gx) return;
+      if (a.gResetno) { gx.ask = null; return render(); }
+      if (a.gReset) { gx.ask = 'reset'; return render(); }
+      gx.ask = null;
+      if (gx === view.terr) {
+        gx.hist.push({ items: gx.items.map(copyBeat), what: 'reset' });
+        gx.items = gx.agents.map(copyBeat);
+        if (view.pick && !gx.items.some(function (t) { return t.id === view.pick; })) view.pick = null;
+        return saveGate(gx, L.terrPatch(gx, 'You', now()), 'territories', 'reset to the agents’ version', '');
+      }
+      gx.hist.push({ line: gx.line, idea: gx.idea, what: 'reset' });
+      gx.line = gx.agents.line; gx.idea = gx.agents.idea;
+      return saveGate(gx, L.ideaPatch(gx, 'You', now()), 'idea', 'reset to the agents’ version', '');
+    }
+    if (a.retryCancel) { view.retry = null; clearFields(); return render(); }
+    if (a.retrySend && s.run.gate) {   // #264: try again once, with the person's note; the engine acts on it (a replay says it cannot)
+      var note = fieldText('retryNote', '');
+      view.retry = null; clearFields();
+      return sendAsk(s, 'retry', { id: requestId(), note: note }, 'Asked. The Deck agent writes this step again.');
+    }
+    if (a.ownIdea && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.own); return; }   // owner, 2026-11-29: off on a replay
+    if (a.ownIdea && view.idea && s.run.gate) {   // #264: your own idea; the work is written again around it (a replay puts the words in only)
+      if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      var own = { line: view.idea.line, idea: view.idea.idea };
+      if (!mwOn()) {
+        var oq = L.gateRequest(s.run, s.run.gate.id, 'own', 'You', now(), { id: requestId(), own: own });
+        if (!oq) { toast('Write the line and the sentence first.'); return; }
+        put({ run: oq }, 'own idea', 'gate 3 of 3: queued for the next build, launches nothing');
+        toast('Queued: the work is written around your idea the next time the deck is built. Nothing has changed yet.');
+        return;
+      }
+      return sendAsk(s, 'own', { id: requestId(), own: own }, 'Sent. The Deck agent writes the work around your idea, keeping your line and sentence.');
     }
     if (a.go) { view.screen = a.go; return render(); }
     if (a.dpick || a.dconfirm) {
@@ -3937,7 +4449,7 @@ var DeckProd = (function () {
       return;
     }
     if (t.id === 'approve') {
-      var gv = L.gateView(s.run, view.pick);
+      var gv = L.gateView(runNow(s.run), view.pick);
       if (!gv) { toast('There is no step waiting for you. Reload the page if one should be.'); return; }
       if (gv.body === 'territories' && !gv.picked) { toast('Pick a territory first.'); return; }
       var story = gv.id === 'storyline' ? storyNow(s) : null, sp = null;   // deck-beat-editor: Approve carries the person's storyline with it
@@ -3946,6 +4458,17 @@ var DeckProd = (function () {
         sp = L.storyPatch(story, 'You', now());
         if (!sp) { toast('Every beat needs words before you approve.'); return; }
       }
+      var tx2 = gv.id === 'territories' ? view.terr : null, ix2 = gv.id === 'idea' ? view.idea : null, gp = null;   // deck-gate-edits: gates 2 and 3 too
+      if (tx2) {
+        if (tx2.editing !== null) { toast('Finish the route you are writing (⌘↵) before you pick.'); return; }
+        gp = L.terrPatch(tx2, 'You', now());
+        if (!gp) { toast('Every route needs a name, and your own a thought, before you pick.'); return; }
+      }
+      if (ix2) {
+        if (ix2.editing !== null) { toast('Finish the words you are writing (⌘↵) before you approve.'); return; }
+        gp = L.ideaPatch(ix2, 'You', now());
+        if (!gp) { toast('The idea needs its line before you approve.'); return; }
+      }
       var choice = gv.picked ? { picked: gv.picked } : null;
       var picked = gv.territories.filter(function (x) { return x.id === gv.picked; })[0];
       var why = 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ' approved' + (picked ? ': picked ' + picked.name : '');
@@ -3953,10 +4476,11 @@ var DeckProd = (function () {
         // With an engine behind the document, approving writes only the person's decision. The engine's next stage is then asked for, and
         // what it reports lands as the middleware's change: the page never writes run.state, stages, gate or agent itself.
         if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
-        var human = L.humanApproval(s.run, gv.id, 'You', now(), choice);
+        var human = L.humanApproval(runNow(s.run), gv.id, 'You', now(), choice);
         if (!human) { toast('That step cannot be approved from here. Reload the page and try again.'); return; }
         view.pick = null;
         if (sp) { human.storyline_edit = sp.storyline_edit; if (sp.storyline_edit) why += ': your storyline'; }
+        if (gp) { Object.keys(gp).forEach(function (k) { human[k] = gp[k]; if (gp[k]) why += ': your words'; }); }
         var wrote = put({ run: human }, 'approve ' + s.run.gate.id, why);
         if (!mwKnown()) {   // UAT round 4 F37: approved before the engine answered: the decision is kept and the next step starts once it is on
           PENDING_BUILD = true;
@@ -3968,14 +4492,17 @@ var DeckProd = (function () {
         Promise.resolve(wrote).then(startBuild);
         return;
       }
-      var next = L.approveGate(s.run, gv.id, 'You', now(), choice);
+      var next = L.approveGate(runNow(s.run), gv.id, 'You', now(), choice);
       if (!next) { toast('That step cannot be approved from here. Reload the page and try again.'); return; }
       view.pick = null;
       if (sp) next.storyline_edit = sp.storyline_edit;
+      if (gp) Object.keys(gp).forEach(function (k) { next[k] = gp[k]; });
       put({ run: next }, 'approve ' + s.run.gate.id, why);
       return;
     }
     if (a.retry && !s.run.gate) { toast('Use Build deck on Start to run a step again.'); return; }
+    if (a.retry && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.retry); return; }   // owner, 2026-11-29: off on a replay
+    if (a.retry && s.run.gate && mwOn()) { view.retry = s.run.gate.id; clearFields(); return render(); }   // #264: the note goes with the ask
     if (a.edit || a.retry) {
       // At the open gate an edit or a retry is recorded (run.decisions, run.gate_requests) and launches nothing.
       var kind = a.edit ? 'edit' : 'retry', req = s.run.gate ? L.gateRequest(s.run, s.run.gate.id, kind, 'You', now()) : null;
@@ -4079,6 +4606,16 @@ var DeckProd = (function () {
     if (e.key === 'Escape') { e.preventDefault(); beatCancel(); }
     else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); beatDone(); }
     else if (e.key === 'Enter') e.preventDefault();
+  });
+  // deck-gate-edits: the proposition, a route's words, the idea's words and a retry's note are written the same way.
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t || !FIELD_EDS[t.id]) return;
+    var done = t.id === 'propEd' ? propDone : t.id === 'retryNote' ? null : /^terrEd_/.test(t.id) ? terrDone : ideaDone;
+    var cancel = t.id === 'propEd' ? propCancel : t.id === 'retryNote' ? function () { view.retry = null; clearFields(); render(); } : /^terrEd_/.test(t.id) ? terrCancel : ideaCancel;
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (done) done(); }
+    else if (e.key === 'Enter' && t.id !== 'retryNote' && !/thought|why|idea$/.test(t.id)) e.preventDefault();
   });
   // Gate 1's beats move by dragging a row onto another (↑ ↓ do the same from the keyboard).
   function beatRowOf(e) { var t = e && e.target; return t && typeof t.closest === 'function' ? t.closest('[data-beat-row]') : null; }
