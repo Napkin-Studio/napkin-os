@@ -7,7 +7,7 @@
 import type { Id, ProductionDocument } from '../contracts/types'
 import { modelEntry } from '../jobs/runs'
 import { beatsOf, shotNumber } from '../model/selectors'
-import { readCut } from '../rooms/timeline'
+import { readCut } from '../rooms/timelineModel'
 import { isSilence } from '../rooms/boxModel'
 
 export type ShotSound = 'made' | 'background' | 'silent' | 'none'

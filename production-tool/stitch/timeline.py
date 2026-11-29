@@ -159,6 +159,8 @@ def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: d
 
     parts = []
     norm = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
+    # fps comes before scale: ffmpeg 7.1 drops a clip's last frame when a scale filter sits before it, and a
+    # frame rate on every piece (card included) is what xfade and concat need.
     for k, p in enumerate(plan):
         span = p["len"] + p["handle"]
         hold = f"tpad=stop_mode=clone:stop_duration={st._secs(span)},trim=duration={st._secs(span)},setpts=PTS-STARTPTS"
@@ -168,12 +170,12 @@ def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: d
             continue
         src = f"[{labels_in[k]}:v]"
         if p["kind"] == "card":
-            parts.append(f"{src}{norm},fps={fps},format=yuv420p,{hold}[p{k}]")
+            parts.append(f"{src}fps={fps},{norm},format=yuv420p,{hold},fps={fps}[p{k}]")
             parts.append(_silence(span, f"q{k}"))
             continue
         c = clips[p["index"]]
         retime = f"setpts=(PTS-STARTPTS)/{float(c['speed']):.6f}," if c.get("speed") and not c.get("still") else ""
-        parts.append(f"{src}{norm},{retime}fps={fps},format=yuv420p,{hold},fps={fps}{_fades(c, p['len'])}[p{k}]")
+        parts.append(f"{src}{retime}fps={fps},{norm},format=yuv420p,{hold},fps={fps}{_fades(c, p['len'])}[p{k}]")
         # Its own sound over the same span: sped with it, then silence under a held frame and the handle's end.
         if c.get("audio") and not c.get("still"):
             tempo = _atempo(float(c["speed"])) if c.get("speed") else ""
@@ -222,7 +224,7 @@ def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: d
     parts.append("[film]null[out]")
     parts.append(f"[abody]atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aout]")
     cmd += ["-filter_complex", ";".join(parts), "-map", "[out]", "-map", "[aout]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", str(fps),
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]
     return cmd
 
