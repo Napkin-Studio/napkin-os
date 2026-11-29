@@ -298,12 +298,16 @@ test('the app draws no brand of its own: the OS bar above it already carries the
   assert.ok(!html.includes('rotate(-45 16 16)'))
 })
 
-test('the only inputs are the three prompt fields, the open prompt, the file picker and the gate-1 beat being written', () => {
+test('the only inputs are the three prompt fields, the open prompt, the file picker, the gate-1 beat and the gate fields being written', () => {
   assert.deepEqual([...html.matchAll(/field\('(\w+)'/g)].map(m => m[1]), ['client', 'project', 'agency'])
   assert.equal(html.match(/<textarea/gi)?.length, 2) // the open prompt, and the free-text box of a supply card
-  // deck-beat-editor (owner approved 2026-11-25): the one place written in place is the storyline beat being edited at gate 1
-  assert.deepEqual(html.match(/contenteditable="[^"]*"/gi), ['contenteditable="plaintext-only"'])
+  // deck-beat-editor (owner approved 2026-11-25): the storyline beat being edited at gate 1 is written in place; deck-gate-edits (Sai,
+  // 2026-11-29) writes the proposition, a route's words, the idea's words and a retry's note the same way, through one helper (inedField)
+  assert.deepEqual(html.match(/contenteditable="[^"]*"/gi), ['contenteditable="plaintext-only"', 'contenteditable="plaintext-only"'])
   assert.match(html, /<div class="ined" id="beatEd" role="textbox"[^>]*contenteditable="plaintext-only"/)
+  assert.match(html, /function inedField\(id, label, text, ph\) \{\n\s+return '<div class="ined" id="' \+ id \+ '" role="textbox"[^\n]*contenteditable="plaintext-only"/)
+  const ids = [...html.matchAll(/inedField\('(\w+)'/g)].map(m => m[1])
+  assert.deepEqual([...new Set(ids)].sort(), ['ideaEd_', 'propEd', 'retryNote', 'terrEd_name', 'terrEd_thought', 'terrEd_why'])
 })
 
 test('the team-library shelf is off unless the document turns it on', () => {
@@ -2773,9 +2777,16 @@ test('after Edit or Retry at a gate, the next Approve still works, with the engi
     const data = (m.win.__CLAN__ as { data: unknown })
     data.data = merge(data.data, m.writes[0].obj)   // what the store does with the put
     m.fire('clan:dataupdated', {})
-    m.click({ retry: gate })
+    m.click({ retry: gate })   // deck-gate-edits (#264): with the engine connected, Ask opens the note, and Try again sends it with an id
+    assert.ok(m.app.innerHTML.includes('data-retry-panel'), `${name}: the retry asks for a note first`)
+    m.click({ retrySend: '1' })
+    const ask = (m.writes[1].obj as { run: { gate_requests: { kind: string; id?: string }[] } }).run.gate_requests.at(-1)!
+    assert.equal(ask.kind, 'retry')
+    assert.match(String(ask.id), /^gr_/)
     data.data = merge(data.data, m.writes[1].obj)
     m.fire('clan:dataupdated', {})
+    await new Promise(r => setTimeout(r, 0))
+    assert.ok(jobs.includes('build_deck'), `${name}: the retry starts the next step`)
     if (name === 'gate2') m.click({ territory: (fixture(name).run.gate.territories[1] as { id: string }).id })
     const before = m.writes.length
     m.click({}, 'approve')
@@ -3374,6 +3385,219 @@ test('beat editor: Approve carries the person\'s storyline with the approval; As
   assert.deepEqual(plain((q.gate_requests as { kind: string }[]).map(x => x.kind)), ['edit'])
   assert.deepEqual(plain(q.storyline_edit!.beats.map(b => b.key)), ['barrier', 'reframe', 'proposition'])
   assert.match(a.toastEl.textContent, /rewrite the storyline around your edits the next time the deck is built\. Nothing has changed yet\./)
+})
+
+// ── deck-gate-edits: gates 2 and 3 edit the way gate 1 does, with #264's edit, retry and own (Sai for Shrey, 2026-11-29) ──
+type Fxr = { run: { gate: Record<string, unknown> } & Record<string, unknown> } & Record<string, unknown>
+const BASE2 = 'c'.repeat(64), BASE3 = 'd'.repeat(64)
+const editable = (name: string, base: string, extra: Record<string, unknown> = {}, gextra: Record<string, unknown> = {}) => {
+  const f = fixture(name) as unknown as Fxr
+  return { ...f, run: { ...f.run, ...extra, gate: { ...f.run.gate, editable: true, base, ...gextra } } }
+}
+const gate3 = (extra: Record<string, unknown> = {}) => {
+  const f = fixture('gate3') as unknown as Fxr
+  return editable('gate3', BASE3, extra, { idea: { ...(f.run.gate.idea as Record<string, unknown>), sentence: 'One jar on the counter says you tried.' } })
+}
+const connected = async (data: Record<string, unknown>, extraEls: Record<string, unknown> = {}) => {
+  const jobs: string[] = []
+  const apiProxy = (_k: string, p: { task: string }) => { jobs.push(p.task); return Promise.resolve({ ok: true }) }
+  const m = mount(data, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ configured: true }) }), extraEls, { apiProxy })
+  await new Promise(r => setTimeout(r, 0))
+  return { ...m, jobs }
+}
+type RunW = { run: Record<string, unknown> }
+const runOf = (w: { obj: Record<string, unknown> }) => (w.obj as RunW).run
+
+test('gate edits: the proposition is gate 1\'s too; the patch carries it only once it is the person\'s', () => {
+  const r = { ...storyRun(), gate: { ...storyRun().gate, proposition: { line: 'Refill is the easy yes.', words: 'agents' } } }
+  const v = L.storyView(r)
+  assert.deepEqual(plain([v.prop, v.propOrig, v.changed]), ['Refill is the easy yes.', 'Refill is the easy yes.', false])
+  assert.deepEqual(plain(L.storyPatch({ ...v, prop: 'Refill,  the easy yes.' }, 'You', 't')).storyline_edit.proposition, 'Refill, the easy yes.')
+  assert.equal(L.storyPatch({ ...v, prop: '' }, 'You', 't'), null, 'an emptied proposition is not saved')
+  const saved = L.storyView({ ...r, storyline_edit: { base: BASE, beats: [{ key: 'reframe', title: 'Refill wins by being wanted.' }], proposition: 'Mine.' } })
+  assert.deepEqual(plain([saved.prop, saved.changed]), ['Mine.', true])
+})
+
+test('gate edits: the proposition is written in place at gate 1 and saved as run.storyline_edit.proposition', () => {
+  const ed = { textContent: '' }
+  const r = { ...storyRun(), gate: { ...storyRun().gate, proposition: { line: 'Refill is the easy yes.', words: 'agents' } } }
+  const m = mount(buildData(r), undefined, { propEd: ed })
+  assert.ok(m.app.innerHTML.includes('data-prop-edit="1"') && m.app.innerHTML.includes('The single-minded proposition'))
+  m.click({ propEdit: '1' })
+  assert.match(m.app.innerHTML, /<div class="ined" id="propEd" role="textbox" aria-label="Write the proposition"/)
+  assert.match(m.app.innerHTML, /id="approve" disabled>/)
+  ed.textContent = ' '
+  m.click({ propDone: '1' })
+  assert.ok(m.app.innerHTML.includes('The proposition needs words.'))
+  ed.textContent = 'Refill is the obvious yes.'
+  m.click({ propDone: '1' })
+  assert.equal(m.writes[0].action, 'edit storyline: the proposition reworded')
+  assert.deepEqual(Object.keys(runOf(m.writes[0])), ['storyline_edit'])
+  assert.equal((runOf(m.writes[0]).storyline_edit as { proposition: string }).proposition, 'Refill is the obvious yes.')
+  assert.ok(m.app.innerHTML.includes('Your words · the proposition slide says them'))
+  m.click({ beatUndo: '1' })
+  assert.equal(runOf(m.writes[1]).storyline_edit, null, 'Undo puts the agents\' proposition back')
+})
+
+test('gate edits: terrView is the routes to edit; the saved routes are shown against the same file only; the patch', () => {
+  assert.equal(L.terrView((fixture('gate2') as unknown as Fxr).run), null, 'a gate the engine does not mark editable is drawn as before')
+  const r = editable('gate2', BASE2).run
+  const v = L.terrView(r)
+  assert.deepEqual(plain([v.items.length, v.changed, v.own]), [3, false, 0])
+  assert.deepEqual(plain(L.terrPatch(v, 'You', 't')), { territories_edit: null })
+  const items = [{ ...v.items[0], name: 'The one  small thing, mine' }, v.items[1], v.items[2],
+    { id: L.ownRouteId(v.items), name: 'Kettle Off', thought: 'Summer starts when the kettle goes off.', why: '', own: true, orig: null }]
+  const p = plain(L.terrPatch({ ...v, items }, 'You', 't')).territories_edit
+  assert.equal(p.base, BASE2)
+  assert.deepEqual(p.territories[0], { id: 't1', name: 'The one small thing, mine', thought: v.items[0].thought, why: v.items[0].why })
+  assert.deepEqual(p.territories[3], { id: 't_own_1', name: 'Kettle Off', thought: 'Summer starts when the kettle goes off.', why: '', own: true })
+  assert.equal(L.terrPatch({ ...v, items: [{ ...items[3], thought: '' }] }, 'You', 't'), null, 'your own route needs its thought')
+  const saved = L.terrView({ ...r, territories_edit: { base: BASE2, territories: p.territories } })
+  assert.deepEqual(plain([saved.changed, saved.own, L.terrMine(saved.items[0])]), [true, 1, ['name']])
+  const gv = L.gateView({ ...r, territories_edit: { base: BASE2, territories: p.territories } }, 't_own_1')
+  assert.deepEqual(plain([gv.territories.length, gv.picked, gv.territories[3].own]), [4, 't_own_1', true])
+  assert.ok(L.approveGate({ ...r, territories_edit: { base: BASE2, territories: p.territories } }, 'territories', 'You', 't', { picked: 't_own_1' }), 'your own route can be picked')
+  const stale = L.terrView({ ...r, territories_edit: { base: 'e'.repeat(64), territories: p.territories } })
+  assert.deepEqual(plain([stale.changed, stale.stale]), [false, true])
+})
+
+test('gate edits: at gate 2 a route is reworded in place, your own route is added and picked, and Pick carries the routes', () => {
+  const els = { terrEd_name: { textContent: '' }, terrEd_thought: { textContent: '' }, terrEd_why: { textContent: '' } }
+  const m = mount(editable('gate2', BASE2), undefined, els)
+  let h = m.app.innerHTML
+  assert.ok(h.includes('data-terr-edit="0"') && h.includes('＋ Bring your own route') && h.includes('data-g-reset="1" disabled'))
+  m.click({ terrEdit: '0' })
+  h = m.app.innerHTML
+  assert.match(h, /<div class="ined" id="terrEd_name" role="textbox"/)
+  assert.match(h, /id="approve" disabled>/)
+  els.terrEd_name.textContent = ''
+  m.click({ terrDone: '0' })
+  assert.ok(m.app.innerHTML.includes('A route needs a name.'))
+  els.terrEd_name.textContent = 'The one small thing, said our way'
+  els.terrEd_thought.textContent = 'The jar is the small thing you did not skip.'
+  els.terrEd_why.textContent = 'it is the insight, made visible.'
+  m.click({ terrDone: '0' })
+  assert.equal(m.writes[0].action, 'edit territories: route 1 reworded')
+  assert.deepEqual(Object.keys(runOf(m.writes[0])), ['territories_edit'])   // the gate is never in the patch
+  assert.ok(m.app.innerHTML.includes('Your words'))
+  m.click({ terrAdd: '1' })
+  els.terrEd_name.textContent = 'Kettle Off'
+  els.terrEd_thought.textContent = ''
+  els.terrEd_why.textContent = ''
+  m.click({ terrDone: '3' })
+  assert.ok(m.app.innerHTML.includes('Your route needs its thought'))
+  els.terrEd_thought.textContent = 'Summer starts when the kettle goes off.'
+  m.click({ terrDone: '3' })
+  assert.equal(m.writes[1].action, 'edit territories: your route “Kettle Off” added and picked')
+  assert.ok(m.app.innerHTML.includes('Your own route') && m.app.innerHTML.includes('data-territory="t_own_1" aria-pressed="true"'))
+  m.click({}, 'approve')
+  const w = runOf(m.writes.at(-1)!)
+  assert.equal(m.writes.at(-1)!.action, 'approve territories')
+  assert.equal((w.approvals as Record<string, { picked: string }>).territories.picked, 't_own_1')
+  assert.deepEqual(plain((w.territories_edit as { territories: { id: string }[] }).territories.map(t => t.id)), ['t1', 't2', 't3', 't_own_1'])
+})
+
+test('gate edits: at gate 2 your own route can be taken out, Undo and Reset (asked first) put the agents\' routes back', () => {
+  const els = { terrEd_name: { textContent: 'Mine' }, terrEd_thought: { textContent: 'A thought.' }, terrEd_why: { textContent: '' } }
+  const m = mount(editable('gate2', BASE2), undefined, els)
+  m.click({ terrAdd: '1' })
+  m.click({ terrDone: '3' })
+  assert.ok(m.app.innerHTML.includes('data-terr-del="3"') && !m.app.innerHTML.includes('data-terr-del="0"'), 'only your own route can be taken out')
+  m.click({ terrDel: '3' })
+  assert.equal(runOf(m.writes[1]).territories_edit, null)
+  m.click({ terrUndo: '1' })
+  assert.equal((runOf(m.writes[2]).territories_edit as { territories: unknown[] }).territories.length, 4)
+  m.click({ gReset: '1' })
+  assert.ok(m.app.innerHTML.includes('Reset to the agents’ version?'))
+  assert.equal(m.writes.length, 3, 'Reset asks first')
+  m.click({ gResetok: '1' })
+  assert.equal(runOf(m.writes[3]).territories_edit, null)
+})
+
+test('gate edits: ideaView and ideaPatch; at gate 3 the line and sentence are written in place and Approve carries them', () => {
+  assert.equal(L.ideaView((fixture('gate3') as unknown as Fxr).run), null)
+  const v = L.ideaView(gate3().run)
+  assert.deepEqual(plain([v.line, v.idea, v.changed]), ["Tuesday's tea, but you tried.", 'One jar on the counter says you tried.', false])
+  assert.deepEqual(plain(L.ideaPatch(v, 'You', 't')), { idea_edit: null })
+  assert.equal(L.ideaPatch({ ...v, line: ' ' }, 'You', 't'), null)
+  const els = { ideaEd_line: { textContent: '' }, ideaEd_idea: { textContent: '' } }
+  const m = mount(gate3(), undefined, els)
+  assert.ok(m.app.innerHTML.includes('data-idea-edit="line"') && m.app.innerHTML.includes('data-own-idea="1" disabled'))
+  m.click({ ideaEdit: 'line' })
+  assert.match(m.app.innerHTML, /<div class="ined" id="ideaEd_line" role="textbox"/)
+  els.ideaEd_line.textContent = 'Tuesday tea, done properly.'
+  m.click({ ideaDone: 'line' })
+  assert.equal(m.writes[0].action, 'edit idea: the idea line reworded')
+  assert.deepEqual(plain(runOf(m.writes[0])), { idea_edit: { base: BASE3, line: 'Tuesday tea, done properly.', idea: 'One jar on the counter says you tried.', by: 'You', at: (runOf(m.writes[0]).idea_edit as { at: string }).at } })
+  assert.match(m.app.innerHTML, /id="approve">Approve my idea and continue</)
+  m.click({}, 'approve')
+  const w = runOf(m.writes.at(-1)!)
+  assert.equal(m.writes.at(-1)!.action, 'approve idea')
+  assert.equal((w.idea_edit as { line: string }).line, 'Tuesday tea, done properly.')
+  const saved = L.ideaView(gate3({ idea_edit: { base: BASE3, line: 'Mine.', idea: '' } }).run)
+  assert.deepEqual(plain([saved.line, saved.changed]), ['Mine.', true])
+})
+
+test('gate edits: retry and own idea are asks with an id when an engine is connected, records only without one', async () => {
+  assert.equal(L.gateRequest(gate3().run, 'idea', 'retry', 'You', 't', { id: 'bad id' }), null)
+  assert.equal(L.gateRequest(gate3().run, 'idea', 'own', 'You', 't', { id: 'r1', own: { line: 'x' } }), null, 'your own idea needs line and idea')
+  assert.equal(L.gateRequest(editable('gate2', BASE2).run, 'territories', 'own', 'You', 't', { id: 'r1', own: { line: 'x', idea: 'y' } }), null, 'your own route goes in the routes editor')
+  const q = plain(L.gateRequest(gate3().run, 'idea', 'retry', 'You', 't', { id: 'r1', note: '  braver ' })).gate_requests.at(-1)
+  assert.deepEqual(q, { id: 'r1', gate: 'idea', kind: 'retry', by: 'You', at: 't', status: 'waiting', note: 'braver' })
+  const els = { ideaEd_line: { textContent: 'My line.' }, retryNote: { textContent: 'Make it braver' } }
+  const m = await connected(gate3(), els)
+  m.click({ retry: 'idea' })
+  assert.ok(m.app.innerHTML.includes('data-retry-panel') && m.app.innerHTML.includes('id="retryNote"'))
+  m.click({ retrySend: '1' })
+  const ask = (runOf(m.writes[0]).gate_requests as Record<string, unknown>[]).at(-1)!
+  assert.deepEqual(plain([ask.kind, ask.note, /^gr_/.test(String(ask.id))]), ['retry', 'Make it braver', true])
+  await new Promise(r => setTimeout(r, 0))
+  assert.ok(m.jobs.includes('build_deck'), 'the ask goes to the engine with the next step')
+  m.click({ ideaEdit: 'line' })
+  m.click({ ideaDone: 'line' })
+  m.click({ ownIdea: '1' })
+  const own = (runOf(m.writes.at(-1)!).gate_requests as Record<string, unknown>[]).at(-1)!
+  assert.deepEqual(plain([own.kind, own.own]), ['own', { line: 'My line.', idea: 'One jar on the counter says you tried.' }])
+  const off = mount(gate3(), undefined, { ideaEd_line: { textContent: 'My line.' } })
+  off.click({ retry: 'idea' })
+  assert.equal((runOf(off.writes[0]).gate_requests as Record<string, unknown>[]).at(-1)!.id, undefined, 'without an engine a retry is a record only, as before')
+})
+
+test('gate edits: what the engine did with an ask is said under the gate, and a handled ask no longer waits', () => {
+  const r = gate3({ gate_requests: [{ id: 'r1', gate: 'idea', kind: 'retry', by: 'You', at: 't', status: 'waiting' }],
+    human: { requests: { r1: { gate: 'idea', kind: 'retry', status: 'refused', message: 'a replay cannot write a stage again: asking the Deck agent to try again needs a live run' } } } })
+  const gv = L.gateView(r.run)
+  assert.deepEqual(plain([gv.asked, gv.handled.map((h: { status: string }) => h.status)]), [[], ['refused']])
+  const m = mount(r)
+  assert.ok(m.app.innerHTML.includes('Not done: a replay cannot write a stage again: asking the Deck agent to try again needs a live run'))
+  assert.equal(m.app.innerHTML.includes('<script'), false)
+})
+
+test('gate edits: on a replay, Build the work around my idea and Try again are off with "needs a live run" (owner, 2026-11-29)', async () => {
+  const els = { ideaEd_line: { textContent: 'My line.' } }
+  const m = await connected(gate3({ mode: 'replay' }), els)
+  m.click({ ideaEdit: 'line' })
+  m.click({ ideaDone: 'line' })
+  const h = m.app.innerHTML
+  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs a live run: this deck is a replay\.">/)
+  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs a live run: this deck is a replay\.">/)
+  assert.ok(h.includes('Build the work around my idea and Try again need a live run: this deck is a replay.'))
+  const before = m.writes.length
+  m.click({ ownIdea: '1' })
+  m.click({ retry: 'idea' })
+  assert.equal(m.writes.length, before, 'nothing is asked on a replay')
+  assert.equal(m.app.innerHTML.includes('data-retry-panel'), false)
+  assert.match(m.toastEl.textContent, /needs a live run/)
+  m.click({}, 'approve')
+  assert.equal((runOf(m.writes.at(-1)!).idea_edit as { line: string }).line, 'My line.', 'the words still go in with Approve')
+  for (const [name, base, gate] of [['gate2', BASE2, 'territories']] as const) {
+    const g = mount(editable(name, base, { mode: 'replay' }))
+    assert.match(g.app.innerHTML, new RegExp(`data-retry="${gate}" disabled title="Asking the Deck agent to try again needs a live run`))
+  }
+  const s1 = mount(buildData({ ...storyRun(), mode: 'replay' }))
+  assert.match(s1.app.innerHTML, /data-retry="storyline" disabled title="Asking the Deck agent to try again needs a live run/)
+  const live = await connected(gate3({ mode: 'live' }), els)
+  assert.equal(/data-retry="idea" disabled/.test(live.app.innerHTML), false, 'a live run offers Try again')
 })
 
 // ── minors from the hand-off (2026-11-29) ──────────────────────────────────────────────────────────────

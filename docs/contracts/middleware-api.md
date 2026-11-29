@@ -1884,7 +1884,7 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   An investor deck has the storyline gate only.
 - **The change.** Each poll that finds the engine's report changed carries one staged change. Its `data_patch` writes the run keys
   the engine owns (`run.state`, `run.stage`, `run.stages`, `run.gate`, `run.agent`, `run.checks`, `run.error`, `run.done`,
-  `run.images`, never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
+  `run.images`, `run.human` and `run.mode` (deck-gate-edits), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
   is built `deck`, `validation`, `evidence`, `report` and `exports` (file names and sizes: the files stay on the engine's disk). It never writes
   `run.approvals`, `run.decisions` or `run.gate_requests`: the person writes those beside it, so the **read-set** names `run.<key>`, never
   the whole `run`, and a decision the person made while the job ran does not make the host judge the job's base stale. Each change
@@ -1904,8 +1904,23 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   19 Nov 2026). The engine's `run.cost_usd` and its report's `cost_usd`, `engine_usd_total` and `usd_basis` are dropped here, and
   an older document's `run.cost_usd` is set to `null`. The picture cards keep their prices: a yes to a spend names it. `trace.usage` reports
   zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware.
+- **The person's words and asks at the gates** (deck-beat-editor 2026-11-25, deck-gate-edits 2026-11-29). Beside `run.approvals` the body
+  carries, each only when the document has it, as the app wrote it (the middleware never writes these keys):
+  - `storyline_edit {base, beats: [{key, title, words}], proposition?, by, at}` from `run.storyline_edit`: the person's storyline at
+    gate 1 and, optionally, their single-minded proposition line;
+  - `territories_edit {base, territories: [{id, name, thought, why, own?}], by, at}` from `run.territories_edit`: gate 2's routes in the
+    person's words, with any route of their own (`id t_own_<n>`, `own: true`);
+  - `idea_edit {base, line, idea, by, at}` from `run.idea_edit`: gate 3's line and sentence;
+  - `requests [{id, gate, kind: retry|own, by, at, note?, own?}]`: the entries of `run.gate_requests` that wait and carry an `id`
+    (a retry with its note; the person's own idea at gate 3, `own {line, idea}`); an entry without an `id` is a record only and is not sent.
+
+  The engine applies each edit when its gate is approved, before the next stage, with no model call; `base` is the sha256 of the stage file
+  the edit was made against, and a stale one fails the segment (`409 storyline_changed`, `territories_changed`, `idea_changed`). It acts on
+  each request once, at the gate the run holds; one for a gate the run has not reached waits, one for a gate it has passed is refused in
+  words. A retry and an own idea need a live run: on a replay both are refused in words and change nothing. The engine reports
+  `run.human {requests: {<id>: {gate, kind, status: done|refused, message}}}` and `run.mode` (`replay` | `live`), which this task writes.
 - **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`), the document's brief and
-  research as inputs, the person's intake answers, attached documents, acting on an `edit` or `retry` decision, and a poll that survives a
+  research as inputs, the person's intake answers, attached documents, acting on an `edit` decision without words, and a poll that survives a
   restart of the middleware (an in-memory job store, as everywhere here: the next `build_deck` resumes from the engine's cache).
 - **Pictures (deck-image-gen).** With `NAPKIN_DECK_IMAGES=1` on the engine, the request may carry `marks` (always sent by `build_deck`: the
   document's Confidential parts, `[]` when none), `review` and `approver`, and `run.approvals.images {decision approve, by human:<id>, at,

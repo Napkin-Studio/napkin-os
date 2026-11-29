@@ -21,6 +21,10 @@ Routes (JSON; failures are non-2xx with ``{"error": {"type", "message"}}``, neve
     POST /production             {doc, name, data_b64}: keep a Production .clan or export zip for this document (deck-prod-picker); every
                                  later build whose inputs.production names its sha256 is run with --production FILE
 
+deck-gate-edits adds to POST /run (the beat editor's way, at gates 2 and 3): ``territories_edit`` and ``idea_edit`` (the person's words,
+applied on that gate's approval with no model call, as ``storyline_edit`` is at gate 1) and ``requests`` (the person's asks that need the
+model: retry with a note, live only; their own idea at gate 3). The view gains ``run.human`` (each request's status and message).
+
 Env (all optional)::
 
     NAPKIN_DECK_PORT       listen port (default 8793; 8787 is the agent-server, 8788 the live relay, 8795 the middleware)
@@ -55,7 +59,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from . import inputs as inputs_mod
-from . import profiles, prod_picker, spec, storyline_edit
+from . import gate_edit, profiles, prod_picker, spec, storyline_edit
 from . import run_deck, run_state as rs
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
@@ -290,6 +294,21 @@ def validate_request(body: dict, settings: Settings) -> dict:
             se_edit = storyline_edit.check(se_edit)
         except storyline_edit.EditRefused as e:
             raise Refused(400, "bad_request", f"storyline_edit: {e}") from None
+    edits = {}
+    for key, check in (("territories_edit", gate_edit.check_territories), ("idea_edit", gate_edit.check_idea)):   # deck-gate-edits
+        if body.get(key) is not None:
+            try:
+                edits[key] = check(body[key])
+            except gate_edit.EditRefused as e:
+                raise Refused(400, "bad_request", f"{key}: {e}") from None
+    requests = body.get("requests") or []
+    if not isinstance(requests, list):
+        raise Refused(400, "bad_request", "requests must be a list of gate requests {id, gate, kind: retry|own, by, at, note?, own?}")
+    for r in requests:
+        try:
+            gate_edit.check_request(r)
+        except gate_edit.EditRefused as e:
+            raise Refused(400, "bad_request", str(e)) from None
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
     return {"size": size, "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
@@ -297,7 +316,8 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
             "production_upstream": production_upstream(body), "production_assets": production_assets(body), "members": members_of(body),
-            "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit}
+            "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit,
+            "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests}
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
@@ -474,8 +494,13 @@ class Server:
             present = {p.name for p in d.stages.glob("*.json")}
             self.check_type_change(d, req, present)   # deck-types: before anything runs or spends
             until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), auto_gates(d.stages))
+            if req.get("requests") and self.apply_requests(d, req, held, until):   # deck-gate-edits: a retry or an own idea removed stage files
+                present = {p.name for p in d.stages.glob("*.json")}
+                until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), auto_gates(d.stages))
             self.apply_storyline(d, req, present)
+            self.apply_territories(d, req, present)
             self.apply_pick(d, req, present)
+            self.apply_idea(d, req, present)
             if held:
                 d.state, d.held, d.current = "gate", held, None
                 d.cost = rs.spent(d.stages)
@@ -641,6 +666,11 @@ class Server:
                             written=[f"{k}" for k in (d.pay or {}).get("exports", {})], done=(d.pay or {}).get("done"))
         if d.images and d.state == "done":
             run = {**run, "images": d.images}
+        if d.req:   # deck-gate-edits: replay or live, so the page can say what needs a live run before it is asked
+            run = {**run, "mode": d.req["mode"]}
+        human = gate_edit.view(d.stages)
+        if human:   # deck-gate-edits: what the engine did with each retry or own idea the person asked for
+            run = {**run, "human": human}
         run = {**run, "types": type_offers()}   # deck-types: which types this engine offers (the picker hides one that needs the recipes while they are off)
         out = {"doc": d.name, "state": d.state, "run": run, "notices": list(d.notices), "mode": d.req["mode"] if d.req else None}
         if d.state == "done" and d.pay:
@@ -694,6 +724,7 @@ class Server:
             d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
                          "production": bool(req.get("production_upstream"))}   # the Brief row shows when a brief came in (from upstream too)
             rep = self.call_engine(d, req, until)
+            gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
             if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
                 until = "d"
                 rep = self.call_engine(d, req, until)
@@ -772,6 +803,54 @@ class Server:
         path.write_text(json.dumps(new, indent=1, ensure_ascii=False))
         if req["mode"] != "live":
             d.notices.append("Replay: your storyline shapes the deck's story slides. The recorded territories and idea were written from the agents' storyline.")
+
+    def apply_requests(self, d: Doc, req: dict, held: str | None, until: str | None) -> bool:
+        """The person's asks that need the model (deck-gate-edits: retry, own idea), at the gate the run holds, before the segment is
+        planned. Where each stands is the run's own gate position (the held gate, else the gate of the stage the run writes next, else
+        past every gate), never the stage files on disk. True when a stage file was removed (the plan is made again)."""
+        plan = plan_for(req["kind"], req.get("type_stages"))
+        current = held or next((g for s, g in plan if s == until), None)
+        got = gate_edit.act(d.stages, req["requests"], held, live=req["mode"] == "live", order=[g for _, g in plan], current=current)
+        d.notices += got["notices"]
+        return bool(got["dropped"])
+
+    def _apply_gate_edit(self, d: Doc, req: dict, present: set[str], *, key: str, gate: str, fn: str, later: str, apply, sha) -> bool:
+        """The person's words at gate 2 or 3 (deck-gate-edits), the beat editor's way: applied to the stage file once the gate is approved,
+        before the next stage, with no model call; the agents' file is kept once beside it; an edit made against another file is a 409."""
+        edit = req.get(key)
+        yes = req["approvals"].get(gate)
+        if not edit or not yes or yes.get("decision", "approve") != "approve" or fn not in present:
+            return False
+        path = d.stages / fn
+        raw = path.read_bytes()
+        obj = json.loads(raw)
+        if gate_edit.applied(obj, sha(edit)):
+            return False
+        if later in present:   # the run is past this gate on the agents' version: never rewritten under later stages
+            d.notices.append(f"Your edit at the {gate} gate came after the next step was written, so it was not applied. Build again from Start to use it.")
+            return False
+        try:
+            new = apply(obj, edit, storyline_edit.sha_bytes(raw))
+        except gate_edit.StaleEdit as e:
+            raise Refused(409, f"{gate}_changed", f"The {gate} changed since you edited them: {e}") from None
+        except gate_edit.EditRefused as e:
+            raise Refused(400, "bad_request", f"{key}: {e}") from None
+        keep = d.stages / fn.replace(".json", ".agents.json")
+        if not keep.exists():
+            keep.write_bytes(raw)
+        path.write_text(json.dumps(new, indent=1, ensure_ascii=False))
+        return True
+
+    def apply_territories(self, d: Doc, req: dict, present: set[str]) -> None:
+        """Gate 2's routes in the person's words (and their own route) go into stage c before stage d runs; the pick is apply_pick's."""
+        if self._apply_gate_edit(d, req, present, key="territories_edit", gate="territories", fn="c_territories.json", later="d_idea.json",
+                                 apply=gate_edit.apply_territories, sha=gate_edit.territories_sha) and req["mode"] != "live":
+            d.notices.append("Replay: your routes' words are in the territories. The recorded idea was written from the agents' routes.")
+
+    def apply_idea(self, d: Doc, req: dict, present: set[str]) -> None:
+        """Gate 3's line and sentence in the person's words go into stage d before the final step (copy, deck, review)."""
+        self._apply_gate_edit(d, req, present, key="idea_edit", gate="idea", fn="d_idea.json", later="e_copy.json",
+                              apply=gate_edit.apply_idea, sha=gate_edit.idea_sha)
 
     def apply_pick(self, d: Doc, req: dict, present: set[str]) -> None:
         """A territory picked at gate 2 goes into stage c before stage d runs. A replay cannot rewrite stage d: it says so."""
@@ -876,14 +955,37 @@ class Server:
         argv += self.image_args(d, req, until)
         err = io.StringIO()
         restore = self.guard_live(d, req) if req["mode"] == "live" else None
+        unnote = self.with_notes(gate_edit.take_notes(d.stages)) if req["mode"] == "live" else None   # deck-gate-edits: a retry's note, an own idea
         try:
             with capture() as err, prod_picker.use_relay(req.get("production_assets")):
                 return run_deck.main(argv)
         except SystemExit as e:
             raise Refused(400, "engine_refused", (err.getvalue().strip().splitlines() or [str(e.code)])[-1]) from e
         finally:
+            if unnote:
+                unnote()
             if restore:
                 restore()
+
+    @staticmethod
+    def with_notes(notes: dict):
+        """Live only (deck-gate-edits): each stage named in ``notes`` reads its note after its own prompt, on its first call in this segment.
+        Its prompt and schema are untouched; the note is the person's words, never a fact. Returns the undo (None with no notes)."""
+        if not notes:
+            return None
+        from . import stages
+        orig, left, owner = stages._call, dict(notes), threading.get_ident()
+
+        def call(stage, user, system):   # documents build side by side: only this run's thread reads its notes
+            extra = left.pop(stage, "") if threading.get_ident() == owner else ""
+            return orig(stage, user + extra if extra else user, system)
+        stages._call = call
+
+        def undo():
+            left.clear()   # a wrapper another run wrapped over stays, passing every call through
+            if stages._call is call:
+                stages._call = orig
+        return undo
 
     def image_args(self, d: Doc, req: dict, until: str | None) -> list[str]:
         """The picture step's flags, only on the last segment, only when NAPKIN_DECK_IMAGES=1. Marks do not gate pictures (owner, 26 Nov 2026:

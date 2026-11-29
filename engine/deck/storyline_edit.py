@@ -14,6 +14,8 @@ runs. No model is called: what the person wrote is what the deck says.
   pitch's cap never moves (owner: "never moved by the 12-slide cap, even at 13-14 slides").
 - The beats' order is the story's order: assemble puts the presented story slides in it, within their slots (the investment
   and the ask stay last).
+- ``proposition`` (optional, deck-gate-edits): the person's single-minded proposition. It is written to ``proposition.line`` with
+  ``person_words`` and ``edited_by: human:<who>``; assemble's proposition slide takes it first (show_work reads the same field).
 """
 from __future__ import annotations
 
@@ -100,13 +102,22 @@ def check(edit) -> dict:
             raise EditRefused(f"beat {i} is longer than {TITLE_MAX} characters: a beat is a slide's title")
         seen.add(key)
         out.append({"key": key, "title": title})
-    return {"base": base, "beats": out, "by": str(edit.get("by") or "")[:120], "at": str(edit.get("at") or "")[:40]}
+    res = {"base": base, "beats": out, "by": str(edit.get("by") or "")[:120], "at": str(edit.get("at") or "")[:40]}
+    if edit.get("proposition") is not None:   # deck-gate-edits: the person's proposition line
+        prop = clean_title(edit.get("proposition"))
+        if not prop:
+            raise EditRefused("the proposition has no words")
+        if len(prop) > TITLE_MAX:
+            raise EditRefused(f"the proposition is longer than {TITLE_MAX} characters: it is one line")
+        res["proposition"] = prop
+    return res
 
 
 def edit_sha(edit: dict) -> str:
     """The edit's own fingerprint (base and beats only), so the same edit is applied once."""
     e = check(edit)
-    return sha_bytes(json.dumps({"base": e["base"], "beats": e["beats"]}, sort_keys=True, ensure_ascii=False).encode())
+    own = {"base": e["base"], "beats": e["beats"], **({"proposition": e["proposition"]} if "proposition" in e else {})}
+    return sha_bytes(json.dumps(own, sort_keys=True, ensure_ascii=False).encode())
 
 
 def applied(b: dict | None, edit: dict) -> bool:
@@ -144,9 +155,29 @@ def apply(b: dict, edit: dict, current_sha: str) -> dict:
     deleted = [k for k in keys if k not in given]
     for k in deleted:
         new.pop(k, None)
+    prop = None
+    if "proposition" in e and e["proposition"] != proposition_line(b):   # the person's proposition: their words, recorded as theirs
+        pr = new.get("proposition") if isinstance(new.get("proposition"), dict) else {}
+        new["proposition"] = {**pr, "line": e["proposition"], "person_words": True, "edited_by": who(e["by"])}
+        prop = e["proposition"]
     new["person"] = {"base": e["base"], "edit_sha": edit_sha(edit), "by": e["by"], "at": e["at"], "order": order, "beats": mine,
-                     "reworded": reworded, "deleted": deleted}
+                     "reworded": reworded, "deleted": deleted, **({"proposition": prop} if prop else {})}
     return new
+
+
+def who(by) -> str:
+    """The person as the deck records them: ``human:<who>`` (show_work reads a proposition with that prefix as the person's)."""
+    b = str(by or "").strip() or "a person"
+    return b if b.startswith("human:") else f"human:{b}"
+
+
+def proposition_line(b: dict | None) -> str:
+    """Stage b's single-minded proposition line (``proposition.line``), whitespace folded; '' when it has none."""
+    pr = (b or {}).get("proposition")
+    raw = pr.get("line") if isinstance(pr, dict) else None
+    if isinstance(raw, dict):
+        raw = raw.get("text") or raw.get("line")
+    return clean_title(raw) if isinstance(raw, str) else ""
 
 
 def person_of(b: dict | None) -> dict:
