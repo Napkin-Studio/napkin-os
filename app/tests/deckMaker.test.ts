@@ -3392,7 +3392,7 @@ test('Update from Production: the Production card shows the new finals count at 
 })
 
 test('a refused type change leads to a Change deck type control that opens the Change sheet', () => {
-  const f = fixture('failed') as Record<string, any>
+  const f = fixture('failed') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
   f.run.error = { ...f.run.error, message: 'changing this deck to an investor deck needs new writing: the pitch. Confirm it on the type picker (Change); pictures are kept' }
   f.deck = { ...(f.deck || {}), meta: { ...((f.deck || {}).meta || {}), built_from: { ...(((f.deck || {}).meta || {}).built_from || {}), tier: 'prompt', type: 'agency_pitch' } } }
   f.inputs = { ...(f.inputs || {}), deck_type: { id: 'investor_seed', by: 'person', at: '2026-11-29T10:00:00Z' } }
