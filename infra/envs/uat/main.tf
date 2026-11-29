@@ -297,9 +297,12 @@ module "services" {
   github_repository_ids    = var.github_repository_ids
   certificate_arn          = var.certificate_arn
   middleware_count         = var.middleware_count
-  # The Deck Maker engine as a second container of the middleware task (features/deck-cloud.clan): on here first;
-  # staging switches it on later, by the same module variable.
-  deck_enabled = var.deck_enabled
+  # The Deck Maker engine as a second container of the middleware task (features/deck-cloud.clan).
+  # Its paid Runway picture step is enabled on UAT only; the shared module defaults it off.
+  deck_enabled        = var.deck_enabled
+  deck_images         = var.deck_images
+  deck_images_max_usd = var.deck_images_max_usd
+  deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
   territory_enabled = var.territory_enabled
   middleware_env = merge({
@@ -338,7 +341,7 @@ module "services" {
 
 # The Runway key Territories' pictures use: the relay's own secret, found by name (no second copy, no value to put).
 data "aws_secretsmanager_secret" "runway" {
-  count = var.territory_images ? 1 : 0
+  count = var.territory_images || var.deck_images ? 1 : 0
   name  = var.runway_secret_name
 }
 

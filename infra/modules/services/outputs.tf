@@ -43,12 +43,22 @@ output "web_secrets" {
 
 output "execution_secret_arns" {
   description = "The secrets the execution role may read (GetSecretValue) to start the tasks"
-  value       = concat([var.session_secret_arn], values(var.middleware_secrets), local.production_secret_arns)
+  value       = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns)
 }
 
 output "deck_container" {
   description = "The deck engine container of the middleware task, as registered (empty when deck_enabled is off)"
   value       = local.deck_container
+}
+
+output "deck_environment" {
+  description = "The deck engine's environment, even when the sidecar is disabled (tests read shared-module defaults)"
+  value       = local.deck_environment
+}
+
+output "deck_secret_arns" {
+  description = "The deck container secrets actually enabled by deck_images"
+  value       = local.deck_secret_arns
 }
 
 output "middleware_task" {

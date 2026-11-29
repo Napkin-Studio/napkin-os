@@ -176,8 +176,20 @@ variable "territory_images" {
   default     = false
 }
 
+variable "deck_images" {
+  description = "Allow paid Deck Maker pictures on UAT only (NAPKIN_DECK_IMAGES=1). The deck container reads the relay's Runway key as RUNWAYML_API_SECRET and is capped at deck_images_max_usd per deck. Set false to roll back."
+  type        = bool
+  default     = true
+}
+
+variable "deck_images_max_usd" {
+  description = "Maximum lifetime Runway picture spend for one UAT deck (engine default is USD 2.50); set explicitly to keep the owner-approved cap at USD 2.00."
+  type        = string
+  default     = "2.00"
+}
+
 variable "runway_secret_name" {
-  description = "The Secrets Manager secret holding the Runway key, read by name: the Production Tool relay's own (infra/envs/hackathon/secrets.tf), so UAT keeps one Runway key and no second copy. Read only when territory_images is on."
+  description = "The Secrets Manager secret holding the Runway key, read by name: the Production Tool relay's own (infra/envs/hackathon/secrets.tf), so UAT keeps one Runway key and no second copy. Read only when territory_images or deck_images is on."
   type        = string
   default     = "napkin-hackathon/RUNWAY_API_KEY"
 }

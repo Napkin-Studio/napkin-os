@@ -177,6 +177,24 @@ variable "deck_enabled" {
   default     = false
 }
 
+variable "deck_images" {
+  description = "Allow the Deck Maker picture step (NAPKIN_DECK_IMAGES=1). Off by default; paid Runway pictures require a separate per-deck cap and an explicit ECS secret."
+  type        = bool
+  default     = false
+}
+
+variable "deck_secrets" {
+  description = "Deck container secrets: environment variable name -> Secrets Manager ARN. Used only while deck_images is enabled."
+  type        = map(string)
+  default     = {}
+}
+
+variable "deck_images_max_usd" {
+  description = "Maximum picture spend across one deck's lifetime (NAPKIN_DECK_IMAGES_MAX_USD), including failed attempts and stage g."
+  type        = string
+  default     = "2.00"
+}
+
 variable "territory_enabled" {
   description = "Keep the Territories engine's per-document store (NAPKIN_TERRITORY_DATA: spend ledger and caps, run stages, look-up notes, the pictures ledger, held pictures) on EFS, through its own access point at the file system's /territory, mounted in the middleware container at /territory (features/territories-cloud.clan). Off: the store is the task's scratch disk, wiped by every deploy."
   type        = bool

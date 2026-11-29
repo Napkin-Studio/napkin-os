@@ -16,11 +16,12 @@ terraform {
 data "aws_caller_identity" "me" {}
 
 locals {
-  apps    = toset(concat(["web", "middleware"], var.deck_enabled ? ["deck"] : []))
-  https   = var.certificate_arn != ""
-  ns      = "svc.${var.name}"
-  mw_port = 8798                                                      # the middleware refuses 8080 (local development keeps it for napkin-web)
-  mw_url  = "http://middleware.${local.ns}:${local.mw_port}/v1/tasks" # the endpoint, as workspace.yaml names it
+  apps             = toset(concat(["web", "middleware"], var.deck_enabled ? ["deck"] : []))
+  https            = var.certificate_arn != ""
+  ns               = "svc.${var.name}"
+  mw_port          = 8798                                                      # the middleware refuses 8080 (local development keeps it for napkin-web)
+  mw_url           = "http://middleware.${local.ns}:${local.mw_port}/v1/tasks" # the endpoint, as workspace.yaml names it
+  deck_secret_arns = var.deck_images ? var.deck_secrets : {}
 }
 
 # ── images ────────────────────────────────────────────────────────────────────
@@ -97,7 +98,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = concat([var.session_secret_arn], values(var.middleware_secrets), local.production_secret_arns)
+    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns)
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -556,17 +557,18 @@ locals {
   )
 
   # The deck engine (engine/deck/Dockerfile): live (paid, capped), Claude on Bedrock with the task role, the PowerPoint
-  # and web deck without LibreOffice (the PDF is printed by napkin-web from deck.html), no picture generation.
+  # and web deck without LibreOffice (the PDF is printed by napkin-web from deck.html). Pictures stay off by default.
   deck_environment = {
-    NAPKIN_DECK_PORT    = tostring(local.deck_port)
-    NAPKIN_DECK_DATA    = local.deck_dir
-    NAPKIN_DECK_LIVE    = "1"
-    NAPKIN_DECK_MAX_USD = var.deck_max_usd
-    NAPKIN_MODEL_API    = "bedrock"
-    NAPKIN_MODEL_REGION = var.region
-    NAPKIN_DECK_RENDER  = "web"
-    NAPKIN_DECK_IMAGES  = "0"
-    AWS_DEFAULT_REGION  = var.region
+    NAPKIN_DECK_PORT           = tostring(local.deck_port)
+    NAPKIN_DECK_DATA           = local.deck_dir
+    NAPKIN_DECK_LIVE           = "1"
+    NAPKIN_DECK_MAX_USD        = var.deck_max_usd
+    NAPKIN_MODEL_API           = "bedrock"
+    NAPKIN_MODEL_REGION        = var.region
+    NAPKIN_DECK_RENDER         = "web"
+    NAPKIN_DECK_IMAGES         = var.deck_images ? "1" : "0"
+    NAPKIN_DECK_IMAGES_MAX_USD = var.deck_images_max_usd
+    AWS_DEFAULT_REGION         = var.region
   }
   deck_mounts = [{ sourceVolume = "deck", containerPath = local.deck_dir }]
   deck_container = var.deck_enabled ? [{
@@ -577,6 +579,7 @@ locals {
     portMappings = [{ containerPort = local.deck_port, protocol = "tcp" }]
     mountPoints  = local.deck_mounts
     environment  = [for k, v in local.deck_environment : { name = k, value = v }]
+    secrets      = [for k, v in local.deck_secret_arns : { name = k, valueFrom = v }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
