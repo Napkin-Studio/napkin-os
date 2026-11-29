@@ -98,12 +98,12 @@ def with_image(slide="s4", assets=None, **kw):
 # ---------------------------------------------------------------- the list and the functions agree
 
 def test_items_and_functions_agree():
-    assert len(set(IDS)) == len(IDS) == 70 and set(cl.CHECKS) == set(IDS)   # 53 + deck-graphics' 4 icon, 5 frame and 8 chart / diagram items
+    assert len(set(IDS)) == len(IDS) == 72 and set(cl.CHECKS) == set(IDS)   # 53 + deck-graphics' items + two less-text advisories
     assert all(fn.__name__ == i for i, fn in cl.CHECKS.items())
     assert sum(i["kind"] == "metric" for i in ITEMS["items"]) == 9
     assert {i["id"] for i in ITEMS["items"] if i["tier"] == "advisory"} == {"l_variety", "l_repeat_max2", "w_line_length", "t_cover_title", "m_seconds",
                                                                           "i_icon_groups", "i_icon_share", "m_production_first", "s_strip_order",
-                                                                          "c_chart_emphasis", "d_min_items"}
+                                                                          "c_chart_emphasis", "d_min_items", "w_no_paragraph", "w_title_cap"}
     assert all(i["tier"] in ("gate", "advisory") for i in ITEMS["items"])
     for it in ITEMS["items"]:
         assert it["question"] and it["source"] and it["inputs"] and it["na_when"] and it["kind"] in ("yes_no", "metric"), it["id"]
@@ -244,7 +244,7 @@ NEEDS = {
     "layouts": {"l_no_fallback_flow", "l_no_rule_flow", "l_not_relaxed", "l_repeat_max2", "l_in_library", "l_one_dominant", "t_title_one_place"},
     "report": {"m_usd", "m_seconds"},
     "pptx": {"w_line_length", "t_title_range", "t_cover_title", "t_two_families", "t_title_one_place"},
-    "validation": {"g_no_blocker", "g_no_validator_error", "w_type_budget", "w_pitch_length", "w_takeaway_titles"},
+    "validation": {"g_no_blocker", "g_no_validator_error", "w_type_budget", "w_pitch_length", "w_takeaway_titles", "w_no_paragraph", "w_title_cap"},
 }
 
 

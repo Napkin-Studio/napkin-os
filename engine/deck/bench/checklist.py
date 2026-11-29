@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .. import images, issues, spec
 from .. import theme as themes
-from ..validate import presented as _presented, words as _words
+from ..validate import presented as _presented, profile_of as _profile_of, words as _words
 from .judges import BenchError
 from .packets import run_ids
 
@@ -462,16 +462,33 @@ def w_density_met(r: Run) -> dict:
     if not isinstance(pref, dict) or not pref.get("level"):
         return na("deck.meta.preferences.density is absent: the build applied no density")
     level = pref["level"]
+    prefs_size = ((r.deck.get("meta") or {}).get("preferences") or {}).get("size") or {}
+    if (r.deck.get("meta", {}).get("format") == "full" or prefs_size.get("canvas") == "a4") and level == "lean":
+        level = "detailed"
     if not r.content:
         return na("no presented content slide")
     bad, top = [], 0
     for i in r.content:
         n = _words(r.deck["slides"][i])
-        cap = spec.DENSITY_WORDS.get(level, spec.SLIDE_TYPES.get(r.deck["slides"][i]["type"], {}).get("words", n))
+        sl = r.deck["slides"][i]
+        if sl["type"] in CONTENT_EXCLUDED:
+            continue
+        cap = (spec.lean_budget(sl["type"], _profile_of(r.deck))["body"] if level == "lean"
+               else spec.DENSITY_WORDS.get(level, spec.SLIDE_TYPES.get(sl["type"], {}).get("words", n)))
         top = max(top, n)
         if n > cap:
             bad.append(i)
-    return _verdict(bad, r.ids, top, spec.DENSITY_WORDS.get(level, "type budget"))
+    return _verdict(bad, r.ids, top, "per-type lean body budget" if level == "lean" else spec.DENSITY_WORDS.get(level, "type budget"))
+
+
+@check
+def w_no_paragraph(r: Run) -> dict:
+    return _validation_check(r, "paragraph")
+
+
+@check
+def w_title_cap(r: Run) -> dict:
+    return _validation_check(r, "title_words")
 
 
 @check
@@ -532,7 +549,7 @@ def w_words_sha(r: Run) -> dict:
 @check
 def w_notes_kept(r: Run) -> dict:
     from .. import layouts
-    moved = [i for i in r.presented if (((r.deck["slides"][i].get("layout") or {}).get("fit") or {}).get("moved"))]
+    moved = [i for i in r.ids if (((r.deck["slides"][i].get("layout") or {}).get("fit") or {}).get("moved"))]
     if not moved:
         return na("no slide records layout.fit.moved (written by deck-layout-library)")
     if r.prs is None:

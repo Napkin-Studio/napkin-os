@@ -438,7 +438,21 @@ review: { pinned: {<slide id>: {by, at}},
 | Field | Values (default first) | The question, as worded | Feeds |
 |---|---|---|---|
 | `look.pictures.on` | `creative_cover` · `creative` · `none` · `custom` | "Which slides should carry pictures?" The cover, section breaks and the creative slides (each territory, the idea, each execution, the audience) · Creative slides only · None · I'll choose slide by slide | which slides get an image layout (§4.4). `creative_cover` adds `title` and the divider to `creative`. `custom` starts from the default; `slides: {<slide id>: true \| false}` is set at Review, once slides exist, and only for a slide type of §4.4 |
-| `look.density.level` | `lean` for a presented pitch, `detailed` for a leave-behind (`inputs.format: full`) · `standard` | "How much text should each slide carry?" Lean: about 30 words, the rest in the speaker notes · Standard: up to about 60 words · Detailed: the full text on the slide | the picker prefers layouts of that `density`, and the fit ladder moves whole points to the notes above the target: 30 words on a content slide, 60, or the slide type's budget (`spec.SLIDE_TYPES`). Nothing is reworded by it |
+| `look.density.level` | `lean` for a presented pitch, `detailed` for a leave-behind (`inputs.format: full`) · `standard` | "How much text should each slide carry?" Lean: per-type title/body/block caps below; the rest in speaker notes · Standard: up to about 60 words · Detailed: the full text on the slide | the picker prefers layouts of that `density`; the fit ladder uses each type's lean body cap, standard 60, or the slide type's budget (`spec.SLIDE_TYPES`). A profile may override lean `{title, body, block}` caps per type in `recipe.density.lean`. Types without a lean entry use `spec.DENSITY_WORDS.lean`. Nothing is reworded by it |
+
+Lean defaults (`spec.SLIDE_TYPES[type].lean`, words; `title` is the title cap, `body` excludes the title, `block` is the largest visible text block):
+
+| Type | Title | Body | Block |
+|---|---:|---:|---:|
+| `title` | 8 | 12 | 12 |
+| `real_question` | 16 | 18 | 18 |
+| `insight` | 16 | 25 | 22 |
+| `audience` | 14 | 25 | 20 |
+| `idea` | 10 | 20 | 20 |
+| `execution` | 6 | 12 | 12 |
+| `proposition` | 12 | 35 | 12 |
+| `objective` | 12 | 25 | 20 |
+| `territory` | 8 | 30 | 20 |
 | `look.size.canvas` | `16:9` · `4:3` · `a4` (the recipe's, with the recipes on: A4 for a tender and for a deck sent to be read) | "What size should the slides be?" 16:9 widescreen, for presenting on a screen · 4:3 standard, for older projectors and some client templates · A4 landscape, to print as a leave-behind | `run_deck --size` (the server forwards it). Precedence: `--size` > `look.size` > the intake answer > a `--master`'s own size > the recipe > 16:9; an explicit size that differs from a master's is refused. A4 with no person's density defaults to `detailed`. A size change re-plans layouts only: words byte-identical, pictures re-cropped never re-made, no paid shorten for an overflow only the size made |
 | `inputs.pictures.source.allow`, `.cap_usd` | `existing` · `generated`; `2.5` (0 to 10) | "Where may the pictures come from?" Only pictures we already have (territory frames and uploads) · Also make new ones, up to $2.50 for this deck (the amount can be changed) | `existing` never calls a provider. `generated` allows it, after the cost card, which shows the cap; the image step stops before the cap is passed |
 | `look.style_pack.use`, `.document_id` | `territory` · `other` | "Which Style Pack should the pictures follow?" The one the territory board uses · Another one (pick from the attached Style Packs) | the image prompt's style block and references. With no Style Pack attached the built-in default style is used |
@@ -721,7 +735,7 @@ An export says whether its checks are current. A finding still never fails a rev
 
 One list for the engine, the app and the bench, in `spec.py`:
 
-- **Today, unchanged**: the 33 names of `spec.CHECKS` (source `validate`), and stage h's `off_slide`,
+- **Validator checks**: the 48 names of `spec.CHECKS` (source `validate`), including the new lean-only `lean_words`, `paragraph` and `title_words`; stage h's `off_slide`,
   `margin`, `text_overlap`, `text_overflow`, `min_font`, `placeholder`, `contrast`, `mostly_empty`,
   `one_corner`, `qa_internal`, `unreadable` (source `qa_render`); since 19 Nov 2026 also `text_collision` (text running out of its
   frame into other text) and `word_break` (a display word broken across lines), errors under `DECK_FINISH`. Since 20 Nov 2026 `code_leak`
@@ -734,7 +748,9 @@ One list for the engine, the app and the bench, in `spec.py`:
   (`qa_render`); `export_failed` (the runner).
 
 `empty_slot` is an existing validator check (a block with no text) and keeps its meaning; the new names
-start `slot_`. `placeholder` is raised by both `validate` and `qa_render`; `source` tells them apart.
+start `slot_`. `placeholder` is raised by both `validate` and `qa_render`; `source` tells them apart. For presented lean slides,
+`lean_words` reports body words over the per-type cap after the fit overlay, `paragraph` reports a visible text block over its block cap,
+and `title_words` reports a title over its title cap. All three are advisory minor findings in the first UAT round.
 
 ### 7.2 The repair loop (`deck-repair-loop`, 18 November 2026)
 

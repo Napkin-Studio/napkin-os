@@ -11,7 +11,7 @@ from . import spec
 DEFAULT_SEVERITY = {"error": "blocker", "warn": "minor"}
 DECK_KEY = "deck"
 #: Checks whose default severity is not the level's (a policy's severity map still wins): a held Style Pack leaves pictures in an old style.
-CHECK_SEVERITY = {"style_pack_held": "major"}
+CHECK_SEVERITY = {"style_pack_held": "major", "lean_words": "minor", "paragraph": "minor", "title_words": "minor"}
 
 
 def severity(check: str, level: str, policy: dict | None = None) -> str:

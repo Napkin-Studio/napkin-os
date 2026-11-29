@@ -9,21 +9,21 @@ import re
 #: on-screen text (title excluded). Budgets follow the agency rule of thumb that a presented
 #: slide carries one idea and is read in under ~20 seconds (see docs/deck-maker/PLAN.md §3).
 SLIDE_TYPES = {
-    "title":            {"words": 25,  "section": "Opening"},
-    "objective":        {"words": 50,  "section": "Objective"},
+    "title":            {"words": 25,  "section": "Opening", "lean": {"title": 8, "body": 12, "block": 12}},
+    "objective":        {"words": 50,  "section": "Objective", "lean": {"title": 12, "body": 25, "block": 20}},
     "brief_restated":   {"words": 90,  "section": "Your brief"},
     "scoring":          {"words": 90,  "section": "Your brief"},
     "criterion_answer": {"words": 150, "section": "Our answers"},
-    "real_question":    {"words": 40,  "section": "The real question"},
+    "real_question":    {"words": 40,  "section": "The real question", "lean": {"title": 16, "body": 18, "block": 18}},
     "chart":            {"words": 50,  "section": "The real question"},
-    "insight":          {"words": 70,  "section": "Insight"},
-    "audience":         {"words": 90,  "section": "Insight"},
-    "proposition":      {"words": 80,  "section": "Proposition"},
+    "insight":          {"words": 70,  "section": "Insight", "lean": {"title": 16, "body": 25, "block": 22}},
+    "audience":         {"words": 90,  "section": "Insight", "lean": {"title": 14, "body": 25, "block": 20}},
+    "proposition":      {"words": 80,  "section": "Proposition", "lean": {"title": 12, "body": 35, "block": 12}},
     "person_beat":      {"words": 60,  "section": "Proposition"},   # deck-beat-editor: a beat the person added to the storyline at gate 1
-    "territory":        {"words": 90,  "section": "Territories"},
+    "territory":        {"words": 90,  "section": "Territories", "lean": {"title": 8, "body": 30, "block": 20}},
     "territory_choice": {"words": 90,  "section": "Territories"},
-    "idea":             {"words": 60,  "section": "The idea"},
-    "execution":        {"words": 80,  "section": "The work"},
+    "idea":             {"words": 60,  "section": "The idea", "lean": {"title": 10, "body": 20, "block": 20}},
+    "execution":        {"words": 80,  "section": "The work", "lean": {"title": 6, "body": 12, "block": 12}},
     "concept":          {"words": 110, "section": "The idea"},
     "channel_roles":    {"words": 110, "section": "How it runs"},
     "innovation":       {"words": 100, "section": "How it runs"},
@@ -444,7 +444,7 @@ CHECKS = ("numbers_trace", "numbers_uncited", "unverified_fig", "rejected_used",
           "quote_source", "criteria_map", "imagery", "copy_spec", "budget_spread", "thin_evidence", "claim_fit", "objective_quant",
           "insight_shape", "idea_single", "chain_links", "weight_share", "image_missing", "image_unapproved", "image_flagged",
           "image_rights", "style_pack_held", "pitch_cap", "role_words", "notes_unread", "code_leak", "proposition_line",
-          "proposition_copied", "work_in_first_ten")
+          "proposition_copied", "work_in_first_ten", "lean_words", "paragraph", "title_words")
 
 #: Deck types (profiles/<id>.yaml, deck.profiles): what a deck is for decides its spine, stages, strictness and guidance.
 #: ``DEFAULT_TYPE`` is what a skipped type question falls back to.
@@ -746,6 +746,15 @@ DENSITY_LEVELS = ("lean", "standard", "detailed")
 #: Words on a content slide per density level; ``detailed`` is the slide type's own budget in SLIDE_TYPES. Napkin defaults,
 #: to be tuned on the visual checklist. The fit ladder in layouts.py applies them (a point over the target moves to the notes).
 DENSITY_WORDS = {"lean": 30, "standard": 60}
+
+
+def lean_budget(type_: str, profile: dict | None = None) -> dict:
+    """Return a slide type's lean title/body/block caps, with a profile recipe override."""
+    base = dict(SLIDE_TYPES.get(type_, {}).get("lean") or {"title": 16, "body": DENSITY_WORDS["lean"], "block": DENSITY_WORDS["lean"]})
+    override = (((profile or {}).get("recipe") or {}).get("density") or {}).get("lean") or {}
+    if isinstance(override, dict) and isinstance(override.get(type_), dict):
+        base.update({k: v for k, v in override[type_].items() if k in ("title", "body", "block")})
+    return base
 #: The default density by ``inputs.format``: a presented pitch is lean, a leave-behind keeps today's budgets.
 DENSITY_DEFAULTS = {"pitch": "lean", "full": "detailed"}
 PICTURE_SOURCES = ("existing", "generated")

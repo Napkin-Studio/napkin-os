@@ -52,6 +52,8 @@ ACTION_MAP: dict = {
     "text_overflow": {"rungs": _SLOT, "flow": _GEOM},
     "slot_limit": {"rungs": ("switch_layout", "shorten", "overflow_to_notes", "needs_human"), "flow": _GEOM},
     "word_budget": {"rungs": ("shorten", "overflow_to_notes", "needs_human"), "flow": ("needs_human",)},
+    "lean_words": {"rungs": ("overflow_to_notes", "switch_layout", "shorten", "needs_human")},
+    "paragraph": {"rungs": ("overflow_to_notes", "switch_layout", "shorten", "needs_human")},
     "text_overlap": {"rungs": ("shrink", "switch_layout", "needs_human"), "flow": _GEOM},
     "text_collision": {"rungs": ("shrink", "switch_layout", "needs_human"), "flow": _GEOM},
     "word_break": {"rungs": ("shrink", "switch_layout", "needs_human"), "flow": _GEOM},
@@ -97,6 +99,7 @@ SENTENCES = {
     "text_on_image_contrast": "the text was hard to read over the picture", "picture_stretch": "a picture was stretched",
     "picture_lowres": "a picture is low resolution", "text_on_image_fallback": "no part of the picture was calm enough to carry the words, so they sit beside it", "image_flagged": "a picture was flagged", "image_unapproved": "a picture is not approved",
     "image_rights": "a picture has no clear rights", "image_missing": "a picture is missing",
+    "needs_human": "the slide still says more than one thing: shorten the line or split the slide",
 }
 #: Content findings K4 watches: every validator finding except these (the word budget and the slot checks move with a layout).
 K4_SKIP = ("word_budget",)
@@ -595,7 +598,7 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "the words fit at 16:9: a size change is taken by the layout ladder, never by a paid shorten"
         return True, ""
     if rung == "overflow_to_notes":
-        if env["text_mode"] != "condense":
+        if env["text_mode"] != "condense" and not (not env["text_mode"] and issue.get("check") in ("lean_words", "paragraph")):
             return False, "moving text to the notes needs text mode condense"
         if env["density"] == "detailed" or s["type"] in layouts.NEVER_MOVE_TYPES:
             return False, "this density or slide type keeps its points on the slide"

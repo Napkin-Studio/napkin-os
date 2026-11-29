@@ -1,5 +1,5 @@
 {
- "version": 4,
+ "version": 5,
  "about": "The deck visual checklist: one entry per check. kind yes_no answers yes, no or n/a; kind metric answers a value or n/a. n/a is never a pass. bench/checklist.py holds one function per id. Thresholds read from spec, theme or qa_render are named in the source, not copied. Each item has a tier: gate items count in compare --fail-on-regress; advisory items are reported but never fail it. A metric may carry direction higher, lower or same (any change is worse).",
  "items": [
   {
@@ -354,18 +354,38 @@
    "id": "w_density_met",
    "group": "words",
    "kind": "yes_no",
-   "question": "Is every presented content slide at or under the deck's density target (lean 30, standard 60, detailed: the type budget)?",
-   "source": "spec.DENSITY_WORDS {lean: 30, standard: 60}; Sai 2026-11-17 (docs/contracts/deck-visuals.md §10, §11.6); teardown: the leaders' content slides carry about 30 words (Claude outputs/deck-maker-plan.md §6)",
+   "question": "Is every presented content slide at or under its density target (lean: per-type body cap in spec.SLIDE_TYPES, standard 60, detailed: the type budget)?",
+   "source": "spec.SLIDE_TYPES[type].lean.body with recipe.density.lean override; spec.DENSITY_WORDS fallback; docs/contracts/deck-visuals.md §6.3",
    "inputs": [
     "deck.json (meta.preferences.density, slides)"
    ],
    "na_when": "deck.meta.preferences.density is absent: the build applied no density (the engine does not apply it until deck-layout-library), so a target the build did not aim at is not judged",
    "threshold": {
-    "lean": 30,
+    "lean": "spec.SLIDE_TYPES[type].lean.body; fallback spec.DENSITY_WORDS.lean",
     "standard": 60
    },
    "today": "n/a",
    "tier": "gate"
+  },
+  {
+   "id": "w_no_paragraph",
+   "group": "words",
+   "kind": "yes_no",
+   "question": "Does every presented lean slide avoid a single visible text block above its per-type block cap?",
+   "source": "validate.paragraph; spec.SLIDE_TYPES[type].lean.block",
+   "inputs": ["validation.json"],
+   "na_when": "validation.json is missing or is not a list",
+   "tier": "advisory"
+  },
+  {
+   "id": "w_title_cap",
+   "group": "words",
+   "kind": "yes_no",
+   "question": "Does every presented lean slide keep its title within its per-type title cap?",
+   "source": "validate.title_words; spec.SLIDE_TYPES[type].lean.title",
+   "inputs": ["validation.json"],
+   "na_when": "validation.json is missing or is not a list",
+   "tier": "advisory"
   },
   {
    "id": "w_pitch_length",
@@ -720,13 +740,13 @@
    "id": "w_notes_kept",
    "group": "words",
    "kind": "yes_no",
-   "question": "Where the fit ladder moved words off a slide (fit.rung overflow_to_notes), do the speaker notes hold them (notes not empty)?",
+   "question": "For every slide with layout.fit.moved, do speaker notes hold each moved point verbatim with its refs?",
    "source": "docs/contracts/deck-visuals.md §3.1 fit.rung and §6.3 density (the rest in the speaker notes); the viewer's lean-slide promise",
    "inputs": [
     "deck.slides.<id>.layout.fit",
     "deck.slides.<id>.notes"
    ],
-   "na_when": "no slide records layout.fit.rung overflow_to_notes (written by deck-layout-library, slice 4)",
+   "na_when": "no slide has layout.fit.moved",
    "tier": "gate",
    "today": "n/a"
   },

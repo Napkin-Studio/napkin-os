@@ -115,8 +115,10 @@ def test_every_check_has_a_row_and_every_rung_is_a_fix_kind():
         for rung in [*row["rungs"], *row.get("flow", ()), *row.get("regen_then_drop", ())]:
             assert rung in spec.ISSUE_FIXES or rung in repair.EXTRA_RUNGS, (check, rung)
     for c in spec.QA_RENDER_CHECKS + spec.CHECKS:   # content checks are never repaired: a fact, a source or a decision is a person's
-        if c in spec.CHECKS and c not in ("word_budget", "image_missing", "image_unapproved", "image_flagged", "image_rights"):
+        if c in spec.CHECKS and c not in ("word_budget", "image_missing", "image_unapproved", "image_flagged", "image_rights", "lean_words", "paragraph"):
             assert repair.ACTION_MAP[c]["rungs"] == ("left_for_person",), c
+    assert repair.ACTION_MAP["lean_words"]["rungs"] == ("overflow_to_notes", "switch_layout", "shorten", "needs_human")
+    assert repair.ACTION_MAP["paragraph"]["rungs"] == ("overflow_to_notes", "switch_layout", "shorten", "needs_human")
 
 
 def test_slice_four_interface_is_the_one_the_loop_consumes():
