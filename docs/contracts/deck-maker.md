@@ -58,7 +58,11 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `run.gate.agent`, `run.gate.territories[]` `{id, n, name, thought, why}`, `first_pick`, `picked`, `run.gate.idea` `{line, basis, territory_id, territory_name?, executions[], rests_on[]}` | the runner | gates 2 and 3. Territories, the idea and its executions are proposals. Optional |
 | `run.storyline_edit` `{base, beats: [{key, title, words}], by, at}` | the app | the person's storyline at gate 1 (deck-beat-editor), saved as they edit; `null` is the agents' version. `base` is the sha256 of the `b_storyline.json` it was made against (`run.gate.base`); `key` a section key, `null` for a beat the person added; `words` `agents\|yours`. The middleware hands it to the engine beside the approvals; the engine applies it when gate 1 is approved, before stage c, with no model call. Optional |
 | `run.gate.editable`, `run.gate.base`, `run.gate.beats[].key\|words\|carries` | the runner | gate 1 from a stage b (not an investor deck's stage i): the beats can be edited; `carries` `[{id, text, to}]` the mandatories a beat cites and where each is still said once it is taken out. Optional |
-| `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status}` | the app | every approve, edit or retry; an edit or retry ask is recorded like `change_requests` and launches nothing. Optional |
+| `run.storyline_edit.proposition` | the app | deck-gate-edits: the person's single-minded proposition line at gate 1 (absent while it is the agents'). The engine writes it to `b_storyline.proposition.line` (`person_words`, `edited_by: human:<who>`) with the beats; the proposition slide takes it first. Optional |
+| `run.territories_edit` `{base, territories: [{id, name, thought, why, own?}], by, at}` | the app | deck-gate-edits: the person's routes at gate 2, saved as they edit; `null` is the agents' version. `base` is the sha256 of `c_territories.json` (`run.gate.base`); every agents' route is listed (none can be taken out); an own route has id `t_own_<n>` and `own: true` and can be picked. Applied when gate 2 is approved, before stage d, with no model call (409 `territories_changed` when stale). Optional |
+| `run.idea_edit` `{base, line, idea, by, at}` | the app | deck-gate-edits: the idea line and sentence in the person's words at gate 3; `base` is the sha256 of `d_idea.json`. Applied to `campaign_line` and `idea` when gate 3 is approved, before the final step, with no model call; the brief's stated line never replaces the person's (409 `idea_changed` when stale). Optional |
+| `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status, id?, by?, note?, own?}` | the app | every approve, edit, retry or own idea. Without an `id` an ask is recorded like `change_requests` and launches nothing. With an `id` (deck-gate-edits, an engine connected) a `retry` (with its `note`) or an `own` idea at gate 3 (`own: {line, idea}`) is sent to the engine by the next `build_deck` as `requests`; the engine acts on it once, at the gate it holds. Optional |
+| `run.human` `{requests: {<id>: {gate, kind, status: done\|refused, message}}}` | the engine | deck-gate-edits: what the engine did with each ask that had an id, said under the gate as Done / Not done. Optional |
 | `deck.appendix_ids[]`, `deck.slides.<id>.appendix` | the runner, or the app via `put` | the appendix; `appendix_count` stays the fallback. Optional |
 | `deck` | the runner | `deck.json` (+ `appendix_count`), with `meta.built_from` |
 | `validation` | the runner | `validation.json`: `errors`, `to_supply`, findings by slide |
@@ -175,7 +179,24 @@ slots beat slides held, so the investment and the ask stay last. An edit made ag
 `storyline_changed`) before anything runs. A replay applies it the same way and says its territories and idea were recorded
 from the agents' storyline.
 
-Edit and Ask the Deck agent to try again, at any gate, write `{gate, kind: edit|retry, by, at}` to `run.decisions`
+Gates 2 and 3 are edited the same way (deck-gate-edits, Sai for Shrey 2026-11-29: "Extend Shrey's editor"). At an editable gate 1 the
+single-minded proposition is written in place above the beats (`run.storyline_edit.proposition`). At an editable gate 2 each route's
+name, thought and why are written in place (✎), and "+ Bring your own route" adds one (at most 3) that is picked once written; only an
+own route can be taken out; Undo and Reset (asked first) as at gate 1. Each change writes only `run.territories_edit`, and Pick this
+territory carries it with the approval (`approvals.territories.picked` may name an own route). At an editable gate 3 the idea line and
+the sentence are written in place (`run.idea_edit`), and Approve carries them ("Approve my idea and continue" once changed). The engine
+(`deck/gate_edit.py`, `Server.apply_territories`, `Server.apply_idea`) applies each on its gate's approval, keeps the agents' file once
+as `<stage>.agents.json`, and records a `person` block in the stage file; a replay applies them the same way and says the later
+recorded stages came from the agents' version.
+
+With an engine connected, "Ask the Deck agent to try again" (every gate) opens a note and sends `{id, gate, kind: retry, note}`; the next
+step starts. A live run removes that stage's file and everything after it and calls the stage once more with the note after its prompt
+(`Server.with_notes`); a replay refuses it in words ("a replay cannot write a stage again"). "Build the work around my idea" (gate 3,
+once the line or sentence changed) sends `{id, gate: idea, kind: own, own: {line, idea}}`: live, stage d is written again around it and
+the line and sentence are pinned over the new stage d; a replay puts the words into the recorded stage d and says the executions are
+the recording's. What the engine did comes back as `run.human` and is said under the gate.
+
+Without an engine, Edit and Ask the Deck agent to try again, at any gate, write `{gate, kind: edit|retry, by, at}` to `run.decisions`
 and `{gate, kind, at, status: "waiting"}` to `run.gate_requests`, with the decision `edit <gate>` or
 `retry <gate>`, and launch nothing: the engine acts on them once it is connected. The gate then says the
 request waits.
