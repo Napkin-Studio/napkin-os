@@ -1138,19 +1138,30 @@ LOOK_V3_CSS = """
 """
 
 
+_FAMILY_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9 \-]*")
+_GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"}
+
+
 def _with_fallback(given: str, ours: str) -> str:
     """A brand's font (a name like ``Georgia``, or a stack) followed by the faces the page carries inline. The PDF is printed on a machine
     that may not have the brand's face, and a stack that ends there falls to the renderer's default (DejaVu); ending in the embedded
-    Archivo / Source Sans 3 keeps the title a sans we ship. A name with a space is quoted; a stack already naming our face is left alone."""
-    g = given.strip()
-    if not g:
+    Archivo / Source Sans 3 keeps the title a sans we ship. Each family is checked: letters, digits, spaces and hyphens only (quotes
+    only as wrappers), anything else is dropped, so a brand value cannot break out of ``font-family``. A name with a space is quoted.
+    Families are compared whole, so ``Archivo Narrow`` is not ``Archivo``; a stack already naming our first face is left as it is."""
+    kept = []
+    for part in str(given or "").split(","):
+        name = part.strip()
+        if len(name) >= 2 and name[0] == name[-1] and name[0] in "'\"":
+            name = name[1:-1].strip()
+        if not name or not _FAMILY_OK.fullmatch(name):
+            continue
+        kept.append(name.lower() if name.lower() in _GENERIC else f"'{name}'" if " " in name else name)
+    if not kept:
         return ours
-    if "," not in g and " " in g and g[0] not in "'\"":
-        g = f"'{g}'"
     first = ours.split(",")[0].strip().strip("'\"").lower()
-    if first in g.lower():
-        return g
-    return f"{g}, {ours}"
+    if first in {k.strip("'").lower() for k in kept}:
+        return ", ".join(kept)
+    return ", ".join(kept) + ", " + ours
 
 
 def theme_css(css: str | None = None, head: str | None = None, body: str | None = None, colors: dict | None = None, look: bool = True) -> str:
