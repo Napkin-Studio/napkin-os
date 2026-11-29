@@ -163,6 +163,7 @@ def test_the_persons_gate_edits_and_asks_go_to_the_engine_and_its_report_comes_b
     gate3 = {"id": "idea", "n": 3, "of": 3, "agent": "idea", "idea": {"line": "L", "executions": []}}
     v = view("gate", stage="idea", gate=gate3)
     v["run"]["human"] = {"requests": {"rq1": {"gate": "territories", "kind": "retry", "status": "refused", "message": "a replay cannot write a stage again"}}}
+    v["run"]["mode"] = "replay"   # the page greys out what needs a live run (owner, 2026-11-29)
     fake = use(monkeypatch, FakeEngine(v))
     host = Host(data=deck_data(approvals={"storyline": {"by": "Sai", "at": "t", "decision": "approve"}}), schema=SCHEMA)
     te = {"base": "b" * 64, "by": "You", "at": "t", "territories": [{"id": "t1", "name": "Mine", "thought": "x", "why": ""},
@@ -180,7 +181,7 @@ def test_the_persons_gate_edits_and_asks_go_to_the_engine_and_its_report_comes_b
     assert post["storyline_edit"]["proposition"] == "Tea, outside."
     assert post["requests"] == [{"id": "rq1", "gate": "territories", "kind": "retry", "by": "You", "at": "t", "note": "braver"},
                                 {"id": "rq2", "gate": "idea", "kind": "own", "by": "You", "at": "t", "own": {"line": "K", "idea": "S"}}]
-    assert host.data["run"]["human"]["requests"]["rq1"]["status"] == "refused"
+    assert host.data["run"]["human"]["requests"]["rq1"]["status"] == "refused" and host.data["run"]["mode"] == "replay"
     assert host.data["run"]["territories_edit"] == te and len(host.data["run"]["gate_requests"]) == 3, "the middleware never writes the person's keys"
     plain = use(monkeypatch, FakeEngine(view("gate", stage="territories", gate=GATE2)))
     build(deck, Host(data=deck_data(), schema=SCHEMA))
