@@ -141,8 +141,9 @@ def _gap_arc(angles: list[float]) -> tuple[float, float]:
 
 
 def _marks(marks) -> list[str]:
-    """The Confidential parts as plain strings (the brief's ``marks``: [{path, text, kind}], or the strings themselves). Short ones are ignored: a word
-    is not a secret, and matching one would withhold half the brief."""
+    """The Confidential parts as plain strings (the brief's ``marks``: [{path, text, kind}], or the strings themselves), kept on the context as
+    provenance. Short ones are ignored. Since 2026-11-29 (features/confidential-means-napkin-never-sees.clan, the split mark) nothing here scrubs
+    or refuses them: Confidential keeps a part out of Napkin's own RAG, layers, training and evals, and a model call (Bedrock) may take it."""
     out = []
     for m in marks or []:
         t = m.get("text") if isinstance(m, dict) else m
@@ -150,27 +151,6 @@ def _marks(marks) -> list[str]:
         if len(t) >= 12:
             out.append(t)
     return out
-
-
-def _scrub(node, marks: list[str]):
-    """Every string of what a model is sent with the marked parts taken out (the marked text never leaves)."""
-    if isinstance(node, str):
-        for m in marks:
-            while m.lower() in " ".join(node.split()).lower():
-                node = " ".join(node.split())
-                i = node.lower().find(m.lower())
-                node = node[:i] + node[i + len(m):]
-        return node
-    if isinstance(node, list):
-        return [_scrub(x, marks) for x in node]
-    if isinstance(node, dict):
-        return {k: _scrub(v, marks) for k, v in node.items()}
-    return node
-
-
-def _leaks(text: str, marks: list[str]) -> bool:
-    flat = " ".join(str(text).split()).lower()
-    return any(m.lower() in flat for m in marks)
 
 
 # ---------------------------------------------------------------- what the crew reads
@@ -191,9 +171,9 @@ class Ctx:
         self.ticked = [i for i in (doc.get("focus") or {}).get("insights") or [] if i.get("ticked")]
         base = insights.payload(inp)
         base["insights"] = [{"id": i["id"], "kind": i["kind"], "text": i["text"], "evidence": i.get("evidence") or []} for i in self.ticked]
-        self.payload = _scrub(base, self.marks)
+        self.payload = base   # a Confidential part is sent like any other (the split mark, 2026-11-29)
         core = {f"brief:{k}": inp["brief"][k] for k in CORE_FIELDS if inp["brief"].get(k)}
-        self.core = _scrub(core or {"insights": [i["text"] for i in self.ticked]}, self.marks)
+        self.core = core or {"insights": [i["text"] for i in self.ticked]}
 
     def derived(self, cites) -> bool:
         return any(self.ix[c]["derived"] for c in cites if c in self.ix)
@@ -274,8 +254,6 @@ def shape_route(raw, member: dict, ctx: Ctx, origin: dict, taken: set) -> tuple[
     for text in (name, thought, why, tension, sketch, risk):
         if insights._ID_IN_TEXT.search(text):
             return None, "text names an internal id"
-        if _leaks(text, ctx.marks):
-            return None, "text repeats a part marked Confidential"
     risks = [r for r in (risk, UNCHECKED if ctx.derived(cites) else "") if r]
     rid = contract.mint("territory", f"{member['id']}:{name.lower()}")
     if rid in taken:

@@ -2757,14 +2757,63 @@ test('a part marked Confidential is hatched and tagged in the agency copy, and t
   assert.match(ctxFn, /var items=layoutItems\(\),/, 'the client copy lays out every part')
   assert.match(ctxFn, /conf:copy==='client'\?\[\]:confList\(\)/)
   assert.doesNotMatch(BM, /layoutWithout|left out of the client copy|leaves the part out/)
-  // The toggle says what it means: Napkin never learns from the part, and the client still sees it.
-  assert.match(fn(BM, 'confBtn'), /Napkin never learns from this part\. The client still sees it\./)
-  assert.match(fn(BM, 'toggleConf'), /Napkin never learns from it\. The client copy still shows it\./)
+  // The toggle says what it means (the split mark, 2026-11-29): kept out of Napkin's own RAG, layers, training
+  // and evals; models may still read it; the client still sees it.
+  assert.match(fn(BM, 'confBtn'), /kept out of Napkin RAG, knowledge layers, training and evals; models may still read it\. The client still sees it\./)
+  assert.match(fn(BM, 'toggleConf'), /models may still read it\. The client copy still shows it\./)
   assert.match(fn(BM, 'barItems'), /id:'client', label:'Client copy · PDF', disabled:!L, title:L\?'The locked sheet, every part in it, for the client'/)
   const g = grid()
   const out = g.gridBody({ ...ctxOf({ budget_and_scope: 'Secret money.' }), conf: ['budget_and_scope'] }).html
   assert.match(out, /class="box conf"><div class="lab"><b>06<\/b>Budget and scope<span class="cf">Confidential<\/span>/)
   assert.match(fn(BM, 'exportField'), /class="cf">Confidential</)
+})
+
+// ── the split Confidential mark (Sai for Shrey, 2026-11-29) ─────────────────
+
+test('the Confidential control writes the four exclusions and leaves model and export allowed', async () => {
+  const C = lift<{ confLicence(on: boolean): Record<string, boolean> }>(CLF, ['confLicence'], {})
+  assert.deepEqual(C.confLicence(true), { model: true, export: true, corpus: false, no_rag: true, no_layers: true, no_training: true, no_evals: true })
+  assert.deepEqual(C.confLicence(false), { model: true, export: true, corpus: true, no_rag: false, no_layers: false, no_training: false, no_evals: false })
+  // the drawer's "Keep it private" form sends that licence, with no "agents may not read it" choice left
+  assert.doesNotMatch(fn(CLF, 'confForm'), /name="model"/)
+  assert.match(fn(CLF, 'onDrawerSubmit'), /kind==='classify'\)\{ var cb=confLicence\(true\);/)
+  // the host call: POST /classify with the target, the reason and every flag
+  const posted: { route: string; body: Record<string, unknown> }[] = []
+  let reloaded = 0
+  const M = lift<{ markConfidential(t: string, on: boolean, why?: string): Promise<unknown> }>(CLF, ['confLicence', 'markConfidential'], {
+    post: (route: string, body: Record<string, unknown>) => { posted.push({ route, body }); return Promise.resolve({ ok: true }) },
+    loadView: () => { reloaded++; return Promise.resolve() }, refresh: () => {},
+  })
+  await M.markConfidential('insight', true, 'Client NDA')
+  assert.equal(posted[0].route, '/classify')
+  assert.deepEqual(posted[0].body, { model: true, export: true, corpus: false, no_rag: true, no_layers: true, no_training: true, no_evals: true, target: 'insight', rationale: 'Client NDA' })
+  assert.equal(reloaded, 1)
+})
+
+test('Brief Maker persists the four flags beside confidential_fields, and a failed mark never undoes the list', async () => {
+  assert.match(fn(BM, 'toggleConf'), /patch\('confidential_fields', next[\s\S]*return markConf\(f\.key, on, why\)/)
+  const calls: unknown[][] = []
+  const B = lift<{ markConf(k: string, on: boolean, why: string): Promise<unknown> }>(BM, ['markConf'], {
+    OSF: () => ({ classify: (...a: unknown[]) => { calls.push(a); return Promise.reject(new Error('locked')) } }),
+  })
+  assert.equal(await B.markConf('insight', true, 'why'), null, 'a refused mark is swallowed: the list stands')
+  assert.deepEqual(calls, [['insight', true, 'why']])
+  const none = lift<{ markConf(k: string, on: boolean, why: string): Promise<unknown> }>(BM, ['markConf'], { OSF: () => null })
+  assert.equal(await none.markConf('insight', false, 'x'), null)
+})
+
+test('the views read a mark the way the sinks do: legacy model:false is Confidential, never a ban on models', () => {
+  const X = lift<{ confExclusions(l: unknown): Record<string, boolean>; anyExclusion(l: unknown): boolean }>(CLF, ['confExclusions', 'anyExclusion'],
+    { EXCLUSIONS: ['no_rag', 'no_layers', 'no_training', 'no_evals'] })
+  const all = { no_rag: true, no_layers: true, no_training: true, no_evals: true }
+  assert.deepEqual(X.confExclusions({ model: false, export: true, corpus: false }), all)
+  assert.deepEqual(X.confExclusions({ model: true, export: false, corpus: false }), { no_rag: true, no_layers: false, no_training: false, no_evals: false })
+  assert.deepEqual(X.confExclusions({ model: true, no_layers: true }), { no_rag: false, no_layers: true, no_training: false, no_evals: false })
+  assert.equal(X.anyExclusion({ model: true, export: true, corpus: true }), false)
+  assert.equal(X.anyExclusion({ model: true, export: true, corpus: true, no_rag: false, no_layers: false, no_training: false, no_evals: false }), false)
+  // the Research Tool's flag names the sinks, not "model no"
+  assert.doesNotMatch(fn(RT, 'fieldMarks'), /model '\+\(L\.model/)
+  assert.match(RT, /kept out of '\+esc\(out\.join\(', '\)\)\+'; models may still read it/)
 })
 
 // ── the sheet as it prints ───────────────────────────────────────────────────

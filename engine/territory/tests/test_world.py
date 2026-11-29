@@ -180,14 +180,16 @@ def test_markdown_marks_are_stripped_not_shipped():
     assert got["lines"][0] == "Out-of-office: on."
 
 
-def test_a_part_marked_confidential_never_reaches_a_world():
+def test_a_part_marked_confidential_may_reach_a_world():
+    """The split mark (2026-11-29): a Confidential part may be in a model's words; it is kept out of Napkin's own sinks, not out of a world.
+    Until then a line repeating it was dropped and a social post refused."""
     class C:
         marks = ["the secret launch date of the thing"]
     w = WORLDS["Already Started"]
     got, _, _ = shape(raw(lines=["Mark the secret launch date of the thing now.", *w["lines"]]), C)
-    assert all("secret launch date" not in x for x in got["lines"])
-    with pytest.raises(world.Refused, match="Confidential"):
-        shape(raw(social="It is the secret launch date of the thing."), C)
+    assert any("secret launch date" in x for x in got["lines"])
+    got, _, _ = shape(raw(social="It is the secret launch date of the thing."), C)
+    assert "secret launch date" in json.dumps(got)
 
 
 def test_scenes_voices_and_frames_come_from_the_lists():

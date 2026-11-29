@@ -2349,6 +2349,15 @@ body.fresh .booth-edge{display:none}
     });
     return out;
   }
+  // A classify licence's exclusions (clan-extract.md §5.2): legacy model:false reads as all four, corpus:false
+  // as no_rag. Display only; the shared reader is ClanFields.exclusions when the page has it.
+  var CONF_SINKS=[['no_rag','RAG'],['no_layers','knowledge layers'],['no_training','training'],['no_evals','evals and goldens']];
+  function confExclusions(l){
+    if(typeof ClanFields==='object'&&ClanFields&&typeof ClanFields.exclusions==='function') return ClanFields.exclusions(l);
+    l=l||{}; var legacy=!CONF_SINKS.some(function(s){ return typeof l[s[0]]==='boolean'; });
+    if(legacy){ var all=l.model===false; return {no_rag:all||l.corpus===false, no_layers:all, no_training:all, no_evals:all}; }
+    var o={}; CONF_SINKS.forEach(function(s){ o[s[0]]=l[s[0]]===true; }); if(l.corpus===false) o.no_rag=true; return o;
+  }
   function classifyState(p){
     var ds=decs().filter(function(d){ return d.kind==='classify' && targets(d,p); });
     return ds[0]||null;
@@ -2588,8 +2597,9 @@ body.fresh .booth-edge{display:none}
     vs.bad.forEach(function(v){ var open=vs.unanswered.indexOf(v)!==-1;
       h+='<div class="flag'+(open?'':' amber')+'"><div><b>Marked bad</b> by '+esc(human(v.actor||v.agent))+(v.reason_code?' · <span class="mono">'+esc(v.reason_code)+'</span>':'')+' — “'+esc(v.rationale||'')+'” '+(open?'<b>Unanswered:</b> revise the field or override with a reason. Re-extraction will not write over it.':'(answered)')+'</div></div>'; });
     var cl=classifyState(p);
-    if(cl&&cl.licence){ var L=cl.licence;
-      h+='<div class="flag amber"><div><b>Confidential</b> — model '+(L.model?'yes':'no')+' · export '+(L.export?'yes':'no')+' · corpus '+(L.corpus?'yes':'no')+(cl.rationale?' — “'+esc(cl.rationale)+'”':'')+' <span class="mono">('+esc(human(cl.actor||cl.agent))+')</span></div></div>'; }
+    if(cl&&cl.licence){ var X=confExclusions(cl.licence), out=CONF_SINKS.filter(function(s){ return X[s[0]]; }).map(function(s){ return s[1]; });
+      // The split mark (2026-11-29): which of Napkin's own sinks it keeps the part out of; models may still read it.
+      if(out.length) h+='<div class="flag amber"><div><b>Confidential</b> — kept out of '+esc(out.join(', '))+'; models may still read it'+(cl.rationale?' — “'+esc(cl.rationale)+'”':'')+' <span class="mono">('+esc(human(cl.actor||cl.agent))+')</span></div></div>'; }
     return h;
   }
 

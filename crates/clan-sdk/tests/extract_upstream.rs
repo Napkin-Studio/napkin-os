@@ -317,9 +317,9 @@ fn the_facets_are_the_engines() {
 }
 
 #[test]
-fn model_false_values_read_marked_wherever_they_appear() {
-    // The IE moderating share (0.31), and the brand's name, marked not for
-    // agents in the brief, on the research's addresses.
+fn legacy_model_false_marks_remain_visible_to_inference() {
+    // Legacy model:false is normalized as Confidential, which remains usable
+    // by inference while sink exclusions are enforced downstream.
     let b = with_decisions(
         &brief(),
         vec![
@@ -336,26 +336,24 @@ fn model_false_values_read_marked_wherever_they_appear() {
         .unwrap()
         .iter()
         .find(|f| f["id"] == "f_01JA0B6D6G")
-        .expect("the row stays; only its value is hidden");
-    assert_eq!(fact["value"], MARKED);
+        .unwrap();
+    assert_eq!(fact["value"], "0.31");
     assert_eq!(fact["key"], "consumer.adults_moderating");
-    assert!(!text.contains("0.31") && !text.contains("31%"), "{text}");
+    assert!(text.contains("0.31"), "{text}");
 
-    // The brand is not a keyword, and its name is replaced in every row.
-    assert!(up.get("brand").is_none());
-    assert!(!text.contains("Lúnasa"), "{text}");
-    assert!(text.contains(MARKED));
+    // The brand is still the keyword, and its name is in the rows.
+    assert_eq!(up["brand"], "Lúnasa");
 
-    // A hidden finding's statement is not quoted where it was rejected; the
-    // person's words stay, and so does the decision.
+    // The finding's statement is quoted where it was rejected, beside the
+    // person's words and the decision.
     let rej = up["decisions"]
         .as_array()
         .unwrap()
         .iter()
         .find(|d| d["id"] == "d_01JA0D07REJ")
         .unwrap();
-    assert!(rej["statement"].as_str().unwrap().contains(MARKED));
-    assert!(!text.contains("Orchard Hill's March launch"));
+    assert!(!rej["statement"].as_str().unwrap().contains(MARKED));
+    assert!(text.contains("Orchard Hill's March launch"));
     assert!(rej["reason"]
         .as_str()
         .unwrap()
@@ -371,14 +369,40 @@ fn a_corpus_mark_does_not_hide_anything_here() {
 }
 
 #[test]
-fn a_mark_on_the_whole_research_leaves_it_out_and_says_why() {
+fn a_legacy_document_mark_is_visible_to_inference() {
+    // A legacy model:false mark on the whole research reads as Confidential:
+    // the research still reaches the engine, row for row, as if unmarked.
+    let open = extract::upstream(&brief(), &account()).unwrap();
     let b = with_decisions(&brief(), vec![not_for_agents("d_MARKALL", R)]);
     let up = extract::upstream(&b, &account()).unwrap();
-    assert_eq!(up.payload["facts"], serde_json::json!([]));
-    assert_eq!(up.payload["decisions"], serde_json::json!([]));
-    assert!(up.payload.get("brand").is_none());
-    assert_eq!(up.skipped.len(), 1);
-    assert_eq!(up.skipped[0].what, R);
+    assert!(!up.payload["facts"].as_array().unwrap().is_empty());
+    assert_eq!(up.payload, open.payload);
+    assert_eq!(up.skipped.len(), open.skipped.len());
+    assert!(up.skipped.iter().all(|s| !s.why.contains("marked")));
+}
+
+#[test]
+fn a_confidential_mark_with_the_split_flags_is_sent_to_the_model() {
+    // What the Confidential button writes now: the four exclusions, model and
+    // export allowed. The agent version is an inference payload, so it shows
+    // every marked value; the exclusions are read by Napkin's own sinks.
+    let open = extract::upstream(&brief(), &account()).unwrap().payload;
+    let confidential = |id: &str, target: &str| {
+        let mut d = person(id, "classify", "classify", &[target], "Client NDA.");
+        d.licence = Some(clan_sdk::decision::Licence::confidential());
+        d
+    };
+    let b = with_decisions(
+        &brief(),
+        vec![
+            confidential("d_CONFALL", R),
+            confidential("d_CONFFACT", &format!("{R}#facts[f_01JA0B6D6G]")),
+            confidential("d_CONFBRAND", &format!("{R}#campaign.brand")),
+        ],
+    );
+    let up = extract::upstream(&b, &account()).unwrap().payload;
+    assert_eq!(up, open);
+    assert!(!serde_json::to_string(&up).unwrap().contains(MARKED));
 }
 
 #[test]
@@ -735,7 +759,7 @@ fn with_roster_title(clan: &ClanFile, title: &str) -> ClanFile {
 }
 
 #[test]
-fn a_hidden_value_in_a_source_title_or_a_name_is_replaced_or_left_out() {
+fn legacy_model_false_does_not_hide_source_title_or_value() {
     let b = with_roster_title(&brief(), "Lúnasa brand roster");
     let open_up = extract::upstream(&b, &account()).unwrap().payload;
     assert!(
@@ -753,7 +777,7 @@ fn a_hidden_value_in_a_source_title_or_a_name_is_replaced_or_left_out() {
     );
     let up = extract::upstream(&b, &account()).unwrap().payload;
     let text = serde_json::to_string(&up).unwrap();
-    assert!(!text.contains("Lúnasa"), "{text}");
+    assert!(text.contains("Lúnasa"), "{text}");
     let titles: Vec<&str> = up["facts"]
         .as_array()
         .unwrap()
@@ -761,16 +785,13 @@ fn a_hidden_value_in_a_source_title_or_a_name_is_replaced_or_left_out() {
         .flat_map(|f| f["sources"].as_array().into_iter().flatten())
         .filter_map(|s| s["title"].as_str())
         .collect();
-    assert!(
-        titles.contains(&"[Marked confidential] brand roster"),
-        "{titles:?}"
-    );
+    assert!(titles.contains(&"Lúnasa brand roster"), "{titles:?}");
 }
 
 #[test]
-fn the_documents_own_marks_are_matched_too() {
-    // The brief's own client, marked not for agents on the brief's address:
-    // every occurrence in the research's rows reads marked.
+fn legacy_model_false_document_marks_do_not_redact_model_extraction() {
+    // The brief's own client, under a legacy model:false mark on the brief's
+    // address: every occurrence in the research's rows is still sent.
     let b = with_data(&brief(), |d| {
         d["client"] = "Orchard Hill".into();
     });
@@ -785,13 +806,11 @@ fn the_documents_own_marks_are_matched_too() {
     );
     let up = extract::upstream(&b, &account()).unwrap().payload;
     let text = serde_json::to_string(&up).unwrap();
-    assert!(!text.contains("Orchard Hill"), "{text}");
-    assert!(text.contains(MARKED));
-    // A comparator whose name holds the hidden value is left out (a keyword
-    // is exact); the others stay.
+    assert!(text.contains("Orchard Hill"), "{text}");
+    // No comparator is left out for holding the marked value.
     assert_eq!(
         up["competitors"],
-        serde_json::json!(["Brightwater 0.0", "Kestrel Press"])
+        serde_json::json!(["Brightwater 0.0", "Orchard Hill Zero", "Kestrel Press"])
     );
     // A mark on another document's data path still governs nothing here.
     let b = with_decisions(

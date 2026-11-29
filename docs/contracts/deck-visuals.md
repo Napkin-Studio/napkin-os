@@ -516,8 +516,11 @@ Rules:
   every new deck with the library off, and a deck opts out (`look.agency_look.use: false`). It is colour only and adds no word
   or number. This replaces "library off means today's deck" for that one case; agencies with no look keep today's default
   theme, and §6.5 says how.
-- Two things stay rules, whatever the user chooses: a part marked Confidential with `model: false` is never
-  sent to a provider (os-layer §4), and a `reference_only` asset never fills a slot.
+- One thing stays a rule, whatever the user chooses: a `reference_only` asset never fills a slot. *Changed 2026-11-29 (the split
+  mark, os-layer §4 C4):* a part marked Confidential **is** sent to a provider like any other part (Bedrock for text, Runway and the
+  picture models for images); Confidential keeps it out of Napkin's own RAG, knowledge layers, training and evals only, and the deck
+  reads no exclusion flag. The rule that a `model: false` part is never sent is withdrawn; a legacy `model: false` reads as
+  Confidential.
 - `theme`: `napkin` · `brand` · `classic`. `strict_brand`: only the kit's layouts and given tokens, nothing
   derived. `inputs.text_mode`: `preserve` turns the repair loop's shorten rung and the plan's density moves to the notes off (the cover's unresolved lines still go to the notes: they are a to-do, not words for the room); `condense` is the app's default, passed by the runner (the engine given none behaves as in section 6.3).
 - **Deck types (features/deck-types.clan), with `DECK_RECIPES` and `DECK_LOOK_V3` on (both on by default; `=0` turns one off).** A deck type's recipe
