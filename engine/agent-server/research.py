@@ -25,6 +25,7 @@ import re
 import subprocess
 import sys
 import traceback
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -149,7 +150,7 @@ def cli_env() -> dict:
     return env
 
 
-def _web_track(gist: dict) -> list[dict]:
+def _web_track(gist: dict, brief_object: dict | None = None) -> list[dict]:
     """Return live web findings for the brief's client/market/problem/competitors, by shelling
     out to headless `claude -p` with WebSearch, when RESEARCH_WEB=claude; otherwise returns [].
     Parses the model's JSON array of {claim, url, date} findings, dropping any without a claim
@@ -157,7 +158,16 @@ def _web_track(gist: dict) -> list[dict]:
     mode = os.environ.get("RESEARCH_WEB", "off").strip().lower()
     if mode != "claude":
         return []
-    sg = sanitise_gist(gist)   # the client's name, its rivals' names and every figure stay out of what goes to a search
+    nm = _names(gist, (), brief_object)
+    sg = sanitise_gist(gist, (), brief_object)   # the client's name, its rivals' names and every figure stay out of what goes to a search
+    mk = market_of(sg, brief_object)
+    for k in ("category", "problem"):   # the allowlist guard: no proper noun the blocklist did not know
+        sg[k] = proper_guard(sg.get(k) or "", mk)
+    try:
+        assert_clean([sg["market"], sg["category"], sg["problem"]], nm)
+    except NameLeak as e:
+        print(f"[!] web track refused: {e}", file=sys.stderr)
+        return []
     prompt = (
         "Research the current market context for an advertising brief. "
         f"Market: {sg['market'] or '?'}. Category: {sg['category'] or '?'}. "
@@ -219,46 +229,282 @@ def _common() -> frozenset:
         return frozenset()
 
 
-def _names(gist: dict, extra=()) -> list[str]:
-    """The client's name and its rivals' names (split on commas, slashes, 'and'), longest first: what a query may never carry."""
+#: Corporate suffixes: part of a name, never a name on their own.
+_CORP = {"ltd", "plc", "inc", "llc", "gmbh", "srl", "sa", "ag", "dac", "limited", "group", "holdings", "company", "co", "corp", "the"}
+#: brief_object keys whose values are names (a client, a brand, a product, a rival); paragraph fields give their capitalised non-common words.
+_NAME_KEYS = ("client", "brand", "brands", "brand_name", "client_name", "project", "competitors", "competitor",
+              "competitors_market", "competition")
+#: What separates two names in a field: commas, slashes, brackets, quotes, 'and', 'vs', a spaced dash, a colon.
+_SPLIT = re.compile(r"[,;/&|()\[\]{}\"“”«»„‹›:+]|\band\b|\bvs\.?\b|\bversus\b|\bincluding\b|\bsuch as\b|\s[-–—]\s", re.I)
+_EDGE = " .'\"‘’`*-–—_!?"
+
+
+#: A market's own adjectives, kept by the guard ('Irish households').
+DEMONYMS = {"ireland": ("irish",), "romania": ("romanian", "romanians"), "united kingdom": ("british", "uk"), "britain": ("british",),
+            "germany": ("german",), "france": ("french",), "spain": ("spanish",), "italy": ("italian",), "poland": ("polish",),
+            "netherlands": ("dutch",), "belgium": ("belgian",), "sweden": ("swedish",), "norway": ("norwegian",), "denmark": ("danish",),
+            "finland": ("finnish",), "portugal": ("portuguese",), "austria": ("austrian",), "switzerland": ("swiss",), "greece": ("greek",),
+            "bulgaria": ("bulgarian",), "hungary": ("hungarian",), "czech": ("czech",), "croatia": ("croatian",), "serbia": ("serbian",),
+            "slovakia": ("slovak",), "slovenia": ("slovenian",), "ukraine": ("ukrainian",), "turkey": ("turkish",),
+            "lithuania": ("lithuanian",), "latvia": ("latvian",), "estonia": ("estonian",), "united states": ("american",),
+            "england": ("english",), "scotland": ("scottish",), "wales": ("welsh",), "europe": ("european",)}
+_DEMONYM_WORDS = frozenset(d for ds in DEMONYMS.values() for d in ds) - {"uk"}
+#: Every sovereign country (English short names) and the common short forms: a market a query may name, never a client's name.
+_COUNTRIES = """afghanistan|albania|algeria|andorra|angola|antigua and barbuda|argentina|armenia|australia|austria|azerbaijan|bahamas|bahrain|
+bangladesh|barbados|belarus|belgium|belize|benin|bhutan|bolivia|bosnia and herzegovina|bosnia|botswana|brazil|brunei|bulgaria|burkina faso|
+burundi|cabo verde|cape verde|cambodia|cameroon|canada|central african republic|chad|chile|china|colombia|comoros|congo|costa rica|croatia|
+cuba|cyprus|czechia|czech republic|czech|denmark|djibouti|dominica|dominican republic|ecuador|egypt|el salvador|equatorial guinea|eritrea|
+estonia|eswatini|swaziland|ethiopia|fiji|finland|france|gabon|gambia|georgia|germany|ghana|greece|grenada|guatemala|guinea|guinea-bissau|
+guyana|haiti|honduras|hungary|iceland|india|indonesia|iran|iraq|ireland|israel|italy|ivory coast|cote d'ivoire|jamaica|japan|jordan|
+kazakhstan|kenya|kiribati|kosovo|kuwait|kyrgyzstan|laos|latvia|lebanon|lesotho|liberia|libya|liechtenstein|lithuania|luxembourg|madagascar|
+malawi|malaysia|maldives|mali|malta|marshall islands|mauritania|mauritius|mexico|micronesia|moldova|monaco|mongolia|montenegro|morocco|
+mozambique|myanmar|burma|namibia|nauru|nepal|netherlands|holland|new zealand|nicaragua|niger|nigeria|north korea|north macedonia|macedonia|
+norway|oman|pakistan|palau|palestine|panama|papua new guinea|paraguay|peru|philippines|poland|portugal|qatar|romania|russia|rwanda|
+saint kitts and nevis|saint lucia|saint vincent and the grenadines|samoa|san marino|sao tome and principe|saudi arabia|senegal|serbia|
+seychelles|sierra leone|singapore|slovakia|slovenia|solomon islands|somalia|south africa|south korea|south sudan|spain|sri lanka|sudan|
+suriname|sweden|switzerland|syria|taiwan|tajikistan|tanzania|thailand|timor-leste|togo|tonga|trinidad and tobago|tunisia|turkey|turkiye|
+turkmenistan|tuvalu|uganda|ukraine|united arab emirates|uae|united kingdom|uk|united states|united states of america|usa|us|america|uruguay|
+uzbekistan|vanuatu|vatican city|venezuela|vietnam|yemen|zambia|zimbabwe|republic of ireland|northern ireland|england|scotland|wales|
+great britain|britain|british isles|hong kong|puerto rico|ireland and uk|uk and ireland""".replace("\n", "")
+#: Regions a market may be: continents, trading blocs, sub-regions and the agency regions (EMEA, APAC).
+_REGIONS = """europe|european union|eu|western europe|eastern europe|central europe|northern europe|southern europe|southeast europe|
+central and eastern europe|cee|dach|nordics|nordic countries|scandinavia|benelux|balkans|baltics|baltic states|iberia|latin america|latam|
+north america|south america|central america|caribbean|middle east|mena|gcc|emea|apac|asia|southeast asia|south asia|east asia|asia pacific|
+africa|sub-saharan africa|north africa|oceania|australasia|worldwide|global""".replace("\n", "")
+_PLACE_PHRASES = frozenset(" ".join(x.split()) for x in (_COUNTRIES + "|" + _REGIONS).split("|") if x.strip()) - {"worldwide", "global"}
+_PLACE_MAXWORDS = max(len(x.split()) for x in _PLACE_PHRASES)
+_PLACE_FILLER = frozenset({"the", "of", "and", "republic"})
+_MARKET_KEYS = ("market", "markets", "country", "countries", "geography", "region", "territory")
+#: Capitalised terms a query may keep although they are not common words: generic statistics and market words, never a brand.
+GENERIC_TERMS = frozenset("""uk eu us usa un oecd gdp cpi vat sme smes diy gen z nhs hse ons cso eurostat ngo ngos covid tv dooh ooh pos
+fmcg b2b b2c ai esg co2 kpi kpis""".split())
+
+
+class NameLeak(ValueError):
+    """A query or prompt bound for a web search still carries a scrubbed name: it is never sent."""
+
+
+def _fold(text: str) -> str:
+    """``text`` NFC-composed, lower case and without diacritics, one character for one character (so a match's span maps back)."""
     out = []
-    for raw in [gist.get("client"), gist.get("competitors"), *extra]:
-        for part in re.split(r"[,;/&]|\band\b|\bvs\.?\b", str(raw or ""), flags=re.I):
-            p = part.strip(" .'\"()")
-            if len(p) >= 2 and p.lower() not in _SKIP_GIST and not p.lower().startswith(("not ", "no ", "none")):
+    for c in unicodedata.normalize("NFC", str(text or "")):
+        d = "".join(x for x in unicodedata.normalize("NFKD", c) if not unicodedata.combining(x)).lower()
+        out.append(d[:1] or c.lower()[:1] or c)
+    return "".join(out)
+
+
+def _depossess(w: str) -> str:
+    return re.sub(r"(?:['’]s|s['’])$", "", w.strip(_EDGE)).strip(_EDGE)
+
+
+def _name_values(obj, keys=_NAME_KEYS, depth=0) -> list:
+    """Every value under a name key anywhere in a brief object (meta, upstream facets, loop1/loop2 fields with ``value``)."""
+    out = []
+    if depth > 6:
+        return out
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if str(k).lower() in keys:
+                out.append(v.get("value") if isinstance(v, dict) and "value" in v else v)
+            elif isinstance(v, (dict, list)):
+                out += _name_values(v, keys, depth + 1)
+    elif isinstance(obj, list):
+        for v in obj:
+            out += _name_values(v, keys, depth + 1)
+    return out
+
+
+def brief_names(brief_object: dict | None) -> list[str]:
+    """The names a brief object holds: its client, project, brand, products and competitors (meta, upstream facets, captured and golden
+    fields). A paragraph field (competitors_market) gives its capitalised words that are not common words."""
+    raw = []
+    for v in _name_values(brief_object or {}):
+        for x in (v if isinstance(v, list) else [v]):
+            x = x.get("value") or x.get("name") or "" if isinstance(x, dict) else x
+            s = str(x or "")
+            if len(s.split()) > 8:   # a paragraph: only its name-like words
+                raw += [w for w in re.findall(r"\b[A-Z][\w’'-]{2,}", s) if _fold(_depossess(w)) not in _common()]
+            else:
+                raw.append(s)
+    return raw
+
+
+def _names(gist: dict, extra=(), brief_object: dict | None = None) -> list[str]:
+    """The client's, brands' and rivals' names, longest first: what a query may never carry. Robust to wrappers: a name in brackets
+    ('Pet Foods (Tabbel)'), in quotes, possessive ('Tabbel's'), in any case or with diacritics is split out on its own, and so is each
+    of its words that is not a common word ('Lumen' of 'Lumen Water', never 'Water'). A word of the brief's market is never a name."""
+    g = gist or {}
+    market = set(_fold(g.get("market") or "").split())   # and any country or region, at every split level (_is_place)
+    raws = [g.get(k) for k in ("client", "brand", "brands", "product", "competitors")] + list(extra or ()) + brief_names(brief_object)
+    out = []
+    for raw in raws:
+        for item in (raw if isinstance(raw, (list, tuple, set)) else [raw]):
+            for part in _SPLIT.split(_drop_split_places(str(item or ""))):
+                p = _depossess(" ".join(part.split()))
+                fp = _fold(p)
+                if len(p) < 2 or fp in _SKIP_GIST or fp in _CORP or fp.startswith(("not ", "no ", "none")) or _is_place(p):
+                    continue
                 out.append(p)
-                out += [w for w in p.split() if len(w) >= 4 and w[0].isupper() and w.lower() not in _common()]   # 'Lumen' of 'Lumen Water' on its own, never 'Water'
-    return sorted(set(out), key=len, reverse=True)
+                bare = re.sub(r"(?:[\s,.]+(?:" + "|".join(sorted(_CORP)) + r")\.?)+$", "", p, flags=re.I).strip()
+                if bare and bare != p and len(bare) >= 2 and not _is_place(bare):
+                    out.append(bare)   # 'Pet Foods' of 'Pet Foods Ltd': the suffix is dropped as often as it is written
+                for w in re.split(r"[\s-]+", p):
+                    w = _depossess(w)
+                    fw = _fold(w)
+                    if len(w) >= 3 and fw not in _CORP and fw not in market and not _is_place(w) and fw not in _common() and not fw.isdigit():
+                        out.append(w)   # 'Lumen' of 'Lumen Water' on its own, never 'Water'
+    seen, uniq = set(), []
+    for n in sorted(out, key=len, reverse=True):
+        if _fold(n) not in seen:
+            seen.add(_fold(n))
+            uniq.append(n)
+    return uniq
+
+
+def _place_spans(text: str, demonyms: bool = False) -> list[tuple[int, int, bool]]:
+    """Where ``text`` names a country or region: ``(start, end, is_phrase)`` spans on its NFC form, the longest phrase first at each
+    position ('Northern Ireland' before 'Ireland'). With ``demonyms``, 'Irish' counts too."""
+    f = _fold(unicodedata.normalize("NFC", str(text or "")))
+    toks = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"[\w'-]+", f)]
+    out, i = [], 0
+    while i < len(toks):
+        for n in range(min(_PLACE_MAXWORDS, len(toks) - i), 0, -1):
+            ph = " ".join(t[0] for t in toks[i:i + n])
+            if ph in _PLACE_PHRASES or (demonyms and n == 1 and ph in _DEMONYM_WORDS):
+                out.append((toks[i][1], toks[i + n - 1][2], True))
+                i += n
+                break
+        else:
+            out.append((toks[i][1], toks[i][2], False))
+            i += 1
+    return out
+
+
+def _drop_split_places(text: str) -> str:
+    """``text`` with every country or region phrase that holds a separator ('Central and Eastern Europe', 'Bosnia and Herzegovina')
+    replaced by a comma, so the split never cuts it into a part that reads as a name ('Central')."""
+    t = unicodedata.normalize("NFC", str(text or ""))
+    for a, b, ok in reversed(_place_spans(t)):
+        if ok and _SPLIT.search(t[a:b]):
+            t = t[:a] + "," + t[b:]
+    return t
+
+
+def _is_place(text: str) -> bool:
+    """True when ``text`` is nothing but country or region names (and 'the', 'of', 'and', 'Republic'): 'Ireland', 'the UK', 'Republic of
+    Ireland', 'Central and Eastern Europe', 'Irish'. Such a part of a client field is the market, never a name."""
+    f = _fold(unicodedata.normalize("NFC", str(text or "")))
+    spans = _place_spans(text, demonyms=True)
+    if not any(sp[2] for sp in spans):
+        return False
+    return all(sp[2] or f[sp[0]:sp[1]] in _PLACE_FILLER for sp in spans)
+
+
+def _places_in(text: str) -> list[str]:
+    """The country and region phrases ``text`` names, in order, as written, no repeats."""
+    t = unicodedata.normalize("NFC", str(text or ""))
+    seen, out = set(), []
+    for a, b, ok in _place_spans(t):
+        ph = " ".join(t[a:b].split())
+        if ok and _fold(ph) not in seen:
+            seen.add(_fold(ph))
+            out.append(ph)
+    return out
+
+
+def resolve_market(market_text: str = "", brief_object: dict | None = None) -> str:
+    """The market a query may name: the countries and regions in the gist's market field (inside brackets or not; a category there, as
+    in 'Pet food (Romania)', is dropped); when it names none, the brief object's own market, country, geography or region fields. Several
+    places are joined with ', '; '' when nothing validates (the track then goes international, labelled)."""
+    places = _places_in(market_text)
+    if not places:
+        for v in _name_values(brief_object or {}, _MARKET_KEYS):
+            places = _places_in(_as_text(v))
+            if places:
+                break
+    return ", ".join(places[:4])
+
+
+def _name_re(name: str):
+    """A pattern for one name on folded text: its words with any spacing, hyphen, dot or none between them, whole words only, possessive
+    too. None for a name with no letters."""
+    toks = re.findall(r"\w+", _fold(name))
+    if not toks:
+        return None
+    tok = lambda t: r"\.?".join(map(re.escape, t)) if len(t) <= 6 else re.escape(t)   # noqa: E731  'D.I.Y.' against 'DIY'
+    body = r"[\s\-_.'’]*".join(tok(t) for t in toks)
+    return re.compile(rf"(?<!\w){body}(?:['’]s|s['’]|['’])?(?!\w)")
+
+
+def leaks(text: str, names=()) -> list[str]:
+    """The names in ``names`` that ``text`` still carries (any case, any diacritics, bracketed, quoted or possessive)."""
+    f = _fold(text)
+    return [n for n in names if (r := _name_re(n)) and r.search(f)]
+
+
+def assert_clean(texts, names=()) -> None:
+    """The last gate before a web search: raise NameLeak when any of ``texts`` carries a scrubbed name. The message never repeats it."""
+    for t in ([texts] if isinstance(texts, str) else texts):
+        if leaks(t, names):
+            raise NameLeak("a query bound for a web search carries a client, brand or rival name; it was not sent")
+
+
+def proper_guard(text: str, market: str = "") -> str:
+    """``text`` with every proper-noun-like word taken out unless it is a word of the market, a common word or a generic term: a capitalised
+    word (not a sentence's first word that is a common word), an all-capitals word, a word with a capital inside (CamelCase) or a dotted
+    acronym. The blocklist (``_names``) only knows the names the gist and the brief's name fields hold; a product or sub-brand named only
+    in the brief's prose, and from there in a stage b claim, is caught here (an allowlist on what reaches the web)."""
+    keep = set(_fold(market).split()) | GENERIC_TERMS | {d for k, ds in DEMONYMS.items() if k in _fold(market) for d in ds}
+    common = _common()
+    t = re.sub(r"\b(?:[A-Za-z]\.){2,}", lambda m: m.group(0).replace(".", ""), unicodedata.normalize("NFC", str(text or "")))   # D.I.Y. -> DIY
+
+    def judge(m):
+        w = m.group(0)
+        f = _fold(_depossess(w))
+        if not f or f in keep:
+            return w
+        if (w.isupper() and len(w) > 1) or re.search(r"[a-z][A-Z]", w):
+            return " "   # an acronym or a CamelCase word: a brand shape
+        if w[:1].isupper():
+            return w if f in common else " "   # 'Households', 'Water' pass; 'Purrline' does not
+        return w
+    out = re.sub(r"\b[\w’'-]*[A-Za-z][\w’'-]*\b", judge, t)
+    out = re.sub(r"[(\[{]\s*[)\]}]", " ", out)
+    return " ".join(out.split()).strip(" ,;:.")
 
 
 def scrub(text: str, names=()) -> str:
-    """``text`` with every name in ``names`` (whole words, any case, possessive too) and every figure removed: query material only."""
-    t = str(text or "")
+    """``text`` with every name in ``names`` (whole words, any case or diacritics, bracketed, quoted, possessive) and every figure
+    removed: query material only."""
+    t = unicodedata.normalize("NFC", str(text or ""))
+    f = _fold(t)
+    chars = list(t)
     for n in names:
-        t = re.sub(rf"(?i)\b{re.escape(n)}(?:'s|’s)?\b", " ", t)
+        r = _name_re(n)
+        for m in (r.finditer(f) if r else ()):
+            chars[m.start():m.end()] = " " * (m.end() - m.start())
+    t = "".join(chars)
     t = re.sub(r"[$€£]?\d[\d,.]*\s*%?", " ", t)   # a figure in the brief may be confidential (sales, budgets): never searched for
+    t = re.sub(r"[(\[{]\s*[)\]}]|[\"“”«»]\s*[\"“”«»]|(?<!\w)['‘’]\s*['‘’](?!\w)", " ", t)   # the empty wrapper a name leaves behind
     return " ".join(t.split()).strip(" ,;:.")
 
 
-def sanitise_gist(gist: dict, names=()) -> dict:
+def sanitise_gist(gist: dict, names=(), brief_object: dict | None = None) -> dict:
     """The gist a query may be built from: market, category, audience, problem and objective, with the client's and the rivals' names and
     every figure removed. The client name and the competitors themselves are dropped (they stay in the full gist for the planner's panel)."""
-    nm = _names(gist or {}, names)
+    nm = _names(gist or {}, names, brief_object)
     out = {}
     for k in ("market", "category", "audience", "problem", "objective"):
-        v = scrub(str((gist or {}).get(k) or ""), nm)
+        raw = resolve_market(str((gist or {}).get("market") or ""), brief_object) if k == "market" else str((gist or {}).get(k) or "")
+        v = scrub(raw, nm)
         out[k] = "" if v.lower() in _SKIP_GIST else v
     return out
 
 
-def market_of(gist: dict) -> str:
-    """The brief's market (a country or region) as one short phrase; '' when the brief gives none."""
-    m = str((gist or {}).get("market") or "").strip()
-    m = re.split(r"[;(,]|\s[-—–]\s|—|–", m)[0].strip(" .,")
-    if m.lower() in _SKIP_GIST or m.lower().startswith(("unspecified", "unknown", "not ")):
-        return ""
-    named = [w for w in m.split() if w[:1].isupper() and w.lower() not in _GENERIC_PLACE]
-    return m if named else ""   # 'Regional utility service area' names no place: the track then goes international, labelled
+def market_of(gist: dict, brief_object: dict | None = None) -> str:
+    """The brief's market as one short phrase made of countries and regions only: the gist's market field validated against the country
+    and region list (a category there is dropped), else the brief object's market or country fields; '' when none validates."""
+    return resolve_market(str((gist or {}).get("market") or ""), brief_object)
 
 
 def _topic(text: str, names=(), n: int = 8) -> str:
@@ -331,7 +577,7 @@ def build_queries(sg: dict, claims: list[dict], names=()) -> list[dict]:
             qs.append({"query": " ".join(filter(None, [cat, t, "study"])), "kind": "fallback", "role": c["role"]})
     for q in qs:   # belt and braces: a name that slipped through any path is taken out here
         q["query"] = scrub(q["query"], names) or where
-    return qs
+    return [q for q in qs if not leaks(q["query"], names)]
 
 
 _YEAR = re.compile(r"\b(19|20)\d\d\b")
@@ -390,14 +636,20 @@ def evidence_prompt(sg: dict, claims: list[dict], queries: list[dict]) -> str:
             "Only findings you can source with a working URL; no speculation.")
 
 
-def _evidence_track(sg: dict, claims: list[dict], queries: list[dict]) -> list[dict]:
+def _evidence_track(sg: dict, claims: list[dict], queries: list[dict], names=()) -> list[dict]:
     """Live findings for the deck's claims, by one headless ``claude -p`` call with WebSearch when RESEARCH_WEB=claude; [] otherwise or on
     any failure. Normalised with normalise_finding, local ones first."""
     if os.environ.get("RESEARCH_WEB", "off").strip().lower() != "claude":
         return []
+    try:   # the last gate: nothing from the brief that still carries a name is sent
+        assert_clean([sg.get("market") or "", sg.get("category") or "", *(c["claim"] for c in claims), *(q["query"] for q in queries)], names)
+    except NameLeak as e:
+        print(f"[!] evidence track refused: {e}", file=sys.stderr)
+        return []
     try:
         proc = subprocess.run(["claude", "-p", evidence_prompt(sg, claims, queries), "--output-format", "json",
-                               "--allowedTools", "WebSearch", "--max-turns", "12"], capture_output=True, text=True, timeout=420)
+                               "--allowedTools", "WebSearch", "--max-turns", "12"], capture_output=True, text=True, timeout=420,
+                               env=cli_env())   # the Claude Code login, never the local model backend (develop: cli_env)
         if proc.returncode != 0:
             print(f"[i] evidence track: claude exited {proc.returncode}", file=sys.stderr)
             return []
@@ -416,12 +668,17 @@ def gather_evidence(gist: dict, brief_object: dict | None = None, storyline: dic
     """Evidence for the deck's argument: ``{version, market, category, claims, queries, findings, local, short_of_local}``. ``gist`` is the
     researcher's gist (its client name and competitors are scrubbed before anything is built from it); ``names`` any further names to keep
     out. The deck reads the result with ``--evidence`` (engine/deck/pitch_ready.load_evidence)."""
-    nm = _names(gist or {}, names)
-    sg = sanitise_gist(gist or {}, names)
-    sg["market"] = market_of(sg)
-    claims = deck_claims(brief_object, storyline, nm)
+    nm = _names(gist or {}, names, brief_object)
+    sg = sanitise_gist(gist or {}, names, brief_object)
+    sg["market"] = market_of(sg, brief_object)
+    for k in ("category", "audience", "problem", "objective"):   # the allowlist guard: no proper noun the blocklist did not know
+        sg[k] = proper_guard(sg.get(k) or "", sg["market"])
+    claims = [{**c, "claim": proper_guard(c["claim"], sg["market"])} for c in deck_claims(brief_object, storyline, nm)]
+    claims = [c for c in claims if c["claim"]]
     queries = build_queries(sg, claims, nm)
-    findings = _evidence_track(sg, claims, queries)
+    for q in queries:
+        q["query"] = proper_guard(q["query"], sg["market"]) or sg["market"] or "the market"
+    findings = _evidence_track(sg, claims, queries, nm)
     local = sum(1 for f in findings if f["local"])
     return {"version": 1, "market": sg["market"], "category": sg.get("category", ""), "claims": claims, "queries": [q["query"] for q in queries],
             "findings": findings, "local": local, "short_of_local": local < MIN_LOCAL}
