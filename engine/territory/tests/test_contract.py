@@ -163,7 +163,7 @@ def test_a_territory_is_a_superset_of_the_deck_card_and_of_cards_py():
     assert "blind" in props and "score" not in props
     gate = json.loads((Path(__file__).resolve().parents[3] / "app/templates/deck-maker/schema.json").read_text())
     g2 = gate["properties"]["run"]["properties"]["gate"]["properties"]["territories"]["items"]["properties"]
-    assert set(g2) - {"n"} <= set(props)       # a pick lands in Gate 2 without translation
+    assert set(g2) - {"n", "person_words"} <= set(props)       # a pick lands in Gate 2 without translation (person_words: the deck marks a route the person edited; not a territory field)
 
 
 # ------------------------------------------------------------ the host's refusals: tampered documents fail, in words
