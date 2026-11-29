@@ -89,14 +89,12 @@ def scene_brief(inp, st: dict, evidence_market: str = "") -> dict:
 
 
 def names_for(inp, client: str = "", extra=()) -> list:
-    """The per-brief names deny-list: the client, the brief's brands and competitors, and every capitalised word of the brief that is not a
-    common word (people, places, products, job codes)."""
+    """The per-brief names deny-list: the client, the brief's brands and competitors, and every capitalised word the brief uses as a name
+    (lint.names_used: people, places, products, job codes, a common word included when the brief uses it as a name)."""
     from visuals import lint   # noqa: PLC0415
-    ok = lint.allowed()
     out = [client, *extra]
     for k in ("competitor_context", "background", "audience", "tone_world_assets", "mandatories"):
-        t = _text((inp.brief.get(k) or {}).get("value"))
-        out += [w for w in re.findall(r"\b[A-Z][A-Za-z'-]{2,}", t) if w.lower() not in ok]
+        out += lint.names_used(_text((inp.brief.get(k) or {}).get("value")))   # a common word the brief uses as a name stays ('Will', 'Kind')
     return [n for n in dict.fromkeys(x.strip() for x in out if x and x.strip())]
 
 

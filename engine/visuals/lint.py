@@ -128,6 +128,36 @@ STATISTIC = re.compile(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\
                        r"(?:two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b|\bper\s?cent\b|\bpercent\b", re.I)
 
 
+#: Words a capital never makes a name on its own (a sentence's first word): pronouns, articles, quantifiers, connectives.
+NOT_NAMES = frozenset("""a an the this that these those they them their there here he she his her it its we our you your i my me
+most many some several few all both each every any other others another one no none not but and or so yet if when while where after
+before because although though as at by for from in into of on onto to with without during per via also only just even still then
+""".split())
+
+
+def names_used(text: str) -> list:
+    """The capitalised words ``text`` uses as names, its common words included (Codex review: a person called 'Will' was dropped as a common
+    word, so a scene starting 'Will ...' passed): a word not on the common list; a possessive ('Rose's'); a capital in mid-sentence; a
+    sentence's first word the text never writes in lower case ('Kind dominates the category'); or a sentence's first word set off as a
+    person ('Will, a retired farmer'). NOT_NAMES never are. Each name without its possessive."""
+    t = str(text or "")
+    ok = allowed()
+    lower = set(re.findall(r"\b[a-z][a-z'’-]*", t))
+    out = []
+    for m in re.finditer(r"\b[A-Z][A-Za-z'’-]{2,}", t):
+        w = re.sub(r"(?:['’]s|s['’])$", "", m.group(0))
+        f = w.lower()
+        if len(w) < 3 or f in NOT_NAMES:
+            continue
+        before = t[:m.start()].rstrip()
+        first = not before or before[-1] in ".!?:;(\n"
+        possessive = w != m.group(0)
+        appositive = bool(re.match(r",\s+(?:a|an|the|who|aged|our|his|her)\b|\s*,\s*\d", t[m.end():]))
+        if f not in ok or possessive or not first or f not in lower or appositive:
+            out.append(w)
+    return list(dict.fromkeys(out))
+
+
 def name_words(names) -> dict:
     """A per-brief names deny-list from ``names`` (client, brands, products, competitors, people, places, job codes, and every capitalised
     word of the brief that is not a common word): ``{"words": {...}, "phrases": [...]}``, all lower case."""

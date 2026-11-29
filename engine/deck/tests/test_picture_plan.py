@@ -239,3 +239,21 @@ def test_a_long_card_is_held_to_the_limit_without_cutting_a_word():
     assert all(lint.lint_scene(s) is None or "known word" not in lint.lint_scene(s) for _ in [0])
     short = scene.subject_of({"key_visual": "an empty bowl on a shelf edge", "props": "plain bags", "not": ["a home"]}, {"setting": "inside a shop"}, max_len=60)
     assert len(short) <= 60 and short.startswith("An empty bowl on a shelf edge, inside a shop.")
+
+
+# ---------------------------------------------------------------------------------------------------------- a common-word name (Codex review)
+
+def test_a_person_or_brand_with_a_common_word_name_stays_on_the_names_list():
+    """'Will' and 'Rose' are common words, but the brief uses them as a person's names (an appositive, a possessive, a capital in
+    mid-sentence); 'Kind' leads its competitor sentence and is never written in lower case. They stay on the names list, and a subject
+    that starts with one is refused like any other place it appears. Words the brief only uses as words ('They', 'Most') stay off."""
+    inp = _inp(audience="Will, a retired farmer, keeps a tidy yard. They will not pay more for a bag than they must.",
+               competitor_context="Kind dominates the category. Most shoppers follow Rose's advice at the till.")
+    names = scene.names_for(inp, "Harrow Pet Foods")
+    low = {n.lower() for n in names}
+    assert {"will", "rose", "kind"} <= low
+    assert "they" not in low and "most" not in low
+    nw = lint.name_words(names)
+    assert "brief" in lint.lint_scene("Will walks across a tidy yard at dusk.", names=nw)
+    assert "brief" in lint.lint_scene("A bag of kind food on a shelf.", names=nw)
+    assert lint.lint_scene("A farmer walks across a tidy yard at dusk.", names=nw) is None
