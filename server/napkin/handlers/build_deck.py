@@ -242,6 +242,19 @@ def brand_upstream_of(clan) -> dict | None:
     return out
 
 
+#: What the engine reads of a gate request (deck-gate-edits); the app's status stays in the document.
+REQUEST_KEYS = ("id", "gate", "kind", "by", "at", "note", "own")
+
+
+def requests_of(run: dict) -> list:
+    """The waiting gate requests that carry an id (retry, own idea), as the engine takes them; a request without an id is a record only."""
+    out = []
+    for q in run.get("gate_requests") or []:
+        if isinstance(q, dict) and q.get("status") == "waiting" and isinstance(q.get("id"), str) and q["id"] and q.get("kind") in ("retry", "own"):
+            out.append({k: q[k] for k in REQUEST_KEYS if k in q})
+    return out
+
+
 def start(req, caps, settings, jid):
     """Validate now (a 400 before any job, a 503 with no engine); build the job (the caller starts it)."""
     data = with_brief(with_territories(with_production(ctx_data(req.clan), (req.clan or {}).get("production_upstream")), (req.clan or {}).get("territories_upstream")), (req.clan or {}).get("brief_upstream"))
@@ -284,6 +297,17 @@ def start(req, caps, settings, jid):
     se = run.get("storyline_edit")
     if isinstance(se, dict) and isinstance(se.get("beats"), list):   # deck-beat-editor: the person's storyline at gate 1; the engine applies it on approval
         body["storyline_edit"] = {k: se.get(k) for k in ("base", "beats", "by", "at")}
+        if isinstance(se.get("proposition"), str) and se["proposition"].strip():   # deck-gate-edits: the person's proposition line
+            body["storyline_edit"]["proposition"] = se["proposition"]
+    te = run.get("territories_edit")
+    if isinstance(te, dict) and isinstance(te.get("territories"), list):   # deck-gate-edits: gate 2's routes in the person's words; applied on approval
+        body["territories_edit"] = {k: te.get(k) for k in ("base", "territories", "by", "at")}
+    ie = run.get("idea_edit")
+    if isinstance(ie, dict) and isinstance(ie.get("line"), str):   # deck-gate-edits: gate 3's line and sentence; applied on approval
+        body["idea_edit"] = {k: ie.get(k) for k in ("base", "line", "idea", "by", "at")}
+    asks = requests_of(run)
+    if asks:   # deck-gate-edits: the person's retry or own idea, each with an id: the engine acts on each once and reports run.human
+        body["requests"] = asks
     dt = deck_type_of(inputs)
     if dt:   # deck-types: the person's pick on the type picker (and any new writing they confirmed): the engine builds that type, not the kind's default
         body["inputs"]["deck_type"] = dt
