@@ -27,7 +27,7 @@ def take(path: Path, parts: list[tuple[str, float]]) -> Path:
     args, labels = [], []
     for i, (src, seconds) in enumerate(parts):
         args += ["-f", "lavfi", "-i", f"{src}{':' if '=' in src else '='}s=320x180:r={FPS}"]
-        labels.append(f"[{i}:v]trim=duration={seconds},setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
+        labels.append(f"[{i}:v]trim=duration={seconds},setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[s{i}]")
     graph_ = ";".join(labels) + ";" + "".join(f"[s{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=1:a=0[v]"
     ff(*args, "-filter_complex", graph_, "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", str(path))
     return path
@@ -38,7 +38,7 @@ def solid(path: Path, colours: list[tuple[str, int]]) -> Path:
     args, labels = [], []
     for i, (c, n) in enumerate(colours):
         args += ["-f", "lavfi", "-i", f"color=c={c}:s=160x90:r={FPS}"]
-        labels.append(f"[{i}:v]trim=end_frame={n},setpts=PTS-STARTPTS,format=yuv420p[s{i}]")
+        labels.append(f"[{i}:v]trim=end_frame={n},setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[s{i}]")
     graph_ = ";".join(labels) + ";" + "".join(f"[s{i}]" for i in range(len(colours))) + f"concat=n={len(colours)}:v=1:a=0[v]"
     ff(*args, "-filter_complex", graph_, "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", str(path))
     return path
@@ -124,7 +124,7 @@ def test_fit_speed_retimes_the_whole_window_into_the_slot():
     cmd = cmd_for(clips)
     a = cmd.index("/t/a.mp4")
     assert cmd[a - 3:a - 1] == ["-t", "4"]  # the whole window, not the slot
-    assert "setsar=1,setpts=(PTS-STARTPTS)/1.250000,fps=24" in graph(cmd)
+    assert "setpts=(PTS-STARTPTS)/1.250000,fps=24,scale=" in graph(cmd)
     assert "stop_duration=3.2,trim=duration=3.2" in graph(cmd)  # and it fills its slot exactly
 
 

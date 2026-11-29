@@ -11,7 +11,7 @@ import { MAYA, snapshotDoc } from '../test/jobFixtures'
 import { SHA, addShots, addTake, job } from '../test/model'
 import { assembleLoses } from './editOps'
 import { boxTop, type Gen } from './model'
-import { placeTakeInCut, putCut, readCut } from './timeline'
+import { placeTakeInCut, putCut, readCut } from './timelineModel'
 
 function filmWithClips() {
   const d = structuredClone(snapshotDoc(MAYA).get()) as ProductionDocument
@@ -177,7 +177,7 @@ describe('the joined take through the .clan store (B2)', () => {
     const { modelStore, seedStages, job: mkJob, addShots: add, addTake: take, id } = await import('../test/model')
     const { systemUpdate } = await import('../doc/store')
     const { placeJoinedTake, undoJoinedTake } = await import('./editOps')
-    const { assemble } = await import('./timeline')
+    const { assemble } = await import('./timelineModel')
     const store = modelStore({ undo: { saved: null, save: () => {} } })
     await store.create(MAYA, 'First')
     await seedStages(store)

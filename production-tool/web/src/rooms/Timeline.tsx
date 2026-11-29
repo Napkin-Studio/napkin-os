@@ -14,7 +14,7 @@ import { sharesBox, shotTitle, type Gen } from './model'
 import { Poster } from './Poster'
 import { tc } from './media'
 import type { RoomData } from './Rooms'
-import { cutBrackets } from './timeline'
+import { cutBrackets } from './timelineModel'
 
 export type Picked = { kind: 'clip'; id: string } | { kind: 'text'; id: string } | { kind: 'card' } | null
 
