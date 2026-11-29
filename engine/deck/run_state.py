@@ -167,6 +167,7 @@ def beats(b: dict | None, requirements: list | None = None) -> list[dict]:
 
 def gate_payload(gate: str, stages: Path) -> dict:
     """The open gate: what the person is asked to approve, from the stage files."""
+    from . import storyline_edit as se
     g: dict = {"id": gate, "n": GATE_N[gate], "of": 3}
     if gate == "storyline":
         g["agent"] = "strategy"
@@ -175,11 +176,17 @@ def gate_payload(gate: str, stages: Path) -> dict:
         g["beats"] = beats(b, reqs) if b else beats(stage_file(stages, "i_investor.json"))
         if b:   # deck-beat-editor: the beats can be edited, against this very file (an investor deck's story, stage i, cannot yet)
             g["editable"], g["base"] = True, file_sha(stages / "b_storyline.json")
+            pr = b.get("proposition") if isinstance(b.get("proposition"), dict) else {}
+            g["proposition"] = {"line": se.proposition_line(b), "words": "yours" if pr.get("person_words") else "agents"}   # deck-gate-edits
     elif gate == "territories":
         c = stage_file(stages, "c_territories.json") or {}
         g["agent"] = "strategy"
-        g["territories"] = [{"id": t.get("id"), "n": i + 1, "name": t.get("name"), "thought": t.get("thought"), "why": t.get("why")}
+        g["territories"] = [{"id": t.get("id"), "n": i + 1, "name": t.get("name"), "thought": t.get("thought"), "why": t.get("why"),
+                             **({"origin": "human"} if t.get("origin") == "human" else {}),
+                             **({"person_words": list(t["person_words"])} if isinstance(t.get("person_words"), list) and t["person_words"] else {})}
                             for i, t in enumerate(c.get("territories") or [])]
+        if c.get("territories"):   # deck-gate-edits: the routes' words can be edited (and an own route added) against this very file
+            g["editable"], g["base"] = True, file_sha(stages / "c_territories.json")
         first = ((c.get("ranking") or {}).get("order") or [None])[0]
         if first:
             g["first_pick"] = first
@@ -192,6 +199,11 @@ def gate_payload(gate: str, stages: Path) -> dict:
                      "executions": [{"n": i + 1, "channel": x.get("channel"), "summary": x.get("role") or ""} for i, x in enumerate(d.get("executions") or [])]}
         if tname:
             g["idea"]["territory_name"] = tname
+        if d:   # deck-gate-edits: the line and the sentence can be edited against this very file
+            g["idea"]["sentence"] = str(d.get("idea") or "")
+            if isinstance(d.get("person"), dict) and d["person"].get("line"):
+                g["idea"]["words"] = "yours"
+            g["editable"], g["base"] = True, file_sha(stages / "d_idea.json")
     return {k: v for k, v in g.items() if v is not None}
 
 

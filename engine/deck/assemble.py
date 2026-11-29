@@ -480,6 +480,13 @@ def stated_line(inp) -> tuple:
     return "", False
 
 
+def idea_person_line(d: dict | None) -> str:
+    """The campaign line a person wrote at gate 3 (deck-gate-edits: ``d.person.line``, or a pinned own idea), when it is still the line; ''."""
+    p = (d or {}).get("person") if isinstance(d, dict) else None
+    line = str((p or {}).get("line") or "").strip() if isinstance(p, dict) else ""
+    return line if line and line == str((d or {}).get("campaign_line") or "").strip() else ""
+
+
 def keep_stated_line(d: dict, line: str, explicit: bool = False) -> dict:
     """``d`` (stage d) with the stated campaign line in place of a longer or reworded one: the campaign_line is the line, and where the model's line
     ('Proper crunch. Not sorry.') is written out in a sentence, the stated line stands there. An unrelated line is replaced only when the person
@@ -971,9 +978,10 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     if production:   # pictures only: no film execution, whatever the brief's channels or a recorded idea say
         d = dedupe_executions(drop_film(d))
     line_, explicit_ = stated_line(inp)
-    if line_ and d:   # the line the brief or the prompt states, word for word, over any longer or reworded one
+    persons_line = idea_person_line(d)   # deck-gate-edits: the line the person wrote at gate 3 is the line, whatever the brief states
+    if line_ and d and not persons_line:   # the line the brief or the prompt states, word for word, over any longer or reworded one
         d = keep_stated_line(d, line_, explicit_)
-    if d and d.get("campaign_line"):   # the brief's own case, never a lower-cased first word (UAT round 4 F30)
+    if d and d.get("campaign_line") and not persons_line:   # the brief's own case, never a lower-cased first word (UAT round 4 F30)
         cased = line_case(d["campaign_line"], inp)
         if cased != d["campaign_line"]:
             d = keep_stated_line(d, cased, True) if d["campaign_line"].lower() == cased.lower() else {**d, "campaign_line": cased}
@@ -1102,8 +1110,8 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     blocks.append({"kind": "bullets", "title": "Why they will believe it", "items": rtb_items})
     if b.get("objection") and not d.get("how_it_answers"):   # else the idea slide answers it (said once)
         blocks.append({"kind": "small", "text": f"The objection it must beat: {b['objection']['text']} {b['objection']['answer']}"})
-    if pr.get("person_words") and str(pr.get("title") or "").strip():   # the person reworded the proposition beat at gate 1: their words win
-        prop_title, psrc = pr["title"], "person"
+    if pr.get("person_words") and str(pr.get("title") or pr.get("line") or "").strip():   # the person's proposition at gate 1 (a beat or the line): their words win
+        prop_title, psrc = str(pr.get("title") or pr.get("line")).strip(), "person"
     elif spec.SHOW_WORK:   # show the work: stage b's own single-minded proposition; a missing one is validate's proposition_line error
         from . import show_work   # noqa: PLC0415
         prop_title, psrc = show_work.proposition_title(b, smp)
@@ -1252,7 +1260,8 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
 
     _fill_human_only(S, inp)   # what the person supplied (answers to supply cards, their own documents) fills what a model never invents
     meta = {"client": client, "project": project, "agency": agency, "kind": "agency", "format": fmt,
-            "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta, "storyline_order": list(person.get("order") or [])}
+            "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta, "storyline_order": list(person.get("order") or []),
+            "persons_lines": [t for t in (prop_title if psrc == "person" else None, persons_line) if t]}
     if spec.FINISH:
         meta["finish"] = fin
     if gaps:   # brief gaps: the whole list (the slide shows the top ones; the appendix list asks every question)
@@ -1291,6 +1300,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
     ``meta.length`` (its limit, or the buyer's stated one) and ``meta.weights`` (the buyer's, or our default)."""
     meta = dict(meta)
     beat_order = meta.pop("storyline_order", None) or []   # deck-beat-editor: arrangement only, never written into the deck
+    persons_lines = meta.pop("persons_lines", None) or []   # deck-gate-edits: the person's proposition and idea line, arrangement only
     inp.built_from = intake.tier(inp)
     if production:   # the Production project is an input too: Start and Review say "the brief, the research, Production" (UAT 2026-11-23: only run_state did)
         inp.built_from = {**inp.built_from, "production": True}
@@ -1355,8 +1365,11 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                            asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()],
                            date=_decision_of(S))
     S = _beat_order(S, beat_order)   # deck-beat-editor: the person's order, within the beats' slots
-    if beat_order:   # the person's storyline, recorded: the titles that are their words, which no later step rewords, and the beats' order
-        deck["meta"]["storyline"] = {"by": "the person at gate 1", "yours": [x["title"] for x in S if x.get("beat") and x.get("person_words")],
+    # deck-gate-edits: the person's proposition (gate 1) and idea line (gate 3) are their words too, wherever a slide's title says them
+    mine = {str(t).strip() for t in persons_lines if str(t).strip()}
+    theirs = [x["title"] for x in S if str(x.get("title") or "").strip() in mine and not (x.get("beat") and x.get("person_words"))]
+    if beat_order or theirs:   # the person's storyline, recorded: the titles that are their words, which no later step rewords, and the beats' order
+        deck["meta"]["storyline"] = {"by": "the person at gate 1", "yours": [x["title"] for x in S if x.get("beat") and x.get("person_words")] + theirs,
                                      "beats": [x["title"] for x in S if x.get("beat")]}
     if fin is not None:   # finish fixes: a script's stage note and talk of 'the inputs' go to the speaker notes, never on a slide
         moved = finish.annotations_to_notes(S)
