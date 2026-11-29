@@ -362,6 +362,36 @@ last sourced point, is internal, is human, or sits on `criterion_answer`, `scori
 presented. `--no-notes` exports a pptx with no speaker notes at all. When `inputs.text_mode` is condense and repair is on, the
 free pass stops after switch and the slots still over their limits are listed in `pending` for slice 5's shorten.
 
+**One idea per slide, the rest in the notes (deck-less-text, 29 November 2026; `DECK_LESS_TEXT`, on by default, `=0` builds exactly as
+before; `engine/deck/less_text.py`).** The assembler marks support the presenter says rather than the room reads with a block's `aside`:
+`why` (the idea's how_it_answers, the insight's observation and implication, the proposition's objection), `background` (the real
+question's surfaced brief background), `evidence` (the insight's evidence lines) and `also` (the audience's two halves, also line and
+persona card). An execution's copy block carries `answer_aside: also` and the `legal_lines` taken off its copy (a brief mandatory's own
+words, or a line that waits for legal review). At density **lean only**:
+
+- the insight's statement (which keeps `truth_lines`) is said as its tension alone, the observation and the implication following it as
+  a text block (`aside: why`, `truth_split: true`), the same words and refs (`less_text.split_insight`, run by `run_deck` before the
+  plan); `validate.insight_shape` reads the two together as the three-line truth;
+- the density step's target is the type's lean body cap (`spec.lean_budget`: `SLIDE_TYPES[t].lean`, under the type's
+  `recipe.density.lean`); a type with neither keeps today's target (`DENSITY_WORDS.lean`, raised to the role window's top under the look);
+- aside blocks move first and whole (a single-row kv too, a figure or the last sourced point included: the notes keep their refs), then
+  today's movable points; a statement, an internal, human or evidence-figure block never moves, and no aside moves if it would leave the
+  slide with no block of its own, or (under the look) if moving it is what opens a hole over the gate on the slide's layout
+  (`Renderer.hole_estimate` over `spec.HOLE_GATE` times `less_text.HOLE_MARGIN`, 0.75: the estimate reads about a third under the
+  rendered pixels). Such a slide stays over its lean budget and `lean_words` tells the person;
+- an execution's answer leaves the work for the notes: the plan sets `layout.fit.answer_notes` (§3.1; a stale overlay sets nothing);
+- the recipe's `lean_layouts` apply over its `layouts` (agency pitch: insight `big_statement`, execution `execution_visual` then
+  `picture_column`; with no picture the execution is the typographic mock-up, never a "to come" frame).
+
+The notes of a slide that moved words read, in this order: `Why it works:`, `Background:`, `Evidence:`, `Also:` (each line
+`- <verbatim> [refs: a,b]`; the answer and the legal lines close `Also:`), then `Moved from the slide:` for every other moved point,
+then the slide's own notes, the slide id and the claims. A legal line is in the notes under `Also:` at every density. A clean export
+writes the words without refs and drops the agency-only lines, as before. The web deck shows "N words in the notes" on such a slide
+(never in a clean or client file); the insight's label reads "drawn from the evidence in the notes" once every evidence line has moved.
+Standard, detailed and `format: full` plan, draw and note exactly as before (a pitch switched to detailed keeps today's insight and
+execution layouts). Over budget after the free move, the person decides in Review (`lean_words`, minor for the first UAT round; no
+automatic split, no paid shorten by default).
+
 ## 6. Theme and look
 
 ### 6.1 `deck.meta.theme`: colour roles
