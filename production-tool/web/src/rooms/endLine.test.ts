@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { endLineOf } from '../brief/model'
 import { cardWordsChecks, END_LINE_ID, endLineIn, heardChecks, withEndLineSuper } from './endLine'
-import type { Plan } from './timeline'
+import type { Plan } from './timelineModel'
 
 // UAT round 4, R4-F6: the brief's mandatory end line was a voice-over on shot 5 that no model voiced, with no card and
 // no super: the film had it nowhere and ended on the studio card.

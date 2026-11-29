@@ -637,10 +637,10 @@ _FIRST_PERSON = re.compile(r"\b(?:you|your|yours|we|our|us|i|my|me)\b", re.I)
 _LOOK_FIRST = {"execution": ("hint", "sketch", "mood", "thought"), "idea": ("thought", "sketch", "mood"), "title": ("mood", "thought", "sketch")}
 
 
-def territory_subject(slide: dict, territory: dict | None, banned=(), deny: dict | None = None) -> str:
+def territory_subject(slide: dict, territory: dict | None, banned=(), numbers=None) -> str:
     """A picture subject drawn from the chosen territory and the slide: the first sentence (the work: its own visual hint first; the idea:
     the territory's thought; the cover: its mood) that shows a scene (a place or a person, no 'you' or 'we', no chart, type or sound) and
-    passes the picture lint (allow-listed words, no name, no digit, no banned imagery, nothing marked Confidential); else a scene built from
+    passes the picture lint (no name, no unsourced number, no banned imagery; ``numbers``: the deck's sourced numbers); else a scene built from
     the nouns the slide and the territory name and the mood's first words. '' when nothing passes (the caller falls back to its template)."""
     from visuals import lint   # noqa: PLC0415
     t = territory or {}
@@ -651,26 +651,26 @@ def territory_subject(slide: dict, territory: dict | None, banned=(), deny: dict
             c = c.strip(" .,:") + "."
             words = set(re.findall(r"[a-z]+", c.lower()))
             if (5 <= len(c.split()) <= 40 and words & _SCENE and not _FIRST_PERSON.search(c) and not _NOT_A_SCENE.search(c)
-                    and not lint.lint_text(c, banned, deny)):
+                    and not lint.lint_text(c, banned, numbers=numbers)):
                 return c[:images_subject_max()]
     own = " ".join([str(slide.get("title") or "")] + [str(b.get("text") or "") for b in slide.get("blocks") or []])
     nouns = []
     for text in (own, src["hint"], src["thought"], src["sketch"], src["mood"]):
         for w in re.findall(r"[a-z]+", str(text).lower()):
-            if w in _SCENE and w not in nouns and w.rstrip("s") not in [n.rstrip("s") for n in nouns] and not lint.lint_text(w, banned, deny):
+            if w in _SCENE and w not in nouns and w.rstrip("s") not in [n.rstrip("s") for n in nouns] and not lint.lint_text(w, banned, numbers=numbers):
                 nouns.append(w)
     feel = ""
     first = _sentences(src["mood"])
     if first:
         f = re.split(r"[:;]|\blike\b", first[0])[0]
         f = re.sub(r"[^A-Za-z ,'-]", " ", f).strip(" ,").lower()
-        if 1 <= len(f.split()) <= 6 and not _NOT_A_SCENE.search(f) and not lint.lint_text(f, banned, deny):
+        if 1 <= len(f.split()) <= 6 and not _NOT_A_SCENE.search(f) and not lint.lint_text(f, banned, numbers=numbers):
             feel = f
     mass = {"water", "weather", "rain", "food", "people", "morning", "evening"}
     np_ = lambda w: w if (w in mass or w.endswith("s")) else (("an " if w[0] in "aeiou" else "a ") + w)  # noqa: E731
     where = (" with " + " and ".join(np_(w) for w in nouns[:2])) if nouns else ""
     built = f"An everyday scene{where}, in soft natural light." + (f" Mood: {feel}." if feel else "")
-    return built if not lint.lint_text(built, banned, deny) else ""
+    return built if not lint.lint_text(built, banned, numbers=numbers) else ""
 
 
 def images_subject_max() -> int:

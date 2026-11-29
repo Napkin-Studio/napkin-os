@@ -11,7 +11,7 @@ import { Float, MenuItem } from '../ui/Float'
 import type { RoomData, RoomName, Selection } from './Rooms'
 import { boxName, genTitle, type Gen } from './model'
 import { Poster } from './Poster'
-import { readCut, readyTakes } from './timeline'
+import { readCut, readyTakes } from './timelineModel'
 import { plural } from '../stages/imageEditor/edits'
 
 type Filter = 'film' | 'takes' | 'renders' | 'images' | 'unused' | 'uploads'

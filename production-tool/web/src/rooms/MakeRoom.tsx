@@ -39,7 +39,7 @@ import { scriptMentionHooks } from '../script/mentionHooks'
 import { planOrJoin } from '../jobs/plan'
 import { addBox, addShotRef, addShotToBox, removeShotRef, setStartFrame, shotRefLinks, startPicture } from './newBox'
 import { IMG_DRAG } from './Bin'
-import { readCut } from './timeline'
+import { readCut } from './timelineModel'
 import { makeBox, shotHasCharacter } from './makeBox'
 
 type Tab = 'shot' | 'box' | 'change'
