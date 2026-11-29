@@ -1,7 +1,7 @@
 // A planned end card's labelled copy (UAT acceptance A54): the Super is the headline, what is beneath it the line, the
 // small line the legal; the card's colour and where the wordmark sits are direction, never copy.
 import { describe, expect, it } from 'vitest'
-import { labelledCard } from './timeline'
+import { labelledCard } from './timelineModel'
 
 describe('the end card read from its labels (UAT acceptance A54)', () => {
   it('Script 2\'s card: Super, Beneath it and Small line, the wordmark\'s place dropped', () => {

@@ -10,7 +10,7 @@ import { useDoc } from '../app/context'
 import type { DocAsset } from '../contracts/types'
 import { resolveMediaUrl } from '../lib/media'
 import { blobUrl, cachedBlobUrl } from '../lib/blobs'
-import { frameAt, soundAt, type Plan, type PlanText } from './timeline'
+import { frameAt, soundAt, type Plan, type PlanText } from './timelineModel'
 
 /** A file's URL: this browser's copy, else the relay's (by its hash). */
 async function urlOf(doc: { assets: Record<string, { sha256: string; origin: DocAsset['origin'] } | undefined> }, sha: string): Promise<string | undefined> {

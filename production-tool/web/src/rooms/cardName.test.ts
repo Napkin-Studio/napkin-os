@@ -1,7 +1,7 @@
 // The end card's second line (UAT acceptance A52): the brief's or the product's short name, never the spin-off's title.
 import { describe, expect, it } from 'vitest'
 import type { ProductionDocument } from '../contracts/types'
-import { cardName } from './timeline'
+import { cardName } from './timelineModel'
 
 const doc = (title: string, briefs: Record<string, { title: string }> = {}, links: unknown[] = []) =>
   ({ project: { title }, briefs, links: Object.fromEntries(links.map((l, i) => [`lnk_${i}`, l])), videos: {}, storyboards: {}, scripts: {} }) as unknown as ProductionDocument

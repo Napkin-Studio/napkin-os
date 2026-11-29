@@ -58,7 +58,7 @@ const briefNode = (mandatories: string[]) => ({ id: id('brief'), v: 1, field_v: 
 
 import { Inspector } from './Inspector'
 import { editCut } from './editOps'
-import { readCut } from './timeline'
+import { readCut } from './timelineModel'
 import { linkInput } from '../canvas/nodes/nodes'
 import { mainVideo } from '../model/selectors'
 import type { RoomData } from './Rooms'

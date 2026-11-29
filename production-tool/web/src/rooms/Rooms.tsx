@@ -30,7 +30,7 @@ import { RoomBooth, RoomWaits } from './RoomBooth'
 import { EditorBar } from '../ui/chrome/TopBars'
 import { filmMeta, jobWord, roomBoxes, roomGens, type Box, type Gen } from './model'
 import type { Picked } from './Timeline'
-import { readCut } from './timeline'
+import { readCut } from './timelineModel'
 import { cutLength } from './cut'
 import './rooms.css'
 

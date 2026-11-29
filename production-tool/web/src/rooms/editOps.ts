@@ -10,7 +10,7 @@ import {
 } from './cut'
 import { boxName, inBox, shotWindow, type Box, type Gen } from './model'
 import type { RoomData } from './Rooms'
-import { assemble, endCardFrom, newEndCard, newItemId, placedWords, placeTakeInCut, putCut, readCut, writeCut } from './timeline'
+import { assemble, endCardFrom, newEndCard, newItemId, placedWords, placeTakeInCut, putCut, readCut, writeCut } from './timelineModel'
 import { updateDoc } from '../doc/store'
 import type { UiStore } from '../projects/uiStore'
 
