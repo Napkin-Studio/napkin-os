@@ -3572,3 +3572,30 @@ test('gate edits: what the engine did with an ask is said under the gate, and a 
   assert.ok(m.app.innerHTML.includes('Not done: a replay cannot write a stage again: asking the Deck agent to try again needs a live run'))
   assert.equal(m.app.innerHTML.includes('<script'), false)
 })
+
+test('gate edits: on a replay, Build the work around my idea and Try again are off with "needs a live run" (owner, 2026-11-29)', async () => {
+  const els = { ideaEd_line: { textContent: 'My line.' } }
+  const m = await connected(gate3({ mode: 'replay' }), els)
+  m.click({ ideaEdit: 'line' })
+  m.click({ ideaDone: 'line' })
+  const h = m.app.innerHTML
+  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs a live run: this deck is a replay\.">/)
+  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs a live run: this deck is a replay\.">/)
+  assert.ok(h.includes('Build the work around my idea and Try again need a live run: this deck is a replay.'))
+  const before = m.writes.length
+  m.click({ ownIdea: '1' })
+  m.click({ retry: 'idea' })
+  assert.equal(m.writes.length, before, 'nothing is asked on a replay')
+  assert.equal(m.app.innerHTML.includes('data-retry-panel'), false)
+  assert.match(m.toastEl.textContent, /needs a live run/)
+  m.click({}, 'approve')
+  assert.equal((runOf(m.writes.at(-1)!).idea_edit as { line: string }).line, 'My line.', 'the words still go in with Approve')
+  for (const [name, base, gate] of [['gate2', BASE2, 'territories']] as const) {
+    const g = mount(editable(name, base, { mode: 'replay' }))
+    assert.match(g.app.innerHTML, new RegExp(`data-retry="${gate}" disabled title="Asking the Deck agent to try again needs a live run`))
+  }
+  const s1 = mount(buildData({ ...storyRun(), mode: 'replay' }))
+  assert.match(s1.app.innerHTML, /data-retry="storyline" disabled title="Asking the Deck agent to try again needs a live run/)
+  const live = await connected(gate3({ mode: 'live' }), els)
+  assert.equal(/data-retry="idea" disabled/.test(live.app.innerHTML), false, 'a live run offers Try again')
+})

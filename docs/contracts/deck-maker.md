@@ -63,6 +63,7 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `run.idea_edit` `{base, line, idea, by, at}` | the app | deck-gate-edits: the idea line and sentence in the person's words at gate 3; `base` is the sha256 of `d_idea.json`. Applied to `campaign_line` and `idea` when gate 3 is approved, before the final step, with no model call; the brief's stated line never replaces the person's (409 `idea_changed` when stale). Optional |
 | `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status, id?, by?, note?, own?}` | the app | every approve, edit, retry or own idea. Without an `id` an ask is recorded like `change_requests` and launches nothing. With an `id` (deck-gate-edits, an engine connected) a `retry` (with its `note`) or an `own` idea at gate 3 (`own: {line, idea}`) is sent to the engine by the next `build_deck` as `requests`; the engine acts on it once, at the gate it holds. Optional |
 | `run.human` `{requests: {<id>: {gate, kind, status: done\|refused, message}}}` | the engine | deck-gate-edits: what the engine did with each ask that had an id, said under the gate as Done / Not done. Optional |
+| `run.mode` `replay\|live` | the engine | deck-gate-edits: how the engine runs this deck; on a replay the asks that need the model (retry, own idea) are off. Optional |
 | `deck.appendix_ids[]`, `deck.slides.<id>.appendix` | the runner, or the app via `put` | the appendix; `appendix_count` stays the fallback. Optional |
 | `deck` | the runner | `deck.json` (+ `appendix_count`), with `meta.built_from` |
 | `validation` | the runner | `validation.json`: `errors`, `to_supply`, findings by slide |
@@ -193,8 +194,10 @@ With an engine connected, "Ask the Deck agent to try again" (every gate) opens a
 step starts. A live run removes that stage's file and everything after it and calls the stage once more with the note after its prompt
 (`Server.with_notes`); a replay refuses it in words ("a replay cannot write a stage again"). "Build the work around my idea" (gate 3,
 once the line or sentence changed) sends `{id, gate: idea, kind: own, own: {line, idea}}`: live, stage d is written again around it and
-the line and sentence are pinned over the new stage d; a replay puts the words into the recorded stage d and says the executions are
-the recording's. What the engine did comes back as `run.human` and is said under the gate.
+the line and sentence are pinned over the new stage d. Both need a live run (owner, 2026-11-29): on a replay (`run.mode: replay`) the
+two buttons are off, with "needs a live run: this deck is a replay" as their reason, and the engine refuses either ask in words and changes
+nothing (Approve still carries the person's line and sentence). An ask for a gate the run has not reached yet waits; one for a gate it has
+passed is refused. What the engine did comes back as `run.human` and is said under the gate.
 
 Without an engine, Edit and Ask the Deck agent to try again, at any gate, write `{gate, kind: edit|retry, by, at}` to `run.decisions`
 and `{gate, kind, at, status: "waiting"}` to `run.gate_requests`, with the decision `edit <gate>` or

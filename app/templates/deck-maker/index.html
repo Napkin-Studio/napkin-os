@@ -3129,7 +3129,7 @@ var DeckProd = (function () {
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-edit="beats"' + dis(!view_.changed || busy) + '>Ask the agents to rewrite around my edits</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-beat-undo="1"' + dis(!st.hist.length || busy) + '>Undo</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-beat-reset="1"' + dis(!view_.changed || busy) + '>Reset to the agents’ version</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-retry="storyline"' + dis(busy) + '>Ask the Deck agent to try again</button>' +
+      liveBtn('data-retry="storyline"', 'Ask the Deck agent to try again', busy, 'retry') +
       '<div class="why" data-beat-why>' + esc(why || (!view_.changed ? 'Ask the agents and Reset wake up once you change a beat.' : '')) + '</div></div>' +
       '<p class="bstatus' + (st.status && st.status[1] ? ' ' + st.status[1] : '') + '" role="status" aria-live="polite" data-beat-status>' + esc(st.status ? st.status[0] : '') + '</p>' +
       (st.ask === 'reset' ? '<div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="bmh"><div class="box"><h3 id="bmh">Reset to the agents’ version?</h3>' +
@@ -3348,8 +3348,8 @@ var DeckProd = (function () {
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + esc(gv.approve) + '</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-terr-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-retry="' + esc(gv.id) + '"' + dis(busy) + '>Ask the Deck agent to try again</button>' +
-      '<div class="why" data-g-why>' + esc(why) + '</div></div>' + gstatus(x) +
+      liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs a live run: this deck is a replay.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('Every route goes back to how the agents wrote it, and your own routes are taken out.') : '');
   }
   function terrDone() {
@@ -3405,11 +3405,11 @@ var DeckProd = (function () {
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (v.changed ? 'Approve my idea and continue' : esc(gv.approve)) + '</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-own-idea="1"' + dis(!v.changed || busy) + '>Build the work around my idea</button>' +
+      liveBtn('data-own-idea="1"', 'Build the work around my idea', !v.changed || busy, 'own') +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-idea-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
       '<button class="btn big" style="padding:0 20px;font-size:14px" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-retry="' + esc(gv.id) + '"' + dis(busy) + '>Ask the Deck agent to try again</button>' +
-      '<div class="why" data-g-why>' + esc(why || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
+      liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need a live run: this deck is a replay. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('The line and the sentence go back to how the agents wrote them.') : '');
   }
   function ideaDone() {
@@ -3444,6 +3444,16 @@ var DeckProd = (function () {
     Object.keys(run).forEach(function (k) { o[k] = run[k]; });
     o.territories_edit = tp.territories_edit;
     return o;
+  }
+  // Owner (Sai, 2026-11-29): on a replay the asks that need the model are off, said in words; the engine refuses one that arrives anyway.
+  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs a live run: this deck is a replay.',
+    own: 'Building the work around your idea needs a live run: this deck is a replay.' };
+  function isReplay() { var s = d(); return !!(s && s.run && s.run.mode === 'replay'); }
+  /** A button that needs a live run: off on a replay, with the reason as its title. */
+  function liveBtn(attrs, label, off, kind) {
+    var replay = isReplay();
+    return '<button class="btn big" style="padding:0 20px;font-size:14px" ' + attrs + (off || replay ? ' disabled' : '') +
+      (replay ? ' title="' + esc(NEEDS_LIVE[kind]) + '"' : '') + '>' + esc(label) + '</button>';
   }
   var reqSeq = 0;
   function requestId() { reqSeq += 1; return 'gr_' + Date.now().toString(36) + '_' + reqSeq; }
@@ -4244,6 +4254,7 @@ var DeckProd = (function () {
       view.retry = null; clearFields();
       return sendAsk(s, 'retry', { id: requestId(), note: note }, 'Asked. The Deck agent writes this step again.');
     }
+    if (a.ownIdea && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.own); return; }   // owner, 2026-11-29: off on a replay
     if (a.ownIdea && view.idea && s.run.gate) {   // #264: your own idea; the work is written again around it (a replay puts the words in only)
       if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
       var own = { line: view.idea.line, idea: view.idea.idea };
@@ -4466,6 +4477,7 @@ var DeckProd = (function () {
       return;
     }
     if (a.retry && !s.run.gate) { toast('Use Build deck on Start to run a step again.'); return; }
+    if (a.retry && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.retry); return; }   // owner, 2026-11-29: off on a replay
     if (a.retry && s.run.gate && mwOn()) { view.retry = s.run.gate.id; clearFields(); return render(); }   // #264: the note goes with the ask
     if (a.edit || a.retry) {
       // At the open gate an edit or a retry is recorded (run.decisions, run.gate_requests) and launches nothing.
