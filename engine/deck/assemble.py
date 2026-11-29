@@ -11,7 +11,7 @@ import datetime as _dt
 import json
 import re
 
-from . import intake, profiles, spec, storyline_edit
+from . import intake, less_text, profiles, spec, storyline_edit
 from .inputs import answered_question
 from .refs import Resolver, answer_text, fmt
 
@@ -245,6 +245,13 @@ def _objective_slide(inp, items: list):
 SURFACED_FIELDS = (("objective", "objectives.attitudinal", None, "bullets"),
                    ("real_question", "background", "Background", "kv"),
                    ("audience", "desired_response", "What we want them to do", "kv"))
+#: deck-less-text: the surfaced fields that are support the presenter says (``aside`` kind), not the slide's point.
+SURFACED_ASIDE = {"background": "background"}
+
+
+def _aside(kind: str) -> dict:
+    """deck-less-text: the ``aside`` flag for a block (``{}`` with the switch off, so a build is exactly as before)."""
+    return {"aside": kind} if less_text.on() else {}
 
 
 def _deck_texts(S: list) -> str:
@@ -288,7 +295,7 @@ def _surface_brief_fields(S: list, inp) -> None:
             bl["items"] = list(bl["items"]) + [{"text": text, "refs": [ref]}]
         else:
             home["blocks"] = [b for b in home["blocks"] if not (b["kind"] in ("text", "small") and not str(b.get("text", "")).strip())] + \
-                [{"kind": kind, "items": [[label, text]], "refs": [ref]}]
+                [{"kind": kind, "items": [[label, text]], "refs": [ref], **(_aside(SURFACED_ASIDE[field]) if field in SURFACED_ASIDE else {})}]
 
 
 def _refs_on(slide: dict) -> set:
@@ -574,6 +581,17 @@ def take_legal_lines(lines: list, legal: list) -> tuple:
     return keep, took
 
 
+#: deck-less-text: a copy line that says it waits for legal clearance is a guardrail, never copy ("... only as legal review clears it").
+LEGAL_REVIEW = re.compile(r"\blegal(?:ly)?\s+(?:review|clearance|sign[- ]?off|approval|team)\b|\b(?:clears?|cleared|pass(?:es)?)\s+legal\b", re.I)
+
+
+def guardrail_lines(inp) -> list:
+    """deck-less-text: every brief mandatory as a whole line (a copy line that is a mandatory's own words is the guardrail, not copy)."""
+    v = ((getattr(inp, "brief", None) or {}).get("mandatories") or {}).get("value")
+    items = v if isinstance(v, list) else ([v] if v else [])
+    return [str(m).strip() for m in items if str(m).strip()]
+
+
 #: The chain stage d writes (DECK-CRAFT-PLAN 3.5): quoted phrases that tie the insight to the idea and the idea to its proof.
 CHAIN_PHRASES = ("insight_phrase", "strategy_phrase", "idea_phrase", "proof_phrase")
 
@@ -688,9 +706,12 @@ def _insight(b: dict, judge: dict | None, inp):
     truth = " ".join(sent(c[k]) for k in ("observation", "tension", "implication"))
     refs = [r for r in dict.fromkeys(list(c.get("refs") or []) + list(c.get("from_refs") or [])) if isinstance(r, str)]
     ev = [e for e in ins.get("evidence") or [] if isinstance(e, dict) and str(e.get("text") or "").strip()]
-    blocks = [{"kind": "statement", "text": truth, **({"refs": refs} if refs else {"basis": "opinion"})},
-              {"kind": "small", "text": spec.INSIGHT_LABEL if refs else spec.INSIGHT_LABEL_UNSOURCED, "basis": "meta"}]
-    blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or [])} for e in ev]
+    src = {"refs": refs} if refs else {"basis": "opinion"}
+    blocks = [{"kind": "statement", "text": truth, **src}]
+    if less_text.on():   # deck-less-text: the three lines, so a lean deck can say the tension alone and the rest as an aside (less_text.split_insight)
+        blocks[0]["truth_lines"] = [sent(c[k]) for k in ("observation", "tension", "implication")]
+    blocks.append({"kind": "small", "text": spec.INSIGHT_LABEL if refs else spec.INSIGHT_LABEL_UNSOURCED, "basis": "meta"})
+    blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or []), **_aside("evidence")} for e in ev]
     v = verdicts.get(chosen)
     note = (f"Insight {chosen} of {len(cands)}, chosen by {by}." + (f" Writer's pick: {writer}." if writer != chosen else "")
             + (f" Why: {ins['why']}" if ins.get("why") else "") + (f" Judge: {v['paraphrase']}" if v and v["paraphrase"] else "")
@@ -1092,10 +1113,10 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         au = {k: v for k, v in au.items() if k != "persona"}   # a person the inputs never named ('Maya, 31') is an invention: left out, never shown
     S.extend([] if "audience" in gone else [beat(_slide("audience", au.get("title") or "Who we are talking to",
                     [{"kind": "text", "text": au.get("primary") or _brief_text(inp, "audience"), "refs": au.get("refs", ["brief:audience"])},
-                     {"kind": "text", "text": au.get("two_halves", "")},
+                     {"kind": "text", "text": au.get("two_halves", ""), **(_aside("also") if str(au.get("two_halves") or "").strip() else {})},
                      *[{"kind": "quote", "text": v["text"], "refs": v["refs"]} for v in au.get("voices", []) if v.get("refs")],
-                     {"kind": "card", "title": "Who the work is written for", "text": f"{au['persona']['name']}. {au['persona']['line']}"} if au.get("persona") else {"kind": "text", "text": ""},
-                     {"kind": "small", "text": au.get("also", "")}],
+                     {"kind": "card", "title": "Who the work is written for", "text": f"{au['persona']['name']}. {au['persona']['line']}", **_aside("also")} if au.get("persona") else {"kind": "text", "text": ""},
+                     {"kind": "small", "text": au.get("also", ""), **(_aside("also") if str(au.get("also") or "").strip() else {})}],
                     status="drafted", slots=None), "audience")])
 
     # 8. Proposition
@@ -1109,7 +1130,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         blocks.append({"kind": "fromto", "from": ft["from"], "to": ft["to"], "refs": ft.get("refs", [])})
     blocks.append({"kind": "bullets", "title": "Why they will believe it", "items": rtb_items})
     if b.get("objection") and not d.get("how_it_answers"):   # else the idea slide answers it (said once)
-        blocks.append({"kind": "small", "text": f"The objection it must beat: {b['objection']['text']} {b['objection']['answer']}"})
+        blocks.append({"kind": "small", "text": f"The objection it must beat: {b['objection']['text']} {b['objection']['answer']}", **_aside("why")})
     if pr.get("person_words") and str(pr.get("title") or pr.get("line") or "").strip():   # the person's proposition at gate 1 (a beat or the line): their words win
         prop_title, psrc = str(pr.get("title") or pr.get("line")).strip(), "person"
     elif spec.SHOW_WORK:   # show the work: stage b's own single-minded proposition; a missing one is validate's proposition_line error
@@ -1157,18 +1178,24 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     # 10. Idea
     if d.get("campaign_line"):
         S.append(_slide("idea", d["campaign_line"],
-                        [{"kind": "statement", "text": d["idea"]}, {"kind": "text", "text": d.get("how_it_answers", "")}],
+                        [{"kind": "statement", "text": d["idea"]},
+                         {"kind": "text", "text": d.get("how_it_answers", ""), **(_aside("why") if str(d.get("how_it_answers") or "").strip() else {})}],
                         claims=[{"text": d["idea"], "refs": [], "basis": "creative"}], status="drafted", slots=pictures.get("idea")))
     # 11. Executions
-    legal = legal_lines(inp)
+    legal = legal_lines(inp) + (guardrail_lines(inp) if less_text.on() else [])
     for x in d.get("executions", []):
         copy, took = take_legal_lines(x["copy"], legal)   # the legal line is small print on the work, never the slide's copy (UAT round 4 F28)
+        if less_text.on():   # deck-less-text: a line that clears legal review is a guardrail, not copy (UAT Brúach: printed at copy size)
+            took += [ln for ln in copy if LEGAL_REVIEW.search(str(ln))]
+            copy = [ln for ln in copy if not LEGAL_REVIEW.search(str(ln))]
+        cp = {"kind": "copy", "lines": copy, "answer": x["answer"], "basis": "creative"}
+        if less_text.on():   # the answer is the presenter's line at lean (layouts: fit.answer_notes); the legal line is always in the notes, under Also
+            cp.update({**({"answer_aside": "also"} if str(x.get("answer") or "").strip() else {}), **({"legal_lines": list(took)} if took else {})})
         S.append(_slide("execution", x["channel"][:1].upper() + x["channel"][1:],
-                        [{"kind": "text", "text": "Role: " + x["role"]},
-                         {"kind": "copy", "lines": copy, "answer": x["answer"], "basis": "creative"}],
+                        [{"kind": "text", "text": "Role: " + x["role"]}, cp],
                         claims=[{"text": " / ".join(copy), "refs": [], "basis": "creative"}], status="drafted",
                         visual=x.get("visual"), label=f"Execution {x['channel'][:60]}",
-                        notes=("The work carries the brief's legal line as small print: " + " ".join(took)) if took else ""))
+                        notes=("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else ""))
     if spec.SHOW_WORK and d.get("campaign_line"):   # the concept on a page (deck/concept_pack.py): presented when it fits, else first in the appendix
         from . import concept_pack   # noqa: PLC0415
         cs = concept_pack.slide(concept_pack.build({"c": c, "d": d}), _slide)

@@ -2,8 +2,9 @@
 # Source: GUIDE.md 3.1 and 4.1 (answer first: situation and objective, insight, one idea, plan, proof, team,
 # investment, ask), rubric.json (default split unchanged). The spine is today's agency assembly (assemble.build),
 # so `arrange: legacy` keeps the existing arrangement and a deck builds exactly as before types existed.
-# prompt_guidance is empty on purpose: a recorded or live run of the original agency deck must not change;
-# add lines here (they are appended to that stage's prompt) to tune it. Length: spec.PITCH_MAX, 18 presented,
+# prompt_guidance (deck-less-text, approved 2026-11-29): caps on stages b and d so a presented pitch is written short in the first
+# place (the idea, its rationale for the presenter, the storyline's titles and lines). Lines are appended to that stage's prompt
+# (stages._sysmsg); a recorded run replays its stage files and does not change; a live run writes to these caps. Length: spec.PITCH_MAX, 18 presented,
 # is a Napkin default, not sourced (GUIDE 4.2).
 id: agency_pitch
 label: "Agency pitch"
@@ -28,7 +29,15 @@ rubric_weights:
             headline_fit_limits: 8, team_proof: 10, commercials_ask: 6, presentability: 10}
   adjustments: []
 strict: {}
-prompt_guidance: {}
+prompt_guidance:
+  b:
+    - "Every title is sixteen words or fewer, still one full-sentence takeaway."
+    - "reframe.title is sixteen words or fewer; reframe.line is eighteen words or fewer."
+    - "Each insight candidate's observation, tension and implication is fourteen words or fewer."
+    - "audience.primary is twenty words or fewer."
+  d:
+    - "The idea is one sentence of twenty words or fewer."
+    - "how_it_answers is sixty words or fewer, written for the presenter to say aloud (a presented pitch keeps it in the speaker notes), not for the room to read."
 questions:
   - id: q_objective_number
     text: "What number should move, from what baseline, by when?"
@@ -57,6 +66,9 @@ recipe:
     territory: [picture_column]
     idea: [full_bleed_statement, big_statement]
     investment: [close]
+  lean_layouts:                # deck-less-text: at density lean only (a pitch switched to standard or detailed keeps the layouts above)
+    insight: [big_statement, statement_points]     # the tension as one big line; the rest is in the notes
+    execution: [execution_visual, picture_column]  # the work picture-led; no picture: #265's typographic mock-up
   density: {level: lean}       # the default role windows: statement 10-35, argument 35-70 (spec.ROLE_OF_TYPE)
   pictures: {"on": creative_cover, generate: all}   # heavy: the creative slides, the cover and the divider
   brand: {strict: true}        # applied only when an agency Style Pack or a Brand Clan is attached (run_deck._strict_default)

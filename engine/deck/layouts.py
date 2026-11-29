@@ -27,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, spec
+from . import images, less_text, spec
 from . import theme as themes
 
 DIR = Path(__file__).with_name("layouts")
@@ -899,6 +899,8 @@ def moved_texts(s: dict) -> list:
 def item_verbatim(b: dict, item) -> str:
     """The verbatim text of an item of a block (a kv item reads ``key: value``), or of a whole block when ``item`` is None."""
     if item is None:
+        if not str(b.get("text") or "").strip() and isinstance(b.get("items"), list) and b["items"]:   # deck-less-text: a whole list block (an aside kv row)
+            return " / ".join(item_verbatim(b, k) for k in range(len(b["items"])))
         return str(b.get("text", "")).strip()
     i = b["items"][item]
     if isinstance(i, list):
@@ -922,13 +924,43 @@ def _has_figure(t: str) -> bool:
     return bool(numbers_in(t)) or bool(_FIGURE_WORDS.search(t))
 
 
-def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool) -> list:
+def _aside_moves(s: dict, audience: str) -> list:
+    """deck-less-text: the slide's ``aside`` blocks as whole-block moves, last first: ``[(block, None, text, refs)]``. Whole (a single-row kv
+    too), whatever the 'first item stays' and 'first lead' rules say, a figure or the last sourced point included: the notes keep every
+    word with its refs (less_text.notes_sections). Never an internal, human or pitch-ready evidence block, a statement or a title; and none
+    when the slide would keep no block of its own (a slide never empties: the said-once pass may have left only the aside)."""
+    keeps = any(not less_text.is_aside(b) and not b.get("internal") and (str(b.get("text") or "").strip() or b.get("items") or b.get("lines")
+                                                                           or b.get("rows") or b.get("from")) for b in s["blocks"])
+    if not keeps:
+        return []
+    out = []
+    for bi, b in enumerate(s["blocks"]):
+        if not less_text.is_aside(b) or b.get("internal") or b.get("human") or b.get("evidence") or b["kind"] in ("statement", "copy", "table", "chart"):
+            continue
+        lines = less_text._block_lines(b)
+        if not lines:
+            continue
+        refs = list(dict.fromkeys(r for _t, rs in lines for r in rs)) or list(b.get("refs") or [])
+        text = item_verbatim(b, None)
+        if audience == "client" and any(re.search(p[0] if isinstance(p, (tuple, list)) else p, text, re.I) for p in spec.INTERNAL_PATTERNS):
+            continue
+        out.append((bi, None, text, refs))
+    return list(reversed(out))
+
+
+def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, aside_first: bool = False) -> list:
     """The points of a slide that may move to the notes, in the order they move (last first): ``[(block, item, text, refs)]``.
     Never: the title; statements, quotes, table rows, steps, stats, fromto, copy and charts; a human item; an internal block; a
     point holding a figure; the slide's last sourced point; anything on an exempt type or a slide that is not presented; for a
-    client, a text matching ``spec.INTERNAL_PATTERNS``."""
+    client, a text matching ``spec.INTERNAL_PATTERNS``. ``aside_first`` (density lean, deck-less-text on): the slide's aside blocks
+    move first, whole (``_aside_moves``), then today's points of the other blocks."""
     if cat_exempt or s["type"] in NEVER_MOVE_TYPES or s.get("pinned"):
         return []
+    if aside_first:   # the caller's less_text.lean_applies
+        first = _aside_moves(s, audience)
+        if first:
+            taken = {c[0] for c in first}
+            return first + [c for c in _movable(deck, sid, s, audience, cat_exempt) if c[0] not in taken]
     cands = []
     first_lead = next((i for i, b in enumerate(s["blocks"]) if b["kind"] in ("text", "statement", "quote", "callout")), None)
     for bi, b in enumerate(s["blocks"]):
@@ -970,6 +1002,15 @@ def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool) -> 
             continue
         out.append(c)
     return list(reversed(out))
+
+
+def _lean_target(slide_type: str, lean_caps: dict | None = None) -> int | None:
+    """The lean body budget of a slide type when deck-less-text is on (``less_text.lean_body``: spec.lean_budget, with the type's
+    ``recipe.density.lean`` caps from the plan's prefs), else None: the plan keeps today's lean target (spec.DENSITY_WORDS['lean'], raised
+    to the role window's top under the look)."""
+    if not less_text.on():
+        return None
+    return less_text.lean_body(slide_type, {"recipe": {"density": {"lean": lean_caps}}} if lean_caps else None)
 
 
 def _last_resort(deck: dict, sid: str, s: dict, audience: str) -> list:
@@ -1044,6 +1085,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     ``moved``, blocks_sha), ``slide.slots`` and ``meta.layout_title_pt``. It never edits a block, a note, a claim or the order.
 
     ``prefs``: ``density`` (lean, standard, detailed; None is detailed), ``text_mode`` (condense or preserve), ``repair`` (bool),
+    ``lean_caps`` (deck-less-text: the type's ``recipe.density.lean``, read by spec.lean_budget for the lean target),
     ``prefer`` (deck-types: a recipe's ``{slide type: [layout id, ...]}``, profiles.recipe; None is today), ``prefer_type`` (the type's
     id, for the why line) and ``roles`` / ``windows`` (deck-types: the recipe's density roles and word windows; None is spec.ROLE_OF_TYPE /
     ROLE_WINDOWS). A preferred layout (``preferred``) replaces the rule pick only when it fits the slide, as density leaves it,
@@ -1063,6 +1105,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     size = themes.size_of(base_deck)   # deck-slide-size: the plan probes at the deck's size (the probe Renderer reads the same stamp)
     deck = strip_plan(base_deck, keep_density=True)   # a planned deck is stripped first: the plan always starts from the base, so planning again changes nothing
     aud = deck["meta"].get("audience", "review")
+    lt_on = less_text.lean_applies(deck, density)   # deck-less-text: lean, not full, not A4 (owner decision 7), the switch on
     stop = prefs.get("text_mode") == "condense" and bool(prefs.get("repair"))
     story = set(validate.presented(deck))
     ready_all = images.drawn(deck, aud)
@@ -1105,14 +1148,28 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             target = spec.DENSITY_WORDS[density]
             roles_ = prefs.get("roles") or spec.ROLE_OF_TYPE   # deck-types slice 4: the type's roles and windows (profiles.recipe density); today's without
             wins_ = prefs.get("windows") or spec.ROLE_WINDOWS
-            if spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
+            lean_ = _lean_target(s_["type"], prefs.get("lean_caps")) if lt_on else None
+            if lean_ is not None:   # deck-less-text: the type's own lean body budget replaces max(DENSITY_WORDS, role window top)
+                target = lean_
+            elif spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
                 target = max(target, wins_[roles_[s_["type"]]][1])   # window's top: 35 a statement, 70 an argument
-            cands = _movable(deck, sid_, base_, aud, exempt_)
+            cands = _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on)
             words = lambda sl_: sum(len(str(t).split()) for b in spec.shown_blocks(sl_, aud) if b["kind"] != "copy" for t in _block_texts(b))
             cur = _with_moved(base_, [])
             for c in cands:
                 if words(cur) <= target:
                     break
+                if c[1] is None and less_text.is_aside(base_["blocks"][c[0]]) and lt_on and spec.LOOK_V3:
+                    # deck-less-text: an aside stays when moving it is what opens a hole over the gate on this layout (q_no_hole): the
+                    # slide is then over its lean budget and lean_words tells the person, who decides in Review. A slide already over the
+                    # gate with the aside on it (a long rationale on a statement layout) is no better for keeping it: the aside moves.
+                    trial = _with_moved(base_, moved_ + [_moved_rec(c)])
+                    gate_ = spec.HOLE_GATE * less_text.HOLE_MARGIN
+                    after = R.hole_estimate({**trial, "blocks": spec.shown_blocks(trial, aud)}, lid_)
+                    if after is not None and after > gate_:
+                        before = R.hole_estimate({**cur, "blocks": spec.shown_blocks(cur, aud)}, lid_)
+                        if before is not None and before <= gate_:
+                            continue
                 moved_.append(_moved_rec(c))
                 cur = _with_moved(base_, moved_)
         return exempt_, base_, moved_
@@ -1266,7 +1323,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
 
                 def to_notes(relax=False):
                     nonlocal sl_, shown
-                    cands = [c for c in _movable(deck, sid, base, aud, exempt) if _moved_rec(c) not in moved]
+                    cands = [c for c in _movable(deck, sid, base, aud, exempt, aside_first=lt_on) if _moved_rec(c) not in moved]
                     for c in cands:
                         moved.append(_moved_rec(c))
                         sl_ = _with_moved(base, moved)
@@ -1333,6 +1390,9 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             fit["title_pt"] = tpt_
         if size_only and (rung != "as_is" or moved):
             fit["by_size"] = True
+        if lt_on and not exempt and prefs.get("notes", True) is not False and prefs.get("text_mode") != "preserve" \
+                and less_text.answer_moves(s):   # deck-less-text: at lean an execution's answer is the presenter's line: in the notes, under Also
+            fit["answer_notes"] = True
         def fits(a, _s={**sl_, "blocks": shown}, _cap=sc_cap):
             r = probe(_s, a, cap=_cap, stamped=pt.get(a))
             if not (r["ok"] and not r["relaxed"]):

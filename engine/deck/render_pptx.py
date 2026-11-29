@@ -100,7 +100,7 @@ from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import nsdecls, qn
 from pptx.util import Emu, Inches, Pt
 
-from . import export_clean, images, layouts, numfmt, pitch_ready, spec
+from . import export_clean, images, layouts, less_text, numfmt, pitch_ready, spec
 from . import theme as themes
 from .refs import Resolver, fmt
 from .spec import HUMAN_ONLY_TYPES, shown_blocks
@@ -3464,6 +3464,46 @@ class Renderer:
             y += h
         self._rec_slot(sl, "points")
 
+    def _lay_reframe_open(self, sl, s, line):
+        """reframe with no notes row (deck-less-text: the Background row moved to the speaker notes at lean): it closes up instead of leaving
+        the foot empty. The question as the hero in the 7/12 column, the supporting line in the 5/12 column, each centred on the content
+        frame's height, a column rule between (the notes row's own rule, run full height). NoFit when it does not fit."""
+        S, p, g = self.th.scale, self.p, self.th.grid
+        top, bottom, pad = self.V3_TOP, g.body_end, self.V3_PAD
+        lw, rx = self._span(7) - 2 * pad, self.x0 + self._span(7) + g.G
+        rw = self.x1 - pad - rx
+        avail = bottom - top - 0.3
+        hp = hh = None
+        for size in self.HERO_SIZES:
+            try:
+                hp, hh, _ = self._hero(s["title"], lw, sizes=(size,), max_lines=4)
+            except NoFit:
+                continue
+            if hh <= avail:
+                break
+            hp = None
+        if hp is None:
+            raise NoFit("reframe hero too long for its column")
+        for lsize in (28, 26, 24, 22, 20):
+            lp = [self.para(self._text_of(b), lsize, p.fg, line=1.2, after=6) for b in line]
+            lh = self.ph(lp, rw)
+            if lh <= avail:
+                break
+        else:
+            raise NoFit("reframe line too long for its column")
+        if sl is None:
+            return
+        self.band(sl, s)
+        m = self._mark(sl)
+        self._frame(sl, (self.x0, self.x1), top, bottom)
+        self._frame(sl, (self.x0 + self._span(7) + g.G / 2,), top + 0.3, bottom - 0.15)
+        self.ptext(sl, self.x0 + pad, top + max(0.15, (bottom - top - hh) * 0.5), lw, hh, hp, name="Title")
+        self._build(sl, m, title=True)
+        m = self._mark(sl)
+        self.ptext(sl, rx, top + max(0.15, (bottom - top - lh) * 0.5), rw, lh, lp, name="slot:line")
+        self._build(sl, m)
+        self._rec_slot(sl, "line")
+
     def _lay_reframe(self, sl, s):
         """reframe (G3): the question as a hero line across the content frame (capitals only when short), the supporting line under it,
         and at the foot a hairline and a row of one or two labelled notes (7/12 + 5/12, a column rule between). NoFit when it does not fit."""
@@ -3481,6 +3521,8 @@ class Renderer:
                 raise NoFit("reframe holds a statement, a line and labelled notes")
         if not line or len(notes) > 2:
             raise NoFit("reframe needs a line and at most two notes")
+        if not notes and less_text.row_moved(self.deck, s):   # deck-less-text: the notes row went to the notes: close up, no hole at the foot
+            return self._lay_reframe_open(sl, s, line)
         w = self.x1 - self.x0 - 2 * pad
         cws = ([self._span(7) - pad - 0.15, self._span(5) - pad] if len(notes) == 2 else [self._span(8) - pad])[:len(notes)]
         rowh, ngroups = 0.0, []
@@ -4512,7 +4554,7 @@ class Renderer:
         if ldef and any(sl.get("required") for _, sl in layouts.image_slots(ldef)) and not layouts.image_ready(ldef, want):
             name = choose_layout({k: v for k, v in s.items() if k != "layout"}, audience)   # the picture cannot be drawn here: the rules' text-only choice
         s_full = s
-        s = {**s, "blocks": shown_blocks(s, audience)}
+        s = {**s, "blocks": less_text.shown(s_full, shown_blocks(s, audience), audience)}   # deck-less-text: an answer in the notes is off the work
         self._sid, self._pics = sid, {slot: im for (i, slot), im in self.drawn.items() if i == sid}
         self._exec_title = None
         if spec.GRAPHICS:   # deck-graphics: an execution's picture (its own, or the one a merged slide absorbed) is shown in a frame
@@ -4615,11 +4657,15 @@ class Renderer:
             self.text(sl, 4.5, 0.12, 4.1, 0.3, "CHECK FAILED: " + ", ".join(sorted(set(self.failed[sid]))), size=foot, cap=True, color=red, bold=True, align=PP_ALIGN.RIGHT, name="CheckFailed")
         if self.notes:
             sl.notes_slide.notes_text_frame.text = (export_clean.notes_of(s.get("notes")) if self.clean else (s.get("notes") or "")) + ("" if self.clean else f"\n\nSlide id {sid} · status {s['status']} · requirements {', '.join(s.get('requirements') or []) or 'none'}")
+            lt = less_text.notes_sections(s_full, audience, self.clean) if less_text.on() else []
+            if lt:   # deck-less-text: what left the slide first, grouped (Why it works, Background, Evidence, Also, Moved from the slide), then the slide's own notes
+                own = sl.notes_slide.notes_text_frame.text
+                sl.notes_slide.notes_text_frame.text = less_text.notes_text(lt) + ("\n\n" + own if own.strip() else "")
             if t.layouts and s.get("claims"):   # the claims stay in the file, in the notes, word for word
                 sl.notes_slide.notes_text_frame.text += "\n\nClaims:\n" + "\n".join("- " + (export_clean.client_text(c["text"]) if self.clean else c["text"]) for c in s["claims"])
-            if self._answer_to_notes.get(sid) or spec.answer_notes(s):   # the answer kept off the slide (it did not fit above the frames, or the picture is the slide): in the notes
+            if (self._answer_to_notes.get(sid) or spec.answer_notes(s)) and not less_text.answer_aside(s_full, audience):   # the answer kept off the slide (it did not fit above the frames, or the picture is the slide): in the notes
                 sl.notes_slide.notes_text_frame.text += "\n\n" + (spec.answer_notes(s) or "What it dramatises:\n" + self._answer_to_notes[sid])
-            if planned and spec.moved_map(s_full, audience):   # points the plan moved off the slide: verbatim, each with its refs, labelled
+            if planned and spec.moved_map(s_full, audience) and not less_text.on():   # points the plan moved off the slide: verbatim, each with its refs, labelled
                 sl.notes_slide.notes_text_frame.text += "\n\nMoved from the slide:\n" + "\n".join(layouts.moved_line(t_, r_, self.clean) for t_, r_ in layouts.moved_texts(s_full) if not (self.clean and spec.unresolved_line(t_)))
             rv = None if self.clean else spec.review_lines(s_full, audience, self.failed.get(sid))   # finish fixes: check ids, internal notes and the picture prompt, never on the slide (a clean export carries none)
             if rv:

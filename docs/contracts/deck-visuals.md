@@ -362,6 +362,39 @@ last sourced point, is internal, is human, or sits on `criterion_answer`, `scori
 presented. `--no-notes` exports a pptx with no speaker notes at all. When `inputs.text_mode` is condense and repair is on, the
 free pass stops after switch and the slots still over their limits are listed in `pending` for slice 5's shorten.
 
+**One idea per slide, the rest in the notes (deck-less-text, 29 November 2026; `DECK_LESS_TEXT`, on by default, `=0` builds exactly as
+before; `engine/deck/less_text.py`).** The assembler marks support the presenter says rather than the room reads with a block's `aside`:
+`why` (the idea's how_it_answers, the insight's observation and implication, the proposition's objection), `background` (the real
+question's surfaced brief background), `evidence` (the insight's evidence lines) and `also` (the audience's two halves, also line and
+persona card). An execution's copy block carries `answer_aside: also` and the `legal_lines` taken off its copy (a brief mandatory's own
+words, or a line that waits for legal review). Only under `less_text.lean_applies` (the switch on, density lean, and neither format
+`full` nor A4: owner decision 7, the same condition as the lean checks; a full or A4 deck asked for at lean keeps its detailed text):
+
+- the insight's statement (which keeps `truth_lines`) is said as its tension alone, the observation and the implication following it as
+  a text block (`aside: why`, `truth_split: true`), the same words and refs (`less_text.split_insight`, run by `run_deck` before the
+  plan); `validate.insight_shape` reads the two together as the three-line truth;
+- the density step's target is the type's lean body cap (`spec.lean_budget`: `SLIDE_TYPES[t].lean`, under the type's
+  `recipe.density.lean`); a type with neither keeps today's target (`DENSITY_WORDS.lean`, raised to the role window's top under the look);
+- aside blocks move first and whole (a single-row kv too, a figure or the last sourced point included: the notes keep their refs), then
+  today's movable points; a statement, an internal, human or evidence-figure block never moves, and no aside moves if it would leave the
+  slide with no block of its own, or (under the look) if moving it is what opens a hole over the gate on the slide's layout
+  (`Renderer.hole_estimate` over `spec.HOLE_GATE` times `less_text.HOLE_MARGIN`, 0.75: the estimate reads about a third under the
+  rendered pixels). Such a slide stays over its lean budget and `lean_words` tells the person. The guard is a backstop: `reframe`
+  closes up when its notes row has moved (the question in the 7/12 column, the line in the 5/12, a full-height rule between; pptx
+  `_lay_reframe_open`, web `rf-open`), so the real question's Background row moves (Lumen gate: 0.128 rendered, gate 0.20);
+- an execution's answer leaves the work for the notes: the plan sets `layout.fit.answer_notes` (§3.1; a stale overlay sets nothing);
+- the recipe's `lean_layouts` apply over its `layouts` (agency pitch: insight `big_statement`, execution `execution_visual` then
+  `picture_column`; with no picture the execution is the typographic mock-up, never a "to come" frame).
+
+The notes of a slide that moved words read, in this order: `Why it works:`, `Background:`, `Evidence:`, `Also:` (each line
+`- <verbatim> [refs: a,b]`; the answer and the legal lines close `Also:`), then `Moved from the slide:` for every other moved point,
+then the slide's own notes, the slide id and the claims. A legal line is in the notes under `Also:` at every density. A clean export
+writes the words without refs and drops the agency-only lines, as before. The web deck shows "N words in the notes" on such a slide
+(never in a clean or client file); the insight's label reads "drawn from the evidence in the notes" once every evidence line has moved.
+Standard, detailed and `format: full` plan, draw and note exactly as before (a pitch switched to detailed keeps today's insight and
+execution layouts). Over budget after the free move, the person decides in Review (`lean_words`, minor for the first UAT round; no
+automatic split, no paid shorten by default).
+
 ## 6. Theme and look
 
 ### 6.1 `deck.meta.theme`: colour roles
@@ -438,7 +471,21 @@ review: { pinned: {<slide id>: {by, at}},
 | Field | Values (default first) | The question, as worded | Feeds |
 |---|---|---|---|
 | `look.pictures.on` | `creative_cover` · `creative` · `none` · `custom` | "Which slides should carry pictures?" The cover, section breaks and the creative slides (each territory, the idea, each execution, the audience) · Creative slides only · None · I'll choose slide by slide | which slides get an image layout (§4.4). `creative_cover` adds `title` and the divider to `creative`. `custom` starts from the default; `slides: {<slide id>: true \| false}` is set at Review, once slides exist, and only for a slide type of §4.4 |
-| `look.density.level` | `lean` for a presented pitch, `detailed` for a leave-behind (`inputs.format: full`) · `standard` | "How much text should each slide carry?" Lean: about 30 words, the rest in the speaker notes · Standard: up to about 60 words · Detailed: the full text on the slide | the picker prefers layouts of that `density`, and the fit ladder moves whole points to the notes above the target: 30 words on a content slide, 60, or the slide type's budget (`spec.SLIDE_TYPES`). Nothing is reworded by it |
+| `look.density.level` | `lean` for a presented pitch, `detailed` for a leave-behind (`inputs.format: full`) · `standard` | "How much text should each slide carry?" Lean: per-type title/body/block caps below; the rest in speaker notes · Standard: up to about 60 words · Detailed: the full text on the slide | the picker prefers layouts of that `density`; the fit ladder uses each type's lean body cap, standard 60, or the slide type's budget (`spec.SLIDE_TYPES`). A profile may override lean `{title, body, block}` caps per type in `recipe.density.lean`. Types without a lean entry use `spec.DENSITY_WORDS.lean`. Nothing is reworded by it |
+
+Lean defaults (`spec.SLIDE_TYPES[type].lean`, words; `title` is the title cap, `body` excludes the title, `block` is the largest visible text block):
+
+| Type | Title | Body | Block |
+|---|---:|---:|---:|
+| `title` | 8 | 12 | 12 |
+| `real_question` | 16 | 18 | 18 |
+| `insight` | 16 | 25 | 22 |
+| `audience` | 14 | 25 | 20 |
+| `idea` | 10 | 20 | 20 |
+| `execution` | 6 | 12 | 12 |
+| `proposition` | 12 | 35 | 12 |
+| `objective` | 12 | 25 | 20 |
+| `territory` | 8 | 30 | 20 |
 | `look.size.canvas` | `16:9` · `4:3` · `a4` (the recipe's, with the recipes on: A4 for a tender and for a deck sent to be read) | "What size should the slides be?" 16:9 widescreen, for presenting on a screen · 4:3 standard, for older projectors and some client templates · A4 landscape, to print as a leave-behind | `run_deck --size` (the server forwards it). Precedence: `--size` > `look.size` > the intake answer > a `--master`'s own size > the recipe > 16:9; an explicit size that differs from a master's is refused. A4 with no person's density defaults to `detailed`. A size change re-plans layouts only: words byte-identical, pictures re-cropped never re-made, no paid shorten for an overflow only the size made |
 | `inputs.pictures.source.allow`, `.cap_usd` | `existing` · `generated`; `2.5` (0 to 10) | "Where may the pictures come from?" Only pictures we already have (territory frames and uploads) · Also make new ones, up to $2.50 for this deck (the amount can be changed) | `existing` never calls a provider. `generated` allows it, after the cost card, which shows the cap; the image step stops before the cap is passed |
 | `look.style_pack.use`, `.document_id` | `territory` · `other` | "Which Style Pack should the pictures follow?" The one the territory board uses · Another one (pick from the attached Style Packs) | the image prompt's style block and references. With no Style Pack attached the built-in default style is used |
@@ -724,7 +771,7 @@ An export says whether its checks are current. A finding still never fails a rev
 
 One list for the engine, the app and the bench, in `spec.py`:
 
-- **Today, unchanged**: the 33 names of `spec.CHECKS` (source `validate`), and stage h's `off_slide`,
+- **Validator checks**: the 48 names of `spec.CHECKS` (source `validate`), including the new lean-only `lean_words`, `paragraph` and `title_words`; stage h's `off_slide`,
   `margin`, `text_overlap`, `text_overflow`, `min_font`, `placeholder`, `contrast`, `mostly_empty`,
   `one_corner`, `qa_internal`, `unreadable` (source `qa_render`); since 19 Nov 2026 also `text_collision` (text running out of its
   frame into other text) and `word_break` (a display word broken across lines), errors under `DECK_FINISH`. Since 20 Nov 2026 `code_leak`
@@ -737,7 +784,9 @@ One list for the engine, the app and the bench, in `spec.py`:
   (`qa_render`); `export_failed` (the runner).
 
 `empty_slot` is an existing validator check (a block with no text) and keeps its meaning; the new names
-start `slot_`. `placeholder` is raised by both `validate` and `qa_render`; `source` tells them apart.
+start `slot_`. `placeholder` is raised by both `validate` and `qa_render`; `source` tells them apart. For presented lean slides,
+`lean_words` reports body words over the per-type cap after the fit overlay, `paragraph` reports a visible text block over its block cap,
+and `title_words` reports a title over its title cap. All three are advisory minor findings in the first UAT round.
 
 ### 7.2 The repair loop (`deck-repair-loop`, 18 November 2026)
 

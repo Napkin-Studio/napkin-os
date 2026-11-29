@@ -58,7 +58,7 @@ SCHEMA = {
 }
 #: deck-types: the keys of a profile's optional ``recipe`` block (design.schema.recipe). ``full`` repeats them for format full.
 #: ``graphics`` (deck-graphics): {icons, mockups: bool}, read by graphics.part_on only under spec.GRAPHICS.
-RECIPE_KEYS = ("layouts", "density", "pictures", "brand", "titles", "size", "format", "full", "graphics")
+RECIPE_KEYS = ("layouts", "density", "pictures", "brand", "titles", "size", "format", "full", "graphics", "lean_layouts")
 #: deck-graphics: the parts a recipe (or a deck's meta.preferences.look.graphics) may turn on or off. Charts and diagrams have no switch:
 #: they follow the deck's own data and the fit.
 GRAPHICS_PARTS = ("icons", "mockups")
@@ -176,6 +176,44 @@ def _length_target_errors(L: dict) -> list:
     return errs
 
 
+def _layout_prefs_errors(lay, key: str, spine: list, known: set) -> list:
+    """Errors in ``recipe.layouts`` or ``recipe.lean_layouts`` (deck-less-text: the preferences that apply only at density lean)."""
+    errs = []
+    if lay is None:
+        return errs
+    if not isinstance(lay, dict):
+        return [f"recipe.{key} must be an object of slide type -> layout ids"]
+    for t, ids_ in lay.items():
+        if t not in spec.SLIDE_TYPES:
+            errs.append(f"recipe.{key}: unknown slide type {t!r}")
+        elif t not in spine:
+            errs.append(f"recipe.{key}: {t} is not in the spine")
+        if not (isinstance(ids_, list) and ids_ and all(isinstance(x, str) for x in ids_)):
+            errs.append(f"recipe.{key}.{t} must be a list of layout ids")
+            continue
+        if len(ids_) > spec.RECIPE_MAX_PREFS:
+            errs.append(f"recipe.{key}.{t}: at most {spec.RECIPE_MAX_PREFS} layouts")
+        if len(set(ids_)) != len(ids_):
+            errs.append(f"recipe.{key}.{t}: a layout is listed twice")
+        errs += [f"recipe.{key}.{t}: unknown layout {x!r}" for x in ids_ if x not in known]
+    return errs
+
+
+def _lean_errors(lean, spine: list) -> list:
+    """Errors in ``recipe.density.lean`` (deck-less-text: per-type lean caps over spec.SLIDE_TYPES[t]['lean'], read by spec.lean_budget)."""
+    if lean is None:
+        return []
+    if not isinstance(lean, dict):
+        return ["recipe.density.lean must be an object of slide type -> {title, body, block}"]
+    errs = []
+    for t, caps in lean.items():
+        if t not in spec.SLIDE_TYPES:
+            errs.append(f"recipe.density.lean: unknown slide type {t!r}")
+        if not (isinstance(caps, dict) and caps and set(caps) <= {"title", "body", "block"} and all(_is_int(v) and v >= 1 for v in caps.values())):
+            errs.append(f"recipe.density.lean.{t} must be {{title, body, block}} whole numbers of at least 1")
+    return errs
+
+
 def recipe_errors(r, spine: list, _nested: bool = False) -> list:
     """Errors in a ``recipe`` block against the engine's closed sets (design.schema.recipe); an empty list means valid.
 
@@ -187,36 +225,23 @@ def recipe_errors(r, spine: list, _nested: bool = False) -> list:
     * ``pictures``: ``on`` in spec.PICTURES_ON except custom, ``generate`` in spec.RECIPE_GENERATE, ``types`` within spec.PICTURE_SLIDE_TYPES.
     * ``brand`` {strict: bool}, ``titles`` {form: spec.RECIPE_TITLE_FORMS}, ``size`` in spec.RECIPE_SIZES, ``format`` in spec.FORMATS,
       ``full``: the same keys again (no ``full`` or ``format`` inside).
+    * ``lean_layouts`` (deck-less-text): preferences like ``layouts`` that apply only at density lean, over ``layouts`` per slide type;
+      ``density.lean``: per-type lean caps {title, body, block} over spec.SLIDE_TYPES[t]['lean'] (spec.lean_budget).
     * ``graphics`` (deck-graphics): {icons, mockups: true | false}; only graphics.part_on reads it, under spec.GRAPHICS."""
     if not isinstance(r, dict):
         return ["recipe must be an object"]
     errs = []
-    allowed = [k for k in RECIPE_KEYS if not (_nested and k in ("full", "format"))]
+    allowed = [k for k in RECIPE_KEYS if not (_nested and k in ("full", "format", "lean_layouts"))]
     errs += [f"recipe: unknown key {k!r}" for k in r if k not in allowed]
     known = set(spec.LAYOUT_IDS) | set(spec.LAYOUT_IDS_V3) | set(spec.LAYOUT_IDS_PLANNED)
-    lay = r.get("layouts")
-    if lay is not None:
-        if not isinstance(lay, dict):
-            errs.append("recipe.layouts must be an object of slide type -> layout ids")
-        else:
-            for t, ids_ in lay.items():
-                if t not in spec.SLIDE_TYPES:
-                    errs.append(f"recipe.layouts: unknown slide type {t!r}")
-                elif t not in spine:
-                    errs.append(f"recipe.layouts: {t} is not in the spine")
-                if not (isinstance(ids_, list) and ids_ and all(isinstance(x, str) for x in ids_)):
-                    errs.append(f"recipe.layouts.{t} must be a list of layout ids")
-                    continue
-                if len(ids_) > spec.RECIPE_MAX_PREFS:
-                    errs.append(f"recipe.layouts.{t}: at most {spec.RECIPE_MAX_PREFS} layouts")
-                if len(set(ids_)) != len(ids_):
-                    errs.append(f"recipe.layouts.{t}: a layout is listed twice")
-                errs += [f"recipe.layouts.{t}: unknown layout {x!r}" for x in ids_ if x not in known]
+    for key in ("layouts", "lean_layouts"):
+        errs += _layout_prefs_errors(r.get(key), key, spine, known)
     d = r.get("density")
     if d is not None:
-        if not isinstance(d, dict) or set(d) - {"level", "roles", "windows"}:
-            errs.append("recipe.density must be an object of level, roles and windows")
+        if not isinstance(d, dict) or set(d) - {"level", "roles", "windows", "lean"}:
+            errs.append("recipe.density must be an object of level, roles, windows and lean")
         else:
+            errs += _lean_errors(d.get("lean"), spine)
             if "level" in d and d["level"] not in spec.DENSITY_LEVELS:
                 errs.append(f"recipe.density.level must be one of {', '.join(spec.DENSITY_LEVELS)}")
             roles = d.get("roles") or {}
@@ -289,9 +314,10 @@ def recipe_defaults(fmt: str = "pitch") -> dict:
     }
 
 
-def recipe(profile: dict | None, fmt: str = "pitch") -> dict:
+def recipe(profile: dict | None, fmt: str = "pitch", level: str | None = None) -> dict:
     """The resolved recipe of a deck type for a format (pitch | full): a fresh dict with every key present (``recipe_defaults`` for any
-    key the profile leaves out; ``full`` overrides apply for format full). ``length``: the profile's ``length.target / cap`` (null: none),
+    key the profile leaves out; ``full`` overrides apply for format full; ``lean_layouts`` apply over ``layouts`` only at ``level`` lean in
+    a pitch, so a deck switched to standard or detailed keeps the type's other preferences). ``length``: the profile's ``length.target / cap`` (null: none),
     except that an env DECK_PITCH_TARGET / CAP set for the run wins (spec.PITCH_LENGTH_FROM_ENV). ``layouts``: the preferences the
     catalogue can draw today (the layout exists and takes the slide type), in the profile's order; ``not_built``: the ones it cannot
     yet (a layout deck-look has not built, or one that does not take that slide type), which the general rules stand in for.
@@ -309,6 +335,10 @@ def recipe(profile: dict | None, fmt: str = "pitch") -> dict:
     for part in parts:
         if "layouts" in part:
             out["layouts"] = {t: list(v) for t, v in part["layouts"].items()}
+    from . import less_text   # noqa: PLC0415
+    if level == "lean" and fmt != "full" and less_text.on() and isinstance(r.get("lean_layouts"), dict):   # deck-less-text: lean's own preferences
+        out["layouts"].update({t: list(v) for t, v in r["lean_layouts"].items()})
+    for part in parts:
         d = part.get("density") or {}
         if "level" in d:
             out["density"]["level"] = d["level"]

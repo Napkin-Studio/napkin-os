@@ -159,6 +159,32 @@ def words(sl) -> int:
     return sum(len(str(t).split()) for t, _ in _texts({**sl, "blocks": [b for b in sl.get("blocks", []) if b["kind"] != "copy"]}, human=False)[1:])
 
 
+def _block_words(sl: dict, bi: int) -> int:
+    """Visible words in one block, using the same exclusions and overlay as ``words``."""
+    bl = sl.get("blocks", [])[bi]
+    if bl.get("kind") == "copy" or bl.get("human"):
+        return 0
+    moved = spec.moved_map(sl)
+    if bi in moved and moved[bi] is None:
+        return 0
+    texts = []
+    for k in ("text", "title", "from", "to", "answer"):
+        if bl.get(k):
+            texts.append(bl[k])
+    texts.extend(bl.get("lines", []) or [])
+    for ii, it in enumerate(bl.get("items", []) or []):
+        if ii in (moved.get(bi) or ()):
+            continue
+        if isinstance(it, dict):
+            if not it.get("human"):
+                texts.append(it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip())
+        elif isinstance(it, list):
+            texts.extend(it)
+    texts.extend(x for row in bl.get("rows", []) or [] for x in row)
+    texts.extend(x.get("label", "") for x in (bl.get("chart") or {}).get("series", []))
+    return sum(len(str(t).split()) for t in texts)
+
+
 def profile_of(deck: dict) -> dict | None:
     """The deck type (profile) a deck was built as: from ``meta.profile``, else ``meta.built_from.type``; None for a deck
     that records none (built before types existed, or by assemble with no profile), which keeps every default."""
@@ -193,7 +219,8 @@ def insight_findings(deck: dict) -> list:
         st = next((b for b in sl["blocks"] if b["kind"] == "statement"), None)
         if not st:
             return [("warn", sid, "the insight slide has no three-line truth (a statement block)")]
-        sents = [x for x in re.split(r"(?<=[.!?])\s+", str(st.get("text", "")).strip()) if x]
+        from . import less_text   # noqa: PLC0415   deck-less-text: a lean slide says the tension, the rest in the aside under it
+        sents = [x for x in re.split(r"(?<=[.!?])\s+", less_text.truth_text(sl["blocks"])) if x]
         if len(sents) != 3:
             out.append(("warn", sid, f"the insight truth is {len(sents)} sentences; the form is three (people..., but..., so...)"))
         if len(sents) > 1 and not re.search(spec.TENSION_WORDS, sents[1], re.I):
@@ -393,10 +420,28 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             if not cl.get("refs") and cl.get("basis") not in ("creative", "opinion", "proposal"):
                 add("bare_claim", "error", sid, f"claim with no source and no basis: \"{cl.get('text', '')[:70]}\"")
         # budget
+        prefs_density = (deck.get("meta", {}).get("preferences") or {}).get("density") or {}
+        prefs_size = (deck.get("meta", {}).get("preferences") or {}).get("size") or {}
+        lean = (prefs_density.get("level") == "lean" and deck.get("meta", {}).get("format", "pitch") != "full"
+                and prefs_size.get("canvas") != "a4")
+        # word_budget keeps the type's own budget (and its blocker past 125%) at every density for the first UAT round:
+        # the tighter lean budget is carried by lean_words, which is minor and never gates "ready" (owner decision 6,
+        # 2026-11-29). Once the round confirms the budgets, word_budget at lean can read lean.body as the design says.
         budget = sl.get("budget") or spec.SLIDE_TYPES[sl["type"]]["words"]   # a written answer's budget comes from its criterion's weight
         w = words(sl)
         if w > budget and sid not in backup:
             add("word_budget", "error" if w > budget * 1.25 else "warn", sid, f"{w} words on screen, budget {budget} for {sl['type']}")
+        if lean and sid in story and sl["type"] not in ("appendix", "close"):
+            caps = spec.lean_budget(sl["type"], profile)
+            if w > caps["body"]:
+                add("lean_words", "warn", sid, f"{w} words on screen, lean budget {caps['body']} for {sl['type']} ({w - caps['body']} over)")
+            title_words = 0 if spec.unresolved_line(sl.get("title")) else len(str(sl.get("title") or "").split())
+            if title_words > caps["title"]:
+                add("title_words", "warn", sid, f"{title_words} title words, lean cap {caps['title']} for {sl['type']}")
+            for bi, bl in enumerate(sl.get("blocks", [])):
+                n = _block_words(sl, bi)
+                if n > caps["block"]:
+                    add("paragraph", "warn", sid, f"text block has {n} words, lean cap {caps['block']} for {sl['type']}")
         # empty slots
         if not sl.get("title"):
             add("empty_slot", "error", sid, "no title")
