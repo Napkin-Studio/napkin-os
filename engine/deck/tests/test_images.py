@@ -185,7 +185,7 @@ def test_a_generated_source_with_no_mark_data_is_not_refused_for_it(demo_stages,
 def test_a_generated_source_from_a_prompt_is_not_refused_for_confidential(demo_stages, tmp_path):
     from deck import run_deck
     try:
-        run_deck.main(["--stages", str(demo_stages), "--client", "x", "--project", "y", "--out", str(tmp_path), "--prompt-text", "p", "--picture-source", "generated"])
+        run_deck.main(["--stages", str(demo_stages), "--client", "x", "--project", "y", "--out", str(tmp_path), "--prompt-text", "p", "--picture-source", "generated", "--until", "deck"])
     except SystemExit as e:
         assert "Confidential" not in str(e.value) and "mark" not in str(e.value), str(e.value)
 

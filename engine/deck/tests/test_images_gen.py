@@ -279,7 +279,7 @@ def test_with_no_mark_data_pictures_are_still_planned(monkeypatch, stages, tmp_p
     """Owner, 26 Nov 2026: Confidential only keeps a part out of Napkin's own knowledge, so no mark data is not a reason to refuse pictures."""
     with_subjects(monkeypatch, stages, tmp_path)
     argv = ["--stages", str(stages), "--brief", str(stages / "brief_object.json"), "--client", "Lumen Water", "--project", "x", "--out", str(tmp_path / "o"),
-            "--no-qa", "--density", "detailed", "--images", "plan", "--dev", "--ledger", str(tmp_path / "l.jsonl"), "--deck-id", "d1"]
+            "--no-qa", "--density", "detailed", "--images", "plan", "--dev", "--ledger", str(tmp_path / "l.jsonl"), "--deck-id", "d1", "--until", "deck"]
     with contextlib.redirect_stdout(io.StringIO()) as buf:
         run_deck.main(argv)
     assert "card" in buf.getvalue()
