@@ -136,7 +136,7 @@ one Postgres transaction. This is the single write funnel — the version check
 | `superseded_by` | The decision that replaced this one |
 | `actor`, `handler`, `backend`, `scope` | Copied from `Ctx` — never from the body |
 | `polarity`, `reason_code`, `taxonomy_version`, `reviewer_role` | Verdicts |
-| `licence` | Classify: `{model, export, corpus}` per C2; `export` is always `true` and not read (C4) |
+| `licence` | Classify: `{model, export, corpus, no_rag, no_layers, no_training, no_evals}` per C2; `export` is always `true` and not read (C4) |
 | `rationale` | Required for `resolve`, `verdict` with polarity bad, `lease` force-take, and `approve`. The plain one-line summary older readers show: with `reasoning`, `decided` + its first `because` point, unless the writer supplied one |
 | `reasoning` | Why, in the shape of the foundation spec's decisions (below). Optional in the format — a person's edit has none. Required of the middleware on every `pin`, `contest`, `finding` and `verdict` and every proposal, and on what the document's app declares in the `reasoning` block of its `app/pipeline.yaml` (`kinds`, and `edits`: the data paths an edit must say why it wrote) — the layer applies the declaration and knows no app's fields (`napkin.middleware/1` §3). Never rewritten by compression |
 | `#[serde(flatten)] rest` | Unknown fields survive a read-modify-write |
@@ -230,7 +230,8 @@ reading). There are three players: Napkin, the ad agency and the client. The
 client owns the confidential material and shares it with the agency; the
 agency makes something with it and shares that with the client. The only
 party that must not see it is **Napkin's own systems**. So a part, fact or
-material marked Confidential (a `classify` mark with `corpus: false`, a brief
+material marked Confidential (a `classify` mark with any of the four
+exclusions below, or the older `corpus: false` or `model: false`, a brief
 part in `confidential_fields`, or a source or material whose licence is
 `client-confidential`) **is shown in full to the agency and to the client**:
 in the document, the client copy, the PDF and every other export, and Share.
@@ -239,21 +240,50 @@ category) or to RAG, never harvested into a layer (client-accepted harvest
 included), never used for evals, golden sets or training, and never kept in
 any Napkin-side store that outlives the agency's own documents (run logs
 with bodies included). Confidential is not an export filter: nothing a client
-sees is filtered by it.
+sees is filtered by it. **Models may take it** (Shrey, #369): Bedrock,
+Runway and every other model or picture call the agency's work makes may
+read a Confidential part; Confidential is never a model gate.
+
+**The split mark** (Sai for Shrey, 2026-11-29;
+`features/confidential-means-napkin-never-sees.clan` `design.split_mark`).
+Each Napkin-owned sink reads its own flag, and nothing else:
+
+| Flag | Keeps the part out of | Enforced at |
+|---|---|---|
+| `no_rag` | Napkin's own RAG: the corpus extract, the corpus build | `clan_sdk::extract` corpus profile; `engine/rag/chunking.py` `_read` |
+| `no_layers` | the knowledge layers (brand and category), harvest included | `server/napkin/pipeline/research.py` (`kept_out_of_layers`: material sources, fact appends, measure proposals), `campaign.py` (`roster_kept_out`) |
+| `no_training` | training and fine-tune exports, distilled digests | `engine/scripts/distil_pack.py` (`training_excluded`) |
+| `no_evals` | eval sets and goldens | `engine/rag/golden.py`, `engine/rag/labelset.py` |
+
+A part on a brief's `confidential_fields` carries all four. The readings
+are `clan_sdk::decision::{Licence::stated, Exclusions::resolve}`,
+`server/napkin/marks.py` and `engine/rag/exclusions.py`, held to one table by
+`scripts/check-confidential-policy.py`, which also fails on any reader that
+treats a mark as "do not send to a model".
 
 A `classify` decision records the mark. Its licence keeps the C2 shape
-`{model, export, corpus}`: `corpus: false` is the mark; `model` says whether
-the agency's own agents may read it on this document (a person's call, kept);
+`{model, export, corpus, no_rag, no_layers, no_training, no_evals}`. The four
+exclusions are independent; an absent one excludes nothing. `corpus: false`
+is the older spelling of `no_rag`, kept as an alias. A legacy mark (none of
+the four) with `model: false` reads as all four excluded, with model calls
+allowed; otherwise a legacy `corpus: false` reads as `no_rag` alone. For a
+part and a sink, the newest covering mark that states that sink decides
+(`clan-extract.md` §5.2). `model` is recorded as the person gave it and is
+not read: since 2026-11-29 it no longer says whether agents may read the part.
 `export` is always `true` and is not read (the client copy hides nothing).
+The Confidential control writes `model: true, export: true, corpus: false`
+and all four exclusions `true`; unmarking writes all four `false`.
 
 - On a field backed by a pinned fact, the mark supersedes the **fact's
   licence in the layer**, with the decision behind it. A document-only mark
   would still leak through the layer into the next campaign.
 - On authored text, it is a licence on the field in the document.
-- Enforced at gate G4 (prompt selection, `model: false` only), at every
-  Napkin-side write (layer writes, harvest, the corpus extract
-  (`clan-extract.md` §5), evals and run logs), and at the dossier promotion
-  check (W5-Z2). `compose_export` does not read it.
+- Enforced at every Napkin-side write, each by its own flag (the table
+  above), and at the dossier promotion check (W5-Z2). Not at gate G4: prompt
+  selection reads no mark (*withdrawn 2026-11-29*: G4 filtered `model: false`).
+  `compose_export` does not read it. Run logs and other long-lived stores are
+  outside the split until they feed RAG, layers, training or evals (owner,
+  2026-11-29); their retention is an open question on the feature record.
 
 ### Good and bad (L4)
 
@@ -910,8 +940,8 @@ email, attached as a file, or noted from a call.
    nothing in client review — the records, `/decisions`, the extract's
    rendering (§7.5.8) — filters by a `classify` mark. Nothing in client review
    reaches a model or the middleware (*2026-09-30*: the parts are found by the
-   host's own word match, §7.5.2a), so `model: false` has nothing to
-   withhold here.
+   host's own word match, §7.5.2a), and since 2026-11-29 no mark withholds
+   anything from a model anyway (§4 C4).
 7. **The Knowledge agent, shown; the host, recorded.** The shell shows the suggestions as
    the Knowledge agent's (the agent that reads what people send). The chain records the
    process that made them: `actor: process:host`, `handler:
@@ -1333,9 +1363,13 @@ freely, never redefine.
     bad verdict on it overridden (*2026-09-30*). A good verdict on a part the
     data does not hold needs its rationale too (`400`): it says why the part
     may stay empty. Neither holds: `404`, as before.
-  - `/classify {target, model, export, corpus, rationale}` — the mark is
-    recorded; taking it to the fact's licence in the layer (§4) is not built.
-    The view always sends `export: true, corpus: false` (§4 C4).
+  - `/classify {target, model, export, corpus?, no_rag?, no_layers?,
+    no_training?, no_evals?, rationale}` — the mark is recorded with all four
+    exclusions and `corpus` in step with `no_rag`; a body with none of the
+    four reads as the legacy shape (`model: false`: all four). A flag that is
+    not a boolean is `400`. Taking it to the fact's licence in the layer (§4)
+    is not built. The views always send `model: true, export: true,
+    corpus: false` and the four `true` (§4 C4; changed 2026-11-29).
   - `/resolve {contest, chosen, rationale}` — the contest resolved; a chosen
     value not yet pinned is pinned from the copy the research froze beside it,
     and a pin of the same identity it replaces is kept, marked `replaced_by`.

@@ -47,7 +47,7 @@ from ..rules import markets as market_rules
 from ..rules.confidence import fact_confidence
 from ..rules.quotes import find_quote
 from ..util import TaskError, iso, lid, slug, uid, ulid_like
-from .. import origin, reasoning as rsn, runlog
+from .. import marks, origin, reasoning as rsn, runlog
 from . import extract as extract_stage
 from . import report as report_stage
 from . import synthesise as synth_stage
@@ -285,6 +285,11 @@ class CampaignJob:
             if f not in camp:  # the person answered; the view's write has not reached us
                 camp[f] = {"value": v, "origin": "confirmed", "gate": GATES[f], "decision": "d_PENDINGANSWER"}
         self.W, self.W_facts, self.W_version, self.clan = W, facts, clan.get("version"), clan
+
+    def roster_kept_out(self) -> bool:
+        """Whether campaign.categories may not reach the brand layer's roster (marked Confidential: no_layers)."""
+        chain = ((self.clan or {}).get("decision_chain") or {}).get("decisions") or []
+        return marks.excluded(chain, self.doc, "campaign.categories", "layers", self.W)
 
     def wclan(self):
         out = {"id": self.doc, "version": self.W_version, "data": self.W, "facts": self.W_facts,
@@ -1326,6 +1331,11 @@ class CampaignJob:
                                     f"or say what it is.", ds, p, facts)
                 return self.ask("categories", "Which category is it? Type it.", [], True,
                                 f"{no_row}, and the material does not say its category.", ds, p, facts)
+        elif (cats_env and brand and cats_env.get("origin") in ("confirmed", "stated") and not cat_pins
+              and self.roster_kept_out()):
+            # A person settled the categories, and marked them Confidential (no_layers): the layer never learns them.
+            notes.append(f"{brand['name']}'s categories are marked Confidential, so the brand layer's roster does "
+                         f"not learn them.")
         elif cats_env and brand and cats_env.get("origin") in ("confirmed", "stated") and not cat_pins:
             # A person settled the categories: the brand layer learns the roster row.
             rdec = {"id": self.did("roster-write", subject_ref), "kind": "edit", "handler": self.handler,

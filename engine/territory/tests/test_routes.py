@@ -578,10 +578,12 @@ def test_the_run_counts_its_model_calls_and_prices_stay_out_of_the_document():
     assert "usd" not in json.dumps(d).lower()
 
 
-# ---------------------------------------------------------------- Confidential parts never reach a model or a route
+# ---------------------------------------------------------------- Confidential parts reach the model (the split mark, 2026-11-29)
 
 
-def test_a_marked_part_is_never_sent_and_a_route_that_repeats_it_is_dropped():
+def test_a_marked_part_is_sent_and_a_route_that_repeats_it_is_kept():
+    """Confidential keeps a part out of Napkin's own RAG, layers, training and evals; Bedrock may take it (Shrey, #369; Sai for Shrey,
+    2026-11-29). Until then this test asserted the opposite: the part was scrubbed from every call and a route repeating it was dropped."""
     secret = "the client is considering a merger in spring"
     def mark(x):
         brief = next(v for v in x["upstream"].values() if isinstance(v, dict) and "background" in v)
@@ -600,9 +602,9 @@ def test_a_marked_part_is_never_sent_and_a_route_that_repeats_it_is_dropped():
         return lambda u: (spent.append(u), inner(u))[1]
     outs.update({k: keep(k) for k in ("distance", "kill", "sort")})
     res = routes.explore(d, FakeLLM(outs), facts=FACTS, findings=FINDINGS, marks=[{"path": "background", "text": secret, "kind": "span"}])
-    assert sent and not any(secret in u for u in sent + spent)
-    assert not [t for t in res["territories"] if t["crew"] == "cr_core"]
-    assert secret not in json.dumps([res["territories"], res["expeditions"]])
+    assert sent and any(secret in u for u in sent + spent)
+    assert [t for t in res["territories"] if t["crew"] == "cr_core"]
+    assert secret in json.dumps(res["territories"])
 
 
 def test_short_marks_are_ignored_so_a_word_does_not_empty_the_brief():

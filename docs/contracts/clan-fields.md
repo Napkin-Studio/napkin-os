@@ -100,7 +100,7 @@ now stands, which replaces `window.__CLAN__.data` and fires `clan:dataupdated`.
 | Verify (a finding) | `/verify` — recorded in this document; shared with the agency once the client accepts the work |
 | Reject (a finding) | `/verdict` bad on `findings[id]` (reason required) |
 | Use this value (a contest) | `/resolve` (reason required) |
-| Confidential… | `/classify` — model, and why; `corpus: false` and `export: true` always (Napkin never learns from it; the client sees it: os-layer §4 C4) |
+| Confidential… | `/classify` — why; `model: true`, `export: true`, `corpus: false` and `no_rag`, `no_layers`, `no_training`, `no_evals` all `true` (kept out of Napkin's own RAG, layers, training and evals; models may still read it; the client sees it: os-layer §4 C4, the split mark 2026-11-29). The "agents may read it" choice is withdrawn |
 | Use the proposal (a data path, §6) | `/edit {path, value: <proposed_value>, rationale: "Used proposal <decision id>"}` |
 | Lock <noun> (the tray) | `/approve` — disabled while the tray lists anything |
 

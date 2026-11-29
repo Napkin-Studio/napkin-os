@@ -212,9 +212,17 @@ def _field_value(v):
     return v["value"] if isinstance(v, dict) and "value" in v and "origin" in v else v
 
 
+def _any_exclusion(licence) -> bool:
+    """Whether a classify mark keeps its part out of any of Napkin's own sinks: one of ``no_rag``, ``no_layers``, ``no_training``, ``no_evals``,
+    ``corpus: false`` (the older ``no_rag``), or a legacy ``model: false`` (Confidential). The same reading as the SDK's ``Licence::stated``,
+    server/napkin/marks.py and engine/rag/exclusions.py. Provenance only: no model or picture call is gated on it."""
+    lic = licence if isinstance(licence, dict) else {}
+    return any(lic.get(f) is True for f in ("no_rag", "no_layers", "no_training", "no_evals")) or lic.get("corpus") is False or (
+        lic.get("model") is False and not any(isinstance(lic.get(f), bool) for f in ("no_rag", "no_layers", "no_training", "no_evals")))
+
+
 def marks_from_data(data: dict, chain: list | None = None, doc_id: str | None = None, docs: dict | None = None) -> list:
-    """The parts a person marked Confidential, with their text: brief parts in ``confidential_fields``, parts a ``classify`` decision marked
-    ``model: false`` or ``corpus: false`` (the chain; the target is ``<document>#<path>``), and materials whose licence is
+    """The parts a person marked Confidential, as provenance with their text: brief parts in ``confidential_fields``, parts a ``classify`` decision marked (the chain; the target is ``<document>#<path>``), and materials whose licence is
     ``client-confidential``. ``[{path, text, kind}]``; an empty list means the checks ran and found none.
 
     A carried chain holds marks on several documents, so a ``classify`` target is looked up only in the document it names: ``data`` when
@@ -238,8 +246,7 @@ def marks_from_data(data: dict, chain: list | None = None, doc_id: str | None = 
     for d in chain or []:
         if not isinstance(d, dict) or d.get("kind") != "classify" or d.get("superseded_by"):
             continue
-        lic = d.get("licence") if isinstance(d.get("licence"), dict) else {}
-        if lic.get("model", False) and lic.get("corpus", False):
+        if not _any_exclusion(d.get("licence")):
             continue
         for tg in d.get("targets") or []:
             if isinstance(tg, str) and "#" in tg:

@@ -42,7 +42,7 @@ from pathlib import Path
 
 from . import carried, compare, contract, gates, insights, ladder, routes
 from .llm import prompt
-from .routes import NotReady, _Calls, _fit, _leaks, _scrub
+from .routes import NotReady, _Calls, _fit
 
 # ---------------------------------------------------------------- tunables, in one place
 
@@ -206,8 +206,6 @@ def _text(v, words: int, chars: int, ctx, *, trim: bool = False, what: str = "te
         raise Refused(f"the {what} names an internal id")
     if _LEAKY.search(t) or any(m in t for m in contract.TEXT_LEAKS) or contract.LEAK_WORDS.search(t):
         raise Refused(f"the {what} has text that is not meant for people")
-    if _leaks(t, ctx.marks):
-        raise Refused(f"the {what} repeats a part marked Confidential")
     return t
 
 
@@ -405,7 +403,7 @@ def _route_view(t: dict, handle: str, lean: str | None = None) -> dict:
 
 
 def _json(ctx, o) -> str:
-    return json.dumps(_scrub(o, ctx.marks), ensure_ascii=False, sort_keys=True)
+    return json.dumps(o, ensure_ascii=False, sort_keys=True)   # a Confidential part is sent like any other (2026-11-29)
 
 
 def _rules_view(rules: dict | None) -> dict | None:

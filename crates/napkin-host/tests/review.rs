@@ -309,6 +309,58 @@ fn a_confidential_mark_records_where_it_may_travel() {
 }
 
 #[test]
+fn the_confidential_button_writes_all_four_exclusions_and_allows_the_model() {
+    let f = fixture();
+    let input = Classify::parse(
+        &json!({ "target": format!("{}#facts[f_01JA0B3P4Q]", f.doc), "model": true, "export": true,
+                 "corpus": false, "no_rag": true, "no_layers": true, "no_training": true,
+                 "no_evals": true, "rationale": "Client NDA" })
+        .to_string(),
+    )
+    .unwrap();
+    run(&f, |c, d| review::classify(c, d, input)).unwrap();
+    let l = chain(&f).decisions[0].licence.clone().unwrap();
+    assert_eq!(l, clan_sdk::Licence::confidential());
+    assert_eq!(l.exclusions(), clan_sdk::Exclusions::CONFIDENTIAL);
+}
+
+#[test]
+fn an_older_body_with_model_false_is_read_as_confidential() {
+    // A client still sending {model, export, corpus}: model:false means
+    // Confidential now (owner, 2026-11-29). The person's model choice is
+    // recorded as given; nothing reads it as a ban on model calls.
+    let f = fixture();
+    let input = Classify::parse(
+        &json!({ "target": format!("{}#facts[f_01JA0B3P4Q]", f.doc), "model": false,
+                 "export": true, "corpus": false, "rationale": "Old client" })
+        .to_string(),
+    )
+    .unwrap();
+    assert!(input.no_rag && input.no_layers && input.no_training && input.no_evals);
+    run(&f, |c, d| review::classify(c, d, input)).unwrap();
+    let l = chain(&f).decisions[0].licence.clone().unwrap();
+    assert_eq!(l.model, Some(false));
+    assert_eq!(l.exclusions(), clan_sdk::Exclusions::CONFIDENTIAL);
+    // corpus alone (the older RAG-only mark) excludes RAG alone
+    let rag = Classify::parse(
+        r#"{"target":"x","model":true,"export":true,"corpus":false,"rationale":"x"}"#,
+    )
+    .unwrap();
+    assert!(rag.no_rag && !rag.no_layers && !rag.no_training && !rag.no_evals);
+    // an unmark: every flag false, corpus written in step
+    let open = Classify::parse(
+        r#"{"target":"x","model":true,"export":true,"no_rag":false,"no_layers":false,"no_training":false,"no_evals":false,"rationale":"x"}"#,
+    )
+    .unwrap();
+    assert!(open.corpus && !open.no_rag && !open.no_layers);
+    // a flag that is not a boolean is refused, never read as false
+    assert!(Classify::parse(
+        r#"{"target":"x","model":true,"export":true,"no_layers":"yes","rationale":"x"}"#
+    )
+    .is_err());
+}
+
+#[test]
 fn resolving_a_contest_pins_the_pick_and_marks_the_pin_it_replaces() {
     let f = fixture();
     let input = Resolve::parse(
