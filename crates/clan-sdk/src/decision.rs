@@ -880,6 +880,35 @@ pub(crate) mod tests {
         assert_eq!(back.exclusions(), Exclusions::CONFIDENTIAL);
     }
 
+    /// The same table as scripts/check-confidential-policy.py's TABLE, which holds
+    /// server/napkin/marks.py and engine/rag/exclusions.py to it: one reading in three languages.
+    #[test]
+    fn the_shared_table_of_marks_reads_the_same_here() {
+        let table: &[(&str, [bool; 4])] = &[
+            ("{model: false, export: true, corpus: false}", [true, true, true, true]),
+            ("{model: false}", [true, true, true, true]),
+            ("{model: true, export: false, corpus: false}", [true, false, false, false]),
+            ("{model: true, export: true, corpus: true}", [false, false, false, false]),
+            ("{}", [false, false, false, false]),
+            (
+                "{model: true, export: true, corpus: false, no_rag: true, no_layers: true, no_training: true, no_evals: true}",
+                [true, true, true, true],
+            ),
+            ("{model: true, no_layers: true}", [false, true, false, false]),
+            ("{model: true, corpus: false, no_layers: true}", [true, true, false, false]),
+            ("{model: false, no_evals: true}", [false, false, false, true]),
+            (
+                "{no_rag: false, no_layers: false, no_training: false, no_evals: false, corpus: true}",
+                [false, false, false, false],
+            ),
+        ];
+        for (yaml, want) in table {
+            let l: Licence = serde_yaml::from_str(yaml).unwrap();
+            let e = l.exclusions();
+            assert_eq!([e.rag, e.layers, e.training, e.evals], *want, "{yaml}");
+        }
+    }
+
     #[test]
     fn the_newest_mark_that_states_a_sink_decides_it() {
         let newer: Licence = serde_yaml::from_str("no_layers: false\n").unwrap();
