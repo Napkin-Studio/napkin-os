@@ -1367,6 +1367,15 @@ def main(argv=None):
                 bmeta = None
         rep["pitch_ready"] = pitch_ready.apply(deck, inp, st, client=a.client, project=a.project, agency=a.agency,
                                                brief_meta=bmeta if isinstance(bmeta, dict) else None)
+    from . import figures   # the figure guard: a number no input states never reaches a slide (stage b and d's figures rule, backstopped)
+    cut = figures.guard(deck, inp)   # after pitch-ready, so a figure its evidence pass licenses stays
+    if cut:
+        rep["figures_removed"] = cut
+        if spec.PITCH_READY and kind != "investor":   # and on the needs-a-person list (cover notes and appendix)
+            pitch_ready.list_removed_figures(deck)
+    paged = assemble.paginate_sources(deck)   # a Sources table too long for one slide goes on as many pages as it needs
+    if paged:
+        rep["sources_pages"] = 1 + paged
     sources, held, plan_res, stale_gen = {}, [], None, []
     if a.pictures or supplied:   # pictures that already exist: records and assets only; nothing is made, sent or spent
         try:
@@ -1401,6 +1410,16 @@ def main(argv=None):
             wrapped = isinstance(review, dict) and "review" in review
             review = review.get("review", review) if isinstance(review, dict) else {}
             terr = (st.get("c") or {}).get("territories") or []
+            if spec.PICTURE_PLAN and a.images != "off":   # the picture plan: one scene brief per deck and the per-brief names (deck/scene.py)
+                from . import scene as scn   # noqa: PLC0415
+                evm = ""
+                if a.evidence:
+                    try:
+                        evm = str(json.loads(a.evidence.read_text()).get("market") or "")
+                    except (ValueError, OSError):
+                        evm = ""
+                deck["meta"]["scene"] = scn.scene_brief(inp, st, evm)
+                deck["meta"]["scene_names"] = scn.names_for(inp, a.client, [a.project, a.agency])
             if a.images != "off":
                 plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all")
             gen = images.load_generated(a.stages) if a.pictures else None
@@ -1499,6 +1518,11 @@ def main(argv=None):
     rep["stages"]["validate"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
     (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
+    if spec.SHOW_WORK and kind != "investor" and (st.get("d") or {}).get("campaign_line"):   # the concept pack beside the deck (deck/concept_pack.py)
+        from . import concept_pack   # noqa: PLC0415
+        pack = concept_pack.build(st, deck)
+        concept_pack.write(pack, a.out)
+        rep["concept_pack"] = {"files": ["concept_pack.json", "concept_pack.md"], "missing": pack["missing"], "checks": len(pack["checks"])}
     if a.until == "deck":
         rep["slides"] = len(deck["order"])
         rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}

@@ -116,3 +116,72 @@ def confidential_hit(text: str, deny: dict) -> str | None:
     if re.search(r"\d", text) and any(re.fullmatch(r"\d+", w) for w in deny["words"]):
         return "would draw on a Confidential part"
     return None
+
+
+# ---------------------------------------------------------------------------------------------------------- the scene lint (picture plan)
+# Hard rules only (owner decision, 26 Nov 2026, #374): the scene lint refuses exactly what lint_text refuses with no Confidential deny-list
+# and no approved-word list (a printable-ASCII shape, no quotation mark, no digit, no number in words, no capital in mid-sentence, no style
+# of someone, no brand, no banned imagery), plus two name and figure rules of the picture plan: a per-brief name in any case (``names``)
+# and a statistic ('three in four', 'per cent'). An everyday describing word ('kraft', 'kibble', 'pegboard') passes.
+
+STATISTIC = re.compile(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:every\s+)?"
+                       r"(?:two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b|\bper\s?cent\b|\bpercent\b", re.I)
+
+
+def name_words(names) -> dict:
+    """A per-brief names deny-list from ``names`` (client, brands, products, competitors, people, places, job codes, and every capitalised
+    word of the brief that is not a common word): ``{"words": {...}, "phrases": [...]}``, all lower case."""
+    ok = allowed()
+    words, phrases = set(), []
+    for n in names or ():
+        toks = tokens(n)
+        if len(toks) > 1:
+            phrases.append(" ".join(toks))
+        words |= {t for t in toks if len(t) >= 3 and (t not in ok or len(toks) == 1)}
+    return {"words": words, "phrases": phrases}
+
+
+#: Typographic marks a model writes in plain prose, as their ASCII forms (a scene card is normalised before it is linted or sent).
+TYPOGRAPHIC = {"\u2019": "'", "\u2018": "'", "\u201c": "", "\u201d": "", "\u2014": ", ", "\u2013": "-", "\u2026": "...", "\u00a0": " ", "\u00ad": ""}
+
+
+def plain(text: str) -> str:
+    """``text`` with typographic apostrophes, dashes, ellipses and spaces as plain ASCII (curly double quotes dropped)."""
+    t = str(text or "")
+    for k, v in TYPOGRAPHIC.items():
+        t = t.replace(k, v)
+    return re.sub(r"\s+([,.;:])", r"\1", " ".join(t.split()))
+
+
+def unapostrophe(text: str) -> str:
+    """For the lint only: possessives and contractions without their apostrophe (household's -> household, doesn't -> does not,
+    o'clock -> clock), so an apostrophe left over is a real quotation mark."""
+    t = re.sub(r"\bo'clock\b", "clock", str(text or ""), flags=re.I)
+    t = re.sub(r"(?<=[A-Za-z])n't\b", " not", t)
+    t = re.sub(r"(?<=[A-Za-z])'(?:re|ll|ve|d|m)\b", "", t)
+    t = re.sub(r"(?<=[A-Za-z])'s\b", "", t)
+    return re.sub(r"(?<=[A-Za-z]s)'(?=[\s,.;:!?]|$)", "", t)
+
+
+def lint_scene(text: str, banned=(), names: dict | None = None) -> str | None:
+    """Why a scene may not go to a picture model, or None when it may (the picture plan's lint, hard rules only). ``lint_text``'s rules with
+    no deny-list and no allow words, on the text with its possessives and contractions unapostrophed; then a statistic, and a brand or
+    per-brief name (``names``: name_words) in any case."""
+    t = str(text or "")
+    if not t.strip():
+        return "it is empty"
+    t = unapostrophe(t)   # a possessive or a contraction is not a quotation mark ('the household's meter', 'doesn't')
+    why = lint_text(t, banned)
+    if why:
+        return why
+    if STATISTIC.search(t):
+        return "it holds a statistic"
+    low = " ".join(tokens(t))
+    nm = names or {"words": set(), "phrases": []}
+    for ph in nm["phrases"]:
+        if re.search(rf"\b{re.escape(ph)}\b", low):
+            return "it names the client, a brand or a person of this brief"
+    for w in tokens(t):
+        if w in nm["words"] or (w.endswith("s") and w[:-1] in nm["words"]):
+            return "it names the client, a brand or a person of this brief"
+    return None
