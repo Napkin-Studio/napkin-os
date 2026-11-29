@@ -218,9 +218,23 @@ def test_a_live_retry_drops_the_stage_and_after_queues_the_note_once_and_acts_on
     assert ge.act(stages, [r], "territories", live=True)["handled"] == [], "already handled"
 
 
+def test_a_request_for_a_gate_the_run_has_not_reached_waits_even_when_its_stage_file_exists(stages):
+    """Codex review: d_idea.json is written but the run still holds gate 2 (or the approvals are in flight): an idea ask waits, never refused."""
+    order = ("storyline", "territories", "idea")
+    r = req("r7", "idea", "retry", note="braver")
+    out = ge.act(stages, [r], "territories", live=True, order=order, current="territories")
+    assert out["handled"] == [] and "r7" not in ge.read_ledger(stages)["requests"] and (stages / "d_idea.json").exists()
+    out = ge.act(stages, [r], None, live=True, order=order, current="idea")   # stage d being written again: still waits
+    assert out["handled"] == []
+    out = ge.act(stages, [r], "idea", live=True, order=order, current="idea")
+    assert out["handled"] == ["r7"] and ge.view(stages)["requests"]["r7"]["status"] == "done"
+    ge.act(stages, [req("r8", "territories", "retry")], None, live=True, order=order, current=None)   # every gate passed: refused in words
+    assert "past the territories gate" in ge.view(stages)["requests"]["r8"]["message"]
+
+
 def test_a_request_at_a_gate_the_run_does_not_hold_is_refused(stages):
     ge.act(stages, [req("r3", "storyline", "retry")], "idea", live=True)
-    assert (stages / "b_storyline.json").exists() and "not at the storyline gate" in ge.view(stages)["requests"]["r3"]["message"]
+    assert (stages / "b_storyline.json").exists() and "past the storyline gate" in ge.view(stages)["requests"]["r3"]["message"]
 
 
 def test_a_request_whose_stage_is_not_written_yet_waits(stages):
@@ -241,10 +255,14 @@ def test_your_own_idea_live_rewrites_stage_d_around_it_and_pins_the_line_and_sen
     assert assemble.idea_person_line(d) == own["line"]
 
 
-def test_your_own_idea_in_a_replay_puts_the_words_in_and_says_the_executions_are_recorded(stages):
+def test_your_own_idea_in_a_replay_is_refused_in_words_and_nothing_changes(stages):
+    """Owner (Sai, 2026-11-29): on a replay 'Build the work around my idea' is off, like Retry; one that arrives anyway is refused."""
+    before = (stages / "d_idea.json").read_bytes()
     out = ge.act(stages, [req("r6", "idea", "own", own={"line": "Kettle off.", "idea": "Summer tea."})], "idea", live=False)
-    d = json.loads((stages / "d_idea.json").read_text())
-    assert d["campaign_line"] == "Kettle off." and "Replay" in out["notices"][0] and not (stages / "fit.json").exists()
+    assert out["handled"] == ["r6"] and out["dropped"] == [] and (stages / "d_idea.json").read_bytes() == before
+    assert (stages / "fit.json").exists() and ge.read_ledger(stages)["pins"] == {}, "no line and sentence swap, no pin"
+    msg = ge.view(stages)["requests"]["r6"]
+    assert msg["status"] == "refused" and "needs a live run" in msg["message"] and "needs a live run" in out["notices"][0]
 
 
 @pytest.mark.parametrize("bad, words", [
@@ -313,6 +331,40 @@ def test_a_live_retry_through_the_server_calls_the_stubbed_model_with_the_note(t
     assert v["run"]["human"]["requests"]["rq1"]["status"] == "done"
 
 
+def test_an_idea_ask_sent_while_the_run_holds_gate_two_waits_and_is_acted_on_at_gate_three(tmp_path, monkeypatch):
+    """Codex review, through the server: the ask is kept pending while gate 2 is held (stage d already on disk), then acted on once gate 3
+    is held. One stubbed model call; no live or paid call."""
+    from deck import run_deck
+    from deck import stages as stg
+    prompts = []
+    monkeypatch.setattr(stg, "_call", lambda stage, user, system: (prompts.append((stage, user)), ({}, {"usd": 0.0}))[1])
+
+    def fake_main(argv):
+        sdir = Path(argv[argv.index("--stages") + 1])
+        stg._call("d", "write the idea", "sys")
+        shutil.copy(FERN / "stages" / "d_idea.json", sdir / "d_idea.json")
+        return {}
+    monkeypatch.setattr(run_deck, "main", fake_main)
+    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_LIVE": "1"}))
+    body = {"doc": "w1", "inputs": {"prompt": {"text": (FERN / "prompt.txt").read_text()}, "kind": "agency"}, "mode": "live", "render": False,
+            "requests": [req("rq9", "idea", "retry", note="Warmer")]}
+    d = s.docs.setdefault("w1", srv.Doc(s.s.data / "w1", "w1"))
+    d.folder = s.s.data / "w1" / srv.inputs_key(body["inputs"])
+    d.stages.mkdir(parents=True)
+    for f in ("a0_intake.json", "a_requirements.json", "b_storyline.json", "insight_judge.json", "c_territories.json", "d_idea.json"):
+        shutil.copy(FERN / "stages" / f, d.stages / f)
+    v = s.run({**body, "approvals": {"storyline": YES}})
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "territories" and "human" not in v["run"], "the ask waits"
+    s.run({**body, "approvals": {"storyline": YES, "territories": YES}})
+    for _ in range(200):
+        if not s.docs["w1"].running():
+            break
+        time.sleep(0.02)
+    v = s.view(s.docs["w1"])
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "idea" and v["run"]["human"]["requests"]["rq9"]["status"] == "done", v
+    assert len(prompts) == 1 and prompts[0][0] == "d" and "Warmer" in prompts[0][1]
+
+
 # ---------------------------------------------------------------- over HTTP, in a replay (the Fernley recording, no model)
 
 INPUTS = {"prompt": {"text": (FERN / "prompt.txt").read_text().strip(), "client": "Fernley Drinks Ltd (FICTIONAL)", "project": "Fernley Tea 2027", "agency": ""},
@@ -377,6 +429,10 @@ def test_over_http_gate_two_and_three_edits_apply_on_approval_and_a_retry_in_rep
     assert c["territories"][0]["name"] == "Tea Goes Out" and c["territories"][-1]["origin"] == "human"
     assert stage(engine, "c_territories.agents.json")["territories"][0]["name"] == "Tea's Day Out", "the agents' routes are kept"
     gi = v["run"]["gate"]
+    own = req("rq2", "idea", "own", own={"line": "Kettle off.", "idea": "Summer tea."})
+    v = go(engine, approvals={"storyline": YES, "territories": {**YES, "picked": "T1"}}, territories_edit=te, requests=[own])
+    assert v["run"]["human"]["requests"]["rq2"]["status"] == "refused" and "needs a live run" in v["run"]["human"]["requests"]["rq2"]["message"]
+    assert stage(engine, "d_idea.json")["campaign_line"] == "Tea's day out." and v["run"]["mode"] == "replay", "a replay never swaps the line in"
     ie = {"base": gi["base"], "line": "Kettle off, summer on.", "idea": gi["idea"]["sentence"], "by": "human:ana", "at": AT}
     v = go(engine, approvals={"storyline": YES, "territories": YES, "idea": YES}, territories_edit=te, idea_edit=ie)
     assert v["state"] == "done", v.get("error")

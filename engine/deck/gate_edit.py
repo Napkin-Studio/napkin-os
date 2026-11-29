@@ -19,9 +19,9 @@ Owner (Sai, for Shrey, 2026-11-29): "Extend Shrey's editor". Every gate edits th
 
   - a retry removes that stage's file and everything after it and queues the person's note for that stage's next call (live only: a
     replay cannot write a stage again, and says so);
-  - an own idea (gate 3) pins the person's line and sentence: live, stage d is written again around them (the note asks for it) and
-    ``reapply_pins`` puts them back over whatever the model wrote; a replay puts them into the recorded stage d and says the
-    executions are the recording's.
+  - an own idea (gate 3) pins the person's line and sentence: stage d is written again around them (the note asks for it) and
+    ``reapply_pins`` puts them back over whatever the model wrote. Live only: a replay refuses it in words, as it refuses a retry
+    (owner, 2026-11-29), and changes nothing.
 
 No model is called here. The fixtures in the tests are invented.
 """
@@ -270,10 +270,24 @@ def _drop(stages: Path, names) -> list:
     return gone
 
 
-def act(stages: Path, requests: list, held: str | None, live: bool) -> dict:
+#: The gates in the run's order (an agency deck's; a deck type may hold fewer).
+GATE_ORDER = ("storyline", "territories", "idea")
+
+
+def act(stages: Path, requests: list, held: str | None, live: bool, order: tuple | list | None = None, current: str | None = "") -> dict:
     """Act on the gate requests not handled yet, in order, at the gate the run holds (``held``). Returns ``{handled: [ids], dropped:
-    [files], notices: [..]}``. A request at a gate the run does not hold is refused in words (an approval made before a rewrite must
-    never pass it); one whose stage file is not written yet waits. Each handled request is in the ledger with its status and message."""
+    [files], notices: [..]}``. Where a request stands is read from the run's own gate position, never from which stage files exist:
+    ``order`` is the gates this run holds, ``current`` the gate the run is at (held, or the next one its stages are being written for;
+    None once every gate is passed; left out, it is ``held``).
+
+    - a request for ``held`` is acted on;
+    - one for a gate the run has not reached yet (later in ``order``, or ``current`` while its stage is still being written) waits,
+      unrecorded, even when an older stage file for it is on disk (Codex review: approvals in flight must not refuse it);
+    - one for a gate the run has passed is refused in words (an approval made before a rewrite must never pass it), as is one for a
+      gate this deck does not hold.
+    Each handled request is in the ledger with its status and message."""
+    order = tuple(order or GATE_ORDER)
+    current = held if current == "" else current
     stages = Path(stages)
     ledger = read_ledger(stages)
     out = {"handled": [], "dropped": [], "notices": []}
@@ -289,12 +303,17 @@ def act(stages: Path, requests: list, held: str | None, live: bool) -> dict:
         if r["id"] in ledger["requests"]:
             continue
         stage = GATE_STAGE[r["gate"]]
+        here, now_at = (order.index(r["gate"]) if r["gate"] in order else -1), (order.index(current) if current in order else len(order))
+        if here >= 0 and (here > now_at or (here == now_at and r["gate"] != held)):
+            continue   # the run has not reached this gate yet: it waits
         if not (stages / STAGE_FILE[stage]).exists():
             continue   # its stage is not written yet: it waits
         rec = {"gate": r["gate"], "kind": r["kind"], "by": r["by"], "at": r["at"]}
         try:
+            if here < 0:
+                raise EditRefused(f"this deck has no {r['gate']} gate, so this was not done")
             if r["gate"] != held:
-                raise EditRefused(f"the run is not at the {r['gate']} gate any more, so this was not done: ask again at the gate that is open")
+                raise EditRefused(f"the run is past the {r['gate']} gate, so this was not done: ask again at the gate that is open")
             msg = _act(stages, ledger, r, stage, live, out)
             ledger["requests"][r["id"]] = {**rec, "status": "done", "message": msg}
         except EditRefused as e:
@@ -312,17 +331,14 @@ def _act(stages: Path, ledger: dict, r: dict, stage: str, live: bool, out: dict)
         out["dropped"] += _drop(stages, [STAGE_FILE[stage], *COMPANIONS[stage], *downstream(stage)])
         ledger["notes"][stage] = retry_note(r["gate"], r.get("note") or "")
         return "the step is written again once, with your note" if r.get("note") else "the step is written again once"
-    own = r["own"]   # an own idea at gate 3
+    # an own idea at gate 3. Owner (Sai, 2026-11-29): a replay cannot write the work around it, so it changes nothing (as a retry)
+    if not live:
+        raise EditRefused("a replay cannot write the work around your idea: building the work around your idea needs a live run")
+    own = r["own"]
     ledger["pins"]["d"] = {"campaign_line": own["line"], "idea": own["idea"], "by": who(r["by"]), "at": r["at"], "request": r["id"]}
-    if live:
-        out["dropped"] += _drop(stages, [STAGE_FILE[stage], *COMPANIONS[stage], *downstream(stage)])
-        ledger["notes"][stage] = own_idea_note(own, r.get("note") or "")
-        return "your idea is pinned; the work is written again around it"
-    write_ledger(stages, ledger)
-    reapply_pins(stages)
-    out["dropped"] += _drop(stages, downstream(stage))
-    out["notices"].append("Replay: your idea's line and sentence are in, but the executions are the recording's; a live run writes them around your idea.")
-    return "your idea's line and sentence are in (replay: the executions are the recording's)"
+    out["dropped"] += _drop(stages, [STAGE_FILE[stage], *COMPANIONS[stage], *downstream(stage)])
+    ledger["notes"][stage] = own_idea_note(own, r.get("note") or "")
+    return "your idea is pinned; the work is written again around it"
 
 
 def retry_note(gate: str, note: str) -> str:

@@ -494,7 +494,7 @@ class Server:
             present = {p.name for p in d.stages.glob("*.json")}
             self.check_type_change(d, req, present)   # deck-types: before anything runs or spends
             until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), auto_gates(d.stages))
-            if req.get("requests") and self.apply_requests(d, req, held):   # deck-gate-edits: a retry or an own idea removed stage files
+            if req.get("requests") and self.apply_requests(d, req, held, until):   # deck-gate-edits: a retry or an own idea removed stage files
                 present = {p.name for p in d.stages.glob("*.json")}
                 until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), auto_gates(d.stages))
             self.apply_storyline(d, req, present)
@@ -666,6 +666,8 @@ class Server:
                             written=[f"{k}" for k in (d.pay or {}).get("exports", {})], done=(d.pay or {}).get("done"))
         if d.images and d.state == "done":
             run = {**run, "images": d.images}
+        if d.req:   # deck-gate-edits: replay or live, so the page can say what needs a live run before it is asked
+            run = {**run, "mode": d.req["mode"]}
         human = gate_edit.view(d.stages)
         if human:   # deck-gate-edits: what the engine did with each retry or own idea the person asked for
             run = {**run, "human": human}
@@ -802,10 +804,13 @@ class Server:
         if req["mode"] != "live":
             d.notices.append("Replay: your storyline shapes the deck's story slides. The recorded territories and idea were written from the agents' storyline.")
 
-    def apply_requests(self, d: Doc, req: dict, held: str | None) -> bool:
+    def apply_requests(self, d: Doc, req: dict, held: str | None, until: str | None) -> bool:
         """The person's asks that need the model (deck-gate-edits: retry, own idea), at the gate the run holds, before the segment is
-        planned. True when a stage file was removed (the plan is made again)."""
-        got = gate_edit.act(d.stages, req["requests"], held, live=req["mode"] == "live")
+        planned. Where each stands is the run's own gate position (the held gate, else the gate of the stage the run writes next, else
+        past every gate), never the stage files on disk. True when a stage file was removed (the plan is made again)."""
+        plan = plan_for(req["kind"], req.get("type_stages"))
+        current = held or next((g for s, g in plan if s == until), None)
+        got = gate_edit.act(d.stages, req["requests"], held, live=req["mode"] == "live", order=[g for _, g in plan], current=current)
         d.notices += got["notices"]
         return bool(got["dropped"])
 
