@@ -457,6 +457,11 @@ def chunk_dandad_groups(paths: list[Path]) -> list[dict]:
                      "disciplines": sorted({e["sector_full"] for e in members if e["sector_full"]})[:20],
                      "stage": "production", "award_tier": None,
                      "tags": sorted({t for e in members for t in (e["meta"].get("tags") or []) if isinstance(t, str)})[:12]}
+        # The parent quotes every member: a member marked Confidential for evals or training marks the group too
+        # (no_rag members never get here: _read skipped them).
+        for sink in ("evals", "training"):
+            if any(exclusions.excluded(e["meta"], sink) for e in members):
+                base_meta[exclusions.FLAGS[sink]] = True
         title = f"D&AD {disc} winners ({year})" if year else f"D&AD {disc} winners"
         header = " · ".join(p for p in [title, "D&AD", disc, f"{len(members)} entries"] if p)
         bullets = "\n".join(f"- {e['title']}: {_first_sentence(e['overview'])}" for e in members)

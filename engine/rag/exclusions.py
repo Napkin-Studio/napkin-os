@@ -56,7 +56,43 @@ def of_frontmatter(meta) -> dict:
 
 
 def excluded(meta, sink: str) -> bool:
-    """Whether a corpus file with this frontmatter is kept out of ``sink`` (one of SINKS)."""
+    """Whether a corpus file with this frontmatter is kept out of ``sink`` (one of SINKS). A chunk's metadata is its
+    file's frontmatter plus identity fields (chunking._mk), so a retrieved hit's metadata answers the same way."""
     if sink not in SINKS:
         raise ValueError(f"unknown sink {sink!r}: one of {', '.join(SINKS)}")
     return of_frontmatter(meta)[sink]
+
+
+def _meta_of(hit) -> dict:
+    """A retrieval hit's chunk metadata: a store row or retrieve() dict (``metadata``), or a brief_context.Hit."""
+    m = hit.get("metadata") if isinstance(hit, dict) else getattr(hit, "metadata", None)
+    return m if isinstance(m, dict) else {}
+
+
+def keep_for(hits, sink: str) -> list:
+    """The retrieval hits that may enter ``sink``, in order: eval sets and goldens built from what retrieval returns
+    (labelset pairs, calibration pools, golden reports, path comparisons) call this with "evals" before a hit's text
+    or id is written or judged. A no_evals file is still indexed (only no_rag keeps it out of RAG), so retrieval can
+    return it; this is where it is kept out."""
+    return [h for h in hits or [] if not excluded(_meta_of(h), sink)]
+
+
+def index_excluded_sources(index_dir, sink: str) -> set:
+    """The chunk ``source`` values (file names) and doc ids of every chunk in a local index (``<index>/chunks.jsonl``)
+    kept out of ``sink``: for hits that reach an eval without their metadata (parse_brief's loop evidence carries only a
+    ``source › section`` citation). Empty when the index is not on disk."""
+    import json
+    from pathlib import Path
+    p = Path(index_dir) / "chunks.jsonl"
+    out: set = set()
+    if not p.exists():
+        return out
+    with p.open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            md = r.get("metadata") or {}
+            if excluded(md, sink):
+                out.update(x for x in (r.get("source"), md.get("doc_id")) if x)
+    return out

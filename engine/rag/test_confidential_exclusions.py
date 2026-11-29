@@ -106,3 +106,73 @@ def test_the_engine_reading_agrees_with_the_server_reading():
     for lic in ({"model": False}, {"model": True, "corpus": False}, {"model": True, "corpus": True}, {},
                 {"no_layers": True}, {"model": False, "no_evals": True}, {"corpus": False, "no_training": True}):
         assert exclusions.of_licence(lic) == server.exclusions(lic), json.dumps(lic)
+
+
+# ---- eval data built from what retrieval returns (Codex review, 2026-11-29) --------------------------------------
+# A no_evals file is still indexed (only no_rag keeps it out of RAG), so retrieval can return its passages. Every eval
+# set built from hits keeps them out, not only those built from files.
+
+def _hit(doc_id, text, **front):
+    import brief_context as bc
+    md = {"doc_id": doc_id, "source": "ipa", **front}
+    return bc.Hit(cite=f"c_{doc_id}", doc_id=doc_id, source="ipa", bucket="exemplars", title=doc_id, section="Overview",
+                  header="", text=text, score=1.0, metadata=md)
+
+
+def test_a_retrieved_no_evals_passage_never_lands_in_pairs_jsonl(tmp_path, monkeypatch):
+    import brief_context as bc
+    import labelset
+    import rag
+    monkeypatch.setattr(labelset, "OUT", tmp_path)
+    monkeypatch.setattr(rag, "open_store", lambda *a, **k: object())
+    (tmp_path / "briefs.jsonl").write_text(json.dumps({"doc_id": "ipa:b1", "brand": "B", "category": "drinks",
+                                                       "problem": "p", "objective": "o", "audience": "a"}) + "\n")
+    secret = "SECRET-NO-EVALS passage text from a Confidential file"
+    hits = [_hit("evalco", secret, no_evals=True), _hit("openco", "an open passage"),
+            _hit("oldco", "a legacy Confidential passage", licence={"model": False})]
+
+    class Ctx:
+        blocks = {b: bc.Block(bucket=b, hits=list(hits)) for b in labelset.PER_BUCKET}
+    monkeypatch.setattr(bc, "build", lambda *a, **k: Ctx())
+    labelset.cmd_pairs()
+    out = (tmp_path / "pairs.jsonl").read_text()
+    assert "SECRET-NO-EVALS" not in out and "legacy Confidential" not in out
+    rows = [json.loads(l) for l in out.splitlines()]
+    assert rows and {r["doc_id"] for r in rows} == {"openco"}
+    assert {r["rank"] for r in rows if r["bucket"] == "exemplars"} == {0}, "ranks count the kept hits"
+
+
+def test_a_stale_pairs_file_never_reaches_prelabelling(tmp_path):
+    import labelset
+    (tmp_path / "chunks.jsonl").write_text(
+        json.dumps({"source": "evalco.md", "metadata": {"doc_id": "evalco", "no_evals": True}}) + "\n"
+        + json.dumps({"source": "openco.md", "metadata": {"doc_id": "openco"}}) + "\n")
+    pairs = [{"doc_id": "evalco", "text": "x"}, {"doc_id": "openco", "text": "y"}]
+    assert labelset.drop_no_evals_pairs(pairs, tmp_path) == [{"doc_id": "openco", "text": "y"}]
+    assert exclusions.index_excluded_sources(tmp_path, "evals") == {"evalco.md", "evalco"}
+    assert exclusions.index_excluded_sources(tmp_path / "missing", "evals") == set()
+
+
+def test_calibration_pools_and_golden_reports_never_hold_a_no_evals_hit():
+    import calibrate
+    rows = [{"id": "r1", "text": "SECRET", "metadata": {"doc_id": "evalco", "no_evals": True}},
+            {"id": "r2", "text": "open", "metadata": {"doc_id": "openco"}}]
+    case = {"query": "q", "source": "ipa", "expected_doc_id": "evalco", "accept": ["evalco"], "holdout": False,
+            "bucket": "exemplars", "kind": "templated"}
+    pools = calibrate.build_pools([case], lambda q, k, w: list(rows))
+    assert pools[0]["doc_ids"] == ["openco"] and all("SECRET" not in p.text for p in pools[0]["passages"])
+    rep = golden.evaluate([case], lambda q, k, w: list(rows), ks=(1,))
+    assert rep["misses"] and "evalco" not in rep["misses"][0]["got"]
+
+
+def test_a_dandad_group_quoting_a_no_evals_entry_is_marked_too(tmp_path):
+    body = ("# {t}\n\n## Overview\n{t} is a book design for a publisher that reframed the reading of a classic novel "
+            "for younger readers across many formats and editions in print and online.\n")
+    for name, front in (("one", ""), ("two", "no_evals: true\n")):
+        (tmp_path / f"{name}.md").write_text(f"---\nsource: dandad\nsector: Book Design\nyear: 2025\nid: {name}\n{front}---\n"
+                                             + body.format(t=name.title()))
+    chunks = chunking.chunk_dandad_groups(sorted(tmp_path.glob("*.md")))
+    parent = next(c for c in chunks if c["metadata"]["level"] == "parent")
+    assert exclusions.excluded(parent["metadata"], "evals") and not exclusions.excluded(parent["metadata"], "rag")
+    child = {c["metadata"]["entry_id"]: c for c in chunks if c["metadata"]["level"] == "child"}
+    assert exclusions.excluded(child["two"]["metadata"], "evals") and not exclusions.excluded(child["one"]["metadata"], "evals")

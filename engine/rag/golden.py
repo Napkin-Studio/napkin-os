@@ -233,7 +233,8 @@ def evaluate(cases: list[dict], search, ks=(5, 10), filtered: bool = True, limit
     misses: list[dict] = []
     for c in (cases[:limit] if limit else cases):
         where = {"source": c["source"]} if filtered else None
-        hits = search(c["query"], kmax, where)
+        # a no_evals chunk is never part of an eval: not scored, not named among the misses
+        hits = exclusions.keep_for(search(c["query"], kmax, where), "evals")
         accept = c.get("accept") or [c["expected_doc_id"]]
         r = [recall_at(hits, accept, k) for k in ks]
         split = "holdout" if c["holdout"] else "seen"

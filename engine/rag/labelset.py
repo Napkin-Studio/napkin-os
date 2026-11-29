@@ -191,7 +191,10 @@ def cmd_client_briefs() -> None:
 
 def cmd_pairs() -> None:
     """Retrieve for every brief with validation off, the source case excluded, and keep
-    the top PER_BUCKET hits per bucket as candidate pairs. The store is opened once."""
+    the top PER_BUCKET hits per bucket as candidate pairs. The store is opened once. A hit from a file marked
+    Confidential for evals (`no_evals`: still indexed, so retrieval can return it) never becomes a pair, so its text
+    never reaches pairs.jsonl, prelabelling or the label page."""
+    import exclusions
     import rag
     import brief_context as bc
     import judge
@@ -203,7 +206,7 @@ def cmd_pairs() -> None:
                        index_dir=INDEX, chain=judge.Chain([]),
                        admission={"exclude_doc_ids": [b["doc_id"]]})
         for bucket, k in PER_BUCKET.items():
-            for rank, h in enumerate(ctx.blocks[bucket].hits[:k]):
+            for rank, h in enumerate(exclusions.keep_for(ctx.blocks[bucket].hits, "evals")[:k]):
                 pairs.append({"brief_id": b["doc_id"], "bucket": bucket, "rank": rank, "cite": h.cite,
                               "doc_id": h.doc_id, "source": h.source,
                               "text": ((h.header + "\n") if h.header else "") + h.text[:PASSAGE_CHARS]})
@@ -217,12 +220,20 @@ def _brief_text(b: dict) -> str:
             f"Objective: {b['objective']}\nAudience: {b['audience']}")
 
 
+def drop_no_evals_pairs(pairs: list[dict], index_dir: Path = INDEX) -> list[dict]:
+    """Pairs whose passage's document is now marked no_evals in the index left out: a pairs.jsonl written before
+    the mark (or before cmd_pairs filtered) never reaches a model's prelabel."""
+    import exclusions
+    banned = exclusions.index_excluded_sources(index_dir, "evals")
+    return [p for p in pairs if p.get("doc_id") not in banned]
+
+
 def cmd_prelabel() -> None:
     """Sonnet proposes useful / not with a one-line reason, JUDGE_BATCH pairs per call,
     all from one brief per call. Resumable: pairs already labelled are skipped."""
     import parse_brief as pb
     briefs = {b["doc_id"]: b for b in _jsonl(OUT / "briefs.jsonl")}
-    pairs = _jsonl(OUT / "pairs.jsonl")
+    pairs = drop_no_evals_pairs(_jsonl(OUT / "pairs.jsonl"))
     labels = _jsonl(OUT / "prelabels.jsonl")
     done = {(l["brief_id"], l["cite"], l["bucket"]) for l in labels}
     todo = [p for p in pairs if (p["brief_id"], p["cite"], p["bucket"]) not in done]
