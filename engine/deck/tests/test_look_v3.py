@@ -250,3 +250,28 @@ def test_web_flag_off_is_unchanged(tmp_path):
     render_web.render(_deck(), Inputs(brief={}), out)
     html = out.read_text()
     assert 'class="band"' not in html and "Archivo" not in html and not (tmp_path / "fonts").exists()
+
+
+def test_brand_font_falls_back_to_the_embedded_face_not_the_renderer_default(v3):
+    """Minors hand-off 2026-11-29: a Brand Clan face the PDF renderer lacks (Georgia) fell to DejaVu. The stack ends in the embedded
+    Archivo (titles) and Source Sans 3 (text), which the page carries inline."""
+    css = render_web.theme_css(head="Georgia", body="Gill Sans")
+    assert "Georgia, 'Archivo'" in css, css[:600]
+    assert "'Gill Sans', 'Source Sans 3'" in css
+    again = render_web.theme_css(head="'Archivo', Arial")
+    assert "--head:Archivo, Arial;" in again and "Archivo, Arial, 'Archivo'" not in again
+
+
+def test_brand_font_cannot_break_out_of_font_family(v3):
+    """A brand font value is checked per family: nothing but letters, digits, spaces and hyphens reaches the stylesheet."""
+    css = render_web.theme_css(head="X';} body{display:none}/*", body="'Gill Sans', Evil}")
+    assert "body{display:none}" not in css and "X';}" not in css
+    assert "'Gill Sans', 'Source Sans 3'" in css, "the valid family stays, the bad one is dropped"
+    assert render_web._with_fallback("};{", render_web.LOOK_V3_FONTS) == render_web.LOOK_V3_FONTS, "nothing valid left: our faces"
+    assert render_web._with_fallback("'Georgia'", "'Archivo', Arial") == "Georgia, 'Archivo', Arial"
+
+
+def test_archivo_narrow_is_not_archivo(v3):
+    """Families are compared whole: a brand's Archivo Narrow still gets the embedded Archivo behind it."""
+    assert render_web._with_fallback("Archivo Narrow", render_web.LOOK_V3_FONTS) == "'Archivo Narrow', " + render_web.LOOK_V3_FONTS
+    assert render_web._with_fallback("archivo, Arial", render_web.LOOK_V3_FONTS) == "archivo, Arial"
