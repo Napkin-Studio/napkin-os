@@ -23,7 +23,7 @@ import json
 import re
 from pathlib import Path
 
-from . import export_clean, images, numfmt, pitch_ready, spec
+from . import export_clean, images, less_text, numfmt, pitch_ready, spec
 from . import theme as themes
 from .refs import fmt
 from .layouts import picture_sides as _pic_sides
@@ -750,15 +750,16 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             kick = f'<div class="band">{_e(lab)}</div>' if lab else '<div class="band empty"></div>'
         lay = s.get("layout") or {}
         planned = bool(lay.get("blocks_sha") and lay["blocks_sha"] == blocks_sha(s, audience))
+        _sb = less_text.shown(s, shown_blocks(s, audience), audience)   # deck-less-text: an answer in the notes is off the work
         v3lid = lay["id"] if (v3 and planned and lay.get("id") in _web_ids()) else None
         if pic_cls.split(" ")[0] in ("pic-ooh", "pic-sb"):   # frames of its own (out of home, a storyboard strip) take the slide's foot: a layout that sets its own picture column cannot share it
             v3lid = None
         if v3lid in GRAPHICS_WEB and spec.GRAPHICS:   # a chart or diagram the slide cannot hold here: the blocks as before
             probe = _Slide(inp)
             probe.icons = b.icons
-            if not _graphics_body(s, probe, shown_blocks(s, audience), v3lid, deck):
+            if not _graphics_body(s, probe, _sb, v3lid, deck):
                 v3lid = None
-        mock = (_mock_markup(sid, s, b, deck, shown_blocks(s, audience), drawn, pictures or {}, src, (icons or {}).get(sid, {}).get("mockup_box"),
+        mock = (_mock_markup(sid, s, b, deck, _sb, drawn, pictures or {}, src, (icons or {}).get(sid, {}).get("mockup_box"),
                              icons is not None) if spec.MOCKUPS else None)
         if mock:   # spec.MOCKUPS: the execution as the work in situ, the same scene the pptx paints (deck/mockup.py)
             title = b.rv("title", _e(s["title"]), "h1", 220)
@@ -767,7 +768,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             if v3lid in ("cover_image", "close"):
                 kick = ""
             title = ""
-            body = _v3_body(s, b, shown_blocks(s, audience), v3lid, deck)
+            body = _v3_body(s, b, _sb, v3lid, deck)
             if pic_html and v3lid in ("cover_bleed", "full_bleed_statement"):
                 import re as _re
                 tz = _tz(s) or {"zone": "bottom_left", "colour": "1B2430", "alpha": images.SCRIM_FLOOR}
@@ -783,7 +784,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
                 pic_cls = f"pic-col pic-col-{side}"
         else:
             title = b.words(s["title"], "title", "h1") if dark else b.rv("title", _e(s["title"]), "h1", 220)
-            body = _body(s, b, shown_blocks(s, audience), bool(pic_html))
+            body = _body(s, b, _sb, bool(pic_html))
         foot = "" if (v3 and s["type"] != "title") else f'<span>{_e(s["section"])}</span>'   # the band carries the section
         if s.get("footnotes"):
             foot += f'<span class="src">Sources {" ".join(f"[{k}]" for k in s["footnotes"][:14])} (appendix)</span>'
@@ -795,13 +796,19 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             flags += f'<span class="draft">DRAFT · {"needs a person" if s["status"] == "needs_human" else f"{n_human} slides need a person"}</span>'
         if sid in failed and audience != "client" and not clean and not spec.FINISH:   # finish fixes: the notes say it (spec.review_lines)
             flags += f'<span class="failed">CHECK FAILED: {_e(", ".join(sorted(failed[sid])))}</span>'
+        nmv = less_text.moved_words(s, audience) if (less_text.on() and not clean and audience != "client") else 0
+        if nmv:   # deck-less-text: Review sees where the words went (a review aid: never in a clean or client file)
+            flags += notes_chip(nmv)
         head = f"<header>{kick}{title}</header>" if (kick or title) else ""
         inner = (f'<div class="flags">{flags}</div>{head}{body}{pic_html}'
                  f'<footer>{foot}</footer>')
         notes = (export_clean.notes_of(s.get("notes")) if clean else (s.get("notes") or "")) + ("" if clean else f"\n\nSlide id {sid} · status {s['status']} · requirements {', '.join(s.get('requirements') or []) or 'none'}")
-        if spec.answer_notes(s):   # the answer kept off the slide, as in the pptx notes
+        lt = less_text.notes_sections(s, audience, clean) if less_text.on() else []
+        if lt:   # deck-less-text: what left the slide first, grouped under its headings, then the slide's own notes (as in the pptx notes)
+            notes = less_text.notes_text(lt) + ("\n\n" + notes if notes.strip() else "")
+        if spec.answer_notes(s) and not less_text.answer_aside(s, audience):   # the answer kept off the slide, as in the pptx notes
             notes += "\n\n" + spec.answer_notes(s)
-        if planned and spec.moved_map(s, audience):   # the points the plan moved off the slide: verbatim, with their refs, as in the pptx notes
+        if planned and spec.moved_map(s, audience) and not less_text.on():   # the points the plan moved off the slide: verbatim, with their refs, as in the pptx notes
             from . import layouts
             notes += "\n\nMoved from the slide:\n" + "\n".join(layouts.moved_line(t_, r_, clean) for t_, r_ in layouts.moved_texts(s) if not (clean and spec.unresolved_line(t_)))
         rv = None if clean else spec.review_lines(s, audience, failed.get(sid))   # finish fixes: check ids, internal notes and the picture prompt, never on the slide (a clean export carries none)
@@ -812,6 +819,12 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
                     "title": s["title"], "html": inner, "notes": notes, "steps": b.f, "status": s["status"],
                     "last": [max(v for k, v in b.last.items() if k <= f) for f in range(b.f + 1)]})
     return out
+
+
+def notes_chip(n: int) -> str:
+    """deck-less-text: the "N words in the notes" chip on a slide that moved words (inline style: a deck with none keeps its exact bytes)."""
+    return (f'<span class="notes-chip" data-notes-words="{n}" title="Moved to the speaker notes, verbatim" '
+            f'style="font-weight:600;opacity:.75">{n} word{"" if n == 1 else "s"} in the notes</span>')
 
 
 #: deck-graphics icon styles: added ONLY when an icon is drawn (a deck with none keeps its exact bytes). The stroke is currentColor: the text token.

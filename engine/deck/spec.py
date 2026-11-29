@@ -188,6 +188,7 @@ ILLUSTRATIVE_QUOTE = "Illustrative line, not a verbatim."
 #: in three lines (people..., but..., so...), with the evidence beside it as supporting lines. Two fixed labels say what the
 #: truth rests on; they hold no input words (like ILLUSTRATIVE_QUOTE and the DRAFT mark).
 INSIGHT_LABEL = "Our insight, drawn from the evidence below."
+INSIGHT_LABEL_NOTES = "Our insight, drawn from the evidence in the notes."   # deck-less-text: the evidence lines moved to the notes (less_text.shown)
 INSIGHT_LABEL_UNSOURCED = "Our insight: a proposal, with no input behind it yet."
 #: The four yes/no tests the insight judge answers per candidate, and the answer that passes each. ``generic`` asks whether
 #: the line could be said about any client in the category (yes fails it); the others pass on yes. A paraphrase that holds

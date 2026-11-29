@@ -51,11 +51,12 @@ recipe:
     title: [cover_bleed, cover_image]
     objective: [statement_points]
     real_question: [reframe]
-    insight: [statement_points]
+    insight: [big_statement, statement_points]     # deck-less-text: the tension as one big line; the rest is in the notes at lean
     audience: [picture_column]
     proposition: [shift_line]
     territory: [picture_column]
     idea: [full_bleed_statement, big_statement]
+    execution: [execution_visual, picture_column]  # deck-less-text: the work picture-led; no picture: #265's typographic mock-up
     investment: [close]
   density: {level: lean}       # the default role windows: statement 10-35, argument 35-70 (spec.ROLE_OF_TYPE)
   pictures: {"on": creative_cover, generate: all}   # heavy: the creative slides, the cover and the divider
@@ -66,4 +67,14 @@ recipe:
     size: a4                   # deck-slide-size: a leave-behind prints on A4 landscape (the person can override)
     density: {level: detailed}
     pictures: {generate: cover, types: [title]}
+    layouts:                   # deck-less-text: the leave-behind keeps today's layouts (the pitch's insight and execution preferences are lean's)
+      title: [cover_bleed, cover_image]
+      objective: [statement_points]
+      real_question: [reframe]
+      insight: [statement_points]
+      audience: [picture_column]
+      proposition: [shift_line]
+      territory: [picture_column]
+      idea: [full_bleed_statement, big_statement]
+      investment: [close]
 sources: [GUIDE.md 3.1, GUIDE.md 4.1, rubric.json, NAPKIN-EDGE.md 3]

@@ -36,6 +36,7 @@ slots:
     from_blocks:
     - statement
     - text
+    max_chars: 163
   copy:
     kind: copy
     role: lead

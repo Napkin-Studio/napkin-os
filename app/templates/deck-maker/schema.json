@@ -1957,6 +1957,10 @@
                       "by_size": {
                         "type": "boolean",
                         "description": "deck-slide-size: the slide holds its layout at 16:9 and needed the ladder only at this size: its findings are never shortened (no paid call for a size change)."
+                      },
+                      "answer_notes": {
+                        "type": "boolean",
+                        "description": "deck-less-text: at density lean an execution's answer (its copy block's answer_aside) is left off the work and written in the notes under Also."
                       }
                     }
                   },
