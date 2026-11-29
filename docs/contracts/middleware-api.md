@@ -139,10 +139,7 @@ name the stand-in, its port, or branch on which implementation answered.
   decision rows (`research_decisions`): rejected and verified findings,
   resolved and open contests, edits and verdicts with a person's reason, and
   client answers, with people's words verbatim and names from the account
-  (a dummy account in the host until accounts exist). A value marked
-  `model: false` reads `[Marked confidential]` in both, wherever it appears;
-  a corpus-only mark hides nothing here, and the brief's own `model: false`
-  marks (`<brief id>#<field>`) are matched too. `category` is the first of
+  (a dummy account in the host until accounts exist). Confidential exclusions do not redact the inference payload: legacy `model: false` is read as all four Napkin sink exclusions, with model calls allowed. `category` is the first of
   the research's categories that maps to one of the engine's (the fixed
   table `clan_sdk::extract::CATEGORY_MAP`: `soft_drinks.*` → `food_drink`,
   `alcohol.*` → `alcohol`, …); none maps, it is left out and named in
@@ -904,7 +901,8 @@ drafters read `clan.findings` and may cite `fi_` (§10.1, §10.3, §10.7), captu
 stays free of research as well as of retrieval (§10.3), a brief is locked by
 an `approve` on it rather than by a data flag (§10.5), and §10.13 says which
 research evidence each loop gets and that nothing marked `model: false`
-reaches a model. The drafters never read findings before, so research could
+reaches a model (*withdrawn 2026-11-29*, §10.13 item 6: a marked part may
+reach a model). The drafters never read findings before, so research could
 not reach a brief; and the data flag let a view lock around the lock list.
 
 ### 10.1 Input
@@ -1257,9 +1255,9 @@ The §2 envelope; `task` and `handler` are the job's own (`draft_brief@1.x`,
   already sent or in this reply. `failed`: judged bad twice, or its stage did
   not finish (a gap, §10.9); not written. `absent`: nothing supports it.
 - `result.proposals` — the proposals so far (§10.5). Display only.
-- `result.withheld` — the ids kept out of every model call because a
-  `classify` mark says `model: false` (§10.13, item 6). Display only; absent
-  when nothing was withheld.
+- `result.withheld` — *withdrawn 2026-11-29* (§10.13 item 6): no mark keeps
+  an id out of a model call, so nothing is withheld. An older document's
+  decisions may still list `withheld` ids; readers keep them as known ids.
 - `trace.hits` — each passage read (`id` its `psg_`, `scope` `house` or
   `agency:<org>`, `source` its `uri`) and each pin cited.
 
@@ -1616,20 +1614,29 @@ client's words, and each call carries only what it needs.
    or one the §1 index lists under `open_contests` (its `fact_ids`) — is not
    sent: nothing is picked yet. Once a person resolves it (Contract 4 §8.1), the chosen pin is
    in `clan.facts` like any other.
-6. **`model: false` never goes into a payload.**
-   - The mark that holds on an item is the newest `classify` decision in
-     `clan.decision_chain`, not superseded, targeting it — own or carried.
-     Ids are never remapped, so a mark on `<research id>#facts[f_…]` holds for
-     `f_…` in the brief. A mark on a data path holds for everything under it.
-   - An item whose mark has `model: false` is withheld from **every** model
-     call of every stage: the drafters, the Judge, the capture call and a
-     vision transcription. A finding that cites a withheld pin is withheld
-     too — its statement may restate the figure. A material so marked is
-     recorded `unread` and grounds nothing. A brief field so marked is left
-     out of the working brief and the Judge's brief; its `result.fields` state
-     is `kept`.
-   - The withheld ids are listed in `result.withheld` (display only). An id
-     never sent can never be cited, so none reaches a decision.
+6. **Confidential marks permit inference and exclude Napkin's sinks, each by
+   its own flag** (*changed 2026-11-29*, the split mark, Sai for Shrey; it
+   was "`model: false` never goes into a payload").
+   - The classify/Confidential control writes `no_rag`, `no_layers`,
+     `no_training` and `no_evals` all `true`, with `model: true, export: true,
+     corpus: false`. An absent exclusion is no exclusion; goldens are evals.
+   - Every model call of every stage (the drafters, the Judge, the capture
+     call, a vision transcription, the brief engine, the deck's and the
+     Territory tool's text and picture calls) may take a marked part. No
+     stage withholds a brief field, material, pin or finding for a mark, and
+     a marked name in `clan.data` is sent and its engine value taken.
+   - Each Napkin-owned sink checks only its flag: RAG `no_rag`, the
+     knowledge layers `no_layers`, training and digests `no_training`, evals
+     and goldens `no_evals` (os-layer §4 C4 lists where).
+   - `corpus: false` is the older `no_rag`. A legacy mark (none of the four)
+     with `model: false` reads as all four exclusions, model calls allowed.
+   - The mark that holds is per sink: the newest `classify` decision in
+     `clan.decision_chain`, not superseded, covering the item (own or
+     carried; ids are never remapped, so a mark on `<research id>#facts[f_…]`
+     holds for `f_…` in the brief; a mark on a data path holds for everything
+     under it; a bare document id covers the whole document) and stating that
+     sink. A brief part on `confidential_fields` carries all four.
+
 7. **Cost** (owner default, 2026-09-29; may be reversed). Each drafter gets
    only item 3's selection — never `clan.facts` or `clan.findings` whole, and
    never the frozen data. Prompt caching is not used until a measured run
@@ -1671,7 +1678,8 @@ client's words, and each call carries only what it needs.
 When built, §10.12 gains, for a research-fed brief: no captured field's
 decision cites an `f_` or `fi_`; a drafted decision citing a `proposed`
 finding has certainty at most `medium` and the `attention` of item 4; no
-decision cites an id marked `model: false`; every `fi_` cite resolves in
+decision is refused for citing a marked id (*changed 2026-11-29*: a marked id
+may be cited like any other); every `fi_` cite resolves in
 `clan.findings` and is not rejected.
 
 ### 10.14 Drafting through the brief engine
@@ -1697,9 +1705,7 @@ applies. `regenerate_field` is unchanged either way. The adapter is
    vision transcription goes in `attachments`. `loops37: true` is sent (the
    engine's own switch for Loops 3–7: insight, SMP, reasons to believe);
    `NAPKIN_BRIEF_ENGINE_LOOPS37=0` leaves it to the engine host's
-   `BRIEF_LOOPS37`. A name (`project_name`, `client`) that a `model: false`
-   mark holds (§10.13 item 6) is left out of `clan.data`, and the engine's
-   value for it is not taken (`kept`). `upstream` is `clan.upstream_payload` (the extract's
+   `BRIEF_LOOPS37`. Confidential marks do not withhold `project_name` or `client` from inference; sink exclusions apply only at their respective Napkin destinations. `upstream` is `clan.upstream_payload` (the extract's
    `upstream` printer, clan-extract.md §1.1, §11.2), narrowed to `brand`,
    `category`, `competitors`, `facts` and `decisions`, and left out when it
    is empty. Nothing else in the document is sent: the materials go whole
