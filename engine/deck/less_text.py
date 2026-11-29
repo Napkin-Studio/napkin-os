@@ -18,6 +18,10 @@ ON = spec.flag_on("DECK_LESS_TEXT")
 ASIDE_KINDS = ("why", "background", "evidence", "also")
 HEADINGS = {"why": "Why it works", "background": "Background", "evidence": "Evidence", "also": "Also"}
 MOVED_HEADING = "Moved from the slide"
+#: An aside stays on a lean slide when moving it would leave a hole over spec.HOLE_GATE times this on its layout (layouts.plan): the
+#: scratch estimate (Renderer.hole_estimate) reads about a third under the rendered pixels q_no_hole measures (the Lumen gate's real
+#: question with its background moved: 0.166 estimated, 0.249 rendered, gate 0.20). A Napkin default, to tune on the bench.
+HOLE_MARGIN = 0.75
 
 
 def on() -> bool:
@@ -25,12 +29,57 @@ def on() -> bool:
     return bool(ON)
 
 
-def lean_body(slide_type: str) -> int | None:
-    """The per-type lean body budget (``spec.SLIDE_TYPES[t]['lean']['body']``, the budgets half of this feature), or None while the type has
-    none: the plan then keeps today's lean target (spec.DENSITY_WORDS['lean'], raised to the role window's top under the look)."""
-    lean = (spec.SLIDE_TYPES.get(slide_type) or {}).get("lean")
-    body = lean.get("body") if isinstance(lean, dict) else None
+def lean_body(slide_type: str, profile: dict | None = None) -> int | None:
+    """The per-type lean body budget (spec.lean_budget: ``spec.SLIDE_TYPES[t]['lean']``, over which a profile's ``recipe.density.lean``
+    wins), or None when neither gives the type one: the plan then keeps today's lean target (spec.DENSITY_WORDS['lean'], raised to the
+    role window's top under the look), so a type with no lean entry (channel roles, measurement, ...) is not cut to the flat 30."""
+    own = isinstance((spec.SLIDE_TYPES.get(slide_type) or {}).get("lean"), dict)
+    over = (((profile or {}).get("recipe") or {}).get("density") or {}).get("lean") or {}
+    if not (own or (isinstance(over, dict) and isinstance(over.get(slide_type), dict) and "body" in over[slide_type])):
+        return None
+    body = spec.lean_budget(slide_type, profile).get("body")
     return int(body) if isinstance(body, (int, float)) and body > 0 else None
+
+
+def split_insight(deck: dict) -> int:
+    """At density lean (run_deck, before the plan): each insight slide's three-line truth (a statement carrying ``truth_lines``, assemble)
+    is said as its tension alone, the observation and the implication following it as a text block (aside ``why``, ``truth_split``),
+    the same words with the same refs. Standard, detailed and format full keep the one three-line statement. Returns the slides split."""
+    if not on():
+        return 0
+    n = 0
+    for s in (deck.get("slides") or {}).values():
+        if s.get("type") != "insight":
+            continue
+        for i, b in enumerate(s.get("blocks") or []):
+            tl = b.get("truth_lines")
+            if b.get("kind") != "statement" or not (isinstance(tl, list) and len(tl) == 3 and all(str(x).strip() for x in tl)):
+                continue
+            src = {k: b[k] for k in ("refs", "basis") if k in b}
+            st = {k: v for k, v in b.items() if k != "truth_lines"}
+            st["text"] = str(tl[1])
+            s["blocks"][i:i + 1] = [st, {"kind": "text", "text": f"{tl[0]} {tl[2]}", **src, "aside": "why", "truth_split": True}]
+            n += 1
+            break
+    return n
+
+
+def truth_text(blocks: list) -> str:
+    """The insight's three-line truth as the slide holds it: the first statement, or, on a lean slide split by ``split_insight``, the
+    observation, the tension and the implication put back in their order (validate.insight_shape)."""
+    st = next((i for i, b in enumerate(blocks) if b.get("kind") == "statement"), None)
+    if st is None:
+        return ""
+    text = str(blocks[st].get("text") or "").strip()
+    nxt = blocks[st + 1] if st + 1 < len(blocks) else None
+    if not (nxt and nxt.get("truth_split")):
+        return text
+    import re   # noqa: PLC0415
+    rest = [x for x in re.split(r"(?<=[.!?])\s+", str(nxt.get("text") or "").strip()) if x]
+    if not rest:
+        return text
+    imp = next((k for k, x in enumerate(rest) if re.match(spec.IMPLICATION_START, x, re.I)), len(rest) - 1 if len(rest) > 1 else len(rest))
+    return " ".join(rest[:imp] + [text] + rest[imp:])
 
 
 def is_aside(b: dict) -> bool:

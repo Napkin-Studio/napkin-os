@@ -82,7 +82,8 @@ def presented_slides(out: Path):
 def rendered_words(prs) -> Counter:
     """Every word of a rendered deck on its slides and in its notes, less the place marks and the notes' generated lines."""
     out = Counter()
-    gen = r"Slide id s\d+ · status \w+ · requirements [^\n]*|^Evidence:|^Moved from the slide:|\[refs: [^\]]*\]"
+    gen = r"Slide id s\d+ · status \w+ · requirements [^\n]*|^Evidence:|^Moved from the slide:|\[refs: [^\]]*\]" \
+          r"|^Why it works:|^Background:|^Also:"   # deck-less-text: the notes headings are engine words (less_text.HEADINGS)
     for sl in prs.slides:
         txt = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and not (sh.name or "").startswith(MARKS))
         notes = re.sub(gen, " ", sl.notes_slide.notes_text_frame.text, flags=re.M)

@@ -43,15 +43,12 @@ def on(monkeypatch):
 
 
 @pytest.fixture
-def budgets(monkeypatch):
-    """The per-type lean budgets of the design's table (the budgets half adds them to spec.SLIDE_TYPES); set here so this half is tested
-    before the merge."""
+def budgets():
+    """The per-type lean budgets of the design's table, as the budgets half put them in spec.SLIDE_TYPES (read through spec.lean_budget)."""
     lean = {"real_question": (16, 18, 18), "insight": (16, 25, 22), "audience": (14, 25, 20), "idea": (10, 20, 20), "execution": (6, 12, 12),
             "proposition": (12, 35, 12)}
-    types = copy.deepcopy(spec.SLIDE_TYPES)
     for t, (ti, bo, bl) in lean.items():
-        types[t]["lean"] = {"title": ti, "body": bo, "block": bl}
-    monkeypatch.setattr(spec, "SLIDE_TYPES", types)
+        assert spec.lean_budget(t) == {"title": ti, "body": bo, "block": bl}, t
 
 
 def _stages() -> dict:
@@ -79,12 +76,26 @@ def _build(st=None, fmt="pitch") -> dict:
     return assemble.build(_inp(), st or _stages(), client="Lumen Water", project="National awareness campaign", fmt=fmt)
 
 
+def _build_v3() -> dict:
+    """Assembled under the look (the surfaced brief fields need it), whatever the plan then runs with."""
+    saved = spec.LOOK_V3
+    spec.LOOK_V3 = True
+    try:
+        return _build()
+    finally:
+        spec.LOOK_V3 = saved
+
+
 def _of(d: dict, typ: str) -> tuple:
     sid = next(x for x in d["order"] if d["slides"][x]["type"] == typ)
     return sid, d["slides"][sid]
 
 
 def _plan(d: dict, density: str) -> dict:
+    """The plan as run_deck runs it: at lean the insight is split first (less_text.split_insight), then the plan."""
+    d = copy.deepcopy(d)
+    if density == "lean":
+        less_text.split_insight(d)
     planned, _issues, _pending = layouts.plan(d, prefs={"density": density})
     return planned
 
@@ -123,7 +134,8 @@ def test_the_objection_on_the_proposition_is_why(on):
     assert ob["aside"] == "why"
 
 
-def test_off_means_off():
+def test_off_means_off(monkeypatch):
+    monkeypatch.setattr(less_text, "ON", False)   # whatever DECK_LESS_TEXT the run was started with
     d = _build()
     for s in d["slides"].values():
         assert not any(b.get("aside") or b.get("answer_aside") or b.get("legal_lines") for b in s["blocks"])
@@ -131,29 +143,50 @@ def test_off_means_off():
     assert ins["blocks"][0]["kind"] == "statement" and ins["blocks"][1]["text"] == spec.INSIGHT_LABEL
 
 
-def test_the_insight_split_keeps_every_word(on):
+def test_the_insight_split_keeps_every_word_and_happens_at_lean_only(on):
     truth = " ".join(CAND[k] for k in ("observation", "tension", "implication"))
-    _, ins = _of(_build(), "insight")
+    d = _build()
+    _, ins = _of(d, "insight")
+    assert ins["blocks"][0]["text"] == truth and ins["blocks"][0]["truth_lines"] == [CAND[k] for k in ("observation", "tension", "implication")]
+    assert ins["blocks"][1]["kind"] == "small"   # standard, detailed and full: the one three-line statement, as before
+    assert less_text.split_insight(d) == 1
+    _, ins = _of(d, "insight")
     st, rest = ins["blocks"][0], ins["blocks"][1]
     assert st["kind"] == "statement" and st["text"] == CAND["tension"]   # the tension is the slide's one line
     assert rest["kind"] == "text" and rest["aside"] == "why" and rest["refs"] == st["refs"] == ["brief:insight"]
     assert _words(st["text"]) + _words(rest["text"]) == _words(truth)   # same words, two blocks
     assert ins["claims"][0]["text"] == truth   # the claim is the whole truth, as before
+    assert less_text.truth_text(ins["blocks"]) == truth   # the three lines, back in their order
+
+
+def test_insight_shape_reads_the_split_truth_and_still_catches_a_bad_one(on):
+    from deck import validate
+    d = _build()
+    d["meta"]["insight"] = d["meta"].get("insight") or {"chosen": "i1"}
+    assert validate.insight_findings(d) == []
+    less_text.split_insight(d)
+    assert validate.insight_findings(d) == []   # the tension alone on the slide is not a one-sentence truth
+    sid, ins = _of(d, "insight")
+    ins["blocks"][0]["text"] = "They never connect that care to the tap."   # no tension word left
+    assert any("no tension" in m for _l, _s, m in validate.insight_findings(d))
 
 
 # ================================================================================================ layouts: aside first, whole, at lean only
-def test_aside_moves_first_and_whole_at_lean(on, budgets):
+def test_aside_moves_first_and_whole_at_lean(on, budgets, monkeypatch):
     d = _plan(_build(), "lean")
-    for typ, kind in (("idea", "why"), ("real_question", "background"), ("audience", "also")):
+    for typ, kind in (("idea", "why"), ("audience", "also")):
         _, s = _of(d, typ)
         moved = s["layout"]["fit"]["moved"]
         asides = [i for i, b in enumerate(s["blocks"]) if b.get("aside")]
         assert moved and moved[0]["item"] is None and s["blocks"][moved[0]["block"]].get("aside"), (typ, moved)   # an aside goes first
         assert all(m["item"] is None for m in moved if m["block"] in asides), typ   # whole, never item by item
         assert any(s["blocks"][m["block"]].get("aside") == kind for m in moved), typ
-    _, rq = _of(d, "real_question")
+    _, rq = _of(d, "real_question")   # the look's hole guard: moving the background is what would empty reframe's foot, so it stays
+    assert not rq["layout"]["fit"]["moved"]   # (lean_words tells the person; never an empty-looking slide)
+    monkeypatch.setattr(spec, "LOOK_V3", False)
+    _, rq = _of(_plan(_build_v3(), "lean"), "real_question")   # with no hole to open, the background moves: a single-row kv, whole
     bi = next(i for i, b in enumerate(rq["blocks"]) if b.get("aside") == "background")
-    assert {"block": bi, "item": None} in [{k: m[k] for k in ("block", "item")} for m in rq["layout"]["fit"]["moved"]]   # a single-row kv, whole
+    assert [{k: m[k] for k in ("block", "item")} for m in rq["layout"]["fit"]["moved"]][0] == {"block": bi, "item": None}
     _, ins = _of(d, "insight")
     gone = {m["block"] for m in ins["layout"]["fit"]["moved"]}
     assert 0 not in gone   # the statement (the tension) never moves
@@ -165,7 +198,7 @@ def test_aside_moves_first_and_whole_at_lean(on, budgets):
 def test_lean_reads_the_types_budget_and_falls_back_without_one(on, budgets, monkeypatch):
     d = _build()
     _, idea = _of(d, "idea")
-    assert layouts._lean_target("idea") == 20 and less_text.lean_body("objective") is None
+    assert layouts._lean_target("idea") == 20 and less_text.lean_body("objective") == 25 and less_text.lean_body("channel_roles") is None
     types = copy.deepcopy(spec.SLIDE_TYPES)
     types["idea"]["lean"]["body"] = 400   # a budget the slide is inside: nothing moves
     monkeypatch.setattr(spec, "SLIDE_TYPES", types)
@@ -192,28 +225,55 @@ def test_standard_detailed_and_full_are_unchanged(on, budgets, monkeypatch, dens
             s = with_["slides"][sid]
             assert not any(s["blocks"][m["block"]].get("aside") for m in (s.get("layout") or {}).get("fit", {}).get("moved", [])), sid
     monkeypatch.setattr(less_text, "ON", True)
-    lean = _plan(d, "lean")   # density moves words, never rewrites them: the blocks and claims are the same at every density
-    assert all(lean["slides"][sid]["blocks"] == with_["slides"][sid]["blocks"] and lean["slides"][sid]["claims"] == with_["slides"][sid]["claims"]
-               for sid in d["order"])
+    lean = _plan(d, "lean")   # density moves words, never rewrites them: the claims are the same at every density, and the blocks too but
+    for sid in d["order"]:    # the lean insight's, which says the same words in two blocks (less_text.split_insight)
+        a, b = lean["slides"][sid], with_["slides"][sid]
+        assert a["claims"] == b["claims"], sid
+        if a["type"] == "insight":
+            words = lambda s_: sum((_words(x.get("text")) for x in s_["blocks"]), Counter())   # noqa: E731
+            assert words(a) == words(b) and b["blocks"][0]["text"] == " ".join(CAND[k] for k in ("observation", "tension", "implication"))
+        else:
+            assert a["blocks"] == b["blocks"], sid
 
 
-def test_the_full_format_keeps_todays_layout_preferences():
+def test_the_lean_layout_preferences_apply_at_lean_only(on, monkeypatch):
+    from deck import profiles
+    from deck.run_deck import _recipe_prefs
+    p = profiles.load("agency_pitch")
+    assert not profiles.validate_profile(p)
+    lean = profiles.recipe(p, "pitch", "lean")["layouts"]
+    assert lean["insight"] == ["big_statement", "statement_points"] and lean["execution"] == ["execution_visual", "picture_column"]
+    for fmt, level in (("pitch", "detailed"), ("pitch", "standard"), ("pitch", None), ("full", "detailed"), ("full", "lean")):
+        got = profiles.recipe(p, fmt, level)["layouts"]   # a pitch switched to detailed keeps today's insight and execution layouts
+        assert got.get("insight") == ["statement_points"] and "execution" not in got, (fmt, level)
+    monkeypatch.setattr(spec, "RECIPES", True)
+    assert _recipe_prefs(p, "pitch", "lean")["prefer"]["insight"][0] == "big_statement"
+    assert _recipe_prefs(p, "pitch", "detailed")["prefer"]["insight"] == ["statement_points"]
+    monkeypatch.setattr(less_text, "ON", False)
+    assert profiles.recipe(p, "pitch", "lean")["layouts"]["insight"] == ["statement_points"]   # off means off
+
+
+def test_a_recipe_lean_cap_wins_over_the_types(on, budgets):
     from deck import profiles
     p = profiles.load("agency_pitch")
-    pitch, full = profiles.recipe(p, "pitch")["layouts"], profiles.recipe(p, "full")["layouts"]
-    assert pitch["insight"] == ["big_statement", "statement_points"] and pitch["execution"] == ["execution_visual", "picture_column"]
-    assert full["insight"] == ["statement_points"] and "execution" not in full
+    p["recipe"]["density"]["lean"] = {"idea": {"body": 40}, "measurement": {"body": 50}}
+    assert not profiles.recipe_errors(p["recipe"], p["spine"])
+    assert less_text.lean_body("idea") == 20 and less_text.lean_body("idea", p) == 40
+    assert less_text.lean_body("measurement") is None and less_text.lean_body("measurement", p) == 50
+    assert layouts._lean_target("idea", {"idea": {"body": 40}}) == 40
+    assert profiles.recipe_errors({"density": {"lean": {"idea": {"body": 0}}}}, p["spine"])
 
 
 # ================================================================================================ render: the notes and the chip
 def _render(d: dict, tmp_path, clean=False) -> dict:
     out = tmp_path / ("clean.pptx" if clean else "deck.pptx")
+    out.parent.mkdir(parents=True, exist_ok=True)
     render_pptx.render(d, _inp(), out, clean=clean)
     prs = Presentation(str(out))
     return {sid: prs.slides[i].notes_slide.notes_text_frame.text for i, sid in enumerate(d["order"])}
 
 
-def test_notes_are_grouped_with_the_verbatim_words_and_their_refs(on, budgets, tmp_path):
+def test_notes_are_grouped_with_the_verbatim_words_and_their_refs(on, budgets, tmp_path, monkeypatch):
     d = _plan(_build(), "lean")
     notes = _render(d, tmp_path)
     sid, idea = _of(d, "idea")
@@ -227,7 +287,12 @@ def test_notes_are_grouped_with_the_verbatim_words_and_their_refs(on, budgets, t
     assert n.index("Why it works:") < n.index("Evidence:") < n.index("Slide id")
     sid, rq = _of(d, "real_question")
     bg = (inputs.load(FIX / "brief_object.json").brief.get("background") or {}).get("value")
-    assert f"Background:\n- Background: {bg} [refs: brief:background]" in notes[sid]
+    assert "Background:" not in notes[sid]   # kept on the slide by the hole guard
+    d2 = _build_v3()
+    monkeypatch.setattr(spec, "LOOK_V3", False)
+    d2 = _plan(d2, "lean")
+    sid2, _ = _of(d2, "real_question")
+    assert f"Background:\n- Background: {bg} [refs: brief:background]" in _render(d2, tmp_path / "v2")[sid2]
     sid, au = _of(d, "audience")
     assert "Also:\n" in notes[sid] and f"- {TWO_HALVES}" in notes[sid] and f"- {ALSO}" in notes[sid]
     assert "Moved from the slide:" not in notes[_of(d, "idea")[0]]   # an aside is under its own heading, never twice
@@ -283,7 +348,8 @@ def test_a_no_picture_execution_is_still_a_typographic_mockup(on, budgets, monke
     from deck.run_deck import _recipe_prefs
     monkeypatch.setattr(spec, "RECIPES", True)
     d = _build()
-    prefs = {"density": "lean", **_recipe_prefs(profiles.load("agency_pitch"), "pitch")}
+    prefs = {"density": "lean", **_recipe_prefs(profiles.load("agency_pitch"), "pitch", "lean")}
+    assert prefs["prefer"]["execution"][0] == "execution_visual"   # the work is picture-led at lean when a picture is ready
     planned, _i, _p = layouts.plan(d, prefs=prefs)
     sid, ex = _of(planned, "execution")
     assert ex["layout"]["id"] != "execution_visual"   # no picture ready: the picture-led layout is not taken

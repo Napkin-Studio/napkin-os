@@ -229,13 +229,21 @@ def to_pdf(pptx, outdir, timeout: int = 180):
     return done
 
 
-def _recipe_prefs(profile: dict, fmt: str) -> dict:
+def _lean_prefs(profile: dict | None) -> dict:
+    """deck-less-text: the type's own lean caps (``recipe.density.lean``) for the layout plan's lean target (spec.lean_budget); ``{}`` with
+    none, or with the switch off."""
+    from . import less_text   # noqa: PLC0415
+    lean = (((profile or {}).get("recipe") or {}).get("density") or {}).get("lean")
+    return {"lean_caps": lean} if (less_text.on() and isinstance(lean, dict) and lean) else {}
+
+
+def _recipe_prefs(profile: dict, fmt: str, level: str | None = None) -> dict:
     """deck-types: what the layout plan takes from the type's recipe (profiles.recipe): ``{prefer, prefer_type}`` (when the recipe prefers a layout
     the catalogue can draw) and ``{roles, windows}`` (its density), only with spec.RECIPES and spec.LOOK_V3 on; ``{}`` otherwise, so the plan's
     prefs are today's byte for byte."""
     if not profiles.recipes_on():
         return {}
-    r = profiles.recipe(profile, fmt)
+    r = profiles.recipe(profile, fmt, level)   # deck-less-text: the recipe's lean_layouts apply only at density lean
     out = {"prefer": r["layouts"], "prefer_type": r["type"]} if r["layouts"] else {}
     return {**out, "roles": r["density"]["roles"], "windows": r["density"]["windows"]}   # slice 4: the type's density roles and word windows
 
@@ -513,7 +521,7 @@ def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, p
         if p.parent == a.stages or got.get("stages") == str(a.stages.resolve()):   # out/'s record is used only when it was written for these --stages
             record = got
             break
-    ctx = {"inp": inp, "audience": a.audience, "clean": a.clean_export, "policy": policy, "library": layouts.load(), "prefs": {"density": level, "text_mode": tm, "notes": not a.no_notes, **_recipe_prefs(profile, a.format)}, "swaps": swaps, "base_deck": base_deck,
+    ctx = {"inp": inp, "audience": a.audience, "clean": a.clean_export, "policy": policy, "library": layouts.load(), "prefs": {"density": level, "text_mode": tm, "notes": not a.no_notes, **_recipe_prefs(profile, a.format, level), **_lean_prefs(profile)}, "swaps": swaps, "base_deck": base_deck,
            "pinned": pinned, "out": out, "stages": a.stages, "live": a.live, "approve_shorten": a.approve_shorten, "call_fn": call_fn, "spent": spent,
            "run_cap": repair.run_cap(), "shorten_ledger": _shorten_ledger(a, inp, deck), "record": record, "render_fn": render_fn, "pdf_fn": pdf_fn, "qa_fn": qa_fn}
     iss0 = repair.I.derive(findings, qa, deck, policy, 0)
@@ -1465,6 +1473,9 @@ def main(argv=None):
             level = "detailed"
         if level:
             deck["meta"].setdefault("preferences", {})["density"] = {"level": level, "source": "person" if (a.density or dl or a.no_notes) else "default"}
+        if level == "lean":   # deck-less-text: only a lean deck says the insight's tension alone, the rest as the aside under it (same words)
+            from . import less_text   # noqa: PLC0415
+            less_text.split_insight(deck)
         swaps = {k: v for k, v in (lk.get("layouts") or {}).items() if k in deck["slides"] and isinstance(v, str)}
         for item in a.layout:
             sid_, _, lid_ = item.partition("=")
@@ -1488,7 +1499,7 @@ def main(argv=None):
             if zones:
                 rep["text_zones"] = {sid: z for sid, z in zones}
         base_deck = deck   # pictures are already bound here: the repair loop re-plans from this deck and never asks for a picture
-        rprefs = _recipe_prefs(profile, a.format)   # deck-types: the recipe's layout preferences ({} with the flag off)
+        rprefs = {**_recipe_prefs(profile, a.format, level), **_lean_prefs(profile)}   # deck-types: the recipe's layout preferences ({} with the flag off)
         replan = lambda d: layouts.plan(d, prefs={"density": level, "text_mode": tm, "repair": bool(stop_for_shorten), "notes": not a.no_notes, **rprefs}, swaps=swaps)   # noqa: E731
         deck, plan_issues, _pending = replan(base_deck)
         if layouts.unmade_planned(deck):   # slots planned for pictures nobody has paid for: back to empty (in the base deck too, so a repair round never plans them), then plan again without them (free, in code)

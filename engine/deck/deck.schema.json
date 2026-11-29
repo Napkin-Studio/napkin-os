@@ -919,6 +919,9 @@
          "proposition_line",
          "proposition_copied",
          "work_in_first_ten",
+         "lean_words",
+         "paragraph",
+         "title_words",
          "golden_echo",
          "picture_stretch",
          "picture_lowres",
@@ -1548,6 +1551,19 @@
       "also"
      ],
      "$comment": "deck-less-text: support the presenter says rather than the room reads; at density lean it moves to the speaker notes first and whole, under its heading (Why it works, Background, Evidence, Also). Never set on a title or a statement the slide stands on"
+    },
+    "truth_lines": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 3,
+     "maxItems": 3,
+     "$comment": "deck-less-text: on the insight's statement, its three lines (observation, tension, implication), so a lean deck can say the tension alone (less_text.split_insight)"
+    },
+    "truth_split": {
+     "type": "boolean",
+     "$comment": "deck-less-text: the aside text a lean deck's insight split off its statement (the observation and the implication); validate.insight_shape reads the two together"
     },
     "answer_aside": {
      "enum": [

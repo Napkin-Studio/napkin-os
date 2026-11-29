@@ -219,7 +219,8 @@ def insight_findings(deck: dict) -> list:
         st = next((b for b in sl["blocks"] if b["kind"] == "statement"), None)
         if not st:
             return [("warn", sid, "the insight slide has no three-line truth (a statement block)")]
-        sents = [x for x in re.split(r"(?<=[.!?])\s+", str(st.get("text", "")).strip()) if x]
+        from . import less_text   # noqa: PLC0415   deck-less-text: a lean slide says the tension, the rest in the aside under it
+        sents = [x for x in re.split(r"(?<=[.!?])\s+", less_text.truth_text(sl["blocks"])) if x]
         if len(sents) != 3:
             out.append(("warn", sid, f"the insight truth is {len(sents)} sentences; the form is three (people..., but..., so...)"))
         if len(sents) > 1 and not re.search(spec.TENSION_WORDS, sents[1], re.I):

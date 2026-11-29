@@ -700,11 +700,9 @@ def _insight(b: dict, judge: dict | None, inp):
     refs = [r for r in dict.fromkeys(list(c.get("refs") or []) + list(c.get("from_refs") or [])) if isinstance(r, str)]
     ev = [e for e in ins.get("evidence") or [] if isinstance(e, dict) and str(e.get("text") or "").strip()]
     src = {"refs": refs} if refs else {"basis": "opinion"}
-    if less_text.on():   # deck-less-text: the tension is the slide's one line; the observation and the implication are why it works (same words)
-        rest = " ".join(sent(c[k]) for k in ("observation", "implication"))
-        blocks = [{"kind": "statement", "text": sent(c["tension"]), **src}, {"kind": "text", "text": rest, **src, "aside": "why", "truth_split": True}]
-    else:
-        blocks = [{"kind": "statement", "text": truth, **src}]
+    blocks = [{"kind": "statement", "text": truth, **src}]
+    if less_text.on():   # deck-less-text: the three lines, so a lean deck can say the tension alone and the rest as an aside (less_text.split_insight)
+        blocks[0]["truth_lines"] = [sent(c[k]) for k in ("observation", "tension", "implication")]
     blocks.append({"kind": "small", "text": spec.INSIGHT_LABEL if refs else spec.INSIGHT_LABEL_UNSOURCED, "basis": "meta"})
     blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or []), **_aside("evidence")} for e in ev]
     v = verdicts.get(chosen)

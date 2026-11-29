@@ -1004,10 +1004,13 @@ def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, asi
     return list(reversed(out))
 
 
-def _lean_target(slide_type: str) -> int | None:
-    """The lean body budget of a slide type when deck-less-text is on (``less_text.lean_body``: spec.SLIDE_TYPES[t]['lean']['body']), else
-    None: the plan keeps today's lean target (spec.DENSITY_WORDS['lean'], raised to the role window's top under the look)."""
-    return less_text.lean_body(slide_type) if less_text.on() else None
+def _lean_target(slide_type: str, lean_caps: dict | None = None) -> int | None:
+    """The lean body budget of a slide type when deck-less-text is on (``less_text.lean_body``: spec.lean_budget, with the type's
+    ``recipe.density.lean`` caps from the plan's prefs), else None: the plan keeps today's lean target (spec.DENSITY_WORDS['lean'], raised
+    to the role window's top under the look)."""
+    if not less_text.on():
+        return None
+    return less_text.lean_body(slide_type, {"recipe": {"density": {"lean": lean_caps}}} if lean_caps else None)
 
 
 def _last_resort(deck: dict, sid: str, s: dict, audience: str) -> list:
@@ -1082,6 +1085,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     ``moved``, blocks_sha), ``slide.slots`` and ``meta.layout_title_pt``. It never edits a block, a note, a claim or the order.
 
     ``prefs``: ``density`` (lean, standard, detailed; None is detailed), ``text_mode`` (condense or preserve), ``repair`` (bool),
+    ``lean_caps`` (deck-less-text: the type's ``recipe.density.lean``, read by spec.lean_budget for the lean target),
     ``prefer`` (deck-types: a recipe's ``{slide type: [layout id, ...]}``, profiles.recipe; None is today), ``prefer_type`` (the type's
     id, for the why line) and ``roles`` / ``windows`` (deck-types: the recipe's density roles and word windows; None is spec.ROLE_OF_TYPE /
     ROLE_WINDOWS). A preferred layout (``preferred``) replaces the rule pick only when it fits the slide, as density leaves it,
@@ -1143,7 +1147,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             target = spec.DENSITY_WORDS[density]
             roles_ = prefs.get("roles") or spec.ROLE_OF_TYPE   # deck-types slice 4: the type's roles and windows (profiles.recipe density); today's without
             wins_ = prefs.get("windows") or spec.ROLE_WINDOWS
-            lean_ = _lean_target(s_["type"]) if density == "lean" else None
+            lean_ = _lean_target(s_["type"], prefs.get("lean_caps")) if density == "lean" else None
             if lean_ is not None:   # deck-less-text: the type's own lean body budget replaces max(DENSITY_WORDS, role window top)
                 target = lean_
             elif spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
@@ -1154,6 +1158,17 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             for c in cands:
                 if words(cur) <= target:
                     break
+                if c[1] is None and less_text.is_aside(base_["blocks"][c[0]]) and density == "lean" and less_text.on() and spec.LOOK_V3:
+                    # deck-less-text: an aside stays when moving it is what opens a hole over the gate on this layout (q_no_hole): the
+                    # slide is then over its lean budget and lean_words tells the person, who decides in Review. A slide already over the
+                    # gate with the aside on it (a long rationale on a statement layout) is no better for keeping it: the aside moves.
+                    trial = _with_moved(base_, moved_ + [_moved_rec(c)])
+                    gate_ = spec.HOLE_GATE * less_text.HOLE_MARGIN
+                    after = R.hole_estimate({**trial, "blocks": spec.shown_blocks(trial, aud)}, lid_)
+                    if after is not None and after > gate_:
+                        before = R.hole_estimate({**cur, "blocks": spec.shown_blocks(cur, aud)}, lid_)
+                        if before is not None and before <= gate_:
+                            continue
                 moved_.append(_moved_rec(c))
                 cur = _with_moved(base_, moved_)
         return exempt_, base_, moved_

@@ -536,7 +536,15 @@ def words_sha(deck: dict) -> str:
 
 def _words_of(deck: dict) -> list:
     """What the words check hashes: per slide in order, the title, the blocks and the notes (nothing else)."""
-    return [[sid, s.get("title"), s.get("blocks"), s.get("notes")] for sid in deck["order"] for s in [deck["slides"][sid]]]
+    return [[sid, s.get("title"), [_no_markup(b) for b in s.get("blocks") or []], s.get("notes")] for sid in deck["order"] for s in [deck["slides"][sid]]]
+
+
+#: deck-less-text: block keys that mark what a block is for, never a word of it (the truth's three lines repeat the statement's words).
+MARKUP_KEYS = ("aside", "answer_aside", "truth_split", "truth_lines")
+
+
+def _no_markup(b):
+    return {k: v for k, v in b.items() if k not in MARKUP_KEYS} if isinstance(b, dict) else b
 
 
 @check
