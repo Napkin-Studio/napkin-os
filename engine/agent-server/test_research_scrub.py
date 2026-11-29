@@ -148,3 +148,35 @@ def test_a_short_name_is_blocked_by_its_full_name():
     assert research.scrub("x.o. pet foods cat food", nm) == "cat food"
     with pytest.raises(research.NameLeak):
         research.assert_clean(["why XO Pet Foods owners switch"], nm)
+
+
+# ------------------------------------------------------------------------------------------------ a brand that is also a common word (Codex review)
+
+COMMON_BRIEF = {"meta": {"client": "Harrow Pet Foods"}, "loop2_golden": {"fields": {
+    "competitors_market": {"value": "Kind dominates the category in most of the large stores, and Orange's own label follows it on price."},
+    "insight": {"value": "Owners want a bowl they can trust when money is tight"}}}}
+
+
+def test_a_brand_named_in_prose_is_a_name_even_when_it_is_a_common_word():
+    """'Kind' and 'Orange' are common words, but the brief uses them as names: in a competitor field (sentence start) and possessive.
+    Common words at the start of a sentence that the brief never uses as a name ('The') stay out of the list."""
+    names = {research._fold(n) for n in research.brief_names(COMMON_BRIEF)}
+    assert "kind" in names and "orange" in names
+    assert "the" not in names and "owners" not in names
+
+
+def test_the_evidence_track_never_sends_a_common_word_brand(monkeypatch):
+    seen = []
+    monkeypatch.setenv("RESEARCH_WEB", "claude")
+    monkeypatch.setattr(research.subprocess, "run", _stub(seen))
+    story = {"insight": {"title": "Kind dominates the category on trust"}, "audience": {"primary": "Cat owners who shop at Orange's stores"}}
+    ev = research.gather_evidence({"client": "Harrow Pet Foods", "market": "Ireland", "category": "pet_food"}, COMMON_BRIEF, story)
+    sent = research._fold("\n".join(seen + ev["queries"] + [c["claim"] for c in ev["claims"]]))
+    assert not research.leaks(sent, ["kind", "orange"])
+
+
+def test_the_gate_checks_the_names_the_scrub_uses():
+    """The last gate refuses a text carrying a brief name even when the caller passes no names: it rebuilds the scrub's list."""
+    nm = research._names({"client": "Harrow Pet Foods"}, (), COMMON_BRIEF)
+    with pytest.raises(research.NameLeak):
+        research.assert_clean(["kind dominates the category"], nm)

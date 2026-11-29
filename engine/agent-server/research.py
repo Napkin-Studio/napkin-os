@@ -314,16 +314,37 @@ def _name_values(obj, keys=_NAME_KEYS, depth=0) -> list:
     return out
 
 
+def _prose_names(text: str) -> list[str]:
+    """The names a name field's paragraph uses (competitors_market: 'Kind dominates the category, and Orange's label follows'). A capitalised
+    word is a name when it is not a common word, and ALSO when it is a common word the paragraph uses as a name (Codex review: 'Kind' or
+    'Orange' were dropped as common words and reached web research): a capital in mid-sentence, a possessive, or a sentence's first word in
+    this name field that the paragraph never writes in lower case. Stop words, a market's demonyms and generic terms never are."""
+    common = _common()
+    lower = {_fold(w) for w in re.findall(r"\b[a-z][\w’'-]*", text)}
+    out = []
+    for m in re.finditer(r"\b[A-Z][\w’'-]{2,}", text):
+        w = m.group(0)
+        f = _fold(_depossess(w))
+        if not f or f in _STOP or f in _DEMONYM_WORDS or f in GENERIC_TERMS:
+            continue
+        before = text[:m.start()].rstrip()
+        first = not before or before[-1] in ".!?:;\n"
+        possessive = bool(re.search(r"(?:['’]s|s['’])$", w))
+        if f not in common or possessive or not first or f not in lower:
+            out.append(_depossess(w))
+    return out
+
+
 def brief_names(brief_object: dict | None) -> list[str]:
     """The names a brief object holds: its client, project, brand, products and competitors (meta, upstream facets, captured and golden
-    fields). A paragraph field (competitors_market) gives its capitalised words that are not common words."""
+    fields). A paragraph field (competitors_market) gives the capitalised words it uses as names (_prose_names)."""
     raw = []
     for v in _name_values(brief_object or {}):
         for x in (v if isinstance(v, list) else [v]):
             x = x.get("value") or x.get("name") or "" if isinstance(x, dict) else x
             s = str(x or "")
             if len(s.split()) > 8:   # a paragraph: only its name-like words
-                raw += [w for w in re.findall(r"\b[A-Z][\w’'-]{2,}", s) if _fold(_depossess(w)) not in _common()]
+                raw += _prose_names(s)
             else:
                 raw.append(s)
     return raw
