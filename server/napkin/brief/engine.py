@@ -139,42 +139,20 @@ def upstream_of(clan: dict) -> dict | None:
     return out or None
 
 
-def model_false(doc: str, chain: list) -> set:
-    """The app keys a `model: false` mark holds on (§10.13 item 6): for each key, the
-    newest `classify` decision, not superseded, whose target is `<doc>#<key>` or a path
-    above it, decides; a flag the mark does not set reads as false. Fields are the only
-    thing a person can mark."""
-    marks = []
-    for d in chain or []:
-        if not isinstance(d, dict) or d.get("kind") != "classify" or d.get("superseded_by"):
-            continue
-        lic = d.get("licence") if isinstance(d.get("licence"), dict) else {}
-        for t in d.get("targets") or []:
-            if isinstance(t, str) and t.startswith(f"{doc}#"):
-                marks.append((t.split("#", 1)[1], bool(lic.get("model", False))))
-    out = set()
-    for k in KEYS:
-        for path, model in marks:  # newest first: the first that covers the key decides
-            if k == path or k.startswith(path + ".") or k.startswith(path + "["):
-                if not model:
-                    out.add(k)
-                break
-    return out
-
-
 def _heading(m) -> str:
     return f"--- From the client: {m.name} ---"
 
 
-def request_body(mats, data: dict, upstream: dict | None, withheld=frozenset(), loops37: bool = True) -> dict:
+def request_body(mats, data: dict, upstream: dict | None, loops37: bool = True) -> dict:
     """The engine's request (server.py `do_draft`, README "Contract"). Every material is
     the client's, so all of them are the brief the engine captures: `input` is the
     planner's prompt, then each readable material under a plain heading of ours (never
     the engine's ATTACHMENT header, whose text it takes as supporting context only). A
     picture's vision transcription is ours, not the client's words, and goes as an
     attachment. The names the document already has ride in `clan.data`, which
-    `map_brief` keeps, less any a `model: false` mark holds. No other part of the
-    document is sent."""
+    `map_brief` keeps. No other part of the document is sent. A part marked Confidential is sent like any
+    other (owner, 2026-11-29: Confidential keeps a part out of Napkin's own RAG, layers, training and evals,
+    never out of a model call; server/napkin/marks.py)."""
     prompt = next((m for m in mats if m.kind == "prompt" and m.readable), None)
     parts = [prompt.text.strip()] if prompt else []
     atts = []
@@ -191,7 +169,7 @@ def request_body(mats, data: dict, upstream: dict | None, withheld=frozenset(), 
     if upstream:
         payload["upstream"] = upstream
     names = {k: data[k].strip() for k in ("project_name", "client")
-             if k not in withheld and isinstance(data.get(k), str) and data[k].strip()}
+             if isinstance(data.get(k), str) and data[k].strip()}
     return {"request_kind": "agent", "payload": payload, "clan": {"data": names}}
 
 
@@ -295,7 +273,6 @@ class EngineBriefJob(BriefJob):
         self.stages = ["extract", "draft", "judge"]
         self.port = port
         self.upstream = upstream_of(req.clan)
-        self.withheld = model_false(self.doc, self.chain)  # never sent, never written
         self.engine_state = "waiting"  # waiting | running | used | skipped
         self.engine_note = None        # why the engine was not used
         self._noted = False
@@ -313,8 +290,7 @@ class EngineBriefJob(BriefJob):
             self.set_state(live, "drafting", "drafter")
             kept = (list(self.proposals), list(self.hits), dict(self.writer))  # _land commits its chunk last
             try:
-                body = request_body(self.mats, self.data0, self.upstream, self.withheld,
-                                    getattr(self.port, "loops37", True))
+                body = request_body(self.mats, self.data0, self.upstream, getattr(self.port, "loops37", True))
                 import time as _t
                 t0 = _t.monotonic()
                 try:
@@ -418,9 +394,6 @@ class EngineBriefJob(BriefJob):
         for k in KEYS:
             if k in self.locked or k == "open_questions":
                 continue
-            if k in self.withheld:  # a person marked it not for models: the engine's value is not taken
-                self.set_state([k], "kept", "drafter")
-                continue
             value = values.get(k)
             if value is None:
                 abstained.append(k)
@@ -491,9 +464,6 @@ class EngineBriefJob(BriefJob):
         """The engine's open questions, written whole, as an attention item."""
         k = "open_questions"
         if k in self.locked:
-            return []
-        if k in self.withheld:
-            self.set_state([k], "kept", "drafter")
             return []
         if not qs:
             self.set_state([k], "absent", "drafter")

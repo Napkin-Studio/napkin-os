@@ -226,30 +226,29 @@ def _classify(did, target, model=False, superseded=None):
     return d
 
 
-def test_a_name_marked_not_for_models_is_not_sent_or_taken(eserver, stub):
+def test_a_name_marked_confidential_is_still_sent_to_the_engine(eserver, stub):
+    """The split mark (2026-11-29): a legacy model:false mark reads as Confidential, which keeps a part out of Napkin's own
+    RAG, layers, training and evals, never out of a model call. Until then the name was left out of the request."""
     e = stub(Engine())
     chain = [_classify("d_MARK00001", f"{DOC}#client")]
     host = Host(data={"client": "Harbour Drinks Ltd", "project_name": "Midweek Tonic"}, chain=chain)
     replies = run(eserver, host, inp=inp())
     body = e.requests[0]["body"]
-    assert body["clan"] == {"data": {"project_name": "Midweek Tonic"}}
-    assert "Harbour Drinks Ltd" not in json.dumps(body["clan"])
+    assert body["clan"]["data"]["client"] == "Harbour Drinks Ltd"
+    assert body["clan"]["data"]["project_name"] == "Midweek Tonic"
     f = replies[-1]["result"]["fields"]
-    assert f["client"]["state"] == "kept" and host.data["client"] == "Harbour Drinks Ltd"
-    assert all("client" not in ch["data_patch"] for ch in host.changes)
+    # the engine's value is read like any other field's (it was "kept", never read, under the old rule)
+    assert f["client"]["state"] != "kept" and host.data["client"] == "Harbour Drinks Ltd"
+    assert all(ch["data_patch"].get("client") in (None, "Harbour Drinks Ltd") for ch in host.changes)
     check_engine_change(host)
 
 
-def test_the_newest_mark_decides():
-    older = _classify("d_OLD", f"{DOC}#client")
-    newer = _classify("d_NEW", f"{DOC}#client", model=True)
-    assert engine.model_false(DOC, [newer, older]) == set()
-    assert engine.model_false(DOC, [older]) == {"client"}
-    assert engine.model_false(DOC, [_classify("d_S", f"{DOC}#client", superseded="d_X")]) == set()
-    assert engine.model_false(DOC, [_classify("d_O", "other-doc#client")]) == set()
-    # a mark on a path above a leaf holds for the leaf
-    assert engine.model_false(DOC, [_classify("d_P", f"{DOC}#objectives")]) >= {
-        "objectives.commercial", "objectives.behavioural", "objectives.attitudinal"}
+def test_no_mark_withholds_a_name_from_the_engine():
+    """Until 2026-11-29 the newest model:false mark on a name withheld it from the request (engine.model_false, now gone); which
+    mark decides is now asked per sink, never for a model call (server/tests/test_marks.py)."""
+    assert not hasattr(engine, "model_false")
+    data = {"client": "Harbour Drinks Ltd", "project_name": "Midweek Tonic"}
+    assert engine.request_body([], data, None)["clan"]["data"] == data
 
 
 def test_a_held_field_the_engine_echoes_is_not_proposed(eserver, stub):

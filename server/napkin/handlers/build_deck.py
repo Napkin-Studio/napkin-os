@@ -6,6 +6,7 @@ unset there is no engine: the task says so, and writes nothing."""
 
 import re
 
+from .. import marks
 from ..deck import engine as eng
 from ..deck.job import DeckJob
 from ..doc import ctx_data
@@ -37,9 +38,10 @@ def _at(data, path):
 
 
 def marks_of(data: dict, chain: list) -> list:
-    """The parts a person marked Confidential, with their text, for the engine's picture step (it never sends them to a picture model and holds back
-    any prompt that would draw on one): the Deck's own and each upstream brief's ``confidential_fields``, a ``classify`` decision that is
-    ``model: false`` or ``corpus: false`` on a path of one of those, and materials whose licence is ``client-confidential``. Always a list:
+    """The parts a person marked Confidential, as provenance for presentation; it never blocks a model or picture call (the split mark,
+    2026-11-29: Confidential keeps a part out of Napkin's own RAG, layers, training and evals only). The Deck's own and each upstream brief's
+    ``confidential_fields``, a ``classify`` decision with any exclusion (marks.any_exclusion: the four flags, ``corpus: false``, a legacy
+    ``model: false``) on a path of one of those, and materials whose licence is ``client-confidential``. Always a list:
     an empty one says the document was checked and nothing is marked (the engine refuses pictures when the key is absent)."""
     out, seen = [], set()
     scopes = [("", data)] + [(f"upstream.{k}.", v) for k, v in (data.get("upstream") or {}).items() if isinstance(v, dict)]
@@ -71,8 +73,7 @@ def marks_of(data: dict, chain: list) -> list:
     for d in chain or []:
         if not isinstance(d, dict) or d.get("kind") != "classify" or d.get("superseded_by"):
             continue
-        lic = d.get("licence") if isinstance(d.get("licence"), dict) else {}
-        if lic.get("model", False) and lic.get("corpus", False):
+        if not marks.any_exclusion(d.get("licence")):
             continue
         for tg in d.get("targets") or []:
             if isinstance(tg, str) and "#" in tg:

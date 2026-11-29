@@ -3977,7 +3977,7 @@
       provHtml(f)+
       (locked?' <span class="lockbadge">'+IC.lock+'locked</span>':'')+
       (reo?' <span class="lockbadge">open for the client’s change</span>':'')+
-      (conf?' <span class="conftag" title="Napkin never learns from this part. The client copy shows it.">Confidential</span>':'')+
+      (conf?' <span class="conftag" title="Kept out of Napkin RAG, knowledge layers, training and evals; Bedrock and Runway may process it. The client copy shows it.">Confidential</span>':'')+
       '</div>'+valHtml+
       regenLine(f)+
       '<div class="notes">'+notesHtml(f)+'</div>'+
@@ -4291,13 +4291,26 @@
 
   // lock toggle
   function toggleLock(f){ setLock(f.key, !isLocked(f.key)); }
-  // Confidential: a person's call that Napkin never learns from a part (the client still sees it). A locked brief changes only a reopened part.
+  // Confidential (the split mark, 2026-11-29): a person's call that keeps a part out of Napkin's own RAG,
+  // knowledge layers, training, evals and goldens; models (Bedrock, Runway) may still read it, and the client
+  // still sees it. Two writes, one call: confidential_fields (the brief's own list, which the copies show) and a
+  // classify mark through the host carrying the four exclusions (no_rag, no_layers, no_training, no_evals),
+  // which Napkin's sinks read. A locked brief changes only a reopened part.
   function toggleConf(f){
     if(!canWrite(f.key)){ toast('The brief is locked. Reopen a part to change it.'); return; }
     var on=!isConf(f.key), cur=confList(), next=on?cur.concat([f.key]):cur.filter(function(k){ return k!==f.key; });
+    var why=on?'Kept out of Napkin RAG, knowledge layers, training and evals. Bedrock and Runway may process it.':'No longer confidential.';
     Promise.resolve(patch('confidential_fields', next, {actor:'human', pinned:false, action:(on?'mark ':'unmark ')+f.key+' confidential',
-      rationale:on?'Napkin never learns from this part. The agency and the client still see it.':'No longer confidential.'})).then(function(){
-      toast(on?'“'+headOf(f)+'” is confidential: Napkin never learns from it. The client copy still shows it.':'“'+headOf(f)+'” is no longer confidential.'); });
+      rationale:why})).then(function(){
+      return markConf(f.key, on, why);
+    }).then(function(){
+      toast(on?'“'+headOf(f)+'” is confidential: kept out of Napkin’s RAG, layers, training and evals; models may still read it. The client copy still shows it.':'“'+headOf(f)+'” is no longer confidential.'); });
+  }
+  // The classify mark beside confidential_fields. Its failure never undoes the list: every sink also reads
+  // confidential_fields as all four exclusions (server/napkin/marks.py).
+  function markConf(key, on, why){
+    var cf=OSF(); if(!cf||typeof cf.classify!=='function') return Promise.resolve(null);
+    return Promise.resolve(cf.classify(key, on, why)).catch(function(){ return null; });
   }
   function setLock(key, on){
     var cur=lockedList(); var has=cur.indexOf(key)!==-1;
@@ -5425,7 +5438,7 @@
     renderProv();
   }
   function keepBtn(f,A,kept){ return !A?'<button type="button" class="sp-btn sp-keep" data-sp="keep" aria-pressed="'+kept+'" title="'+(kept?'Let the agents change this again':'Keep this part as it is when the brief is drafted again')+'">'+(kept?IC.lock:IC.unlock)+(kept?'Kept as is':'Keep as is')+'</button>':''; }
-  function confBtn(f,wr,conf){ return '<button type="button" class="sp-btn sp-conf" data-sp="conf" aria-pressed="'+conf+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':conf?'Confidential: Napkin never learns from this part. Click to unmark it.':'Mark confidential: Napkin never learns from this part. The client still sees it.')+'">Confidential</button>'; }
+  function confBtn(f,wr,conf){ return '<button type="button" class="sp-btn sp-conf" data-sp="conf" aria-pressed="'+conf+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':conf?'Confidential: kept out of Napkin RAG, knowledge layers, training and evals; models may still read it. Click to unmark it.':'Mark confidential: kept out of Napkin RAG, knowledge layers, training and evals; models may still read it. The client still sees it.')+'">Confidential</button>'; }
   // The state chips, one line: how sure the writing is and how many facts it rests on (from the
   // record), and Kept, Confidential or Open for the client's change only when they are on.
   function chipsHtml(f){

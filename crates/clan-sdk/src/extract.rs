@@ -7,11 +7,13 @@
 //! brief engine takes it — `parse_brief.run(upstream={brand, category,
 //! competitors, facts, decisions})`.
 //!
-//! It is the agent version (`redact_confidential` off): a value marked
-//! confidential for the corpus (`corpus: false`, `model: true`) is shown,
-//! and a value marked `model: false` reads `[Marked confidential]` in the
-//! row that holds it and wherever that exact value appears in another row
-//! (§5.4, §10.5).
+//! It is the agent version (`redact_confidential` off): an inference
+//! payload. A Confidential mark keeps a part out of Napkin's own RAG, layers,
+//! training and evals, and permits model calls (owner, 2026-11-29), so no
+//! mark hides a value here, a legacy `model: false` included. The corpus
+//! version hides a value whose mark resolves to `no_rag` as
+//! `[Marked confidential]`, in the row that holds it and wherever that exact
+//! value appears in another row (§5.2, §5.4); its gate is `Profile::Corpus`.
 //!
 //! The output is built from the document's own bytes (the carried copy,
 //! frozen at `data.upstream.<id>`, the merged members and the carried chain)
@@ -524,25 +526,50 @@ enum Governs {
 
 struct Mark {
     governs: Governs,
-    model: bool,
+    /// What this mark says about hiding the address in this profile: `None`
+    /// when it says nothing, so an older mark may still decide.
+    hides: Option<bool>,
+}
+
+/// Which version of the extract the marks are read for (§1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    /// The agent version: an inference payload. A Confidential mark permits
+    /// model calls (owner, 2026-11-29), so no mark hides anything here,
+    /// whatever its flags, including a legacy `model: false`.
+    Agent,
+    /// The corpus version, for Napkin's own RAG: a value whose mark resolves
+    /// to `no_rag` (or its alias `corpus: false`, or a legacy `model: false`)
+    /// reads `[Marked confidential]` (§5.2). The corpus printer (§1.4) is not
+    /// built yet; this is the gate it reads.
+    #[cfg_attr(not(test), allow(dead_code))]
+    Corpus,
 }
 
 /// Every classify decision in the chain, own or carried, not superseded,
-/// newest first: for an address, the first that covers it decides.
+/// newest first: for an address, the first that covers it and says
+/// something about this profile decides.
 struct Marks(Vec<Mark>);
 
 impl Marks {
-    fn of(chain: &DecisionChain, research: &str, own: &str) -> Self {
+    fn of(chain: &DecisionChain, research: &str, own: &str, profile: Profile) -> Self {
         let mut out = Vec::new();
         for d in &chain.decisions {
             if d.kind.as_deref() != Some("classify") || d.superseded_by.is_some() {
                 continue;
             }
-            // A flag the mark does not set reads as false (§5.2).
-            let model = d.licence.as_ref().and_then(|l| l.model).unwrap_or(false);
+            let hides = match profile {
+                Profile::Agent => None,
+                // A mark without a licence states nothing (§5.2: an absent flag excludes nothing).
+                Profile::Corpus => d
+                    .licence
+                    .as_ref()
+                    .and_then(|l| l.stated()[0])
+                    .or(Some(false)),
+            };
             for t in &d.targets {
                 if let Some(governs) = governs(t, research, own) {
-                    out.push(Mark { governs, model });
+                    out.push(Mark { governs, hides });
                 }
             }
         }
@@ -552,16 +579,18 @@ impl Marks {
     fn closes_document(&self) -> bool {
         self.0
             .iter()
-            .find(|m| m.governs == Governs::Document)
-            .is_some_and(|m| !m.model)
+            .filter(|m| m.governs == Governs::Document)
+            .find_map(|m| m.hides)
+            .unwrap_or(false)
     }
 
-    /// Whether the newest mark covering `what` says `model: false`.
+    /// Whether the newest mark covering `what` that speaks hides it.
     fn hidden(&self, what: &Governs) -> bool {
         self.0
             .iter()
-            .find(|m| covers(&m.governs, what))
-            .is_some_and(|m| !m.model)
+            .filter(|m| covers(&m.governs, what))
+            .find_map(|m| m.hides)
+            .unwrap_or(false)
     }
 
     fn entry_hidden(&self, member: &'static str, id: &str) -> bool {
@@ -572,11 +601,11 @@ impl Marks {
         self.hidden(&Governs::Path(path.to_string()))
     }
 
-    /// Every record a `model: false` mark still governs, once each.
+    /// Every record a hiding mark still governs, once each.
     fn hidden_records(&self) -> BTreeSet<Governs> {
         self.0
             .iter()
-            .filter(|m| !m.model && self.hidden(&m.governs))
+            .filter(|m| m.hides == Some(true) && self.hidden(&m.governs))
             .map(|m| m.governs.clone())
             .collect()
     }
@@ -994,7 +1023,7 @@ impl<'a> Doc<'a> {
         };
         let own = (0..own_end).collect();
         let carried = (from..to).collect();
-        let marks = Marks::of(&chain, research, this.id);
+        let marks = Marks::of(&chain, research, this.id, Profile::Agent);
         let mut by_id = BTreeMap::new();
         for f in facts {
             if let Some(id) = s(&f, "id").map(String::from) {
@@ -1040,7 +1069,7 @@ impl<'a> Doc<'a> {
         self.findings.iter().find(|f| s(f, "id") == Some(id))
     }
 
-    /// Every value a `model: false` mark hides (§5.2 "The marked value").
+    /// Every value a mark hides in this profile (§5.2 "The marked value").
     fn hider(&self) -> Hider {
         let mut h = Hider::default();
         for g in self.marks.hidden_records() {
@@ -2295,11 +2324,56 @@ mod tests {
     }
 
     #[test]
+    fn the_corpus_profile_hides_no_rag_and_the_agent_profile_hides_nothing() {
+        use crate::decision::{Decision, Licence};
+        let mark = |id: &str, t: &str, l: Licence| {
+            let mut d = Decision::new("human", "classify", "why", "2026-11-29T10:00:00Z");
+            d.id = Some(id.into());
+            d.kind = Some("classify".into());
+            d.targets = vec![t.into()];
+            d.licence = Some(l);
+            d
+        };
+        let legacy: Licence =
+            serde_yaml::from_str("model: false\nexport: true\ncorpus: false\n").unwrap();
+        let layers_only: Licence = serde_yaml::from_str("model: true\nno_layers: true\n").unwrap();
+        let chain = DecisionChain {
+            decisions: vec![
+                mark("d_3", "R#facts[f_new]", Licence::confidential()),
+                mark("d_2", "R#facts[f_old]", legacy),
+                mark("d_1", "R#facts[f_lay]", layers_only),
+            ],
+        };
+        let corpus = Marks::of(&chain, "R", "B", Profile::Corpus);
+        assert!(
+            corpus.entry_hidden("facts", "f_new"),
+            "Confidential: no_rag"
+        );
+        assert!(
+            corpus.entry_hidden("facts", "f_old"),
+            "legacy model:false reads as all four"
+        );
+        assert!(
+            !corpus.entry_hidden("facts", "f_lay"),
+            "a layers-only mark is not a RAG mark"
+        );
+        assert!(
+            !corpus.entry_hidden("facts", "f_free"),
+            "an unmarked fact enters the corpus"
+        );
+        let agent = Marks::of(&chain, "R", "B", Profile::Agent);
+        for f in ["f_new", "f_old", "f_lay", "f_free"] {
+            assert!(!agent.entry_hidden("facts", f), "models may read {f}");
+        }
+        assert!(agent.hidden_records().is_empty());
+    }
+
+    #[test]
     fn marks_cover_by_whole_segments_and_the_newest_decides() {
         let r = "R";
-        let m = |t: &str, model| Mark {
+        let m = |t: &str, model: bool| Mark {
             governs: governs(t, r, "B").unwrap(),
-            model,
+            hides: Some(!model),
         };
         let marks = Marks(vec![
             m("R#campaign.name.value", true),

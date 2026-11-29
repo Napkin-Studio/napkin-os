@@ -34,7 +34,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
+import exclusions  # noqa: E402
+
 CLIENT = HERE / "golden" / "labels" / "client"
+
+
+def _index_dir() -> Path:
+    """The local index the comparison reads (RAG_STORE=local): the store's default."""
+    from store_local import default_index_dir
+    return default_index_dir()
 JUDGE_MODEL = "claude-sonnet-5"
 
 
@@ -64,7 +72,7 @@ def path_a(bc, b: dict) -> list[dict]:
     it, and an extra kind of item let the judge tell A apart (audit D3)."""
     ctx = bc.build(_pairs(b))
     return [dict(_item(h.cite, h.header or h.title, h.text), bucket=name)
-            for name in ("rules", "craft", "exemplars") for h in ctx.blocks[name].hits]
+            for name in ("rules", "craft", "exemplars") for h in exclusions.keep_for(ctx.blocks[name].hits, "evals")]
 
 
 def path_b(pb, b: dict) -> list[dict]:
@@ -84,8 +92,11 @@ def path_b(pb, b: dict) -> list[dict]:
             os.environ.pop("RAG_PATH", None)
         else:
             os.environ["RAG_PATH"] = prev
+    # loop evidence carries no metadata: a no_evals hit is found by its citation's source file in the local index
+    banned = exclusions.index_excluded_sources(_index_dir(), "evals")
     return [dict(_item(e["citation"], e.get("framework") or "", e.get("text") or e.get("snippet")), bucket=k)
-            for k, d in (out.get("loops") or {}).items() for e in d["evidence"]]
+            for k, d in (out.get("loops") or {}).items() for e in d["evidence"]
+            if str(e.get("citation") or "").split(" › ", 1)[0] not in banned]
 
 
 def path_mix(bc, pb, b: dict) -> list[dict]:
@@ -96,7 +107,7 @@ def path_mix(bc, pb, b: dict) -> list[dict]:
                            "audience": cap(b["audience"]), "key_message": cap("")}, {})
     mc = bc.build_multi(_pairs(b), {key: qfn(gist) for key, _t, qfn in pb.LOOP37_SPECS})
     return [dict(_item(h.cite, h.header or h.title, h.text), bucket=f)
-            for f, hs in mc.fields.items() for h in hs]
+            for f, hs in mc.fields.items() for h in exclusions.keep_for(hs, "evals")]
 
 
 # Each path appears once in every position across a brief's three judge calls, so no path

@@ -181,7 +181,7 @@ SPINE_FIELDS = {"insight": "insight", "proposition": "single_minded_proposition"
 def brief_data(doc: dict) -> tuple | None:
     """``(brief id, title, Brief Maker data)`` of the newest brief a Production project carries (``briefs``, a frozen spine), shaped the way
     ``inputs.brief_from_data`` reads a brief; None when it carries none or its spine is empty. The parts the brief marked Confidential are
-    named in ``confidential_fields`` so the deck's picture step never sends them to a picture model."""
+    named in ``confidential_fields`` as Napkin destination exclusions; they remain eligible for model and picture calls."""
     briefs = doc.get("briefs") or {}
     for bid in sorted(briefs, reverse=True):   # ULIDs sort by the time they were made
         spine = (briefs[bid] or {}).get("spine") or {}
