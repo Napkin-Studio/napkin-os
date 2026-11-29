@@ -1138,12 +1138,27 @@ LOOK_V3_CSS = """
 """
 
 
+def _with_fallback(given: str, ours: str) -> str:
+    """A brand's font (a name like ``Georgia``, or a stack) followed by the faces the page carries inline. The PDF is printed on a machine
+    that may not have the brand's face, and a stack that ends there falls to the renderer's default (DejaVu); ending in the embedded
+    Archivo / Source Sans 3 keeps the title a sans we ship. A name with a space is quoted; a stack already naming our face is left alone."""
+    g = given.strip()
+    if not g:
+        return ours
+    if "," not in g and " " in g and g[0] not in "'\"":
+        g = f"'{g}'"
+    first = ours.split(",")[0].strip().strip("'\"").lower()
+    if first in g.lower():
+        return g
+    return f"{g}, {ours}"
+
+
 def theme_css(css: str | None = None, head: str | None = None, body: str | None = None, colors: dict | None = None, look: bool = True) -> str:
     """A stylesheet with the deck theme filled in (default: the whole web deck's); ``colors``: a brand's
     overrides by THEME key (accent_ink too). Under ``spec.LOOK_V3`` the default fonts are the sans pair and the band CSS is added."""
     v3 = bool(spec.LOOK_V3) and css is None
-    head = head or (LOOK_V3_FONTS if v3 else HEAD_FONT)
-    body = body or (LOOK_V3_BODY if v3 else BODY_FONT)
+    head = _with_fallback(head, LOOK_V3_FONTS) if (head and v3) else head or (LOOK_V3_FONTS if v3 else HEAD_FONT)
+    body = _with_fallback(body, LOOK_V3_BODY) if (body and v3) else body or (LOOK_V3_BODY if v3 else BODY_FONT)
     css = _font_css((css or CSS_LAYOUT + (LOOK_CSS if (spec.LOOK_V2 and look) else "") + CSS_UI + (LOOK_V3_CSS + LOOK_V3_LAYOUT_CSS if v3 else "")).replace("HEAD", head).replace("BODY", body))
     T = {**THEME, **{k: v.lstrip("#") for k, v in (colors or {}).items()}}
     if T.get("panel"):   # a brand may name the card fill by its Theme field as well as by the legacy key

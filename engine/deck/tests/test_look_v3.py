@@ -250,3 +250,13 @@ def test_web_flag_off_is_unchanged(tmp_path):
     render_web.render(_deck(), Inputs(brief={}), out)
     html = out.read_text()
     assert 'class="band"' not in html and "Archivo" not in html and not (tmp_path / "fonts").exists()
+
+
+def test_brand_font_falls_back_to_the_embedded_face_not_the_renderer_default(v3):
+    """Minors hand-off 2026-11-29: a Brand Clan face the PDF renderer lacks (Georgia) fell to DejaVu. The stack ends in the embedded
+    Archivo (titles) and Source Sans 3 (text), which the page carries inline."""
+    css = render_web.theme_css(head="Georgia", body="Gill Sans")
+    assert "Georgia, 'Archivo'" in css, css[:600]
+    assert "'Gill Sans', 'Source Sans 3'" in css
+    again = render_web.theme_css(head="'Archivo', Arial")
+    assert again.count("'Archivo', Arial") >= 1 and "'Archivo', Arial, 'Archivo'" not in again
