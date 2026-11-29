@@ -3404,3 +3404,21 @@ test('a refused type change leads to a Change deck type control that opens the C
   // an ordinary failure has no such control
   assert.equal(mount(fixture('failed')).app.innerHTML.includes('data-dask'), false)
 })
+
+test('Update from Production takes only the upstream from the host reply: an edit saved while it was in flight is kept', async () => {
+  let release: () => void = () => {}
+  const gate = new Promise<void>((r) => { release = r })
+  const more = prodDoc({ finals: { ...prodDoc().finals, final_x: { of: { kind: 'picture', id: 'pic_x' }, asset: A('f') } } })
+  const fetchImpl = (url: string) => url.endsWith('/attach/update')
+    ? gate.then(() => ({ ok: true, json: () => Promise.resolve({ clan: { data: { inputs: { prompt: { client: 'OLD' } }, upstream: { 'doc-prod': more } } } }) }))
+    : Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [] }) })
+  const m = mount({ inputs: { prompt: { client: 'OLD' } }, upstream: { 'doc-prod': prodDoc() } }, fetchImpl)
+  await new Promise((r) => setTimeout(r, 10))
+  m.click({ prodUpdate: 'doc-prod' })
+  ;(m.win.__CLAN__ as { data: { inputs: { prompt: { client: string } } } }).data.inputs.prompt.client = 'NEW'   // the person's save lands meanwhile
+  release()
+  await new Promise((r) => setTimeout(r, 10))
+  const d = (m.win.__CLAN__ as { data: { inputs: { prompt: { client: string } }; upstream: Record<string, unknown> } }).data
+  assert.equal(d.inputs.prompt.client, 'NEW', 'the newer local edit survives')
+  assert.equal(Object.keys((d.upstream['doc-prod'] as { finals: object }).finals).length, Object.keys(more.finals).length, 'the upstream is the reply\'s')
+})

@@ -2317,9 +2317,13 @@ var DeckProd = (function () {
   function data() { return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 3200); }
-  /** The document the host handed back with a reply (reply.clan.data), as this page's copy: the way the bridge takes a middleware reply. */
+  /**
+   * What the host handed back with a reply (reply.clan.data): only its `upstream` snapshot, which is all an attach update changes. The page's
+   * copy has no revision to compare, so taking the whole document would let an older reply wipe an edit saved while the update was in flight.
+   */
   function takeClan(reply) {
-    if (reply && reply.clan && reply.clan.data && typeof reply.clan.data === 'object' && window.__CLAN__) window.__CLAN__.data = reply.clan.data;
+    var up = reply && reply.clan && reply.clan.data && reply.clan.data.upstream;
+    if (up && typeof up === 'object' && !Array.isArray(up) && window.__CLAN__ && window.__CLAN__.data && typeof window.__CLAN__.data === 'object') window.__CLAN__.data.upstream = up;
   }
   function put(obj, action, rationale) {
     if (!window.clan || !window.clan.patchData) { toast('No host bridge: changes are not being saved.'); return Promise.resolve(); }
