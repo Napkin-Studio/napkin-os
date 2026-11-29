@@ -956,7 +956,7 @@ def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, asi
     move first, whole (``_aside_moves``), then today's points of the other blocks."""
     if cat_exempt or s["type"] in NEVER_MOVE_TYPES or s.get("pinned"):
         return []
-    if aside_first and less_text.on():
+    if aside_first:   # the caller's less_text.lean_applies
         first = _aside_moves(s, audience)
         if first:
             taken = {c[0] for c in first}
@@ -1105,6 +1105,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     size = themes.size_of(base_deck)   # deck-slide-size: the plan probes at the deck's size (the probe Renderer reads the same stamp)
     deck = strip_plan(base_deck, keep_density=True)   # a planned deck is stripped first: the plan always starts from the base, so planning again changes nothing
     aud = deck["meta"].get("audience", "review")
+    lt_on = less_text.lean_applies(deck, density)   # deck-less-text: lean, not full, not A4 (owner decision 7), the switch on
     stop = prefs.get("text_mode") == "condense" and bool(prefs.get("repair"))
     story = set(validate.presented(deck))
     ready_all = images.drawn(deck, aud)
@@ -1147,18 +1148,18 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             target = spec.DENSITY_WORDS[density]
             roles_ = prefs.get("roles") or spec.ROLE_OF_TYPE   # deck-types slice 4: the type's roles and windows (profiles.recipe density); today's without
             wins_ = prefs.get("windows") or spec.ROLE_WINDOWS
-            lean_ = _lean_target(s_["type"], prefs.get("lean_caps")) if density == "lean" else None
+            lean_ = _lean_target(s_["type"], prefs.get("lean_caps")) if lt_on else None
             if lean_ is not None:   # deck-less-text: the type's own lean body budget replaces max(DENSITY_WORDS, role window top)
                 target = lean_
             elif spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
                 target = max(target, wins_[roles_[s_["type"]]][1])   # window's top: 35 a statement, 70 an argument
-            cands = _movable(deck, sid_, base_, aud, exempt_, aside_first=density == "lean")
+            cands = _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on)
             words = lambda sl_: sum(len(str(t).split()) for b in spec.shown_blocks(sl_, aud) if b["kind"] != "copy" for t in _block_texts(b))
             cur = _with_moved(base_, [])
             for c in cands:
                 if words(cur) <= target:
                     break
-                if c[1] is None and less_text.is_aside(base_["blocks"][c[0]]) and density == "lean" and less_text.on() and spec.LOOK_V3:
+                if c[1] is None and less_text.is_aside(base_["blocks"][c[0]]) and lt_on and spec.LOOK_V3:
                     # deck-less-text: an aside stays when moving it is what opens a hole over the gate on this layout (q_no_hole): the
                     # slide is then over its lean budget and lean_words tells the person, who decides in Review. A slide already over the
                     # gate with the aside on it (a long rationale on a statement layout) is no better for keeping it: the aside moves.
@@ -1322,7 +1323,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
 
                 def to_notes(relax=False):
                     nonlocal sl_, shown
-                    cands = [c for c in _movable(deck, sid, base, aud, exempt, aside_first=density == "lean") if _moved_rec(c) not in moved]
+                    cands = [c for c in _movable(deck, sid, base, aud, exempt, aside_first=lt_on) if _moved_rec(c) not in moved]
                     for c in cands:
                         moved.append(_moved_rec(c))
                         sl_ = _with_moved(base, moved)
@@ -1389,7 +1390,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             fit["title_pt"] = tpt_
         if size_only and (rung != "as_is" or moved):
             fit["by_size"] = True
-        if density == "lean" and less_text.on() and not exempt and prefs.get("notes", True) is not False and prefs.get("text_mode") != "preserve" \
+        if lt_on and not exempt and prefs.get("notes", True) is not False and prefs.get("text_mode") != "preserve" \
                 and less_text.answer_moves(s):   # deck-less-text: at lean an execution's answer is the presenter's line: in the notes, under Also
             fit["answer_notes"] = True
         def fits(a, _s={**sl_, "blocks": shown}, _cap=sc_cap):

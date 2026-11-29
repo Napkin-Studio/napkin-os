@@ -29,6 +29,35 @@ def on() -> bool:
     return bool(ON)
 
 
+def lean_applies(deck: dict, density: str | None = None) -> bool:
+    """The one condition every less-text transformation runs under (aside moves, the per-type lean target, split_insight, the recipe's
+    lean_layouts, answer_notes): the switch on, density lean (``density``, else ``meta.preferences.density``), and neither a format
+    ``full`` deck nor an A4 one (owner decision 7: the leave-behind keeps the detailed text, whatever density it was asked for). The same
+    condition validate's lean checks use."""
+    if not on():
+        return False
+    meta = (deck or {}).get("meta") or {}
+    prefs = meta.get("preferences") or {}
+    if density is None:
+        d = prefs.get("density")
+        density = d.get("level") if isinstance(d, dict) else d
+    size = prefs.get("size")
+    canvas = size.get("canvas") if isinstance(size, dict) else size
+    return density == "lean" and meta.get("format", "pitch") != "full" and canvas != "a4"
+
+
+def row_moved(deck: dict, s: dict) -> bool:
+    """True when a slide drawn by a layout lost blocks to the notes under this feature: the switch on, the plan moved something off it
+    (``layout.fit.moved``), and the deck is not one that keeps its detailed text (format full, A4, or density standard / detailed
+    stamped in ``meta.preferences``). The reframe layout then closes up instead of leaving its foot row empty."""
+    if not on() or not (((s.get("layout") or {}).get("fit") or {}).get("moved")):
+        return False
+    meta = (deck or {}).get("meta") or {}
+    d = (meta.get("preferences") or {}).get("density")
+    level = d.get("level") if isinstance(d, dict) else d
+    return lean_applies(deck, level or "lean")
+
+
 def lean_body(slide_type: str, profile: dict | None = None) -> int | None:
     """The per-type lean body budget (spec.lean_budget: ``spec.SLIDE_TYPES[t]['lean']``, over which a profile's ``recipe.density.lean``
     wins), or None when neither gives the type one: the plan then keeps today's lean target (spec.DENSITY_WORDS['lean'], raised to the
@@ -41,11 +70,11 @@ def lean_body(slide_type: str, profile: dict | None = None) -> int | None:
     return int(body) if isinstance(body, (int, float)) and body > 0 else None
 
 
-def split_insight(deck: dict) -> int:
-    """At density lean (run_deck, before the plan): each insight slide's three-line truth (a statement carrying ``truth_lines``, assemble)
+def split_insight(deck: dict, density: str | None = None) -> int:
+    """At density lean, not full, not A4 (``lean_applies`` on ``meta.preferences``; run_deck, before the plan): each insight slide's three-line truth (a statement carrying ``truth_lines``, assemble)
     is said as its tension alone, the observation and the implication following it as a text block (aside ``why``, ``truth_split``),
     the same words with the same refs. Standard, detailed and format full keep the one three-line statement. Returns the slides split."""
-    if not on():
+    if not lean_applies(deck, density):
         return 0
     n = 0
     for s in (deck.get("slides") or {}).values():

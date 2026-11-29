@@ -3464,6 +3464,46 @@ class Renderer:
             y += h
         self._rec_slot(sl, "points")
 
+    def _lay_reframe_open(self, sl, s, line):
+        """reframe with no notes row (deck-less-text: the Background row moved to the speaker notes at lean): it closes up instead of leaving
+        the foot empty. The question as the hero in the 7/12 column, the supporting line in the 5/12 column, each centred on the content
+        frame's height, a column rule between (the notes row's own rule, run full height). NoFit when it does not fit."""
+        S, p, g = self.th.scale, self.p, self.th.grid
+        top, bottom, pad = self.V3_TOP, g.body_end, self.V3_PAD
+        lw, rx = self._span(7) - 2 * pad, self.x0 + self._span(7) + g.G
+        rw = self.x1 - pad - rx
+        avail = bottom - top - 0.3
+        hp = hh = None
+        for size in self.HERO_SIZES:
+            try:
+                hp, hh, _ = self._hero(s["title"], lw, sizes=(size,), max_lines=4)
+            except NoFit:
+                continue
+            if hh <= avail:
+                break
+            hp = None
+        if hp is None:
+            raise NoFit("reframe hero too long for its column")
+        for lsize in (28, 26, 24, 22, 20):
+            lp = [self.para(self._text_of(b), lsize, p.fg, line=1.2, after=6) for b in line]
+            lh = self.ph(lp, rw)
+            if lh <= avail:
+                break
+        else:
+            raise NoFit("reframe line too long for its column")
+        if sl is None:
+            return
+        self.band(sl, s)
+        m = self._mark(sl)
+        self._frame(sl, (self.x0, self.x1), top, bottom)
+        self._frame(sl, (self.x0 + self._span(7) + g.G / 2,), top + 0.3, bottom - 0.15)
+        self.ptext(sl, self.x0 + pad, top + max(0.15, (bottom - top - hh) * 0.5), lw, hh, hp, name="Title")
+        self._build(sl, m, title=True)
+        m = self._mark(sl)
+        self.ptext(sl, rx, top + max(0.15, (bottom - top - lh) * 0.5), rw, lh, lp, name="slot:line")
+        self._build(sl, m)
+        self._rec_slot(sl, "line")
+
     def _lay_reframe(self, sl, s):
         """reframe (G3): the question as a hero line across the content frame (capitals only when short), the supporting line under it,
         and at the foot a hairline and a row of one or two labelled notes (7/12 + 5/12, a column rule between). NoFit when it does not fit."""
@@ -3481,6 +3521,8 @@ class Renderer:
                 raise NoFit("reframe holds a statement, a line and labelled notes")
         if not line or len(notes) > 2:
             raise NoFit("reframe needs a line and at most two notes")
+        if not notes and less_text.row_moved(self.deck, s):   # deck-less-text: the notes row went to the notes: close up, no hole at the foot
+            return self._lay_reframe_open(sl, s, line)
         w = self.x1 - self.x0 - 2 * pad
         cws = ([self._span(7) - pad - 0.15, self._span(5) - pad] if len(notes) == 2 else [self._span(8) - pad])[:len(notes)]
         rowh, ngroups = 0.0, []

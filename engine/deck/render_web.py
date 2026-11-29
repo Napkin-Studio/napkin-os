@@ -564,6 +564,9 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict) -> str:
         notes = [(k, v) for x in bl if x["kind"] == "kv" for k, v in x["items"]] + [("", text(x)) for x in bl if x["kind"] == "small" and text(x)]
         b.f += 1
         row = "".join(f'<div class="note">{_kick(b, k)}{b.rv("", _e(v), "p", 120)}</div>' for k, v in notes)
+        if not notes and less_text.row_moved(deck, s):   # deck-less-text: the notes row went to the notes: close up as the pptx does
+            return (f'<div class="body v3 v3rf rf-open" style="display:grid;grid-template-columns:7fr 5fr;gap:48px;align-items:center">'   # inline: no new CSS bytes
+                    f'<div>{hero}</div><div style="border-left:1.5px solid var(--ink);padding-left:36px">{line}</div></div>')
         return (f'<div class="body v3 v3rf">{hero}{line}'
                 + (f'<div class="row n{len(notes)}">{row}</div>' if notes else "") + "</div>")
     if lid == "shift_line":

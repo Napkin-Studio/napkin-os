@@ -367,7 +367,8 @@ before; `engine/deck/less_text.py`).** The assembler marks support the presenter
 `why` (the idea's how_it_answers, the insight's observation and implication, the proposition's objection), `background` (the real
 question's surfaced brief background), `evidence` (the insight's evidence lines) and `also` (the audience's two halves, also line and
 persona card). An execution's copy block carries `answer_aside: also` and the `legal_lines` taken off its copy (a brief mandatory's own
-words, or a line that waits for legal review). At density **lean only**:
+words, or a line that waits for legal review). Only under `less_text.lean_applies` (the switch on, density lean, and neither format
+`full` nor A4: owner decision 7, the same condition as the lean checks; a full or A4 deck asked for at lean keeps its detailed text):
 
 - the insight's statement (which keeps `truth_lines`) is said as its tension alone, the observation and the implication following it as
   a text block (`aside: why`, `truth_split: true`), the same words and refs (`less_text.split_insight`, run by `run_deck` before the
@@ -378,7 +379,9 @@ words, or a line that waits for legal review). At density **lean only**:
   today's movable points; a statement, an internal, human or evidence-figure block never moves, and no aside moves if it would leave the
   slide with no block of its own, or (under the look) if moving it is what opens a hole over the gate on the slide's layout
   (`Renderer.hole_estimate` over `spec.HOLE_GATE` times `less_text.HOLE_MARGIN`, 0.75: the estimate reads about a third under the
-  rendered pixels). Such a slide stays over its lean budget and `lean_words` tells the person;
+  rendered pixels). Such a slide stays over its lean budget and `lean_words` tells the person. The guard is a backstop: `reframe`
+  closes up when its notes row has moved (the question in the 7/12 column, the line in the 5/12, a full-height rule between; pptx
+  `_lay_reframe_open`, web `rf-open`), so the real question's Background row moves (Lumen gate: 0.128 rendered, gate 0.20);
 - an execution's answer leaves the work for the notes: the plan sets `layout.fit.answer_notes` (§3.1; a stale overlay sets nothing);
 - the recipe's `lean_layouts` apply over its `layouts` (agency pitch: insight `big_statement`, execution `execution_visual` then
   `picture_column`; with no picture the execution is the typographic mock-up, never a "to come" frame).

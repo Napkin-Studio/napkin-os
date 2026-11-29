@@ -230,6 +230,25 @@ def test_the_story_is_within_the_cap(run):
 
 
 @needs_render
+def test_the_real_questions_background_goes_to_the_notes_only_with_less_text(on):
+    """deck-less-text, under the look at lean: the real question's Background row moves whole to the notes, under "Background:", and
+    reframe closes up (the hole gate test below holds the slide under the gate). With DECK_LESS_TEXT=0 the row stays, as before."""
+    from deck import spec
+    d = _json(on / "deck.json")
+    sid = next(x for x in d["order"] if d["slides"][x]["type"] == "real_question")
+    s = d["slides"][sid]
+    bi = next(i for i, b in enumerate(s["blocks"]) if b["kind"] == "kv" and b.get("refs") == ["brief:background"])
+    moved = [(m["block"], m["item"]) for m in s["layout"]["fit"]["moved"]]
+    prs, _ = presented_slides(on)
+    notes = prs.slides[d["order"].index(sid)].notes_slide.notes_text_frame.text
+    if spec.flag_on("DECK_LESS_TEXT"):
+        assert moved and moved[0] == (bi, None) and s["layout"]["id"] == "reframe", moved
+        assert notes.startswith("Background:\n- Background: "), notes[:200]
+    else:
+        assert (bi, None) not in moved and "Background:\n" not in notes
+
+
+@needs_render
 def test_the_hole_gate_is_reported(run):
     from deck import spec
     name, out = run

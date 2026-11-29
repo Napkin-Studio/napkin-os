@@ -95,7 +95,7 @@ def _plan(d: dict, density: str) -> dict:
     """The plan as run_deck runs it: at lean the insight is split first (less_text.split_insight), then the plan."""
     d = copy.deepcopy(d)
     if density == "lean":
-        less_text.split_insight(d)
+        less_text.split_insight(d, "lean")
     planned, _issues, _pending = layouts.plan(d, prefs={"density": density})
     return planned
 
@@ -149,7 +149,7 @@ def test_the_insight_split_keeps_every_word_and_happens_at_lean_only(on):
     _, ins = _of(d, "insight")
     assert ins["blocks"][0]["text"] == truth and ins["blocks"][0]["truth_lines"] == [CAND[k] for k in ("observation", "tension", "implication")]
     assert ins["blocks"][1]["kind"] == "small"   # standard, detailed and full: the one three-line statement, as before
-    assert less_text.split_insight(d) == 1
+    assert less_text.split_insight(d, "detailed") == 0 and less_text.split_insight(d, "lean") == 1
     _, ins = _of(d, "insight")
     st, rest = ins["blocks"][0], ins["blocks"][1]
     assert st["kind"] == "statement" and st["text"] == CAND["tension"]   # the tension is the slide's one line
@@ -164,7 +164,7 @@ def test_insight_shape_reads_the_split_truth_and_still_catches_a_bad_one(on):
     d = _build()
     d["meta"]["insight"] = d["meta"].get("insight") or {"chosen": "i1"}
     assert validate.insight_findings(d) == []
-    less_text.split_insight(d)
+    less_text.split_insight(d, "lean")
     assert validate.insight_findings(d) == []   # the tension alone on the slide is not a one-sentence truth
     sid, ins = _of(d, "insight")
     ins["blocks"][0]["text"] = "They never connect that care to the tap."   # no tension word left
@@ -174,19 +174,17 @@ def test_insight_shape_reads_the_split_truth_and_still_catches_a_bad_one(on):
 # ================================================================================================ layouts: aside first, whole, at lean only
 def test_aside_moves_first_and_whole_at_lean(on, budgets, monkeypatch):
     d = _plan(_build(), "lean")
-    for typ, kind in (("idea", "why"), ("audience", "also")):
+    for typ, kind in (("idea", "why"), ("real_question", "background"), ("audience", "also")):
         _, s = _of(d, typ)
         moved = s["layout"]["fit"]["moved"]
         asides = [i for i, b in enumerate(s["blocks"]) if b.get("aside")]
         assert moved and moved[0]["item"] is None and s["blocks"][moved[0]["block"]].get("aside"), (typ, moved)   # an aside goes first
         assert all(m["item"] is None for m in moved if m["block"] in asides), typ   # whole, never item by item
         assert any(s["blocks"][m["block"]].get("aside") == kind for m in moved), typ
-    _, rq = _of(d, "real_question")   # the look's hole guard: moving the background is what would empty reframe's foot, so it stays
-    assert not rq["layout"]["fit"]["moved"]   # (lean_words tells the person; never an empty-looking slide)
-    monkeypatch.setattr(spec, "LOOK_V3", False)
-    _, rq = _of(_plan(_build_v3(), "lean"), "real_question")   # with no hole to open, the background moves: a single-row kv, whole
+    _, rq = _of(d, "real_question")   # the Background row moves whole (a single-row kv) under the look: reframe closes up, no hole
     bi = next(i for i, b in enumerate(rq["blocks"]) if b.get("aside") == "background")
     assert [{k: m[k] for k in ("block", "item")} for m in rq["layout"]["fit"]["moved"]][0] == {"block": bi, "item": None}
+    assert rq["layout"]["id"] == "reframe"
     _, ins = _of(d, "insight")
     gone = {m["block"] for m in ins["layout"]["fit"]["moved"]}
     assert 0 not in gone   # the statement (the tension) never moves
@@ -287,12 +285,7 @@ def test_notes_are_grouped_with_the_verbatim_words_and_their_refs(on, budgets, t
     assert n.index("Why it works:") < n.index("Evidence:") < n.index("Slide id")
     sid, rq = _of(d, "real_question")
     bg = (inputs.load(FIX / "brief_object.json").brief.get("background") or {}).get("value")
-    assert "Background:" not in notes[sid]   # kept on the slide by the hole guard
-    d2 = _build_v3()
-    monkeypatch.setattr(spec, "LOOK_V3", False)
-    d2 = _plan(d2, "lean")
-    sid2, _ = _of(d2, "real_question")
-    assert f"Background:\n- Background: {bg} [refs: brief:background]" in _render(d2, tmp_path / "v2")[sid2]
+    assert f"Background:\n- Background: {bg} [refs: brief:background]" in notes[sid]
     sid, au = _of(d, "audience")
     assert "Also:\n" in notes[sid] and f"- {TWO_HALVES}" in notes[sid] and f"- {ALSO}" in notes[sid]
     assert "Moved from the slide:" not in notes[_of(d, "idea")[0]]   # an aside is under its own heading, never twice
@@ -365,3 +358,40 @@ def test_the_insight_label_says_the_evidence_is_in_the_notes_only_when_it_is(on,
                            if b.get("basis") == "meta")
     assert label(_plan(_build(), "lean")) == spec.INSIGHT_LABEL_NOTES
     assert label(_plan(_build(), "detailed")) == spec.INSIGHT_LABEL
+
+
+def test_reframe_closes_up_when_its_notes_row_moves(on, budgets, tmp_path):
+    """The real question's Background row in the notes leaves reframe with no foot row: it sets the question and its line side by side
+    (7/12, 5/12, a rule between) instead of leaving the foot empty, so the hole guard has nothing to keep."""
+    d = _plan(_build(), "lean")
+    sid, rq = _of(d, "real_question")
+    R = render_pptx.Renderer(d, None)
+    kept = {**{k: v for k, v in rq.items() if k != "layout"}}
+    kept["blocks"] = spec.shown_blocks(kept)
+    moved = {**rq, "blocks": spec.shown_blocks(rq)}
+    assert not any(b["kind"] == "kv" for b in moved["blocks"])
+    hole = R.hole_estimate(moved, "reframe")
+    assert hole is not None and hole <= spec.HOLE_GATE * less_text.HOLE_MARGIN and hole <= R.hole_estimate(kept, "reframe") + 0.02
+    views = {v["id"]: v for v in render_web.slide_views(d, _inp(), None, tmp_path)}
+    assert "rf-open" in views[sid]["html"]
+
+
+@pytest.mark.parametrize("fmt,size", [("full", None), ("pitch", "a4")])
+def test_full_and_a4_asked_for_at_lean_keep_the_detailed_text(on, budgets, fmt, size):
+    """Owner decision 7: a leave-behind (format full, or A4) keeps the detailed text whatever density it was asked for: nothing moves to
+    the notes for less-text, the insight is not split, no answer leaves the work, and the recipe's lean layouts do not apply."""
+    from deck import profiles
+    d = _build(fmt=fmt)
+    if size:
+        d["meta"].setdefault("preferences", {})["size"] = {"canvas": size, "source": "person"}
+    d["meta"].setdefault("preferences", {})["density"] = {"level": "lean", "source": "person"}
+    assert not less_text.lean_applies(d, "lean") and less_text.split_insight(d, "lean") == 0
+    _, ins = _of(d, "insight")
+    assert ins["blocks"][0]["text"] == " ".join(CAND[k] for k in ("observation", "tension", "implication"))
+    planned, _i, _p = layouts.plan(d, prefs={"density": "lean"})
+    for sid in planned["order"]:
+        s = planned["slides"][sid]
+        fit = (s.get("layout") or {}).get("fit") or {}
+        assert not fit.get("answer_notes"), sid
+        assert not any(s["blocks"][m["block"]].get("aside") for m in fit.get("moved", [])), sid
+    assert profiles.recipe(profiles.load("agency_pitch"), fmt, "lean" if less_text.lean_applies(d, "lean") else None)["layouts"]["insight"] == ["statement_points"]
