@@ -141,3 +141,16 @@ run "staging_has_no_deck_engine_yet" {
     error_message = "one container, no engine URL, no deck repository"
   }
 }
+
+run "staging_deck_images_default_off_and_no_runway_secret" {
+  command = plan
+
+  assert {
+    condition     = module.services.deck_environment["NAPKIN_DECK_IMAGES"] == "0"
+    error_message = "the shared module defaults deck pictures off for staging"
+  }
+  assert {
+    condition     = !contains(keys(module.services.deck_secret_arns), "RUNWAYML_API_SECRET")
+    error_message = "staging's deck receives no Runway secret"
+  }
+}

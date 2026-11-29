@@ -108,9 +108,17 @@ run "uat_runs_the_deck_engine_beside_the_middleware" {
   assert {
     condition = alltrue([for k, v in {
       NAPKIN_DECK_LIVE   = "1", NAPKIN_DECK_MAX_USD = "2.00", NAPKIN_MODEL_API = "bedrock", NAPKIN_MODEL_REGION = "eu-west-1",
-      NAPKIN_DECK_RENDER = "web", NAPKIN_DECK_IMAGES = "0", NAPKIN_DECK_DATA = "/data", NAPKIN_DECK_PORT = "8793",
+      NAPKIN_DECK_RENDER = "web", NAPKIN_DECK_IMAGES = "1", NAPKIN_DECK_IMAGES_MAX_USD = "2.00", NAPKIN_DECK_DATA = "/data", NAPKIN_DECK_PORT = "8793",
     } : one([for e in module.services.deck_container[0].environment : e.value if e.name == k]) == v])
-    error_message = "the engine runs live and capped, on Bedrock, in web render mode, with no picture generation"
+    error_message = "the engine runs live and capped on Bedrock in web render mode, with UAT picture generation capped at USD 2.00 per deck"
+  }
+  assert {
+    condition     = one([for s in module.services.deck_container[0].secrets : s.valueFrom if s.name == "RUNWAYML_API_SECRET"]) == data.aws_secretsmanager_secret.runway[0].arn
+    error_message = "the UAT deck container reads the relay's existing Runway key as RUNWAYML_API_SECRET"
+  }
+  assert {
+    condition     = contains(module.services.execution_secret_arns, data.aws_secretsmanager_secret.runway[0].arn)
+    error_message = "the task execution role may read the Runway key when starting the deck container"
   }
   assert {
     condition     = module.services.deck_container[0].mountPoints[0].sourceVolume == "deck" && module.services.deck_container[0].mountPoints[0].containerPath == "/data"
@@ -158,12 +166,16 @@ run "uat_keeps_the_territories_store_on_efs" {
   }
 }
 
-run "uat_territories_pictures_are_off_until_switched_on" {
+run "uat_territory_pictures_stay_off_and_use_no_middleware_runway_secret" {
   command = plan
 
   assert {
-    condition     = !contains(keys(module.services.middleware_environment), "NAPKIN_TERRITORY_IMAGES") && !contains(keys(module.services.middleware_secret_arns), "RUNWAYML_API_SECRET") && length(data.aws_secretsmanager_secret.runway) == 0
-    error_message = "no picture flag, no Runway key, no lookup of the relay's secret"
+    condition     = !contains(keys(module.services.middleware_environment), "NAPKIN_TERRITORY_IMAGES") && !contains(keys(module.services.middleware_secret_arns), "RUNWAYML_API_SECRET")
+    error_message = "Territories stays off and the Runway key is not added to the middleware"
+  }
+  assert {
+    condition     = length(data.aws_secretsmanager_secret.runway) == 1 && module.services.deck_secret_arns["RUNWAYML_API_SECRET"] == data.aws_secretsmanager_secret.runway[0].arn
+    error_message = "the one shared lookup supplies the enabled deck container"
   }
 }
 
@@ -185,6 +197,23 @@ run "uat_territories_pictures_on_use_the_relays_runway_key" {
   assert {
     condition     = module.services.middleware_secret_arns["RUNWAYML_API_SECRET"] == data.aws_secretsmanager_secret.runway[0].arn && data.aws_secretsmanager_secret.runway[0].name == "napkin-hackathon/RUNWAY_API_KEY"
     error_message = "the middleware reads the relay's own Runway secret, found by name"
+  }
+}
+
+run "uat_can_turn_deck_pictures_off_without_a_deck_runway_secret" {
+  command = plan
+
+  variables {
+    deck_images = false
+  }
+
+  assert {
+    condition     = one([for e in module.services.deck_container[0].environment : e.value if e.name == "NAPKIN_DECK_IMAGES"]) == "0"
+    error_message = "deck_images=false disables UAT deck picture generation"
+  }
+  assert {
+    condition     = !contains([for s in module.services.deck_container[0].secrets : s.name], "RUNWAYML_API_SECRET")
+    error_message = "the deck container has no Runway secret while deck pictures are off"
   }
 }
 
