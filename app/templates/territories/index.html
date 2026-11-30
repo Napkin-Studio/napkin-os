@@ -964,15 +964,18 @@ var TerritoriesLogic = (function () {
     return out;
   }
   /** The stats line under the heading. */
-  function statsOf(s) {
+  function statsOf(s, ui) {
     var out = [];
-    if (s.brief) out.push('Brief · ' + plural(s.brief.filled, 'field', 'fields') + ' of ' + s.brief.total);
+    // The host's word on each carried source, when it gave one: 'locked v1', or 'not locked yet'. (UAT golden retest: past What arrived the cards are
+    // not on screen, and the strip said nothing of the lock or the version.)
+    var st = function (id) { var e = id && ui ? upEntry(ui, id) : null; if (!e || !('locked' in e)) return ''; var v = versionOf(ui, id); return ' · ' + (e.locked === true ? 'locked' + (v ? ' ' + v : '') : 'not locked yet'); };
+    if (s.brief) out.push('Brief · ' + plural(s.brief.filled, 'field', 'fields') + ' of ' + s.brief.total + st(s.brief.id));
     if (s.research) {
       var r = s.research, bits = [];
       if (r.pins != null) bits.push(plural(r.pins, 'pin', 'pins'));
       if (r.findings != null) bits.push(plural(r.findings, 'finding', 'findings'));
       if (r.sources != null) bits.push(plural(r.sources, 'source', 'sources'));
-      out.push('Research · ' + (bits.join(', ') || 'brought in'));
+      out.push('Research · ' + (bits.join(', ') || 'brought in') + st(r.id));
       if (r.rejected) out.push(r.rejected + ' rejected, never used');
       if (r.proposed) out.push(r.proposed + ' derived, not yet verified');
     }
@@ -1350,7 +1353,7 @@ var TerritoriesLogic = (function () {
       if (rest > 0) keyf += '<p class="rest">And ' + esc(rest === 1 ? 'one more field' : rest + ' more fields') + ', held with the brief.</p>';
     }
     return '<article class="sheet">' + sheetHead('Step 1 of 3 · What arrived', 'What arrived', 'Made ' + fromWords(sn) + '. The crew reads it in full and quotes it by name; nothing is copied.', firstRunAct(ui, data)) +
-      '<div class="stats">' + statsOf(sn).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' +
+      '<div class="stats">' + statsOf(sn, ui).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>' +
       '<div class="sheet-body">' + sourceCards(data, ui) + flagsOf(sn) + keyf + '</div></article>';
   }
   /** What the research leaves out and what is only derived, said once on What arrived (the mock's two flags). */
@@ -1401,7 +1404,7 @@ var TerritoriesLogic = (function () {
     if (st === 'none' && !f.insights.length) return arrivedSheet(data, ui);
     var editable = st === 'open' || st === 'approved';
     var cards = sorted(f.insights).map(function (i) { return insightCard(i, data, editable); }).join('');
-    var stats = statsOf(seen(data)).filter(function (x) { return !/rejected|derived/.test(x); }).concat([plural(c.insights, 'insight'), c.ticked + ' ticked']);
+    var stats = statsOf(seen(data), ui).filter(function (x) { return !/rejected|derived/.test(x); }).concat([plural(c.insights, 'insight'), c.ticked + ' ticked']);
     var add = editable ? '<div class="addsb" data-form="add"><input name="own" value="' + esc(ui.draft || '') + '" placeholder="Add your own insight, tension or what-if…" autocomplete="off" maxlength="' + MAX_TEXT + '" aria-label="Add your own insight">' +
       '<div class="row"><span class="muted" data-add-why>' + esc(ownWhy(ui.draft)) + '</span><span class="spacer"></span><button class="btn-rect primary" type="button" data-act="add"' + ((ui.draft || '').trim() ? '' : ' disabled') + '>Add</button></div></div>' : '';
     var err = isObj(run.error) && run.error.stage === 'pick' ? '<p class="runnote bad" role="alert">' + esc(run.error.message) + (arr(run.error.refused).length ? ' ' + esc(arr(run.error.refused).join(' ')) : '') + '</p>' : '';
