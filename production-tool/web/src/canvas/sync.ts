@@ -13,6 +13,7 @@ import { bareRemoval, deleteFrom, removeBrandClan, removeBrief, removeGen, remov
 import { newId } from '../lib/ulid'
 import type { DocumentStore } from '../doc/types'
 import { systemUpdate } from '../doc/store'
+import { lineScriptsOf } from '../model/selectors'
 
 export interface SceneEl {
   id: string
@@ -169,6 +170,9 @@ export class CanvasDocSync {
     const back = [...now].filter((k) => !this.nodesAlive!.has(k) && this.nodesSeen.has(k))
     for (const k of now) this.nodesSeen.add(k)
     this.nodesAlive = now
+    // A storyboard's line-only Script goes with it: read now, while the links the delete takes are still in the document.
+    const before = this.deps.doc.get()
+    const lines = new Map(gone.filter((k) => k.startsWith('storyboard:')).map((k) => [k, lineScriptsOf(before, k.slice('storyboard:'.length))]))
     for (const k of gone) {
       const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'brief' | 'brand_clan', string]
       this.queue = this.queue.then(async () => {
@@ -195,7 +199,7 @@ export class CanvasDocSync {
           return
         }
         for (const j of runningOn(d, kind, id)) this.deps.cancel(j)
-        this.removals.set(k, await deleteFrom(store, (doc) => removeNode(doc, kind, id), { system: true }))
+        this.removals.set(k, await deleteFrom(store, (doc) => removeNode(doc, kind, id, lines.get(k)), { system: true }))
       }).catch((e) => console.warn('could not record the delete', e))
     }
     for (const k of back) {

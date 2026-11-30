@@ -361,7 +361,8 @@ function absorb(r: Removal, sub: Removal) {
  * suggestions and asks on any of them go too. Jobs stay on record (what was made and paid for),
  * and no bytes are touched. Undone by the canvas's Ctrl+Z (restoreTo) or the inline Undo.
  */
-export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string): Removal {
+/** removeNode for a storyboard: `lineScripts` (lineScriptsOf, read before its links went) go with it, as one step. */
+export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string, lineScripts: readonly string[] = []): Removal {
   const map = kind === 'script' ? 'scripts' : kind === 'storyboard' ? 'storyboards' : 'videos'
   const ent = mapOf(d, map)[nodeId] as (Entity & { title?: string }) | undefined
   if (!ent) throw new Error(`That ${kind} is already gone.`)
@@ -416,6 +417,16 @@ export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string): Remov
   }
   takeOutAbout(d, r, kind, new Set([nodeId]))
   asksOn(kind, new Set([nodeId]))
+  // The Script made only to hold the line typed on this storyboard goes with it (UAT golden re-test round 2: left
+  // behind, the main storyboard took it as its script).
+  if (kind === 'storyboard') {
+    for (const sid of lineScripts) {
+      if (!d.scripts[sid]) continue
+      const sub = removeNode(d, 'script', sid)
+      absorb(r, sub)
+      ids.push(...sub.ids)
+    }
+  }
   r.ids = ids
   return r
 }
