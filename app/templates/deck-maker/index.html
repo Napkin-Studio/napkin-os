@@ -328,6 +328,11 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
 .slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
+.pslide[data-cover-look] h2,.pslide[data-cover-look] .foot{color:inherit}.pslide[data-cover-look] .kick{color:var(--cover-kick)}
+.pslide .cover-logo{display:block;height:64px;width:auto;max-width:40%;margin-bottom:20px}
+.slide .stbl{width:100%;margin-top:18px;border-collapse:collapse;font-size:clamp(12px,1.2vw,15px);line-height:1.35}
+.slide .stbl th{text-align:left;font-weight:600;border-bottom:1px solid var(--line);padding:6px 10px 6px 0}
+.slide .stbl td{vertical-align:top;border-bottom:1px solid var(--line);padding:6px 10px 6px 0}
 .slide .cover-logo{display:block;height:56px;width:auto;max-width:40%;margin-bottom:18px}
 .slide .kick{font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
 .slide h2{margin:12px 0 0;font-size:clamp(22px,3vw,34px);line-height:1.12;letter-spacing:-.03em;font-weight:800;max-width:70%}
@@ -434,6 +439,16 @@ var DeckLogic = (function () {
     if (typeof b.to === 'string') add(b.to);
     if (Array.isArray(b.rows)) b.rows.slice(0, 8).forEach(function (r) { if (Array.isArray(r)) { var t = r.map(function (c) { return String(c == null ? '' : c); }).filter(function (c) { return c.trim(); }).join(' · '); if (t) out.push(t); } });
     return out;
+  }
+
+  /** A table block's rows as text cells, the header first, at most 8 rows as the preview draws them; null for any other block or an empty table. Never throws. */
+  function tableRows(b) {
+    try {
+      if (!isObj(b) || b.kind !== 'table' || !Array.isArray(b.rows)) return null;
+      var rows = b.rows.filter(Array.isArray).slice(0, 8).map(function (r) { return r.map(function (c) { return isObj(c) ? String(c.text || '') : String(c == null ? '' : c); }); })
+        .filter(function (r) { return r.some(function (c) { return c.trim(); }); });
+      return rows.length ? rows : null;
+    } catch (e) { return null; }
   }
 
   /**
@@ -2369,7 +2384,7 @@ var DeckLogic = (function () {
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts,
-    isPlaceholder: isPlaceholder, blockLines: blockLines, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
+    isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
     handledAt: handledAt, terrView: terrView, terrOf: terrOf, terrPatch: terrPatch, terrMine: terrMine, ownRouteId: ownRouteId, ideaView: ideaView, ideaOf: ideaOf,
@@ -3799,7 +3814,12 @@ var DeckProd = (function () {
     var items = (sl.blocks || []).map(function (b, bi) {
       if (off.indexOf(bi) >= 0) return '';   // deck-less-text: in the notes, not on the slide (the chip and the notes say so)
       if (L.isPlaceholder(b)) return '<li><span class="dot"></span><span class="ph"><i>To supply</i>' + esc(b.text) + '</span></li>';
-      // A bullet is a line of words: a block with none (a picture slot, a table, an emptied block) draws none, so no stray empty bullet (UAT 2026-11-23, slides 10-12).
+      // A table is drawn as a table, as the exports draw it (UAT re-test 2026-11-30: the routes slide's table read as bullets, its header one of them).
+      var rows = L.tableRows(b);
+      if (rows) return '</ul><table class="stbl" data-table>' + rows.map(function (r, ri) {
+        return '<tr>' + r.map(function (c) { return ri === 0 ? '<th>' + esc(c) + '</th>' : '<td>' + esc(c) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</table><ul>';
+      // A bullet is a line of words: a block with none (a picture slot, an emptied block) draws none, so no stray empty bullet (UAT 2026-11-23, slides 10-12).
       var lines = L.blockLines(b);
       if (!lines.length) return '';
       return lines.map(function (t) { return '<li><span class="dot"></span><span>' + esc(t) + '</span></li>'; }).join('');
@@ -3843,14 +3863,14 @@ var DeckProd = (function () {
   }
 
   /** The speaker notes as Review shows them: what the slide moved there first, under its headings (as the pptx notes have it), then the slide's own notes. */
-  function notesHtml(sl) {
+  function notesHtml(sl, px) {   // Present says them at 18px (the presenter reads them aloud), Review at 14px
     var nm = L.notesMoved(sl), own = L.plainNotes(sl.notes);
     var parts = (nm ? nm.sections : []).map(function (x) {
       return '<div data-notes-heading style="margin-bottom:8px"><div style="font-size:13px;font-weight:600">' + esc(x.heading) + ':</div>' +
         x.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>';
     }).join('');
     if (own) parts += '<div style="white-space:pre-line">' + esc(own) + '</div>';
-    return '<div style="font-size:14px;line-height:1.5;color:var(--ink2)">' + (parts || 'No notes for this slide.') + '</div>';
+    return '<div style="font-size:' + (px || 14) + 'px;line-height:1.5' + (px ? '' : ';color:var(--ink2)') + '">' + (parts || 'No notes for this slide.') + '</div>';
   }
   /** The cover dressed as the exports dress it: the deck's own colours and its logo (coverLook, the logo from the built deck.html). */
   function coverStyle(s, sl) {
@@ -3933,11 +3953,11 @@ var DeckProd = (function () {
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
     var head = ds ? deckStat(ds) : '<span class="chip ' + ((s.validation.errors || 0) ? 'warn' : 'ok') + '">' + ((s.validation.errors || 0) ? 'Has errors' : 'Checked') + '</span>';
     var unapproved = ds && ds.state === 'open' ? '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-6px 0 14px" data-approve-hint><span class="note" style="flex:1;min-width:160px">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
-    return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"><div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
+    return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
       '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (i + 1) + ' / ' + ids.length + '</span></div></div>' +
       '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" style="background:var(--ink);color:var(--paper);border:0" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
       '<span class="mono" style="font-size:13px;padding:0 10px">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div></div>' +
-      '<div class="card" style="margin-top:14px;padding:18px 22px"><div class="eyebrow" style="margin-bottom:8px">Notes for this slide</div><div style="font-size:18px;line-height:1.5">' + esc(L.plainNotes(sl.notes) || 'No notes for this slide.') + '</div>' +
+      '<div class="card" style="margin-top:14px;padding:18px 22px"><div class="eyebrow" style="margin-bottom:8px">Notes for this slide</div>' + notesHtml(sl, 18) +
       (refs ? '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' + refs + '</div>' : '') + '</div></section>' +
       '<aside class="stack"><div class="eyebrow">Next</div>' + (nx ? '<div class="mini"><div class="k">' + esc(nx.section) + '</div><div class="t">' + esc(nx.title) + '</div></div>' : '<div class="note">That is the last presented slide.</div>') +
       '<div class="eyebrow" style="margin-top:6px">Appendix</div><div class="note" style="background:var(--soft);border-radius:12px;padding:12px">' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</div>' +

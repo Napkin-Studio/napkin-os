@@ -34,6 +34,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   notesChip(slide: unknown): string
   coverLook(deck: unknown): { bg: string; fg: string; kick: string } | null
   coverLogoFromHtml(html: string): string
+  tableRows(b: unknown): string[][] | null
   evidenceFor(slide: unknown, evidence: unknown): Evidence[]
   statusOf(slide: unknown): string
   checksFor(id: string, slide: unknown, validation: unknown): Check[]
@@ -3718,4 +3719,42 @@ test('golden run: the Review cover wears the deck\'s colours and the logo the bu
   const m = mount(data)
   m.click({ slide: cover })
   assert.match(m.app.innerHTML, /<div id="rslide" class="slide[^"]*" data-cover-look style="background:#1B2A41;color:#FAF7F1/)
+})
+
+// ── UAT re-test 2026-11-30 (round 2): the Present cover and the routes table ──
+test('re-test: the Present cover wears the same colours as the Review cover', () => {
+  const f = fixture('done') as unknown as { deck: { order: string[]; slides: Record<string, Record<string, unknown>>; meta: Record<string, unknown> } } & Record<string, unknown>
+  const cover = f.deck.order.indexOf(f.deck.order.find(id => f.deck.slides[id].type === 'title')!)
+  assert.ok(cover >= 0, 'the done fixture has a cover')
+  const data = { ...f, deck: { ...f.deck, meta: { ...f.deck.meta, theme: { colors: { ink: '1B2A41', on_dark: 'FAF7F1', accent: 'E8A93A' } } } } }
+  const m = mount(data)
+  m.click({ go: 'present' })
+  for (let i = 0; i < cover; i++) m.click({ pres: '1' })
+  assert.match(m.app.innerHTML, /<div class="pslide[^"]*" data-cover-look style="background:#1B2A41;color:#FAF7F1/)
+  m.click({ pres: '1' })
+  assert.ok(!/<div class="pslide[^"]*" data-cover-look/.test(m.app.innerHTML), 'only the cover wears it')
+})
+
+test('re-test: the preview draws a table block as a table, its header as the header row', () => {
+  const rows = [['Route'], ['The Night Shift Brew (our recommendation)'], ['Someone Sat Up For You']]
+  assert.deepEqual(plain(L.tableRows({ kind: 'table', rows })), rows)
+  assert.equal(L.tableRows({ kind: 'bullets', items: ['a'] }), null)
+  assert.equal(L.tableRows({ kind: 'table', rows: [[''], []] }), null)
+  const f = fixture('done') as unknown as { deck: { order: string[]; slides: Record<string, { blocks: unknown[] } & Record<string, unknown>> } } & Record<string, unknown>
+  const sid = f.deck.order[Math.min(3, f.deck.order.length - 1)]
+  const data = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [sid]: { ...f.deck.slides[sid], blocks: [{ kind: 'table', rows: [['Route', 'In one line'], ['Slow Made, Quickly Had', 'Two clocks.']] }] } } } }
+  const h = mount(data).app.innerHTML
+  const slide = /<div id="rslide"[\s\S]*?<div class="foot">/.exec(h)![0]
+  assert.match(slide, /<table class="stbl" data-table><tr><th>Route<\/th><th>In one line<\/th><\/tr><tr><td>Slow Made, Quickly Had<\/td><td>Two clocks.<\/td><\/tr><\/table>/)
+  assert.ok(!slide.includes('<span>Route · In one line</span>') && !/<li>[^<]*<span class="dot"><\/span><span>Route/.test(slide), 'never a bullet')
+})
+
+test('re-test: Present\'s notes carry the words the slide moved there, under their headings', () => {
+  const f = fixture('done') as unknown as { deck: { order: string[]; slides: Record<string, Record<string, unknown>> } } & Record<string, unknown>
+  const sid = f.deck.order[0]
+  const nm = { words: 9, sections: [['Why it works', ['Coffee ads shout deals, so explain the long steep.']]], off: [] }
+  const data = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [sid]: { ...f.deck.slides[sid], notes_moved: nm } } } }
+  const m = mount(data)
+  m.click({ go: 'present' })
+  assert.match(m.app.innerHTML, /Notes for this slide<\/div><div style="font-size:18px[^"]*"><div data-notes-heading[\s\S]*Why it works:[\s\S]*Coffee ads shout deals/)
 })
