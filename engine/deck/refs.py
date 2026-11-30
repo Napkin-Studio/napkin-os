@@ -107,6 +107,37 @@ def value_numbers(row: dict) -> set:
     return out
 
 
+_DOC_PROMPT = re.compile(r"^doc:prompt[#:](\d{1,3})$")
+
+
+def repair_prompt_ref(ref, inp):
+    """``prompt:<n>`` for a ref that names the person's prompt as if it were a document (``doc:prompt#1``, ``doc:prompt:1``), when the run
+    holds no document keyed 'prompt' and the prompt has that sentence; any other ref unchanged. UAT re-test 2026-11-30: stage a, told only
+    the ``doc:`` form (prompts/a_requirements.md), cited the brief-only run's prompt as ``doc:prompt#1``, which resolved to nothing, and the
+    channel-roles slide that carries the scope requirements failed validate's unknown_ref."""
+    m = _DOC_PROMPT.match(ref) if isinstance(ref, str) else None
+    if not m or "prompt" in (getattr(inp, "docs", None) or {}) or prompt_sentence(inp, int(m.group(1))) is None:
+        return ref
+    return f"prompt:{int(m.group(1))}"
+
+
+def repair_prompt_refs(stage_a: dict, inp) -> int:
+    """Stage a's requirements, scoring and rules with their prompt refs repaired in place (``repair_prompt_ref``). Returns how many changed."""
+    n = 0
+    for key in ("requirements", "scoring", "rules"):
+        for r in (stage_a or {}).get(key) or []:
+            if isinstance(r, dict) and isinstance(r.get("ref"), str):
+                new = repair_prompt_ref(r["ref"], inp)
+                if new != r["ref"]:
+                    r["ref"], n = new, n + 1
+            for p in (r.get("parts") or []) if isinstance(r, dict) else []:
+                if isinstance(p, dict) and isinstance(p.get("ref"), str):
+                    new = repair_prompt_ref(p["ref"], inp)
+                    if new != p["ref"]:
+                        p["ref"], n = new, n + 1
+    return n
+
+
 def prompt_sentence(inp, n: int) -> str | None:
     """The text a ``prompt:<n>`` ref cites: the n-th sentence of the person's prompt; with no prompt in the run and the finish fixes on, the
     n-th sentence of the brief's own source (Inputs.brief_source: the numbers a brief tool's source_refs give, which the stages cite as

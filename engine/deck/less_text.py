@@ -10,6 +10,8 @@ ON by default; DECK_LESS_TEXT=0 builds exactly as before (the suite sets it to 0
 """
 from __future__ import annotations
 
+import re
+
 from . import spec
 
 ON = spec.flag_on("DECK_LESS_TEXT")
@@ -88,6 +90,38 @@ def split_insight(deck: dict, density: str | None = None) -> int:
             st = {k: v for k, v in b.items() if k != "truth_lines"}
             st["text"] = str(tl[1])
             s["blocks"][i:i + 1] = [st, {"kind": "text", "text": f"{tl[0]} {tl[2]}", **src, "aside": "why", "truth_split": True}]
+            n += 1
+            break
+    return n
+
+
+#: The routes slide's table header as show_work.routes_slide writes it, and the line column a lean slide leaves for the notes.
+ROUTES_HEADER = ["Route", "In one line"]
+
+
+def split_routes(deck: dict, density: str | None = None) -> int:
+    """At density lean, not full, not A4 (``lean_applies``; run_deck, before the plan): the routes slide (show_work.routes_slide, role
+    ``routes``) keeps its table of route names, the recommendation marked, and each route's line goes to an ``also`` aside right under it
+    (a kv row per route: its name and its line, the same words), which the plan moves to the notes, whole, when the slide runs over its
+    lean budget. UAT re-test 2026-11-30: three routes' lines in one table (74 words) took the slide to 88 words against a lean budget of 30,
+    and a table row is never a point the plan moves. Standard, detailed and format full keep the two-column table. Returns the slides split."""
+    if not lean_applies(deck, density):
+        return 0
+    n = 0
+    for s in (deck.get("slides") or {}).values():
+        if s.get("type") != "territory_choice" or s.get("role") != "routes":
+            continue
+        for i, b in enumerate(s.get("blocks") or []):
+            rows = b.get("rows") if b.get("kind") == "table" else None
+            if not (isinstance(rows, list) and rows and rows[0] == ROUTES_HEADER and all(isinstance(r, list) and len(r) == 2 for r in rows[1:])):
+                continue
+            names = [[r[0]] for r in rows[1:]]
+            lines = [[re.sub(r"\s*\(our recommendation\)$", "", str(r[0])), str(r[1])] for r in rows[1:] if str(r[1]).strip()]
+            src = {k: b[k] for k in ("refs", "basis") if k in b}
+            new = [{**{k: v for k, v in b.items() if k != "rows"}, "rows": [ROUTES_HEADER[:1]] + names}]
+            if lines:
+                new.append({"kind": "kv", "items": lines, **src, "aside": "also"})
+            s["blocks"][i:i + 1] = new
             n += 1
             break
     return n

@@ -54,10 +54,13 @@ def _inputs(work: Path) -> Path:
     return d
 
 
-def build(work: Path, storyline_edit_: dict | None = None) -> Path:
-    """The recorded run through the gates as the person went, then the last segment as the cloud runs it. Returns the out folder."""
+def build(work: Path, storyline_edit_: dict | None = None, tweak=None) -> Path:
+    """The recorded run through the gates as the person went, then the last segment as the cloud runs it. Returns the out folder.
+    ``tweak(stages)``: a change to the recorded stage files first (a test's variant of the run)."""
     st = work / "stages"
     shutil.copytree(FIX / "stages", st)
+    if tweak:
+        tweak(st)
     inp = _inputs(work)
     if storyline_edit_ is not None:   # gate 1 (the recorded run approved with no edit; a test may give one)
         raw = (st / "b_storyline.json").read_bytes()
@@ -123,13 +126,37 @@ def test_a_gate_1_edit_of_the_proposition_alone_keeps_the_agency_order(tmp_path)
     assert prop["title"] == "Lúnasa makes the three o'clock can the one you chose.", "the person's proposition is still theirs"
 
 
+def _route_lines(run) -> dict:
+    """Each route's line on the routes slide: at lean the table names the routes and the lines are an ``also`` aside (less_text.split_routes)."""
+    sl = _routes(run)
+    kv = next((b for b in sl["blocks"] if b["kind"] == "kv" and b.get("aside") == "also"), None)
+    if kv is not None:
+        return {k: v for k, v in kv["items"]}
+    return {r[0].split(" (")[0]: r[1] for r in next(b for b in sl["blocks"] if b["kind"] == "table")["rows"][1:]}
+
+
 def test_the_routes_slide_carries_the_gate_2_edits(run):
-    rows = {r[0].split(" (")[0]: r[1] for r in next(b for b in _routes(run)["blocks"] if b["kind"] == "table")["rows"][1:]}
+    rows = _route_lines(run)
     edits = {t["name"]: t for t in GATES["territories"]["edit"]["territories"]}
     assert set(rows) == {"The Night Shift Brew", "Someone Sat Up For You", "Slow Made, Quickly Had"}, "the routes by their names now"
     assert rows["Someone Sat Up For You"] == edits["Someone Sat Up For You"]["thought"], "route 1's edited thought, not the agents' sketch"
     assert rows["The Night Shift Brew"] == edits["The Night Shift Brew"]["thought"], "the person's own route is said by its thought"
     assert all(line.strip() and line.strip() != name for name, line in rows.items()), "no route's line is its name"
+
+
+def test_the_routes_slide_keeps_to_its_lean_budget_with_the_lines_in_the_notes(run):
+    """UAT re-test 2026-11-30: slide 6 had 88 words against its lean budget of 30. At lean the table names the routes and each route's line
+    goes to the notes, whole, under Also."""
+    sl = _routes(run)
+    sid = next(s for s in run["presented"] if run["deck"]["slides"][s] is sl)
+    table = next(b for b in sl["blocks"] if b["kind"] == "table")
+    assert [r[0].split(" (")[0] for r in table["rows"]] == ["Route", "The Night Shift Brew", "Someone Sat Up For You", "Slow Made, Quickly Had"]
+    over = [f for f in run["findings"] if f.get("slide") == sid and f["check"] in ("lean_words", "paragraph", "word_budget")]
+    assert not over, over
+    from pptx import Presentation
+    prs = Presentation(str(run["out"] / "deck.pptx"))
+    notes = prs.slides[run["deck"]["order"].index(sid)].notes_slide.notes_text_frame.text
+    assert "Also:" in notes and all(line in notes for line in _route_lines(run).values()), "every route's line, word for word, in the notes"
 
 
 def test_the_routes_footnote_names_the_routes_as_they_are_now(run):
@@ -166,6 +193,21 @@ def test_no_engine_bug_is_left_in_the_validation(run):
     left = {(f["check"], f["message"].split(":")[0].split(" ")[0]) for f in errors}
     assert left <= CONTENT_ERRORS, sorted(left - CONTENT_ERRORS)
     assert not [f for f in errors if f["check"] in ("placeholder", "word_budget")], "the clean export's To supply cards and the concept page"
+
+
+def test_a_requirement_citing_the_prompt_as_a_document_resolves(tmp_path):
+    """UAT re-test 2026-11-30: stage a cited the brief-only run's prompt as 'doc:prompt#1' (its prompt taught only the doc: form), which
+    resolved to nothing, and the channel-roles slide that carries the scope requirements failed unknown_ref. The re-test's stage a, as it wrote it."""
+    def doc_prompt(st: Path):
+        a = json.loads((st / "a_requirements.json").read_text())
+        r = next(r for r in a["requirements"] if r["ref"] == "prompt:1")
+        r["ref"] = "doc:prompt#1"
+        (st / "a_requirements.json").write_text(json.dumps(a, indent=1, ensure_ascii=False))
+    out = build(tmp_path, tweak=doc_prompt)
+    findings = json.loads((out / "validation.json").read_text())
+    assert not [f for f in findings if f["check"] == "unknown_ref"], [f for f in findings if f["check"] == "unknown_ref"]
+    deck = json.loads((out / "deck.json").read_text())
+    assert not [r for r in deck["requirements"].values() if r["ref"].startswith("doc:prompt")]
 
 
 def test_route_line_never_says_the_name():
