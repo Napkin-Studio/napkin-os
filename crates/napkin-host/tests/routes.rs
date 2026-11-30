@@ -1088,6 +1088,7 @@ mod upstream {
         install(&*store, "Brief Maker", BRIEF, Some(carries(RESEARCH)));
         let brief = spin(&store, &research, BRIEF);
         assert_eq!(brief.get("/upstream")["upstream"][0]["locked"], true);
+        assert_eq!(brief.get("/upstream")["upstream"][0]["lock_number"], 1);
 
         // The contest was settled and the findings rejected before the hop;
         // the brief's copies arrive rejected, so nothing is left open.
@@ -1182,6 +1183,12 @@ mod upstream {
         assert_eq!(entries[1]["direct"], false);
         assert_eq!(entries[1]["locked"], true, "{up}");
         assert!(entries[1]["version"].is_string(), "{up}");
+        // `version` is the content hash; the number a person says ("v1") is lock_number
+        assert_eq!(entries[1]["lock_number"], 1, "{up}");
+        assert!(
+            entries[0]["lock_number"].is_null(),
+            "not locked: no number: {up}"
+        );
 
         // Not locked, it says so (never missing, never guessed).
         let (_store, _research, brief) = setup();

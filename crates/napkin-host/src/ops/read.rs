@@ -1097,6 +1097,7 @@ pub fn upstream_status(doc: &Document, parent: impl Fn(&str) -> Option<Document>
                     "document_id": id, "direct": false, "in_store": true, "status": "not_compared",
                     "version": p.version().as_str(),
                     "locked": review::lock_of(&chain_of(p.clan()), p.clan().document_id()).is_some(),
+                    "lock_number": lock_number(&chain_of(p.clan()), p.clan().document_id()),
                 }),
             };
             entry["title"] = pm.title.clone().into();
@@ -1163,11 +1164,26 @@ fn compare(doc: &Document, data: &Value, carried: &clan_sdk::Carried, p: &Docume
         "document_id": carried.document_id, "direct": true, "in_store": true,
         "version": p.version().as_str(),
         "locked": review::lock_of(&parent_chain, pc.document_id()).is_some(),
+        "lock_number": lock_number(&parent_chain, pc.document_id()),
         "status": if is_changed { "changed" } else { "current" },
         "changed": changed,
         "decisions_since": decisions_since,
         "pins": pins, "findings": findings, "contests": contests,
     })
+}
+
+/// The version a person would say for a locked document: how many times it has been approved (the Brief's own "v1"), at least 1 while it
+/// is locked, `null` when it is not. `version` on an entry is the content hash, which is no number a person can read.
+fn lock_number(chain: &DecisionChain, doc_id: &str) -> Value {
+    if review::lock_of(chain, doc_id).is_none() {
+        return Value::Null;
+    }
+    let n = chain
+        .decisions
+        .iter()
+        .filter(|d| d.kind.as_deref() == Some("approve") && d.targets.iter().any(|t| t == doc_id))
+        .count();
+    json!(n.max(1))
 }
 
 /// A member's entries by id, sorted — the order every `/upstream` list keeps.

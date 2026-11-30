@@ -257,12 +257,13 @@ function eq(a: unknown, b: unknown) { assert.deepEqual(JSON.parse(JSON.stringify
 test('the intake cards show the host\'s lock and the Brief\'s version, and read /upstream again as the document loads or changes (UAT g34)', () => {
   const a = json('example/states/pick.json'); a.focus.insights = []; a.run = {}
   const sp = L.seen(a)
-  const entries = [{ document_id: sp.brief.id, direct: true, locked: true, status: 'current', version: '1' }, { document_id: sp.research.id, direct: false, locked: true, status: 'not_compared', version: '3' }]
+  const entries = [{ document_id: sp.brief.id, direct: true, locked: true, status: 'current', version: 'sha256:9540aa', lock_number: 1 }, { document_id: sp.research.id, direct: false, locked: true, status: 'not_compared', version: 'sha256:77bb', lock_number: 3 }]
   const v = L.view(a, { upEntries: entries })
   assert.equal((v.match(/✓ Locked/g) || []).length, 2, 'both cards read Locked')
   assert.doesNotMatch(v, /nsrc-chip draft/)
   assert.match(v, /<span class="nsrc-v">v1<\/span>/, 'the Brief card says which version is locked')
-  assert.equal(L.versionOf({ upEntries: [{ document_id: 'x', version: 'v2' }] }, 'x'), 'v2')
+  assert.equal(L.versionOf({ upEntries: [{ document_id: 'x', locked: true, version: 'sha256:abc', lock_number: 2 }] }, 'x'), 'v2')
+  assert.equal(L.versionOf({ upEntries: [{ document_id: 'x', locked: true, version: 'sha256:abc' }] }, 'x'), '', 'a hash is never a version')
   assert.equal(L.versionOf({}, 'x'), '')
   // not one read at script start: the host may not have the document open yet
   assert.match(html, /window\.addEventListener\('napkin:ready', loadUpstream\);\s*window\.addEventListener\('clan:dataupdated', loadUpstream\);\s*loadUpstream\(\);/)
@@ -274,11 +275,13 @@ test('the stats strip says locked and the version for the Brief and the Research
   const a = json('example/states/pick.json'); a.run = {}
   const sp = L.seen(a)
   const up = [
-    { document_id: sp.brief.id, direct: true, in_store: true, version: '1', locked: true, status: 'current', how: 'made_from', app_id: 'brief-maker', path: 'p1', title: 'The Long Steep', changed: {}, pins: [], findings: [], contests: [] },
-    { document_id: sp.research.id, direct: false, in_store: true, version: '3', locked: true, status: 'not_compared', how: 'carried', app_id: 'campaign-research', path: 'p2', title: 'R' }]
+    { document_id: sp.brief.id, direct: true, in_store: true, version: 'sha256:9540c3a1e7d2b0f48a6d1c5e93b7a2f0d4c8e6b1a3f5d7c9e0b2a4c6e8f01234', lock_number: 1, locked: true, status: 'current', how: 'made_from', app_id: 'brief-maker', path: 'p1', title: 'The Long Steep', changed: {}, pins: [], findings: [], contests: [] },
+    { document_id: sp.research.id, direct: false, in_store: true, version: 'sha256:77aa1c0e9b3d5f7a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f70', lock_number: 3, locked: true, status: 'not_compared', how: 'carried', app_id: 'campaign-research', path: 'p2', title: 'R' }]
   const strip = (h: string) => plain(/<div class="stats">[\s\S]*?<\/div>/.exec(h)![0])
   const s = strip(L.view(a, { upEntries: up }))
   assert.match(s, /Brief · \d+ fields of 11 · locked v1/); assert.match(s, /Research · .* · locked v3/)
+  assert.doesNotMatch(s, /sha256|[0-9a-f]{8}/, 'never the content hash'); assert.ok(s.length < 140, 'a short strip')
+  assert.match(strip(L.view(a, { upEntries: [{ ...up[0], lock_number: null }] })), /Brief · \d+ fields of 11 · locked(?! v)/, 'no number: just locked')
   assert.doesNotMatch(strip(L.view(a, {})), /locked/, 'no word from the host: nothing claimed')
   assert.match(strip(L.view(a, { upEntries: [{ ...up[0], locked: false }] })), /Brief · .* · not locked yet/)
 })

@@ -1300,8 +1300,9 @@ var TerritoriesLogic = (function () {
     if (e) Object.keys(e).forEach(function (k) { out[k] = e[k]; });
     return out;
   }
-  /** The host's version of a carried source, worded as the Brief's lock line words it: 'v1', 'v1.2'. '' when the host has not said. */
-  function versionOf(ui, id) { var e = upEntry(ui, id), v = e.version == null ? '' : String(e.version).trim(); return v ? (/^v/i.test(v) ? v : 'v' + v) : ''; }
+  /** The version a person would say for a carried source: 'v1', from the host's lock_number (how many times it was approved). Never the host's
+   *  `version`, which is the content hash (sha256:…). '' when it is not locked or the host gave no number. */
+  function versionOf(ui, id) { var e = upEntry(ui, id), n = Math.floor(Number(e.lock_number)); return e.locked === true && n >= 1 ? 'v' + n : ''; }
   function lockedOf(ui, id, carried) { var e = upEntry(ui, id); return 'locked' in e ? e.locked === true : (carried || {}).locked === true; }
   function sourceCards(data, ui) {
     var NS = typeof NapkinSource !== 'undefined' ? NapkinSource : null, sn = seen(data), upd = isObj(data && data.upstream) ? data.upstream : {}, list = [];
