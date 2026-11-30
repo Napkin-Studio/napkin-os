@@ -22,9 +22,8 @@ import { planOrJoin } from '../../jobs/plan'
 import { isActive, LOCAL_PERSON } from '../../jobs/runner'
 import { answerScriptVideo, PLAN_FIRST, scriptVideoAsk, scriptVideoQuestion, shotCount } from '../../jobs/scriptVideo'
 import { nameOf } from '../../lib/names'
-import { mainStoryboard, refsList, scenesOf, scriptText } from '../../model/selectors'
-import { wordsOnPage } from '../../script/edits'
-import { updateDoc } from '../../doc/store'
+import { mainStoryboard, refsList, scriptText } from '../../model/selectors'
+import { editStoryboardLine, saveStoryboardLine, storyboardLine } from '../../jobs/scriptFirst'
 import { AgentFigure } from '../agents/AgentFigure'
 import { sayer, type CastKey } from '../agents/cast'
 import { AskOptions } from '../AskCard'
@@ -226,17 +225,10 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
   const plan = (words: string) => attempt(() => storyboardFromLine(services, storyboardId, words, scopeNode))
   // The canvas prompt is also the Script's first line. Keep that line in the document as soon as the
   // person leaves the box, so opening Storyboard (or its Plan shots button) cannot lose unsent text.
+  // It goes to the script this storyboard's page and plan read: a storyboard added on the canvas gets its own
+  // (UAT golden re-test 2026-11-30: the line went nowhere, as it has none and the project had no script).
   // This is a local text write; planning remains an explicit action.
-  const saveLine = async (words: string) => {
-    const text = words.trim()
-    const scriptId = scriptOf(services.doc.get(), storyboardId)
-    if (!text || !scriptId || scriptText(services.doc.get(), scriptId).trim()) return
-    const existing = scenesOf(services.doc.get(), scriptId)[0]
-    if (!existing) return wordsOnPage(services.doc, scriptId, text)
-    await updateDoc(services.doc, (d) => {
-      if (d.scenes[existing.id] && !scriptText(d, scriptId).trim()) d.scenes[existing.id].text = text
-    }, 'save storyboard line to script')
-  }
+  const saveLine = (words: string) => saveStoryboardLine(services.doc, storyboardId, words).catch((e) => setError(message(e)))
   const scriptFirst = (words: string) => attempt(async () => {
     const scriptId = scriptOf(doc, storyboardId)
     if (!scriptId) throw new Error('This project has no script.')
@@ -250,10 +242,15 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
     const sid = fromBrief ? undefined : scriptOf(doc, storyboardId)
     const fronts = sid ? keysWithoutFront(doc, services.doc.get(), scriptText(doc, sid)) : []
     const blocked = fronts.length ? new FrontsMissingError(fronts).message : null
+    const line1 = fromBrief ? undefined : storyboardLine(doc, storyboardId)
     return (
       <section className="pstart-card" aria-label="Plan the shots">
         <Signed agent="dex" />
         <p className="pstart-line">{fromBrief ? PROMPT_COPY.storyboard.fromBrief : PROMPT_COPY.storyboard.fromScript}</p>
+        {/* The line typed here is the script: it stays in the box, to read and change (no job on Enter or leaving). */}
+        {line1 !== undefined && <PromptBox key={sid} placeholder={PROMPT_COPY.storyboard.placeholder} label="The ad in a line" initial={line1}
+          submit={(w) => void editStoryboardLine(services.doc, storyboardId, w).catch((e) => setError(message(e)))}
+          onBlur={(w) => { void editStoryboardLine(services.doc, storyboardId, w).catch((e) => setError(message(e))) }} busy={busy} />}
         {blocked && !error && <div className="pstart-error" role="alert">{blocked}<FrontButtons text={blocked} /></div>}
         <div className="pstart-actions">
           <button className="btn sm primary" disabled={busy} onClick={() => void attempt(() => planOrJoin(services, { storyboardId }))}>Plan shots</button>

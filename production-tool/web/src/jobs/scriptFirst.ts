@@ -10,9 +10,10 @@ import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { briefOf } from '../brief/model'
 import { newId } from '../lib/ulid'
-import { mainStoryboard, scriptOfStoryboard, scriptText } from '../model/selectors'
+import { mainStoryboard, scenesOf, scriptOfStoryboard, scriptText } from '../model/selectors'
 import type { ModelStore } from '../model/store'
 import { newEntity } from '../canvas/nodes/nodes'
+import { wordsOnPage } from '../script/edits'
 import type { FrameDeps } from './frames'
 import { scriptFromBrief } from './prompt'
 import type { AnswerChoice } from './runner'
@@ -56,6 +57,51 @@ async function ownScript(store: DocumentStore, storyboardId: Id): Promise<Id> {
     x.links[link.id] = link
   }, `add a script for storyboards[${storyboardId}]`)
   return made.entity.id
+}
+
+/**
+ * A line typed in a storyboard's prompt box, kept as that storyboard's script when the person leaves the box (UAT
+ * golden re-test 2026-11-30, item 3). It goes to the script the Storyboard page and its plan read
+ * (scriptOfStoryboard): a storyboard added on the canvas has none, so it gets its own, driving it (a Script node
+ * beside it while the canvas is mounted). Words already in that script are never replaced. Returns the script, or
+ * undefined when nothing was written.
+ */
+export async function saveStoryboardLine(store: DocumentStore, storyboardId: Id, words: string): Promise<Id | undefined> {
+  const text = words.trim()
+  const d = store.get() as Doc
+  if (!text || !d.storyboards[storyboardId]) return undefined
+  const there = scriptOfStoryboard(d, storyboardId)
+  if (there && scriptText(d, there.id).trim()) return undefined
+  const scriptId = there?.id ?? await ownScript(store, storyboardId)
+  const scene = scenesOf(store.get() as Doc, scriptId)[0]
+  if (!scene) await wordsOnPage(store, scriptId, text)
+  else {
+    await updateDoc(store, (x) => {
+      if (x.scenes[scene.id] && !scriptText(x, scriptId).trim()) x.scenes[scene.id].text = text
+    }, 'save storyboard line to script')
+  }
+  await (store as { flush?: () => Promise<void> }).flush?.()
+  return scriptId
+}
+
+/** The storyboard's line, when its own script is just that: one scene, no heading, one line (a typed prompt). */
+export function storyboardLine(d: Doc, storyboardId: Id): string | undefined {
+  const own = scriptOfStoryboard(d, storyboardId)
+  const scenes = own ? scenesOf(d, own.id) : []
+  if (scenes.length !== 1 || scenes[0].heading?.trim()) return undefined
+  const text = (scenes[0].text ?? '').trim()
+  return text && !text.includes('\n') && text === scriptText(d, own!.id).trim() ? text : undefined
+}
+
+/** The storyboard's line changed in its box: the one scene takes the new words (no job). */
+export async function editStoryboardLine(store: DocumentStore, storyboardId: Id, words: string): Promise<void> {
+  const text = words.trim()
+  const d = store.get() as Doc
+  const was = storyboardLine(d, storyboardId)
+  if (!text || was === undefined || was === text) return
+  const scene = scenesOf(d, scriptOfStoryboard(d, storyboardId)!.id)[0]
+  await updateDoc(store, (x) => { if (x.scenes[scene.id]) x.scenes[scene.id].text = text }, 'edit storyboard line')
+  await (store as { flush?: () => Promise<void> }).flush?.()
 }
 
 /** The brief linked into the script (role brief), so the Script agent's draft reads it (brief/model.ts withBrief). */
