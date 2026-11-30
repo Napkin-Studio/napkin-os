@@ -1162,6 +1162,13 @@ var TerritoriesLogic = (function () {
     if (pickState(run) !== 'approved') return null;
     return { decisions: decisionsOf(run).concat([{ gate: 'pick', kind: 'edit', by: by, at: at }]) };
   }
+  /** The crew is due out: the person approved from this page (ui.armed) and nothing has sent it yet. The page sends it, so an approval never waits on a small button. */
+  function crewDue(data, ui) {
+    if (!(ui && ui.armed) || ui.mw === false) return false;
+    if (pickState(isObj(data && data.run) ? data.run : {}) !== 'approved') return false;
+    if (ui.job && (BUSY_STATES[ui.job.state] || ui.job.state === 'failed')) return false;
+    return !(ui.req && ui.req.key === 'approve:pick' && BUSY_STATES[ui.req.state]);
+  }
   /** The send-out job is running from this page: its progress, or null. The document only changes when the engine writes it back at the end of the run. */
   function crewOut(run, ui) {
     var job = ui && ui.job;
@@ -1373,10 +1380,13 @@ var TerritoriesLogic = (function () {
     if (st === 'open') return c.ticked ? priBtn('Explore ' + plural(c.ticked, 'insight') + ' →', 'data-act="explore"') + why('Usually 2 to 3 minutes. The crew sets off on its own.') :
       priBtn('Explore →', 'data-act="explore"', { disabled: true }) + why('Tick at least one insight.', 'lock');
     if (st === 'approved') {
-      if (busy) return priBtn('Approved ✓', '', { disabled: true }) + why('The crew is setting off.');
+      if (busy || (ui.armed && ui.req && ui.req.key === 'approve:pick' && BUSY_STATES[ui.req.state])) return priBtn('Approved ✓', '', { disabled: true }) + why('The crew is setting off.');
       if (job && job.state === 'failed') return priBtn('Send the crew out again', 'data-act="retry"') + why((job.error || 'The engine stopped.') + ' Your pick is saved.', 'bad');
-      return priBtn('Approved ✓', '', { disabled: true }) + why(mw === false ? 'Approved. The engine is not connected in this workspace, so the crew has not set off. Your pick is saved.' : 'Approved. Waiting for the engine to start the crew.') +
+      // Approving sends the crew by itself (crewDue, run, render). Reaching here means it has not set off: say so, and make the send the one obvious press.
+      var rq = ui.req && ui.req.key === 'approve:pick' && ui.req.state === 'failed' ? ui.req : null;
+      if (mw === false) return priBtn('Approved ✓', '', { disabled: true }) + why('Approved. The engine is not connected in this workspace, so the crew has not set off. Your pick is saved.') +
         '<button type="button" class="b sm" data-act="retry">Send the crew out</button>';
+      return priBtn('Send the crew out', 'data-act="retry"') + why(rq ? rq.error : 'Approved. The crew has not set off yet: press Send the crew out.', rq ? 'bad' : '');
     }
     if (st === 'working') return priBtn('Reading…', '', { disabled: true, busy: true }) + why('The engine is still writing the insights.');
     return why('Your pick is in. The crew works from what you picked.', 'ok');
@@ -2338,7 +2348,7 @@ var TerritoriesLogic = (function () {
     esc: esc, text: text, plural: plural, pal: pal, tvars: tvars, refChip: refChip, crewOf: crewOf, byRank: byRank, sphere: sphere, roleName: roleName, derivedOf: derivedOf, reqBusy: reqBusy, CHECK_WORDS: CHECK_WORDS, CHECK_STATE: CHECK_STATE,
     TASKS: TASKS, BRIEF_KEYS: BRIEF_KEYS, LABELS: LABELS, KEY_FIELDS: KEY_FIELDS, seen: seen, statsOf: statsOf, fromWords: fromWords, briefValue: briefValue, textOf: textOf, STEPS: STEPS, MAX_INSIGHTS: MAX_INSIGHTS, MAX_TEXT: MAX_TEXT,
     upstreamOf: upstreamOf, resolve: resolve, counts: counts, derivedFindings: derivedFindings, sorted: sorted, dotsOf: dotsOf, originOf: originOf,
-    tickPatch: tickPatch, ownWhy: ownWhy, addPatch: addPatch, playPatch: playPatch, pickState: pickState, approvePatch: approvePatch, editedPatch: editedPatch, stepsOf: stepsOf,
+    tickPatch: tickPatch, ownWhy: ownWhy, addPatch: addPatch, playPatch: playPatch, pickState: pickState, crewDue: crewDue, approvePatch: approvePatch, editedPatch: editedPatch, stepsOf: stepsOf,
     crewOf: crewOf, statusOf: statusOf, exploreStats: exploreStats, compassSvg: compassSvg, routeGroups: routeGroups, actionNotes: actionNotes, reqWords: reqWords, themeChip: themeChip,
     routeOf: routeOf, radius: radius, bearing: bearing, STEER_WORDS: STEER_WORDS, BAND_WORDS: BAND_WORDS,
     boothNotes: boothNotes, view: view, dialogFor: dialogFor, act: act, insightCard: insightCard
@@ -3409,6 +3419,7 @@ var TerritoriesLookups = (function () {
   var lastHtml = null, lastBooth = '';
   function render(focusId) {
     var app = $('app'); if (!app) return;
+    if (L.crewDue(data(), ui)) { ui.armed = false; startRun(); return; }
     ui.title = ((window.__CLAN__ || {}).manifest || {}).title || '';
     var html = L.view(data(), ui);
     if (html === lastHtml && !dialogEl) { if (focusId) { var f0 = app.querySelector('[data-tick="' + focusId + '"]'); if (f0) f0.focus({ preventScroll: true }); } return; }
@@ -3491,7 +3502,7 @@ var TerritoriesLookups = (function () {
     if (r.draft != null) ui.draft = r.draft;
     var p = Promise.resolve();
     (r.writes || []).forEach(function (w) { p = p.then(function () { return put(w); }); });
-    var after = function () { if (r.clearDial) delete ui.dials[r.clearDial]; render(r.focus); if (r.start) startRun(); if (r.request) startRequest(r.request); if (r.move) sendMove(r.move); if (r.present != null) presOpen(r.present); };
+    var after = function () { if (r.clearDial) delete ui.dials[r.clearDial]; render(r.focus); if (r.start) startRun(); if (r.request) { if (r.request.startAfter) ui.armed = true; startRequest(r.request); } if (r.move) sendMove(r.move); if (r.present != null) presOpen(r.present); };
     p.then(after);
     if (!(r.writes || []).length) after();
   }
