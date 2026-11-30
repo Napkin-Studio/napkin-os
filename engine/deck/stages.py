@@ -374,9 +374,13 @@ def insight_judge(st, profile: dict | None = None, inp=None) -> tuple[dict, dict
     returned object are the writer's own. With ``inp`` the text behind each cited ref goes in an <evidence> block, so the
     'follows' test can be answered; without it the block says no evidence is given and the prompt makes 'follows' a no."""
     b = st.get("b") or {}
+    from .assemble import name_from_refs   # noqa: PLC0415  (a retried stage b is judged with the ids its from lines name, too)
+    name_from_refs(b)
     cands = _valid(b)
     blind = {f"j{i}": c for i, c in enumerate(cands, 1)}
-    shown = [{"id": j, **{k: c[k] for k in ("observation", "tension", "implication", "from", "refs") if c.get(k)}} for j, c in blind.items()]
+    shown = [{"id": j, **{k: c[k] for k in ("observation", "tension", "implication", "from", "refs") if c.get(k)},
+              **({"refs": list(dict.fromkeys(list(c.get("refs") or []) + list(c.get("from_refs") or [])))} if c.get("from_refs") else {})}
+             for j, c in blind.items()]
     diag = {k: b.get(k) for k in ("reframe", "barrier", "audience", "from_to") if b.get(k)}
     ev = _candidate_evidence(inp, cands) or "(no evidence text is given)"
     user = (f"<diagnosis>\n{json.dumps(diag, ensure_ascii=False)}\n</diagnosis>\n<candidates>\n{json.dumps(shown, ensure_ascii=False)}\n</candidates>\n"

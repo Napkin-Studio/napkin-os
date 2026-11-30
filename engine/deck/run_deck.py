@@ -1249,6 +1249,8 @@ def main(argv=None):
         if k == "a" and k in st:   # a requirement that cites the prompt as a document ('doc:prompt#1') cites it as prompt:<n>, which resolves
             from . import refs as _refs   # noqa: PLC0415
             _refs.repair_prompt_refs(st[k], inp)
+        if k == "b" and k in st:   # the evidence each insight candidate names in its from line is read with it (the judge and the slide)
+            assemble.name_from_refs(st[k])
         if k == "b" and k in st:   # the insight is judged BEFORE territories (c) and the idea (d) are written, so they are written against the insight the deck shows
             _judge_insight(a, inp, st, profile, rep)
             _follow_judge(a, st, rep)
