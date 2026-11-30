@@ -62,11 +62,14 @@ const CASES: Case[] = [
   ['Brief → Frame (refused)', 'brief', 'generated', 'Not a target for a brief'],
   ['Brief → Brief (refused)', 'brief', 'brief', 'A brief cannot feed a brief'],
   ['Anything → Brief (refused)', 'script', 'brief', 'A script cannot feed a brief'],
-  // Brand Clan phase 2 (DESIGN 4a): a Brand Clan node feeds what makes the film or the sizes, never a sketch or a shot.
+  // A Brand Clan feeds every generating node, including sketch, and can feed a note's downstream jobs.
   ['Brand Clan → Script', 'brand_clan', 'script', ['brand']],
   ['Brand Clan → Storyboard', 'brand_clan', 'storyboard', ['brand']],
   ['Brand Clan → Video', 'brand_clan', 'video', ['brand']],
+  ['Brand Clan → Sketch area', 'brand_clan', 'sketch', ['brand']],
   ['Brand Clan → Format set', 'brand_clan', 'format_set', ['brand']],
+  ['Brand Clan → Note', 'brand_clan', 'note', ['brand']],
+  ['Anything → Brand Clan (refused)', 'script', 'brand_clan', 'A script cannot feed a brand clan'],
 ]
 
 describe('canLink: every row of 3.4', () => {
@@ -81,7 +84,7 @@ describe('canLink: every row of 3.4', () => {
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
       'Image, frame or generated picture → Shot', 'Sketch area → Frame', 'Ink group → Shot', 'Brief → Script, Storyboard, Video or Format set',
-      'Brand Clan → Script, Storyboard, Video or Format set',
+      'Brand Clan → any generating node or Note',
     ])
     expect(REFUSALS.map((r) => r.fromTo)).toEqual([
       'Anything → Reference, Product, Document, Brief, Brand Clan or Brand board', 'Video → anything but a Format set', 'A link that would form a loop',

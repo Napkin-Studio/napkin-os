@@ -368,7 +368,7 @@
       "description": "A link's label (ui-behaviour 3.4). A reference's link carries its role (character, lighting, …); 'layout' is both a ref role and a shot's layout guide."
     },
     "linkRule": {
-      "description": "Every link that may exist (ui-behaviour 3.4), the one table the canvas's canLink(), clan-store's integrity check and check.py read. A link is allowed when a rule has its from kind, its to kind and its role; the first such rule decides its limits. per_target one: at most one link of that role into one target. per_source one: at most one link from one source into one target. system: made only by the tool. generating: the nodes that send work to an agent. A Brand board may also feed a text (a note on the canvas): 'use this brand' for whatever the note feeds (UAT round 4 S2-2, added 2026-11-21, additive). Refused besides: a link into a ref, a document, a brief or a brand board; a link out of a video except as a format set's master; a link that makes a loop.",
+      "description": "Every link that may exist (ui-behaviour 3.4), the one table the canvas's canLink(), clan-store's integrity check and check.py read. A link is allowed when a rule has its from kind, its to kind and its role; the first such rule decides its limits. per_target one: at most one link of that role into one target. per_source one: at most one link from one source into one target. system: made only by the tool. generating: the nodes that send work to an agent. A Brand board may feed a text (a note on the canvas), and a Brand Clan may feed any generating node or a text note: jobs from the node, or from a node that reads the note, use that brand. Refused besides: a link into a ref, a document, a brief, a Brand Clan or a brand board; a link out of a video except as a format set's master; a link that makes a loop.",
       "const": {
         "generating": ["script", "storyboard", "video", "sketch", "format_set"],
         "rules": [
@@ -386,7 +386,7 @@
           { "from": ["sketch"], "to": ["frame"], "roles": ["made_from"], "per_target": "one", "system": true },
           { "from": ["ink"], "to": ["shot"], "roles": ["note_on_shot"], "per_target": "many", "per_source": "one" },
           { "from": ["brief"], "to": ["script", "storyboard", "video", "format_set"], "roles": ["brief"], "per_target": "one" },
-          { "from": ["brand_clan"], "to": ["script", "storyboard", "video", "format_set"], "roles": ["brand"], "per_target": "one" }
+          { "from": ["brand_clan"], "to": ["script", "storyboard", "video", "sketch", "format_set", "frame", "text", "note"], "roles": ["brand"], "per_target": "one" }
         ]
       }
     },

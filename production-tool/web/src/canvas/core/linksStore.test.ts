@@ -16,6 +16,7 @@ const ENDS: { end: LinkEnd; doc: string[]; purpose?: string }[] = [
   { end: { kind: 'format_set' }, doc: ['format_set'] },
   { end: { kind: 'shot' }, doc: ['shot'] },
   { end: { kind: 'brief' }, doc: ['brief'] },
+  { end: { kind: 'brand_clan' }, doc: ['brand_clan'] },
   { end: { kind: 'document' }, doc: ['document'] },
   { end: { kind: 'note' }, doc: ['text'] },
   { end: { kind: 'ink_group' }, doc: ['ink'] },
@@ -52,5 +53,18 @@ describe('every link the canvas allows, the store accepts', () => {
     // Only a brand board: a location board into a note stays refused, on both sides.
     expect(canLink({ kind: 'board', purpose: 'location' }, 'note').ok).toBe(false)
     expect(linkRuleFor('board', 'text', 'brand', 'location')).toHaveProperty('refused')
+  })
+  it('a Brand Clan feeds every generating kind and a note, and nothing feeds a Brand Clan', () => {
+    for (const to of ['script', 'storyboard', 'video', 'sketch', 'format_set', 'generated', 'note'] as const) {
+      const docTo = to === 'note' ? 'text' : to === 'generated' ? 'frame' : to
+      expect(canLink('brand_clan', to)).toEqual({ ok: true, roles: ['brand'] })
+      expect(linkRuleFor('brand_clan', docTo, 'brand')).toHaveProperty('rule')
+    }
+    expect(canLink('script', 'brand_clan').ok).toBe(false)
+    expect(canLink('brand_clan', 'picture').ok).toBe(false)
+    expect(canLink('brand_clan', 'drawing').ok).toBe(false)
+    expect(linkRuleFor('brand_clan', 'ref', 'brand')).toHaveProperty('refused')
+    expect(linkRuleFor('brand_clan', 'frame', 'brand')).toHaveProperty('rule')
+    expect(linkRuleFor('script', 'brand_clan', 'drives')).toHaveProperty('refused')
   })
 })

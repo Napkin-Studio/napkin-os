@@ -127,12 +127,12 @@ export const LINK_TABLE: readonly LinkRow[] = [
     sources: [{ kind: 'brief' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'format_set' }],
     roles: ['brief'], limit: 'one-per-target',
   },
-  // Brand Clan phase 2 (DESIGN 4a, owner 2026-11-23): a Brand Clan node links to any node that makes the film or the sizes.
-  // The link carries downstream (Script, then Storyboard, then Film) and the nearest link up the canvas wins (brandClan/model.ts).
+  // A Brand Clan supplies its look and words to every generating node, including sketch areas, or to a note
+  // whose words then feed a generating node. The nearest link up the canvas wins (brandClan/model.ts).
   {
-    fromTo: 'Brand Clan → Script, Storyboard, Video or Format set', roleLabel: '`brand`', allowed: 'One Brand Clan per node',
-    effect: 'Its words (tone, rules) and its look (colours, type, imagery bans) go with every job from that node and what it drives, unless a closer node has its own.',
-    sources: [{ kind: 'brand_clan' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'format_set' }],
+    fromTo: 'Brand Clan → any generating node or Note', roleLabel: '`brand`', allowed: 'One Brand Clan per target',
+    effect: 'Its words (tone, rules) and look (colours, type, imagery bans) go with jobs from that node, or jobs from nodes that read the note; a closer Brand Clan link wins.',
+    sources: [{ kind: 'brand_clan' }], targets: [GENERATING, { kind: 'generated' }, { kind: 'note' }],
     roles: ['brand'], limit: 'one-per-target',
   },
 ]
