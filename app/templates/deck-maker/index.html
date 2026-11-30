@@ -329,6 +329,14 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
 .pslide[data-cover-look] h2,.pslide[data-cover-look] .foot{color:inherit}.pslide[data-cover-look] .kick{color:var(--cover-kick)}
+.pslide ul{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;max-width:75%}
+.pslide.has-pics ul{max-width:52%}
+.pslide li{display:flex;gap:12px;align-items:flex-start;font-size:clamp(13px,1.4vw,18px);line-height:1.4}
+.pslide li .dot{flex:none;width:6px;height:6px;border-radius:50%;margin-top:9px;background:var(--ink)}
+.pslide li .ph{color:var(--ink2)}.pslide li .ph i{font-style:normal;font-weight:600;margin-right:6px}
+.pslide .stbl{width:100%;margin-top:16px;border-collapse:collapse;font-size:clamp(12px,1.3vw,17px);line-height:1.35}
+.pslide .stbl th{text-align:left;font-weight:600;border-bottom:1px solid var(--line);padding:6px 12px 6px 0}
+.pslide .stbl td{vertical-align:top;border-bottom:1px solid var(--line);padding:6px 12px 6px 0}
 .pslide .cover-logo{display:block;height:64px;width:auto;max-width:40%;margin-bottom:20px}
 .slide .stbl{width:100%;margin-top:18px;border-collapse:collapse;font-size:clamp(12px,1.2vw,15px);line-height:1.35}
 .slide .stbl th{text-align:left;font-weight:600;border-bottom:1px solid var(--line);padding:6px 10px 6px 0}
@@ -3953,7 +3961,7 @@ var DeckProd = (function () {
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
     var head = ds ? deckStat(ds) : '<span class="chip ' + ((s.validation.errors || 0) ? 'warn' : 'ok') + '">' + ((s.validation.errors || 0) ? 'Has errors' : 'Checked') + '</span>';
     var unapproved = ds && ds.state === 'open' ? '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-6px 0 14px" data-approve-hint><span class="note" style="flex:1;min-width:160px">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
-    return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
+    return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
       '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (i + 1) + ' / ' + ids.length + '</span></div></div>' +
       '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" style="background:var(--ink);color:var(--paper);border:0" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
       '<span class="mono" style="font-size:13px;padding:0 10px">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div></div>' +

@@ -596,6 +596,28 @@ def guardrail_lines(inp) -> list:
 CHAIN_PHRASES = ("insight_phrase", "strategy_phrase", "idea_phrase", "proof_phrase")
 
 
+#: An evidence id a candidate's ``from`` line names (a research pin, a finding, a document passage).
+_FROM_ID = re.compile(r"\b(?:fi|f)_[A-Za-z0-9]{6,}\b|\bdoc:[A-Za-z0-9_.-]+#[A-Za-z0-9_.-]+")
+
+
+def name_from_refs(b: dict | None) -> int:
+    """Each insight candidate's ``from_refs``: the evidence ids its ``from`` line names that its ``refs`` leave out (stage b's prompt asks
+    for them in refs; the model does not always put them there). The judge reads the text of refs and from_refs (stages._candidate_evidence)
+    and the slide cites both (_insight). UAT re-test round 3 (2026-11-30): all three candidates grew from fi_LDFMS6QVIT52 ('set against
+    fi_LDFMS6QVIT52', in from) without citing it, the judge was shown no text for it, failed every candidate on 'follows' ("which is not
+    cited and has no text here") and the insight slide went to the person. Returns how many ids were added. In place; idempotent."""
+    n = 0
+    for c in (b or {}).get("insight_candidates") or []:
+        if not isinstance(c, dict) or not isinstance(c.get("from"), str):
+            continue
+        have = set(r for r in (c.get("refs") or []) + (c.get("from_refs") or []) if isinstance(r, str))
+        new = [x for x in dict.fromkeys(_FROM_ID.findall(c["from"])) if x not in have]
+        if new:
+            c["from_refs"] = list(c.get("from_refs") or []) + new
+            n += len(new)
+    return n
+
+
 def valid_candidates(b: dict) -> list:
     """Stage b's insight candidates that are usable: a dict with an id and the three lines (observation, tension,
     implication) as non-empty text. An old stage b file has none, and its insight is built the way it always was."""

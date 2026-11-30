@@ -3758,3 +3758,19 @@ test('re-test: Present\'s notes carry the words the slide moved there, under the
   m.click({ go: 'present' })
   assert.match(m.app.innerHTML, /Notes for this slide<\/div><div style="font-size:18px[^"]*"><div data-notes-heading[\s\S]*Why it works:[\s\S]*Coffee ads shout deals/)
 })
+
+// ── UAT re-test round 3 (2026-11-30): Present drew only the title ──
+test('re-test 3: Present draws the slide\'s blocks as Review does, a table as a table', () => {
+  const f = fixture('done') as unknown as { deck: { order: string[]; slides: Record<string, { blocks: unknown[] } & Record<string, unknown>> } } & Record<string, unknown>
+  const sid = f.deck.order[0]
+  const blocks = [{ kind: 'table', rows: [['Route'], ['The Night Shift Brew (our recommendation)'], ['Slow Made, Quickly Had']] },
+    { kind: 'text', text: 'We recommend The Night Shift Brew.' }, { kind: 'small', text: 'Moved to the notes.', aside: 'also' }]
+  const nm = { words: 4, sections: [['Also', ['Moved to the notes.']]], off: [2] }
+  const data = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [sid]: { ...f.deck.slides[sid], blocks, notes_moved: nm } } } }
+  const m = mount(data)
+  m.click({ go: 'present' })
+  const slide = /<div class="pslide[\s\S]*?<div class="foot">/.exec(m.app.innerHTML)![0]
+  assert.match(slide, /<table class="stbl" data-table><tr><th>Route<\/th><\/tr><tr><td>The Night Shift Brew \(our recommendation\)<\/td><\/tr>/)
+  assert.ok(slide.includes('<span>We recommend The Night Shift Brew.</span>'), 'a text block is drawn too')
+  assert.ok(!slide.includes('Moved to the notes.'), 'what moved to the notes stays off the slide, as in Review')
+})
