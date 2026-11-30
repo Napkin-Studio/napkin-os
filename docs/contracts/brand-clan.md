@@ -177,6 +177,10 @@ rules and tone, imagery style, the source file, and no UI for the provisions), e
 
 ## 8. What reads it (phase 2, lane B; frozen shapes)
 
+### Production canvas links
+
+A Brand Clan link (`brand`) may target **any generating node**—Script, Storyboard, Film, Sketch area, Format set, or a generated Frame—or a Note. There is at most one Brand Clan per target. A direct link supplies its tone, rules, imagery bans, palette and type to jobs from that node; in particular Image editor Fill and Remove jobs on a linked Frame carry that full look and its words. A Clan linked to a Note supplies the same context to jobs from nodes that read the Note. The nearest Brand Clan link in the job's scope wins. Nothing may link into a Brand Clan, Reference picture, or Drawing. The palette and type follow the job's brand-work rules, and the logo is available through the existing project picture path when the job uses it.
+
 | Reader | Reads | From |
 |---|---|---|
 | Brief Maker chip (its Logos box offers `visual.logos[]`, `light` first, then `other`, `mark`, `dark`, each from `human/assets/brand/<id>/<file>`), Deck Update look, Production node, Territories frames | `data.upstream.<id>` (the frozen copy), `lineage.attached[].version`, `kit.version`, `visual.*`, `voice.*`, `imagery.*` | the work document |

@@ -130,7 +130,10 @@ export function brandRows(d: Doc, op: Op, node: LinkEndpoint, input: Pick<JobInp
   if (bc) {
     for (const w of brandClanWords(bc.node)) {
       const tick = `${bc.node.id}#${w.key}`
-      const byDefault = EDIT_OPS.includes(op) ? work || w.kind === 'brand_rule' : true
+      // An edit keeps today's default (the rules, or everything for brand work) unless the Brand Clan is linked to this very
+      // node: a direct link is the person's "make this image on brand", so its full look and words go with the edit too.
+      // One inherited from further up the canvas doesn't push its palette into every frame edit.
+      const byDefault = EDIT_OPS.includes(op) ? work || w.kind === 'brand_rule' || bc.via === 'link' : true
       const on = choice.add?.includes(tick) ? true : choice.leave?.includes(tick) ? false : byDefault
       rows.push({ ref: bc.node.id, key: w.key, from: `${bc.node.title} v${bc.node.source.version}`, kind: w.kind, label: `${bc.node.title} · ${w.kind === 'palette' ? 'colours' : w.kind === 'typography' ? 'type' : 'rule'}`, text: w.text, on, byDefault })
     }

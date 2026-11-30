@@ -179,6 +179,13 @@ export function brandClanOf(d: Doc, nodeId: Id): BrandClanInScope | undefined {
       seen.add(id)
       const hit = linkedInto(d, id)
       if (hit) return { node: hit.node, via: id === nodeId ? 'link' : 'upstream', at: id, linkId: hit.linkId }
+      // A Brand Clan linked to a note is one step closer than any Brand Clan inherited
+      // through a driver. Notes feed the target node's words, so their brand feeds its job too.
+      for (const l of Object.values(d.links ?? {})) {
+        if (l.to.id !== id || l.role !== 'note' || !['note', 'text'].includes(l.from.kind)) continue
+        const noteBrand = linkedInto(d, l.from.id)
+        if (noteBrand) return { node: noteBrand.node, via: 'upstream', at: l.from.id, linkId: noteBrand.linkId }
+      }
       next.push(...upstream(d, id))
     }
     level = next

@@ -9,7 +9,7 @@ import { MAYA, modelStore } from '../test/model'
 import { canLink } from '../canvas/core/links'
 import { linkRuleFor } from '../../../clan-store/src/integrity'
 import { removeBrandClan } from '../doc/remove'
-import { brandRows } from '../jobs/context'
+import { brandRows, withContext } from '../jobs/context'
 import { scopeOf } from '../model/scope'
 import { addBrandClan, brandClanForJob, brandClanOf, brandClanWords, fetchLogo, freshness, keepBrandClan, linkedLabel, logoAssetOf, newBrandClan, takeBrandClan, type LogoIn } from './model'
 import { brandKit } from '../campaign/layout'
@@ -46,11 +46,11 @@ const withClans = (d: ProductionDocument, nodes: BrandClanNode[], ...links: Link
   return x
 }
 
-describe('canLink: a Brand Clan → Script, Storyboard, Film or the sizes, and nothing into it', () => {
-  it.each(['script', 'storyboard', 'video', 'format_set'] as const)('brand_clan → %s', (to) => {
+describe('canLink: a Brand Clan → every generating node or Note, and nothing into it', () => {
+  it.each(['script', 'storyboard', 'video', 'sketch', 'format_set', 'generated', 'note'] as const)('brand_clan → %s', (to) => {
     expect(canLink('brand_clan', to)).toEqual({ ok: true, roles: ['brand'] })
   })
-  it.each(['shot', 'sketch', 'picture', 'brand_clan'] as const)('not → %s', (to) => {
+  it.each(['shot', 'picture', 'brand_clan'] as const)('not → %s', (to) => {
     expect(canLink('brand_clan', to).ok).toBe(false)
   })
   it('nothing feeds a Brand Clan', () => {
@@ -59,6 +59,11 @@ describe('canLink: a Brand Clan → Script, Storyboard, Film or the sizes, and n
   it('the store refuses the same links (one rule, from the contract)', () => {
     expect('rule' in linkRuleFor('brand_clan', 'script', 'brand')).toBe(true)
     expect(linkRuleFor('script', 'brand_clan', 'drives')).toEqual({ refused: 'Nothing feeds a brand_clan: it is an input only.' })
+  })
+  it('the store accepts Brand Clan links to every generating kind and note', () => {
+    for (const to of ['script', 'storyboard', 'video', 'sketch', 'format_set', 'frame', 'text'] as const) {
+      expect(linkRuleFor('brand_clan', to, 'brand')).toHaveProperty('rule')
+    }
   })
 })
 
@@ -91,6 +96,21 @@ describe('the nearest link up the canvas wins (DESIGN 4a, mock d3)', () => {
     expect(brandClanForJob(d, { kind: 'shot', id: S15 })?.node.id).toBe(summer.id)
   })
 
+  it('a linked Frame sends its Brand Clan look and rules with Image editor Fill jobs', () => {
+    const frameId = 'frame_01K7A0000000000000000000F1'
+    const frameBrand = { ...newBrandClan(read(), 'pick'), id: 'bclan_01K7A0000000000000000000F1' }
+    const d = withClans(ex, [frameBrand], link(frameBrand.id, { kind: 'frame', id: frameId }))
+    const { input } = withContext(d, 'region_edit', { kind: 'frame', id: frameId }, { text: 'fill the mask' })
+    expect(input.context!.filter((item) => item.title?.startsWith('Zero ·'))).toEqual([
+      { kind: 'brand_rule', title: expect.any(String), text: 'Tone: Clear, cool, a little dry.' },
+      { kind: 'brand_rule', title: expect.any(String), text: "Don't: Mint only as an accent." },
+      { kind: 'brand_rule', title: expect.any(String), text: "Don't: people drinking in cars" },
+      { kind: 'brand_rule', title: expect.any(String), text: 'Imagery: Daylight, cold metal and water.' },
+      { kind: 'palette', title: expect.any(String), text: 'Accents: Silver #9AA7B1, Mint #7FD6BD' },
+      { kind: 'typography', title: expect.any(String), text: 'Tidewell Serif (headlines), Tidewell Sans' },
+    ])
+  })
+
   it('shows in the node’s inputs as "Brand Clan · Zero · v2"', () => {
     const zero = { ...newBrandClan(read(), 'pick'), id: 'bclan_01K7A0000000000000000000ZE' }
     const d = withClans(ex, [zero], link(zero.id, { kind: 'storyboard', id: SB }))
@@ -109,6 +129,19 @@ describe('what a job reads: its words and its look, only when linked', () => {
       ['palette', 'Silver #9AA7B1, Mint #7FD6BD'],
       ['typography', 'Tidewell Serif (headlines), Tidewell Sans'],
     ])
+  })
+  it('a sketch generation request receives the linked Clan look and a Clan linked to its note', () => {
+    const direct = withClans(ex, [zero], link(zero.id, { kind: 'sketch', id: 'sketch_01K7A000000000000000000021' }))
+    const req = withContext(direct, 'generate', { kind: 'sketch', id: 'sketch_01K7A000000000000000000021' }, { text: 'a product image' }).input
+    expect(req.context?.map((c) => c.text)).toContain('Accents: Silver #9AA7B1, Mint #7FD6BD')
+    expect(req.context?.map((c) => c.text)).toContain("Don't: people drinking in cars")
+
+    const note = { kind: 'text', id: 'text_01K7A0000000000000000000NT' } as const
+    const viaNote = withClans(ex, [zero], link(zero.id, note))
+    viaNote.links.note_feeds_script = { id: 'note_feeds_script', v: 1, field_v: {}, from: note, to: { kind: 'script', id: SCRIPT }, role: 'note' } as never
+    const fed = withContext(viaNote, 'shot_list', { kind: 'script', id: SCRIPT }, { text: 'make a film' }).input
+    expect(fed.context?.map((c) => c.text)).toContain('Accents: Silver #9AA7B1, Mint #7FD6BD')
+    expect(fed.context?.map((c) => c.text)).toContain('Tone: Clear, cool, a little dry.')
   })
   it('a frame job on a shot of a linked Storyboard carries them, each one a tray row the person can leave out', () => {
     const d = withClans(ex, [zero], link(zero.id, { kind: 'storyboard', id: SB }))

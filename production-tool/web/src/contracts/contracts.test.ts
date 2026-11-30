@@ -102,12 +102,13 @@ describe('the tables in common.schema.json', () => {
     expect(LINK_RULE.rules.some((r) => r.from.includes('script') && r.to.includes('storyboard') && r.roles.includes('drives'))).toBe(true)
     expect(LINK_RULE.rules.some((r) => r.from.includes('video') && r.to.includes('script'))).toBe(false)
   })
-  it('lets a text on the canvas feed a generating node as a note, once per node, and only a Brand board feed a text (owner 2026-10-16; UAT round 4 S2-2)', () => {
+  it('lets a text on the canvas feed a generating node as a note, once per node, and only a Brand board or a Brand Clan feed a text (owner 2026-10-16; UAT round 4 S2-2; Brand Clan links, owner 2026-11-30)', () => {
     const row = LINK_RULE.rules.find((r) => r.from.includes('text'))
     expect(row).toMatchObject({ roles: ['note', 'context'], per_target: 'many', per_source: 'one' })
     expect(row?.to).toEqual(['script', 'storyboard', 'video', 'sketch', 'format_set'])
     expect(LINK_RULE.rules.filter((r) => r.to.includes('text'))).toEqual([
       { from: ['board'], to: ['text', 'note'], roles: ['brand'], per_target: 'one', board_purpose: 'brand' },
+      { from: ['brand_clan'], to: ['script', 'storyboard', 'video', 'sketch', 'format_set', 'frame', 'text', 'note'], roles: ['brand'], per_target: 'one' },
     ])
     const doc = loadJson<{ properties: Record<string, unknown>; required: string[] }>('document.schema.json')
     expect(doc.properties.texts).toBeDefined()
