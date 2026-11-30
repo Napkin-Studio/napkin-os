@@ -159,7 +159,9 @@ def test_reordering_moves_the_story_slides_only_within_their_slots():
 
     def built(order):
         st = _st("agency_pitch")
-        st["b"] = se.apply(st["b"], _edit(raw, [{"key": k, "title": st["b"][k]["title"]} for k in order]), se.sha_bytes(raw))
+        # the first beat reworded in both: the person edited the beats either way (an untouched storyline is no edit, beats_changed)
+        beats = [{"key": k, "title": st["b"][k]["title"] + (" Said my way." if k == order[0] else "")} for k in order]
+        st["b"] = se.apply(st["b"], _edit(raw, beats), se.sha_bytes(raw))
         return [x["type"] for x in _presented(_build("agency_pitch", st))]
     keys = se.section_keys(json.loads(raw))
     same, flipped = built(keys), built(list(reversed(keys)))

@@ -888,14 +888,29 @@ def _n(k: int) -> str:
     return _NUM[k] if 0 <= k < len(_NUM) else str(k)
 
 
-def _from_territories_block(ft) -> list:
-    """'Two routes from Territories' on the recommendation slide, with who greenlit them and how many were not chosen. Nothing when the deck wrote its own."""
+def _own_sketch(t: dict) -> str:
+    """A route's sketch when it says something of its own: '' when it is missing or only repeats the route's name or thought (a route the
+    person brought at gate 2 has a thought and no sketch; an older stage c wrote its name there)."""
+    sk = str(t.get("sketch") or "").strip()
+    return "" if not sk or sk.casefold() in {str(t.get(k) or "").strip().casefold() for k in ("name", "thought")} else sk
+
+
+def _from_territories_block(ft, territories=None) -> list:
+    """'Two routes from Territories' on the recommendation slide, with who greenlit them and how many were not chosen. Nothing when the deck wrote its own.
+    The routes are named as stage c holds them now (``territories``): a route the person renamed at gate 2 goes by its new name, and a route
+    the team brought itself is said as the team's own (UAT golden run 2026-11-29: the footnote named the route by the name it had before gate 2)."""
     if not isinstance(ft, dict) or not ft.get("count"):
         return []
     n = ft["count"]
+    ts = [t for t in territories or [] if isinstance(t, dict) and t.get("name")]
+    carried = [t["name"] for t in ts if t.get("from_territories")]
+    names = carried if len(carried) == n else list(ft.get("names") or [])
+    own = [t["name"] for t in ts if t.get("origin") == "human" and not t.get("from_territories")]
     by = f", greenlit by {ft['greenlit_by']}" if ft.get("greenlit_by") else ""
     left = f" {_n(ft['not_chosen']).capitalize()} more {'was' if ft['not_chosen'] == 1 else 'were'} not chosen." if ft.get("not_chosen") else ""
-    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from Territories{by}: {', '.join(ft.get('names') or [])}.{left}", "basis": "meta"}]
+    mine = f" Our own route{'s' if len(own) != 1 else ''}: {', '.join(own)}." if own else ""
+    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from Territories{by}: {', '.join(names)}.{left}{mine}", "basis": "meta",
+             **_aside("also")}]   # where the routes came from: the presenter says it, so a lean slide that runs long moves it to the notes
 def brief_gaps(inp, st: dict) -> list:
     """brief gaps (spec.BRIEF_GAPS): what is wrong with or missing from the brief. The brief tool's list when the brief carries one; else
     the intake's (stage a0, the same detection on the prompt and documents); else the rule checks on the prompt and documents (a recorded
@@ -1069,7 +1084,8 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     # 4. Real question
     person = storyline_edit.person_of(b)   # deck-beat-editor: the person's storyline at gate 1 (their order, their own beats, what they took out)
     gone = set(person.get("deleted") or [])
-    kept = {"beat_kept": True} if person else {}   # with the person's storyline, each of its beats is presented (never moved behind the divider)
+    beats_mine = storyline_edit.beats_changed(b)   # the owner's rule: the person's order wins only when they edited the beats
+    kept = {"beat_kept": True} if beats_mine else {}   # with the person's storyline, each of its beats is presented (never moved behind the divider)
     beat = lambda sl, key: ({**sl, "beat": key, **kept, **({"person_words": True} if b[key].get("person_words") and sl["title"] == b[key]["title"] else {})}   # noqa: E731
                             if key in storyline_edit.section_keys(b) else sl)   # a slide that tells a gate-1 beat; person_words: its title is the person's
     if b.get("reframe"):
@@ -1154,9 +1170,9 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                         [{"kind": "statement", "text": t["thought"], "basis": "creative"},
                          {"kind": "kv", "items": [["Why it fits", t["why"]]] + [[k, t[f]] for k, f in (("Mood", "mood"), ("Risks", "risks")) if t.get(f)] + _carried_rows(t),
                           "basis": "creative"},
-                         {"kind": "sketch", "text": t["sketch"], "basis": "creative"}],
+                         *([{"kind": "sketch", "text": t["sketch"], "basis": "creative"}] if _own_sketch(t) else [])],
                         claims=[{"text": t["thought"], "refs": [], "basis": "creative"}], status="drafted",
-                        visual={"kind": "image_prompt", "prompt": f"Mood frame for '{t['name']}': {t.get('mood') or t['sketch']}", "status": "illustrative, not final"},
+                        visual={"kind": "image_prompt", "prompt": f"Mood frame for '{t['name']}': {t.get('mood') or _own_sketch(t) or t['thought']}", "status": "illustrative, not final"},
                         label=f"Territory {t['name']}", slots=(pictures.get("territory") or {}).get(t["id"])))
     if c.get("territories"):
         rk = c.get("ranking") or {}
@@ -1167,11 +1183,11 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         from . import show_work   # noqa: PLC0415
         routes_sl = show_work.routes_slide(c, _slide) if spec.SHOW_WORK else None
         if routes_sl is not None:   # show the work: one slide, every route in one line, the recommendation marked
-            routes_sl["blocks"] = routes_sl["blocks"] + _from_territories_block(c.get("from_territories"))
+            routes_sl["blocks"] = routes_sl["blocks"] + _from_territories_block(c.get("from_territories"), c.get("territories"))
             S.append(routes_sl)
         else:
             S.append(_slide("territory_choice", f"We recommend '{chosen['name']}'",
-                            [{"kind": "table", "rows": rows}] + _from_territories_block(c.get("from_territories")) +
+                            [{"kind": "table", "rows": rows}] + _from_territories_block(c.get("from_territories"), c.get("territories")) +
                             [{"kind": "small", "text": f"Chosen by: {c.get('chosen_by', 'to confirm')}. Ranked by: {rk.get('by', 'to confirm')}.", "basis": "meta", "internal": True}],
                             claims=[{"text": "Recommendation", "refs": [], "basis": "opinion"}], status="drafted"))
 
@@ -1287,7 +1303,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
 
     _fill_human_only(S, inp)   # what the person supplied (answers to supply cards, their own documents) fills what a model never invents
     meta = {"client": client, "project": project, "agency": agency, "kind": "agency", "format": fmt,
-            "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta, "storyline_order": list(person.get("order") or []),
+            "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta, "storyline_order": list(person.get("order") or []) if beats_mine else [],
             "persons_lines": [t for t in (prop_title if psrc == "person" else None, persons_line) if t]}
     if spec.FINISH:
         meta["finish"] = fin

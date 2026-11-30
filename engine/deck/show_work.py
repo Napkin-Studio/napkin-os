@@ -116,8 +116,7 @@ def routes_slide(c: dict, slide) -> dict | None:
     rk = c.get("ranking") or {}
     order = [t for i in rk.get("order") or [] for t in ts if t.get("id") == i] + [t for t in ts if t.get("id") not in (rk.get("order") or [])]
     order = [chosen] + [t for t in order if t is not chosen]
-    rows = [["Route", "In one line"]] + [[t["name"] + (" (our recommendation)" if t is chosen else ""), str(t.get("sketch") or t.get("thought") or "")]
-                                         for t in order]
+    rows = [["Route", "In one line"]] + [[t["name"] + (" (our recommendation)" if t is chosen else ""), route_line(t)] for t in order]
     reasons = rk.get("reasons") or {}
     notes = "\n".join(f"- {t['name']}: {reasons.get(t.get('id'), '')}".rstrip(": ") for t in order)
     title = f"{_COUNT.get(len(ts), str(len(ts)))} routes, one recommendation"
@@ -129,6 +128,17 @@ def routes_slide(c: dict, slide) -> dict | None:
                notes="Why each route (the ranking):\n" + notes)
     sl["role"] = "routes"
     return sl
+
+
+def route_line(t: dict) -> str:
+    """A route's "In one line" on the routes slide: the person's thought when they wrote it at gate 2 (an edited thought, or a route of their
+    own, whose sketch is only its name), else the route's sketch, else its thought. Never its name (UAT golden run 2026-11-29: the person's
+    own route read 'The Night Shift Brew' beside 'The Night Shift Brew', and route 1 kept the agents' sketch under the person's new thought)."""
+    thought, sketch, name = (str(t.get(k) or "").strip() for k in ("thought", "sketch", "name"))
+    mine = "thought" in (t.get("person_words") or []) or t.get("origin") == "human"
+    if thought and (mine or not sketch or _norm(sketch) == _norm(name)):
+        return thought
+    return sketch if sketch and _norm(sketch) != _norm(name) else thought
 
 
 def _norm(s: str) -> str:
