@@ -220,7 +220,7 @@ test('Explore asks the ENGINE to approve the pick, then sets the crew off; the p
 test('after the engine approves, Explore is approved; editing the ticks makes it live again (LESSONS 18)', () => {
   let d = engineApproved(doc())
   assert.equal(L.pickState(d.run), 'approved')
-  assert.match(L.view(d, {}), /Approved ✓/)
+  assert.match(L.view(d, {}), /Send the crew out/, 'approved but not sent: the send is the obvious press')
   assert.ok(L.act(d, {}, { a: 'explore' }, ENV)!.toast, 'a second press says why nothing happens')
   const t = L.act(d, {}, { a: 'tick', id: 'in_fare', on: true }, { me: { name: 'Shrey' }, now: '2026-11-23T10:05:00Z' })!
   assert.equal(t.writes.length, 2)
@@ -900,4 +900,29 @@ test('the line under the title names the step on screen, not the run\'s furthest
   const d = doc(); d.run = { ...d.run, state: 'gate', stage: 'greenlight', gate: { id: 'greenlight', n: 0, of: 1 } }
   assert.match(L.view(d, { view: 1 }), /Step 2 of 3 · Explore/)
   assert.match(L.view(d, { view: 2 }), /Step 3 of 3 · Greenlight/)
+})
+
+// UAT golden 2026-11-29 (g38, g39b): after "Explore 5 insights" the page sat on "Approved. Waiting for the engine to start the crew" for
+// minutes; only the small "Send the crew out" started it. The run was chained to one in-page callback (onRequest, startAfter) and nothing else
+// sent the crew once the approval stood.
+test('an approval from this page sends the crew by itself, even when the approve reply did not chain the run (UAT g38)', () => {
+  const d = engineApproved(doc())
+  assert.equal(L.crewDue(d, { armed: true }), true, 'approved here, nothing sent: the crew is due')
+  assert.equal(L.crewDue(d, {}), false, 'a document approved earlier is not sent without a press on open')
+  assert.equal(L.crewDue(d, { armed: true, job: { state: 'sending' } }), false)
+  assert.equal(L.crewDue(d, { armed: true, job: { state: 'failed', error: 'x' } }), false, 'a failed send waits for Try again')
+  assert.equal(L.crewDue(d, { armed: true, req: { key: 'approve:pick', state: 'running' } }), false, 'the approval is still landing')
+  assert.equal(L.crewDue(d, { armed: true, req: { key: 'approve:pick', state: 'failed' } }), true)
+  assert.equal(L.crewDue(d, { armed: true, mw: false }), false)
+  assert.equal(L.crewDue(doc(), { armed: true }), false, 'nothing approved')
+  const src = html.slice(html.indexOf('function render(focusId)'))
+  assert.match(src, /if \(L\.crewDue\(data\(\), ui\)\) \{ ui\.armed = false; startRun\(\); return; \}/)
+  assert.match(html, /if \(r\.request\.startAfter\) ui\.armed = true; startRequest\(r\.request\)/)
+})
+
+test('if the crew has not set off, the send is the primary press and a failed approve says why (UAT g38)', () => {
+  const d = engineApproved(doc())
+  assert.match(L.view(d, {}), /<button[^>]*data-act="retry"[^>]*>Send the crew out/)
+  assert.doesNotMatch(L.view(d, {}), /class="b sm" data-act="retry"/)
+  assert.match(text(L.view(d, { req: { key: 'approve:pick', state: 'failed', error: 'The approval did not go through.' } })), /The approval did not go through\./)
 })

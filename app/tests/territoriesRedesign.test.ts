@@ -252,3 +252,18 @@ test('a result the host did not save fails in words with Try again, never sits o
 })
 
 function eq(a: unknown, b: unknown) { assert.deepEqual(JSON.parse(JSON.stringify(a)), b) }
+
+// UAT golden 2026-11-29 (g34): a locked Brief and its Research read DRAFT on the intake, and the Brief card never said which version.
+test('the intake cards show the host\'s lock and the Brief\'s version, and read /upstream again as the document loads or changes (UAT g34)', () => {
+  const a = json('example/states/pick.json'); a.focus.insights = []; a.run = {}
+  const sp = L.seen(a)
+  const entries = [{ document_id: sp.brief.id, direct: true, locked: true, status: 'current', version: '1' }, { document_id: sp.research.id, direct: false, locked: true, status: 'not_compared', version: '3' }]
+  const v = L.view(a, { upEntries: entries })
+  assert.equal((v.match(/✓ Locked/g) || []).length, 2, 'both cards read Locked')
+  assert.doesNotMatch(v, /nsrc-chip draft/)
+  assert.match(v, /<span class="nsrc-v">v1<\/span>/, 'the Brief card says which version is locked')
+  assert.equal(L.versionOf({ upEntries: [{ document_id: 'x', version: 'v2' }] }, 'x'), 'v2')
+  assert.equal(L.versionOf({}, 'x'), '')
+  // not one read at script start: the host may not have the document open yet
+  assert.match(html, /window\.addEventListener\('napkin:ready', loadUpstream\);\s*window\.addEventListener\('clan:dataupdated', loadUpstream\);\s*loadUpstream\(\);/)
+})
