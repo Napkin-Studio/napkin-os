@@ -66,11 +66,17 @@ function scriptOfImplicit(d: Doc, sb: Storyboard): Script | undefined {
   return link ? d.scripts[link.from.id] : undefined
 }
 
-/** The script that drives the main storyboard (its `drives` link), else the first. */
+/** The script that drives the main storyboard (its `drives` link), else the first that drives no other storyboard:
+ *  a script another storyboard owns (a line typed on a storyboard added on the canvas) is never the main one's, or
+ *  the main storyboard's page and plan would read it (UAT golden re-test 2026-11-30). */
 export function mainScript(d: Doc): Script | undefined {
   const sb = mainStoryboard(d)
   const link = sb && values(d.links).find((l) => l.role === 'drives' && l.to.kind === 'storyboard' && l.to.id === sb.id)
-  return (link && d.scripts[link.from.id]) || (sb?.implicit ? scriptOfImplicit(d, sb) : undefined) || first(d.scripts)
+  if (link && d.scripts[link.from.id]) return d.scripts[link.from.id]
+  const implicit = sb?.implicit ? scriptOfImplicit(d, sb) : undefined
+  if (implicit) return implicit
+  const owned = new Set(values(d.links).filter((l) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'storyboard' && l.to.id !== sb?.id && d.storyboards[l.to.id]).map((l) => l.from.id))
+  return values(d.scripts).filter((s) => !owned.has(s.id)).sort(byId)[0]
 }
 
 /** The storyboard the Storyboard panel shows: the node opened on the canvas, else the main one. */
