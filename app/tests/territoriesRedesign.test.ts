@@ -267,3 +267,18 @@ test('the intake cards show the host\'s lock and the Brief\'s version, and read 
   // not one read at script start: the host may not have the document open yet
   assert.match(html, /window\.addEventListener\('napkin:ready', loadUpstream\);\s*window\.addEventListener\('clan:dataupdated', loadUpstream\);\s*loadUpstream\(\);/)
 })
+
+// UAT golden retest 2026-11-30: past What arrived the source cards are not on screen, and the strip read only "Brief · 11 fields of 11".
+// The payload is what napkin-host's upstream_status returns (read.rs): the direct parent with locked and version, an ancestor not_compared with its own.
+test('the stats strip says locked and the version for the Brief and the Research, from the real /upstream shape (UAT retest)', () => {
+  const a = json('example/states/pick.json'); a.run = {}
+  const sp = L.seen(a)
+  const up = [
+    { document_id: sp.brief.id, direct: true, in_store: true, version: '1', locked: true, status: 'current', how: 'made_from', app_id: 'brief-maker', path: 'p1', title: 'The Long Steep', changed: {}, pins: [], findings: [], contests: [] },
+    { document_id: sp.research.id, direct: false, in_store: true, version: '3', locked: true, status: 'not_compared', how: 'carried', app_id: 'campaign-research', path: 'p2', title: 'R' }]
+  const strip = (h: string) => plain(/<div class="stats">[\s\S]*?<\/div>/.exec(h)![0])
+  const s = strip(L.view(a, { upEntries: up }))
+  assert.match(s, /Brief · \d+ fields of 11 · locked v1/); assert.match(s, /Research · .* · locked v3/)
+  assert.doesNotMatch(strip(L.view(a, {})), /locked/, 'no word from the host: nothing claimed')
+  assert.match(strip(L.view(a, { upEntries: [{ ...up[0], locked: false }] })), /Brief · .* · not locked yet/)
+})
