@@ -167,7 +167,36 @@ def slide(pack: dict, mk) -> dict | None:
                                 ("Film", f"{pack['script']['length_s']} seconds, {len(pack['script']['scenes'])} scenes" if pack["script"]["scenes"] else ""),
                                 ("Channels", ", ".join(x["channel"] for x in pack["executions"] if x.get("channel"))),
                                 ("Three years", "; ".join(y["what"] for y in pack["stretch"]["years"][:3]))) if v]
-    sl = mk("concept", TITLE, [{"kind": "table", "rows": [["The concept", "In a line"]] + rows, "basis": "creative"}], claims=[{"text": pack["idea"], "refs": [], "basis": "creative"}],
-            status="drafted", notes="The whole pack: concept_pack.md beside the deck (manifesto, the timed script, every execution, the stretch test).")
+    rows, left = fit_rows([["The concept", "In a line"]] + rows)
+    notes = "The whole pack: concept_pack.md beside the deck (manifesto, the timed script, every execution, the stretch test)."
+    if left:   # whole rows, word for word: the slide keeps to its budget and nothing is lost
+        notes += "\n\nLeft off the slide to keep it to one page:\n" + "\n".join(f"- {k}: {v}" for k, v in left)
+    sl = mk("concept", TITLE, [{"kind": "table", "rows": rows, "basis": "creative"}], claims=[{"text": pack["idea"], "refs": [], "basis": "creative"}],
+            status="drafted", notes=notes)
     sl["role"] = "concept"
     return sl
+
+
+#: Rows the concept page always shows, whatever their length: what the concept is.
+CORE_ROWS = ("The concept", "Platform", "The line", "The idea")
+
+
+def fit_rows(rows: list) -> tuple[list, list]:
+    """``(kept, left)``: the concept page's rows within its word budget (spec.SLIDE_TYPES concept, counted as validate counts a table's
+    words), in their order. The core rows always stay; any other row that would take the table over the budget is left whole for the
+    notes. UAT golden run 2026-11-29: the page put every row of stage d's concept on one slide (153 words against 110), a word_budget error
+    in every pitch whose concept ran long."""
+    from . import spec   # noqa: PLC0415
+    budget = spec.SLIDE_TYPES["concept"]["words"]
+    n = lambda r: sum(len(str(c).split()) for c in r)   # noqa: E731
+    used = sum(n(r) for r in rows if r[0] in CORE_ROWS)
+    kept, left = [], []
+    for r in rows:
+        if r[0] in CORE_ROWS:
+            kept.append(r)
+        elif used + n(r) <= budget:
+            kept.append(r)
+            used += n(r)
+        else:
+            left.append(r)
+    return kept, left

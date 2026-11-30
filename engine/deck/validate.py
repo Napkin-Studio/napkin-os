@@ -454,7 +454,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             hum = [it for bl in sl["blocks"] for it in (bl.get("items") or []) if isinstance(it, dict) and it.get("human")]
             hum += [bl for bl in sl["blocks"] if bl.get("human")]
             for h in hum:
-                if not (h["text"].startswith(spec.PLACEHOLDER_PREFIX) and "To confirm:" in h["text"]):
+                if not spec.labelled_placeholder(h["text"]):
                     add("placeholder", "error", sid, "human-only content is not a labelled placeholder")
             if not hum and not _supplied_ok(sl):
                 add("placeholder", "error", sid, "human-only slide carries no labelled placeholder")
