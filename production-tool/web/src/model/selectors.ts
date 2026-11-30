@@ -8,7 +8,7 @@
 // links, never by position.
 
 import type {
-  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot,
+  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, Link, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot,
   StaleMark, Storyboard, TimelineItem, Video,
 } from '../contracts/types'
 
@@ -26,6 +26,30 @@ function first<T extends { id: string }>(m: Record<string, T> | undefined): T | 
 /** The video today's panels work on: the first one. */
 export function mainVideo(d: Doc): Video | undefined {
   return first(d.videos)
+}
+
+/**
+ * The scripts that exist only for this storyboard's typed line (jobs/scriptFirst.ts saveStoryboardLine): each drives
+ * it and nothing else, has no other link or job, and holds exactly one heading-less one-line scene no shot was planned
+ * from. Deleting the storyboard takes them with it; left behind, one became the main storyboard's script through
+ * mainScript's fallback (UAT golden re-test round 2, 2026-11-30). A script with more in it, or other links, stays, and
+ * so do an empty one (a new project's Script node) and the main storyboard's (nothing else would take it as theirs).
+ */
+export function lineScriptsOf(d: Doc, storyboardId: Id): Id[] {
+  const drivesIt = (l: Link) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'storyboard' && l.to.id === storyboardId
+  if (storyboardId === mainStoryboard(d)?.id) return []
+  const ids = new Set(values(d.links).filter(drivesIt).map((l) => l.from.id))
+  return [...ids].filter((sid) => {
+    if (!d.scripts[sid]) return false
+    if (values(d.links).some((l) => (l.from.id === sid || l.to.id === sid) && !drivesIt(l))) return false
+    if (values(d.jobs).some((j) => j.node?.kind === 'script' && j.node.id === sid)) return false
+    const scenes = values(d.scenes).filter((x) => x.script_id === sid)
+    if (scenes.length !== 1) return false
+    const sc = scenes[0]
+    const text = (sc.text ?? '').trim()
+    if (sc.heading?.trim() || !text || text.includes('\n')) return false
+    return !values(d.shots).some((x) => x.scene_id === sc.id)
+  })
 }
 
 /** The storyboard that renders the main video (its `renders` link), else the first one on the canvas. */

@@ -31,7 +31,7 @@ import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { applySketchFrame } from '../jobs/handlers'
 import { LOCAL_PERSON } from '../jobs/runner'
 import { purposeOf } from '../model/purpose'
-import { currentPictureFrame, keyNamed, mainStoryboard, refsList } from '../model/selectors'
+import { currentPictureFrame, keyNamed, lineScriptsOf, mainStoryboard, refsList } from '../model/selectors'
 import { cropLoss } from '../lib/runwaySizes'
 import { BIG_CROP, BIG_CROP_LINE, aspectLabel, aspectOfRatio, boxOf, exactRatio, exportPlan, intersects, lockAspect, membersOf, ratioFor, type Boxed, type Rect } from './core/sketch'
 import { SKETCH_ASK, sketchAsk } from '../ui/asks'
@@ -248,6 +248,10 @@ export class CanvasController {
     for (const e of els) {
       if (e.frameId && out.has(e.frameId)) out.add(e.id)
     }
+    // A storyboard takes the Script node made only to hold the line typed on it (selectors lineScriptsOf).
+    const doc = this.doc()
+    const lineScripts = new Set(els.filter((e) => out.has(e.id) && cd(e)?.kind === 'storyboard').flatMap((e) => { const id = idOf(e); return id ? lineScriptsOf(doc, id) : [] }))
+    for (const e of els) if (cd(e)?.kind === 'script' && lineScripts.has(idOf(e) ?? '')) out.add(e.id)
     const owned = new Set(els.filter((e) => out.has(e.id)).map((e) => idOf(e)).filter((x): x is string => !!x))
     for (const e of els) {
       const c = cd(e)
