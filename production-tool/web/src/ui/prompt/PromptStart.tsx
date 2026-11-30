@@ -22,7 +22,9 @@ import { planOrJoin } from '../../jobs/plan'
 import { isActive, LOCAL_PERSON } from '../../jobs/runner'
 import { answerScriptVideo, PLAN_FIRST, scriptVideoAsk, scriptVideoQuestion, shotCount } from '../../jobs/scriptVideo'
 import { nameOf } from '../../lib/names'
-import { mainStoryboard, refsList, scriptText } from '../../model/selectors'
+import { mainStoryboard, refsList, scenesOf, scriptText } from '../../model/selectors'
+import { wordsOnPage } from '../../script/edits'
+import { updateDoc } from '../../doc/store'
 import { AgentFigure } from '../agents/AgentFigure'
 import { sayer, type CastKey } from '../agents/cast'
 import { AskOptions } from '../AskCard'
@@ -80,7 +82,7 @@ function Signed({ agent, state = 'idle', children }: { agent: CastKey; state?: '
 }
 
 /** The box: Enter sends (Shift+Enter a new line), @ lists the references to pull in. */
-function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, multiline = false, initial = '' }: {
+function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, multiline = false, initial = '', onBlur }: {
   placeholder: string
   hint?: string
   submit: (words: string) => Promise<void> | void
@@ -90,6 +92,7 @@ function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, 
   multiline?: boolean
   /** Seed the box (e.g. an idea the writer already typed), still editable. */
   initial?: string
+  onBlur?: (words: string) => void
 }) {
   const doc = useDoc()
   const [text, setText] = useState(initial)
@@ -113,6 +116,7 @@ function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, 
       <textarea ref={area} id={id} className="input pstart-input" rows={multiline ? 3 : 2} value={text} placeholder={placeholder} title={label}
         autoFocus={autoFocus} disabled={busy}
         onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); setPick(0) }}
+        onBlur={() => onBlur?.(text)}
         onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
         onKeyDown={(e) => {
           if (names.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % names.length); return }
@@ -220,6 +224,19 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
     }
   }
   const plan = (words: string) => attempt(() => storyboardFromLine(services, storyboardId, words, scopeNode))
+  // The canvas prompt is also the Script's first line. Keep that line in the document as soon as the
+  // person leaves the box, so opening Storyboard (or its Plan shots button) cannot lose unsent text.
+  // This is a local text write; planning remains an explicit action.
+  const saveLine = async (words: string) => {
+    const text = words.trim()
+    const scriptId = scriptOf(services.doc.get(), storyboardId)
+    if (!text || !scriptId || scriptText(services.doc.get(), scriptId).trim()) return
+    const existing = scenesOf(services.doc.get(), scriptId)[0]
+    if (!existing) return wordsOnPage(services.doc, scriptId, text)
+    await updateDoc(services.doc, (d) => {
+      if (d.scenes[existing.id] && !scriptText(d, scriptId).trim()) d.scenes[existing.id].text = text
+    }, 'save storyboard line to script')
+  }
   const scriptFirst = (words: string) => attempt(async () => {
     const scriptId = scriptOf(doc, storyboardId)
     if (!scriptId) throw new Error('This project has no script.')
@@ -269,8 +286,8 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
   return (
     <section className="pstart-card" aria-label="Start the storyboard">
       <Signed agent="dex" />
-      <PromptBox placeholder={PROMPT_COPY.storyboard.placeholder} hint={PROMPT_COPY.storyboard.hint} label="The ad in a line"
-        submit={(w) => setLine(w.trim())} busy={busy} autoFocus={place === 'editor'} />
+      <PromptBox placeholder={PROMPT_COPY.storyboard.placeholder} hint={`${PROMPT_COPY.storyboard.hint} Press Enter for options; leaving the box saves this line to the script.`} label="The ad in a line"
+        submit={(w) => setLine(w.trim())} onBlur={(w) => { void saveLine(w) }} busy={busy} autoFocus={place === 'editor'} />
       {error && <div className="pstart-error" role="alert">{error}<FrontButtons text={error} /></div>}
     </section>
   )
