@@ -327,6 +327,8 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .thumb .t{font-size:12px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .thumb .st{display:block;font-size:10px;font-weight:600} .thumb .sec{display:block;font-family:var(--f-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin-top:2px}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
 .slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
+.slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
+.slide .cover-logo{display:block;height:56px;width:auto;max-width:40%;margin-bottom:18px}
 .slide .kick{font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
 .slide h2{margin:12px 0 0;font-size:clamp(22px,3vw,34px);line-height:1.12;letter-spacing:-.03em;font-weight:800;max-width:70%}
 .slide .pimgs{position:absolute;right:5%;top:22%;bottom:14%;width:30%;display:flex;flex-direction:column;gap:8px;justify-content:center}
@@ -445,6 +447,51 @@ var DeckLogic = (function () {
     if (at >= 0) t = t.slice(0, at);
     t = t.replace(new RegExp('\\s*[\\(\\[]\\s*' + NOTE_ID + '(?:\\s*[,;]\\s*' + NOTE_ID + ')*\\s*[\\)\\]]', 'g'), '');
     return t.trim();
+  }
+
+  /**
+   * deck-less-text: what the engine moved off a slide to its speaker notes, as the payload carries it (engine run_state.notes_moved):
+   * { words, sections: [{ heading, lines }], off: [block index] }, or null when nothing moved. The in-app Review draws the "N words in the
+   * notes" chip from it and the notes under their headings (UAT golden run 2026-11-29: the chip was drawn only into deck.html, which the
+   * cloud renders as the clean export, so nobody ever saw it). Exports never read this. Never throws.
+   */
+  function notesMoved(slide) {
+    try {
+      var m = isObj(slide) && isObj(slide.notes_moved) ? slide.notes_moved : null;
+      var n = m && Number.isInteger(m.words) && m.words > 0 ? m.words : 0;
+      if (!n) return null;
+      var sections = (Array.isArray(m.sections) ? m.sections : []).filter(function (x) { return Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]); })
+        .map(function (x) { return { heading: x[0], lines: x[1].filter(function (l) { return typeof l === 'string' && l.trim(); }) }; })
+        .filter(function (x) { return x.lines.length; });
+      var off = (Array.isArray(m.off) ? m.off : []).filter(function (i) { return Number.isInteger(i) && i >= 0; });
+      return { words: n, sections: sections, off: off };
+    } catch (e) { return null; }
+  }
+  /** The chip's words: "1 word in the notes", "42 words in the notes"; '' when nothing moved. */
+  function notesChip(slide) {
+    var m = notesMoved(slide);
+    return m ? m.words + (m.words === 1 ? ' word' : ' words') + ' in the notes' : '';
+  }
+
+  /**
+   * The cover as the exports dress it, for the Review's preview (UAT golden run 2026-11-29: the PPTX and PDF covers wore the Brand Clan's
+   * navy and logo, the Review's cover neither): { bg, fg, kick } as #rrggbb from deck.meta.theme.colors (ink behind, on_dark for the words,
+   * the accent on dark for the kicker), or null when the deck records no theme colours. Never throws.
+   */
+  function coverLook(deck) {
+    try {
+      var c = isObj(deck) && isObj(deck.meta) && isObj(deck.meta.theme) && isObj(deck.meta.theme.colors) ? deck.meta.theme.colors : null;
+      var hex = function (v) { return typeof v === 'string' && /^[0-9A-Fa-f]{6}$/.test(v) ? '#' + v : null; };
+      if (!c || !hex(c.ink)) return null;
+      return { bg: hex(c.ink), fg: hex(c.on_dark) || '#FFFFFF', kick: hex(c.accent_on_dark) || hex(c.accent) || hex(c.on_dark) || '#FFFFFF' };
+    } catch (e) { return null; }
+  }
+  /** The cover's logo the built deck.html draws (render_web: the "brand-logo" block of the first slide), as its data: URI; '' when none. */
+  function coverLogoFromHtml(html) {
+    try {
+      var m = /class="[^"]*\bbrand-logo\b[^"]*"[^>]*>\s*<img\b[^>]*?\bsrc="(data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+\/=]+)"/.exec(String(html || ''));
+      return m ? m[1] : '';
+    } catch (e) { return ''; }
   }
 
   /** Slide ids in story order. Backup slides (after the divider) are counted, not listed. */
@@ -2152,6 +2199,33 @@ var DeckLogic = (function () {
     }
   }
 
+  /**
+   * The run as the Build screen draws it the moment the person's Approve at a gate is accepted, before the engine's first report lands
+   * (UAT golden run 2026-11-29: after Approve at gate 3 the page kept showing the gate for minutes while the engine wrote the copy and ran
+   * the checks, and every later click said "The engine is still working on this step"). The gate is closed, its row done in the
+   * engine's own word, the next row under way ('Starting'), and that step's agent at work, with its step number as the engine counts
+   * them. Words and numbers only from the stages the run already holds: no time, no percentage. The engine's report replaces it as soon as
+   * it lands. Null when no gate is open. Never throws.
+   */
+  var GATE_DONE = { storyline: 'Approved', territories: 'Picked', idea: 'Approved' };
+  var NEXT_FEED = { storyline: { key: 'strategy', activity: 'write', step_index: 2 }, territories: { key: 'idea', activity: 'write', step_index: 3 },
+    idea: { key: 'copy', activity: 'write', step_index: 4 } };
+  var STEP_TOTAL = 7;
+  function startingRun(run) {
+    try {
+      var r = isObj(run) ? run : null, g = r && isObj(r.gate) ? r.gate : null;
+      if (!g || !own(GATE_DONE, g.id)) return null;
+      var stages = (Array.isArray(r.stages) ? r.stages : []).filter(isObj).map(function (x) { return Object.assign({}, x); });
+      var i = stages.findIndex(function (x) { return x.id === g.id; });
+      if (i < 0) return null;
+      stages[i].status = 'done'; stages[i].sub = GATE_DONE[g.id]; delete stages[i].items;
+      var nx = stages[i + 1];
+      if (nx) { nx.status = 'now'; nx.sub = 'Starting'; nx.items = [{ text: 'Your approval · sent to the engine', status: 'done' }, { text: String(nx.name || 'The next step') + ' · starting', status: 'now' }]; }
+      var feed = Object.assign({ step_total: STEP_TOTAL }, NEXT_FEED[g.id]);
+      return Object.assign({}, r, { state: 'building', gate: null, stage: nx ? nx.id : r.stage, stages: stages, agent: feed });
+    } catch (e) { return null; }
+  }
+
   // ── Review and Present (phase 4): the appendix, the deck approval, the export rows and the report line ──
   /**
    * The appendix slides: { ids, count, selectable }. ids from deck.appendix_ids (slides the deck holds, not presented,
@@ -2286,7 +2360,7 @@ var DeckLogic = (function () {
   }
 
   return {
-    picturesFromHtml: picturesFromHtml, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -2295,7 +2369,7 @@ var DeckLogic = (function () {
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts,
-    isPlaceholder: isPlaceholder, blockLines: blockLines, plainNotes: plainNotes, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
+    isPlaceholder: isPlaceholder, blockLines: blockLines, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
     handledAt: handledAt, terrView: terrView, terrOf: terrOf, terrPatch: terrPatch, terrMine: terrMine, ownRouteId: ownRouteId, ideaView: ideaView, ideaOf: ideaOf,
@@ -2472,7 +2546,7 @@ var DeckProd = (function () {
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
   var QUEUED_CHANGE = 'Queued. This change applies the next time the deck is built. Nothing on the slide has changed yet.';
   var CHANGE_WORDS = { shorter: 'Shorter', add_figure: 'Add the figure', rephrase: 'Say it another way' };
-  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null };
+  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null };
   var qdraft = {}; // free-text answers typed but not saved, by question id
   var pending = {}; // inputs picked on the Start screen, written when Build is pressed
   var kitChanged = []; // Style Pack / Brand Clan notices (L.kitNotices); empty when the call fails or nothing moved
@@ -2489,6 +2563,7 @@ var DeckProd = (function () {
   var MW_API = 'napkin.middleware/1';
   var MW = { configured: typeof fetch === 'function' ? null : false, tries: 0, retrying: false, retryIn: 0 };   // no host to ask: no engine
   var JOB = null; // the build_deck job in flight: { id, state, delay, t, error }
+  var STARTING_FROM = null; // the job object there was when the person approved a gate: the next one started is that approval's (startingOf)
   var BUSY_JOB = { sending: 1, queued: 1, running: 1 };
   // The host refused the engine's payload (change.applied false): the deck is not in the document, and the person must be told why
   // (live test 2026-11-22: a paid deck was refused and Review said only "No deck yet"). Cleared by the next build or a landed change.
@@ -3290,7 +3365,7 @@ var DeckProd = (function () {
       (ed ? inedField('propEd', 'Write the proposition', st.prop, 'Write the proposition in one line') + edbar('data-prop-done="1"', 'data-prop-cancel="1"', st.perr)
         : '<button class="bt" type="button" data-prop-edit="1"' + (busy ? ' disabled' : '') + ' aria-label="Edit the proposition: ' + esc(st.prop || 'none yet') + '">' + esc(st.prop || 'No proposition written yet: write one') + '</button>' +
           '<div class="src' + (mine ? ' mine' : '') + '">' + (mine ? 'Your words · the proposition slide says them' : st.prop ? 'The agents’ proposition' : 'The agents wrote none') + '</div>') +
-      '</div>' + (mine ? '<span class="pill plain" style="align-self:flex-start">Your words</span>' : '') + '</div>';
+      '</div></div>';   // said once, in the line under the words
   }
   function propDone() {
     var st = view.story;
@@ -3406,7 +3481,7 @@ var DeckProd = (function () {
       (ed ? inedField('ideaEd_' + key, 'Write ' + label.toLowerCase(), v, 'Write ' + label.toLowerCase()) + edbar('data-idea-done="' + key + '"', 'data-idea-cancel="' + key + '"', x.err)
         : '<button class="bt' + (big ? ' il' : '') + '" type="button" data-idea-edit="' + key + '"' + (busy ? ' disabled' : '') + ' aria-label="Edit ' + esc(label.toLowerCase()) + '">' + esc(v || (big ? '' : 'No sentence yet: write one')) + '</button>' +
           '<div class="src' + (mine ? ' mine' : '') + '">' + (mine ? 'Your words' : 'The agents’ words') + '</div>') +
-      '</div>' + (mine ? '<span class="pill plain" style="align-self:flex-start">Your words</span>' : '') + '</div>';
+      '</div></div>';   // the line under the words says whose they are, once (UAT golden run 2026-11-29: a pill beside it said "Your words" again)
   }
   function ideaActions(x, gv) {
     var v = L.ideaOf(x.base, x, x.agents, false), busy = x.editing !== null;
@@ -3551,6 +3626,7 @@ var DeckProd = (function () {
   }
 
   function build(s) {
+    s = startingOf(s);
     var run = s.run, gate = run.gate, who = L.agentState(run); // the circle: who is working and what they are doing
     var stages = run.stages.map(function (st) {
       var glyph = st.status === 'done' ? '✓' : st.status === 'now' ? '•' : st.status === 'failed' ? '!' : '';
@@ -3585,6 +3661,16 @@ var DeckProd = (function () {
         (view.idea ? '<p class="note" style="margin-bottom:8px">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
         '<p class="note">' + esc(gv.next) + '</p></div>' : '')) +
       (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note" style="background:var(--soft);border-radius:18px;padding:16px 20px">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div></aside></main>';
+  }
+
+  /** The page's state with the run as it is drawn while the person's Approve is on its way to the engine (UAT golden run 2026-11-29: gate 3
+   *  looked frozen for minutes): from the click until the engine's first report lands, or until the job fails (the gate is shown again). */
+  function startingOf(s) {
+    var g = s.run && s.run.gate;
+    if (!g || view.starting !== g.id) { view.starting = null; return s; }
+    if (JOB && JOB !== STARTING_FROM && !BUSY_JOB[JOB.state]) { view.starting = null; return s; }   // this approval's job ended (or failed) and the run still holds the gate: show it
+    var r = L.startingRun(s.run);
+    return r ? Object.assign({}, s, { run: r }) : s;
   }
 
   /** Checked so far: what the run has checked (a gate's checks, or run.checks), each passed or to look at. */
@@ -3709,8 +3795,9 @@ var DeckProd = (function () {
 
   // ── 3 · Review ────────────────────────────────────────────────────────
   function slideHtml(id, s, n, total, big) {
-    var sl = s.deck.slides[id];
-    var items = (sl.blocks || []).map(function (b) {
+    var sl = s.deck.slides[id], nm = L.notesMoved(sl), off = nm ? nm.off : [];
+    var items = (sl.blocks || []).map(function (b, bi) {
+      if (off.indexOf(bi) >= 0) return '';   // deck-less-text: in the notes, not on the slide (the chip and the notes say so)
       if (L.isPlaceholder(b)) return '<li><span class="dot"></span><span class="ph"><i>To supply</i>' + esc(b.text) + '</span></li>';
       // A bullet is a line of words: a block with none (a picture slot, a table, an emptied block) draws none, so no stray empty bullet (UAT 2026-11-23, slides 10-12).
       var lines = L.blockLines(b);
@@ -3722,7 +3809,7 @@ var DeckProd = (function () {
   }
 
   // ── the deck's pictures, read from the built deck.html (see DeckLogic.picturesFromHtml) ──
-  var PICS = {}, PICS_KEY = null;
+  var PICS = {}, PICS_KEY = null, COVER_LOGO = '';
   function picsKey(s) {
     var a = s.raw && s.raw.deck && s.raw.deck.assets, p = s.raw && s.raw.production && s.raw.production.picks;
     return Object.keys(a || {}).sort().join(',') + '|' + (Array.isArray(p) ? p.map(function (x) { return x && x.key; }).join(',') : '') + '|' + ((s.run && s.run.state) || '');
@@ -3735,8 +3822,10 @@ var DeckProd = (function () {
     PICS_KEY = key;
     try {
       fetchDeckFile('deck.html').then(function (f) {
-        PICS = L.picturesFromHtml(new TextDecoder('utf-8').decode(f.bytes));
-        if (Object.keys(PICS).length) render();
+        var html = new TextDecoder('utf-8').decode(f.bytes);
+        PICS = L.picturesFromHtml(html);
+        COVER_LOGO = L.coverLogoFromHtml(html);
+        if (Object.keys(PICS).length || COVER_LOGO) render();
       }).catch(function () { PICS_KEY = null; /* the engine holds no deck.html yet: no pictures to draw; the next render asks again */ });
     } catch (e) { /* no host */ }
   }
@@ -3751,6 +3840,25 @@ var DeckProd = (function () {
     if (!q.length) return '';
     return '<p class="note" role="status" data-queued style="margin-top:10px;font-size:13px;color:var(--warn-fg)">Queued for the next build: ' +
       q.map(function (c) { return esc(CHANGE_WORDS[c.change] || c.change); }).join(', ') + '.</p>';
+  }
+
+  /** The speaker notes as Review shows them: what the slide moved there first, under its headings (as the pptx notes have it), then the slide's own notes. */
+  function notesHtml(sl) {
+    var nm = L.notesMoved(sl), own = L.plainNotes(sl.notes);
+    var parts = (nm ? nm.sections : []).map(function (x) {
+      return '<div data-notes-heading style="margin-bottom:8px"><div style="font-size:13px;font-weight:600">' + esc(x.heading) + ':</div>' +
+        x.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>';
+    }).join('');
+    if (own) parts += '<div style="white-space:pre-line">' + esc(own) + '</div>';
+    return '<div style="font-size:14px;line-height:1.5;color:var(--ink2)">' + (parts || 'No notes for this slide.') + '</div>';
+  }
+  /** The cover dressed as the exports dress it: the deck's own colours and its logo (coverLook, the logo from the built deck.html). */
+  function coverStyle(s, sl) {
+    var c = sl && sl.type === 'title' ? L.coverLook(s.deck) : null;
+    return c ? ' data-cover-look style="background:' + c.bg + ';color:' + c.fg + ';--cover-kick:' + c.kick + '"' : '';
+  }
+  function coverLogo(sl) {
+    return sl && sl.type === 'title' && COVER_LOGO ? '<img class="cover-logo" data-cover-logo src="' + esc(COVER_LOGO) + '" alt="The client’s logo">' : '';
   }
 
   function review(s) {
@@ -3801,12 +3909,13 @@ var DeckProd = (function () {
     var s1 = slideHtml(id, s, n, ids.length);
     return '<main class="review">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
       '<section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><span class="mono" style="font-size:12px;color:var(--ink3)">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
+        (L.notesChip(sl) ? '<span class="pill plain" data-notes-chip title="Moved to the speaker notes, word for word">' + esc(L.notesChip(sl)) + '</span>' : '') +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + '</div>' +
       (ds ? approveNote(ds) : '') + (upChanged.length ? '<div style="margin-bottom:12px">' + changedNote() + '</div>' : '') +
       '<div style="margin-bottom:12px">' + builtLine(builtOf(s), null, typeChip(s)) + '</div>' +
-      '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"><div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
+      '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (inAx ? 'A' + n : String(n).padStart(2, '0')) + '</span></div></div>' +
-      '<div class="card" style="margin-top:14px;padding:14px 18px;border-radius:16px;box-shadow:none"><div class="eyebrow" style="margin-bottom:6px">Speaker notes</div><div style="font-size:14px;line-height:1.5;color:var(--ink2)">' + esc(L.plainNotes(sl.notes) || 'No notes for this slide.') + '</div></div></section>' +
+      '<div class="card" style="margin-top:14px;padding:14px 18px;border-radius:16px;box-shadow:none"><div class="eyebrow" style="margin-bottom:6px">Speaker notes</div>' + notesHtml(sl) + '</div></section>' +
       '<aside class="side"><div class="frost" style="padding:16px"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s) + prodPanel(s, id) +
       '<div class="card" style="padding:16px"><div style="font-size:13px;font-weight:600;margin-bottom:8px">Ask for a change</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
         [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
@@ -4489,6 +4598,8 @@ var DeckProd = (function () {
           return;
         }
         toast('Approved. The engine is working on the next step.');
+        view.starting = gv.id; STARTING_FROM = JOB;   // the Build screen shows the next step under way at once (startingRun), not the gate it just closed
+        render();
         Promise.resolve(wrote).then(startBuild);
         return;
       }

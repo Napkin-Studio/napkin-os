@@ -392,7 +392,28 @@ def app_deck(deck: dict) -> dict:
     behind = [] if cut is None else order[cut + 1:]
     out = {k: v for k, v in deck.items() if k != "order"}
     out.update(order=shown, appendix_ids=behind, appendix_count=len(behind))
+    review = {sid: rv for sid, sl in slides.items() if isinstance(sl, dict) for rv in [notes_moved(sl)] if rv}
+    if review:   # deck-less-text: the Review's view of what each slide moved to its notes (never a file's: exports are rendered apart)
+        out["slides"] = {sid: ({**sl, "notes_moved": review[sid]} if sid in review else sl) for sid, sl in slides.items()}
     return out
+
+
+def notes_moved(sl: dict) -> dict | None:
+    """``{words, sections, off}`` for the in-app Review (deck-less-text): how many words the layout plan moved from the slide to its speaker notes
+    (the "N words in the notes" chip), those words under their headings (Why it works, Background, Evidence, Also, Moved from the slide), and
+    the blocks that left the slide whole (``off``, by index), so the Review draws the slide as it is presented. None when nothing moved.
+
+    UAT golden run 2026-11-29: render_web drew the chip only into deck.html for the review audience, but the Review draws the slide from
+    this payload and the cloud's deck.html is the clean export, so the chip was never seen. The words are the clean export's (no refs)."""
+    from . import less_text, spec   # noqa: PLC0415
+    if not less_text.on():
+        return None
+    n = less_text.moved_words(sl, "review")
+    if not n:
+        return None
+    sections = [[h, [ln[2:] if ln.startswith("- ") else ln for ln in lines]] for h, lines in less_text.notes_sections(sl, "review", clean=True)]
+    off = sorted(i for i, v in spec.moved_map(sl, "review").items() if v is None and isinstance(i, int))
+    return {"words": n, "sections": sections, "off": off}
 
 
 def validation_summary(findings: list[dict]) -> dict:

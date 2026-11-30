@@ -186,6 +186,20 @@ def person_of(b: dict | None) -> dict:
     return p if isinstance(p, dict) else {}
 
 
+def beats_changed(b: dict | None) -> bool:
+    """True when the person's storyline in stage b changed its beats: a beat reworded, added, taken out or moved. An approval with no
+    edit leaves no record, and an edit of the proposition alone (or one that hands back the agents' beats as they were) changes no beat:
+    then the agents' storyline stands, and the deck type's order (show the work's agency order) is not stood aside. The owner's rule
+    (UAT golden run 2026-11-29): the person's order wins only when they actually edited the beats."""
+    p = person_of(b)
+    if not p:
+        return False
+    if p.get("beats") or p.get("reworded") or p.get("deleted"):
+        return True
+    order = [k for k in p.get("order") or [] if k in (b or {})]
+    return order != [k for k in section_keys(b) if k in order]
+
+
 def mandatories(section, requirements: list) -> list[dict]:
     """The mandatories a section cites (``req:<id>`` in its refs): ``[{id, text, to}]``, ``to`` saying where each is still said
     once the section is taken out (every mandatory is listed on the guardrails slide; a clearance rule in its notes)."""

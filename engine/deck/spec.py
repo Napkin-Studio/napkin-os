@@ -158,6 +158,16 @@ SLIDE_EVIDENCE = {
 HUMAN_ONLY_TYPES = ("team", "credentials", "investment", "next_step")
 
 PLACEHOLDER_PREFIX = "Proposed (not given by the client):"
+#: The ask a labelled placeholder ends with: the build writes "To confirm:", and the clean export (export_clean.unlabel) reads it to the room as
+#: "To settle:" (UAT golden run 2026-11-29: validate knew only the first, so every To supply card of a cloud build was an error).
+PLACEHOLDER_ASKS = ("To confirm:", "To settle:")
+
+
+def labelled_placeholder(text) -> bool:
+    """A person's card as the build labels it: the placeholder prefix and its ask, in the build's words or the clean export's."""
+    t = str(text or "")
+    return t.startswith(PLACEHOLDER_PREFIX) and any(a in t for a in PLACEHOLDER_ASKS)
+
 
 def unresolved_line(text) -> bool:
     """A cover line that is still a stand-in: the labelled placeholder (``PLACEHOLDER_PREFIX``) or any text holding a bracketed blank such as

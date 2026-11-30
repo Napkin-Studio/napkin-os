@@ -141,7 +141,7 @@ def apply_territories(c: dict, edit: dict, current_sha: str) -> dict:
     for x in e["territories"]:
         if x["own"] and x["id"] not in ids:
             new.setdefault("territories", []).append({"id": x["id"], "name": x["name"], "thought": x["thought"],
-                                                      "why": x["why"] or "Brought by the agency's own team.", "sketch": x["name"],
+                                                      "why": x["why"] or "Brought by the agency's own team.", "sketch": "",   # no sketch: the person wrote a thought, not a scene
                                                       "origin": "human", "by": who(e["by"])})
             added.append(x["id"])
     new["person"] = {"base": e["base"], "edit_sha": territories_sha(edit), "by": e["by"], "at": e["at"], "changed": changed, "added": added}

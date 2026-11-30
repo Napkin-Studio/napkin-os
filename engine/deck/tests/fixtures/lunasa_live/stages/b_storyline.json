@@ -1,0 +1,219 @@
+{
+ "reframe": {
+  "title": "Lúnasa's job isn't selling summer coffee; it's claiming the weekday afternoon slump.",
+  "line": "Coffee already owns the workday break; cold brew has to earn the afternoon one.",
+  "claims": [
+   {
+    "text": "Coffee is edging tea at office and on-the-road break-times, while homes stay tea-first.",
+    "refs": [
+     "fi_6HPFKYK2QBJB",
+     "f_D4DC55DFEAD5B3907AA345EB"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "text": "Cold brew is small, least popular and the priciest coffee type, so niche status and price are the barriers.",
+    "refs": [
+     "fi_LDFMS6QVIT52"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "text": "Category ads discount rather than explain, so explaining the drink is open space.",
+    "refs": [
+     "fi_KVFTAGRKDBL3",
+     "brief:competitor_context"
+    ],
+    "basis": "evidence"
+   }
+  ]
+ },
+ "gap_chart": {
+  "title": "Most people drink coffee, yet cold brew is barely a sliver of sales.",
+  "series": [
+   {
+    "label": "Population drinking coffee",
+    "value": 62.0,
+    "unit": "%",
+    "ref": "f_93923C9B93935375EAC2E180"
+   },
+   {
+    "label": "Espresso share of coffee sales",
+    "value": 1.7,
+    "unit": "%",
+    "ref": "f_021A89947661249DCB50AA9C"
+   },
+   {
+    "label": "Cold brew share of coffee sales",
+    "value": 0.1,
+    "unit": "%",
+    "ref": "f_4201475E0F89C71C55E0CBE3"
+   }
+  ],
+  "takeaway": "62% drink coffee, but cold brew holds 0.1% of sales. The habit is there, and the can is not yet part of it.",
+  "takeaway_refs": [
+   "f_93923C9B93935375EAC2E180",
+   "f_4201475E0F89C71C55E0CBE3",
+   "brief:background"
+  ]
+ },
+ "barrier": {
+  "title": "Price, niche status and a summer image keep cold brew out of the afternoon.",
+  "points": [
+   {
+    "text": "Cold brew is the most expensive coffee type, at €4.35 average (to confirm).",
+    "refs": [
+     "f_A10259C39B93C24047C0C80F",
+     "brief:background"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "text": "It is the least popular coffee type, well behind espresso.",
+    "refs": [
+     "f_9B030C471D204366D13B4AD1",
+     "fi_LDFMS6QVIT52"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "text": "Cold coffee is filed as a summer-only or Starbucks drink.",
+    "refs": [
+     "brief:objectives",
+     "req:R1"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Category ads push deals and 'Shop now' and never explain the drink.",
+    "refs": [
+     "fi_KVFTAGRKDBL3",
+     "f_B4676B29B7B8714E419C0A8E"
+    ],
+    "basis": "evidence"
+   }
+  ]
+ },
+ "insight_candidates": [
+  {
+   "id": "A",
+   "observation": "At workday breaks, people reach for coffee by default, not by choice.",
+   "tension": "They want the afternoon break to feel like theirs, yet refill on autopilot.",
+   "implication": "So make the afternoon can a deliberate choice, not another refill.",
+   "refs": [
+    "fi_6HPFKYK2QBJB",
+    "f_D4DC55DFEAD5B3907AA345EB",
+    "f_B29CFEA31F5F9C7017A24989"
+   ],
+   "not_in_brief": "Roots the habit in the out-of-home workday, where coffee is winning over tea, not only in the second cup.",
+   "from": "fi_6HPFKYK2QBJB so-what: the out-of-home workday is the natural moment for a cold brew can.",
+   "swap_test": "Partly passes: a snack brand could claim 'a chosen break', but the coffee-by-default habit is specific to this category.",
+   "confidence": "medium"
+  },
+  {
+   "id": "B",
+   "observation": "Workers tired of energy drinks still want a quick lift mid-afternoon.",
+   "tension": "They're done with the fix, yet still grab whatever is fastest.",
+   "implication": "So offer a calmer lift that is just as quick to grab.",
+   "refs": [
+    "brief:audience",
+    "f_02FDB76A6E88E4392B42C301"
+   ],
+   "not_in_brief": "Treats speed, not taste, as the real rival: convenience keeps people on the fix they are tired of.",
+   "from": "Audience description plus the motivation finding on convenient, portable options.",
+   "swap_test": "Fails: any soft drink or snack could say a quick, calmer lift.",
+   "confidence": "low"
+  },
+  {
+   "id": "C",
+   "observation": "Coffee ads shout deals and 'Shop now', assuming everyone already loves the drink.",
+   "tension": "Cold brew stays a pricey stranger, yet nobody explains why it's worth it.",
+   "implication": "So explain the long steep, so the price reads as care.",
+   "refs": [
+    "fi_KVFTAGRKDBL3",
+    "f_76119861F077EC76F478AA6A",
+    "f_B4676B29B7B8714E419C0A8E"
+   ],
+   "not_in_brief": "Links the category's silence to the price barrier: unexplained, a premium looks like a markup.",
+   "from": "fi_KVFTAGRKDBL3 so-what: stand out by explaining the drink rather than discounting.",
+   "swap_test": "Partly passes: any premium product could 'explain the craft', but the discount codes are this category's.",
+   "confidence": "medium"
+  }
+ ],
+ "insight": {
+  "chosen_candidate_id": "A",
+  "why": "It owns the slump as an occasion and targets the switch the objective needs, away from the second hot coffee.",
+  "title": "By mid-afternoon the second coffee is a reflex, so Lúnasa must make it a choice.",
+  "evidence": [
+   {
+    "text": "62% of people drink coffee, so the habit already exists.",
+    "refs": [
+     "f_93923C9B93935375EAC2E180",
+     "brief:background"
+    ]
+   },
+   {
+    "text": "Category ads assume drinkers love the habit and just push a can.",
+    "refs": [
+     "f_76119861F077EC76F478AA6A"
+    ]
+   }
+  ]
+ },
+ "audience": {
+  "title": "Our drinkers already love coffee, but their afternoon cup has gone on autopilot.",
+  "primary": "Office and hybrid workers aged 25-40 in Dublin and Cork, on two or more coffees a day.",
+  "refs": [
+   "brief:audience",
+   "req:R4",
+   "req:R5"
+  ],
+  "two_halves": "Second-coffee regulars who want the afternoon break back, and energy-drink-weary workers who want a lift with no queue.",
+  "also": "Not for teens, students or committed energy-drink fans.",
+  "voices": []
+ },
+ "from_to": {
+  "from": "Cold brew as a pricey, summer-only Starbucks treat.",
+  "to": "The can you choose at the afternoon slump, any working day.",
+  "refs": [
+   "brief:objectives",
+   "fi_LDFMS6QVIT52",
+   "fi_6HPFKYK2QBJB"
+  ]
+ },
+ "proposition": {
+  "line": "Lúnasa turns the afternoon slump into a break you actually chose.",
+  "rtbs": [
+   {
+    "text": "Steeped 18 hours in Cork: a drink made slowly, worth stopping for.",
+    "refs": [
+     "brief:reasons_to_believe",
+     "req:R9",
+     "req:R21"
+    ]
+   },
+   {
+    "text": "Ready in a 250ml can, with no queue and no kettle.",
+    "refs": [
+     "brief:reasons_to_believe",
+     "req:R10"
+    ]
+   },
+   {
+    "text": "Sampling puts a can in hand, so people judge the taste rather than the price.",
+    "refs": [
+     "brief:reasons_to_believe",
+     "req:R11"
+    ]
+   },
+   {
+    "text": "Explaining the drink stands apart from category ads that only discount.",
+    "refs": [
+     "fi_KVFTAGRKDBL3"
+    ]
+   }
+  ]
+ },
+ "stage": "b_storyline",
+ "produced_by": "recorded: rebuilt from the UAT run of 2026-11-29 (deck.json and screenshots)"
+}

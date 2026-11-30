@@ -29,6 +29,11 @@ type Check = { ok: boolean; text: string }
 type Evidence = { ref: string; kind: string }
 const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   isPlaceholder(b: unknown): boolean
+  startingRun(run: unknown): unknown
+  notesMoved(slide: unknown): { words: number; sections: { heading: string; lines: string[] }[]; off: number[] } | null
+  notesChip(slide: unknown): string
+  coverLook(deck: unknown): { bg: string; fg: string; kick: string } | null
+  coverLogoFromHtml(html: string): string
   evidenceFor(slide: unknown, evidence: unknown): Evidence[]
   statusOf(slide: unknown): string
   checksFor(id: string, slide: unknown, validation: unknown): Check[]
@@ -3645,4 +3650,72 @@ test('Update from Production takes only the upstream from the host reply: an edi
   const d = (m.win.__CLAN__ as { data: { inputs: { prompt: { client: string } }; upstream: Record<string, unknown> } }).data
   assert.equal(d.inputs.prompt.client, 'NEW', 'the newer local edit survives')
   assert.equal(Object.keys((d.upstream['doc-prod'] as { finals: object }).finals).length, Object.keys(more.finals).length, 'the upstream is the reply\'s')
+})
+
+// ── UAT golden run 2026-11-29 (Lúnasa Cold Brew, an invented brand): what the real run showed that the tests did not ──
+test('golden run: the moment Approve is accepted the Build screen shows the next step under way, not the gate it closed', async () => {
+  const f = fixture('gate3') as unknown as Fxr
+  const r = L.startingRun(f.run) as unknown as { state: string; gate: unknown; stages: { id: string; status: string; sub: string }[]; agent: { key: string; step_index: number } }
+  assert.equal(r.state, 'building'); assert.equal(r.gate, null)
+  const at = (id: string) => r.stages.find(s => s.id === id)!
+  assert.deepEqual(plain([at('idea').status, at('idea').sub, at('copy').status, at('copy').sub]), ['done', 'Approved', 'now', 'Starting'])
+  assert.deepEqual(plain([r.agent.key, r.agent.step_index]), ['copy', 4])
+  assert.equal(L.runView(r, f.deck).kind, 'running', 'drawn as running, never as the engine waiting')
+  assert.equal(L.startingRun({ ...f.run, gate: null }), null)
+  const p = proxy(reply('running'))
+  const m = mount(buildData(gateRun()), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({}, 'approve')
+  let h = m.app.innerHTML
+  assert.ok(!h.includes('id="approve"'), 'no Approve to press twice')
+  assert.match(h, /Starting/)
+  await settle()
+  h = m.app.innerHTML
+  assert.ok(!h.includes('id="approve"') && /Starting/.test(h), 'still under way while the job runs and the engine has not reported')
+})
+
+test('golden run: a job that fails after Approve shows the gate again', async () => {
+  const p = proxy(reply('failed', { error: { type: 'engine', message: 'the deck engine stopped' } }))
+  const m = mount(buildData(gateRun()), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({}, 'approve')
+  await settle()
+  assert.ok(m.app.innerHTML.includes('id="approve"'), 'the gate is back: nothing ran')
+})
+
+test('golden run: gate 3 says "Your words" once under the person\'s idea line', () => {
+  const m = mount(gate3({ idea_edit: { base: BASE3, line: 'Lúnasa: the night shift handed you three o\'clock.', idea: 'One jar on the counter says you tried.' } }))
+  assert.equal((m.app.innerHTML.match(/>Your words</g) || []).length, 1)
+})
+
+test('golden run: Review shows the "N words in the notes" chip and the notes under their headings, and draws the slide without what moved', () => {
+  const f = fixture('done') as unknown as { deck: { order: string[]; slides: Record<string, { blocks: { text?: string }[] } & Record<string, unknown>> } } & Record<string, unknown>
+  const sid = f.deck.order[Math.min(3, f.deck.order.length - 1)]
+  const sl = f.deck.slides[sid]
+  const blocks = [...(sl.blocks || []), { kind: 'text', text: 'Coffee ads shout deals, so explain the long steep.', aside: 'why' }]
+  const nm = { words: 9, sections: [['Why it works', ['Coffee ads shout deals, so explain the long steep.']]], off: [blocks.length - 1] }
+  const data = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [sid]: { ...sl, blocks, notes_moved: nm } } } }
+  assert.equal(L.notesChip(data.deck.slides[sid]), '9 words in the notes')
+  assert.equal(L.notesChip(sl), '', 'nothing moved: no chip')
+  assert.equal(L.notesMoved({ notes_moved: { words: 0 } }), null)
+  const h = mount(data).app.innerHTML
+  assert.match(h, /data-notes-chip[^>]*>9 words in the notes</)
+  assert.match(h, /data-notes-heading[\s\S]*Why it works:[\s\S]*Coffee ads shout deals/)
+  const slide = /<div id="rslide"[\s\S]*?<div class="foot">/.exec(h)![0]
+  assert.ok(!slide.includes('Coffee ads shout deals'), 'what moved to the notes is not drawn on the slide')
+})
+
+test('golden run: the Review cover wears the deck\'s colours and the logo the built deck.html carries', () => {
+  assert.deepEqual(plain(L.coverLook({ meta: { theme: { colors: { ink: '1B2A41', on_dark: 'FAF7F1', accent_on_dark: 'E8A93A' } } } })), { bg: '#1B2A41', fg: '#FAF7F1', kick: '#E8A93A' })
+  assert.equal(L.coverLook({ meta: { theme: { colors: { ink: 'red' } } } }), null)
+  const png = 'data:image/png;base64,iVBORw0KGgo='
+  assert.equal(L.coverLogoFromHtml(`<section id="s01"><div class="rv brand-logo" data-d="0"><img alt="Lúnasa logo" style="height:110px" src="${png}"></div>`), png)
+  assert.equal(L.coverLogoFromHtml('<section id="s01"><div class="kicker">NOVEMBER</div>'), '')
+  const f = fixture('done') as unknown as { deck: { order: string[]; slides: Record<string, Record<string, unknown>>; meta: Record<string, unknown> } } & Record<string, unknown>
+  const cover = f.deck.order.find(id => f.deck.slides[id].type === 'title')
+  if (!cover) return
+  const data = { ...f, deck: { ...f.deck, meta: { ...f.deck.meta, theme: { colors: { ink: '1B2A41', on_dark: 'FAF7F1', accent: 'E8A93A' } } } } }
+  const m = mount(data)
+  m.click({ slide: cover })
+  assert.match(m.app.innerHTML, /<div id="rslide" class="slide[^"]*" data-cover-look style="background:#1B2A41;color:#FAF7F1/)
 })
