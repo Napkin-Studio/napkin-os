@@ -244,7 +244,12 @@ export function newEndCard(d: ProductionDocument, videoId: Id): CutEndCard {
  *  "Copperell Refill · Territories"). A route's Brief is titled "Territories · The Sunday Drop · v1": not a name. */
 export function cardName(d: ProductionDocument, videoId?: Id): string {
   const plain = (x: string | undefined) => { const t = x?.trim(); return t && !t.includes(' · ') && !/^untitled/i.test(t) ? t : undefined }
-  return plain(d.project.title?.split(' · ')[0])
+  const scope = videoId ? (brandClanOf(d, storyboardOfVideo(d, videoId)?.id ?? videoId) ?? brandClanOf(d, videoId))?.node : undefined
+  // A linked Brand Clan names the brand first (UAT 2026-11-29: the card read the campaign name "The Long Steep"); without
+  // one, today's order stands: the project's own name, then the Brief's.
+  return plain(scope?.client?.name)
+    ?? plain(scope?.title)
+    ?? plain(d.project.title?.split(' · ')[0])
     ?? (videoId ? plain(briefForJob(d, { kind: 'video', id: videoId })?.brief.title) : undefined)
     ?? 'Your brand'
 }

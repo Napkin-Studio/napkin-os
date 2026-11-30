@@ -10,7 +10,7 @@ import type { JobInput, Op } from '../../contracts/types'
 import type { JobPurpose } from '../../model/purpose'
 import { SnapshotStore, systemUpdate, updateDoc } from '../../doc/store'
 import { initialUi, type UiState } from '../../doc/ui'
-import { mainScript, mainStoryboard, mainVideo } from '../../model/selectors'
+import { mainScript, mainStoryboard, mainVideo, scriptText } from '../../model/selectors'
 import type { ModelStore } from '../../model/store'
 import { MockRelay } from '../../relay/mock'
 import { addScene } from '../../script/edits'
@@ -319,5 +319,19 @@ describe('PromptStart, rendered', () => {
     await act(async () => plan.click())
     for (let i = 0; i < 20; i++) await act(async () => { await new Promise((r) => setTimeout(r, 5)) })
     expect(sent.map((x) => [x.op, x.input.script])).toEqual([['shot_list', 'A runner at dawn.']])
+  })
+
+  it('a line typed on the canvas storyboard saves to its script on blur without requiring Enter or starting a job', async () => {
+    const store = await project()
+    const sb = mainStoryboard(store.get())!
+    const { host, sent } = await render(store, createElement(PromptStart, { kind: 'storyboard', nodeId: sb.id, place: 'card' }))
+    const area = host.querySelector('textarea')!
+    await type(area, 'A cold can opens at dawn.')
+    expect(host.textContent).toContain('Press Enter for options')
+    await act(async () => { area.focus(); area.blur(); await new Promise((r) => setTimeout(r, 5)) })
+    expect(scriptText(store.get(), mainScript(store.get())!.id)).toBe('A cold can opens at dawn.')
+    expect(sent).toHaveLength(0)
+    expect(host.querySelector('button')?.textContent).toBe('Plan shots')
+    expect((host.querySelector('button') as HTMLButtonElement).disabled).toBe(false)
   })
 })

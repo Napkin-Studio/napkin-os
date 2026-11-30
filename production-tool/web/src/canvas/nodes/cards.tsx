@@ -15,7 +15,7 @@ import { cameraLabel } from '../../jobs/frameEdit'
 import { askOf } from '../../jobs/runner'
 import { planAskOn } from './planAsk'
 import { isRunning, jobAt } from '../../jobs/select'
-import { beatsOf, currentFrame, currentRender, currentTake, mainScript, mainStoryboard, mainVideo, scenesOf, scriptOfStoryboard, scriptText, shotsOf, staleList, storyboardOfScript, storyboardOfVideo } from '../../model/selectors'
+import { beatsOf, currentFrame, currentRender, currentTake, mainScript, mainStoryboard, mainVideo, scenesOf, scriptOfStoryboard, scriptText, shotsOf, staleList, storyboardOfScript, storyboardOfVideo, videoOfStoryboard } from '../../model/selectors'
 import type { ProductionDocument, Shot, Suggestion } from '../../contracts/types'
 import { InputsStrip } from '../../stages/InputsStrip'
 import { isEmptyNode } from './nodes'
@@ -145,6 +145,7 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
   const sb = id ? doc.storyboards[id] : mainStoryboard(doc)
   const project = useProjectName()
   const shots = sb ? shotsOf(doc, sb.id) : []
+  const landedRender = currentRender(doc, videoOfStoryboard(doc, sb?.id)?.id)?.version
   const mine = new Set(shots.map((s) => s.id))
   const total = shots.reduce((a, s) => a + s.duration_s, 0)
   const behind = staleList(doc).filter((m) => (m.target.kind === 'frame' && mine.has(doc.frames[m.target.id]?.shot_id ?? '')) || (m.target.kind === 'shot' && mine.has(m.target.id))).length
@@ -164,7 +165,7 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
       className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
         <div className="bl-strip">
-          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} />)}
+          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
@@ -199,14 +200,14 @@ function BrandAsk({ storyboardId }: { storyboardId: string }) {
   )
 }
 
-function FrameTile({ shot, n, drawing }: { shot: Shot; n: number; drawing: boolean }) {
+function FrameTile({ shot, n, drawing, renderVersion }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number }) {
   const doc = useDoc()
   const url = useBlobUrl(currentFrame(doc, shot)?.asset)
   return (
     <figure className="bl-frame">
       {/* A frame being drawn shows the Camera agent at work, never the loader (ui-behaviour 6.5). */}
-      {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : undefined}>{drawing ? '' : 'No frame yet'}</span>}
-      <figcaption>{n} · {drawing ? 'drawing' : cap(cameraLabel('size', shot.camera.size))}</figcaption>
+      {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : shot.kind === 'end_card' ? `End card${renderVersion ? `, in ad render v${renderVersion}` : ', set in type when the ad renders'}` : undefined}>{drawing ? '' : shot.kind === 'end_card' ? renderVersion ? `End card · in render v${renderVersion}` : 'End card · set in type' : 'No frame yet'}</span>}
+      <figcaption>{n} · {drawing ? 'drawing' : shot.kind === 'end_card' ? 'end card' : cap(cameraLabel('size', shot.camera.size))}</figcaption>
     </figure>
   )
 }
@@ -220,7 +221,8 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   const video = id ? doc.videos[id] : mainVideo(doc)
   const sb = storyboardOfVideo(doc, video?.id)
   const shots = sb ? shotsOf(doc, sb.id) : []
-  const ready = shots.filter((s) => !!currentTake(doc, s.id, video?.id)).length
+  const clipShots = shots.filter((s) => s.kind !== 'end_card')
+  const ready = clipShots.filter((s) => !!currentTake(doc, s.id, video?.id)).length
   const render = video ? currentRender(doc, video.id) : undefined
   const poster = render ? undefined : shots.map((s) => currentFrame(doc, s)?.asset).find(Boolean)
   const url = useBlobUrl(poster)
@@ -254,7 +256,7 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
             <span className="bl-len">{`0:${String(Math.round(total)).padStart(2, '0')}`}</span>
           </span>
           <span className="bl-facts">
-            <span>Clips {ready} of {shots.length} ready</span>
+            <span>Clips {ready} of {clipShots.length} ready</span>
             <span>{render ? `Last ad render: v${render.version}` : 'No ad yet'}</span>
           </span>
         </div>

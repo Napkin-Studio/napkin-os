@@ -19,7 +19,7 @@ import { initialUi } from '../../doc/ui'
 import { mainScript, mainStoryboard } from '../../model/selectors'
 import { addScene, snapshotDoc } from '../../test/jobFixtures'
 import { CardChromeContext, DEFAULT_CHROME, type CardChrome } from './cardChrome'
-import { NodeCard } from './cards'
+import { NodeCard, StoryboardCard, VideoCard } from './cards'
 import { newEntity } from './nodes'
 
 function project() {
@@ -40,6 +40,23 @@ const render = (services: Services, chrome: CardChrome, node: ReactNode) =>
 const START: CardChrome = { ...DEFAULT_CHROME, PromptStart: ({ kind, nodeId }) => createElement('div', { 'data-start': `${kind}:${nodeId}` }, `Start ${kind}`) }
 
 describe('node cards, one per node (+ Node; ui-behaviour 3.3)', () => {
+  it('shows a landed end card as part of the render, and does not count it as a clip or a missing frame', () => {
+    const { d, services } = project()
+    const sb = mainStoryboard(d)!
+    const video = Object.values(d.videos).find((v) => Object.values(d.links).some((l) => l.role === 'renders' && l.from.id === sb.id && l.to.id === v.id))!
+    for (const [i, kind] of (['shot', 'shot', 'end_card'] as const).entries()) {
+      const id = `shot_${i}`
+      d.shots[id] = { id, v: 1, field_v: {}, storyboard_id: sb.id, rank: `r${i}`, kind, duration_s: 2, camera: { size: 'medium' }, status: 'locked' } as never
+    }
+    d.renders.render_1 = { id: 'render_1', v: 1, field_v: {}, video_id: video.id, version: 1, asset: 'sha256:render', job_id: 'job_render' } as never
+    const storyboard = render(services, DEFAULT_CHROME, createElement(StoryboardCard, { id: sb.id, onOpen: () => {} }))
+    const film = render(services, DEFAULT_CHROME, createElement(VideoCard, { id: video.id, onOpen: () => {} }))
+    expect(storyboard).toContain('End card · in render v1')
+    expect(storyboard).not.toContain('<span class="bl-noframe ">No frame yet</span><figcaption>3 · end card</figcaption>')
+    expect(film).toContain('Clips 0 of 2 ready')
+    expect(film).toContain('Last ad render: v1')
+  })
+
   it('a second script\'s card shows its own title and words, not the main script\'s', () => {
     const { d, services, ids } = project()
     const main = render(services, DEFAULT_CHROME, createElement(NodeCard, { kind: 'script', id: mainScript(d)!.id, onOpen: () => {} }))
