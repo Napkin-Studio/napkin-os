@@ -1297,10 +1297,12 @@ var TerritoriesLogic = (function () {
     if (e) Object.keys(e).forEach(function (k) { out[k] = e[k]; });
     return out;
   }
+  /** The host's version of a carried source, worded as the Brief's lock line words it: 'v1', 'v1.2'. '' when the host has not said. */
+  function versionOf(ui, id) { var e = upEntry(ui, id), v = e.version == null ? '' : String(e.version).trim(); return v ? (/^v/i.test(v) ? v : 'v' + v) : ''; }
   function lockedOf(ui, id, carried) { var e = upEntry(ui, id); return 'locked' in e ? e.locked === true : (carried || {}).locked === true; }
   function sourceCards(data, ui) {
     var NS = typeof NapkinSource !== 'undefined' ? NapkinSource : null, sn = seen(data), upd = isObj(data && data.upstream) ? data.upstream : {}, list = [];
-    if (NS && sn.brief) list.push(NS.fromUpstream(upd[sn.brief.id], upEntry(ui, sn.brief.id), { kind: 'brief', title: sn.brief.title || text(data && data.title) || undefined, locked: lockedOf(ui, sn.brief.id, upd[sn.brief.id]) }));
+    if (NS && sn.brief) list.push(NS.fromUpstream(upd[sn.brief.id], upEntry(ui, sn.brief.id), { kind: 'brief', title: sn.brief.title || text(data && data.title) || undefined, locked: lockedOf(ui, sn.brief.id, upd[sn.brief.id]), version: versionOf(ui, sn.brief.id) }));
     if (NS && sn.research) {
       var r = sn.research;
       list.push(NS.fromUpstream(upd[r.id] || {}, upEntry(ui, r.id, { noun: 'research' }), { kind: 'research', title: r.title || 'The research this started from', facts: r.pins, findings: r.findings,
@@ -2340,7 +2342,7 @@ var TerritoriesLogic = (function () {
   }
 
   return {
-    upEntry: upEntry, sourceCards: sourceCards, runErrWords: runErrWords, changeRefusal: changeRefusal, brandToStart: brandToStart,
+    upEntry: upEntry, versionOf: versionOf, sourceCards: sourceCards, runErrWords: runErrWords, changeRefusal: changeRefusal, brandToStart: brandToStart,
     putAct: putAct, takeAct: takeAct, actSlot: actSlot,
     continueGate: continueGate, barItems: barItems, priBtn: priBtn, why: why, agentBlock: agentBlock, citeWords: citeWords, stageOf: stageOf, palDark: palDark,
     MOVES: MOVES, DESTS: DESTS, developed: developed, greenIds: greenIds, greenGroups: greenGroups, gCard: gCard, touch: touch, scene: scene, greenlightSheet: greenlightSheet, greenlightBooth: greenlightBooth, holds: holds, openAsks: openAsks, askCard: askCard, glWords: glWords, brandOf: brandOf, headline: headline,
@@ -3828,10 +3830,21 @@ var TerritoriesLookups = (function () {
   render();
   checkMiddleware();
   // The carried sources' own state (locked, version, changed since): GET /upstream, as Brief and Deck Maker ask it. No host: the cards say Draft.
-  try {
-    if (typeof fetch === 'function') fetch(clanScheme + '/upstream').then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (v) { if (v && Array.isArray(v.upstream)) { ui.upEntries = v.upstream; render(); } }, function () { /* no host */ });
-  } catch (x) { /* no host */ }
+  // Read again whenever the document loads or changes, not once: a single read at script start can land before the host has the document
+  // open, and the cards then stay Draft for the whole visit (UAT golden g34: a locked Brief and its Research read Draft).
+  var upT = 0;
+  function loadUpstream() {
+    clearTimeout(upT);
+    upT = setTimeout(function () {
+      try {
+        if (typeof fetch === 'function') fetch(clanScheme + '/upstream').then(function (r) { return r && r.ok ? r.json() : null; })
+          .then(function (v) { if (v && Array.isArray(v.upstream) && JSON.stringify(v.upstream) !== JSON.stringify(ui.upEntries || null)) { ui.upEntries = v.upstream; render(); } }, function () { /* no host */ });
+      } catch (x) { /* no host */ }
+    }, 150);
+  }
+  window.addEventListener('napkin:ready', loadUpstream);
+  window.addEventListener('clan:dataupdated', loadUpstream);
+  loadUpstream();
   // New work starts on the client's default Brand Clan, the look of its pictures (Brand Clan phase 2 (d)); never over one it holds.
   try {
     if (typeof fetch === 'function') fetch(clanScheme + '/attach-targets').then(function (r) { return r && r.ok ? r.json() : []; })
