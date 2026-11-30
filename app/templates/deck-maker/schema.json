@@ -2024,6 +2024,15 @@
               "appendix": {
                 "type": "boolean"
               },
+              "notes_moved": {
+                "type": "object",
+                "description": "deck-less-text, for the in-app Review only (engine run_state.notes_moved): the words the layout plan moved from the slide to its speaker notes (the \"N words in the notes\" chip), under their headings, and the blocks that left the slide whole. Never in an export.",
+                "properties": {
+                  "words": {"type": "integer", "minimum": 1},
+                  "sections": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}},
+                  "off": {"type": "array", "items": {"type": "integer", "minimum": 0}}
+                }
+              },
               "supplied": {
                 "type": "object",
                 "description": "A human-only slide the engine rebuilt from what the person supplied (engine assemble._fill_human_only): basis, by, refs.",
