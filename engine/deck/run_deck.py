@@ -1246,6 +1246,9 @@ def main(argv=None):
             rep["stages"][k] = {"source": "live", **usage}
         else:
             rep["stages"][k] = {"source": "missing"}
+        if k == "a" and k in st:   # a requirement that cites the prompt as a document ('doc:prompt#1') cites it as prompt:<n>, which resolves
+            from . import refs as _refs   # noqa: PLC0415
+            _refs.repair_prompt_refs(st[k], inp)
         if k == "b" and k in st:   # the insight is judged BEFORE territories (c) and the idea (d) are written, so they are written against the insight the deck shows
             _judge_insight(a, inp, st, profile, rep)
             _follow_judge(a, st, rep)
@@ -1478,6 +1481,7 @@ def main(argv=None):
         lt_level = level if less_text.lean_applies(deck, level) else None   # deck-less-text: lean, not full, not A4 (owner decision 7)
         if lt_level:   # only a lean pitch says the insight's tension alone, the rest as the aside under it (same words)
             less_text.split_insight(deck, lt_level)
+            less_text.split_routes(deck, lt_level)   # the routes slide: names on the slide, each route's line an aside the plan can move
         swaps = {k: v for k, v in (lk.get("layouts") or {}).items() if k in deck["slides"] and isinstance(v, str)}
         for item in a.layout:
             sid_, _, lid_ = item.partition("=")
