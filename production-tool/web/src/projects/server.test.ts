@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
-import type { DocAsset, ProductionDocument, SavedProject } from '../contracts/types'
+import type { DocAsset, ProductionDocument, SavedProject, Size } from '../contracts/types'
 import { SnapshotStore, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { initialAppUi, type AppUi } from '../doc/ui'
@@ -19,10 +19,10 @@ import { forgetMedia, setMediaBase } from '../lib/media'
 import { mainScript, mainStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { MockRelay, type MockRenderer } from '../relay/mock'
-import type { Relay } from '../relay'
+import { RelayError, type Relay } from '../relay'
 import { homeItems } from './homeList'
 import { emptySummary, ProjectIndex, type ProjectEntry } from './projectIndex'
-import { ProjectServer, SaveConflict } from './server'
+import { ProjectServer, SaveConflict, UPLOAD_MAX_BYTES } from './server'
 import { describeAsset, forgetSent, MissingPictures } from './serverAssets'
 import type { MakeClan } from './session'
 import { Shell } from './shell'
@@ -46,6 +46,10 @@ class FakeRelay {
   projects = new Map<string, { row: SavedProject; bytes: Uint8Array; trashed?: string }>()
   refusedSaves = 0
   uploads = new Map<string, Uint8Array>()
+  /** What the relay made itself, at out/<sha256> (a provider's picture, a size's file at full size). */
+  made = new Map<string, Uint8Array>()
+  /** Every POST /uploads asked: the sha256 and the bytes it named. */
+  asks: { sha256: string; bytes: number }[] = []
   saves: { id: string; ifMatch: string | null; reason: string | null }[] = []
   failUploads = false
   /** The client each new document was made for (the body's client_id). */
@@ -78,8 +82,9 @@ class FakeRelay {
     const h = new Headers(init.headers)
     if (url.startsWith(`${CDN}/`)) {
       this.asked.push(url)
-      const got = url.startsWith(`${CDN}/in/`) ? this.uploads.get(url.slice(`${CDN}/in/`.length)) : undefined
-      return got ? new Response(got.slice()) : new Response('', { status: 404 })
+      const got = url.startsWith(`${CDN}/in/`) ? this.uploads.get(url.slice(`${CDN}/in/`.length))
+        : url.startsWith(`${CDN}/out/`) ? this.made.get(url.slice(`${CDN}/out/`.length)) : undefined
+      return got ? new Response(method === 'HEAD' ? null : got.slice()) : new Response(null, { status: 404 })
     }
     if (this.offline) throw new TypeError('Failed to fetch')
     if (!this.identity) return this.json(401, { error: 'Sign in again.' })
@@ -151,11 +156,17 @@ class FakeRelay {
     return this.json(404, { error: 'not found' })
   }
 
-  /** What the browser's relay.upload does: POST /uploads, then PUT the bytes. */
+  /** What the browser's relay.upload does: POST /uploads, then PUT the bytes. The relay checks the request against
+   *  relay-api.schema.json first (UploadRequest.bytes at most 32 MiB), before it looks for the bytes (service.py). */
   upload = async (blob: Blob) => {
     if (this.failUploads) throw new Error('upload failed')
     const bytes = new Uint8Array(await blob.arrayBuffer())
-    this.uploads.set(`sha256:${await sha256Hex(bytes)}`, bytes)
+    const sha = `sha256:${await sha256Hex(bytes)}`
+    this.asks.push({ sha256: sha, bytes: blob.size })
+    if (blob.size > 33_554_432) {
+      throw new RelayError({ code: 'invalid_input', message: `Invalid UploadRequest: bytes: ${blob.size} is greater than the maximum of 33554432`, retryable: false }, 400)
+    }
+    if (!this.made.has(sha)) this.uploads.set(sha, bytes)
     return {}
   }
 
@@ -741,5 +752,154 @@ describe('the host client', () => {
     const a = await server.create('A')
     const b = await server.create('B')
     expect((await server.list()).map((r) => r.id)).toEqual([b, a])
+  })
+})
+
+// UAT 2026-11-30 (develop c4de2f41): "One Week. Your Company · Territories", a Campaign · Key visual area with a 48-sheet,
+// a 96-sheet, 6-sheets, print and display, could not be saved again: "Not saved: Invalid UploadRequest: bytes: 42815609
+// is greater than the maximum of 33554432". The .clan was never the problem: each save first asks POST /uploads about
+// every picture this browser holds, and the 48-sheet's file at full size (made by the relay, kept at out/<sha256>) is over
+// the 32 MiB an UploadRequest may name, so the relay refused the question and the save stopped before the .clan went.
+describe('a project with sizes at full size saves (UAT 2026-11-30: "Invalid UploadRequest: bytes: 42815609")', () => {
+  /** The bytes the 48-sheet's file at full size had on UAT. */
+  const FULL_48 = 42_815_609
+  const FORMATS: [string, string, number, number][] = [
+    ['ooh-uk-ie', 'uk-48-sheet', 7200, 3600], ['ooh-uk-ie', 'uk-96-sheet', 14400, 3600], ['ooh-uk-ie', 'uk-6-sheet', 3543, 5315],
+    ['ooh-uk-ie', 'uk-d6', 1080, 1920], ['ooh-uk-ie', 'ie-48-sheet-hd', 7122, 3614], ['print', 'iso-a4', 2480, 3508],
+    ['print', 'mag-a4-dps', 4961, 3508], ['display', 'iab-300x250', 300, 250], ['display', 'iab-728x90', 728, 90], ['display', 'iab-300x600', 300, 600],
+  ]
+
+  /** A picture the relay made: in this browser (it came down when the job landed) and at out/<sha256> on the relay. */
+  async function madeByRelay(fake: FakeRelay, bytes: Uint8Array): Promise<DocAsset> {
+    const sha = await putBlob(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'image/png' }))
+    fake.made.set(sha, bytes)
+    return { sha256: sha, kind: 'image', mime: 'image/png', origin: 'generated', rights: 'generated', bytes: bytes.length, job_id: id('job') }
+  }
+  const noise = (n: number, seed: string) => {
+    const b = new Uint8Array(n)
+    const tag = new TextEncoder().encode(seed)
+    b.set(tag.subarray(0, Math.min(tag.length, n)))
+    for (let i = tag.length; i < n; i += 997) b[i] = (i * 31) & 0xff
+    return b
+  }
+
+  /** The Key visual area: a set of the formats above, each made (preview and plate), the OOH and print ones also at full
+   *  size; the 48-sheet's full file is FULL_48 bytes, as on UAT. */
+  async function keyVisual(fake: FakeRelay, doc: DocumentStore) {
+    const master = await madeByRelay(fake, noise(300_000, `master ${Math.random()}`))
+    const setId = id('fset')
+    const assets: DocAsset[] = [master]
+    const sizes: Size[] = []
+    for (const [i, [pack, format, w, h]] of FORMATS.entries()) {
+      const preview = await madeByRelay(fake, noise(200_000, `preview ${format} ${Math.random()}`))
+      const plate = await madeByRelay(fake, noise(200_000, `plate ${format} ${Math.random()}`))
+      assets.push(preview, plate)
+      const size: Size = { id: id('size'), v: 1, field_v: {}, set_id: setId, rank: `a${i}`, format: { pack_id: pack, pack_version: '2026-10-13', format_id: format },
+        aspect: { w, h }, delivery: { width: w, height: h }, method: 'regenerate', media: 'image', asset: preview.sha256, plate: plate.sha256, status: 'ready' }
+      if (pack !== 'display') {
+        const full = await madeByRelay(fake, noise(format === 'uk-48-sheet' ? FULL_48 : 400_000, `full ${format} ${Math.random()}`))
+        assets.push(full)
+        size.full = { asset: full.sha256, job_id: full.job_id, from: preview.sha256, scale: 8 }
+      }
+      sizes.push(size)
+    }
+    await updateDoc(doc, (d) => {
+      for (const a of assets) d.assets[a.sha256] = a
+      d.format_sets[setId] = { id: setId, v: 1, field_v: {}, master: { kind: 'picture', id: id('pic'), asset: master.sha256, w: 1536, h: 864 }, pack: { pack_id: 'ooh-uk-ie', pack_version: '2026-10-13' } }
+      for (const s of sizes) d.sizes[s.id] = s
+    }, 'make all sizes')
+    const full48 = sizes[0].full!.asset!
+    return { assets, sizes, full48, pictureBytes: assets.reduce((n, a) => n + (a.bytes ?? 0), 0) }
+  }
+
+  it('the save lands; the .clan carries the pictures by hash only and stays small; nothing over 32 MiB is asked about', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop, p } = await made(fake)
+    const s = services(laptop.shell)
+    const kv = await keyVisual(fake, s.doc)
+    const before = fake.saves.length
+    await s.clan!.flush()
+    await s.clan!.clan.mirrorNow('manual')
+    expect(fake.saves.length).toBe(before + 1)
+    const clan = fake.projects.get(p.id)!.bytes
+    console.info(`[save size] ${FORMATS.length} sizes, ${Object.keys(s.doc.get().assets).length} pictures (${(kv.pictureBytes / 2 ** 20).toFixed(1)} MiB): the .clan saved is ${(clan.length / 1024).toFixed(1)} KiB`)
+    expect(clan.length).toBeLessThan(256 * 1024)
+    // No picture's bytes are in it: each is named by its hash.
+    const files = unzipSync(clan)
+    expect(Object.keys(files).filter((f) => /\.(png|jpe?g|webp|mp4|zip)$/.test(f))).toEqual([])
+    const data = new TextDecoder().decode(files['shared/data.yaml'])
+    expect(data).not.toMatch(/data:image|base64,/)
+    expect(data.length).toBeLessThan(64 * 1024)
+    const sizes = Object.values(s.doc.get().sizes)
+    expect(sizes.find((x) => x.full?.asset === kv.full48)).toBeTruthy()
+    // The relay's own files were never sent back, and no question named more than POST /uploads takes.
+    expect(fake.asks.every((a) => a.bytes <= UPLOAD_MAX_BYTES)).toBe(true)
+    expect(fake.uploads.has(kv.full48)).toBe(false)
+    expect(s.serverCopy!.refused()).toBeNull()
+  })
+
+  it('a project already stuck saves again on its next save from the same browser, with no new project', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop, p } = await made(fake)
+    // The earlier page: the sizes landed and were kept in this browser, and no save reached the library after that
+    // (every one was refused; held here, so none goes from this page).
+    const s = services(laptop.shell)
+    s.serverCopy!.hold('every save from this page was refused')
+    const v1 = fake.projects.get(p.id)!.row.etag
+    const savesBefore = fake.saves.length
+    const kv = await keyVisual(fake, s.doc)
+    await s.clan!.flush()
+    await laptop.shell.goHome()
+    // The next page in the same browser: it remembers no picture as sent, holds the 42.8 MB file, and opens its own copy.
+    forgetSent()
+    await laptop.shell.open(p.id)
+    const again = services(laptop.shell)
+    expect(again.doc.get().sizes[kv.sizes[0].id]?.full?.asset).toBe(kv.full48)
+    await again.clan!.flush()
+    await again.clan!.clan.mirrorNow('manual')
+    // The saves from the new page went on the version the library had, and landed (none refused); the last is Save.
+    const after = fake.saves.slice(savesBefore)
+    expect(after[0]?.ifMatch).toBe(v1)
+    expect(after.at(-1)?.reason).toBe('manual')
+    const there = fake.projects.get(p.id)!
+    expect(there.row.etag).toBe(await sha256Hex(there.bytes))
+    expect(there.row.etag).not.toBe(v1)
+    expect(new TextDecoder().decode(unzipSync(there.bytes)['shared/data.yaml'])).toContain(hexOf(kv.full48))
+    expect(there.bytes.length).toBeLessThan(256 * 1024)
+    expect(again.serverCopy!.refused()).toBeNull()
+    // Another browser opens it whole: the full-size file comes down from the relay's out/, by its hash.
+    await laptop.shell.goHome()
+    await deleteBlob(kv.full48)
+    const desktop = browser(fake)
+    await desktop.shell.openFromServer({ id: p.id })
+    expect((await getBlob(kv.full48))?.size).toBe(FULL_48)
+  })
+
+  it('a file over 32 MiB the relay does not have is left out with a warning, and the rest still go', async () => {
+    forgetSent()
+    const { sendAssets } = await import('./serverAssets')
+    const big = new Uint8Array(UPLOAD_MAX_BYTES + 1)
+    big.set(new TextEncoder().encode(`big ${Math.random()}`))
+    const bigSha = await putBlob(new Blob([big], { type: 'video/mp4' }))
+    const small = await picture(`small ${Math.random()}`)
+    const doc = { assets: { [bigSha]: { sha256: bigSha, kind: 'video', mime: 'video/mp4', origin: 'generated' }, [small.sha256]: small }, refs: {}, shots: {}, renders: {}, exports: {} } as unknown as ProductionDocument
+    const sent: string[] = []
+    const asked: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const n = await sendAssets(doc, async (blob) => { sent.push(`sha256:${await sha256Hex(new Uint8Array(await blob.arrayBuffer()))}`) }, async (a) => { asked.push(a.sha256); return false })
+    expect(n).toBe(1)
+    expect(sent).toEqual([small.sha256])
+    expect(asked).toEqual([bigSha])
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('over what the server takes'))).toBe(true)
+    warn.mockRestore()
+    await deleteBlob(bigSha)
+  })
+
+  it('UPLOAD_MAX_BYTES is the contract\'s UploadRequest.bytes maximum', () => {
+    const schema = JSON.parse(readFileSync(new URL('../../../contracts/relay-api.schema.json', import.meta.url), 'utf8')) as { $defs?: Record<string, unknown> } & Record<string, unknown>
+    const defs = (schema.$defs ?? schema.definitions ?? schema) as Record<string, { properties?: { bytes?: { maximum?: number } } }>
+    expect(defs.UploadRequest.properties!.bytes!.maximum).toBe(UPLOAD_MAX_BYTES)
   })
 })

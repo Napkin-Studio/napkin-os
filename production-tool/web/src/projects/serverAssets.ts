@@ -13,7 +13,7 @@ import { hexOf, sha256Hex } from '../lib/hash'
 import { mediaUrls } from '../lib/media'
 import { idbGet, idbPut } from '../lib/idb'
 import { NotAProject } from './openFile'
-import { SENDABLE, type ProjectServer } from './server'
+import { SENDABLE, UPLOAD_MAX_BYTES, type ProjectServer } from './server'
 
 /** Pictures the relay has, as far as this browser knows: kept between page loads (re-test N6: every new
  *  page asked POST /uploads again, once per picture, for pictures it had sent or brought down before). */
@@ -33,14 +33,24 @@ function remember(sha: string) {
   }, 500)
 }
 
-/** Make sure the relay has every picture this browser holds. `upload` is the relay's (POST /uploads, then PUT when it lacks it). */
-export async function sendAssets(doc: ProductionDocument, upload: (blob: Blob, mime: InputMime) => Promise<unknown>): Promise<number> {
+/** Make sure the relay has every picture this browser holds. `upload` is the relay's (POST /uploads, then PUT when it lacks it).
+ *  `has`: whether the media base already serves a file by its hash (ProjectServer.has), asked only for one over
+ *  UPLOAD_MAX_BYTES, which POST /uploads refuses to be asked about: a size's file at full size (a 48-sheet's was
+ *  42.8 MB on UAT, 2026-11-30) is the relay's own, at out/<sha256>, and is never sent back. One the relay lacks cannot
+ *  be sent at all: it is left out with a warning, and the save goes on (before, every save stopped on it). */
+export async function sendAssets(doc: ProductionDocument, upload: (blob: Blob, mime: InputMime) => Promise<unknown>,
+  has: (a: DocAsset) => Promise<boolean> = async () => false): Promise<number> {
   let sent = 0
   await restore()
   for (const a of Object.values(doc.assets)) {
     if (onServer.has(a.sha256) || !SENDABLE.includes(a.mime as InputMime)) continue
     const blob = await getBlob(a.sha256)
     if (!blob) continue // not in this browser: it came from elsewhere, and is wherever it came from
+    if (blob.size > UPLOAD_MAX_BYTES) {
+      if (await has(a).catch(() => false)) remember(a.sha256)
+      else console.warn(`[save] ${describeAsset(doc, a)} is ${Math.round(blob.size / 2 ** 20)} MB, over what the server takes (32 MB): it stays in this browser`)
+      continue
+    }
     await upload(blob, a.mime as InputMime)
     remember(a.sha256)
     sent++

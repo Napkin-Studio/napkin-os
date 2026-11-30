@@ -46,6 +46,18 @@ export async function readBase(storage: ProjectStorage, index: ProjectIndex, id:
   return kept ?? { mark: index.get(id)?.server ?? null, unsaved: true }
 }
 
+/** What the bar says when a save is too big for the server (the host's 413 on PUT /save, or a file POST /uploads refuses
+ *  as over its 32 MiB), in place of the server's own words ("Invalid UploadRequest: bytes: 42815609 is greater than
+ *  the maximum of 33554432", UAT 2026-11-30). It follows "Not saved: ". */
+export const TOO_BIG = 'this project is too big to save: the server takes at most 32 MB at once. Delete full-size files, clips or pictures you no longer need, then save again'
+
+/** A refusal for size, in plain words (TOO_BIG); any other error as it is. */
+export function plainSaveError(e: unknown): unknown {
+  if (!(e instanceof RelayError)) return e
+  const tooBig = e.status === 413 || (e.error.code === 'invalid_input' && /greater than the maximum|too large|too big/i.test(e.error.message))
+  return tooBig ? new RelayError({ code: 'invalid_input', message: TOO_BIG, retryable: false }, e.status || 413) : e
+}
+
 export interface Conflict {
   /** The relay's message: when it was saved elsewhere. */
   message: string
@@ -147,7 +159,13 @@ export class ServerCopy {
     if (this.conflict) throw new SaveConflict(this.conflict.message)
     // Pictures first: a project the relay lists must open elsewhere with every one of them.
     const edits = this.edits
-    await sendAssets(this.d.doc(), this.d.upload)
+    try {
+      await sendAssets(this.d.doc(), this.d.upload, (a) => server.has(a))
+    } catch (e) {
+      const plain = plainSaveError(e)
+      if (plain !== e) this.refuse(plain as RelayError)
+      throw plain
+    }
     const etag = await sha256Hex(bytes)
     // The same bytes as the version this tab is based on: nothing new to send (two save moments at once).
     if (this.base?.etag === etag) return
@@ -210,8 +228,9 @@ export class ServerCopy {
         // Refused outright (not a conflict): it did not land, so the bar must not keep an older "saved".
         this.unanswered = this.unanswered.filter((u) => u !== went)
         this.note(true)
-        this.refusal = `The server did not take the last save: ${e.message}`
-        for (const fn of this.listeners) fn()
+        const plain = plainSaveError(e) as RelayError
+        this.refuse(plain)
+        throw plain
       }
       throw e
     }
@@ -222,6 +241,12 @@ export class ServerCopy {
     this.unanswered = []
     await this.based({ etag: saved.etag, savedAt: saved.savedAt }, this.edits !== edits)
     this.d.onPosted?.(new Date(saved.savedAt))
+  }
+
+  /** The server refused the save outright: the bar says so in its words until a save lands. */
+  private refuse(e: RelayError) {
+    this.refusal = `The server did not take the last save: ${e.message}`
+    for (const fn of this.listeners) fn()
   }
 
   /** The person chose (shell.ts): saves go again, on top of `theirs`, the copy now on the relay

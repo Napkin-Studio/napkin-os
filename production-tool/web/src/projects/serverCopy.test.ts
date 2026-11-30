@@ -145,3 +145,31 @@ describe('a save the server refuses (UAT acceptance A24: 37 refused saves, and t
     expect(copy.refused()).toBeNull()
   })
 })
+
+describe('a save too big for the server says what to do, in plain words (UAT 2026-11-30)', () => {
+  it('the host\'s 413: the bar says the project is too big and what to delete, not "The server answered 413."', async () => {
+    const { copy, server } = setup()
+    const { RelayError } = await import('../relay')
+    const { TOO_BIG } = await import('./serverCopy')
+    const { merged } = await import('../ui/useSave')
+    ;(copy as unknown as { base: unknown }).base = { etag: 'e0', savedAt: '2026-11-30T09:00:00Z' }
+    server.save.mockImplementationOnce((async () => { throw new RelayError({ code: 'internal', message: 'The server answered 413.', retryable: false }, 413) }) as never)
+    await expect(copy.post(new Uint8Array([1]), { reason: 'manual' })).rejects.toThrow(TOO_BIG)
+    expect(copy.refused()).toBe(`The server did not take the last save: ${TOO_BIG}`)
+    expect(merged({ kind: 'idle' }, '2026-11-30T09:00:00Z', copy.refused())).toEqual({ kind: 'failed', why: `The server did not take the last save: ${TOO_BIG}` })
+    expect(TOO_BIG).not.toMatch(/UploadRequest|33554432|413/)
+    await copy.post(new Uint8Array([2]), { reason: 'manual' })
+    expect(copy.refused()).toBeNull()
+  })
+
+  it('the relay\'s "Invalid UploadRequest: bytes: … is greater than the maximum" becomes the same words; other errors stay as they are', async () => {
+    const { RelayError } = await import('../relay')
+    const { plainSaveError, TOO_BIG } = await import('./serverCopy')
+    const raw = new RelayError({ code: 'invalid_input', message: 'Invalid UploadRequest: bytes: 42815609 is greater than the maximum of 33554432', retryable: false }, 400)
+    expect((plainSaveError(raw) as Error).message).toBe(TOO_BIG)
+    const other = new RelayError({ code: 'invalid_input', message: 'Only a Production project can be saved this way.', retryable: false }, 422)
+    expect(plainSaveError(other)).toBe(other)
+    const net = new Error('network')
+    expect(plainSaveError(net)).toBe(net)
+  })
+})

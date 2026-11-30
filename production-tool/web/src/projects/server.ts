@@ -12,10 +12,10 @@
 //   POST /t/{t}/d/{doc}/production/uploads   "do you have this picture?" (in/<sha256>), and the place to put it
 // Only with the real relay and host: the in-browser mock keeps nothing on a server.
 
-import type { InputMime, SavedProject, UploadResponse } from '../contracts/types'
+import type { DocAsset, InputMime, SavedProject, UploadResponse } from '../contracts/types'
 import { RelayError } from '../relay'
 import { accessOf, type Access } from '../relay/access'
-import { setMediaBase, setWorkspace } from '../lib/media'
+import { mediaUrls, setMediaBase, setWorkspace } from '../lib/media'
 
 /** Someone saved the project (from another browser or tab) since this one last saved or opened it. */
 export class SaveConflict extends Error {
@@ -29,6 +29,11 @@ export class SaveConflict extends Error {
 
 /** What POST /uploads takes; a picture of another type can only travel in an Export. */
 export const SENDABLE: readonly InputMime[] = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4']
+
+/** The largest file POST /uploads takes (contracts/relay-api.schema.json, UploadRequest.bytes maximum: 32 MiB). A larger
+ *  one is never asked about: the relay refuses the question itself (UAT 2026-11-30: "Invalid UploadRequest: bytes:
+ *  42815609 is greater than the maximum of 33554432", a 48-sheet's file at full size, and no save landed again). */
+export const UPLOAD_MAX_BYTES = 33_554_432
 
 export const APP_ID = 'ie.napkin.production'
 const bare = (v: string) => v.replace(/^W\//, '').replace(/"/g, '').replace(/^sha256:/, '')
@@ -202,6 +207,18 @@ export class ProjectServer {
     } catch {
       return null
     }
+  }
+
+  /** Whether the media base already serves these bytes by their hash (in/ or out/, lib/media.ts): asked for a file too big
+   *  for POST /uploads, which the relay made itself (a size's file at full size is kept at out/<sha256>). False without
+   *  a media base. */
+  async has(a: Pick<DocAsset, 'sha256' | 'origin'>): Promise<boolean> {
+    for (const url of mediaUrls(a)) {
+      try {
+        if ((await this.fetchFn(url, { method: 'HEAD' })).ok) return true
+      } catch { /* try the next */ }
+    }
+    return false
   }
 
   /** Where the relay keeps a picture or clip of project `docId` it has as an upload (in/<sha256>); null when it has none. */
