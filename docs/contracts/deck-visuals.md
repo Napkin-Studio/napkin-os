@@ -333,7 +333,7 @@ cost is in its history and in one spend line against the cap.
   it keeps the picture the person likes, chosen over a pro re-generation) on a picture made here, applied at once; `pick`, `apply`,
   `keep_both`, `discard`, `delete` {version}; `replace` {source production|brand|upload|generated|version, key}; `remove` (the slot empties
   with `removed {by, at}`, the slide takes its text layout, and nothing refills it until a version is picked). Paid actions stop at the cap
-  whatever the switch (a click is consent); a refusal or the cap is said in plain words on the slot. A guard-flagged picture under these
+  whatever the switch (a click is consent); a refusal or the cap is said in plain words on the slot. Under the picture plan, a guard-flagged picture under these
   controls is drawn in Review as "Illustrative · Check this picture" and left out of a clean export.
 - **What Review reads.** `<out>/pictures.json` (served as a deck file): the line, the spend and cap, per presented picture slot its
   versions with 240 px thumbnails, the proposal, the last word on an action and what it may do, the deck's other pictures for Replace, and

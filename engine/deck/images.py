@@ -1518,8 +1518,9 @@ def to_check(im: dict) -> bool:
     """A Production picture flagged for a look (deck-more-pictures, decision 5): drawn in a review with spec.CHECK_PICTURE on its label, left
     out of a client render and a clean export."""
     k = (im.get("from") or {}).get("kind")
-    # deck-picture-controls: a picture a person keeps under Review's controls (it has versions) that the guard flagged is shown the same way
-    return im.get("status") == "flagged" and (k == "production" or (k == "generated" and bool(im.get("versions"))))
+    # deck-picture-controls: under the picture plan (where a flagged picture is otherwise hidden), a made picture under Review's controls
+    # (it has versions) that the guard flagged is shown the same way, so the person can check, change or remove it
+    return im.get("status") == "flagged" and (k == "production" or (k == "generated" and spec.PICTURE_PLAN and bool(im.get("versions"))))
 
 
 def drawn(deck: dict, audience: str) -> dict:
