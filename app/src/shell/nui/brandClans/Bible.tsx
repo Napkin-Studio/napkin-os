@@ -8,7 +8,7 @@
 // marks, and an old version (read-only). The four provisions have no UI.
 
 import { Fragment, useRef } from 'react'
-import type { BrandBible, BrandClanData } from '../../../host/types'
+import type { BrandBible, BrandClanData, BrandPictureRights } from '../../../host/types'
 import { colours, examples, faces, logos, marks, rules, sourceVersion, when, who } from './model'
 
 export type BibleMode = 'view' | 'edit' | 'draft' | 'old'
@@ -27,6 +27,7 @@ export interface Edits {
   removeRule(id: string): void
   setStyle(t: string): void
   setBans(bans: string[]): void
+  setExampleRights(id: string, rights: BrandPictureRights): void
   /** A picture chosen for a logo (`id` given: replace it) or an example. */
   pick(kind: 'logo' | 'example', file: File, id?: string): void
   removeExample(id: string): void
@@ -167,6 +168,11 @@ export function Bible({ bible, data, mode, changes = [], src, edits }: Props) {
           {exampleList.map(x => (
             <i key={x.id} className={mk(`example:${x.id}`) ? 'bbm-chg' : ''}>
               <Pic src={src(x.asset)} label={x.note ?? 'Example picture'} className="" />
+              {edit && <label style={{ display: 'block', padding: 4, font: '11px var(--font-ui)' }}>Picture rights
+                <select value={x.rights ?? 'unknown'} aria-label="Picture rights" onChange={e => edits.setExampleRights(x.id, e.target.value as BrandPictureRights)}>
+                  <option value="own">Own</option><option value="licensed">Licensed</option><option value="client_supplied">Client supplied</option><option value="generated">Generated</option><option value="unknown">Unknown</option>
+                </select>
+              </label>}
               {edit && <button type="button" className="bbm-x" style={{ position: 'absolute', top: 4, right: 4 }} aria-label="Remove example" onClick={() => edits.removeExample(x.id)}>×</button>}
             </i>
           ))}

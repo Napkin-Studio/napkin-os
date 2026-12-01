@@ -717,8 +717,9 @@ fn brief_upstream(data: &Value) -> Option<Value> {
 /// The most logo bytes a Brand Clan carries to the deck engine in one
 /// context (base64 adds a third): its logos are small pictures.
 const BRAND_LOGOS_MAX: usize = 4 * 1024 * 1024;
+const BRAND_EXAMPLES_MAX: usize = 24 * 1024 * 1024;
 
-/// `{id, version, data, logos}` of the Brand Clan the document wears (its
+/// `{id, version, data, logos, examples}` of the Brand Clan the document wears (its
 /// `lineage.attached[]` entry of app `ie.napkin.brand`, and the frozen copy
 /// at `data.upstream.<id>`), for a Deck's build. `logos` maps each logo
 /// file the host copied in on attach or Update
@@ -737,14 +738,15 @@ fn brand_upstream(clan: &ClanFile, data: &Value) -> Option<Value> {
         return None;
     }
     let mut logos = serde_json::Map::new();
-    let mut total = 0usize;
-    let assets = copy
+    let mut examples = serde_json::Map::new();
+    let logos_assets = copy
         .get("visual")
         .and_then(|v| v.get("logos"))
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    for l in assets {
+    let mut logo_total = 0usize;
+    for l in logos_assets {
         let Some(asset) = l.get("asset").and_then(Value::as_str) else {
             continue;
         };
@@ -752,8 +754,8 @@ fn brand_upstream(clan: &ClanFile, data: &Value) -> Option<Value> {
         let Ok(bytes) = clan.read_entry(&entry) else {
             continue;
         };
-        total += bytes.len();
-        if total > BRAND_LOGOS_MAX {
+        logo_total += bytes.len();
+        if logo_total > BRAND_LOGOS_MAX {
             break;
         }
         logos.insert(
@@ -761,7 +763,33 @@ fn brand_upstream(clan: &ClanFile, data: &Value) -> Option<Value> {
             Value::from(base64::engine::general_purpose::STANDARD.encode(&bytes)),
         );
     }
-    Some(json!({ "id": id, "version": att.version, "data": copy, "logos": logos }))
+    let example_assets = copy
+        .get("imagery")
+        .and_then(|v| v.get("examples"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut example_total = 0usize;
+    for item in example_assets {
+        let Some(asset) = item.get("asset").and_then(Value::as_str) else {
+            continue;
+        };
+        let entry = crate::library::brand_logo_entry(id, asset);
+        let Ok(bytes) = clan.read_entry(&entry) else {
+            continue;
+        };
+        example_total += bytes.len();
+        if example_total > BRAND_EXAMPLES_MAX {
+            break;
+        }
+        examples.insert(
+            entry,
+            Value::from(base64::engine::general_purpose::STANDARD.encode(&bytes)),
+        );
+    }
+    Some(
+        json!({ "id": id, "version": att.version, "data": copy, "logos": logos, "examples": examples }),
+    )
 }
 
 /// `{document_id, version, title, data}` of the Brand Clan a document holds:
