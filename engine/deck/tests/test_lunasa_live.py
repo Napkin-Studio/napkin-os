@@ -182,7 +182,8 @@ def test_the_notes_keep_their_headings_and_the_review_gets_the_chip(run, monkeyp
     notes = {sid: prs.slides[i].notes_slide.notes_text_frame.text for i, sid in enumerate(run["deck"]["order"]) if prs.slides[i].has_notes_slide}
     by_type = {run["deck"]["slides"][s]["type"]: s for s in run["presented"]}
     every = {run["deck"]["slides"][s]["type"]: s for s in run["deck"]["order"]}   # the real question is in the backup now
-    assert "Background:" in notes[every["real_question"]]
+    rq = every["real_question"]   # its background is kept: in the notes under its heading, or still on the slide when nothing moved it
+    assert "Background:" in notes[rq] or "brief:background" in json.dumps(run["deck"]["slides"][rq]["blocks"])
     assert "Why it works:" in notes[by_type["insight"]]
     pay = run_state.payload(run["out"], run["report"], None, live=False)   # what the app's Review reads
     moved = {sid: sl["notes_moved"] for sid, sl in pay["deck"]["slides"].items() if sl.get("notes_moved")}
