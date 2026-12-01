@@ -675,3 +675,20 @@ def test_the_research_a_deck_carries_goes_to_the_engine_as_its_evidence(deck, mo
     fake2 = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
     build(deck, Host(data=deck_data(), schema=SCHEMA))
     assert "members" not in fake2.posts[0]
+
+
+def test_a_deck_job_asked_for_under_another_document_is_unknown_and_left_running(deck, monkeypatch):
+    """UAT 2026-12-01: two clients' decks open at once. A job id is one document's: polled or cancelled under another document it is
+    the same 404 as an id that never existed, and the job goes on untouched for its own document."""
+    hold = threading.Event()
+    use(monkeypatch, FakeEngine(view("building"), view("gate", gate=GATE1), hold=hold))
+    halden = Host(data=deck_data(), schema=SCHEMA)
+    st, first = post(deck, "build_deck", {}, halden.clan())
+    jid = first["job"]["id"]
+    tidewell = {**Host(data=deck_data(), schema=SCHEMA).clan(), "id": "doc-tidewell"}
+    for task in ("job_status", "cancel_job"):
+        st, err = post(deck, task, {"job_id": jid}, tidewell)
+        assert st == 404 and err["error"]["type"] == "unknown_job", (task, err)
+    hold.set()
+    st, own = post(deck, "job_status", {"job_id": jid}, halden.clan())
+    assert st == 200 and own["job"]["state"] != "cancelled", "the job goes on for its own document"

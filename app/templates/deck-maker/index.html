@@ -2756,14 +2756,23 @@ var DeckProd = (function () {
   function docId() { var m = (window.__CLAN__ && window.__CLAN__.manifest) || {}; return m.document_id || m.id || ''; }
   function clanManifest() { return (window.__CLAN__ && window.__CLAN__.manifest) || {}; }
   function jobKey() { return 'clan.deck.job.' + docId(); }
-  function store(v) { try { if (v == null) sessionStorage.removeItem(jobKey()); else sessionStorage.setItem(jobKey(), v); } catch (e) { /* no session storage: a reload forgets the job */ } }
-  function stored() { try { return sessionStorage.getItem(jobKey()); } catch (e) { return null; } }
+  // A job is this document's only: it is kept with the document's id and read back only for it (UAT 2026-12-01: a Tidewell tab acted
+  // on a Halden job). With no document id nothing is kept, so two documents can never share one key.
+  function store(v) { try { if (v == null || !docId()) sessionStorage.removeItem(jobKey()); else sessionStorage.setItem(jobKey(), JSON.stringify({ doc: docId(), id: v })); } catch (e) { /* no session storage: a reload forgets the job */ } }
+  function stored() {
+    try {
+      var v = JSON.parse(sessionStorage.getItem(jobKey()) || 'null');
+      return v && typeof v === 'object' && docId() && v.doc === docId() && typeof v.id === 'string' ? v.id : null;
+    } catch (e) { return null; }
+  }
+  /** The job is this document's: one this page started or resumed for its own document id. */
+  function ownJob(j) { return !!j && j.doc === docId(); }
   /** Start the next segment of this document's run. Safe to call when one is already going: it says so and does nothing. */
   function startBuild() {
     if (!(window.clan && window.clan.apiProxy)) { toast('Building runs through the host.'); return; }
     if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
     LANDING_ERROR = null;
-    JOB = { id: null, state: 'sending', delay: 900, t: 0, error: null };
+    JOB = { id: null, state: 'sending', delay: 900, t: 0, error: null, doc: docId() };
     window.clan.apiProxy('middleware', { task: 'build_deck', input: {} }).then(onBuildReply, buildUnreachable);
   }
   function onBuildReply(res) {
@@ -2789,7 +2798,7 @@ var DeckProd = (function () {
     }
   }
   function pollBuild() {
-    if (!JOB || !JOB.id) return;
+    if (!JOB || !JOB.id || !ownJob(JOB)) return;
     window.clan.apiProxy('middleware', { task: 'job_status', input: { job_id: JOB.id } }).then(onBuildReply, buildUnreachable);
   }
   function buildUnreachable(e) {
@@ -2802,7 +2811,7 @@ var DeckProd = (function () {
   function resumeBuild() {
     var id = stored();
     if (!id || (JOB && BUSY_JOB[JOB.state]) || !(window.clan && window.clan.apiProxy)) return;
-    JOB = { id: id, state: 'running', delay: 900, t: 0, error: null };
+    JOB = { id: id, state: 'running', delay: 900, t: 0, error: null, doc: docId() };
     pollBuild();
   }
 
@@ -4848,7 +4857,17 @@ var DeckProd = (function () {
       put({ run: next }, 'approve ' + s.run.gate.id, why);
       return;
     }
-    if (a.retry && !s.run.gate) { toast('Use Build deck on Start to run a step again.'); return; }
+    if (a.retry && !s.run.gate) {
+      // Try again now on a failed run (UAT 2026-12-01: it only said this and did nothing): with the engine on, the run starts again
+      // from the failed step, as Build deck does. It acts only on this document's own job; anything else is left to Build deck on Start.
+      if (s.run.state === 'failed' && mwOn() && (!JOB || ownJob(JOB))) {
+        if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
+        toast('Trying again: the run starts again from this step.');
+        startBuild();
+        return;
+      }
+      toast('Use Build deck on Start to run a step again.'); return;
+    }
     if (a.retry && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.retry); return; }   // owner, 2026-11-29: off on a replay
     if (a.retry && s.run.gate && mwOn()) { view.retry = s.run.gate.id; clearFields(); return render(); }   // #264: the note goes with the ask
     if (a.edit || a.retry) {
