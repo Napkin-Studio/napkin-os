@@ -2853,7 +2853,8 @@ test('Review draws the slide\'s pictures and the picker shows thumbnails, once t
   m.click({ go: 'review' })
   m.click({ slide: first })
   await new Promise(r => setTimeout(r, 10))
-  assert.match(m.app.innerHTML, /data-pics><img src="data:image\/png;base64,iVBORw0KGgo="/)
+  // deck-picture-controls: on Review each picture is a button that opens its panel
+  assert.match(m.app.innerHTML, /data-pics><button type="button" class="picbtn" data-picopen="s\d+\.picture" aria-expanded="false" aria-label="Change, replace or remove this picture"><img src="data:image\/png;base64,iVBORw0KGgo="/)
   assert.match(m.app.innerHTML, /data-prod-thumb/)
   assert.doesNotMatch(m.app.innerHTML, /evil\.example/)
 })
@@ -3773,4 +3774,94 @@ test('re-test 3: Present draws the slide\'s blocks as Review does, a table as a 
   assert.match(slide, /<table class="stbl" data-table><tr><th>Route<\/th><\/tr><tr><td>The Night Shift Brew \(our recommendation\)<\/td><\/tr>/)
   assert.ok(slide.includes('<span>We recommend The Night Shift Brew.</span>'), 'a text block is drawn too')
   assert.ok(!slide.includes('Moved to the notes.'), 'what moved to the notes stays off the slide, as in Review')
+})
+
+
+// ── deck-picture-controls (2026-12-01): the gap-fill switch on Start, Review's picture panel (Production's ShotBooth words, no price) ──
+test('pictures: the switch is on until a person turns it off, and its patch is look.make_pictures', () => {
+  const Lp = L as unknown as Record<string, (...a: unknown[]) => unknown>
+  assert.deepEqual(plain(Lp.makePicturesOf({})), { on: true, chosen: false })
+  assert.deepEqual(plain(Lp.makePicturesOf({ look: { make_pictures: { on: false } } })), { on: false, chosen: true })
+  assert.deepEqual(plain(Lp.makePicturesPatch(false, 't')), { look: { make_pictures: { on: false, by: 'person', at: 't', via: 'start' } } })
+  const m = mount({ inputs: { prompt: { text: 'a line' } } })
+  assert.match(m.app.innerHTML, /data-mkpics="0" role="switch" aria-checked="true">Make pictures when the deck is short: On</)
+  m.click({ mkpics: '0' })
+  assert.deepEqual(plain(m.writes[0].obj), { look: { make_pictures: { on: false, by: 'person', at: (m.writes[0].obj as any).look.make_pictures.at, via: 'start' } } }) // eslint-disable-line @typescript-eslint/no-explicit-any
+})
+
+test('pictures: an action is one slot\'s whole row in review.pictures; a bad one writes nothing', () => {
+  const Lp = L as unknown as Record<string, (...a: unknown[]) => unknown>
+  assert.deepEqual(plain(Lp.pictureActionPatch('s05.picture', 'change', { words: '  Make the light   warmer ', mode: 'redraw' }, 'person', 't')),
+    { review: { pictures: { 's05.picture': { action: 'change', by: 'person', at: 't', version: null, words: 'Make the light warmer', mode: 'redraw', source: null, key: null } } } })
+  assert.deepEqual(plain(Lp.pictureActionPatch('s05.picture', 'apply', { version: '2' }, 'person', 't')),
+    { review: { pictures: { 's05.picture': { action: 'apply', by: 'person', at: 't', version: 2, words: null, mode: null, source: null, key: null } } } })
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'change', { words: ' ' }, 'person', 't'), null)
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'pick', {}, 'person', 't'), null)
+  assert.equal(Lp.pictureActionPatch('cover', 'remove', {}, 'person', 't'), null)
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'paint', {}, 'person', 't'), null)
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'replace', { source: 'production' }, 'person', 't'), null)
+})
+
+const PICVIEW = {
+  version: 1, line: 'Pictures: 4 places, 2 from Production, 2 made (drafts, $0.65 of $2.00)', spent_usd: 0.65, cap_usd: 2, auto: true, on: true, stopped: null, refs: 2,
+  models: { try_again: 'Gemini 3 Pro on Runway', change: 'Gemini 3 Pro on Runway', final: 'Magnific Precision Upscaler v2 on Runway' },
+  slots: { 'SID.picture': { slide: 'SID', slot: 'picture', type: 'audience', holds: true, removed: false, current: 1, proposal: 2, message: 'v2 is ready: Apply, Keep both or Discard.', label: 'Illustrative',
+    can: { try_again: true, change: true, final: true, replace: true, remove: true },
+    versions: [{ version: 1, kind: 'generated', label: 'v1 · Made', current: true, proposal: false, can_delete: false, words: null, thumb: 'data:image/jpeg;base64,AAAA' },
+      { version: 2, kind: 'edited', label: 'v2 · Changed', current: false, proposal: true, can_delete: false, words: 'Make the light warmer', thumb: 'data:image/jpeg;base64,BBBB' }] } },
+  library: [{ source: 'production', key: 'img_4038500d6db6', label: 'Production', on: 's98.picture', thumb: 'data:image/jpeg;base64,CCCC' },
+    { source: 'generated', key: 'img_8fe013b98c54', label: 'Made here', on: 'SID.picture', thumb: 'data:image/jpeg;base64,DDDD' }],
+}
+
+test('pictures: the panel view lists the versions, the proposal and the other pictures, and the tray names what goes and the model, never a price', () => {
+  const Lp = L as unknown as Record<string, (...a: unknown[]) => any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  const v = JSON.parse(JSON.stringify(PICVIEW).replace(/SID/g, 's05'))
+  const p = Lp.picturePanel(v, 's05.picture')
+  assert.equal(p.current, 1)
+  assert.deepEqual(plain(p.versions.map((x: { label: string }) => x.label)), ['v1 · Made'])
+  assert.equal(p.proposal.version, 2)
+  assert.deepEqual(plain(p.library.map((x: { key: string }) => x.key)), ['img_4038500d6db6'], 'never the slot\'s own picture')
+  assert.equal(Lp.picturePanel(v, 's09.picture'), null)
+  const t = Lp.pictureTray(p, 'change', 'Make the light warmer', 'parts')
+  assert.equal(t.model, 'Gemini 3 Pro on Runway')
+  assert.deepEqual(plain(t.items.map((x: { what: string }) => x.what)), ['This picture (v1)', 'Your words', '2 reference frames'])
+  assert.equal(Lp.pictureTray(p, 'final').model, 'Magnific Precision Upscaler v2 on Runway')
+  assert.doesNotMatch(JSON.stringify([t, Lp.pictureTray(p, 'try_again'), Lp.pictureTray(p, 'final')]), /\$|credit|USD/i)
+})
+
+test('pictures: Review opens the panel on a picture click, Apply writes the action and asks for a build; Present stays plain', async () => {
+  const f = fixture('done') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  const sid = f.deck.order[0] as string
+  const html = deckHtml.replace(/s01/g, sid)
+  const view = JSON.stringify(PICVIEW).replace(/SID/g, sid)
+  const asked: string[] = []
+  const apiProxy = (_k: string, p: { task: string; input: { name?: string } }) => {
+    asked.push(p.task + (p.input && p.input.name ? ':' + p.input.name : ''))
+    if (p.task === 'fetch_deck_file') {
+      const body = p.input.name === 'pictures.json' ? view : html
+      return Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', result: { name: p.input.name, media_type: 'text/html', data_b64: Buffer.from(body).toString('base64') } } })
+    }
+    return Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', job: { id: 'job_1', state: 'queued' } } })
+  }
+  const m = mount(f, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ configured: true }) }), {}, { apiProxy, timers: true })
+  await new Promise(r => setTimeout(r, 0))
+  m.click({ go: 'review' })
+  m.click({ slide: sid })
+  await new Promise(r => setTimeout(r, 10))
+  assert.match(m.app.innerHTML, /data-pic-line[^>]*>Pictures: 4 places, 2 from Production, 2 made \(drafts, \$0\.65 of \$2\.00\)</)
+  m.click({ picopen: `${sid}.picture` })
+  const panel = /<div class="card"[^>]*data-pic-panel=[\s\S]*?<\/aside>/.exec(m.app.innerHTML)![0]
+  for (const w of ['Versions', 'v1 · Made', 'Apply', 'Keep both', 'Discard', 'Change this picture', 'Change parts', 'Redraw picture', 'Describe the change', 'Try again', 'Replace', 'Remove', 'Make final'])
+    assert.ok(panel.includes(w), w)
+  assert.doesNotMatch(panel.replace(/data:image[^"]+/g, ''), /\$\d/, 'no price on any button (owner, 2026-10-13)')
+  m.click({ pictray: 'final' })
+  assert.match(m.app.innerHTML, /data-pic-tray[\s\S]*Magnific Precision Upscaler v2 on Runway[\s\S]*Cancel/)
+  m.click({ pictraycancel: '1' })
+  assert.doesNotMatch(m.app.innerHTML, /data-pic-tray/)
+  m.click({ picact: 'apply', picver: '2' })
+  const w = m.writes.find(x => x.action.startsWith('picture apply'))!
+  assert.deepEqual(plain((w.obj as any).review.pictures[`${sid}.picture`]).version, 2) // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.ok(asked.includes('build_deck'), 'the build is asked for at once')
+  m.click({ go: 'present' })
+  assert.doesNotMatch(m.app.innerHTML, /data-picopen|data-pic-panel/, 'Present has no picture controls')
 })
