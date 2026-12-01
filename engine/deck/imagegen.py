@@ -1318,9 +1318,9 @@ def _action_job(ctx: Ctx, store, a: dict, deck: dict, lib: dict, banned: list, n
     mode = "redraw" if a.get("mode") == "redraw" else "parts"
     if mode == "redraw":
         prompt = (f"{words.rstrip('.')}. Keep the setting, light and style of @current. Full-bleed image; no text, captions, borders or panels. "
-                  f"{palette} {DECK_RAILS}")
-    else:
-        prompt = f"{words.rstrip('.')}. Change only that in @current; everything else stays as it is. {palette} {DECK_RAILS}"
+                  f"{palette} {vstyle.GUARD_RAILS} {DECK_RAILS}")
+    else:   # the rails always: a live change painted a branded can from the reference frames (Lúnasa, 2026-12-01)
+        prompt = f"{words.rstrip('.')}. Change only that in @current; everything else stays as it is. {palette} {vstyle.GUARD_RAILS} {DECK_RAILS}"
     prompt = " ".join(prompt.split())
     if len(prompt) > PROMPT_MAX:
         raise pc.ControlError("Those words are too long for the picture model: say it in fewer words")

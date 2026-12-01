@@ -324,6 +324,7 @@ def test_review_actions_keep_versions_across_rebuilds(monkeypatch, stages, tmp_p
     d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "r1", {ref: {"action": "change", "words": "Make the light warmer", "mode": "parts", "by": "person", "at": "t1"}}))
     body = fake.posts[-1]
     assert len(fake.posts) == sent + 1 and body["model"] == "gemini_image3_pro" and "@current" in body["promptText"]
+    assert "No logos, no brand names, no readable signage or text" in body["promptText"]   # the rails go with every change
     assert body["referenceImages"][0]["tag"] == "current"
     sid, slot = ref.split(".")
     im = d["slides"][sid]["slots"][slot]["image"]

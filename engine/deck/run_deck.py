@@ -1557,7 +1557,8 @@ def main(argv=None):
         if stopped:
             rep["pictures"]["stopped"] = stopped
         pc.write_view(a.out, pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
-                                              on=a.images != "off", refs_count=len(xrefs), stopped=stopped))
+                                              on=a.images != "off", stopped=stopped,
+                                              refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0)))
     if a.images != "off" and plan_res:
         imagegen.mark_planned(deck, plan_res["plan"])
     rep["stages"]["assemble"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}

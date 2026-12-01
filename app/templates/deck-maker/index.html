@@ -2456,12 +2456,13 @@ var DeckLogic = (function () {
   function pictureTray(panel, action, words, mode) {
     if (!panel) return null;
     var cur = panel.current ? 'This picture (v' + panel.current + ')' : 'This picture';
-    var refs = panel.refs ? [{ what: panel.refs + (panel.refs === 1 ? ' reference frame' : ' reference frames'), detail: 'from Production, so the people, the place and the light match' }] : [];
+    var frames = function (n) { return n ? [{ what: n + (n === 1 ? ' reference frame' : ' reference frames'), detail: 'from Production, so the people, the place and the light match' }] : []; };
+    var refs = frames(Math.min(panel.refs, 3));
     if (action === 'change') {
       var w = String(words || '').trim();
       return { title: 'Change this picture', send: mode === 'redraw' ? 'Redraw' : 'Send', model: panel.models.change,
         items: [{ what: cur, detail: mode === 'redraw' ? 'drawn again from your words; the place, the light and the style stay' : 'changed only where your words say' },
-          { what: 'Your words', detail: w ? '“' + w + '”' : 'what you type above' }].concat(refs.slice(0, 1)) };
+          { what: 'Your words', detail: w ? '“' + w + '”' : 'what you type above' }].concat(frames(Math.min(panel.refs, 2))) };   // a change sends at most 2
     }
     if (action === 'try_again') return { title: 'Try again', send: 'Send', model: panel.models.tryAgain,
       items: [{ what: 'The same brief', detail: 'a new picture from the words this one was made from' }].concat(refs) };
