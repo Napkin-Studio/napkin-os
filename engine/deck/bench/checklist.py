@@ -712,7 +712,8 @@ def p_where_asked(r: Run) -> dict:
 
 @check
 def m_creative_pictured(r: Run) -> dict:
-    ids = [i for i in r.presented if spec.picture_of(r.deck["slides"][i])[0] in spec.PICTURE_SLIDE_TYPES]
+    ids = [i for i in r.presented if spec.picture_of(r.deck["slides"][i])[0] in spec.PICTURE_SLIDE_TYPES
+           and spec.picture_of(r.deck["slides"][i])[0] not in spec.OPTIONAL_PICTURE_TYPES]   # a proposition takes a picture only when one is given
     if not ids:
         return na("no presented slide of a picture type")
     have = {s for s, _, _ in r.image_slots()}

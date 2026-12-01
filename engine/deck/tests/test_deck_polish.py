@@ -86,9 +86,10 @@ def test_the_review_deck_asks_to_check_a_flagged_production_picture_and_the_clea
     """Owner 2026-12-01 (deck-more-pictures, decision 5) reversed the export rule: a Production picture flagged for a look was drawn unmarked
     in the export; now the review labels it 'Production · Check this picture' and the clean export leaves it out, its slot saying why."""
     review, clean = runs
-    assert any(spec.CHECK_PICTURE in t for t in _texts(Presentation(str(review / "deck.pptx")))), "the review render asks for a check"
+    words = lambda prs: [t.replace("\xa0", " ") for t in _texts(prs)]   # noqa: E731  (the renderer glues a label's last two words with a no-break space)
+    assert any(spec.CHECK_PICTURE in t for t in words(Presentation(str(review / "deck.pptx")))), "the review render asks for a check"
     prs = Presentation(str(clean / "deck.pptx"))
-    assert not any("Flagged" in t or spec.CHECK_PICTURE in t for t in _texts(prs))
+    assert not any("Flagged" in t or spec.CHECK_PICTURE in t for t in words(prs))
     for sl in prs.slides:
         for sh in sl.shapes:
             if sh.shape_type == 13:   # no red outline on any picture
@@ -119,7 +120,7 @@ def test_a_picture_label_never_overlaps_text_or_clips(runs):
             assert not any(_hit(_rect(lab), _rect(w)) for w in words), (lab.name, [w.text_frame.text[:30] for w in words if _hit(_rect(lab), _rect(w))])
             assert lab.top + lab.height <= prs.slide_height and lab.left + lab.width <= prs.slide_width
         for sh in sl.shapes:
-            if sh.name in ("Caption", "MockupLabel") and sh.has_text_frame and sh.text_frame.text in (spec.MOCKUP_LABEL, spec.PRODUCTION_LABEL,
+            if sh.name in ("Caption", "MockupLabel") and sh.has_text_frame and sh.text_frame.text.replace("\xa0", " ") in (spec.MOCKUP_LABEL, spec.PRODUCTION_LABEL,
                                                                                               f"{spec.PRODUCTION_LABEL} · {spec.CHECK_PICTURE}"):
                 for r in sh.text_frame.paragraphs[0].runs:
                     assert r.font.size.pt == 10, "the label is set at the size its pill is measured at"

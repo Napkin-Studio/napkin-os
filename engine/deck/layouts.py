@@ -1565,7 +1565,7 @@ def _draws_image(lay: dict) -> bool:
 
 #: deck-more-pictures: slide types whose own text layout comes before a picture that does not fit beside the words (a proposition's
 #: shift line), rather than the flow.
-TEXT_FIRST_TYPES = ("proposition",)
+TEXT_FIRST_TYPES = spec.OPTIONAL_PICTURE_TYPES
 #: The layouts that set a picture beside the words (never on it), tried when a bleed does not hold the slide (deck-more-pictures, B3).
 BESIDE_PICTURE = ("picture_column", "image_text", "image_left", "cover_image")
 

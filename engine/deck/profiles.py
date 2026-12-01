@@ -461,11 +461,14 @@ def card_spine(profile: dict) -> tuple:
 
 def _purpose(t: str, rec: dict, info: dict) -> str:
     """The layout purpose a thumbnail draws for a slide type: the first drawable preferred layout's, else the highest-priority rule layout that
-    takes the type, else ``statement``."""
+    takes the type, else ``statement``. A slide type that takes a picture only when one is given (layouts.TEXT_FIRST_TYPES: the proposition,
+    deck-more-pictures) is drawn by its text layouts: its picture layouts are not what the slide is."""
+    from .layouts import TEXT_FIRST_TYPES   # noqa: PLC0415
     for lid in rec["layouts"].get(t) or []:
         if info.get(lid, {}).get("purpose") in spec.LAYOUT_PURPOSES:
             return info[lid]["purpose"]
-    rule = sorted((v["priority"], k) for k, v in info.items() if t in v["for_types"] and v["pick"] == "rule" and v["priority"])
+    rule = sorted((v["priority"], k) for k, v in info.items() if t in v["for_types"] and v["pick"] == "rule" and v["priority"]
+                  and not (t in TEXT_FIRST_TYPES and v["purpose"] == "image"))
     got = info[rule[-1][1]]["purpose"] if rule else None
     return got if got in spec.LAYOUT_PURPOSES else "statement"
 

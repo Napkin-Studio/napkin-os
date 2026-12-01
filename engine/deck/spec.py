@@ -733,6 +733,9 @@ PRODUCTION_FETCH_POLICY = "policy/production_fetch.yaml"
 #: Slide types that may carry a picture. Every other type is an evidence slide and takes none.
 PICTURE_SLIDE_TYPES = ("title", "appendix", "territory", "idea", "execution", "audience", "real_question", "close",
                        "solution", "product", "proposition")
+#: deck-more-pictures: picture types that take a picture only when Production or the Brand Clan gives one (never asked for, never generated):
+#: drawn by their own text layouts otherwise, and not counted as a creative slide missing its picture.
+OPTIONAL_PICTURE_TYPES = ("proposition",)
 
 
 def picture_of(slide: dict) -> tuple:
