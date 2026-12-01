@@ -931,9 +931,17 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
                      "client_to_runway": res["plan"].get("client_to_runway"),   # the policy that applied, said in the report too
                      "made": (res["made"] or {}).get("created", 0), "stopped": (res["made"] or {}).get("stopped"),
                      "held": [f"{r['slide']}.{r['slot']}: {r.get('reason')}" for r in res["plan"]["slots"].values() if r["status"] in ("held", "rejected")],
-                     "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": "generic template"}
+                     "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": _refusal_used(r)}
                                   for r in res["plan"]["slots"].values() if r.get("subject_refused")]}
     return res
+
+
+def _refusal_used(r: dict) -> str:
+    """What a slot whose brief the lint refused got instead, in words (deck-picture-controls: never 'generic template' when nothing was made)."""
+    if r.get("status") == "held":
+        return "no picture"
+    return {"template": "generic template", "stripped": "the brief with the refused words taken out", "territory": "a subject from the territory"}.get(
+        r.get("subject_source"), "generic template")
 
 
 def _shorten_ledger(a, inp, deck: dict):
@@ -1443,10 +1451,10 @@ def main(argv=None):
             brief_doc = next((d for d, app in ((deck_ctx or {}).get("apps") or {}).items() if app == "ie.napkin.brief-maker"), None)
             bx = (images.brand_example_assets(_brand_examples(deck_ctx, placeable=False), a.stages)   # every file: the reference ones are counted
                   if a.pictures and _brand_examples(deck_ctx) and kind != "investor" else None)
-            # deck-picture-controls: with the gap fill on and money under the cap, nothing repeats before the deck makes a picture (the reuse
-            # fill runs after generation, for what is still short)
+            # deck-picture-controls: with the gap fill on and money under the cap, a repeated picture is released for a made one after the
+            # binders ran (release_repeats), and given back if none is made: the check before the fill and the report agree
             fill_room = a.images == "auto" and a.pictures != "none" and _picture_room(a, inp, deck)[2]
-            spare_reuse = not (bx and bx["pool"]) and not fill_room   # Brand Clan examples wait: an unused example is shown before a Production picture repeats
+            spare_reuse = not (bx and bx["pool"])   # Brand Clan examples wait: an unused example is shown before a Production picture repeats
             if prod or picker_src:   # after a person's own pictures (kept), before the empty slots and the image step (a filled or rights-pending slot is never planned)
                 if picker_src:
                     rvw = json.loads(a.review.read_text()) if a.review else {}
@@ -1470,10 +1478,9 @@ def main(argv=None):
                     rep["production"].update(picker=pres["picker"], card=pres["card"])
             if bx is not None:   # deck-more-pictures: the Brand Clan's examples after Production, before territory frames and generation
                 nb = images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=False)
-                if prod and a.pictures != "none" and not fill_room:   # then a Production picture repeats, then an example repeats: an empty slot last
+                if prod and a.pictures != "none":   # then a Production picture repeats, then an example repeats: an empty slot last
                     images.fill_spare(deck, prod, images.deck_names(deck), brief_doc, reuse=True)
-                if not fill_room:
-                    nb += images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=True)
+                nb += images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=True)
                 rep["brand_examples"] = {"examples": len(bx["pool"]), "placed": nb, "reference_only": bx["reference"], "refused": bx["refused"]}
             if a.pictures:   # deck-types: the type's picture types narrow the empty slots when the person set no picture preference
                 images.add_empty_slots(deck, a.pictures, rec["pictures"]["types"] if rec and not a.pictures_asked else None)
@@ -1520,11 +1527,6 @@ def main(argv=None):
                                       "message": f"{bound_gen['stale']} generated picture(s) were made for other words than this deck now has, so none was used: make them again from a card"})
             if released:   # a repeat the gap fill did not replace comes back: a repeat before an empty slot
                 pc.restore_released(deck, released)
-            if fill_room and a.pictures != "none":   # still short after the gap fill (capped out, refused): now a picture may repeat
-                if prod:
-                    images.fill_spare(deck, prod, images.deck_names(deck), brief_doc, reuse=True)
-                if bx is not None:
-                    images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=True)
             pc.place(deck, pstore, refs_map, a.stages)   # the person's picks and Make final win over every binding
             pc.settle(deck, pstore, refs_map, pc.library(deck, [a.stages]))
             images.prune_assets(deck)

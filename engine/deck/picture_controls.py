@@ -576,36 +576,44 @@ def _shown(deck: dict, im: dict | None) -> bool:
     return bool(im and im.get("asset") and im.get("status") in ("made", "flagged", "approved") and im["asset"] in (deck.get("assets") or {}))
 
 
+#: Which slot keeps a picture two slots share (the lower number keeps it; the other is the repeat): the cover and the idea keep their own
+#: picture, an execution next, a spare-filled audience or real question gives way first (Lúnasa 2026-12-01: the audience's reused still
+#: made the idea look like the repeat, so the fill briefed one slot and the report named another).
+KEEP_ORDER = {"title": 0, "idea": 1, "execution": 2, "audience": 3, "real_question": 4}
+
+
 def check(deck: dict, pictures: str = "creative_cover", only=None) -> dict:
     """The deterministic count (no model): ``{wanted, distinct, repeats, short, by_source}``. A picture appears at most once outside the
-    execution slides and never on two presented slides in a row; a later appearance is a repeat. ``short``: the wanted slots with no
-    picture and the repeats, as ``<slide>.<slot>``."""
+    execution slides and never on two presented slides in a row. When two slots share one, the slot that matters more keeps it
+    (KEEP_ORDER: cover, idea, execution, then audience and real question; the earlier among equals) and the other is the repeat.
+    ``short``: the wanted slots with no picture and the repeats, as ``<slide>.<slot>``, in slide order."""
     want = wanted(deck, pictures, only)
     assets = deck.get("assets") or {}
-    seen, prev, prev_sid = set(), set(), None
     order = {sid: i for i, sid in enumerate(images.presented(deck))}
-    distinct, repeats, short, by_source = set(), [], [], {}
-    slide_assets: dict = {}
+    rows = []   # (ref, sid, ident or None, type)
     for sid, slot in want:
         im = _image(deck, sid, slot)
-        if not _shown(deck, im):
-            short.append(f"{sid}.{slot}")
-            continue
-        ident = assets[im["asset"]]["sha256"]
-        is_exec = spec.picture_of(deck["slides"][sid])[0] == "execution"
-        neighbour = prev_sid is not None and order.get(sid, -9) - order.get(prev_sid, -9) == 1 and ident in prev
-        if (not is_exec and ident in seen) or neighbour:
-            repeats.append(f"{sid}.{slot}")
-            short.append(f"{sid}.{slot}")
-        else:
-            k = (im.get("from") or {}).get("kind") or "upload"
+        t = spec.picture_of(deck["slides"][sid])[0]
+        rows.append((f"{sid}.{slot}", sid, assets[im["asset"]]["sha256"] if _shown(deck, im) else None, t))
+    rank = {r[0]: (KEEP_ORDER.get(r[3], 9), order.get(r[1], 0)) for r in rows}
+    keeper = {}
+    for ref, sid, ident, t in rows:
+        if ident and t != "execution" and (ident not in keeper or rank[ref] < rank[keeper[ident]]):
+            keeper[ident] = ref
+    rep = {ref for ref, sid, ident, t in rows if ident and t != "execution" and keeper[ident] != ref}
+    held = [r for r in rows if r[2]]
+    for x in held:   # never on two presented slides in a row: the one that matters less gives way
+        for y in held:
+            if x[2] == y[2] and order.get(y[1], -9) - order.get(x[1], -9) == 1 and x[0] not in rep and y[0] not in rep:
+                rep.add(max(x[0], y[0], key=lambda r: rank[r]))
+    repeats = [r[0] for r in rows if r[0] in rep]
+    short = [r[0] for r in rows if not r[2] or r[0] in rep]
+    by_source = {}
+    for ref, sid, ident, t in rows:
+        if ident and ref not in rep:
+            k = ((_image(deck, sid, ref.split(".")[1]) or {}).get("from") or {}).get("kind") or "upload"
             by_source[k] = by_source.get(k, 0) + 1
-        distinct.add(ident)
-        if not is_exec:
-            seen.add(ident)
-        slide_assets.setdefault(sid, set()).add(ident)
-        prev, prev_sid = slide_assets[sid], sid
-    return {"wanted": len(want), "distinct": len(distinct), "repeats": repeats, "short": short, "by_source": by_source}
+    return {"wanted": len(want), "distinct": len({r[2] for r in rows if r[2]}), "repeats": repeats, "short": short, "by_source": by_source}
 
 
 def release_repeats(deck: dict, refs: list, store: Store, slot_keys: dict) -> dict:

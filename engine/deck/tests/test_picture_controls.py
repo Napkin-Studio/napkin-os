@@ -77,6 +77,55 @@ def test_the_check_counts_places_distinct_pictures_repeats_and_the_short_slots()
     assert "s01.picture" not in [f"{s}.{n}" for s, n in pc.wanted(deck, "creative")]   # the cover only with creative_cover
 
 
+def test_the_slot_that_matters_more_keeps_a_shared_picture():
+    """Lúnasa 2026-12-01: the cover took still 1 and the idea still 2; the spare fill gave the audience still 2 again. The audience gives way
+    (it is the repeat, so the gap fill briefs it), never the idea, and the report names the same slot the fill briefed."""
+    deck = _deck([("title", "Cover", "img_aaaaaaaaaaaa"), ("audience", "Who", "img_bbbbbbbbbbbb"), ("proposition", "Prop", None),
+                  ("idea", "The idea", "img_bbbbbbbbbbbb"), ("execution", "Launch film", "img_aaaaaaaaaaaa")])
+    chk = pc.check(deck)
+    assert chk["wanted"] == 4 and chk["repeats"] == ["s02.picture"] and chk["short"] == ["s02.picture"]
+    assert chk["by_source"] == {"production": 3}
+    nxt = _deck([("idea", "The idea", "img_aaaaaaaaaaaa"), ("audience", "Who", "img_aaaaaaaaaaaa")])
+    assert pc.check(nxt)["repeats"] == ["s02.picture"]   # next to each other: the audience gives way too
+
+
+def test_a_refused_brief_is_stripped_of_the_refused_words_else_the_template_is_used():
+    from visuals import lint
+    ck = lambda t: lint.lint_scene(t, [], {}, numbers=set())   # noqa: E731
+    subj = ("A worker's hand lifts a half-drunk mug from the desk without the eyes leaving the work, medium shot from behind the shoulder, "
+            "an ordinary open-plan office.")
+    got, how = imagegen.rescue_subject(subj, ck(subj), ck, "audience")
+    assert how == "stripped" and "half" not in got and "mug from the desk" in got and ck(got) is None
+    got, how = imagegen.rescue_subject("A phone and one cup on a long kitchen table by the window.", "'one' is a number in words", ck, "idea")
+    assert how == "stripped" and got == "A phone and cup on a long kitchen table by the window."   # the word only, never 'phone'
+    got, how = imagegen.rescue_subject("", "no scene card was written", ck, "idea")
+    assert how == "template" and got == imagegen.TEMPLATES["idea"]
+    assert imagegen.rescue_subject("Sale fifty fifty", "'fifty' is a number", lambda t: "refused", "idea") == (None, None)
+
+
+def test_the_gap_fill_makes_a_picture_from_a_refused_brief_after_its_one_re_ask(monkeypatch, stages, tmp_path):
+    """Under the picture plan a scene card the lint refuses is re-asked once (stage g's redo); the gap fill then takes the refused words out
+    and makes the picture. The report says what was used, and it is what reached Runway."""
+    from deck import spec
+    monkeypatch.setattr(spec, "PICTURE_PLAN", True)
+    calls = []
+
+    def call(req):
+        calls.append(req)
+        cards = {r["key"]: {"key_visual": "a hand lifts a half-drunk mug from a desk", "setting": "an ordinary open-plan office", "kind": "photo"}
+                 for r in req["slots"]}
+        return {"cards": cards}, {"usd": 0.05}
+    fake = wire(monkeypatch, subjects=call)
+    out = tmp_path / "o"
+    go(stages, out, "--images", "auto")
+    assert len(calls) == 2, "the first call and its one re-ask, nothing more"
+    assert fake.posts and len(fake.posts) == len(calls[0]["slots"])
+    assert all("half" not in p["promptText"] and "mug from a desk" in p["promptText"] for p in fake.posts)
+    rep = _report(out)
+    assert rep["images"]["refusals"] and all(r["used"] == "the brief with the refused words taken out" for r in rep["images"]["refusals"])
+    assert rep["pictures"]["made"] == len(fake.posts) and rep["pictures"]["short"] == []
+
+
 def test_a_removed_slot_is_not_wanted_and_not_refilled():
     deck = _deck([("title", "Cover", None), ("idea", "The idea", None)])
     deck["slides"]["s02"]["slots"]["picture"]["image"]["removed"] = {"by": "person", "at": "t"}

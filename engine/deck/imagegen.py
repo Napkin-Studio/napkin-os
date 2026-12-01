@@ -281,6 +281,27 @@ def clause(subject: str) -> str:
     return first[:110] or subject[:110]
 
 
+def rescue_subject(subject: str, why: str, check, slide_type: str) -> tuple:
+    """A refused brief made usable (deck-picture-controls, the gap fill only): take out each word the lint names (``'half'`` takes out
+    'half-drunk'), up to three times, checking again each time; else the slide type's code template (TEMPLATES, all allow-list words).
+    ``check(text) -> reason or None``. Returns ``(subject, 'stripped' | 'template')`` or ``(None, None)`` when nothing passes."""
+    cur, reason = " ".join(str(subject or "").split()), why
+    for _ in range(3):
+        m = re.search(r"'([^']{1,40})'", reason or "")
+        if not cur or not m:
+            break
+        w = re.escape(m.group(1))   # the word, or a hyphenated compound holding it ('half-drunk'), never a longer word ('phone' for 'one')
+        nxt = re.sub(r"(?<![\w'])(?:[\w']+-)*" + w + r"(?:-[\w']+)*(?![\w'])", "", cur, flags=re.I)
+        nxt = re.sub(r"\s+([,.;])", r"\1", " ".join(nxt.split())).strip(" ,;")
+        if nxt == cur or len(nxt.split()) < 4:
+            break
+        cur, reason = nxt, check(nxt)
+        if not reason:
+            return cur[:SUBJECT_MAX], "stripped"
+    t = TEMPLATES.get(slide_type, TEMPLATES["territory"])
+    return (t, "template") if not check(t) else (None, None)
+
+
 def alt_for(subject: str, kind: str, names=()) -> str:
     return images.make_alt(f"{'Illustration' if kind == 'illustration' else 'Photo'}: {clause(subject)}", names)
 
@@ -438,6 +459,14 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
         source = "stage_g"
         if spec.PICTURE_PLAN:   # the scene lint (hard rules only); a refused card was re-asked once already: no picture, never a fallback
             why = lint.lint_scene(subject, banned, _names_deny(ctx), numbers=nums) if subject else (got.get("refused") or "no subject yet")
+            if why and getattr(ctx, "fill", False) and (subject or got.get("refused") or rec is not None):
+                # deck-picture-controls (Sai, 2026-12-01): the gap fill does not end on a refused brief. After stage g's one re-ask, the
+                # refused words are taken out of the brief, else the slide type's code template is used; only if both fail is the slot held
+                fixed, how = rescue_subject(subject or got.get("refused_subject") or "", why,
+                                            lambda t: lint.lint_scene(t, banned, _names_deny(ctx), numbers=nums), s["type"])
+                if fixed:
+                    row.update(subject_refused=why, subject_rescued=how)
+                    subject, source, why = fixed, how, None
             if why:
                 row.update(status="held", reason=("no picture: the scene was refused (" + why + ")") if subject or got.get("refused") else "no scene card yet: stage g writes it",
                            **({"subject_refused": why} if subject or got.get("refused") else {}))
@@ -993,6 +1022,7 @@ def auto_fill(ctx: Ctx, plan: dict, cards: dict, hero, retry_unknown, remake_sty
             plan = make_plan(ctx, "auto", hero, remake_style)
             cards = build_cards(ctx, plan, retry_unknown, remake_style)
     pic = cards.get("pictures")
+    said = {k: {f: r[f] for f in ("subject_refused", "subject_rescued", "subject_source") if r.get(f)} for k, r in plan["slots"].items() if r.get("subject_refused")}
     if pic and pic["jobs"]:
         out(f"gap fill: making {len(pic['jobs'])} picture(s) for the short slots (${pic['usd']:.2f}; ${pic['spent_usd']:.2f} spent of ${ctx.cap:.2f})")
         made = make(ctx, plan, pic, _client(client_factory), retry_unknown, guard_post, sleep, log=out)
@@ -1000,6 +1030,9 @@ def auto_fill(ctx: Ctx, plan: dict, cards: dict, hero, retry_unknown, remake_sty
             stopped = stopped or (CAP_WORDS.format(spent=jobs.spent_usd(ctx.manifest, ctx.ledger), cap=ctx.cap) if "cap" in made["stopped"] else made["stopped"])
         plan = make_plan(ctx, "auto", hero, remake_style)
         cards = build_cards(ctx, plan, retry_unknown, remake_style)
+    for k, r in plan["slots"].items():   # a picture made from a rescued brief keeps the word on what was refused and what was used
+        if k in said and not r.get("subject_refused"):
+            r.update(said[k])
     if pic and pic.get("over_cap") and not stopped:
         stopped = CAP_WORDS.format(spent=jobs.spent_usd(ctx.manifest, ctx.ledger), cap=ctx.cap)
     cards = {k: c for k, c in cards.items() if k != "pictures" or c.get("jobs") or c.get("over_cap")}
