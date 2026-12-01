@@ -1,6 +1,6 @@
 import type { DocAsset, Sha256 } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
-import { getBlob, putBlob } from './blobs'
+import { getBlob, putBlobAs } from './blobs'
 import { sha256Of } from './hash'
 
 export function posterSeekTime(duration: number): number {
@@ -57,7 +57,7 @@ export async function ensureVideoPosters(store: DocumentStore): Promise<void> {
       if (!source) continue
       const made = await videoPoster(source)
       const sha = await sha256Of(made.blob) as Sha256
-      await putBlob(sha, made.blob)
+      await putBlobAs(sha, made.blob)
       const poster = posterAsset(original, sha, made.blob.size, made.w, made.h)
       await store.change((d) => {
         const video = d.assets[original.sha256]
