@@ -3869,6 +3869,8 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   assert.ok(asked.includes('build_deck'), 'the build is asked for at once')
   m.click({ go: 'present' })
   assert.doesNotMatch(m.app.innerHTML, /data-picopen|data-pic-panel/, 'Present has no picture controls')
+})
+
 // ── UAT 2026-12-01: two clients' decks open at once; Try again now acts only on this document's own job ──
 test('with a middleware, Try again now on a failed run starts the run again for this document and writes nothing', async () => {
   const p = proxy(reply('queued'))
