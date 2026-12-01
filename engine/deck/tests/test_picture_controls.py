@@ -97,10 +97,55 @@ def test_a_refused_brief_is_stripped_of_the_refused_words_else_the_template_is_u
     got, how = imagegen.rescue_subject(subj, ck(subj), ck, "audience")
     assert how == "stripped" and "half" not in got and "mug from the desk" in got and ck(got) is None
     got, how = imagegen.rescue_subject("A phone and one cup on a long kitchen table by the window.", "'one' is a number in words", ck, "idea")
-    assert how == "stripped" and got == "A phone and cup on a long kitchen table by the window."   # the word only, never 'phone'
+    assert how == "stripped" and got == "A phone and a cup on a long kitchen table by the window."   # 'one' is 'a'; never 'phone'
     got, how = imagegen.rescue_subject("", "no scene card was written", ck, "idea")
     assert how == "template" and got == imagegen.TEMPLATES["idea"]
     assert imagegen.rescue_subject("Sale fifty fifty", "'fifty' is a number", lambda t: "refused", "idea") == (None, None)
+
+
+AUDIENCE = {"type": "audience", "title": "Our drinkers already love coffee, but their afternoon cup has gone on autopilot.",
+            "blocks": [{"kind": "text", "text": "Office and hybrid workers aged 25-40 in Dublin and Cork, on two or more coffees a day."},
+                       {"kind": "text", "text": "Second-coffee regulars who want the afternoon break back.", "aside": "also"}]}
+NAMES = {"words": {"office", "dublin", "cork", "nasa", "cold"}, "phrases": ["l nasa cold brew"]}
+
+
+def _scene_ok(t):
+    from visuals import lint
+    return lint.lint_scene(t, [], NAMES, numbers=set())
+
+
+def test_scrub_keeps_the_scene_and_takes_out_numbers_and_the_briefs_names():
+    got = imagegen.scrub("Office and hybrid workers aged 25-40 in Dublin and Cork, on two or more coffees a day.", NAMES)
+    assert got == "Workplace and hybrid workers on a few coffees a day." and _scene_ok(got) is None
+    got = imagegen.scrub("A worker lifts a half-drunk can of Lúnasa from one desk in a cold open-plan office.", NAMES)
+    assert _scene_ok(got) is None and "half" not in got and "nasa" not in got.lower() and "workplace" in got and "chilled" in got
+    assert imagegen.scrub("Aoife lifts a mug.", {"words": {"aoife"}, "phrases": []}) == "A person lifts a mug."
+
+
+def test_the_last_resort_scene_comes_from_the_slides_own_words_never_a_fixed_one():
+    scenes = imagegen.slide_scene(AUDIENCE, "audience", NAMES)
+    assert scenes[0] == "Workplace and hybrid workers on a few coffees a day, in the afternoon, at a desk. A single moment, seen as it happens."
+    assert all(_scene_ok(t) is None for t in scenes)
+    assert imagegen.TEMPLATES["audience"] not in scenes
+    # the brief cannot be saved: the slide's own scene, not the kitchen template
+    got, how = imagegen.rescue_subject("Lúnasa Lúnasa Lúnasa", "it names the client, a brand or a person of this brief",
+                                       lambda t: "refused" if "nasa" in t.lower() or len(t.split()) < 4 else _scene_ok(t), "audience", NAMES, AUDIENCE)
+    assert how == "slide" and "in the afternoon, at a desk" in got
+    assert imagegen.rescue_subject("x", "refused", lambda t: None if t == imagegen.TEMPLATES["idea"] else "refused", "idea", NAMES, {})[1] == "template"
+
+
+def test_try_again_takes_the_slots_brief_as_it_stands_now(monkeypatch, tmp_path):
+    import types
+    from deck import spec
+    monkeypatch.setattr(spec, "PICTURE_PLAN", True)
+    monkeypatch.setattr(imagegen, "style_text_for", lambda style, banned: "")
+    (tmp_path / imagegen.STAGE_G_FILE).write_text(json.dumps({"stage": "g", "subjects": {"audience:audience.picture": {
+        "subject": "", "refused": "it names the client, a brand or a person of this brief",
+        "refused_subject": "A worker lifts a half-drunk mug in a cold open-plan office in the afternoon, medium shot from behind."}}}))
+    ctx = types.SimpleNamespace(stages=tmp_path, banned_extra=[], deck={"meta": {"scene_names": ["Office", "Cold", "Dublin"]}}, names=[], style=None)
+    got = imagegen.fresh_brief(ctx, "audience:audience.picture", AUDIENCE, [], set())
+    assert got.startswith("A worker lifts a mug in a chilled open-plan workplace in the afternoon") and imagegen.TEMPLATES["audience"] not in got
+    assert imagegen.fresh_brief(ctx, "idea:idea.picture", {**AUDIENCE, "type": "idea"}, [], set()) is None   # no record for that slot
 
 
 def test_the_gap_fill_makes_a_picture_from_a_refused_brief_after_its_one_re_ask(monkeypatch, stages, tmp_path):

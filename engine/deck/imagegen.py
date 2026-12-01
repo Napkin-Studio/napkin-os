@@ -281,23 +281,105 @@ def clause(subject: str) -> str:
     return first[:110] or subject[:110]
 
 
-def rescue_subject(subject: str, why: str, check, slide_type: str) -> tuple:
-    """A refused brief made usable (deck-picture-controls, the gap fill only): take out each word the lint names (``'half'`` takes out
-    'half-drunk'), up to three times, checking again each time; else the slide type's code template (TEMPLATES, all allow-list words).
-    ``check(text) -> reason or None``. Returns ``(subject, 'stripped' | 'template')`` or ``(None, None)`` when nothing passes."""
-    cur, reason = " ".join(str(subject or "").split()), why
-    for _ in range(3):
-        m = re.search(r"'([^']{1,40})'", reason or "")
-        if not cur or not m:
-            break
-        w = re.escape(m.group(1))   # the word, or a hyphenated compound holding it ('half-drunk'), never a longer word ('phone' for 'one')
-        nxt = re.sub(r"(?<![\w'])(?:[\w']+-)*" + w + r"(?:-[\w']+)*(?![\w'])", "", cur, flags=re.I)
-        nxt = re.sub(r"\s+([,.;])", r"\1", " ".join(nxt.split())).strip(" ,;")
-        if nxt == cur or len(nxt.split()) < 4:
-            break
-        cur, reason = nxt, check(nxt)
-        if not reason:
-            return cur[:SUBJECT_MAX], "stripped"
+#: A common word a brief used as a name (the names deny-list keeps it, lint.names_used): the plain word a rescued brief says instead, so the
+#: scene keeps its place and things ('office' -> 'workplace'). Anything else on the deny-list is a name and is taken out.
+NAME_SWAPS = {"office": "workplace", "cold": "chilled", "warm": "soft", "shop": "store", "category": "kind", "red": "deep red",
+              "include": "with", "sampling": "tasting", "rivals": "others", "unhurried": "slow"}
+#: The words that place a picture in time and space, read from the slide's own lines for the last-resort scene.
+_WHEN = ("dawn", "morning", "midday", "lunchtime", "afternoon", "evening", "dusk", "night", "commute", "weekend")
+_WHERE = {"desk": "at a desk", "office": "at a desk", "hybrid": "at a desk", "kitchen": "in a kitchen", "commute": "on the way to work",
+          "train": "on a train", "gym": "in a gym", "cafe": "in a cafe", "street": "on a street", "home": "at home", "shop": "in a store",
+          "store": "in a store", "garden": "in a garden"}
+
+
+def scrub(text: str, names: dict | None = None) -> str:
+    """``text`` with what the scene lint refuses taken out, keeping the scene: digits and ranges dropped ('aged 25-40'), number words made
+    word-free ('two or more coffees' -> 'a few coffees', 'one' -> 'a', 'half-drunk' dropped), the brief's names out (a client, a brand,
+    a place: with its 'in' or 'at'; a person who acts becomes 'a person'), a common word the brief used as a name swapped (NAME_SWAPS)."""
+    nm = names or {"words": set(), "phrases": []}
+    t = lint.plain(str(text or ""))
+    t = re.sub(r"\b(?:aged\s+|age\s+|ages\s+)?\d[\d,.]*(?:\s*(?:-|to|–)\s*\d[\d,.]*)?%?", " ", t, flags=re.I)
+    nums = "|".join(sorted(lint.NUMBER_WORDS, key=len, reverse=True))
+    t = re.sub(rf"(?<![\w'])(?:[\w']+-)*(?:half|quarter)(?:-[\w']+)*(?![\w'])", " ", t, flags=re.I)
+    t = re.sub(rf"\b(?:{nums})(?:\s+or\s+(?:more|fewer|less))?(?=\s+\w+s\b)", "a few", t, flags=re.I)
+    t = re.sub(r"\bone\b", "a", t, flags=re.I)
+    t = re.sub(rf"\b(?:{nums})\b", " ", t, flags=re.I)
+    words = set(nm.get("words") or ())
+
+    def is_name(w):
+        toks = lint.tokens(w)
+        return any(x in words or (x.endswith("s") and x[:-1] in words) for x in toks if len(x) >= 3) or \
+            any(re.search(rf"\b{re.escape(ph)}\b", " ".join(toks)) for ph in nm.get("phrases") or ())
+
+    out = []
+    for w in re.findall(r"\S+", t):
+        core = re.sub(r"^[^\w]+|[^\w]+$", "", w)
+        if core and is_name(core):
+            low = core.lower()
+            swap = next((NAME_SWAPS[x] for x in lint.tokens(low) if x in NAME_SWAPS), None)
+            if swap and all(x in NAME_SWAPS or len(x) < 3 for x in lint.tokens(low)):
+                out.append(w.replace(core, swap.capitalize() if core[:1].isupper() and not out else swap))
+                continue
+            out.append(w.replace(core, "\x00"))
+        else:
+            out.append(w)
+    t = " ".join(out)
+    t = re.sub(r"\b(?:in|at|from|near|of|by|with|for)\s+\x00(?:[,]?\s*(?:and|or|,)?\s*\x00)*[,]?", " ", t, flags=re.I)
+    t = re.sub(r"^\s*\x00(?:\s*\x00)*(?='s)?(?:'s)?(?=\s+\w+s\b)", "A person", t)   # a named person who acts
+    t = re.sub(r"\x00(?:'s)?", " ", t)
+    t = re.sub(r"\s+([,.;:])", r"\1", " ".join(t.split()))
+    t = re.sub(r"([,;])\s*([,;.])", r"\2", t).strip(" ,;")
+    return (t[:1].upper() + t[1:]) if t else ""
+
+
+def slide_scene(slide: dict, slide_type: str, names: dict | None = None) -> list:
+    """The last-resort scenes from the slide's OWN words (never a fixed generic scene): for the audience, its first line (who) with the
+    moment and the place its lines name ('in the afternoon, at a desk'); for any other slide, its first line or its title the same way.
+    Best first; the caller keeps the first the lint passes."""
+    lines = [str(b.get("text") or "") for b in slide.get("blocks") or [] if b.get("kind") in ("text", "bullets", "statement", "copy", "small") and b.get("text")]
+    title = str(slide.get("title") or "")
+    every = " ".join([title, *lines]).lower()
+    when = next((w for w in _WHEN if w in every), None)
+    where = next((v for k, v in _WHERE.items() if re.search(rf"\b{k}", every)), None)
+    moment = ", ".join(x for x in ((None if not when else f"on the {when}" if when in ("commute", "weekend") else f"in the {when}"), where) if x)
+    heads = ([lines[0]] if lines else []) + ([title] if title else []) + lines[1:2]
+    out = []
+    for h in heads:
+        who = scrub(re.split(r"(?<=[.;:])\s", h, 1)[0], names).rstrip(".:;, ")
+        if len(who.split()) < 3:
+            continue
+        who = re.sub(r"^(?:Our|Their|Your)\s+", "", who)
+        out.append(f"{who[:1].upper() + who[1:]}{', ' + moment if moment else ''}. A single moment, seen as it happens.")
+    return out
+
+
+def rescue_subject(subject: str, why: str, check, slide_type: str, names: dict | None = None, slide: dict | None = None) -> tuple:
+    """A refused brief made usable (deck-picture-controls, the gap fill and Try again): first the brief itself, scrubbed (scrub: numbers made
+    word-free, the brief's names out or swapped), then each word the lint still quotes taken out (up to three times); else a scene from the
+    slide's own words (slide_scene); only then the slide type's code template. ``check(text) -> reason or None``. Returns ``(subject,
+    'stripped' | 'slide' | 'template')`` or ``(None, None)`` when nothing passes."""
+    cur = " ".join(str(subject or "").split())
+    if cur:
+        cleaned = scrub(cur, names)
+        reason = check(cleaned) if cleaned else why
+        if cleaned and not reason:
+            return cleaned[:SUBJECT_MAX], "stripped"
+        cur = cleaned or cur
+        for _ in range(3):
+            m = re.search(r"'([^']{1,40})'", reason or "")
+            if not cur or not m:
+                break
+            w = re.escape(m.group(1))   # the word, or a hyphenated compound holding it ('half-drunk'), never a longer word ('phone' for 'one')
+            nxt = re.sub(r"(?<![\w'])(?:[\w']+-)*" + w + r"(?:-[\w']+)*(?![\w'])", "", cur, flags=re.I)
+            nxt = re.sub(r"\s+([,.;])", r"\1", " ".join(nxt.split())).strip(" ,;")
+            if nxt == cur or len(nxt.split()) < 4:
+                break
+            cur, reason = nxt, check(nxt)
+            if not reason:
+                return cur[:SUBJECT_MAX], "stripped"
+    for t in slide_scene(slide or {}, slide_type, names):
+        if not check(t):
+            return t[:SUBJECT_MAX], "slide"
     t = TEMPLATES.get(slide_type, TEMPLATES["territory"])
     return (t, "template") if not check(t) else (None, None)
 
@@ -463,7 +545,7 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
                 # deck-picture-controls (Sai, 2026-12-01): the gap fill does not end on a refused brief. After stage g's one re-ask, the
                 # refused words are taken out of the brief, else the slide type's code template is used; only if both fail is the slot held
                 fixed, how = rescue_subject(subject or got.get("refused_subject") or "", why,
-                                            lambda t: lint.lint_scene(t, banned, _names_deny(ctx), numbers=nums), s["type"])
+                                            lambda t: lint.lint_scene(t, banned, _names_deny(ctx), numbers=nums), s["type"], _names_deny(ctx), s)
                 if fixed:
                     row.update(subject_refused=why, subject_rescued=how)
                     subject, source, why = fixed, how, None
@@ -1158,6 +1240,33 @@ def run_picture_actions(ctx: Ctx, store, acts: list, deck: dict, lib: dict, clie
     return handled
 
 
+def fresh_brief(ctx: Ctx, key: str, slide: dict, banned: list, nums: set, palette: str = "", kind=None) -> str | None:
+    """The prompt a new picture for slot ``key`` gets now: stage g's recorded subject, rescued (rescue_subject: scrubbed, else the slide's
+    own words, else the template) when the lint refuses it, with the composition and the style block. None with no stage g record."""
+    try:
+        rec = json.loads((Path(ctx.stages) / STAGE_G_FILE).read_text())
+    except (OSError, ValueError):
+        return None
+    got = (rec.get("subjects") or {}).get(key) or {}
+    if not got:
+        return None
+    banned = list(dict.fromkeys([*banned, *ctx.banned_extra]))
+    names = _names_deny(ctx)
+    check = (lambda t: lint.lint_scene(t, banned, names, numbers=nums)) if spec.PICTURE_PLAN else (lambda t: lint.lint_text(t, banned, numbers=nums))
+    subject = str(got.get("subject") or "")[:SUBJECT_MAX]
+    why = check(subject) if subject else (got.get("refused") or "no scene card was written")
+    if why:
+        subject, _ = rescue_subject(subject or got.get("refused_subject") or "", why, check, slide["type"], names, slide)
+    if not subject:
+        return None
+    comp = composition(slide["type"]) + (f" {palette}" if palette else "")
+    k = got.get("kind") if got.get("kind") in ("photo", "illustration") else (kind if kind in ("photo", "illustration") else "photo")
+    try:
+        return assemble_prompt(subject, comp, style_text_for(ctx.style, banned), k)
+    except GenError:
+        return None
+
+
 def _action_job(ctx: Ctx, store, a: dict, deck: dict, lib: dict, banned: list, nums: set) -> tuple:
     """The one Runway job an action asks for, and how its result is kept: ``(job, version kwargs)``. Refused with ControlError in plain words."""
     ref, key, by = a["ref"], a["slot_key"], str(a["by"])
@@ -1183,8 +1292,9 @@ def _action_job(ctx: Ctx, store, a: dict, deck: dict, lib: dict, banned: list, n
         return job, {"kind": "edited", "picked": True, "parent": cur["version"], "edits": [{"op": "upscale", "params": {"scale": scale}}],
                      "kind_hint": cur.get("kind_hint"), "alt": cur.get("alt"), "prompt": cur.get("prompt"), "from": {"kind": "generated"}}
     refs = ctx.extra_refs[:2] if act == "change" else ctx.extra_refs[:3]
-    if act == "try_again":
-        prompt = cur.get("prompt") or (((deck["slides"][sid].get("slots") or {}).get(slot) or {}).get("image") or {}).get("prompt")
+    if act == "try_again":   # the slot's brief as it stands now (stage g's subject, rescued if the lint refuses it), else the picture's own
+        prompt = (fresh_brief(ctx, key, s, banned, nums, palette, cur.get("kind_hint")) or cur.get("prompt")
+                  or (((deck["slides"][sid].get("slots") or {}).get(slot) or {}).get("image") or {}).get("prompt"))
         if not prompt:
             raise pc.ControlError("Try again makes a new picture from this picture's brief, and this one has none. Use Change this picture to describe one")
         model = pc.fill_model(left)

@@ -940,7 +940,8 @@ def _refusal_used(r: dict) -> str:
     """What a slot whose brief the lint refused got instead, in words (deck-picture-controls: never 'generic template' when nothing was made)."""
     if r.get("status") == "held":
         return "no picture"
-    return {"template": "generic template", "stripped": "the brief with the refused words taken out", "territory": "a subject from the territory"}.get(
+    return {"template": "generic template", "stripped": "the brief with the refused words taken out", "slide": "a scene from the slide's own words",
+            "territory": "a subject from the territory"}.get(
         r.get("subject_source"), "generic template")
 
 
