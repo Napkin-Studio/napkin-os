@@ -618,6 +618,14 @@
           "type": "number",
           "minimum": 0
         },
+        "poster": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "Optional JPEG still asset for a video."
+        },
+        "poster_of": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "Video hash this poster image was extracted from."
+        },
         "pages": {
           "type": "integer",
           "minimum": 1
@@ -665,6 +673,16 @@
         "kind",
         "mime",
         "origin"
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "poster": {} }, "required": ["poster"] },
+          "then": { "properties": { "kind": { "const": "video" } } }
+        },
+        {
+          "if": { "properties": { "poster_of": {} }, "required": ["poster_of"] },
+          "then": { "properties": { "kind": { "const": "image" }, "mime": { "enum": ["image/jpeg", "image/png"] } } }
+        }
       ],
       "additionalProperties": false
     },

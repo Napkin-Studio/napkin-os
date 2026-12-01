@@ -20,6 +20,7 @@ import { systemUpdate, type DocumentStore } from '../doc/store'
 import type { JobCtx, JobLocal, JobPurpose, ProjectUi } from '../doc/ui'
 import { jobState, record } from '../dogfood/recorder'
 import { putBlobAs } from '../lib/blobs'
+import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { withLinkedText } from './linkedText'
@@ -852,6 +853,7 @@ export class JobRunner {
           j.updated_at = new Date().toISOString()
         }
       }, `complete ${job.op}`)
+      void ensureVideoPosters(this.doc)
       this.ack(job.jobId)
       if (job.unchanged) this.ui.update((u) => { u.jobs[job.jobId] = { ...u.jobs[job.jobId], unchanged: true } })
       this.live.set(job.jobId, { state: 'completed' })
