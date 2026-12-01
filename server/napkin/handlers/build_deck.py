@@ -219,11 +219,12 @@ def members_of(clan) -> dict | None:
 
 #: The most logo bytes (base64) a Brand Clan carries to the engine (the host caps the files at 4 MB; base64 adds a third).
 BRAND_LOGOS_MAX = 6 * 1024 * 1024
+BRAND_EXAMPLES_MAX = 24 * 1024 * 1024
 
 
 def brand_upstream_of(clan) -> dict | None:
-    """``{id, version, data, logos}``: the Brand Clan the Deck wears, as the host sends it beside the upstream index (``clan.brand_upstream``:
-    its frozen copy and its logo files, ``human/assets/brand/<id>/<file>`` to base64). Anything else is dropped, never forwarded. Acceptance
+    """``{id, version, data, logos, examples}``: the Brand Clan the Deck wears, as the host sends it beside the upstream index (``clan.brand_upstream``:
+    its frozen copy and its logo/example files, ``human/assets/brand/<id>/<file>`` to base64). Anything else is dropped, never forwarded. Acceptance
     A60: only the index reached the engine, so a deck whose Start said it wore the client's Brand Clan was built in the default look."""
     bc = (clan or {}).get("brand_upstream") if isinstance(clan, dict) else None
     if not isinstance(bc, dict) or not isinstance(bc.get("id"), str) or not bc["id"] or not isinstance(bc.get("data"), dict):
@@ -237,7 +238,15 @@ def brand_upstream_of(clan) -> dict | None:
             if size > BRAND_LOGOS_MAX:
                 break
             kept[k] = v
-    out = {"id": bc["id"], "data": bc["data"], "logos": kept}
+    examples = bc.get("examples") if isinstance(bc.get("examples"), dict) else {}
+    kept_examples, example_size = {}, 0
+    for k, v in examples.items():
+        if isinstance(k, str) and k.startswith(prefix) and ".." not in k and isinstance(v, str):
+            example_size += len(v)
+            if example_size > BRAND_EXAMPLES_MAX:
+                break
+            kept_examples[k] = v
+    out = {"id": bc["id"], "data": bc["data"], "logos": kept, "examples": kept_examples}
     if isinstance(bc.get("version"), int):
         out["version"] = bc["version"]
     return out
