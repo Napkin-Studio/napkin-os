@@ -55,6 +55,7 @@ SLOT_TABLE = {
     "territory": [("frame", "16:9", 4)],
     "idea": [("picture", "4:3", 1)],
     "audience": [("picture", "4:3", 1)],
+    "proposition": [("picture", "4:3", 1)],   # deck-more-pictures: a Production or Brand Clan picture beside the proposition, as on the audience
     "execution": [("picture", "16:9", 1)],
     # allowed for a supplied picture (--image), asked for by nothing
     "real_question": [("picture", "16:9", 1)], "close": [("picture", "16:9", 1)],
@@ -475,6 +476,14 @@ ASPECT_TOL = 1.25
 COVER_COLUMN_RATIO = 0.62
 NEAREST_ASPECT_TOL = ASPECT_TOL
 PRODUCTION_ALT = {"master": "The campaign's key visual", "size": "The campaign picture made for this channel", "frame": "A storyboard frame from the film"}
+#: deck-more-pictures: the slide types a Production picture also fills when it has one to spare (owner 2026-12-01, decision 3), after the
+#: cover, the idea and the executions: an unused picture first, then the least used. Evidence slides never take one; a territory route keeps
+#: its own frames (a Production picture is the made idea, not the route) and the close has no picture layout.
+FILL_TYPES = ("audience", "proposition", "real_question")
+#: The slide types a Brand Clan example picture may fill (decision 6), when the slot is still empty after Production.
+BRAND_TYPES = ("title", "idea", "audience", "proposition", "real_question")
+#: The rights a Brand Clan example must state to be placed (I-1); a missing or ``unknown`` right is reference only and never placed.
+BRAND_PLACEABLE = ("own", "licensed", "client_supplied", "generated")
 _FILM_WORDS = ("film", "tv", "television", "cinema", "broadcast", "bvod", "video", "youtube", "storyboard", "storyboards")
 _PRINT_WORDS = ("print", "press", "magazine", "newspaper")
 _DISPLAY_WORDS = ("display", "banner", "programmatic")
@@ -786,9 +795,10 @@ def add_storyboard_slide(deck: dict) -> str | None:
 
 
 def _film_frames(prod: dict) -> dict:
-    """The storyboard shot frames a film execution may show: those a person marked final in Production when any is, else every picked one."""
-    frames = {k: it for k, it in (prod.get("items") or {}).items() if it.get("role") == "frame" and it.get("shot_kind", "shot") == "shot"}
-    return {k: it for k, it in frames.items() if it.get("final")} or frames
+    """The storyboard shot frames a film execution may show, one per shot: the shot's final when a person marked one, else its picked frame,
+    else the still of a video made for it (from_production.plan_offer offers exactly one of those per shot). Owner 2026-12-01
+    (deck-more-pictures): per shot, never 'finals only' over the whole storyboard, which dropped every shot but the final one."""
+    return {k: it for k, it in (prod.get("items") or {}).items() if it.get("role") == "frame" and it.get("shot_kind", "shot") == "shot"}
 
 
 def production_frame(prod: dict) -> str | None:
@@ -939,18 +949,109 @@ def name_storyboard_slide(slide: dict, prod: dict, key: str | None) -> None:
         t["text"] = title
 
 
-def bind_production(deck: dict, prod: dict, pictures: str = "creative_cover", names=(), brief_document_id: str | None = None) -> dict:
+def _least_used(pool: list, used: dict, ok=None) -> str | None:
+    """The key of ``pool`` (best first) that the deck uses least (``used``: key -> slots holding it), the earlier one among equals: an unused
+    picture before a repeat, and a repeat before an empty slot (owner 2026-12-01). None when no key passes ``ok``."""
+    best = None
+    for i, k in enumerate(pool):
+        if ok is not None and not ok(k):
+            continue
+        r = (used.get(k, 0), i)
+        if best is None or r < best[0]:
+            best = (r, k)
+    return best[1] if best else None
+
+
+def hero_stills(prod: dict) -> list:
+    """The stills that stand in for the key visual on the cover and the idea when Production has none (owner 2026-12-01, decision 1): the
+    placeable frames of the newest storyboard in shot order (a shot's final, else its pick, else its video's still), the cover taking the
+    first and the idea the second."""
+    return production_storyboard(prod)
+
+
+def spare_pool(prod: dict, brief_document_id: str | None = None) -> list:
+    """Every placeable Production picture a spare slot (FILL_TYPES) may take, best first: the key visual choose_master picks, the other key
+    visuals newest first, then the storyboard's stills in shot order. Sizes are a channel's crops and stay on their executions."""
+    items = prod.get("items") or {}
+    master = production_master(prod, brief_document_id)
+    masters = sorted((r["master"] for r in (prod.get("format_sets") or {}).values() if r.get("master") in items), reverse=True)
+    keys = ([master] if master else []) + masters + hero_stills(prod)
+    return [k for k in dict.fromkeys(keys) if items[k].get("rights") != "reference_only"]
+
+
+def used_keys(deck: dict, kind: str = "production") -> dict:
+    """``{key: number of slots}`` of the placed pictures of one source (``from.kind``) in the deck."""
+    used = {}
+    for _, _, im in image_slots(deck):
+        fr = im.get("from") or {}
+        if fr.get("kind") == kind and fr.get("key") and im.get("asset"):
+            used[fr["key"]] = used.get(fr["key"], 0) + 1
+    return used
+
+
+def _free(im: dict | None, mine: tuple = ()) -> bool:
+    """Whether a slot may take a picture: absent, or empty and claimed by no person's picture or Production; a territory frame's proposal
+    (and the kinds in ``mine``) gives way too."""
+    if not isinstance(im, dict):
+        return True
+    kind = (im.get("from") or {}).get("kind")
+    if im.get("status") == "empty":
+        return kind not in ("upload", "brand", "production")
+    return kind == "territory_frame" or kind in mine
+
+
+def presented(deck: dict) -> list:
+    """The presented slides (validate.presented's cut: before the Appendix divider or the trace). The spare pictures go there only: a backup
+    slide is hidden in the show, so a picture pulled for it is seldom seen."""
+    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
+    return deck["order"][:cut]
+
+
+def fill_spare(deck: dict, prod: dict, names=(), brief_document_id: str | None = None, reuse: bool = True) -> list:
+    """deck-more-pictures (decision 3): the audience, proposition and real question slides take a Production picture when their slot is
+    free, the least used first (an unused one before a repeat; ``reuse`` False: unused ones only, so a Brand Clan example is shown before a
+    Production picture repeats). The picture keeps its crop rules (keeps_protected). Returns ``[{slide, slot, key}]``, the slots filled."""
+    pool = spare_pool(prod, brief_document_id)
+    if not pool:
+        return []
+    used, out = used_keys(deck), []
+    for sid in presented(deck):
+        s = deck["slides"][sid]
+        if spec.picture_of(s)[0] not in FILL_TYPES:
+            continue
+        for slot, aspect in slot_specs(s):
+            if slot != "picture" or not _free((((s.get("slots") or {}).get(slot)) or {}).get("image")):
+                continue
+            key = _least_used(pool, used, lambda k, a=aspect: (reuse or not used.get(k)) and keeps_protected(prod["items"][k], a))
+            if not key:
+                continue
+            val, asset = production_slot(prod, key, aspect, names)
+            if not asset:
+                continue
+            register_assets(deck, {val["image"]["asset"]: asset})
+            _slots(s)[slot] = val
+            used[key] = used.get(key, 0) + 1
+            out.append({"slide": sid, "slot": slot, "key": key})
+    return out
+
+
+def bind_production(deck: dict, prod: dict, pictures: str = "creative_cover", names=(), brief_document_id: str | None = None,
+                    spare_reuse: bool = True) -> dict:
     """Fill picture slots from production.json (deck-prod-assets slice 2), by slide type and channel, after the supplied pictures and before
     the empty slots and the image step, so a filled slot (or one waiting for its rights) never reaches the generation plan. Cover (only with
-    ``creative_cover``) and idea take the key visual; each execution the size its channel and aspect match, a film one storyboard frame.
-    Territory slides never; no slide is added. A person's own picture (upload, brand) is kept; a territory frame's proposal gives way.
-    A slot Production has pictures for but none of the right shape (aspect, or a crop that would cut its protect boxes) is left empty
-    with the reason. Stamps ``meta.production``. Returns ``{placed, held: [{slide, slot, message}], kept, master: {key, set, why}}``."""
+    ``creative_cover``) and idea take the key visual, or with none a storyboard still (the cover the first, the idea the second:
+    deck-more-pictures); each execution the size its channel and aspect match, a film the storyboard's frames; then the audience, the
+    proposition and the real question a spare picture (fill_spare). Territory slides never; no slide is added. A person's own picture
+    (upload, brand) is kept; a territory frame's proposal gives way. A slot Production has pictures for but none of the right shape
+    (aspect, or a crop that would cut its protect boxes) is left empty with the reason. Stamps ``meta.production``. Returns
+    ``{placed, held: [{slide, slot, message}], kept, master: {key, set, why}, filled}``. ``spare_reuse`` False: the spare slots take only
+    unused pictures (run_deck, when Brand Clan examples wait to fill the rest before a repeat)."""
     got = {"placed": 0, "held": [], "kept": 0, "master": None}
     if pictures == "none":
         return got
     master, mset, mwhy = choose_master(prod, brief_document_id)
     got["master"] = {"key": master, "set": mset, "why": mwhy}
+    stills = [] if master else hero_stills(prod)   # no key visual: the storyboard's stills stand in (decision 1)
     run = str((prod.get("bundle") or {}).get("clan_sha256") or "")[:12]
 
     def unfit(aspect, why):
@@ -969,6 +1070,9 @@ def bind_production(deck: dict, prod: dict, pictures: str = "creative_cover", na
             key, why = None, None
             if (t == "title" and pictures == "creative_cover") or t == "idea":
                 key = master if slot == "picture" else None
+                if not master and stills and slot == "picture":   # a distinct still each where there are two; a repeat rather than an empty slot
+                    key = stills[1] if t == "idea" and len(stills) > 1 else stills[0]
+                    got.setdefault("stand_in", []).append({"slide": sid, "key": key})
                 if key and not keeps_protected(prod["items"][key], aspect):
                     if t == "title" and keeps_protected(prod["items"][key], COVER_COLUMN_RATIO):
                         column_only.add(sid)   # a portrait key visual: the cover's own picture column holds it whole (round 3: the cover had no picture)
@@ -1061,10 +1165,97 @@ def bind_production(deck: dict, prod: dict, pictures: str = "creative_cover", na
             if sid in column_only and val["image"].get("asset"):   # never the full bleed (cover_bleed): its 16:9 crop would cut the key visual's protected area
                 val["image"]["text_zone"] = {"none": True, "by": "repair", "reason": "The key visual is portrait: it sits whole in the cover's picture column, never full bleed"}
             _slots(s)[slot] = val
+    filled = fill_spare(deck, prod, names, brief_document_id, reuse=spare_reuse)
+    got["placed"] += len(filled)
+    if filled:
+        got["filled"] = filled
     deck["meta"]["production"] = {"project_id": (prod.get("project") or {}).get("id"), "title": (prod.get("project") or {}).get("title"),
                                   "data_sha256": (prod.get("bundle") or {}).get("clan_sha256"), "offer_sha256": prod.get("offer_sha256"),
                                   "taken": 1, "at": prod.get("taken_at"), "how": "bundle", "placed": got["placed"], "held": len(got["held"])}
     return got
+
+
+# -------------------------------------------------------------------------------------------------- Brand Clan examples (deck-more-pictures)
+
+BRAND_ALT = "A picture from the brand's own library"
+
+
+def brand_example_assets(examples: list, stages: Path) -> dict:
+    """The Brand Clan's example pictures (interface I-1: ``data.imagery.examples[]`` with the files the middleware carries) made ready to
+    place: ``{pool: [asset id], recs: {asset id: (asset record, example id, note)}, refused: [{id, reason}], reference: n}``. ``examples``:
+    ``[{id, name, bytes, rights, note}]`` (inputs.brand_clan_copy's ``_example_files``). Only a stated right of own, licensed,
+    client_supplied or generated is placed; a missing or ``unknown`` one is a reference and never placed (counted in ``reference``). Each
+    file is checked (inspect_file: PNG, JPEG or WEBP, size and pixel caps) and kept once in ``<stages>/assets/<sha256>.<ext>``, where
+    copy_assets finds it."""
+    out = {"pool": [], "recs": {}, "refused": [], "reference": 0}
+    stages = Path(stages)
+    for ex in examples or []:
+        if ex.get("rights") not in BRAND_PLACEABLE:
+            out["reference"] += 1
+            continue
+        tmp = stages / "assets" / f".brand-{_slug(ex.get('id') or 'x')}.tmp"
+        tmp.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_bytes(ex["bytes"])
+        try:
+            info = inspect_file(tmp)
+        except ImageError as e:
+            tmp.unlink(missing_ok=True)
+            out["refused"].append({"id": str(ex.get("id") or ""), "reason": str(e)[:REASON_MAX]})
+            continue
+        tmp.replace(stages / "assets" / f"{info['sha256']}.{info['ext']}")
+        aid = "img_" + info["sha256"][:12]
+        if aid in out["recs"]:
+            continue
+        out["recs"][aid] = ({"sha256": info["sha256"], "file": f"assets/{info['sha256']}.{info['ext']}", "mime": info["mime"], "width": info["width"],
+                             "height": info["height"], "bytes": info["bytes"], "rights": ex["rights"],
+                             "guard": {"checked": False, "by": "not checked", "flagged": False}},
+                            str(ex.get("id") or ""), str(ex.get("note") or ""))
+        out["pool"].append(aid)
+    return out
+
+
+def place_brand_examples(deck: dict, ready: dict, pictures: str = "creative_cover", names=(), reuse: bool = True) -> int:
+    """Put the ready Brand Clan examples (brand_example_assets) on the slots still free after the person's own pictures and Production,
+    before territory frames and generation (owner 2026-12-01, decision 6): the cover (with ``creative_cover``), the idea, the audience, the
+    proposition and the real question, the least used example first. ``reuse`` False places only examples no slot holds yet (the caller then
+    lets Production repeat a picture before an example repeats). Returns the number placed."""
+    pool, recs = ready.get("pool") or [], ready.get("recs") or {}
+    if pictures == "none" or not pool:
+        return 0
+    types = BRAND_TYPES if pictures == "creative_cover" else tuple(t for t in BRAND_TYPES if t != "title")
+    used = {}
+    for _, _, im in image_slots(deck):
+        if (im.get("from") or {}).get("kind") == "brand" and im.get("asset") in recs:
+            used[im["asset"]] = used.get(im["asset"], 0) + 1
+    n = 0
+    for sid in presented(deck):
+        s = deck["slides"][sid]
+        if spec.picture_of(s)[0] not in types:
+            continue
+        for slot, aspect in slot_specs(s):
+            if slot != "picture" or not _free((((s.get("slots") or {}).get(slot)) or {}).get("image")):
+                continue
+            aid = _least_used(pool, used, None if reuse else (lambda k: not used.get(k)))
+            if not aid:
+                return n
+            rec, eid, note = recs[aid]
+            try:
+                alt = make_alt(note, names) if note else BRAND_ALT
+            except ImageError:
+                alt = BRAND_ALT
+            register_assets(deck, {aid: rec})
+            _slots(s)[slot] = {"kind": "image", "image": {"kind": "photo", "status": "made", "aspect": aspect, "basis": "creative", "asset": aid,
+                                                          "from": {"kind": "brand", **({"key": eid[:64]} if eid else {})}, "alt": alt}}
+            used[aid] = used.get(aid, 0) + 1
+            n += 1
+    return n
+
+
+def bind_brand_examples(deck: dict, examples: list, stages: Path, pictures: str = "creative_cover", names=(), reuse: bool = True) -> dict:
+    """brand_example_assets then place_brand_examples, in one call: ``{placed, examples, refused, reference, ready}``."""
+    ready = brand_example_assets(examples, stages) if pictures != "none" else {"pool": [], "recs": {}, "refused": [], "reference": 0}
+    n = place_brand_examples(deck, ready, pictures, names, reuse)
+    return {"placed": n, "examples": len(ready["pool"]), "refused": ready["refused"], "reference": ready["reference"], "ready": ready}
 
 
 # -------------------------------------------------------------------------------------------------- the images pass
@@ -1173,7 +1364,7 @@ def place_supplied(deck: dict, supplied: dict, names=(), sources: dict | None = 
 SUPPLIED_ALT = {"title": "A picture for the cover", "appendix": "A picture for the section break", "territory": "A picture for the territory",
                 "idea": "A picture for the idea", "execution": "A picture for the execution", "audience": "A picture for the audience",
                 "real_question": "A picture for the real question", "close": "A picture for the close",
-                "solution": "A picture for the solution", "product": "A picture for the product"}
+                "solution": "A picture for the solution", "product": "A picture for the product", "proposition": "A picture for the proposition"}
 
 
 def add_empty_slots(deck: dict, pictures: str, only=None) -> int:
@@ -1321,14 +1512,23 @@ def stamp_preferences(deck: dict, pictures: str, label: str, approver: str | Non
         prefs["style_pack"] = sp
 
 
+def to_check(im: dict) -> bool:
+    """A Production picture flagged for a look (deck-more-pictures, decision 5): drawn in a review with spec.CHECK_PICTURE on its label, left
+    out of a client render and a clean export."""
+    return im.get("status") == "flagged" and (im.get("from") or {}).get("kind") == "production"
+
+
 def drawn(deck: dict, audience: str) -> dict:
     """The slots a render draws, ``{(slide id, slot): image dict}``. A review render draws made, flagged and approved pictures; a client
-    render draws only approved ones whose approval names the slot's own asset. A ``reference_only`` asset is drawn in neither."""
+    render draws only approved ones whose approval names the slot's own asset. A ``reference_only`` asset is drawn in neither. Under the
+    picture plan a flagged picture is not drawn, except a Production one a person should check (to_check), which a review shows labelled."""
     assets = deck.get("assets") or {}
     ok = ("approved",) if audience == "client" else (("made", "approved") if spec.PICTURE_PLAN else ("made", "flagged", "approved"))   # the picture plan: a flagged picture is never drawn
     out = {}
     for sid, name, im in image_slots(deck):
-        if im.get("status") not in ok or im.get("asset") not in assets or assets[im["asset"]].get("rights") == "reference_only":
+        if im.get("status") not in ok and not (audience != "client" and to_check(im)):
+            continue
+        if im.get("asset") not in assets or assets[im["asset"]].get("rights") == "reference_only":
             continue
         if audience == "client" and not approval_names_asset(im):
             continue
@@ -1337,15 +1537,45 @@ def drawn(deck: dict, audience: str) -> dict:
 
 
 def unflag(drawn: dict) -> dict:
-    """``drawn`` as an export shows it: a picture Production or the guard flagged is drawn as any made picture, with no red outline and no word
-    Flagged. The status is the person's to review in the app; a file that is sent carries no internal status mark (the picture's own label stays)."""
-    return {k: ({**im, "status": "made"} if im.get("status") == "flagged" else im) for k, im in drawn.items()}
+    """``drawn`` as an export shows it: a picture the guard flagged is drawn as any made picture, with no red outline and no word Flagged. The
+    status is the person's to review in the app; a file that is sent carries no internal status mark (the picture's own label stays). A
+    Production picture flagged for a look (to_check) is not in an export at all (hold_flagged_for_export empties its slot first)."""
+    return {k: ({**im, "status": "made"} if im.get("status") == "flagged" else im) for k, im in drawn.items() if not to_check(im)}
+
+
+CHECK_REASON = (f"{spec.CHECK_PICTURE}: flagged for a look in Production, so it is left out of this export. Check it in the review deck, "
+                f"or clear the flag in Production")
+
+
+def hold_flagged_for_export(deck: dict) -> list:
+    """deck-more-pictures (decision 5): a clean export (``--clean-export``) carries no Production picture flagged for a look. Its slot is
+    emptied with the reason (never dropped silently: the held list and the slot say why), before the layout plan, so every output agrees.
+    Returns ``[{slide, slot, message}]``."""
+    held = []
+    for sid, name, im in list(image_slots(deck)):
+        if to_check(im):
+            deck["slides"][sid]["slots"][name] = {"kind": "image", "image": {
+                "kind": im.get("kind") or "illustration", "status": "empty", "aspect": im["aspect"], "basis": im.get("basis") or "creative",
+                "from": im.get("from"), "reason": CHECK_REASON[:REASON_MAX]}}
+            held.append({"slide": sid, "slot": name, "message": CHECK_REASON})
+    if held:
+        prune_assets(deck)
+    return held
 
 
 def picture_label(im: dict, default: str) -> str:
     """The label a review render draws on a picture not yet approved: the fixed ``Production`` for a Production Tool picture (deck-prod-assets Q2),
-    else the deck's own label (``Illustrative`` unless the person set another). The renderers place it by deck-look's rule, whatever the word."""
+    ``Production · Check this picture`` for one flagged for a look (to_check), else the deck's own label (``Illustrative`` unless the person
+    set another). The renderers place it by deck-look's rule, whatever the word."""
+    if to_check(im):
+        return f"{spec.PRODUCTION_LABEL} · {spec.CHECK_PICTURE}"
     return spec.PRODUCTION_LABEL if (im.get("from") or {}).get("kind") == "production" else default
+
+
+def flag_suffix(im: dict) -> str:
+    """The word a review render adds to a flagged picture's label: ' · Flagged' (before the picture plan), never for a Production picture
+    whose label already asks for a check."""
+    return " · Flagged" if im.get("status") == "flagged" and not spec.PICTURE_PLAN and not to_check(im) else ""
 
 
 def approval_names_asset(im: dict) -> bool:

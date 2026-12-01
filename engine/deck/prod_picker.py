@@ -201,16 +201,17 @@ def _shot_numbers(doc: dict) -> dict:
 
 def label_of(doc: dict, role: str, c: dict, asset: dict) -> str:
     """A person's name for one candidate, built from metadata only (pack, format, storyboard title, shot number), capped and cleaned."""
+    still = " (video still)" if c.get("poster") else ""   # I-2: a video's still, offered like a picture
     if role == "master":
         pack = (((doc.get("format_sets") or {}).get(c.get("set")) or {}).get("pack") or {}).get("pack_id")
-        return clean(f"Key visual · {pack or 'Format set'} v{c.get('version') or 1}")
+        return clean(f"Key visual · {pack or 'Format set'} v{c.get('version') or 1}{still}")
     if role == "size":
         fmt = (c.get("format") or {}).get("format_id") or "size"
         a = c.get("aspect") or {}
         return clean(f"{fmt} · {a.get('w')}:{a.get('h')}" + (f" · {c.get('status')}" if c.get("status") not in (None, "ready") else ""))
     if role == "frame":
         title = ((doc.get("storyboards") or {}).get(c.get("storyboard")) or {}).get("title") or "Storyboard"
-        return clean(f"{title} · {_shot_numbers(doc).get(c.get('shot'), 'shot')}")
+        return clean(f"{title} · {_shot_numbers(doc).get(c.get('shot'), 'shot')}{still}")
     return clean(asset.get("kind") or "asset")
 
 
@@ -1183,7 +1184,7 @@ def place(deck: dict, meta: dict, prod: dict, picks: list, chosen: dict, unreach
 
 def run(deck: dict, src: Source, stages: Path, pictures: str = "creative_cover", names=(), brief_doc: str | None = None, *, fetch: bool = False,
         agent: bool = False, look: bool = False, tie_call=None, fetcher: Fetcher | None = None, look_fns: dict | None = None,
-        at: str | None = None, choices: dict | None = None, relay: RelayAssets | None = None) -> dict:
+        at: str | None = None, choices: dict | None = None, relay: RelayAssets | None = None, spare_reuse: bool = True) -> dict:
     """The picker in a build (run_deck --production FILE). Binds the metadata, breaks ties (``agent``), pulls the picks (``fetch`` opens the
     https source), looks (``look``), places, and writes production_inventory.json, production.json and assets/ into ``stages``. Returns what
     run_deck reports: ``{placed, held, kept, master, picker, card, usage: {agent, look}}``."""
@@ -1193,7 +1194,7 @@ def run(deck: dict, src: Source, stages: Path, pictures: str = "creative_cover",
     plan = Plan(src)
     meta = plan.metadata_prod()
     labels = {r["key"]: r["label"] for r in plan.rows}
-    got = images.bind_production(deck, meta, pictures, names, brief_doc)
+    got = images.bind_production(deck, meta, pictures, names, brief_doc, spare_reuse=spare_reuse)
     picks = collect_picks(deck, meta, got, brief_doc)
     groups = tie_groups(picks)
     decisions, agent_usage = ([], None)

@@ -692,6 +692,11 @@ PICTURE_STRETCH_TOL = 0.01
 PICTURE_LABEL = "Illustrative"
 #: deck-prod-assets (Q2): the fixed label of a Production Tool picture on a review render until approved, in place of PICTURE_LABEL. No digit.
 PRODUCTION_LABEL = "Production"
+#: deck-more-pictures (owner 2026-12-01): a Production picture flagged for a look is shown in a review with this word on its label, and left out
+#: of a client render and a clean export (images.hold_flagged_for_export), never dropped silently.
+CHECK_PICTURE = "Check this picture"
+#: deck-more-pictures (decision 4): the slides the client's logo signs besides the cover (the pptx and the web close layouts).
+CLOSE_LOGO_TYPES = ("close", "next_step")
 #: deck-prod-assets (Q4, fix 8): what an unplaced Production picture with no stated licence says (image_rights, the held list, the picker).
 RIGHTS_TO_SUPPLY = "Rights to supply"
 #: deck-graphics slice 2 (Q6): the fixed label on every drawn execution frame, in every build (client builds too). No digit.
@@ -727,7 +732,7 @@ PRODUCTION_NOT_REACHABLE = "not reachable — re-save or export in Production"
 PRODUCTION_FETCH_POLICY = "policy/production_fetch.yaml"
 #: Slide types that may carry a picture. Every other type is an evidence slide and takes none.
 PICTURE_SLIDE_TYPES = ("title", "appendix", "territory", "idea", "execution", "audience", "real_question", "close",
-                       "solution", "product")
+                       "solution", "product", "proposition")
 
 
 def picture_of(slide: dict) -> tuple:
