@@ -273,7 +273,7 @@ code (`engine/deck/imagegen.py`, `engine/visuals/`):
   card* (stage g: one Claude call, about $0.05, recorded as `g_image_subjects.json`) and the *picture card* (every prompt in full, the
   jobs, what is held back and why). A yes is `--yes-cost <card id>`; a missing, different or stale id is refused before any call. Nothing
   is retried automatically: a failure, a flag or a Style Pack change reaches a card and waits for a person.
-- **Cap.** $2.50 per deck over its life (`min(inputs.pictures.source.cap_usd, NAPKIN_DECK_IMAGES_MAX_USD)`, never above $2.50; the CLI refuses more), the subject call
+- **Cap.** $2.00 per deck over its life by default (deck-picture-controls, Sai 2026-12-01; `min(inputs.pictures.source.cap_usd, NAPKIN_DECK_IMAGES_MAX_USD)`, never above $2.50; the CLI refuses more; UAT's `deck_images_max_usd` is already 2.00), the subject call, the gap fill, every Review action
   and failures and unknowns included, Territory spend shown for information only. Spend is derived from jobs, never stored: the sum over
   the cache manifest and the cross-cache ledger (`$NAPKIN_DECK_LEDGER`, an append-only JSONL written under `flock`), every send of each job (a retried unknown job counts twice) at the
   largest of Runway's estimate, its reported cost and the table price. A cleared cache cannot lower it.
@@ -296,6 +296,51 @@ code (`engine/deck/imagegen.py`, `engine/visuals/`):
 - **Territory slides** with no frame get one mood picture slot (`picture`, 4:3); `frame_1` to `frame_4` are never generated. A planned slot
   counts as a picture source while layouts are chosen (`layouts.picture_source`); a slot still unmade after the image step is planned
   again without its picture (`layouts.unmade_planned`). No placeholder box is drawn.
+
+### 4.7 Enough pictures, the gap fill, versions and Review's controls (deck-picture-controls, 1 December 2026)
+
+Sai's decisions of 1 December 2026, in `engine/deck/picture_controls.py` (no network), `engine/deck/imagegen.py` (`auto_fill`,
+`run_picture_actions`) and `engine/deck/run_deck.py`. The Review panel mirrors the Production Tool's ShotBooth and Image editor (the same
+words, the same version shape, the same Runway models) and, as there, shows **no price on any button** (owner, 2026-10-13): what a picture
+cost is in its history and in one spend line against the cap.
+
+- **The check (no model).** After the person's own pictures, Production, the Brand Clan, territory frames and generated pictures are
+  bound, `picture_controls.check` counts the presented slots that want a picture (title with creative_cover, idea, audience, real
+  question, execution; the proposition stays optional and a territory keeps its frames) against the distinct pictures. A picture
+  appears at most once outside the execution slides and never on two presented slides in a row; a later appearance is a repeat.
+  `report.pictures` gains `{wanted, distinct, repeats, short: ['<slide>.<slot>'], made, spent_usd, cap_usd, auto, line, stopped?}`,
+  and `line` reads e.g. "Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)".
+- **The gap fill (the switch, on by default).** `look.make_pictures.on` (Start: "Make pictures when the deck is short"); the server
+  runs `--images auto` with it on, `plan` (the cards of 4.6) with it off. Auto plans only the short slots: stage g is the one model
+  call, batched over every short slot and kept per slot (`rows_sha`), so a slot is never asked about twice for the same words; the
+  pictures are made at once with Production's `generate` op (`gemini_image3_pro`, `gemini_image3.1_flash` when only Flash fits), up to
+  3 Production pictures sent as `referenceImages` (the key visual, then the storyboard's stills), the Brand Clan's imagery bans always and
+  its palette as accent words only on brand work (execution, product, solution). The guard runs; the result is `rights: generated`,
+  `from.kind generated`, labelled Illustrative. With the switch on and money under the cap a Production or Brand Clan picture does not
+  repeat before the deck makes one (the spare fill reuses only once generation is off or capped out); a repeat the fill could not
+  replace comes back. The fit check (a vision call) is not run on gap-fill pictures. Nothing is paid twice: the ledger and the request
+  key, as in 4.6.
+- **Versions.** Each slot keeps `versions: [{version, parent, kind: production|brand|generated|edited|original|upload, asset, job_id,
+  model, edits[], picked_at, proposal?}]` (Production's frame shape) in `<images cache>/versions.json` with the files under `versions/`
+  (the server keeps the cache per document, `--pictures-store`), and deck.json carries a compact copy on `slot.image.versions`. The current
+  one is the latest picked. The first action on a slot saves the picture it shows as v1 (`original` for a Production, Brand Clan or
+  uploaded picture). A version a person picked stays on the slot over any binding; one the engine picked (the gap fill) yields to a new
+  binding. Versions are never dropped, except by Delete of a generated or edited one; its job and cost stay in the ledger.
+- **Review's actions** (`review.pictures['<slide>.<slot>'] = {action, by, at, ...}`, applied once each by id): `try_again` (a new picture
+  from the same brief: the generate op), `change` {words, mode `parts` (the picture tagged `@current`, the words as given) or `redraw`
+  (Production's redraw: the place, light and style of `@current` kept)} on `gemini_image3_pro` (Production's `frame_edit`), both back as a
+  proposal for Apply / Keep both / Discard; `final` (Production's `upscale`, `magnific_precision_upscaler_v2` x2, 25 credits up to 4096 px:
+  it keeps the picture the person likes, chosen over a pro re-generation) on a picture made here, applied at once; `pick`, `apply`,
+  `keep_both`, `discard`, `delete` {version}; `replace` {source production|brand|upload|generated|version, key}; `remove` (the slot empties
+  with `removed {by, at}`, the slide takes its text layout, and nothing refills it until a version is picked). Paid actions stop at the cap
+  whatever the switch (a click is consent); a refusal or the cap is said in plain words on the slot. A guard-flagged picture under these
+  controls is drawn in Review as "Illustrative · Check this picture" and left out of a clean export.
+- **What Review reads.** `<out>/pictures.json` (served as a deck file): the line, the spend and cap, per presented picture slot its
+  versions with 240 px thumbnails, the proposal, the last word on an action and what it may do, the deck's other pictures for Replace, and
+  the model names for the send tray ("Gemini 3 Pro on Runway"). Present has no controls.
+- **Models.** `picture_controls.OPS` and `CREDITS` copy `production-tool/contracts/capabilities/runway.json` (the engine image copies
+  `engine/` only); `test_picture_controls` checks they agree whenever `production-tool/` is in the tree. Mask edits (Fill area, Remove
+  area) and a brand tray in the panel are follow-ups.
 
 ## 5. The layout library
 
