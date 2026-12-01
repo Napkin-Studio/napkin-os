@@ -2573,7 +2573,8 @@ test('Start draws six cards in a radio group, the pick checked, one mini slide p
   const h = pickerOf(m.app.innerHTML)
   assert.ok(h.includes('<div class="dtypes" role="radiogroup" aria-label="What kind of deck?">'))
   assert.equal((h.match(/role="radio"/g) || []).length, 6)
-  assert.equal((h.match(/aria-checked="true"/g) || []).length, 1)
+  // the radio cards only: the section also holds the "Make pictures" switch (role="switch"), on by default
+  assert.equal((h.match(/<[^>]*role="radio"[^>]*aria-checked="true"/g) || []).length, 1)
   assert.equal((h.match(/tabindex="0"/g) || []).length, 1)
   assert.ok(h.includes('aria-checked="true" tabindex="0" data-dpick="investor_seed"'))
   assert.ok(h.includes('<span class="tag">Your pick</span>'))
@@ -2595,7 +2596,7 @@ test('Start draws six cards in a radio group, the pick checked, one mini slide p
 
 test('with nothing picked and nothing inferred, Not sure is the checked card', () => {
   const h = pickerOf(mount({ inputs: { prompt: {} } }).app.innerHTML)
-  assert.equal((h.match(/aria-checked="true"/g) || []).length, 1)
+  assert.equal((h.match(/<[^>]*role="radio"[^>]*aria-checked="true"/g) || []).length, 1)
   assert.ok(h.includes('aria-checked="true" tabindex="0" data-dpick="none"'))
 })
 
