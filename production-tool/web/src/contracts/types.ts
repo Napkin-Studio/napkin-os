@@ -569,6 +569,10 @@ export interface DocAsset {
   origin: AssetOrigin
   /** Absent: not stated (made before it, an edit, a mock); readers infer from origin. */
   rights?: AssetRights
+  /** Hash of a JPEG still extracted from this video. */
+  poster?: Sha256
+  /** On the poster image, hash of the source video. */
+  poster_of?: Sha256
   job_id?: Id
   /** Ignored: bytes are found by sha256 (lib/media.ts). Never written; old documents may still carry it. */
   locations?: string[]

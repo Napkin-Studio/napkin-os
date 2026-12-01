@@ -12,6 +12,7 @@ import type { CanvasSnapshot } from '../canvas/controller'
 import type { Config, Me } from '../contracts/types'
 import { isRefused, openDocument } from '../doc/open'
 import { SnapshotStore, systemUpdate } from '../doc/store'
+import { ensureVideoPosters } from '../lib/videoPoster'
 import { initialProjectUi, type AppUi, type ProjectUi } from '../doc/ui'
 import { JobRunner } from '../jobs/runner'
 import { CONFIGS } from '../contracts/load'
@@ -124,6 +125,7 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
   if (Object.values(doc.get().assets).some((a) => (a as { locations?: unknown }).locations !== undefined)) {
     await systemUpdate(doc, (d) => { for (const a of Object.values(d.assets)) delete (a as { locations?: unknown }).locations }, 'drop stored addresses').catch((e) => console.warn('could not drop stored addresses', e))
   }
+  void ensureVideoPosters(doc)
 
   const runner = new JobRunner(relay, doc, ui)
   // Never send past the relay's per-person limit: the rest wait here, "In the queue" (it answered 429 before).
