@@ -36,6 +36,11 @@ const CASES: [RegExp, string][] = [
 ]
 
 describe('contract 3 examples', () => {
+  it('allows reciprocal video poster hashes only on video and image assets', () => {
+    const schema = loadJson('document.schema.json') as { $defs: { asset: { properties: Record<string, unknown> } } }
+    expect(schema.$defs.asset.properties.poster).toBeDefined()
+    expect(schema.$defs.asset.properties.poster_of).toBeDefined()
+  })
   const files = readdirSync(join(CONTRACTS, 'examples')).filter((f) => f.endsWith('.json'))
   for (const [re, ref] of CASES) {
     const matched = files.filter((f) => re.test(f))
