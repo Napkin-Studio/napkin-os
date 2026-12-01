@@ -2599,6 +2599,92 @@
       }
      }
     },
+    "versions": {
+     "type": "array",
+     "maxItems": 64,
+     "description": "deck-picture-controls: the slot's picture versions, oldest first, as Production keeps a picture's frames (version, parent, kind, asset, job_id, model, edits, picked_at). The current one is the latest picked; a proposal waits for Apply, Keep both or Discard. The full history and the files live in the engine's images cache (versions.json), so a rebuild keeps them; this is the copy the deck carries.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "version",
+       "kind",
+       "asset"
+      ],
+      "properties": {
+       "version": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "parent": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "kind": {
+        "enum": [
+         "production",
+         "brand",
+         "generated",
+         "edited",
+         "original",
+         "upload"
+        ]
+       },
+       "asset": {
+        "type": "string",
+        "pattern": "^img_[0-9a-f]{12}$"
+       },
+       "job_id": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string"
+       },
+       "edits": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "op"
+         ],
+         "properties": {
+          "op": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object"
+          }
+         }
+        }
+       },
+       "picked_at": {
+        "type": "string"
+       },
+       "proposal": {
+        "const": true
+       }
+      }
+     }
+    },
+    "removed": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "by",
+      "at"
+     ],
+     "description": "deck-picture-controls: a person removed the picture; the slide uses its text layout and nothing refills the slot until they pick a version.",
+     "properties": {
+      "by": {
+       "type": "string",
+       "minLength": 1
+      },
+      "at": {
+       "type": "string",
+       "minLength": 1
+      }
+     }
+    },
     "candidate": {
      "type": "object",
      "additionalProperties": false,

@@ -30,8 +30,8 @@ from pathlib import Path
 from . import runway
 
 USD_PER_CREDIT = runway.USD_PER_CREDIT
-CAP_DEFAULT_USD = 2.5
-CAP_MAX_USD = 2.5      # Sai, 17 Nov: $2.50 a deck. No flag or variable raises it; the environment can only lower it
+CAP_DEFAULT_USD = 2.0  # Sai, 1 Dec 2026 (deck-picture-controls): $2.00 a deck by default, auto-fill and every Review action included
+CAP_MAX_USD = 2.5      # Sai, 17 Nov: $2.50 a deck at most. No flag or variable raises it; the environment can only lower it
 #: The subject call (stage g) is priced by its card estimate until a measured figure is recorded.
 SUBJECTS_ESTIMATE_USD = 0.05
 POLL_FIRST, POLL_MAX, POLL_BUDGET_S = 4.0, 30.0, 600.0
@@ -189,10 +189,14 @@ def hero_counts(manifest: dict, ledger: Ledger | None) -> tuple[int, dict]:
 
 def job_entry(j: dict) -> dict:
     """The manifest row of a planned job: what the request is, never the pictures (they are files)."""
-    model = runway.TIER_MODEL[j["tier"]]
-    return {"key": j["key"], "kind": j["tier"], "tier": j["tier"], "model": model, "ratio": j["ratio"], "prompt_sha": hashlib.sha256(j["prompt"].encode()).hexdigest(),
-            "refs": list(j.get("ref_shas") or []), "slots": list(j["slots"]), "attempt": j.get("attempt", 1),
-            "table_credits": runway.credits_for(model, runway.TIER_SIZE[j["tier"]]), "card": j.get("card")}
+    model = j.get("model") or runway.TIER_MODEL[j["tier"]]   # deck-picture-controls: a job may name its model (pro, flash, the upscaler)
+    credits = j.get("table_credits") or runway.credits_for(model, runway.TIER_SIZE.get(j["tier"], "1K"))
+    out = {"key": j["key"], "kind": j["tier"], "tier": j["tier"], "model": model, "ratio": j["ratio"], "prompt_sha": hashlib.sha256(j["prompt"].encode()).hexdigest(),
+           "refs": list(j.get("ref_shas") or []), "slots": list(j["slots"]), "attempt": j.get("attempt", 1),
+           "table_credits": credits, "card": j.get("card")}
+    if j.get("op"):
+        out["op"] = j["op"]
+    return out
 
 
 def generate(client, jobs: list[dict], cache: Path, manifest: dict, ledger: Ledger, cap_usd: float, refs_for, sleep=time.sleep,
@@ -232,7 +236,10 @@ def generate(client, jobs: list[dict], cache: Path, manifest: dict, ledger: Ledg
             rows[j["key"]] = {**entry, "state": "creating", "created_at": now()}
             save_manifest(cache, manifest)   # synced BEFORE the POST: a crash from here on leaves a marker, never a clean slate
             try:
-                t = client.create(entry["model"], j["prompt"], refs_for(j), ratio=entry["ratio"])
+                if j.get("op") == "upscale":   # deck-picture-controls: Make final, the picture itself at twice the size
+                    t = client.upscale(entry["model"], (refs_for(j) or [{}])[0].get("uri", ""), j.get("scale", 2))
+                else:
+                    t = client.create(entry["model"], j["prompt"], refs_for(j), ratio=entry["ratio"])
                 task = t["id"]
             except runway.RunwayError as e:
                 if (e.status is not None and e.status >= 500) or (e.status is None and not getattr(e, "pre_send", False)):   # it may have taken the request

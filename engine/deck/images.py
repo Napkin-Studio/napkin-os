@@ -437,7 +437,7 @@ def bind_generated(deck: dict, generated: dict, territories=None, names=(), word
             cur["candidate"] = {"asset": aid, "job": pic["job"]}
             got["candidates"] += 1
             continue
-        if cur is not None and (cur.get("status") != "empty" or (cur.get("from") or {}).get("kind") in ("upload", "territory_frame", "brand", "production")):
+        if cur is not None and (cur.get("status") != "empty" or cur.get("removed") or (cur.get("from") or {}).get("kind") in ("upload", "territory_frame", "brand", "production")):
             continue
         subject = str(pic.get("subject") or "")[:SUBJECT_MAX]
         try:
@@ -994,6 +994,8 @@ def _free(im: dict | None, mine: tuple = ()) -> bool:
     (and the kinds in ``mine``) gives way too."""
     if not isinstance(im, dict):
         return True
+    if im.get("removed"):   # deck-picture-controls: a person removed this picture; nothing fills the slot again until they pick one
+        return False
     kind = (im.get("from") or {}).get("kind")
     if im.get("status") == "empty":
         return kind not in ("upload", "brand", "production")
@@ -1515,7 +1517,9 @@ def stamp_preferences(deck: dict, pictures: str, label: str, approver: str | Non
 def to_check(im: dict) -> bool:
     """A Production picture flagged for a look (deck-more-pictures, decision 5): drawn in a review with spec.CHECK_PICTURE on its label, left
     out of a client render and a clean export."""
-    return im.get("status") == "flagged" and (im.get("from") or {}).get("kind") == "production"
+    k = (im.get("from") or {}).get("kind")
+    # deck-picture-controls: a picture a person keeps under Review's controls (it has versions) that the guard flagged is shown the same way
+    return im.get("status") == "flagged" and (k == "production" or (k == "generated" and bool(im.get("versions"))))
 
 
 def drawn(deck: dict, audience: str) -> dict:
@@ -1545,6 +1549,8 @@ def unflag(drawn: dict) -> dict:
 
 CHECK_REASON = (f"{spec.CHECK_PICTURE}: flagged for a look in Production, so it is left out of this export. Check it in the review deck, "
                 f"or clear the flag in Production")
+CHECK_REASON_MADE = (f"{spec.CHECK_PICTURE}: the guard flagged this picture, so it is left out of this export. Check it in Review: pick another "
+                     f"version, change it or remove it")
 
 
 def hold_flagged_for_export(deck: dict) -> list:
@@ -1554,10 +1560,11 @@ def hold_flagged_for_export(deck: dict) -> list:
     held = []
     for sid, name, im in list(image_slots(deck)):
         if to_check(im):
+            why = CHECK_REASON if (im.get("from") or {}).get("kind") == "production" else CHECK_REASON_MADE
             deck["slides"][sid]["slots"][name] = {"kind": "image", "image": {
                 "kind": im.get("kind") or "illustration", "status": "empty", "aspect": im["aspect"], "basis": im.get("basis") or "creative",
-                "from": im.get("from"), "reason": CHECK_REASON[:REASON_MAX]}}
-            held.append({"slide": sid, "slot": name, "message": CHECK_REASON})
+                "from": im.get("from"), "reason": why[:REASON_MAX]}}
+            held.append({"slide": sid, "slot": name, "message": why})
     if held:
         prune_assets(deck)
     return held
@@ -1568,7 +1575,7 @@ def picture_label(im: dict, default: str) -> str:
     ``Production · Check this picture`` for one flagged for a look (to_check), else the deck's own label (``Illustrative`` unless the person
     set another). The renderers place it by deck-look's rule, whatever the word."""
     if to_check(im):
-        return f"{spec.PRODUCTION_LABEL} · {spec.CHECK_PICTURE}"
+        return f"{spec.PRODUCTION_LABEL if (im.get('from') or {}).get('kind') == 'production' else default} · {spec.CHECK_PICTURE}"
     return spec.PRODUCTION_LABEL if (im.get("from") or {}).get("kind") == "production" else default
 
 

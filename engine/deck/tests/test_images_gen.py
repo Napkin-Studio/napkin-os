@@ -207,7 +207,7 @@ def test_a_missing_or_different_or_stale_card_id_is_refused_before_any_call(monk
     old = card_id(text)
     go(stages, tmp_path / "o", "--images", "live", "--yes-cost", old)
     with pytest.raises(SystemExit):
-        go(stages, tmp_path / "o2", "--images", "live", "--yes-cost", old, "--cap-usd", "2.0")   # the cap changed: the old id is stale
+        go(stages, tmp_path / "o2", "--images", "live", "--yes-cost", old, "--cap-usd", "1.5")   # the cap changed: the old id is stale
     assert len(fake.posts) > 0
 
 
@@ -662,7 +662,7 @@ def test_the_server_passes_the_picture_cards_through_and_never_makes_a_picture_w
         v = _drive(base, marks=[])
         assert v["state"] == "done", v.get("error")
         im = v["run"]["images"]
-        assert im["state"] == "card" and im["cards"]["subjects"]["id"].startswith("c_") and im["cap_usd"] == 2.5
+        assert im["state"] == "card" and im["cards"]["subjects"]["id"].startswith("c_") and im["cap_usd"] == 2.0   # deck-picture-controls: the default cap is $2.00
         assert fake.posts == []
         v = _drive(base, marks=[], approvals={"images": {"decision": "approve", "by": "human:ann", "at": "2026-11-17T10:00:00Z", "card": im["cards"]["subjects"]["id"], "usd": 0.05}})
         assert v["state"] == "done", v.get("error")
