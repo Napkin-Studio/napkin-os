@@ -208,8 +208,8 @@ empty ──▶ planned ──▶ made ──────▶ approved
 ### 4.4 Where a picture may go
 
 Slide types `title`, `appendix` (the divider), `territory`, `idea`, `execution`, `audience`, `real_question`,
-`close`, and the investor types `solution` and `product`. Every other type is an evidence slide and takes
-no picture. Within this list the user chooses (`look.pictures`, §6.3): none, the creative slides, the
+`close`, `proposition` (deck-more-pictures, 1 December 2026: a 4:3 slot, as the audience), and the investor types `solution` and
+`product`. Every other type is an evidence slide and takes no picture. Within this list the user chooses (`look.pictures`, §6.3): none, the creative slides, the
 creative slides and the cover, or slide by slide. The list itself is the rule and part of ADR 0027's
 decision: as ADR 0027 is worded (§4, "only where the slide already says illustrative") only `territory`
 and `execution` slides qualify, because only they carry `visual.kind: image_prompt` today (`assemble.py`
@@ -244,8 +244,25 @@ The stage file `--stages/frames.json`, written by `python3 -m deck.from_territor
 One frame per shot: a clean frame beats a flagged or refused one, then the best model beats the quick one. `meta.built_from.territory_run`
 records `{file, sha256_12, frames_version, same_brief}`. `meta.preferences.style_pack` may carry `hash` (the Style Pack the deck now
 uses: a picture whose style hash differs is stale, not mixed) and `hold` (the Style Pack could not be read; the build went on).
-The picture boxes: the cover and the divider 16:9, the idea and the audience 4:3, the territory's four frames in a strip of 16:9
-boxes, executions by `spec.frame_for` (phone 9:16, poster 4:5, none 16:9; search and audio take no slot).
+The picture boxes: the cover and the divider 16:9, the idea, the audience and the proposition 4:3, the territory's four frames in a
+strip of 16:9 boxes, executions by `spec.frame_for` (phone 9:16, poster 4:5, none 16:9; search and audio take no slot).
+
+**More pictures (deck-more-pictures, owner Sai, 1 December 2026).** The order a slot is filled in: a person's own picture (`upload`),
+then Production (`images.bind_production`), then the Brand Clan's example pictures (`images.place_brand_examples`, `from.kind: brand`),
+then territory frames' proposals give way, then generation. Within it:
+
+- With no key visual, the cover and the idea take the newest storyboard's stills (`images.hero_stills`: shot 1 on the cover, shot 2 on
+  the idea, a repeat rather than an empty slot).
+- Each shot shows its final where it has one, else its pick, else the still of a video made for it (a video asset's `poster`, the
+  Production contract's interface I-2); `from_production.finals_summary` counts what the strip shows.
+- The presented audience, proposition and real question take a spare Production picture (`images.fill_spare`): an unused one, then a
+  Brand Clan example, then a repeat. Backup slides take none.
+- Brand Clan examples (`imagery.examples[]` with `rights` own, licensed, client_supplied or generated; the files carried as
+  `brand_upstream.examples`) fill the presented cover, idea, audience, proposition and real question; a missing or `unknown` right is a
+  reference and never placed.
+- A Production picture flagged for a look is drawn in a review labelled `Production · Check this picture` and left out of a client render
+  and a clean export (`images.hold_flagged_for_export`: the slot is emptied with the reason).
+- The client's logo also signs the close (`spec.CLOSE_LOGO_TYPES`).
 
 ### 4.6 Making pictures for empty slots (deck-image-gen, 18 November 2026)
 

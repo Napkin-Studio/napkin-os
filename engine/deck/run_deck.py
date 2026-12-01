@@ -759,9 +759,17 @@ def _picture_style(a, deck_ctx, client: str):
     return vstyle.load(None)
 
 
+def _brand_examples(deck_ctx: dict | None, placeable: bool = True) -> list:
+    """The Brand Clan's example picture files (inputs.brand_clan_copy ``_example_files``; I-1), only those a placeable right was stated for
+    unless ``placeable`` is False, or []."""
+    b = (deck_ctx or {}).get("brand")
+    exs = b.get("_example_files") if isinstance(b, dict) else None
+    return [x for x in exs or [] if not placeable or x.get("rights") in images.BRAND_PLACEABLE]
+
+
 def _brand_upstream(a, deck_ctx: dict | None) -> dict | None:
-    """``--brand-upstream FILE`` (JSON ``{id, version?, data, logos}``, the engine server's way: the middleware sends the Brand Clan the deck
-    wears, with its logo files in base64): the deck context the look reads, as ``--deck`` gives it (inputs.brand_clan_copy). A ``--deck``
+    """``--brand-upstream FILE`` (JSON ``{id, version?, data, logos, examples?}``, the engine server's way: the middleware sends the Brand Clan
+    the deck wears, with its logo files and its example pictures (I-1) in base64): the deck context the look reads, as ``--deck`` gives it (inputs.brand_clan_copy). A ``--deck``
     wins. Acceptance A60: never sent before, so a deck whose Start said it wore the client's Brand Clan was built in the default look."""
     if not getattr(a, "brand_upstream", None) or getattr(a, "deck", None):
         return deck_ctx
@@ -774,13 +782,16 @@ def _brand_upstream(a, deck_ctx: dict | None) -> dict | None:
         raise SystemExit("refused: --brand-upstream must be a JSON file {id, data, logos}: the Brand Clan's document id, its data and its logo files")
     import base64   # noqa: PLC0415
     logos = raw.get("logos") if isinstance(raw.get("logos"), dict) else {}
+    examples = raw.get("examples") if isinstance(raw.get("examples"), dict) else {}   # I-1: the example pictures, keyed and encoded as the logos
 
-    def read(entry: str):
-        try:
-            return base64.b64decode(logos[entry], validate=True) if isinstance(logos.get(entry), str) else None
-        except ValueError:
-            return None
-    return {**(deck_ctx or {}), "brand": inputs.brand_clan_copy(raw["id"], raw["data"], read)}
+    def reader(files: dict):
+        def read(entry: str):
+            try:
+                return base64.b64decode(files[entry], validate=True) if isinstance(files.get(entry), str) else None
+            except ValueError:
+                return None
+        return read
+    return {**(deck_ctx or {}), "brand": inputs.brand_clan_copy(raw["id"], raw["data"], reader(logos), reader(examples))}
 
 
 def _brief_upstream(a, inp) -> bool:
@@ -1035,8 +1046,8 @@ def main(argv=None):
                     help="the exported files carry no internal check banner (DRAFT, CHECK FAILED), no bracket placeholder and no open 'to confirm' on a slide: "
                          "open items go to the appendix, and the page numbers and notes carry no ids (the cloud's web render)")
     ap.add_argument("--brand-upstream", type=Path, metavar="FILE",
-                    help="the Brand Clan the deck wears, JSON {id, version?, data, logos} as the engine server writes it from the middleware's "
-                         "request (its logo files in base64, keyed human/assets/brand/<id>/<file>); a --deck wins")
+                    help="the Brand Clan the deck wears, JSON {id, version?, data, logos, examples?} as the engine server writes it from the middleware's "
+                         "request (its logo files and example pictures in base64, keyed human/assets/brand/<id>/<file>); a --deck wins")
     ap.add_argument("--brief-upstream", type=Path, metavar="FILE",
                     help="the brief this deck was spun off from, carried whole (JSON {id, data}: the source document id and its shared/data.yaml): the deck "
                          "builds from its fields (the engine server's way: the middleware sends it). A --brief or --deck wins")
@@ -1174,6 +1185,8 @@ def main(argv=None):
     terr_up = _territories_upstream(a, deck_ctx)   # territories-spinoff-out-deck: the routes sent from Territories, carried whole
     if prod_up and a.pictures is None:
         a.pictures = "creative_cover"
+    if _brand_examples(deck_ctx) and a.pictures is None:   # deck-more-pictures: the Brand Clan's own pictures are placed like Production's
+        a.pictures = "creative_cover"
     rep["stages"]["inputs"] = {"secs": round(time.time() - t, 2), "model": None, "tokens_in": 0, "tokens_out": 0, "usd": 0}
     pick = a.deck_type or (deck_ctx or {}).get("deck_type")   # deck-types: the person's explicit pick (--type, or the document's inputs.deck_type)
     try:
@@ -1189,6 +1202,8 @@ def main(argv=None):
         prod_up = None
         if kind == "investor" and not a.pictures_asked and a.images == "off":
             a.pictures = None
+    elif kind == "investor" and _brand_examples(deck_ctx) and not a.pictures_asked and a.images == "off" and not a.production:
+        a.pictures = None   # deck-more-pictures: the Brand Clan's examples are a pitch's pictures, as Production's (an investor deck takes none)
     if a.production and kind == "investor":   # never silently ignored, and refused before any stage runs or spends
         raise SystemExit("refused: --production places the Production Tool's campaign pictures on a pitch deck's cover, idea and executions; "
                          "an investor deck has none of those slides. Drop --production")
@@ -1396,28 +1411,37 @@ def main(argv=None):
             if bound and bound["assets"]:
                 images.register_assets(deck, bound["assets"])
             held = images.place_supplied(deck, supplied, images.deck_names(deck), sources)
+            brief_doc = next((d for d, app in ((deck_ctx or {}).get("apps") or {}).items() if app == "ie.napkin.brief-maker"), None)
+            bx = (images.brand_example_assets(_brand_examples(deck_ctx, placeable=False), a.stages)   # every file: the reference ones are counted
+                  if a.pictures and _brand_examples(deck_ctx) and kind != "investor" else None)
+            spare_reuse = not (bx and bx["pool"])   # Brand Clan examples wait: an unused example is shown before a Production picture repeats
             if prod or picker_src:   # after a person's own pictures (kept), before the empty slots and the image step (a filled or rights-pending slot is never planned)
-                brief_doc = next((d for d, app in ((deck_ctx or {}).get("apps") or {}).items() if app == "ie.napkin.brief-maker"), None)
                 if picker_src:
                     rvw = json.loads(a.review.read_text()) if a.review else {}
                     rvw = rvw.get("review", rvw) if isinstance(rvw, dict) else {}   # the app's {review: ...} wrapper, or the bare object
                     swaps = {**prod_picker.choices_from_review(rvw), **prod_picks}
                     pres = prod_picker.run(deck, picker_src, a.stages, a.pictures, images.deck_names(deck), brief_doc, fetch=a.production_fetch,
                                            agent=a.production_agent, look=a.production_look, choices=swaps,
-                                           relay=prod_picker.relay_for(a.stages) if picker_src.kind == "upstream" else None)
+                                           relay=prod_picker.relay_for(a.stages) if picker_src.kind == "upstream" else None, spare_reuse=spare_reuse)
                     prod = images.load_production(a.stages)
                     for name, u in (("production_agent", pres["usage"]["agent"]), ("production_look", pres["usage"]["look"])):
                         if u:   # only on its flag: pulling itself never spends
                             rep["stages"][name] = {"source": "live", **u}
                     print(pres["card"] + (f"  ({pres['picker']['fetch']['refused']})" if pres["picker"]["fetch"]["refused"] else ""))
                 else:
-                    pres = images.bind_production(deck, prod, a.pictures, images.deck_names(deck), brief_doc)
+                    pres = images.bind_production(deck, prod, a.pictures, images.deck_names(deck), brief_doc, spare_reuse=spare_reuse)
                 held = held + pres["held"]
                 rep["production"] = {"project": (prod.get("project") or {}).get("id"), "offer_sha256": prod.get("offer_sha256"),
                                      "placed": pres["placed"], "held": len(pres["held"]), "kept": pres["kept"], "usd": 0,
                                      "key_visual": pres["master"]}
                 if picker_src:
                     rep["production"].update(picker=pres["picker"], card=pres["card"])
+            if bx is not None:   # deck-more-pictures: the Brand Clan's examples after Production, before territory frames and generation
+                nb = images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=False)
+                if prod and a.pictures != "none":   # then a Production picture repeats, then an example repeats: an empty slot last
+                    images.fill_spare(deck, prod, images.deck_names(deck), brief_doc, reuse=True)
+                nb += images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=True)
+                rep["brand_examples"] = {"examples": len(bx["pool"]), "placed": nb, "reference_only": bx["reference"], "refused": bx["refused"]}
             if a.pictures:   # deck-types: the type's picture types narrow the empty slots when the person set no picture preference
                 images.add_empty_slots(deck, a.pictures, rec["pictures"]["types"] if rec and not a.pictures_asked else None)
             review = json.loads(a.review.read_text()) if a.review else {}
@@ -1465,6 +1489,10 @@ def main(argv=None):
 
     if a.clean_export and kind != "investor":   # the exported files carry no agency-only text: open items move to one appendix slide
         rep["export_clean"] = export_clean.scrub(deck)
+    if a.clean_export:   # deck-more-pictures (decision 5): a Production picture flagged for a look is left out of an export, with why
+        chk = images.hold_flagged_for_export(deck)
+        if chk:
+            rep.setdefault("pictures", {}).setdefault("held", []).extend(chk)
     plan_issues = []
     loop_on, policy, base_deck, pinned_ids, swaps, level, tm = False, None, None, set(), {}, None, None
     if not a.no_layout_plan:   # the layout plan (deck-layout-library): after stage e, the red team and the pictures, before validate

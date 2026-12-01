@@ -691,12 +691,29 @@ def from_upstream(data: dict, members: dict | None = None, docs: dict | None = N
     return inp
 
 
-def brand_clan_copy(did: str, data: dict, read) -> dict:
+def brand_clan_copy(did: str, data: dict, read, read_example=None) -> dict:
     """The Brand Clan a deck wears, as look.brand_tokens reads it: its frozen copy, its document id, and its logo files by variant
     (``_logo_files``). Its logo files travel with it (owner 2026-11-24, "Yes it reaches deck"): the host copies each published logo to
     human/assets/brand/<brand document id>/<file> on attach and Update (napkin-host library::brand_logo_entry). ``read(entry)`` gives a
-    file's bytes or None: from the deck document (--deck) or from what the middleware carried (--brand-upstream, acceptance A60)."""
+    file's bytes or None: from the deck document (--deck) or from what the middleware carried (--brand-upstream, acceptance A60).
+
+    Its example pictures (``imagery.examples[]``, interface I-1, deck-more-pictures) travel the same way, at the same path scheme: each file
+    found is matched to its example by the asset's file name for its ``rights`` and ``note`` and listed in ``_example_files`` as
+    ``[{id, name, bytes, rights, note}]`` (images.brand_example_assets places only stated rights). ``read_example`` reads them (default
+    ``read``: the deck document holds both)."""
     brand = {**data, "_document_id": did}
+    exs = []
+    for ex in ((brand.get("imagery") or {}).get("examples") or []) if isinstance(brand.get("imagery"), dict) else []:
+        a = str((ex or {}).get("asset") or "") if isinstance(ex, dict) else ""
+        if not a:
+            continue
+        name = a.rsplit("/", 1)[-1]
+        got = (read_example or read)(f"human/assets/brand/{did}/{name}")
+        if got:
+            exs.append({"id": str(ex.get("id") or name), "name": name, "bytes": got, "rights": str(ex.get("rights") or "unknown"),
+                        "note": str(ex.get("note") or "")})
+    if exs:
+        brand["_example_files"] = exs
     files = {}
     for lg in ((brand.get("visual") or {}).get("logos") or []):
         a = str((lg or {}).get("asset") or "")
