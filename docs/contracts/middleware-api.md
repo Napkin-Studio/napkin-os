@@ -1929,6 +1929,14 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   over_cap, prompts {<slide>.<slot>: prompt}`. The app does no arithmetic and the middleware makes no picture: the engine plans, makes only
   for a yes naming an open card, and a yes for a card that is no longer open fails the segment with `stale_card`. The API key is the
   engine host's environment (`RUNWAYML_API_SECRET`) and never travels in a request.
+- **Picture controls (deck-picture-controls, 2026-12-01).** `build_deck` sends `look.make_pictures` (a boolean, from the document's
+  `look.make_pictures.on`; absent when never set, and the engine reads absent as on) beside `look.size`. On, the engine's last segment
+  makes draft pictures for the slides short of one within the deck's picture cap ($2.00 by default) with no card; off, the cards above
+  wait for a yes. The person's picture actions travel inside `review` as `review.pictures['<slide>.<slot>'] = {action, by, at, version?,
+  words?, mode?, source?, key?}` (action: `try_again`, `change` {words, mode parts|redraw}, `final`, `pick` / `apply` / `keep_both` /
+  `discard` / `delete` {version}, `replace` {source, key}, `remove`), one row per slot, which the app replaces whole with a merge patch
+  (unused fields null). The engine applies each action once and writes what happened, the versions with thumbnails and the spend line to
+  `pictures.json`, which `fetch_deck_file` serves. No new route.
 - **Production pictures (deck-prod-picker).** `attach_production@1` (short, writes nothing) takes `input {name, data_b64}`: a Production
   `.clan` or export `.zip` the person attached, base64, at most 64 MB (`413 too_large` above; `400` for any other name or bad base64). It
   sends the bytes to the engine's `POST /production {doc, name, data_b64}`, which checks the file as its picker reads it and keeps it by
@@ -1936,7 +1944,7 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   passes `inputs.production {sha256, fetch, look}` on every segment (absent when the document names no file); the engine adds
   `--production FILE`, and `--production-fetch` / `--production-look` only when the person turned them on. The payload gains
   `production` (the picker's view, never a location). Nothing is fetched by the middleware.
-- **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html` or `deck.pptx`, and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
+- **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html`, `deck.pptx` or `pictures.json` (Review's picture panel, deck-picture-controls), and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
 
 ## 13. Territories: `run_territories`, `fetch_territories_file`
 

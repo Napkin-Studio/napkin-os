@@ -34,6 +34,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import picture_controls as pc
 from . import assemble, export_clean, from_production, from_territory, imagegen, images, inputs, intake, look, profiles, qa_render, render_hyperframes, render_pptx, render_web, repair, spec, validate
 from . import theme as themes
 
@@ -882,7 +883,27 @@ def _add_marks(a, inp) -> None:
         inp.marks = (inp.marks or []) + raw
 
 
-def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, deck_ctx, rep: dict, generate: str = "all"):
+def _picture_ledger(a, inp, deck: dict):
+    """The deck's picture ledger and id (the cap's one count across builds)."""
+    from visuals import jobs as vjobs   # noqa: PLC0415
+    deck_id = a.deck_id or _deck_id(a, inp, deck)
+    led = a.ledger or Path(os.environ.get("NAPKIN_DECK_LEDGER") or Path.home() / ".napkin" / "deck-images" / "ledger.jsonl")
+    return vjobs.Ledger(led, deck_id), deck_id
+
+
+def _picture_room(a, inp, deck: dict) -> tuple:
+    """``(spent, cap, room)``: what this deck's pictures have spent, its cap, and whether one more gap-fill picture fits (deck-picture-controls:
+    the spare fill may repeat a picture only when generation is off or capped out)."""
+    from visuals import jobs as vjobs   # noqa: PLC0415
+    ledger, _ = _picture_ledger(a, inp, deck)
+    spent = vjobs.spent_usd(vjobs.load_manifest(a.images_cache or (a.stages / "images")), ledger)
+    cap = min(float(a.cap_usd if a.cap_usd is not None else vjobs.CAP_DEFAULT_USD), vjobs.CAP_MAX_USD,
+              float(os.environ.get("NAPKIN_DECK_IMAGES_MAX_USD") or vjobs.CAP_DEFAULT_USD))
+    return spent, cap, pc.fill_model(cap - spent) is not None
+
+
+def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, deck_ctx, rep: dict, generate: str = "all", only=None,
+                extra_refs=(), acts=(), store=None):
     """The picture step (deck-image-gen), between the placed pictures and the layout plan. Prints the open card(s); makes pictures only for a
     ``--yes-cost`` that names a card's id. ``generate`` (deck-types: the type's recipe) narrows which empty slots generation may plan.
     Returns what imagegen.step returns."""
@@ -890,24 +911,38 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
         if a.images_reviewed:
             imagegen.record_safe_review(review, inp, deck, a.by)
             a.review.write_text(json.dumps({"review": review} if wrapped else review, indent=1, ensure_ascii=False))
-        deck_id = a.deck_id or _deck_id(a, inp, deck)
-        led = a.ledger or Path(os.environ.get("NAPKIN_DECK_LEDGER") or Path.home() / ".napkin" / "deck-images" / "ledger.jsonl")
+        ledger, deck_id = _picture_ledger(a, inp, deck)
         from visuals import jobs as vjobs   # noqa: PLC0415
-        ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), vjobs.Ledger(led, deck_id), deck_id,
-                           review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=look.brand_tokens((deck_ctx or {}).get("brand")).get("imagery_bans") or [],
-                           territory_usd=_territory_usd(a.stages), generate=generate)
+        bt = look.brand_tokens((deck_ctx or {}).get("brand"))
+        fill = a.images == "auto"
+        ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), ledger, deck_id,
+                           review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=bt.get("imagery_bans") or [],
+                           territory_usd=_territory_usd(a.stages), generate=generate, only=only if fill else None, fill=fill,
+                           extra_refs=extra_refs, palette=pc.palette_line(bt))
         ctx.production_note = (rep.get("production") or {}).get("card")   # 'Production: N picked, M not reachable' on the card (no cost)
         res = imagegen.step(ctx, a.images, a.yes_cost, a.hero, a.retry_unknown, a.remake_style, remake=[x.strip() for v in a.remake for x in v.split(',') if x.strip()])
+        if acts and store is not None:   # deck-picture-controls: the person's paid clicks (Try again, Change this picture, Make final)
+            ctx.extra_refs = list(extra_refs or ())[:3]
+            imagegen.run_picture_actions(ctx, store, list(acts), deck, pc.library(deck, [a.stages]))
     except (imagegen.GenError, images.ImageError) as e:
         raise SystemExit(f"refused: {e}")
-    rep["images"] = {"mode": a.images, "cards": {k: {"id": c["id"], "usd": c["usd"]} for k, c in res["cards"].items()},
+    rep["images"] = {"mode": a.images, "cards": {k: {"id": c["id"], "usd": c["usd"]} for k, c in res["cards"].items()}, "stopped_fill": res.get("stopped"),
                      "spent_usd": vjobs.spent_usd(ctx.manifest, ctx.ledger), "cap_usd": ctx.cap,
                      "client_to_runway": res["plan"].get("client_to_runway"),   # the policy that applied, said in the report too
                      "made": (res["made"] or {}).get("created", 0), "stopped": (res["made"] or {}).get("stopped"),
                      "held": [f"{r['slide']}.{r['slot']}: {r.get('reason')}" for r in res["plan"]["slots"].values() if r["status"] in ("held", "rejected")],
-                     "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": "generic template"}
+                     "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": _refusal_used(r)}
                                   for r in res["plan"]["slots"].values() if r.get("subject_refused")]}
     return res
+
+
+def _refusal_used(r: dict) -> str:
+    """What a slot whose brief the lint refused got instead, in words (deck-picture-controls: never 'generic template' when nothing was made)."""
+    if r.get("status") == "held":
+        return "no picture"
+    return {"template": "generic template", "stripped": "the brief with the refused words taken out", "slide": "a scene from the slide's own words",
+            "territory": "a subject from the territory"}.get(
+        r.get("subject_source"), "generic template")
 
 
 def _shorten_ledger(a, inp, deck: dict):
@@ -1080,7 +1115,8 @@ def main(argv=None):
                     help="existing: only pictures we already have. generated: also pictures made for empty slots (same as --images plan unless --images says more)")
     ap.add_argument("--images", choices=imagegen.MODES, default="off",
                     help="make pictures for the empty slots (deck-image-gen): subjects (the subject card; with --yes-cost the one model call), plan (the "
-                         "picture card, no network) or live (make exactly the jobs on the card --yes-cost names). off: nothing is planned")
+                         "picture card, no network) or live (make exactly the jobs on the card --yes-cost names). auto (deck-picture-controls, the "
+                         "switch on): the slots the deck is short of get pictures at once, within the cap, no card. off: nothing is planned")
     ap.add_argument("--yes-cost", metavar="CARD_ID", help="a person's yes to ONE card: its id (c_ and 8 hex). A missing, different or stale id is refused before any call")
     ap.add_argument("--hero", action="append", default=[], metavar="SLIDE.SLOT", help="ask for a final (pro) picture of an approved, guard-checked draft (a card of its own)")
     ap.add_argument("--retry-unknown", action="store_true", help="put jobs whose create got no answer (they may be charged) on the card again")
@@ -1089,11 +1125,13 @@ def main(argv=None):
     ap.add_argument("--remake-style", action="store_true", help="put pictures made with another Style Pack on the card (a changed pack never remakes by itself)")
     ap.add_argument("--marks", type=Path, help="the parts marked Confidential, JSON [{path, text, kind}] (an empty list is a real answer); they no longer hold a picture or a shorten request (owner, 26 Nov 2026)")
     ap.add_argument("--images-cache", type=Path, help="where the picture jobs, plan and manifest live (default: <stages>/images)")
+    ap.add_argument("--pictures-store", type=Path, help="deck-picture-controls: where each slot's picture versions live (default: the images cache); "
+                                                         "the server keeps it per document so a rebuild keeps every version")
     ap.add_argument("--deck-id", help="DEV ONLY (needs --dev): the id the spend ledger counts this deck under. Normally it comes from the deck's content (the document id, "
                                       "or a hash of the brief and the deck title), so a copied folder shares one cap")
     ap.add_argument("--ledger", type=Path, help="DEV ONLY (needs --dev): the spend ledger file (normally $NAPKIN_DECK_LEDGER or ~/.napkin/deck-images/ledger.jsonl)")
     ap.add_argument("--dev", action="store_true", help="allow --deck-id and --ledger: they can split one deck's spend across ledgers, so they are for tests and tools that own both")
-    ap.add_argument("--cap-usd", type=float, default=None, help="a LOWER cap for this deck's pictures (default and most 2.50; the subject call and failures count)")
+    ap.add_argument("--cap-usd", type=float, default=None, help="a cap for this deck's pictures (default 2.00, at most 2.50; the subject call, the gap fill, Review actions and failures count)")
     ap.add_argument("--images-reviewed", action="store_true", help="record a person's review of a sensitive brief in --review (needs --by human:<id>)")
     ap.add_argument("--by", help="who reviewed (human:<id>) with --images-reviewed")
     ap.add_argument("--images-only", action="store_true", help="rebuild from the recorded stages only (never a text model); refuses if any text stage is missing")
@@ -1414,6 +1452,9 @@ def main(argv=None):
             brief_doc = next((d for d, app in ((deck_ctx or {}).get("apps") or {}).items() if app == "ie.napkin.brief-maker"), None)
             bx = (images.brand_example_assets(_brand_examples(deck_ctx, placeable=False), a.stages)   # every file: the reference ones are counted
                   if a.pictures and _brand_examples(deck_ctx) and kind != "investor" else None)
+            # deck-picture-controls: with the gap fill on and money under the cap, a repeated picture is released for a made one after the
+            # binders ran (release_repeats), and given back if none is made: the check before the fill and the report agree
+            fill_room = a.images == "auto" and a.pictures != "none" and _picture_room(a, inp, deck)[2]
             spare_reuse = not (bx and bx["pool"])   # Brand Clan examples wait: an unused example is shown before a Production picture repeats
             if prod or picker_src:   # after a person's own pictures (kept), before the empty slots and the image step (a filled or rights-pending slot is never planned)
                 if picker_src:
@@ -1458,14 +1499,37 @@ def main(argv=None):
                         evm = ""
                 deck["meta"]["scene"] = scn.scene_brief(inp, st, evm)
                 deck["meta"]["scene_names"] = scn.names_for(inp, a.client, [a.project, a.agency])
+            # deck-picture-controls: the person's Review actions on the pictures, the versions they picked, and the enough-pictures check
+            refs_map = pc.slot_refs(deck, terr)
+            pstore = pc.Store(a.pictures_store or a.images_cache or (a.stages / "images"))
+            acts = pc.pending(review, refs_map, pstore)
+            pc.apply_free(pstore, acts, deck, pc.library(deck, [a.stages]), prod, bx, images.deck_names(deck), a.stages)
+            pc.place(deck, pstore, refs_map, a.stages)
+            ptypes = rec["pictures"]["types"] if rec and not a.pictures_asked else None
+            pre = pc.check(deck, a.pictures or "none", ptypes)
+            released = {}
+            if fill_room:
+                released = pc.release_repeats(deck, pre["repeats"], pstore, refs_map)
+                pc.ensure_slots(deck, pre["short"])
+            short_keys = [refs_map[r] for r in pre["short"] if r in refs_map]
+            paid = [x for x in acts if x["action"] in pc.PAID]
+            if paid and a.images == "off":
+                for x in paid:
+                    pstore.messages[x["ref"]] = "Making pictures is off on this engine, so nothing was made or spent"
+            xrefs = imagegen.production_refs(prod, a.stages) if a.images != "off" and ((fill_room and short_keys) or paid) else []
             if a.images != "off":
-                plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all")
+                plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all",
+                                       only=short_keys, extra_refs=xrefs, acts=paid, store=pstore)
             gen = images.load_generated(a.stages) if a.pictures else None
             if gen:
                 bound_gen = images.bind_generated(deck, gen, terr, images.deck_names(deck), imagegen.words_sha(deck))
                 if bound_gen.get("stale"):
                     stale_gen.append({"check": "image_missing", "level": "warn", "slide": deck["order"][0],
                                       "message": f"{bound_gen['stale']} generated picture(s) were made for other words than this deck now has, so none was used: make them again from a card"})
+            if released:   # a repeat the gap fill did not replace comes back: a repeat before an empty slot
+                pc.restore_released(deck, released)
+            pc.place(deck, pstore, refs_map, a.stages)   # the person's picks and Make final win over every binding
+            pc.settle(deck, pstore, refs_map, pc.library(deck, [a.stages]))
             images.prune_assets(deck)
             stamped = images.stamp_review(deck, review, a.approver)
             hold = deck["meta"].get("style_hold") or (frames or {}).get("style_hold")   # one hold: a failed pack load (look stamping) or the frames plan's
@@ -1483,6 +1547,18 @@ def main(argv=None):
                 "file": frames["run"]["file"], "sha256_12": frames["run"]["sha256_12"], "frames_version": frames.get("version"),
                 "same_brief": frames["run"]["same_brief"]}}
         rep["pictures"] = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": held, "review": stamped}
+        post = pc.check(deck, a.pictures or "none", ptypes)
+        spent, cap, _ = _picture_room(a, inp, deck)
+        auto = a.images == "auto"
+        rep["pictures"].update(wanted=post["wanted"], distinct=post["distinct"], repeats=post["repeats"], short=post["short"],
+                               made=post["by_source"].get("generated", 0), spent_usd=round(spent, 2), cap_usd=round(cap, 2), auto=auto,
+                               line=pc.line(post, spent, cap, auto, drafts=not pc.has_final(deck)))
+        stopped = ((rep.get("images") or {}).get("stopped_fill")) if auto else None
+        if stopped:
+            rep["pictures"]["stopped"] = stopped
+        pc.write_view(a.out, pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
+                                              on=a.images != "off", stopped=stopped,
+                                              refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0)))
     if a.images != "off" and plan_res:
         imagegen.mark_planned(deck, plan_res["plan"])
     rep["stages"]["assemble"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}

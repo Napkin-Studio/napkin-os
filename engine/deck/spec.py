@@ -777,7 +777,7 @@ def lean_budget(type_: str, profile: dict | None = None) -> dict:
 #: The default density by ``inputs.format``: a presented pitch is lean, a leave-behind keeps today's budgets.
 DENSITY_DEFAULTS = {"pitch": "lean", "full": "detailed"}
 PICTURE_SOURCES = ("existing", "generated")
-PICTURE_CAP_USD_DEFAULT = 2.5
+PICTURE_CAP_USD_DEFAULT = 2.0   # deck-picture-controls (Sai, 1 Dec 2026): $2.00 a deck, the engine default and UAT
 PICTURE_CAP_USD_MAX = 10
 BRAND_WEARS = ("agency", "client", "co_branded")
 STYLE_PACK_USES = ("territory", "other")

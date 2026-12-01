@@ -351,6 +351,17 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .pslide .pimgs img{width:100%;min-height:0;flex:1 1 0;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 .slide .pimgs img{width:100%;min-height:0;flex:1 1 0;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 .pimgs.many{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:6px}.pimgs.many img{flex:none;height:auto;aspect-ratio:16/9;min-height:0}
+/* deck-picture-controls: a picture on a Review slide is a button that opens its panel (Present stays plain) */
+.slide .pimgs .picbtn{display:flex;flex:1 1 0;min-height:0;padding:0;border:0;background:none;border-radius:10px;cursor:pointer}
+.slide .pimgs .picbtn img{flex:1 1 auto;height:100%}
+.picbtn:focus-visible,.vthumb:focus-visible{outline:2px solid var(--tool);outline-offset:2px}
+.picbtn[aria-expanded="true"] img{outline:2px solid var(--tool);outline-offset:2px}
+.vers{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.vthumb{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:4px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:11px;color:var(--ink2)}
+.vthumb[aria-pressed="true"]{border-color:var(--tool);background:var(--tool-soft)}
+.vthumb img{width:84px;height:56px;object-fit:cover;border-radius:6px;display:block}
+.pic-tray{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft)}
+.pic-tray ul{margin:6px 0 8px;padding-left:16px;font-size:12px;line-height:1.5}
 .doc .thumb-img{width:64px;height:44px;border-radius:6px;object-fit:cover;border:1px solid var(--line);flex-shrink:0}
 .slide ul{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:12px;max-width:62%}
 .slide li{display:flex;gap:12px;align-items:flex-start;font-size:clamp(14px,1.5vw,17px);line-height:1.45}
@@ -2382,7 +2393,86 @@ var DeckLogic = (function () {
     return out;
   }
 
+  // ── deck-picture-controls: the switch and Review's picture panel (mirrors Production's ShotBooth: Versions, Change this picture, Apply /
+  // Keep both / Discard, Try again, Replace, Remove, Make final; no price on any button, owner 2026-10-13). The engine decides and writes
+  // pictures.json; the page writes only the person's action (review.pictures) and asks for a build. ──
+  /** The switch "Make pictures when the deck is short": look.make_pictures.on; on when never set (the engine's default). */
+  function makePicturesOf(data) {
+    var mp = isObj(data) && isObj(data.look) && isObj(data.look.make_pictures) ? data.look.make_pictures : null;
+    return mp && typeof mp.on === 'boolean' ? { on: mp.on, chosen: true } : { on: true, chosen: false };
+  }
+  function makePicturesPatch(on, at) { return { look: { make_pictures: { on: !!on, by: 'person', at: at, via: 'start' } } }; }
+  var PIC_ACTIONS = ['try_again', 'change', 'final', 'pick', 'apply', 'keep_both', 'discard', 'delete', 'replace', 'remove'];
+  var PIC_REF = /^s[0-9]{2,3}\.[a-z][a-z0-9_]{1,23}$/;
+  /**
+   * The patch for one picture action: { review: { pictures: { 's05.picture': { action, by, at, version, words, mode, source, key } } } }. A merge
+   * patch replaces the slot's last action whole (the fields it does not use are null). Null for an unknown action, a bad slot, Change with no
+   * words, or a version action with no version.
+   */
+  function pictureActionPatch(ref, action, o, by, at) {
+    o = o || {};
+    if (!PIC_REF.test(String(ref)) || PIC_ACTIONS.indexOf(action) < 0) return null;
+    var words = String(o.words == null ? '' : o.words).replace(/\s+/g, ' ').trim().slice(0, 1000);
+    if (action === 'change' && !words) return null;
+    var v = Number(o.version);
+    var needsV = ['pick', 'apply', 'keep_both', 'discard', 'delete'].indexOf(action) >= 0;
+    if (needsV && !(v >= 1 && Math.floor(v) === v)) return null;
+    if (action === 'replace' && !(o.source && o.key)) return null;
+    var row = { action: action, by: by, at: at, version: needsV ? v : null, words: action === 'change' ? words : null,
+      mode: action === 'change' ? (o.mode === 'redraw' ? 'redraw' : 'parts') : null, source: action === 'replace' ? String(o.source) : null,
+      key: action === 'replace' ? String(o.key).slice(0, 80) : null };
+    var out = { review: { pictures: {} } };
+    out.review.pictures[ref] = row;
+    return out;
+  }
+  var PIC_KIND_WORD = { production: 'Production', brand: 'Brand Clan', generated: 'Made', edited: 'Changed', original: 'Original', upload: 'Yours' };
+  /**
+   * What the panel shows for one picture slot, from pictures.json: its versions (current marked), the proposal waiting for Apply / Keep both /
+   * Discard, what it may do, the last word on an action, the pictures Replace offers (the deck's others, never this one), the models for the
+   * send tray and the one spend line. Null when the engine wrote nothing for that slot.
+   */
+  function picturePanel(view, ref) {
+    if (!isObj(view) || !isObj(view.slots) || !isObj(view.slots[ref])) return null;
+    var x = view.slots[ref], vs = Array.isArray(x.versions) ? x.versions : [];
+    var cur = vs.filter(function (v) { return v && v.current; })[0] || null;
+    var prop = vs.filter(function (v) { return v && v.proposal; }).slice(-1)[0] || null;
+    var shown = vs.filter(function (v) { return v && !v.proposal; }).map(function (v) {
+      return { version: v.version, label: str(v.label) || ('v' + v.version + ' · ' + (PIC_KIND_WORD[v.kind] || 'Picture')), current: !!v.current, thumb: str(v.thumb),
+        canDelete: !!v.can_delete, words: v.words ? str(v.words) : '' };
+    });
+    var lib = (Array.isArray(view.library) ? view.library : []).filter(function (l) { return isObj(l) && l.on !== ref; }).map(function (l) {
+      return { source: str(l.source), key: str(l.key), label: str(l.label), thumb: str(l.thumb) };
+    });
+    var can = isObj(x.can) ? x.can : {};
+    var models = isObj(view.models) ? view.models : {};
+    return { ref: ref, slide: str(x.slide), slot: str(x.slot), removed: !!x.removed, holds: !!x.holds, current: cur ? cur.version : null,
+      thumb: str(x.thumb), versions: shown, proposal: prop ? { version: prop.version, thumb: str(prop.thumb), words: prop.words ? str(prop.words) : '' } : null,
+      can: { tryAgain: !!can.try_again, change: !!can.change, final: !!can.final, replace: can.replace !== false, remove: !!can.remove },
+      message: x.message ? str(x.message) : '', label: x.label ? str(x.label) : '', library: lib,
+      models: { tryAgain: str(models.try_again) || 'Gemini 3 Pro on Runway', change: str(models.change) || 'Gemini 3 Pro on Runway', final: str(models.final) || 'Magnific Precision Upscaler v2 on Runway' },
+      line: str(view.line), stopped: view.stopped ? str(view.stopped) : '', on: view.on !== false, refs: Number(view.refs) || 0 };
+  }
+  /** The send tray before a paid action (Production's EditTray): what goes, "<model> on Runway", Cancel and Send. No price. */
+  function pictureTray(panel, action, words, mode) {
+    if (!panel) return null;
+    var cur = panel.current ? 'This picture (v' + panel.current + ')' : 'This picture';
+    var frames = function (n) { return n ? [{ what: n + (n === 1 ? ' reference frame' : ' reference frames'), detail: 'from Production, so the people, the place and the light match' }] : []; };
+    var refs = frames(Math.min(panel.refs, 3));
+    if (action === 'change') {
+      var w = String(words || '').trim();
+      return { title: 'Change this picture', send: mode === 'redraw' ? 'Redraw' : 'Send', model: panel.models.change,
+        items: [{ what: cur, detail: mode === 'redraw' ? 'drawn again from your words; the place, the light and the style stay' : 'changed only where your words say' },
+          { what: 'Your words', detail: w ? '“' + w + '”' : 'what you type above' }].concat(frames(Math.min(panel.refs, 2))) };   // a change sends at most 2
+    }
+    if (action === 'try_again') return { title: 'Try again', send: 'Send', model: panel.models.tryAgain,
+      items: [{ what: 'The same brief', detail: 'a new picture from the words this one was made from' }].concat(refs) };
+    if (action === 'final') return { title: 'Make final', send: 'Send', model: panel.models.final,
+      items: [{ what: cur, detail: 'kept as it is, at twice the size' }] };
+    return null;
+  }
+
   return {
+    makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
@@ -2892,6 +2982,7 @@ var DeckProd = (function () {
         return '<button class="pick" data-size="' + z.id + '" aria-pressed="' + (sz.canvas === z.id) + '"><b>' + esc(z.label) + '</b><span>' + esc(z.note) + (sz.dflt === z.id ? ' (default)' : '') + '</span></button>';
       }).join('') + '</div>' +
       (format === 'full' ? '<p class="note" style="margin-top:8px" data-format-note>Every slide in story order, more words per slide, pictures on the cover only. The pages default to A4 landscape; change it under Slide size above.</p>' : '') +
+      mkPicsSwitch(s) +
       '</section>';
   }
 
@@ -3832,12 +3923,12 @@ var DeckProd = (function () {
       if (!lines.length) return '';
       return lines.map(function (t) { return '<li><span class="dot"></span><span>' + esc(t) + '</span></li>'; }).join('');
     }).join('');
-    var pics = slidePics(id);
+    var pics = slidePics(id, true);
     return { items: items, sl: sl, pics: pics, n: (pics.match(/<img /g) || []).length };
   }
 
   // ── the deck's pictures, read from the built deck.html (see DeckLogic.picturesFromHtml) ──
-  var PICS = {}, PICS_KEY = null, COVER_LOGO = '';
+  var PICS = {}, PICS_KEY = null, COVER_LOGO = '', PICVIEW = null;
   function picsKey(s) {
     var a = s.raw && s.raw.deck && s.raw.deck.assets, p = s.raw && s.raw.production && s.raw.production.picks;
     return Object.keys(a || {}).sort().join(',') + '|' + (Array.isArray(p) ? p.map(function (x) { return x && x.key; }).join(',') : '') + '|' + ((s.run && s.run.state) || '');
@@ -3855,11 +3946,22 @@ var DeckProd = (function () {
         COVER_LOGO = L.coverLogoFromHtml(html);
         if (Object.keys(PICS).length || COVER_LOGO) render();
       }).catch(function () { PICS_KEY = null; /* the engine holds no deck.html yet: no pictures to draw; the next render asks again */ });
+      // deck-picture-controls: the picture panel's versions, thumbnails and the spend line (an engine without it leaves the panel out)
+      fetchDeckFile('pictures.json').then(function (f) {
+        try { PICVIEW = JSON.parse(new TextDecoder('utf-8').decode(f.bytes)); } catch (e) { PICVIEW = null; }
+        if (view.picSent && !(JOB && BUSY_JOB[JOB.state])) view.picSent = null;
+        render();
+      }).catch(function () { PICVIEW = null; });
     } catch (e) { /* no host */ }
   }
-  function slidePics(id) {
+  function slidePics(id, clickable) {
     var m = PICS[id];
-    return m ? Object.keys(m).map(function (k) { return '<img src="' + esc(m[k]) + '" alt="Picture on this slide" data-pic="' + esc(k) + '">'; }).join('') : '';
+    return m ? Object.keys(m).map(function (k) {
+      var img = '<img src="' + esc(m[k]) + '" alt="Picture on this slide" data-pic="' + esc(k) + '">';
+      if (!clickable) return img;   // Present stays clean: only Review's pictures open the panel
+      var open = !!(view.pic && view.pic.slide === id && view.pic.slot === k);
+      return '<button type="button" class="picbtn" data-picopen="' + esc(id + '.' + k) + '" aria-expanded="' + open + '" aria-label="Change, replace or remove this picture">' + img + '</button>';
+    }).join('') : '';
   }
 
   /** The changes asked for on a slide that wait for the next build, said plainly (UAT 2026-11-22: they were recorded and nothing showed). */
@@ -3944,7 +4046,7 @@ var DeckProd = (function () {
       '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (inAx ? 'A' + n : String(n).padStart(2, '0')) + '</span></div></div>' +
       '<div class="card" style="margin-top:14px;padding:14px 18px;border-radius:16px;box-shadow:none"><div class="eyebrow" style="margin-bottom:6px">Speaker notes</div>' + notesHtml(sl) + '</div></section>' +
-      '<aside class="side"><div class="frost" style="padding:16px"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s) + prodPanel(s, id) +
+      '<aside class="side">' + picLine() + picPanel(s, id) + '<div class="frost" style="padding:16px"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s) + prodPanel(s, id) +
       '<div class="card" style="padding:16px"><div style="font-size:13px;font-weight:600;margin-bottom:8px">Ask for a change</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
         [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
       '</div>' + queuedChanges(s, id) + '<p class="note" style="margin-top:10px;font-size:12px;color:var(--ink3)">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div></aside></main>';
@@ -4118,6 +4220,10 @@ var DeckProd = (function () {
     if (fm != null) return '[data-format="' + cssEsc(fm) + '"]';
     var zs = ae.getAttribute('data-size');
     if (zs != null) return '[data-size="' + cssEsc(zs) + '"]';
+    var po = ae.getAttribute('data-picopen');
+    if (po != null) return '[data-picopen="' + cssEsc(po) + '"]';
+    if (ae.getAttribute('data-mkpics') != null) return '[data-mkpics]';
+    if (ae.id === 'picWords') return '#picWords';
     return '';
   }
 
@@ -4173,6 +4279,7 @@ var DeckProd = (function () {
     });
     ['client', 'project', 'agency'].forEach(function (id) { var el = document.getElementById(id); if (el) pending[id] = el.value; });
     var t = document.getElementById('ptext'); if (t) pending.text = t.value;
+    var pw = document.getElementById('picWords'); if (pw && typeof pw.value === 'string') view.picWords = pw.value;
   }
 
   function now() { return new Date().toISOString(); }
@@ -4204,6 +4311,102 @@ var DeckProd = (function () {
       '<p class="note" style="margin-top:10px;font-size:12px;color:var(--ink3)" data-prod-fetch>' + esc(pv.fetchLine) + '</p>' +
       '<p class="note" style="margin-top:6px;font-size:12px;color:var(--ink3)" data-prod-look>' + esc(pv.lookLine) + '</p></div>';
   }
+  // ── deck-picture-controls: Review's picture panel (Production's ShotBooth words; no price on any button) ──
+  function mkPicsSwitch(s) {
+    var mp = L.makePicturesOf(s.raw);
+    return '<div class="eyebrow dark" style="margin:14px 0 8px" id="dmkpics-h">Pictures</div>' +
+      '<div class="row" role="group" aria-labelledby="dmkpics-h" data-mkpics-switch><button type="button" class="btn sm" data-mkpics="' + (mp.on ? '0' : '1') + '" role="switch" aria-checked="' + mp.on + '">' +
+      'Make pictures when the deck is short: ' + (mp.on ? 'On' : 'Off') + '</button></div>' +
+      '<p class="note" style="margin-top:8px" data-mkpics-note>' + (mp.on
+        ? 'When slides are short of a picture, the deck makes draft pictures for them, within this deck’s picture limit. You can change or remove each one on Review.'
+        : 'Off: when slides are short of a picture, the deck asks you first.') + '</p>';
+  }
+  function picBusy() { return !!(JOB && BUSY_JOB[JOB.state]); }
+  function picLine() {
+    var pv = PICVIEW;
+    if (!pv || !pv.line) return '';
+    return '<p class="note" data-pic-line style="margin:0 0 10px;font-size:12px">' + esc(pv.line) + '</p>' +
+      (pv.stopped ? '<div class="callout" data-pic-stopped style="margin:0 0 10px">' + esc(pv.stopped) + '</div>' : '');
+  }
+  function picPanel(s, slideId) {
+    var pic = view.pic;
+    if (!pic || pic.slide !== slideId) return '';
+    var ref = pic.slide + '.' + pic.slot, pv = L.picturePanel(PICVIEW, ref), busy = picBusy();
+    var dis = busy ? ' disabled' : '';
+    var head = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:13px">Picture</b>' +
+      (pv && pv.label ? '<span class="pill warn">' + esc(pv.label) + '</span>' : '') + '<div class="spacer"></div><button type="button" class="btn sm" data-picclose="1" aria-label="Close the picture panel">Close</button></div>';
+    if (!pv) return '<div class="card" style="padding:16px" data-pic-panel role="region" aria-label="Picture">' + head + '<p class="note">The engine has not said what this picture can do yet. Build the deck again to work on it.</p></div>';
+    var vers = pv.versions.length ? '<div class="eyebrow" style="margin-top:4px">Versions</div><div class="vers" role="group" aria-label="Versions">' + pv.versions.map(function (v) {
+      return '<span style="display:flex;flex-direction:column;gap:2px"><button type="button" class="vthumb" data-picact="pick" data-picver="' + v.version + '" aria-pressed="' + v.current + '"' + (v.current ? ' aria-current="true"' : '') + dis + '>' +
+        (v.thumb ? '<img src="' + esc(v.thumb) + '" alt="">' : '') + '<span>' + esc(v.label) + (v.current ? ' · on the slide' : '') + '</span></button>' +
+        (v.canDelete ? '<button type="button" class="btn sm" style="height:24px;font-size:11px" data-picact="delete" data-picver="' + v.version + '"' + dis + '>Delete v' + v.version + '</button>' : '') + '</span>';
+    }).join('') + '</div>' : '';
+    var prop = pv.proposal ? '<div class="pic-tray" data-pic-proposal><div style="font-size:12px;font-weight:600">v' + pv.proposal.version + ' new' + (pv.proposal.words ? ': “' + esc(pv.proposal.words) + '”' : '') + '</div>' +
+      (pv.proposal.thumb ? '<img src="' + esc(pv.proposal.thumb) + '" alt="The new version" style="width:100%;max-width:220px;border-radius:8px;margin:6px 0">' : '') +
+      '<div class="row" style="gap:8px"><button type="button" class="btn sm dark" data-picact="apply" data-picver="' + pv.proposal.version + '"' + dis + '>Apply</button>' +
+      '<button type="button" class="btn sm" data-picact="keep_both" data-picver="' + pv.proposal.version + '"' + dis + '>Keep both</button><div class="spacer"></div>' +
+      '<button type="button" class="btn sm" data-picact="discard" data-picver="' + pv.proposal.version + '"' + dis + '>Discard</button></div></div>' : '';
+    var mode = view.picMode === 'redraw' ? 'redraw' : 'parts';
+    var change = pv.can.change ? '<div class="eyebrow" style="margin-top:12px">Change this picture</div>' +
+      '<div class="row" role="group" aria-label="How to change it" style="gap:6px;margin-top:6px">' +
+        [['parts', 'Change parts'], ['redraw', 'Redraw picture']].map(function (m) { return '<button type="button" class="btn sm" data-picmode="' + m[0] + '" aria-pressed="' + (mode === m[0]) + '"' + dis + '>' + m[1] + '</button>'; }).join('') + '</div>' +
+      '<p class="note" style="margin-top:6px;font-size:12px">' + (mode === 'redraw' ? 'Draws the picture again from your words. Keeps the place, the light and the style.' : 'Keeps this picture and changes only what you name.') + '</p>' +
+      '<label class="note" for="picWords" style="display:block;margin-top:6px;font-size:12px">Describe the change</label>' +
+      '<input class="field" id="picWords" maxlength="1000" placeholder="' + (mode === 'redraw' ? 'Two friends at a café table by the window' : 'Make the light warmer') + '" value="' + esc(view.picWords || '') + '"' + dis + '>' +
+      '<div class="row" style="margin-top:6px"><button type="button" class="btn sm dark" data-pictray="change"' + dis + '>' + (mode === 'redraw' ? 'Redraw' : 'Send') + '</button></div>' : '';
+    var more = '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">' +
+      (pv.can.tryAgain ? '<button type="button" class="btn sm" data-pictray="try_again"' + dis + '>Try again</button>' : '') +
+      (pv.can.replace && pv.library.length ? '<button type="button" class="btn sm" data-picact="replace_open" aria-expanded="' + !!view.picReplace + '"' + dis + '>Replace</button>' : '') +
+      (pv.can.remove ? '<button type="button" class="btn sm" data-picact="remove"' + dis + '>Remove</button>' : '') +
+      (pv.can.final ? '<button type="button" class="btn sm" data-pictray="final"' + dis + '>Make final</button>' : '') + '</div>';
+    var repl = view.picReplace && pv.library.length ? '<div class="eyebrow" style="margin-top:10px">Pictures this deck holds</div><div class="vers" role="group" aria-label="Replace with">' + pv.library.map(function (l) {
+      return '<button type="button" class="vthumb" data-picact="replace" data-picsrc="' + esc(l.source) + '" data-pickey="' + esc(l.key) + '"' + dis + '>' + (l.thumb ? '<img src="' + esc(l.thumb) + '" alt="">' : '') + '<span>' + esc(l.label) + '</span></button>';
+    }).join('') + '</div>' : '';
+    var tray = '';
+    if (view.picTray) {
+      var t = L.pictureTray(pv, view.picTray, view.picWords, mode);
+      if (t) tray = '<div class="pic-tray" role="dialog" aria-label="' + esc(t.title) + '" data-pic-tray><b style="font-size:12px">' + esc(t.title) + '</b><ul aria-label="What goes">' +
+        t.items.map(function (it) { return '<li><b>' + esc(it.what) + '</b>' + (it.detail ? '<span class="note"> · ' + esc(it.detail) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+        '<div class="row" style="gap:8px;align-items:center" title="Nothing is sent until you press ' + esc(t.send) + '."><span class="mono" style="font-size:11px;color:var(--ink3);flex:1">' + esc(t.model) + '</span>' +
+        '<button type="button" class="btn sm" data-pictraycancel="1">Cancel</button><button type="button" class="btn sm dark" data-picact="' + esc(view.picTray) + '"' + dis + '>' + esc(t.send) + '</button></div></div>';
+    }
+    var status = busy && view.picSent ? '<p class="note" role="status" data-pic-busy style="margin-top:10px">Working on it on Runway. The deck builds again when it is back.</p>'
+      : (pv.message ? '<p class="note" role="status" data-pic-message style="margin-top:10px">' + esc(pv.message) + '</p>' : '');
+    var removed = pv.removed ? '<p class="note" data-pic-removed>Removed: the slide uses its text layout. Pick a version to bring a picture back.</p>' : '';
+    return '<div class="card" style="padding:16px" data-pic-panel="' + esc(ref) + '" role="region" aria-label="Picture" aria-busy="' + busy + '">' + head + removed + vers + prop + change + more + repl + tray + status + '</div>';
+  }
+  /** One click in the panel: view state, or the person's action written to review.pictures and a build asked for. */
+  function picClick(s, a) {
+    if (a.picopen) {
+      var m = /^(s[0-9]{2,3})\.([a-z][a-z0-9_]{1,23})$/.exec(a.picopen);
+      if (m) view.pic = (view.pic && view.pic.slide === m[1] && view.pic.slot === m[2]) ? null : { slide: m[1], slot: m[2] };
+      view.picTray = null; view.picReplace = false;
+      return render();
+    }
+    if (a.picclose !== undefined) { view.pic = null; view.picTray = null; view.picReplace = false; return render(); }
+    if (a.picmode) { stashDraft(); view.picMode = a.picmode === 'redraw' ? 'redraw' : 'parts'; return render(); }
+    if (a.pictraycancel !== undefined) { stashDraft(); view.picTray = null; return render(); }
+    if (a.pictray) {
+      stashDraft();
+      if (a.pictray === 'change' && !String(view.picWords || '').trim()) { toast('Say what to change.'); return render(); }
+      view.picTray = a.pictray; return render();
+    }
+    if (!view.pic) return;
+    if (a.picact === 'replace_open') { view.picReplace = !view.picReplace; return render(); }
+    if (picBusy()) { toast('The engine is still working on this deck.'); return; }
+    stashDraft();
+    var ref = view.pic.slide + '.' + view.pic.slot;
+    var pt = L.pictureActionPatch(ref, a.picact, { version: a.picver, words: view.picWords, mode: view.picMode, source: a.picsrc, key: a.pickey }, 'person', now());
+    if (!pt) { toast(a.picact === 'change' ? 'Say what to change.' : 'That cannot be done to this picture.'); return render(); }
+    put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
+    view.picTray = null; view.picReplace = false; view.picSent = a.picact;
+    if (a.picact === 'change') view.picWords = '';
+    PICS_KEY = null;
+    toast({ try_again: 'Sent. A new picture is on its way.', change: 'Sent. The changed picture comes back to apply or discard.', final: 'Sent. The final picture is on its way.' }[a.picact] || 'Done. The deck builds again with it.');
+    startBuild();
+    return render();
+  }
+
   function prodSwap(s, a) {
     var pt = typeof DeckProd !== 'undefined' ? DeckProd.swapPatch(DeckProd.prodView(s.raw), a.prodSwap, a.prodKey, 'You', now()) : null;
     if (!pt) { toast('That picture is not a candidate for this slot.'); return render(); }
@@ -4449,6 +4652,12 @@ var DeckProd = (function () {
       if (zp) { stashDraft(); put(zp, 'slide size ' + a.size, 'look'); }
       return render();
     }
+    if (a.mkpics !== undefined) {   // deck-picture-controls: Make pictures when the deck is short
+      stashDraft();
+      put(L.makePicturesPatch(a.mkpics === '1', now()), 'make pictures when the deck is short: ' + (a.mkpics === '1' ? 'on' : 'off'), 'look');
+      return render();
+    }
+    if (a.picopen || a.picclose !== undefined || a.picmode || a.pictray || a.pictraycancel !== undefined || a.picact) return picClick(s, a);
     if (a.kind || a.format) stashDraft();
     if (a.kind) { pending.kind = a.kind; return render(); }
     if (a.format) { pending.format = a.format; return render(); }

@@ -19,6 +19,7 @@ images pass reads, like frames.json). The API key is read by ``visuals.runway.ap
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -30,12 +31,13 @@ from visuals import jobs, lint, policy as vpolicy, runway, safety
 from visuals import style as vstyle
 
 from . import images, spec
+from . import picture_controls as pc
 from . import theme as themes
 
 RAILS_VERSION = "1"
 DECK_RAILS = "No recognisable real people or public figures. No charts, graphs, diagrams, numbers or screens with content."
 SUBJECT_MAX, PROMPT_MAX = images.SUBJECT_MAX, images.PROMPT_MAX
-MODES = ("off", "subjects", "plan", "live")
+MODES = ("off", "subjects", "plan", "live", "auto")   # auto: deck-picture-controls, the gap fill within the cap (no card click)
 #: The slides whose dominant picture may become a hero: the cover, the idea, and any slide laid out full bleed.
 HERO_TYPES = ("title", "idea")
 HERO_LAYOUTS = ("full_bleed_statement", "cover_image")
@@ -122,8 +124,8 @@ def candidate_slots(deck: dict, territories=None, generate: str = "all") -> list
                                                                "reason": "no picture yet: no territory run and none supplied"}}
         for name, v in (s.get("slots") or {}).items():
             im = v.get("image") if isinstance(v, dict) and v.get("kind") == "image" else None
-            if not im or im.get("status") != "empty" or not name.startswith("picture") or im.get("kind") in ("frame", "screenshot", "logo"):
-                continue
+            if not im or im.get("status") != "empty" or im.get("removed") or not name.startswith("picture") or im.get("kind") in ("frame", "screenshot", "logo"):
+                continue   # removed: a person took the picture off (deck-picture-controls); the gap fill never refills it
             if (im.get("from") or {}).get("kind") in ("upload", "territory_frame", "brand", "production"):   # production: a rights-pending pull leaves the plan too
                 continue
             aspect = images.slot_aspect(im["aspect"], spec.picture_of(s)[0], name, cv)   # deck-slide-size: the bleed at 4:3 / A4 is made 3:2; 16:9 as declared
@@ -202,6 +204,25 @@ def request_sha(req: dict) -> str:
     return hashlib.sha256(json.dumps(req, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
+def row_sha(req: dict, row: dict) -> str:
+    """One slot's part of a stage g request, with what every slot shares (setting, banned imagery, scene): the gap fill keeps a subject while
+    this is unchanged, whatever other slots are asked about later (deck-picture-controls: never pay twice for an unchanged request)."""
+    return request_sha({"row": row, **{k: req.get(k) for k in ("setting", "banned_imagery", "scene")}})
+
+
+def fill_subjects(stages: Path, req: dict) -> dict | None:
+    """The recorded stage g when it holds a subject for every slot ``req`` asks about, each written for the same row (row_sha); else None."""
+    p = Path(stages) / STAGE_G_FILE
+    try:
+        obj = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    have, subj = obj.get("rows_sha") or {}, obj.get("subjects") or {}
+    if all(r["key"] in subj and have.get(r["key"]) == row_sha(req, r) for r in req["slots"]):
+        return obj
+    return None
+
+
 def load_subjects(stages: Path, req: dict | None = None) -> dict | None:
     """The recorded stage g, or None. With ``req`` it must have been made for these inputs (its request hash): a recording for other words is
     stale and counts as missing, so a card asks again."""
@@ -260,6 +281,109 @@ def clause(subject: str) -> str:
     return first[:110] or subject[:110]
 
 
+#: A common word a brief used as a name (the names deny-list keeps it, lint.names_used): the plain word a rescued brief says instead, so the
+#: scene keeps its place and things ('office' -> 'workplace'). Anything else on the deny-list is a name and is taken out.
+NAME_SWAPS = {"office": "workplace", "cold": "chilled", "warm": "soft", "shop": "store", "category": "kind", "red": "deep red",
+              "include": "with", "sampling": "tasting", "rivals": "others", "unhurried": "slow"}
+#: The words that place a picture in time and space, read from the slide's own lines for the last-resort scene.
+_WHEN = ("dawn", "morning", "midday", "lunchtime", "afternoon", "evening", "dusk", "night", "commute", "weekend")
+_WHERE = {"desk": "at a desk", "office": "at a desk", "hybrid": "at a desk", "kitchen": "in a kitchen", "commute": "on the way to work",
+          "train": "on a train", "gym": "in a gym", "cafe": "in a cafe", "street": "on a street", "home": "at home", "shop": "in a store",
+          "store": "in a store", "garden": "in a garden"}
+
+
+def scrub(text: str, names: dict | None = None) -> str:
+    """``text`` with what the scene lint refuses taken out, keeping the scene: digits and ranges dropped ('aged 25-40'), number words made
+    word-free ('two or more coffees' -> 'a few coffees', 'one' -> 'a', 'half-drunk' dropped), the brief's names out (a client, a brand,
+    a place: with its 'in' or 'at'; a person who acts becomes 'a person'), a common word the brief used as a name swapped (NAME_SWAPS)."""
+    nm = names or {"words": set(), "phrases": []}
+    t = lint.plain(str(text or ""))
+    t = re.sub(r"\b(?:aged\s+|age\s+|ages\s+)?\d[\d,.]*(?:\s*(?:-|to|–)\s*\d[\d,.]*)?%?", " ", t, flags=re.I)
+    nums = "|".join(sorted(lint.NUMBER_WORDS, key=len, reverse=True))
+    t = re.sub(rf"(?<![\w'])(?:[\w']+-)*(?:half|quarter)(?:-[\w']+)*(?![\w'])", " ", t, flags=re.I)
+    t = re.sub(rf"\b(?:{nums})(?:\s+or\s+(?:more|fewer|less))?(?=\s+\w+s\b)", "a few", t, flags=re.I)
+    t = re.sub(r"\bone\b", "a", t, flags=re.I)
+    t = re.sub(rf"\b(?:{nums})\b", " ", t, flags=re.I)
+    words = set(nm.get("words") or ())
+
+    def is_name(w):
+        toks = lint.tokens(w)
+        return any(x in words or (x.endswith("s") and x[:-1] in words) for x in toks if len(x) >= 3) or \
+            any(re.search(rf"\b{re.escape(ph)}\b", " ".join(toks)) for ph in nm.get("phrases") or ())
+
+    out = []
+    for w in re.findall(r"\S+", t):
+        core = re.sub(r"^[^\w]+|[^\w]+$", "", w)
+        if core and is_name(core):
+            low = core.lower()
+            swap = next((NAME_SWAPS[x] for x in lint.tokens(low) if x in NAME_SWAPS), None)
+            if swap and all(x in NAME_SWAPS or len(x) < 3 for x in lint.tokens(low)):
+                out.append(w.replace(core, swap.capitalize() if core[:1].isupper() and not out else swap))
+                continue
+            out.append(w.replace(core, "\x00"))
+        else:
+            out.append(w)
+    t = " ".join(out)
+    t = re.sub(r"\b(?:in|at|from|near|of|by|with|for)\s+\x00(?:[,]?\s*(?:and|or|,)?\s*\x00)*[,]?", " ", t, flags=re.I)
+    t = re.sub(r"^\s*\x00(?:\s*\x00)*(?='s)?(?:'s)?(?=\s+\w+s\b)", "A person", t)   # a named person who acts
+    t = re.sub(r"\x00(?:'s)?", " ", t)
+    t = re.sub(r"\s+([,.;:])", r"\1", " ".join(t.split()))
+    t = re.sub(r"([,;])\s*([,;.])", r"\2", t).strip(" ,;")
+    return (t[:1].upper() + t[1:]) if t else ""
+
+
+def slide_scene(slide: dict, slide_type: str, names: dict | None = None) -> list:
+    """The last-resort scenes from the slide's OWN words (never a fixed generic scene): for the audience, its first line (who) with the
+    moment and the place its lines name ('in the afternoon, at a desk'); for any other slide, its first line or its title the same way.
+    Best first; the caller keeps the first the lint passes."""
+    lines = [str(b.get("text") or "") for b in slide.get("blocks") or [] if b.get("kind") in ("text", "bullets", "statement", "copy", "small") and b.get("text")]
+    title = str(slide.get("title") or "")
+    every = " ".join([title, *lines]).lower()
+    when = next((w for w in _WHEN if w in every), None)
+    where = next((v for k, v in _WHERE.items() if re.search(rf"\b{k}", every)), None)
+    moment = ", ".join(x for x in ((None if not when else f"on the {when}" if when in ("commute", "weekend") else f"in the {when}"), where) if x)
+    heads = ([lines[0]] if lines else []) + ([title] if title else []) + lines[1:2]
+    out = []
+    for h in heads:
+        who = scrub(re.split(r"(?<=[.;:])\s", h, 1)[0], names).rstrip(".:;, ")
+        if len(who.split()) < 3:
+            continue
+        who = re.sub(r"^(?:Our|Their|Your)\s+", "", who)
+        out.append(f"{who[:1].upper() + who[1:]}{', ' + moment if moment else ''}. A single moment, seen as it happens.")
+    return out
+
+
+def rescue_subject(subject: str, why: str, check, slide_type: str, names: dict | None = None, slide: dict | None = None) -> tuple:
+    """A refused brief made usable (deck-picture-controls, the gap fill and Try again): first the brief itself, scrubbed (scrub: numbers made
+    word-free, the brief's names out or swapped), then each word the lint still quotes taken out (up to three times); else a scene from the
+    slide's own words (slide_scene); only then the slide type's code template. ``check(text) -> reason or None``. Returns ``(subject,
+    'stripped' | 'slide' | 'template')`` or ``(None, None)`` when nothing passes."""
+    cur = " ".join(str(subject or "").split())
+    if cur:
+        cleaned = scrub(cur, names)
+        reason = check(cleaned) if cleaned else why
+        if cleaned and not reason:
+            return cleaned[:SUBJECT_MAX], "stripped"
+        cur = cleaned or cur
+        for _ in range(3):
+            m = re.search(r"'([^']{1,40})'", reason or "")
+            if not cur or not m:
+                break
+            w = re.escape(m.group(1))   # the word, or a hyphenated compound holding it ('half-drunk'), never a longer word ('phone' for 'one')
+            nxt = re.sub(r"(?<![\w'])(?:[\w']+-)*" + w + r"(?:-[\w']+)*(?![\w'])", "", cur, flags=re.I)
+            nxt = re.sub(r"\s+([,.;])", r"\1", " ".join(nxt.split())).strip(" ,;")
+            if nxt == cur or len(nxt.split()) < 4:
+                break
+            cur, reason = nxt, check(nxt)
+            if not reason:
+                return cur[:SUBJECT_MAX], "stripped"
+    for t in slide_scene(slide or {}, slide_type, names):
+        if not check(t):
+            return t[:SUBJECT_MAX], "slide"
+    t = TEMPLATES.get(slide_type, TEMPLATES["territory"])
+    return (t, "template") if not check(t) else (None, None)
+
+
 def alt_for(subject: str, kind: str, names=()) -> str:
     return images.make_alt(f"{'Illustration' if kind == 'illustration' else 'Photo'}: {clause(subject)}", names)
 
@@ -287,7 +411,7 @@ class Ctx:
     """Everything one run of the image step reads. Built by run_deck; tests build it directly."""
 
     def __init__(self, deck, inp, territories, style, stages, cache, ledger, deck_id, review=None, approver=None, cap_usd=None, subjects=None,
-                 banned_extra=(), territory_usd=0.0, names=(), generate: str = "all"):
+                 banned_extra=(), territory_usd=0.0, names=(), generate: str = "all", only=None, fill: bool = False, extra_refs=(), palette: str = ""):
         self.deck, self.inp, self.territories, self.style = deck, inp, territories or [], style
         self.stages, self.cache, self.ledger, self.deck_id = Path(stages), Path(cache), ledger, deck_id
         self.review, self.approver, self.subjects = review or {}, approver, subjects
@@ -296,6 +420,10 @@ class Ctx:
         self.banned_extra, self.territory_usd, self.names = list(banned_extra), territory_usd, list(names)
         self.generate = generate if generate in GENERATE_TYPES else "all"   # deck-types: the recipe's picture policy (narrowing only)
         self.manifest = jobs.load_manifest(self.cache)
+        # deck-picture-controls: ``only`` (anchor keys) narrows planning to the short slots; ``fill`` is the gap fill (auto mode: Production's
+        # models, the reference frames ``extra_refs`` [(sha256, data uri)], the palette words on brand work, no card click, no fit check).
+        self.only = set(only) if only is not None else None
+        self.fill, self.extra_refs, self.palette = bool(fill), list(extra_refs or ())[:3], palette or ""
 
 
 def decisions(review: dict, approver: str | None) -> dict:
@@ -331,6 +459,8 @@ def plan_candidates(ctx: Ctx) -> list:
     """The empty slots generation plans for: every candidate, or under the picture plan the 3 to 5 that earn a picture (deck.scene.slots_for).
     make_plan and run_subjects both read this, so stage g's recorded request is the one the plan looks for."""
     cands = candidate_slots(ctx.deck, ctx.territories, ctx.generate)
+    if getattr(ctx, "only", None) is not None:   # deck-picture-controls: the gap fill plans the short slots only, every one of them
+        return [c for c in cands if c["key"] in ctx.only]
     if spec.PICTURE_PLAN:
         from . import scene as scn   # noqa: PLC0415
         cands = scn.slots_for(ctx.deck, cands)
@@ -349,9 +479,10 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
     nums = sourced_numbers(deck, inp)   # owner, 29 Nov 2026: a number in a prompt passes only when the deck's inputs state it
     cands = plan_candidates(ctx)
     req = subject_request(deck, inp, ctx.territories, askable(deck, cands), banned)
-    rec = ctx.subjects if ctx.subjects is not None else load_subjects(ctx.stages, req)
+    rec = ctx.subjects if ctx.subjects is not None else (fill_subjects(ctx.stages, req) if getattr(ctx, "fill", False) else load_subjects(ctx.stages, req))
     style_text = style_text_for(ctx.style, banned)
-    refs = [r.sha256 for r in vstyle.sendable(ctx.style)]
+    refs = [r.sha256 for r in vstyle.sendable(ctx.style)] + [sha for sha, _ in getattr(ctx, "extra_refs", [])]   # the gap fill's Production frames
+    palette = ctx.palette if getattr(ctx, "fill", False) and ctx.palette and not lint.lint_text(ctx.palette, banned) else ""
     dec = decisions(ctx.review, ctx.approver)
     plan = {"version": 1, "deck_id": ctx.deck_id, "rails_version": RAILS_VERSION, "words_sha": words_sha(deck), "style": {"hash": ctx.style.hash, "source": ctx.style.source},
             "safe_messaging": {k: safe[k] for k in ("applies", "packs", "reviewed")}, "stage_g": {"recorded": rec is not None, "request_sha": request_sha(req)},
@@ -410,6 +541,14 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
         source = "stage_g"
         if spec.PICTURE_PLAN:   # the scene lint (hard rules only); a refused card was re-asked once already: no picture, never a fallback
             why = lint.lint_scene(subject, banned, _names_deny(ctx), numbers=nums) if subject else (got.get("refused") or "no subject yet")
+            if why and getattr(ctx, "fill", False) and (subject or got.get("refused") or rec is not None):
+                # deck-picture-controls (Sai, 2026-12-01): the gap fill does not end on a refused brief. After stage g's one re-ask, the
+                # refused words are taken out of the brief, else the slide type's code template is used; only if both fail is the slot held
+                fixed, how = rescue_subject(subject or got.get("refused_subject") or "", why,
+                                            lambda t: lint.lint_scene(t, banned, _names_deny(ctx), numbers=nums), s["type"], _names_deny(ctx), s)
+                if fixed:
+                    row.update(subject_refused=why, subject_rescued=how)
+                    subject, source, why = fixed, how, None
             if why:
                 row.update(status="held", reason=("no picture: the scene was refused (" + why + ")") if subject or got.get("refused") else "no scene card yet: stage g writes it",
                            **({"subject_refused": why} if subject or got.get("refused") else {}))
@@ -441,15 +580,33 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
                 continue
             subject = f"{subject} Change: {note.strip().rstrip('.')}."[:SUBJECT_MAX + 120]
         comp = composition(s["type"])
+        if palette and s["type"] in pc.BRAND_WORK_TYPES:   # Production's BrandChoice: the palette as accents on brand work only
+            comp = f"{comp} {palette}"
         prompt = assemble_prompt(subject, comp, style_text, kind)
         ratio = runway.snap(c["aspect"], runway.TIER_MODEL["draft"], runway.TIER_SIZE["draft"])
         attempt = attempts + 1
         jk = runway.request_key(runway.TIER_MODEL["draft"], ratio, prompt, refs, f"{RAILS_VERSION}:{c['key']}", attempt)   # the slot is part of the request: two slots never share one picture
         row.update(subject=subject, subject_source=source, kind=kind, prompt=prompt, ratio=ratio, model=runway.TIER_MODEL["draft"], job=jk, attempt=attempt,
                    preview=(rec is None))
+    if getattr(ctx, "fill", False):
+        fill_models(ctx, plan, refs)
     # hero jobs, only when a person asked and everything holds
     plan["heroes"] = hero_plan(ctx, plan, hero or [], dec, refs, style_text)
     return plan
+
+
+def fill_models(ctx: Ctx, plan: dict, refs: list) -> None:
+    """The gap fill's model per planned slot, in plan order (deck-picture-controls): Production's generate op, Gemini 3 Pro, falling back to
+    Gemini 3.1 Flash when only Flash fits under the cap (picture_controls.fill_model). The job key follows the model, so a slot made once is
+    never made again for the same request."""
+    running = jobs.spent_usd(ctx.manifest, ctx.ledger)
+    for r in plan["slots"].values():
+        if r["status"] != "planned":
+            continue
+        m = pc.fill_model(ctx.cap - running) or pc.OPS["generate"]["model"]
+        ratio = runway.snap(r["aspect"], m, "1K")
+        r.update(model=m, ratio=ratio, job=runway.request_key(m, ratio, r["prompt"], refs, f"{RAILS_VERSION}:{r['key']}", r["attempt"]), fill=True)
+        running += pc.usd_for(m)
 
 
 def hero_plan(ctx: Ctx, plan: dict, asked: list, dec: dict, refs: list, style_text: str) -> dict:
@@ -533,7 +690,7 @@ def build_cards(ctx: Ctx, plan: dict, retry_unknown: bool = False, remake_style:
                     continue
             elif st != "new":
                 continue
-            price = runway.credits_for(r["model"], runway.TIER_SIZE["draft"]) * jobs.USD_PER_CREDIT
+            price = runway.credits_for(r["model"], runway.TIER_SIZE["draft"]) * jobs.USD_PER_CREDIT   # the row's own model: flash, or the gap fill's pro
             if running + price > cap + 1e-9:
                 over.append(f"{r['slide']}.{r['slot']}")
                 continue
@@ -542,7 +699,10 @@ def build_cards(ctx: Ctx, plan: dict, retry_unknown: bool = False, remake_style:
         elif r.get("optional"):
             optional.append(f"{r['slide']}.{r['slot']}: {r['optional']}")
     usd = round(sum(runway.credits_for(r["model"], "1K") * jobs.USD_PER_CREDIT for r in new), 2)
-    cards["pictures"] = {"kind": "drafts", "rows": [{"model": runway.TIER_MODEL["draft"], "tier": "draft", "n": len(new), "credits_each": 7, "usd": usd}],
+    rows = [{"model": m, "tier": "draft", "n": sum(1 for r in new if r["model"] == m), "credits_each": runway.credits_for(m, "1K"),
+             "usd": round(sum(runway.credits_for(m, "1K") * jobs.USD_PER_CREDIT for r in new if r["model"] == m), 2)}
+            for m in dict.fromkeys([runway.TIER_MODEL["draft"]] + [r["model"] for r in new])]   # one row per model (the gap fill may use pro)
+    cards["pictures"] = {"kind": "drafts", "rows": rows,
                          "usd": usd, "spent_usd": spent, "cap_usd": cap, "left_usd": round(cap - spent - usd, 2), "held_back": held, "optional": optional,
                          "unknown": unknown, "over_cap": over, "territory_usd_info": ctx.territory_usd,
                          "prompts": {f"{r['slide']}.{r['slot']}": r["prompt"] for r in new}, "jobs": [r["job"] for r in new], "plan_file": "plan.json",
@@ -621,6 +781,17 @@ def run_subjects(ctx: Ctx, plan: dict, call=None, log=print) -> dict:
     cands = plan_candidates(ctx)   # the same slots make_plan asks about, so the recorded request matches
     banned = plan["banned_imagery"]
     req = subject_request(ctx.deck, ctx.inp, ctx.territories, askable(ctx.deck, cands), banned)
+    prev = None
+    if getattr(ctx, "fill", False):   # the gap fill asks only about the slots with no subject for their current row, in ONE call
+        try:
+            prev = json.loads((Path(ctx.stages) / STAGE_G_FILE).read_text())
+        except (OSError, ValueError):
+            prev = None
+        have, subj = (prev or {}).get("rows_sha") or {}, (prev or {}).get("subjects") or {}
+        whole = req
+        req = {**req, "slots": [r for r in req["slots"] if not (r["key"] in subj and have.get(r["key"]) == row_sha(whole, r))]}
+        if not req["slots"]:
+            return prev
     key = "g_" + request_sha(req)
     with ctx.ledger.locked():
         spent = jobs.spent_usd(ctx.manifest, ctx.ledger)
@@ -634,6 +805,9 @@ def run_subjects(ctx: Ctx, plan: dict, call=None, log=print) -> dict:
         subjects = {k: {"subject": str(v.get("subject") or ""), "kind": v.get("kind")} for k, v in (obj.get("subjects") or obj).items() if isinstance(v, dict)}
     usd = float((usage or {}).get("usd") or 0) or None
     rec = {"stage": "g", "produced_by": obj.get("produced_by") or "image_subjects", "request_sha": request_sha(req), "subjects": subjects, "usage": usage or {}}
+    if getattr(ctx, "fill", False):   # merged with what was asked before, each subject kept with the row it was written for
+        rec["subjects"] = {**((prev or {}).get("subjects") or {}), **subjects}
+        rec["rows_sha"] = {**((prev or {}).get("rows_sha") or {}), **{r["key"]: row_sha(whole, r) for r in req["slots"]}}
     Path(ctx.stages).mkdir(parents=True, exist_ok=True)
     (Path(ctx.stages) / STAGE_G_FILE).write_text(json.dumps(rec, indent=1, ensure_ascii=False))
     with ctx.ledger.locked():
@@ -742,9 +916,11 @@ def make(ctx: Ctx, plan: dict, card: dict, client, retry_unknown=False, guard_po
         if r.get("job") not in card["jobs"]:
             continue
         todo.append({"key": r["job"], "tier": r["tier"], "ratio": r["ratio"], "prompt": r["prompt"], "slots": [r["key"] if "key" in r else r["slot"]],
-                     "ref_shas": [x.sha256 for x in vstyle.sendable(ctx.style)], "attempt": r.get("attempt", 1), "card": card["id"]})
+                     "ref_shas": [x.sha256 for x in vstyle.sendable(ctx.style)] + ([sha for sha, _ in ctx.extra_refs] if r.get("fill") else []),
+                     "attempt": r.get("attempt", 1), "card": card["id"], "model": r.get("model"), "fill": bool(r.get("fill"))})
     safe = {"applies": plan["safe_messaging"]["applies"]}
-    refs_for = lambda j: vstyle.reference_images(ctx.style)  # noqa: E731
+    extra = [{"uri": uri, "tag": f"frame{i}"} for i, (_, uri) in enumerate(getattr(ctx, "extra_refs", []), 1)]
+    refs_for = lambda j: vstyle.reference_images(ctx.style) + (extra if j.get("fill") else [])  # noqa: E731
     res = jobs.generate(client, todo, ctx.cache, ctx.manifest, ctx.ledger, ctx.cap, refs_for, sleep=sleep or _t.sleep, retry_unknown=retry_unknown,
                         guard=guard_fn(plan["banned_imagery"], safe, guard_post), log=log)
     byjob = {r.get("job"): r for r in rows.values()}
@@ -755,7 +931,13 @@ def make(ctx: Ctx, plan: dict, card: dict, client, retry_unknown=False, guard_po
                      subject_refused=byjob[j["key"]].get("subject_refused"), kind_hint=byjob[j["key"]].get("kind"))
     ctx.manifest.setdefault("cards", {})[card["id"]] = {"kind": card["kind"], "at": jobs.now(), "usd": card["usd"]}
     jobs.save_manifest(ctx.cache, ctx.manifest)
-    if spec.PICTURE_PLAN and card["kind"] == "drafts":   # the fit check, one retry, then drop
+    if spec.PICTURE_PLAN and card["kind"] == "drafts" and getattr(ctx, "fill", False):   # the gap fill: stage g is its only model call, so no fit look
+        for j in todo:
+            e = ctx.manifest["jobs"].get(j["key"])
+            if e is not None and jobs.state(e, ctx.cache) == "saved":
+                e["fit"] = {"pass": True, "skipped": "gap fill: no vision check (stage g is the only model call)"}
+        jobs.save_manifest(ctx.cache, ctx.manifest)
+    elif spec.PICTURE_PLAN and card["kind"] == "drafts":   # the fit check, one retry, then drop
         regen = lambda todo2: jobs.generate(client, todo2, ctx.cache, ctx.manifest, ctx.ledger, ctx.cap, refs_for, sleep=sleep or _t.sleep,  # noqa: E731
                                             guard=guard_fn(plan["banned_imagery"], safe, guard_post), log=log)
         res = {**(res if isinstance(res, dict) else {}), "fit": fit_pass(ctx, plan, [j["key"] for j in todo], regen, log=log)}
@@ -828,6 +1010,8 @@ def step(ctx: Ctx, mode: str, yes_cost: str | None = None, hero: list | None = N
     cards = build_cards(ctx, plan, retry_unknown, remake_style)
     write_plan(ctx, plan, cards)
     made = None
+    if mode == "auto":
+        return auto_fill(ctx, plan, cards, hero, retry_unknown, remake_style, client_factory, subjects_call, guard_post, sleep, out)
     if "subjects" in cards:
         out(render_card(cards["subjects"]))
         if mode == "subjects" and yes_cost:
@@ -891,3 +1075,263 @@ def unplan(deck: dict, info: dict) -> None:
                     im.pop(k, None)
                 im["status"] = "empty"
                 im["reason"] = f"planned, waiting for a person's yes on {ids}"[:300]
+
+
+# ---------------------------------------------------------------------------------------------------------- deck-picture-controls
+
+CAP_WORDS = "Not made: this deck's pictures have reached their cap (${spent:.2f} of ${cap:.2f}). Nothing more was spent."
+
+
+def _client(client_factory):
+    try:
+        return client_factory() if client_factory else runway.Client(runway.api_key())
+    except runway.RunwayError as e:
+        raise GenError(str(e)) from None
+
+
+def auto_fill(ctx: Ctx, plan: dict, cards: dict, hero, retry_unknown, remake_style, client_factory, subjects_call, guard_post, sleep, out) -> dict:
+    """The gap fill (``--images auto``, the switch on): stage g for the short slots (one call, batched, inside the cap), then their pictures
+    made at once, with no card click; stops at the cap with a plain word. Returns what ``step`` returns, plus ``stopped``."""
+    stopped, made = None, None
+    asked = askable(ctx.deck, plan_candidates(ctx))
+    if "subjects" in cards:
+        if not asked:
+            cards.pop("subjects")
+        elif cards["subjects"]["over_cap"]:
+            stopped = CAP_WORDS.format(spent=cards["subjects"]["spent_usd"], cap=ctx.cap)
+        else:
+            run_subjects(ctx, plan, subjects_call, log=out)
+            plan = make_plan(ctx, "auto", hero, remake_style)
+            cards = build_cards(ctx, plan, retry_unknown, remake_style)
+    pic = cards.get("pictures")
+    said = {k: {f: r[f] for f in ("subject_refused", "subject_rescued", "subject_source") if r.get(f)} for k, r in plan["slots"].items() if r.get("subject_refused")}
+    if pic and pic["jobs"]:
+        out(f"gap fill: making {len(pic['jobs'])} picture(s) for the short slots (${pic['usd']:.2f}; ${pic['spent_usd']:.2f} spent of ${ctx.cap:.2f})")
+        made = make(ctx, plan, pic, _client(client_factory), retry_unknown, guard_post, sleep, log=out)
+        if made.get("stopped"):
+            stopped = stopped or (CAP_WORDS.format(spent=jobs.spent_usd(ctx.manifest, ctx.ledger), cap=ctx.cap) if "cap" in made["stopped"] else made["stopped"])
+        plan = make_plan(ctx, "auto", hero, remake_style)
+        cards = build_cards(ctx, plan, retry_unknown, remake_style)
+    for k, r in plan["slots"].items():   # a picture made from a rescued brief keeps the word on what was refused and what was used
+        if k in said and not r.get("subject_refused"):
+            r.update(said[k])
+    if pic and pic.get("over_cap") and not stopped:
+        stopped = CAP_WORDS.format(spent=jobs.spent_usd(ctx.manifest, ctx.ledger), cap=ctx.cap)
+    cards = {k: c for k, c in cards.items() if k != "pictures" or c.get("jobs") or c.get("over_cap")}
+    write_plan(ctx, plan, cards)
+    gen = write_generated(ctx, plan)
+    return {"plan": plan, "cards": cards, "made": made, "generated": gen, "stopped": stopped}
+
+
+def _data_uri(path: Path, max_px: int = 1536) -> str:
+    """A picture as a JPEG data URI under Runway's 5MB, at most ``max_px`` on its long side (a reference frame or the picture to change)."""
+    import base64
+    from PIL import Image   # noqa: PLC0415
+    with Image.open(path) as im:
+        im = im.convert("RGB")
+        if max(im.size) > max_px:
+            im.thumbnail((max_px, max_px))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def production_refs(prod: dict | None, stages: Path, n: int = 3) -> list:
+    """Up to ``n`` of the Production pictures the person sent, as Runway referenceImages for the gap fill: the key visual, then the storyboard's
+    stills in shot order (placeable only), so the people, the place and the light match. ``[(sha256, data uri)]``."""
+    if not prod:
+        return []
+    items = prod.get("items") or {}
+    keys = list(dict.fromkeys(([images.production_master(prod)] if images.production_master(prod) else []) + images.hero_stills(prod)))
+    out = []
+    for k in keys:
+        it = items.get(k) or {}
+        f = Path(stages) / str(it.get("file") or "")
+        if it.get("rights") == "reference_only" or not it.get("sha256") or not f.is_file():
+            continue
+        try:
+            out.append((it["sha256"], _data_uri(f)))
+        except (OSError, ValueError):
+            continue
+        if len(out) >= n:
+            break
+    return out
+
+
+def run_picture_actions(ctx: Ctx, store, acts: list, deck: dict, lib: dict, client_factory=None, guard_post=None, sleep=None, out=print) -> list:
+    """The paid Review actions (deck-picture-controls), each one a person's click: Try again (a new picture from the same brief, Production's
+    generate op), Change this picture (Production's frame_edit: the current picture as @current, the reference frames, the words; Change
+    parts or Redraw picture) and Make final (Production's upscale: the picture kept, twice the size). The switch does not matter (a click is
+    consent); the cap does. Try again and Change come back as a proposal; Make final is applied. Returns the actions handled."""
+    import time as _t
+    paid = [a for a in acts if a["action"] in pc.PAID]
+    if not paid:
+        return []
+    sleep = sleep or SLEEP or _t.sleep
+    client_factory, guard_post = client_factory or CLIENT_FACTORY, guard_post or GUARD_POST
+    safe = safe_state(ctx.inp, ctx.deck, ctx.review)
+    banned = list(dict.fromkeys([*safe["banned"], *ctx.style.banned_imagery]))
+    nums = sourced_numbers(ctx.deck, ctx.inp)
+    client = None
+    handled = []
+    for a in paid:
+        ref, key = a["ref"], a["slot_key"]
+        try:
+            if safe["applies"] and not safe["reviewed"]:
+                raise pc.ControlError("This brief needs a person's review of its sensitive subject before any picture is made")
+            job, version_kw = _action_job(ctx, store, a, deck, lib, banned, nums)
+        except (pc.ControlError, GenError, runway.RunwayError) as e:
+            store.messages[ref] = str(e)
+            store.mark(a["id"])
+            handled.append(a)
+            continue
+        cur = jobs.state(ctx.manifest["jobs"].get(job["key"]), ctx.cache)
+        if cur != "saved":
+            spent = jobs.spent_usd(ctx.manifest, ctx.ledger)
+            if cur == "new" and spent + job["table_credits"] * jobs.USD_PER_CREDIT > ctx.cap + 1e-9:
+                store.messages[ref] = CAP_WORDS.format(spent=spent, cap=ctx.cap)
+                store.mark(a["id"])
+                handled.append(a)
+                continue
+            try:
+                client = client or _client(client_factory)
+            except GenError as e:   # no Runway key on this engine: said on the slot, tried again on a later build
+                store.messages[ref] = f"Runway is not reachable from this engine ({e}). Nothing was made or spent"
+                handled.append(a)
+                continue
+            uris = job.pop("_uris")
+            res = jobs.generate(client, [job], ctx.cache, ctx.manifest, ctx.ledger, ctx.cap, lambda j, u=uris: u, sleep=sleep,
+                                guard=guard_fn(banned, {"applies": safe["applies"]}, guard_post), log=out)
+            jobs.save_manifest(ctx.cache, ctx.manifest)
+            if res.get("stopped") and "cap" in res["stopped"]:
+                store.messages[ref] = CAP_WORDS.format(spent=jobs.spent_usd(ctx.manifest, ctx.ledger), cap=ctx.cap)
+                store.mark(a["id"])
+                handled.append(a)
+                continue
+        e = ctx.manifest["jobs"].get(job["key"]) or {}
+        st = jobs.state(e, ctx.cache)
+        if st != "saved":   # still running or unknown: the next build looks again (the job is request-keyed: never sent twice)
+            store.messages[ref] = ("Runway is still making it: build again in a minute" if st in ("polling", "unknown")
+                                   else f"Runway could not make it: {str(e.get('error') or 'failed')[:160]}. Nothing more is tried by itself")
+            if st == "failed":
+                store.mark(a["id"])
+            handled.append(a)
+            continue
+        info = images.inspect_file(Path(ctx.cache) / e["file"])
+        same = next((v for v in pc.live(store.get(key)) if v["sha256"] == info["sha256"]), None)
+        if same is not None:   # Production's 'came back the same': nothing new to keep (the job and its cost stay in the history)
+            store.messages[ref] = (f"It came back the same as v{same['version']}: nothing in it changed. Say it another way, or redraw the picture"
+                                   if a["action"] != "final" else f"v{same['version']} is already the final picture")
+            store.mark(a["id"])
+            handled.append(a)
+            continue
+        g = e.get("guard") or {"checked": False, "flagged": False}
+        rec = {"sha256": info["sha256"], "mime": info["mime"], "width": info["width"], "height": info["height"], "rights": "generated",
+               "guard": {k: g[k] for k in ("checked", "flagged", "found", "reason") if k in g},
+               "made": {"provider": "runway", "model": e.get("model"), "task": e.get("task"), "at": e.get("created_at"),
+                        "credits": e.get("cost_credits") or e.get("estimated_credits") or e.get("table_credits")}}
+        v = pc.add_version(store, key, Path(ctx.cache) / e["file"], rec, by=str(a["by"]), job_id=job["key"], model=e.get("model"),
+                           credits=rec["made"]["credits"], **version_kw)
+        store.messages[ref] = (f"v{v['version']} is ready: Apply, Keep both or Discard." if v.get("proposal")
+                               else f"v{v['version']} is the final picture on the slide.")
+        store.mark(a["id"])
+        handled.append(a)
+    store.save()
+    return handled
+
+
+def fresh_brief(ctx: Ctx, key: str, slide: dict, banned: list, nums: set, palette: str = "", kind=None) -> str | None:
+    """The prompt a new picture for slot ``key`` gets now: stage g's recorded subject, rescued (rescue_subject: scrubbed, else the slide's
+    own words, else the template) when the lint refuses it, with the composition and the style block. None with no stage g record."""
+    try:
+        rec = json.loads((Path(ctx.stages) / STAGE_G_FILE).read_text())
+    except (OSError, ValueError):
+        return None
+    got = (rec.get("subjects") or {}).get(key) or {}
+    if not got:
+        return None
+    banned = list(dict.fromkeys([*banned, *ctx.banned_extra]))
+    names = _names_deny(ctx)
+    check = (lambda t: lint.lint_scene(t, banned, names, numbers=nums)) if spec.PICTURE_PLAN else (lambda t: lint.lint_text(t, banned, numbers=nums))
+    subject = str(got.get("subject") or "")[:SUBJECT_MAX]
+    why = check(subject) if subject else (got.get("refused") or "no scene card was written")
+    if why:
+        subject, _ = rescue_subject(subject or got.get("refused_subject") or "", why, check, slide["type"], names, slide)
+    if not subject:
+        return None
+    comp = composition(slide["type"]) + (f" {palette}" if palette else "")
+    k = got.get("kind") if got.get("kind") in ("photo", "illustration") else (kind if kind in ("photo", "illustration") else "photo")
+    try:
+        return assemble_prompt(subject, comp, style_text_for(ctx.style, banned), k)
+    except GenError:
+        return None
+
+
+def _action_job(ctx: Ctx, store, a: dict, deck: dict, lib: dict, banned: list, nums: set) -> tuple:
+    """The one Runway job an action asks for, and how its result is kept: ``(job, version kwargs)``. Refused with ControlError in plain words."""
+    ref, key, by = a["ref"], a["slot_key"], str(a["by"])
+    sid, slot = a["slide"], a["slot"]
+    cur = pc.save_original(store, key, deck, sid, slot, lib, by)
+    if cur is None:
+        raise pc.ControlError("There is no picture on this slot to work from: Replace puts one there")
+    src = store.file(cur)
+    s = deck["slides"][sid]
+    aspect = pc._aspect(deck, sid, slot)
+    brand_work = spec.picture_of(s)[0] in pc.BRAND_WORK_TYPES
+    palette = ctx.palette if brand_work and ctx.palette and not lint.lint_text(ctx.palette, banned) else ""
+    left = ctx.cap - jobs.spent_usd(ctx.manifest, ctx.ledger)
+    act = a["action"]
+    if act == "final":
+        if cur["kind"] not in ("generated", "edited"):
+            raise pc.ControlError("Make final works on a picture made here. A Production picture is made final in Production")
+        model, scale = pc.OPS["upscale"]["model"], pc.OPS["upscale"]["scale"]
+        credits = pc.upscale_credits(cur["width"], cur["height"], scale)
+        k = runway.request_key(model, f"x{scale}", "upscale", [cur["sha256"]], f"{RAILS_VERSION}:{key}:final", 1)
+        job = {"key": k, "tier": "final", "op": "upscale", "scale": scale, "model": model, "ratio": f"x{scale}", "prompt": "upscale", "slots": [key],
+               "ref_shas": [cur["sha256"]], "attempt": 1, "card": a["id"], "table_credits": credits, "_uris": [{"uri": _data_uri(src, 4096)}]}
+        return job, {"kind": "edited", "picked": True, "parent": cur["version"], "edits": [{"op": "upscale", "params": {"scale": scale}}],
+                     "kind_hint": cur.get("kind_hint"), "alt": cur.get("alt"), "prompt": cur.get("prompt"), "from": {"kind": "generated"}}
+    refs = ctx.extra_refs[:2] if act == "change" else ctx.extra_refs[:3]
+    if act == "try_again":   # the slot's brief as it stands now (stage g's subject, rescued if the lint refuses it), else the picture's own
+        prompt = (fresh_brief(ctx, key, s, banned, nums, palette, cur.get("kind_hint")) or cur.get("prompt")
+                  or (((deck["slides"][sid].get("slots") or {}).get(slot) or {}).get("image") or {}).get("prompt"))
+        if not prompt:
+            raise pc.ControlError("Try again makes a new picture from this picture's brief, and this one has none. Use Change this picture to describe one")
+        model = pc.fill_model(left)
+        if model is None:
+            raise pc.ControlError(CAP_WORDS.format(spent=ctx.cap - left, cap=ctx.cap))
+        ratio = runway.snap(aspect, model, "1K")
+        uris = vstyle.reference_images(ctx.style) + [{"uri": u, "tag": f"frame{i}"} for i, (_, u) in enumerate(refs, 1)]
+        shas = [r.sha256 for r in vstyle.sendable(ctx.style)] + [sha for sha, _ in refs]
+        k = runway.request_key(model, ratio, prompt, shas, f"{RAILS_VERSION}:{key}:try:{a['id']}", 1)   # a new picture per click, never per build
+        job = {"key": k, "tier": "retry", "model": model, "ratio": ratio, "prompt": prompt, "slots": [key], "ref_shas": shas, "attempt": 1,
+               "card": a["id"], "table_credits": pc.credits_for(model), "_uris": uris}
+        return job, {"kind": "generated", "picked": False, "proposal_": True, "parent": cur["version"], "kind_hint": cur.get("kind_hint"),
+                     "alt": cur.get("alt"), "prompt": prompt, "from": {"kind": "generated"}}
+    # change: Production's frame_edit
+    words = " ".join(str(a.get("words") or "").split())[:1000]
+    if not words:
+        raise pc.ControlError("Say what to change")
+    why = lint.lint_text(words, banned, numbers=nums)
+    if why:
+        raise pc.ControlError(f"Those words cannot go to the picture model: {why}. Nothing was sent")
+    mode = "redraw" if a.get("mode") == "redraw" else "parts"
+    if mode == "redraw":
+        prompt = (f"{words.rstrip('.')}. Keep the setting, light and style of @current. Full-bleed image; no text, captions, borders or panels. "
+                  f"{palette} {vstyle.GUARD_RAILS} {DECK_RAILS}")
+    else:   # the rails always: a live change painted a branded can from the reference frames (Lúnasa, 2026-12-01)
+        prompt = f"{words.rstrip('.')}. Change only that in @current; everything else stays as it is. {palette} {vstyle.GUARD_RAILS} {DECK_RAILS}"
+    prompt = " ".join(prompt.split())
+    if len(prompt) > PROMPT_MAX:
+        raise pc.ControlError("Those words are too long for the picture model: say it in fewer words")
+    model = pc.OPS["frame_edit"]["model"]
+    if pc.usd_for(model) > left + 1e-9:
+        raise pc.ControlError(CAP_WORDS.format(spent=ctx.cap - left, cap=ctx.cap))
+    ratio = runway.snap(aspect, model, "1K")
+    uris = [{"uri": _data_uri(src), "tag": "current"}] + [{"uri": u, "tag": f"frame{i}"} for i, (_, u) in enumerate(refs, 1)]
+    shas = [cur["sha256"]] + [sha for sha, _ in refs]
+    k = runway.request_key(model, ratio, prompt, shas, f"{RAILS_VERSION}:{key}:change", 1)   # the same words on the same picture are one job
+    job = {"key": k, "tier": "change", "model": model, "ratio": ratio, "prompt": prompt, "slots": [key], "ref_shas": shas, "attempt": 1,
+           "card": a["id"], "table_credits": pc.credits_for(model), "_uris": uris}
+    return job, {"kind": "edited", "picked": False, "proposal_": True, "parent": cur["version"], "kind_hint": cur.get("kind_hint"),
+                 "alt": cur.get("alt"), "prompt": prompt, "edits": [{"op": "change", "params": {"words": words, "mode": mode}}], "from": {"kind": "generated"}}

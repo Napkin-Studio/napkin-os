@@ -241,7 +241,7 @@ def test_the_six_preferences_have_defaults_and_their_question_in_the_description
         for k in ("by", "at", "via"):
             assert k in node["properties"], (path, k)
         assert _enum(node["properties"]["via"]) == spec.PREFERENCE_VIA and node["additionalProperties"] is False
-    assert pics["source"]["properties"]["cap_usd"]["default"] == spec.PICTURE_CAP_USD_DEFAULT == 2.5
+    assert pics["source"]["properties"]["cap_usd"]["default"] == spec.PICTURE_CAP_USD_DEFAULT == 2.0   # deck-picture-controls: $2.00 a deck
     assert pics["source"]["properties"]["cap_usd"]["maximum"] == spec.PICTURE_CAP_USD_MAX == 10
     assert pics["approval"]["properties"]["label"]["default"] == spec.PICTURE_LABEL == "Illustrative"
     assert spec.DENSITY_DEFAULTS == {"pitch": "lean", "full": "detailed"}
