@@ -13,24 +13,6 @@ import { answerLocally, sendAnswer } from '../asks'
 import { useScriptFirst } from '../useScriptFirst'
 import { useWhy } from './hooks'
 
-/** The agent at work in this room: their figure, who they are, and what waits here. */
-export function BoothAgent({ agent, line, needsYou, crew }: { agent: CastKey; line: string; needsYou?: boolean; crew?: CastKey[] }) {
-  return (
-    <div className="bt-agent">
-      <AgentFigure agent={agent} size={40} state={needsYou ? 'needs-you' : 'idle'} decorative />
-      <div>
-        <div className="who">{CAST[agent].given} · {CAST[agent].job}</div>
-        <div className="line">{line}</div>
-      </div>
-      {crew && crew.length > 0 && (
-        <span className="bt-crew" title={`Also here: ${crew.map((c) => CAST[c].given).join(', ')}`}>
-          {crew.map((c) => <AgentAvatar key={c} agent={c} size={22} decorative />)}
-        </span>
-      )}
-    </div>
-  )
-}
-
 /** What the box applies to: the whole thing, or a part or a selection with a way back to the whole. */
 export function ScopeChip({ label, quote, on, onClear, clearLabel }: { label: string; quote?: string; on?: boolean; onClear?: () => void; clearLabel?: string }) {
   return (
@@ -69,10 +51,6 @@ export function BoothBox({ placeholder, button, scope, onSend, disabled, busy, h
       <div className="row">{scope}<span className="sp" /><button type="submit" className="btn sm dark" disabled={disabled || busy}>{busy ? 'Asking…' : button}</button></div>
     </form>
   )
-}
-
-export function BoothSection({ label, count }: { label: string; count?: number }) {
-  return <div className="bt-sec"><span className="pt-label">{label}</span>{count ? <span className="ct">{count}</span> : null}</div>
 }
 
 /** A card's head: the agent's avatar, 'SKYE · DRAFT', the needs-you dot on an ask, and when. */

@@ -33,16 +33,6 @@ export function regionToRect(r: Region, size: { w: number; h: number }): Rect {
   return { x: r.x * size.w, y: r.y * size.h, w: r.w * size.w, h: r.h * size.h }
 }
 
-/** A region centred on a click, used by click-to-select until a segment op exists. */
-export function regionAround(point: { x: number; y: number }, display: { w: number; h: number }, frac = 0.28): Region {
-  const half = frac / 2
-  const cx = clamp01(point.x / display.w)
-  const cy = clamp01(point.y / display.h)
-  const x = round(clamp01(cx - half))
-  const y = round(clamp01(cy - half))
-  return { x, y, w: round(Math.min(frac, 1 - x)), h: round(Math.min(frac, 1 - y)) }
-}
-
 export function isValidRegion(r: Region): boolean {
   return r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 && r.x <= 1 && r.y <= 1 && r.w <= 1 && r.h <= 1
 }

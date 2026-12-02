@@ -57,18 +57,6 @@ export function clipSource(d: ProductionDocument, shotId: string, fromWords: boo
   return fromWords && (shot.action ?? '').trim() ? 'words' : null
 }
 
-/** The tray's one line, collapsed: "6 clips · 4 from frames, 2 from the script's words". */
-export function traySummary(sources: ClipSource[]): string {
-  const frames = sources.filter((s) => s === 'frame').length
-  const words = sources.filter((s) => s === 'words').length
-  const n = frames + words
-  if (!n) return 'No clip can be made yet'
-  const head = `${n} ${n === 1 ? 'clip' : 'clips'}`
-  if (!words) return `${head} from ${frames === 1 ? 'its frame' : 'frames'}`
-  if (!frames) return `${head} from the script's words, no frames`
-  return `${head} · ${frames} from frames, ${words} from the script's words`
-}
-
 /**
  * A clip for a shot from its picked storyboard frame, on `modelChoice` when the participant picked one.
  * A shot with no frame yet in a video made straight from the script (ui-behaviour 3.5) is made from its
@@ -344,7 +332,3 @@ export async function renderAd(deps: FrameDeps, opts: { followRun?: string; vide
 /** One frame of the stitch's 24 fps: a landed take is used up to and including its landing frame (end.at_s). */
 const FRAME_S = 1 / 24
 
-/** How long the rendered ad is: the shots' lengths (a client ad carries no studio card, owner 2026-11-23). */
-export function adLengthS(shots: Pick<Shot, 'duration_s'>[]): number {
-  return shots.reduce((a, s) => a + s.duration_s, 0)
-}

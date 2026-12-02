@@ -143,7 +143,7 @@ function AtWork({ agent, line }: { agent: CastKey; line: string }) {
 
 // ── script ──────────────────────────────────────────────────────────────────
 
-function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 'card' | 'editor'; seed?: string; onClose?: () => void }) {
+function ScriptStart({ scriptId, place }: { scriptId: Id; place: 'card' | 'editor' }) {
   const services = useServices()
   const router = useContext(RouterContext)
   const [busy, setBusy] = useState(false)
@@ -161,8 +161,6 @@ function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 
       // On the canvas the draft waits in the Script: the person stays where they are and opens it when they choose
       // (UAT round 4 A16: a draft landing pulled them into the Script page mid-task).
       if (place === 'card' && !('pasted' in r)) setReady(true)
-      // Skye's draft lands as a suggestion in the editor; close the write panel so it is visible.
-      else if (onClose && !('pasted' in r)) onClose()
     } catch (e) {
       setError(message(e))
     } finally {
@@ -171,11 +169,9 @@ function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 
   }
   return (
     <section className="pstart-card" aria-label="Write with the Script agent">
-      <Signed agent="skye">
-        {onClose && <button type="button" className="askcard-latr pstart-close" onClick={onClose} aria-label="Close">Cancel</button>}
-      </Signed>
+      <Signed agent="skye" />
       <PromptBox placeholder={PROMPT_COPY.script.placeholder} hint={PROMPT_COPY.script.hint} label="The script, or the idea in a line"
-        submit={submit} busy={busy} autoFocus={place === 'editor'} multiline={place === 'editor'} initial={seed} />
+        submit={submit} busy={busy} autoFocus={place === 'editor'} multiline={place === 'editor'} />
       {busy && <AtWork agent="skye" line={PROMPT_COPY.script.busy} />}
       {note && <div className="pstart-note" role="status">{note}</div>}
       {ready && (
@@ -185,20 +181,6 @@ function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 
       )}
       {error && <div className="pstart-error" role="alert">{error}<FrontButtons text={error} /></div>}
     </section>
-  )
-}
-
-/**
- * 'Write with Skye' in the Script editor, reachable whether the script is empty or has content (the
- * empty-only PromptStart is gone once there is content). Seeded with the idea the writer already typed.
- * Skye drafts a short script from the brief; it lands as a Keep / Discard suggestion in the editor.
- */
-export function ScriptWritePrompt({ scriptId, seed, onClose }: { scriptId: Id; seed?: string; onClose?: () => void }) {
-  const guard = { onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(), onPointerDown: (e: React.PointerEvent) => e.stopPropagation() }
-  return (
-    <div className="pstart pstart-editor" data-prompt-start="script" data-write-skye="" {...guard}>
-      <ScriptStart scriptId={scriptId} place="editor" seed={seed} onClose={onClose} />
-    </div>
   )
 }
 

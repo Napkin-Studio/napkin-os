@@ -76,9 +76,8 @@ export function useMedia(q: string): boolean {
   return useSyncExternalStore(subscribe, () => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches, () => false)
 }
 
-/** A phone (below 600px wide) gets Phone review; an iPad or a narrow window (below 1180px, or touch) the tablet layout. */
+/** A phone (below 600px wide) gets Phone review. */
 export const PHONE = '(max-width: 599px)'
-export const TABLET = '(max-width: 1179px), (pointer: coarse)'
 /** The touch layout: a touch screen, or a phone's width (the canvas's labelled rail and Boards pill). */
 export const TOUCH_OR_PHONE = '(max-width: 600px), (pointer: coarse)'
 
