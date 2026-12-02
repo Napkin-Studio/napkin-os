@@ -103,6 +103,12 @@ async function seedFrame(shell: Shell, opts: SeedFrameOpts = {}): Promise<Seeded
  *  canvas has already read its scene and so would not draw the Script, Storyboard and Film a seed adds; then a
  *  fresh film, as at boot before entry opened a blank canvas (owner 2026-11-18). */
 async function seedTarget(shell: Shell): Promise<void> {
+  // After start-up (app/startup.ts): it opens a film of its own, which would close the seed's mid-way.
+  if (!shell.get().started) {
+    await new Promise<void>((resolve) => {
+      const off = shell.subscribe(() => { if (shell.get().started) { off(); resolve() } })
+    })
+  }
   const open = shell.get().session
   if (!open || shell.index.get(open.id)?.draft) await shell.newProject()
 }

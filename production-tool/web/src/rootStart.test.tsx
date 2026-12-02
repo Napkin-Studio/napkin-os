@@ -21,7 +21,7 @@ afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHT
 const ME = { participantId: 'p', handle: 'maya', team: 'napkin', workspace: 'w', tenant: { id: 'w', agency: 'napkin' }, allow: null, quotas: null, projects: 0 }
 
 function fakeShell(kind: 'http' | 'mock', signedIn: boolean, newProject: () => Promise<unknown>) {
-  let state: ShellState = { view: 'home', session: null, busy: null, notice: null, started: false }
+  let state: ShellState = { view: 'home', session: null, busy: null, notice: null, started: false, pending: 0 }
   const subs = new Set<() => void>()
   const app = new SnapshotStore<AppUi>({ ...initialAppUi(), ...(signedIn ? { me: ME as never } : {}) }, null)
   const shell = {
@@ -57,6 +57,17 @@ describe('no project open: a blank one starts (no Home)', () => {
     // The renders between its steps (busy on, busy off) start no second one.
     await act(async () => shell.set({ busy: 'Starting a new project…' }))
     await act(async () => shell.set({ busy: null }))
+    await settle()
+    expect(shell.newProject).toHaveBeenCalledTimes(1)
+  })
+
+  it('never between two steps of an action under way (pending), only once the shell is idle', async () => {
+    const shell = fakeShell('mock', true, () => new Promise(() => {}))
+    await mount(shell)
+    await act(async () => shell.set({ started: true, pending: 1 }))
+    await settle()
+    expect(shell.newProject).not.toHaveBeenCalled()
+    await act(async () => shell.set({ pending: 0 }))
     await settle()
     expect(shell.newProject).toHaveBeenCalledTimes(1)
   })

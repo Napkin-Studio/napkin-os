@@ -35,6 +35,9 @@ export interface ShellState {
   notice: string | null
   /** The page's start-up (app/startup.ts) is done: from now on a page with no project open starts a blank one. */
   started: boolean
+  /** Actions queued or running (new, open, duplicate…). Root starts a blank film only when none is: a step
+   *  between two of them (newProject's create, then its open) has no project open and must not start one. */
+  pending: number
 }
 
 /** A new project id for the document (the bus never patches an id, so it is a data patch on the .clan), recorded
@@ -45,7 +48,7 @@ async function newProjectIdIn(store: { clan: { patch(body: object, why: { action
 
 export class Shell {
   readonly deps: SessionDeps
-  private state: ShellState = { view: 'home', session: null, busy: null, notice: null, started: false }
+  private state: ShellState = { view: 'home', session: null, busy: null, notice: null, started: false, pending: 0 }
   private readonly listeners = new Set<() => void>()
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -566,12 +569,15 @@ export class Shell {
   }
 
   private serial<T>(busy: string | null, fn: () => Promise<T>): Promise<T> {
+    this.set({ pending: this.state.pending + 1 })
     const run = this.queue.then(async () => {
       if (busy) this.set({ busy })
       try {
         return await fn()
       } finally {
         if (busy) this.set({ busy: null })
+        // A turn later, so the caller's next step (newProject's open after its create) is queued first.
+        setTimeout(() => this.set({ pending: this.state.pending - 1 }), 0)
       }
     })
     this.queue = run.catch(() => {})

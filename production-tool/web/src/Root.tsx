@@ -37,13 +37,13 @@ export function Root({ shell, access, router }: { shell: Shell; access: AccessSt
   const starting = useRef(false)
   const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
-    if (signedOut || !state.started || state.session || state.busy || failed || starting.current) return
+    if (signedOut || !state.started || state.session || state.busy || state.pending || failed || starting.current) return
     starting.current = true
     shell.newProject().then(() => { starting.current = false }, (e) => {
       starting.current = false
       setFailed(e instanceof Error ? e.message : String(e))
     })
-  }, [signedOut, state.started, state.session, state.busy, failed, shell])
+  }, [signedOut, state.started, state.session, state.busy, state.pending, failed, shell])
   let body
   if (signedOut) body = <NoAccess why={why === 'ok' ? 'signed_out' : why} />
   else if (state.view === 'project' && state.session) {
