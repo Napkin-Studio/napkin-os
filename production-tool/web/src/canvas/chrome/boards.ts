@@ -18,8 +18,6 @@ export interface BoardRow {
   count?: number
   purpose: BoardPurpose
   target: BoardTarget
-  /** Why the row cannot be used now, in words; absent when it can. */
-  off?: string
 }
 
 const PICTURE_BOARDS: BoardPurpose[] = ['character', 'location', 'reference', 'product']

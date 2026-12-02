@@ -75,7 +75,7 @@ export function BoardRail({ rows, current, onPick, narrow = false }: {
   const pillRef = useRef<HTMLButtonElement>(null)
   const items = rows.map((r, i) => (
     <button key={r.id} type="button" className={`br-row ${current === r.id ? 'current' : ''}`} aria-current={current === r.id ? 'true' : undefined}
-      disabled={!!r.off} title={r.off} onClick={() => { setOpen(false); onPick(r) }}>
+      onClick={() => { setOpen(false); onPick(r) }}>
       <span>{rowLabel(r)}</span>
       {i < 9 && !narrow && <span className="br-key">{OPTION}{i + 1}</span>}
       {narrow && r.count ? <span className="br-key">{r.count}</span> : null}

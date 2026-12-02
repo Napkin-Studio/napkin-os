@@ -231,7 +231,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .cv-row { flex: 1; display: flex; min-height: 0; }
 .booth-canvas .booth { top: 12px; right: 12px; bottom: 12px; background: var(--paper); }
 /* Excalidraw's own accent (its variables, not ours): selection and its panel in the tool's blue. */
-.canvas-wrap .excalidraw { --color-primary: var(--tool); --color-primary-darker: #2453D6; --color-primary-darkest: #1E4ED8; --color-primary-light: var(--tool-soft); }
 .overlay-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
 .overlay-layer > * { pointer-events: auto; }
 .refchips { position: absolute; display: flex; gap: 4px; align-items: center; transform: translateY(6px); white-space: nowrap; pointer-events: none; }
