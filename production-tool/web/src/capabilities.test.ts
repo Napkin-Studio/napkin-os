@@ -27,6 +27,16 @@ describe('capability gating', () => {
     expect(effectiveConfig('live', 'config').routing).toEqual(CONFIGS.live.routing)
   })
 
+  it('a failed GET /config keeps the live defaults, not the testing sheet (connected video stays on)', () => {
+    const cfg = effectiveConfig('remote', 'config', undefined, null)
+    expect(cfg.flags).toEqual(CONFIGS.live.flags)
+    expect(cfg.routing).toEqual(CONFIGS.live.routing)
+    expect(cfg.flags.connectedVideo).not.toBe(false)
+    expect(CONFIGS.testing.flags.connectedVideo).toBe(false)
+    const remote = { ...CONFIGS.live, flags: { ...CONFIGS.live.flags, feelEdit: false } }
+    expect(effectiveConfig('remote', 'config', undefined, remote).flags.feelEdit).toBe(false)
+  })
+
   it('a flag that is off hides the control even when the provider can do it', () => {
     const cfg = effectiveConfig('testing', 'mock')
     expect(cfg.flags.feelEdit).toBe(false)

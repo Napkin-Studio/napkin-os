@@ -306,9 +306,10 @@ function routeAll(provider: Provider, sheets: Sheets): Config['routing'] {
   return routing
 }
 
-/** Build the effective config for a dev-switch choice. */
+/** Build the effective config for a dev-switch choice. 'remote' with no answer from GET /config (it failed)
+ *  keeps the live defaults (config.live.json), never the testing sheet, which turns connected video off. */
 export function effectiveConfig(choice: ConfigChoice, providers: ProviderChoice, sheets: Sheets = SHEETS, remote?: Config | null): Config {
-  const from: Config = choice === 'remote' && remote ? remote : choice === 'live' ? CONFIGS.live : CONFIGS.testing
+  const from: Config = choice === 'remote' ? remote ?? CONFIGS.live : choice === 'live' ? CONFIGS.live : CONFIGS.testing
   const flags = choice === 'allon' ? ALL_FLAGS_ON : from.flags
   const routing = providers === 'config' ? from.routing : routeAll(providers, sheets)
   return { ...from, flags: { ...flags }, routing }
