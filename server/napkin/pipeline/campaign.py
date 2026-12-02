@@ -55,8 +55,9 @@ from .research import Researcher
 
 log = logging.getLogger("napkin.campaign")
 
-# Nothing the job waits on is waited on for ever (§8.3, §8.4). Seconds; a
-# setting of the same name (lower case) overrides each.
+# Nothing the job waits on is waited on for ever (§8.3, §8.4). Seconds. An attribute of the same name in
+# lower case on the settings object overrides each (_limit): the tests set them. Settings (config.py) has no
+# such field and no environment variable maps to one, so a deployed job always runs on these.
 QUESTION_WAIT = 30 * 60      # a question waits this long for the person, then the stated default
 REPORT_WAIT = 10 * 60        # the report stage waits this long for a poll bringing the earlier stages
 STAGE_TIMEOUT = 2 * 60 * 60  # a stage still running after this is left behind

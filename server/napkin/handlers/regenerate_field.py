@@ -19,7 +19,7 @@ def start(req, caps, settings, jid):
         raise bad("the brief is locked: nothing may be redrafted")
     field = req.inp.get("field")
     if not isinstance(field, str) or field not in KEYS:
-        raise bad(f"input.field must be one of the eighteen Brief Maker fields")
+        raise bad("input.field must be one of the Brief Maker's field keys (brief/fields.py KEYS)")
     if locked(data, field):
         raise bad(f"the field is locked (data.locked_fields)")
     guidance = req.inp.get("guidance")
