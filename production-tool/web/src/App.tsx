@@ -10,8 +10,6 @@ import { DecisionsDrawer } from './ui/History'
 import { CanvasBar } from './ui/chrome/TopBars'
 import { UndoKeys } from './ui/UndoButtons'
 import { SaveKeys } from './ui/SaveButton'
-import { PhoneReview } from './stages/PhoneReview'
-import { PHONE, useMedia } from './ui/hooks'
 import { PanelsContext, type AssetsTab } from './ui/chrome/panels'
 import { CLAN_DB } from './model/store'
 import { clanDbFor, INDEX_KEY } from './projects/storage'
@@ -47,7 +45,6 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
     toggle: (p: 'history' | 'assets') => { setAssetsTab(null); setPanel((now) => (now === p ? null : p)) },
     openAssets: (tab: AssetsTab) => { setAssetsTab(tab); setAssetsAsk((n) => n + 1); setPanel('assets') },
   }), [panel, assetsTab, assetsAsk])
-  const phone = useMedia(PHONE)
   const [trouble, setTrouble] = useState<string | null>(null)
   useEffect(() => clan?.onTrouble((m) => setTrouble(m)), [clan])
   // The beta's record: where the person is, and what went wrong in front of them.
@@ -60,9 +57,6 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
   }, [project.id, stage, route, router])
   useEffect(() => { if (trouble) errorShown('clan-write', trouble) }, [trouble])
   useEffect(() => { if (storeNote) errorShown('store', storeNote) }, [storeNote])
-
-  // A phone gets Phone review whatever the route (ui-behaviour 2.5): watch and leave notes, no editing.
-  if (phone) return <PanelsContext.Provider value={panels}><PhoneReview /></PanelsContext.Provider>
 
   return (
     <PanelsContext.Provider value={panels}>

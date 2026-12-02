@@ -20,14 +20,14 @@ import { RouterContext, useServices } from '../../app/context'
 export interface HistoryToggle { on: boolean; toggle: () => void }
 
 /** The canvas's bar: the slim bar with Canvas as where you are. Assets is on the canvas's + menu. */
-export function CanvasBar({ phone = false }: { /** The phone's cut: watch only, so its status dot has no ask dock and no Show. */ phone?: boolean }) {
+export function CanvasBar() {
   // A page over the canvas (Sizes) adds itself to the crumb; Canvas then closes it.
   const over = useCurrentCanvasPage()
   const crumb: Crumb[] = over ? [{ label: 'Canvas', onClick: over.close }, { label: over.label }] : [{ label: 'Canvas' }]
   return (
     <ShellBar bar="canvas" className="ptbar" crumb={crumb}
       menu={(close) => <DocMenu close={close} />}
-      job={phone ? <JobTray phone /> : <JobTray />} />
+      job={<JobTray />} />
   )
 }
 
