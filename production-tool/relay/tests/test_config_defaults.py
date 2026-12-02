@@ -101,8 +101,8 @@ def test_the_director_runs_its_newest_prompt_unless_pinned_and_comes_back_when_u
     d.use_config({})
     assert (d.director.prompt_version, d.director.per_click_model, d.director.shot_list_model) == (
         PROMPT_VERSION, PER_CLICK, SHOT_LIST)
-    d.use_config({"promptVersion": "director.v13", "perClickModel": "eu.anthropic.claude-test"})
-    assert (d.director.prompt_version, d.director.per_click_model) == ("director.v13", "eu.anthropic.claude-test")
+    d.use_config({"promptVersion": "director.v17", "perClickModel": "eu.anthropic.claude-test"})
+    assert (d.director.prompt_version, d.director.per_click_model) == ("director.v17", "eu.anthropic.claude-test")
     d.use_config({})
     assert (d.director.prompt_version, d.director.per_click_model) == (PROMPT_VERSION, PER_CLICK)
 

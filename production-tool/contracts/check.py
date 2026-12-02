@@ -358,17 +358,11 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # Contract 3 needs the director that asks (director.v6): v5 against v3 is refused by the relay.
-    # director.v6.1 (features/frame-aspect.clan) adds the true-shape crop; director.v7
-    # (features/frame-change-edit.clan) adds Change this frame; director.v8 (features/canvas-nodes.clan)
-    # holds a shot's required references and lists Dex's additions. v6, v6.1 and v7 stay bundled for a rollback.
-    # director.v9 (features/runway-video-models.clan) says which pictures each clip model carries; v10 adds
-    # the finished-artwork lines for a layout drawing; v11 (features/join-or-cut-shots.clan) ties each line
-    # of a take to the frame it follows ("Shot k [a-b s] ..., follows image k"); v15 (features/pt-dex-context.clan)
-    # numbers that image by its place in the refs and sends an unnamed canvas picture as an object. Absent, the relay runs its newest
-    # bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling back is naming one.
-    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in ("director.v6", "director.v6.1", "director.v7", "director.v8", "director.v9", "director.v10", "director.v11", "director.v9.1", "director.v12", "director.v13", "director.v14", "director.v15", "director.v16", "director.v17", "director.v18"):
-        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; contract 3 runs director.v6, v6.1, v7, v8, v9, v10 or v11")
+    # The relay bundles director.v18 (the default) and director.v17 for a rollback (features/pt-cleanup.clan,
+    # 2026-12-02). Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
+    # rolling back is naming v17.
+    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in ("director.v17", "director.v18"):
+        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles director.v17 and director.v18")
 
 # Runway is the only paid provider (features/drop-hackathon-extras.clan): the live config routes
 # every op to ['runway'] (or nothing), and no sheet or example names a provider that is gone.

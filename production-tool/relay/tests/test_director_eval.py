@@ -1,9 +1,7 @@
 """The director comparison (features/director-v5.clan), replayed: no model call.
 
-The recordings under eval/recorded/ come from `python -m eval.director_eval record`. These tests
-hold the bar the feature set: v5's answers keep the words and add nothing unasked at least as well as
-the passthrough, and beat v4's. Under contract 3 the recordings (converted to its shapes) replay
-through director.v6's checks; v6 itself is recorded live.
+The recordings under eval/recorded/ come from `python -m eval.director_eval record`. A recording made
+on a prompt that is no longer bundled replays under the oldest bundled one (director_eval.REPLAY).
 """
 
 from __future__ import annotations
@@ -14,60 +12,26 @@ import pytest
 
 from director.director import (Director, DirectorError, _donors_are_objects,
                                _one_character_line, _tag_anchors, _views_are_one, _within_budget)
-from eval.director_eval import load, table, totals
+from eval.director_eval import load, table
 from providers import load_sheets
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
-
-
-@pytest.fixture(scope="module")
-def scores():
-    return table(load(), ["passthrough", "director.v4", "director.v5"])
-
-
-def check(rows: dict, name: str) -> int:
-    return sum(r.get(name, False) for r in rows.values())
-
-
-V5_CASES = {c["id"] for c in load()["cases"] if not c.get("since")}
-
-
-def only(rows: dict, ids: set) -> dict:
-    return {k: v for k, v in rows.items() if k in ids}
-
-
-def test_every_case_has_a_v5_recording(scores):
-    assert set(scores["director.v5"]) == V5_CASES
-
-
-def test_v5_keeps_the_words_and_adds_nothing_unasked_at_least_as_well_as_the_passthrough(scores):
-    for name in ("words", "no_leaks"):
-        assert check(scores["director.v5"], name) >= check(only(scores["passthrough"], V5_CASES), name), name
-
-
-def test_v5_beats_v4_and_the_passthrough_overall(scores):
-    v5, v4, raw = (totals(only(scores[v], V5_CASES))[0] for v in ("director.v5", "director.v4", "passthrough"))
-    assert v5 > v4 and v5 > raw
-
-
-def test_v5_answers_are_all_usable(scores):
-    assert all(r["valid"] for r in scores["director.v5"].values())
 
 
 def director(version: str) -> Director:
     return Director(None, PROMPTS, load_sheets(), prompt_version=version)
 
 
-def test_v6_sends_each_op_only_its_own_section():
-    d = director("director.v6")
+def test_the_prompt_sends_each_op_only_its_own_section():
+    d = director("director.v18")
     frame, view = d.system_for("frame"), d.system_for("view")
     assert "## frame" in frame and "## view" not in frame
     assert "## view" in view and "## frame" not in view
     assert len(frame.split()) < len(d.system.split()) / 1.5
 
 
-def test_a_shot_list_runs_on_its_own_v6_section():
-    text = director("director.v6").system_for("shot_list")
+def test_a_shot_list_runs_on_its_own_section():
+    text = director("director.v18").system_for("shot_list")
     assert "## shot_list" in text and "plannedShot" not in text and "`beats`" in text and "## frame" not in text
 
 
@@ -194,8 +158,9 @@ def test_the_scorer_holds_a_frame_edit_answer_to_its_case():
     assert not score(ask_case, nudged)["ask"]
 
 
-def test_the_passthrough_on_the_frame_edit_cases_never_sees_a_picture_and_keeps_the_words_first(scores):
-    rows = only(scores["passthrough"], {c["id"] for c in FRAME_CASES})
+def test_the_passthrough_on_the_frame_edit_cases_never_sees_a_picture_and_keeps_the_words_first():
+    ids = {c["id"] for c in FRAME_CASES}
+    rows = {k: v for k, v in table(load(), ["passthrough"])["passthrough"].items() if k in ids}
     assert len(rows) == len(FRAME_CASES)
     assert all(r["valid"] and r["words_first"] and r["no_continuity"] and r["ask"] for r in rows.values())
     # The lexicon reads every case but the one with no camera word ("go in close on her hands").
@@ -254,7 +219,7 @@ def test_a_reply_that_swaps_samurai_for_one_view_fails_the_eval():
     job["refs"] = [r for r in job["refs"] if r["name"] == "samurai_side"]
     job["prompt"] = "A wide shot. @samurai_side sweeps the hall in one clean arc. Dust lifts and vanishes out the door."
     reply.pop("added", None)
-    out = answer(case, data, "director.v8", Replay(_json.dumps(reply)))
+    out = answer(case, data, "director.v18", Replay(_json.dumps(reply)))
     assert out == {"error": out.get("error")} and "left out" in out["error"]  # the relay refuses it
     assert score(case, out) == {"valid": False}
 
@@ -331,8 +296,8 @@ def test_the_passthrough_plans_free_prose_from_its_words():
     assert all(checks.values()), checks
 
 
-def test_a_plan_that_reads_the_words_as_they_are_passes_v9s_checks_and_the_eval():
-    out = answer(FREE, load(), "director.v9", Replay(_plan(*GOOD)))
+def test_a_plan_that_reads_the_words_as_they_are_passes_the_checks_and_the_eval():
+    out = answer(FREE, load(), "director.v18", Replay(_plan(*GOOD)))
     assert "error" not in out, out
     checks = score(FREE, out)
     assert set(checks) == {"valid", "plans", "count", "length", "words", "order", "no_headings"}
@@ -341,12 +306,12 @@ def test_a_plan_that_reads_the_words_as_they_are_passes_v9s_checks_and_the_eval(
 
 def test_the_eval_fails_a_plan_that_invents_a_heading_drops_words_reorders_or_asks():
     data = load()
-    assert not score(FREE, answer(FREE, data, "director.v9", Replay(_plan(*GOOD, heading="EXT. CITY STREET - DUSK"))))["no_headings"]
-    assert not score(FREE, answer(FREE, data, "director.v9", Replay(_plan(*GOOD[:-1]))))["words"]
-    assert not score(FREE, answer(FREE, data, "director.v9", Replay(_plan(*reversed(GOOD)))))["order"]
+    assert not score(FREE, answer(FREE, data, "director.v18", Replay(_plan(*GOOD, heading="EXT. CITY STREET - DUSK"))))["no_headings"]
+    assert not score(FREE, answer(FREE, data, "director.v18", Replay(_plan(*GOOD[:-1]))))["words"]
+    assert not score(FREE, answer(FREE, data, "director.v18", Replay(_plan(*reversed(GOOD)))))["order"]
     question = {"id": "q_01HZY3V9Q8W3N5R2T6Y7U8I9O0", "kind": "ambiguity", "text": "Which street?", "options": [
         {"id": "a", "label": "One street", "value": "one"}, {"id": "b", "label": "Two streets", "value": "two"}], "allow_text": False}
-    asked = score(FREE, answer(FREE, data, "director.v9", Replay(_plan(*GOOD, question=question))))
+    asked = score(FREE, answer(FREE, data, "director.v18", Replay(_plan(*GOOD, question=question))))
     assert asked.get("valid") is False or not asked["plans"]
 
 
@@ -375,8 +340,8 @@ def test_the_redraw_case_is_a_product_insert_with_no_people_on_a_clean_still():
     assert (FRAMES / load()["frames"][inp["image"]]).exists()
 
 
-def test_a_redraw_that_places_each_object_passes_v14_and_the_eval():
-    out = answer(REDRAW, load(), "director.v14", Replay(_redraw()))
+def test_a_redraw_that_places_each_object_passes_the_checks_and_the_eval():
+    out = answer(REDRAW, load(), "director.v18", Replay(_redraw()))
     assert "error" not in out, out
     checks = score(REDRAW, out)
     assert set(checks) == {"valid", "reading", "camera", "ask", "no_continuity", "length", "places", "who", "no_people"}
@@ -387,11 +352,11 @@ def test_the_eval_fails_a_redraw_that_leaves_an_object_unplaced_or_brings_people
     data = load()
     unplaced = PLACED.replace("To the left of the bottle, a white bowl of yellow lemons sits on the table.",
                               "A white bowl of yellow lemons sits on the table too.")
-    got = score(REDRAW, answer(REDRAW, data, "director.v14", Replay(_redraw(unplaced))))
+    got = score(REDRAW, answer(REDRAW, data, "director.v18", Replay(_redraw(unplaced))))
     assert got["valid"] and not got["places"]
-    vague = score(REDRAW, answer(REDRAW, data, "director.v14", Replay(_redraw(who="A bottle and some lemons."))))
+    vague = score(REDRAW, answer(REDRAW, data, "director.v18", Replay(_redraw(who="A bottle and some lemons."))))
     assert vague["valid"] and not vague["who"]
     person = PLACED.replace("The place and the light", "A woman's hand reaches in from the right. The place and the light")
-    assert not score(REDRAW, answer(REDRAW, data, "director.v14", Replay(_redraw(person))))["no_people"]
+    assert not score(REDRAW, answer(REDRAW, data, "director.v18", Replay(_redraw(person))))["no_people"]
     nobody = PLACED.replace("The place and the light", "No one is in the frame. The place and the light")
-    assert score(REDRAW, answer(REDRAW, data, "director.v14", Replay(_redraw(nobody))))["no_people"]
+    assert score(REDRAW, answer(REDRAW, data, "director.v18", Replay(_redraw(nobody))))["no_people"]

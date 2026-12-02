@@ -1,21 +1,20 @@
 """The director comparison (features/director-v5.clan): the same real requests through the
 passthrough and each director prompt, scored by checks in code.
 
-  uv run python -m eval.director_eval record director.v5 --model sonnet   # live, on the configured wire
+  uv run python -m eval.director_eval record director.v18 --model sonnet  # live, on the configured wire
   uv run python -m eval.director_eval score                               # replays every recording
 
 `record` calls the model on the configured wire (locally: scripts/model-local run, on the developer's own login)
 and keeps each raw reply under eval/recorded/<version>/<case>.json. `score` and the test
 (tests/test_director_eval.py) only replay them, so CI makes no model call.
 
-Contract 3 (features/contract-v3.clan) runs director.v6 only: the v4 and v5 recordings, converted
-to contract 3's shapes (needsUser became question), are replayed through today's checks and prompt,
-so the comparison still says what each recorded answer was worth. Record v6 with a live model to
-add it.
+The relay bundles director.v17 and director.v18 only (features/pt-cleanup.clan, 2026-12-02): a recording
+made on a prompt that is no longer bundled (director.v7, v8, v13, v14) replays under the oldest bundled one
+(REPLAY), so the comparison still says what each recorded answer was worth under today's checks.
 
 Change this frame (features/frame-change-edit.clan): the frame_edit cases (`since` director.v7) send
 Dex their still from eval/fixtures/frames/ as one picture, as the relay does, and score the whole
-output: reading, camera, ask, no_continuity, words_first and length. v7 replies replay under v7.
+output: reading, camera, ask, no_continuity, words_first and length.
 
 Fix this moment (features/clip-moment-edit.clan): the clip_patch cases (`since` director.v7) send Dex
 the still at the note's moment (`frame`), as the relay does, and score route (a job, or the fix/remake
@@ -81,7 +80,7 @@ CASES = HERE / "director_cases.json"
 RECORDED = HERE / "recorded"
 FRAMES = HERE / "fixtures" / "frames"  # frame_edit stills, drawn by make_frames.py (SOURCES.md)
 PROMPTS = HERE.parent / "prompts"
-CURRENT = "director.v6"  # the prompt a replay runs under: the recordings are only replies
+REPLAY = "director.v17"  # what a recording from a prompt no longer bundled replays under: the recordings are only replies
 MODELS = {"haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "sonnet": "eu.anthropic.claude-sonnet-5-5"}
 CDN = "https://cdn.test/in"
 
@@ -381,8 +380,8 @@ def table(data: dict, versions: list[str]) -> dict[str, dict]:
                 rec = recorded(v, case["id"])
                 if rec is None:
                     continue
-                # v4 and v5 replies replay under contract 3's v6 checks; v7 and later under their own prompt.
-                run = rec["version"] if _number(rec["version"]) >= 7 else CURRENT
+                # A reply replays under its own prompt while it is bundled, else under REPLAY.
+                run = rec["version"] if (PROMPTS / f"{rec['version']}.md").exists() else REPLAY
                 job = answer(case, data, run, Replay(rec["reply"]))
             rows[case["id"]] = score(case, job)
         out[v] = rows

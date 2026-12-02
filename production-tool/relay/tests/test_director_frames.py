@@ -1,4 +1,4 @@
-"""Sequential storyboard frames (director.v3, decided 2026-10-07; director.v6 since contract 3): every
+"""Sequential storyboard frames (director.v3, decided 2026-10-07; the bundled prompts since): every
 frame carries the shot's named refs (identity), and every frame after the first shot 1's frame as @anchor (setting, light, style) and the
 frame before as @previous (continuity), and a frame always shows its setting."""
 
@@ -44,34 +44,34 @@ def direct(name, edit_reply=lambda r: None, edit_input=lambda i: None):
     edit_reply(reply), edit_input(payload)
     wire = FakeWire(reply)
     d = Director(ModelPort(wire, "claude-haiku-4-5", timeout=5), PROMPTS, {"runway": load_sheet("runway")},
-                 prompt_version="director.v6")
+                 prompt_version="director.v18")
     res = d.run(f["op"], to_wire(f["op"], payload), f["provider"])
     asked = json.loads(wire.calls[0]["turns"][0]["text"].split("<input>\n")[1].split("\n</input>")[0])
     return res, asked, wire
 
 
 def test_the_newest_prompt_is_the_default_and_the_configs_name_none():
-    # Contract 3 runs director.v6 or later (features/contract-v3.clan), per click on Sonnet. Since
-    # features/config-defaults.clan the bundle's default is the newest prompt (director.v17) and the
+    # The relay bundles director.v17 and v18 (features/pt-cleanup.clan), per click on Sonnet. Since
+    # features/config-defaults.clan the bundle's default is the newest prompt (director.v18) and the
     # example configs name no director block: config.json pins a prompt only to roll back.
     assert PROMPT_VERSION == "director.v18"
     for name in ("config.testing.json", "config.live.json", "config.pathway.runway.json"):
         assert "director" not in json.loads((EXAMPLES / name).read_text()), name
 
 
-def test_v6_carries_the_frame_rules():
-    v6 = (PROMPTS / "director.v6.md").read_text()
+def test_the_prompt_carries_the_frame_rules():
+    text = (PROMPTS / "director.v18.md").read_text()
     for rule in (
         "`anchor` (`input.anchorFrame`)",
-        "keep the setting, light and style of @anchor",
-        "continue from @previous",
+        "keep the light and style of @anchor",
+        "@previous is the moment before, for continuity only",
         "the shot's moment and setting from its `action`",
         "its `camera` in plain words",
         "Send every one of the shot's refs, @anchor and @previous",
         "`anchor` and `previous` are `object`",
         "Never invent a seed", "are `current`", "`audio` is false", "input.answer",
     ):
-        assert rule in v6, rule
+        assert rule in text, rule
 
 
 def test_first_frame_is_drawn_from_the_views_and_shows_the_setting():
@@ -82,7 +82,7 @@ def test_first_frame_is_drawn_from_the_views_and_shows_the_setting():
     assert [(r["name"], r["role"]) for r in job["refs"]] == [("hero_front", "character"), ("hero_side", "character")]
     assert "street" in job["prompt"] and "plain" not in job["prompt"]
     assert job["ratio"] == "768:1344"  # the plain 9:16 mapped to Runway's size
-    assert res.agent_block["promptVersion"] == "director.v6"
+    assert res.agent_block["promptVersion"] == "director.v18"
     assert "## frame" in wire.calls[0]["system"] and "## clip" not in wire.calls[0]["system"]
 
 
@@ -129,10 +129,10 @@ def test_passthrough_sends_previous_then_anchor_and_one_picture_once():
 # caption box, and every clip made from it kept the card. Dialogue is voice-over: it never reaches
 # the model for a frame or a clip, and the prompt asks for a full-bleed image with no text.
 
-def test_v6_draws_only_the_scripts_on_screen_text_and_never_a_storyboard_sheet():
+def test_the_prompt_draws_only_the_scripts_on_screen_text_and_never_a_storyboard_sheet():
     # Owner decision 2026-10-07: text only when the script asks for it on screen (carried in the
     # shot's action as On screen: "..."), drawn exactly; spoken lines never; storyboard layout never.
-    v6 = (PROMPTS / "director.v6.md").read_text()
+    text = (PROMPTS / "director.v18.md").read_text()
     for rule in (
         "a full-bleed cinematic still of the shot's moment, never a sheet, panel or caption",
         "On-screen text only when the action quotes it after `On screen:`",
@@ -143,7 +143,7 @@ def test_v6_draws_only_the_scripts_on_screen_text_and_never_a_storyboard_sheet()
         "the box is filled with the scene continuing behind it",  # "remove this card"
         "Put spoken words in beats, never in the action",
     ):
-        assert rule in v6, rule
+        assert rule in text, rule
 
 
 def test_on_screen_text_in_the_action_is_asked_for_exactly():
@@ -160,7 +160,7 @@ def test_the_shot_list_moves_script_supers_into_the_action_and_keeps_spoken_line
     f = fixture("shot_list_on_screen")
     wire = FakeWire(f["reply"])
     d = Director(ModelPort(wire, "claude-haiku-4-5", timeout=5), PROMPTS, {"runway": load_sheet("runway")},
-                 prompt_version="director.v6")
+                 prompt_version="director.v18")
     res = d.run("shot_list", copy.deepcopy(f["input"]))
     shots = res.output["shots"]
     assert shots[-1]["action"].endswith('On screen: "FACET"')
@@ -186,7 +186,7 @@ def test_clip_requests_lose_spoken_beats_too_but_keep_moments_and_shot_lists_kee
                                 {"kind": "moment", "at_s": 2, "text": "she turns"}]
     wire = FakeWire(f["reply"])
     d = Director(ModelPort(wire, "claude-haiku-4-5", timeout=5), PROMPTS, {"runway": load_sheet("runway")},
-                 prompt_version="director.v6")
+                 prompt_version="director.v18")
     d.run("clip", payload, "runway")
     sent = wire.calls[0]["turns"][0]["text"]
     assert "Every diamond" not in sent and "she turns" in sent

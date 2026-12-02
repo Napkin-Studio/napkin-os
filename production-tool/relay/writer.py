@@ -29,7 +29,7 @@ from typing import Callable
 
 from contracts import Contracts
 
-PROMPT_VERSION = "skye.v8"  # skye.v1–v7 stay bundled: ModelWriter(prompt_version="skye.v7") rolls back (v5: the brief, features/brief-node.clan; v6: one length rule with the band, rough_seconds; v7: a shorter version keeps the spoken lines, UAT round 3 R3-F7; v8: a shot's own beats stay, no speech in its action, its length kept, and input.write.redo, UAT round 5 R5-F1)
+PROMPT_VERSION = "skye.v8"  # skye.v7 stays bundled: ModelWriter(prompt_version="skye.v7") rolls back (v7: a shorter version keeps the spoken lines, UAT round 3 R3-F7; v8: a shot's own beats stay, no speech in its action, its length kept, and input.write.redo, UAT round 5 R5-F1)
 PURPOSE = "writer"
 PROMPTS = Path(__file__).parent / "prompts"
 ASK_HOOK = "[ask]"
@@ -281,7 +281,7 @@ WHERE = re.compile(r"\b(?:at|in|inside)\s+(?:the\s+)?([a-z][a-z'-]+)", re.IGNORE
 
 def _draft_script(instruction: str | None) -> list[dict]:
     """A short screenplay from a brief: a slugline, the premise as action, a close. Mirrors the web
-    mock (mockWrite.draftScript); the real model writes a proper draft (prompts/skye.v4.md)."""
+    mock (mockWrite.draftScript); the real model writes a proper draft (prompts/skye.v8.md)."""
     brief = (instruction or "").strip()
     where = WHERE.findall(brief)
     slug = f"INT. {(where[-1] if where else 'location').upper()} - DAY"
@@ -333,7 +333,7 @@ class PassthroughWriter:
         elif intent == "draft":
             # A draft writes a short screenplay from the instruction (the brief), never the item's words,
             # so the prompt is never diffed as the writer's own prose (owner's named bug, 2026-11-03).
-            # The real model writes a proper draft (prompts/skye.v4.md); this stub keeps the shape.
+            # The real model writes a proper draft (prompts/skye.v8.md); this stub keeps the shape.
             draft["lines"] = _draft_script(inp["write"].get("instruction"))
         else:
             draft["lines"] = lines

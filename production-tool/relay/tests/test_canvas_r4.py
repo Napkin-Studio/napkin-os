@@ -151,7 +151,7 @@ def test_a_director_jobs_record_carries_its_usage():
 
     class Counted:
         model = getattr(inner, "model", "m")
-        prompt_version = getattr(inner, "prompt_version", "director.v17")
+        prompt_version = getattr(inner, "prompt_version", "director.v18")
 
         def __getattr__(self, k):
             return getattr(inner, k)

@@ -135,17 +135,17 @@ def test_agent_block_logs_the_prompt_version():
     d, _ = make(fixture("generate_runway")["reply"])
     res = run("generate_runway", d)
     block = res.agent_block
-    assert block["promptVersion"] == "director.v6" and block["model"] == "claude-haiku-4-5"
+    assert block["promptVersion"] == "director.v18" and block["model"] == "claude-haiku-4-5"
     assert block["output"] == res.output and block["rationale"] == res.output["rationale"]
     assert isinstance(block["latencyMs"], int)
 
 
 def test_prompt_version_comes_from_the_prompt_file(tmp_path):
-    (tmp_path / "director.v7.md").write_text("You are the director.\n<!-- role-lines -->")
+    (tmp_path / "director.v17.md").write_text("You are the director.\n<!-- role-lines -->")
     wire = FakeWire(fixture("generate_runway")["reply"])
     sheets = {"runway": load_sheet("runway")}
-    d = Director(ModelPort(wire, "claude-haiku-4-5", timeout=5), tmp_path, sheets, prompt_version="director.v7")
-    assert run("generate_runway", d).agent_block["promptVersion"] == "director.v7"
+    d = Director(ModelPort(wire, "claude-haiku-4-5", timeout=5), tmp_path, sheets, prompt_version="director.v17")
+    assert run("generate_runway", d).agent_block["promptVersion"] == "director.v17"
     assert wire.calls[0]["system"].startswith("You are the director.\n- `character`: character reference")
 
 
@@ -157,7 +157,7 @@ def test_contract_3_refuses_a_prompt_older_than_v6(tmp_path):
 
 
 def test_prompt_carries_the_rules():
-    text = (PROMPTS / "director.v6.md").read_text()
+    text = (PROMPTS / "director.v18.md").read_text()
     for rule in ("Never invent a seed", "are `current`", "`audio` is false", "input.answer", "recommended_option_id",
                  "Never on an ambiguity", "`block` only when no option can go ahead", "background only", "brand_rule",
                  "`end_card`", "half-second steps", "`direction_condensed`", "camera.movement", "input.aspect"):
@@ -165,40 +165,32 @@ def test_prompt_carries_the_rules():
 
 
 def test_the_role_lines_are_the_contracts_verbatim():
-    """One table (common refRoleTable) feeds the role picker and the prompt: every prompt_line is in the system prompt."""
+    """One table (common refRoleTable) feeds the role picker and the prompt: every prompt_line is in the system prompt
+    (the palette's says accents since director.v17, R3-2)."""
+    from director.director import PALETTE_ROLE_LINE, PALETTE_ROLE_LINE_V17
     table = json.loads((CONTRACTS / "common.schema.json").read_text())["$defs"]["refRoleTable"]["const"]
     d, _ = make()
     for role, row in table.items():
-        assert f"- `{role}`: {row['prompt_line']}" in d.system, role
+        assert f"- `{role}`: {row['prompt_line'].replace(PALETTE_ROLE_LINE, PALETTE_ROLE_LINE_V17)}" in d.system, role
     assert "<!-- role-lines -->" not in d.system
     for op in ("generate", "frame", "shot_list", "clip"):
         assert table["lighting"]["prompt_line"] in d.system_for(op), op
 
 
-def test_only_the_v6_and_later_prompts_are_bundled():
-    """Contract 3 runs director.v6: the older prompts write fields contract 3 refuses. director.v6.1
-    (frame-aspect) is v6 plus the true-shape crop; director.v7 (frame-change-edit) adds Change this
-    frame; director.v8 (canvas-nodes) holds a shot's required refs; director.v9 (runway-video-models) says
-    which pictures each clip model carries; director.v11 (join-or-cut-shots) ties each line of a take to its
-    frame; v9.1 and v12 add redraw (frame-edit-or-redraw); v13 adds the brief (brief-node); v14 places a redraw's objects
-    when the shot has no people (owner 2026-11-18); v15 numbers a take's images by their place in the refs and
-    sends an unnamed canvas picture as an object (pt-dex-context); v16 paints no other brands and keeps @previous for
-    continuity only (pt-canvas-r2); v17 makes a palette accents and keeps @anchor's setting only in its place
-    (pt-canvas-r3). The older ones stay, so a rollback is a config change."""
-    assert sorted(p.name for p in PROMPTS.glob("director.v*.md")) == [
-        "director.v10.md", "director.v11.md", "director.v12.md", "director.v13.md", "director.v14.md", "director.v15.md", "director.v16.md", "director.v17.md", "director.v18.md", "director.v6.1.md", "director.v6.md", "director.v7.md", "director.v8.md", "director.v9.1.md", "director.v9.md"]
+def test_only_v17_and_v18_are_bundled():
+    """v17 makes a palette accents and keeps @anchor's setting only in its place (pt-canvas-r3); v18 adds the no-faces
+    rule. v17 stays, so a rollback is a config change; the older ones went 2026-12-02 (features/pt-cleanup.clan)."""
+    assert sorted(p.name for p in PROMPTS.glob("director.v*.md")) == ["director.v17.md", "director.v18.md"]
 
 
-def test_v7_is_v6_1_with_the_words_first_no_prices_and_a_frame_edit_section():
-    v61 = (PROMPTS / "director.v6.1.md").read_text()
-    v7 = (PROMPTS / "director.v7.md").read_text()
-    assert v7.startswith(v61.split("## Ask instead of guessing")[0])  # the opening is unchanged
-    assert "<!-- ops: frame_edit -->" in v7 and "<!-- camera-words -->" in v7
-    assert "about $" not in v7 and "Never a price or a cost" in v7
-    frame = v7.split("<!-- ops: frame -->")[1].split("<!-- ops:")[0]
+def test_the_prompt_puts_the_words_first_says_no_prices_and_has_a_frame_edit_section():
+    text = (PROMPTS / "director.v18.md").read_text()
+    assert "<!-- ops: frame_edit -->" in text and "<!-- camera-words -->" in text
+    assert "about $" not in text and "Never a price or a cost" in text
+    frame = text.split("<!-- ops: frame -->")[1].split("<!-- ops:")[0]
     assert "the person's words first when there are any" in frame
     d, _ = make()
-    loaded = Director(d.port, PROMPTS, {}, prompt_version="director.v7")
+    loaded = Director(d.port, PROMPTS, {}, prompt_version="director.v18")
     section = loaded.system_for("frame_edit")
     assert "## frame_edit" in section and "## frame\n" not in section and "## clip" not in section
     # The camera words come from common.schema.json's cameraWords, never typed into the prompt.
@@ -207,20 +199,15 @@ def test_v7_is_v6_1_with_the_words_first_no_prices_and_a_frame_edit_section():
     assert "`graphic`" not in section.split("The values and the words that mean them")[1].split("- `frameEdit.runAs`")[0]
 
 
-def test_v6_1_is_v6_plus_the_crop_and_the_layout_scene():
-    v6 = (PROMPTS / "director.v6.md").read_text()
-    v61 = (PROMPTS / "director.v6.1.md").read_text()
-    assert "centre-crops the provider's size to `input.aspect`" in v61
-    assert "Keep the subject, faces and any text clear of the edges the crop takes." in v61
-    assert "A layout drawing gives the scene: with one, never add that line" in v61
-    added = [line for line in v61.splitlines() if line not in v6.splitlines()]
-    assert len(added) == 3, added  # the aspect line, the crop line and the layout line; nothing else moved
-    d, _ = make()
-    assert Director(d.port, PROMPTS, {}, prompt_version="director.v6.1").prompt_version == "director.v6.1"
+def test_the_prompt_says_the_crop_and_the_layout_scene():
+    text = (PROMPTS / "director.v18.md").read_text()
+    assert "centre-crops the provider's size to `input.aspect`" in text
+    assert "Keep the subject, faces and any text clear of the edges the crop takes." in text
+    assert "A layout drawing gives the scene: with one, never add that line" in text
 
 
-def test_v6_names_refs_and_limits_each_ref_to_what_it_names():
-    text = (PROMPTS / "director.v6.md").read_text()
+def test_the_prompt_names_refs_and_limits_each_ref_to_what_it_names():
+    text = (PROMPTS / "director.v18.md").read_text()
     for rule in (
         "carries a `tag` (its wire tag, already in the words)",
         "`key_variant`",
@@ -248,7 +235,7 @@ def test_v2_generate_follows_the_frame_text_and_names_every_ref():
     prompt = job["prompt"]
     assert "@in_1" in prompt and "@maya_texture" in prompt and "sketch provided" not in prompt
     assert "AI agent" in prompt and "material" in prompt and "2D illustration" in prompt
-    assert res.output["question"] is None and res.agent_block["promptVersion"] == "director.v6"
+    assert res.output["question"] is None and res.agent_block["promptVersion"] == "director.v18"
 
 
 # --- failures are loud -------------------------------------------------------
@@ -329,12 +316,12 @@ def test_unrouted_provider_or_op_raises():
 
 # --- director-specific guards ------------------------------------------------
 
-def attempt(name, edit_reply=lambda r: None, edit_input=lambda i: None, **kw):
+def attempt(name, edit_reply=lambda r: None, edit_input=lambda i: None, version="director.v18", **kw):
     """Run a recorded case with the reply and the input edited; raise whatever the director raises."""
     f = fixture(name)
     reply, payload = copy.deepcopy(f["reply"]), copy.deepcopy(f["input"])
     edit_reply(reply), edit_input(payload)
-    d, _ = make(reply)
+    d, _ = make(reply, prompt_version=version)
     return d.run(f["op"], to_wire(f["op"], payload), f["provider"], **kw)
 
 
@@ -350,7 +337,7 @@ def refuses(why, *args, **kw):
 def test_a_view_on_a_sheet_with_angles_sends_the_angle_the_prompt_maps():
     res = attempt("view_mock")
     assert res.output["providerJob"]["angle"] == {"horizontal": 90, "vertical": 0}
-    assert "front 0, three-quarter 45, side 90, back 180" in (PROMPTS / "director.v6.md").read_text()
+    assert "front 0, three-quarter 45, side 90, back 180" in (PROMPTS / "director.v18.md").read_text()
 
 
 def test_clip_edit_on_runway_needs_the_keyframe_the_relay_made():
@@ -461,12 +448,11 @@ def test_one_answer_never_carries_a_job_and_a_question_or_stray_shots():
     question = {"kind": "ambiguity", "text": "Which colours?", "allow_text": False,
                 "options": [{"id": "eyes", "label": "Eyes", "value": "eyes"}, {"id": "palette", "label": "Palette", "value": "palette"}]}
     refuses("a question and a job", "generate_runway", lambda r: r.update(question=question))
-    refuses("belong to shot_list", "generate_runway", lambda r: r.update(shots=fixture("shot_list")["reply"]["shots"]))
     # From director.v17 the schema a generate is answered in has no shots (round 3, R2-3: the schema is cut per op), so
     # the port refuses them and asks once more; twice wrong fails the call.
     f = fixture("generate_runway")
     reply = {**copy.deepcopy(f["reply"]), "shots": fixture("shot_list")["reply"]["shots"]}
-    d, wire = make(reply, reply, prompt_version="director.v17")
+    d, wire = make(reply, reply, prompt_version="director.v18")
     with pytest.raises(ModelError):
         d.run(f["op"], to_wire(f["op"], copy.deepcopy(f["input"])), f["provider"])
     assert len(wire.calls) == 2
@@ -483,9 +469,9 @@ def test_shot_numbering_and_ids_are_checked(edit, why):
 
 
 def test_an_agent_block_that_breaks_the_schema_raises(tmp_path):
-    (tmp_path / "director.v6.md").write_text("You are the director.")
+    (tmp_path / "director.v17.md").write_text("You are the director.")
     d = Director(ModelPort(FakeWire(fixture("generate_runway")["reply"]), "claude-haiku-4-5", timeout=5),
-                 tmp_path, {"runway": load_sheet("runway")}, prompt_version="director.v6")
+                 tmp_path, {"runway": load_sheet("runway")}, prompt_version="director.v17")
     d.prompt_version = "director.vx"  # a version the agent block's pattern refuses
     f = fixture("generate_runway")
     with pytest.raises(DirectorError, match="agent block"):
@@ -559,8 +545,8 @@ def test_a_reply_naming_another_model_runs_on_the_sheets():
 
 # --- character cards (features/character-cards.clan) --------------------------
 
-def test_v6_uses_cards_and_keeps_them_off_screen():
-    text = (PROMPTS / "director.v6.md").read_text()
+def test_the_prompt_uses_cards_and_keeps_them_off_screen():
+    text = (PROMPTS / "director.v18.md").read_text()
     for rule in (
         "A ref may carry `card`",                     # what its picture shows, from one look
         "A card is for choosing, never for copying",
@@ -618,8 +604,8 @@ def test_a_clip_patch_ask_without_fix_and_remake_is_refused():
     refuses("fix and remake", "clip_patch_runway_ask", other)
 
 
-def test_the_v7_prompt_has_a_clip_patch_section_that_owns_no_keyframe():
-    d, _ = make(prompt_version="director.v7")
+def test_the_prompt_has_a_clip_patch_section_that_owns_no_keyframe():
+    d, _ = make(prompt_version="director.v18")
     system = d.system_for("clip_patch")
     assert "## clip_patch" in system and "## clip_edit" not in system and "## frame_edit" not in system
     assert "Never `keyframe`" in system and "`remake`" in system
