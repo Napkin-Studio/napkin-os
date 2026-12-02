@@ -4,7 +4,7 @@
 # it must speak. This is a DECLARATION (decision M2): each task names a handler,
 # name@major, which the middleware resolves against its registry. An unknown
 # handler, task or version is a hard error, never a fall-through (M4).
-# No handler code exists for these yet. Contract: docs/contracts/campaign-clan.md.
+# The handlers are the middleware's (server/napkin/registry.py). Contract: docs/contracts/campaign-clan.md.
 pipeline: napkin-campaign-research
 version: 1
 request_kind: middleware
