@@ -215,8 +215,6 @@ _STOP = set("""a an the and or but so of to in on for with at by from as is are 
 their them they we our you your he she his her not no do does did can could will would should may might must than then there here about into
 over under more most less least very just also only own same such each every any some all both either neither who whom whose which what when
 where why how have has had because while yet still even though if per via up down out off again new""".split())
-_GENERIC_PLACE = {"regional", "national", "local", "global", "international", "the", "a", "single", "unspecified", "urban", "rural", "city",
-                  "county", "region", "area", "market", "service", "domestic", "home"}
 _SKIP_GIST = {"", "?", "unknown", "unspecified", "not stated", "n/a", "none"}
 
 
