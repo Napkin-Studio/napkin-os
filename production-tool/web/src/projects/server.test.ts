@@ -20,8 +20,7 @@ import { mainScript, mainStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { RelayError, type Relay } from '../relay'
-import { homeItems } from './homeList'
-import { emptySummary, ProjectIndex, type ProjectEntry } from './projectIndex'
+import { ProjectIndex } from './projectIndex'
 import { ProjectServer, SaveConflict, UPLOAD_MAX_BYTES } from './server'
 import { describeAsset, forgetSent, MissingPictures } from './serverAssets'
 import type { MakeClan } from './session'
@@ -243,25 +242,6 @@ describe('a project started from a client\'s dial belongs to that client (Tidewe
   })
 })
 
-describe('Home lists the relay\'s projects with this browser\'s', () => {
-  const entry = (id: string, updated: string, server?: ProjectEntry['server']): ProjectEntry =>
-    ({ id, name: id, naming: 'person', created: updated, updated, summary: emptySummary(), ...(server ? { server } : {}) })
-  const row = (id: string, savedAt: string, etag = 'e'): SavedProject => ({ id, savedAt, bytes: 1, etag, name: `${id} there` })
-
-  it('one card per project, newest first, saying which are only on the server', () => {
-    const local = [entry('prj_a', '2026-10-10T09:00:00.000Z', { etag: 'e', savedAt: '2026-10-10T09:00:00Z' }), entry('prj_b', '2026-10-10T08:00:00.000Z')]
-    const server = [row('prj_a', '2026-10-10T09:00:00Z'), row('prj_c', '2026-10-10T10:00:00Z'), row('prj_b', '2026-10-10T11:00:00Z', 'newer')]
-    const items = homeItems(local, server)
-    expect(items.map((i) => [i.kind, i.kind === 'local' ? i.p.id : i.row.id])).toEqual([['local', 'prj_b'], ['server', 'prj_c'], ['local', 'prj_a']])
-    const b = items[0]
-    expect(b.kind === 'local' && b.newerThere).toBe(true) // saved elsewhere since: Home says so
-    const a = items[2]
-    expect(a.kind === 'local' && !a.newerThere && a.server?.id).toBe('prj_a')
-    expect(homeItems(local, server, 'name').map((i) => (i.kind === 'local' ? i.p.name : i.name))).toEqual(['prj_a', 'prj_b', 'prj_c there'])
-    expect(homeItems(local, server, 'recent', 'there').map((i) => i.kind)).toEqual(['server'])
-  })
-})
-
 describe('the tidy-up of blank films (UAT acceptance A43: an untouched "Untitled project" left the library)', () => {
   it('an untouched new film goes to the Trash; one filled in from another browser meanwhile is kept', async () => {
     forgetSent()
@@ -286,21 +266,6 @@ describe('the tidy-up of blank films (UAT acceptance A43: an untouched "Untitled
     await laptop.shell.pruneDrafts()
     expect(fake.projects.get(filled.id)!.trashed).toBeUndefined()
     expect(laptop.index.get(filled.id)).toBeDefined()
-  })
-})
-
-describe('Move to Trash and its Undo (UAT round 4 F13)', () => {
-  it('the film leaves the library at once; Undo brings it back to the library', async () => {
-    forgetSent()
-    const fake = new FakeRelay()
-    const { laptop, p } = await made(fake)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).toContain(p.id)
-    await laptop.shell.remove(p.id)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).not.toContain(p.id)
-    expect(await laptop.shell.restore(p.id)).toBe(true)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).toContain(p.id)
-    // A second Undo has nothing to bring back: the host says so.
-    await expect(laptop.shell.restore(p.id)).rejects.toThrow()
   })
 })
 

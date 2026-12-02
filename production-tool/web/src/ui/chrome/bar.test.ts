@@ -2,16 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 describe('the bar is the shell bar of the new UI (features/production-new-ui.clan)', () => {
-  it('where no film is open (All projects, signed out, not confirmed, not on for the agency) the bar is PlaceBar: no old header', () => {
+  it('where no film is open (opening, signed out, not confirmed, not on for the agency) the bar is PlaceBar: no old header', () => {
     const shell = readFileSync(new URL('../shell/ShellBar.tsx', import.meta.url), 'utf8')
     const place = shell.slice(shell.indexOf('export function PlaceBar'), shell.indexOf('function ThemeButton'))
     expect(place).toContain('<BrandLead />')
-    for (const f of ['../../Root.tsx', '../Home.tsx']) {
-      const src = readFileSync(new URL(f, import.meta.url), 'utf8')
-      expect(src).toContain('<PlaceBar')
-      expect(src).not.toMatch(/hm-bar|hm-brand|MarkTile|BetaTag/)
-    }
-    expect(readFileSync(new URL('../home.css', import.meta.url), 'utf8')).not.toContain('.hm-bar')
+    const root = readFileSync(new URL('../../Root.tsx', import.meta.url), 'utf8')
+    expect(root).toContain('<PlaceBar')
+    expect(root).not.toMatch(/hm-bar|hm-brand|MarkTile|BetaTag/)
   })
   it('the canvas bar and every editor bar are the slim ShellBar: the medallion and pill, the film, the crumb; the dot, Decisions, you', () => {
     const bars = readFileSync(new URL('./TopBars.tsx', import.meta.url), 'utf8')
@@ -23,13 +20,12 @@ describe('the bar is the shell bar of the new UI (features/production-new-ui.cla
     // button, no BETA or thumbs, and no page action in the bar.
     for (const gone of ['<ClientChip', '<ContinueIn', '<Share ', '<ThemeButton', 'BetaTag', 'Thumbs', 'primary', 'tools']) expect(bar).not.toContain(gone)
     expect(bars).not.toContain('BetaTag')
-    expect(readFileSync(new URL('../Home.tsx', import.meta.url), 'utf8')).not.toContain('BetaTag')
     // The brand is the Deep O medallion over the agency pill, as Brief Maker and the shell wear it; the old
     // four-quarter mark is nowhere in a bar or the projects page (Shrey 2026-11-19).
     const lead = shell.slice(shell.indexOf('function Medallion'), shell.indexOf('function savedLine'))
     expect(lead).toContain('<DeepO size={54} state="awake" />')
     expect(lead).toContain('<span className="tb-lead"><Medallion /><AgencyPill /></span>')
-    for (const f of ['../shell/ShellBar.tsx', '../Home.tsx', '../../Root.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/StudioMark|MarkTile|HomeMark/)
+    for (const f of ['../shell/ShellBar.tsx', '../../Root.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/StudioMark|MarkTile|HomeMark/)
   })
 })
 
@@ -48,7 +44,10 @@ describe('the film\'s ▾ menu holds the film\'s actions; each page\'s actions a
     expect([...at].sort((x, y) => x - y)).toEqual(at)
     for (const row of ['Download all media (zip)', 'Project as .clan + assets', 'Save now', 'Copy link', 'Link a brief…', 'New deck from this project']) expect(menu).toContain(row)
     expect(menu).not.toContain('ThemeRow')
-    expect(menu).toContain('shell.goHome()')
+    // All projects is the studio's library (no Home of the tool's own), and absent when the tool runs on its own.
+    expect(menu).toContain('{library && <MenuItem')
+    expect(menu).toContain('location.assign(libraryHref(')
+    expect(menu).not.toContain('shell.goHome()')
   })
   it('the canvas and every editor use it; an editor adds its own rows under its title', () => {
     expect(bars).toContain('menu={(close) => <DocMenu close={close} />}')

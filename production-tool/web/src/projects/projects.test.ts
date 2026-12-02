@@ -14,6 +14,8 @@ import { ClanDocumentStore } from '../../../clan-store/src'
 import type { ProductionDocument } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { emptyDocument, SnapshotStore, systemUpdate, updateDoc } from '../doc/store'
+import { exportBundle } from '../export'
+import type { CanvasSnapshot } from '../canvas/controller'
 import { initialAppUi, type AppUi } from '../doc/ui'
 import { undo, undoLabels } from '../doc/undo'
 import { getBlob, putBlob } from '../lib/blobs'
@@ -470,7 +472,10 @@ describe('Open a file', () => {
   it('an Export zip becomes a new project with its pictures and canvas', async () => {
     const { shell, storage, index } = setup()
     const { p, pic } = await projectWithWork(shell, storage)
-    const { blob, name } = await shell.exportProject(p.id)
+    // As the film's menu exports it (Import/Export › Project as .clan + assets).
+    await shell.open(p.id)
+    const { blob, name } = await exportBundle(open(shell).doc, open(shell).project.canvasKey, index.get(p.id)!.name, (k) => storage.get<CanvasSnapshot>(k))
+    await shell.goHome()
     expect(name).toBe('napkin-maya-and-the-lamp-production.zip')
     const files = Object.keys(unzipSync(new Uint8Array(await blob.arrayBuffer())))
     expect(files).toEqual(expect.arrayContaining(['canvas.excalidraw']))

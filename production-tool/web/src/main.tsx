@@ -58,7 +58,7 @@ async function boot() {
   const remoteConfig = relay.kind === 'http' && access.get() === 'ok' ? await configAsked : null
 
   // The person's projects on the relay (features/personal-workspaces.clan): saved from here, listed
-  // on Home and opened from any browser under the same name. Not on the in-browser mock relay.
+  // in the studio's library and opened from any browser under the same name. Not on the in-browser mock relay.
   const server = relay.kind === 'http' ? new ProjectServer({ signedIn: () => !!app.get().me, onUnauthorised: refused }) : undefined
   const clientId = new URLSearchParams(window.location.search).get('client') || undefined
   const shell = new Shell({ relay, app, index, storage, remoteConfig, makeClan: browserClan, server, clientId })

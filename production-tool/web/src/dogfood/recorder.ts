@@ -35,7 +35,7 @@ export interface ShellEvent {
   seq?: number
 }
 
-/** Where the person is: Home, or a stage of a project. */
+/** Where the person is: a stage of a project. */
 export interface Screen {
   stage: string
   project?: string | null

@@ -29,16 +29,12 @@ const Ic = ({ d, cls }: { d: string; cls?: string }) => (
 
 /** The brand: the Deep O medallion and the agency pill, as Brief Maker and the OS shell wear them (app/src/components/
  *  Toolbar.tsx; the mark is the shared app/src/brand/deepOSvg, ./look DeepO, in the agency's colours). The medallion
- *  is the way back to the studio, or Home. It is the brand, held still: the agents' activity is the status dot. */
+ *  is the way back to the studio (on its own, in standalone dev, it goes nowhere). It is the brand, held still: the
+ *  agents' activity is the status dot. */
 function Medallion() {
-  const shell = useShell()
-  const go = () => {
-    const href = studioHref()
-    if (href) location.assign(href)
-    else void shell.goHome()
-  }
+  const href = studioHref()
   return (
-    <button type="button" className="m1-medallion" onClick={go} title={studioHref() ? 'Back to the studio' : 'Home: your films'} aria-label={studioHref() ? 'Back to the studio' : 'Home: your films'}>
+    <button type="button" className="m1-medallion" onClick={() => { if (href) location.assign(href) }} title={href ? 'Back to the studio' : 'Napkin Studio'} aria-label={href ? 'Back to the studio' : 'Napkin Studio'}>
       <DeepO size={54} state="awake" />
     </button>
   )

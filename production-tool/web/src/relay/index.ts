@@ -14,7 +14,7 @@ function mockDelay(): number | undefined {
   }
 }
 
-/** The library document the page's route names (/production/d/<doc>), or null on Home. */
+/** The library document the page's route names (/production/d/<doc>), or null when none is open. */
 function routeDoc(): string | null {
   const r = parseRoute(window.location)
   return r.kind === 'none' ? null : r.projectId

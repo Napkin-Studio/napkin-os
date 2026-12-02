@@ -1,18 +1,17 @@
-// What shows: signed out, Home, or the open project (features/project-home.clan).
-// Each project gets its own services (document, UI, runner), and the App is
-// keyed by the project, so nothing on screen carries over from another one.
+// What shows: signed out, or the open project (features/project-home.clan). The tool has no Home of its own (the
+// studio's library lists the projects): with none open once start-up is done, a blank one starts (owner 2026-11-18:
+// Production opens on the blank canvas and asks nothing). Each project gets its own services (document, UI, runner),
+// and the App is keyed by the project, so nothing on screen carries over from another one.
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { App } from './App'
 import { DogfoodGate } from './dogfood/Dogfood'
 import { RouterContext, ServicesContext, ShellContext } from './app/context'
 import { routeProject, type Router } from './app/route'
 import type { Shell } from './projects/shell'
-import { Home } from './ui/Home'
 import { LookProvider } from './ui/shell/look'
 import { PlaceBar } from './ui/shell/ShellBar'
 import { NO_ACCESS, signInHref, type Access, type AccessStore } from './relay/access'
-import './ui/home.css'
 
 export function Root({ shell, access, router }: { shell: Shell; access: AccessStore; router: Router }) {
   const state = useSyncExternalStore(shell.subscribe, shell.get)
@@ -25,22 +24,35 @@ export function Root({ shell, access, router }: { shell: Shell; access: AccessSt
     if (app.motion === 'still') document.documentElement.dataset.motion = 'still'
     else delete document.documentElement.dataset.motion
   }, [app.motion])
-  // A project's route belongs to it being open: on Home, or in another project, it goes (the open project's
+  // A project's route belongs to it being open: with none open, or in another project, it goes (the open project's
   // App writes its own; app/useProjectRoute).
   const open = state.view === 'project' ? state.session?.id : undefined
   useEffect(() => {
     const of = routeProject(route)
     if (of && of !== open && !state.busy) router.replace({ kind: 'none' })
   }, [route, open, state.busy, router])
+  const signedOut = relay.kind === 'http' && (why !== 'ok' || !app.me)
+  // None open after start-up (a project moved to the Trash, one that could not open): a blank one starts. Once per
+  // drop: `starting` holds until it is open, and a failure waits for Try again, so it can never loop.
+  const starting = useRef(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  useEffect(() => {
+    if (signedOut || !state.started || state.session || state.busy || failed || starting.current) return
+    starting.current = true
+    shell.newProject().then(() => { starting.current = false }, (e) => {
+      starting.current = false
+      setFailed(e instanceof Error ? e.message : String(e))
+    })
+  }, [signedOut, state.started, state.session, state.busy, failed, shell])
   let body
-  if (relay.kind === 'http' && (why !== 'ok' || !app.me)) body = <NoAccess why={why === 'ok' ? 'signed_out' : why} />
+  if (signedOut) body = <NoAccess why={why === 'ok' ? 'signed_out' : why} />
   else if (state.view === 'project' && state.session) {
     body = (
       <ServicesContext.Provider value={state.session.services} key={state.session.id}>
         <App initialCanvas={state.session.initialCanvas} />
       </ServicesContext.Provider>
     )
-  } else body = <Home />
+  } else body = <Opening busy={state.busy} failed={failed} onRetry={() => setFailed(null)} />
   return (
     <ShellContext.Provider value={shell}>
       <RouterContext.Provider value={router}>
@@ -52,6 +64,25 @@ export function Root({ shell, access, router }: { shell: Shell; access: AccessSt
         </LookProvider>
       </RouterContext.Provider>
     </ShellContext.Provider>
+  )
+}
+
+/** No project open yet: the page is opening one (start-up, or a blank film after one left), or could not. */
+function Opening({ busy, failed, onRetry }: { busy: string | null; failed: string | null; onRetry: () => void }) {
+  return (
+    <div className="access-view" data-access="opening">
+      <PlaceBar />
+      <main className="access-main">
+        {failed ? (
+          <section className="access-card" role="alert">
+            <span className="lbl">Production</span>
+            <h1>Could not start a film</h1>
+            <p>{failed}</p>
+            <button type="button" className="btn-rect primary" onClick={onRetry}>Try again</button>
+          </section>
+        ) : <p className="faint" role="status" aria-busy="true">{busy ?? 'Opening…'}</p>}
+      </main>
+    </div>
   )
 }
 

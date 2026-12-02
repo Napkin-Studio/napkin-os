@@ -19,6 +19,7 @@ import { mediaItems, viewsOnCanvas } from '../../media/names'
 import { idbGet } from '../../lib/idb'
 import type { CanvasSnapshot } from '../../canvas/controller'
 import { usePanels } from './panels'
+import { libraryHref } from '../shell/bar'
 import { NodeIcon } from './Bar'
 import { LinkIcon } from './MoreMenu'
 import { TRASH_GO, TRASH_HINT, TRASH_LABEL, TRASH_SUB, trashQuestion } from '../../projects/deleteWords'
@@ -29,8 +30,10 @@ const SOON = 'Not in this version yet'
 
 /** The menu's rows. `page` is the open page's own rows (Script's Copy link to this, Shots from…), with its title. */
 export function DocMenu({ close, page }: { close: () => void; page?: { title: string; head?: ReactNode; rows?: ReactNode } }) {
-  const { project } = useServices()
+  const { project, doc: docStore } = useServices()
   const shell = useShell()
+  // All projects is the studio's library (the tool has no list of its own); none when the tool runs on its own.
+  const library = libraryHref()
   const saving = useSave()
   const ui = useUi()
   const name = useProjectName()
@@ -94,7 +97,7 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
     <>
       <MenuItem icon="+" hint="A blank canvas" onSelect={() => { close(); void shell.newProject() }}>New</MenuItem>
       <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip from your computer" onSelect={openPicker}>{busy === 'open' ? 'Opening…' : 'Open…'}</MenuItem>
-      <MenuItem icon="▤" hint="Every project you can open" onSelect={() => { close(); void shell.goHome() }}>All projects</MenuItem>
+      {library && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); location.assign(libraryHref(docStore.get().project?.client_id || shell.deps.clientId) ?? library) }}>All projects</MenuItem>}
       <SubItem icon="⇅" hint="Media, the project as .clan, the script" onSelect={() => setView('export')}>Import/Export</SubItem>
       <div className="pt-menusep" />
       <SubItem icon="→" hint="A deck from this project, or link a brief" onSelect={() => setView('continue')}>Continue in</SubItem>

@@ -1,7 +1,8 @@
-// Home and the projects (features/project-home.clan): which view is showing,
-// the open project's session, and what Home can do to a project (new, open,
-// rename, duplicate, export, delete, open a file). One action at a time, in
-// order, so two clicks never open two projects. A project made under another
+// The projects (features/project-home.clan): whether one is open, the open
+// project's session, and what the film's menu can do to a project (new, open,
+// rename, duplicate, delete, open a file). With none open, Root starts a blank
+// one (the tool has no Home of its own: the OS library lists the projects). One
+// action at a time, in order, so two clicks never open two projects. A project made under another
 // contract is refused in words (ProjectRefused, NotAProject) and never created
 // over: its bytes stay where they are.
 
@@ -9,7 +10,6 @@ import { newUlidId, UnsupportedContract } from '../../../clan-store/src'
 import type { CanvasSnapshot } from '../canvas/controller'
 import type { ProductionDocument, SavedProject } from '../contracts/types'
 import { CURRENT } from '../doc/open'
-import { exportBundle } from '../export'
 import { RelayError } from '../relay/types'
 import { putBlobAs } from '../lib/blobs'
 import { copyName, newProjectId, type ProjectEntry, type ServerMark } from './projectIndex'
@@ -26,12 +26,15 @@ import { clearLiveLog } from '../store/liveLog'
 import type { ProjectUi } from '../doc/ui'
 
 export interface ShellState {
+  /** 'home': no project open (Root starts a blank one once `started`). */
   view: 'home' | 'project'
   session: ProjectSession | null
-  /** What is under way ("Opening…"), for Home to say. */
+  /** What is under way ("Opening…"). */
   busy: string | null
-  /** A short line for Home, until dismissed ("Welcome back, Maya: 3 projects"). */
+  /** A short line shown over the open project until dismissed (why a link or a project could not open). */
   notice: string | null
+  /** The page's start-up (app/startup.ts) is done: from now on a page with no project open starts a blank one. */
+  started: boolean
 }
 
 /** A new project id for the document (the bus never patches an id, so it is a data patch on the .clan), recorded
@@ -42,7 +45,7 @@ async function newProjectIdIn(store: { clan: { patch(body: object, why: { action
 
 export class Shell {
   readonly deps: SessionDeps
-  private state: ShellState = { view: 'home', session: null, busy: null, notice: null }
+  private state: ShellState = { view: 'home', session: null, busy: null, notice: null, started: false }
   private readonly listeners = new Set<() => void>()
   private queue: Promise<unknown> = Promise.resolve()
 
@@ -60,14 +63,14 @@ export class Shell {
     return this.deps.index
   }
 
-  /** After boot: back where the person was (a reload keeps the open project), else Home. */
+  /** Back where the person was (a reload keeps the open project), else none open. */
   async start(): Promise<void> {
     const { view, project } = this.deps.app.get()
     if (view === 'project' && project && this.index.get(project)) {
       try {
         return await this.open(project)
       } catch (e) {
-        // Back on Home, saying why (the project stays in the list, untouched).
+        // None open, saying why (the project stays in the list, untouched).
         if (e instanceof ProjectRefused) return this.say(e.message)
         // Signed out (a 401): a state, not an error. onUnauthorised has said so, and the page offers Sign in.
         if (e instanceof RelayError && e.status === 401) return this.goHome()
@@ -77,7 +80,7 @@ export class Shell {
     return this.goHome()
   }
 
-  /** Open a project of this browser. Throws ProjectRefused (Home stays) for one made under another contract. */
+  /** Open a project of this browser. Throws ProjectRefused (nothing opens) for one made under another contract. */
   open(id: string): Promise<void> {
     return this.serial('Opening…', async () => {
       if (!this.index.get(id)) throw new Error('That project is not in this browser any more.')
@@ -108,6 +111,7 @@ export class Shell {
     void clan.clan.mirrorNow('landing').catch((e) => console.warn('could not send the work kept from before the reload', e))
   }
 
+  /** Close the open project: none is open after (Root then starts a blank one). */
   goHome(): Promise<void> {
     return this.serial(null, async () => {
       await this.closeSession()
@@ -220,34 +224,6 @@ export class Shell {
     })
   }
 
-  /** Undo of a Move to Trash, from Home's toast: the host's copy comes back to the library (this browser's copy went
-   *  with the move; opening it brings it down again). False when there is no host to restore from. */
-  async restore(id: string): Promise<boolean> {
-    const { server, relay } = this.deps
-    if (!server?.signedIn || relay.kind !== 'http') return false
-    await server.restore(id)
-    return true
-  }
-
-  /** The project's Export zip, from Home's card. */
-  exportProject(id: string): Promise<{ blob: Blob; name: string; missing: number }> {
-    return this.serial('Packing…', async () => {
-      const entry = this.index.get(id)
-      if (!entry) throw new Error('That project is not in this browser any more.')
-      const open = this.state.session
-      const { storage, makeClan } = this.deps
-      const read = (k: string) => storage.get<CanvasSnapshot>(k)
-      if (open?.id === id) return exportBundle(open.services.doc, open.services.project.canvasKey, entry.name, read)
-      const store = makeClan(storage.clan(clanDbFor(id)), { person: personOf(this.deps.app.get().me) })
-      try {
-        if (!(await store.load())) throw new Error('That project has nothing saved to export yet.')
-        return await exportBundle(store, canvasKeyFor(id), entry.name, read)
-      } finally {
-        await store.close().catch(() => {})
-      }
-    })
-  }
-
   /** Open a file: an Export zip or a bare .clan becomes a new project, opened. */
   async openFile(file: Blob, fileName: string): Promise<ProjectEntry> {
     const entry = await this.serial('Opening the file…', async () => {
@@ -319,9 +295,14 @@ export class Shell {
     })
   }
 
-  /** A short line for Home ("Welcome back, Maya: 3 projects"); null clears it. */
+  /** A short line over the open project (why a link could not open); null clears it. */
   say(notice: string | null) {
     this.set({ notice })
+  }
+
+  /** Start-up is done (app/startup.ts): a page left with no project open now starts a blank one (Root). */
+  markStarted() {
+    if (!this.state.started) this.set({ started: true })
   }
 
   // ── inside ──

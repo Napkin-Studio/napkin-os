@@ -59,13 +59,9 @@ export interface AppUi {
   providerChoice: ProviderChoice
   /** Who is signed in (GET /me), asked again on every load; absent when signed out. */
   me?: Me
-  /** Home, or the project `project` (features/project-home.clan). */
+  /** A project open (`project`), or none (features/project-home.clan); with none, Root starts a blank one. */
   view: 'home' | 'project'
   project?: string
-  /** How Home orders the projects. */
-  homeSort: 'recent' | 'name'
-  /** When the library last took the project (its server copy), for Home's footer. */
-  savedAt?: string
   /** Reduce motion, from the account menu (ui-behaviour 6.6): 'still' stops every loader and animation. */
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
@@ -73,7 +69,7 @@ export interface AppUi {
 }
 
 /** The UiState fields that are the app's, not the project's. */
-const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'homeSort', 'savedAt', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {
@@ -169,7 +165,7 @@ export interface FollowRun {
 export interface FollowItem { kind: 'frame' | 'clip'; shotId: string }
 
 export function initialAppUi(): AppUi {
-  return { configChoice: 'live', providerChoice: 'mock', view: 'home', homeSort: 'recent' }
+  return { configChoice: 'live', providerChoice: 'mock', view: 'home' }
 }
 
 export function initialProjectUi(): ProjectUi {

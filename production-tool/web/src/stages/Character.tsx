@@ -175,7 +175,7 @@ export function Character({ initial, active, onPictureEditor }: {
     if (ctrl) void ctrl.recoverPlaceholders().catch((e) => console.warn('could not look up the canvas placeholders', e))
   }, [ctrl])
 
-  // Switching project or going Home: the canvas is saved first (features/project-home.clan).
+  // Switching or closing the project: the canvas is saved first (features/project-home.clan).
   useEffect(() => {
     if (!ctrl) return
     const save = () => ctrl.save()
