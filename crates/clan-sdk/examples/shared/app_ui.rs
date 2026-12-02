@@ -1,5 +1,5 @@
 //! What the template-app packers share: the OS's fields, the source cards, the
-//! agent sphere every Napkin app draws, and the app's mark.
+//! Brand Clan chip, the agent sphere every Napkin app draws, and the app's mark.
 //!
 //! Included by `make_brief_maker.rs` and `make_campaign_research.rs` with
 //! `#[path = "shared/app_ui.rs"] mod app_ui;` (cargo does not build this
@@ -57,6 +57,34 @@ pub fn inline_source_card(
         return Err("the source-card snippet contains its own marker".into());
     }
     Ok(html.replacen(SOURCE_MARKER, snippet.trim_end(), 1))
+}
+
+/// Where a template asks for the Brand Clan chip: the Brand Clan the document
+/// holds, picking another, Update for a newer version, and new work starting on
+/// the client's default. One block for every app that shows it (Brief Maker and
+/// Research), mounted on the page's own `#bcChip`.
+pub const BRAND_CHIP_MARKER: &str = "<!-- @napkin:brand-chip -->";
+
+/// Splice `app/templates/shared/brand-chip.html` into the template at its
+/// marker, when it has one. Checked like the fields: no `</body>` inside it.
+pub fn inline_brand_chip(
+    templates: &Path,
+    html: &str,
+) -> Result<String, Box<dyn std::error::Error>> {
+    match html.matches(BRAND_CHIP_MARKER).count() {
+        0 => return Ok(html.to_string()),
+        1 => {}
+        _ => return Err(format!("the template has more than one {BRAND_CHIP_MARKER}").into()),
+    }
+    let snippet = fs::read_to_string(templates.join("shared/brand-chip.html"))
+        .map_err(|e| format!("app/templates/shared/brand-chip.html: {e}"))?;
+    if snippet.to_ascii_lowercase().contains("</body") {
+        return Err("the brand-chip snippet contains </body>".into());
+    }
+    if snippet.contains(BRAND_CHIP_MARKER) {
+        return Err("the brand-chip snippet contains its own marker".into());
+    }
+    Ok(html.replacen(BRAND_CHIP_MARKER, snippet.trim_end(), 1))
 }
 
 /// Where a template's `<body>` asks for the agent sphere (the mock's loading stage).

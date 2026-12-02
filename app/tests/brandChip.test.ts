@@ -16,12 +16,16 @@ let root = new URL('.', import.meta.url)
 while (!root.pathname.endsWith('/app/')) root = new URL('..', root)
 const brief = readFileSync(new URL('templates/brief-maker/index.html', root), 'utf8')
 const research = readFileSync(new URL('templates/campaign-research/index.html', root), 'utf8')
+// One block for both pages (app/templates/shared/brand-chip.html), spliced at each page's marker by the packer.
+const snippet = readFileSync(new URL('templates/shared/brand-chip.html', root), 'utf8')
+const MARKER = '<!-- @napkin:brand-chip -->'
 
 function chipScript(html: string): string {
-  const at = html.indexOf('<!-- BRAND CLAN CHIP')
-  assert.ok(at >= 0, 'the chip block is in the page')
-  const s = html.indexOf('<script>', at) + '<script>'.length
-  return html.slice(s, html.indexOf('</script>', s))
+  assert.equal(html.split(MARKER).length, 2, 'the page asks for the chip once')
+  const at = snippet.indexOf('<!-- BRAND CLAN CHIP')
+  assert.ok(at >= 0, 'the chip block is in the shared snippet')
+  const s = snippet.indexOf('<script>', at) + '<script>'.length
+  return snippet.slice(s, snippet.indexOf('</script>', s))
 }
 
 interface Target { app_id: string; document_id: string; title: string; version: number | null; held_version: number | null; attached: boolean; default: boolean; locked: boolean; updated_at: string; client: { id: string; name: string } | null }
@@ -130,9 +134,23 @@ for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as c
   })
 }
 
-test('the chip is the same block in Brief Maker and Research (one component, two pages)', () => {
-  assert.equal(chipScript(brief), chipScript(research))
+test('the chip is one shared block that Brief Maker and Research each ask for (one component, two pages)', () => {
+  for (const html of [brief, research]) {
+    assert.equal(html.split(MARKER).length, 2, 'one marker')
+    assert.ok(html.indexOf('id="bcChip"') < html.indexOf(MARKER), 'the mount is in the page before the chip runs')
+    assert.ok(html.indexOf(MARKER) < html.indexOf('</body>'))
+    assert.doesNotMatch(html, /BRAND CLAN CHIP|\.bcchip-wrap\{|window\.__bcChip/, 'no copy of the block in the page')
+  }
   assert.match(brief, /<div class="bcchip-wrap" id="bcChip" hidden data-bc-noun="brief" data-bc-drafted="[^"]+"><\/div>\n {4}<h2 class="isec" id="introH">/)
+  assert.match(research, /<div class="bcchip-wrap" id="bcChip" hidden data-bc-noun="research" data-bc-drafted="[^"]+"><\/div>/)
+  // the snippet is safe to splice, and the packer splices it into both apps
+  assert.doesNotMatch(snippet, /<\/body|@napkin:brand-chip/i)
+  const examples = new URL('../crates/clan-sdk/examples/', root)
+  const rs = readFileSync(new URL('shared/app_ui.rs', examples), 'utf8')
+  assert.match(rs, /pub const BRAND_CHIP_MARKER: &str = "<!-- @napkin:brand-chip -->";/)
+  assert.match(rs, /templates\.join\("shared\/brand-chip\.html"\)/)
+  for (const packer of ['make_brief_maker.rs', 'make_campaign_research.rs'])
+    assert.match(readFileSync(new URL(packer, examples), 'utf8'), /app_ui::inline_brand_chip\(/)
 })
 
 test('Brief Maker tells the shell when it stored a file (clan:file-added, the brand flow\'s contract)', () => {

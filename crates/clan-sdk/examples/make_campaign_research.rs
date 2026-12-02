@@ -156,11 +156,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // each, every app).
     let index_html = app_ui::inline_sphere(
         &dir.join(".."),
-        &app_ui::inline_source_card(
+        &app_ui::inline_brand_chip(
             &dir.join(".."),
-            &app_ui::inline_fields(
+            &app_ui::inline_source_card(
                 &dir.join(".."),
-                &fs::read_to_string(dir.join("index.html"))?,
+                &app_ui::inline_fields(
+                    &dir.join(".."),
+                    &fs::read_to_string(dir.join("index.html"))?,
+                )?,
             )?,
         )?,
     )?;
