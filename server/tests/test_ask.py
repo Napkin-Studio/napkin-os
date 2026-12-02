@@ -59,9 +59,10 @@ def answering(missing=(), figure=False):
     return r
 
 
-def ask(store, clan, q="Where does the money go?", lens="media_spend", jev=None, model=None, research=None, about=None):
+def ask(store, clan, q="Where does the money go?", lens="media_spend", jev=None, model=None, research=None, about=None,
+        attachments=()):
     caps = caps_for(store, model=model or FakeModel({"ask_answer": answering()}), research=research, jev=jev)
-    return Asker(DOC, "3", clan, "t@1.0", caps, q, lens, SETTINGS, about=about).run()
+    return Asker(DOC, "3", clan, "t@1.0", caps, q, lens, SETTINGS, attachments=attachments, about=about).run()
 
 
 def test_an_answer_the_facts_hold_is_written_in_its_section_without_a_search(store):
@@ -93,6 +94,58 @@ def test_when_jev_says_it_does_not_answer_the_researchers_search_with_the_questi
     assert not set(change["data_patch"].get("selection") or {}) - {"contested"}
     for d in change["decisions"]:
         assert not [t for t in d["targets"] if "#selection.lenses_run" in t or "#selection.coverage" in t]
+
+
+def deck(text, name="client-deck.pdf"):
+    return {"name": name, "sha256": "sha256:" + "ab" * 32, "text": text}
+
+
+def test_a_search_reads_the_documents_the_person_attached(store):
+    """The page sends the campaign's documents with every question (features/brief-research-cleanup). The
+    first search reads them beside the web, so what a document says is a source the answer can rest on."""
+    clan = researched(store)
+    held = next(p for p in clan["facts"] if p["key"] == "media.channel_share.tv")
+    theirs = round(held["value"] * 100) + 7  # the client's own tracking disagrees with the web's figure
+    research, jev = FakeResearch(), FakeJev(0.2, 0.7)
+    result, change, _ = ask(store, clan, q="What share of spend is on TV?", jev=jev, research=research,
+                            attachments=[deck(f"Our tracking: the media_spend indicator for IE stood at {theirs}% in 2025.")])
+    assert result["searched"] and research.calls == [("media_spend", "IE")]
+    mine = [s for s in change["sources_append"] if str(s.get("uri", "")).startswith("material:")]
+    assert len(mine) == 1 and mine[0]["title"] == "client-deck.pdf"
+    assert mine[0]["tier"] == "primary" and mine[0]["licence"] == "client-confidential"
+    # what the document says and the web does not is a contest for the person, as in any research
+    ct = change["data_patch"]["selection"]["contested"]
+    vals = {round(v["value"], 2): v for c in ct if c["key"].endswith("media.channel_share.tv@IE") for v in c["values"]}
+    assert round(theirs / 100, 2) in vals and mine[0]["id"] in vals[round(theirs / 100, 2)]["sources"]
+
+
+def test_a_search_without_attachments_reads_only_the_web(store):
+    clan = researched(store)
+    _, change, _ = ask(store, clan, q="What share of spend is on TV?", jev=FakeJev(0.2, 0.7), research=FakeResearch())
+    assert not [s for s in change.get("sources_append") or [] if str(s.get("uri", "")).startswith("material:")]
+
+
+def test_only_the_first_search_reads_the_documents(store, monkeypatch):
+    import napkin.pipeline.ask as ask_mod
+    seen = []
+
+    class Spy(Researcher):
+        def __init__(self, *a, **k):
+            seen.append(len(k.get("materials") or []))
+            super().__init__(*a, **k)
+    monkeypatch.setattr(ask_mod, "Researcher", Spy)
+    clan = researched(store)
+    ask(store, clan, research=FakeResearch(), model=FakeModel({"ask_answer": answering(missing=["TV share of spend"])}),
+        attachments=[deck("Nothing about media here.")])
+    assert seen == [1, 0]  # two searches (still partial after the first); the second reads the web alone
+
+
+def test_an_attachment_without_text_is_left_out_and_the_question_still_runs(store):
+    clan = researched(store)
+    result, change, _ = ask(store, clan, q="What share of spend is on TV?", jev=FakeJev(0.2, 0.7),
+                            research=FakeResearch(), attachments=[{"name": "scan.pdf", "sha256": "sha256:" + "cd" * 32}])
+    assert result["searched"]
+    assert not [s for s in change.get("sources_append") or [] if str(s.get("uri", "")).startswith("material:")]
 
 
 def test_without_jev_what_the_answer_says_is_missing_decides(store):

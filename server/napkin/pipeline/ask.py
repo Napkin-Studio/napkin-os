@@ -123,7 +123,8 @@ class Asker:
         # the fact or finding the question was asked from (checked by validate): first in the evidence
         self.about = about
         self.data = ctx_data(clan)
-        # a search reads the documents attached to the campaign too (the host adds their text)
+        # A search reads the documents attached to the campaign too (the host adds their text): the question's
+        # first search reads them beside the web, as research_lens does. One with no text is left out.
         self.materials, _ = build_materials({"attachments": list(attachments or [])}, self.data)
         self.aid = ulid_like("ask_", 1, doc, question)
 
@@ -263,9 +264,11 @@ class Asker:
         searches = []
         if search:
             # Up to SEARCHES web searches: the question first; then, when the
-            # answer is still partial, what it said is missing. The client's
-            # documents are not read again here: the research already read
-            # them, and what they hold is in the facts the answer starts from.
+            # answer is still partial, what it said is missing. The first one
+            # also reads the client's documents, with the question as its
+            # focus: the research read them for its own lens questions, so a
+            # line that answers this question may never have been pinned. The
+            # second does not read them again (same text, a narrower focus).
             markets = field_value(self.data, "markets") or []
             cats = (field_value(self.data, "categories") or [])[:2]
             here = f"{self.doc}#asks[{self.aid}]"
@@ -283,7 +286,8 @@ class Asker:
                 clan_now = dict(self.clan, facts=list(ctx_facts(self.clan)) + facts_append)
                 r = Researcher(self.doc, self.base, clan_now, self.handler, self.caps, [lens], markets, cats,
                                reuse_days=self.settings.reuse_days, concurrency=self.settings.research_concurrency,
-                               seed=f"{self.aid}/{n}", question_first=True)
+                               seed=f"{self.aid}/{n}", question_first=True,
+                               materials=self.materials if n == 0 else None)
                 # leave time to answer over what it found
                 res, rch, h = r.run(focus=focus, deadline=deadline - 25.0)
                 hits += h
