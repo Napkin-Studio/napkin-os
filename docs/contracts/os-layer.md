@@ -656,7 +656,8 @@ section 6).* Production (`ie.napkin.production`, packed by `clan-sdk/examples/ma
 with the other apps by the Dockerfile) is an ordinary app: its documents are library documents, listed in the
 library like any other (`app_id == "ie.napkin.production"`), opened at `/production/d/<doc>` (`?doc=<doc>` redirects there for one release), and kept by
 the host's store like every document. They are no longer kept in the relay's S3 (`tenants/<t>/projects/`), and
-the relay's `/clan*` and `/projects*` routes answer 410 `gone` for one release. The old routes
+the relay's `/clan*` and `/projects*` routes answered 410 `gone` for one release and were deleted on 2026-12-02
+(features/pt-cleanup.clan). The old routes
 `POST /api/t/{tenant}/spinoff/production` and `POST /api/t/{tenant}/production/{project}/spinoff` are removed
 (404).
 
