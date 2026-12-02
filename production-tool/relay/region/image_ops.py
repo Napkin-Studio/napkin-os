@@ -18,7 +18,7 @@ from aspect import centre_crop_box
 # A pixel counts as changed when any channel differs by more than this (of 255).
 CHANGE_TOLERANCE = 8
 
-# Defaults for inside_box_ok; tune against the 10 test edits (gate.py).
+# Defaults for inside_box_ok (thresholds untuned).
 DEFAULT_THRESHOLDS = {
     "max_outside_changed_fraction": 0.005,
     "max_outside_mean_abs_diff": 1.0,

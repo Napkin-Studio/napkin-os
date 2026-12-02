@@ -33,14 +33,14 @@ older notes below differ, this section is right.
 4. **A stopped task.** CANCELLED and FAILED tasks carry `cost.credits` ("final cost in credits for a
    terminal task; fully refunded tasks report 0"); PENDING, THROTTLED and RUNNING carry `estimatedCost`.
    An aborted task "will not be able to be fetched again", so after our own DELETE its cost cannot be
-   read. Whether a stop is charged is not published: `relay/scripts/live_check_stop_charge.sh` settles it
+   read. Whether a stop is charged is not published: `relay/scripts/runway_smoke.py --live --max-usd 2 --ops clip --model veo3.1_fast --duration 4 --image-url <https image> --cancel-after 15` settles it
    from the credit balance. Billed failures and moderations are charged silently (owner, 2026-10-13).
 5. **Aleph 2** (`aleph2`; `aleph2_alpha` is a deprecated alias) is on Runway Dev since 2026-06-02 with
    no tier gate in the docs. Input 2-30 s at 30 fps or lower; the output keeps the input's resolution
    (up to 1080p) and length. Prompt at most 1000 UTF-16 units. 1-5 keyframes, each with `seconds` (0-30)
    or `at` (a fraction); an optional `range` {start_seconds, end_seconds} in whole seconds, end
    exclusive, on every keyframe or none. `targetAspectRatio` expands to 16:9, 4:3, 3:2, 1:1, 2:3, 3:4,
-   9:16 or 21:9 (no 4:5). 28 cr/s, 56 cr minimum. Access on our key: `live_check_aleph2.sh`.
+   9:16 or 21:9 (no 4:5). 28 cr/s, 56 cr minimum. Access on our key: `relay/scripts/runway_smoke.py --live --max-usd 2 --ops clip_edit --video-url <https 4 s mp4> --input-s 4 --range 1-3 --keyframe-url <https image>`.
 6. **Veo 3.1.** `promptImage` is one image, or a first frame with an optional last frame (never a last
    frame alone). 4, 6 or 8 s. Ratios 1280:720, 720:1280, 1080:1920, 1920:1080. Audio defaults on.
    `veo3.1` 40 cr/s with audio, 20 without; `veo3.1_fast` 15 and 10.

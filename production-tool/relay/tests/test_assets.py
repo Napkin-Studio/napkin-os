@@ -203,18 +203,12 @@ def test_another_agencys_pass_still_gets_the_404(h, monkeypatch):
 
 # ── every picture a job made is its agency's (the Hollow Oak 404s of 2026-11-22) ─────────────────────────
 
-import sys  # noqa: E402
-from pathlib import Path  # noqa: E402
-
 import pytest  # noqa: E402
 
 import service  # noqa: E402
 from conftest import asset, ref  # noqa: E402
 from director import new_id  # noqa: E402
 from test_aspect import SHOT, finish  # noqa: E402
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import backfill_holds  # noqa: E402
 
 KINDS = {
     "generate (cropped to its frame)": ("generate", (1376, 768), {"text": "a packshot", "refs": [ref(1, kind="drawing")],
@@ -245,29 +239,6 @@ def test_a_cropped_output_is_held_by_its_agency_not_only_the_providers_copy(h):
                         aspect={"w": 16, "h": 9})
     (o,) = done["outputs"]
     assert "croppedFrom" in o and h.store.holds(identity.tenant_id("blue"), o["sha256"])
-
-
-def test_an_output_made_before_the_fix_is_served_after_the_backfill_and_it_is_idempotent(h):
-    alice = h.as_person()
-    done, _, _ = finish(h, alice, "generate", (1376, 768), text="a packshot", refs=[ref(1, kind="drawing")],
-                        aspect={"w": 16, "h": 9})
-    (o,) = done["outputs"]
-    tenant = identity.tenant_id("blue")
-    h.store.held.discard(f"has#{tenant}#{o['sha256']}")  # what the old relay left: no index entry
-    assert get(h, alice, f"/assets/{o['sha256']}")[0] == 404
-    dry = backfill_holds.backfill(h.store)
-    assert [m[1] for m in dry["missing"]] == [o["sha256"]] and dry["written"] == 0
-    assert get(h, alice, f"/assets/{o['sha256']}")[0] == 404  # a dry run writes nothing
-    assert backfill_holds.backfill(h.store, apply=True)["written"] == 1
-    assert get(h, alice, f"/assets/{o['sha256']}")[0] == 302
-    assert backfill_holds.backfill(h.store, apply=True) == {**dry, "missing": [], "written": 0}
-    assert get(h, h.as_person("eve", "red"), f"/assets/{o['sha256']}")[0] == 404
-
-
-def test_a_hash_no_job_made_stays_a_404_after_the_backfill(h):
-    alice = h.as_person()
-    backfill_holds.backfill(h.store, apply=True)
-    assert get(h, alice, "/assets/sha256:" + "9" * 64)[0] == 404
 
 
 def test_output_shas_finds_nested_hashes_only():

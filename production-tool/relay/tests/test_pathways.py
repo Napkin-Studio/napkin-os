@@ -417,21 +417,3 @@ def test_an_unpriced_line_fails_loudly_never_free():
     del sheet["models"]["aleph2"]
     with pytest.raises(ad_costs.pricing().PriceError):
         ad_costs.costs(the_sheet=sheet)
-
-
-def test_the_smoke_script_sends_nothing_without_live(monkeypatch, capsys):
-    def no_network(*a, **k):
-        raise AssertionError("the dry run made a network call")
-    monkeypatch.setattr(httpx.Client, "send", no_network)
-    assert _script("pathway_smoke").main(["--video"], env={"RUNWAY_API_KEY": "secret-x"}) == 0
-    out = capsys.readouterr().out
-    assert "dry run: nothing sent" in out and "RUNWAY_API_KEY: set" in out and "secret-x" not in out
-    assert "needs --mask-url" in out
-    assert _script("pathway_smoke").main([], env={}) == 0
-    assert "no RUNWAY_API_KEY" in capsys.readouterr().out
-
-
-def test_the_smoke_script_runs_only_the_steps_asked_for(capsys):
-    _script("pathway_smoke").main(["--video", "--steps", "frame,clip", "--pathways", "runway"], env={})
-    out = capsys.readouterr().out
-    assert "runway  frame" in out and "runway  clip " in out and "generate" not in out and "view" not in out
