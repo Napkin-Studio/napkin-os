@@ -159,6 +159,8 @@ export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, on
   const worth = useMemo(() => worthItems(data.items, facts), [data.items, facts])
   const open = dial ? all.find(c => c.id === dial) ?? null : null
   const none = data.clients.length === 0
+  // Work with no client (a film started from a bare /production/ link) still needs a way back: the lower grid shows whenever there is work.
+  const grid = !none || data.items.length > 0
   // The eyebrow counts the desk: clients, open work, and what needs you, runs or failed (the old agency home's line).
   const counts = countsLine(agencySummary(data.clients, data.items, data.unassigned))
 
@@ -252,7 +254,7 @@ export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, on
             )}
             {adding && <AddForm onAdd={onAdd} onClose={() => setAdding(false)} />}
 
-            {!none && (
+            {grid && (
               <section className="p33-desk" id="p33-desk">
                 <div>
                   <h3>Pick up where you left off
