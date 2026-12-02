@@ -1,9 +1,10 @@
 // Research on the new UI (features/research-new-ui.clan), on the real shell and the real server:
 // the SDK's packed example document is uploaded and opened from its link. The report body as the
-// mock draws it, the evidence map in the widened inspector beside it, a finding opened in the
-// inspector with its trail and back, a gap put into Ask the research, the record filtered, and
-// the same document at 390 px with the inspector as a bottom sheet. No model and no middleware
-// call: nothing here presses Ask, Refresh or Run research. The example is invented (EXAMPLE).
+// mock draws it, the evidence map in the widened Booth beside it, a finding opened in the Booth
+// with its trail and the way back, a count in the band opening its list, a gap put into Ask the
+// research, and the same document at 390 px with the Booth as a bottom sheet. No model and no
+// middleware call: nothing here presses Ask, Rewrite or Research again. The example is invented
+// (EXAMPLE).
 
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -46,56 +47,55 @@ test('the report reads as the mock, the map widens the inspector beside it, a fi
   await expect(app.locator('#rp-ask .rs-h > span')).toHaveText('00 — The ask')
   await expect(app.locator('#rp-ask .rp-af')).toHaveCount(8)
   await expect(app.locator('#rp-ask [data-act="extract"]')).toHaveText('Read the ask again')
-  // Lens × market sections are numbered from 01; the record follows as report sections.
+  // Lens × market sections are numbered from 01; what to confirm and what was not researched follow.
   await expect(app.locator('#rp-body .rp-sec .rs-h > span').first()).toHaveText(/^01 — Market structure/)
-  for (const id of ['rp-confirm', 'rp-notr', 'rp-contests', 'rp-gaps', 'rp-pins', 'rp-cov', 'rp-excl', 'rp-ran', 'rp-rec'])
+  for (const id of ['rp-confirm', 'rp-notr'])
     await expect(app.locator(`#${id}`)).toBeVisible()
   // Summary figures are the OS's fields; Everything recorded is still there.
   await expect(app.locator('.rep-sum clan-field').first()).toBeVisible()
   await expect(app.locator('details#records')).toHaveCount(1)
 
-  // The OS bar carries the report's state; Lock and accept is the Report box's.
-  await expect(app.locator('#rbox #lockBtn')).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Lock and accept/ })).toHaveCount(0)
+  // Lock is the Booth's one primary, under Your call; the OS bar has Continue in and no Lock.
+  const pv = app.locator('#pv')
+  await expect(pv.locator('.pv-box.call')).toBeVisible()
+  await expect(pv.locator('button.pv-btn.primary.big')).toHaveText('Lock the report')
+  await expect(page.getByRole('button', { name: /^Lock (the|and) / })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Continue in/ })).toBeVisible()
 
-  // The evidence map widens the inspector; the report stays beside it.
+  // The evidence map widens the Booth; the report stays beside it.
   const before = (await app.locator('#insp').boundingBox())!.width
   await app.locator('[data-view="map"]').click()
-  await expect(app.locator('#mapview svg')).toBeVisible()
+  await expect(app.locator('#pv-msvg')).toBeVisible()
+  expect(await app.locator('#pv-canvas [data-node]').count()).toBeGreaterThan(0)
   const after = (await app.locator('#insp').boundingBox())!.width
   expect(after).toBeGreaterThan(before)
   expect((await app.locator('#report').boundingBox())!.width).toBeGreaterThanOrEqual(340)
 
-  // A summary line traces to what it rests on; a crumb goes deeper, Back comes out.
-  await app.locator('#mapview [data-map="sum:0"]').click()
-  const sel = app.locator('#insp-sel')
-  await expect(sel.locator('.crumbs [data-crumb]')).toHaveCount(1)
-  await sel.locator('[data-sel],[data-clf-go]').first().click()
-  await expect(sel.locator('.crumbs [data-crumb]')).toHaveCount(2)
-  await sel.locator('[data-sel-back]').click()
-  await expect(sel.locator('.crumbs [data-crumb]')).toHaveCount(1)
-
-  // A finding sentence in the report opens its source card in the inspector.
+  // A finding sentence in the report opens the finding in the Booth, under "← Report"; a row in it
+  // goes deeper, its crumb comes back out, and "← Report" returns to the report view.
   await app.locator('[data-view="report"]').click()
   await app.locator('#rp-body .rp-fs').first().click()
-  await expect(sel.locator('#insp-card')).toBeVisible()
-  await expect(sel.locator('.crumbs [data-crumb]')).toHaveCount(1)
+  const crumbs = pv.locator('.pv-crumb')
+  await expect(crumbs.locator('.cur')).toHaveCount(1)
+  await expect(crumbs.locator('[data-pv-pop]')).toHaveCount(1)
+  await pv.locator('button.pv-row[data-pv]').first().click()
+  await expect(crumbs.locator('[data-pv-pop]')).toHaveCount(2)
+  await crumbs.locator('[data-pv-pop="1"]').click()
+  await expect(crumbs.locator('[data-pv-pop]')).toHaveCount(1)
+  await crumbs.locator('[data-pv-pop="0"]').click()
+  await expect(pv.locator('.pv-hrow')).toContainText('Report')
 
+  // A count in the band opens its list in the Booth: the gaps, each offering Research this.
+  await app.locator('.rp-stats [data-act="stat-open"][data-g="gaps"]').click()
+  await expect(crumbs.locator('.cur')).toContainText('Couldn’t find')
   // Research this puts the gap into the one Ask the research box, about its lens; nothing is sent.
-  await app.locator('#rp-gaps [data-act="gap-ask"]').first().click()
+  await pv.locator('[data-act="gap-ask"]').first().click()
   await expect(app.locator('#rqin-_new')).toHaveValue(/^Look again: /)
-  await expect(app.locator('#rqlens-_new')).toHaveValue('effectiveness_evidence')
+  await expect(app.locator('#rqlens-_new')).toHaveValue(/^[a-z_]+$/)
   await expect(app.locator('.rq-box')).toHaveCount(1)
-
-  // On the record filters by kind.
-  await app.locator('#rp-rec [data-act="rec-filter"][data-kind="verify"]').click()
-  const rows = app.locator('#rp-rec .rp-dec')
-  expect(await rows.count()).toBeGreaterThan(0)
-  expect(await app.locator('#rp-rec .rp-dec:not(.k-verify)').count()).toBe(0)
 })
 
-test('at 390 px the report fits and the inspector is a bottom sheet', async ({ page }) => {
+test('at 390 px the report fits and the Booth is a bottom sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const app = await openExample(page)
   const frame = page.frames().find(f => f.url().includes('/s/'))!
@@ -104,7 +104,7 @@ test('at 390 px the report fits and the inspector is a bottom sheet', async ({ p
   expect(await insp.evaluate(el => getComputedStyle(el).position)).toBe('fixed')
   await app.locator('#insp-grab').click()
   await expect(insp).toHaveClass(/\bopen\b/)
-  await expect(app.locator('#rbox #lockBtn')).toBeVisible()
+  await expect(app.locator('#pv button.pv-btn.primary.big')).toBeVisible()
 })
 
 // UAT round 4 (features/research-narrow-overlap.clan): between the 900 px bottom sheet and a wide
