@@ -150,6 +150,26 @@ def cli_env() -> dict:
     return env
 
 
+def _claude_search(prompt: str, *, max_turns: int, timeout: int, track: str) -> list:
+    """One headless ``claude -p`` call with WebSearch, and the JSON array in its reply. [] on a non-zero exit, a
+    timeout, no ``claude`` on the path or a reply that does not parse; ``track`` names the caller in the note.
+    It runs on the Claude Code login, never the local model backend (cli_env)."""
+    try:
+        proc = subprocess.run(["claude", "-p", prompt, "--output-format", "json", "--allowedTools", "WebSearch",
+                               "--max-turns", str(max_turns)], capture_output=True, text=True, timeout=timeout,
+                              env=cli_env())
+        if proc.returncode != 0:
+            print(f"[i] {track}: claude exited {proc.returncode}", file=sys.stderr)
+            return []
+        result = json.loads(proc.stdout).get("result", "")
+        start, end = result.find("["), result.rfind("]")
+        items = json.loads(result[start:end + 1]) if start >= 0 <= end else []
+        return items if isinstance(items, list) else []
+    except (subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError) as e:
+        print(f"[i] {track} unavailable: {e}", file=sys.stderr)
+        return []
+
+
 def _web_track(gist: dict, brief_object: dict | None = None) -> list[dict]:
     """Return live web findings for the brief's client/market/problem/competitors, by shelling
     out to headless `claude -p` with WebSearch, when RESEARCH_WEB=claude; otherwise returns [].
@@ -177,22 +197,8 @@ def _web_track(gist: dict, brief_object: dict | None = None) -> list[dict]:
         '[{"claim": "...", "url": "...", "date": "...", "market": "..."}]. '
         "Only findings you can source; no speculation."
     )
-    try:
-        proc = subprocess.run(
-            ["claude", "-p", prompt, "--output-format", "json",
-             "--allowedTools", "WebSearch", "--max-turns", "6"],
-            capture_output=True, text=True, timeout=180, env=cli_env(),
-        )
-        if proc.returncode != 0:
-            print(f"[i] web track: claude exited {proc.returncode}", file=sys.stderr)
-            return []
-        result = json.loads(proc.stdout).get("result", "")
-        start, end = result.find("["), result.rfind("]")
-        items = json.loads(result[start:end + 1]) if start >= 0 <= end else []
-        return [i for i in items if isinstance(i, dict) and i.get("claim") and i.get("url")][:6]
-    except (subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError) as e:
-        print(f"[i] web track unavailable: {e}", file=sys.stderr)
-        return []
+    items = _claude_search(prompt, max_turns=6, timeout=180, track="web track")
+    return [i for i in items if isinstance(i, dict) and i.get("claim") and i.get("url")][:6]
 
 
 # ---------------------------------------------------------------------------------------------- evidence for the deck's argument
@@ -665,19 +671,7 @@ def _evidence_track(sg: dict, claims: list[dict], queries: list[dict], names=())
     except NameLeak as e:
         print(f"[!] evidence track refused: {e}", file=sys.stderr)
         return []
-    try:
-        proc = subprocess.run(["claude", "-p", evidence_prompt(sg, claims, queries), "--output-format", "json",
-                               "--allowedTools", "WebSearch", "--max-turns", "12"], capture_output=True, text=True, timeout=420,
-                               env=cli_env())   # the Claude Code login, never the local model backend (develop: cli_env)
-        if proc.returncode != 0:
-            print(f"[i] evidence track: claude exited {proc.returncode}", file=sys.stderr)
-            return []
-        result = json.loads(proc.stdout).get("result", "")
-        start, end = result.find("["), result.rfind("]")
-        items = json.loads(result[start:end + 1]) if start >= 0 <= end else []
-    except (subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError) as e:
-        print(f"[i] evidence track unavailable: {e}", file=sys.stderr)
-        return []
+    items = _claude_search(evidence_prompt(sg, claims, queries), max_turns=12, timeout=420, track="evidence track")
     found = [f for f in (normalise_finding(i, sg.get("market") or "") for i in items) if f]
     found.sort(key=lambda f: (not f["local"],))
     return found[:_MAX_FINDINGS]
