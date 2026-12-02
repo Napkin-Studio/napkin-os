@@ -16,7 +16,8 @@
 # Modes:
 #   default (mock)  the relay's mock provider, no Runway key, the passthrough director.
 #                   Nothing costs money. Use it for building and testing.
-#   --live          real Runway (RUNWAY_API_KEY from the environment or the repo's .env,
+#   --live          real Runway (RUNWAY_API_KEY from the environment, the repo's .env or
+#                   ~/.config/napkin/runway.key,
 #                   never printed) and Dex/Skye on scripts/model-local (your Claude login).
 #                   Every Generate, frame and clip costs money; a hard spend stop applies
 #                   (PRODUCTION_SPEND_CAP, default 50 USD; warning at 80%).
@@ -145,7 +146,14 @@ start() {
     if [[ -z "$key" && -f "$root/.env" ]]; then
       key="$(grep -E '^RUNWAY_API_KEY=' "$root/.env" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/')"
     fi
-    [[ -n "$key" ]] || die "--live needs RUNWAY_API_KEY (environment or $root/.env)"
+    # The owner's standing key (mode 600, outside every checkout, so no worktree clean-up takes it):
+    # either a bare key or a RUNWAY_API_KEY= line.
+    local keyfile="${NAPKIN_RUNWAY_KEY_FILE:-$HOME/.config/napkin/runway.key}"
+    if [[ -z "$key" && -f "$keyfile" ]]; then
+      key="$(grep -E '^RUNWAY_API_KEY=' "$keyfile" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/')"
+      [[ -n "$key" ]] || key="$(grep -vE '^\s*(#|$)' "$keyfile" | head -1 | tr -d '[:space:]')"
+    fi
+    [[ -n "$key" ]] || die "--live needs RUNWAY_API_KEY (environment, $root/.env or $keyfile)"
     "$root/scripts/model-local" start >/dev/null
     live_config
     local menv; menv="$("$root/scripts/model-local" env)"
