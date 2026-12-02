@@ -274,14 +274,17 @@ test('clicking the selected part on the sheet during a drill-down brings its par
   assert.doesNotMatch(BM, /title="Where this came from"/)
 })
 
-test('research: the pin card\'s source line opens the source itself, never the fact\'s Full record', () => {
+test('research: a fact\'s source line opens the source itself, never the fact\'s Full record', () => {
   assert.doesNotMatch(CR, /Full source →/)
-  const esc = (s: string) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c])
-  const recs: Record<string, { uri?: string }> = { src_w: { uri: 'https://store.mintel.com/report/uk' }, src_p: {} }
-  const srcOpenHtml = new Function('esc', 'srcRecs', `${fn(CR, 'srcOpenHtml')}; return srcOpenHtml;`)(esc, () => recs)
-  assert.equal(srcOpenHtml('src_w'), ' · <a href="https://store.mintel.com/report/uk" target="_blank" rel="noopener noreferrer" data-src-open>Open the source ↗</a>')
-  // no web address: the source's own card here, named for what it is
-  assert.equal(srcOpenHtml('src_p'), ' · <button type="button" data-sel="src_p" data-sel-push>About the source →</button>')
-  assert.equal(srcOpenHtml('src_gone'), '')
-  assert.match(fn(CR, 'pinCardHtml'), /\+srcOpenHtml\(sid\)\+'<\/p><\/section>'/)
+  // The fact's view and the source's own view offer the publisher's page in a new tab, and only for a web address.
+  const web = "/^https?:\\/\\//.test(s.uri||'')?'<"
+  const link = ' href="\'+esc(s.uri)+\'" target="_blank" rel="noopener noreferrer" data-src-open>Open it ↗</a>'
+  for (const view of ['viewFactHtml', 'viewSourceHtml']) {
+    const at = CR.indexOf(`function ${view}(`), body = CR.slice(at, CR.indexOf('\n  function ', at + 1))
+    assert.ok(at > 0, `${view} is in the page`)
+    assert.ok(body.includes(web), `${view} checks the address`)
+    assert.ok(body.includes(link), `${view} opens the source`)
+  }
+  // Nothing on the page offers the fact's Full record in the source's place (the old pin card did).
+  assert.doesNotMatch(CR, /data-act="pin-full"|function pinCardHtml|function srcOpenHtml/)
 })

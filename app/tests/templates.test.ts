@@ -416,7 +416,6 @@ test('a step the job went on without reads Skipped, never Done', () => {
   assert.equal(st.research, 'skip')
   st = run({ state: 'done' }, { lenses_run: [{ lens: 'consumer', market: 'IE' }, { lens: 'media', market: 'IE' }], gaps: [{ lens: 'consumer', market: 'IE', note: 'research failed: x' }] })
   assert.equal(st.research, 'done', 'one look-up ran')
-  assert.match(fn(RT, 'stepsHtml'), /skip:'Skipped'/)
 })
 
 // A question the agents ask during a run can be skipped (features/research-skip-question, middleware-api §8.3).
@@ -479,7 +478,7 @@ function reportEnv(locked: boolean, chain: unknown[]) {
     CHAT: { reportBusy: false }, ...((CF: unknown) => ({ ClanFields: CF, window: { ClanFields: CF } }))({ locked: () => (locked ? { decision: {} } : null) }),
   }
 }
-const REPORT_FNS = ['touchesAsk', 'reportWriter', 'reportLocked', 'touchesExcluded', 'touchesCampaign', 'reportStale', 'staleText', 'refreshBtn']
+const REPORT_FNS = ['reportWriter', 'reportLocked', 'touchesExcluded', 'touchesCampaign', 'reportStale', 'staleText', 'refreshBtn']
 const STALE_BY = new Function(`${obj(RT, 'STALE_BY')} return STALE_BY;`)() as Record<string, string>
 type StaleFns = ReportFns & { staleText(kinds: string[]): string }
 
@@ -529,7 +528,7 @@ test('a locked report is the version agreed to: never out of date, Refresh not o
 
 // A review changes only the document; the crew then brings what rests on it
 // in step with one reconsider job at a time, holding reviews made meanwhile.
-const RECON_FNS = ['reviewEvent', 'reviewed', 'keepRecon', 'walk', 'sideAgent', 'reconsider', 'roles', 'agentName', 'theAgent', 'TheAgent', 'sphereTag']
+const RECON_FNS = ['reviewEvent', 'reviewed', 'sideAgent', 'reconsider', 'roles', 'agentName', 'theAgent', 'TheAgent', 'sphereTag']
 /** The one agent engine's front door (agent-sphere/roles.js), loaded into a window of its own. */
 function rolesWindow(): Record<string, unknown> {
   const w: Record<string, unknown> = {}
@@ -540,14 +539,12 @@ type Job = { task: string; input: { events: { kind: string; id: string; decision
 function reconEnv(locked = false) {
   const runs: Job[] = []
   const RECON = { queue: [] as unknown[], job: null as Job | null }
-  const classes = new Set<string>()
-  const walker = { innerHTML: '', classList: { contains: (c: string) => classes.has(c), toggle: (c: string, on: boolean) => { if (on) classes.add(c); else classes.delete(c) } } }
   // The agent at work, at the top of the side panel (owner: the agent stays in the main screen or moves to the side panel).
   const sattr: Record<string, string> = {}
   const side = { innerHTML: '', hidden: true, getAttribute: (k: string) => sattr[k] ?? null, setAttribute: (k: string, v: string) => { sattr[k] = v } }
   const env = {
-    RECON, arr, walker, esc, ROLE_NM: {},
-    $: (id: string) => (id === 'walker' ? walker : id === 'sideAgent' ? side : null),
+    RECON, arr, esc, ROLE_NM: {},
+    $: (id: string) => (id === 'sideAgent' ? side : null),
     document: { body: { classList: { contains: () => false } } },
     isObj: (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v), D: () => ({ report: {} }),
     ASK: { jobs: [] }, JOBS: [], CHAT: {}, LENS: {}, lensName: (l: string) => l, clipT: (t: string) => t,
@@ -560,7 +557,7 @@ function reconEnv(locked = false) {
     runTask: (task: string, input: Job['input'], then: Job['then'], quiet?: boolean) => { const j = { task, input, then, quiet }; runs.push(j); return j },
   }
   type F = { reviewed(route: string, body: unknown, res: unknown): void; reviewEvent(route: string, body: unknown, res: unknown): unknown }
-  return { f: lift<F>(RT, RECON_FNS, env), runs, RECON, walker, side }
+  return { f: lift<F>(RT, RECON_FNS, env), runs, RECON, side }
 }
 /** The job is over: the view tells whoever started it, once. */
 const finish = (j: Job, how: Partial<Job> = { jobId: 'job_1' }) => { Object.assign(j, how); const t = j.then; j.then = null; t?.(j) }
@@ -638,13 +635,12 @@ test('reviews a reconsider job never started wait for the next one', () => {
 })
 
 test('a review leaves the page where it is, and the Strategy agent works in the side panel while the agents do', () => {
-  const { f, runs, walker, side } = reconEnv()
-  const on = () => walker.classList.contains('on')
+  const { f, runs, side } = reconEnv()
   assert.ok(side.hidden)
   f.reviewed('/verdict', { polarity: 'good' }, { ok: true, decision: 'd_1', targets: ['doc1#facts[f_01A]'] })
   assert.equal(runs[0].quiet, true, 'the reconsider job does not scroll the page')
   assert.ok(!side.hidden, 'the Strategy agent shows in the side panel while the job runs')
-  assert.ok(!on(), 'not on the bottom edge: the agent has moved to the side panel')
+  assert.doesNotMatch(RT, /id="walker"|\.walker\b|wk-say|function keepRecon\(/, 'not on the bottom edge: the agent has moved to the side panel')
   assert.match(side.innerHTML, /<span class="nk-ag nk-side" data-nk-agent="strategy" data-nk-state="working" data-nk-size="110" data-nk-fit="1"[^>]*aria-hidden="true"><svg class="nk-still"/, 'its sphere, working, at the shared size, filling its box (the static frame until it is hydrated)')
   assert.match(side.innerHTML, /<span class="nk-job-role">STRATEGY AGENT<\/span><span class="nk-job-do">Bringing the report in step with your review<\/span>/)
   assert.doesNotMatch(side.innerHTML, /agent-figure|walking/)
@@ -653,8 +649,6 @@ test('a review leaves the page where it is, and the Strategy agent works in the 
   assert.equal(side.innerHTML, '')
   // A job a person starts still brings the jobs panel into view.
   assert.match(fn(RT, 'runTask'), /if\(!quiet&&el&&el\.scrollIntoView\) el\.scrollIntoView/)
-  assert.match(RT, /<div class="walker" id="walker" role="status" aria-live="polite"><\/div>/)
-  assert.match(RT, /@media \(prefers-reduced-motion: reduce\)\{\.walker\{transition:none\}\}/)
   assert.doesNotMatch(RT, /wk-pace|wk-turn/, 'the sphere stands; nothing walks')
   assert.match(RT, /<div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden><\/div>/, 'the side panel holds the agent at work')
 })
@@ -678,8 +672,6 @@ test('the research names its agents by role, draws them as spheres, and asks on 
   assert.deepEqual(['extract', 'identify', 'select', 'research', 'synthesise', 'report'].map(runRole), ['strategy', 'strategy', 'strategy', 'research', 'synthesis', 'review'])
   assert.equal(TheAgent('synthesis'), 'The Synthesis agent')
   assert.equal(TheAgent('knowledge'), 'The Knowledge agent')
-  assert.match(fn(RT, 'stageLabel'), /extract:TheAgent\('knowledge'\)\+' reads what you sent'.*select:TheAgent\('strategy'\)\+' picks what to look into'/s)
-  assert.match(fn(RT, 'stageLabel'), /synthesise:TheAgent\('synthesis'\)\+' finds the points', report:TheAgent\('synthesis'\)\+' writes the report'/)
   // Step 1's sub-questions are picked by the agent at work then: select runs as the Strategy agent (runRole above).
   assert.match(fn(RT, 'railsFor'), /'Sub-questions queued', right, \['Not picked yet', TheAgent\('strategy'\)\+' picks what to look into, one question per lens\.'\]/)
   assert.match(fn(RT, 'rpBand'), /' by '\+theAgent\('synthesis'\)/, 'the report is written by the Synthesis agent')
@@ -2886,7 +2878,7 @@ test('research: every action the old header and the Review agent’s bar held is
   assert.match(insp, /data-view="map"[^>]*>Evidence map</)
   // The report's own parts are where they were.
   const doc = RT.slice(RT.indexOf('<main id="doc">'), RT.indexOf('</main>'))
-  for (const id of ['report', 'start', 'gates', 'jobs', 'walker', 'records', 'ask', 'legend', 'facts', 'findings', 'selection', 'docfoot'])
+  for (const id of ['report', 'start', 'gates', 'jobs', 'records', 'ask', 'legend', 'facts', 'findings', 'selection', 'docfoot'])
     assert.match(doc, new RegExp(`id="${id}"`), `${id} is in the document`)
   // Refresh, How it ran and Ask the research are the inspector's, each still a button.
   assert.match(fn(RT, 'renderInspector'), /refreshBtn\(stale/)
@@ -3103,57 +3095,6 @@ test('research: a figure the sentence states becomes its field where it stands',
   assert.match(f.claimHtml('Nothing cited.', []), /no cite/)
 })
 
-type MapNode = { id: string; col: string; kind: string; used: boolean; out?: boolean; order: number; label: string; meta?: string }
-type MapModel = { nodes: Record<string, MapNode>; edges: { from: string; to: string; kind: string }[]; cols: Record<string, MapNode[]>; gaps: MapNode[] }
-const mapModel = (r: unknown, p: unknown, s: unknown) => lift<{ mapModel(r: unknown, p: unknown, s: unknown): MapModel }>(RT, ['pinLabel', 'mapModel'], { arr, isObj, MARKET: {} }).mapModel(r, p, s)
-const pin = (sources?: string[]) => ({ key: 'k', value: 1, unit: 'count', confidence: 'high', ...(sources ? { sources } : {}) })
-
-test('research: the evidence map draws only the edges the document carries, left to right', () => {
-  const P = {
-    sources: { src_aaaa: { publisher: 'Kantar' }, src_bbbb: { publisher: 'CSO' }, src_unus: { publisher: 'Nobody cites' } },
-    pins: { f_000001: pin(['src_aaaa']), f_000002: pin(['src_bbbb', 'src_gone']), f_000003: pin(), f_000004: pin(['src_aaaa']), f_000005: pin(['src_aaaa']) },
-    findings: { fi_A: { statement: 'A', status: 'verified', cites: ['f_000001', 'f_000002'] }, fi_R: { statement: 'R', status: 'rejected', cites: ['f_000004'] },
-      fi_M: { statement: 'M', status: 'proposed', cites: ['f_MISSING'] } },
-  }
-  const S = { contested: [{ id: 'ct_1', status: 'resolved', chosen: 'f_000001', values: [{ fact_id: 'f_000001' }, { fact_id: 'f_000005' }] }] }
-  const r = { summary: [{ text: 'One', cites: ['fi_A', 'f_000003'] }, { text: 'Two', cites: ['fi_GONE'] }] }
-  const M = mapModel(r, P, S)
-  const has = (a: string, b: string) => M.edges.find(e => e.from === a && e.to === b)
-  // sources → pins → findings → summary
-  assert.ok(has('src_aaaa', 'f_000001') && has('f_000001', 'fi_A') && has('fi_A', 'sum:0') && has('f_000003', 'sum:0'))
-  assert.equal(M.edges.filter(e => M.nodes[e.from].col === 'summary').length, 0, 'nothing comes out of the summary')
-  // Links to what the document lacks are gaps, never guessed.
-  assert.equal(has('gap:src_gone', 'f_000002')?.kind, 'feeds')
-  assert.equal(has('gap:f_MISSING', 'fi_M')?.kind, 'gap')
-  assert.equal(has('gap:fi_GONE', 'sum:1')?.kind, 'gap')
-  assert.equal(M.nodes['gap:nosource'].label, '1 pin with no source record')
-  assert.equal(has('gap:nosource', 'f_000003')?.kind, 'gap')
-  assert.deepEqual(M.gaps.map(g => g.col).sort(), ['finding', 'pin', 'source', 'source'])
-  // A rejected finding and a value not chosen are considered, not chosen; what feeds only them is not used.
-  assert.ok(M.nodes.fi_R.out && M.nodes.f_000005.out)
-  assert.equal(has('f_000004', 'fi_R')?.kind, 'out')
-  assert.equal(M.nodes.f_000004.used, false)
-  assert.equal(M.nodes.src_unus.used, false)
-  assert.equal(M.nodes.fi_M.used, false, 'a finding no summary line cites is not used')
-  assert.ok(M.nodes.f_000001.used && M.nodes.src_aaaa.used && M.nodes.fi_A.used)
-  // Each column is ordered by what it feeds: the used before the rest.
-  assert.deepEqual(M.cols.summary.map(n => n.id), ['sum:0', 'sum:1'])
-  assert.equal(M.cols.finding[0].id, 'fi_A')
-  assert.deepEqual(M.cols.pin.slice(0, 3).map(n => n.id).sort(), ['f_000001', 'f_000002', 'f_000003'])
-})
-
-test('research: the evidence map draws an empty or partial document without breaking', () => {
-  const empty = mapModel(null, null, null)
-  assert.deepEqual(Object.keys(empty.nodes), [])
-  assert.deepEqual(empty.edges, [])
-  const noReport = mapModel(undefined, { pins: { f_000001: pin() }, findings: {} }, {})
-  assert.equal(noReport.nodes.f_000001.used, false)
-  assert.equal(noReport.cols.summary.length, 0)
-  // The example document: every summary cite resolves, and the pins carry no source record yet.
-  const ex = mapModel({ summary: [{ text: 'x', cites: ['f_000001'] }] }, { pins: { f_000001: pin() }, findings: {} }, {})
-  assert.equal(ex.nodes['gap:nosource'].meta, 'pinned before sources travelled')
-})
-
 // ── the evidence panel (design/evidence-panel-final.md) ────────────────────
 
 type EvPin = { group: string; via: string[]; direct: boolean; lines: string[] }
@@ -3167,11 +3108,10 @@ type EvFam = { key: string; label: string; market: string; ids: string[]; rows: 
 type EvFns = {
   evidenceModel(d: unknown): EvModel; closure(E: EvModel, ref: string): Record<string, 1>
   evFamilies(ids: string[], P: unknown, fmt: (p: unknown) => string): EvFam[]
-  mapShown(M: MapModel, E: EvModel, cons: boolean): MapModel
 }
 /** The research the design was judged on (doc 1711cfd7), its shape only: texts, values and publishers replaced. */
 const EVDOC = JSON.parse(readFileSync(join(dirname(templates()), 'tests', 'fixtures', 'research-evidence.json'), 'utf8'))
-const EV_FNS = ['sectionBacking', 'evidenceModel', 'closure', 'famWords', 'evFamilies', 'mapShown']
+const EV_FNS = ['sectionBacking', 'evidenceModel', 'closure', 'famWords', 'evFamilies']
 const ev = () => lift<EvFns>(RT, EV_FNS, { arr, isObj })
 const evFmt = (p: { value?: unknown; unit?: string }) => lift<{ fmtPinValue(p: unknown): string }>(RT, ['fmtPinValue'], {}).fmtPinValue(p)
 
@@ -3232,7 +3172,6 @@ test('research: families fold the not-used pins, so Clearance’s trace stays sh
   // A key that is not lens.family.* is Other, last.
   const odd = f.evFamilies(['a', 'b'], { a: { key: 'loose', value: 1 }, b: { key: 'x.size_value_eur', value: 2, market: 'IE' } }, evFmt)
   assert.deepEqual(odd.map(x => [x.label, x.market]), [['Size value', 'IE'], ['Other', '']])
-  assert.match(fn(RT, 'secTraceHtml'), /evFamsHtml\('sec:'\+s\.id, fams\)/)
 })
 
 test('research: the report body draws no pins block, one gap per section, and one cite tag per sentence', () => {
@@ -3270,43 +3209,26 @@ test('research: the report body draws no pins block, one gap per section, and on
   assert.doesNotMatch(RT, /function rpPins/)
 })
 
-test('research: no label in the box, a trace, the map or a crumb is a raw key', () => {
+test('research: no label in the box or the trail is a raw key', () => {
   const E = ev().evidenceModel(EVDOC), P = EVDOC.projection.pins, SR = EVDOC.projection.sources
   const env = { arr, isObj, esc, pins: () => P, fnds: () => EVDOC.projection.findings, srcRecs: () => SR, window: {}, MARKET: { IE: 'Ireland', GB: 'Great Britain' },
     evTitle: () => '', lensName: (l: string) => l, evSec: (id: string) => E.sections.find(s => s.id === id) || null }
-  type L = { evRow(id: string): string; crumbWord(c: unknown): string; mapLines(n: unknown): string[]; fmtAny(p: unknown): string }
-  const f = lift<L>(RT, ['evRow', 'pinSid', 'confDots', 'clipT', 'pinLabel', 'fmtAny', 'fmtPinValue', 'crumbWord', 'shortId', 'pad2', 'secName', 'mapLines'], env)
+  type L = { evRow(id: string): string; selLabel(ref: string): string; fmtAny(p: unknown): string }
+  const f = lift<L>(RT, ['evRow', 'pinSid', 'confDots', 'clipT', 'pinLabel', 'fmtAny', 'fmtPinValue', 'selLabel', 'pad2', 'secName'], env)
   const text = (h: string) => h.replace(/<[^>]*>/g, ' ')
   for (const id of Object.keys(P)) {
     const p = P[id], keyRe = new RegExp(String(p.key).replace(/\./g, '\\.'))
-    for (const t of [text(f.evRow(id)).replace(f.fmtAny(p), ''), f.crumbWord({ ref: id }), f.mapLines({ kind: 'pin', pin: p, label: '' }).join(' ').replace(f.fmtAny(p), '')]) {
+    for (const t of [text(f.evRow(id)).replace(f.fmtAny(p), ''), f.selLabel(id).replace(f.fmtAny(p), '')]) {
       assert.doesNotMatch(t, /_/, `${id}: ${t}`)
       assert.doesNotMatch(t, keyRe, `${id}: ${t}`)
     }
   }
-  assert.equal(f.crumbWord({ ref: 'sec:s_regulation_clearance' }), '07 Clearance')
-  assert.match(fn(RT, 'mapLines'), /pinLabel\(\{key:n\.pin\.key, unit:n\.pin\.unit\}\)/)
-  assert.doesNotMatch(fn(RT, 'mapLines'), /\.key\.split|\.key\)\.split/)
+  assert.equal(f.selLabel('sec:s_regulation_clearance'), '07 Clearance')
+  assert.doesNotMatch(fn(RT, 'selLabel'), /\.key\.split|\.key\)\.split/)
 })
 
-test('research: the map draws what feeds the report; Show considered adds exactly the considered set', () => {
-  const f = ev(), E = f.evidenceModel(EVDOC)
-  const M = lift<{ mapModel(r: unknown, p: unknown, s: unknown): MapModel }>(RT, ['pinLabel', 'mapModel'], { arr, isObj, MARKET: {} }).mapModel(EVDOC.report, EVDOC.projection, EVDOC.selection)
-  const groupOf = (n: MapNode) => n.kind === 'pin' ? E.pin[n.id]?.group : n.kind === 'finding' ? E.fnd[n.id]?.group : n.kind === 'source' ? E.src[n.id]?.group : n.kind
-  const real = (m: MapModel) => Object.values(m.nodes).filter(n => n.kind !== 'gap')
-  const off = f.mapShown(M, E, false), on = f.mapShown(M, E, true)
-  assert.ok(real(off).every(n => groupOf(n) === 'feeds' || n.kind === 'summary'), 'nothing not used or considered by default')
-  assert.deepEqual([off.cols.pin, off.cols.source, off.cols.finding, off.cols.summary].map(c => c.filter(n => n.kind !== 'gap').length), [50, 30, 4, 5])
-  assert.ok(off.cols.summary.some(n => n.id === 'report.headline'), 'the headline is drawn')
-  const added = real(on).filter(n => !off.nodes[n.id]).map(n => n.id).sort()
-  const considered = [...Object.keys(E.pin).filter(k => E.pin[k].group === 'considered'), ...Object.keys(E.fnd).filter(k => E.fnd[k].group === 'considered'),
-    ...Object.keys(E.src).filter(k => E.src[k].group === 'considered')].sort()
-  assert.deepEqual(added, considered)
-  assert.equal(added.length, 5)
-  assert.ok(added.every(id => on.nodes[id].out), 'drawn as considered, not chosen')
-  assert.ok(on.edges.every(e => on.nodes[e.from] && on.nodes[e.to]))
-  // No "unused" box, no dashed legend; the legend links what is not used to Evidence.
-  assert.doesNotMatch(fn(RT, 'mapSvg'), /unused/)
+test('research: the map never draws an “unused” box; its stubs count what is not used and “left out” shows the left-out findings', () => {
+  assert.doesNotMatch(RT, /function mapSvg|function mapShown|function mapModel/, 'the first drawn map is gone: renderMapV is the map')
   assert.doesNotMatch(RT, /\.n\.unused|<i class="d"><\/i>not used|· not used'/)
   // The design's map (2026-11-11): stubs end each column, and "left out" draws exactly the left-out findings.
   const mv = fn(RT, 'renderMapV')
@@ -3350,11 +3272,11 @@ test('research: no tap in the document opens the OS’s drawer; everything opens
   assert.match(go, /e\.preventDefault\(\); VIEW\.origin=null; select\(d\.ref, !!VIEW\.sel\)/)
   assert.doesNotMatch(go, /d\.drawer/)
   // Full record, Resolve, Why and Show me open here.
-  for (const [act, call] of [['pin-full', "inspect('rec:'+b.getAttribute('data-ref'), true)"], ['resolve', "inspect(b.getAttribute('data-contest')"], ['chk-why', 'inspect(ref, false)'], ['chk-open', 'inspect(ref, false)']])
+  for (const [act, call] of [['pin-conf', "var cd2=b.closest('details'); if(cd2) cd2.open=false; inspect('rec:'+b.getAttribute('data-ref'), true)"], ['resolve', "inspect(b.getAttribute('data-contest')"], ['chk-why', 'inspect(ref, false)'], ['chk-open', 'inspect(ref, false)']])
     assert.ok(RT.includes(`case '${act}': ${act === 'chk-open' ? 'if(ref) ' : ''}${call}`), act)
   assert.match(fn(RT, 'doFinding'), /inspect\(id, false\)/)
   // The full record is the OS's card, drawn in the inspector.
-  assert.match(fn(RT, 'selBody'), /\/\^rec:\/\.test\(ref\)\) return '<div id="insp-card" data-line="/)
+  assert.match(fn(RT, 'viewOtherHtml'), /'<div id="insp-card" data-line="'\+esc\(\/\^rec:\/\.test\(ref\)\?ref\.slice\(4\):ref\)\+'"><\/div>'/)
   // A field anywhere in the page, and a card's own Where-this-came-from button, are caught before the OS's drawer.
   assert.match(RT, /var sc=e\.target\.closest\('\[data-clf-sc\]'\);/)
   assert.match(RT, /var host=t\.closest\('clan-field,clan-cite,clan-chart,clan-quote,clan-gap,clan-sources'\); if\(!host\) return;/)
@@ -4452,7 +4374,7 @@ test('research map: on the Map tab a click in the report lights the map; the OS 
   const VIEW = { v: 'map', sel: null as string | null, trail: [] as { ref: string }[] }
   const f = lift<{ select(r: string, push?: boolean, open?: boolean): void }>(RT, ['select'], {
     VIEW, PV: {}, endSurf: () => {}, mapLight: (r: string) => calls.push('light ' + r), selLabel: (r: string) => r,
-    traceSel: () => {}, renderSel: () => calls.push('render'), checks: () => [], CHK: {}, chkId: () => '', renderChecks: () => {},
+    renderSel: () => calls.push('render'), checks: () => [], CHK: {}, chkId: () => '', renderChecks: () => {},
     $: () => null, window: {}, boothPick: () => {},
   })
   f.select('report.sections[s1].blocks[2]', false)
@@ -4660,7 +4582,7 @@ test('Research: clan:jobs resumes a running campaign and a running ask once, and
     jobActive: () => !!(CHAT.job && /^(sending|checking|queued|running)$/.test(String(CHAT.job.state))),
     onJobReply: (r: Reply) => { runs.push(r); Object.assign(CHAT.job ?? {}, { state: r.job.state }) },
     onAskReply: (j: Record<string, unknown>, r: Reply) => { asks.push({ j: { ...j }, r }) },
-    jobFrom: () => {}, renderJobs: () => {}, keepRecon: () => {}, poll: () => {}, reconsider: () => {},
+    jobFrom: () => {}, renderJobs: () => {}, sideAgent: () => {}, poll: () => {}, reconsider: () => {},
   }
   const lib = fn(RT, 'ownJob') + fn(RT, 'resumeJobs') + fn(RT, 'resumeShellJob')
   const at = RT.indexOf('var SEEN_JOBS={}')
@@ -4865,8 +4787,9 @@ test('the shared field chip says an agent said no, and keeps "marked wrong" for 
 
 test('Research names the Strategy agent for picking what to look into (roles.js STAGES.research.select)', () => {
   const R = { the: (r: string) => `the ${r[0].toUpperCase()}${r.slice(1)} agent` }
-  const { stageLabel } = lift<{ stageLabel(k: string): string }>(RT, ['stageLabel', 'TheAgent', 'theAgent'], { roles: () => R, STAGE: {} })
-  assert.equal(stageLabel('select'), 'The Strategy agent picks what to look into')
+  const { TheAgent } = lift<{ TheAgent(k: string): string }>(RT, ['TheAgent', 'theAgent'], { roles: () => R })
+  assert.equal(TheAgent('strategy') + ' picks what to look into', 'The Strategy agent picks what to look into')
+  assert.match(fn(RT, 'railsFor'), /TheAgent\('strategy'\)\+' picks what to look into, one question per lens\.'/)
   assert.match(fn(RT, 'picksHtml'), /Leave these and '\+esc\(theAgent\('strategy'\)\)\+' picks the lenses/)
   assert.match(RT, /S\.who=TheAgent\(WORK_ROLE\[S\.k\]\)/)
 })
@@ -4874,7 +4797,7 @@ test('Research names the Strategy agent for picking what to look into (roles.js 
 test('the Research select stage wears the Strategy agent\'s sphere (owner, 2026-11-12)', () => {
   const WORK_ROLE = new Function(`${obj(RT, 'WORK_ROLE')} return WORK_ROLE;`)() as Record<string, string>
   assert.equal(WORK_ROLE.select, 'strategy')
-  assert.match(RT, /sphereTag\(WORK_ROLE\[S\.k\], 44,/)
+  assert.match(RT, /S\.who=TheAgent\(WORK_ROLE\[S\.k\]\)/, 'the stage is signed by its role')
 })
 
 test('a question asked from a fact or finding goes with it as ask_research input.about', () => {

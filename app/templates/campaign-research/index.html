@@ -194,11 +194,6 @@ body.fresh .insp{display:none}
 .notice{display:flex;gap:10px;align-items:flex-start;background:var(--amber-soft);color:var(--amber-ink);border-radius:12px;padding:10px 14px;font-size:13px;margin:0 0 12px}
 .notice.info{background:var(--soft);color:var(--ink2)}
 .notice b{font-weight:600}
-.hero{margin:28px 0 8px}
-.hero h1{font-size:clamp(32px,4.6vw,56px);line-height:1.02;letter-spacing:-.045em;margin:10px 0 12px;font-weight:800;text-wrap:balance;max-width:20ch}
-.hero h1.empty{color:var(--ink3)}
-.hero .sub{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--ink2);font-size:15px}
-.hero .sub .sep{color:var(--line)}
 
 /* gate bar */
 .gates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:28px 0 8px;border:1px solid var(--line-soft);border-radius:18px;overflow:hidden;background:var(--paper);box-shadow:var(--shadow)}
@@ -624,18 +619,10 @@ ol.act li .pill{margin-left:6px}
 
 /* the empty document: the start page alone; the top bar waits until there
    is something in it (then the OS toolbar names the document). */
-body.fresh .top,body.fresh #hero,body.fresh #gates,body.fresh #jobs,body.fresh section.region,body.fresh #docfoot{display:none!important}
+body.fresh .top,body.fresh #gates,body.fresh #jobs,body.fresh section.region,body.fresh #docfoot{display:none!important}
 body.fresh section.start{margin-top:0}
 body.fresh main{padding-top:24px}
 /* the campaign's own header: on the Plan band */
-.hero.band{border-radius:18px;padding:22px 26px 24px;margin:18px 0 8px}
-.hero.band h1{color:var(--zone-fg)}
-.hero.band h1.empty{color:var(--zone-3)}
-.hero.band .sub{color:var(--zone-2)}
-.hero.band .sub .sep{color:var(--zone-line)}
-.hero.band .muted{color:var(--zone-3)}
-.hero.band .pill{background:transparent;border-color:var(--zone-line);color:var(--zone-fg)}
-@media (max-width:640px){.hero.band{padding:18px 16px 18px}}
 @media (max-width:720px){
   .rs-m .nk-ag{margin-bottom:-5px}
   .rs-box{flex-wrap:wrap;border-radius:24px;padding:8px 8px 8px 16px}
@@ -661,10 +648,10 @@ section.report{margin-top:36px}
 /* Two modes (owner, 2026-09-28). Working: the agents, the stages and the
    question; no half-built document. Done: the report the agent laid out, what
    needs you at the top, and everything recorded behind one disclosure. */
-body.working #report,body.working #records,body.working #hero,body.working #gates,body.working #jobs,body.working #judge,body.working #docfoot,
+body.working #report,body.working #records,body.working #gates,body.working #jobs,body.working #judge,body.working #docfoot,
 body.working .insp-nav,body.working #extractBtn,body.working #researchBtn,body.working #synthBtn,body.working #lockBtn{display:none!important}
 body.fresh #judge,body.fresh #records{display:none!important}
-body.done #hero,body.done #gates{display:none!important}
+body.done #gates{display:none!important}
 /* With no report yet (a job that stopped, or never started) the run is what
    there is to show, so it stays. */
 body.done:not(.show-run):not(.no-report) #start{display:none}
@@ -986,13 +973,6 @@ a.pin-card.missing{border-style:dashed;background:transparent;color:var(--ink3)}
 /* While the agents bring the document in step with a review, the Strategy
    agent's sphere works at the bottom edge of the window
    (features/review-busy-agent.clan). It never takes a click and never moves. */
-.walker{position:fixed;left:0;right:0;bottom:var(--clan-bottom,0px);height:72px;pointer-events:none;z-index:80;overflow:hidden;opacity:0;transition:opacity .3s var(--ease)}
-.walker.on{opacity:1}
-.walker .wk-who{position:absolute;bottom:12px;left:16px;display:flex;align-items:center;gap:8px}
-.walker .wk-fig{display:block;line-height:0}
-.walker .wk-fig .nk-ag{display:block}
-.walker .wk-say{background:var(--ink);color:var(--paper);font-size:12px;padding:5px 11px;border-radius:999px;white-space:nowrap;box-shadow:var(--shadow-lg)}
-@media (prefers-reduced-motion: reduce){.walker{transition:none}}
 /* The agent at work on the open report (owner, 2026-11-09: the agent stays on the run's stage or moves
    to the side panel, nowhere else): its sphere, small, at the top of the right panel, with one line. */
 /* The one scene canvas draws above the sticky inspector (z 30), so a sphere in it shows; drawers and sheets stay above. */
@@ -1086,7 +1066,6 @@ body{background:var(--desk);color:var(--ink);font-family:var(--font-ui);font-siz
   body:not(.fresh) .ws > main{padding-top:34px}
   body:not(.fresh) .ws.ws-map{grid-template-columns:minmax(360px,1fr) minmax(440px,744px);gap:0}
 }
-body:not(.no-report) #hero{display:none}
 section.report{margin-top:0}
 .rep{border:1px solid #E2D9C8;border-radius:8px;background:#FFFDF8;box-shadow:var(--shadow-paper);padding:0 0 44px;gap:0;overflow:visible}
 /* The report's one column is the sheet's width, never its widest word's: an unbroken source name or link
@@ -1367,7 +1346,7 @@ body.fresh .ws > main{padding:0 24px 80px}
 .rs-work.rt-work{display:block;max-width:1132px;margin:0 auto;padding:24px 0 40px}
 .rt-back{font:600 13.5px var(--font-ui);color:var(--ink)}
 
-body.working.no-report .insp,body.working.no-report #hero,body.working.no-report #gates{display:none!important}
+body.working.no-report .insp,body.working.no-report #gates{display:none!important}
 @media (min-width:901px){ body.working.no-report .ws{grid-template-columns:minmax(0,1fr)} body.working.no-report .ws > main{padding-top:0} }
 
 #start:has(> .rt-work){margin-top:0}
@@ -1888,12 +1867,10 @@ body.fresh .booth-edge{display:none}
 <main id="doc">
   <div id="notices"></div>
   <div class="bcchip-wrap" id="bcChip" hidden data-bc-noun="research" data-bc-drafted="report,asks"></div>
-  <div class="hero band" id="hero"></div>
   <section class="report" id="report" aria-labelledby="h-report" hidden></section>
   <section class="start" id="start" aria-label="How this campaign started: your request, its progress and your answers" hidden></section>
   <div id="gates"></div>
   <div id="jobs" aria-live="polite"></div>
-  <div class="walker" id="walker" role="status" aria-live="polite"></div>
 
   <details class="records" id="records">
   <summary><span class="rt">Everything recorded</span><span class="rs">The ask, every pinned fact, the findings and what research drew on. Who decided what, and why, is in Decisions.</span></summary>
@@ -2233,23 +2210,7 @@ body.fresh .booth-edge{display:none}
   }
   function reviewed(route, body, res){
     var ev=reviewEvent(route, body, res); if(!ev) return;
-    RECON.queue.push(ev); keepRecon(); reconsider();
-  }
-  function keepRecon(){ walk(); }
-  // While a reconsider job runs, the Strategy agent's sphere works at the
-  // bottom edge of the window, so the person sees the agents at work without
-  // the page moving.
-  function walk(){
-    sideAgent();
-    var w=$('walker'); if(!w) return;
-    var on=false, was=w.classList.contains('on');
-    if(on&&!was){
-      clearTimeout(walk._t);
-      w.innerHTML='<div class="wk-who"><span class="wk-fig">'+sphereTag('strategy', 44, 'working')+'</span>'
-        +'<span class="wk-say">'+esc(TheAgent('strategy'))+' is bringing the report in step with your review…</span></div>';
-    }
-    w.classList.toggle('on', on);
-    if(!on&&was){ clearTimeout(walk._t); walk._t=setTimeout(function(){ if(!w.classList.contains('on')) w.innerHTML=''; }, 400); }
+    RECON.queue.push(ev); sideAgent(); reconsider();
   }
   // The agent at work while the report is open, at the top of the right panel: one sphere, small, and
   // "<Role> agent · <what it is doing>". Gone when the job ends; on the run screen the stage has it.
@@ -2304,12 +2265,12 @@ body.fresh .booth-edge{display:none}
       // that keeps failing does not loop.
       else if(j.error) RECON.queue=events.filter(function(e){ return !e.tries; })
         .map(function(e){ var o={}; for(var k in e) o[k]=e[k]; o.tries=1; return o; }).concat(RECON.queue);
-      keepRecon();
+      sideAgent();
       if(!unsent) reconsider();
     }, true);
     // Still running (a job over before it was handed back is not).
     if(job.then) RECON.job=job;
-    keepRecon();
+    sideAgent();
   }
   function excludedIds(){ var o={}; arr(sel().excluded).forEach(function(e){ if(e&&e.fact_id) o[e.fact_id]=e; }); return o; }
   function decs(){ return CHAIN.decisions; }
@@ -2328,7 +2289,6 @@ body.fresh .booth-edge{display:none}
   }
   function decisionsFor(p){ return decs().filter(function(d){ return touches(d,p); }); }
   function targets(d, p){ return arr(d.targets).some(function(a){ return pathOf(a)===p; }); }
-  function typedCount(){ return decs().filter(function(d){ return d.id||d.kind||d.targets; }).length; }
 
   // Verdicts on a field: the latest good/bad and whether a bad one is answered
   // (revised by a later edit, or overridden by a later verdict with a reason).
@@ -2456,18 +2416,6 @@ body.fresh .booth-edge{display:none}
     if(!p && citesMembers()) h+='<div class="notice" role="note"><div><b>No projection.</b> The host has not built <span class="mono">projection</span> from shared/facts.yaml and shared/findings.yaml, so pins and findings cannot be shown. The members are the authority.</div></div>';
     if(CHAIN.state==='unavailable') h+='<div class="notice info no-print" role="note"><div>The decision chain could not be read (<span class="mono">clan://chain</span>: '+esc(CHAIN.err)+'). Verdicts, confidential marks and history are not shown.</div></div>';
     $('notices').innerHTML=h;
-  }
-  function renderHero(){
-    var c=camp();
-    var name=c.name&&c.name.value, started=Object.keys(intakeMsgs()).length>0;
-    var bits=[];
-    if(c.brand) bits.push('<span>'+esc(c.brand.value&&c.brand.value.name)+'</span>');
-    if(c.client_org) bits.push('<span class="muted">for '+esc(c.client_org.value&&c.client_org.value.name)+'</span>');
-    if(c.markets) bits.push(arr(c.markets.value).map(function(m){ return '<span class="pill">'+esc(m)+'</span>'; }).join(' '));
-    if(c.campaign_type) bits.push('<span class="pill">'+esc(TYPES[c.campaign_type.value]||c.campaign_type.value)+'</span>');
-    $('hero').innerHTML='<div class="eyebrow">Campaign research</div>'
-      +'<h1 class="'+(name?'':'empty')+'">'+(name?esc(name):started?'A new campaign':'A campaign with no ask yet')+'</h1>'
-      +'<div class="sub">'+(bits.length?bits.join('<span class="sep" aria-hidden="true">/</span>'):'<span class="muted">'+(started?TheAgent('knowledge')+' is reading your message. The ask fills in below as each stage lands.':'Nothing has been extracted. Open it from the client’s brief, then extract the ask.')+'</span>')+'</div>';
   }
   function renderGates(){
     var h='<div class="gates" role="list" aria-label="Gates">';
@@ -2961,7 +2909,7 @@ body.fresh .booth-edge{display:none}
   }
   function render(){
     try{
-      renderNotices(); renderHero(); renderReport(); renderChat(); renderGates(); renderJobs(); renderAsk(); renderFacts(); renderFindings(); renderSelection(); renderHistory(); renderTop(); syncTitle(); mode();
+      renderNotices(); renderReport(); renderChat(); renderGates(); renderJobs(); renderAsk(); renderFacts(); renderFindings(); renderSelection(); renderHistory(); renderTop(); syncTitle(); mode();
       if(window.ClanFields) ClanFields.refresh();
       renderChecks();
       renderInspector();
@@ -3061,12 +3009,6 @@ body.fresh .booth-edge{display:none}
   }
   function closeDialog(){ if(dlg.open) dlg.close(); else dlg.removeAttribute('open'); if(lastFocus&&lastFocus.focus) lastFocus.focus(); }
   dlg.addEventListener('close',function(){ if(lastFocus&&lastFocus.focus) lastFocus.focus(); });
-  // Your name, asked only while nobody has said it; with the shell's person
-  // the field is theirs, and hidden.
-  function whoField(){
-    if(WHO.shell) return '<input type="hidden" name="who" value="'+esc(myName())+'">';
-    return '<label style="display:grid;gap:4px;font-size:14px;color:var(--ink2)">What’s your name?<input type="text" name="who" required value="'+esc(reviewer())+'" autocomplete="name" style="font-size:15px;min-height:44px"><span class="muted" style="font-size:12.5px">We put it on the checks you make. This device remembers it.</span></label>';
-  }
   function whoOk(fm){
     if(byOf(fm.who.value.trim())) return true;
     toast('Say your name, with at least one letter in it.'); fm.who.focus(); return false;
@@ -3138,7 +3080,6 @@ body.fresh .booth-edge{display:none}
         return res;
       });
   }
-  function decideFoot(label){ return '<div class="foot"><span class="why" id="dlg-err"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">'+esc(label)+'</button></div>'; }
   function submitDecision(route, body, done){
     hostDecide(route, body).then(function(res){
       if(res&&res.ok){ closeDialog(); toast(done); }
@@ -3280,7 +3221,7 @@ body.fresh .booth-edge{display:none}
   }
   // Start a middleware task and follow it; `then(job)` once it is over.
   // `quiet`: a job the view starts on its own (reconsider after a review)
-  // leaves the page where the person is; the walker shows it instead.
+  // leaves the page where the person is; the side panel shows the agent instead.
   function runTask(task, input, then, quiet){
     var j={task:task, input:input, state:'sending', then:then};
     if(!(window.clan&&window.clan.apiProxy)){ toast('Research runs through the host’s api-proxy.'); failed(j, 'No api-proxy.'); return j; }
@@ -3397,22 +3338,6 @@ body.fresh .booth-edge{display:none}
   function sphereTag(r, size, state){ var R=roles(); return R?R.tag(r, {size:size, state:state||'idle', decorative:true}):''; }
   STAGES.forEach(function(S){ S.who=TheAgent(WORK_ROLE[S.k]); });
   function lensOf(from){ var m=/^([a-z_]+)(\/|$)/.exec(String(from||'')); return m&&LENS[m[1]]?m[1]:''; }
-  // What the Research agent says it will do on each lens, and what it looks
-  // into, in plain words.
-  var SAYS={
-    market_structure:['I\u2019ll size the market.', 'how big the market is, and who leads it'],
-    positioning:['I\u2019ll see what each brand claims.', 'what the brands say about themselves'],
-    culture:['I\u2019ll find who buys, and why.', 'who buys, and why'],
-    codes:['I\u2019ll see what the ads look like.', 'what the ads in this category usually look like'],
-    rhythm:['I\u2019ll find when people buy.', 'when people buy most'],
-    media:['I\u2019ll track who spends where.', 'who spends what on ads, and where'],
-    regulation:['I\u2019ll list what you can\u2019t say.', 'what the rules let you say'],
-    effectiveness:['I\u2019ll find ads that worked.', 'which ads in this category worked'],
-    synthesis:['I\u2019ll turn the facts into points.'],
-    drafter:['I\u2019ll write it up. Every line says where it came from.']
-  };
-  ICON.clip='<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M10.5 4.5 5.8 9.2a1.6 1.6 0 0 0 2.3 2.3l4.9-4.9a3 3 0 0 0-4.3-4.3L3.8 7.2a4.4 4.4 0 0 0 6.2 6.2l3.5-3.5"/></svg>';
-  ICON.send='<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg>';
   ICON.doc='<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M4 1.8h5.2L12.5 5v9.2H4Z M9 1.8V5h3.5"/></svg>';
   ICON.chev='<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="m4 6 4 4 4-4"/></svg>';
 
@@ -3475,7 +3400,6 @@ body.fresh .booth-edge{display:none}
     if(f.arrayBuffer) return f.arrayBuffer();
     return new Promise(function(res, rej){ var r=new FileReader(); r.onload=function(){ res(r.result); }; r.onerror=function(){ rej(r.error); }; r.readAsArrayBuffer(f); });
   }
-  function fmtSize(n){ return n<1024?n+' B':n<1048576?Math.round(n/1024)+' KB':(Math.round(n/104857.6)/10)+' MB'; }
   // RFC 7396 merge patch, as the host applies it (null removes a key).
   function mergePatch(t, p){
     if(!isObj(p)) return p;
@@ -3512,7 +3436,6 @@ body.fresh .booth-edge{display:none}
   // person, else the name given on this device, else the chain's last person.
   function me(){ return WHO.shell?WHO.shell.id:(idOf(reviewer())||chainHuman()); }
   function myName(){ return WHO.shell?(WHO.shell.name||reviewer()):(reviewer()||chainHuman()); }
-  function initials(id){ id=String(id||'').replace(/^u_/,''); return (id.slice(0,2)||'you').toUpperCase(); }
 
   // ── the thread ─────────────────────────────────────────────────────────────
   function intakeMsgs(){ var i=D().intake, m=isObj(i)&&i.messages; return isObj(m)?m:{}; }
@@ -3580,7 +3503,6 @@ body.fresh .booth-edge{display:none}
     return out;
   }
   function whoLabel(by){ var id=String(by||'').replace(/^human:/,''); return id&&id===me()?'you':(human(by)||'a person'); }
-  function stageWho(k){ return (STAGE[k]||{who:'The agents'}).who; }
   // Who asks at a run stage: the agent the desk shows there (the card's signature).
   function askerOf(k){ return STAGE[k]?TheAgent(runRole(k)):'The agents'; }
 
@@ -3644,21 +3566,6 @@ body.fresh .booth-edge{display:none}
   function lastNarration(T, stage){
     for(var i=T.length-1;i>=0;i--){ var m=T[i].m; if(m.role==='agent'&&m.text&&!isObj(m.question)&&(!stage||m.stage===stage)) return m; }
     return null;
-  }
-  // Each stage, signed by the agent who does it.
-  function stageLabel(k){
-    return {extract:TheAgent('knowledge')+' reads what you sent', identify:TheAgent('knowledge')+' finds the brand', select:TheAgent('strategy')+' picks what to look into',
-      research:TheAgent('research')+' looks it up', synthesise:TheAgent('synthesis')+' finds the points', report:TheAgent('synthesis')+' writes the report'}[k]
-      ||(STAGE[k]||{}).l||k;
-  }
-  function stepsHtml(){
-    var st=stageStates();
-    return '<ol class="rs-steps" aria-label="How far we are">'+STAGES.map(function(S){
-      var s=st[S.k], tick={done:'Done', skip:'Skipped', now:'Now', wait:'Needs you', fail:'Stopped', stop:'You stopped it', todo:'Next'}[s];
-      return '<li class="rs-stp '+(s==='todo'?'':s==='stop'?'fail':s)+'"'+(s==='now'||s==='wait'?' aria-current="step"':'')+'>'
-        +sphereTag(WORK_ROLE[S.k], 44, s==='now'?'working':s==='wait'?'needs':'idle')+'<span class="rs-lane" aria-hidden="true"></span>'
-        +'<span>'+esc(stageLabel(S.k))+'</span><span class="tick">'+esc(tick)+'</span></li>';
-    }).join('')+'</ol>';
   }
   // Each lens the Research agent looks into, from the record: skipped by the select stage,
   // run (selection.lenses_run), or still to come.
@@ -4384,11 +4291,6 @@ body.fresh .booth-edge{display:none}
   // ── the report (Contract 3 §17) — middleware-written, rendered read-only ───
   // A figure reads inline in a sentence; a pin whose value is words stays a chip.
   function inlineFig(id){ var p=pins()[id]; return !!(window.ClanFields&&p&&(typeof p.value==='number'||String(p.value).length<=24)); }
-  function touchesAsk(d){
-    var re=/^(campaign|selection)(\.|\[|$)/;
-    if(arr(d.targets).length) return arr(d.targets).some(function(a){ return re.test(pathOf(a)); });
-    return arr(d.fields_changed).some(function(f){ return re.test(String(f)); });
-  }
   // The decision that wrote the report: the newest in the chain naming it.
   function reportWriter(){
     var re=/^report(\.|\[|$)/, d=decs();
@@ -4458,15 +4360,6 @@ body.fresh .booth-edge{display:none}
     var o={}; Object.keys(srcRecs()).forEach(function(k){ o[k]=1; });
     Object.keys(pins()).forEach(function(id){ arr(pins()[id].sources).forEach(function(s){ if(/^src_/.test(s)) o[s]=1; }); });
     return Object.keys(o);
-  }
-  // Every id the report itself cites, from the headline down.
-  function reportCites(r){
-    var o={}, add=function(ids){ arr(ids).forEach(function(c){ o[c]=1; }); };
-    if(!isObj(r)) return o;
-    add(isObj(r.headline)&&r.headline.cites);
-    arr(r.summary).forEach(function(s){ add(s&&s.cites); });
-    arr(r.sections).forEach(function(s){ arr(s&&s.blocks).forEach(function(b){ if(!isObj(b)) return; add(b.cites); add(b.fact_ids); if(b.finding_id) o[b.finding_id]=1; }); });
-    return o;
   }
   // A figure the sentence states is drawn as its field, where it stands; the
   // rest of what the sentence cites follows it.
@@ -4748,7 +4641,7 @@ body.fresh .booth-edge{display:none}
         gaps:arr(S.gaps).length, contests:arr(S.contested).length}};
   }
   // What a line, a pin, a finding, a source or a section rests on and what
-  // rests on it: the walk traceSel makes on the map, over the model's links.
+  // rests on it: walked over the model's links.
   function closure(E, ref){
     var on={};
     if(/^sec:/.test(ref)){
@@ -4809,9 +4702,8 @@ body.fresh .booth-edge{display:none}
   }
 
   // ── the Evidence box, a section's trace, and what lights in the report ──
-  var EV={open:{}, q:'', pages:{}, data:null, model:null, cons:false};
+  var EV={open:{}, q:'', pages:{}, data:null, model:null};
   try{ EV.open=JSON.parse(localStorage.getItem('clan.research.evopen')||'{}')||{}; }catch(e){ EV.open={}; }
-  try{ EV.cons=localStorage.getItem('clan.research.mapcons')==='1'; }catch(e){}
   function evSave(){ try{ localStorage.setItem('clan.research.evopen', JSON.stringify(EV.open)); }catch(e){} }
   function evm(){ var d=D(); if(EV.data!==d||!EV.model){ EV.data=d; EV.model=evidenceModel(d); } return EV.model; }
   function plural(n, w, ws){ return n+' '+(n===1?w:(ws||w+'s')); }
@@ -4989,46 +4881,13 @@ body.fresh .booth-edge{display:none}
   function evBody(){ var b=$('ev-body'); if(b) b.innerHTML=evGroupsHtml(evm()); }
   // Open a group of the Evidence box (the band's stats, the map's legend).
   function evOpen(g, focus){
-    VIEW.sel=null; VIEW.trail=[]; traceSel(); renderSel();
+    VIEW.sel=null; VIEW.trail=[]; renderSel();
     if(VIEW.v!=='report') setView('report');
     EV.open[g]=true; evSave(); renderEvidence();
     if(window.matchMedia&&window.matchMedia('(max-width:900px)').matches) openSheet(true);
     var el=document.querySelector('#evbox [data-evg="'+g+'"]')||$('evbox');
     if(el) el.scrollIntoView({block:'start', behavior:calm()?'auto':'smooth'});
     if(focus){ var q=$('ev-q'); if(q) setTimeout(function(){ try{ q.focus({preventScroll:true}); }catch(e){} }, calm()?0:300); }
-  }
-  // A section's trace: what it is written about, what else was pinned for its
-  // lens (folded by family), its sources by tier, gaps and coverage.
-  function secTraceHtml(id){
-    var s=evSec(id); if(!s) return '<p class="insp-hint">This section is not in the report any more.</p>';
-    var E=evm(), ms=marketsAll(), mk=s.market||ms.join(' · '), fams=evFamilies(s.more, pins(), fmtAny);
-    var sids=[]; s.pinned.forEach(function(p){ var x=pinSid(p); if(x&&sids.indexOf(x)<0) sids.push(x); });
-    var tiers={}; sids.forEach(function(x){ var t=(srcRecs()[x]||{}).tier||'other'; (tiers[t]=tiers[t]||[]).push(x); });
-    var gs=s.gaps.map(gapById).filter(Boolean);
-    var h='<div class="rbi-head"><span class="rbi-kind">Section '+pad2(s.n)+' · '+esc(lensName(s.lens)||'Section')+(mk?' · '+esc(mk):'')+'</span><span class="st-pill">'+s.cited.length+' of '+s.pinned.length+' used</span></div>'
-      +'<p class="rbi-title">'+esc(secName(s))+'</p>';
-    h+='<section class="rbi-sec"><h5>Written about<em>'+s.cited.length+'</em></h5>'+(s.cited.length?s.cited.map(function(p){ return evRow(p); }).join(''):'<p class="ev-empty">No sentence here cites a pin.</p>')+'</section>';
-    if(s.more.length) h+='<section class="rbi-sec"><h5>Also pinned for this lens<em>'+s.more.length+'</em></h5>'+evFamsHtml('sec:'+s.id, fams)+'</section>';
-    if(sids.length) h+='<section class="rbi-sec"><h5>Sources · by tier<em>'+sids.length+'</em></h5>'+Object.keys(tiers).sort(function(a, b){ return tierRank(a)-tierRank(b); }).map(function(t){
-      return '<details class="ev-fam"><summary><span>'+esc(t.charAt(0).toUpperCase()+t.slice(1))+'</span><span class="ev-gm">'+plural(tiers[t].length, 'source')+'</span></summary><div class="ev-fb">'+sourcesByPublisher(tiers[t], srcRecs(), E).map(evPubRow).join('')+'</div></details>'; }).join('')+'</section>';
-    if(gs.length) h+='<section class="rbi-sec"><h5>Gaps<em>'+gs.length+'</em></h5>'+gs.map(gapRow).join('')+'</section>';
-    if(s.lens&&ms.length) h+='<section class="rbi-sec"><h5>Coverage</h5><p class="ev-cov">'+ms.map(function(m){ return '<span>'+esc(m)+' '+covSq(s.lens, m)+'</span>'; }).join('')+'</p></section>';
-    h+='<div class="rbi-acts"><button type="button" class="rb-btn" data-act="ev-ask" data-lens="'+esc(s.lens)+'">Ask about this section</button></div>';
-    return h;
-  }
-  // Under a line's own card: what it is built from, from its closure.
-  var LINE_REF=/^(report\.headline|report\.summary\[\d+\]|report\.sections\[[^\]]+\]\.blocks\[\d+\]|sum:\d+)$/;
-  function builtFromHtml(ref){
-    var E=evm(), C=closure(E, ref), P=pins(), F=fnds(), keys=Object.keys(C);
-    var fs=keys.filter(function(k){ return !!F[k]; }), ps=keys.filter(function(k){ return !!P[k]; }), ss=keys.filter(function(k){ return !!E.src[k]; });
-    if(!fs.length&&!ps.length&&!ss.length) return '';
-    var cons=[]; E.contests.forEach(function(c){ if(c.status!=='open'&&c.chosen&&C[c.chosen]) arr(c.values).forEach(function(v){ if(v&&v.fact_id&&v.fact_id!==c.chosen&&cons.indexOf(v.fact_id)<0) cons.push(v.fact_id); }); });
-    var pubs=sourcesByPublisher(ss, srcRecs(), E);
-    return '<section class="rbi-sec ev-built"><h5>Built from<em>'+plural(ps.length, 'pin')+' · '+plural(ss.length, 'source')+'</em></h5><div class="rbi-uses">'
-      +(fs.length?'<div class="rbi-use"><span>Findings</span>'+fs.map(function(f){ return '<button type="button" class="rb-fchip" data-ev-sel="'+esc(f)+'" data-ev-ids="'+esc(f)+'"><span class="rb-n">'+esc(fno(f))+'</span>Finding '+esc(fno(f))+'</button>'; }).join(' ')+'</div>':'')
-      +(pubs.length?'<div class="rbi-use"><span>Sources</span>'+pubs.map(function(g){ return '<button type="button" class="rb-schip" data-ev-sel="'+esc(g.docs[0])+'" data-ev-ids="'+esc(g.docs.join(' '))+'">'+esc(g.name)+(g.docs.length>1?' · '+g.docs.length:'')+'</button>'; }).join(' ')+'</div>':'')
-      +'</div>'+(ps.length?'<div class="ev-sub"><h6>Pins · '+ps.length+'</h6>'+evPaged('built:'+ref, ps, evRow, 8)+'</div>':'')
-      +(cons.length?'<div class="ev-sub"><h6>Considered, not chosen · '+cons.length+'</h6>'+cons.filter(function(id){ return !!P[id]; }).map(function(id){ return evRow(id, 'rej'); }).join('')+'</div>':'')+'</section>';
   }
   // The sentences that cite these pins, sources or findings (themselves, or
   // through a finding that rests on them), lit in the report.
@@ -5068,14 +4927,6 @@ body.fresh .booth-edge{display:none}
     var us=srcIn('unused');
     if(us.length) h+='<h4>Sources behind these only</h4><ul class="ev-ax">'+sourcesByPublisher(us, SR, E).map(pub).join('')+'</ul>';
     return h+'</section>';
-  }
-  // One decision, one line; its reasons and what it touched open under it.
-  function recRow(d){
-    var k=kindOf(d), a=actorOf(d), hu=/^human:/.test(a), body=hasReasoning(d)?reasoningBlock(d.reasoning):d.rationale?'<p class="tlr">'+esc(noIds(d.rationale))+'</p>':'';
-    var tg=arr(d.targets).map(function(x){ return '<code title="target">→ '+esc(pathOf(x))+'</code>'; }).join('')+arr(d.cites).map(function(c){ return '<code title="cites">'+esc(c)+'</code>'; }).join('')
-      +(!d.targets?arr(d.fields_changed).map(function(c){ return '<code title="fields changed">'+esc(c)+'</code>'; }).join(''):'');
-    return '<details class="rp-dec k-'+esc(k)+'"><summary><span class="t">'+esc(fmtWhen(d.timestamp))+'</span><span class="pill'+(k==='verdict'&&d.polarity==='bad'||k==='contest'?' alert':k==='verify'||k==='resolve'||(k==='verdict'&&d.polarity==='good')?' ok':'')+'">'+esc(k)+(d.polarity?' · '+esc(d.polarity):'')+'</span>'
-      +'<span><b>'+esc(hu?human(a):a)+'</b> '+esc(d.action||'')+'</span><span class="mono">'+esc(d.id||'')+'</span></summary>'+body+(tg?'<div class="tlt">'+tg+'</div>':'')+'</details>';
   }
 
   var MOUNTED=null;
@@ -5170,20 +5021,12 @@ body.fresh .booth-edge{display:none}
   // nothing runs (and nothing is spent) until the person presses Ask.
   function gapAsk(gid){
     var g=gapById(gid); if(!g) return;
-    if(VIEW.sel){ VIEW.sel=null; VIEW.trail=[]; traceSel(); renderSel(); }
+    if(VIEW.sel){ VIEW.sel=null; VIEW.trail=[]; renderSel(); }
     if(!$('rqin-_new')){ toast(reportLocked()?'The report is locked: ask on a new version.':'Asking runs through the host.'); return; }
     ASK.ui['_new']={open:true, draft:'Look again: '+String(g.searched||'')+(g.market?' ('+g.market+')':''), lens:g.lens&&LENS[g.lens]?g.lens:''};
     renderAsks();
     if(window.matchMedia&&window.matchMedia('(max-width:900px)').matches) openSheet(true);
     var i=$('rqin-_new'); if(i){ i.scrollIntoView({block:'center', behavior:calm()?'auto':'smooth'}); try{ i.focus({preventScroll:true}); i.setSelectionRange(i.value.length, i.value.length); }catch(e){} }
-  }
-  // Ask about this section: Ask the research, about its lens; nothing runs until Ask.
-  function evAsk(lens){
-    if(VIEW.sel){ VIEW.sel=null; VIEW.trail=[]; traceSel(); renderSel(); }
-    if(!$('rqin-_new')){ toast(reportLocked()?'The report is locked: ask on a new version.':'Asking runs through the host.'); return; }
-    var u=ASK.ui['_new']||{}; ASK.ui['_new']={open:true, draft:u.draft||'', lens:lens&&LENS[lens]?lens:''};
-    renderAsks();
-    var i=$('rqin-_new'); if(i){ i.scrollIntoView({block:'center', behavior:calm()?'auto':'smooth'}); try{ i.focus({preventScroll:true}); }catch(e){} }
   }
   function gotoConfirm(k){
     var rec=$('records'), f=$('field-'+k); if(!f) return;
@@ -5228,7 +5071,6 @@ body.fresh .booth-edge{display:none}
     $('insp-peek').textContent=st.label+(open&&!lk?' · '+open+' need'+(open===1?'s':'')+' your call':'')+(np?' · '+np+' pin'+(np===1?'':'s'):'');
     renderEvidence();
     sendBar(st, has, lk);
-    if(VIEW.v==='map') renderMap();
     renderSel();
   }
   // What the OS bar shows (clan:bar, app/src/shell/appBar.ts): the report's
@@ -5288,139 +5130,8 @@ body.fresh .booth-edge{display:none}
     else if(id==='extract') doExtract();
   }
 
-  // ── the evidence map: sources → pins → findings → summary ───────────────
-  // Only the edges the document already carries: a pin's sources, a
-  // finding's cites and a summary line's cites. A link that names something
-  // the document does not hold is drawn as a gap, never guessed.
-  function mapModel(r, P, S){
-    P=isObj(P)?P:{}; S=isObj(S)?S:{};
-    var pinsM=isObj(P.pins)?P.pins:{}, finds=isObj(P.findings)?P.findings:{}, srcs=isObj(P.sources)?P.sources:{};
-    var nodes={}, edges=[], cols={source:[], pin:[], finding:[], summary:[]}, gaps=[];
-    function node(id, col, o){ if(nodes[id]) return nodes[id]; o.id=id; o.col=col; o.order=Infinity; nodes[id]=o; cols[col].push(o); return o; }
-    function edge(a, b, kind){ edges.push({from:a, to:b, kind:kind||'feeds'}); }
-    function gap(col, ref, why){ var id='gap:'+ref; var g=nodes[id]||node(id, col, {kind:'gap', ref:ref, label:ref, meta:why}); if(gaps.indexOf(g)<0) gaps.push(g); return g; }
-    var losers={}, excluded={};
-    arr(S.contested).forEach(function(c){ if(c&&c.status!=='open'&&c.chosen) arr(c.values).forEach(function(v){ if(v&&v.fact_id&&v.fact_id!==c.chosen) losers[v.fact_id]=1; }); });
-    arr(S.excluded).forEach(function(e){ if(e&&e.fact_id) excluded[e.fact_id]=1; });
-    arr(isObj(r)&&r.summary).forEach(function(l, i){
-      if(!isObj(l)) return;
-      node('sum:'+i, 'summary', {kind:'summary', ref:'sum:'+i, n:i+1, label:String(l.text||''), cites:arr(l.cites)});
-    });
-    if(isObj(r)&&isObj(r.headline)) node('report.headline', 'summary', {kind:'summary', ref:'report.headline', n:'H', label:String(r.headline.text||''), cites:arr(r.headline.cites)});
-    Object.keys(finds).forEach(function(id){ var f=finds[id];
-      node(id, 'finding', {kind:'finding', ref:id, label:String(f.statement||''), status:f.status, confidence:f.confidence, out:f.status==='rejected'||f.status==='superseded'}); });
-    Object.keys(pinsM).forEach(function(id){ var p=pinsM[id];
-      node(id, 'pin', {kind:'pin', ref:id, pin:p, label:pinLabel(p)||'A fact', out:!!(losers[id]||excluded[id]), why:losers[id]?'not chosen':excluded[id]?'excluded':''}); });
-    var nosrc=[];
-    Object.keys(pinsM).forEach(function(id){
-      var ss=arr(pinsM[id].sources).filter(function(x){ return /^src_/.test(x); });
-      if(!ss.length){ nosrc.push(id); return; }
-      ss.forEach(function(sid){ var s=srcs[sid]||{};
-        if(!srcs[sid]) gap('source', sid, 'not in the document');
-        else node(sid, 'source', {kind:'source', ref:sid, src:s, label:String(s.publisher||s.title||s.domain||sid)});
-        edge(srcs[sid]?sid:'gap:'+sid, id); });
-    });
-    Object.keys(srcs).forEach(function(sid){ var s=srcs[sid]; node(sid, 'source', {kind:'source', ref:sid, src:s, label:String(s.publisher||s.title||s.domain||sid)}); });
-    if(nosrc.length){ var g=gap('source', 'nosource', 'pinned before sources travelled'); g.label=nosrc.length+' pin'+(nosrc.length===1?'':'s')+' with no source record'; nosrc.forEach(function(id){ edge(g.id, id, 'gap'); }); }
-    Object.keys(finds).forEach(function(fid){ arr(finds[fid].cites).forEach(function(c){
-      if(pinsM[c]) edge(c, fid); else if(/^f_/.test(c)) edge(gap('pin', c, 'not in the document').id, fid, 'gap'); }); });
-    cols.summary.forEach(function(sn){ sn.cites.forEach(function(c){
-      if(finds[c]||pinsM[c]) edge(c, sn.id);
-      else if(/^fi?_/.test(c)) edge(gap(/^fi_/.test(c)?'finding':'pin', c, 'not in the document').id, sn.id, 'gap'); }); });
-    // A node is used when something downstream of it reaches the summary; a
-    // finding a person rejected, a value not chosen and an excluded fact are
-    // considered, not chosen, and so is what feeds only them.
-    var down={}; edges.forEach(function(e){ (down[e.from]=down[e.from]||[]).push(e.to); });
-    var memo={};
-    function reaches(id){ if(id in memo) return memo[id]; memo[id]=false; var n=nodes[id];
-      var ok=!!n&&n.col==='summary'||(down[id]||[]).some(function(t){ return !nodes[t].out&&reaches(t); }); return (memo[id]=ok); }
-    Object.keys(nodes).forEach(function(id){ var n=nodes[id]; n.used=n.kind==='gap'||reaches(id); });
-    // A pin a section's sentence cites is used too, and so is its source.
-    arr(isObj(r)&&r.sections).forEach(function(s){ arr(s&&s.blocks).forEach(function(b){ if(isObj(b)&&b.kind==='claim') arr(b.cites).forEach(function(c){
-      var n=nodes[c]; if(!n||n.kind!=='pin'||n.out) return; n.used=true; edges.forEach(function(e){ if(e.to===c&&nodes[e.from]) nodes[e.from].used=true; }); }); }); });
-    edges.forEach(function(e){ if(nodes[e.to].out||nodes[e.from].out) e.kind=e.kind==='gap'?'gap':'out'; });
-    // Order each column by what it feeds, so the lines cross as little as they can.
-    cols.summary.forEach(function(n, i){ n.order=i; });
-    ['finding','pin','source'].forEach(function(col){
-      cols[col].forEach(function(n){ var o=(down[n.id]||[]).map(function(t){ return nodes[t].order; }).filter(isFinite); n.order=o.length?Math.min.apply(null,o)+(n.out?.5:0):1e6+(n.out?1:0); });
-      cols[col].sort(function(a, b){ return a.order-b.order||(a.kind==='gap')-(b.kind==='gap'); });
-      cols[col].forEach(function(n, i){ n.order=i; });
-    });
-    return {nodes:nodes, edges:edges, cols:cols, gaps:gaps};
-  }
-  var MAP_COLS=[['source','Sources'],['pin','Facts'],['finding','Findings'],['summary','Lines']];
   function clipT(t, n){ t=String(t||'').replace(/\s+/g,' ').trim(); return t.length>n?t.slice(0,n-1)+'…':t; }
-  function mapLines(n){
-    if(n.kind==='summary') return [(n.n==='H'?'Headline':n.n)+' · '+n.label, n.cites.length+' cite'+(n.cites.length===1?'':'s')];
-    if(n.kind==='finding') return [n.label, (n.status||'')+(n.confidence?' · '+n.confidence:'')];
-    if(n.kind==='pin') return [fmtAny(n.pin), [pinLabel({key:n.pin.key, unit:n.pin.unit})||'A fact', n.pin.market, n.pin.confidence, n.why, n.pin.stale?'stale':''].filter(Boolean).join(' · ')];
-    if(n.kind==='source'){ var s=n.src||{}; return [n.label, [s.tier, s.published_at?String(s.published_at).slice(0,7):''].filter(Boolean).join(' · ')||n.ref]; }
-    return [n.label, n.meta||'gap'];
-  }
-  function mapSvg(M, T){
-    var NW=148, NH=40, GX=30, GY=8, TOP=26, PAD=8, ROW=NH+GY;
-    var pos={}, h='', bottom=TOP;
-    // Pins are the spine, in the order of what they feed (used first). Each other box sits level with
-    // what it is joined to (the mean of its links), never over another: findings and summary beside the
-    // pins they rest on, sources beside the pins they gave, as the mock's map reads left to right.
-    var up={}, dn={}; M.edges.forEach(function(e){ (dn[e.from]=dn[e.from]||[]).push(e.to); (up[e.to]=up[e.to]||[]).push(e.from); });
-    function colX(ci){ return PAD+ci*(NW+GX); }
-    function place(list, want){
-      var y=TOP; list.map(function(n, i){ return {n:n, w:want(n, i), i:i}; })
-        .sort(function(a, b){ return a.w-b.w||a.i-b.i; })
-        .forEach(function(o){ y=isFinite(o.w)?Math.max(y, o.w):y; pos[o.n.id]={y:y}; y+=ROW; bottom=Math.max(bottom, y); });
-    }
-    function mean(ids){ var ys=(ids||[]).map(function(k){ return pos[k]&&pos[k].y; }).filter(function(v){ return v!=null; });
-      return ys.length?ys.reduce(function(a, b){ return a+b; }, 0)/ys.length:Infinity; }
-    place(M.cols.pin, function(n, i){ return TOP+i*ROW; });
-    place(M.cols.finding, function(n){ return mean(up[n.id]); });
-    place(M.cols.summary, function(n){ return mean(up[n.id]); });
-    place(M.cols.source, function(n){ return mean(dn[n.id]); });
-    MAP_COLS.forEach(function(c, ci){
-      var list=M.cols[c[0]], real=list.filter(function(n){ return n.kind!=='gap'; }), used=real.filter(function(n){ return !n.out; }).length, all=T&&T[c[0]]!=null?T[c[0]]:real.length;
-      var hd=real.some(function(n){ return n.n==='H'; }), nl=real.length-(hd?1:0);
-      var cnt=c[0]==='summary'?nl+(hd?' + headline':''):used<all?used+' of '+all:String(all);
-      h+='<text class="col" x="'+colX(ci)+'" y="14">'+esc(c[1])+' · '+esc(cnt)+'</text>';
-      list.forEach(function(n){ pos[n.id].x=colX(ci); });
-    });
-    var H=bottom+PAD, W=PAD*2+MAP_COLS.length*NW+(MAP_COLS.length-1)*GX;
-    var e='';
-    M.edges.forEach(function(ed, i){ var a=pos[ed.from], b=pos[ed.to]; if(!a||!b) return;
-      var x1=a.x+NW, y1=a.y+NH/2, x2=b.x, y2=b.y+NH/2, mx=(x1+x2)/2;
-      e+='<path class="e'+(ed.kind==='out'?' r':ed.kind==='gap'?' g':'')+'" data-from="'+esc(ed.from)+'" data-to="'+esc(ed.to)+'" d="M'+x1+' '+y1+' C'+mx+' '+y1+' '+mx+' '+y2+' '+x2+' '+y2+'"/>'; });
-    var nn='';
-    Object.keys(pos).forEach(function(id){ var n=M.nodes[id], p=pos[id], L=mapLines(n);
-      var cls='n'+(n.kind==='gap'?' gap':n.out?' out':'')+(VIEW.sel===id?' sel':'');
-      nn+='<g class="'+cls+'" tabindex="0" role="button" data-map="'+esc(id)+'" transform="translate('+p.x+' '+p.y+')" aria-label="'+esc(L[0]+' — '+L[1])+'"><title>'+esc(n.label)+'</title>'
-        +'<rect width="'+NW+'" height="'+NH+'" rx="4"/><text class="t" x="8" y="16">'+esc(clipT(L[0], 22))+'</text><text class="m" x="8" y="31">'+esc(clipT(L[1], 24))+'</text></g>'; });
-    return '<svg class="map-svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="group" aria-label="Evidence map">'+h+e+nn+'</svg>';
-  }
-  // What the map draws (design §6): what feeds the report, by evidenceModel;
-  // with Show considered, what was weighed and set aside too, struck. What was
-  // not used is never drawn; the legend links it to the Evidence box. A gap
-  // is drawn only beside a box that is drawn.
-  function mapShown(M, E, cons){
-    var keep={};
-    Object.keys(M.nodes).forEach(function(id){ var n=M.nodes[id];
-      var g=n.kind==='pin'?E.pin[id]&&E.pin[id].group:n.kind==='finding'?E.fnd[id]&&E.fnd[id].group:n.kind==='source'?E.src[id]&&E.src[id].group:n.kind==='summary'?'feeds':'';
-      if(g==='feeds'||(cons&&g==='considered')) keep[id]=g; });
-    M.edges.forEach(function(e){ var a=M.nodes[e.from], b=M.nodes[e.to]; if(a&&a.kind==='gap'&&keep[e.to]&&keep[e.to]!=='gap') keep[e.from]='gap'; if(b&&b.kind==='gap'&&keep[e.from]&&keep[e.from]!=='gap') keep[e.to]='gap'; });
-    var nodes={}, cols={source:[], pin:[], finding:[], summary:[]};
-    Object.keys(M.cols).forEach(function(c){ M.cols[c].forEach(function(n){ if(!keep[n.id]) return; var x={}; for(var k in n) x[k]=n[k]; if(keep[n.id]==='considered') x.out=true; nodes[n.id]=x; (cols[c]=cols[c]||[]).push(x); }); });
-    var edges=M.edges.filter(function(e){ return nodes[e.from]&&nodes[e.to]; }).map(function(e){ return {from:e.from, to:e.to, kind:e.kind!=='gap'&&(nodes[e.from].out||nodes[e.to].out)?'out':e.kind}; });
-    return {nodes:nodes, edges:edges, cols:cols, gaps:M.gaps.filter(function(g){ return !!nodes[g.id]; })};
-  }
-  function renderMap(){ renderPanel(); }
-  // Light up what the selected box rests on and what rests on it.
-  function traceSel(){
-    var M=VIEW.model, id=VIEW.sel, svg=document.querySelector('#mapview svg'); if(!svg||!M) return;
-    var on={}; if(id&&M.nodes[id]){ on[id]=1;
-      var walk=function(k, dir){ M.edges.forEach(function(e){ var a=dir?e.from:e.to, b=dir?e.to:e.from; if(a===k&&!on[b]){ on[b]=1; walk(b, dir); } }); };
-      walk(id, true); walk(id, false); }
-    Array.prototype.forEach.call(svg.querySelectorAll('path.e'), function(p){ p.classList.toggle('hl', !!(on[p.getAttribute('data-from')]&&on[p.getAttribute('data-to')])); });
-    Array.prototype.forEach.call(svg.querySelectorAll('g.n'), function(g){ g.classList.toggle('sel', g.getAttribute('data-map')===id); });
-  }
-  var VIEW={v:'report', sel:null, model:null, trail:[]};
+  var VIEW={v:'report', sel:null, trail:[]};
   function setView(v){
     // Each tab remembers what its panel had open (owner, 2026-11-12): leaving a tab keeps its item,
     // trail and way back; coming back restores them. Pressing the tab you are on starts it fresh.
@@ -5443,8 +5154,6 @@ body.fresh .booth-edge{display:none}
   function selLabel(ref){
     if(/^rec:/.test(ref)) return 'Full record';
     if(/^sec:/.test(ref)){ var es=evSec(ref.slice(4)); return es?pad2(es.n)+' '+secName(es):'Section'; }
-    var M=VIEW.model, n=M&&M.nodes[ref];
-    if(n) return clipT(mapLines(n)[0], 40);
     if(pins()[ref]) return clipT(fmtAny(pins()[ref])+' · '+pinLabel(pins()[ref]), 40);
     if(fnds()[ref]) return clipT(fnds()[ref].statement, 40);
     if(window.ClanFields&&ClanFields.named){ var nm=ClanFields.named(ref); if(nm) return clipT(nm, 40); }
@@ -5461,7 +5170,7 @@ body.fresh .booth-edge{display:none}
     PV.touched=true;
     var t=VIEW.trail, at=-1; for(var i=0;i<t.length;i++) if(t[i].ref===ref) at=i;
     if(at>=0) VIEW.trail=t.slice(0, at+1); else { if(!push) VIEW.trail=[]; VIEW.trail.push({ref:ref, label:selLabel(ref)}); if(VIEW.trail.length>3) VIEW.trail=VIEW.trail.slice(-3); }
-    VIEW.sel=ref; traceSel(); renderSel();
+    VIEW.sel=ref; renderSel();
     var cc=checks().filter(function(c){ return c.open&&c.ref===ref; })[0];
     if(cc&&CHK.at!==chkId(cc)){ CHK.at=chkId(cc); CHK.picked=true; renderChecks(); }
     var ins=$('insp'); if(ins&&window.matchMedia&&window.matchMedia('(max-width:900px)').matches) openSheet(true);
@@ -5507,7 +5216,7 @@ body.fresh .booth-edge{display:none}
     if(instant){ void d.offsetWidth; requestAnimationFrame(function(){ requestAnimationFrame(function(){ d.classList.remove('booth-instant'); if(e) e.classList.remove('booth-instant'); }); }); }
   }
   // An agent's question brings it in on the whole report, as the mock does.
-  function boothWhole(){ if(VIEW.sel){ VIEW.sel=null; VIEW.trail=[]; traceSel(); renderSel(); } }
+  function boothWhole(){ if(VIEW.sel){ VIEW.sel=null; VIEW.trail=[]; renderSel(); } }
   function boothSet(ev){
     var was=BOOTH.open, had=BOOTH.ask, n=boothStep(BOOTH, ev, window.innerWidth), p=$('insp'), e=$('boothEdge');
     var focusIn=!!(p&&p.contains(document.activeElement)), fromEdge=!!(e&&document.activeElement===e);
@@ -5555,90 +5264,10 @@ body.fresh .booth-edge{display:none}
     });
     window.addEventListener('resize', function(){ boothApply(false); });
   })();
-  function back(){ VIEW.trail.pop(); var top=VIEW.trail[VIEW.trail.length-1]; VIEW.sel=top?top.ref:null; traceSel(); renderSel(); }
-  function selBody(ref){
-    var M=VIEW.model, n=M&&M.nodes[ref];
-    // A summary line on the map is the report's line: the same view.
-    if(/^sum:/.test(ref)&&n) return '<div id="insp-card" data-line="report.summary['+esc(ref.slice(4))+']"></div>';
-    if(n&&n.kind==='gap') return '<p style="margin:0;font-size:13.5px"><b>A gap.</b> '+esc(n.label)+(n.meta?': '+esc(n.meta):'')+'. The map shows only links the document holds.</p>';
-    if(/^sec:/.test(ref)) return secTraceHtml(ref.slice(4));
-    if(/^ask:/.test(ref)) return confirmViewHtml(ref.slice(4));
-    if(/^rec:/.test(ref)) return '<div id="insp-card" data-line="'+esc(ref.slice(4))+'"></div>';
-    if(pins()[ref]) return pinCardHtml(ref);
-    if(srcRecs()[ref]) return sourceCardHtml(ref);
-    if(window.ClanFields&&window.ClanFields.kindOf(ref)) return '<div id="insp-card"></div>';
-    return '<p class="insp-hint">'+esc(ref)+'</p>';
-  }
-  // A pin, in full, in the inspector (the mock's selected pin): what it says,
-  // where it came from, and what uses it. Everything here is the pin's own
-  // record; "Full record" opens the OS's drawer for the rest (decisions, the
-  // source's own card), as "Where this came from" does elsewhere.
-  function pinCardHtml(ref){
-    var p=pins()[ref]||{}, S=srcRecs(), sid=arr(p.sources).filter(function(x){ return /^src_/.test(x); })[0], s=sid?S[sid]||{}:{};
-    var q=isObj(p.quotes)?(p.quotes[sid]||p.quotes[Object.keys(p.quotes)[0]]||''):'';
-    var conf=String(p.confidence||''), cw={high:'high', medium:'med', med:'med', low:'low'}[conf]||'low';
-    var lens=KEY_LENS[String(p.key||'').split('.')[0]]||'', st=p.stale?['warn','Stale']:p.status==='active'||!p.status?['ok','Active']:['mute',String(p.status)];
-    var val=fmtAny(p), text=String(p.unit||'')==='text', label=pinLabel(p)||String(p.key||ref);
-    var used=Object.keys(fnds()).filter(function(id){ return arr(fnds()[id].cites).indexOf(ref)!==-1; });
-    var sums=arr(isObj(D().report)&&D().report.summary).map(function(l,i){ return isObj(l)&&arr(l.cites).some(function(c){ return c===ref||used.indexOf(c)!==-1; })?i:-1; }).filter(function(i){ return i>=0; });
-    var EM=evm(), sents=arr(EM.pin[ref]&&EM.pin[ref].lines).map(function(l){ var m=/^report\.sections\[(.+)\]\.blocks\[(\d+)\]$/.exec(l); if(!m) return null; var es=evSec(m[1]), ln=EM.lines.filter(function(x){ return x.ref===l; })[0];
-      var k=es?EM.lines.filter(function(x){ return x.sec===es.id; }).map(function(x){ return x.ref; }).indexOf(l)+1:0; return {ref:l, text:ln?ln.text:'', at:(es?pad2(es.n)+' '+clipT(secName(es), 18):'Section')+(k?' · line '+k:'')}; }).filter(Boolean);
-    var tierW=s.tier?String(s.tier).charAt(0).toUpperCase()+String(s.tier).slice(1):'';
-    var h='<div class="rbi-head"><span class="rbi-kind"><span class="pin" aria-hidden="true"></span>Pin'+(shortId(ref)?' · '+esc(ref):'')+'</span><span class="st-pill '+st[0]+'">'+esc(st[1])+'</span></div>'
-      +'<p class="rbi-title">'+esc(text?String(p.key||'').split('.').slice(-1)[0].replace(/_/g,' '):label)+'</p>'
-      +(text?'<blockquote class="rbi-q rbi-val">'+esc(val)+'</blockquote>':'<div class="rbi-big"><mark class="rs-hl">'+esc(val)+'</mark></div><div class="rbi-unit">'+esc(label)+'</div>')
-      +'<p class="rbi-meta" style="margin-top:8px"><code>'+esc(p.key||'')+'</code>'+(p.market?'<span class="mk-pill">'+esc(p.market)+'</span>':'')+(lens&&LENS[lens]?'<span class="lens-pill"><i></i>'+esc(lensName(lens))+'</span>':'')+(p.method?'<span>method · '+esc(p.method)+'</span>':'')+'</p>'
-      +'<div class="rbi-sec" style="border:0;padding-top:4px"><dl class="rbi-grid">'
-        +'<div><dt>As of</dt><dd>'+esc(p.as_of?monthOf(p.as_of):'—')+'</dd></div>'
-        +'<div><dt>Learned</dt><dd>'+esc(p.retrieved_at?plainDay(p.retrieved_at):'—')+'<small>retrieved_at</small></dd></div>'
-        +'<div><dt>Confidence</dt><dd><span class="conf" data-c="'+cw+'" title="Confidence: '+esc(conf||'not given')+'"><i></i><i></i><i></i></span> '+esc(conf?conf.charAt(0).toUpperCase()+conf.slice(1):'Not given')+'<small>from source tier and corroboration</small></dd></div>'
-        +'<div><dt>Licence</dt><dd>'+esc(p.licence||s.licence||'—')+'</dd></div>'
-        +'<div class="w"><dt>Source</dt><dd><span class="tier t-'+esc(String(s.tier||''))+'"></span>'+esc(s.publisher||s.domain||'No source record')+(tierW?' · '+esc(tierW):'')+(s.title?'<small>'+esc(s.title)+'</small>':'')+'</dd></div>'
-      +'</dl></div>'
-      +(q?'<section class="rbi-sec"><h5>Source line</h5><blockquote class="rbi-q">'+esc(q)+'</blockquote><p class="rbi-srcline">'+(sid&&S[sid]?'<button type="button" class="rb-schip" data-sel="'+esc(sid)+'" data-sel-push>'+esc(s.publisher||s.domain||'Source')+'</button>':esc(s.publisher||''))+(s.published_at?' · '+esc(monthOf(s.published_at)):'')+(p.licence?' · '+esc(p.licence):'')+srcOpenHtml(sid)+'</p></section>':'')
-      +'<section class="rbi-sec"><h5>Where it came from</h5><ol class="rbi-chain">'
-        +'<li><span class="k">Source</span>'+esc(s.publisher||s.domain||'No source record')+(tierW?' · '+esc(tierW):'')+(s.retrieved_at?' · read '+esc(plainDay(s.retrieved_at)):'')+'</li>'
-        +'<li><span class="k">Knowledge layer row</span>'+esc((p.layer?p.layer.charAt(0).toUpperCase()+p.layer.slice(1)+' layer':'Layer')+(p.market?' · '+p.market:'')+(p.entity?' → '+p.entity:''))+'</li>'
-        +'<li><span class="k">Frozen pin</span>'+esc((shortId(ref)?ref+'@v':'Version ')+(p.version||1)+'. A pin never follows a newer row; you choose when to take one.')+'</li>'
-        +(p.pin_reason?'<li class="hl"><span class="k">Why it was pinned</span>'+esc(p.pin_reason)+'</li>':'')
-      +'</ol></section>'
-      +(used.length||sums.length||sents.length?'<section class="rbi-sec"><h5>Used by</h5><div class="rbi-uses">'
-        +(used.length?'<div class="rbi-use"><span>Findings</span>'+used.map(function(id){ return '<button type="button" class="rb-fchip" data-sel="'+esc(id)+'"><span class="rb-n">'+(Object.keys(fnds()).indexOf(id)+1)+'</span>Finding '+(Object.keys(fnds()).indexOf(id)+1)+'</button>'; }).join(' ')+'</div>':'')
-        +(sums.length?'<div class="rbi-use"><span>Summary</span>'+sums.map(function(i){ return '<span class="rb-cchip">line '+(i+1)+'</span>'; }).join(' ')+'</div>':'')
-        +(sents.length?'<div class="rbi-use"><span>Sentences</span>'+sents.map(function(x){ return '<button type="button" class="rb-cchip" data-sel="'+esc(x.ref)+'" data-sel-push title="'+esc(x.text)+'">'+esc(x.at)+'</button>'; }).join(' ')+'</div>':'')
-      +'</div></section>':'')
-      +pinDecsHtml(ref)
-      +pinActsHtml(ref);
-    return h;
-  }
-  // The source line's way on: "Open the source ↗", the publisher's page itself in a new tab; a source
-  // kept with no web address opens its own card here. (The old link here opened the pin's Full record.)
-  function srcOpenHtml(sid){ var s=sid&&srcRecs()[sid]; if(!s) return '';
-    return /^https?:\/\//.test(s.uri||'')?' · <a href="'+esc(s.uri)+'" target="_blank" rel="noopener noreferrer" data-src-open>Open the source ↗</a>'
-      :' · <button type="button" data-sel="'+esc(sid)+'" data-sel-push>About the source →</button>'; }
-  // The decisions that name a pin, as the record shows them (the mock's
-  // "Decisions on the record" under the card).
-  function pinDecsHtml(ref){
-    if(CHAIN.state!=='ok') return '';
-    var ds=decs().filter(function(d){ return arr(d.targets).concat(arr(d.cites)).some(function(x){ return String(x).indexOf(ref)!==-1; }); });
-    if(!ds.length) return '';
-    return '<section class="rbi-sec rbi-decs"><h5>Decisions on the record<em>'+ds.length+'</em></h5>'+ds.map(recRow).join('')+'</section>';
-  }
   // Confirm and Mark wrong, as the OS's drawer asks them: a verdict on
   // facts[<id>] (good, or bad with a reason). Confidential… and the rest of
   // the record are the drawer's (Full record →).
   var PINACT={};
-  function pinActsHtml(ref){
-    var ui=PINACT[ref]||{}, L=reportLocked(), busy=!!ui.busy;
-    var h='<div class="rbi-acts">'+(!L?'<button type="button" class="rb-btn" data-act="pin-ok" data-ref="'+esc(ref)+'"'+(busy?' disabled':'')+'>Confirm</button><button type="button" class="rb-btn bad" data-act="pin-bad" data-ref="'+esc(ref)+'"'+(busy?' disabled':'')+'>Mark wrong…</button><button type="button" class="rb-btn" data-act="pin-full" data-ref="'+esc(ref)+'">Confidential…</button>':'')
-      +'<button type="button" class="rb-btn" data-act="pin-full" data-ref="'+esc(ref)+'">Full record →</button></div>';
-    if(ui.wrong) h+='<div class="rbi-form"><p>What’s wrong with '+esc(ref)+'? Findings that rest on it get flagged until someone looks.</p>'
-      +'<div class="rbi-presets">'+['out of date','wrong market','misread the source'].map(function(t){ return '<button type="button" data-act="pin-preset" data-ref="'+esc(ref)+'" data-why="'+esc(t)+'">'+esc(t)+'</button>'; }).join('')+'</div>'
-      +'<textarea id="pinwhy-'+esc(slug(ref))+'" data-ref="'+esc(ref)+'" rows="2" placeholder="Or say it in your words">'+esc(ui.why||'')+'</textarea>'
-      +(ui.err?'<p class="rbi-err" role="alert">Say what is wrong with it, so it can be fixed.</p>':'')
-      +'<div class="rbi-formacts"><button type="button" class="rb-btn pri" data-act="pin-bad-go" data-ref="'+esc(ref)+'"'+(busy?' disabled':'')+'>'+(busy?'Saving…':'Mark wrong')+'</button><button type="button" class="rb-btn" data-act="pin-bad-x" data-ref="'+esc(ref)+'">Cancel</button></div></div>';
-    return h;
-  }
   function pinDecide(ref, body, done){
     var ui=PINACT[ref]||(PINACT[ref]={}); ui.busy=true; renderSel();
     hostDecide('/verdict', body).then(function(res){
@@ -5647,27 +5276,6 @@ body.fresh .booth-edge{display:none}
       renderSel();
     }).catch(function(e){ ui.busy=false; toast('Not saved: '+plainErr(e&&e.message||e)); renderSel(); });
   }
-  // A source, in full, in the inspector (the mock's selected source): what it
-  // is, the pins it gave with their source lines, and what they reach.
-  function sourceCardHtml(sid){
-    var s=srcRecs()[sid]||{}, P=pins(), mine=Object.keys(P).filter(function(id){ return arr(P[id].sources).indexOf(sid)!==-1; });
-    var F=fnds(), fids=Object.keys(F), reach=fids.filter(function(id){ return arr(F[id].cites).some(function(c){ return mine.indexOf(c)!==-1; }); });
-    var tierW=s.tier?String(s.tier).charAt(0).toUpperCase()+String(s.tier).slice(1):'';
-    var g=[['Published', s.published_at?monthOf(s.published_at):'—'],['Read', s.retrieved_at?plainDay(s.retrieved_at):'—'],['Domain', s.domain||'—'],['Licence', s.licence||'—']];
-    var eg=(evm().src[sid]||{}).group;
-    return '<div class="rbi-head"><span class="rbi-kind"><span class="tier" aria-hidden="true"></span>Source'+(tierW?' · '+esc(tierW):'')+'</span><span class="st-pill ok">Read'+(mine.length?' · pinned':'')+'</span>'+(eg==='unused'?'<span class="st-pill mute">Not used</span>':eg==='considered'?'<span class="st-pill mute">Considered</span>':'')+'</div>'
-      +'<p class="rbi-title">'+esc(s.publisher||s.domain||sid)+'</p>'+(s.title?'<p class="rbi-unit">'+esc(s.title)+'</p>':'')
-      +'<div class="rbi-sec" style="border:0;padding-top:4px"><dl class="rbi-grid">'+g.map(function(x){ return '<div><dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd></div>'; }).join('')
-        +(s.uri?'<div class="w"><dt>Link</dt><dd><a href="'+esc(s.uri)+'" target="_blank" rel="noopener noreferrer">'+esc(clipT(String(s.uri).replace(/^https?:\/\//,''), 56))+' ↗</a></dd></div>':'')+'</dl></div>'
-      +(mine.length?'<section class="rbi-sec"><h5>Pins it gave</h5><table class="rbi-pins"><tbody>'+mine.map(function(id){ var p=P[id], q=isObj(p.quotes)?p.quotes[sid]:'';
-          return '<tr data-sel="'+esc(id)+'" data-sel-push><td><span class="pin" aria-hidden="true"></span>'+esc(clipT(id, 12))+'</td><td>'+esc(pinLabel(p)||p.key||'')+(q?'<small class="rbi-pq">“'+esc(clipT(q, 160))+'”</small>':'')+'</td><td class="v">'+esc(clipT(fmtAny(p), 18))+'</td></tr>'; }).join('')+'</tbody></table></section>':'')
-      +(reach.length?'<section class="rbi-sec"><h5>Reaches</h5><div class="rbi-uses"><div class="rbi-use"><span>Findings</span>'+reach.map(function(id){ var n=fids.indexOf(id)+1; return '<button type="button" class="rb-fchip" data-sel="'+esc(id)+'" data-sel-push><span class="rb-n">'+n+'</span>Finding '+n+'</button>'; }).join(' ')+'</div></div></section>':'')
-      +'<div class="rbi-acts"><button type="button" class="rb-btn" data-act="pin-full" data-ref="'+esc(sid)+'">Full record →</button></div>';
-  }
-  // A short key ("f_003") is a name people can say; a generated one ("f_JKWOLL5FAHIY") is not, and stays off the page.
-  function shortId(r){ return String(r||'').length<=6; }
-  // A crumb names what it is the way the record does: f_003 (else the pin's label), Finding 2, Summary.
-  function crumbWord(c){ var r=String(c&&c.ref||''); if(pins()[r]) return shortId(r) ? r : (clipT(pinLabel(pins()[r]), 28)||'Fact'); if(fnds()[r]) return 'Finding '+(Object.keys(fnds()).indexOf(r)+1); if(srcRecs()[r]) return clipT(srcRecs()[r].publisher||srcRecs()[r].domain||'Source', 28); if(/^sum:/.test(r)) return 'Line '+(+r.slice(4)+1); if(r==='report.headline') return 'Summary'; if(/^rec:/.test(r)) return 'Full record'; if(/^ask:/.test(r)) return FIELD[r.slice(4)]?FIELD[r.slice(4)].label:'The ask'; if(/^sec:/.test(r)){ var es=evSec(r.slice(4)); return es?clipT(pad2(es.n)+' '+secName(es), 34):'Section'; } return clipT(c&&c.label||(/^[a-z]{1,4}_[0-9A-Za-z]{7,}$/.test(r)?'This item':r), 34); }
   // What is selected shows in the report too (the mock): the line it is in is
   // lit, its section takes a wash, and every other place naming it is marked.
   function markReport(){
@@ -5737,11 +5345,6 @@ body.fresh .booth-edge{display:none}
     var l=lensOf(v.from), m=String(v.from||'').split('/')[1];
     if(l) return TheAgent('research')+' ('+lensName(l)+(m?', '+(MARKET[m]||m):'')+')';
     return human(v.from)||'a source';
-  }
-  function contestAgent(c){
-    var vs=arr(c&&c.values);
-    for(var i=0;i<vs.length;i++){ var l=lensOf(vs[i].from)||(pins()[vs[i].fact_id]||{}).lens; if(l&&LENS[l]) return 'research'; }
-    return 'review';
   }
   function contestWhat(c){
     var v=arr(c.values)[0]||{}, p=pins()[v.fact_id];
@@ -6415,8 +6018,8 @@ body.fresh .booth-edge{display:none}
     }
     else if(b.task==='reconsider'||b.task==='extract_ask'){
       var t={task:b.task, input:{}, state:st};
-      if(b.task==='reconsider'){ if(RECON.job) return; RECON.job=t; t.then=function(){ RECON.job=null; keepRecon(); reconsider(); }; }
-      jobFrom(t, b); JOBS.unshift(t); renderJobs(); keepRecon(); poll(t, 1200);
+      if(b.task==='reconsider'){ if(RECON.job) return; RECON.job=t; t.then=function(){ RECON.job=null; sideAgent(); reconsider(); }; }
+      jobFrom(t, b); JOBS.unshift(t); renderJobs(); sideAgent(); poll(t, 1200);
     }
   }
   window.addEventListener('message', function(e){
@@ -6426,8 +6029,6 @@ body.fresh .booth-edge{display:none}
   function onAskAct(act, b){
     var k=b.getAttribute('data-k')||'', j=ASK.jobs[+b.getAttribute('data-i')];
     switch(act){
-      case 'rq-open': ASK.ui[k]={open:true, draft:''}; renderAsks(); var i=$('rqin-'+slug(k)); if(i) i.focus(); break;
-      case 'rq-cancel': delete ASK.ui[k]; renderAsks(); break;
       case 'rq-send': doAsk(k); break;
       case 'rq-lens':
         var lu=ASK.ui[k]||(ASK.ui[k]={}), lin=$('rqin-'+slug(k)); if(lin) lu.draft=lin.value;
@@ -6599,7 +6200,6 @@ body.fresh .booth-edge{display:none}
   function bars(n){ n=n||2; return '<span class="bars" role="img" aria-label="How sure: '+CONFW[n]+'" title="How sure: '+CONFW[n]+'">'+[1,2,3].map(function(i){ return '<i'+(i<=n?' class="f"':'')+'></i>'; }).join('')+'</span>'; }
   function tierKey(t){ return t==='primary'?'first':t==='secondary'?'firm':t==='reviewer-verified'?'checked':'press'; }
   function tierF(t){ var k=tierKey(t); return '<span class="tierf '+k+'" role="img" aria-label="'+TIERW[k]+'" title="'+TIERW[k]+'"></span>'; }
-  function mktName(m){ return MARKET[m]||(window.ClanFields&&ClanFields.label?String(m):m); }
   function mktChip(m, none){ var nm=countryName(m); return '<span class="pv-chip mkt'+(none?' dash':'')+'" title="'+esc((none?'Nothing found for ':'Facts found for ')+m)+'" aria-label="'+esc((none?'Nothing found for ':'Facts found for ')+nm)+'">'+esc(m)+'</span>'; }
   function countryName(m){ try{ return new Intl.DisplayNames(['en'],{type:'region'}).of(String(m))||String(m); }catch(e){ return String(m); } }
   function pinLvOf(p){ return LVN[String(p&&p.confidence||'')]||2; }
@@ -6623,7 +6223,6 @@ body.fresh .booth-edge{display:none}
     if(st==='need') return '<span class="mk need" title="Needs you: keep or cut">●'+(long?' Needs you':'')+'</span>';
     return '<span class="mk prop" title="Proposed">○'+(long?' Proposed':'')+'</span>'; }
   function pinSrcIds(id){ return arr((pins()[id]||{}).sources).filter(function(x){ return /^src_/.test(x); }); }
-  function missingSrc(id){ return pinSrcIds(id).filter(function(s){ return !srcRecs()[s]; }); }
   function noSource(id){ var ss=pinSrcIds(id); return !ss.length||ss.every(function(s){ return !srcRecs()[s]; }); }
   // A fact by what it says: a number set large with its label, a worded fact by its own words.
   function factVal(p){ return typeof (p&&p.value)==='number'?fmtAny(p):''; }
@@ -7280,7 +6879,6 @@ body.fresh .booth-edge{display:none}
       case 'pin-bad-x': delete PINACT[b.getAttribute('data-ref')]; renderSel(); break;
       case 'pin-bad-go': var gr=b.getAttribute('data-ref'), gu=PINACT[gr]||(PINACT[gr]={wrong:true}), gt=$('pinwhy-'+slug(gr)), gw=String(gt&&gt.value||gu.why||'').trim();
         if(!gw){ gu.err=true; renderSel(); break; } gu.why=gw; pinDecide(gr, {target:'facts['+gr+']', polarity:'bad', rationale:gw}, 'Thanks. Saved as wrong.'); break;
-      case 'pin-full': inspect('rec:'+b.getAttribute('data-ref'), true); break;
       case 'chk-next': nextCheck(); break;
       case 'lock': doLock(); break;
       case 'goto-field': gotoField(b.getAttribute('data-field')); break;
@@ -7290,8 +6888,7 @@ body.fresh .booth-edge{display:none}
       case 'ev-sec': VIEW.origin=null; if(VIEW.v!=='report') setView('report'); select('sec:'+b.getAttribute('data-sec'), false); break;
       case 'ev-open': evOpen(b.getAttribute('data-g'), b.hasAttribute('data-focus')); break;
       case 'ev-more': EV.pages[b.getAttribute('data-k')]=+b.getAttribute('data-n')||40; if(b.closest('#insp-sel')) reSel(); else evBody(); break;
-      case 'ev-ask': evAsk(b.getAttribute('data-lens')); break;
-      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': onAskAct(act, b); break;
+      case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': onAskAct(act, b); break;
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;
@@ -7319,7 +6916,6 @@ body.fresh .booth-edge{display:none}
       case 'pv-mapopen': var mn=MAPV&&MAPV.G.nodes[PV.mapSel], mref=mn&&mn.ref||(!PV.mapSel&&PV.mapRef); if(!mref) break; var ipm=$('insp'); PV.mapScroll=ipm?ipm.scrollTop:0; PV.root='map'; VIEW.trail=[{ref:mref, label:selLabel(mref)}]; VIEW.sel=mref; renderSel(); break;
       case 'pv-listall': PV.open[b.getAttribute('data-k')]=true; reSel(); break;
       case 'pin-conf': var cd2=b.closest('details'); if(cd2) cd2.open=false; inspect('rec:'+b.getAttribute('data-ref'), true); break;
-      case 'rq-jump': var bx=$('rqbox-_new'), bi=$('rqin-_new'); if(bx){ bx.scrollIntoView({block:'center', behavior:calm()?'auto':'smooth'}); if(bi) setTimeout(function(){ try{ bi.focus({preventScroll:true}); }catch(x){} }, calm()?0:350); } else toast('Asking needs a report first.'); break;
     }
   });
   $('lockBtn').addEventListener('click', doLock);
@@ -7333,16 +6929,6 @@ body.fresh .booth-edge{display:none}
   $('exportBtn').addEventListener('click', function(){ doExport('pdf'); });
   // the inspector
   $('viewsw').addEventListener('click', function(e){ var b=e.target.closest('[data-view]'); if(b) setView(b.getAttribute('data-view')); });
-  function mapPick(e){ var g=e.target.closest&&e.target.closest('[data-map]'); if(!g) return; e.preventDefault(); VIEW.origin=null; select(g.getAttribute('data-map'), false); }
-  $('mapview').addEventListener('click', mapPick);
-  $('mapview').addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' ') mapPick(e); });
-  $('insp-sel').addEventListener('click', function(e){
-    var b=e.target.closest('button,tr[data-sel]'); if(!b) return;
-    if(b.hasAttribute('data-sel')){ VIEW.origin=null; select(b.getAttribute('data-sel'), true); }
-    else if(b.hasAttribute('data-sel-back')) back();
-    else if(b.hasAttribute('data-sel-close')){ VIEW.sel=null; VIEW.trail=[]; traceSel(); renderSel(); }
-    else if(b.hasAttribute('data-crumb')){ var c=VIEW.trail[+b.getAttribute('data-crumb')]; if(c) select(c.ref, true); }
-  });
   $('insp-grab').addEventListener('click', function(){ openSheet(!$('insp').classList.contains('open')); });
   // The panel: a row opens its item (with its trail), a crumb goes back, a map box lights its chain.
   $('insp').addEventListener('click', function(e){
@@ -7391,7 +6977,6 @@ body.fresh .booth-edge{display:none}
     if(d.closest('#insp-sel')) reSel(); else evBody();
   }, true);
   $('ev-q').addEventListener('input', function(){ EV.q=this.value; evBody(); });
-  $('mapview').addEventListener('change', function(e){ if(e.target&&e.target.id==='map-cons'){ EV.cons=!!e.target.checked; try{ localStorage.setItem('clan.research.mapcons', EV.cons?'1':'0'); }catch(x){} renderMap(); } });
   document.addEventListener('keydown', function(e){
     if(e.key!=='Escape'||!VIEW.sel||e.defaultPrevented||document.querySelector('dialog[open]')||document.documentElement.classList.contains('clf-editing')) return;
     if(e.target&&e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]')) return;
