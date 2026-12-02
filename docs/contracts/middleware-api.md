@@ -193,6 +193,7 @@ name the stand-in, its port, or branch on which implementation answered.
 | `draft_brief` | `{ "prompt"?: "...", "attachments": [{ "name", "label"?, "sha256", "media_type"?, "asset"?, "text"?, "image"?: { "media_type", "data" } }], "intake"?: true, "redraft"?: true }` | Brief Maker (§10). Long. `image` is base64 bytes of a picture attachment (§10.1). `label` is the file's own name as the person chose it; `name` is the stored one the host reads it by. The material is named by `label` when given (*`label` added 2026-11-25*). `intake: true` lets the job stop once for a few questions (§10.3). Nothing to read at all is `400 invalid_input` |
 | `regenerate_field` | `{ "field": "<dotted field key>", "guidance"?: "..." }` | Brief Maker (§10.10). Long. `field` one of the eighteen keys of §10.4 |
 | `fix_parts` | `{ "verdict": "<decision id>", "guidance"?: "..." }` | Brief Maker (§10.15). Long. `verdict` a bad verdict still standing on the brief |
+| `check_client_brief` | `{ "template": {…}, "sections": { "<section id>": "..." }, "answers"?: { "<question id>": "..." }, "score"?: true }` | Brief Maker's client mode (§10.17). Short, no change. One model call (the scorecard) only with `score` and a written section |
 | `ask_research` | `{ "question": "...", "lens"?: "<lens id>", "about"?: "f_…" \| "fi_…", "attachments"?: [{ "name", "sha256", "text"? }] }` | Research Tool. Long. `question` up to 1000 characters. `lens` puts the answer after that lens's section; without it the answer gets a section of its own. `about` is the fact or finding the question was asked from: it must be in the document and in use (a fact not superseded, excluded or rejected; a finding `proposed` or `verified` that cites no fact out of use), else `400 invalid_input`. It leads the evidence, and the prompt says the question is about it. The answer is written to `data.asks[<id>]`, which records `about` (`null` when none was given) and `in_report`: `true` for a general question, `false` for one with `about`, whose answer the view shows under that item until a person adds it to the report (their attributed write of `in_report: true`, `in_report_by`, `in_report_at`; Take out writes `false`). Needs markets and categories, as `research_lens` does (*`about`, `in_report` added 2026-11-12*) |
 | `job_status` | `{ "job_id": "..." }` | Free: never charged to quota (§9) |
 
@@ -1856,6 +1857,49 @@ contract, because client material is confidential.
   §10.13 item 9). Never its quote or URI with bodies off.
 - A research unit's model calls name their job in the CloudWatch line, and
   the `napkin.model` line carries `cache_read` and `cache_write` tokens.
+
+### 10.17 `check_client_brief`
+
+*Added 2026-12-02* (features/brief-client-mode; owner: Sai, from Laurence's Client Brief board, whose
+ten sections are still to come). A brand director writes the brief they send to an agency in Brief
+Maker's client mode; this task reads it the way the agency side would. Short: one reply, `change: null`,
+nothing written to the document (the page keeps the draft in `data.client_brief`).
+
+`{ template, sections, answers?, score? }`
+
+- `template` is the client brief template the page holds (`app/templates/brief-maker/client-template.json`):
+  `{ id, version, source, title?, note?, sections: [{ id, title, asks, required, guidance, maps_to,
+  capture_keys, rubric_dimensions, named?, placeholder? }], whole_brief? }`. `capture_keys` are capture
+  keys (§10.3, `LOOP1_KEYS`), `rubric_dimensions` and `whole_brief` scorecard dimensions, `maps_to` the
+  fields of §10.4; `named` is `client` or `project_name`. The middleware holds no copy: a document
+  checks against the template its page was made with. Anything else, an unknown key or a repeated id,
+  is `400 invalid_input` naming it.
+- `sections` maps a section id to its text (at most 8000 characters); blanks, `null` and ids the
+  template does not have are ignored. `answers` maps a question id this task gave to the brand
+  director's answer (at most 2000 characters); an unknown id is ignored. `score` (default `true`):
+  run the scorecard.
+- **The check.** A written section is a stated fact under each of its `capture_keys`; no capture call.
+  The questions are intake's (`brief/intake.py` `questions`, its wording and order, ids `q_<key>`), then
+  the core items intake does not ask about (`capture.core_gap_questions`, ids `q_core_<key>`), through
+  `questions.without_answered` and `questions.dedupe`, blockers first. An answer settles its question as
+  a fact under the key it is filed under, so it is never returned again. With `score` and a written
+  section, the BetterBriefs scorecard (`capture.run_scorecard`, purpose `scorecard`, the capture view:
+  no retrieval, research or layers) judges the composed brief once. A scorecard that fails leaves the
+  rules standing, with a `note`.
+- `result`: `{ summary, template: "<id>@<version>", scored, sections: [{ id, title, required, written,
+  verdict: pass|vague|missing|unchecked, fix, dimensions, asks }], brief: [dimensions no section claims,
+  and whole_brief], questions: [{ id, key, text, why, priority, section }], answered, ready,
+  single_mindedness? , note?, handoff: { client_brief: { label: "Client brief", text } | null, answers:
+  { label: "Intake answers", text } | null } }`. An empty section is `missing` (its fix is what it asks);
+  a written one is `unchecked` without the scorecard, else the worst of its dimensions, a dimension the
+  judge found `missing` counting as `vague` (the words are there). `ready`: scored, every required
+  section written, none `vague` or `missing`.
+- **The hand-off.** Send to the agency side stores `handoff.client_brief.text` and `handoff.answers.text`
+  as two text files in `reference_assets` (labels `Client brief` and `Intake answers`, the name
+  `brief/intake.py` gives intake's answers), so `draft_brief` reads them as client material (§10.1)
+  and `intake.answer_materials` knows the answers. Nothing else in §10 changes.
+- Quota: each call is one task submission (§9). The page calls it with `score: true` only when the brand
+  director presses Check it, and with `score: false` (no model call) when they send.
 
 ## 11. Client review — no middleware task
 
