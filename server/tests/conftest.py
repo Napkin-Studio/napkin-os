@@ -49,15 +49,20 @@ def layers(store):
     return store.open({"org": "org/test-agency", "brand": "brand/test"})
 
 
+# The field-by-field brief flow (NAPKIN_BRIEF_FLOW=fields): the first engine, kept behind the setting. The
+# planned flow has been the product's default since 2026-10-19, so it is the tests' default too.
+FIELDS_FLOW = {"brief_flow": "fields"}
+
+
 class Server:
     def __init__(self, tmp_path, model=None, research=None, retrieval=None, settings_kw=None, jev=None):
         from napkin.config import _default_pipelines
         self.model, self.research = model or FakeModel(), research or FakeResearch()
         self.retrieval = retrieval
         self.layers = layer_store()
-        # the field-by-field brief flow unless a test asks for the planned one (test_planned_brief.py)
-        settings = Settings(pipelines=_default_pipelines(), port=free_port(),
-                            **{"brief_flow": "fields", **(settings_kw or {})})
+        # The brief flow is the product's default (planned, config.py) unless a test names another: the tests of
+        # the field-by-field flow ask for it with FIELDS_FLOW.
+        settings = Settings(pipelines=_default_pipelines(), port=free_port(), **(settings_kw or {}))
         self.app = create_app(settings, model_client=self.model, research_port=self.research,
                               layer_store=self.layers, retrieval_port=retrieval, jev_port=jev)
         self.url = f"http://127.0.0.1:{settings.port}"

@@ -15,6 +15,7 @@ a small host that applies each reply's change (and refuses what a test says).
 import copy
 import re
 import importlib.util
+import json
 import threading
 import time
 from types import SimpleNamespace
@@ -30,7 +31,7 @@ from napkin.pipeline import campaign
 from napkin.reasoning import problems
 from napkin.util import TaskError
 
-from conftest import Server, contract_suite
+from conftest import FIELDS_FLOW, Server, contract_suite
 from fakes import FakeModel, FakeResearch
 
 spec = importlib.util.spec_from_file_location("contract_test", contract_suite())
@@ -457,7 +458,59 @@ from test_brief import Host as BriefHost, check_change_rules, retrieval, run as 
 
 
 def _brief(tmp_path, model=None):
-    return Server(tmp_path, model=model or FakeModel(), retrieval=retrieval())
+    """The field-by-field flow: these tests stop its drafters and its judge by name."""
+    return Server(tmp_path, model=model or FakeModel(), retrieval=retrieval(), settings_kw=FIELDS_FLOW)
+
+
+def _planned(tmp_path, **overrides):
+    """The flow people get (planned), with one of its model calls replaced."""
+    from test_planned_brief import planned_model
+    m = planned_model({})
+    m.overrides.update(overrides)
+    return Server(tmp_path, model=m, retrieval=retrieval(), settings_kw={"brief_research_max": 1})
+
+
+def _raises(*a, **kw):
+    raise RuntimeError("the model fell over")
+
+
+def test_a_planned_draft_that_raises_is_a_gap_and_the_brief_goes_on(tmp_path):
+    """The flow people get. Nothing was drafted as a whole, so the field-by-field judge reviews what the capture
+    holds and composes the open questions (planned.stage_judge's fallback): the person still gets a brief to
+    work on, and the reason the parts are empty."""
+    s = _planned(tmp_path, draft_brief_whole=_raises)
+    try:
+        host = BriefHost()
+        last = brief_run(s, host)[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done" and last["job"]["error"] is None
+    assert [g["stage"] for g in last["result"]["gaps"]] == ["draft"] and last["result"]["gaps"][0]["reason"] == "model"
+    f = last["result"]["fields"]
+    assert f["insight"] == {"state": "failed", "by": "drafter"} and "insight" not in host.data
+    assert host.data["capture"]["items"]  # the capture landed
+    assert f["open_questions"] == {"state": "done", "by": "judge"} and host.data["open_questions"]
+    assert host.data["review"]["judge"]  # what the brief holds was reviewed
+    assert any(d["action"] == "draft" and d["targets"] == [] for d in host.chain)  # the gap, recorded
+    check_change_rules(host)
+
+
+def test_a_planned_review_that_raises_writes_no_draft_unjudged(tmp_path):
+    s = _planned(tmp_path, review_brief=_raises)
+    try:
+        host = BriefHost()
+        last = brief_run(s, host)[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done" and last["job"]["error"] is None
+    assert [g["stage"] for g in last["result"]["gaps"]] == ["judge"] and last["result"]["gaps"][0]["reason"] == "model"
+    # the Brief agent's draft is not written without its review: only what the client said is in the brief
+    assert "insight" not in host.data and "single_minded_proposition" not in host.data
+    assert last["result"]["fields"]["insight"]["state"] == "failed"
+    assert host.data["capture"]["items"] and host.data["background"]
+    gap = next(d for d in host.chain if d["action"] == "review" and d["targets"] == [])
+    assert gap["agent"].endswith("/judge") and "no draft is written unjudged" in gap["reasoning"]["attention"]
+    check_change_rules(host)
 
 
 def test_a_draft_stage_that_raises_leaves_the_judge_to_review_what_there_is(tmp_path, monkeypatch):

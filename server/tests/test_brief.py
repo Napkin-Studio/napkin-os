@@ -1,6 +1,10 @@
 """Brief Maker on the middleware (middleware-api.md §10): draft_brief and
 regenerate_field, end to end over HTTP with fake peripherals and a small host
-that applies each reply's change the way the real host does."""
+that applies each reply's change the way the real host does.
+
+These are the tests of the field-by-field flow (NAPKIN_BRIEF_FLOW=fields), so
+every server here is built with it. The flow people get by default is the
+planned one (test_planned_brief.py), which is also the test fixture's default."""
 
 import base64
 import copy
@@ -20,7 +24,7 @@ from napkin.doc import apply_patch
 from napkin.reasoning import problems
 from napkin.retrieval import RetrievalPort
 
-from conftest import Server
+from conftest import FIELDS_FLOW, Server as _Server
 from fakes import BRIEF_TEXT, INSIGHT_SHARP, SMPS, FakeModel, FakeRetrievalService
 
 REPO = Path(__file__).resolve().parents[2]
@@ -34,6 +38,11 @@ def retrieval(svc=None):
     p = RetrievalPort("http://retrieval.test", transport=httpx.MockTransport(svc), sleep=lambda s: None)
     p.service = svc
     return p
+
+
+def Server(tmp_path, **kw):
+    """A server on the field-by-field flow, whatever else the test sets."""
+    return _Server(tmp_path, settings_kw={**FIELDS_FLOW, **(kw.pop("settings_kw", None) or {})}, **kw)
 
 
 @pytest.fixture
