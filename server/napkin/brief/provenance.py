@@ -44,7 +44,6 @@ from .fields import ARRAY_KEYS, KEYS, clean
 FACTS_MAX = 400
 BASES = ("client", "research", "library", "assumption")
 KINDS = ("fact", "derived", "client", "to_confirm")
-PROMPT_TEXT_MAX = 4000
 
 # The client guard's mapping (open question 5, the proposed table): beyond working_brief()'s captured
 # parts, the drafted parts and the capture keys a client basis for them may rest on.

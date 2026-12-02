@@ -41,7 +41,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 
 from .. import marks
 from ..doc import (CONF, ISO_3166, LENS_NAMESPACE, LENSES, LICENCE_RANK, ctx_data, ctx_decisions, ctx_facts, decision,
-                   field_value, lens_of_key, market_list, read_of)
+                   field_value, market_list, read_of)
 from ..layers import layer_source_record, origin_uri
 from ..layers.http import LayersError
 from ..measures import BY_NAME, MEASURES, SYNONYM, UNITS as MEASURE_UNITS

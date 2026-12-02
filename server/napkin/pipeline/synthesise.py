@@ -82,7 +82,6 @@ def run_synthesis(doc, base, clan, inp, handler, caps, seed=None, with_audience=
     seed = seed if seed is not None else base
     data = ctx_data(clan)
     by_id = {f["id"]: f for f in facts}
-    findings_by_id = {f["id"]: f for f in ctx_findings(clan)}
     # A finding already in the document is not proposed again — a rejected
     # one least of all: same cites, same id, and the pin of a rejection is
     # frozen, so the host would refuse the whole change.

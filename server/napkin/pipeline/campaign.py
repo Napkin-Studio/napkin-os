@@ -35,10 +35,10 @@ import time
 import traceback
 from concurrent.futures import Future, ThreadPoolExecutor
 
-from ..doc import (CAMPAIGN_FIELDS, GATES, LENS_NAMESPACE, LENS_TITLES, LENSES, STAGES, address, apply_patch,
+from ..doc import (GATES, LENS_NAMESPACE, LENS_TITLES, LENSES, STAGES, address, apply_patch,
                    build_materials, ctx_data, ctx_decisions, ctx_facts, ctx_findings, decision, deep_merge, field_paths,
                    get_dotted, human_owned, known_ids, market_list, read_of)
-from ..jobs import Abandoned, Cancelled, abandon, abandoned, bounded
+from ..jobs import Abandoned, abandon, abandoned, bounded
 from ..layers import origin_uri, row_source_records
 from ..metrics import emit
 from ..model import ModelError
@@ -403,7 +403,6 @@ class CampaignJob:
 
     def _loop(self):
         while True:
-            stalled = None
             with self.lock:
                 if self.state in ("done", "failed", "cancelled"):
                     return
