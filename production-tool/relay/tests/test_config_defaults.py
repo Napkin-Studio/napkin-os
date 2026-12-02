@@ -45,7 +45,7 @@ def test_a_routing_entry_overrides_its_op_only():
 
 def test_the_flag_defaults():
     assert DEFAULT_FLAGS == {"video": True, "videoRegionEdit": False, "feelEdit": False, "moreOptions": False,
-                             "dogfood": False, "clipPatch": False, "connectedVideo": True, "ownCanvas": True}
+                             "dogfood": False, "clipPatch": False, "connectedVideo": True}
     assert with_defaults(minimal(flags={"video": False}))["flags"] == {**DEFAULT_FLAGS, "video": False}
 
 

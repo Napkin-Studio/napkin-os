@@ -33,7 +33,7 @@ export const CONTRACT_VERSION: ContractVersion = '3'
 export type Sha256 = string
 /** Prefixed ULID: job_…, ref_…, shot_…, beat_…, frame_…, take_…, rev_…, link_…, q_… */
 export type Id = string
-/** An Excalidraw element id (a group, a note, an ink group). */
+/** A canvas element id (a group, a note, an ink group). */
 export type SceneId = string
 /** A solid key: one character, place or object. `^[a-z][a-z0-9]{1,23}$` (no underscore). */
 export type Key = string
@@ -445,8 +445,6 @@ export interface Flags {
   clipPatch: boolean
   /** Shots made as runs that join (features/connected-video.clan; default on, false is the kill switch). */
   connectedVideo: boolean
-  /** Our own canvas engine (features/production-tool-land.clan; default on, false is the kill switch: Excalidraw). */
-  ownCanvas: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
