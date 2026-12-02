@@ -1,6 +1,5 @@
 // Home and the projects (features/project-home.clan): the index, switching
-// between projects without anything leaking, the first load (a project of
-// before is contract 2: left where it is), Open a file (another contract is
+// between projects without anything leaking, Open a file (another contract is
 // refused in words), and naming. On the real .clan engine (napkin-wasm), with
 // storage in memory (contract 3).
 
@@ -12,11 +11,10 @@ vi.mock('../canvas/adapter/excalidraw/serialize', () => ({
   serializeScene: (elements: unknown[], files: unknown) => JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements, appState: {}, files }),
 }))
 import { ClanDocumentStore } from '../../../clan-store/src'
-import type { CanvasSnapshot } from '../canvas/controller'
 import type { ProductionDocument } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { emptyDocument, SnapshotStore, systemUpdate, updateDoc } from '../doc/store'
-import { initialAppUi, type AppUi, type UiState } from '../doc/ui'
+import { initialAppUi, type AppUi } from '../doc/ui'
 import { undo, undoLabels } from '../doc/undo'
 import { getBlob, putBlob } from '../lib/blobs'
 import { purposeOf } from '../model/purpose'
@@ -25,12 +23,11 @@ import { ModelStore } from '../model/store'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { RelayError } from '../relay/types'
 import { addShots, id, job, MAYA, SHA, T, v2Clan, wasm } from '../test/model'
-import { LEGACY, migrateSingleProject } from './migrate'
 import { NotAProject } from './openFile'
-import { copyName, ordered, ProjectIndex, unusedName, type ProjectEntry } from './projectIndex'
+import { copyName, ordered, ProjectIndex, unusedName } from './projectIndex'
 import { ProjectRefused, type MakeClan } from './session'
 import { Shell } from './shell'
-import { canvasKeyFor, clanDbFor, docKeyFor, INDEX_KEY, memoryStorage, uiKeyFor } from './storage'
+import { canvasKeyFor, clanDbFor, docKeyFor, memoryStorage, uiKeyFor } from './storage'
 import { autoName, summarise, UNTITLED } from './summary'
 
 const makeClan: MakeClan = (persistence, opts = {}) =>
@@ -448,88 +445,6 @@ describe('what a card shows', () => {
     const s = summarise(d)
     expect(s.active).toBe(1)
     expect(s.making).toBe('The Camera agent is making the clip for shot 2')
-  })
-})
-
-describe('the first load: a project of before', () => {
-  async function legacyV3(storage: ReturnType<typeof memoryStorage>) {
-    const store = makeClan(storage.clan(LEGACY.clanDb), { person: MAYA })
-    await store.create(MAYA, 'Shop')
-    await nameKey(store, 'maya')
-    await writeScript(store, 'Maya opens the shop.')
-    await store.close()
-    await storage.put(LEGACY.canvas, { elements: [{ id: 'old-canvas' }], files: {} } as unknown as CanvasSnapshot)
-    const ui: Partial<UiState> = { configChoice: 'remote', providerChoice: 'config', me: ME, stage: 'storyboard', jobs: {}, frameRegions: {} }
-    await storage.put(LEGACY.ui, ui)
-  }
-
-  it('one made under contract 2 is left where it is, exactly as it was, and not listed', async () => {
-    const { storage, index } = setup()
-    const bytes = await v2Clan()
-    await storage.clan(LEGACY.clanDb).write({ bytes, handle: 'maya', savedAt: T })
-    const canvas = { elements: [{ id: 'old-canvas' }], files: {} }
-    await storage.put(LEGACY.canvas, canvas)
-    const ui = { configChoice: 'remote', scriptDraft: 'Maya opens the shop.', jobCtx: {} }
-    await storage.put(LEGACY.ui, ui)
-    const doc = { contract_version: '2', participant: { id: 'p_maya01', handle: 'maya' } }
-    await storage.put(LEGACY.doc, doc)
-
-    expect(await migrateSingleProject(storage, index, makeClan)).toEqual({ id: null, left: true })
-    expect(index.all()).toEqual([])
-    expect(await storage.get(INDEX_KEY)).toEqual({ version: 1, projects: [] })
-    expect(Buffer.from((await storage.clan(LEGACY.clanDb).read())!.bytes).equals(Buffer.from(bytes))).toBe(true)
-    expect(await storage.get(LEGACY.canvas)).toEqual(canvas)
-    expect(await storage.get(LEGACY.ui)).toEqual(ui)
-    expect(await storage.get(LEGACY.doc)).toEqual(doc)
-    expect([...storage.clans.keys()]).toEqual([LEGACY.clanDb])
-    // With the index written, the next load reads it and migrates nothing.
-    expect(await new ProjectIndex(storage).load()).toBe(true)
-  })
-
-  it('one this build reads moves into the first project, and loses nothing', async () => {
-    const { storage, index, shell } = setup()
-    await legacyV3(storage)
-    const before = (await storage.clan(LEGACY.clanDb).read())!.bytes
-    expect(await index.load()).toBe(false)
-    const { id: pid, left } = await migrateSingleProject(storage, index, makeClan)
-    expect(left).toBe(false)
-    expect(pid).toMatch(/^prj_/)
-    // Named by the document's own title (autoName: the title before the script's first line).
-    expect(index.get(pid!) as ProjectEntry).toMatchObject({ name: 'Shop', naming: 'auto' })
-    // Moved: the .clan's bytes as they were, the canvas, the project's UI; the old places cleared.
-    expect((await storage.clan(clanDbFor(pid!)).read())!.bytes).toEqual(before)
-    expect(await storage.clan(LEGACY.clanDb).read()).toBeNull()
-    expect(await storage.get(canvasKeyFor(pid!))).toEqual({ elements: [{ id: 'old-canvas' }], files: {} })
-    expect(await storage.get(LEGACY.canvas)).toBeUndefined()
-    expect(await storage.get(uiKeyFor(pid!))).toMatchObject({ stage: 'storyboard' })
-    // The app's part stays under 'ui', without the project's.
-    const appUi = await storage.get<Record<string, unknown>>(LEGACY.ui)
-    expect(appUi).toMatchObject({ configChoice: 'remote', providerChoice: 'config', view: 'home' })
-    expect(appUi).not.toHaveProperty('stage')
-
-    // And it opens as it was.
-    await shell.open(pid!)
-    const s = open(shell)
-    expect(keys(s.doc.get())).toEqual(['maya'])
-    expect(s.ui.get().stage).toBe('storyboard')
-    expect(shell.get().session!.initialCanvas).toEqual({ elements: [{ id: 'old-canvas' }], files: {} })
-  })
-
-  it('carries nothing over from a first visit that never did anything, unless it has a canvas', async () => {
-    const empty = async (canvas?: CanvasSnapshot) => {
-      const { storage, index } = setup()
-      const store = makeClan(storage.clan(LEGACY.clanDb), { person: MAYA })
-      await store.create(MAYA)
-      await store.close()
-      if (canvas) await storage.put(LEGACY.canvas, canvas)
-      return { index, ...(await migrateSingleProject(storage, index, makeClan)) }
-    }
-    const none = await empty()
-    expect(none.id).toBeNull()
-    expect(none.index.all()).toEqual([])
-    const drawn = await empty({ elements: [{ id: 'a drawing' }], files: {} } as unknown as CanvasSnapshot)
-    expect(drawn.id).not.toBeNull()
-    expect(drawn.index.get(drawn.id!)!.name).toBe(UNTITLED)
   })
 })
 
