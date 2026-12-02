@@ -12,24 +12,12 @@ export type Sheets = Partial<Record<Provider, CapabilitySheet>>
 export interface Controls {
   /** Canvas */
   generate: boolean
-  /** How many image inputs one Generate may take on the routed provider (refs.max, at most 14). */
-  generateMax: number
   /** …of which characters (refs.maxCharacter), when the sheet limits them. */
   generateCharacters: number
   views: boolean
-  /** Turnaround by exact camera angle (sheet.angles on the view provider). */
-  angles: boolean
   /** Storyboard */
   storyboard: boolean
-  /** Frames come back as one series call (sheet.series > 0). */
-  series: boolean
-  frameRegenerate: boolean
   regionEditFrames: boolean
-  /** Paint a mask instead of only a box (sheet.mask on region_edit). */
-  maskBrush: boolean
-  /** Click-to-select (sheet.segment on region_edit). The Image editor's Click-select
-   *  runs on the device instead (features/image-editor.clan) and needs only a mask. */
-  clickSelect: boolean
   /** The Image editor's Upscale: a provider routed for upscale (Magnific on Runway). */
   upscale: boolean
   /** Video */
@@ -46,7 +34,6 @@ export interface Controls {
   feelEdit: boolean
   /** The Adhere / Flex / Reimagine control (feelEdit === 'strength'). */
   feelStrength: boolean
-  stitch: boolean
   moreOptions: boolean
 }
 
@@ -79,17 +66,10 @@ export function controlsFor(config: Config, sheets: Sheets = SHEETS): Controls {
   const feelEdit = video && f.feelEdit && !!clipEdit && clipEdit.video.feelEdit !== 'none'
   return {
     generate: !!gen,
-    generateMax: Math.min(14, gen?.refs.max ?? 0),
     generateCharacters: Math.min(14, gen?.refs.maxCharacter ?? gen?.refs.max ?? 0),
     views: !!view,
-    angles: !!view && view.angles,
     storyboard,
-    series: storyboard && frame!.series > 0,
-    frameRegenerate: storyboard,
     regionEditFrames,
-    // The op's own mask over the sheet's: Runway takes none, except region_edit on ideogram_4_5.
-    maskBrush: regionEditFrames && (regionEdit!.ops.region_edit?.mask ?? regionEdit!.mask) !== 'none',
-    clickSelect: regionEditFrames && regionEdit!.segment,
     upscale: storyboard && !!s('upscale'),
     video,
     videoRegionEdit: video && f.videoRegionEdit && !!clipEdit && clipEdit.video.regionEdit !== 'none',
@@ -97,9 +77,6 @@ export function controlsFor(config: Config, sheets: Sheets = SHEETS): Controls {
     fixMoment: video && f.clipPatch && !!s('clip_patch'),
     feelEdit,
     feelStrength: feelEdit && clipEdit!.video.feelEdit === 'strength',
-    // stitch runs inside the relay (the ffmpeg Lambda), not at a provider: no sheet lists it and the
-    // default routing sends it to [], so video alone gates it.
-    stitch: video,
     moreOptions: f.moreOptions && (gen?.outputsPerCall ?? 1) > 1,
   }
 }
