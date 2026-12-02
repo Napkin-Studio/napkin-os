@@ -11,8 +11,8 @@ Implements `production-tool/contracts/relay-api.schema.json`, contract 3
 - A job carries `tenantId`, `projectId`, `startedBy` (`human:<participantId>`), `crew` (dex plans,
   wren (Fin) films, edie stitches, …), `node`, `nonce` and `purpose`. Any member of its agency may read
   it, stop it and answer its question; its cost stays on its starter's budget.
-- Ops contract 3 names but the relay does not build yet (frame_edit, clip_patch, bridge, cutout,
-  transcribe, write, read, check, resize, cutdown, upscale) answer 422 `capability_missing`.
+- An op contract 3 names but the relay does not build (cutout, a resize that re-edits a still)
+  answers 422 `capability_missing` (tests/test_contract3.py).
 - When the director asks (`question`), the job waits in `needs_input`: uncharged, holding no
   in-flight place or provider slot, never timing out. `POST /jobs/{jobId}/answer` (`JobAnswer`)
   records the first answer (`answeredBy`, `answer`) with the ledger's conditional write and re-runs
@@ -65,7 +65,7 @@ uv run python -m local            # http://localhost:8787
 - Routes answer both bare (`/jobs`) and under `/api` (`/api/jobs`). CORS is open.
 - `GET /me` says who the relay takes the caller to be (`relay-api.schema.json#/$defs/Me`):
   participant id, handle, team, workspace, today's remaining quotas and saved projects.
-- `/clan*` and `/projects*` (any method) answer 410 `gone`, `{"error":{"code":"gone","message":"Reload the page: projects now live in the library."}}`, for one release (features/production-in-library.clan): documents live in the library of Napkin OS (napkin-web), not here. The code that stored them (`projects.py`, kept only for `GET /me`'s old `projects` count) is deleted in a follow-up. Old `tenants/<tenantId>/projects/` objects are left where they are: fresh start, nothing is imported into the library.
+- Documents live in the library of Napkin OS (napkin-web), not here (features/production-in-library.clan). The relay's own `/clan*` and `/projects*` routes were retired 2026-11-23 and deleted 2026-12-02 (features/pt-cleanup.clan); they are now 404. Old `tenants/<tenantId>/projects/` and `clan/` objects are left where they are: nothing is imported into the library.
 - Pruning, once the data has been studied: `scripts/prune_workspaces.py` (dry run unless `--yes`; see its docstring).
 - Uploads: `putUrl` is `http://localhost:8787/_upload/in/sha256:…` (PUT the bytes).
   Files are served from `.local-data/` at `/in/`, `/out/` and `/ads/`.

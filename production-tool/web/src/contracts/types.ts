@@ -211,7 +211,7 @@ export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'bridge', 'cutout', 'transcribe', 'write', 'read', 'check', 'resize', 'cutdown', 'upscale'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale'] as const
 export type Op = (typeof OPS)[number]
 
 export type QuotaClass = 'image' | 'video' | 'render' | 'text'
@@ -1115,8 +1115,6 @@ export interface Me {
   allow: Allow
   /** Remaining today, per quota class, while the agency's daily quotas are on; null while off (the default). */
   quotas: { image: number; video: number; render: number } | null
-  /** How many projects the agency has saved on the relay. */
-  projects: number
   /** Only while flags.dogfood is on: whether this person has read the beta notice. */
   dogfood?: { consented: boolean }
 }

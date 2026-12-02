@@ -278,7 +278,6 @@ export class MockRelay implements Relay {
       // As the relay answers with no tenant limits set (contracts/spend-policy.json, features/tenant-limits.clan).
       allow: { claude: SPEND_POLICY.allow.claude, makers: [...SPEND_POLICY.allow.makers] },
       quotas: null,
-      projects: 0, // nothing is saved to a server without the relay
     }
   }
 

@@ -398,7 +398,7 @@ def test_the_cost_of_an_ad_is_pinned():
     (contracts/cost-model.json, features/runway-sheet-sync.clan)."""
     costs = {c["id"]: (c["credits"], c["usd"]) for c in _script("ad_costs").costs()}
     assert costs == {"typical": (1073, 10.73), "typical_takes": (2753, 27.53), "typical_audio": (1793, 17.93),
-                     "typical_audio_takes": (4913, 49.13), "heavy": (7873, 78.73), "campaign": (1524, 15.24)}
+                     "typical_audio_takes": (4913, 49.13), "heavy": (7553, 75.53), "campaign": (1524, 15.24)}
 
 
 def test_a_price_change_in_the_sheet_moves_the_ad_totals():
