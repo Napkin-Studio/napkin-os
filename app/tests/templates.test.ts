@@ -3251,7 +3251,9 @@ test('research: the Evidence box holds what left the body, and the export keeps 
   assert.match(fn(RT, 'gapRow'), /data-act="gap-ask"/)
   assert.match(fn(RT, 'evGroupsHtml'), /E\.contests\.map\(rpContest\)/)
   // The body: the band's counts open Evidence; the record's sections are not drawn there any more.
-  assert.match(fn(RT, 'rpStats'), /st\('sources'.*st\('unused', np\+' pin'\+\(np===1\?'':'s'\), true\).*st\('gaps'/s)
+  assert.match(fn(RT, 'rpStats'), /st\('sources'.*st\('pins', np\+' pin'\+\(np===1\?'':'s'\)\).*st\('contests'.*st\('gaps'/s)
+  assert.match(fn(RT, 'rpStats'), /data-act="stat-open" data-g="'\+g\+'"/)
+  assert.ok(RT.includes("case 'stat-open': statOpen(b.getAttribute('data-g')); break;"))
   const r = fn(RT, 'renderReport')
   for (const gone of ['rpContests', 'rpGaps', 'rpPinned', 'rpCoverage', 'rpExcluded', 'rpHowRan', 'rpRecord']) assert.ok(!RT.includes(`function ${gone}(`), gone)
   assert.match(r, /post\+=evAppendixHtml\(evm\(\)\)/)
@@ -4037,6 +4039,33 @@ test('answering moves focus to the next check; the selected finding’s card is 
   assert.equal(ord.chkAfter('a'), 'b')
   assert.equal(ord.chkAfter('c'), 'a')
   assert.equal(lift<{ chkAfter(id: string): string }>(RT, ['chkAfter'], { chkOrder: () => ['a'] }).chkAfter('a'), '')
+})
+
+test('research: the band’s counts open the panel’s lists, and the pin count opens Find', () => {
+  const calls: string[] = []
+  const q = { focus: () => calls.push('focus') }
+  const VIEW = { v: 'map', sel: 'f_1' as string | null, trail: [{ ref: 'f_1' }] as { ref: string }[], origin: {} as unknown }
+  const env = {
+    VIEW, setView: (v: string) => { VIEW.v = v; calls.push('view ' + v) }, pvOpen: (ref: string, push: boolean) => calls.push(`open ${ref} ${push}`),
+    renderSel: () => calls.push('render'), boothPick: () => calls.push('booth'), openSheet: () => calls.push('sheet'),
+    window: { matchMedia: () => ({ matches: false }) }, calm: () => true, setTimeout: (fn: () => void) => { fn(); return 0 }, $: (id: string) => (id === 'pv-q' ? q : null),
+  }
+  const lib = `${obj(RT, 'STAT_LIST')} ${obj(RT, 'STAT_TITLE')} ${fn(RT, 'statOpen')}; return { statOpen: statOpen, STAT_LIST: STAT_LIST, STAT_TITLE: STAT_TITLE };`
+  const f = new Function(...Object.keys(env), lib)(...Object.values(env)) as { statOpen(g: string): void; STAT_LIST: Record<string, string>; STAT_TITLE: Record<string, string> }
+  // Sources, gaps and contests each open the list the panel already has; the item that was open is left.
+  f.statOpen('sources')
+  assert.deepEqual(calls, ['view report', 'open list:used false'])
+  assert.equal(VIEW.sel, null); assert.deepEqual(VIEW.trail, []); assert.equal(VIEW.origin, null)
+  calls.length = 0; f.statOpen('gaps'); f.statOpen('contests')
+  assert.deepEqual(calls, ['open list:gaps false', 'open list:disagree false'])
+  // The pin count: the report view, the Booth back if it was hidden, and the Find field in hand.
+  calls.length = 0; VIEW.sel = 'f_1'; f.statOpen('pins')
+  assert.deepEqual(calls, ['render', 'booth', 'focus']); assert.equal(VIEW.sel, null)
+  // Every list a count opens is one the panel draws and names, and every button has a title.
+  const lists = fn(RT, 'viewListHtml'), crumbs = fn(RT, 'crumbOf')
+  for (const ref of Object.values(f.STAT_LIST)) { const k = ref.slice(5); assert.ok(lists.includes(`k==='${k}'`), k); assert.ok(crumbs.includes(`${k}:'`), `${k} is named in the trail`) }
+  for (const g of ['sources', 'pins', 'gaps', 'contests']) assert.ok(f.STAT_TITLE[g], g)
+  assert.doesNotMatch(RT, /data-act="ev-open"|function evOpen|Open it in Evidence/)
 })
 
 // ── gaps read in words ─────────────────────────────────────────────────────
