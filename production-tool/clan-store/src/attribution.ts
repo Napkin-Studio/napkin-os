@@ -55,8 +55,6 @@ export function opVerb(op: string): string {
   switch (op) {
     case 'shot_list': return 'plan'
     case 'write': return 'write'
-    case 'read': case 'transcribe': return 'read'
-    case 'check': return 'check'
     case 'cutout': case 'upscale': case 'region_edit': return 'retouch'
     case 'clip_patch': case 'stitch': return 'edit'
     default: return 'render'
@@ -66,12 +64,10 @@ export function opVerb(op: string): string {
 /** Who works an op (ui-behaviour 5.1). */
 export function crewFor(op: string): (typeof CREW)[number] {
   switch (op) {
-    case 'shot_list': case 'frame_edit': case 'bridge': return 'dex'
+    case 'shot_list': case 'frame_edit': return 'dex'
     case 'write': return 'skye'
     case 'cutout': case 'upscale': case 'region_edit': return 'rhea'
     case 'clip_patch': case 'stitch': case 'cutdown': return 'edie'
-    case 'read': case 'transcribe': return 'ellis'
-    case 'check': return 'jude'
     default: return 'wren'
   }
 }

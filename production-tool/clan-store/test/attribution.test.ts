@@ -34,8 +34,6 @@ describe('attribution: people and the crew', () => {
     expect([opVerb('clip'), crewFor('clip')]).toEqual(['render', 'wren'])
     expect([opVerb('clip_patch'), crewFor('clip_patch')]).toEqual(['edit', 'edie'])
     expect([opVerb('cutout'), crewFor('cutout')]).toEqual(['retouch', 'rhea'])
-    expect([opVerb('check'), crewFor('check')]).toEqual(['check', 'jude'])
-    expect([opVerb('read'), crewFor('read')]).toEqual(['read', 'ellis'])
     expect([opVerb('write'), crewFor('write')]).toEqual(['write', 'skye'])
   })
 
