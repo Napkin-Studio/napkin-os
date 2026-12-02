@@ -1630,7 +1630,6 @@ body.working.no-report .insp,body.working.no-report #gates{display:none!importan
 .pv{display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-width:0;font-size:13.5px}
 .pv>*,.pv-box>*,.pv-callrow>*{min-width:0}
 .pv[hidden],#pv-foot[hidden]{display:none}
-.pv-legacy{display:none!important}
 .pv .g{display:inline-block;min-width:1.05em;text-align:center;font-style:normal;flex:none}
 .pv-ico-f{display:inline-block;width:8px;height:11px;border:1.5px solid currentColor;border-left-width:4px;border-radius:1.5px;vertical-align:-1px;margin:0 1px}
 .pv-ico-c{vertical-align:-2px}
@@ -1919,43 +1918,6 @@ body.fresh .booth-edge{display:none}
     <section class="insp-map" id="mapview" aria-label="Evidence map" hidden></section>
     <section class="insp-ask" id="insp-ask" aria-label="Ask the research"></section>
     <div id="pv-foot"></div>
-    <!-- The controls the panel replaced, kept out of sight while the views they feed still read them. -->
-    <div class="pv-legacy" hidden aria-hidden="true">
-    <section class="insp-sel" id="insp-sel" aria-live="polite"></section>
-    <div class="insp-save">
-      <button type="button" class="btn primary" id="exportBtn">Save · PDF</button>
-      <details class="save-more"><summary class="btn" aria-label="More ways to save" title="More ways to save"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></summary>
-        <div class="save-menu" role="menu"><button type="button" role="menuitem" data-act="export-html" title="Save the report as one HTML file">HTML file</button><button type="button" role="menuitem" data-act="export-pdf">PDF</button><button type="button" role="menuitem" data-act="save-clan" title="Download a copy of this research as a .clan file">.clan copy</button></div></details>
-    </div>
-    <div class="judgebar" id="judge" role="region" aria-label="Your call" hidden></div>
-    <section class="insp-box" id="rbox" aria-labelledby="rbox-h">
-      <div class="rbox-h"><b id="rbox-h">Report</b><span class="pill" id="rbox-status"></span><span class="sp"></span><span class="rbox-when" id="rbox-when"></span></div>
-      <div class="rbox-acts">
-        <span id="rbox-refresh"></span>
-        <button type="button" class="btn primary sm" id="lockBtn">Lock and accept</button>
-        <button type="button" class="btn sm" id="researchBtn">Run research</button>
-        <button type="button" class="btn sm" id="synthBtn">Find the points</button>
-        <button type="button" class="btn sm" id="extractBtn">Read the ask again</button>
-      </div>
-      <div id="rbox-more"></div>
-    </section>
-    <section class="insp-box ev-box" id="evbox" aria-labelledby="ev-h" hidden>
-      <div class="ev-h"><b id="ev-h">Evidence</b><span class="sp"></span><span class="ev-tot" id="ev-tot"></span></div>
-      <div id="ev-top"></div>
-      <input type="search" class="ev-q" id="ev-q" placeholder="Find a fact or source" aria-label="Find a fact or source" autocomplete="off">
-      <div class="ev-body" id="ev-body"></div>
-    </section>
-    <p class="insp-hint" id="insp-hint">Click the headline or any sentence in it, a finding, a pin, a source or a decision. It opens here with everything behind it.</p>
-    <nav class="insp-nav" aria-label="Sections">
-      <a href="#report" id="nav-report-a" hidden>Report</a>
-      <a href="#start" id="nav-start-a" hidden>Request</a>
-      <a href="#ask">The ask<span id="nav-ask"></span></a>
-      <a href="#facts">Facts<span id="nav-facts"></span></a>
-      <a href="#findings">Findings<span id="nav-findings"></span></a>
-      <a href="#selection">Selection</a>
-    </nav>
-    <p class="insp-who"><span id="who-line"></span> <button type="button" class="linkbtn" id="whoBtn" title="Change the name we put on your checks">change</button></p>
-    </div>
 
   </div>
 </aside>
@@ -2596,7 +2558,6 @@ body.fresh .booth-edge{display:none}
   function renderAsk(){
     var c=camp(), n=FIELDS.filter(function(f){ return isObj(c[f.k]); }).length;
     $('ask-count').textContent=n+' of 19 filled';
-    $('nav-ask').textContent=n+'/19';
     $('legend').innerHTML='<span>'+originBadge('extracted')+' read from your material, quoted</span><span>'+originBadge('proposed')+' derived from pinned facts</span><span>'+originBadge('confirmed')+' a human accepted it</span><span>'+originBadge('stated')+' a human supplied it</span>';
     // Rewritten only when it changed: the OS's fields put a client's marks and
     // chips beside each part, and a render with nothing new must not wipe them.
@@ -2625,7 +2586,6 @@ body.fresh .booth-edge{display:none}
   function renderFacts(){
     var P=pins(), ids=Object.keys(P), p=proj();
     $('facts-count').textContent=ids.length+' pinned'+(stalePins().length?' · '+stalePins().length+' stale':'');
-    $('nav-facts').textContent=ids.length||'';
     var h='';
     if(p&&p.built_from){ h+='<div class="notice info" role="note"><div>Read from the host’s projection, built <span class="mono">'+esc(fmtDate(p.built_from.built_at))+'</span> from <span class="mono" title="'+esc(p.built_from.facts_sha256)+'">facts '+esc(String(p.built_from.facts_sha256).slice(7,19))+'</span> and <span class="mono" title="'+esc(p.built_from.findings_sha256)+'">findings '+esc(String(p.built_from.findings_sha256).slice(7,19))+'</span>. The members are the authority; the view cannot hash them, so a mismatch is the host’s to report. When each fact was learned, its sources, version and why it was pinned live in shared/facts.yaml and are not in the projection.</div></div>'; }
     if(!ids.length){
@@ -2673,7 +2633,6 @@ body.fresh .booth-edge{display:none}
     var F=fnds(), ids=Object.keys(F);
     var counts={proposed:0,verified:0,rejected:0,superseded:0}; ids.forEach(function(id){ counts[F[id].status]=(counts[F[id].status]||0)+1; });
     $('findings-count').textContent=ids.length?(counts.verified+' verified · '+counts.proposed+' proposed · '+counts.rejected+' rejected'+(counts.superseded?' · '+counts.superseded+' replaced':'')):'';
-    $('nav-findings').textContent=ids.length||'';
     if(!ids.length){ $('findings-body').innerHTML='<div class="empty-state"><b>No findings yet.</b> '+esc(TheAgent('synthesis'))+' works them out from the pins once the research is in.</div>'; return; }
     var order={proposed:0,rejected:1,verified:2,superseded:3};
     ids.sort(function(a,b){ return (order[F[a].status]-order[F[b].status])||a.localeCompare(b); });
@@ -2868,27 +2827,7 @@ body.fresh .booth-edge{display:none}
   }
 
   function renderTop(){
-    var b=lockItems();
-    var lb=$('lockBtn');
-    // One needs indicator (owner, 9 Nov 2026): the count is Decisions'; the
-    // button says in words why it waits, never with a badge of its own.
-    lb.textContent='Lock and accept'+(b.length?' · '+b.length:'');
-    lb.title=b.length?b.length+' '+(b.length===1?'settles':'settle')+' before it can lock: open to see '+(b.length===1?'it':'them'):'Nothing blocks the lock';
-    // Your name, once known, and a way to change it; asked for only when needed.
-    var nm=myName();
-    $('who-line').innerHTML=nm?'Checks signed as <b>'+esc(nm)+'</b>'+(WHO.shell?'':' ·'):'';
-    $('whoBtn').hidden=!nm||!!WHO.shell;
-    var rb=$('researchBtn');
-    rb.textContent=isObj(D().report)?'Run again…':'Run research';
-    var ok=gateReached('research');
-    rb.setAttribute('aria-disabled', ok?'false':'true');
-    rb.title=ok?'research_lens: one run per lens × market ('+(8*arr(camp().markets&&camp().markets.value).length)+' runs)':'Research needs the created and research gates: '+missingFor('created').concat(missingFor('research')).map(function(f){return f.label;}).join(', ');
-    var m=(window.__CLAN__||{}).manifest||{};
     $('docfoot').innerHTML=usedIn().length?'<span>'+esc(usedText(usedIn()))+'</span>':'';
-    var sb=$('synthBtn'), hasPins=Object.keys(pins()).length>0;
-    sb.setAttribute('aria-disabled', hasPins?'false':'true');
-    sb.title=hasPins?'Ask '+theAgent('synthesis')+' to find the points in the pinned facts':TheAgent('synthesis')+' reads the pins; there are none yet';
-    $('extractBtn').title='Ask '+theAgent('knowledge')+' to read the ask again';
     $('findings-lede').textContent=TheAgent('synthesis')+'’s points, drawn from the pins. Each stays a proposal until a person agrees to it; nothing unverified enters the layers.';
   }
 
@@ -3337,7 +3276,6 @@ body.fresh .booth-edge{display:none}
   // sphere once NapkinRoles.auto() hydrates it (without WebGL the frame stays).
   function sphereTag(r, size, state){ var R=roles(); return R?R.tag(r, {size:size, state:state||'idle', decorative:true}):''; }
   STAGES.forEach(function(S){ S.who=TheAgent(WORK_ROLE[S.k]); });
-  function lensOf(from){ var m=/^([a-z_]+)(\/|$)/.exec(String(from||'')); return m&&LENS[m[1]]?m[1]:''; }
   ICON.doc='<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M4 1.8h5.2L12.5 5v9.2H4Z M9 1.8V5h3.5"/></svg>';
   ICON.chev='<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="m4 6 4 4 4-4"/></svg>';
 
@@ -3993,7 +3931,6 @@ body.fresh .booth-edge{display:none}
     var ae=document.activeElement, keep=null;
     if(ae&&ae.id&&el.contains(ae)) keep={id:ae.id, s:ae.selectionStart, e:ae.selectionEnd};
     var T=thread(), fresh=!T.length&&!Object.keys(camp()).length;
-    $('nav-start-a').hidden=!T.length;
     document.body.classList.toggle('fresh', (fresh&&!CHAT.job)||backToAsk());
     if(!T.length && !fresh && !CHAT.job){ el.hidden=true; el.innerHTML=''; return; }
     el.hidden=false;
@@ -4333,13 +4270,6 @@ body.fresh .booth-edge{display:none}
   function staleText(kinds){
     return 'Since this report: '+(kinds.length>1?kinds.slice(0,-1).join(', ')+' and '+kinds[kinds.length-1]:kinds[0])+'.';
   }
-  // Refresh report: highlighted only when the report is out of date; on a
-  // locked report it is not offered to press (it would be refused).
-  function refreshBtn(stale, title){
-    var lk=reportLocked(), off=CHAT.reportBusy||lk;
-    return '<button type="button" class="btn sm'+(stale.length&&!lk?' primary':'')+'" data-act="report-refresh"'+(off?' disabled':'')
-      +((lk||title)?' title="'+esc(lk?'The report is locked: this version is the one agreed to.':title)+'"':'')+'>'+(CHAT.reportBusy?'Refreshing…':'Refresh')+'</button>';
-  }
   // ── the report, as the mock draws it (features/research-new-ui.clan) ────
   // A dark title band and the stat row; 00 the ask; the headline and the
   // summary, whose figures are the OS's fields inline; one numbered section
@@ -4557,23 +4487,6 @@ body.fresh .booth-edge{display:none}
     return '<section class="rp-sec" id="rp-notr">'+rpHead(n, 'Scope', 'Not researched')+'<div class="rp-notr">'+nr.map(function(x){
       return '<span><i class="sq none" aria-hidden="true"></i><b>'+esc(lensName(x.lens))+'</b>'+(x.market?' · '+esc(x.market):' · every market')+' <span class="muted">'+esc(x.reason)+'</span></span>'; }).join('')+'</div></section>';
   }
-  // 08 — where sources disagree: each value, which was picked and why.
-  function rpContest(c){
-    var A=addr('selection.contested['+c.id+']'), open=c.status==='open', dec=c.decided_by?decById(c.decided_by):null;
-    var vals=arr(c.values), nums=vals.every(function(v){ return typeof v.value==='number'; }), max=nums?Math.max.apply(null, vals.map(function(v){ return Math.abs(v.value); }).concat([0])):0;
-    var won=vals.filter(function(v){ return !open&&c.chosen===v.fact_id; })[0];
-    var h='<div class="rp-ct" id="rct-'+esc(slug(c.id))+'" data-anchor="'+esc(c.id)+'" data-address="'+esc(A)+'"><div class="rp-ct-top"><b>'+esc(keyWords(c.key))+'</b>'
-      +'<span class="pill '+(open?'alert':'ok')+'"><span class="d"></span>'+(open?'open · nothing picked':'resolved'+(won?' · '+esc(won.from)+' chosen':''))+'</span></div><div class="rp-vs">';
-    vals.forEach(function(v){ var ch=!open&&c.chosen===v.fact_id, lo=!open&&!ch;
-      h+='<div class="rp-side'+(ch?' won':lo?' lost':'')+'"><span class="tag">'+(ch?'Chosen':lo?'Not chosen · kept':'Value')+'</span><span class="v">'+esc(fmtPinValue({value:v.value, unit:v.unit}))+'</span>'
-        +'<span>'+(pins()[v.fact_id]?pinChip(v.fact_id):'<span class="mono">'+esc(v.fact_id)+'</span> · layer row, not pinned')+'</span><span class="muted">from '+esc(v.from)+(arr(v.sources).length?' · '+esc(arr(v.sources).join(', ')):'')+'</span></div>'; });
-    if(nums&&max>0) h+='<div class="rp-scale" aria-hidden="true"><i class="tick" style="left:0">0</i><i class="tick" style="left:100%">'+esc(fmtPinValue({value:Math.round(max*1.15*1000)/1000, unit:vals[0].unit}))+'</i>'
-      +vals.map(function(v){ return '<i class="mk'+(!open&&c.chosen===v.fact_id?' won':'')+'" style="left:'+(Math.abs(v.value)/(max*1.15)*100).toFixed(1)+'%"></i>'; }).join('')+'</div>';
-    h+='</div><div class="rp-ct-why">'+(!open&&c.reason?'<span><b>Why</b> · '+esc(c.reason)+(dec?' · '+esc(human(dec.actor||dec.agent))+' · '+esc(fmtWhen(dec.timestamp)):'')+'</span>':'<span class="muted">Two sources give different values. Nothing is picked until a person does.</span>')
-      +'<button type="button" class="linkbtn no-print" data-act="resolve" data-contest="'+esc(c.id)+'" data-address="'+esc(A)+'">'+(open?'Resolve…':'Change the pick…')+'</button>'
-      +'<button type="button" class="linkbtn no-print" data-act="why" data-path="selection.contested['+esc(c.id)+']" data-address="'+esc(A)+'">Why is this here?</button></div></div>';
-    return h;
-  }
   // ════════════════════════════════════════════════════════════════════════
   // the evidence (features/research-new-ui, design/evidence-panel-final.md):
   // one model and one set of numbers. The Evidence box, a section's trace,
@@ -4713,10 +4626,8 @@ body.fresh .booth-edge{display:none}
     return order.sort(function(a, b){ return at(a.lens)-at(b.lens); });
   }
 
-  // ── the Evidence box, a section's trace, and what lights in the report ──
-  var EV={open:{}, q:'', pages:{}, data:null, model:null};
-  try{ EV.open=JSON.parse(localStorage.getItem('clan.research.evopen')||'{}')||{}; }catch(e){ EV.open={}; }
-  function evSave(){ try{ localStorage.setItem('clan.research.evopen', JSON.stringify(EV.open)); }catch(e){} }
+  // ── the evidence model, and what lights in the report ──
+  var EV={data:null, model:null};
   function evm(){ var d=D(); if(EV.data!==d||!EV.model){ EV.data=d; EV.model=evidenceModel(d); } return EV.model; }
   function plural(n, w, ws){ return n+' '+(n===1?w:(ws||w+'s')); }
   function evSec(id){ return arr(evm().sections).filter(function(s){ return s.id===id; })[0]||null; }
@@ -4746,151 +4657,9 @@ body.fresh .booth-edge{display:none}
     var n=arr(V&&V.decisions).filter(function(b){ return b&&b.decision&&b.decision.kind==='approve'&&arr(b.targets).some(function(t){ return t&&t.here!==false; }); }).length; return 'v'+Math.max(1,n); }
   function feedbackDoc(){ return {version:docVersion(), title:researchTitle()}; }
   window.ClanFeedbackDoc=feedbackDoc;
-  function pinSid(id){ var p=pins()[id]; return arr(p&&p.sources).filter(function(x){ return /^src_/.test(x); })[0]||''; }
-  // A pin's long name, for its tooltip: the sentence that cites it, its quote,
-  // its label, its id. Never its key.
-  function evTitle(id){
-    var E=evm(), l=E.pin[id]&&E.pin[id].lines[0], line=l?E.lines.filter(function(x){ return x.ref===l; })[0]:null;
-    if(line&&line.text) return line.text;
-    var p=pins()[id]||{}, q=isObj(p.quotes)?String(p.quotes[pinSid(id)]||p.quotes[Object.keys(p.quotes)[0]]||''):'';
-    return q||pinLabel(p)||id;
-  }
-  function confDots(c){ c=String(c||''); var w={high:'high', medium:'med', med:'med', low:'low'}[c]||'low';
-    return '<span class="conf" data-c="'+w+'" role="img" aria-label="'+esc('Confidence: '+(c||'not given'))+'"><i></i><i></i><i></i></span>'; }
-  function evRow(id, cls){
-    var p=pins()[id]||{}, s=srcRecs()[pinSid(id)]||{}, v=fmtAny(p), txt=v.length>16;
-    return '<button type="button" class="ev-row'+(txt?' txt':'')+(cls?' '+cls:'')+'" data-ev-sel="'+esc(id)+'" data-ev-ids="'+esc(id)+'" title="'+esc(evTitle(id))+'"><span class="v">'+esc(clipT(v, txt?140:30))+'</span>'
-      +'<span class="l">'+esc(clipT(pinLabel(p)||'A fact', 90))+'<small>'+(p.market?esc(p.market)+' · ':'')+confDots(p.confidence)+(s.publisher||s.domain?' · '+esc(s.publisher||s.domain):'')+'</small></span></button>';
-  }
-  function evMerged(row){
-    if(row.ids.length===1) return evRow(row.ids[0]);
-    var names=[], by={}; row.ids.forEach(function(id){ var n=citeName(id)||'No source record'; if(!by[n]){ by[n]=[]; names.push(n); } by[n].push(id); });
-    var txt=row.v.length>16;
-    return '<div class="ev-merged" data-ev-ids="'+esc(row.ids.join(' '))+'"><div class="ev-mh'+(txt?' txt':'')+'"><span class="v">'+esc(clipT(row.v, txt?140:30))+'</span><span class="l">'+esc(clipT(pinLabel(pins()[row.ids[0]])||'A fact', 90))
-      +'<small>'+plural(row.ids.length, 'pin')+' · '+plural(names.length, 'source')+'</small></span></div>'
-      +'<div class="ev-chips">'+names.map(function(n){ var ids=by[n];
-        return '<span class="ev-cpub">'+(ids.length===1?'<button type="button" class="ev-chip" data-ev-sel="'+esc(ids[0])+'" data-ev-ids="'+esc(ids[0])+'" title="'+esc(evTitle(ids[0]))+'">'+esc(n)+'</button>'
-          :esc(n)+ids.map(function(id, i){ return ' <button type="button" class="ev-chip" data-ev-sel="'+esc(id)+'" data-ev-ids="'+esc(id)+'" title="'+esc(evTitle(id))+'" aria-label="'+esc(n+', pin '+(i+1))+'">'+(i+1)+'</button>'; }).join(''))+'</span>'; }).join('')+'</div></div>';
-  }
-  function evPaged(k, list, fn, size){
-    size=size||20; var n=EV.pages[k]||size;
-    return list.slice(0, n).map(function(x){ return fn(x); }).join('')
-      +(list.length>n?'<button type="button" class="linkbtn ev-more" data-act="ev-more" data-k="'+esc(k)+'" data-n="'+(size===8?list.length:n+20)+'">'+(size===8?'Show all '+list.length:'Show '+Math.min(20, list.length-n)+' more of '+(list.length-n))+'</button>':'');
-  }
-  function evFamsHtml(key, fams){
-    return fams.map(function(f){ var k=key+'|'+f.key, open=!!EV.q||!!EV.open[k];
-      return '<details class="ev-fam" data-evg="'+esc(k)+'"'+(open?' open':'')+'><summary data-ev-ids="'+esc(f.ids.join(' '))+'"><span>'+esc(f.label+(f.market?' · '+f.market:''))+'</span>'
-        +'<span class="ev-gm">'+plural(f.ids.length, 'pin')+(f.rows.length<f.ids.length?' · '+plural(f.rows.length, 'value'):'')+'</span></summary>'
-        +(open?'<div class="ev-fb">'+evPaged(k, f.rows, evMerged)+'</div>':'')+'</details>'; }).join('');
-  }
-  function evPubRow(g){
-    var ids=g.pins.join(' '), meta=' · '+plural(g.docs.length, 'doc')+(g.newest?' · '+monthOf(g.newest):''), dot='<span class="tier t-'+esc(g.tier)+'" aria-hidden="true"></span>';
-    if(g.docs.length===1) return '<button type="button" class="ev-pub" data-ev-sel="'+esc(g.docs[0])+'" data-ev-ids="'+esc(g.docs[0])+'">'+dot+'<span class="l"><b>'+esc(g.name)+'</b>'+esc(meta)+'</span><span class="ct">'+plural(g.pins.length, 'fact')+'</span></button>';
-    return '<details class="ev-pubg"><summary class="ev-pub" data-ev-ids="'+esc(g.docs.join(' '))+'">'+dot+'<span class="l"><b>'+esc(g.name)+'</b>'+esc(meta)+'</span><span class="ct">'+plural(g.pins.length, 'fact')+'</span></summary>'
-      +g.docs.map(function(s){ var x=srcRecs()[s]||{}; return '<button type="button" class="ev-doc" data-ev-sel="'+esc(s)+'" data-ev-ids="'+esc(s)+'">'+esc(clipT(x.title||x.domain||'A document', 90))+(x.published_at?'<small>'+esc(monthOf(x.published_at))+'</small>':'')+'</button>'; }).join('')+'</details>';
-  }
-  function evTierLine(ids){ var t={primary:0, secondary:0, tertiary:0}; ids.forEach(function(s){ var x=srcRecs()[s]; if(x&&x.tier in t) t[x.tier]++; });
-    return [['primary','pri'],['secondary','sec'],['tertiary','ter']].map(function(x){ return t[x[0]]+' '+x[1]; }).join(' · '); }
   function lensOfPin(id){ var p=pins()[id]; return p?KEY_LENS[String(p.key||'').split('.')[0]]||'':''; }
   function lensTitle(l){ var s=arr(evm().sections).filter(function(x){ return x.lens===l; })[0]; return s?secName(s):l?lensName(l):'Other'; }
   function lensOrder(){ return LENSES.map(function(L){ return L.k; }); }
-  function chkFor(ref){ return checks().filter(function(c){ return c.open&&c.ref===ref; })[0]||null; }
-  function fndHead(fid){
-    var f=fnds()[fid]||{}, st=f.status||'proposed', c=chkFor(fid);
-    return '<div class="ev-fh"><button type="button" class="ev-fbtn" data-ev-sel="'+esc(fid)+'" data-ev-ids="'+esc(fid)+'" title="'+esc(f.statement||'')+'"><b>F'+esc(fno(fid))+'</b> '+esc(clipT(f.statement||'A finding', 110))+'</button>'
-      +'<span class="st-pill '+(st==='verified'?'ok':st==='rejected'||st==='superseded'?'mute':'warn')+'">'+esc(st==='superseded'?'replaced':st)+'</span>'
-      +(c&&!reportLocked()?'<button type="button" class="ev-call" data-act="chk-sel" data-chk="'+esc(chkId(c))+'">Your call</button>':'')+'</div>';
-  }
-  function gapRow(g){
-    var nr=notRun(g);
-    return '<div class="rp-gp" id="gapr-'+esc(slug(g.id))+'"><i class="sq '+(nr?'none':'empty')+'" aria-hidden="true"></i><div><div class="rp-gp-k"><b>'+(nr?'Not looked up':'Not found')+'</b>'
-      +(g.lens?'<span class="pill">'+esc(lensName(g.lens))+'</span>':'')+(g.market?'<span class="pill">'+esc(g.market)+'</span>':'')+'</div><clan-field ref="'+esc(g.id)+'" as="gap" keep>'+esc(gapWords(g.searched))+'</clan-field>'
-      +'<div class="rp-gp-d">'+(arr(g.sources_tried).length?'Sources tried: '+esc(arr(g.sources_tried).join(', '))+'<br>':'')+(g.note?esc(gapWords(g.note)):'')+'</div></div>'
-      +'<button type="button" class="linkbtn no-print" data-act="gap-ask" data-gap="'+esc(g.id)+'" title="Put this in Ask the research; nothing runs until you press Ask">Research this</button></div>';
-  }
-  var COV_WORD={filled:'filled, corroborated', thin:'thin, single source', empty:'searched, nothing found'};
-  function covSq(lens, m){
-    var S=sel(), cbm=isObj(S.coverage_by_market)?S.coverage_by_market:{}, v=cbm[m]&&cbm[m][lens], run=arr(S.lenses_run).filter(function(x){ return x&&x.lens===lens&&x.market===m; })[0];
-    return '<i class="sq '+esc(v||'n')+'" title="'+esc(lensName(lens)+' · '+m+' · '+(COV_WORD[v]||'no run recorded')+(run?' · ran '+fmtWhen(run.ran_at)+(run.handler?' · '+run.handler:''):''))+'"></i>';
-  }
-  // Search: label, value, publisher and title, over every pin and source.
-  function evMatch(q){
-    q=String(q||'').trim().toLowerCase(); if(!q) return null;
-    var o={}, P=pins(), S=srcRecs(), E=evm();
-    var srcText=function(x){ x=x||{}; return [x.publisher, x.domain, x.title].join(' '); };
-    Object.keys(P).forEach(function(id){ var p=P[id]; if([pinLabel(p), fmtAny(p), p.market].concat(arr(p.sources).map(function(s){ return srcText(S[s]); })).join(' ').toLowerCase().indexOf(q)>=0) o[id]=1; });
-    Object.keys(E.src).forEach(function(s){ if(srcText(S[s]).toLowerCase().indexOf(q)>=0) o[s]=1; });
-    return o;
-  }
-  function evGroup(k, title, meta, hits, body){
-    var open=EV.q?hits>0:!!EV.open[k];
-    return '<details class="ev-g" data-evg="'+esc(k)+'"'+(open?' open':'')+'><summary><span class="ev-gt">'+esc(title)+'</span><span class="ev-gm">'+meta+'</span></summary>'+(open?'<div class="ev-gb">'+body()+'</div>':'')+'</details>';
-  }
-  function evGroupsHtml(E){
-    var c=E.counts, F=fnds(), SR=srcRecs(), M=evMatch(EV.q), keep=function(id){ return !M||!!M[id]; };
-    var srcIn=function(g){ return Object.keys(E.src).filter(function(s){ return E.src[s].group===g; }); };
-    var feedSrc=srcIn('feeds').filter(function(s){ return keep(s)||E.src[s].pins.some(keep); });
-    var feedPins=Object.keys(E.pin).filter(function(id){ return E.pin[id].group==='feeds'&&keep(id); });
-    var consPins=Object.keys(E.pin).filter(function(id){ return E.pin[id].group==='considered'&&keep(id); });
-    var unPins=Object.keys(E.pin).filter(function(id){ return E.pin[id].group==='unused'&&keep(id); });
-    var unSrc=srcIn('unused').filter(keep);
-    var fb=factsByFinding(E, F), h='';
-    h+=evGroup('sources', 'Sources', c.feeds.sources+' feed · '+esc(evTierLine(srcIn('feeds'))), feedSrc.length, function(){
-      return evPaged('sources:list', sourcesByPublisher(feedSrc, SR, E), evPubRow, M?999:8); });
-    h+=evGroup('facts', 'Facts', c.feeds.pins+' feed · '+esc(fb.findings.map(function(x){ return 'F'+fno(x.fid)+' '+x.ids.length; }).concat(['cited direct '+c.feeds.direct]).join(' · ')), feedPins.length, function(){
-      var o='';
-      fb.findings.forEach(function(x){ var ids=x.ids.filter(keep); if(M&&!ids.length) return; o+='<div class="ev-sub">'+fndHead(x.fid)+evPaged('facts:'+x.fid, ids, evRow)+'</div>'; });
-      var dn=0; fb.direct.forEach(function(d){ dn+=d.ids.filter(keep).length; });
-      if(dn) o+='<div class="ev-sub"><h6>Cited straight by a sentence · '+dn+'</h6>'+fb.direct.map(function(d){ var ids=d.ids.filter(keep); if(!ids.length) return ''; var s=evSec(d.sec);
-        return '<p class="ev-at">'+esc(s?pad2(s.n)+' '+secName(s):'Headline and summary')+'</p>'+evPaged('facts:direct:'+d.sec, ids, evRow); }).join('')+'</div>';
-      return o||'<p class="ev-empty">No fact matches.</p>'; });
-    h+=evGroup('contests', 'Where sources disagree', String(c.contests), M?0:c.contests, function(){
-      return E.contests.length?E.contests.map(rpContest).join(''):'<p class="ev-empty">No two sources gave different values for the same figure.</p>'; });
-    h+=evGroup('considered', 'Considered, not chosen', plural(c.considered.findings, 'finding')+' · '+plural(c.considered.pins, 'fact'), M?consPins.length:1, function(){
-      var o='', losers=Object.keys(E.losers).filter(function(id){ return pins()[id]&&keep(id); });
-      if(!M&&E.consF.length) o+='<div class="ev-sub"><h6>Findings the summary didn’t take · '+E.consF.length+'</h6>'+E.consF.map(fndHead).join('')+'</div>';
-      var only=consPins.filter(function(id){ return !E.losers[id]; });
-      if(only.length) o+='<div class="ev-sub"><h6>Facts only they rest on · '+only.length+'</h6>'+only.map(function(id){ return evRow(id); }).join('')+'</div>';
-      if(losers.length) o+='<div class="ev-sub"><h6>Not chosen where sources disagree · '+losers.length+'</h6>'+losers.map(function(id){ return evRow(id, 'rej'); }).join('')+'</div>';
-      if(!M&&E.excluded.length) o+='<div class="ev-sub"><h6>Excluded · '+E.excluded.length+'</h6>'+E.excluded.map(function(e){ var p=pins()[e.fact_id];
-        return '<p class="ev-ex"><b>'+esc(p?pinLabel(p):'A fact read, not pinned')+'</b> · '+esc(e.reason||'no reason given')+'</p>'; }).join('')+'</div>';
-      return o||'<p class="ev-empty">Nothing was weighed and set aside.</p>'; });
-    h+=evGroup('unused', 'Not used', plural(c.unused.pins, 'fact')+' · '+plural(c.unused.sources, 'source'), unPins.length+unSrc.length, function(){
-      var o='<p class="ev-note">Pinned while researching, but no sentence or finding rests on them.</p>';
-      var by={}, order=[]; unPins.forEach(function(id){ var l=lensOfPin(id); if(!by[l]){ by[l]=[]; order.push(l); } by[l].push(id); });
-      var lo=lensOrder(); order.sort(function(a, b){ var x=lo.indexOf(a), y=lo.indexOf(b); return (x<0?99:x)-(y<0?99:y); });
-      order.forEach(function(l){ o+='<div class="ev-sub"><h6>'+esc(lensTitle(l))+' · '+by[l].length+'</h6>'+evFamsHtml('unused:'+l, evFamilies(by[l], pins(), fmtAny))+'</div>'; });
-      if(unSrc.length) o+='<div class="ev-sub"><h6>Sources behind these only · '+unSrc.length+'</h6>'+evPaged('unused:src', sourcesByPublisher(unSrc, SR, E), evPubRow)+'</div>';
-      return o; });
-    h+=evGroup('gaps', 'Gaps', String(c.gaps), M?0:c.gaps, function(){
-      if(!E.gaps.length) return '<p class="ev-empty">Nothing was looked for and not found.</p>';
-      return gapsByLens(E.gaps, lensOrder()).map(function(x){ var ms=Object.keys(x.markets);
-        return '<details class="ev-fam" data-evg="gaps|'+esc(x.lens)+'"'+(EV.open['gaps|'+x.lens]?' open':'')+'><summary><span>'+esc(lensTitle(x.lens))+'</span><span class="ev-gm">'+ms.map(function(m){ return esc(m)+' '+x.markets[m]; }).join(' · ')+(ms.length?'':String(x.gaps.length))+'</span></summary>'
-          +(EV.open['gaps|'+x.lens]?'<div class="ev-fb">'+evPaged('gaps:'+x.lens, x.gaps, gapRow)+'</div>':'')+'</details>'; }).join(''); });
-    if(M&&!Object.keys(M).length) h='<p class="ev-empty">No fact or source matches “'+esc(EV.q)+'”.</p>'+h;
-    return h;
-  }
-  function evTopHtml(E){
-    var c=E.counts, ms=marketsAll();
-    var h='<p class="ev-feeds"><b>Feeds the report</b><span>'+plural(c.feeds.pins, 'pin')+' · '+plural(c.feeds.sources, 'source')+' · '+c.feeds.findings+' of '+plural(c.findings, 'finding')+'</span></p>';
-    if(E.sections.length) h+='<div class="ev-lens" role="list" aria-label="By lens"><div class="ev-lh" aria-hidden="true"><span>By lens</span><span>used / pinned</span><span>'+ms.map(esc).join(' ')+'</span><span>gaps</span></div>'
-      +E.sections.map(function(s){ var g=E.gaps.filter(function(x){ return x.lens===s.lens; }).length;
-        return '<button type="button" role="listitem" class="ev-lrow" data-act="ev-sec" data-sec="'+esc(s.id)+'" data-ev-ids="'+esc(s.cited.join(' '))+'" title="'+esc('Open what is behind '+pad2(s.n)+' '+secName(s))+'"><span class="l">'+pad2(s.n)+' '+esc(secName(s))+'</span><span class="u">'+s.cited.length+' / '+s.pinned.length+'</span>'
-          +'<span class="c">'+(s.lens?ms.map(function(m){ return covSq(s.lens, m); }).join(''):'')+'</span><span class="g">'+(g||'')+'</span><span class="ar" aria-hidden="true">›</span></button>'; }).join('')+'</div>';
-    return h;
-  }
-  function renderEvidence(){
-    var box=$('evbox'); if(!box) return;
-    var r=D().report, E=evm(), c=E.counts;
-    box.hidden=false;
-    $('ev-tot').textContent=c.pins||c.sources?plural(c.sources, 'source')+' · '+plural(c.pins, 'pin'):'';
-    var q=$('ev-q'); if(q) q.hidden=!c.pins;
-    if(!isObj(r)&&!c.pins){ $('ev-top').innerHTML='<p class="ev-empty">Evidence appears once research has pinned facts.</p>'; $('ev-body').innerHTML=''; return; }
-    if(!c.pins){ $('ev-top').innerHTML='<p class="ev-empty">Nothing pinned yet. Run research.</p>'; $('ev-body').innerHTML=''; return; }
-    $('ev-top').innerHTML=evTopHtml(E);
-    $('ev-body').innerHTML=evGroupsHtml(E);
-  }
-  function evBody(){ var b=$('ev-body'); if(b) b.innerHTML=evGroupsHtml(evm()); }
   // The sentences that cite these pins, sources or findings (themselves, or
   // through a finding that rests on them), lit in the report.
   function evLinesFor(ids){
@@ -4950,7 +4719,6 @@ body.fresh .booth-edge{display:none}
   function renderReport(){
     EV.model=null;
     var el=$('report'), r=D().report;
-    $('nav-report-a').hidden=!isObj(r);
     if(!isObj(r)){ el.hidden=true; el.innerHTML=''; MOUNTED=null; return; }
     el.hidden=false;
     var lk=reportLocked(), stale=reportStale(r), layout=typeof r.layout==='string'&&!!window.ClanFields&&!arr(r.sections).length, n=0;
@@ -5058,26 +4826,12 @@ body.fresh .booth-edge{display:none}
   function renderInspector(){
     var r=D().report, has=isObj(r), lk=reportLocked(), stale=has?reportStale(r):[], open=has?openChecks():0;
     var st=reportStatus(r, lk, stale.length>0, open);
-    var pill=$('rbox-status'); pill.textContent=st.label; pill.className='pill'+(st.tone==='ok'?' ok':st.tone==='warn'?' warn':'');
-    $('rbox-when').textContent=has&&r.built_at?'written '+fmtWhen(r.built_at):'';
-    $('rbox-refresh').innerHTML=has?refreshBtn(stale, stale.length?staleText(stale)+' compose_report re-composes it.':'compose_report: re-compose from the document as it stands'):'';
-    var more='', conf=has?arr(r.confirm):[];
-    if(conf.length) more+='<details><summary>Confirm before the brief · '+conf.length+'</summary><ul>'+conf.map(function(c){
-      var k=(/#campaign\.([a-z_]+)$/.exec(String(c&&c.address||''))||[])[1];
-      return '<li>'+(k&&FIELD[k]?'<a href="#field-'+esc(k)+'" data-act="goto-confirm" data-field="'+esc(k)+'">'+esc(c.label)+'</a>':'<b>'+esc(c&&c.label)+'</b>')+(c&&c.why?' — '+esc(c.why):'')+'</li>'; }).join('')+'</ul></details>';
-    more+='<details><summary>How it ran</summary><p style="margin:8px 0 0">The request, each stage and your answers.'+(has&&r.handler?' Written by '+esc(r.handler)+'.':'')+'</p><p style="margin:6px 0 0"><button type="button" class="linkbtn" data-act="show-run">'+(document.body.classList.contains('show-run')?'Hide the run':'Show the run')+'</button></p></details>';
-    $('rbox-more').innerHTML=more;
-    // Under the ask in the report once there is one (the mock); here until then.
-    $('extractBtn').hidden=has;
     var np=Object.keys(pins()).length;
     $('insp-peek').textContent=st.label+(open&&!lk?' · '+open+' need'+(open===1?'s':'')+' your call':'')+(np?' · '+np+' pin'+(np===1?'':'s'):'');
-    renderEvidence();
     sendBar(st, has, lk);
     renderSel();
   }
-  // What the OS bar shows (clan:bar, app/src/shell/appBar.ts): the report's
-  // state. Continue in, Share and Export are the bar's own; Refresh, Lock and
-  // accept and Run research are the Report box's (decision, 9 Nov).
+  // What the OS bar shows (clan:bar, app/src/shell/appBar.ts). Continue in, Share and Export are the bar's own.
   // The OS bar (the design's Brief-tab parity): Redo ▾ and Save · PDF ▾ live there and nowhere else;
   // Lock stays the panel's one primary. Continue in begins with why the report is not brief-ready yet.
   function barItems(st, has, lk){
@@ -5340,14 +5094,6 @@ body.fresh .booth-edge{display:none}
   function pinSource(fid){ var p=pins()[fid], s=arr(p&&p.sources).filter(function(x){ return /^src_/.test(x); })[0]; return s?srcName(s):''; }
   // The OS's money and counts; this view's own percent units.
   function fmtAny(v){ return window.ClanFields&&ClanFields.format&&!/^percent/.test(v&&v.unit||'')?ClanFields.format(v):fmtPinValue(v); }
-  // Who a contest value came from, in words: its source, or the Research agent's lens.
-  function fromName(v){
-    var s=srcName(arr(v.sources).filter(function(x){ return /^src_/.test(x); })[0]||'');
-    if(s) return s;
-    var l=lensOf(v.from), m=String(v.from||'').split('/')[1];
-    if(l) return TheAgent('research')+' ('+lensName(l)+(m?', '+(MARKET[m]||m):'')+')';
-    return human(v.from)||'a source';
-  }
   function contestWhat(c){
     var v=arr(c.values)[0]||{}, p=pins()[v.fact_id];
     if(p&&window.ClanFields&&ClanFields.label) return ClanFields.label(p);
@@ -5440,11 +5186,8 @@ body.fresh .booth-edge{display:none}
     var g=arr(f.cites).filter(function(x){ return excludedIds()[x]; });
     return g.length?'It rests on a fact someone marked wrong'+(g.length>1?' ('+g.length+' of them)':'')+'. If there is a new point in its place, check that one and take this one out.':'';
   }
-  // The answers to one check where it is asked: the side panel's Your call box
-  // ('box') or the selected finding's card ('card'). Cut asks why, inline,
-  // where it was pressed; a pick between sources asks why the same way.
-  // Locked, nothing is answered.
-  var CHK_WHY=['It’s newer','The source is more trusted','It fits the market we’re in'];
+  // The answers to a finding's check on its own card ('card'; the panel's Your call box has its own,
+  // callActs). Cut asks why, inline, where it was pressed. Locked, nothing is answered.
   function chkAnswers(c, where){
     if(chkLocked()) return '';
     var ui=CHK.ui[c.ref]||{}, busy=!!CHK.busy[c.ref], off=busy?' disabled':'', ref=esc(c.ref), wid=(where==='card'?'chkwhyc-':'chkwhy-')+slug(c.ref), W=' data-where="'+where+'"';
@@ -5458,38 +5201,7 @@ body.fresh .booth-edge{display:none}
       return '<span class="nb-act"><button type="button" class="pri" data-act="chk-yes" data-ref="'+ref+'"'+W+off+'>'+(busy?'Saving…':'Keep')+'</button>'
         +'<button type="button" data-act="chk-no" data-ref="'+ref+'"'+W+off+'>Cut</button></span>'+fail;
     }
-    if(c.kind==='contest'){
-      var vs=arr((contestById(c.ref)||{}).values);
-      if(ui.mode==='pick'&&here){
-        var pv=vs.filter(function(v){ return v.fact_id===ui.fid; })[0]||{};
-        return '<div class="rc-why"><label for="'+wid+'">Why '+esc(fmtAny(pv))+'? Pick a reason, or say it.</label>'
-          +'<span class="nb-act">'+CHK_WHY.map(function(r){ return '<button type="button" data-act="chk-reason" data-ref="'+ref+'" data-why="'+esc(r)+'"'+W+off+'>'+esc(r)+'</button>'; }).join('')+'</span>'
-          +'<input type="text" id="'+wid+'" data-ref="'+ref+'" value="'+esc(ui.why||'')+'" placeholder="Or say why" autocomplete="off"'+off+'>'
-          +'<span class="nb-act"><button type="button" class="pri" data-act="chk-use" data-ref="'+ref+'"'+W+off+'>'+(busy?'Saving…':'Use '+esc(fmtAny(pv)))+'</button>'
-          +'<button type="button" data-act="chk-cancel" data-ref="'+ref+'"'+W+off+'>Back</button></span></div>'+fail;
-      }
-      // Each choice carries what its source said and a way to go and read it: a pick is made on evidence.
-      return '<div class="rc-opts">'+vs.map(function(v){
-          var sid=arr(v.sources).filter(function(x){ return /^src_/.test(x); })[0]||'', s=srcRecs()[sid]||{}, q=(v.quotes||{})[sid], web=/^https?:\/\//.test(s.uri||'');
-          return '<div class="rc-opt"><button type="button" data-act="chk-pick" data-ref="'+ref+'" data-fid="'+esc(v.fact_id)+'"'+W+off+'><span>'+esc(fmtAny(v))+'</span><small>'+esc(fromName(v))+'</small></button>'
-            +(q||web?'<p class="rc-src">'+(q?'<q>'+esc(q)+'</q> ':'')+(web?'<a href="'+esc(s.uri)+'" target="_blank" rel="noopener noreferrer">Open the source ↗</a>':'')+'</p>':'')+'</div>'; }).join('')
-        +'</div><span class="nb-act"><button type="button" class="nb-link" data-act="chk-why" data-ref="'+ref+'">Where did this come from?</button></span>'+fail;
-    }
-    return '<span class="nb-act"><button type="button" class="pri" data-act="chk-open" data-ref="'+ref+'" data-note="'+esc(c.text||'')+'">Show me</button></span>';
-  }
-  // The one-line question the box asks, with what it rests on.
-  function chkQuestion(c){
-    var go=function(t){ return '<button type="button" class="nb-link" data-act="chk-sel" data-chk="'+esc(chkId(c))+'">'+esc(t)+'</button>'; };
-    if(c.kind==='finding'){
-      var f=fnds()[c.ref]||{}, n=Object.keys(fnds()).indexOf(c.ref)+1;
-      return {q:go('Finding '+n)+' rests on '+esc(chkRests(f))+'.'+(chkLocked()?'':' Keep it?'), note:chkGone(f)};
-    }
-    if(c.kind==='contest'){
-      var ct=contestById(c.ref)||{}, vs=arr(ct.values);
-      return {q:go(contestWhat(ct))+': '+(vs.length>2?'the sources disagree':'two sources disagree')+'. Which should the report use?',
-        from:vs.map(function(v){ return fromName(v)+' says '+fmtAny(v); }).join('. ')+'.'};
-    }
-    return {q:(c.label?go(c.label)+': ':'')+esc(c.text||'Something here needs a person before the lock.')};
+    return '';
   }
   // The selected finding's card (the mock's vFinding with its Your call): the
   // same question and answers as the box. Where it came from is the card
@@ -5528,66 +5240,13 @@ body.fresh .booth-edge{display:none}
     return 'Used in brief'+(named.length===1?' ':'s ')+listJoin(named)+(u.length>named.length?' and '+(u.length-named.length)+' more':'')+'.';
   }
   var NUM=['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve'];
-  // Your call · N open (the mock's .needs-box, the one place a check is
-  // answered): the check in hand as a one-line question, its answers, Next
-  // check to walk the rest, and how many are checked. The report itself only
-  // marks what needs a call; a click there selects it here.
-  function yourCallHtml(all, open, N){
-    var list=all.filter(function(c){ return c.open; }), cur=null;
-    list.forEach(function(c){ if(chkId(c)===CHK.at) cur=c; });
-    cur=cur||list[0];
-    var Q=chkQuestion(cur);
-    return '<div class="nb-h">Your call · '+open+' open</div>'
-      +'<p class="nb-t">'+Q.q+'</p>'+(Q.from?'<p class="nb-from">'+esc(Q.from)+'</p>':'')+(Q.note?'<p class="nb-note">'+esc(Q.note)+'</p>':'')
-      +'<div class="nb-ans" role="group" aria-label="Your answer">'+chkAnswers(cur, 'box')+'</div>'
-      +'<div class="nb-foot">'+(open>1?'<button type="button" class="nb-next" id="jb-next" data-act="chk-next">Next check ↓</button>':'')
-      +'<p class="nb-sub" role="status"><b>'+(N-open)+' of '+N+'</b> checked</p></div>';
-  }
-  function judgeBarHtml(all){
-    var N=all.length, open=all.filter(function(c){ return c.open; }).length, jn=TheAgent('review');
-    var L=window.ClanFields&&ClanFields.locked?ClanFields.locked():null;
-    var lockBtn=window.ClanFields?'<button type="button" class="jb-btn go" data-clf-lock>Lock the report</button>':'<button type="button" class="jb-btn go" data-act="lock">Lock the report</button>';
-    var h='<div class="jb-in">';
-    var used=usedIn(), usedP=used.length?' '+esc(usedText(used)):'';
-    // A part reopened for the client's change: the report is locked again
-    // once it is changed (the host's lock view says when it may be).
-    var LV=window.ClanFields&&ClanFields.view&&ClanFields.view(), lk=LV&&LV.lock||{}, re=L?arr(lk.reopened):[];
-    if(re.length){
-      var wait=lk.can_lock===false, rn=re.length===1?'A part is':(re.length<NUM.length?NUM[re.length]:String(re.length))+' parts are';
-      return h+'<p class="jb-text"><b>'+esc(jn)+' here: '+esc(rn.charAt(0).toLowerCase()+rn.slice(1))+' open for the client’s change.</b> Lock the report again when the change is made.'+usedP+'</p>'
-        +'<div class="jb-count"><button type="button" class="jb-btn go" data-clf-lock'+(wait?' disabled title="Everything listed has to be settled first"':'')+'>Lock the report again</button></div></div>';
-    }
-    // The client said no, or asked for changes, on this version: the report
-    // is locked but not agreed, so it is not offered for a brief yet (the
-    // shell's band says what to do next; os-layer §7.5.3).
-    var CA=L&&LV&&LV.client&&LV.client.answer;
-    if(CA&&CA.current&&CA.answer!=='accepted'){
-      var cn=String(CA.client&&CA.client.name||'').trim().split(/\s+/)[0]||'The client';
-      var op=arr(LV.client.parts).filter(function(p){ return p&&p.state!=='accepted'&&!p.answered; }).map(function(p){ return p.label||'a part'; });
-      var what=CA.answer==='rejected'?(op.length?' rejected '+listJoin(op):' rejected this report'):(op.length?' asked for a change on '+listJoin(op):' asked for changes to this report');
-      return h+'<p class="jb-text"><b>'+esc(jn)+' here: '+esc(cn+what)+'.</b> '+esc(op.length?(op.length===1?'It’s':'Each is')+' marked on the report. ':'')+'A brief can start from it once it is changed and locked again.'+usedP+'</p></div>';
-    }
-    if(L){
-      var by=L.who&&L.who.you?'You':(L.who&&L.who.name)||'A person';
-      return h+'<p class="jb-text"><b>'+esc(jn)+' here: this report is locked.</b> '+esc(by)+' agreed to it'+(L.decision&&L.decision.timestamp?' on '+esc(fmtWhen(L.decision.timestamp)||String(L.decision.timestamp).slice(0,10)):'')+'. A change from here makes a new version.'+usedP+'</p>'
-        +'<div class="jb-count"><span class="jb-done">✓ Locked</span>'
-        +'<span class="jb-hint">A brief starts from it with <b>Continue in ▾</b> in the bar above.</span>'
-        +'</div></div>';
-    }
-    if(!N) return h+'<p class="jb-text"><b>'+esc(jn)+' here: your report is ready.</b> Nothing in it needs a person to check.'+usedP+'</p><div class="jb-count">'+lockBtn+'</div></div>';
-    // The number said is what is still open, so it agrees with "x of N checked" beside it.
-    var on=open<NUM.length?NUM[open]:String(open);
-    if(open) return yourCallHtml(all, open, N);
-    return h+'<p class="jb-text"><b>'+esc(jn)+' here: everything is checked.</b> You can lock the report now, so it can be shared.'+usedP+'</p>'
-      +'<div class="jb-count"><span role="status"><b>'+N+' of '+N+'</b> checked</span>'+lockBtn+'</div></div>';
-  }
   function renderChecks(){
-    var bar=$('judge'), root=$('report'); if(!bar||!root) return;
+    var root=$('report'); if(!root) return;
     var ae=document.activeElement, keep=null;
-    if(ae&&ae.id&&(bar.contains(ae)||(ae.closest&&ae.closest('.rc-tags,.rc-rest,[data-clf-needs]')))) keep={id:ae.id, s:ae.selectionStart, e:ae.selectionEnd};
+    if(ae&&ae.id&&ae.closest&&ae.closest('.rc-tags,.rc-rest,[data-clf-needs]')) keep={id:ae.id, s:ae.selectionStart, e:ae.selectionEnd};
     Array.prototype.forEach.call(root.querySelectorAll('.rc-tags,.rc-rest'),function(n){ n.remove(); });
     var on=document.body.classList.contains('done')&&isObj(D().report)&&!root.hidden;
-    if(!on){ bar.hidden=true; bar.innerHTML=''; return; }
+    if(!on) return;
     var all=checks(), open=all.filter(function(c){ return c.open; }), rest=[], boxes=[];
     // The check in hand: the one last selected while it is open, else the first.
     // Until a person picks one, the first the report shows (CHK.picked).
@@ -5617,11 +5276,10 @@ body.fresh .booth-edge{display:none}
         +rest.map(function(c){ return '<li><span>'+esc(chkRestLabel(c))+'</span> '+chkTag(c, false)+'</li>'; }).join('')+'</ul>';
       root.appendChild(r);
     }
-    bar.innerHTML=judgeBarHtml(all); bar.hidden=false; renderPanel();
+    renderPanel();
     boothAsk(boothWaiting());   // the calls the lock waits on moved
-    bar.classList.toggle('needs-box', open.length>0&&!chkLocked());
     // The selected finding's card asks the same, with the same state.
-    Array.prototype.forEach.call(document.querySelectorAll('#insp-sel [data-clf-needs]'), function(nd){ var nh=findingNeeds(nd.getAttribute('data-clf-needs')); nd.innerHTML=nh||''; nd.hidden=!nh; });
+    Array.prototype.forEach.call(document.querySelectorAll('#pv [data-clf-needs]'), function(nd){ var nh=findingNeeds(nd.getAttribute('data-clf-needs')); nd.innerHTML=nh||''; nd.hidden=!nh; });
     if(keep){
       var n=$(keep.id);
       if(n){ try{ n.focus({preventScroll:true}); if(keep.s!=null&&n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); }catch(e){} }
@@ -5640,18 +5298,9 @@ body.fresh .booth-edge{display:none}
     if(!L.length||(L.length===1&&i===0)) return '';
     return L[(i+1)%L.length];
   }
-  // Put the box's question to the first of its answers.
-  function focusCall(){
-    setTimeout(function(){
-      var bx=$('judge'); if(!bx) return;
-      var b=bx.querySelector('.nb-ans button:not([disabled]),.nb-ans input:not([disabled])');
-      if(!b){ b=bx; bx.setAttribute('tabindex','-1'); }
-      try{ b.focus({preventScroll:true}); if(b.scrollIntoView) b.scrollIntoView({block:'nearest', behavior:calm()?'auto':'smooth'}); }catch(e){}
-    }, 0);
-  }
-  // Select a check: it is the box's question, and its mark in the report is
+  // Select a check: it is the one in hand, and its mark in the report is
   // brought into view and lit.
-  function goCheck(id, focus){
+  function goCheck(id){
     if(!id) return;
     CHK.at=id; CHK.picked=true; renderChecks();
     var t=$(id), root=$('report');
@@ -5659,9 +5308,7 @@ body.fresh .booth-edge{display:none}
       t.scrollIntoView({block:'center', behavior:calm()?'auto':'smooth'});
       t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash');
     }
-    if(focus) focusCall();
   }
-  function nextCheck(){ goCheck(chkAfter(CHK.at)||CHK.at, true); }
   function chkDecide(ref, route, body, done, where){
     if(CHK.busy[ref]) return;
     // Where the walk goes once this one is settled: the next open check.
@@ -5674,13 +5321,13 @@ body.fresh .booth-edge{display:none}
     hostDecide(route, body).then(function(res){
       if(!(res&&res.ok)) return failed((res&&(typeof res.error==='string'?res.error:res.error&&res.error.message))||'the host refused');
       CHK.busy[ref]=false; delete CHK.ui[ref]; delete PV.cut[ref]; toast(done); pvAdvance();
-      CHK.at=nx; CHK.picked=!!nx; renderChecks(); focusCall();
+      CHK.at=nx; CHK.picked=!!nx; renderChecks();
     }).catch(function(e){ failed(e&&e.message||e); });
   }
   function onCheck(act, b){
     var ref=b.getAttribute('data-ref')||'', ui=CHK.ui[ref]||(CHK.ui[ref]={}), where=b.getAttribute('data-where')||ui.where||'box';
     function focusWhy(){ var i=$((where==='card'?'chkwhyc-':'chkwhy-')+slug(ref)); if(i) i.focus(); }
-    function focusIn(sel){ var box=where==='card'?document.querySelector('#insp-sel [data-clf-needs]'):$('judge'), el=box&&box.querySelector(sel); if(el) el.focus(); }
+    function focusIn(sel){ var box=document.querySelector('#pv [data-clf-needs]'), el=box&&box.querySelector(sel); if(el) el.focus(); }
     switch(act){
       case 'chk-yes': chkDecide(ref, '/verify', {finding:ref, rationale:''}, 'Kept: you agreed.', where); break;
       case 'chk-no': CHK.ui[ref]={mode:'no', why:'', where:where}; renderChecks(); focusWhy(); break;
@@ -5688,23 +5335,17 @@ body.fresh .booth-edge{display:none}
         // Said where the box is, not in a passing toast.
         if(!String(ui.why||'').trim()){ ui.err=true; renderChecks(); focusWhy(); return; }
         chkDecide(ref, '/verdict', {target:'findings['+ref+']', polarity:'bad', rationale:String(ui.why).trim()}, 'Taken out.', where); break;
-      case 'chk-pick': CHK.ui[ref]={mode:'pick', fid:b.getAttribute('data-fid'), why:'', where:where}; renderChecks(); focusIn('[data-act=chk-reason]'); break;
-      case 'chk-reason': case 'chk-use':
-        var why=act==='chk-reason'?b.getAttribute('data-why'):String(ui.why||'').trim();
-        if(!why){ toast('Pick a reason, or say why.'); focusWhy(); return; }
-        chkDecide(ref, '/resolve', {contest:ref, chosen:ui.fid, rationale:why}, 'Settled: the report uses it.', where); break;
-      case 'chk-cancel': delete CHK.ui[ref]; renderChecks(); focusIn('[data-act=chk-no],[data-act=chk-pick],[data-act=chk-yes]'); break;
-      case 'chk-why': inspect(ref, false); break;
+      case 'chk-cancel': delete CHK.ui[ref]; renderChecks(); focusIn('[data-act=chk-no],[data-act=chk-yes]'); break;
       case 'chk-open': if(ref) inspect(ref, false); else toast(b.getAttribute('data-note')||'Nothing to show.'); break;
       case 'chk-sel':
         // A mark in the report, or the box's "Finding 1": it is the check in
         // hand, and a finding opens in the inspector with its pins and sources.
         var c=chkById(b.getAttribute('data-chk')); if(!c) return;
         var inRep=!!b.closest('#report');
-        if(c.kind==='finding'){ CHK.at=chkId(c); CHK.picked=true; VIEW.origin=inRep?b:null; select(c.ref, false); if(!inRep) goCheck(chkId(c), false); }
-        else { goCheck(chkId(c), !inRep); if(inRep&&window.matchMedia&&window.matchMedia('(max-width:900px)').matches) openSheet(true); }
+        if(c.kind==='finding'){ CHK.at=chkId(c); CHK.picked=true; VIEW.origin=inRep?b:null; select(c.ref, false); if(!inRep) goCheck(chkId(c)); }
+        else { goCheck(chkId(c)); if(inRep&&window.matchMedia&&window.matchMedia('(max-width:900px)').matches) openSheet(true); }
         break;
-      case 'chk-go': goCheck(CHK.at||chkAfter(''), true); break;
+      case 'chk-go': goCheck(CHK.at||chkAfter('')); break;
     }
   }
 
@@ -6836,7 +6477,7 @@ body.fresh .booth-edge{display:none}
     e.preventDefault();
     switch(act){
       case 'confirm': doConfirm(b.getAttribute('data-field')); break;
-      case 'resolve': inspect(b.getAttribute('data-contest'), !!b.closest('#insp-sel')); break;
+      case 'resolve': inspect(b.getAttribute('data-contest'), false); break;
       case 'verify': doFinding(/findings\[(.+)\]$/.exec(b.getAttribute('data-address'))[1]); break;
       case 'why': var wp=b.getAttribute('data-path')||'', wm=/^campaign\.([a-z_]+)$/.exec(wp); inspect(wm?'ask:'+wm[1]:refOfAddress(wp), false); break;
       case 'cf-yes': confirmWrite(b.getAttribute('data-field')); break;
@@ -6872,16 +6513,14 @@ body.fresh .booth-edge{display:none}
       case 'rt-unback': CHAT.back=false; renderChat(); break;
       case 'show-run': document.body.classList.toggle('show-run'); var st=$('start'); if(st&&document.body.classList.contains('show-run')) st.scrollIntoView({block:'start',behavior:'smooth'}); break;
       case 'goto-confirm': doConfirm(b.getAttribute('data-field')); break;
-      case 'chk-yes': case 'chk-no': case 'chk-reject': case 'chk-pick': case 'chk-reason': case 'chk-use': case 'chk-cancel': case 'chk-why': case 'chk-open': case 'chk-sel': case 'chk-go':
+      case 'chk-yes': case 'chk-no': case 'chk-reject': case 'chk-cancel': case 'chk-open': case 'chk-sel': case 'chk-go':
         onCheck(act, b); break;
-      case 'save-clan': if(window.clan&&window.clan.requestSave){ window.clan.requestSave(); toast('Saving a copy of this .clan…'); } else toast('Saving a copy runs through the host.'); var sm=b.closest('details'); if(sm) sm.open=false; break;
       case 'pin-ok': pinDecide(b.getAttribute('data-ref'), {target:'facts['+b.getAttribute('data-ref')+']', polarity:'good', rationale:''}, 'Thanks. Saved as right.'); break;
       case 'pin-bad': PINACT[b.getAttribute('data-ref')]={wrong:true}; renderSel(); var pw=$('pinwhy-'+slug(b.getAttribute('data-ref'))); if(pw) pw.focus(); break;
       case 'pin-preset': var pr=b.getAttribute('data-ref'), pu=PINACT[pr]||(PINACT[pr]={wrong:true}); pu.why=b.getAttribute('data-why'); pu.err=false; renderSel(); break;
       case 'pin-bad-x': delete PINACT[b.getAttribute('data-ref')]; renderSel(); break;
       case 'pin-bad-go': var gr=b.getAttribute('data-ref'), gu=PINACT[gr]||(PINACT[gr]={wrong:true}), gt=$('pinwhy-'+slug(gr)), gw=String(gt&&gt.value||gu.why||'').trim();
         if(!gw){ gu.err=true; renderSel(); break; } gu.why=gw; pinDecide(gr, {target:'facts['+gr+']', polarity:'bad', rationale:gw}, 'Thanks. Saved as wrong.'); break;
-      case 'chk-next': nextCheck(); break;
       case 'lock': doLock(); break;
       case 'goto-field': gotoField(b.getAttribute('data-field')); break;
       case 'goto-records': openRecords(b.getAttribute('data-to')); break;
@@ -6889,14 +6528,11 @@ body.fresh .booth-edge{display:none}
       case 'gap-ask': gapAsk(b.getAttribute('data-gap')); break;
       case 'ev-sec': VIEW.origin=null; if(VIEW.v!=='report') setView('report'); select('sec:'+b.getAttribute('data-sec'), false); break;
       case 'stat-open': statOpen(b.getAttribute('data-g')); break;
-      case 'ev-more': EV.pages[b.getAttribute('data-k')]=+b.getAttribute('data-n')||40; if(b.closest('#insp-sel')) reSel(); else evBody(); break;
       case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': onAskAct(act, b); break;
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;
       case 'pvq-again': askAgain(b.getAttribute('data-ask')); break;
-      case 'export-html': doExport('html'); var sm=b.closest('details'); if(sm) sm.open=false; break;
-      case 'export-pdf': doExport('pdf'); var sm2=b.closest('details'); if(sm2) sm2.open=false; break;
       case 'pv-keep': pvKeep(b.getAttribute('data-ref')); break;
       case 'pv-cut': PV.cut[b.getAttribute('data-ref')]={}; renderPanel(); var cw=$('pv-cutwhy-'+slug(b.getAttribute('data-ref'))); if(cw) cw.focus(); break;
       case 'pv-cutgo': pvCutGo(b.getAttribute('data-ref')); break;
@@ -6920,15 +6556,9 @@ body.fresh .booth-edge{display:none}
       case 'pin-conf': var cd2=b.closest('details'); if(cd2) cd2.open=false; inspect('rec:'+b.getAttribute('data-ref'), true); break;
     }
   });
-  $('lockBtn').addEventListener('click', doLock);
   $('records').addEventListener('toggle', function(){
     if(this.dataset.auto===String(this.open)) delete this.dataset.auto; else this.dataset.touched='1';
     document.body.classList.toggle('records-open', this.open); });
-  $('whoBtn').addEventListener('click', function(){ doWho(); });
-  $('extractBtn').addEventListener('click', doExtract);
-  $('researchBtn').addEventListener('click', doResearch);
-  $('synthBtn').addEventListener('click', doSynthesise);
-  $('exportBtn').addEventListener('click', function(){ doExport('pdf'); });
   // the inspector
   $('viewsw').addEventListener('click', function(e){ var b=e.target.closest('[data-view]'); if(b) setView(b.getAttribute('data-view')); });
   $('insp-grab').addEventListener('click', function(){ openSheet(!$('insp').classList.contains('open')); });
@@ -6960,25 +6590,6 @@ body.fresh .booth-edge{display:none}
     if(!e.target.closest('#report')) return;
     pvPop(0);
   });
-  // The Evidence box and the trace: a row opens its card (from the card, with
-  // its trail) and brings the first sentence that cites it into view; hovering
-  // a row lights every sentence that cites it.
-  $('insp').addEventListener('click', function(e){
-    var b=e.target.closest&&e.target.closest('[data-ev-sel]'); if(!b||e.target.closest('[data-act]')) return;
-    e.preventDefault(); var ref=b.getAttribute('data-ev-sel'); VIEW.origin=null;
-    select(ref, !!b.closest('#insp-sel')); evHit([ref], true);
-  });
-  $('insp').addEventListener('mouseover', function(e){ var t=e.target.closest&&e.target.closest('[data-ev-ids]'); evHit(t?String(t.getAttribute('data-ev-ids')||'').split(/\s+/).filter(Boolean):evSelIds()); });
-  $('insp').addEventListener('mouseleave', function(){ evHit(evSelIds()); });
-  $('insp').addEventListener('focusin', function(e){ var t=e.target.closest&&e.target.closest('[data-ev-ids]'); if(t) evHit(String(t.getAttribute('data-ev-ids')||'').split(/\s+/).filter(Boolean)); });
-  // A group's or a family's open state is the viewer's, remembered; its rows draw only once it is open.
-  $('insp').addEventListener('toggle', function(e){
-    var d=e.target; if(!d||!d.matches||!d.matches('details[data-evg]')||EV.q) return;
-    var k=d.getAttribute('data-evg'), was=!!EV.open[k]; if(was===d.open) return;
-    if(d.open) EV.open[k]=true; else delete EV.open[k]; evSave();
-    if(d.closest('#insp-sel')) reSel(); else evBody();
-  }, true);
-  $('ev-q').addEventListener('input', function(){ EV.q=this.value; evBody(); });
   document.addEventListener('keydown', function(e){
     if(e.key!=='Escape'||!VIEW.sel||e.defaultPrevented||document.querySelector('dialog[open]')||document.documentElement.classList.contains('clf-editing')) return;
     if(e.target&&e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]')) return;
@@ -7004,7 +6615,7 @@ body.fresh .booth-edge{display:none}
     }
     // The OS card's own "Where this came from" buttons open here too.
     var sc=e.target.closest('[data-clf-sc]');
-    if(sc&&sc.getAttribute('data-clf-sc')!=='from'&&!sc.closest('.clf-drawer')){ e.preventDefault(); e.stopImmediatePropagation(); var sr=sc.getAttribute('data-ref'); if(sr){ VIEW.origin=null; select(sr, !!sc.closest('#insp-sel')); } return; }
+    if(sc&&sc.getAttribute('data-clf-sc')!=='from'&&!sc.closest('.clf-drawer')){ e.preventDefault(); e.stopImmediatePropagation(); var sr=sc.getAttribute('data-ref'); if(sr){ VIEW.origin=null; select(sr, false); } return; }
     var t=e.target.closest('[data-ref]'); if(!t||t.closest('.clf-drawer')) return;
     var host=t.closest('clan-field,clan-cite,clan-chart,clan-quote,clan-gap,clan-sources'); if(!host) return;
     if(t.classList.contains('editable')||t.classList.contains('correctable')) return;
@@ -7013,7 +6624,7 @@ body.fresh .booth-edge{display:none}
     var inner=e.target.closest('button,a,[data-rsel]'); if(inner&&inner!==t&&t.contains(inner)) return;
     var ref=t.getAttribute('data-ref'); if(!ClanFields.kindOf(ref)) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    VIEW.origin=inRep?t:null; select(ref, !inRep&&!!t.closest('#insp-sel'));
+    VIEW.origin=inRep?t:null; select(ref, false);
   }, true);
   // A link inside a line's view opens here, with its trail, not in the drawer.
   window.addEventListener('clan:cardgo', function(e){
@@ -7056,8 +6667,6 @@ body.fresh .booth-edge{display:none}
   // The OS's fields have read what needs a person again (clan://decisions).
   window.addEventListener('clan:viewloaded', renderChecks);
   if(window.ClanFields&&ClanFields.needsWith) ClanFields.needsWith(findingNeeds);
-  // The lock button counts what the host's view says blocks the lock.
-  window.addEventListener('clan:viewloaded', function(){ if($('lockBtn')) renderTop(); });
   // A verdict given in the OS's drawer is in the chain: read it again.
   window.addEventListener('clan:viewloaded', function(){ loadChain(); });
   // A review given in the OS's drawer: what rests on it is reconsidered.

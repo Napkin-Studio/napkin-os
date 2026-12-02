@@ -470,7 +470,7 @@ test('a skipped question is not a skipped step, and the request sheet says Skipp
   assert.match(row, /<dt>Markets<\/dt><dd><span class="aval"><span class="none">Skipped<\/span><span class="pill">skipped by you<\/span><\/span>/)
 })
 
-type ReportFns = { reportStale(r: unknown): string[]; refreshBtn(stale: string[], title: string): string }
+type ReportFns = { reportStale(r: unknown): string[] }
 function reportEnv(locked: boolean, chain: unknown[]) {
   const pathOf = (a: unknown) => { const s = String(a), i = s.indexOf('#'); return i < 0 ? s : s.slice(i + 1) }
   return {
@@ -478,7 +478,7 @@ function reportEnv(locked: boolean, chain: unknown[]) {
     CHAT: { reportBusy: false }, ...((CF: unknown) => ({ ClanFields: CF, window: { ClanFields: CF } }))({ locked: () => (locked ? { decision: {} } : null) }),
   }
 }
-const REPORT_FNS = ['reportWriter', 'reportLocked', 'touchesExcluded', 'touchesCampaign', 'reportStale', 'staleText', 'refreshBtn']
+const REPORT_FNS = ['reportWriter', 'reportLocked', 'touchesExcluded', 'touchesCampaign', 'reportStale', 'staleText']
 const STALE_BY = new Function(`${obj(RT, 'STALE_BY')} return STALE_BY;`)() as Record<string, string>
 type StaleFns = ReportFns & { staleText(kinds: string[]): string }
 
@@ -504,9 +504,8 @@ test('a report is out of date by what came after it in the chain, never by the c
   const none = { ...reportEnv(false, [chain[0], chain[4]]), STALE_BY }
   assert.deepEqual(lift<ReportFns>(RT, REPORT_FNS, none).reportStale(r), [])
   assert.doesNotMatch(fn(RT, 'reportStale'), /Date\.parse|timestamp|built_at/)
-  // Out of date and open: Refresh report is the thing to press.
-  assert.match(f.refreshBtn(stale, ''), /class="btn sm primary"/)
-  assert.doesNotMatch(f.refreshBtn(stale, ''), / disabled/)
+  // Out of date and open: Rewrite is offered in the panel, with what changed since.
+  assert.match(fn(RT, 'reportViewHtml'), /if\(stale\.length&&!lk\)\{ var nn=newSince\(r\); h\+='<button type="button" class="pv-row quiet" data-act="report-refresh" title="'\+esc\(staleText\(stale\)\)\+'">/)
 })
 
 test('a locked report is the version agreed to: never out of date, Refresh not offered', () => {
@@ -517,10 +516,10 @@ test('a locked report is the version agreed to: never out of date, Refresh not o
   const env = { ...reportEnv(true, chain), STALE_BY }
   const f = lift<ReportFns>(RT, REPORT_FNS, env)
   assert.deepEqual(f.reportStale({ based_on: { facts_sha256: 'a' } }), [])
-  const b = f.refreshBtn(['anything'], 'compose_report: re-compose')
-  assert.doesNotMatch(b, /primary/)
-  assert.match(b, / disabled/)
-  assert.match(b, /title="The report is locked: this version is the one agreed to\."/)
+  // Locked: the panel's Rewrite row and the bar's Redo menu are not drawn (stale.length&&!lk, has&&!lk).
+  assert.match(fn(RT, 'reportViewHtml'), /if\(stale\.length&&!lk\)\{[^\n]*data-act="report-refresh"/)
+  assert.match(fn(RT, 'barItems'), /if\(has&&!lk\) items\.push\(\{kind:'button', id:'redo'/)
+  assert.doesNotMatch(RT, /function refreshBtn/)
   // And what came since is said only of a stale report, which a locked one never is.
   assert.match(fn(RT, 'renderReport'), /stale\.length\?'<span style="color:var\(--create-ink\)">'\+esc\(staleText\(stale\)\)/)
   assert.match(fn(RT, 'doRefreshReport'), /if\(reportLocked\(\)\)\{ toast\(/)
@@ -2860,37 +2859,44 @@ test('the screen and the PDF are one sheet: one builder, one measure, guides whe
 
 // ── the Research Tool on the new UI (features/research-new-ui.clan) ─────────
 
-test('research: every action the old header and the Review agent’s bar held is in the inspector, and the sections stay', () => {
+test('research: every action the old header and the Review agent’s bar held is in the panel or the OS bar, and the sections stay', () => {
   const at = RT.indexOf('<aside class="insp'), end = RT.indexOf('</aside>', at)
   assert.ok(at > 0 && end > at, 'the inspector is in the page')
   const insp = RT.slice(at, end)
   assert.doesNotMatch(RT, /<header class="top/, 'the header bar is gone')
-  // The buttons keep their ids, so their handlers are the ones they had.
-  for (const [id, label] of [['whoBtn', 'change'], ['extractBtn', 'Read the ask again'], ['researchBtn', 'Run research'],
-    ['synthBtn', 'Find the points'], ['exportBtn', 'Save · PDF'], ['lockBtn', 'Lock and accept']]) {
-    assert.match(insp, new RegExp(`id="${id}"[^>]*>${label}<`), `${id} is in the inspector`)
-    assert.match(RT, new RegExp(`\\$\\('${id}'\\)\\.addEventListener\\('click'`), `${id} is wired`)
+  // The old buttons went with the hidden block that held them: nothing draws into a place nobody sees.
+  for (const id of ['whoBtn', 'extractBtn', 'researchBtn', 'synthBtn', 'exportBtn', 'lockBtn', 'judge', 'rbox', 'evbox', 'insp-sel', 'nav-ask'])
+    assert.doesNotMatch(RT, new RegExp(`id="${id}"|\\$\\('${id}'\\)`), `${id} is gone, and nothing reads it`)
+  assert.doesNotMatch(RT, /pv-legacy/)
+  // Redo and Save are the OS bar's, and each id does what the old button did.
+  const bar = fn(RT, 'barItems'), onBar = fn(RT, 'onBarAction')
+  for (const [id, call] of [['refresh', 'doRefreshReport()'], ['synth', 'doSynthesise()'], ['research', 'doResearch()'], ['extract', 'doExtract()'], ['export', "doExport('pdf')"], ['export-html', "doExport('html')"]]) {
+    assert.ok(bar.includes(`{id:'${id}', label:`), `${id} is in the bar`)
+    assert.ok(onBar.includes(`id==='${id}') ${call}`), `${id} is wired`)
   }
-  for (const id of ['judge', 'viewsw', 'mapview', 'rbox', 'rbox-refresh', 'insp-ask', 'insp-sel', 'nav-report-a', 'nav-start-a', 'nav-ask', 'nav-facts', 'nav-findings'])
-    assert.match(insp, new RegExp(`id="${id}"`), `${id} is in the inspector`)
-  for (const href of ['#report', '#start', '#ask', '#facts', '#findings', '#selection']) assert.ok(insp.includes(`href="${href}"`), href)
+  assert.ok(bar.includes("{id:'save-clan', label:'Napkin file (.clan)'") && onBar.includes("id==='save-clan'"))
+  // Lock is the panel's one primary; the name on your checks changes from the panel's foot.
+  assert.match(fn(RT, 'reportViewHtml'), /var lockAttr=window\.ClanFields\?'data-clf-lock':'data-act="lock"';/)
+  assert.ok(RT.includes("case 'lock': doLock(); break;"))
+  assert.match(fn(RT, 'reportFootHtml'), /data-act="who">change<\/button>/)
+  assert.ok(RT.includes("case 'who': doWho(); break;"))
+  for (const id of ['viewsw', 'pv', 'mapview', 'insp-ask', 'pv-foot']) assert.match(insp, new RegExp(`id="${id}"`), `${id} is in the inspector`)
   assert.match(insp, /data-view="report"[^>]*>Report</)
   assert.match(insp, /data-view="map"[^>]*>Evidence map</)
-  // The report's own parts are where they were.
+  // The report's own parts are where they were; the panel's Jump to menu goes to them.
   const doc = RT.slice(RT.indexOf('<main id="doc">'), RT.indexOf('</main>'))
   for (const id of ['report', 'start', 'gates', 'jobs', 'records', 'ask', 'legend', 'facts', 'findings', 'selection', 'docfoot'])
     assert.match(doc, new RegExp(`id="${id}"`), `${id} is in the document`)
-  // Refresh, How it ran and Ask the research are the inspector's, each still a button.
-  assert.match(fn(RT, 'renderInspector'), /refreshBtn\(stale/)
-  assert.match(fn(RT, 'renderInspector'), /data-act="show-run"/)
+  assert.match(fn(RT, 'reportFootHtml'), /data-act="pv-jump" data-to="records">Your answers</)
+  // Rewrite, How it ran and Ask the research are the panel's, each still a button.
+  assert.match(fn(RT, 'reportViewHtml'), /data-act="report-refresh"/)
+  assert.match(fn(RT, 'reportFootHtml'), /data-pv="list:howran">How it ran ›</)
+  assert.match(fn(RT, 'viewListHtml'), /data-act="show-run"/)
   assert.match(fn(RT, 'renderAsks'), /askBoxHtml\('_new', 'Ask the research'\)/)
   // Owner removals stay removed.
   for (const gone of ['show-findings', 'source-mix', 'rb-outline', 'answer formed']) assert.ok(!RT.includes(gone), gone)
   // Continue in is the OS bar's: the panel starts no brief of its own (same POST /spinoff).
   assert.doesNotMatch(RT, /data-act="spin-brief"|function doSpinBrief/)
-  assert.match(fn(RT, 'judgeBarHtml'), /Continue in ▾/)
-  // Save · PDF keeps its other ways to save behind ▾.
-  assert.match(insp, /data-act="export-html"[^>]*>HTML file</)
 })
 
 test('research: the report body is the mock’s, and every section of the record is drawn in it', () => {
@@ -2906,9 +2912,9 @@ test('research: the report body is the mock’s, and every section of the record
   assert.match(ask, /data-act="goto-records" data-to="ask"/)
   assert.match(ask, /data-act="show-run">Your request and answers</)
   // Contests keep Resolve and Why; gaps offer Research this, which only fills the ask box.
-  assert.match(fn(RT, 'rpContest'), /data-act="resolve"/)
-  assert.match(fn(RT, 'rpContest'), /data-act="why"/)
-  assert.match(fn(RT, 'gapRow'), /data-act="gap-ask"/)
+  assert.ok(RT.includes('data-act="resolve" data-contest="'))
+  assert.ok(RT.includes('data-act="why" data-path="selection.contested['))
+  assert.match(fn(RT, 'gapRowHtml'), /data-act="gap-ask"/)
   assert.doesNotMatch(fn(RT, 'gapAsk'), /doAsk|sendAsk|apiProxy/)
   // One Ask the research box; a lens-scoped question is asked from it with About.
   assert.doesNotMatch(fn(RT, 'renderAsks'), /askBoxHtml\(L\.k/)
@@ -3209,16 +3215,17 @@ test('research: the report body draws no pins block, one gap per section, and on
   assert.doesNotMatch(RT, /function rpPins/)
 })
 
-test('research: no label in the box or the trail is a raw key', () => {
+test('research: no label in the panel’s fact rows or the trail is a raw key', () => {
   const E = ev().evidenceModel(EVDOC), P = EVDOC.projection.pins, SR = EVDOC.projection.sources
   const env = { arr, isObj, esc, pins: () => P, fnds: () => EVDOC.projection.findings, srcRecs: () => SR, window: {}, MARKET: { IE: 'Ireland', GB: 'Great Britain' },
-    evTitle: () => '', lensName: (l: string) => l, evSec: (id: string) => E.sections.find(s => s.id === id) || null }
-  type L = { evRow(id: string): string; selLabel(ref: string): string; fmtAny(p: unknown): string }
-  const f = lift<L>(RT, ['evRow', 'pinSid', 'confDots', 'clipT', 'pinLabel', 'fmtAny', 'fmtPinValue', 'selLabel', 'pad2', 'secName'], env)
+    lensName: (l: string) => l, evSec: (id: string) => E.sections.find(s => s.id === id) || null,
+    pinConfirmed: () => false, noSource: () => false, ICO_CHAIN: '', CONFW: { 1: 'low', 2: 'medium', 3: 'high' }, LVN: { high: 3, medium: 2, low: 1 } }
+  type L = { rowFact(id: string): string; selLabel(ref: string): string; fmtAny(p: unknown): string }
+  const f = lift<L>(RT, ['rowFact', 'factVal', 'factTitle', 'pinLabelBare', 'mktChip', 'countryName', 'bars', 'pinLvOf', 'chev', 'clipT', 'pinLabel', 'fmtAny', 'fmtPinValue', 'selLabel', 'pad2', 'secName'], env)
   const text = (h: string) => h.replace(/<[^>]*>/g, ' ')
   for (const id of Object.keys(P)) {
     const p = P[id], keyRe = new RegExp(String(p.key).replace(/\./g, '\\.'))
-    for (const t of [text(f.evRow(id)).replace(f.fmtAny(p), ''), f.selLabel(id).replace(f.fmtAny(p), '')]) {
+    for (const t of [text(f.rowFact(id)).replace(f.fmtAny(p), ''), f.selLabel(id).replace(f.fmtAny(p), '')]) {
       assert.doesNotMatch(t, /_/, `${id}: ${t}`)
       assert.doesNotMatch(t, keyRe, `${id}: ${t}`)
     }
@@ -3237,20 +3244,19 @@ test('research: the map never draws an “unused” box; its stubs count what is
   assert.match(mv, /data-act="pv-leftout">'\+\(PV\.leftOut\?'Hide the '\+nleft/)
 })
 
-test('research: the Evidence box holds what left the body, and the export keeps it as an appendix', () => {
+test('research: the panel’s lists hold what left the body, and the export keeps it as an appendix', () => {
   // The panel (2026-11-11): the report view or one item, then the map; Ask under the report view.
   const insp = RT.slice(RT.indexOf('<aside class="insp'), RT.indexOf('</aside>'))
   assert.ok(insp.indexOf('id="pv"') < insp.indexOf('id="mapview"') && insp.indexOf('id="mapview"') < insp.indexOf('id="insp-ask"'), 'report or item, the map, then Ask')
   assert.match(fn(RT, 'reportViewHtml'), /id="pv-q" type="search" placeholder="Find a fact or source"/)
-  const g = fn(RT, 'evGroupsHtml')
-  for (const k of ["'sources', 'Sources'", "'facts', 'Facts'", "'contests', 'Where sources disagree'", "'considered', 'Considered, not chosen'", "'unused', 'Not used'", "'gaps', 'Gaps'"]) assert.ok(g.includes(k), k)
-  assert.match(g, /Nothing was weighed and set aside\./)
-  assert.match(g, /No two sources gave different values for the same figure\./)
-  assert.match(fn(RT, 'renderEvidence'), /Evidence appears once research has pinned facts\./)
-  assert.match(fn(RT, 'renderEvidence'), /Nothing pinned yet\. Run research\./)
-  assert.match(fn(RT, 'gapRow'), /data-act="gap-ask"/)
-  assert.match(fn(RT, 'evGroupsHtml'), /E\.contests\.map\(rpContest\)/)
-  // The body: the band's counts open Evidence; the record's sections are not drawn there any more.
+  // One list per group the old Evidence box had: used, left out, not used, gaps, where sources disagree.
+  const g = fn(RT, 'viewListHtml')
+  for (const k of ["k==='used'", "k==='leftout'", "k==='notused'", "k==='gaps'", "k==='disagree'", "k==='search'"]) assert.ok(g.includes(k), k)
+  assert.match(g, /Nothing is missing\./)
+  for (const row of ['data-pv="list:leftout"', 'data-pv="list:notused"', 'data-pv="list:gaps"', 'data-pv="list:disagree"']) assert.ok(fn(RT, 'reportViewHtml').includes(row), row)
+  assert.match(fn(RT, 'gapRowHtml'), /data-act="gap-ask"/)
+  assert.doesNotMatch(RT, /function evGroupsHtml|function renderEvidence|id="evbox"|clan\.research\.evopen/, 'the hidden Evidence box is gone')
+  // The body: the band's counts open the panel's lists; the record's sections are not drawn there any more.
   assert.match(fn(RT, 'rpStats'), /st\('sources'.*st\('pins', np\+' pin'\+\(np===1\?'':'s'\)\).*st\('contests'.*st\('gaps'/s)
   assert.match(fn(RT, 'rpStats'), /data-act="stat-open" data-g="'\+g\+'"/)
   assert.ok(RT.includes("case 'stat-open': statOpen(b.getAttribute('data-g')); break;"))
@@ -3261,9 +3267,6 @@ test('research: the Evidence box holds what left the body, and the export keeps 
   assert.match(fn(RT, 'evAppendixHtml'), /class="rp-sec ev-appx print-only" id="rp-appx"/)
   assert.match(RT, /\.print-only\{display:none\}\n@media print\{\.print-only\{display:block!important\}/)
   assert.match(fn(RT, 'buildExportHTML'), /querySelectorAll\('\.print-only'\)\.forEach\(function\(n\)\{ n\.classList\.remove\('print-only'\); \}\)/)
-  // The groups' open state is remembered per viewer, and storage may be refused.
-  assert.match(RT, /try\{ EV\.open=JSON\.parse\(localStorage\.getItem\('clan\.research\.evopen'\)\|\|'\{\}'\)\|\|\{\}; \}catch\(e\)\{ EV\.open=\{\}; \}/)
-  assert.match(fn(RT, 'evSave'), /^function evSave\(\)\{ try\{ localStorage\.setItem/)
 })
 
 test('research: no tap in the document opens the OS’s drawer; everything opens in the inspector, with its trail', () => {
@@ -3274,7 +3277,7 @@ test('research: no tap in the document opens the OS’s drawer; everything opens
   assert.match(go, /e\.preventDefault\(\); VIEW\.origin=null; select\(d\.ref, !!VIEW\.sel\)/)
   assert.doesNotMatch(go, /d\.drawer/)
   // Full record, Resolve, Why and Show me open here.
-  for (const [act, call] of [['pin-conf', "var cd2=b.closest('details'); if(cd2) cd2.open=false; inspect('rec:'+b.getAttribute('data-ref'), true)"], ['resolve', "inspect(b.getAttribute('data-contest')"], ['chk-why', 'inspect(ref, false)'], ['chk-open', 'inspect(ref, false)']])
+  for (const [act, call] of [['pin-conf', "var cd2=b.closest('details'); if(cd2) cd2.open=false; inspect('rec:'+b.getAttribute('data-ref'), true)"], ['resolve', "inspect(b.getAttribute('data-contest')"], ['chk-open', 'inspect(ref, false)']])
     assert.ok(RT.includes(`case '${act}': ${act === 'chk-open' ? 'if(ref) ' : ''}${call}`), act)
   assert.match(fn(RT, 'doFinding'), /inspect\(id, false\)/)
   // The full record is the OS's card, drawn in the inspector.
@@ -3937,7 +3940,7 @@ test('a line’s kind and certainty come from what it cites, never from a model'
 // ── checks in the side panel, not the report body (research-new-ui, the mock's needs-box) ──
 
 /** The research's checks with a stand-in record: two proposed findings and an open contest. */
-function checksEnv(o: { locked?: boolean; ui?: Record<string, unknown>; busy?: Record<string, boolean>; at?: string; excluded?: string[] } = {}) {
+function checksEnv(o: { locked?: boolean; ui?: Record<string, unknown>; busy?: Record<string, boolean>; at?: string; excluded?: string[]; cut?: Record<string, { why?: string; err?: boolean }> } = {}) {
   const F: Record<string, { statement: string; status: string; cites: string[] }> = {
     fi_A: { statement: 'Treats are bought on impulse', status: 'proposed', cites: ['f_1', 'f_2'] },
     fi_B: { statement: 'Delivery is growing', status: 'verified', cites: ['f_3'] },
@@ -3956,8 +3959,13 @@ function checksEnv(o: { locked?: boolean; ui?: Record<string, unknown>; busy?: R
     window: { ClanFields: { locked: () => (o.locked ? { who: { you: true } } : null) } },
   }
   Object.assign(env, { ClanFields: env.window.ClanFields })
-  type C = { checks(): { ref: string; kind: string; open: boolean }[]; yourCallHtml(all: unknown[], open: number, N: number): string; findingNeeds(ref: string): string | null; chkTag(c: unknown, shown: boolean): string }
-  return { f: lift<C>(RT, ['checks', 'chkId', 'chkById', 'chkLocked', 'chkStatus', 'chkKindWord', 'chkTag', 'chkRests', 'chkGone', 'chkAnswers', 'chkQuestion', 'findingNeeds', 'yourCallHtml'], { ...env, CHK_WHY: ['It’s newer'] }), CHK }
+  // The panel's Your call box (callsHtml): its rows are the panel's own (rowFind, stood in for here).
+  const panel = {
+    PV: { cut: o.cut ?? {} }, chev: () => '', thinWhy: () => '1 source', fnum: (r: string) => Object.keys(F).indexOf(r) + 1,
+    rowFind: (ref: string, extra = '') => `<row ${ref}>${extra}`,
+  }
+  type C = { checks(): { ref: string; kind: string; open: boolean }[]; callsHtml(): string; findingNeeds(ref: string): string | null; chkTag(c: unknown, shown: boolean): string }
+  return { f: lift<C>(RT, ['checks', 'chkId', 'chkById', 'chkLocked', 'chkStatus', 'chkKindWord', 'chkTag', 'chkRests', 'chkGone', 'chkAnswers', 'findingNeeds', 'callsHtml', 'callRow', 'callActs'], { ...env, ...panel }), CHK }
 }
 
 test('the report carries no decision UI: a finding that needs a call reads in the flow, proposed, with a quiet tag', () => {
@@ -3977,64 +3985,68 @@ test('the report carries no decision UI: a finding that needs a call reads in th
   assert.match(fn(RT, 'renderChecks'), /host\.appendChild\(box\)/, 'beside the finding, in its line')
 })
 
-test('Your call · N open holds the question, Keep and Cut, Next check and n of N checked', () => {
+test('Your call holds the call in hand with Keep, Cut and Next, the calls after it, and how many are settled', () => {
   const { f } = checksEnv()
-  const all = f.checks(), open = all.filter(c => c.open).length
-  const h = f.yourCallHtml(all, open, all.length)
-  assert.match(h, /<div class="nb-h">Your call · 3 open<\/div>/)
-  assert.match(h, /<p class="nb-t"><button type="button" class="nb-link" data-act="chk-sel" data-chk="chk-fi_A">Finding 1<\/button> rests on 2 facts from one source\. Keep it\?<\/p>/)
-  assert.match(h, /<button type="button" class="pri" data-act="chk-yes" data-ref="fi_A" data-where="box">Keep<\/button><button type="button" data-act="chk-no" data-ref="fi_A" data-where="box">Cut<\/button>/)
-  assert.match(h, /data-act="chk-next">Next check ↓<\/button>/)
-  assert.match(h, /<b>1 of 4<\/b> checked/)
+  const h = f.callsHtml()
+  assert.match(h, /^<div class="pv-box call" role="region" aria-label="Your call"><div class="pv-boxh">Your call <span class="pv-dots" title="1 of 4 settled">/)
+  assert.match(h, /<span class="cnt">1 of 4<\/span>/)
+  // The call in hand is first, with its answers; the others are listed without them.
+  assert.match(h, /<div class="pv-callrow cur"><row fi_A><span class="pv-chip">1 source<\/span><div class="pv-callacts"><button type="button" class="pv-btn" data-act="pv-keep" data-ref="fi_A">Keep<\/button><button type="button" class="pv-btn" data-act="pv-cut" data-ref="fi_A">Cut<\/button><span class="sp"><\/span><button type="button" class="pv-link muted" data-act="pv-next">Next ›<\/button><\/div><\/div>/)
+  assert.equal((h.match(/data-act="pv-keep"/g) || []).length, 1, 'only the call in hand is answered here')
+  assert.equal((h.match(/class="pv-callrow/g) || []).length, 3)
+  assert.match(h, /data-pv="list:calls"><span class="nm">All 3 ›<\/span>/)
+  // Each answer does what it says: Keep verifies, Cut asks why first, Next walks on.
+  assert.match(fn(RT, 'pvKeep'), /chkDecide\(ref, '\/verify', \{finding:ref, rationale:''\}/)
+  assert.ok(RT.includes("case 'pv-next': CHK.at=chkAfter(CHK.at)||CHK.at; CHK.picked=true; renderPanel(); break;"))
+  assert.equal(checksEnv({ locked: true }).f.callsHtml().includes('data-act="pv-'), false, 'locked: no answers')
 })
 
 test('Cut asks what is wrong before taking it out, inline where it was pressed, with Keep it for now', () => {
-  const { f } = checksEnv({ ui: { fi_A: { mode: 'no', why: '', where: 'box', err: true } } })
-  const all = f.checks()
-  const h = f.yourCallHtml(all, 3, 4)
-  assert.match(h, /<label for="chkwhy-fi_A">What’s wrong with it\? The Synthesis agent will use this to fix it\.<\/label>/)
-  assert.match(h, /aria-invalid="true"/)
-  assert.match(h, /Add a reason: say what’s wrong with it, so it can be fixed\./)
-  assert.match(h, /data-act="chk-reject" data-ref="fi_A" data-where="box">Take it out<\/button><button type="button" data-act="chk-cancel" data-ref="fi_A" data-where="box">Keep it for now<\/button>/)
-  // The card asks the same, with its own field, and shows Keep and Cut while the box asks why.
+  const h = checksEnv({ cut: { fi_A: { why: '', err: true } } }).f.callsHtml()
+  assert.match(h, /<textarea id="pv-cutwhy-fi_A" rows="2" placeholder="What’s wrong with it\? Say it in your words" aria-label="Why cut Finding 1"><\/textarea><p class="err" role="alert">Say what’s wrong with it, so the report can be fixed\.<\/p>/)
+  assert.match(h, /data-act="pv-cutgo" data-ref="fi_A">Cut it<\/button><button type="button" class="pv-link muted" data-act="pv-cutx" data-ref="fi_A">Keep it for now<\/button>/)
+  assert.doesNotMatch(h, /data-act="pv-keep"/, 'the why takes the place of Keep and Cut')
+  assert.match(fn(RT, 'pvCutGo'), /'\/verdict', \{target:'findings\['\+ref\+'\]', polarity:'bad', rationale:w\}/)
+  // The finding's own card asks the same, with its own field.
+  const { f } = checksEnv()
   const card = f.findingNeeds('fi_A')!
   assert.match(card, /<b>Your call · 1 open<\/b><p>It rests on 2 facts from one source\. Keep it, or cut it\?<\/p>/)
-  assert.match(card, /data-act="chk-yes" data-ref="fi_A" data-where="card">Keep</)
+  assert.match(card, /<button type="button" class="pri" data-act="chk-yes" data-ref="fi_A" data-where="card">Keep<\/button><button type="button" data-act="chk-no" data-ref="fi_A" data-where="card">Cut<\/button>/)
   assert.doesNotMatch(card, /chkwhy/)
-  const c2 = checksEnv({ ui: { fi_A: { mode: 'no', why: 'old', where: 'card' } } }).f.findingNeeds('fi_A')!
-  assert.match(c2, /<input type="text" id="chkwhyc-fi_A" data-ref="fi_A" value="old"/)
+  const c2 = checksEnv({ ui: { fi_A: { mode: 'no', why: 'old', where: 'card', err: true } } }).f.findingNeeds('fi_A')!
+  assert.match(c2, /<label for="chkwhyc-fi_A">What’s wrong with it\? The Synthesis agent will use this to fix it\.<\/label>/)
+  assert.match(c2, /<input type="text" id="chkwhyc-fi_A" data-ref="fi_A" value="old" autocomplete="off" aria-invalid="true"/)
+  assert.match(c2, /Add a reason: say what’s wrong with it, so it can be fixed\./)
+  assert.match(c2, /data-act="chk-reject" data-ref="fi_A" data-where="card">Take it out<\/button><button type="button" data-act="chk-cancel" data-ref="fi_A" data-where="card">Keep it for now<\/button>/)
   assert.equal(f.findingNeeds('fi_B'), null, 'a finding agreed to needs no call')
   // Busy and error states.
-  const busy = checksEnv({ busy: { fi_A: true }, ui: { fi_A: { where: 'box', fail: 'Not saved: the host refused' } } }).f
-  const bh = busy.yourCallHtml(busy.checks(), 3, 4)
-  assert.match(bh, /data-act="chk-yes" data-ref="fi_A" data-where="box" disabled>Saving…<\/button>/)
+  assert.match(checksEnv({ busy: { fi_A: true } }).f.callsHtml(), /data-act="pv-keep" data-ref="fi_A" disabled>Keep<\/button><button type="button" class="pv-btn" data-act="pv-cut" data-ref="fi_A" disabled>Cut<\/button>/)
+  const bh = checksEnv({ busy: { fi_A: true }, ui: { fi_A: { where: 'card', fail: 'Not saved: the host refused' } } }).f.findingNeeds('fi_A')!
+  assert.match(bh, /data-act="chk-yes" data-ref="fi_A" data-where="card" disabled>Saving…<\/button>/)
   assert.match(bh, /<p class="rc-err" role="alert">Not saved: the host refused<\/p>/)
 })
 
-test('the note on a fact marked wrong, a contest’s own answers, and a locked report with no answers', () => {
-  const ex = checksEnv({ excluded: ['f_1'] }).f
-  assert.match(ex.yourCallHtml(ex.checks(), 3, 4), /<p class="nb-note">It rests on a fact someone marked wrong\. If there is a new point/)
-  const ct = checksEnv({ at: 'chk-ct_1' }).f
-  const h = ct.yourCallHtml(ct.checks(), 3, 4)
-  assert.match(h, /Market size<\/button>: two sources disagree\. Which should the report use\?/)
-  assert.match(h, /<p class="nb-from">Kantar says 23%\. Mintel says 31%\.<\/p>/)
-  assert.match(h, /data-act="chk-pick" data-ref="ct_1" data-fid="f_4" data-where="box"><span>23%<\/span><small>Kantar<\/small>/)
-  const pick = checksEnv({ at: 'chk-ct_1', ui: { ct_1: { mode: 'pick', fid: 'f_5', where: 'box' } } }).f
-  assert.match(pick.yourCallHtml(pick.checks(), 3, 4), /Why 31%\? Pick a reason, or say it\..*data-act="chk-reason".*Use 31%<\/button>.*>Back<\/button>/s)
+test('the note on a fact marked wrong, a contest opens to choose a value, and a locked report has no answers', () => {
+  assert.match(checksEnv({ excluded: ['f_1'] }).f.findingNeeds('fi_A')!, /<p class="nb-note">It rests on a fact someone marked wrong\. If there is a new point/)
+  // A contest in hand: its row opens it in the panel, where the value is chosen (the OS's card).
+  const h = checksEnv({ at: 'chk-ct_1' }).f.callsHtml()
+  assert.match(h, /<div class="pv-callrow cur"><button type="button" class="pv-row" data-pv="ct_1"><span class="g">⇄<\/span><span class="nm">Market size<\/span><span class="pv-chip">Sources disagree<\/span><\/button><div class="pv-callacts"><button type="button" class="pv-btn" data-pv="ct_1">Choose a value<\/button>/)
+  assert.doesNotMatch(RT, /data-act="chk-pick"|data-act="chk-use"|function yourCallHtml|function judgeBarHtml/, 'the hidden bar’s own contest answers are gone')
   const lk = checksEnv({ locked: true }).f
-  const lh = lk.yourCallHtml(lk.checks(), 3, 4)
-  assert.doesNotMatch(lh, /data-act="chk-(yes|no|pick)"/, 'locked: no answers')
+  assert.doesNotMatch(lk.callsHtml(), /data-act="pv-(keep|cut)"|Choose a value/, 'locked: no answers')
   assert.doesNotMatch(lk.findingNeeds('fi_A')!, /data-act="chk-/)
 })
 
-test('answering moves focus to the next check; the selected finding’s card is the same Your call', () => {
+test('answering moves on to the next check; the selected finding’s card is the same Your call', () => {
   const d = fn(RT, 'chkDecide')
   assert.match(d, /nx=chkAfter\(id0\)/)
-  assert.match(d, /CHK\.at=nx; CHK\.picked=!!nx; renderChecks\(\); focusCall\(\);/)
-  assert.match(fn(RT, 'focusCall'), /\.nb-ans button:not\(\[disabled\]\)/)
+  assert.match(d, /toast\(done\); pvAdvance\(\);\s*CHK\.at=nx; CHK\.picked=!!nx; renderChecks\(\);/)
+  assert.doesNotMatch(RT, /focusCall|\$\('judge'\)/, 'nothing focuses the bar that is gone')
   assert.match(CLF, /var nh=f\.status==='proposed'&&NEEDS\?NEEDS\(id\):null;/)
   assert.match(CLF, /needsWith:function\(fn\)\{ NEEDS=typeof fn==='function'\?fn:null; \}/)
   assert.match(RT, /ClanFields\.needsWith\(findingNeeds\)/)
+  // The card's box is looked up where the card is drawn: the panel.
+  assert.match(fn(RT, 'renderChecks'), /querySelectorAll\('#pv \[data-clf-needs\]'\)/)
   const ord = lift<{ chkAfter(id: string): string }>(RT, ['chkAfter'], { chkOrder: () => ['a', 'b', 'c'] })
   assert.equal(ord.chkAfter('a'), 'b')
   assert.equal(ord.chkAfter('c'), 'a')
