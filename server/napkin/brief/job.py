@@ -36,9 +36,8 @@ import time
 import traceback
 
 from .. import reasoning as rsn, runlog
-from ..doc import apply_patch, ctx_data, ctx_decisions, decision, deep_merge
-from ..jobs import Abandoned, abandon, abandoned, bounded
-from ..model import ModelError
+from ..doc import apply_patch, ctx_data, ctx_decisions, decision, deep_merge, known_ids
+from ..jobs import Abandoned, abandon, abandoned, bounded, why_failed as _why
 from ..util import TaskError, bad, iso, uid
 from . import capture as cap_stage
 from . import fill as fill_stage
@@ -70,17 +69,6 @@ WITHOUT = {"extract": "the captured fields stay as the document had them, and th
            "judge": "no draft is written unjudged, and the brief keeps what it had"}
 
 
-def _why(e) -> tuple[str, str]:
-    """(kind, detail) for what a stage raised: a key of WHY, and a short message."""
-    if isinstance(e, ModelError):
-        kind = {"refusal": "refusal", "timeout": "timeout", "invalid_output": "invalid_output",
-                "truncated": "invalid_output"}.get(e.kind, "model")
-        return kind, str(e)[:200] or f"the model call failed ({e.kind})"
-    if isinstance(e, TaskError):
-        return "task", (e.message or e.etype)[:200]
-    return "raised", f"{type(e).__name__}: {str(e)[:200]}"
-
-
 class Chunk:
     def __init__(self, stage, base, patch, read, decisions, facts=(), sources=()):
         self.stage, self.base, self.patch, self.read, self.decisions = stage, base, patch, read, decisions
@@ -104,15 +92,6 @@ def combine(doc, chunks):
     if srcs:
         out["sources_append"] = srcs
     return out
-
-
-def _known_ids(clan) -> set:
-    ids = set()
-    for d in ctx_decisions(clan):
-        ids.add(d.get("id"))
-        for h in d.get("withheld") or []:
-            ids.add(h.get("id") if isinstance(h, dict) else h)
-    return ids
 
 
 def _figure_needs_pin(raw):
@@ -448,7 +427,7 @@ class BriefJob:
     # -- replies -------------------------------------------------------------------
     def reply_change(self, clan):
         with self.lock:
-            known = _known_ids(clan)
+            known = known_ids(clan)
             pending = [c for c in self.chunks if not c.ids <= known]
             change = combine(self.doc, pending)
             if change is None and self.state in ("done", "failed", "cancelled"):

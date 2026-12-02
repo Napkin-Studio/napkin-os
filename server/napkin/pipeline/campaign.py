@@ -38,15 +38,15 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from ..doc import (GATES, LENS_NAMESPACE, LENS_TITLES, LENSES, STAGES, address, apply_patch,
                    build_materials, ctx_data, ctx_decisions, ctx_facts, ctx_findings, decision, deep_merge, field_paths,
                    get_dotted, human_owned, known_ids, market_list, read_of)
-from ..jobs import Abandoned, abandon, abandoned, bounded
+from ..jobs import Abandoned, abandon, abandoned, bounded, why_failed as _why
 from ..layers import origin_uri, row_source_records
 from ..metrics import emit
-from ..model import ModelError
 from ..rules import identify as id_rules
 from ..rules import markets as market_rules
 from ..rules.confidence import fact_confidence
 from ..rules.quotes import find_quote
 from ..util import TaskError, iso, lid, slug, uid, ulid_like
+from ..util import obj as _obj
 from .. import marks, origin, reasoning as rsn, runlog
 from . import extract as extract_stage
 from . import report as report_stage
@@ -63,10 +63,6 @@ STAGE_TIMEOUT = 2 * 60 * 60  # a stage still running after this is left behind
 STALL_TIMEOUT = 10 * 60      # a stage with no run-log event but heartbeats for this long fails the job
 REFUSED_AFTER = 3            # polls a change is missing from, sent with others and then alone: refused
 
-# The decision a gap records carries the stage's own action, so the person's
-# view names the agent who does that work and offers its "Ask to redo".
-STAGE_ACTION = {"extract": "extract", "identify": "identify", "select": "select", "research": "research",
-                "synthesise": "synthesise", "report": "report"}
 # Why a stage did not finish, in words (no figures: a reasons point states none uncited).
 WHAT = {"refusal": "the model declined the call", "timeout": "it ran out of time",
         "invalid_output": "the model's answer did not validate", "model": "the model call failed",
@@ -138,10 +134,6 @@ CLASSIFY_SYSTEM = """Map a person's typed description of a product category to a
 given category tree, most likely first. Return an empty list when nothing in the tree fits."""
 
 
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
-
-
 def identify_schema(leaf_codes: list[str]) -> dict:
     q = {"quote": {"type": "string"}, "material_id": {"type": "string"}}
     return _obj({
@@ -163,17 +155,6 @@ SELECT_SCHEMA = _obj({"lenses": {"type": "array", "items": _obj({
 
 def classify_schema(leaf_codes):
     return _obj({"leaves": {"type": "array", "items": {"type": "string", "enum": leaf_codes}}})
-
-
-def _why(e) -> tuple[str, str]:
-    """(kind, detail) for what a stage raised: a key of WHAT, and a short message."""
-    if isinstance(e, ModelError):
-        kind = {"refusal": "refusal", "timeout": "timeout", "invalid_output": "invalid_output",
-                "truncated": "invalid_output"}.get(e.kind, "model")
-        return kind, str(e)[:200] or f"the model call failed ({e.kind})"
-    if isinstance(e, TaskError):
-        return "task", (e.message or e.etype)[:200]
-    return "raised", f"{type(e).__name__}: {str(e)[:200]}"
 
 
 def _minutes(seconds) -> str:
@@ -562,7 +543,7 @@ class CampaignJob:
                       type(e).__name__)
             try:
                 d = decision(self.doc, self.did(stage, "skipped", n, "plain"), "edit", self.handler,
-                             STAGE_ACTION[stage], "", [], reasoning=self._gap_reasoning(stage, kind, detail))
+                             stage, "", [], reasoning=self._gap_reasoning(stage, kind, detail))
                 self.add_chunk(stage, {}, [d], text=gap_words(stage, kind), gap=True)
             except Exception:  # noqa: BLE001
                 log.error("start_campaign %s: the %s stage's gap could not be written", self.id, stage)
@@ -571,7 +552,9 @@ class CampaignJob:
         if stage == "research" and refused is None:
             self._research_gap(self.did("research", "skipped", n), kind, detail)
             return
-        d = decision(self.doc, self.did(stage, "skipped", n), "edit", self.handler, STAGE_ACTION[stage], "", [],
+        # The gap's decision carries the stage's own name as its action, so the person's view names the agent
+        # who does that work and offers its "Ask to redo".
+        d = decision(self.doc, self.did(stage, "skipped", n), "edit", self.handler, stage, "", [],
                      reasoning=self._gap_reasoning(stage, kind, detail))
         extra = {}
         if refused is not None:

@@ -51,7 +51,7 @@ from ..rules.confidence import coverage_of, fact_confidence, merge_coverage
 from ..rules.figures import quote_supports
 from ..rules.quotes import verbatim
 from ..rules.tiering import registrable, tier_for
-from ..util import bad, iso, lid, slug, today, uid
+from ..util import bad, is_iso_date, iso, lid, obj as _obj, slug, today, uid
 from .. import origin, reasoning as rsn
 
 log = logging.getLogger("napkin.research")
@@ -134,10 +134,6 @@ sources, with the same evidence rule. Statements are facts too: what a brand cla
 a moment in the calendar, a rule. Give each as value_text (a short phrase in the source's own terms,
 unit "text"), one fact per item, with the quote it rests on. When `focus` is given, it is what the brief
 needs from this lens: extract what answers it first."""
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def facts_schema(categories: list[str], competitors: list[str]) -> dict:
@@ -266,10 +262,6 @@ def search_question(question: str, cat_names: list[str], market: str, brand: str
     return f"{head} Comparators: {', '.join(fitted)}." if fitted else head
 
 
-def _date_ok(s) -> bool:
-    return isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) is not None
-
-
 class Researcher:
     """One research_lens run (or start_campaign's research stage)."""
 
@@ -387,9 +379,9 @@ class Researcher:
         """The research port's sources, recorded in the layer, with what the run needs of each."""
         srcs = []
         for s in res["sources"]:
-            if not _date_ok(s["retrieved_at"]) or s["retrieved_at"] > today():
+            if not is_iso_date(s["retrieved_at"]) or s["retrieved_at"] > today():
                 s = dict(s, retrieved_at=today())
-            if s["published_at"] and not _date_ok(s["published_at"]):
+            if s["published_at"] and not is_iso_date(s["published_at"]):
                 s = dict(s, published_at=None)
             tier = tier_for(s["url"])
             sid = self.caps.layers.add_source({"uri": s["url"], "publisher": s["publisher"], "title": s["title"],
@@ -706,8 +698,8 @@ class Researcher:
             return None
         retrieved_at = max(retrieved)
         as_of = f.get("as_of")
-        if not _date_ok(as_of):
-            pub = [by_sid[s]["published_at"] for s in sources if _date_ok(by_sid[s]["published_at"])]
+        if not is_iso_date(as_of):
+            pub = [by_sid[s]["published_at"] for s in sources if is_iso_date(by_sid[s]["published_at"])]
             as_of = min(pub) if pub else retrieved_at
         if as_of > retrieved_at:
             return None  # a fact cannot be true after it was learned

@@ -33,7 +33,7 @@ from ..doc import (CAMPAIGN_FIELDS, GATES, LIST_FIELDS, NOT_EXTRACTED, build_mat
 from ..rules import budget as budget_rules
 from ..rules import markets as market_rules
 from ..rules.quotes import find_quote
-from ..util import bad, iso, lid, slug, uid
+from ..util import bad, is_iso_date, iso, lid, obj as _obj, slug, uid
 from .. import reasoning as rsn
 
 SYSTEM = """You read a client's campaign ask for an advertising agency's research tool.
@@ -51,10 +51,6 @@ _Q = {"quote": {"type": "string"}, "material_id": {"type": "string"}}
 
 
 log = logging.getLogger("napkin.extract")
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def _nullable(schema: dict) -> dict:
@@ -115,10 +111,6 @@ def _span(mats_by_id: dict, material_id: str, quote: str, keep_quote=True) -> di
     return None
 
 
-def _date(s) -> bool:
-    return isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) is not None
-
-
 def verify(raw: dict, mats: list, subject_name: str | None) -> tuple[dict, list]:
     """Model candidates -> {field: {value, span | item_spans}} that the rules
     accept, plus notes on what was dropped."""
@@ -165,7 +157,7 @@ def verify(raw: dict, mats: list, subject_name: str | None) -> tuple[dict, list]
     it = raw.get("in_market")
     if it:
         sp = one("in_market", it)
-        if sp and _date(it.get("from")) and _date(it.get("to")) and it["from"] <= it["to"] \
+        if sp and is_iso_date(it.get("from")) and is_iso_date(it.get("to")) and it["from"] <= it["to"] \
                 and re.search(r"\b(19|20)\d{2}\b", sp["quote"]) and it["from"][:4] in sp["quote"] + it["to"][:4]:
             out["in_market"] = {"value": {"from": it["from"], "to": it["to"]}, "span": sp}
         elif sp:

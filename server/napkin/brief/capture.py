@@ -21,6 +21,7 @@ import re
 from .. import backend, reading
 from ..rules.quotes import contains_word, find_quote
 from ..util import bad, join_list
+from ..util import obj as _obj
 
 LOOP1_KEYS = ["background_context", "business_problem", "objective", "target_audience", "deliverables",
               "mandatories", "budget", "timeline", "success_metrics", "key_message", "proof_points",
@@ -132,10 +133,6 @@ EVAL_CRITERIA_QUESTION = (
     "mental availability or fame?")
 
 
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
-
-
 _S = {"type": "string"}
 _NS = {"anyOf": [{"type": "string"}, {"type": "null"}]}
 _NAMED = {"anyOf": [_obj({"value": _S, "quote": _S, "material_id": _S}), {"type": "null"}]}
@@ -168,7 +165,7 @@ SCORECARD_SCHEMA = _obj({
 # Materials
 # ---------------------------------------------------------------------------
 
-def norm_sha(s) -> str:
+def bare_sha(s) -> str:
     s = str(s or "").strip().lower()
     return s[7:] if s.startswith("sha256:") else s
 
@@ -239,7 +236,7 @@ def build_materials(inp: dict, data: dict) -> list[Material]:
     for a in atts:
         if not isinstance(a, dict) or not isinstance(a.get("name"), str) or not a.get("sha256"):
             raise bad("each attachment needs a name and a sha256")
-        sha = norm_sha(a["sha256"])
+        sha = bare_sha(a["sha256"])
         if not re.fullmatch(r"[0-9a-f]{64}", sha):
             raise bad("an attachment has a malformed sha256")
         image = a.get("image")

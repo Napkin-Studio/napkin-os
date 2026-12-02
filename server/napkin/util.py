@@ -68,6 +68,18 @@ def today() -> str:
     return now().date().isoformat()
 
 
+def is_iso_date(s) -> bool:
+    """A calendar date written YYYY-MM-DD (the shape only: 2026-02-31 passes)."""
+    return isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) is not None
+
+
+def obj(props: dict, required=None) -> dict:
+    """A strict JSON-schema object for structured model output: no other keys, and every property required
+    unless `required` names fewer."""
+    return {"type": "object", "additionalProperties": False, "required": list(required or props),
+            "properties": props}
+
+
 def slug(text: str) -> str:
     t = unicodedata.normalize("NFKD", text or "")
     t = "".join(c for c in t if not unicodedata.combining(c)).lower()

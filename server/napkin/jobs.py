@@ -26,6 +26,7 @@ import threading
 import time
 import traceback
 
+from .model import ModelError
 from .util import TaskError, iso, rid
 
 log = logging.getLogger("napkin.jobs")
@@ -38,6 +39,18 @@ class Cancelled(Exception):
 
     def __init__(self, message="the job was cancelled"):
         super().__init__(message)
+
+
+def why_failed(e) -> tuple[str, str]:
+    """(kind, detail) for what a stage raised: a key of the job's own table of reasons in words (Brief's WHY,
+    Research's WHAT), and a short message."""
+    if isinstance(e, ModelError):
+        kind = {"refusal": "refusal", "timeout": "timeout", "invalid_output": "invalid_output",
+                "truncated": "invalid_output"}.get(e.kind, "model")
+        return kind, str(e)[:200] or f"the model call failed ({e.kind})"
+    if isinstance(e, TaskError):
+        return "task", (e.message or e.etype)[:200]
+    return "raised", f"{type(e).__name__}: {str(e)[:200]}"
 
 
 class Abandoned(Exception):

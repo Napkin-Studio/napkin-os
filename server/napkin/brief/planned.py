@@ -34,7 +34,7 @@ from ..doc import ISO_3166, LENSES, ctx_facts, lens_of_key
 from ..jev import JevError, noul
 from ..rules import merge as merge_rules
 from ..model import ModelError
-from ..util import iso
+from ..util import iso, obj as _obj
 from . import capture as cap_stage
 from . import provenance as prov
 from .clientcat import plan_category
@@ -101,11 +101,6 @@ def _listed(words) -> str:
     """'a, b and c': names in a sentence."""
     w = list(words)
     return w[0] if len(w) == 1 else ", ".join(w[:-1]) + " and " + w[-1]
-
-
-def _obj(props: dict, required=None) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(required or props),
-            "properties": props}
 
 
 _S = {"type": "string"}

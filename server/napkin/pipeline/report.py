@@ -23,6 +23,7 @@ from ..doc import (CAMPAIGN_FIELDS, LENS_TITLES, LENSES, ctx_data, ctx_facts, ct
 from ..rules import layout as rule
 from ..rules.cite import clean_claim
 from ..util import bad, canon_sha, iso
+from ..util import obj as _obj
 from .. import reasoning as rsn
 from ..aliases import Aliases
 from . import layout
@@ -58,10 +59,6 @@ only on the ids you are given. Other lenses are given only so a page part that s
 FIELD_LABELS = {"brand": "Brand", "client_org": "Client", "categories": "Categories", "markets": "Markets",
                 "competitor_set": "Comparators", "audience": "The researched audience", "in_market": "In market",
                 "constraints": "Constraints", "campaign_type": "Campaign type"}
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def schema(cite_ids: list[str], lenses: list[str]) -> dict:

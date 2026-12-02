@@ -26,6 +26,7 @@ from __future__ import annotations
 from ..jev import JevError, choice, noul
 from .fields import KEYS, LABELS, filled
 from .planned import DIMS, DRAFT_SYSTEM, REWRITE_NOTE, WHAT, _short, draft_schema
+from ..util import obj as _obj
 
 FLAG_AT = 0.5
 
@@ -73,10 +74,6 @@ and why: you need not repeat them.
 single_mindedness {verdict single|multiple, split_into}: "multiple" when the brief serves more than one problem,
 audience or message, or the client's input was a wish-list never narrowed to one: say in split_into what the one
 choice is."""
-
-
-def _obj(props):
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def review_schema(keys, tested=None):

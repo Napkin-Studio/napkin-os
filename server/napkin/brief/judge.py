@@ -18,6 +18,7 @@ import logging
 
 from .fields import RUBRIC_FIELDS, filled
 from .rubric import DEPENDENCIES, DOD, FAIL, PASS, REVIEW, and_flag, auto_checks, rubric_value
+from ..util import obj as _obj
 
 log = logging.getLogger("napkin.brief.judge")
 
@@ -66,10 +67,6 @@ def sentence(text) -> str:
     """`text` as a sentence: ends with a full stop unless it already ends."""
     t = str(text or "").strip()
     return t if not t or t[-1] in ".!?…" else t + "."
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 _VERDICT = _obj({"verdict": {"type": "string", "enum": ["pass", "fail"]}, "reason": {"type": "string"},

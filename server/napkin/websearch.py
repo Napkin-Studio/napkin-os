@@ -45,6 +45,7 @@ import httpx
 
 from .model import ModelError, Usage
 from .research import ResearchError
+from .util import today
 
 log = logging.getLogger("napkin.websearch")
 
@@ -122,10 +123,6 @@ SELECT_SCHEMA = {
             "published_at": {"type": "string", "description": "YYYY-MM-DD, only if stated"},
         }}}},
 }
-
-
-def today() -> str:
-    return _dt.datetime.now(_dt.timezone.utc).date().isoformat()
 
 
 def _clean(s: str) -> str:

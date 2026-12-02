@@ -25,6 +25,7 @@ from ..jev import JevError, noul
 from ..rules.cite import clean_claim
 from ..rules.figures import ID_IN_TEXT, numbers_in
 from ..util import bad, iso, uid, ulid_like
+from ..util import obj as _obj
 from .. import reasoning as rsn
 from .research import Researcher, validate_research
 
@@ -67,10 +68,6 @@ def no_ids(text):
         return text
     t = ID_IN_TEXT.sub("", _ID_GROUP.sub("", text))
     return re.sub(r"\s+([.,;:])", r"\1", re.sub(r"[ \t]{2,}", " ", t)).strip()
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def schema(cite_ids: list[str]) -> dict:

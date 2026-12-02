@@ -44,6 +44,7 @@ from ..rules import layout as rule
 from ..rules.cite import clean_claim
 from ..rules.confidence import finding_confidence
 from ..util import bad, iso, uid
+from ..util import obj as _obj
 from .. import reasoning as rsn
 from . import report as report_stage
 from .ask import Asker
@@ -58,10 +59,6 @@ on: marked one wrong, or corrected its value. For each finding you are given, wh
 stand. Write the finding again so it rests only on the facts that stand and says only what they support, citing
 the ids it rests on; or, when they do not support any version of it, give null. Plain, specific sentences. State
 no number that is not the value of a pin you cite."""
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def schema(ids: list[str], pins: list[str]) -> dict:

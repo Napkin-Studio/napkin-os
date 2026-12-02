@@ -20,6 +20,7 @@ from __future__ import annotations
 from ..doc import ctx_facts, ctx_findings
 from .fields import ARRAY_KEYS, LABELS, clean, filled
 from ..util import join_list
+from ..util import obj as _obj
 
 # The parts the context fill may write, and what each is for the planner.
 PARTS = {
@@ -50,10 +51,6 @@ For each part listed in `empty_parts`:
 - Never restate the person's request ("write a brief", "research the market") as content.
 - Return null for a part only when nothing sensible can be said.
 `why` says in one sentence what the value rests on. Write in plain British English."""
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def schema(keys: list[str]) -> dict:

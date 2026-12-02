@@ -30,6 +30,7 @@ from .. import reasoning as rsn
 from ..doc import ctx_facts
 from ..retrieval import RetrievalError
 from ..util import iso
+from ..util import obj as _obj
 from .fields import LABELS, RUBRIC_FIELDS
 from .rubric import auto_gate
 
@@ -60,10 +61,6 @@ Also return `grounds` for the value: the evidence in the input that supports it.
 - would_change_if: what new evidence would change the value.
 - attention: a short note when a person should check this, or null.
 Do not rate your own confidence: it is derived from the evidence elsewhere."""
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def value_schema(rid: str) -> dict:

@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import re
 
+from .util import obj as _obj
+
 LEVELS = ("low", "medium", "high")
 
 GUIDE = """
@@ -36,10 +38,6 @@ Also return `grounds` for your answer as a whole: the evidence in the input that
 - attention: a short note when a person should check this (the evidence is thin, sources conflict,
   something left out might matter), or null.
 Do not rate your own confidence: it is derived from the evidence elsewhere."""
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 _NULLABLE_STR = {"anyOf": [{"type": "string"}, {"type": "null"}]}

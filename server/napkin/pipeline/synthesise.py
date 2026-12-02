@@ -19,6 +19,7 @@ from ..rules.cite import clean_claim
 from ..rules.confidence import finding_confidence
 from ..rules.figures import NUM
 from ..util import bad, iso, lid, uid
+from ..util import obj as _obj
 from .. import origin, reasoning as rsn
 from ..aliases import Aliases
 
@@ -41,10 +42,6 @@ any of them again, and do not describe the audience in their terms.""" + rsn.GUI
 def _a(words: str) -> str:
     """"a market structure", "an effectiveness evidence": the article the words take."""
     return ("an " if words[:1].lower() in "aeio" else "a ") + words
-
-
-def _obj(props: dict) -> dict:
-    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
 def schema(pin_ids: list[str]) -> dict:
