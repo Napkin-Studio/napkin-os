@@ -1,0 +1,112 @@
+{
+  "id": "client_brief",
+  "version": 1,
+  "source": "seed — replace with Laurence's ten sections from the Client Brief board",
+  "title": "The client's brief",
+  "note": "Seeded from the Brief Maker's client-side capture keys (server/napkin/brief/capture.py LOOP1_KEYS) and the BetterBriefs dimensions in SCORECARD_SYSTEM. Not Laurence's sections. Change sections here only: the page holds a copy (index.html, script#clientTemplate) that the tests keep equal to this file.",
+  "sections": [
+    {
+      "id": "brand",
+      "title": "The brand and where it stands",
+      "asks": "Which brand is this for, and what is happening in the business right now?",
+      "required": true,
+      "guidance": "Name the brand and the company first. Then the situation in a few sentences: sales, share, a launch, a change.",
+      "placeholder": "Harbour Tonic, from Harbour Drinks. Midweek sales have fallen 12% in a year…",
+      "named": "client",
+      "maps_to": ["client", "background"],
+      "capture_keys": ["background_context"],
+      "rubric_dimensions": []
+    },
+    {
+      "id": "problem",
+      "title": "The problem to solve",
+      "asks": "What is the business problem this work has to solve, and what have you chosen not to do?",
+      "required": true,
+      "guidance": "One problem, said plainly. A clear choice includes what you will not do.",
+      "maps_to": ["background"],
+      "capture_keys": ["business_problem", "strategic_angle"],
+      "rubric_dimensions": ["strategic_clarity"]
+    },
+    {
+      "id": "objectives",
+      "title": "What the work must achieve",
+      "asks": "What must this work achieve, how will you measure it, and by when?",
+      "required": true,
+      "guidance": "A handful at most, the most important first. Give each a measure, a starting point and a date. Link what people should think, what they should do, and what that does for the business.",
+      "maps_to": ["objectives.commercial", "objectives.behavioural", "objectives.attitudinal"],
+      "capture_keys": ["objective", "success_metrics"],
+      "rubric_dimensions": ["objectives_quality"]
+    },
+    {
+      "id": "audience",
+      "title": "Who it is for, and who it is not for",
+      "asks": "Who exactly are you talking to, and who is it not for?",
+      "required": true,
+      "guidance": "Picture one person: what they do, want and believe. Avoid labels like 'millennials' or 'everyone', and bare age ranges.",
+      "maps_to": ["audience"],
+      "capture_keys": ["target_audience", "anti_target"],
+      "rubric_dimensions": ["audience_vividness"]
+    },
+    {
+      "id": "message",
+      "title": "The one thing to say, and why it is true",
+      "asks": "If people remember one thing, what should it be, and what proves it?",
+      "required": false,
+      "guidance": "One message, not a list. Add the facts that make it believable.",
+      "maps_to": ["single_minded_proposition", "reasons_to_believe"],
+      "capture_keys": ["key_message", "proof_points"],
+      "rubric_dimensions": ["single_minded_message"]
+    },
+    {
+      "id": "market",
+      "title": "The market and the competition",
+      "asks": "Who are you up against, and what is happening in the category?",
+      "required": false,
+      "guidance": "The brands people choose instead of yours, and anything changing in the market.",
+      "maps_to": ["competitor_context"],
+      "capture_keys": ["competitors_market"],
+      "rubric_dimensions": []
+    },
+    {
+      "id": "judged",
+      "title": "How the work will be judged",
+      "asks": "How will you judge the ideas and the finished work, and who decides?",
+      "required": true,
+      "guidance": "Agree the criteria before the work starts: tie them to business results, and name the people who sign off.",
+      "maps_to": ["measurement"],
+      "capture_keys": ["evaluation_criteria", "decision_makers"],
+      "rubric_dimensions": ["evaluation_criteria"]
+    },
+    {
+      "id": "budget",
+      "title": "Budget, timing and what you need made",
+      "asks": "What is the budget, when must it be live, and what do you need made?",
+      "required": true,
+      "guidance": "Say whether the budget includes media and VAT. Give the live date and the date you need to agree the work.",
+      "maps_to": ["budget_and_scope"],
+      "capture_keys": ["budget", "timeline", "deliverables"],
+      "rubric_dimensions": ["budget_interlock"]
+    },
+    {
+      "id": "mandatories",
+      "title": "Must-haves and things to avoid",
+      "asks": "What must appear, and what must the work avoid?",
+      "required": false,
+      "guidance": "Legal lines, a hero product, logos, claims you cannot make, anything that has gone wrong before.",
+      "maps_to": ["mandatories"],
+      "capture_keys": ["mandatories", "constraints"],
+      "rubric_dimensions": []
+    },
+    {
+      "id": "tone",
+      "title": "How the brand sounds and looks",
+      "asks": "How should the brand sound and look in this work?",
+      "required": false,
+      "guidance": "A few words on tone, and the brand assets the agency should use.",
+      "maps_to": ["tone_and_world"],
+      "capture_keys": ["tone_and_brand"],
+      "rubric_dimensions": []
+    }
+  ],
+  "whole_brief": ["language"]
+}
