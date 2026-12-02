@@ -4,7 +4,7 @@
 //
 // A job's result lands as one batch: one decision, agent the crew member,
 // citing <doc>#jobs[<id>], whose rationale says what the director decided and
-// what the provider made (landingWhy). A job that ends without a result (failed,
+// what the provider made. A job that ends without a result (failed,
 // cancelled) is one decision of its own (recordJobOutcome), written once.
 
 /** The document's job entry (document.schema.json#/$defs/job), as far as attribution reads it. */
@@ -49,13 +49,6 @@ export interface SeenCard {
 
 export const TERMINAL = new Set(['completed', 'failed', 'cancelled'])
 export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude'] as const
-
-/** The kind of author an entry's agent names (for avatars and filters). */
-export function agentKind(agent: string): 'person' | 'crew' | 'other' {
-  if (agent.startsWith('human:')) return 'person'
-  if ((CREW as readonly string[]).includes(agent)) return 'crew'
-  return 'other'
-}
 
 /** The collab.md verb a job's landing records, by op. */
 export function opVerb(op: string): string {
@@ -184,11 +177,6 @@ export function givenPart(input: Record<string, unknown> | undefined): string {
 
 /** patch.schema.json Why.rationale maxLength. */
 const RATIONALE_MAX = 2000
-
-/** The why of a job's landing: the verb of its op, agent its crew, citing the job. */
-export function landingWhy(docId: string, job: JobEntry, what: string, cards?: DirectorCard[]): { action: string; agent: string; rationale: string; cites: string[] } {
-  return { action: `${opVerb(job.op)} ${what}`.slice(0, 300), agent: job.crew, rationale: jobRationale(job, cards), cites: [`${docId}#jobs[${job.id}]`] }
-}
 
 /** What a store needs to write a job's own entry. */
 export interface Recorder {

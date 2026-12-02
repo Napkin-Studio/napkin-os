@@ -1,6 +1,7 @@
 // integrity.ts over the examples, and over broken copies of the overhaul scenario.
 import { describe, expect, it } from 'vitest'
-import { canLink, integrity, makesLoop, type Doc, type Entity } from '../src/index'
+import { integrity, linkRuleFor, type Doc, type Entity } from '../src/index'
+import { makesLoop } from '../src/integrity'
 import { example, id } from './fixtures'
 
 const ad = () => structuredClone(example<Doc>('document.ad.json'))
@@ -98,8 +99,8 @@ describe('integrity', () => {
     expect(makesLoop(links, { kind: 'script', id: 'a' }, { kind: 'video', id: 'd' })).toBe(false)
   })
 
-  it('canLink agrees with examples/links.json', () => {
+  it('linkRuleFor agrees with examples/links.json', () => {
     const { cases } = example<{ cases: { from: string; to: string; role: string; ok: boolean; board_purpose?: string }[] }>('links.json')
-    for (const c of cases) expect([c.from, c.to, c.role, canLink(c.from, c.to, c.role, c.board_purpose)]).toEqual([c.from, c.to, c.role, c.ok])
+    for (const c of cases) expect([c.from, c.to, c.role, 'rule' in linkRuleFor(c.from, c.to, c.role, c.board_purpose)]).toEqual([c.from, c.to, c.role, c.ok])
   })
 })

@@ -9,9 +9,8 @@ export { buildExportZip, assetPath, assetExt, clanFileName, sha256Hex, type Asse
 export { problems, assertValid, InvalidDocument } from './validate'
 export { mergePatch, diffMergePatch, deepEqual } from './merge-patch'
 export { HostRefused, loadWasm } from './host'
-export { postClanMirror } from './mirror'
 export {
-  agentKind, cardsFromRationale, crewFor, jobRationale, landingWhy, opVerb, recordJobOutcome, sawPart, SAW, TERMINAL, CREW,
+  cardsFromRationale, crewFor, jobRationale, opVerb, recordJobOutcome, SAW, TERMINAL, CREW,
   type DirectorCard, type JobEntry, type Recorder, type SeenCard,
 } from './attribution'
 // contract 3: the buses, text, integrity, ranks and time
@@ -20,11 +19,11 @@ export { LocalPatchBus, LEAF_TARGETS_MAX, expectHolds, type Expect } from './bus
 export { LocalTextBus, type TextBus, type TextWindow } from './bus/text'
 export { LocalUndo, skippedNotice, MAX_STEPS, type SerializedUndo, type TextChange, type UndoStep } from './bus/undo'
 export { entityAddress, leafAddress, leafProblem, readPath, TEXT_OWNED } from './bus/leaf'
-export { checkpoint, hydrate, proseOf, proseHash, proseFromLines, fragmentName, shapeProblem, flatText, flatLength, unknownNames, MAX_PROSE_BYTES, EMPTY_PROSE, LIMITS, type CheckpointResult, type Prose, type PMNode, type RefNames } from './text/checkpoint'
+export { checkpoint, hydrate, proseOf, proseHash, proseFromLines, fragmentName, shapeProblem, flatText, unknownNames, MAX_PROSE_BYTES, EMPTY_PROSE, LIMITS, type CheckpointResult, type Prose, type PMNode, type RefNames } from './text/checkpoint'
 export { TEXT_EXTENSIONS, FRAGMENT_BLOCKS, textSchema, type FragmentKind } from './text/extensions'
 export { landPlan, keepSuggestion, keepMine, markStale, moveShot, StaleSuggestion, type PlanLanding, type PlannedEntity, type ShotPlace } from './text/moves'
-export { integrity, canLink, linkRuleFor, makesLoop, itemLength, LINK_RULE, ENDPOINT_MAP, type TimelineItemLike } from './integrity'
-export { rankBetween, ranksBetween, isValidRank, validateRank, byRank, RankError } from './rank'
+export { integrity, linkRuleFor, itemLength, LINK_RULE, ENDPOINT_MAP, type TimelineItemLike } from './integrity'
+export { rankBetween, ranksBetween, isValidRank, validateRank, RankError } from './rank'
 export { noteWindow, windowProblem, MIN_WINDOW_S, type NoteWindow } from './time'
 // Fix this moment (features/clip-moment-edit.clan), on generations
 export {
