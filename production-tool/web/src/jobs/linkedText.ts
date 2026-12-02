@@ -11,7 +11,7 @@ import { linkedWords, scopeOf } from '../model/scope'
 type Doc = ProductionDocument
 
 /** The ops that read a node's words: making from it, planning it, writing it. */
-export const READS_WORDS: readonly Op[] = ['generate', 'shot_list', 'frame', 'clip', 'write']
+const READS_WORDS: readonly Op[] = ['generate', 'shot_list', 'frame', 'clip', 'write']
 
 /** The nodes whose linked texts a job on `node` reads: the node, and for a shot its storyboard and the videos it renders to. */
 export function readers(d: Doc, node: LinkEndpoint): Id[] {
@@ -26,7 +26,7 @@ export function readers(d: Doc, node: LinkEndpoint): Id[] {
 /** The ops on a shot that read only the texts linked into that shot (UAT round 3 R3-12, round 4 S2-1: the note that
  *  feeds the script reached every frame through the storyboard, and Dex drew all four beats as a 2x2 collage in frame
  *  3). A frame has its own beat (input.shot, and shot 1's beat as input.script); the note stays for planning. */
-export const OWN_WORDS_ONLY: readonly Op[] = ['frame']
+const OWN_WORDS_ONLY: readonly Op[] = ['frame']
 
 /** The linked texts a job on `node` reads, each once, in link order. `op`: a frame on a shot reads the shot's own. */
 export function linkedTexts(d: Doc, node: LinkEndpoint, op?: Op): { id: Id; linkId?: Id; words: string }[] {

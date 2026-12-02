@@ -4,7 +4,7 @@
 import type { Person } from '../../../clan-store/src'
 import { StoreClient, type StoreWorker } from './client'
 
-export function spawnStoreWorker(): StoreWorker {
+function spawnStoreWorker(): StoreWorker {
   const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'napkin-store' })
   return Object.assign(w, {
     onDeath(cb: () => void) {

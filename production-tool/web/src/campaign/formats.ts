@@ -27,7 +27,7 @@ interface PacksFile { version: string; packs: Pack[]; plans?: Plan[] }
 const FILE = packsFile as unknown as PacksFile
 export const PACKS_VERSION = FILE.version
 export const PACKS: readonly Pack[] = FILE.packs
-export const PLANS: readonly Plan[] = FILE.plans ?? []
+const PLANS: readonly Plan[] = FILE.plans ?? []
 
 /** The lanes of the Campaign board, in order, with their names. */
 export const LANES: readonly { channel: FormatChannel; label: string }[] = [
@@ -78,7 +78,7 @@ export function choicesFor(media: 'image' | 'video'): ReturnType<typeof planChoi
 /** Said once on the sheet from a picture or a scamp. */
 export const FILMS_FROM_VIDEO = 'Films come from a Film node.'
 
-export function findFormat(packId: string, formatId: string): { pack: Pack; format: PackFormat } | null {
+function findFormat(packId: string, formatId: string): { pack: Pack; format: PackFormat } | null {
   for (const pack of PACKS) {
     if (pack.id !== packId) continue
     const format = pack.formats.find((f) => f.id === formatId)

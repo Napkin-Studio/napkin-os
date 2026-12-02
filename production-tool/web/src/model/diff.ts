@@ -13,7 +13,7 @@ type Doc = ProductionDocument
 type Obj = Record<string, unknown>
 
 export type TextKind = 'shot' | 'scene' | 'beat' | 'review'
-export const KIND_OF_MAP: Record<string, TextKind> = { shots: 'shot', scenes: 'scene', beats: 'beat', reviews: 'review' }
+const KIND_OF_MAP: Record<string, TextKind> = { shots: 'shot', scenes: 'scene', beats: 'beat', reviews: 'review' }
 
 export interface TextWrite { kind: TextKind; id: string; prose: Prose }
 
@@ -107,7 +107,7 @@ export function proseFromText(d: Doc, lines: { type: string; text: string }[]): 
 }
 
 /** The prose an entity's flat text fields stand for, when a panel changed them as words. */
-export function proseOfFields(d: Doc, kind: TextKind, e: Obj): Prose {
+function proseOfFields(d: Doc, kind: TextKind, e: Obj): Prose {
   if (kind === 'shot') {
     const lines = [{ type: 'action', text: String(e.action ?? '') }]
     if (e.direction) lines.push({ type: 'direction', text: String(e.direction).replace(/\n/g, ' ') })

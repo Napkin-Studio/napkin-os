@@ -11,7 +11,7 @@
 
 const DB_NAME = 'napkin-production-tool'
 const DB_VERSION = 1
-export const STORES = ['kv', 'blobs'] as const
+const STORES = ['kv', 'blobs'] as const
 export type StoreName = (typeof STORES)[number]
 
 let dbPromise: Promise<IDBDatabase | null> | null = null

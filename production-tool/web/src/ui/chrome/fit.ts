@@ -12,8 +12,8 @@ import { useMedia } from '../hooks'
 
 export type FitLevel = 'full' | 'compact' | 'tight'
 
-export const COMPACT_BELOW = 1280
-export const TIGHT_BELOW = 1024
+const COMPACT_BELOW = 1280
+const TIGHT_BELOW = 1024
 
 export function fitLevel(width: number): FitLevel {
   return width < TIGHT_BELOW ? 'tight' : width < COMPACT_BELOW ? 'compact' : 'full'
@@ -40,8 +40,8 @@ export function useFitLevel(): { level: FitLevel; coarse: boolean } {
 type Widths = [full: number, compact: number, tight: number]
 export interface BudgetItem { item: string; fine: Widths; coarse?: Widths }
 
-export const BAR_PAD = 32
-export const BAR_GAP: Widths = [12, 8, 8]
+const BAR_PAD = 32
+const BAR_GAP: Widths = [12, 8, 8]
 const LEVELS: FitLevel[] = ['full', 'compact', 'tight']
 
 const same = (w: number): Widths => [w, w, w]

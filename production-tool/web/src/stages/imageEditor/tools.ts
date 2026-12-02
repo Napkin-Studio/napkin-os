@@ -50,7 +50,7 @@ export function cropRect(a: { x: number; y: number }, b: { x: number; y: number 
 }
 
 /** Zoom steps (−, +) and Fit. */
-export const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4] as const
+const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4] as const
 export function zoomStep(z: number, dir: 1 | -1): number {
   if (dir > 0) return ZOOMS.find((v) => v > z + 1e-6) ?? ZOOMS[ZOOMS.length - 1]
   return [...ZOOMS].reverse().find((v) => v < z - 1e-6) ?? ZOOMS[0]

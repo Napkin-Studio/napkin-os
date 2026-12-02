@@ -129,8 +129,8 @@ export interface ShotListPlan {
 /** The reason on the marks a re-plan leaves. */
 export const SCRIPT_CHANGED = 'Script changed'
 /** The routes of the Keep / Remove options of a left-out shot's ask (answered by keepOrRemove, stages/storyboardEdits.ts). */
-export const KEEP_SHOT = 'keep_shot'
-export const REMOVE_SHOT = 'remove_shot'
+const KEEP_SHOT = 'keep_shot'
+const REMOVE_SHOT = 'remove_shot'
 
 /** The shot a left-out shot's ask is about, if it is one. */
 export function askedShot(a: Ask): string | undefined {
@@ -199,7 +199,7 @@ function beatRows(shotId: string, p: PlannedShot): BeatRow[] {
 }
 
 /** The plan a shot_list job's result makes of the document as it is now (see the top of this file). */
-export function planOf(d: ProductionDocument, job: Pick<Job, 'shots'>, storyboardId?: string): ShotListPlan {
+function planOf(d: ProductionDocument, job: Pick<Job, 'shots'>, storyboardId?: string): ShotListPlan {
   const sb = boardToPlan(d, storyboardId)
   const out: ShotListPlan = { shots: [], beats: [], dropShots: [], dropBeats: [], stale: [], asks: [] }
   if (!sb) return out

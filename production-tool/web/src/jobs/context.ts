@@ -25,7 +25,7 @@ export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'fr
 
 /** At most this many items (the contract allows 16), each text at most TEXT_MAX, all of them at most TOTAL_MAX. */
 export const ITEMS_MAX = 16
-export const TEXT_MAX = 600
+const TEXT_MAX = 600
 export const TOTAL_MAX = 3000
 
 interface Item { ctx: JobContext; row: JobInputRow }

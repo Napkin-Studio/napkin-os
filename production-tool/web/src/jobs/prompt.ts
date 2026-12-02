@@ -36,9 +36,9 @@ type Doc = ProductionDocument
 export type PromptKind = 'script' | 'storyboard' | 'video' | 'image'
 
 /** The idea in a line is enough; the plan's own limit on the words it reads. */
-export const IDEA_MAX = 1500
+const IDEA_MAX = 1500
 
-export const NO_WORDS: Record<PromptKind, string> = {
+const NO_WORDS: Record<PromptKind, string> = {
   script: 'Write the idea in a line, or paste a script.',
   storyboard: 'Describe the ad in a line first.',
   video: 'Describe it in a line or two first.',
@@ -46,7 +46,7 @@ export const NO_WORDS: Record<PromptKind, string> = {
 }
 
 /** "No reference called @jogger." for the first @name in the words that names no picture. */
-export function unknownName(d: Doc, words: string): string | null {
+function unknownName(d: Doc, words: string): string | null {
   const said = mentions(d, words)
   return said.unknown.length ? `No reference called @${said.unknown[0]}. Name a picture first, or check the spelling.` : null
 }
@@ -139,7 +139,7 @@ export function scriptHasWords(d: Doc, storyboardId: Id): boolean {
 
 
 /** The plan request from a line: the line is the script when the script has no words; the refs are the node's scope. */
-export async function ideaPlanInput(deps: FrameDeps, storyboardId: Id, idea: string, scopeNode: Id = storyboardId): Promise<JobInput> {
+async function ideaPlanInput(deps: FrameDeps, storyboardId: Id, idea: string, scopeNode: Id = storyboardId): Promise<JobInput> {
   const d = liveGet(deps.doc)
   const sb = d.storyboards[storyboardId]
   if (!sb) throw new Error('This storyboard is gone.')
@@ -175,7 +175,7 @@ export async function storyboardFromLine(deps: FrameDeps, storyboardId: Id, line
 }
 
 /** The role a link from `from` into `to` takes, by the linking rules; null with the reason when it may not. */
-export function linkRoleFor(from: LinkEndpoint['kind'], to: LinkEndpoint['kind']): { role: LinkRole } | { reason: string } {
+function linkRoleFor(from: LinkEndpoint['kind'], to: LinkEndpoint['kind']): { role: LinkRole } | { reason: string } {
   const can = canLink(from as LinkKind, to as LinkKind)
   return can.ok ? { role: can.roles[0] as unknown as LinkRole } : { reason: can.reason }
 }

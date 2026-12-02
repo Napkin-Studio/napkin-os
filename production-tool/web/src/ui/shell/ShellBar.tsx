@@ -26,7 +26,6 @@ export interface Crumb { label: string; onClick?: () => void }
 const Ic = ({ d, cls }: { d: string; cls?: string }) => (
   <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: d }} />
 )
-export const Icon = Ic
 
 /** The brand: the Deep O medallion and the agency pill, as Brief Maker and the OS shell wear them (app/src/components/
  *  Toolbar.tsx; the mark is the shared app/src/brand/deepOSvg, ./look DeepO, in the agency's colours). The medallion

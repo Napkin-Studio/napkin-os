@@ -36,7 +36,7 @@ export function boardAt(els: readonly CanvasElement[], p: Pt, which: (f: CanvasE
 }
 
 /** What is on a board, a group (a key's views, an ink group) as one unit: their boxes. */
-export function unitsOn(els: readonly CanvasElement[], frameId: string, skip: ReadonlySet<string> = new Set()): Rect[] {
+function unitsOn(els: readonly CanvasElement[], frameId: string, skip: ReadonlySet<string> = new Set()): Rect[] {
   const by = new Map<string, CanvasElement[]>()
   for (const e of els) {
     if (e.isDeleted || e.frameId !== frameId || skip.has(e.id) || follows(e)) continue

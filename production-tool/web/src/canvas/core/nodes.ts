@@ -75,9 +75,6 @@ export const NODE_REGISTRY: readonly NodeEntry[] = [
   entry({ kind: 'provenance', label: 'Provenance arrow', tag: 'provenance', tagStatus: 'v2', element: 'arrow', generates: false, opensEditor: false, port: null, system: true }),
 ]
 
-/** The link element's tag (contract-v3); a link is not a node, so it is not in the registry. */
-export const LINK_TAG = { tag: 'link', tagStatus: 'v3' as TagStatus }
-
 const BY_KIND = new Map(NODE_REGISTRY.map((e) => [e.kind, e]))
 
 export function nodeEntry(kind: RegistryKind): NodeEntry {
@@ -103,7 +100,7 @@ function tagOf(el: ElementLike): string | undefined {
 }
 
 /** The v3 tags this build reads: the sketch area (features/frame-aspect.clan). The others wait for canvas-nodes. */
-export const LIVE_V3_TAGS: readonly string[] = ['sketch']
+const LIVE_V3_TAGS: readonly string[] = ['sketch']
 const LIVE_TAGS = new Map(NODE_REGISTRY.filter((e) => e.tag && (e.tagStatus === 'v2' || LIVE_V3_TAGS.includes(e.tag))).map((e) => [e.tag!, e.kind]))
 
 export function classify(el: ElementLike): Classified {

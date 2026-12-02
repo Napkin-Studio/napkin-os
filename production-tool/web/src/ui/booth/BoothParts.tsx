@@ -54,7 +54,7 @@ export function BoothBox({ placeholder, button, scope, onSend, disabled, busy, h
 }
 
 /** A card's head: the agent's avatar, 'SKYE · DRAFT', the needs-you dot on an ask, and when. */
-export function CardHead({ agent, label, ask, time }: { agent: CastKey; label: string; ask?: boolean; time?: string }) {
+function CardHead({ agent, label, ask, time }: { agent: CastKey; label: string; ask?: boolean; time?: string }) {
   return (
     <header className="bc-hd">
       <AgentAvatar agent={agent} size={20} decorative />

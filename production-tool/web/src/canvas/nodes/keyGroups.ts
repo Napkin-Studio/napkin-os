@@ -12,13 +12,13 @@ import type { CanvasElement } from '../core/canvasAdapter'
 import { isStacked, spreadPlace, stackFields } from './stack'
 import { boardFrame, fitInto, tellFull } from '../boards/fitting'
 
-export const KEY_GROUP = 'key:'
+const KEY_GROUP = 'key:'
 export const keyGroupId = (key: string) => `${KEY_GROUP}${key}`
-export const isKeyGroupId = (g: string | undefined | null): g is string => !!g && g.startsWith(KEY_GROUP)
+const isKeyGroupId = (g: string | undefined | null): g is string => !!g && g.startsWith(KEY_GROUP)
 export const keyOfGroupId = (g: string | undefined | null): string | null => (isKeyGroupId(g) ? g.slice(KEY_GROUP.length) : null)
 
 /** How close (scene px) a newly named view must already be to its key's views to stay where it is. */
-export const NEAR = 120
+const NEAR = 120
 /** The gap a placed view keeps from the one before it. */
 export const GAP = 40
 
@@ -71,11 +71,6 @@ export function keyGroupsOn(els: readonly CanvasElement[], doc: ProductionDocume
     })
   }
   return out
-}
-
-/** The key group an element is in, by its group ids. */
-export function keyGroupOf(e: CanvasElement | undefined): string | null {
-  return keyOfGroupId((e?.groupIds ?? []).find(isKeyGroupId))
 }
 
 type Box = { x: number; y: number; w: number; h: number }

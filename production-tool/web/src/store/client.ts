@@ -33,9 +33,9 @@ export interface StoreClientOptions {
 }
 
 /** The origin a scene update from the Worker carries on the main thread, so it is not sent back. */
-export const FROM_WORKER = 'store-worker'
+const FROM_WORKER = 'store-worker'
 
-export function fromWire(e: WireError): Error {
+function fromWire(e: WireError): Error {
   switch (e.name) {
     case 'UnsupportedContract': return new UnsupportedContract(e.found ?? null)
     case 'InvalidDocument': {

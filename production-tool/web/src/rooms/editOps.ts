@@ -5,18 +5,18 @@ import type { ProductionDocument } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { shotNumber } from '../model/selectors'
 import {
-  addText, applySwap, cutLength, fitToTarget, moveV1, pack, planSwap, removeClip, removeText, setEndCard, setFades, setTransition, sortV1, split,
+  addText, applySwap, fitToTarget, moveV1, pack, planSwap, removeClip, removeText, setEndCard, setFades, setTransition, sortV1, split,
   trimHead, trimTail, updateText, type Cut, type CutClip, type CutEndCard, type CutText, type SwapChoice, type Transition,
 } from './cut'
 import { boxName, inBox, shotWindow, type Box, type Gen } from './model'
 import type { RoomData } from './Rooms'
-import { assemble, endCardFrom, newEndCard, newItemId, placedWords, placeTakeInCut, putCut, readCut, writeCut } from './timelineModel'
+import { assemble, endCardFrom, newEndCard, newItemId, placedWords, placeTakeInCut, putCut, writeCut } from './timelineModel'
 import { updateDoc } from '../doc/store'
 import type { UiStore } from '../projects/uiStore'
 
 /** Clips for every shot of a take, at its cuts, in shot order: a box made together unpacks into one clip per shot.
  *  `only`: just those shots' windows (a box made apart from the take adds its own shots, not the whole take). */
-export function clipsOf(g: Gen, startS: number, boxId?: string, only?: readonly string[]): CutClip[] {
+function clipsOf(g: Gen, startS: number, boxId?: string, only?: readonly string[]): CutClip[] {
   const shots = (g.segments.length ? g.segments.map((s) => s.shotId) : g.shotIds).filter((id) => !only || only.includes(id))
   const out: CutClip[] = []
   let at = startS
@@ -102,9 +102,6 @@ export function swapPlanFor(cut: Cut, g: Gen, oldGen: Gen, clipIds: string[]) {
   return planSwap(clips.map((c) => ({ clip: c, oldSeg: shotWindow(oldGen, c.follows?.shotId), newSeg: shotWindow(g, c.follows?.shotId) })))
 }
 
-/** The film's length now. */
-export const cutLengthOf = (d: ProductionDocument, videoId: string) => cutLength(readCut(d, videoId))
-
 export { pack }
 
 /** The V1 items of a video as the document keeps them, by id. */
@@ -113,7 +110,7 @@ const v1Items = (d: ProductionDocument, videoId: string) =>
 
 /** JSON with its keys in order, so the same cut reads the same after a save or a redo put its keys in another order
  *  (UAT round 3, F12 leftover: the note's Undo said "The cut has changed since" when nothing had). */
-export function sameJson(x: unknown): string {
+function sameJson(x: unknown): string {
   return JSON.stringify(x, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v))
 }
 

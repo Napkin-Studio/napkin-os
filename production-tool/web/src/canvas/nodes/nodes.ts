@@ -167,7 +167,7 @@ export function elementOfEnd(els: readonly CanvasElement[], doc: ProductionDocum
 const coreRole = (l: Pick<Link, 'from' | 'role'>): CoreRole => (l.from.kind === 'ref' || l.from.kind === 'key' ? 'reference' : (l.role as unknown as CoreRole))
 
 /** The link rules' view of what is on the canvas: its link ends and the document's links between them. */
-export function linkGraph(els: readonly CanvasElement[], doc: ProductionDocument): LinkGraph {
+function linkGraph(els: readonly CanvasElement[], doc: ProductionDocument): LinkGraph {
   // A key's view is an end both as its key and as itself.
   const ends = els.flatMap((e) => [endOf(e, doc), endOf(e, doc, { single: true })]).filter(isEnd)
   const nodes = [...new Map(ends.map((x) => [x.doc.id, { id: x.doc.id, kind: x.core.kind, ...(x.core.role ? { role: x.core.role } : {}), ...(x.core.purpose ? { purpose: x.core.purpose } : {}) }])).values()]
@@ -412,7 +412,7 @@ export function unlinkInput(store: DocumentStore, linkId: string): Promise<unkno
 // ── Linking from the inputs strip (ui-behaviour 3.16 "+ Link input"), by the rules of 3.4 ──────────
 
 /** A document endpoint as the link rules see it, with no canvas: a reference or a key is a picture of its role. */
-export function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refRole?: RefRole } | null {
+function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refRole?: RefRole } | null {
   switch (e.kind) {
     case 'ref': {
       const r = doc.refs?.[e.id]
@@ -444,7 +444,7 @@ export function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEn
 }
 
 /** The link rules' graph of the document alone: every end its links name, and the links. */
-export function docLinkGraph(doc: ProductionDocument, extra: readonly LinkEndpoint[] = []): LinkGraph {
+function docLinkGraph(doc: ProductionDocument, extra: readonly LinkEndpoint[] = []): LinkGraph {
   const ends = [...Object.values(doc.links ?? {}).flatMap((l) => [l.from, l.to]), ...extra]
   const nodes = new Map<string, { id: string; kind: LinkKind; purpose?: string; role?: string }>()
   for (const e of ends) {

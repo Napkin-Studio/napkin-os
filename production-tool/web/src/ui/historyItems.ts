@@ -141,7 +141,7 @@ const FIELD_WORDS: Record<string, string> = {
 const fieldWords = (f: string) => FIELD_WORDS[f] ?? f.replace(/[._]/g, ' ')
 
 /** An entity, in words: "shot 2", "frame v3 of shot 2", "@maya_front", "the script". */
-export function entityWords(doc: ProductionDocument, map: string, id: string): string {
+function entityWords(doc: ProductionDocument, map: string, id: string): string {
   switch (map) {
     case 'shots': {
       const n = shotNumber(doc, id)

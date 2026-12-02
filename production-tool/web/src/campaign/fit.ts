@@ -7,12 +7,12 @@
 import type { Aspect, FormatSet, ProtectBox, Size, SizeMethod } from '../contracts/types'
 import { cropBox, unionOf, type Fracs, NO_INSET } from './crop'
 import { formatById } from './formats'
-import { extendFits, extendSteps, EXTEND_STEPS_MAX, filled, rowFracs } from './rules'
+import { extendFits, extendSteps, EXTEND_STEPS_MAX, rowFracs } from './rules'
 
 /** The most extreme shape a Redraw (Gemini) reaches, as a ratio either way (resizeSelection.ts MAX_RATIO is this). */
 export const REDRAW_MAX_RATIO = 8
 /** A redraw puts the master whole inside the shape; the product must then show at least this share of the shape's long side. */
-export const PRODUCT_MIN_SHARE = 0.08
+const PRODUCT_MIN_SHARE = 0.08
 
 export type Fittable = Extract<SizeMethod, 'crop' | 'extend' | 'regenerate'>
 export interface Verdict { ok: boolean; why?: string }
@@ -34,7 +34,7 @@ const ratioWord = (a: Aspect) => {
 }
 
 /** The union of the marked product boxes (role product), else null. */
-export function productBox(boxes: readonly ProtectBox[] | undefined) {
+function productBox(boxes: readonly ProtectBox[] | undefined) {
   return unionOf((boxes ?? []).filter((b) => b.role === 'product'))
 }
 
@@ -87,9 +87,6 @@ export function methodOffered(fit: Fit, method: SizeMethod): boolean {
 export function methodWhy(fit: Fit, method: SizeMethod): string | undefined {
   return method === 'crop' || method === 'extend' || method === 'regenerate' ? fit.methods[method].why : undefined
 }
-
-/** How far a master is from a shape: 1 is the same shape, below 0.25 an extend leaves it small (rules.SET_REGENERATE_BELOW). */
-export const closeness = (master: Aspect, target: Aspect): number => filled(master, target)
 
 /** The fit of one size of a Campaign board: its set's master and marked boxes against the size's shape. `available`: the
  *  methods the agency can run (default: all, for a check that does not know the agency). */

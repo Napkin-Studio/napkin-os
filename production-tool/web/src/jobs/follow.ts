@@ -185,7 +185,7 @@ export function lastWorkedModel(d: ProductionDocument, op: Op, config: Config, s
 }
 
 /** What a run sends per step at the start: the last model that worked (none: the routed default). */
-export function startModels(d: ProductionDocument, config: Config, sheets?: Sheets): NonNullable<FollowRun['models']> {
+function startModels(d: ProductionDocument, config: Config, sheets?: Sheets): NonNullable<FollowRun['models']> {
   const out: NonNullable<FollowRun['models']> = {}
   for (const op of ['frame', 'clip'] as const) {
     const send = choiceToSend(op, config, lastWorkedModel(d, op, config, sheets), sheets)

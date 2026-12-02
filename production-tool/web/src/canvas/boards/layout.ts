@@ -32,7 +32,7 @@ export const boardPurposeOfRole = (role: RefRole | undefined): BoardPurpose => (
 const TITLE: Record<string, string> = { character: 'Characters', location: 'Locations', reference: 'References', product: 'Products' }
 
 /** The named pictures on the canvas by the board they belong on. */
-export function picturesByPurpose(els: readonly CanvasElement[], doc: ProductionDocument): Map<BoardPurpose, CanvasElement[]> {
+function picturesByPurpose(els: readonly CanvasElement[], doc: ProductionDocument): Map<BoardPurpose, CanvasElement[]> {
   const roleOf = new Map(keysList(doc).map((k) => [k.key, k.role]))
   const out = new Map<BoardPurpose, CanvasElement[]>()
   for (const r of refsList(doc)) {

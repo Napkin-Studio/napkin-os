@@ -6,17 +6,17 @@
 import type { FormatChannel } from '../contracts/types'
 import { LANES } from './formats'
 
-export const HEAD_H = 64
+const HEAD_H = 64
 export const PAD = 24
-export const LANE_HEAD = 28
-export const TILE_H = 200
-export const MAX_TILE_W = 520
-export const MIN_TILE_W = 90
+const LANE_HEAD = 28
+const TILE_H = 200
+const MAX_TILE_W = 520
+const MIN_TILE_W = 90
 export const CAPTION_H = 46
 export const GAP = 24
-export const MAX_ROW_W = 1680
+const MAX_ROW_W = 1680
 /** A folded lane's stack: the room it takes in place of its tiles (features/art-director.clan, slice 2). */
-export const STACK_W = 230
+const STACK_W = 230
 export const STACK_H = 130
 /** The board is never narrower than its header's buttons (See all sizes, Safe areas, Export zip, Export at full
  *  size, an Update or Upscaling note): UAT 2026-11-18, two 6 s films made a board "Export at full size" ran off. */

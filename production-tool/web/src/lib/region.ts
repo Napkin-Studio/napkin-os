@@ -32,7 +32,3 @@ export function rectToRegion(a: { x: number; y: number }, b: { x: number; y: num
 export function regionToRect(r: Region, size: { w: number; h: number }): Rect {
   return { x: r.x * size.w, y: r.y * size.h, w: r.w * size.w, h: r.h * size.h }
 }
-
-export function isValidRegion(r: Region): boolean {
-  return r.x >= 0 && r.y >= 0 && r.w > 0 && r.h > 0 && r.x <= 1 && r.y <= 1 && r.w <= 1 && r.h <= 1
-}

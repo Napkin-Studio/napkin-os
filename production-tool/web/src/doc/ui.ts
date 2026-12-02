@@ -73,7 +73,7 @@ export interface AppUi {
 }
 
 /** The UiState fields that are the app's, not the project's. */
-export const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'homeSort', 'savedAt', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'homeSort', 'savedAt', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {

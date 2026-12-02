@@ -2,7 +2,7 @@
 // picture at all (a library copy, a brand rule, a document's). Deleting a picture on the canvas only
 // marks its element deleted, so Undo brings it back; the document keeps its refs[id] row. "Alive" is
 // therefore read from the canvas scene, never written to the document: the canvas tells this module
-// which node ids are live (CanvasController.onChange), and liveDoc() gives every reader a view of the
+// which node ids are live (CanvasController.onChange), and SceneLife.view() gives every reader a view of the
 // document without the dead refs, and without the links out of them. So a deleted picture's name
 // stops counting everywhere (scope, the inputs strip, the send tray, the @ picker, what a job sends)
 // and is free to take, and the canvas's Undo brings it all back at once (owner, 2026-10-21).
@@ -16,7 +16,7 @@ import type { DocumentStore } from '../doc/types'
 type Doc = ProductionDocument
 
 /** Is this ref's picture alive, given the canvas's live node ids (null: not known, so alive)? */
-export function refAlive(r: Pick<NamedRef, 'node'>, nodes: ReadonlySet<string> | null): boolean {
+function refAlive(r: Pick<NamedRef, 'node'>, nodes: ReadonlySet<string> | null): boolean {
   return !r.node || !nodes || nodes.has(r.node)
 }
 
@@ -29,7 +29,7 @@ export function deadRefs(d: Doc, nodes: ReadonlySet<string> | null): Set<Id> {
 }
 
 /** The document without these refs and the links out of them; the same object when there are none. */
-export function withoutRefs(d: Doc, dead: ReadonlySet<Id>): Doc {
+function withoutRefs(d: Doc, dead: ReadonlySet<Id>): Doc {
   if (!dead.size) return d
   const refs: Doc['refs'] = {}
   for (const [id, r] of Object.entries(d.refs ?? {})) if (!dead.has(id)) refs[id] = r
@@ -50,11 +50,6 @@ export function withoutRefs(d: Doc, dead: ReadonlySet<Id>): Doc {
   return { ...d, refs, keys, links }
 }
 
-/** The document as the canvas has it alive: dead refs and their links left out. */
-export function liveDoc(d: Doc, nodes: ReadonlySet<string> | null): Doc {
-  return withoutRefs(d, deadRefs(d, nodes))
-}
-
 /** A job's input without any ref that is dead now: the last guard before a request leaves. */
 export function liveInput(input: JobInput, dead: ReadonlySet<Id>): JobInput {
   if (!dead.size || !input.refs?.some((r) => dead.has(r.id))) return input
@@ -66,7 +61,7 @@ export function liveInput(input: JobInput, dead: ReadonlySet<Id>): JobInput {
 // ── the canvas's live nodes, per document store ─────────────────────────────
 
 /** The live node ids the canvas last reported for one document store, and who listens. */
-export class SceneLife {
+class SceneLife {
   private nodes: ReadonlySet<string> | null = null
   private readonly listeners = new Set<() => void>()
   private cache: { doc: Doc; sig: string; out: Doc } | null = null
@@ -90,7 +85,7 @@ export class SceneLife {
     return () => void this.listeners.delete(fn)
   }
 
-  /** liveDoc of `d`, the same object while the document and the dead refs are the same (for React). */
+  /** The document as the canvas has it alive (dead refs and their links left out), the same object while the document and the dead refs are the same (for React). */
   view(d: Doc): Doc {
     const dead = deadRefs(d, this.nodes)
     const sig = [...dead].sort().join(',')
@@ -113,9 +108,4 @@ export function lifeOf(store: DocumentStore): SceneLife {
 /** The store's document as the canvas has it alive. */
 export function liveGet(store: DocumentStore): Doc {
   return lifeOf(store).view(store.get())
-}
-
-/** The ids of the store's refs that are dead now. */
-export function deadNow(store: DocumentStore): Set<Id> {
-  return deadRefs(store.get(), lifeOf(store).get())
 }

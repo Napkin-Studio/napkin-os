@@ -17,7 +17,7 @@ import { shotsOf, storyboardOfVideo } from '../model/selectors'
 import { startPicture } from '../jobs/startFrame'
 
 /** The length a new box's shot starts at. */
-export const NEW_BOX_S = 5
+const NEW_BOX_S = 5
 
 function newShot(storyboardId: Id, rank: string): Shot {
   return { id: newId('shot'), v: 1, field_v: {}, storyboard_id: storyboardId, rank, kind: 'shot', duration_s: NEW_BOX_S, camera: { size: 'medium', movement: 'static' }, status: 'planned', action: '' }

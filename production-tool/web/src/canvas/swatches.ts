@@ -10,7 +10,7 @@ export const BRAND_ROLES: readonly BrandRole[] = ['palette', 'typography', 'bran
 export const isBrandRole = (r: RefRole | undefined): r is BrandRole => !!r && (BRAND_ROLES as readonly string[]).includes(r)
 
 /** At most this many swatches are taken from a picture. */
-export const SWATCH_MAX = 6
+const SWATCH_MAX = 6
 
 const HEX = /^#[0-9A-F]{6}$/
 const MIN_SHARE = 0.015

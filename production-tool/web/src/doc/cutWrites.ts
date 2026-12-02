@@ -11,7 +11,7 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000
 const FRAME_S = 1 / 24
 
 /** A clip's length on the timeline: its window at its speed, then its held last frame. */
-export const itemLen = (i: Pick<TimelineItem, 'source' | 'speed' | 'hold_s'>) => (i.source ? (i.source.out_s - i.source.in_s) / (i.speed ?? 1) + (i.hold_s ?? 0) : 0)
+const itemLen = (i: Pick<TimelineItem, 'source' | 'speed' | 'hold_s'>) => (i.source ? (i.source.out_s - i.source.in_s) / (i.speed ?? 1) + (i.hold_s ?? 0) : 0)
 
 /** A shot's window of a take, fitted to the shot's length: the source window, and the hold when the take is
  *  shorter. An end-framed take is used up to its landing frame, whole, retimed into its slot (within 0.75-1.33x). */
@@ -72,14 +72,5 @@ export function pickInCut(d: ProductionDocument, videoId: Id, shotId: Id, genId:
       ...(slot.speed ? { speed: slot.speed } : {}),
     }
   }
-  repackByShots(d, videoId)
-}
-
-/** Take a shot out of the cut (its V1 clip goes; the rest close up in shot order). */
-export function dropFromCut(d: ProductionDocument, videoId: Id, shotId: Id) {
-  const v = d.videos[videoId]
-  const item = v ? cutItemFor(d, shotId, videoId) : undefined
-  if (!v || !item) return
-  delete v.timeline[item.id]
   repackByShots(d, videoId)
 }

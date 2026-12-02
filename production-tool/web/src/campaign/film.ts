@@ -6,14 +6,13 @@
 
 import type { Aspect, CropKey, CutdownPlan, CutdownShot, FormatSet, Id, ProductionDocument, PxBox, Region, Size, SizeBeat, SizeEdlWindow, TypeLayer } from '../contracts/types'
 import { beatsOf, currentTake, cutItemFor, shotsOf, storyboardOfVideo } from '../model/selectors'
-import { formatById } from './formats'
 import { linesOf } from '../script/skye'
 import { METHOD_WORD } from './rules'
 import { modelEntry } from '../jobs/runs'
 
 /** The film's own end card (the client's) in a cutdown: its length, at most this (UAT 2026-11-21, B4). It is the last picture: a
  *  client ad carries no studio card (owner 2026-11-23). */
-export const CLIENT_CARD_MAX_S = 2
+const CLIENT_CARD_MAX_S = 2
 /** How long the film's own card holds in a size `lengthS` long (absent: as long as it may): its own length, at most
  *  CLIENT_CARD_MAX_S and a third of the length, never under 1 s. relay/cutdowns.py client_card_s. */
 export const clientCardS = (cardS: number | undefined, lengthS?: number) =>
@@ -22,7 +21,7 @@ export const clientCardS = (cardS: number | undefined, lengthS?: number) =>
  *  R3-F12: the 6 s 9:16 had 2.25 s of picture). */
 export const MIN_PICTURE_S = 3.5
 /** The film's own card at its shortest. */
-export const CLIENT_MIN_S = 1
+const CLIENT_MIN_S = 1
 /** How long a size's end card (the film's own, the client's) holds: `cardLen` its own length, 0 when it has none
  *  (`hasClient`). When it would leave under MIN_PICTURE_S of picture it shortens, to CLIENT_MIN_S at the least. A
  *  client ad carries no studio card (owner 2026-11-23). relay/cutdowns.py card_length. */
@@ -34,12 +33,12 @@ export function cardLength(lengthS: number | undefined, cardLen?: number, hasCli
   if (short > 1e-6) clientS -= Math.min(short, Math.max(0, clientS - CLIENT_MIN_S))
   return r3(clientS)
 }
-export const MIN_WINDOW_S = 1.0
-export const PAN_MOVE = 0.1
+const MIN_WINDOW_S = 1.0
+const PAN_MOVE = 0.1
 const FRAME_S = 1 / 24
 /** The passthrough's subject when nothing was seen: the middle 30% of the frame. */
-export const CENTRE = { x: 0.35, y: 0.15, w: 0.3, h: 0.7 }
-export const ALEPH_RATIOS = ['16:9', '4:3', '3:2', '1:1', '2:3', '3:4', '9:16', '21:9'] as const
+const CENTRE = { x: 0.35, y: 0.15, w: 0.3, h: 0.7 }
+const ALEPH_RATIOS = ['16:9', '4:3', '3:2', '1:1', '2:3', '3:4', '9:16', '21:9'] as const
 
 /** The film shapes Make all sizes offers from a Film node: the film pack's formats (owner, CF6/CF7). */
 export const FILM_SHAPES = [
@@ -169,7 +168,7 @@ export function fitWindows(shots: readonly WindowShot[], keep: ReadonlySet<Id>, 
 // ── crops ───────────────────────────────────────────────────────────────────
 
 /** The largest box of shape `a` inside a take, centred on (cx, cy) as far as it can be. */
-export function cropAround(take: Aspect, a: Aspect, cx: number, cy: number): PxBox {
+function cropAround(take: Aspect, a: Aspect, cx: number, cy: number): PxBox {
   const r = a.w / a.h
   const [w, h] = take.w / take.h > r ? [take.h * r, take.h] : [take.w, take.w / r]
   const x = Math.min(Math.max(cx - w / 2, 0), take.w - w)
@@ -338,11 +337,6 @@ export function filmLength(edl: readonly SizeEdlWindow[] | undefined): number {
   return r3((edl ?? []).reduce((a, w) => a + (w.out_s - w.in_s), 0))
 }
 
-/** The shots of a size that need a reframe of their own at its shape: the plan said the crop cuts them. */
-export function cutsAt(crops: CutdownPlan['crops'], shape: Aspect): Set<Id> {
-  return new Set(crops.filter((c) => c.cuts && sameShape(c.aspect, shape)).map((c) => c.shotId))
-}
-
 // ── captions (CF9) ──────────────────────────────────────────────────────────
 
 /** The caption band: the lower part of the safe area, above the line. In 0-1 of the size. */
@@ -375,10 +369,6 @@ export function captionLayers(d: ProductionDocument, edl: readonly SizeEdlWindow
 /** The size's format, and whether its shape is the master's. */
 export function shapeOf(size: Pick<Size, 'delivery'>): Aspect {
   return { w: size.delivery.width, h: size.delivery.height }
-}
-
-export function filmFormat(id: FilmShapeId) {
-  return formatById(id)
 }
 
 /** The reframes a size waits for: one per kept shot that the set has a reframe for at its shape. */

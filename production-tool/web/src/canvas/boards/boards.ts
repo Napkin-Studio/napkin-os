@@ -158,7 +158,7 @@ export function fitClear(canvas: CanvasAdapter, what: readonly CanvasElement[], 
 }
 
 /** The screen pixels the tool rail covers at the canvas's left, measured now (0 with no rail: a test, the fallback). */
-export function railInsetNow(): number {
+function railInsetNow(): number {
   if (typeof document === 'undefined') return 0
   const rail = document.querySelector('.canvas-toolbar.rail, .canvas-toolbar.vertical')?.getBoundingClientRect()
   const wrap = document.querySelector('.canvas-wrap')?.getBoundingClientRect()

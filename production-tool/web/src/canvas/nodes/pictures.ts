@@ -33,7 +33,7 @@ const LABEL_ROOM = 40
 
 /** The boxes as they need room once named: the @name under each, a key group's label over them (UAT round 3, IMG-22
  *  leftover: three uploads landed flush on the row below; named, their group's names lay over that row's captions). */
-export function withLabelRoom<T extends { x: number; y: number; w: number; h: number }>(boxes: readonly T[]): T[] {
+function withLabelRoom<T extends { x: number; y: number; w: number; h: number }>(boxes: readonly T[]): T[] {
   // A name and a label sit between any two rows, whichever is above: the same room on both sides.
   const room = LABEL_ROOM
   return boxes.map((b) => ({ ...b, y: b.y - room, h: b.h + 2 * room }))

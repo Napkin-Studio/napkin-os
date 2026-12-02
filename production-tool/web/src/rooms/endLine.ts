@@ -40,7 +40,7 @@ export function withEndLineSuper(plan: Plan, end: EndLine | undefined): Plan {
 }
 
 /** The brief's end line for a video's film and where it is now; undefined when the brief names none. */
-export function endLineOfVideo(d: ProductionDocument, videoId: Id, plan: Pick<Plan, 'texts' | 'endCard'>): EndLine | undefined {
+function endLineOfVideo(d: ProductionDocument, videoId: Id, plan: Pick<Plan, 'texts' | 'endCard'>): EndLine | undefined {
   const line = endLineOf(briefForJob(d, { kind: 'video', id: videoId })?.brief.spine)
   if (!line) return undefined
   const sb = storyboardOfVideo(d, videoId)

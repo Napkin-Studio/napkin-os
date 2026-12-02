@@ -94,7 +94,7 @@ export function brandKit(d: ProductionDocument, at?: Id): BrandKit {
 }
 
 /** The cap height (as a share of the size's height) for a layer, at least the channel's minimum. */
-export function capFor(inp: Pick<LayoutIn, 'channel' | 'h'>, want: number, legal = false): number {
+function capFor(inp: Pick<LayoutIn, 'channel' | 'h'>, want: number, legal = false): number {
   const min = MIN_CAP[inp.channel]
   const floor = legal ? Math.max(6 / inp.h, 0.008) : Math.max(min.frac, min.px / inp.h)
   return Math.min(0.5, Math.max(want, floor))

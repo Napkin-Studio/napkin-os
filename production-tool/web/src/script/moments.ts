@@ -48,7 +48,7 @@ export function nextMomentTime(d: Doc, shotId: string): number {
 }
 
 /** The beats that move with one: a moment's tied lines, or a tied line's moment and its other lines. */
-export function movesWith(d: Doc, beatId: string): Beat[] {
+function movesWith(d: Doc, beatId: string): Beat[] {
   const b = d.beats[beatId]
   if (!b) return []
   const moment = b.kind === 'moment' ? b : b.moment_id ? d.beats[b.moment_id] : undefined

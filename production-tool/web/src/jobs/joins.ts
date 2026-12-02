@@ -36,14 +36,14 @@ export interface PlanShot {
 }
 
 /** The person's boxes of a video, newest first (runs a person planned). */
-export function humanBoxes(d: ProductionDocument, videoId?: Id): Id[][] {
+function humanBoxes(d: ProductionDocument, videoId?: Id): Id[][] {
   const v = (videoId && d.videos[videoId]) || mainVideo(d)
   return Object.entries(v?.runs ?? {}).filter(([, r]) => r.planned_by === 'human').sort(([a], [b]) => (a < b ? 1 : -1)).map(([, r]) => r.shot_ids)
 }
 
 /** The join into a shot a person chose, from their boxes (absent: none): the newest box with the shot in it
  *  says carry on (inside) or cut (its first shot); a box that ends on the shot before says cut. */
-export function storedSeam(d: ProductionDocument, shotId: Id, videoId?: Id): Seam | undefined {
+function storedSeam(d: ProductionDocument, shotId: Id, videoId?: Id): Seam | undefined {
   const shot = d.shots[shotId]
   if (!shot) return undefined
   const order = shotsOf(d, shot.storyboard_id)

@@ -75,7 +75,7 @@ export function unnamedPerson(d: ProductionDocument, shot: Shot): string | undef
 
 /** What the Director agent reads about an unnamed person: someone else, not the project's character (R4-F2). Said in
  *  plain names (no @, so the relay never looks for a picture of it). */
-export function someoneElseLine(person: string, others: readonly string[]): string {
+function someoneElseLine(person: string, others: readonly string[]): string {
   const who = others.map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join(' or ')
   return `Cast: the ${person.toLowerCase()} here is someone else${who ? `, not ${who}` : ''}; draw a different person.`
 }
@@ -101,7 +101,7 @@ export function castShot(d: ProductionDocument, shot: Shot, js: JobShot, offered
 
 /** What the Director agent reads about a shot that shows no one (UAT round 5, R5-F3: the kettle insert drew Maya, who
  *  came in through @previous). The relay says it in the frame's prompt too (director.py NO_PEOPLE). */
-export const NO_ONE_LINE = 'Cast: no one is seen in this shot; draw no people.'
+const NO_ONE_LINE = 'Cast: no one is seen in this shot; draw no people.'
 
 /** Whether a frame of `shot` goes without the frame before (R5-F3): it shows no one, and the shot before shows someone,
  *  who would come in through @previous. frames.ts sends no @previous then, and stale.ts frameDrift does not miss it. */
@@ -111,7 +111,7 @@ export function skipsPrevious(d: ProductionDocument, shot: Shot, before: Shot | 
 
 /** Whether a shot's picture shows someone: a character it names, or a person in its words. A line alone does not (a
  *  voice may be off screen). */
-export function showsPerson(d: ProductionDocument, shot: Shot): boolean {
+function showsPerson(d: ProductionDocument, shot: Shot): boolean {
   return namedCharacters(d, shot).size > 0 || PERSON_WORDS.test(plainWords(shot).replace(/@[a-z0-9_-]+/gi, ' '))
 }
 

@@ -30,7 +30,7 @@ import { flatText, FRAGMENT_BLOCKS, LIMITS, shapeProblem, TEXT_EXTENSIONS, type 
 // ── FragmentSync ────────────────────────────────────────────────────────────
 
 /** Collaboration bound to one fragment, without its undo plugin and keymap (collab.md §10). */
-export const FragmentSync = Collaboration.extend({
+const FragmentSync = Collaboration.extend({
   addCommands() {
     return {}
   },
@@ -56,7 +56,7 @@ export function limitsOf(kind: FragmentKind): Partial<Record<Field, number>> {
 }
 
 /** The field a block writes into. */
-export function fieldOf(kind: FragmentKind, blockType: string): Field {
+function fieldOf(kind: FragmentKind, blockType: string): Field {
   if (kind === 'shot') return blockType === 'direction' ? 'direction' : 'action'
   return 'text'
 }
@@ -164,7 +164,7 @@ export function plainSlice(schema: Schema, text: string): Slice | null {
 }
 
 /** A paste of several plain lines into a scene's text, kept as written: true when it went in (it fits). */
-export function pasteLines(view: EditorView, text: string, opts: EditorOptions): boolean {
+function pasteLines(view: EditorView, text: string, opts: EditorOptions): boolean {
   const slice = plainSlice(view.state.schema, text)
   if (!slice) return true
   const tr = view.state.tr.replaceSelection(slice)
@@ -227,9 +227,9 @@ function shapePlugin(kind: FragmentKind): Plugin {
 /** The screenplay elements' Tab cycle (Trelby): Action → Character → Dialogue → Action. Transition and
  * centred text are set from the element bar; once in them, Tab steps on to Action and Shift-Tab back. */
 export const TAB_NEXT: Record<string, string> = { action: 'character', character: 'dialogue', dialogue: 'action', parenthetical: 'dialogue', transition: 'action', centered: 'action' }
-export const TAB_PREV: Record<string, string> = { action: 'dialogue', character: 'action', dialogue: 'character', parenthetical: 'character', transition: 'dialogue', centered: 'dialogue' }
+const TAB_PREV: Record<string, string> = { action: 'dialogue', character: 'action', dialogue: 'character', parenthetical: 'character', transition: 'dialogue', centered: 'dialogue' }
 /** What Enter at the end of a block makes next: Character → Dialogue → Action. */
-export const ENTER_NEXT: Record<string, string> = { action: 'action', character: 'dialogue', parenthetical: 'dialogue', dialogue: 'action', transition: 'action', centered: 'action' }
+const ENTER_NEXT: Record<string, string> = { action: 'action', character: 'dialogue', parenthetical: 'dialogue', dialogue: 'action', transition: 'action', centered: 'action' }
 
 /** A scene heading at the start of a line: INT., EXT., INT./EXT., I/E, EST., or a forced '.' heading. */
 export const HEADING = /^(?:(?:INT\.\/EXT|INT\/EXT|I\/E|INT|EXT|EST)[. ]\s*\S.*|\.[A-Za-z0-9].*)$/i

@@ -57,12 +57,6 @@ export interface MakeRequest {
 
 type Box = { x: number; y: number; w: number; h: number }
 
-/** The size element's box for a set: the board layout of its sizes. */
-export function setLayout(d: ProductionDocument, setId: string) {
-  const sizes = sizesOf(d, setId)
-  return boardLayout(sizes.map((s) => ({ id: s.id, channel: channelOfSize(s), aspect: { w: s.delivery.width, h: s.delivery.height } })))
-}
-
 export function channelOfSize(s: Size) {
   if (s.media === 'video') return 'film'
   const f = formatById(s.format.format_id)
@@ -160,7 +154,7 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
 
 /** A picture the relay made (a size's plate), named as it is: never fitted or padded for sending. Its address at the media
  *  base when the relay has it, else the bytes in this browser (the relay knows them: no upload). */
-export async function plainRef(relay: CampaignDeps['relay'], sha: string, d: Pick<ProductionDocument, 'assets'>): Promise<AssetRef> {
+async function plainRef(relay: CampaignDeps['relay'], sha: string, d: Pick<ProductionDocument, 'assets'>): Promise<AssetRef> {
   const mime = (d.assets[sha]?.mime ?? 'image/png') as InputMime
   const known = d.assets[sha]
   const at = (known?.origin === 'generated' || known?.origin === 'mock') ? await resolveMediaUrl(known) : null
@@ -189,7 +183,7 @@ export function lookSibling(d: ProductionDocument, size: Size): Size | undefined
 
 /** The job input for one size: the master's clean plate, the shape, the crop (a layout's panel and
  *  colour field) and the type layers. `retype`: the size's own plate, drawn again with its type (free). */
-export async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatSet, size: Size, retype = false): Promise<JobInput> {
+async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatSet, size: Size, retype = false): Promise<JobInput> {
   const d = deps.doc.get()
   const layers = await layersFor(deps, set, size)
   const base = {
@@ -511,8 +505,6 @@ export function redoSize(deps: CampaignDeps, sizeId: string, by: PersonRef) {
   return sendSize(deps, size.set_id, sizeId, by)
 }
 
-/** The preview each size is made at (the relay's), for names and the manifest. */
-export const previewOf = (s: Size) => previewSize(s.delivery)
 export const BOARD_PAD = PAD
 
 /** A size's length as the tile says it: its film's real length once made (to the tenth), else the length asked for. */
