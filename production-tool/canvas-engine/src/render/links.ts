@@ -97,12 +97,6 @@ export function linkPorts(from: Rect, to: Rect): { a: Pt; b: Pt; sa: Side; sb: S
     : { a: { x: from.x, y: ay }, b: { x: to.x + to.w, y: by }, sa: 'left', sb: 'right' }
 }
 
-/** The segment a bound link's ports make: the source's edge nearest the target to the target's facing edge. */
-export function linkSegment(from: Rect, to: Rect): { a: Pt; b: Pt } {
-  const { a, b } = linkPorts(from, to)
-  return { a, b }
-}
-
 const NORMAL: Record<Side, Pt> = { left: { x: -1, y: 0 }, right: { x: 1, y: 0 }, top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 } }
 /** How far a detour keeps clear of what it goes round, and how far it leaves its ports straight. */
 const CLEAR = 18
@@ -352,11 +346,6 @@ export function hitFrameLabel(scene: Pick<SceneStore, 'all'>, p: Pt, zoom: numbe
       return !!name && p.x >= r.x && p.x <= r.x + labelWidthPx(name) / zoom && p.y >= r.y - band && p.y <= r.y
     })
     .sort((a, b) => (a.z < b.z ? 1 : a.z > b.z ? -1 : 0))[0]
-}
-
-/** A board by its title chip, else a Drawing by its label: board titles come first (the select tool's title row). */
-export function hitTitle(scene: Pick<SceneStore, 'all'>, p: Pt, zoom: number): ElementRecord | undefined {
-  return hitBoardTitle(scene, p, zoom) ?? hitFrameLabel(scene, p, zoom)
 }
 
 /** The topmost node or bound link at a scene point (nodes are DOM cards above the canvas). */

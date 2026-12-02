@@ -3,7 +3,7 @@
 // Int16 range split.
 
 import { describe, expect, it } from 'vitest'
-import { BYTES_PER_POINT, decodePoints, encodePoints, localPoints, pointCount, type InkPoint } from '../src/model/points'
+import { BYTES_PER_POINT, decodePoints, encodePoints, localPoints, type InkPoint } from '../src/model/points'
 
 /** A seeded random walk (mulberry32), so the test is the same every run. */
 function walk(n: number, seed = 1): InkPoint[] {
@@ -31,7 +31,6 @@ describe('stroke points', () => {
     const b = encodePoints(pts, { x: 100, y: -80 })
     expect(BYTES_PER_POINT).toBe(5)
     expect(b.length).toBe(60 * 5)
-    expect(pointCount(b)).toBe(60)
   })
 
   it('round-trip within 0.05 px over 2,000 points (no drift), pressure within one step', () => {

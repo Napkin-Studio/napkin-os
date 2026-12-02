@@ -1,5 +1,7 @@
-// Our own canvas engine (features/canvas-engine.clan). Only the web app's
-// src/canvas/adapter/own/ imports this package.
+// Our own canvas engine (features/canvas-engine.clan), the Production Tool's only canvas.
+// The web app reaches it from src/canvas/adapter/own/ (the engine behind CanvasAdapter),
+// src/canvas/boards/ (board sizing and arrangement) and src/store/ (the scene
+// checkpoint and zstd, on the server and in the worker).
 
 export * from './model/records'
 export * from './model/points'

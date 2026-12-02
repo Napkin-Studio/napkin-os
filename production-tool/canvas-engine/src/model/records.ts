@@ -17,7 +17,6 @@ import { createMigrationSequence, createRecordType, StoreSchema, type BaseRecord
 
 /** The major version of the scene format: napkin/1. A breaking change is napkin/2. */
 export const SCHEMA_VERSION = 1
-export const FORMAT = `napkin/${SCHEMA_VERSION}` as const
 
 export const KINDS = ['stroke', 'text', 'image', 'shape', 'arrow', 'frame', 'board', 'sketch', 'node', 'link'] as const
 export type Kind = (typeof KINDS)[number]
@@ -36,14 +35,6 @@ export interface Style {
   roundness?: number
   arrowheadStart?: string
   arrowheadEnd?: string
-}
-
-/** Where an arrow or link end is attached: an element, and where on it (0..1 across its box). */
-export interface Binding {
-  elementId: string
-  anchor?: { x: number; y: number }
-  /** The group the link leaves from (a key link from a character's views): it attaches at the group's bounds. */
-  group?: string
 }
 
 /** The props each kind may carry (all optional; absent means the default). */
