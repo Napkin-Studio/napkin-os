@@ -1674,9 +1674,6 @@
   // Line icons (presentation only): 16-unit grid, 1.5 stroke, currentColor.
   function ic(d){ return '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'; }
   var IC={
-    edit:ic('<path d="M10.6 2.9a1.5 1.5 0 0 1 2.1 2.1L5.5 12.2l-2.8.7.7-2.8z"/>'),
-    style:ic('<path d="M8 2.5a5.5 5.5 0 1 0 0 11c.8 0 1.2-.5 1.2-1.1 0-.9-.8-1.1-.8-1.9 0-.6.5-1 1.1-1h1.3a2.7 2.7 0 0 0 2.7-2.7C13.5 4.6 11 2.5 8 2.5z"/><circle cx="5.3" cy="7.3" r=".6" fill="currentColor"/><circle cx="7.4" cy="5" r=".6" fill="currentColor"/><circle cx="10.2" cy="5.6" r=".6" fill="currentColor"/>'),
-    regen:ic('<path d="M13 8a5 5 0 1 1-1.5-3.6"/><path d="M13 2.8v2.6h-2.6"/>'),
     lock:ic('<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>'),
     unlock:ic('<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1"/>'),
     image:ic('<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m13.5 10.5-3-3-6 5.5"/>'),
@@ -1719,7 +1716,6 @@
   function hasContent(){ return CONTENT_KEYS.some(function(k){return hasVal(get(k));}); }
   // One look: the brief on warm paper, light or dark with the OS. A brief_style
   // an older brief recorded (studio, brand) is kept in its data and not used.
-  function style(){ return 'basic'; }
   function lockedList(){ var l=get('locked_fields'); return Array.isArray(l)?l:[]; }
   function isLocked(k){ return lockedList().indexOf(k)!==-1; }
   // Confidential parts (owner, 2026-11-13): Napkin's systems never learn from them (no knowledge layer, RAG,
@@ -2762,54 +2758,19 @@
   function mix(a,b,t){var A=h2r(a),B=h2r(b);return r2h([0,1,2].map(function(i){return A[i]+(B[i]-A[i])*t;}));}
   function lum(h){var a=h2r(h).map(function(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4);});return .2126*a[0]+.7152*a[1]+.0722*a[2];}
   function readable(on){return lum(on)>.5?'#0b0b10':'#ffffff';}
-  // HSL round-trip so the duotone partner is an on-hue rotation of the accent
-  // (not a mix with a fixed teal, which muddies arbitrary accents to grey).
-  function rgbToHsl(r,g,b){r/=255;g/=255;b/=255;var mx=Math.max(r,g,b),mn=Math.min(r,g,b),h,s,l=(mx+mn)/2;
-    if(mx===mn){h=s=0;}else{var d=mx-mn;s=l>.5?d/(2-mx-mn):d/(mx+mn);
-      switch(mx){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;default:h=(r-g)/d+4;}h/=6;}
-    return [h*360,s,l];}
-  function hslToRgb(h,s,l){h=(h%360)/360;function f(p,q,t){if(t<0)t+=1;if(t>1)t-=1;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;}
-    var r,g,b;if(s===0){r=g=b=l;}else{var q=l<.5?l*(1+s):l+s-l*s,p=2*l-q;r=f(p,q,h+1/3);g=f(p,q,h);b=f(p,q,h-1/3);}return [r*255,g*255,b*255];}
-  function hueRotate(hex,deg){var c=h2r(hex),hsl=rgbToHsl(c[0],c[1],c[2]);return r2h(hslToRgb(hsl[0]+deg,hsl[1],hsl[2]));}
   var DEF={bg:'#0F1114',text:'#F2F3F5',accent:'#FF4F2E'};   // the studio's dark paper, ink and Create accent
   function derive(t){
     var bg=t.bg||DEF.bg, text=t.text||DEF.text, accent=t.accent||DEF.accent;
-    return { bg:bg, text:text, accent:accent, accent2:hueRotate(accent,-62),
+    return { bg:bg, text:text, accent:accent,
       surface:mix(bg,text,.07), border:mix(bg,text,.17), muted:mix(text,bg,.42), btnText:readable(accent) };
   }
 
-  // ---------- theme (immersive) — pass theme explicitly to avoid async lag ----------
-  function applyThemeLocal(t){
-    t=t||get('theme')||{}; var d=derive(t), r=document.documentElement.style;
-    r.setProperty('--bg',d.bg); r.setProperty('--text',d.text); r.setProperty('--accent',d.accent);
-    r.setProperty('--accent2',d.accent2); r.setProperty('--surface',d.surface);
-    r.setProperty('--border',d.border); r.setProperty('--muted',d.muted); r.setProperty('--btnText',d.btnText);
-    r.setProperty('--fieldFont', t.font||'var(--serif)');
-    if(t.grad && t.bg2){ r.setProperty('--bg2',t.bg2); document.body.classList.add('grad'); }
-    else { document.body.classList.remove('grad'); }
-  }
-  function resetThemeLocal(){
-    var r=document.documentElement.style;
-    ['--bg','--bg2','--text','--accent','--accent2','--surface','--border','--muted','--btnText','--fieldFont'].forEach(function(p){r.removeProperty(p);});
-    document.body.classList.remove('grad');
-  }
-  function pushThemeToViewer(t){
-    if(!(window.napkin && window.napkin.setTheme)) return;
-    var d=derive(t||get('theme')||{});
-    // app-only gradient: the viewer chrome gets the primary (solid) ground
-    window.napkin.setTheme({ bg:d.bg, surface:d.surface, border:d.border, muted:d.muted, accent:d.accent, text:d.text });
-  }
   function resetViewerTheme(){ if(window.napkin && window.napkin.setTheme){ var d=derive({}); window.napkin.setTheme({bg:d.bg,surface:d.surface,border:d.border,muted:d.muted,accent:d.accent,text:d.text}); } }
 
   // ---------- the look: warm paper, nothing to pick ----------
-  function applyModeChrome(){ resetThemeLocal(); resetViewerTheme(); }
-  // The Knowledge agent's words and the button on the start screen.
-  function syncKind(){
-    var fed=isResearchFed(), hi=fed?researchHi():'Hi, I’m '+KNOW+'! Paste what the client said, or add their files. I’ll read it all, and we’ll write the brief together.';
-    // One action, as the mock: Write the brief (from the research too, with or without new words).
-    $('genBtn').textContent='Write the brief'; $('genBtn').title=fed?'Draft it from the research, and anything you add':'';
-    var l=$('ellisLine'); if(l&&l.textContent!==hi) l.textContent=hi;
-  }
+  function applyModeChrome(){ resetViewerTheme(); }
+  // The start screen's button says where the draft comes from when a research feeds it.
+  function syncKind(){ $('genBtn').title=isResearchFed()?'Draft it from the research, and anything you add':''; }
 
   // ---------- phase routing ----------
   function setPhase(p){
@@ -2837,17 +2798,8 @@
   }
 
   // ---------- start ----------
-  // The crew stand on the box, built once so they keep their motion: The Knowledge agent
-  // greets; the Brief agent and the Review agent say their line on hover or focus.
-  function buildIntroCrew(){
-    var el=$('introCrew'); if(!el||el.childNodes.length) return;
-    el.innerHTML='<span class="m lead"><span class="first">'+say('extract','<span id="ellisLine" aria-live="polite"></span>')+'</span>'+fig('extract',{label:sayer('extract')})+'</span>'
-      +[['drafter','I’m '+WRITER+'. I’ll write every part of the brief.'],['judge','I’m '+REV+'. I’ll check it all holds together.']].map(function(x){
-        return '<span class="m" tabindex="0" role="note" aria-label="'+esc(sayer(x[0])+': '+x[1])+'"><span class="tip" aria-hidden="true">'+say(x[0],esc(x[1]))+'</span>'+fig(x[0],{decorative:true})+'</span>';
-      }).join('');
-  }
   function renderIntake(){
-    buildIntroCrew(); syncKind(); renderFromUp();
+    syncKind(); renderFromUp();
     var nm=$('noMw'), off=noMiddleware();
     // The button is drawn disabled and turned on here, once its click is wired: a page still
     // loading must not offer a press that does nothing (UAT round 5).
@@ -2891,10 +2843,8 @@
     stepOn(ask, true, '');
     stepOn(br, hasContent(), 'The brief is written here once the agents have drafted it');
     crew.classList.toggle('ahead-dim', phase==='intake'&&!draftLive()); crew.title=phase==='intake'?(draftLive()?'The agents are at work: see them':'Your agents: who works on the brief'):'';
-    if(phase!=='intake') crewPop(false);
     renderHeadEye();
   }
-  function crewPop(){ /* the crew popover was removed (owner, 2026-11-09) */ }
   $('stepAsk').addEventListener('click',function(){ if(phase==='proc') $('procBackL').click(); });
   $('stepCrew').addEventListener('click',function(){ if(phase!=='intake') return; if(draftLive()){ setPhase('proc'); renderProc(); } });
   $('stepBrief').addEventListener('click',function(){
@@ -3112,13 +3062,6 @@
       default: return fs.state||'Waiting';
     }
   }
-  function tileHtml(f, fs){
-    var st=fs.state||'waiting', busy=!!BUSY[st], by=fs.by||'';
-    var cls=busy?'work':st==='done'?'done':st==='failed'?'fail':st==='proposed'?'prop':st==='kept'?'kept':st==='absent'?'skip':'wait';
-    var who=by&&AGENT_NAME[by]?fig(by,{state:busy?'working':st==='failed'?'needs-you':'idle', label:AGENT_NAME[by]+' · '+f.label}):'<span class="nofig"></span>';
-    return '<div class="tile '+cls+'" data-key="'+esc(f.key)+'" data-state="'+esc(st)+'">'+who
-      +'<div class="tb"><div class="ts">'+esc(f.sec)+(by&&AGENT_NAME[by]?' · '+esc(AGENT_NAME[by]):'')+'</div><div class="tl">'+esc(f.label)+'</div><div class="tv">'+esc(stateText(f, fs))+'</div></div></div>';
-  }
   // The crew's state from the fields: a worker works while a field it is on is
   // busy; before that it waits, after its stage it is done.
   function crewStates(j){
@@ -3170,8 +3113,6 @@
     if(n) w.push(num(n)+' '+(n===1?'file':'files'));
     return w.length?': '+listWords(w):'';
   }
-  // Four agents: the Strategy agent plans the whole brief (and runs the research it needs) before the Brief agent writes.
-  function meetOf(j){ return ['extract','synthesis','drafter','judge']; }
   // The mock's four steps (RUN_PLANS.brief): who works each, its sphere and the kind of work.
   var PLAN=[
     {st:'extract', who:'extract',   agent:'knowledge', name:'Knowledge', mat:'ONYX',     kind:'read',  l1:'Reading what you sent'},
@@ -3622,12 +3563,6 @@
       pins:Object.keys(pr.pins||{}).length, sources:Object.keys(pr.sources||{}).length,
       open:arr((upData().selection||{}).contested).filter(function(c){ return c&&c.status==='open'; }).length};
   }
-  function researchHi(){
-    var t=upTitle(), n=upMaterials().length;
-    return 'Hi, I’m '+KNOW+'! This brief starts from the research'+(t?' “'+t+'”':'')+'. '
-      +(n?'I’ll read the client’s own words that came with it':'I’ll read the ask that started it')
-      +'. Add anything else they said, then draft it.';
-  }
   // Each source as a card in its tool's identity (NapkinSource, shared/source-card.html); what came
   // with it shows under the cards on a click, open by itself when something there needs the person
   // (open items to settle, or the research changed) until they close it.
@@ -3869,7 +3804,7 @@
     var cn=clientName(); if(!cn) return null; var acc=String(get('theme.accent')||''); acc=/^#[0-9a-f]{6}$/i.test(acc)?acc:'#C9462A';
     return {name:cn, txt:initialsOf(cn), bg:acc, fg:readable(acc)};
   }
-  // (logoTileHtml: a stand-in logo tile; tileHtml is the drafting progress tile's.)
+  // A stand-in logo tile.
   function logoTileHtml(t, cls){ return !t?'':t.icon?'<span class="'+(cls||'b-logo')+' has-icon"><img src="'+esc(t.icon)+'" alt="'+esc(t.name)+'" /></span>'
     :'<span class="'+(cls||'b-logo')+'" style="--ib:'+esc(t.bg)+';--if:'+esc(t.fg)+'">'+esc(t.txt)+'</span>'; }
   // The version and the date the sheet carries: the host's version, the latest change.
@@ -4159,7 +4094,7 @@
   // The row's live line: who is on the field right now, as the job says.
   function regenLine(f){
     var j=REGEN[f.key]; if(!j) return '';
-    var fs=(j.fields||{})[f.key]||{}, by=fs.by||'drafter', st=fs.state||'drafting';
+    var fs=(j.fields||{})[f.key]||{}, st=fs.state||'drafting';
     var t=st==='judging'?REV_+' is checking the new '+f.label.toLowerCase()+'…'
       :st==='revising'?WRITER_+' is rewriting '+f.label.toLowerCase()+' on '+REV+'’s note…'
       :j.state==='sending'?'Asking '+WRITER+' to write '+f.label.toLowerCase()+' again…'
@@ -5698,7 +5633,7 @@
     if(btn) btn.setAttribute('aria-expanded', String(on));
     if(!on){ el.hidden=true; el.innerHTML=''; if(btn) btn.hidden=false; return; }
     if(btn) btn.hidden=true;
-    var ch=CR.answer!=='accepted', ps=crParts();
+    var ps=crParts();
     el.hidden=false;
     el.innerHTML='<h4>The client’s answer</h4>'
       +'<div class="cr-verdicts" role="radiogroup" aria-label="What the client said">'+[['accepted','Accepted'],['accepted_with_changes','With changes'],['rejected','Rejected']].map(function(x){ return '<label><input type="radio" name="crv" value="'+x[0]+'"'+(CR.answer===x[0]?' checked':'')+'>'+x[1]+'</label>'; }).join('')+'</div>'
@@ -5761,7 +5696,6 @@
     return lg&&lg.asset?assetUrl(lg.asset):'';
   }
   // The Brand Clan attached to this brief, if one is: {id, kit} (feat/brand-clan's shape).
-  function items(m){ return m&&typeof m==='object'?(Array.isArray(m)?m:Object.keys(m).map(function(k){ return m[k]; })):[]; }
   function brandAttached(){
     var u=get('upstream'); if(!u||typeof u!=='object'||Array.isArray(u)) return null;
     var ids=Object.keys(u).filter(function(k){ return isBrandKit(u[k]); });

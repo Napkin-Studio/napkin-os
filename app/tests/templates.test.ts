@@ -2633,7 +2633,7 @@ test('logos come from uploads now and a Brand Clan later, ordered client, agency
     { id: 'nofile', label: 'No file', variant: 'other' },
     { id: 'upload', label: 'solas-logo', variant: 'other', asset: 'human/assets/230864de45-solas-logo.png' }] } }
   const lifted = (vals: Record<string, unknown>) => lift<{ logoSrc(l: unknown): string; nextSlot(ls: unknown[]): string; sheetLogos(): { slot: string }[]; kitLogos(k: unknown, id?: string): { id: string; asset: string }[]; brandName(k: unknown): string; brandAttached(): { id: string } | null; upKeys(): string[] }>(BM,
-    ['logoSrc', 'slotRank', 'kitClientLogo', 'logosHidden', 'layoutData', 'sheetLogos', 'nextSlot', 'logosOf', 'items', 'brandAttached', 'kitLogos', 'brandName', 'isBrandKit', 'upKeys'], {
+    ['logoSrc', 'slotRank', 'kitClientLogo', 'logosHidden', 'layoutData', 'sheetLogos', 'nextSlot', 'logosOf', 'brandAttached', 'kitLogos', 'brandName', 'isBrandKit', 'upKeys'], {
       LOGO_SLOTS: [['client', 'Client'], ['agency', 'Agency'], ['partner', 'Partner']], arr, assetUrl: (n: string) => `clan://localhost/assets/${n}`, envVal: (v: unknown) => (v && typeof v === 'object' && 'value' in (v as object) ? (v as { value: unknown }).value : v),
       get: (k: string) => vals[k],
     })
