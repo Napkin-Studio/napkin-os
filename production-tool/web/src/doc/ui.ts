@@ -64,7 +64,7 @@ export interface AppUi {
   project?: string
   /** How Home orders the projects. */
   homeSort: 'recent' | 'name'
-  /** When the server last took a project (POST /clan), for Home's footer. */
+  /** When the library last took the project (its server copy), for Home's footer. */
   savedAt?: string
   /** Reduce motion, from the account menu (ui-behaviour 6.6): 'still' stops every loader and animation. */
   motion?: 'still'
