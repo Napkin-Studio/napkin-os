@@ -82,8 +82,7 @@ uv run python -m local            # http://localhost:8787
   model backend: `../../scripts/model-local run uv run python -m local` (the anthropic wire with
   `NAPKIN_MODEL_BASE_URL` on 127.0.0.1:8797, answered by `claude -p`; model.py refuses that URL
   on Lambda). The config's Bedrock ids (`eu.anthropic.…`) are accepted there as they are.
-- Stitch runs in-process when `ffmpeg` is on the PATH (the end card's pieces are PNGs in
-  `production-tool/stitch/endcard/`, so no font is needed).
+- Stitch runs in-process when `ffmpeg` is on the PATH.
 - Local mode accepts `http://localhost` asset URLs; AWS requires `https://`.
 
 ## Who is asking
