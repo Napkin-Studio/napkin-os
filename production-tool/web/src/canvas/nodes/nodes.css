@@ -66,7 +66,6 @@
 /* A node whose start is Dex's ask (ui-behaviour 3.17): the card grows to show it whole, over what is below. */
 .node-layer .bl-card.asking { overflow: visible; }
 .node-layer .bl-cardbox:has(.bl-card.asking) { z-index: 1; }
-.node-layer .bl-cardbox:has(.bl-card.asking) .nl-linkin { display: none; }
 /* An empty node's start (the chrome's PromptStart slot) takes the card's body. */
 .node-layer .bl-start { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 
@@ -96,12 +95,6 @@
 .node-layer .nl-endbox.target { outline: 2px solid var(--tool); outline-offset: 3px; }
 .node-layer .nl-endbox.source { outline: 2px dashed var(--tool); outline-offset: 3px; }
 .node-layer .nl-endbox.dim { background: color-mix(in srgb, var(--canvas-bg, #FAFAFB) 60%, transparent); }
-/* "+ Link input" under a selected node (3.16): the Link tool into it. */
-.node-layer .nl-linkin {
-  position: absolute; left: 0; pointer-events: auto; padding: 4px 12px; border-radius: var(--r-pill); font-size: 12px;
-  background: var(--card); border: 1px dashed var(--tool); color: var(--tool-ink, var(--tool)); cursor: pointer; white-space: nowrap;
-}
-.node-layer .nl-linkin:hover { background: var(--tool-soft); }
 
 /* A key group's label (owner 2026-10-15): "Samurai · 3 views" above its views, or on its stack. */
 .node-layer .nl-keychip {

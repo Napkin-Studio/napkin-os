@@ -43,13 +43,6 @@
 .booth-body > * { flex-shrink: 0; }
 .booth kbd { font-family: var(--f-mono); font-size: 10.5px; padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--card); color: var(--ink2); }
 
-/* The agent at work in this room. */
-.bt-agent { display: flex; align-items: center; gap: 12px; }
-.bt-agent > .agent-figure, .bt-agent > svg { flex: none; }
-.bt-agent .who { font-family: var(--f-mono); font-size: 11px; color: var(--ink2); letter-spacing: .02em; }
-.bt-agent .line { font-size: 13px; color: var(--ink); line-height: 1.45; margin-top: 1px; }
-.bt-crew { display: flex; gap: 6px; margin-left: auto; align-self: flex-start; }
-
 /* The box: tell the agent what to write or change. */
 .bt-box { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); padding: 10px 10px 8px 12px; display: grid; gap: 8px; transition: border-color .2s; margin: 0; }
 .bt-box:focus-within { border-color: var(--ink3); }
@@ -74,8 +67,6 @@
 .bt-verbs button:hover:not(:disabled) { background: var(--soft); }
 .bt-verbs button:disabled { opacity: .5; cursor: default; }
 
-.bt-sec { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
-.bt-sec .ct { font-family: var(--f-mono); font-size: 11px; color: var(--ink3); }
 .bt-quiet { font-size: 12.5px; color: var(--ink2); line-height: 1.5; margin: -4px 0 0; }
 
 /* Cards: drafts, edits, notes and asks. Not chat: each one is a thing to keep or answer. */
@@ -96,9 +87,6 @@
 .bc-text .l.k-parenthetical { padding-left: 25%; }
 .bc-text .l.k-transition { text-align: right; }
 .bc-text .l.k-centered { text-align: center; color: var(--ink2); }
-.bc-diff { font-size: 13px; line-height: 1.6; color: var(--ink); padding: 8px 10px; background: var(--soft); border-radius: 8px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.bc-diff del { color: var(--ink3); text-decoration: line-through; }
-.bc-diff ins { text-decoration: underline; text-decoration-color: var(--tool); text-decoration-thickness: 2px; text-underline-offset: 3px; color: var(--ink); }
 .bc-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .bc-act .where { margin-left: auto; font-size: 11.5px; color: var(--ink3); }
 .bc-why { font-size: 12.5px; color: var(--ink2); line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: var(--soft); }
@@ -124,22 +112,13 @@
 .bc-thumb .poster, .bc-thumb img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; display: block; flex: none; background: var(--soft); }
 .bc-thumb .meta { font-size: 12px; color: var(--ink2); line-height: 1.45; }
 
-/* This script: length and references, at the foot of Skye's Booth. */
-.bt-facts { border-top: 1px solid var(--line-soft); padding-top: 14px; display: grid; gap: 10px; }
-.bt-facts .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); min-width: 0; }
-.bt-meter { display: flex; gap: 2px; height: 8px; position: relative; }
-.bt-meter .seg { flex-basis: 0; background: var(--learn); border-radius: 3px; min-width: 2px; }
-.bt-meter .seg.cur { background: var(--tool); }
 /* Under the target: the rest of it is a faint track up to the target's mark. */
-.bt-meter .seg.rest { background: var(--soft-2); }
-.bt-meter .target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
 .bt-refs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .bt-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--soft-2); color: var(--ink2); white-space: nowrap; border: 0; font-family: inherit; }
 .bt-pill.warn { background: var(--warn-bg); color: var(--warn); }
 .bt-pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
 .bt-pill.blue { background: var(--tool-soft); color: var(--tool-ink); }
 button.bt-pill { cursor: pointer; }
-.bt-facts select { font: inherit; font-size: 12px; }
 
 /* The hidden Booth: a tab on the window's right edge (booth.clan .booth-edge, to the letter). */
 .booth-edge {

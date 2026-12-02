@@ -1,9 +1,5 @@
 /* The Storyboard editor (mock Storyboard.dc.html): the sub bar, then shot cards four across on the
    dot grid, each with its frame, camera chips, words, Direction and Change this frame. */
-.sb-sub {
-  flex-shrink: 0; height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 24px;
-  background: var(--paper); border-bottom: 1px solid var(--line-soft); font-size: 12.5px; white-space: nowrap; overflow: hidden;
-}
 .sb-len { font-size: 12px; color: var(--ink); }
 .sb-target { border: 0; background: transparent; font: inherit; color: inherit; padding: 0; cursor: pointer; }
 .sb-crewline { display: inline-flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line-soft); color: var(--ink2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -29,9 +25,6 @@
 .sb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
 .sb-dur { color: var(--ink2); }
 /* The canvas selection bar's menu is also .sb-more (selbar.css: min-width 220px); not here. */
-.sb-cardhead .sb-more { min-width: 0; flex: none; }
-.sb-more { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; color: var(--ink2); font-size: 15px; }
-.sb-more:hover { background: var(--soft); }
 .sb-frame { position: relative; width: 100%; border-radius: 8px; overflow: hidden; background: var(--soft); }
 .sb-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .sb-framejob { position: absolute; inset: 0; }
@@ -76,12 +69,9 @@
 .sb-change .input { flex: 1; min-width: 0; }
 /* Edit parts | Redraw frame (features/frame-edit-or-redraw.clan, mock frame-edit-or-redraw-v2): the house segmented
    look with a dark selected segment; on a narrow card it drops under the title. */
-.sb-headrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sb-mode-old button { height: 26px; padding: 0 11px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sb-mode button:disabled { cursor: default; }
 .sb-mode svg { width: 13px; height: 13px; }
 .sb-modehint { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
-.sb-cost { font-size: 11.5px; color: var(--ink3); margin-left: 4px; white-space: nowrap; }
 .sb-ask, .sb-nochange, .sb-running { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line-soft); }
 .sb-ask { border-color: var(--ask-line, #F08A6E); box-shadow: 0 0 0 4px var(--ask-glow, rgba(255, 79, 46, .08)); }
 .sb-ask .row, .sb-nochange .row, .sb-running .row, .sb-result .row { align-items: flex-start; flex-wrap: wrap; }
@@ -105,16 +95,10 @@
 .sb-diffrow del { color: var(--danger); background: var(--danger-bg); padding: 0 3px; }
 .sb-diffrow ins { text-decoration: none; color: var(--success); background: var(--ok-bg); padding: 0 3px; }
 .sb-applyline { align-self: stretch; border-radius: 6px; padding: 4px 8px; }
-.sb-cardfoot { display: flex; justify-content: flex-end; margin-top: -6px; }
 
 /* Delete a shot (ui-behaviour 3.11, 3.3 Delete; item 4): × beside More, shown on hover or focus; the card takes Delete. */
-.sb-del { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; color: var(--ink3); font-size: 15px; opacity: 0; transition: opacity 120ms; }
-.sb-card:hover .sb-del, .sb-card:focus-within .sb-del, .sb-del:focus-visible { opacity: 1; }
-.sb-del:hover { color: var(--danger); background: var(--danger-bg); }
 .sb-card:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
 .sb-deleted { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
-@media (hover: none) { .sb-del { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sb-del { transition: none; } }
 
 /* Drag reorder (ui-behaviour 3.11): the handle is the grip; the card lifts tilted with a blue
    outline and a shadow; its old spot stays dashed; a 4px blue drop line says where it lands. */
@@ -200,12 +184,6 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .sb-sheet .sb-badge { border-radius: 2px; }
 @media (max-width: 1100px) { .sb-sheet .sb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 20px 30px; } .sb-sheet .sb-card:nth-child(3n) { border-right: 1px solid #E2DACB; } .sb-sheet .sb-card:nth-child(2n) { border-right: 0; } .sb-sheet .sh-head { padding: 26px 28px 18px; } .sb-sheet .sheet-note { margin: 12px 28px 0; } }
 @media (max-width: 720px) { .sb-sheet .sb-grid { grid-template-columns: 1fr; } .sb-sheet .sb-card { border-right: 0 !important; } }
-/* The band (mock .band): the storyboard's own controls in one row under the bar. */
-.sb-sub.band { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 50px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--desk); }
-.sb-sub.band .sb-len { font: 500 12px var(--font-mono); color: var(--muted); }
-.sb-sub.band .pt-pill.ok { background: none; border: 0; color: var(--ok); font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-.sb-sub.band .pt-pill.warn { background: none; border: 0; color: var(--warn); font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-.sb-sub.band .hint { font-size: 12.5px; }
 /* On the sheet the film-strip bracket and its gap buttons are in the paper's ink, not the agency colour. */
 .sb-sheet .sb-bracket, .sb-sheet .sb-card.instrip.first .sb-bracket, .sb-sheet .sb-card.instrip.last .sb-bracket { border-color: #141413; }
 .sb-sheet .sb-bracket > span { background: #141413; color: #FBF8F1; }

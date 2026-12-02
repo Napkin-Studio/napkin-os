@@ -16,7 +16,7 @@
 }
 
 /* Every control in the rooms is at least 44px. */
-.rooms .btn, .rm-float44 .btn, .rm-sheet .btn, .rm-change .btn {
+.rooms .btn, .rm-sheet .btn, .rm-change .btn {
   min-height: 44px; height: auto; padding: 0 16px; font-size: 13.5px; border-radius: var(--r-pill);
 }
 .rooms .btn.link, .rm-change .btn.link, .rm-sheet .btn.link { min-height: 44px; padding: 0 6px; }
@@ -60,24 +60,7 @@
 @media (prefers-reduced-motion: reduce) { .rm-spin { animation: none; } }
 
 /* ── Top bar ───────────────────────────────────────────────────────────── */
-.rm-bar {
-  height: 56px; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
-  padding: 0 16px; background: var(--paper); border-bottom: 1px solid var(--line-soft); position: relative; z-index: 20;
-}
-.rm-barleft { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.rm-barright { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
-.rm-back {
-  height: 44px; min-width: 44px; padding: 0 14px 0 8px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card);
-  display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; cursor: pointer; flex-shrink: 0;
-}
-.rm-back:hover { background: var(--soft); }
-.rm-title { margin: 0; font-size: 15px; font-weight: 600; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rm-meta { flex-shrink: 0; font-size: 11px; color: var(--ink2); height: 24px; line-height: 22px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: var(--r-pill); }
-.rm-switch { display: flex; border-radius: var(--r-pill); background: var(--soft-2); padding: 0; }
-.rm-switch button {
-  width: 120px; height: 44px; border: 0; border-radius: var(--r-pill); background: transparent; font-size: 14px; font-weight: 500; cursor: pointer; color: var(--ink);
-}
-.rm-switch button[aria-pressed='true'] { background: var(--plan); color: var(--paper); font-weight: 600; }
 .rm-jobs {
   height: 44px; padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--card); display: inline-flex; align-items: center;
   gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0;
@@ -88,9 +71,8 @@
 .rm-primary { flex-shrink: 0; }
 .rm-sound-btn { flex-shrink: 0; }
 @media (max-width: 1279px) {
-  .rm-meta, .rm-hide-narrow { display: none; }
+  .rm-meta { display: none; }
   .rm-sound-btn { width: 44px; padding: 0 !important; }
-  .rm-switch button { width: 96px; }
 }
 .rm-floathead { font-weight: 600; font-size: 13px; padding: 4px 4px 8px; }
 .rm-jobsfloat { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -130,7 +112,6 @@
 .rm-tile .rm-spin { position: absolute; top: 14px; right: 14px; }
 .rm-tilename { font-size: 12px; font-weight: 600; line-height: 1.3; }
 .rm-tilelabel { font-size: 11.5px; color: var(--ink2); line-height: 1.3; }
-.rm-badges { display: flex; flex-wrap: wrap; gap: 4px; }
 .rm-binfoot { flex-shrink: 0; }
 .rm-poster { position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: var(--rm-clip-r); overflow: hidden; background: var(--soft-2); }
 .rm-poster video, .rm-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -154,30 +135,13 @@
 .rm-beat { position: absolute; top: 12px; width: 2px; height: 20px; background: var(--ink2); opacity: 0.6; pointer-events: none; }
 .rm-tc { font-family: var(--f-mono); font-size: 12.5px; color: var(--ink2); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rm-tclabel { color: var(--ink); font-weight: 500; }
-.rm-boxeshead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.rm-boxes { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .rm-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-width: 0; max-width: 100%; }
 .rm-box.sel { border: 2px solid var(--tool); padding: 11px; }
 .rm-box.endcard { width: 200px; }
 /* The box's title and its Make on one row: the title gives way (two lines, then …), never the button. */
 .rm-boxtop { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; justify-content: space-between; }
 .rm-boxtitle { border: 0; background: transparent; padding: 0; text-align: left; font-weight: 600; font-size: 13px; cursor: pointer; flex: 1 1 0; min-width: 0; min-height: 44px; display: -webkit-box; }
-.rm-make-btn { flex-shrink: 0; }
 .rm-differs { font-size: 12px; color: var(--tool-ink); background: var(--tool-soft); border-radius: 8px; padding: 6px 8px; }
-.rm-shots { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
-.rm-shotwrap { display: flex; align-items: stretch; }
-.rm-cutline { width: 18px; display: flex; align-items: center; justify-content: center; color: var(--ink3); position: relative; }
-.rm-cutline::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 50%; border-left: 1px solid var(--line); }
-.rm-cutline svg { position: relative; background: var(--card); padding: 2px 0; }
-.rm-shotcard {
-  width: 120px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 10px; border: 1px solid transparent; background: transparent;
-  text-align: left; cursor: pointer; color: var(--ink); min-height: 44px;
-}
-.rm-shotcard:hover { background: var(--soft); }
-.rm-shotcard.sel { border-color: var(--tool); background: var(--tool-soft); }
-.rm-shotthumb { border-radius: 6px; }
-.rm-shotname { font-size: 12px; line-height: 1.3; }
-.rm-camchip { font-size: 11px; color: var(--ink2); font-family: var(--f-mono); }
 .rm-stack { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .rm-take { display: flex; align-items: center; gap: 4px; border-radius: 10px; min-width: 0; position: relative; }
 .rm-take.sel { background: var(--tool-soft); }
@@ -230,10 +194,6 @@
 .rm-seg button:hover:not(:disabled):not(.on) { background: var(--soft); }
 .rm-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
 .rm-seg.sm button { flex: 0 0 auto; }
-.rm-models { display: flex; flex-direction: column; gap: 6px; }
-.rm-modelrow { min-height: 44px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; padding: 6px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); cursor: pointer; text-align: left; color: var(--ink); }
-.rm-modelrow.on { border: 2px solid var(--plan); padding: 5px 13px; font-weight: 600; }
-.rm-modelrow:disabled { opacity: 0.55; cursor: not-allowed; }
 .rm-num { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
 .rm-numnote { flex-basis: 100%; font-size: 11.5px; color: var(--ink2, var(--muted)); }
 .rm-num input:not([type='color']) { width: 72px; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-align: center; font-size: 13px; }
@@ -258,7 +218,6 @@
 /* ── The Change drawer ─────────────────────────────────────────────────── */
 .rm-change { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--paper); }
 .rm-change.drawer { width: 480px; max-width: 100vw; border-left: 1px solid var(--line); box-shadow: var(--shadow-pop); }
-.rm-drawerwrap { position: absolute; inset: 56px 0 0 0; z-index: 30; display: flex; justify-content: flex-end; background: rgba(15, 17, 20, 0.28); }
 .rm-changehead { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 6px 12px 6px 16px; min-height: 56px; border-bottom: 1px solid var(--line-soft); flex-shrink: 0; }
 .rm-changehead b { font-size: 14px; }
 .rm-changebody { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -293,7 +252,6 @@
 
 /* ── Edit room ─────────────────────────────────────────────────────────── */
 .rm-program { grid-row: 1; grid-column: 2; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-width: 0; min-height: 0; overflow: hidden; }
-.rm-viewerhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 .rm-viewer { position: relative; flex: 1; min-height: 120px; display: flex; flex-direction: column; gap: 8px; }
 .rm-viewbox { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .rm-canvas { display: block; background: #000; border-radius: 12px; }
@@ -324,7 +282,6 @@
 .rm-linkbtn { all: unset; cursor: pointer; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .rm-linkbtn:hover, .rm-linkbtn:focus-visible { color: var(--ag-base, var(--ink)); }
 .rm-tlzoom { display: inline-flex; align-items: center; gap: 2px; }
-.rm-tlsep { width: 1px; height: 28px; background: var(--line); flex-shrink: 0; }
 .rm-zoom { min-width: 44px; text-align: center; }
 .rm-tlbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 72px minmax(0, 1fr); }
 .rm-tlheads { display: flex; flex-direction: column; border-right: 1px solid var(--line-soft); background: var(--paper); }
@@ -413,13 +370,8 @@
 .rm-emptystate { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; margin: 8px 0; border: 1px dashed var(--line); border-radius: 10px; background: var(--card); }
 .rm-emptystate p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .rm-emptystate .btns { display: flex; gap: 8px; flex-wrap: wrap; }
-.rm-emptyline { margin: 6px 0; }
 
 /* + New box (make-and-edit.md: a dashed card ends the row). */
-.rm-newbox { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-width: 160px; min-height: 120px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--tool-ink); font-weight: 600; font-size: 13px; cursor: pointer; flex: none; }
-.rm-newbox:hover, .rm-newbox:focus-visible { border-color: var(--tool); background: var(--tool-soft); }
-.rm-newbox:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
-.rm-newbox:disabled { opacity: 0.5; cursor: default; }
 .rm-well.over { outline: 2px dashed var(--tool); outline-offset: 2px; border-radius: 8px; }
 .rm-refpick { display: flex; flex-direction: column; gap: 6px; }
 .rm-refsearch { width: 100%; box-sizing: border-box; }
