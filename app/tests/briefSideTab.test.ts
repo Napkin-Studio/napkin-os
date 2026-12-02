@@ -99,19 +99,20 @@ const FIELDS = [
 ]
 
 /** The side tab and its editor, lifted together over one part of a stand-in brief. */
-function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<string, { answers: string; reason?: string }>; data?: Record<string, unknown>; kept?: string[]; docLocked?: boolean } = {}) {
+function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<string, { answers: string; reason?: string }>; data?: Record<string, unknown>; kept?: string[]; docLocked?: boolean; deafShell?: boolean } = {}) {
   const data: Record<string, unknown> = { background: 'Pubs are quiet on Mondays.', mandatories: ['No price promotion', 'Under-18s never shown'], open_questions: ['Does outdoor include Northern Ireland?'], project_name: 'First Round', ...o.data }
   const ids: Record<string, El> = { selPart: new El(), briefView: new El(), sideHint: new El(), stab: new El(), spSaved: new El(), spRat: new El('textarea') }
   const vals: Record<string, El> = {}, rows: Record<string, El> = {}
   for (const f of FIELDS) { vals[f.key] = new El(); rows[f.key] = new El('div', { '.val': vals[f.key] }) }
   const calls: string[] = [], patches: unknown[][] = [], posts: unknown[][] = [], toasts: string[] = []
-  const store = new Map<string, string>()
-  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } }
+  // What the page keeps through the shell (clan:keep): this visit's copy, and what it said to the shell.
+  const kept: Record<string, string> = {}, said: unknown[] = []
   const env: Record<string, unknown> = {
     $: (id: string) => ids[id] ?? null,
-    window: { localStorage: storage, getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
+    window: { parent: { postMessage: (m: unknown) => { if (o.deafShell) throw new Error('no shell'); said.push(m) } }, getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
       clan: { patchData: (...a: unknown[]) => { patches.push(a); data[a[0] as string] = a[1]; return Promise.resolve({ ok: true }) }, setTitle: () => {} } },
     document: { createElement: (t: string) => new El(t), createRange: () => { throw new Error('no ranges here') }, execCommand: () => true, querySelectorAll: () => [] },
+    KEPT: kept, KEPT_MINE: {} as Record<string, number>,
     phase: 'doc', SEL: o.sel === undefined ? 'background' : o.sel, SEL_ITEM: null, PROV_INSPECT: false, HIST: null, EDIT: null,
     REGEN: {}, FIX: null, SAVED_T: null, REGEN_OPEN: null, REGEN_NOTE: '', REGEN_PRESETS: ['Shorter'], NEEDS_N: 2, READY_NUDGE: false, reduce: true,
     CHAIN: { state: 'ok' }, IC: { lock: '', unlock: '' }, WRITER: 'the Brief agent',
@@ -131,11 +132,11 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
     hostPost: (...a: unknown[]) => { posts.push(a); return Promise.resolve({ ok: true }) }, hostErrText: () => '',
     select: (k: string | null) => { calls.push(`select:${k}`) },
   }
-  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick']
+  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'hintSeen', 'keep', 'keptHeard', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick']
   const body = `${names.map(n => fn(BM, n)).join('\n')}
     return { ${names.join(',')}, edit: function(){ return EDIT; }, setSel: function(k){ SEL=k; } };`
   const T = new Function(...Object.keys(env), body)(...Object.values(env)) as Record<string, (...a: unknown[]) => unknown> & { edit(): null | { el: El; reason: string; err: string; saving: boolean } }
-  return { T, ids, vals, rows, calls, patches, posts, toasts, store, data }
+  return { T, ids, vals, rows, calls, patches, posts, toasts, kept, said, data }
 }
 
 // ── 1. the brief view or the part view, never both, each in its order ────
@@ -301,21 +302,61 @@ test('Esc or Cancel puts back exactly what was there, and drops the kept draft',
   const ed = t.T.edit()!.el
   ed.innerText = 'Half-typed words'
   t.T.draftPut(FIELDS[0], { text: 'Half-typed words', reason: '' })
-  assert.ok(t.store.has('napkin.brief.draft:doc_1:background'), 'an unsent edit is kept on this device')
+  const at = 'napkin.brief.draft:doc_1:background'
+  assert.equal(t.kept[at], JSON.stringify({ text: 'Half-typed words', reason: '' }), 'an unsent edit is kept for this visit')
+  assert.deepEqual(t.said.at(-1), { type: 'clan:keep', key: at, value: t.kept[at] }, 'and the shell is asked to keep it: the frame has no storage')
   ;(t.T.editKeys as (e: unknown) => void)({ key: 'Escape', preventDefault() {}, stopPropagation() {}, target: ed })
   assert.equal(t.T.edit(), null)
   assert.equal(t.patches.length, 0, 'nothing written')
   assert.ok(t.calls.includes('renderStructured'), 'the sheet is drawn again from the record: the old words')
-  assert.ok(!t.store.has('napkin.brief.draft:doc_1:background'))
+  assert.ok(!(at in t.kept))
+  assert.deepEqual(t.said.at(-1), { type: 'clan:keep', key: at, value: null }, 'the shell drops it too')
   // a kept draft comes back when the part is written again
   const d = sideTab()
   d.T.draftPut(FIELDS[0], { text: 'Where I got to', reason: 'why' })
   d.T.startEdit(d.rows.background, FIELDS[0])
   assert.equal(d.T.edit()!.el.textContent, 'Where I got to')
   assert.equal(d.T.edit()!.reason, 'why')
-  // storage that refuses is no error
-  assert.match(fn(BM, 'draftGet'), /try\{[\s\S]*\}catch\(e\)\{ return null; \}/)
-  assert.match(fn(BM, 'draftPut'), /try\{[\s\S]*\}catch\(e\)\{\}/)
+  // a shell that cannot be reached is no error: the draft stays for this visit
+  const deaf = sideTab({ deafShell: true })
+  assert.doesNotThrow(() => deaf.T.draftPut(FIELDS[0], { text: 'Still here', reason: '' }))
+  assert.deepEqual(deaf.T.draftGet(FIELDS[0]), { text: 'Still here', reason: '' })
+  // a kept value that is not a draft is no draft
+  const bad = sideTab()
+  bad.kept[at] = '{not json'
+  assert.equal(bad.T.draftGet(FIELDS[0]), null)
+  bad.kept[at] = '"words"'
+  assert.equal(bad.T.draftGet(FIELDS[0]), null)
+})
+
+test('after a reload the shell sends back what it kept: the unsent edit and the hint already seen', () => {
+  const at = 'napkin.brief.draft:doc_1:background'
+  const t = sideTab()
+  assert.equal(t.T.hintShown(), true, 'the hint shows until the first selection')
+  t.T.keptHeard({ type: 'clan:kept', kept: { [at]: JSON.stringify({ text: 'Typed before the reload', reason: 'because' }), 'napkin.brief.hinted': '1', odd: 7 } })
+  assert.equal(t.T.hintShown(), false)
+  assert.equal(t.ids.sideHint.hidden, true, 'a hint this person has seen stays away')
+  assert.ok(!('odd' in t.kept), 'only strings are taken')
+  t.T.startEdit(t.rows.background, FIELDS[0])
+  assert.equal(t.T.edit()!.el.textContent, 'Typed before the reload', 'the unsent edit is back in the part')
+  assert.equal(t.T.edit()!.reason, 'because')
+  assert.equal(t.said.length, 0, 'hearing it says nothing back')
+  // what this visit already dropped is not brought back by a late message
+  const late = sideTab()
+  late.T.draftPut(FIELDS[0], { text: 'x', reason: '' })
+  late.T.draftPut(FIELDS[0], null)
+  late.T.keptHeard({ type: 'clan:kept', kept: { [at]: JSON.stringify({ text: 'old', reason: '' }) } })
+  assert.equal(late.T.draftGet(FIELDS[0]), null)
+  // anything else is not heard
+  for (const m of [null, { type: 'clan:kept' }, { type: 'clan:kept', kept: 'no' }, { type: 'clan:booth', open: false }]) assert.doesNotThrow(() => late.T.keptHeard(m))
+  // the first selection hides the hint and asks the shell to remember, once
+  const h = sideTab()
+  h.T.hintSeen(); h.T.hintSeen()
+  assert.equal(h.ids.sideHint.hidden, true)
+  assert.deepEqual(h.said, [{ type: 'clan:keep', key: 'napkin.brief.hinted', value: '1' }])
+  // only the shell's own message is heard, and the page keeps nothing in the frame's storage
+  assert.match(BM, /window\.addEventListener\('message', function\(e\)\{ if\(e\.source===window\.parent\) keptHeard\(e\.data\); \}\);/)
+  assert.doesNotMatch(BM, /localStorage|sessionStorage\./)
 })
 
 test('a reopened part needs its reason: Done waits for it, and the rest of the brief stays as the client saw it', async () => {

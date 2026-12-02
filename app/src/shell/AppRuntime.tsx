@@ -12,6 +12,7 @@ import { barFrom, type BarItem } from './appBar'
 import { jobsMessage } from './openJobs'
 import { editModeMessage } from './editMode'
 import { boothFrom, boothKey, boothMessage, readBooth, writeBooth } from './booth'
+import { keepFrom, keptKey, keptMessage, readKept, writeKept } from './kept'
 import { agencyIdOf, coloursOf } from './agency/palette'
 import { dogfoodState, record, subscribe as onDogfood } from '../dogfood/recorder'
 import { activity as markActivity } from '../components/markStore'
@@ -62,7 +63,8 @@ interface Props {
   jobs?: readonly string[]
   /**
    * Who is signed in: the Booth's hidden or shown is kept per person and tool
-   * (`clan:booth`, booth.ts), and posted to the page on every load.
+   * (`clan:booth`, booth.ts), and posted to the page on every load. So is what
+   * the page asks to have back after a reload (`clan:keep`, kept.ts).
    */
   person?: string | null
 }
@@ -289,6 +291,24 @@ export default function AppRuntime({
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
+  // What the page asks to have back after a reload (kept.ts): an unsent edit, a hint already seen.
+  // Kept per person and per tool like the Booth, and posted to the page on every load.
+  const keptAt = keptKey(person, manifest.app?.app_id)
+  const keptRef = useRef(keptAt)
+  useEffect(() => { keptRef.current = keptAt }, [keptAt])
+  const postKept = useCallback(() => {
+    iframeRef.current?.contentWindow?.postMessage(keptMessage(readKept(keptRef.current)), '*')
+  }, [])
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!iframeRef.current?.contentWindow || e.source !== iframeRef.current.contentWindow) return
+      const keep = keepFrom(e.data)
+      if (keep) writeKept(keptRef.current, keep.key, keep.value)
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
   // The dogfood build listens inside the frame too, once the person has agreed.
   const dogfood = useSyncExternalStore(onDogfood, dogfoodState, dogfoodState)
   const capture = dogfood.on && dogfood.consented
@@ -345,6 +365,7 @@ export default function AppRuntime({
         postInsets()
         postJobs()
         postBooth()
+        postKept()
         // An app that declared its parts before the shell heard says them again.
         iframeRef.current?.contentWindow?.postMessage({ type: 'clan:parts?' }, '*')
         // Likewise the tabs and buttons it wants in the OS bar.

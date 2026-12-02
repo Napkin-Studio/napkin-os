@@ -3810,9 +3810,24 @@
   // Plain text where the browser has it (no pasted styles), else contenteditable with paste made plain.
   function canType(el){ try{ el.contentEditable='plaintext-only'; }catch(e){} if(el.contentEditable!=='plaintext-only') el.contentEditable='true'; }
   function draftKey(f){ return 'napkin.brief.draft:'+docId()+':'+f.key; }
-  // An unsent edit is kept on this device, a convenience only: storage can be missing or refuse.
-  function draftGet(f){ try{ var v=window.localStorage.getItem(draftKey(f)); var d=v?JSON.parse(v):null; return d&&typeof d==='object'?d:null; }catch(e){ return null; } }
-  function draftPut(f,d){ try{ if(d) window.localStorage.setItem(draftKey(f), JSON.stringify(d)); else window.localStorage.removeItem(draftKey(f)); }catch(e){} }
+  // What the shell keeps for this person on this device (app/src/shell/kept.ts): the frame is sandboxed, so
+  // the page's own storage throws. The page says clan:keep {key, value} (null drops the key) and hears
+  // clan:kept {kept}, everything held, on every load. KEPT is this visit's copy; a key this visit has
+  // written or dropped (KEPT_MINE) is not overwritten by what the shell sends.
+  var KEPT={}, KEPT_MINE={};
+  function keep(k,v){
+    KEPT_MINE[k]=1; if(v==null) delete KEPT[k]; else KEPT[k]=v;
+    try{ window.parent.postMessage({type:'clan:keep', key:k, value:v==null?null:v}, '*'); }catch(e){}
+  }
+  function keptHeard(m){
+    if(!m||m.type!=='clan:kept'||!m.kept||typeof m.kept!=='object') return;
+    Object.keys(m.kept).forEach(function(k){ if(!KEPT_MINE[k]&&typeof m.kept[k]==='string') KEPT[k]=m.kept[k]; });
+    var h=$('sideHint'); if(h&&!hintShown()) h.hidden=true;
+  }
+  window.addEventListener('message', function(e){ if(e.source===window.parent) keptHeard(e.data); });
+  // An unsent edit comes back after a reload, a convenience only: a shell that keeps nothing loses nothing else.
+  function draftGet(f){ try{ var v=KEPT[draftKey(f)]; var d=v?JSON.parse(v):null; return d&&typeof d==='object'?d:null; }catch(e){ return null; } }
+  function draftPut(f,d){ keep(draftKey(f), d?JSON.stringify(d):null); }
   function editText(el){ return String(el.innerText!=null?el.innerText:el.textContent||'').replace(/ /g,' ').replace(/\r/g,''); }
   // The words as typed -> the part's value: a list one item per line, a name one line, prose as written.
   function editValue(f, text){
@@ -5136,9 +5151,9 @@
     boothApply(true);
   })();
 
-  // The hint shows until the first selection, then never again on this device.
-  function hintSeen(){ try{ window.localStorage.setItem('napkin.brief.hinted','1'); }catch(e){} var h=$('sideHint'); if(h) h.hidden=true; }
-  function hintShown(){ try{ return window.localStorage.getItem('napkin.brief.hinted')!=='1'; }catch(e){ return true; } }
+  // The hint shows until the first selection, then never again for this person on this device (kept by the shell).
+  function hintSeen(){ if(hintShown()) keep('napkin.brief.hinted','1'); var h=$('sideHint'); if(h) h.hidden=true; }
+  function hintShown(){ return KEPT['napkin.brief.hinted']!=='1'; }
 
   // The selected part: what can be done to it, what it was built from, why it says it, and its place.
   // The decision a look change records: "show Background as bullets", "show Background in the tint tone".
