@@ -4516,7 +4516,7 @@
     // button carries no badge of its own; why it waits is said in words.
     var why=busy?'The agents are drafting it again. Lock it when they are done.':wait?lockWhy(n):'';
     if(again){ lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief again'; lb.title=why; }
-    else if(A){ lb.hidden=true; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock the brief to change it. Locking it again makes a new version.'; }   // Unlock: the OS bar
+    else if(A){ lb.hidden=true; lb.disabled=false; }   // locked: Unlock is the OS bar's, so the button is out of sight
     else if(L){ lb.hidden=false; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock this brief'; }   // a brief locked before /approve
     else { lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief'; lb.title=why; }
     var w=$('lockWhy'); if(w){ w.hidden=!(why&&!lb.hidden); w.textContent=why; }
