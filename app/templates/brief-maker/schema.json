@@ -54,6 +54,17 @@
       }
     },
     "brief_input": { "type": "string" },
+    "client_brief": {
+      "description": "Client mode (features/brief-client-mode): the brief a brand director writes for an agency, by section of the template the page holds (client-template.json). Written by the page only; Send stores it as client files in reference_assets.",
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "template": { "type": "string" },
+        "sections": { "type": "object", "additionalProperties": { "type": ["string", "null"] } },
+        "answers": { "type": "object", "additionalProperties": { "type": ["string", "null"] } },
+        "sent": { "type": ["object", "null"], "properties": { "at": { "type": "string" }, "files": { "type": "array", "items": { "type": "string" } } } }
+      }
+    },
     "brief_style": { "x-clan-appearance": true, "type": "string", "enum": ["basic", "creative", "immersive"] },
     "theme": {
       "x-clan-appearance": true,

@@ -69,6 +69,17 @@ tasks:
       - edits, drops or rewords a value to make it fit its provenance
       - writes upstream or projection (host-written, read-only)
 
+  check_client_brief:
+    handler: check_client_brief@1
+    job: short                     # one reply, no change to the document (features/brief-client-mode, §10.17)
+    input: "{ template, sections: { section id: text }, answers?: { question id: text }, score?: bool }"
+    reads:
+      - "the client brief a brand director is writing in client mode, and the template the page holds"
+      - "only with score: the BetterBriefs scorecard over that brief (one model call, the capture view: no retrieval, research or layers)"
+    never:
+      - writes to the document (the page keeps the draft in data.client_brief)
+      - reads the brief's materials, pins, findings or research
+
 fields:                      # app key -> how it is filled; the handler reads this map
   project_name:              { class: captured }
   client:                    { class: captured }
