@@ -40,13 +40,14 @@ const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8
 describe('the film\'s ▾ menu holds the film\'s actions; each page\'s actions are in its band', () => {
   const bars = src('./TopBars.tsx')
   const menu = src('./DocMenu.tsx')
-  it('the menu: New, Open…, All projects, Import/Export; Continue in, Share…, Rename, Duplicate; Data sharing, Light / Dark, Move to Trash…', () => {
-    const order = ['>New<', "'Open…'", '>All projects<', '>Import/Export<', '>Continue in<', '>Share…<', '>Rename<', "'Duplicate'", '>Data sharing<', '<ThemeRow />', '{TRASH_LABEL}</MenuItem>']
+  it('the menu: New, Open…, All projects, Import/Export; Continue in, Share…, Rename, Duplicate; Data sharing, Move to Trash… (Light / Dark / System is in the account menu)', () => {
+    const order = ['>New<', "'Open…'", '>All projects<', '>Import/Export<', '>Continue in<', '>Share…<', '>Rename<', "'Duplicate'", '>Data sharing<', '{TRASH_LABEL}</MenuItem>']
     const main = menu.slice(menu.indexOf('  return (\n    <>'))
     const at = order.map((o) => main.indexOf(o))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect([...at].sort((x, y) => x - y)).toEqual(at)
     for (const row of ['Download all media (zip)', 'Project as .clan + assets', 'Save now', 'Copy link', 'Link a brief…', 'New deck from this project']) expect(menu).toContain(row)
+    expect(menu).not.toContain('ThemeRow')
     expect(menu).toContain('shell.goHome()')
   })
   it('the canvas and every editor use it; an editor adds its own rows under its title', () => {

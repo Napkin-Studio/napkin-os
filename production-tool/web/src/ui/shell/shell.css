@@ -245,9 +245,6 @@
 .nui-pop .dm-subitem .fmi-text { display: flex; align-items: center; }
 .nui-pop .dm-chev { margin-left: auto; padding-left: 12px; color: var(--muted); font-weight: 500; }
 .nui-pop .dm-back .fmi-text { font-weight: 700; }
-.nui-pop .dm-theme { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
-.nui-pop .dm-theme .fmi-ico { width: 16px; display: grid; place-items: center; color: var(--ink2, var(--muted)); }
-.nui-pop .dm-theme-l { font-weight: 600; }
 /* Signed out: light or dark beside the place (PlaceBar), as no account menu is there to hold it. */
 .tb .tb-theme { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; flex: none; }
 .tb-theme svg { width: 16px; height: 16px; }
