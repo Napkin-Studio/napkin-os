@@ -11,7 +11,6 @@ import type { Editor } from '@tiptap/core'
 import { Slice } from '@tiptap/pm/model'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore, type Prose } from '../../../clan-store/src'
 import { RouterContext, ServicesContext, ShellContext, type Services } from '../app/context'
 import { Router, scriptRoute, type HistoryLike } from '../app/route'

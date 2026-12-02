@@ -327,7 +327,7 @@ export class Shell {
 
   /**
    * Before a project of this browser opens: is a newer version on the relay than the one this browser's copy is
-   * based on (saved from another browser, or another tab)? One GET /projects (re-test R2, 2026-11-18: a reload
+   * based on (saved from another browser, or another tab)? One version check with the host, server.version (re-test R2, 2026-11-18: a reload
    * opened this browser's copy and said "saved", and the next save was refused). With no work of its own here,
    * the relay's version comes down and opens; with work of its own, the choice is asked for as it opens (the
    * message returned). Offline or signed out: what is here opens, and a save still checks (If-Match).

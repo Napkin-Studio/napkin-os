@@ -1,6 +1,7 @@
 // Export: a zip of <project>.clan (the document and its decision chain, from
-// napkin-wasm), the canvas file (canvas.excalidraw, or canvas.napkin.json from our own
-// engine; features/engine-adapter.clan) and assets/<sha256>.<ext>. Without the CLAN
+// napkin-wasm), the canvas file (canvas.napkin.json, the own engine's; a scene the
+// removed Excalidraw engine saved is converted first; features/engine-adapter.clan,
+// pt-cleanup.clan) and assets/<sha256>.<ext>. Without the CLAN
 // store (the wasm did not load) it falls back to document.json in the zip.
 
 import { canvasExportFile } from './canvas/adapter'

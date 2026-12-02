@@ -3,11 +3,8 @@
 // landing, and stops listening when the project closes. On the real .clan engine and the real snapshot store; the host's
 // inbox is the stand-in (its once-only rules are tested in Rust against the real store).
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({
-  serializeScene: (elements: unknown[], files: unknown) => JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements, appState: {}, files }),
-}))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import type { Job } from '../contracts/types'
 import { SnapshotStore } from '../doc/store'

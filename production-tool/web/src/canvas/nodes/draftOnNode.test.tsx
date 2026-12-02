@@ -5,9 +5,8 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-vi.mock('../adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore, flatText } from '../../../../clan-store/src'
 import { ServicesContext, ShellContext, type Services } from '../../app/context'
 import type { Job } from '../../contracts/types'

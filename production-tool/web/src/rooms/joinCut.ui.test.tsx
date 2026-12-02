@@ -6,9 +6,8 @@
 
 import { act, createElement, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { ServicesContext, useConfig, useDoc, useServices, useUi } from '../app/context'
 import { CONFIGS } from '../contracts/load'

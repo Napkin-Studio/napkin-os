@@ -61,7 +61,7 @@ export function fmtTime(s: number): string {
 }
 
 /** Light or dark, following the OS. */
-/** The theme the shell's switch picked (theme.ts), for what draws its own colours (Excalidraw). */
+/** The theme the shell's switch picked (theme.ts), for what draws its own colours (the canvas). */
 export function useColorScheme(): Theme {
   return useSyncExternalStore(onThemeChange, getTheme, () => 'light')
 }

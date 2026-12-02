@@ -1,7 +1,7 @@
 // Pictures onto a canvas that has no picture tool of its own (our own engine; ui-behaviour 3.6, 3.18):
 // the Picture tool's file picker, a dropped file and a pasted image all land here. Each picture is
 // downscaled to at most 1536 px, kept by its sha256, given to the engine and placed as a `pic` node
-// (as the controller's intake makes them on Excalidraw), all of them as one undoable step, and
+// (as the controller's intake makes them), all of them as one undoable step, and
 // selected, so the selection bar offers naming it (@name and its role). Many at once land as a grid, not a row. Dropped on a board (or placed
 // with a board in the middle of the view), they go into it: its next free slots, the board growing to
 // hold them, or just outside when it cannot grow (boards/fitting; owner decision 2026-10-15).

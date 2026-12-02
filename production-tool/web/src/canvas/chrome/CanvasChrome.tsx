@@ -11,7 +11,6 @@ import { UndoButtons } from '../../ui/UndoButtons'
 import { NodeIcon } from '../../ui/chrome/Bar'
 import { rowLabel, type BoardRow } from './boards'
 // ⌥1…⌥9 and ⌥0 (ui-behaviour 3.2): one reading of the keys for the rail and the own engine's boards.
-import { boardKey } from '../boards/boards'
 import type { CanvasChrome, ChromeTool } from './controls'
 import { PenOptions } from './PenOptions'
 import { rememberColour, usePenChoice } from './penStyle'
@@ -53,33 +52,16 @@ const sketchSig = (chrome: CanvasChrome | null) => {
 
 const OPTION = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌥' : 'Alt+'
 
-export function BoardRail({ rows, current, onPick, onFit, narrow = false, keys = true }: {
+export function BoardRail({ rows, current, onPick, narrow = false }: {
   rows: BoardRow[]
   current: string | null
   onPick: (row: BoardRow) => void
-  onFit: () => void
   /** iPad and narrow windows: the rail is a "Boards" pill that opens a sheet (ui-behaviour 3.2). */
   narrow?: boolean
-  /** The rail takes ⌥1…⌥9 and ⌥0 itself; false where the canvas does (our own engine's boards). */
-  keys?: boolean
 }) {
+  // ⌥1…⌥9 and ⌥0 are the canvas's (canvas/boards/BoardLayer), not the rail's.
   const pick = useRef(onPick)
-  const fit = useRef(onFit)
-  const list = useRef(rows)
-  useEffect(() => { pick.current = onPick; fit.current = onFit; list.current = rows }, [onPick, onFit, rows])
-  useEffect(() => {
-    if (!keys) return
-    const onKey = (e: KeyboardEvent) => {
-      const k = boardKey(e)
-      if (k === null) return
-      e.preventDefault()
-      if (k === 'fit') return fit.current()
-      const row = list.current[k]
-      if (row && !row.off) pick.current(row)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [keys])
+  useEffect(() => { pick.current = onPick }, [onPick])
   const actions = useActions()
   // A board just made ("+ New board"): picked (made current, jumped to) once its row is listed.
   useEffect(() => {
@@ -150,7 +132,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   chrome: CanvasChrome | null
   /** The storyboard's ratio: the sketch area's shape (ui-behaviour 3.7). */
   ratio: string
-  /** A node the canvas cannot make itself (a picture, a sketch area; on Excalidraw, a node to open). */
+  /** A node the canvas cannot make itself (a picture, a sketch area). */
   onNode: (kind: NewNode) => void
   /** Opens Assets › From Napkin, where the agency's briefs are (features/brief-node.clan). Absent, no brief row. */
   onBrief?: () => void

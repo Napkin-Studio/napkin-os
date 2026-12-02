@@ -1,4 +1,4 @@
-// Stage 1: a free canvas (Excalidraw, or our own engine behind the flag). Draw, write or drop pictures anywhere;
+// Stage 1: a free canvas (our own engine). Draw, write or drop pictures anywhere;
 // every picture, drawing, note and result is a node. Select any of them and the
 // floating toolbar offers Generate (the result lands beside them, or where you
 // click), Name (key_variant, like @maya_laughing), Set as front, Make the
@@ -13,8 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useConfig, useDoc, useJobsTick, useRouter, useServices, useShowMock, useUi } from '../app/context'
 import { scriptRoute } from '../app/route'
 import { BoardRail, CanvasToolbar, LinksToggle, ZoomPill, type NewNode } from '../canvas/chrome/CanvasChrome'
-import { boardFrames, boardRows, type BoardRow, type RailNode } from '../canvas/chrome/boards'
-import { BoardsLayer } from '../canvas/chrome/BoardsLayer'
+import { boardRows, type BoardRow, type RailNode } from '../canvas/chrome/boards'
 import { PRODUCTION_CARD_CHROME } from '../canvas/chrome/cardChrome'
 import { cardOf, linkIdOf } from '../canvas/nodes/nodes'
 import { SelectionBar } from '../canvas/selbar/SelectionBar'
@@ -243,7 +242,7 @@ export function Character({ initial, active, onPictureEditor }: {
   const [editing, setEditing] = useState<string | null>(null)
   useEffect(() => canvasActions.onEditPicture(setEditing), [])
 
-  // Excalidraw measures its container; tell it when the stage comes back into view.
+  // The canvas measures its container; tell it when the stage comes back into view.
   useEffect(() => {
     if (active && canvas) {
       canvas.refresh()
@@ -315,7 +314,7 @@ export function Character({ initial, active, onPictureEditor }: {
   const resizing = resizeOn && resizeOn.key === selKey ? resizeOn.els : null
   const setResizing = (els: El[] | null) => setResizeOn(els ? { els, key: selKey } : null)
   // Our own engine's bar for nodes, links and groups (ui-behaviour 3.9); pictures, marks and sketch areas keep the Generate bar.
-  const ownEdit = canvas?.engine === 'own' ? (canvas as unknown as OwnEdit) : null
+  const ownEdit = canvas ? (canvas as unknown as OwnEdit) : null
   const ownSel = useMemo((): { info: SelInfo; els: El[] } | null => {
     if (!ownEdit || !vs) return null
     const all = els.filter((e) => vs.selected.includes(e.id) && !isBoard(e))
@@ -402,7 +401,7 @@ export function Character({ initial, active, onPictureEditor }: {
   }, [ctrl, docStore, runner, config, doDelete])
 
   // The Delete key on the tool's nodes goes through the same path (one entry, the inline
-  // Undo); plain drawings are Excalidraw's own. Escape leaves place mode.
+  // Undo); a board keeps the canvas's own. Escape leaves place mode.
   useEffect(() => {
     const el = wrap.current
     if (!el || !ctrl || !canvas) return
@@ -418,9 +417,9 @@ export function Character({ initial, active, onPictureEditor }: {
       if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
       const ids = canvas.view().selectedIds
       const sel = alive(canvas.elements()).filter((x) => ids.includes(x.id))
-      // On our own engine every delete but a board's comes here (the confirm, the Undo chip, the
-      // document's cascade; canvas-edit-tools); boards keep their own.
-      const ownPath = canvas.engine === 'own' && sel.length > 0 && !sel.some(isBoard)
+      // Every delete but a board's comes here (the confirm, the Undo chip, the document's cascade;
+      // canvas-edit-tools); boards keep their own.
+      const ownPath = sel.length > 0 && !sel.some(isBoard)
       if (!ownPath && !sel.some((x) => imageOf(x) || cd(x)?.kind === 'sketch')) return
       e.preventDefault()
       e.stopPropagation()
@@ -540,18 +539,18 @@ export function Character({ initial, active, onPictureEditor }: {
 
   // A blank canvas asks nothing (owner 2026-11-18): no Start card, no prompt. A project spun off from a brief
   // (Continue in › Production) puts that brief's Brief node on it, alone, once (features/production-spinoff.clan).
-  useCarriedBrief(canvas?.engine === 'own' ? { canvas, doc: docStore } : null, services.clan?.clan ?? null)
+  useCarriedBrief(canvas ? { canvas, doc: docStore } : null, services.clan?.clan ?? null)
   // The client's default Brand Clan, placed once for the person and not linked (Brand Clan phase 2, mock d1).
-  useDefaultBrandClan(canvas?.engine === 'own' ? { canvas, doc: docStore } : null, services.clan?.clan ?? null, services.project.id)
+  useDefaultBrandClan(canvas ? { canvas, doc: docStore } : null, services.clan?.clan ?? null, services.project.id)
   // Dev only: the canvas for window.__seed.brief (dev/seed.ts), so a Brief node can be put on it in a screenshot.
   useEffect(() => {
     if (!import.meta.env.DEV || !canvas) return
     ;(window as unknown as { __canvasEnv?: unknown }).__canvasEnv = { canvas, doc: docStore }
   }, [canvas, docStore])
 
-  // Our own engine has the boards as real frames and the nodes as real elements (art-boards,
-  // canvas-nodes): the rail jumps to the frames, and nothing is drawn over the canvas for them.
-  const own = canvas?.engine === 'own'
+  // The boards are real frames and the nodes real elements (art-boards, canvas-nodes): the rail jumps to the
+  // frames. `own`: the canvas is mounted (our own engine, the only one).
+  const own = !!canvas
   // What a jump keeps clear on the left: the tool rail's column (none when narrow, where it sits over the top).
   const railInset = narrow ? 0 : 64
   // New results land in view right of the rail (board-autolayout).
@@ -674,22 +673,21 @@ export function Character({ initial, active, onPictureEditor }: {
   // pictures; Script, Storyboard and Video open their editors over the canvas.
   const counts = useMemo(() => {
     const n: Record<string, number> = {}
-    if (!own) return n
     const boardOf = new Map(els.filter(isBoard).map((e) => [e.id, (e.customData as { id: string }).id]))
     for (const e of els) {
       const b = e.frameId ? boardOf.get(e.frameId) : undefined
       if (b && imageOf(e)) n[b] = (n[b] ?? 0) + 1
     }
     return n
-  }, [els, own])
+  }, [els])
   // The rail lists the loose nodes first (Script, Storyboard, Video), then the boards (board-autolayout).
   const rail = useMemo((): RailNode[] => (own ? railNodes(els, doc).map((n) => ({ card: n.card, elId: n.el.id })) : []), [els, doc, own])
-  const rows = useMemo(() => boardRows(doc, own, counts, rail), [doc, own, counts, rail])
+  const rows = useMemo(() => boardRows(doc, counts, rail), [doc, counts, rail])
   const open = useCallback((editor: 'script' | 'storyboard' | 'video', id?: string) => {
     if (editor === 'script') {
       if (id) return router.push(scriptRoute(project.id, id))
-      // A blank project has no script yet: on our own engine one is made as + Node → Script makes it.
-      const env = canvas?.engine === 'own' ? { canvas, doc: docStore } : null
+      // A blank project has no script yet: one is made as + Node → Script makes it.
+      const env = canvas ? { canvas, doc: docStore } : null
       void scriptToWrite(docStore.get(), env)
         .then((sc) => { if (sc) router.push(scriptRoute(project.id, sc)) })
         .catch((e) => console.warn('the script was not made', e))
@@ -702,41 +700,15 @@ export function Character({ initial, active, onPictureEditor }: {
   }, [docStore, router, project.id, uiStore, canvas])
   const pickBoard = useCallback((row: BoardRow) => {
     setBoard(row.id)
-    if (row.target.kind === 'open') return open(row.target.editor)
     if (!canvas) return
-    if (own && (row.target.kind === 'board' || row.target.kind === 'node')) {
-      const t = row.target
-      const el = t.kind === 'node' ? t.id : canvas.elements().find((e) => boardIdOf(e) === t.id)?.id
-      if (el) jumpTo(canvas, docStore.get(), { el }, !matchMedia('(prefers-reduced-motion: reduce)').matches, railInset)
-      canvas.setCurrentBoard?.(t.kind === 'board' ? t.id : null)
-      return
-    }
-    const want = row.target.kind === 'refs' ? new Set(row.target.nodes) : new Set<string>()
-    const hit = alive(canvas.elements()).filter((e) => {
-      const c = cd(e)
-      return want.has(e.id) || (!!c && 'id' in c && want.has(c.id)) || (row.target.kind === 'board' && c?.kind === 'board' && c.id === row.target.id)
-    })
-    if (hit.length) canvas.fit(hit, { zoomFactor: 0.8, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches })
-  }, [canvas, open, own, docStore, railInset])
-  // The Excalidraw fallback has no frames of its own: ⌥1…⌥9 pick its rows (the rail took them; it is gone).
-  const pickRef = useRef<(r: BoardRow) => void>(() => {})
-  const fitRef = useRef<() => void>(() => {})
+    const t = row.target
+    const el = t.kind === 'node' ? t.id : canvas.elements().find((e) => boardIdOf(e) === t.id)?.id
+    if (el) jumpTo(canvas, docStore.get(), { el }, !matchMedia('(prefers-reduced-motion: reduce)').matches, railInset)
+    canvas.setCurrentBoard?.(t.kind === 'board' ? t.id : null)
+  }, [canvas, docStore, railInset])
+  // The canvas takes ⌥1…⌥9 (canvas/boards/BoardLayer) and keeps which is current.
   useEffect(() => {
-    if (own || narrow) return
-    const onKey = (e: KeyboardEvent) => {
-      const k = boardKey(e)
-      if (k === null) return
-      e.preventDefault()
-      if (k === 'fit') return fitRef.current()
-      const row = rows[k]
-      if (row && !row.off) pickRef.current(row)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [own, narrow, rows])
-  // On our own engine the canvas takes ⌥1…⌥9 (canvas/boards/BoardLayer) and keeps which is current.
-  useEffect(() => {
-    if (!own || !canvas) return
+    if (!canvas) return
     const onKey = (e: KeyboardEvent) => {
       const k = boardKey(e)
       if (k === null) return
@@ -746,7 +718,7 @@ export function Character({ initial, active, onPictureEditor }: {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [own, canvas, docStore])
+  }, [canvas, docStore])
   const onNode = useCallback((kind: NewNode) => {
     if (kind === 'picture') return chrome?.setTool('image')
     if (kind === 'sketch') return chrome?.setTool('sketch')
@@ -755,48 +727,15 @@ export function Character({ initial, active, onPictureEditor }: {
   const ratio = mainStoryboard(doc)?.ratio ?? '16:9'
   // The next sketch area's shape on our own engine: the storyboard's ratio (ui-behaviour 3.7).
   useEffect(() => { ownEdit?.setSketchRatio?.(ratio) }, [ownEdit, ratio])
-  // ⌥0: everything, the boards drawn over the canvas included.
-  const fitEverything = () => {
-    if (own && canvas) {
-      setBoard(null)
-      canvas.setCurrentBoard?.(null)
-      jumpTo(canvas, docStore.get(), 'fit', !matchMedia('(prefers-reduced-motion: reduce)').matches, railInset)
-      return
-    }
-    if (!chrome) return
-    if (!frames.length) return chrome.fitAll()
-    const els = canvas ? alive(canvas.elements()) : []
-    const b = els.length ? bounds(els) : undefined
-    const xs = frames.flatMap((f) => [f.rect.x, f.rect.x + f.rect.w]).concat(b ? [b.minX, b.maxX] : [])
-    const ys = frames.flatMap((f) => [f.rect.y - 16, f.rect.y + f.rect.h]).concat(b ? [b.minY, b.maxY] : [])
-    // The rail covers the left 240px: fit to the right of it.
-    const x = Math.min(...xs) - 240
-    chrome.fitRect({ x, y: Math.min(...ys), w: Math.max(...xs) - x, h: Math.max(...ys) - Math.min(...ys) })
-  }
-  // The boards drawn over the canvas until art-boards makes them frames (mock Main): picture boards
-  // wrap their pictures; Script, Storyboard and Video hold their node cards.
-  const frames = ((): ReturnType<typeof boardFrames> => {
-    if (!canvas || own) return []
-    const groups = rows.flatMap((r) => {
-      if (r.target.kind !== 'refs') return []
-      const hit = r.target.nodes.map((n) => byOwnId(els, n)).filter((e): e is El => !!e)
-      return hit.length ? [{ id: r.id, title: r.title, box: bounds(hit) }] : []
-    })
-    return boardFrames(groups)
-  })()
   // The dot grid moves with the canvas.
   const grid = vs ? { '--grid-x': `${vs.view.scrollX * vs.view.zoom}px`, '--grid-y': `${vs.view.scrollY * vs.view.zoom}px`, '--grid-s': `${24 * vs.view.zoom}px` } as React.CSSProperties : undefined
-
-  useEffect(() => { pickRef.current = pickBoard; fitRef.current = fitEverything })
 
   return (
     <div className="character">
       <CardChromeContext.Provider value={PRODUCTION_CARD_CHROME}>
       <div className="cv-row">
       <div className="canvas-wrap pt-grid" ref={wrap} style={grid} onMouseDown={noShiftSelect} onPointerDownCapture={holdNoSelect}>
-        {frames.length > 0 && <BoardsLayer part="frames" frames={frames} toView={toView} zoom={zoom} current={board} onOpen={open} />}
         <CanvasMount initial={initial} onReady={setCanvas} onChrome={setChrome} onChange={onChange} theme={theme} railInset={railInset} />
-        {frames.length > 0 && <BoardsLayer part="cards" frames={frames} toView={toView} zoom={zoom} current={board} onOpen={open} />}
         <div className="overlay-layer">
           <FlowArrows els={els} selectedIds={vs?.selected ?? []} toView={toView} />
           {els.map((e) => {
@@ -972,7 +911,7 @@ export function Character({ initial, active, onPictureEditor }: {
         <FrontChooser />
         {placeError && <div className="place-error" role="alert">{placeError}<FrontButtons text={placeError} /> <button className="btn xs ghost" onClick={() => setPlaceError(null)}>OK</button></div>}
         {/* Boards are frames on the canvas (⌥1…⌥9 jump, ⌥0 fits); on touch, with no ⌥, the Boards pill opens the jump sheet. */}
-        {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} onFit={fitEverything} narrow keys={!own} />}
+        {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} narrow />}
         <CanvasToolbar chrome={chrome} ratio={ratio} onNode={onNode} onBrief={() => { canvas?.select([]); panels.openAssets('napkin') }}
           onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow} />
         <ZoomPill chrome={chrome} touch={narrow} />
@@ -982,7 +921,7 @@ export function Character({ initial, active, onPictureEditor }: {
           tabs stacked on the right edge). */}
       {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief, library: panels.assets })}>
         {selBrief ? <BriefBooth briefId={selBrief} onClose={() => canvas?.select([])} />
-          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas?.engine === 'own' ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={() => chrome?.setTool('image')}
+          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={() => chrome?.setTool('image')}
               onCanvas={els.map((e) => imageOf(e)?.asset).filter((x): x is string => !!x)} onScript={() => open('script', mainScript(docStore.get())?.id)} />
           : null}
       </Booth>}

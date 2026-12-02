@@ -10,7 +10,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 
 /** Each saved picture: which picture each of its pixels comes from. */
 const composed: { w: number; h: number; at: (fx: number, fy: number) => string }[] = []

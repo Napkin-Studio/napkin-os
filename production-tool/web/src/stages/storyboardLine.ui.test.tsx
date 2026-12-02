@@ -11,7 +11,6 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 vi.mock('../lib/idb', () => ({ idbPut: async () => {}, idbGet: async () => undefined }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { RouterContext, ServicesContext, ShellContext, type Services } from '../app/context'

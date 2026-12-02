@@ -5,11 +5,6 @@
 
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
-
-// Excalidraw does not load in node; the adapter's serializeScene is all export.ts takes from it.
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({
-  serializeScene: (elements: unknown[], files: unknown) => JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements, appState: {}, files }),
-}))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import type { ProductionDocument } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
@@ -478,7 +473,8 @@ describe('Open a file', () => {
     await shell.goHome()
     expect(name).toBe('napkin-maya-and-the-lamp-production.zip')
     const files = Object.keys(unzipSync(new Uint8Array(await blob.arrayBuffer())))
-    expect(files).toEqual(expect.arrayContaining(['canvas.excalidraw']))
+    expect(files).toEqual(expect.arrayContaining(['canvas.napkin.json']))
+    expect(files).not.toContain('canvas.excalidraw')
     expect(files.filter((f) => f.endsWith('.clan'))).toHaveLength(1)
 
     await shell.open(p.id)
@@ -531,6 +527,26 @@ describe('Open a file', () => {
     await expect(shell.openFile(new Blob(['not a zip']), 'notes.txt')).rejects.toThrow(/not an Export zip or a \.clan/)
     await expect(shell.openFile(new Blob([zipSync({ 'readme.txt': strToU8('hi') }) as BlobPart]), 'other.zip')).rejects.toThrow(/no \.clan/)
     expect(index.all()).toHaveLength(2)
+  })
+
+  it('an older Export zip\'s canvas.excalidraw opens marked as an Excalidraw scene, which the own engine converts', async () => {
+    const { shell, storage } = setup()
+    const { p } = await projectWithWork(shell, storage)
+    await shell.open(p.id)
+    const clan = await open(shell).doc.exportClan()
+    await shell.goHome()
+    const scene = { type: 'excalidraw', version: 2, elements: [{ id: 'old-1', type: 'rectangle', x: 4, y: 8, width: 20, height: 10 }], files: {} }
+    const zip = zipSync({ 'maya.clan': clan, 'canvas.excalidraw': strToU8(JSON.stringify(scene)) })
+    await shell.openFile(new Blob([zip as BlobPart]), 'napkin-maya-production.zip')
+    const initial = shell.get().session!.initialCanvas!
+    expect(initial.engine).toBe('excalidraw')
+    expect(initial.elements.map((e) => e.id)).toEqual(['old-1'])
+    // Exported again, it is the own engine's file, converted.
+    const out = await exportBundle(open(shell).doc, open(shell).project.canvasKey, 'maya', (k) => storage.get<CanvasSnapshot>(k))
+    const files = unzipSync(new Uint8Array(await out.blob.arrayBuffer()))
+    expect(Object.keys(files)).not.toContain('canvas.excalidraw')
+    const body = JSON.parse(new TextDecoder().decode(files['canvas.napkin.json'])) as { elements: { id: string; x: number; y: number }[] }
+    expect(body.elements.map((e) => [e.id, e.x, e.y])).toEqual([['old-1', 4, 8]])
   })
 })
 

@@ -107,14 +107,16 @@ export interface CanvasFile {
 /** v1's name for a file; kept as an alias. */
 export type FileDataBase = CanvasFile
 
-export type EngineId = 'excalidraw' | 'own'
+/** The canvas engine: our own is the only one (Excalidraw was removed, features/pt-cleanup.clan). */
+export type EngineId = 'own'
 
 /**
  * The scene as this browser keeps it between visits (under the project's canvasKey) and as the
- * export reads it. Its shape belongs to the engine named by `engine` (absent: Excalidraw).
+ * export reads it. `engine` 'own' is the own engine's; 'excalidraw' or absent is a scene the removed
+ * Excalidraw engine saved, which the own engine converts as it opens (canvas-engine/src/import/excalidraw.ts).
  */
 export interface CanvasSnapshot {
-  engine?: EngineId
+  engine?: EngineId | 'excalidraw'
   elements: CanvasElement[]
   files: Record<string, CanvasFile>
 }

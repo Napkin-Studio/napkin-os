@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDocument } from '../../doc/store'
-import type { Board, KeyEntry, NamedRef, ProductionDocument } from '../../contracts/types'
+import type { Board, ProductionDocument } from '../../contracts/types'
 import { boardFrames, boardRows, rowLabel } from './boards'
 import { boardKey } from '../boards/boards'
 import { nextZoom, scrollForZoom } from './controls'
@@ -8,49 +8,26 @@ import { nextZoom, scrollForZoom } from './controls'
 const person = { id: 'p1', handle: 'shrey', tenant_id: 't1' }
 const doc = (): ProductionDocument => emptyDocument(person)
 
-function named(d: ProductionDocument, key: string, variant: string, role: KeyEntry['role'], node: string) {
-  if (!Object.values(d.keys).some((k) => k.key === key)) d.keys[`k_${key}`] = { id: `k_${key}`, v: 1, field_v: {}, key, role } as KeyEntry
-  d.refs[`r_${key}_${variant}`] = { id: `r_${key}_${variant}`, v: 1, field_v: {}, key, variant, node } as unknown as NamedRef
-}
-
 describe('the board rail (ui-behaviour 3.2)', () => {
-  it('lists the Ad template with today\'s counts until the project has boards', () => {
-    const d = doc()
-    named(d, 'maya', 'front', 'character', 'n1')
-    named(d, 'maya', 'side', 'character', 'n2')
-    named(d, 'beach', 'wide', 'location', 'n3')
-    named(d, 'golden', 'hour', 'lighting', 'n4')
-    const rows = boardRows(d)
-    expect(rows.map(rowLabel)).toEqual(['Script', 'Characters · 2', 'Locations · 1', 'References · 1', 'Products', 'Storyboard', 'Film'])
-    expect(rows[1].target).toEqual({ kind: 'refs', nodes: ['n1', 'n2'] })
-    expect(rows[4].off).toBe('No products named yet')
-    expect(rows[0].target).toEqual({ kind: 'open', editor: 'script' })
-    expect(rows[5].target).toEqual({ kind: 'open', editor: 'storyboard' })
-  })
   it('lists the project\'s own boards by rank when they are frames on the canvas', () => {
     const d = doc()
     d.boards = {
       b2: { id: 'b2', v: 1, field_v: {}, title: 'Locations', purpose: 'location', rank: 'b' } as Board,
       b1: { id: 'b1', v: 1, field_v: {}, title: 'Script', purpose: 'script', rank: 'a' } as Board,
     }
-    const rows = boardRows(d, true, { b2: 2 })
+    const rows = boardRows(d, { b2: 2 })
     expect(rows.map((r) => [r.title, r.target])).toEqual([['Script', { kind: 'board', id: 'b1' }], ['Locations', { kind: 'board', id: 'b2' }]])
     expect(rows.map((r) => r.count)).toEqual([undefined, 2])
   })
-  it('on the own engine lists the loose nodes first, then the boards by rank; a new project lists only its nodes', () => {
+  it('lists the loose nodes first, then the boards by rank; a new project lists only its nodes', () => {
     const d = doc()
     const nodes = [{ card: 'script' as const, elId: 'e1' }, { card: 'storyboard' as const, elId: 'e2' }, { card: 'video' as const, elId: 'e3' }]
-    expect(boardRows(d, true, {}, nodes).map((r) => [r.title, r.target])).toEqual([
+    expect(boardRows(d, {}, nodes).map((r) => [r.title, r.target])).toEqual([
       ['Script', { kind: 'node', id: 'e1' }], ['Storyboard', { kind: 'node', id: 'e2' }], ['Film', { kind: 'node', id: 'e3' }],
     ])
-    expect(boardRows(d, true)).toEqual([])
+    expect(boardRows(d)).toEqual([])
     d.boards = { b1: { id: 'b1', v: 1, field_v: {}, title: 'Characters', purpose: 'character', rank: 'a' } as Board }
-    expect(boardRows(d, true, { b1: 3 }, nodes).map(rowLabel)).toEqual(['Script', 'Storyboard', 'Film', 'Characters · 3'])
-  })
-  it('keeps the template rows on a canvas without board frames (Excalidraw), whatever doc.boards holds', () => {
-    const d = doc()
-    d.boards = { b1: { id: 'b1', v: 1, field_v: {}, title: 'Script', purpose: 'script', rank: 'a' } as Board }
-    expect(boardRows(d).map((r) => r.title)).toEqual(['Script', 'Characters', 'Locations', 'References', 'Products', 'Storyboard', 'Film'])
+    expect(boardRows(d, { b1: 3 }, nodes).map(rowLabel)).toEqual(['Script', 'Storyboard', 'Film', 'Characters · 3'])
   })
   it('jumps with ⌥1…⌥9 read from event.code, fits with ⌥0, and never while typing', () => {
     const k = (code: string, extra: Partial<KeyboardEvent> = {}, target: unknown = null) =>

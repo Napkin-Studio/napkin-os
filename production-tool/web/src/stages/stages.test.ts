@@ -5,8 +5,6 @@
 
 import { describe, expect, it, vi } from 'vitest'
 
-// The canvas engine does not load in node; the projects reach it only through export.ts.
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { SnapshotStore, updateDoc } from '../doc/store'

@@ -241,7 +241,7 @@ export function nameOf(el: Element | null): string {
   function area(e: Element): string {
     const marked = e.closest('[data-dogfood-area]')
     if (marked) return marked.getAttribute('data-dogfood-area') || 'page'
-    if (e.closest('.excalidraw')) return 'canvas'
+    if (e.closest('[data-own-canvas]')) return 'canvas'
     if (e.closest('.topbar,.topbar-outer')) return 'top bar'
     return 'page'
   }

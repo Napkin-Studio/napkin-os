@@ -2,8 +2,7 @@
 // pictures (mock Main; features/production-ui.clan): each picture board wraps
 // the named pictures of its role, the Script board stands to their left, the
 // Storyboard board below and the Film board beside it, with the three nodes
-// inside their boards. The same geometry production-ui's Excalidraw overlay draws
-// (chrome/boards.ts boardFrames), so a project opens on either engine alike.
+// inside their boards, by the Ad template's geometry (chrome/boards.ts boardFrames).
 // Engine-neutral and pure: seedNodes and seedBoards place by it.
 
 import type { BoardPurpose, ProductionDocument, RefRole } from '../../contracts/types'

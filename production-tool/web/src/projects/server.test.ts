@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs'
 import { unzipSync, zipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import type { DocAsset, ProductionDocument, SavedProject, Size } from '../contracts/types'
 import { SnapshotStore, updateDoc } from '../doc/store'

@@ -32,7 +32,7 @@ const GROUPS: { title: string; roles: RefRole[] | 'other' }[] = [
 
 export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPicture, onCanvas, onScript }: {
   ctrl: CanvasController | null
-  /** Our own engine's canvas and store, to place a linked brief; null on the Excalidraw fallback. */
+  /** The canvas and store, to place a linked brief; null until the canvas is mounted. */
   env?: NodeEnv | null
   /** The tab to open on (Link a brief… opens From Napkin). */
   tab?: AssetsTab | null

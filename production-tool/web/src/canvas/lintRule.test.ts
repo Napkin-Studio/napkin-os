@@ -17,11 +17,11 @@ async function restricted(code: string, file: string): Promise<string[]> {
   return result.messages.filter((m) => m.ruleId === RULE).map((m) => m.message)
 }
 
-describe('the engine stays behind src/canvas/adapter', () => {
+describe('Excalidraw is gone everywhere (features/pt-cleanup.clan)', () => {
   it('a value import in a stage is refused', async () => {
     const msgs = await restricted(`import { thing } from '${PKG}'\nexport const x = thing\n`, 'src/stages/X.tsx')
     expect(msgs).toHaveLength(1)
-    expect(msgs[0]).toContain('Engine code lives in src/canvas/adapter (features/canvas-core.clan)')
+    expect(msgs[0]).toContain('features/pt-cleanup.clan')
   })
 
   it('an import type from the engine’s types path is refused too', async () => {
@@ -33,17 +33,17 @@ describe('the engine stays behind src/canvas/adapter', () => {
     expect(await restricted(`export { thing } from '${PKG}'\n`, 'src/canvas/scene.ts')).toHaveLength(1)
   })
 
-  it('inside the adapter the engine is allowed', async () => {
-    expect(await restricted(`import { thing } from '${PKG}'\nexport const x = thing\n`, 'src/canvas/adapter/excalidraw/x.ts')).toEqual([])
+  it('inside the adapter folder too', async () => {
+    expect(await restricted(`import { thing } from '${PKG}'\nexport const x = thing\n`, 'src/canvas/adapter/own/x.ts')).toHaveLength(1)
   })
 })
 
 describe('one engine’s adapter is reached only through the loader (features/engine-adapter.clan)', () => {
   it.each([
-    ['a stage importing an adapter’s view', `import { X } from '../canvas/adapter/excalidraw/CanvasView'`, 'src/stages/X.tsx'],
-    ['a canvas file importing the Excalidraw adapter', `import { X } from './adapter/excalidraw'`, 'src/canvas/scene.ts'],
+    ['a stage importing an adapter’s module', `import { X } from '../canvas/adapter/own/engine'`, 'src/stages/X.tsx'],
+    ['a canvas file importing an adapter folder', `import { X } from './adapter/own'`, 'src/canvas/scene.ts'],
     ['a canvas file importing the own adapter', `import { X } from './adapter/own/adapter'`, 'src/canvas/controller.ts'],
-    ['a type import from an adapter', `import type { X } from './adapter/excalidraw/types'`, 'src/canvas/text.ts'],
+    ['a type import from an adapter', `import type { X } from './adapter/own/adapter'`, 'src/canvas/text.ts'],
     ['a re-export of an adapter', `export { X } from '../canvas/adapter/own'`, 'src/export.ts'],
   ])('%s is refused', async (_what, line, file) => {
     const msgs = await restricted(`${line}\nexport const y = 1\n`, file)
@@ -87,8 +87,8 @@ describe('src/canvas/core imports no engine, no sync library and no adapter', ()
     ['a tldraw package', '@' + 'tldraw/store'],
     ['a y- package', 'y-' + 'indexeddb'],
     ['the engine', PKG],
-    ['an adapter, one level up', '../adapter/excalidraw'],
-    ['an adapter, by a longer path', '../../canvas/adapter/excalidraw/x'],
+    ['an adapter, one level up', '../adapter/own'],
+    ['an adapter, by a longer path', '../../canvas/adapter/own/x'],
   ])('%s is refused', async (_what, from) => {
     expect(await restricted(`import { thing } from '${from}'\nexport const x = thing\n`, core)).toHaveLength(1)
   })

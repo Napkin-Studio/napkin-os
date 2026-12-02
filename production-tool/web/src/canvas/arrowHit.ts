@@ -1,5 +1,5 @@
 // Which provenance arrow is under the pointer (features/canvas-arrow-cards.clan).
-// Excalidraw has no per-element hover, so the canvas tracks the pointer and asks
+// The canvas has no per-element hover, so it tracks the pointer and asks
 // this: the nearest provenance arrow whose drawn curve passes within `px` screen
 // pixels. Pure maths over plain element fields, no Excalidraw import.
 
