@@ -789,8 +789,10 @@ class Researcher:
                              f"written to the layer with this decision before it is pinned.", [], [], timestamp=t_now)
 
         # A fact outside the measure list is never written to the layers: it is kept in the document as a
-        # note carrying the fact, and its measure is proposed for a planner.
-        notes = self.propose_unlisted(unlisted)
+        # note carrying the fact, and its measure is proposed for a planner. A search for a person's question
+        # pins it in the document instead (doc_pin, kept_in_document), so the answer can cite what it found
+        # (features/ask-keeps-found-facts): the questions people ask are mostly off the lenses' lists.
+        notes = [] if self.question_first else self.propose_unlisted(unlisted)
         # D1: write to the layers FIRST (with the decision), then pin from the row. A write the layers
         # refuse is a note too: no stage may halt a job.
         facts_append = []
@@ -805,6 +807,17 @@ class Researcher:
                 continue
             facts_append.append(self._pin(row, c, merge_did, t_now))
             pinned_ids.add(row["id"])
+        if self.question_first:
+            for c in unlisted:
+                ident = (c["entity"], c["key"], c.get("market"))
+                if ident in pinned or ident in {(f["entity"], f["key"], f.get("market")) for f in facts_append}:
+                    continue  # one pin per identity: what the document already holds stands
+                proposed, why = self.propose(c)
+                p = self.doc_pin(c, merge_did, t_now, why, proposed,
+                                 reason="found for a question asked of the research; kept in this document only")
+                if p["id"] not in pinned_ids and p["id"] not in excluded:
+                    facts_append.append(p)
+                    pinned_ids.add(p["id"])
         contests, contest_decs = [], []
         for ct in merged["contests"]:
             cid = lid("ct_", doc, ct["key"])
@@ -988,7 +1001,8 @@ class Researcher:
                 notes.append(n)
         return notes
 
-    def doc_pin(self, c: dict, did: str, t_now: str, why: str, proposed: bool) -> dict:
+    def doc_pin(self, c: dict, did: str, t_now: str, why: str, proposed: bool,
+                reason: str = "kept in this brief only") -> dict:
         """A fact outside the measure list, kept as a pin in this document only (Brief Maker): never a layer
         row, so no origin and no version; the layer it would belong to, its sources and their quotes. Its id
         is seeded by the document and the fact, so a rerun finds the pin it already holds."""
@@ -998,7 +1012,7 @@ class Researcher:
              "entity": c["entity"], "key": c["key"], "value": c["value"], "unit": c["unit"], "as_of": c["as_of"],
              "retrieved_at": c["retrieved_at"], "sources": list(c["sources"]), "confidence": fact_confidence(recs),
              "licence": lic, "status": "active", "decision": did, "pinned_at": t_now,
-             "pin_reason": "kept in this brief only", "layer": c["layer"], "method": c.get("method") or "report",
+             "pin_reason": reason, "layer": c["layer"], "method": c.get("method") or "report",
              "kept_in_document": {"why": why, "measure_proposed": bool(proposed)}, origin.KEY: origin.RESEARCH}
         quotes = {s: q for s, q in (c.get("quotes") or {}).items()
                   if s in f["sources"] and isinstance(q, str) and q.strip()}

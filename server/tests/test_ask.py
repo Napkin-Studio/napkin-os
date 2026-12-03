@@ -329,3 +329,39 @@ def test_a_figure_only_the_about_facts_quote_holds_needs_that_fact_cited(store):
     _, change, _ = ask(store, oatly_doc(), q="What year is this from?", lens="regulation_clearance",
                        jev=FakeJev(0.9), about=OATLY, model=FakeModel({"ask_answer": r}))
     assert next(iter(change["data_patch"]["asks"].values()))["answer"] == []
+
+
+def test_a_search_keeps_the_off_list_fact_it_finds_and_the_answer_cites_it(store):
+    """features/ask-keeps-found-facts: a question is mostly off the lenses' measure lists. What its search
+    finds is pinned in the document only (kept_in_document, never a layer row), so the answer can cite it;
+    before, it was only a note and the answer said nothing answers it."""
+    clan = researched(store)
+
+    def extract(p):
+        s = p["sources"][0]
+        return {"facts": [{"about": "category", "category": "automotive.ev_charging", "competitor": None,
+                           "key_suffix": "x_rugby_sponsorship", "value_number": None,
+                           "value_text": "rugby sponsorship", "value_boolean": None, "unit": "text", "as_of": None,
+                           "market_specific": True,
+                           "evidence": [{"source_id": s["source_id"], "quote": s["excerpts"][0]}]}],
+                "not_found": []}
+
+    def answer(p):
+        x = [q["id"] for q in p["pins"] if ".x_" in (q["key"] or "")]
+        return {"sentences": [{"text": "It sponsored rugby.", "cites": x[:1]}] if x else [],
+                "missing": [] if x else ["the sponsorship"], "lens": "media_spend", "topic": "Sponsorship"}
+    model = FakeModel({"extract_facts": extract, "ask_answer": answer})
+    result, change, _ = ask(store, clan, q="What did BMW spend sponsoring rugby?", jev=FakeJev(0.9),
+                            model=model)
+    rec = change["data_patch"]["asks"][result["ask"]]
+    kept = [f for f in change["facts_append"] if ".x_" in f["key"]]
+    assert kept and rec["status"] == "answered" and rec["answer"][0]["cites"] == [kept[0]["id"]]
+    assert set(rec["new_facts"]) >= {kept[0]["id"]}
+    f = kept[0]
+    assert f["kept_in_document"]["why"] and "origin" not in f and "version" not in f and f["quotes"]
+    assert f["pin_reason"].startswith("found for a question")
+    # never filed in the layers
+    rows = store.open(SCOPE).facts("category", "category/automotive.ev_charging") if hasattr(store, "open") else []
+    assert not any(".x_" in r["key"] for r in rows)
+    # no note for it: it is a pin
+    assert not [g for g in (change["data_patch"].get("selection") or {}).get("gaps") or [] if "x_rugby" in g["key"]]
