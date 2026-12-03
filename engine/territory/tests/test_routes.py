@@ -452,6 +452,56 @@ def test_cross_needs_another_member_and_records_both_in_the_origin():
     assert next(e for e in d2["expeditions"] if e["crew"] == "cr_feel")["steer"][0]["with"] == "cr_core"
 
 
+def test_a_cross_keeps_every_route_both_agents_had_and_adds_its_own():
+    d, s, llm = explored()
+    before = {t["id"]: (t["status"], t.get("state")) for t in d["territories"]}
+    llm.outputs["route_feel"] = lambda u: {"turn": "Crossed.", "picked_up": [], "routes": [route_row("outside", 7)]}
+    d2, r = routes.steer(d, s.wrap(llm), "cr_feel", "cross", "Shrey", with_="cr_core", facts=FACTS, findings=FINDINGS)
+    assert r == []
+    after = {t["id"]: (t["status"], t.get("state")) for t in d2["territories"]}
+    assert {k: after.get(k) for k in before} == before                 # nothing A or B (or anyone) had is gone or changed
+    added = [t for t in d2["territories"] if t["id"] not in before]
+    assert added and all(t["crew"] == "cr_feel" and t["origin"] == {"kind": "cross", "from": ["cr_feel", "cr_core"]} for t in added)
+    assert contract.check(d2, facts=FACTS, findings=FINDINGS) == []
+
+
+def test_a_cross_at_the_live_route_limit_is_refused_in_words_before_any_call(monkeypatch):
+    d, s, llm = explored()
+    monkeypatch.setattr(routes, "CONFIG", dataclasses.replace(routes.CONFIG, max_routes=len(live(d))))
+    llm.calls.clear()
+    d2, r = routes.steer(d, s.wrap(llm), "cr_feel", "cross", "Shrey", with_="cr_core", facts=FACTS, findings=FINDINGS)
+    assert r and d2 is d and llm.calls == []
+    plain(*r)
+    monkeypatch.setattr(routes, "CONFIG", dataclasses.replace(routes.CONFIG, max_routes=len(live(d)) + 1))
+    assert routes.steer(d, s.wrap(llm), "cr_feel", "cross", "Shrey", with_="cr_core", facts=FACTS, findings=FINDINGS)[1] == []
+
+
+def _cross_onto_core(d):
+    """A crossed route that copies core's first route and cites more, so the Review agent's pick to move is core's (the earlier) one."""
+    core = next(t for t in d["territories"] if t["crew"] == "cr_core")
+    row = dict(route_row("feel", 9, cites=[VERIFIED, "brief:audience", PIN]), name=core["name"] + " crossed", thought=core["thought"], sketch=core["sketch"])
+    return core, {"turn": "Crossed.", "picked_up": [], "routes": [row]}
+
+
+@pytest.mark.parametrize("switch,earlier_moves", [(None, True), ("off", False), ("0", False), ("on", True)])
+def test_the_switch_decides_whether_a_cross_may_move_an_earlier_route(monkeypatch, switch, earlier_moves):
+    if switch is None:
+        monkeypatch.delenv(routes.ENV_CROSS_MOVES_EARLIER, raising=False)
+    else:
+        monkeypatch.setenv(routes.ENV_CROSS_MOVES_EARLIER, switch)
+    d, s, llm = explored()
+    core, out = _cross_onto_core(d)
+    llm.outputs["route_feel"] = lambda u: out
+    d2, r = routes.steer(d, s.wrap(llm), "cr_feel", "cross", "Shrey", with_="cr_core", facts=FACTS, findings=FINDINGS)
+    assert r == []
+    fix = next(a for a in d2["actions"] if a["kind"] == "spread_fix")
+    moved = {t["id"]: t for t in d2["territories"]}[fix["territory_ids"][0]]
+    assert (moved["id"] == core["id"]) is earlier_moves
+    assert all(t["id"] in {x["id"] for x in d2["territories"]} for t in d["territories"])   # moved means parked, never gone
+    if not earlier_moves:
+        assert {t["id"]: t["status"] for t in d2["territories"]}[core["id"]] == "live"
+
+
 def test_stop_makes_no_call_and_a_steer_needs_a_named_person():
     d, s, llm = explored()
     llm.calls.clear()
