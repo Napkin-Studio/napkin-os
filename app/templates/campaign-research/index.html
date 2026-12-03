@@ -4287,6 +4287,10 @@ body.fresh .booth-edge{display:none}
     if(isObj(b.change)){ j.applied=landed(b.change); j.reason=b.change.reason; if(j.applied) loadChain(); }
     render();
     if(j.state==='queued'||j.state==='running') schedulePoll();
+    // A run that ended while the host refused its last change: a few more polls let the middleware send the
+    // refused part on its own, record it as a gap, and send what follows it (features/research-questions:
+    // the last answer never landed when the page stopped at done). 2 x REFUSED_AFTER + 2, as the server's tests.
+    else if(j.state==='done'&&isObj(b.change)&&!j.applied&&(j.after=(j.after||0)+1)<=8) schedulePoll();
   }
   function unreachable(e){
     var j=CHAT.job||(CHAT.job={});

@@ -43,7 +43,7 @@ import traceback
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from ..doc import (CAMPAIGN_FIELDS, GATES, LENS_NAMESPACE, LENS_TITLES, LENSES, STAGES, address, apply_patch,
-                   build_materials, ctx_data, ctx_decisions, ctx_facts, ctx_findings, decision, deep_merge, field_paths,
+                   build_materials, ctx_data, ctx_decisions, ctx_facts, ctx_findings, ctx_sources, decision, deep_merge, field_paths,
                    get_dotted, human_owned, known_ids, market_list, read_of)
 from ..jobs import Abandoned, Cancelled, abandon, abandoned, bounded
 from ..layers import origin_uri, row_source_records
@@ -1897,8 +1897,8 @@ class CampaignJob:
                     done.add(q["id"])
                     continue
                 self.hits += hits
-                self.add_chunk("answer", change["data_patch"], change["decisions"], facts=change["facts_append"],
-                               sources=change.get("sources_append") or [])
+                facts, sources = self.not_yet_held(change["facts_append"], change.get("sources_append") or [])
+                self.add_chunk("answer", change["data_patch"], change["decisions"], facts=facts, sources=sources)
                 said[result["status"]] += 1
                 done.add(q["id"])
         for q in self.questions:
@@ -1918,6 +1918,17 @@ class CampaignJob:
         self.add_chunk("answer", {}, [d], text=f"Your questions: {', '.join(parts)}. The answers are at the top "
                                                f"of the report.")
         return True
+
+    def not_yet_held(self, facts, sources):
+        """What an answer adds that the run has not already: the questions are answered in parallel from one
+        snapshot, so two searches can pin the same fact (one id, each with its own decision). The host refuses
+        a change appending an id it holds with other content, whole (local run 2026-12-03: the second answer
+        never landed). The copy already held stands, and the answer's cites resolve to it."""
+        with self.lock:
+            held_f = {f.get("id") for f in self.W_facts} | {f.get("id") for f in ctx_facts(self.latest_clan)}
+            held_s = set(ctx_sources(self.latest_clan)) | {x.get("id") for c in self.chunks if not c.refused
+                                                            for x in c.sources}
+        return [f for f in facts if f.get("id") not in held_f], [x for x in sources if x.get("id") not in held_s]
 
     def late_answer(self, q, why):
         """A prompt question with no answer: written so, with Ask again on the report."""

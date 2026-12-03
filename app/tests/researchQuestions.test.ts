@@ -48,3 +48,8 @@ test('a follow-up is asked under the report, never as a new run', () => {
   const p = page()
   assert.match(p, /if\(can\) tail\+=askBoxHtml\('_follow', 'Ask a follow-up'\);/)
 })
+
+test('a run that ended with its last change refused keeps polling, so the refused part becomes a gap', () => {
+  const p = page()
+  assert.match(p, /else if\(j\.state==='done'&&isObj\(b\.change\)&&!j\.applied&&\(j\.after=\(j\.after\|\|0\)\+1\)<=8\) schedulePoll\(\);/)
+})

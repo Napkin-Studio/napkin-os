@@ -124,3 +124,43 @@ def test_a_question_whose_answer_fails_is_its_own_gap(store, monkeypatch):
 
 def test_the_run_counts_the_answer_stage():
     assert campaign.STAGES[-2:] == ["report", "answer"]
+
+
+class StrictHost(MiniHost):
+    """Refuses a change whole when it appends a fact or source the document holds with different content,
+    as napkin-host does ("shared/facts.yaml already holds f_… with different content")."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.sources, self.refused_why = [], []
+        self.refuse = self._clash
+
+    def _clash(self, ch):
+        held = {f["id"]: f for f in self.facts}
+        for f in ch.get("facts_append") or []:
+            if f["id"] in held and held[f["id"]] != f:
+                self.refused_why.append(f["id"])
+                return True
+        return False
+
+
+def test_two_questions_whose_searches_find_the_same_fact_both_land(store):
+    """Local run 2026-12-03: both questions searched the same lens, pinned the same fact under one id with
+    different content, and the host refused the second answer whole; it stayed pending."""
+    def select(p):
+        out = FakeModel.r_select(p)
+        for q in out["questions"]:
+            q["lens"], q["covered"] = "media_spend", False  # both search the same lens, early
+        # the run itself leaves media out, so what the two searches find is new to the document
+        out["lenses"] = [{"lens": "media_spend", "run": False, "skip_markets": [], "reason": "Media is asked about only."}]
+        return out
+    def staggered(p):  # the answers land in separate polls, as they do live
+        if "TV" in p["question"]:
+            time.sleep(0.6)
+        return answering(p)
+    host = StrictHost(ASKING, categories=TONIC)
+    v = drive(start(store, host, model=model(select=select, ask_answer=staggered)), host)
+    assert v["state"] == "done"
+    asks = prompt_asks(host)
+    assert len(asks) == 2 and "pending" not in {a["status"] for a in asks.values()}, asks
+    assert not host.refused_why
