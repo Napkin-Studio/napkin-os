@@ -6238,7 +6238,7 @@ body.fresh .booth-edge{display:none}
   // A question being answered is live: it carries the Research agent's mark, and the one the side panel names
   // is marked most (markNow), so the page says which part is being worked on (owner, 2026-12-03).
   function askBusyHtml(q, after){
-    return '<div class="rq-a busy live no-print" role="status" data-q="'+esc(q)+'"><p class="rq-who">'+esc(TheAgent('research'))+' · working</p><p class="rq-q">'+esc(q)+'</p>'
+    return '<div class="rq-a busy live no-print" role="status" data-q="'+esc(q)+'"><p class="rq-who">'+esc(TheAgent('research').replace(/^The /,''))+' · working</p><p class="rq-q">'+esc(q)+'</p>'
       +'<p class="rq-how">Looking into it… the Research agent searches only if what’s here doesn’t answer it.</p>'+(after||'')+'</div>';
   }
   function askEl(q){
