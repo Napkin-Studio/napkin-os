@@ -184,3 +184,18 @@ def test_what_the_questions_write_meets_the_research_schema(store):
     bad = [e.message for e in facts.iter_errors({"facts": host.facts})] if "facts" in json.loads(
         (root / "facts.schema.json").read_text()).get("properties", {}) else []
     assert not bad, bad[:5]
+
+
+def test_each_question_is_its_own_field_so_a_follow_up_never_contests_the_runs_answers():
+    """Local run 2026-12-03: a follow-up asked while the run answered the prompt's questions read `asks` whole;
+    the run then wrote another question in it, and the host (which judges a stale write field by field
+    against what was read) held the follow-up's answer as a contest. Each question is now its own field."""
+    from napkin.doc import address, field_paths, read_of
+    before = {"asks": {"ask_RUN1": {"status": "pending"}}}
+    follow_up = {"asks": {"ask_NEW1": {"status": "answered"}}}
+    assert field_paths(follow_up) == ["asks.ask_NEW1"] and address("asks.ask_NEW1") == "asks[ask_NEW1]"
+    read = read_of(before, follow_up)
+    assert read == {"asks.ask_NEW1": None}
+    # what the host compares for the follow-up: only its own question, which the run never writes
+    after_run = {"asks": {"ask_RUN1": {"status": "answered"}}}
+    assert all(read[k] == read_of(after_run, follow_up)[k] for k in read)
