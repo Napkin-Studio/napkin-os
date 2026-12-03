@@ -53,3 +53,14 @@ test('a run that ended with its last change refused keeps polling, so the refuse
   const p = page()
   assert.match(p, /else if\(j\.state==='done'&&isObj\(b\.change\)&&!j\.applied&&\(j\.after=\(j\.after\|\|0\)\+1\)<=8\) schedulePoll\(\);/)
 })
+
+test('a prompt question and a later one look the same: one busy element, one not-answered element, the agent in the sidebar', () => {
+  const p = page()
+  assert.match(p, /if\(a\.status==='pending'&&answeringNow\(\)\) return askBusyHtml\(a\.question\);/)
+  assert.match(p, /return askBusyHtml\(askedQ\(j\),/, 'a later question uses the same busy element')
+  assert.match(p, /return askNotHtml\(a\.question,/)
+  assert.match(p, /if\(j\.error\) return askNotHtml\(askedQ\(j\),/)
+  const side = p.slice(p.indexOf('function sideAgent(){'), p.indexOf('function goTo('))
+  assert.match(side, /else if\(answeringNow\(\)&&promptAsks\(\)\.some\(/, 'the run answering the prompt shows the Research agent')
+  assert.match(side, /job=\{role:'research', key:'ask\|'\+q0, doing:askGist\(q0\)/)
+})

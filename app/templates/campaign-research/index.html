@@ -2268,6 +2268,11 @@ body.fresh .booth-edge{display:none}
       else if(aj){ var sec=aj.lens&&secByLens(aj.lens), about=aj.lens&&LENS[aj.lens]?lensName(aj.lens):aj.ref?selLabel(aj.ref):'';
         job={role:'research', key:'ask|'+(aj.question||aj.jobId), doing:aj.question?askGist(aj.question)+(about?' for '+about:''):'answering a question asked earlier', title:aj.question?'Asked: “'+aj.question+'”'+(about?' · '+about:''):askedQ(aj),
           onGo:function(){ goTo(aj.ref||(sec?'sec:'+sec.id:null), aj.lens); }}; }
+      else if(answeringNow()&&promptAsks().some(function(a){ return a.status==='pending'; })){
+        // The run answering the prompt's questions: the same agent and words as a question asked later.
+        var pq=promptAsks().filter(function(a){ return a.status==='pending'; }), q0=pq[0].question;
+        job={role:'research', key:'ask|'+q0, doing:askGist(q0)+(pq.length>1?' (+'+(pq.length-1)+' more)':''),
+          title:'Asked: “'+q0+'” · Your questions', onGo:function(){ var y=document.querySelector('.rq-yours'); if(y&&y.scrollIntoView) y.scrollIntoView({block:'start', behavior:calm()?'auto':'smooth'}); }}; }
       else if(tj){ var R=roles(), k=R&&R.of(tj.task)||'research', ln=tj.input&&tj.input.lens||tj.lens, s2=ln&&secByLens(ln);
         job={role:k, doing:tj.task==='research_lens'?'researching '+(ln&&LENS[ln]?lensName(ln):'a lens')+' again':String(tj.task||'working').replace(/_/g,' '),
           onGo:s2?function(){ goTo('sec:'+s2.id, ln); }:null}; }
@@ -6198,12 +6203,20 @@ body.fresh .booth-edge{display:none}
   }
   // A question brought back by the shell's clan:jobs: its reply does not say what was asked.
   function askedQ(j){ return j.question||'A question asked before this page opened'; }
+  // One element for a question being answered or not answered, wherever it was asked (the prompt's in Your
+  // questions, a later one at the end of the report): the same words, the same look (owner, 2026-12-03).
+  function askBusyHtml(q, after){
+    return '<div class="rq-a busy no-print" role="status"><p class="rq-q">'+esc(q)+'</p>'
+      +'<p class="rq-how">Looking into it… the Research agent searches only if what’s here doesn’t answer it.</p>'+(after||'')+'</div>';
+  }
+  function askNotHtml(q, why, buttons){
+    return '<div class="rq-a busy no-print"><p class="rq-q">'+esc(q)+'</p><p class="rq-how"><span class="rq-warn">Not answered: '+esc(why)+'</span></p>'
+      +(buttons?'<div class="answers sm">'+buttons+'</div>':'')+'</div>';
+  }
   function askPendingHtml(j){
     var i=ASK.jobs.indexOf(j);
-    return '<div class="rq-a busy no-print" role="status"><p class="rq-q">'+esc(askedQ(j))+'</p>'
-      +(j.error?'<p class="rq-how"><span class="rq-warn">Not answered: '+esc(plainErr(j.error))+'</span></p><div class="answers sm">'+(j.question?'<button type="button" class="ans" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="ans" data-act="rq-drop" data-i="'+i+'">Dismiss</button></div>'
-        :'<p class="rq-how">Looking into it… the Research agent searches only if what’s here doesn’t answer it.</p>'
-          +(j.jobId?'<div class="answers sm"><button type="button" class="ans" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':''))+'</div>';
+    if(j.error) return askNotHtml(askedQ(j), plainErr(j.error), (j.question?'<button type="button" class="ans" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="ans" data-act="rq-drop" data-i="'+i+'">Dismiss</button>');
+    return askBusyHtml(askedQ(j), j.jobId?'<div class="answers sm"><button type="button" class="ans" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'');
   }
   // Always open: the place to ask is a box you can type in, not a link to find. One composed field (owner,
   // 2026-11-11): the question, then About as a chip (the shell's menu, the report's plain section names, never a
@@ -6227,13 +6240,10 @@ body.fresh .booth-edge{display:none}
   function yourQuestionHtml(a){
     var j=askAgainJob(a);
     if(j) return askPendingHtml(j);
-    if(a.status==='pending'&&answeringNow()) return '<div class="rq-a busy" role="status"><p class="rq-q">'+esc(a.question)+'</p>'
-      +'<p class="rq-how">Answering it… from what the research found, and on the web if that isn’t enough.</p></div>';
-    if(a.status==='pending'||a.status==='not_answered'){
-      var why=a.status==='pending'?'the run stopped before it was answered':(a.why||'it was not answered');
-      return '<div class="rq-a busy"><p class="rq-q">'+esc(a.question)+'</p><p class="rq-how"><span class="rq-warn">Not answered yet: '+esc(why)+'.</span></p>'
-        +(hasHost()&&!reportLocked()?'<div class="answers sm no-print"><button type="button" class="ans" data-act="rq-again" data-id="'+esc(a.id)+'">Ask again</button></div>':'')+'</div>';
-    }
+    if(a.status==='pending'&&answeringNow()) return askBusyHtml(a.question);
+    if(a.status==='pending'||a.status==='not_answered')
+      return askNotHtml(a.question, a.status==='pending'?'the run stopped before it was answered':(a.why||'it was not answered'),
+        hasHost()&&!reportLocked()?'<button type="button" class="ans" data-act="rq-again" data-id="'+esc(a.id)+'">Ask again</button>':'');
     return askAnswerHtml(a);
   }
   function yourQuestionsHtml(){

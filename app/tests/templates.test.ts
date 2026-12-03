@@ -551,7 +551,7 @@ function reconEnv(locked = false) {
     document: { body: { classList: { contains: () => false } } },
     isObj: (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v), D: () => ({ report: {} }),
     ASK: { jobs: [] }, JOBS: [], CHAT: {}, LENS: {}, lensName: (l: string) => l, clipT: (t: string) => t,
-    calm: () => false,
+    calm: () => false, answeringNow: () => false, promptAsks: () => [],
     setTimeout: () => 0, clearTimeout: () => {},
     pathOf: (a: string) => (a.includes('#') ? a.slice(a.indexOf('#') + 1) : a),
     docId: () => 'doc1',
