@@ -1,0 +1,50 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The Research Tool answers the questions the prompt asks (features/research-questions):
+// start_campaign's last stage, answer, runs after the report; the page shows the report
+// meanwhile, with Your questions at its top (each answered or loading), Ask again for one
+// that was not answered, and a follow-up box under the report.
+
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+function repo(): string {
+  let dir = dirname(fileURLToPath(import.meta.url))
+  for (let i = 0; i < 6 && !existsSync(join(dir, 'server', 'napkin')); i++) dir = dirname(dir)
+  return dir
+}
+function page(): string {
+  return readFileSync(join(repo(), 'app', 'templates', 'campaign-research', 'index.html'), 'utf8')
+}
+
+test('the run has an answer stage after the report, as the middleware does', () => {
+  const p = page()
+  assert.match(p, /\{k:'report',[^}]*\},\s*\/\/[^\n]*\n[^\n]*\n\s*\{k:'answer',/, 'answer follows report')
+  const doc = readFileSync(join(repo(), 'server', 'napkin', 'doc.py'), 'utf8')
+  assert.match(doc, /STAGES = \[[^\]]*"report", "answer"\]/)
+})
+
+test('the report is shown while the questions are answered', () => {
+  const p = page()
+  assert.match(p, /function answeringNow\(\)\{ return jobActive\(\)&&CHAT\.job\.stage==='answer'&&isObj\(D\(\)\.report\); \}/)
+  assert.match(p, /var working=!!\(CHAT\.job&&\(runBusy\(\)\|\|liveQuestion\(\)\)\);/, 'the run screen only while the run is busy')
+})
+
+test('Your questions holds the prompt questions; they are not also put under a lens', () => {
+  const p = page()
+  assert.match(p, /a\.asked_in==='prompt'/)
+  assert.match(p, /asks\(\)\.filter\(inReport\)\.filter\(function\(a\)\{ return a\.asked_in!=='prompt'; \}\)/)
+  assert.match(p, /<h2>Your questions<\/h2>/)
+  assert.match(p, /data-act="rq-again"/, 'a question not answered can be asked again')
+  assert.match(p, /if\(j\.askId\) input\.ask_id=j\.askId;/, 'asked again in place, by its id')
+})
+
+test('a follow-up is asked under the report, never as a new run', () => {
+  const p = page()
+  assert.match(p, /if\(can\) tail\+=askBoxHtml\('_follow', 'Ask a follow-up'\);/)
+})

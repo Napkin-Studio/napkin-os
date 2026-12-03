@@ -3378,7 +3378,7 @@ test('research: the report box and the OS bar say the report’s state in the sa
   const run = { fresh: false, job: null as null | { state: string }, active: false, step: 0, report: true }
   const f = lift<F>(RT, ['reportStatus', 'barItems', 'barMode'], {
     isObj, theAgent: (k: string) => `the ${k} agent`, CHAT: { reportBusy: false, get job() { return run.job } }, gateWords: () => gate.t,
-    thread: () => (run.fresh ? [] : [{}]), camp: () => (run.fresh ? {} : { name: {} }), jobActive: () => run.active,
+    thread: () => (run.fresh ? [] : [{}]), camp: () => (run.fresh ? {} : { name: {} }), jobActive: () => run.active, runBusy: () => run.active,
     liveQuestion: () => null, runStep: () => run.step, PLAN: [{}, {}, {}, {}], D: () => (run.report ? { report: {} } : {}) })
   assert.equal(f.reportStatus(null, false, false, 0).label, 'No report yet')
   assert.deepEqual(f.reportStatus({}, true, true, 3), { label: 'Locked', tone: 'ok', locked: true })
@@ -5081,7 +5081,7 @@ test('a fact ask shows pending, then its answer, under the fact; not in the repo
   assert.equal(f.inReport({ id: 'ask_g', question: 'Q', about: null }), true)
   assert.equal(f.inReport({ id: 'ask_old', question: 'Q' }), true, 'an answer from before about is in the report')
   assert.match(fn(RT, 'renderAsks'), /all=asks\(\)\.filter\(inReport\)/)
-  assert.match(fn(RT, 'renderAsks'), /rjobs=ASK\.jobs\.filter\(function\(j\)\{ return !j\.about; \}\)/)
+  assert.match(fn(RT, 'renderAsks'), /rjobs=ASK\.jobs\.filter\(function\(j\)\{ return !j\.about&&!j\.askId; \}\)/)
   assert.ok(RT.includes("histRow(id)+askHtml('Ask about this fact…')+factAsksHtml(id);"))
   assert.match(fn(RT, 'viewFindingHtml'), /askHtml\('Ask about this finding…'\)\+factAsksHtml\(fid\)/)
 })
@@ -5683,7 +5683,7 @@ test('Research: hidden on load with something waiting, the Booth comes in, which
 
 test('Research: what waits in the Booth counts the calls Lock the report waits on, not a locked report', () => {
   const env = (o: Record<string, unknown> = {}) => ({
-    liveQuestion: () => null, jobActive: () => false, isObj: (x: unknown) => !!x && typeof x === 'object', D: () => ({ report: {} }),
+    liveQuestion: () => null, jobActive: () => false, runBusy: () => false, isObj: (x: unknown) => !!x && typeof x === 'object', D: () => ({ report: {} }),
     reportLocked: () => false, arr: (x: unknown) => (Array.isArray(x) ? x : []), window: { ClanFields: null },
     checks: () => [{ open: true }, { open: true }, { open: false }], ...o })
   const w = (o?: Record<string, unknown>) => lift<{ boothWaiting(): number }>(RT, ['boothWaiting'], env(o)).boothWaiting()
@@ -5693,7 +5693,8 @@ test('Research: what waits in the Booth counts the calls Lock the report waits o
   assert.equal(w({ reportLocked: () => true, checks: () => [], window: { ClanFields: { view: () => ({ lock: { reopened: [{ address: 'x' }] } }) } } }), 1,
     'reopened for the client: Lock the report again waits')
   assert.equal(w({ D: () => ({}) }), 0, 'no report yet')
-  assert.equal(w({ jobActive: () => true }), 0, 'the agents are working')
+  assert.equal(w({ jobActive: () => true, runBusy: () => true }), 0, 'the agents are working')
+  assert.equal(w({ jobActive: () => true, runBusy: () => false }), 2, 'the run only answers the prompt questions: the report is read')
   assert.equal(w({ liveQuestion: () => ({ id: 'q' }) }), 1, 'an agent question counts')
   for (const name of ['renderChecks']) assert.match(fn(RT, name), /boothAsk\(boothWaiting\(\)\)/, `${name} keeps the count current`)
 })

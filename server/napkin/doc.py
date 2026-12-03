@@ -39,7 +39,7 @@ KEY_LENS = {v: k for k, v in LENS_NAMESPACE.items()}
 KEY_LENS.update({"awareness": "brands_positioning", "launch": "brands_positioning",
                  "product": "brands_positioning", "share": "market_structure"})
 
-STAGES = ["extract", "identify", "select", "research", "synthesise", "report"]
+STAGES = ["extract", "identify", "select", "research", "synthesise", "report", "answer"]
 
 CAMPAIGN_FIELDS = [
     "id", "name", "brand", "client_org", "categories", "markets", "campaign_type",

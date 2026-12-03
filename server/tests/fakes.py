@@ -152,7 +152,12 @@ class FakeModel:
                 out.append({"lens": "effectiveness_evidence", "run": True,
                             "skip_markets": [m for m in p["markets"] if m not in named], "reason": sent})
         pid = [p["prompt_material_id"]] if p.get("prompt_material_id") else []
-        return {"lenses": out, "grounds": reasoning(
+        # every sentence ending in a question mark is a question the prompt asks; one naming "Six Nations" is
+        # one no lens covers (a specific event)
+        qs = [{"text": q.strip(), "quote": q.strip(), "lens": "media_spend" if re.search(r"TV|spend", q) else
+               "rhythm_moments", "covered": not re.search(r"Six Nations", q)}
+              for q in re.findall(r"[^.?!\n]*\?", p["prompt"]) if q.strip()]
+        return {"lenses": out, "questions": qs, "grounds": reasoning(
             [("The prompt limits effectiveness to some markets" if out else "The prompt asks for everything", pid)],
             rejected=[("research everything everywhere", "the prompt limits a lens")] if out else [],
             only=None if out else "the prompt limits nothing")}

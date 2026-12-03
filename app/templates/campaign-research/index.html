@@ -734,6 +734,8 @@ body.done:not(.show-run):not(.no-report) #start{display:none}
 .rq-added .rq-how{font:11.5px/1.4 var(--mono);color:var(--amber-ink)}
 .rq-own{display:grid;gap:12px;margin:0 calc(-1*clamp(20px,5vw,64px));padding:40px clamp(20px,5vw,64px) 8px;border-top:1px solid var(--line)}
 .rep .rq-own{margin:0;padding:24px 0 8px}
+.rq-yours{border-top:0}
+.rep #rp-pre .rq-yours{padding:24px clamp(16px,4vw,44px) 8px}
 .rq-own h2{margin:0;font-size:22px;letter-spacing:-.02em}
 .rq-open{justify-self:start;border:1px dashed var(--line);background:transparent;color:var(--ink2);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer}
 .rq-open:hover{border-color:var(--ink);color:var(--ink)}
@@ -2946,7 +2948,7 @@ body.fresh .booth-edge{display:none}
 
   function mode(){
     var fresh=document.body.classList.contains('fresh');
-    var working=!!(CHAT.job&&(jobActive()||liveQuestion()));
+    var working=!!(CHAT.job&&(runBusy()||liveQuestion()));
     document.body.classList.toggle('working', working&&!fresh);
     document.body.classList.toggle('done', !working&&!fresh);
     var rec=$('records'), hasLayout=isObj(D().report)&&typeof D().report.layout==='string';
@@ -3366,7 +3368,10 @@ body.fresh .booth-edge{display:none}
     {k:'select',     l:'Pick the lenses',  who:'Select'},
     {k:'research',   l:'Research',         who:'Research'},
     {k:'synthesise', l:'Synthesise',       who:'Synthesis'},
-    {k:'report',     l:'Report',           who:'Report'}
+    {k:'report',     l:'Report',           who:'Report'},
+    // the questions the prompt asked, answered after the report (features/research-questions); the report is
+    // read while they are answered
+    {k:'answer',     l:'Your questions',   who:'Research'}
   ];
   var STAGE={}; STAGES.forEach(function(S,i){ S.i=i; STAGE[S.k]=S; });
   // Who does each stage, by role (NapkinRoles, the agent engine the packer
@@ -3377,7 +3382,7 @@ body.fresh .booth-edge{display:none}
   // the Research agent's, finding the points and writing the report the
   // Synthesis agent's (the mock's "Composed by Synthesis agent"). The run's stage on the desk (the pills, the
   // caption, the sphere, the question's signature) follows PLAN: runRole().
-  var WORK_ROLE={extract:'knowledge', identify:'knowledge', select:'strategy', research:'research', synthesise:'synthesis', report:'synthesis'};
+  var WORK_ROLE={extract:'knowledge', identify:'knowledge', select:'strategy', research:'research', synthesise:'synthesis', report:'synthesis', answer:'research'};
   var ROLE_NM={knowledge:'Knowledge', strategy:'Strategy', research:'Research', synthesis:'Synthesis', brief:'Brief', review:'Review'};
   function roles(){ return window.NapkinRoles||null; }
   // 'Review agent'; 'the Review agent', and with a capital to start a sentence.
@@ -3532,6 +3537,10 @@ body.fresh .booth-edge{display:none}
   }
   function liveQuestion(){ var j=CHAT.job; return (j&&j.state==='needs_input'&&isObj(j.question))?j.question:null; }
   function jobActive(){ var j=CHAT.job; return !!(j&&/^(sending|checking|queued|running)$/.test(j.state||'')); }
+  // The run's last stage answers the prompt's questions once the report is written: the report is read
+  // meanwhile, with each question loading in Your questions until its answer lands.
+  function answeringNow(){ return jobActive()&&CHAT.job.stage==='answer'&&isObj(D().report); }
+  function runBusy(){ return jobActive()&&!answeringNow(); }
   function stageStates(){
     var j=CHAT.job, st={}, seen={};
     thread().forEach(function(x){ if(x.m.role==='agent'&&STAGE[x.m.stage]) seen[x.m.stage]=true; });
@@ -3788,7 +3797,7 @@ body.fresh .booth-edge{display:none}
     {agent:'strategy',  name:'Strategy',  mat:'GRAPHITE', kind:'think',  l1:'Scoping the question',                     st:['extract','identify','select']},
     {agent:'research',  name:'Research',  mat:'GLASS',    kind:'search', l1:'Searching the open web & panels',          st:['research']},
     {agent:'synthesis', name:'Synthesis', mat:'CERAMIC',  kind:'think',  l1:'Finding the points in the pinned facts',   st:['synthesise']},
-    {agent:'review',    name:'Review',    mat:'PEARL',    kind:'check',  l1:'Checking every fact & resolving conflicts', st:['report']}];
+    {agent:'review',    name:'Review',    mat:'PEARL',    kind:'check',  l1:'Checking every fact & resolving conflicts', st:['report','answer']}];
   var MAT_C={ONYX:'#16191D', GRAPHITE:'#3B4254', PEARL:'#D8D4CA', GLASS:'#93B4E8', CERAMIC:'#E4DCCF'};
   // The standing question the Research agent asks on each lens (server/napkin/pipeline/research.py LENS_QUESTIONS),
   // as a question: the sub-questions the run queues, one per lens it picked.
@@ -5257,7 +5266,7 @@ body.fresh .booth-edge{display:none}
   function barMode(){
     var j=CHAT.job, fresh=!thread().length&&!Object.keys(camp()).length;
     if(fresh&&!j) return {kind:'mode', mode:'ask'};
-    if(j&&(jobActive()||liveQuestion())) return {kind:'mode', mode:'working', label:liveQuestion()?'Needs you · Step '+(runStep()+1)+'/'+PLAN.length:'Working · Step '+(runStep()+1)+'/'+PLAN.length};
+    if(j&&(runBusy()||liveQuestion())) return {kind:'mode', mode:'working', label:liveQuestion()?'Needs you · Step '+(runStep()+1)+'/'+PLAN.length:'Working · Step '+(runStep()+1)+'/'+PLAN.length};
     if(j&&!isObj(D().report)) return {kind:'mode', mode:'working', label:j.state==='done'?'Done':'Stopped'};
     return null;
   }
@@ -5532,7 +5541,7 @@ body.fresh .booth-edge{display:none}
   // 0 while the agents work, when locked, or with no report yet.
   function boothWaiting(){
     if(liveQuestion()) return 1;
-    if(jobActive()||!isObj(D().report)) return 0;
+    if(runBusy()||!isObj(D().report)) return 0;
     var L=reportLocked(), CF=window.ClanFields, LV=CF&&CF.view&&CF.view(), re=L?arr(LV&&LV.lock&&LV.lock.reopened):[];
     if(L&&!re.length) return 0;
     var n=checks().filter(function(c){ return c.open; }).length; return n>0?n:1;
@@ -6206,10 +6215,37 @@ body.fresh .booth-edge{display:none}
     return '<div class="rq-field'+(o.cls?' '+o.cls:'')+'"><textarea id="'+o.id+'"'+(o.k?' data-k="'+esc(o.k)+'"':'')+' rows="2" maxlength="1000" placeholder="'+esc(o.ph)+'"'+(o.label?' aria-label="'+esc(o.label)+'"':'')+'>'+esc(o.draft||'')+'</textarea>'
       +'<div class="rq-foot">'+(o.about||'')+'<button type="button" class="sp-btn rq-send" data-act="'+o.act+'"'+(o.k?' data-k="'+esc(o.k)+'"':'')+'>Ask</button></div></div>';
   }
+  // ── Your questions: the ones the prompt asked (asks[id].asked_in 'prompt') ──────────
+  // start_campaign found them, writes each pending, and answers each after the report; a pending one with no
+  // run still answering it (the run was stopped or lost) or one not answered in time can be asked again.
+  function promptAsks(){ return asks().filter(function(a){ return a.asked_in==='prompt'; }); }
+  function askAgainJob(a){ return ASK.jobs.filter(function(j){ return j.askId===a.id; })[0]; }
+  function yourQuestionHtml(a){
+    var j=askAgainJob(a);
+    if(j) return askPendingHtml(j);
+    if(a.status==='pending'&&answeringNow()) return '<div class="rq-a busy" role="status"><p class="rq-q">'+esc(a.question)+'</p>'
+      +'<p class="rq-how">Answering it… from what the research found, and on the web if that isn’t enough.</p></div>';
+    if(a.status==='pending'||a.status==='not_answered'){
+      var why=a.status==='pending'?'the run stopped before it was answered':(a.why||'it was not answered');
+      return '<div class="rq-a busy"><p class="rq-q">'+esc(a.question)+'</p><p class="rq-how"><span class="rq-warn">Not answered yet: '+esc(why)+'.</span></p>'
+        +(hasHost()&&!reportLocked()?'<div class="answers sm no-print"><button type="button" class="ans" data-act="rq-again" data-id="'+esc(a.id)+'">Ask again</button></div>':'')+'</div>';
+    }
+    return askAnswerHtml(a);
+  }
+  function yourQuestionsHtml(){
+    var P=promptAsks(); if(!P.length) return '';
+    return '<section class="rq-own rq-yours" aria-label="Your questions"><h2>Your questions</h2>'+P.map(yourQuestionHtml).join('')+'</section>';
+  }
+  function askAgain(id){
+    var a=(isObj(D().asks)?D().asks:{})[id]; if(!isObj(a)||askAgainJob(a)) return;
+    if(!(window.clan&&window.clan.apiProxy)){ toast('Asking runs through the host.'); return; }
+    var j={lens:LENS[a.lens]?a.lens:null, question:a.question, askId:a.id, ref:null, about:null, state:'sending'};
+    ASK.jobs.push(j); renderAsks(); sendAsk(j);
+  }
   function askBoxHtml(key, label){
     var ui=ASK.ui[key]||{}, id='rqin-'+slug(key);
     return '<div class="rq-box no-print'+(key==='_new'?' rq-new':'')+'" id="rqbox-'+esc(slug(key))+'"><label class="sr" for="'+id+'">'+esc(label)+'</label>'
-      +askField({id:id, k:key, act:'rq-send', draft:ui.draft, ph:key==='_new'?'Ask the research…':'What do you want to know?', about:key==='_new'?aboutHtml(key, ui.lens):''})+'</div>';
+      +askField({id:id, k:key, act:'rq-send', draft:ui.draft, ph:key==='_new'?'Ask the research…':key==='_follow'?'Ask a follow-up…':'What do you want to know?', about:key==='_new'?aboutHtml(key, ui.lens):''})+'</div>';
   }
   function renderAsks(){
     try{ sideAgent(); }catch(e){}
@@ -6221,8 +6257,8 @@ body.fresh .booth-edge{display:none}
     if(root.hidden||!isObj(D().report)) return;
     // An answer asked from a fact or finding is in the report only once a person adds it (in_report); until
     // then, and while it runs, it is shown under that item in the inspector (factAsksHtml).
-    var can=hasHost()&&!reportLocked(), secs=askSections(), all=asks().filter(inReport), own=[], ownJobs=[], cites=false,
-      rjobs=ASK.jobs.filter(function(j){ return !j.about; }), one=function(a){ return a.about?askAddedHtml(a):askAnswerHtml(a); };
+    var can=hasHost()&&!reportLocked(), secs=askSections(), all=asks().filter(inReport).filter(function(a){ return a.asked_in!=='prompt'; }), own=[], ownJobs=[], cites=false,
+      rjobs=ASK.jobs.filter(function(j){ return !j.about&&!j.askId; }), one=function(a){ return a.about?askAddedHtml(a):askAnswerHtml(a); };
     function put(el, html, where){ var d=document.createElement('div'); d.className='rq'; d.innerHTML=html; el.insertAdjacentElement(where, d); cites=cites||/<clan-cite/.test(html); }
     LENSES.forEach(function(L){
       var mine=all.filter(function(a){ return a.in_section&&a.lens===L.k; }), jobs=rjobs.filter(function(j){ return j.lens===L.k; }), el=secs[L.k];
@@ -6238,6 +6274,10 @@ body.fresh .booth-edge{display:none}
     // The general question is asked from the inspector (ask_research@1, written to asks[<id>]); its answer gets a section here.
     var box=can?askBoxHtml('_new', 'Ask the research'):'';
     if(box&&side) put(side, box, 'beforeend'); else tail+=box;
+    // Your questions (features/research-questions): what the prompt asked, after the headline, each answered or loading.
+    var yq=yourQuestionsHtml(); if(yq){ var pre=$('rp-pre')||askBox()||root; put(pre, yq, 'beforeend'); }
+    // A follow-up is asked where the report ends: the same ask_research@1, answered in place, never a new run.
+    if(can) tail+=askBoxHtml('_follow', 'Ask a follow-up');
     if(tail){
       var at=root.querySelector('.rp-asks-at'), lay=askBox(), foot=at||(lay?lay.querySelector(':scope > footer, :scope > .cl-foot'):root.querySelector('.rep-foot'));
       if(foot) put(foot, tail, 'beforebegin'); else put(lay||root.querySelector('.rep')||root, tail, 'beforeend');
@@ -6346,7 +6386,7 @@ body.fresh .booth-edge{display:none}
     return j;
   }
   function sendAsk(j){
-    var input={question:j.question}; if(j.lens) input.lens=j.lens; if(j.about) input.about=j.about;
+    var input={question:j.question}; if(j.lens) input.lens=j.lens; if(j.about) input.about=j.about; if(j.askId) input.ask_id=j.askId;
     if(attachments().length) input.attachments=attachments();
     j.error=null; j.state='sending';
     window.clan.apiProxy('middleware', {task:'ask_research', input:input}).then(function(res){ onAskReply(j, res); },
@@ -6429,6 +6469,7 @@ body.fresh .booth-edge{display:none}
       case 'rq-open': ASK.ui[k]={open:true, draft:''}; renderAsks(); var i=$('rqin-'+slug(k)); if(i) i.focus(); break;
       case 'rq-cancel': delete ASK.ui[k]; renderAsks(); break;
       case 'rq-send': doAsk(k); break;
+      case 'rq-again': askAgain(b.getAttribute('data-id')||''); break;
       case 'rq-lens':
         var lu=ASK.ui[k]||(ASK.ui[k]={}), lin=$('rqin-'+slug(k)); if(lin) lu.draft=lin.value;
         lu.lens=b.getAttribute('data-lens')||''; renderAsks();
@@ -7261,7 +7302,7 @@ body.fresh .booth-edge{display:none}
       case 'q-resend': doResend(b.getAttribute('data-q')); break;
       case 'q-skip': doSkip(b.getAttribute('data-q')); break;
       case 'report-refresh': doRefreshReport(); break;
-      case 'rt-skip': if(isObj(D().report)&&!jobActive()&&!liveQuestion()){ document.body.classList.remove('show-run'); var rp=$('report'); if(rp&&!rp.hidden) rp.scrollIntoView({block:'start', behavior:calm()?'auto':'smooth'}); }
+      case 'rt-skip': if(isObj(D().report)&&!runBusy()&&!liveQuestion()){ document.body.classList.remove('show-run'); var rp=$('report'); if(rp&&!rp.hidden) rp.scrollIntoView({block:'start', behavior:calm()?'auto':'smooth'}); }
         else toast(isObj(D().report)?'The report opens here as soon as this run ends.':'The report isn’t written yet. It opens here by itself as soon as it is.'); break;
       case 'rt-tiles': var td=b.closest('details'); CHAT.tilesOpen=!(td&&td.open); break;
       case 'rt-back':
@@ -7291,7 +7332,7 @@ body.fresh .booth-edge{display:none}
       case 'ev-open': evOpen(b.getAttribute('data-g'), b.hasAttribute('data-focus')); break;
       case 'ev-more': EV.pages[b.getAttribute('data-k')]=+b.getAttribute('data-n')||40; if(b.closest('#insp-sel')) reSel(); else evBody(); break;
       case 'ev-ask': evAsk(b.getAttribute('data-lens')); break;
-      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': onAskAct(act, b); break;
+      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': onAskAct(act, b); break;
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;

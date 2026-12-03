@@ -105,6 +105,16 @@ def check_about(clan: dict, about) -> str | None:
     return about
 
 
+def check_ask_id(clan: dict, ask_id) -> str | None:
+    """`ask_id`, when given, names a question already in the document: asking it again answers it in place."""
+    if ask_id is None:
+        return None
+    asks = ctx_data(clan).get("asks")
+    if not isinstance(ask_id, str) or not isinstance(asks, dict) or not isinstance(asks.get(ask_id), dict):
+        raise bad("input.ask_id, when given, names a question in clan.data.asks")
+    return ask_id
+
+
 def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
     q = inp.get("question")
     if not isinstance(q, str) or not q.strip():
@@ -120,7 +130,8 @@ def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
 
 
 class Asker:
-    def __init__(self, doc, base, clan, handler, caps, question, lens, settings, attachments=(), about=None):
+    def __init__(self, doc, base, clan, handler, caps, question, lens, settings, attachments=(), about=None,
+                 aid=None, asked_in=None):
         self.doc, self.base, self.clan, self.handler, self.caps = doc, base, clan, handler, caps
         self.question, self.lens, self.settings = question, lens, settings
         # the fact or finding the question was asked from (checked by validate): first in the evidence
@@ -128,7 +139,11 @@ class Asker:
         self.data = ctx_data(clan)
         # a search reads the documents attached to the campaign too (the host adds their text)
         self.materials, _ = build_materials({"attachments": list(attachments or [])}, self.data)
-        self.aid = ulid_like("ask_", 1, doc, question)
+        # asked again (ask_id), or a question the run found in the prompt: answered in its own record
+        self.aid = aid or ulid_like("ask_", 1, doc, question)
+        prev = (self.data.get("asks") or {}).get(self.aid) if isinstance(self.data.get("asks"), dict) else None
+        # where the question was asked: prompt (the run found it in the person's ask), else a later question
+        self.asked_in = asked_in or (prev.get("asked_in") if isinstance(prev, dict) else None)
 
     # -- the evidence ------------------------------------------------------------
     def evidence(self, lens, extra=()):
@@ -248,9 +263,45 @@ class Asker:
             return None, str(e)
 
     # -- the job ---------------------------------------------------------------------
-    def run(self, progress=None):
+    # -- one web search ------------------------------------------------------------------
+    def search_once(self, focus, n, lens, deadline, facts_append=()):
+        """The researchers search once with `focus` first, for `lens` in every market. -> what it found:
+        {facts, sources, search (the record's searches entry), decisions, contested, hits}. A search on one
+        question is not the lens's run: its decisions target the ask, never the lens's runs, coverage or gaps."""
+        markets = field_value(self.data, "markets") or []
+        cats = (field_value(self.data, "categories") or [])[:2]
+        here = f"{self.doc}#asks[{self.aid}]"
+        clan_now = dict(self.clan, facts=list(ctx_facts(self.clan)) + list(facts_append))
+        r = Researcher(self.doc, self.base, clan_now, self.handler, self.caps, [lens], markets, cats,
+                       reuse_days=self.settings.reuse_days, concurrency=self.settings.research_concurrency,
+                       seed=f"{self.aid}/{n}", question_first=True)
+        res, rch, hits = r.run(focus=focus, deadline=deadline)
+        found = rch["facts_append"]
+        urls = [v.get("uri") for v in (res.get("sources") or {}).values() if v.get("uri")]
+        for d in rch["decisions"]:
+            if d.get("action") == "research_run":
+                d["targets"], d["fields_changed"] = [here], ["asks"]
+            elif d.get("action") == "research_merge":
+                d["targets"] = [t for t in d["targets"] if "#selection." not in t] + [here]
+                d["fields_changed"] = ["asks"]
+        return {"facts": found, "sources": rch.get("sources_append") or [],
+                "search": {"focus": focus[:300], "sources": len(urls), "urls": urls[:8], "facts": len(found)},
+                "decisions": rch["decisions"],
+                "contested": (rch["data_patch"].get("selection") or {}).get("contested") or [], "hits": hits}
+
+    def run(self, progress=None, prefetch=None):
+        """`prefetch`: a search_once that already ran for this question (start_campaign searches early for a
+        question no lens covers); what it found is part of the evidence from the first answer."""
         deadline = time.monotonic() + ASK_BUDGET_S
-        pin_by, fi_by = self.evidence(self.lens)
+        facts_append, sources_append, hits, searches, sel_contested, pre_decisions = [], [], [], [], [], []
+        if prefetch:
+            have = {f.get("id") for f in ctx_facts(self.clan)}
+            facts_append = [f for f in prefetch["facts"] if f["id"] not in have]
+            have_s = set(ctx_sources(self.clan))
+            sources_append = [s for s in prefetch["sources"] if s["id"] not in have_s]
+            searches, sel_contested = [prefetch["search"]], list(prefetch["contested"])
+            pre_decisions, hits = list(prefetch["decisions"]), list(prefetch["hits"])
+        pin_by, fi_by = self.evidence(self.lens, facts_append)
         s1, missing1, lens, topic, dropped1 = self.answer(self.lens, pin_by, fi_by)
         j1, why1 = self.check(s1, pin_by, fi_by)
         if j1 is not None:
@@ -260,21 +311,17 @@ class Asker:
         if progress:
             progress(1)
         did_check = uid("d_", self.doc, self.base, "check_answer", self.aid)
-        decisions = [self.check_decision(did_check, s1, missing1, j1, why1, search, lens, dropped1)]
-        facts_append, sources_append, sel_patch, hits, new_ids = [], [], None, [], []
+        decisions = pre_decisions + [self.check_decision(did_check, s1, missing1, j1, why1, search, lens, dropped1)]
+        sel_patch, new_ids = None, []
         sentences, missing, j, why, dropped = s1, missing1, j1, why1, dropped1
-        searches = []
         if search:
             # Up to SEARCHES web searches: the question first; then, when the
             # answer is still partial, what it said is missing. The client's
             # documents are not read again here: the research already read
             # them, and what they hold is in the facts the answer starts from.
-            markets = field_value(self.data, "markets") or []
-            cats = (field_value(self.data, "categories") or [])[:2]
-            here = f"{self.doc}#asks[{self.aid}]"
-            sel_contested = []
-            focus = self.question
-            for n in range(SEARCHES):
+            focus = self.question if not searches else \
+                f"{self.question} Specifically: {'; '.join(missing[:2]) or self.question}"
+            for n in range(len(searches), SEARCHES):
                 left = deadline - time.monotonic()
                 if left < SEARCH_NEEDS_S:
                     # Too little time for a search and an answer after it: answer from what is here.
@@ -283,30 +330,18 @@ class Asker:
                     searches.append({"focus": focus[:300], "sources": 0, "urls": [], "facts": 0,
                                      "skipped": "out of time"})
                     break
-                clan_now = dict(self.clan, facts=list(ctx_facts(self.clan)) + facts_append)
-                r = Researcher(self.doc, self.base, clan_now, self.handler, self.caps, [lens], markets, cats,
-                               reuse_days=self.settings.reuse_days, concurrency=self.settings.research_concurrency,
-                               seed=f"{self.aid}/{n}", question_first=True)
                 # leave time to answer over what it found
-                res, rch, h = r.run(focus=focus, deadline=deadline - 25.0)
-                hits += h
-                found = rch["facts_append"]
-                facts_append += [f for f in found if f["id"] not in {x["id"] for x in facts_append}]
-                sources_append += [s for s in rch.get("sources_append") or [] if s["id"] not in {x["id"] for x in sources_append}]
-                urls = [v.get("uri") for v in (res.get("sources") or {}).values() if v.get("uri")]
-                searches.append({"focus": focus[:300], "sources": len(urls), "urls": urls[:8], "facts": len(found)})
+                got = self.search_once(focus, n, lens, deadline - 25.0, facts_append)
+                hits += got["hits"]
+                facts_append += [f for f in got["facts"] if f["id"] not in {x["id"] for x in facts_append}]
+                sources_append += [s for s in got["sources"] if s["id"] not in {x["id"] for x in sources_append}]
+                searches.append(got["search"])
                 # A search on one question is not the lens's run: the lens's
                 # runs, coverage and gaps stay as they were (what it did not
                 # find is the answer's `missing`). What it found is pinned, and
                 # a value it disagrees on is a contest, as any research's.
-                sel_contested += (rch["data_patch"].get("selection") or {}).get("contested") or []
-                for d in rch["decisions"]:
-                    if d.get("action") == "research_run":
-                        d["targets"], d["fields_changed"] = [here], ["asks"]
-                    elif d.get("action") == "research_merge":
-                        d["targets"] = [t for t in d["targets"] if "#selection." not in t] + [here]
-                        d["fields_changed"] = ["asks"]
-                decisions += rch["decisions"]
+                sel_contested += got["contested"]
+                decisions += got["decisions"]
                 pin_by, fi_by = self.evidence(lens, facts_append)
                 sentences, missing, _, _, dropped = self.answer(lens, pin_by, fi_by)
                 j, why = self.check(sentences, pin_by, fi_by)
@@ -314,12 +349,12 @@ class Asker:
                 if answered or not missing or n + 1 >= SEARCHES:
                     break
                 focus = f"{self.question} Specifically: {'; '.join(missing[:2])}"
-            new_ids = [f["id"] for f in facts_append]
-            search = any(not x.get("skipped") for x in searches)
-            if sel_contested:
-                old = [c for c in (self.data.get("selection") or {}).get("contested") or []
-                       if c.get("id") not in {x["id"] for x in sel_contested}]
-                sel_patch = {"contested": old + list({c["id"]: c for c in sel_contested}.values())}
+        new_ids = [f["id"] for f in facts_append]
+        search = any(not x.get("skipped") for x in searches)
+        if sel_contested:
+            old = [c for c in (self.data.get("selection") or {}).get("contested") or []
+                   if c.get("id") not in {x["id"] for x in sel_contested}]
+            sel_patch = {"contested": old + list({c["id"]: c for c in sel_contested}.values())}
         if progress:
             progress(2)
         if j is not None:
@@ -332,6 +367,10 @@ class Asker:
                "topic": topic, "answer": sentences, "missing": missing, "status": status, "searched": search,
                "new_facts": new_ids, "searches": searches,
                "web_sources": len({u for x in searches for u in x["urls"]}), "asked_at": iso(), "answered_at": iso()}
+        if self.asked_in:
+            rec["asked_in"] = self.asked_in
+            if self.asked_in == "prompt":  # the run's own: in the report's Your questions, never under one lens
+                rec["in_report"], rec["in_section"] = True, False
         did = uid("d_", self.doc, self.base, "ask_research", self.aid)
         rec["decision"] = did
         decisions.append(self.answer_decision(did, rec, j, why, dropped, pin_by, fi_by))

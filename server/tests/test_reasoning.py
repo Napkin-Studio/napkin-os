@@ -150,7 +150,7 @@ def test_select_reasoning_marks_an_inferred_skip(store):
     from napkin.config import Settings
 
     def select(p):
-        return {"lenses": [{"lens": "category_codes", "run": False, "skip_markets": [],
+        return {"questions": [], "lenses": [{"lens": "category_codes", "run": False, "skip_markets": [],
                             "reason": "Nothing to read for these categories."}],
                 "grounds": model_reasoning([("The category has no codes worth reading", [p["prompt_material_id"]])],
                                              rejected=[("research every lens", "wasted spend")])}
@@ -169,7 +169,7 @@ def test_a_skip_that_quotes_the_prompt_is_certain(store):
     from napkin.config import Settings
 
     def select(p):
-        return {"lenses": [{"lens": "effectiveness_evidence", "run": True, "skip_markets": ["GB"],
+        return {"questions": [], "lenses": [{"lens": "effectiveness_evidence", "run": True, "skip_markets": ["GB"],
                             "reason": 'The prompt says "Effectiveness evidence only for Ireland".'}],
                 "grounds": model_reasoning([("The prompt limits effectiveness", [p["prompt_material_id"]])],
                                            rejected=[("research everything", "the prompt limits a lens")])}

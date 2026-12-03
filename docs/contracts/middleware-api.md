@@ -193,7 +193,7 @@ name the stand-in, its port, or branch on which implementation answered.
 | `draft_brief` | `{ "prompt"?: "...", "attachments": [{ "name", "label"?, "sha256", "media_type"?, "asset"?, "text"?, "image"?: { "media_type", "data" } }], "intake"?: true, "redraft"?: true }` | Brief Maker (§10). Long. `image` is base64 bytes of a picture attachment (§10.1). `label` is the file's own name as the person chose it; `name` is the stored one the host reads it by. The material is named by `label` when given (*`label` added 2026-11-25*). `intake: true` lets the job stop once for a few questions (§10.3). Nothing to read at all is `400 invalid_input` |
 | `regenerate_field` | `{ "field": "<dotted field key>", "guidance"?: "..." }` | Brief Maker (§10.10). Long. `field` one of the eighteen keys of §10.4 |
 | `fix_parts` | `{ "verdict": "<decision id>", "guidance"?: "..." }` | Brief Maker (§10.15). Long. `verdict` a bad verdict still standing on the brief |
-| `ask_research` | `{ "question": "...", "lens"?: "<lens id>", "about"?: "f_…" \| "fi_…", "attachments"?: [{ "name", "sha256", "text"? }] }` | Research Tool. Long. `question` up to 1000 characters. `lens` puts the answer after that lens's section; without it the answer gets a section of its own. `about` is the fact or finding the question was asked from: it must be in the document and in use (a fact not superseded, excluded or rejected; a finding `proposed` or `verified` that cites no fact out of use), else `400 invalid_input`. It leads the evidence, and the prompt says the question is about it. The answer is written to `data.asks[<id>]`, which records `about` (`null` when none was given) and `in_report`: `true` for a general question, `false` for one with `about`, whose answer the view shows under that item until a person adds it to the report (their attributed write of `in_report: true`, `in_report_by`, `in_report_at`; Take out writes `false`). Needs markets and categories, as `research_lens` does (*`about`, `in_report` added 2026-11-12*) |
+| `ask_research` | `{ "question": "...", "lens"?: "<lens id>", "about"?: "f_…" \| "fi_…", "ask_id"?: "ask_…", "attachments"?: [{ "name", "sha256", "text"? }] }` | Research Tool. Long. `question` up to 1000 characters. `lens` puts the answer after that lens's section; without it the answer gets a section of its own. `about` is the fact or finding the question was asked from: it must be in the document and in use (a fact not superseded, excluded or rejected; a finding `proposed` or `verified` that cites no fact out of use), else `400 invalid_input`. It leads the evidence, and the prompt says the question is about it. The answer is written to `data.asks[<id>]`, which records `about` (`null` when none was given) and `in_report`: `true` for a general question, `false` for one with `about`, whose answer the view shows under that item until a person adds it to the report (their attributed write of `in_report: true`, `in_report_by`, `in_report_at`; Take out writes `false`). Needs markets and categories, as `research_lens` does (*`about`, `in_report` added 2026-11-12*). `ask_id` names a question already in `data.asks`: it is answered again in that record, keeping its `asked_in` (`prompt` for one `start_campaign` found in the prompt), else `400 invalid_input` (*added 2026-12-03*) |
 | `job_status` | `{ "job_id": "..." }` | Free: never charged to quota (§9) |
 
 Lens ids, in taxonomy order: `market_structure`, `brands_positioning`,
@@ -643,19 +643,24 @@ brand; **only task submissions spend quota** (§9). What the document holds —
    (sha256 of the text's UTF-8 bytes), and writes the person's message into
    `intake.messages` — one human write. Then it sends `start_campaign`.
 3. `start_campaign` is **one** middleware job (M1: orchestration lives in the
-   middleware), in six stages, in order:
+   middleware), in seven stages, in order:
 
    | Stage | Does | Writes |
    |---|---|---|
    | `extract` | `extract_ask` (Contract 3 §3): deterministic layer lookups, then one structured-output call — every field except `brand`, `client_org`, `categories` | `campaign.*` (extracted / proposed), `materials`, pins |
    | `identify` | the subject brand, the client and the categories, by §8.6; may enter `needs_input` | `campaign.brand` (extracted), `client_org`, `categories` (proposed) — or a question |
-   | `select` | which lenses × `campaign.markets` this prompt needs | `selection.lenses_skipped` |
+   | `select` | which lenses × `campaign.markets` this prompt needs, and the questions the prompt asks (each found in its words) | `selection.lenses_skipped`; `asks[<id>]` per question, `status: pending`, `asked_in: prompt` |
    | `research` | `research_lens` over the selected pairs only | pins, `selection.*` |
    | `synthesise` | `synthesise_findings` | findings, `campaign.audience` / `in_market` (proposed) |
-   | `report` | composes the report (§8.5) | `report` |
+   | `report` | composes the report (§8.5); the questions start being answered beside it | `report` |
+   | `answer` | each prompt question answered as `ask_research` does, from the run's pins and findings, searching when jev says they do not answer it; a question no researched lens covers searched beside `research`. One still unanswered after `answer_wait` (eight minutes) is written `status: not_answered` with `why` | `asks[<id>]` as each lands |
 
    Every stage writes at least one short agent message into
-   `intake.messages` (`role: agent`, its `job_id` and `stage`).
+   `intake.messages` (`role: agent`, its `job_id` and `stage`), except
+   `answer` when the prompt asks no question (it then does nothing). The view
+   shows the report as soon as it lands; while the job is at `answer`, the
+   prompt's questions show as loading in the report's Your questions
+   (*`answer` added 2026-12-03, features/research-questions*).
 4. Each reply may carry a `change` for the stages finished since the previous
    one (§8.4); the host applies it. The chat shows `job.stage`,
    `job.progress` and the messages.
@@ -668,7 +673,7 @@ brand; **only task submissions spend quota** (§9). What the document holds —
    from the document as it now stands.
 
 For `start_campaign`, `progress` counts stages: `{ "done": <stages
-finished>, "total": 6 }`. The research fan-out is narrated in messages, not in
+finished>, "total": 7 }` (six before 2026-12-03). The research fan-out is narrated in messages, not in
 `progress`.
 
 ### 8.2 Replies
