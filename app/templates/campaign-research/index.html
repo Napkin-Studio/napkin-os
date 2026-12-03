@@ -5479,6 +5479,7 @@ body.fresh .booth-edge{display:none}
   function inspect(ref, push){ if(!ref) return; VIEW.origin=null; select(ref, !!push&&!!VIEW.sel); }
   function selLabel(ref){
     if(/^rec:/.test(ref)) return 'Full record';
+    if(/^cite:/.test(ref)) return 'Where this came from';
     if(/^sec:/.test(ref)){ var es=evSec(ref.slice(4)); return es?pad2(es.n)+' '+secName(es):'Section'; }
     var M=VIEW.model, n=M&&M.nodes[ref];
     if(n) return clipT(mapLines(n)[0], 40);
@@ -5490,6 +5491,8 @@ body.fresh .booth-edge{display:none}
   function select(ref, push, open){
     if(!ref) return;
     endSurf();
+    // a chip that rests on one fact or finding opens it, not a list of one
+    if(/^cite:/.test(ref)){ var one=citeIds(ref); if(one.length===1&&(pins()[one[0]]||fnds()[one[0]])) ref=one[0]; }
     boothPick();   // the Booth: back on what was clicked
     // On the map tab a click in the report lights that item's chain on the map and the map stays
     // (owner, 2026-11-11: the toggles swapped the map for a detail on every click). Open shows the detail.
@@ -6889,6 +6892,7 @@ body.fresh .booth-edge{display:none}
     if(/^hist:/.test(ref)) return '⟲ History';
     if(/^rec:/.test(ref)) return 'Full record';
     if(/^ask:/.test(ref)) return FIELD[ref.slice(4)]?FIELD[ref.slice(4)].label:'The ask';
+    if(/^cite:/.test(ref)) return 'Where this came from';
     if(/^miss:/.test(ref)) return '┄▤ '+missLabel(ref.slice(5)).replace(/^From what Napkin knew about /,'')+'’s record';
     if(/^sec:/.test(ref)){ var s=evSec(ref.slice(4)); return s?secWords(s):'Section'; }
     if(ref==='report.headline') return 'Ⓗ Headline';
@@ -7118,6 +7122,19 @@ body.fresh .booth-edge{display:none}
     if(rows.length) h+='<details class="pv-fold"><summary>Full record</summary><div class="pv-rec">'+rows.map(function(x){ return esc(x[0])+': '+esc(clipT(x[1], 300)); }).join('<br>')+'</div></details>';
     return h;
   }
+  // What one sentence rests on, from its chip (<clan-cite refs>, an answer to a question): the sources first,
+  // then the facts and findings, each opening its own view. The OS's card does not know a cite: list.
+  function citeIds(ref){ return ref.slice(5).split(',').filter(Boolean); }
+  function viewCiteHtml(ref){
+    var ids=citeIds(ref), P=pins(), F=fnds(), fs=ids.filter(function(id){ return P[id]; }), fi=ids.filter(function(id){ return F[id]; }), n={}, srcs=[];
+    fs.forEach(function(id){ arr(P[id].sources).forEach(function(s){ if(!srcRecs()[s]) return; if(!n[s]){ n[s]=0; srcs.push(s); } n[s]++; }); });
+    var h=crumbHtml();
+    if(srcs.length) h+='<div class="pv-sh">Sources · '+srcs.length+'</div>'+srcs.map(function(s){ return rowSrc(s, n[s]); }).join('');
+    if(fs.length) h+='<div class="pv-sh">Facts · '+fs.length+'</div>'+fs.map(function(id){ return rowFact(id); }).join('');
+    if(fi.length) h+='<div class="pv-sh">Findings · '+fi.length+'</div>'+fi.map(function(id){ return rowFind(id); }).join('');
+    if(!srcs.length&&!fs.length&&!fi.length) h+='<p class="pv-empty">What this rests on is no longer in the document.</p>';
+    return h;
+  }
   function viewOtherHtml(ref){ return crumbHtml()+'<div id="insp-card" data-line="'+esc(/^rec:/.test(ref)?ref.slice(4):ref)+'"></div>'; }
   function itemHtml(ref){
     PV.touched=true;
@@ -7126,6 +7143,7 @@ body.fresh .booth-edge{display:none}
     if(/^miss:/.test(ref)) return viewMissHtml(ref.slice(5));
     if(/^sec:/.test(ref)) return viewSecHtml(ref.slice(4));
     if(/^ask:/.test(ref)) return crumbHtml()+confirmViewHtml(ref.slice(4));
+    if(/^cite:/.test(ref)) return viewCiteHtml(ref);
     if(/^sum:\d+$/.test(ref)) ref='report.summary['+ref.slice(4)+']';
     if(ref==='report.headline'||/^report\.summary\[\d+\]$/.test(ref)||/^report\.sections\[.+\]\.blocks\[\d+\]$/.test(ref)) return viewLineHtml(ref);
     if(fnds()[ref]) return viewFindingHtml(ref);

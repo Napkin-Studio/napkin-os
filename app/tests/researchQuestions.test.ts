@@ -90,3 +90,23 @@ test('the question the side panel names keeps its mark when the questions are dr
   const ra = p.slice(p.indexOf('function renderAsks(){'), p.indexOf('function askLanded(){'))
   assert.match(ra, /askLanded\(\);\s*\/\/[^\n]*\n[^\n]*\n\s*markNow\(ASK\.nowQ\);\s*\}/, 'after every redraw, not before it')
 })
+
+// An answer's chip (<clan-cite refs="f_a f_b">) opens cite:f_a,f_b. The side panel showed "not found" for it
+// (UAT, 2026-12-03): it now lists the sources, then the facts and findings, each opening its own view.
+test("an answer's source chip opens its sources and facts in the side panel", () => {
+  const p = page()
+  const src = p.slice(p.indexOf('  function citeIds(ref)'), p.indexOf('  function viewOtherHtml('))
+  const make = new Function('pins', 'fnds', 'srcRecs', 'crumbHtml', 'rowSrc', 'rowFact', 'rowFind', 'arr',
+    src + '\nreturn {citeIds:citeIds, viewCiteHtml:viewCiteHtml};')
+  const P = { f_a: { sources: ['src_1'] }, f_b: { sources: ['src_1', 'src_2'] }, f_c: { sources: ['src_gone'] } }
+  const v = make(() => P, () => ({ fi_x: {} }), () => ({ src_1: {}, src_2: {} }), () => '<crumb>',
+    (s: string, n: number) => `<src ${s} ${n}>`, (id: string) => `<fact ${id}>`, (id: string) => `<find ${id}>`,
+    (x: unknown) => (Array.isArray(x) ? x : []))
+  const h: string = v.viewCiteHtml('cite:f_a,f_b,fi_x,f_c')
+  assert.match(h, /Sources · 2<\/div><src src_1 2><src src_2 1>/, 'each source once, with how many facts')
+  assert.match(h, /Facts · 3<\/div><fact f_a><fact f_b><fact f_c>/)
+  assert.match(h, /Findings · 1<\/div><find fi_x>/)
+  assert.match(v.viewCiteHtml('cite:f_gone'), /no longer in the document/)
+  assert.match(p, /if\(\/\^cite:\/\.test\(ref\)\) return viewCiteHtml\(ref\);/, 'the panel opens it')
+  assert.match(p, /if\(one\.length===1&&\(pins\(\)\[one\[0\]\]\|\|fnds\(\)\[one\[0\]\]\)\) ref=one\[0\];/, 'one fact opens itself')
+})
