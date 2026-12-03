@@ -2695,7 +2695,8 @@
           "in_report_at": { "type": ["string", "null"] },
           "asked_in": { "type": "string", "enum": ["prompt"], "description": "prompt: start_campaign found the question in the person's prompt and answers it after the report (features/research-questions); absent for a question asked later." },
           "status": { "type": "string", "enum": ["pending", "answered", "partial", "not_found", "not_answered"], "description": "pending: a prompt question not answered yet; not_answered: the run could not answer it (why says so), and it can be asked again." },
-          "why": { "type": "string", "description": "Why a prompt question is not_answered." }
+          "why": { "type": "string", "description": "Why a prompt question is not_answered." },
+          "gaps": { "type": "array", "description": "What a partial answer still lacks, each with why in what the run itself shows: no_source (the searches found nothing on it), unconfirmed (sources found say something, none confirms it), not_searched (no search ran), or null (not checked). Never a claim about where information exists.", "items": { "type": "object", "properties": { "text": { "type": "string" }, "cause": { "type": ["string", "null"], "enum": ["no_source", "unconfirmed", "not_searched", null] } }, "required": ["text"] } }
         }
       }
     }

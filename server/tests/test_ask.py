@@ -1,5 +1,6 @@
 """ask_research: a person's question answered in its section; jev decides whether to search."""
 
+import re
 import threading
 from types import SimpleNamespace
 
@@ -28,8 +29,8 @@ class FakeJev:
 
     def ask(self, state, questions):
         self.calls.append((state, questions))
-        if "status" not in questions:
-            return {n: self.speaks for n in questions}
+        if "status" not in questions:  # call 2 (m0, m1, …); any other check (reconsider's stands) gets the answer value
+            return {n: (self.speaks if re.fullmatch(r"m\d+", n) else self.answers[0]) for n in questions}
         a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         out = {}
         for n, q in questions.items():
