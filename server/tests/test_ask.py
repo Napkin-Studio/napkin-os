@@ -360,6 +360,13 @@ def test_a_search_keeps_the_off_list_fact_it_finds_and_the_answer_cites_it(store
     f = kept[0]
     assert f["kept_in_document"]["why"] and "origin" not in f and "version" not in f and f["quotes"]
     assert f["pin_reason"].startswith("found for a question")
+    # a document pin meets the Research app's facts schema (the host checks every write against it)
+    import json
+    from pathlib import Path
+    import jsonschema
+    fs = json.loads((Path(__file__).resolve().parents[2] / "app/templates/campaign-research/facts.schema.json").read_text())
+    errs = [e.message for e in jsonschema.Draft7Validator(fs).iter_errors({"facts": kept})]
+    assert not errs, errs[:3]
     # never filed in the layers
     rows = store.open(SCOPE).facts("category", "category/automotive.ev_charging") if hasattr(store, "open") else []
     assert not any(".x_" in r["key"] for r in rows)

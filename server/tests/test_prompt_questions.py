@@ -164,3 +164,23 @@ def test_two_questions_whose_searches_find_the_same_fact_both_land(store):
     asks = prompt_asks(host)
     assert len(asks) == 2 and "pending" not in {a["status"] for a in asks.values()}, asks
     assert not host.refused_why
+
+
+def test_what_the_questions_write_meets_the_research_schema(store):
+    """Local run 2026-12-03: the answer stage's chat message (stage answer) was not in schema.json's stage
+    enum, so the host refused the run's last change whole and the last answer never landed. The document
+    after a run with questions, and every fact it pinned, must meet the app's schemas."""
+    import json
+    from pathlib import Path
+    import jsonschema
+    root = Path(__file__).resolve().parents[2] / "app/templates/campaign-research"
+    host = MiniHost(ASKING, categories=TONIC)
+    drive(start(store, host, model=model()), host)
+    assert {m.get("stage") for m in host.data["intake"]["messages"].values()} >= {"select", "report", "answer"}
+    errs = [f"{'/'.join(map(str, e.path))}: {e.message}"
+            for e in jsonschema.Draft7Validator(json.loads((root / "schema.json").read_text())).iter_errors(host.data)]
+    assert not errs, errs[:5]
+    facts = jsonschema.Draft7Validator(json.loads((root / "facts.schema.json").read_text()))
+    bad = [e.message for e in facts.iter_errors({"facts": host.facts})] if "facts" in json.loads(
+        (root / "facts.schema.json").read_text()).get("properties", {}) else []
+    assert not bad, bad[:5]

@@ -449,9 +449,10 @@
         "select",
         "research",
         "synthesise",
-        "report"
+        "report",
+        "answer"
       ],
-      "description": "The stages of a start_campaign job, in order. compose_report messages use report."
+      "description": "The stages of a start_campaign job, in order. compose_report messages use report. answer (2026-12-03, features/research-questions): the prompt's questions, answered after the report."
     },
     "handler": {
       "type": "string",
