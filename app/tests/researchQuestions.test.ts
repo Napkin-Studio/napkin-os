@@ -62,5 +62,25 @@ test('a prompt question and a later one look the same: one busy element, one not
   assert.match(p, /if\(j\.error\) return askNotHtml\(askedQ\(j\),/)
   const side = p.slice(p.indexOf('function sideAgent(){'), p.indexOf('function goTo('))
   assert.match(side, /else if\(answeringNow\(\)&&promptAsks\(\)\.some\(/, 'the run answering the prompt shows the Research agent')
-  assert.match(side, /job=\{role:'research', key:'ask\|'\+q0, doing:askGist\(q0\)/)
+  assert.match(side, /job=\{role:'research', key:'ask\|'\+q0, q:q0, doing:askGist\(q0\)/)
+  assert.match(side, /onGo:function\(\)\{ showAsk\(q0\); \}/, 'the side panel goes to its question')
+  assert.match(side, /markNow\(job&&job\.q\)/, 'the question it names is marked on the page')
+})
+
+test('a partial answer is amber, lists what is missing with why, and offers Search more and Add supporting material', () => {
+  const p = page()
+  assert.match(p, /var GAP_WORDS=\{no_source:'No source found', unconfirmed:'Sources found, but none confirms it', not_searched:'Not looked into yet'\};/)
+  assert.match(p, /data-act="rq-again" data-id="'\+esc\(a\.id\)\+'">Search more<\/button>/)
+  assert.match(p, /data-act="rq-attach" data-id="'\+esc\(a\.id\)\+'">Add supporting material<\/button>/)
+  assert.match(p, /if\(j\.materialId\) input\.material_id=j\.materialId;/)
+  assert.doesNotMatch(p.slice(p.indexOf('function askAnswerHtml'), p.indexOf('function askBusyHtml')), /rq-warn/, 'not the error red')
+  // never a claim about where information exists
+  const words = p.slice(p.indexOf('var GAP_WORDS'), p.indexOf('function askGapsHtml')).toLowerCase()
+  assert.ok(!/public|client's own|paid/.test(words))
+})
+
+test('an answer that lands off-screen says so, with Show', () => {
+  const p = page()
+  assert.match(p, /function askLanded\(\)\{/)
+  assert.match(p, /toast\(\(off\.length>1\?off\.length\+' answers landed: ':'Answered: '\)\+clipT\(off\[0\], 60\), \{label:'Show', run:function\(\)\{ showAsk\(off\[0\]\); \}\}\);/)
 })

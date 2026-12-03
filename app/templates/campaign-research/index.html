@@ -735,6 +735,21 @@ body.done:not(.show-run):not(.no-report) #start{display:none}
 .rq-own{display:grid;gap:12px;margin:0 calc(-1*clamp(20px,5vw,64px));padding:40px clamp(20px,5vw,64px) 8px;border-top:1px solid var(--line)}
 .rep .rq-own{margin:0;padding:24px 0 8px}
 .rq-yours{border-top:0}
+/* a question being answered is live; the one the side panel names is marked most (owner, 2026-12-03) */
+.rq-a.live{border-left-color:var(--amber)}
+.rq-a.live .rq-who{margin:0 0 2px;font:600 10.5px/1.4 var(--mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--amber-ink)}
+.rq-a.live.now{background:var(--amber-soft);border-radius:0 8px 8px 0;padding:8px 12px 8px 14px;box-shadow:0 0 0 1px var(--amber) inset}
+.rq-a.flash{animation:rqflash 1.6s ease-out}
+@keyframes rqflash{0%{box-shadow:0 0 0 3px var(--amber)}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.rq-a.flash{animation:none;outline:2px solid var(--amber)}}
+/* a partial answer: amber, never the error red; what is missing, each with why, in what the run shows */
+.rq-a.part{border-left-color:var(--amber)}
+.rq-state{margin:2px 0 4px;font:600 12px/1.4 var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase;color:var(--amber-ink)}
+.rq-gaps{margin:8px 0 0;padding:8px 12px;background:var(--amber-soft);border-radius:8px;font-size:13.5px}
+.rq-gaps .rq-gh{margin:0 0 4px;font-weight:600;color:var(--amber-ink)}
+.rq-gaps ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.rq-gaps .rq-cause{margin-left:8px;font-style:normal;font-size:12px;color:var(--ink3)}
+.rq-gaps .answers{margin-top:8px}
 .rep #rp-pre .rq-yours{padding:24px clamp(16px,4vw,44px) 8px}
 .rq-own h2{margin:0;font-size:22px;letter-spacing:-.02em}
 .rq-open{justify-self:start;border:1px dashed var(--line);background:transparent;color:var(--ink2);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer}
@@ -2266,17 +2281,20 @@ body.fresh .booth-edge{display:none}
         job={role:'research', key:'ask|'+aj.question, doing:'answering about '+fl, title:'Asked: “'+aj.question+'” · '+fl,
           onGo:function(){ openAsked(aj.about); }}; }
       else if(aj){ var sec=aj.lens&&secByLens(aj.lens), about=aj.lens&&LENS[aj.lens]?lensName(aj.lens):aj.ref?selLabel(aj.ref):'';
-        job={role:'research', key:'ask|'+(aj.question||aj.jobId), doing:aj.question?askGist(aj.question)+(about?' for '+about:''):'answering a question asked earlier', title:aj.question?'Asked: “'+aj.question+'”'+(about?' · '+about:''):askedQ(aj),
-          onGo:function(){ goTo(aj.ref||(sec?'sec:'+sec.id:null), aj.lens); }}; }
+        var more=ASK.jobs.filter(live).length-1+(answeringNow()?promptAsks().filter(function(a){ return a.status==='pending'; }).length:0), wh=askWhereIs(aj.question);
+        job={role:'research', key:'ask|'+(aj.question||aj.jobId), q:aj.question, doing:(aj.question?askGist(aj.question)+(about?' for '+about:''):'answering a question asked earlier')+(more>0?' (+'+more+' more)':''),
+          title:(aj.question?'Asked: “'+aj.question+'”'+(about?' · '+about:''):askedQ(aj))+(wh?' · '+wh:''),
+          onGo:function(){ if(!showAsk(aj.question)) goTo(aj.ref||(sec?'sec:'+sec.id:null), aj.lens); }}; }
       else if(answeringNow()&&promptAsks().some(function(a){ return a.status==='pending'; })){
         // The run answering the prompt's questions: the same agent and words as a question asked later.
         var pq=promptAsks().filter(function(a){ return a.status==='pending'; }), q0=pq[0].question;
-        job={role:'research', key:'ask|'+q0, doing:askGist(q0)+(pq.length>1?' (+'+(pq.length-1)+' more)':''),
-          title:'Asked: “'+q0+'” · Your questions', onGo:function(){ var y=document.querySelector('.rq-yours'); if(y&&y.scrollIntoView) y.scrollIntoView({block:'start', behavior:calm()?'auto':'smooth'}); }}; }
+        job={role:'research', key:'ask|'+q0, q:q0, doing:askGist(q0)+(pq.length>1?' (+'+(pq.length-1)+' more)':''),
+          title:'Asked: “'+q0+'” · in Your questions', onGo:function(){ showAsk(q0); }}; }
       else if(tj){ var R=roles(), k=R&&R.of(tj.task)||'research', ln=tj.input&&tj.input.lens||tj.lens, s2=ln&&secByLens(ln);
         job={role:k, doing:tj.task==='research_lens'?'researching '+(ln&&LENS[ln]?lensName(ln):'a lens')+' again':String(tj.task||'working').replace(/_/g,' '),
           onGo:s2?function(){ goTo('sec:'+s2.id, ln); }:null}; }
     }
+    try{ markNow(job&&job.q); }catch(e){}
     var R2=roles();
     if(R2&&R2.sideSet){ R2.sideSet(el, job); return; }
     el.hidden=!job; el.innerHTML=job?'<span><b>'+esc(TheAgent(job.role).replace(/^The /,''))+'</b> · '+esc(job.doing)+'</span>':'';
@@ -6177,13 +6195,25 @@ body.fresh .booth-edge{display:none}
     return window.ClanFields?' <clan-cite refs="'+esc(ids.join(' '))+'"></clan-cite>':' '+restCites(ids);
   }
   function askAnswerHtml(a){
-    var n=arr(a.new_facts).length, s=arr(a.answer);
-    var note=a.status==='partial'?'This only partly answers it.':a.status==='not_found'?'Nothing in the research'+(a.searched?' or the new search':'')+' answers this yet.':'';
-    if(arr(a.missing).length&&a.status!=='answered') note+=(note?' ':'')+'Still missing: '+arr(a.missing).join('; ')+'.';
-    return '<div class="rq-a" id="rq-'+esc(slug(a.id||''))+'"><p class="rq-q">'+esc(a.question)+'</p>'
+    var n=arr(a.new_facts).length, s=arr(a.answer), part=a.status==='partial'||a.status==='not_found';
+    return '<div class="rq-a'+(part?' part':'')+'" id="rq-'+esc(slug(a.id||''))+'" data-q="'+esc(a.question)+'"><p class="rq-q">'+esc(a.question)+'</p>'
+      +(part?'<p class="rq-state">'+(a.status==='partial'?'Partly answered':'Not answered')+'</p>':'')
       +s.map(function(x){ return '<p class="rq-s">'+esc(x&&x.text)+askCite(x&&x.cites)+'</p>'; }).join('')
-      +'<p class="rq-how">'+esc(askHow(a, n))
-      +(note?' · <span class="rq-warn">'+esc(note)+'</span>':'')+'</p>'+askSources(a)+'</div>';
+      +'<p class="rq-how">'+esc(askHow(a, n))+'</p>'+askGapsHtml(a)+askSources(a)+'</div>';
+  }
+  // What a partial answer still lacks, each with why, in what the run itself shows (owner, 2026-12-03: never a
+  // claim about where information is or is not available), and what the person can do: search more, or add a
+  // file they hold. gaps[] is the middleware's (jev's second call); an answer from before it has only missing[].
+  var GAP_WORDS={no_source:'No source found', unconfirmed:'Sources found, but none confirms it', not_searched:'Not looked into yet'};
+  function askGapsHtml(a){
+    if(a.status!=='partial'&&a.status!=='not_found') return '';
+    var G=arr(a.gaps).length?arr(a.gaps):arr(a.missing).map(function(m){ return {text:m, cause:null}; });
+    var can=hasHost()&&!reportLocked()&&a.id&&!a.about;
+    var acts=can?'<div class="answers sm no-print"><button type="button" class="ans" data-act="rq-again" data-id="'+esc(a.id)+'">Search more</button>'
+      +'<button type="button" class="ans" data-act="rq-attach" data-id="'+esc(a.id)+'">Add supporting material</button></div>':'';
+    if(!G.length) return acts;
+    return '<div class="rq-gaps"><p class="rq-gh">Still missing</p><ul>'+G.map(function(g){
+      return '<li><span>'+esc(g&&g.text)+'</span>'+(GAP_WORDS[g&&g.cause]?'<em class="rq-cause">'+esc(GAP_WORDS[g.cause])+'</em>':'')+'</li>'; }).join('')+'</ul>'+acts+'</div>';
   }
   // Where an answer came from, in words: the research already here, or the web.
   function askHow(a, n){
@@ -6205,9 +6235,30 @@ body.fresh .booth-edge{display:none}
   function askedQ(j){ return j.question||'A question asked before this page opened'; }
   // One element for a question being answered or not answered, wherever it was asked (the prompt's in Your
   // questions, a later one at the end of the report): the same words, the same look (owner, 2026-12-03).
+  // A question being answered is live: it carries the Research agent's mark, and the one the side panel names
+  // is marked most (markNow), so the page says which part is being worked on (owner, 2026-12-03).
   function askBusyHtml(q, after){
-    return '<div class="rq-a busy no-print" role="status"><p class="rq-q">'+esc(q)+'</p>'
+    return '<div class="rq-a busy live no-print" role="status" data-q="'+esc(q)+'"><p class="rq-who">'+esc(TheAgent('research'))+' · working</p><p class="rq-q">'+esc(q)+'</p>'
       +'<p class="rq-how">Looking into it… the Research agent searches only if what’s here doesn’t answer it.</p>'+(after||'')+'</div>';
+  }
+  function askEl(q){
+    var all=document.querySelectorAll('#report .rq-a[data-q]');
+    for(var i=0;i<all.length;i++) if(all[i].getAttribute('data-q')===q) return all[i];
+    return null;
+  }
+  function onScreen(el){ var r=el&&el.getBoundingClientRect(); return !!r&&r.bottom>0&&r.top<(window.innerHeight||0); }
+  function askWhereIs(q){ var el=askEl(q); return !el?'':el.closest('.rq-yours')?'in Your questions':'at the end of the report'; }
+  // Bring a question into view and flash it: the side panel's agent, and Show on an answer's toast.
+  function showAsk(q){
+    var el=askEl(q); if(!el) return false;
+    if(VIEW.v!=='report') setView('report');
+    el.scrollIntoView({block:'center', behavior:calm()?'auto':'smooth'});
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    setTimeout(function(){ el.classList.remove('flash'); }, 1800);
+    return true;
+  }
+  function markNow(q){
+    Array.prototype.forEach.call(document.querySelectorAll('#report .rq-a.live'), function(el){ el.classList.toggle('now', !!q&&el.getAttribute('data-q')===q); });
   }
   function askNotHtml(q, why, buttons){
     return '<div class="rq-a busy no-print"><p class="rq-q">'+esc(q)+'</p><p class="rq-how"><span class="rq-warn">Not answered: '+esc(why)+'</span></p>'
@@ -6216,6 +6267,7 @@ body.fresh .booth-edge{display:none}
   function askPendingHtml(j){
     var i=ASK.jobs.indexOf(j);
     if(j.error) return askNotHtml(askedQ(j), plainErr(j.error), (j.question?'<button type="button" class="ans" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="ans" data-act="rq-drop" data-i="'+i+'">Dismiss</button>');
+    if(j.adding) return askBusyHtml(askedQ(j), '<p class="rq-how">Adding '+esc(j.adding)+'…</p>');
     return askBusyHtml(askedQ(j), j.jobId?'<div class="answers sm"><button type="button" class="ans" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'');
   }
   // Always open: the place to ask is a box you can type in, not a link to find. One composed field (owner,
@@ -6250,11 +6302,35 @@ body.fresh .booth-edge{display:none}
     var P=promptAsks(); if(!P.length) return '';
     return '<section class="rq-own rq-yours" aria-label="Your questions"><h2>Your questions</h2>'+P.map(yourQuestionHtml).join('')+'</section>';
   }
-  function askAgain(id){
+  function askAgain(id, materialId){
     var a=(isObj(D().asks)?D().asks:{})[id]; if(!isObj(a)||askAgainJob(a)) return;
     if(!(window.clan&&window.clan.apiProxy)){ toast('Asking runs through the host.'); return; }
-    var j={lens:LENS[a.lens]?a.lens:null, question:a.question, askId:a.id, ref:null, about:null, state:'sending'};
+    var j={lens:LENS[a.lens]?a.lens:null, question:a.question, askId:a.id, ref:null, about:null, state:'sending', materialId:materialId||null};
     ASK.jobs.push(j); renderAsks(); sendAsk(j);
+  }
+  // Add supporting material: a file the person holds goes into the document as a material (their write), then
+  // the question is asked again in place, and its search reads that file (ask_research input.material_id).
+  function askAttach(id){
+    var a=(isObj(D().asks)?D().asks:{})[id]; if(!isObj(a)||askAgainJob(a)) return;
+    if(!(window.clan&&window.clan.uploadAsset&&window.clan.patchData&&window.clan.apiProxy)){ toast('Adding a file needs the host.'); return; }
+    var inp=document.createElement('input'); inp.type='file'; inp.accept='.pdf,.txt,.md,.csv,.docx,.pptx,.eml,.json';
+    inp.addEventListener('change', function(){ var f=inp.files&&inp.files[0]; if(f) addMaterialFor(a, f); });
+    inp.click();
+  }
+  function addMaterialFor(a, f){
+    var who=me(); if(!who){ toast('Say your name first: it goes on what you add.'); return; }
+    var j={lens:LENS[a.lens]?a.lens:null, question:a.question, askId:a.id, ref:null, about:null, state:'sending', adding:f.name};
+    ASK.jobs.push(j); renderAsks();
+    readBytes(f).then(function(buf){ return sha256Hex(buf).then(function(hx){
+      var an=uniqueAssetName(f.name, assetNamesInUse());
+      return window.clan.uploadAsset(an, buf, 'human').then(function(res){
+        if(!res||res.ok===false||res.error) throw new Error('the upload of '+f.name+' was refused');
+        var mid='mat_'+ulid(), did=mintDecisionId(), M={};
+        M[mid]={kind:matKind(f), name:f.name, sha256:'sha256:'+hx, media_type:mediaType(f), asset:'assets/'+an, received_at:nowIso(), licence:'client-confidential'};
+        return humanWrite({materials:M}, 'add_material', did+' · create · '+addr('materials['+mid+']')+' · added '+f.name+' for the question “'+String(a.question).slice(0, 80)+'”, by human:'+who)
+          .then(function(r){ if(!(r&&r.ok)) throw new Error((r&&(r.error||r.message))||'the host refused the write'); j.materialId=mid; j.adding=null; sendAsk(j); renderAsks(); });
+      });
+    }); }).catch(function(e){ j.error='the file was not added: '+(e&&e.message||e); j.adding=null; renderAsks(); });
   }
   function askBoxHtml(key, label){
     var ui=ASK.ui[key]||{}, id='rqin-'+slug(key);
@@ -6299,6 +6375,17 @@ body.fresh .booth-edge{display:none}
     if(cites&&window.ClanFields) ClanFields.refresh();
     if(keep){ var n=$(keep.id); if(n){ try{ n.focus({preventScroll:true}); if(keep.s!=null&&n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); }catch(e){} } }
     revealAsk();
+    askLanded();
+  }
+  // An answer that lands where the person is not looking says so, with Show (owner, 2026-12-03): a prompt question
+  // whose answer the run just wrote, or a later question whose job just finished. Not on the page's first draw.
+  function askLanded(){
+    var now={}, first=!ASK.seen, landed=[];
+    promptAsks().forEach(function(a){ now[a.id]=a.status; if(!first&&ASK.seen[a.id]==='pending'&&a.status!=='pending') landed.push(a.question); });
+    ASK.seen=now;
+    if(ASK.landed){ landed.push(ASK.landed); ASK.landed=null; }
+    var off=landed.filter(function(q){ var el=askEl(q); return el&&!onScreen(el); });
+    if(off.length) toast((off.length>1?off.length+' answers landed: ':'Answered: ')+clipT(off[0], 60), {label:'Show', run:function(){ showAsk(off[0]); }});
   }
   // ── a question asked from a fact or finding (asks[id].about) ──────────────────
   // Its answer is the person's to put in the report: until they add it (asks[id].in_report, their write),
@@ -6400,7 +6487,7 @@ body.fresh .booth-edge{display:none}
     return j;
   }
   function sendAsk(j){
-    var input={question:j.question}; if(j.lens) input.lens=j.lens; if(j.about) input.about=j.about; if(j.askId) input.ask_id=j.askId;
+    var input={question:j.question}; if(j.lens) input.lens=j.lens; if(j.about) input.about=j.about; if(j.askId) input.ask_id=j.askId; if(j.materialId) input.material_id=j.materialId;
     if(attachments().length) input.attachments=attachments();
     j.error=null; j.state='sending';
     window.clan.apiProxy('middleware', {task:'ask_research', input:input}).then(function(res){ onAskReply(j, res); },
@@ -6429,6 +6516,7 @@ body.fresh .booth-edge{display:none}
       var aid=isObj(b.result)&&b.result.ask;
       if(j.about&&aid){ if(VIEW.sel!==j.about) toast('Answered: '+selLabel(j.about), {label:'Open it', run:function(){ openAsked(j.about); }}); }
       else if(j.from==='pv'&&aid){ ASK.reveal=aid; toast('Answered '+askWhere(j.lens)+'.'); }
+      else if(aid&&j.question) ASK.landed=j.question;   // renderAsks says so when it lands off-screen
     }
     loadChain(); render();
   }
@@ -6484,6 +6572,7 @@ body.fresh .booth-edge{display:none}
       case 'rq-cancel': delete ASK.ui[k]; renderAsks(); break;
       case 'rq-send': doAsk(k); break;
       case 'rq-again': askAgain(b.getAttribute('data-id')||''); break;
+      case 'rq-attach': askAttach(b.getAttribute('data-id')||''); break;
       case 'rq-lens':
         var lu=ASK.ui[k]||(ASK.ui[k]={}), lin=$('rqin-'+slug(k)); if(lin) lu.draft=lin.value;
         lu.lens=b.getAttribute('data-lens')||''; renderAsks();
@@ -7346,7 +7435,7 @@ body.fresh .booth-edge{display:none}
       case 'ev-open': evOpen(b.getAttribute('data-g'), b.hasAttribute('data-focus')); break;
       case 'ev-more': EV.pages[b.getAttribute('data-k')]=+b.getAttribute('data-n')||40; if(b.closest('#insp-sel')) reSel(); else evBody(); break;
       case 'ev-ask': evAsk(b.getAttribute('data-lens')); break;
-      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': onAskAct(act, b); break;
+      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': case 'rq-attach': onAskAct(act, b); break;
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;

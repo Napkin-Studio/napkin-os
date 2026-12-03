@@ -286,6 +286,7 @@ class Researcher:
         self._mat_srcs, self._mat_lock = None, threading.Lock()
         # a person's question searched for: the question leads the query, the lens is context
         self.question_first = question_first
+        self.read_sources = []  # every source the run read (web and material), with its excerpts: a question's gaps
         self.data = ctx_data(clan)
         self.lenses, self.markets, self.cats = lenses, markets, cats
         self.pairs = [(l, m) for l in lenses for m in markets if pairs is None or (l, m) in pairs]
@@ -919,6 +920,7 @@ class Researcher:
             (["selection.gaps"] if notes else [])
         rsn.give(merge_dec, merge_reasoning(facts_append, contests, gaps, len(units), n_reused, notes))
         srcs = {s["sid"]: s for u in units for s in u["sources"]}
+        self.read_sources = list(srcs.values())
         data_patch = {"selection": sel_patch, **({"campaign": camp_patch} if camp_patch else {})}
         change = {"doc": doc, "base_version": self.base, "data_patch": data_patch,
                   "read": read_of(self.data, data_patch),

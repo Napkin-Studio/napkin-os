@@ -20,13 +20,24 @@ SETTINGS = SimpleNamespace(reuse_days=30, research_concurrency=2)
 
 
 class FakeJev:
-    def __init__(self, *answers):
-        self.answers, self.calls = list(answers), []
+    """jev for asks: call 1 is the status choice (answered when `a` >= 0.6, else partly) and grounded; call 2
+    (the gaps) is one noul per missing item, each `speaks`. `answers` are used in turn by the status calls."""
+
+    def __init__(self, *answers, speaks=0.2):
+        self.answers, self.calls, self.speaks = list(answers), [], speaks
 
     def ask(self, state, questions):
         self.calls.append((state, questions))
+        if "status" not in questions:
+            return {n: self.speaks for n in questions}
         a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-        return {n: (0.9 if n == "grounded" else a) for n in questions}
+        out = {}
+        for n, q in questions.items():
+            if q["type"] == "choice":
+                out[n] = ("answered" if a >= 0.6 else "partly", {"answered": a, "partly": 1 - a, "not_answered": 0.0})
+            else:
+                out[n] = 0.9
+        return out
 
 
 def stated(v, gate):
@@ -372,3 +383,83 @@ def test_a_search_keeps_the_off_list_fact_it_finds_and_the_answer_cites_it(store
     assert not any(".x_" in r["key"] for r in rows)
     # no note for it: it is a pin
     assert not [g for g in (change["data_patch"].get("selection") or {}).get("gaps") or [] if "x_rugby" in g["key"]]
+
+
+# -- why what is missing is missing (owner, 2026-12-03) -------------------------------------------------------
+# jev call 1 says answered / partly / not answered; call 2, on the final answer only, says for each missing item
+# whether the sources read say anything about it. Nothing is said about where information exists.
+
+def test_a_partial_answer_says_for_each_gap_whether_a_source_spoke_to_it(store):
+    clan = researched(store)
+    gaps_of = {}
+    for speaks, cause in ((0.8, "unconfirmed"), (0.1, "no_source")):
+        jev = FakeJev(0.2, speaks=speaks)
+        result, change, _ = ask(store, clan, q="What share of spend is on TV?", jev=jev,
+                                model=FakeModel({"ask_answer": answering(missing=["TV share of beer spend"])}))
+        rec = change["data_patch"]["asks"][result["ask"]]
+        assert rec["status"] == "partial" and rec["searched"]
+        assert rec["gaps"] == [{"text": "TV share of beer spend", "cause": cause}]
+        gaps_of[cause] = jev.calls[-1]
+        # call 2 reads what the searches read, and asks only about the sources
+        state, qs = jev.calls[-1]
+        assert state["sources_read"] and list(qs) == ["m0"]
+        assert "say anything about this: TV share of beer spend" in qs["m0"]["instructions"]["question"]
+    # no claim about where information is: not on the page, not in the reasoning
+    words = str(change).lower()
+    assert "public" not in words and "client's own" not in words and "paid" not in words
+
+
+def test_an_answered_question_makes_no_second_jev_call(store):
+    clan = researched(store)
+    jev = FakeJev(0.9)
+    result, change, _ = ask(store, clan, jev=jev)
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["status"] == "answered" and "gaps" not in rec
+    assert all("status" in qs for _, qs in jev.calls)
+
+
+def test_a_gap_nothing_was_searched_for_is_not_looked_into_yet_without_asking_jev(store, monkeypatch):
+    import napkin.pipeline.ask as ask_mod
+    monkeypatch.setattr(ask_mod, "SEARCH_NEEDS_S", 10_000.0)  # no time for a search
+    clan = researched(store)
+    jev = FakeJev(0.2)
+    result, change, _ = ask(store, clan, jev=jev, model=FakeModel({"ask_answer": answering(missing=["TV share"])}))
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["gaps"] == [{"text": "TV share", "cause": "not_searched"}]
+    assert all("status" in qs for _, qs in jev.calls), "the search record decides it, not jev"
+
+
+def test_without_jev_a_gap_carries_no_cause_it_cannot_show(store):
+    clan = researched(store)
+    result, change, _ = ask(store, clan, research=FakeResearch(),
+                            model=FakeModel({"ask_answer": answering(missing=["TV share"])}))
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["gaps"] == [{"text": "TV share", "cause": None}]
+
+
+def test_a_file_added_for_the_question_is_read_by_its_search(store):
+    """Add supporting material: the file is a material of the document; ask_research's material_id makes the
+    first search read it beside the web, even when the facts already here answer the question."""
+    import hashlib
+    clan = researched(store)
+    text = "Our 2025 plan: TV took 41% of the stout budget in Ireland."
+    sha = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
+    clan["data"]["materials"] = {"mat_PLAN01": {"kind": "other", "name": "plan.txt", "sha256": sha,
+                                                "asset": "assets/plan.txt", "licence": "client-confidential"}}
+    seen = []
+
+    def extract(p):
+        seen.append([s["kind"] for s in p["sources"]])
+        return {"facts": [], "not_found": []}
+    caps = caps_for(store, model=FakeModel({"ask_answer": answering(), "extract_facts": extract}),
+                    research=FakeResearch(), jev=FakeJev(0.9))
+    from napkin.pipeline.ask import check_material
+    assert check_material(clan, "mat_PLAN01") == "mat_PLAN01"
+    with pytest.raises(TaskError):
+        check_material(clan, "mat_NOPE")
+    a = Asker(DOC, "3", clan, "t@1.0", caps, "What share of spend is on TV?", "media_spend", SETTINGS,
+              attachments=[{"name": "plan.txt", "sha256": sha, "text": text}], material_id="mat_PLAN01")
+    result, change, _ = a.run()
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["searched"] and rec["searches"][0]["material"] == "plan.txt"
+    assert any("client_material" in kinds for kinds in seen), "the file is read as a source"

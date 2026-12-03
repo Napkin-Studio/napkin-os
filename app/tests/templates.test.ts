@@ -4329,8 +4329,9 @@ test('the job block says a question’s gist, the whole question in its tooltip'
   assert.equal(f.askGist('Can you find more sources for it?'), 'finding more sources')
   assert.equal(f.askGist('Please check the GB figure.'), 'checking the GB figure')
   assert.equal(f.askGist('What do Gen Z spend on treats?'), 'answering “What do Gen Z spend on treats”')
-  assert.match(fn(RT, 'sideAgent'), /title:aj\.question\?'Asked: “'\+aj\.question\+'”'/)
-  assert.match(fn(RT, 'sideAgent'), /onGo:function\(\)\{ goTo\(aj\.ref\|\|\(sec\?'sec:'\+sec\.id:null\), aj\.lens\); \}/)
+  assert.match(fn(RT, 'sideAgent'), /title:\(aj\.question\?'Asked: “'\+aj\.question\+'”'/)
+  // the job block brings its own question into view (and flashes it); a question not drawn goes to its section
+  assert.match(fn(RT, 'sideAgent'), /onGo:function\(\)\{ if\(!showAsk\(aj\.question\)\) goTo\(aj\.ref\|\|\(sec\?'sec:'\+sec\.id:null\), aj\.lens\); \}/)
 })
 
 // Report / Evidence map (owner, 2026-11-11: "the map is shown in sources, even after the report is selected"):
@@ -5025,7 +5026,7 @@ test('asking from the inspector says where the answer will appear and brings it 
   // a fact or finding ask shows under its item instead (factAsksHtml), so only a section's ask says where
   assert.match(RT, /var pj=doAsk\('_new', VIEW\.sel\); if\(pj\)\{ pj\.from='pv'; if\(pq\) pq\.value=''; if\(!pj\.about\) toast\('Asked\. The answer will appear '\+askWhere\(pj\.lens\)\+'\.'\); \}/)
   assert.match(fn(RT, 'onAskReply'), /if\(j\.from==='pv'&&aid\)\{ ASK\.reveal=aid; toast\('Answered '\+askWhere\(j\.lens\)\+'\.'\); \}/)
-  assert.match(fn(RT, 'renderAsks'), /revealAsk\(\);\s*\}$/)
+  assert.match(fn(RT, 'renderAsks'), /revealAsk\(\);\s*askLanded\(\);\s*\}$/)
   assert.match(fn(RT, 'doAsk'), /return j;/)
 })
 
