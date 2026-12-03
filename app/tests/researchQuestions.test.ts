@@ -64,7 +64,7 @@ test('a prompt question and a later one look the same: one busy element, one not
   assert.match(side, /else if\(answeringNow\(\)&&promptAsks\(\)\.some\(/, 'the run answering the prompt shows the Research agent')
   assert.match(side, /job=\{role:'research', key:'ask\|'\+q0, q:q0, doing:askGist\(q0\)/)
   assert.match(side, /onGo:function\(\)\{ showAsk\(q0\); \}/, 'the side panel goes to its question')
-  assert.match(side, /markNow\(job&&job\.q\)/, 'the question it names is marked on the page')
+  assert.match(side, /markNow\(ASK\.nowQ\)/, 'the question it names is marked on the page')
 })
 
 test('a partial answer is amber, lists what is missing with why, and offers Search more', () => {
@@ -82,4 +82,11 @@ test('an answer that lands off-screen says so, with Show', () => {
   const p = page()
   assert.match(p, /function askLanded\(\)\{/)
   assert.match(p, /toast\(\(off\.length>1\?off\.length\+' answers landed: ':'Answered: '\)\+clipT\(off\[0\], 60\), \{label:'Show', run:function\(\)\{ showAsk\(off\[0\]\); \}\}\);/)
+})
+
+test('the question the side panel names keeps its mark when the questions are drawn again', () => {
+  const p = page()
+  assert.match(p, /ASK\.nowQ=job&&job\.q\|\|null;\s*try\{ markNow\(ASK\.nowQ\); \}catch\(e\)\{\}/)
+  const ra = p.slice(p.indexOf('function renderAsks(){'), p.indexOf('function askLanded(){'))
+  assert.match(ra, /askLanded\(\);\s*\/\/[^\n]*\n[^\n]*\n\s*markNow\(ASK\.nowQ\);\s*\}/, 'after every redraw, not before it')
 })

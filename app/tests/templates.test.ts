@@ -5026,7 +5026,7 @@ test('asking from the inspector says where the answer will appear and brings it 
   // a fact or finding ask shows under its item instead (factAsksHtml), so only a section's ask says where
   assert.match(RT, /var pj=doAsk\('_new', VIEW\.sel\); if\(pj\)\{ pj\.from='pv'; if\(pq\) pq\.value=''; if\(!pj\.about\) toast\('Asked\. The answer will appear '\+askWhere\(pj\.lens\)\+'\.'\); \}/)
   assert.match(fn(RT, 'onAskReply'), /if\(j\.from==='pv'&&aid\)\{ ASK\.reveal=aid; toast\('Answered '\+askWhere\(j\.lens\)\+'\.'\); \}/)
-  assert.match(fn(RT, 'renderAsks'), /revealAsk\(\);\s*askLanded\(\);\s*\}$/)
+  assert.match(fn(RT, 'renderAsks'), /revealAsk\(\);\s*askLanded\(\);[\s\S]*markNow\(ASK\.nowQ\);\s*\}$/)
   assert.match(fn(RT, 'doAsk'), /return j;/)
 })
 

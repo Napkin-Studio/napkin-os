@@ -2294,7 +2294,8 @@ body.fresh .booth-edge{display:none}
         job={role:k, doing:tj.task==='research_lens'?'researching '+(ln&&LENS[ln]?lensName(ln):'a lens')+' again':String(tj.task||'working').replace(/_/g,' '),
           onGo:s2?function(){ goTo('sec:'+s2.id, ln); }:null}; }
     }
-    try{ markNow(job&&job.q); }catch(e){}
+    ASK.nowQ=job&&job.q||null;
+    try{ markNow(ASK.nowQ); }catch(e){}
     var R2=roles();
     if(R2&&R2.sideSet){ R2.sideSet(el, job); return; }
     el.hidden=!job; el.innerHTML=job?'<span><b>'+esc(TheAgent(job.role).replace(/^The /,''))+'</b> · '+esc(job.doing)+'</span>':'';
@@ -6351,6 +6352,9 @@ body.fresh .booth-edge{display:none}
     if(keep){ var n=$(keep.id); if(n){ try{ n.focus({preventScroll:true}); if(keep.s!=null&&n.setSelectionRange) n.setSelectionRange(keep.s, keep.e); }catch(e){} } }
     revealAsk();
     askLanded();
+    // the questions were drawn again: the one the side panel names keeps its mark (a poll of a later question
+    // redraws them alone; marked before, it flickered on and off with every poll)
+    markNow(ASK.nowQ);
   }
   // An answer that lands where the person is not looking says so, with Show (owner, 2026-12-03): a prompt question
   // whose answer the run just wrote, or a later question whose job just finished. Not on the page's first draw.
