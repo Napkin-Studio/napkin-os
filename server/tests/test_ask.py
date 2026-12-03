@@ -436,31 +436,3 @@ def test_without_jev_a_gap_carries_no_cause_it_cannot_show(store):
                             model=FakeModel({"ask_answer": answering(missing=["TV share"])}))
     rec = change["data_patch"]["asks"][result["ask"]]
     assert rec["gaps"] == [{"text": "TV share", "cause": None}]
-
-
-def test_a_file_added_for_the_question_is_read_by_its_search(store):
-    """Add supporting material: the file is a material of the document; ask_research's material_id makes the
-    first search read it beside the web, even when the facts already here answer the question."""
-    import hashlib
-    clan = researched(store)
-    text = "Our 2025 plan: TV took 41% of the stout budget in Ireland."
-    sha = "sha256:" + hashlib.sha256(text.encode()).hexdigest()
-    clan["data"]["materials"] = {"mat_PLAN01": {"kind": "other", "name": "plan.txt", "sha256": sha,
-                                                "asset": "assets/plan.txt", "licence": "client-confidential"}}
-    seen = []
-
-    def extract(p):
-        seen.append([s["kind"] for s in p["sources"]])
-        return {"facts": [], "not_found": []}
-    caps = caps_for(store, model=FakeModel({"ask_answer": answering(), "extract_facts": extract}),
-                    research=FakeResearch(), jev=FakeJev(0.9))
-    from napkin.pipeline.ask import check_material
-    assert check_material(clan, "mat_PLAN01") == "mat_PLAN01"
-    with pytest.raises(TaskError):
-        check_material(clan, "mat_NOPE")
-    a = Asker(DOC, "3", clan, "t@1.0", caps, "What share of spend is on TV?", "media_spend", SETTINGS,
-              attachments=[{"name": "plan.txt", "sha256": sha, "text": text}], material_id="mat_PLAN01")
-    result, change, _ = a.run()
-    rec = change["data_patch"]["asks"][result["ask"]]
-    assert rec["searched"] and rec["searches"][0]["material"] == "plan.txt"
-    assert any("client_material" in kinds for kinds in seen), "the file is read as a source"

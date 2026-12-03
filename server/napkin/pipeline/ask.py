@@ -121,17 +121,6 @@ def check_ask_id(clan: dict, ask_id) -> str | None:
     return ask_id
 
 
-def check_material(clan: dict, material_id) -> str | None:
-    """`material_id`, when given, names a material in the document the person added for this question: the ask
-    reads it in its search (features/research-questions, Add supporting material)."""
-    if material_id is None:
-        return None
-    mats = ctx_data(clan).get("materials")
-    if not isinstance(material_id, str) or not isinstance(mats, dict) or not isinstance(mats.get(material_id), dict):
-        raise bad("input.material_id, when given, names a material in clan.data.materials")
-    return material_id
-
-
 def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
     q = inp.get("question")
     if not isinstance(q, str) or not q.strip():
@@ -148,7 +137,7 @@ def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
 
 class Asker:
     def __init__(self, doc, base, clan, handler, caps, question, lens, settings, attachments=(), about=None,
-                 aid=None, asked_in=None, material_id=None):
+                 aid=None, asked_in=None):
         self.doc, self.base, self.clan, self.handler, self.caps = doc, base, clan, handler, caps
         self.question, self.lens, self.settings = question, lens, settings
         # the fact or finding the question was asked from (checked by validate): first in the evidence
@@ -156,8 +145,6 @@ class Asker:
         self.data = ctx_data(clan)
         # a search reads the documents attached to the campaign too (the host adds their text)
         self.materials, _ = build_materials({"attachments": list(attachments or [])}, self.data)
-        # a file the person added for this question: its first search reads it beside the web
-        self.added = [m for m in self.materials if m.id == material_id] if material_id else []
         self.read = []  # what the searches read: [{title, publisher, url, excerpts}], for the gaps' check
         # asked again (ask_id), or a question the run found in the prompt: answered in its own record
         self.aid = aid or ulid_like("ask_", 1, doc, question)
@@ -322,7 +309,7 @@ class Asker:
 
     # -- the job ---------------------------------------------------------------------
     # -- one web search ------------------------------------------------------------------
-    def search_once(self, focus, n, lens, deadline, facts_append=(), materials=()):
+    def search_once(self, focus, n, lens, deadline, facts_append=()):
         """The researchers search once with `focus` first, for `lens` in every market. -> what it found:
         {facts, sources, search (the record's searches entry), decisions, contested, hits}. A search on one
         question is not the lens's run: its decisions target the ask, never the lens's runs, coverage or gaps."""
@@ -332,7 +319,7 @@ class Asker:
         clan_now = dict(self.clan, facts=list(ctx_facts(self.clan)) + list(facts_append))
         r = Researcher(self.doc, self.base, clan_now, self.handler, self.caps, [lens], markets, cats,
                        reuse_days=self.settings.reuse_days, concurrency=self.settings.research_concurrency,
-                       seed=f"{self.aid}/{n}", question_first=True, materials=list(materials))
+                       seed=f"{self.aid}/{n}", question_first=True)
         res, rch, hits = r.run(focus=focus, deadline=deadline)
         read = [{"title": s.get("title"), "publisher": s.get("publisher"), "url": s.get("url"),
                  "excerpts": list(s.get("excerpts") or [])} for s in r.read_sources]
@@ -370,7 +357,6 @@ class Asker:
             search = j1["status"] != "answered"
         else:
             search = not s1 or bool(missing1)
-        search = search or bool(self.added)  # a file added for this question is read, whatever the facts say
         if progress:
             progress(1)
         did_check = uid("d_", self.doc, self.base, "check_answer", self.aid)
@@ -394,13 +380,8 @@ class Asker:
                                      "skipped": "out of time"})
                     break
                 # leave time to answer over what it found
-                # the file added for this question is read once, by the first search
-                with_file = bool(self.added) and not any(x.get("material") for x in searches)
-                got = self.search_once(focus, n, lens, deadline - 25.0, facts_append,
-                                       materials=self.added if with_file else ())
+                got = self.search_once(focus, n, lens, deadline - 25.0, facts_append)
                 self.read += got.get("read") or []
-                if with_file:
-                    got["search"]["material"] = self.added[0].name
                 hits += got["hits"]
                 facts_append += [f for f in got["facts"] if f["id"] not in {x["id"] for x in facts_append}]
                 sources_append += [s for s in got["sources"] if s["id"] not in {x["id"] for x in sources_append}]

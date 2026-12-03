@@ -67,12 +67,11 @@ test('a prompt question and a later one look the same: one busy element, one not
   assert.match(side, /markNow\(job&&job\.q\)/, 'the question it names is marked on the page')
 })
 
-test('a partial answer is amber, lists what is missing with why, and offers Search more and Add supporting material', () => {
+test('a partial answer is amber, lists what is missing with why, and offers Search more', () => {
   const p = page()
   assert.match(p, /var GAP_WORDS=\{no_source:'No source found', unconfirmed:'Sources found, but none confirms it', not_searched:'Not looked into yet'\};/)
   assert.match(p, /data-act="rq-again" data-id="'\+esc\(a\.id\)\+'">Search more<\/button>/)
-  assert.match(p, /data-act="rq-attach" data-id="'\+esc\(a\.id\)\+'">Add supporting material<\/button>/)
-  assert.match(p, /if\(j\.materialId\) input\.material_id=j\.materialId;/)
+  assert.doesNotMatch(p, /rq-attach|Add supporting material/, 'no file is added to a finished report (owner, 2026-12-03)')
   assert.doesNotMatch(p.slice(p.indexOf('function askAnswerHtml'), p.indexOf('function askBusyHtml')), /rq-warn/, 'not the error red')
   // never a claim about where information exists
   const words = p.slice(p.indexOf('var GAP_WORDS'), p.indexOf('function askGapsHtml')).toLowerCase()
