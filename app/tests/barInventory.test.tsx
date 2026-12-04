@@ -681,3 +681,20 @@ test('no Beta chip and no thumbs in the bar; the notice is in the account menu (
   assert.doesNotMatch(bar({ user: 'sam@studio-a', onSignOut: noop, account: sam }), /records everything you do/)
   dogfood({ on: false, consented: false })
 })
+
+// Slice 4 (os-bar-portals): the plate's card holds the tool's own rows; ⋯ and Portals stop repeating them, and only then.
+test('the plate opens its card: All <nouns> and New move there from ⋯ and Portals, and stay where there is no card', () => {
+  const card = { client: 'Copperell Home', current: 'b1', docs: [], ago: () => 'now', onOpen: noop, onNew: noop, onAll: noop }
+  const toolPage = { label: 'All briefs for Copperell Home', run: noop }
+  // No card (no client, no library): ⋯ and Portals keep them, and the plate opens the tool's page.
+  assert.ok(labels(docMenuItems(doc({ onToolPage: toolPage }))).includes('All briefs for Copperell Home'))
+  assert.equal(portals(doc({ onStartFresh: noop })).fresh?.label, 'New brief for this client')
+  assert.match(line(doc({ onToolPage: toolPage })), /data-testid="plate"[^>]*title="All briefs for Copperell Home"/)
+  // A card: they are its rows now.
+  assert.ok(!labels(docMenuItems(doc({ onToolPage: toolPage, card }))).includes('All briefs for Copperell Home'), 'not in ⋯')
+  assert.equal(portals(doc({ onStartFresh: noop, card })).fresh, null, 'not in Portals')
+  assert.match(line(doc({ card })), /data-testid="plate"[^>]*aria-haspopup="dialog" aria-expanded="false"/, 'the plate opens the card')
+  // Its source has the card's rows, How it works and New Territories from… (the model is tests/toolCard.test.ts).
+  const src = readFileSync('src/frame/ToolCard.tsx', 'utf8')
+  for (const want of ['data-testid="card-new"', 'data-testid="card-all"', 'data-testid="card-how"', 'New Territories from…', 'data-testid="how-it-works"']) assert.ok(src.includes(want), want)
+})

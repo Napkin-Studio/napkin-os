@@ -27,6 +27,8 @@ import { accountItems, docMenuItems, linkList, plural, portalsInput, pressPortal
 import { PortalsPanel } from '../frame/Portals'
 import { BottomLine, DecisionsTab, Plate, type LineItem } from '../frame/BottomLine'
 import { asToolKey } from '../frame/tools'
+import { HowItWorksPanel, ToolCardPanel } from '../frame/ToolCard'
+import { toolCardOf } from '../frame/toolCardModel'
 import { portalsOf } from '../frame/portalsModel'
 import { staticMarkSvg } from '../brand/deepOSvg'
 import { DeepOMark } from '../brand/DeepOMark'
@@ -597,12 +599,26 @@ export function DocLine({ doc, needs, onDecisions, decisionsOpen, powered, lineR
   const count = needs + (waiting ? 1 : 0)
   const asked = waiting ? 'the crew is waiting on your answer in the document' : ''
   const said = needs ? `${needs} need${needs === 1 ? 's' : ''} your call${asked ? `, and ${asked}` : ''}` : asked || 'nothing needs your call'
+  // The plate opens its card (os-bar-portals); with no card to show (no client, no library) it opens the tool's page.
+  const [cardAt, setCardAt] = useState<HTMLElement | null>(null)
+  const [how, setHow] = useState(false)
+  const card = tool && doc.card ? toolCardOf({ ...doc.card, tool, onHow: () => setHow(true) }) : null
+  const onPlate = card ? (el: HTMLElement) => setCardAt(a => (a ? null : el)) : doc.onToolPage ? () => doc.onToolPage!.run() : undefined
   return (
-    <BottomLine
-      lineRef={lineRef}
-      plate={tool ? <Plate tool={tool} onOpen={doc.onToolPage ? () => doc.onToolPage!.run() : undefined} title={doc.onToolPage?.label} /> : null}
-      items={items}
-      end={<>{powered}<DecisionsTab count={count} said={said} open={decisionsOpen} onOpen={onDecisions} /></>}
-    />
+    <>
+      <BottomLine
+        lineRef={lineRef}
+        plate={tool ? <Plate tool={tool} onOpen={onPlate} open={!!cardAt} title={card ? `${card.name}: this client’s ${card.name === 'Territories' ? 'Territories' : 'documents'} in it, a new one, and how it works` : doc.onToolPage?.label} /> : null}
+        items={items}
+        end={<>{powered}<DecisionsTab count={count} said={said} open={decisionsOpen} onOpen={onDecisions} /></>}
+      />
+      {card && tool && cardAt && (
+        <Pop anchor={cardAt} onClose={() => setCardAt(null)} label={`${card.name}: the tool`} className="fr-pop fr-pop-card" testid="tool-card-menu"
+          at={(r, _w, h) => ({ top: Math.max(8, r.top - h - 6), left: 0 })}>
+          <ToolCardPanel tool={tool} card={card} close={() => setCardAt(null)} />
+        </Pop>
+      )}
+      {how && tool && <HowItWorksPanel tool={tool} onClose={() => setHow(false)} />}
+    </>
   )
 }

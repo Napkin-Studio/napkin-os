@@ -339,7 +339,19 @@ export default function App() {
     } catch (e) { setError(String(e)) } finally { setLoading(false) }
   }, [runArtifact])
 
-  // Continue in › Start fresh: the same app, for the same client, from new notes.
+  // The plate's card › New Territories from… (os-bar-portals): the host spins off the document it opened last, so
+  // open the chosen brief or research there, then spin it off; the new document opens as any spin-off does.
+  const newFrom = useCallback(async (sourcePath: string, appId: string) => {
+    const n = nextOpen()
+    setLoading(true); setError(null)
+    try {
+      const src = await host.openClan(sourcePath)
+      const result = await host.spinoffDocument(appId, spinoffTitle(src.manifest.title, src.manifest.app?.app_id, appId), null)
+      await runArtifact(n, result)
+    } catch (e) { setError(String(e)) } finally { setLoading(false) }
+  }, [runArtifact])
+
+  // Start fresh (the plate's card › New, or Portals while there is no card): the same app, for the same client, from new notes.
   const startFresh = useCallback(() => {
     const m = runningRef.current?.open.manifest
     if (m?.app?.app_id) void launchApp(m.app.app_id, m.client?.id)
@@ -659,6 +671,7 @@ export default function App() {
           onExport={exportCurrent}
           onSpinoff={spinOff}
           onStartFresh={startFresh}
+          onNewFrom={newFrom}
           productionTarget={production && !device}
           // In the studio (or the desktop's files) each change is kept as it
           // is made; on the device it stays in the tab (DeviceBanner says so).

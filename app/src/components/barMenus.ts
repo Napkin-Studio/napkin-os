@@ -11,6 +11,7 @@ import { actionsOf, exportsOf, gateOf, modeOf, overflowButtons, type BarItem, ty
 import { ago, clientName } from '../shell/nui/deskData'
 import { LINK_LOCKED, type PortalsInput } from '../frame/portalsModel'
 import { asToolKey, shortTool } from '../frame/tools'
+import type { ToolCardInput } from '../frame/toolCardModel'
 
 /** A tool as the bar names it: its own name, colour and face (its app.home). */
 export interface ToolBrand {
@@ -98,6 +99,9 @@ export interface DocBar {
   onToolPage?: { label: string; run: () => void } | null
   /** Move it to the Trash (restorable for 30 days), after the bar's confirm. */
   onTrash?: () => void
+  /** The plate's card: this client's documents in the tool, New, All, How it works (os-bar-portals). Once it is there,
+   *  ⋯ no longer repeats "All <nouns> for <client>" and Portals no longer offers Start fresh. */
+  card?: Omit<ToolCardInput, 'tool' | 'onHow'> | null
 }
 
 /** The account menu on the person's avatar, at the bar's right (owner, 2026-11-11). */
@@ -295,7 +299,7 @@ export function portalsInput(doc: DocBar, openLinkList?: () => void): PortalsInp
     onUnlink: doc.onUnlink,
     onMake: doc.onSpinoff,
     ...(targets.length ? { onLinkList: openLinkList, linkNoun: linkNoun(targets), linkLocked: targets.some(t => t.locked) || !doc.onLink || !openLinkList ? LINK_LOCKED : null } : {}),
-    onStartFresh: doc.onStartFresh,
+    onStartFresh: doc.card ? undefined : doc.onStartFresh,
     onHistory: doc.onLineage,
   }
 }
@@ -342,7 +346,7 @@ export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] 
   return [
     ...app,
     ...(doc.onRename && startRename ? [{ label: 'Rename', hint: 'Or double-click the name', run: startRename, apart: app.length > 0 }] : []),
-    ...(doc.onToolPage ? [{ label: doc.onToolPage.label, hint: 'Its other documents for this client, and New', run: doc.onToolPage.run }] : []),
+    ...(doc.onToolPage && !doc.card ? [{ label: doc.onToolPage.label, hint: 'Its other documents for this client, and New', run: doc.onToolPage.run }] : []),
     { label: 'Open a file…', hint: 'A .clan, PDF or HTML file', run: doc.onOpenFile },
     {
       label: doc.sidebarOpen ? 'Hide the file details' : 'File details',

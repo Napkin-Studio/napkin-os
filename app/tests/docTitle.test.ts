@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { docTitle, spinoffTitle } from '../src/shell/docTitle.ts'
+import { docTitle, spinoffTitle, tabTitle } from '../src/shell/docTitle.ts'
 
 const BRIEF = 'ie.napkin.brief-maker', RESEARCH = 'ie.napkin.campaign-research'
 
@@ -45,4 +45,11 @@ test('a new document is called by its tool\'s untitled word: the mock\'s "New br
   assert.deepEqual(docTitle('Research Tool', RESEARCH, 'Research Tool', 'New question'), { text: 'New question', untitled: true })
   assert.deepEqual(docTitle('', BRIEF), { text: 'New brief', untitled: true }, 'a tool no longer installed says the same')
   assert.deepEqual(docTitle('Window Open', BRIEF, 'Brief Maker', 'New brief'), { text: 'Window Open', untitled: false })
+})
+
+test('the browser tab names the tool first, then the document and its client (os-bar-portals)', () => {
+  assert.equal(tabTitle('brief', 'Brief Maker', 'Copperell Refill launch', 'Copperell Home'), 'Brief · Copperell Refill launch · Copperell Home')
+  assert.equal(tabTitle('prod', null, 'Copperell Refill · Production', null), 'Production · Copperell Refill · Production')
+  assert.equal(tabTitle(null, 'Brand Clan', 'Copperell', 'Copperell Home'), 'Brand Clan · Copperell · Copperell Home', 'a tool the frame does not name keeps its own name')
+  assert.equal(tabTitle(null, null, '', null), 'Napkin Studio')
 })

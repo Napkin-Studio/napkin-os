@@ -3,7 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { PRODUCTION_APP_ID } from './landing/tools'
+import { PRODUCTION_APP_ID, toolOfApp } from './landing/tools'
+import { needsYou } from './landing/model'
+import { ago } from './nui/deskData'
+import type { CardDoc } from '../frame/toolCardModel'
 import Toolbar, { DocLine, type Account, type ClientChip, type Crew, type DocBar, type ToolBrand } from '../components/Toolbar'
 import SaveStatus from '../components/SaveStatus'
 import { useLinks, useMadeFrom, useSpinoffTargets, useWakeTick } from '../components/ContinueIn'
@@ -34,9 +37,8 @@ import type { AgencyLogo } from './agency/palette'
 import { isProductApp, markTarget, pageRunOf } from '../components/medallionMotion'
 import { listedTitle, othersStamp, listedUpdated } from './docFreshness'
 import { PoweredByClan } from '../brand/PoweredByClan'
-import { TOOL_NAME, asToolKey } from '../frame/tools'
 import type { RunningApp } from './types'
-import { docTitle } from './docTitle'
+import { docTitle, tabTitle } from './docTitle'
 import { openDocJobs } from './openJobs'
 import '../components/chrome.css'
 import './clientReview/ClientReview.css'
@@ -68,6 +70,8 @@ interface Props {
   productionTarget?: boolean
   /** The document menu's way to its tool's page for its client. */
   onToolPage?: { label: string; run: () => void } | null
+  /** Start a new document of `appId` from another of the client's (the plate's card: New Territories from…). */
+  onNewFrom?: (sourcePath: string, appId: string) => void
   /** The signed-in agency, on the bar's pill, and its page. */
   agency: string
   /** The agency's marks for the pill (palette.ts pillLogoOf). */
@@ -93,7 +97,7 @@ interface Props {
 }
 
 /** Chrome for one running app: toolbar + (collapsible) sidebar + render surface + panels. */
-export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave, onKeepOffline, banner, onExport, onSpinoff, saved, onOpenDocument, tool, client, account, toolKey, onStartFresh, productionTarget, onToolPage, agency, agencyLogo, onAgency, user, onSignOut, mark, onCopyLink, crew, library, run }: Props) {
+export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave, onKeepOffline, banner, onExport, onSpinoff, saved, onOpenDocument, tool, client, account, toolKey, onStartFresh, productionTarget, onToolPage, onNewFrom, agency, agencyLogo, onAgency, user, onSignOut, mark, onCopyLink, crew, library, run }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false) // collapsed by default
   const { open } = running
   const docPath = open.path
@@ -372,6 +376,30 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   // What the glass covers, only while there is glass.
   const shown = glass ? insets : null
 
+  // The plate's card (os-bar-portals): this client's documents in this tool, from the library the shell already holds.
+  const docClient = open.manifest.client ?? null
+  const card = useMemo<DocBar['card']>(() => {
+    if (!docClient || !library || !toolKey || !onOpenDocument) return null
+    const mine = library.filter(i => i.client?.id === docClient.id)
+    const rowsOf = (tool: string): CardDoc[] => mine.filter(i => toolOfApp(i.app_id)?.id === tool).map(i => ({
+      path: i.path, title: docTitle(i.title, i.app_id).text, updatedAt: i.updated_at,
+      locked: !!i.state?.locked, needsYou: needsYou(i), failed: i.run?.state === 'failed', running: i.run?.state === 'working',
+    }))
+    return {
+      client: docClient.name || client?.name || 'this client',
+      current: docPath,
+      docs: rowsOf(toolKey),
+      ago: (iso: string) => ago(iso),
+      onOpen: onOpenDocument,
+      onNew: onStartFresh,
+      onAll: onToolPage?.run,
+      ...(toolKey === 'territories' && onNewFrom ? {
+        sources: { briefs: rowsOf('brief'), research: rowsOf('research') },
+        onNewFrom: (path: string) => onNewFrom(path, 'ie.napkin.territories'),
+      } : {}),
+    }
+  }, [docClient, library, toolKey, client?.name, docPath, onOpenDocument, onStartFresh, onToolPage, onNewFrom])
+
   // What the top bar and the bottom line show of this document (features/os-bar-portals.clan): one object for both.
   const docBar: DocBar = {
     title: barTitle,
@@ -390,6 +418,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
     onRename: host.setTitle && !open.is_template ? (t: string) => { void host.setTitle!(t).then(() => refreshApp()).catch(e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) })) } : undefined,
     onStartFresh,
     onToolPage,
+    card,
     onTrash: open.is_template || !host.trash ? undefined : () => {
       void host.trash!.move(docPath).then(() => onTrashed?.()).then(() => (client?.onOpen ?? onHome)(), e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) }))
     },
@@ -576,9 +605,3 @@ function readsWithChromeInk(hex: string): boolean {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5
 }
 
-/** The browser tab's title: "Brief · Copperell Refill launch · Copperell Home"; a tool the frame does not name keeps its own name first. */
-export function tabTitle(toolKey: string | null | undefined, brandName: string | null | undefined, title: string, client?: string | null): string {
-  const t = asToolKey(toolKey)
-  const tool = t ? TOOL_NAME[t] : brandName
-  return [tool, title, client].filter(Boolean).join(' · ') || 'Napkin Studio'
-}
