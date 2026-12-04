@@ -106,3 +106,13 @@ def test_no_answer_builds_nothing_and_lists_every_question_as_skipped():
 def test_an_answer_to_the_client_question_is_filed_as_background_words():
     mat, items, done, _ = intake.answer_items(intake.questions({}, {}, 1), {"q_client": "Brewline, the coffee chain"})
     assert [i["key"] for i in items.values()] == ["background_context"]
+
+
+def test_a_client_the_desk_names_removes_the_client_question():
+    assert "client" in keys(intake.questions({}, {}, 10))
+    named = intake.with_desk_client({}, "Brewline")
+    assert "client" not in keys(intake.questions({}, named, 10))
+    assert keys(intake.questions({}, named, 2)) == ["objective", "audience"]  # the cap is spent on real gaps
+    # a client the capture read stays as it was; a blank desk name adds nothing
+    assert intake.with_desk_client(NAMED, "Other")["client"]["value"] == "Brewline"
+    assert "client" in keys(intake.questions({}, intake.with_desk_client(None, "  ".strip()), 10))

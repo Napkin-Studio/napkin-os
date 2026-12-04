@@ -932,7 +932,7 @@ test('a note on a brief can be fixed by the crew, and the worker shows in the si
     esc: (s: string) => String(s), docLocked: () => locked, noMiddleware: () => false,
     window: { clan: { apiProxy: () => Promise.resolve() } },
     fig: (k: string, o: { walking?: boolean }) => `<svg data-agent="${k}"${o.walking ? ' data-walking="true"' : ''}></svg>`,
-    setStatus: (h: string) => { said.push(h) }, renderStructured: () => {}, pollJob: () => {},
+    setStatus: (h: string) => { said.push(h) }, renderStructured: () => {}, pollJob: () => {}, startClock: () => {}, withClient: (i: unknown) => i,
     runJob: (j: J, input: unknown) => { runs.push({ j, input }) },
     setTimeout: () => 0, clearTimeout: () => {},
   }
@@ -2684,7 +2684,7 @@ test('nothing the brief did before is gone: every control is still on the page',
   const bar = fn(BM, 'barItems')
   for (const id of ['export', 'pdf', 'redraft', 'client', 'html', 'gridPdf', 'plainPdf', 'unlock', 'reopen']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
   assert.match(fn(BM, 'redraftClick'), /if\(!REDRAFT_ARMED\)\{[\s\S]*draftNow\('', true\);/, 'Draft it again still takes two clicks')
-  assert.match(BM, /See each part as it is written/)
+  assert.match(BM, /Parts written/)
   // Per-part: the way into why stays on the part; edit, write again and keep as is (locked_fields)
   // are the Selected part panel's, as the mock (no hover icons on the part).
   const row = fn(BM, 'fieldRow')
@@ -4790,8 +4790,8 @@ test('the card is drawn once per set of questions, so typed text survives a poll
   }
   const sent: Record<string, string | null>[] = []
   const ids: string[] = []
-  const f = lift<{ renderAsk(j: Record<string, unknown>): boolean }>(BM, ['askHtml', 'renderAsk'], {
-    esc, WRITER: 'the Brief agent', ROLES: { forStage: (_a: string, s: string) => (s === 'context' ? 'strategy' : ''), The: () => 'The Strategy agent' },
+  const f = lift<{ renderAsk(j: Record<string, unknown>): boolean }>(BM, ['askHtml', 'renderAsk', 'typedAnswers'], {
+    esc, tickAsk: () => {}, extendJob: () => {}, WRITER: 'the Brief agent', ROLES: { forStage: (_a: string, s: string) => (s === 'context' ? 'strategy' : ''), The: () => 'The Strategy agent' },
     $: (id: string) => { ids.push(id); return box }, answerJob: (_: unknown, a: Record<string, string | null>) => { sent.push(a) },
   })
   const qs = [{ id: 'q_budget', text: 'Budget?', skippable: true }]
@@ -4832,7 +4832,7 @@ test('only the new draft asks for intake', () => {
   type J = { task: string }
   const runs: { j: J; input: Record<string, unknown> }[] = []
   const f = lift<{ startDraft(p: string, a: unknown[], id?: string): void }>(BM, ['startDraft'], {
-    DRAFT: null, forceIntake: false, reduce: true, renderProc: () => {}, setPhase: () => {}, render: () => {}, arr,
+    DRAFT: null, forceIntake: false, reduce: true, renderProc: () => {}, setPhase: () => {}, render: () => {}, arr, startClock: () => {}, withClient: (i: unknown) => i,
     window: { scrollTo: () => {} }, setTimeout: () => 0, pollJob: () => {},
     runJob: (j: J, input: Record<string, unknown>) => { runs.push({ j, input }) },
   })
@@ -5007,7 +5007,7 @@ test('Brief Maker: a draft lost to a restart stops with "We had to stop", the wo
     INTERRUPTED: INTERRUPTED_WORDS, MW: { configured: true }, NO_MW: '', MW_API: 'napkin.middleware/1',
     mwBody: (r: { data?: unknown }) => r.data, endJob: (j: Record<string, unknown>) => ended.push(j),
   }
-  const f = lift<{ onJobReply(j: Record<string, unknown>, r: unknown): void }>(BM, ['onJobReply', 'hostErr', 'interrupted'], env)
+  const f = lift<{ onJobReply(j: Record<string, unknown>, r: unknown): void }>(BM, ['onJobReply', 'hostErr', 'interrupted', 'conflicting'], { ...env, ALREADY: 'x' })
   const running = { task: 'draft_brief', id: 'job_1', state: 'running', stage: 'draft' }
   f.onJobReply(running, UNKNOWN_JOB)
   assert.equal(running.state, 'failed')
@@ -5291,7 +5291,7 @@ function redraftPage(o: { locked?: string[] } = {}) {
     ROLES: { sideSet: (el: { hidden: boolean; innerHTML: string }, job: { role: string; doing: string; status: string } | null) => { el.hidden = !job; el.innerHTML = job ? `${job.role} · ${job.doing} · ${job.status}` : '' } },
     esc, renderProc: () => { phases.push('renderProc') }, setPhase: (p: string) => { phases.push(p) }, render: () => { rendered++ },
     renderLinkNote: () => {}, renderLock: () => {}, linkRunEnded: () => {}, toast: (m: string) => { toasts.push(m) },
-    pollJob: () => {},
+    pollJob: () => {}, startClock: () => {}, withClient: (i: unknown) => i,
     window: { scrollTo: () => {} }, setTimeout: () => 0,
     runJob: (j: J, input: Record<string, unknown>) => { j.state = 'sending'; runs.push({ j, input }) },
     boothAsk: () => {}, boothWaiting: () => 0,
@@ -5354,7 +5354,7 @@ test('the sweep is the mock’s aw-sheen in the app’s accent, and still with r
   assert.match(BM, /@media \(prefers-reduced-motion: reduce\)\{#fields \.row\.working\{animation:none;background-image:none\}\}/, 'no sweep, the dim stays')
   assert.match(fn(BM, 'renderStructured'), /markSweep\(\);/, 'a redraw keeps the sweep on the parts still in hand')
   assert.match(BM, /<div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden><\/div>\s*<div class="side-stop" id="sideStop" hidden><\/div>/)
-  assert.match(fn(BM, 'resumeJob'), /startDraft\('', \[\], id, st!=='needs_input'&&phase==='doc'&&hasContent\(\)\)/, 'a reopened redraft comes back in place')
+  assert.match(fn(BM, 'resumeJob'), /startDraft\('', \[\], id, st!=='needs_input'&&phase==='doc'&&\(typeof red==='boolean'\?red:hasContent\(\)\)\)/, 'a reopened redraft comes back in place; a first draft, by the job\u2019s own word, back to the Agents screen')
 })
 
 // ── feedback by pointing at it (features/feedback-point.clan) ───────────────

@@ -1365,6 +1365,10 @@
   .askq .aq-own{display:flex;gap:6px}
   .askq .aq-own input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-paper);color:var(--nd-ink);font:14px var(--font-ui)}
   .askq .aq-note{margin:0;font-size:12.5px;color:var(--nd-muted)}
+.askq .aq-clock{margin:0;font-size:12.5px;color:var(--nd-ink);font-variant-numeric:tabular-nums}
+.scap .procClock{font-size:12.5px;color:var(--nd-muted);font-variant-numeric:tabular-nums}
+.scap .procClock:empty{display:none}
+#genEst{margin-top:8px;text-align:center;color:var(--nd-muted);font-size:12.5px}
   /* intake's few questions before the plan, on the same card (renderAsk) */
   .askq.aq-many{max-height:min(460px,56vh);overflow-y:auto}
   .askq .aq-item{display:grid;gap:4px;padding-top:8px;border-top:1px solid var(--nd-line)}
@@ -1522,6 +1526,7 @@
         </div>
         <button type="button" class="go" id="genBtn" disabled>Write the brief</button>
       </div>
+      <div class="note" id="genEst">Usually 3 to 6 minutes to write.</div>
       <div class="note" id="intakeStatus" role="status"></div>
       <div class="nomw" id="noMw" hidden></div>
     </div>
@@ -1541,6 +1546,7 @@
             <span class="abadge" id="capAgent" title="You’ll see these agents in every tool, by role. Every part of the brief says which agent wrote it."></span>
             <span class="l1" id="procH"></span>
             <span class="l2 procS" id="procS"></span>
+            <span class="l2 procClock" id="procClock" role="timer" aria-live="off"></span>
           </div>
           <div class="askq" id="procAsk" role="group" tabindex="-1" hidden></div>
         </div>
@@ -1551,7 +1557,7 @@
       <button type="button" class="side-link" id="procBackL">← Back to the ask</button>
       <span class="sp"></span>
       <span class="procActs" id="procActs"></span>
-      <details class="ptiles"><summary id="tilesSum">See each part as it is written</summary><div class="tiles" id="tiles"></div></details>
+      <details class="ptiles"><summary id="tilesSum">Parts written</summary><div class="tiles" id="tiles"></div></details>
     </div>
   </section>
 
@@ -3030,6 +3036,9 @@
   // A job the middleware no longer knows (404 unknown_job): jobs live in its memory, so a restart
   // (a deploy) ends every run in flight. The run is over; say so and offer it again.
   var INTERRUPTED='This run was interrupted (the service restarted). Run it again.';
+  // A 409 job_state: another run already holds the brief. Never shown as the code; the page attaches to the run.
+  var ALREADY='The agents are already working on this brief.';
+  function conflicting(res){ return !!(res&&res.error&&typeof res.error==='object'&&res.error.type==='job_state'); }
   function interrupted(res){ return !!(res&&res.error&&typeof res.error==='object'&&res.error.type==='unknown_job'); }
   function hostErr(res){
     if(!res) return 'Empty reply from the host.';
@@ -3037,6 +3046,7 @@
       var e=res.error, st=res.status&&res.status!==200?' ('+res.status+')':'';
       if(e&&e.type==='no_middleware'){ MW.configured=false; return NO_MW; }
       if(interrupted(res)) return INTERRUPTED;
+      if(conflicting(res)) return ALREADY;
       return typeof e==='string'?e+st:(e.type?e.type+st+': ':'')+(e.message||JSON.stringify(e));
     }
     if(res.ok===false) return 'The host could not complete the call'+(res.status?' (status '+res.status+')':'')+'. Nothing was applied.';
@@ -3052,6 +3062,7 @@
   }
   function onJobReply(j, res){
     var err=hostErr(res);
+    if(err&&conflicting(res)&&j.task==='draft_brief'&&!j.id&&attachRunning(j)) return;   // a second start: join the run that is writing
     if(err){ j.error=err; j.interrupted=interrupted(res); j.state=j.interrupted?'failed':j.state==='sending'||j.state==='checking'?'unsent':'stalled'; endJob(j); return; }
     var b=mwBody(res);
     j.error=null;
@@ -3063,6 +3074,9 @@
       // intake: the questions the job waits on while it is needs_input (middleware-api §10.6)
       j.questions=j.state==='needs_input'&&Array.isArray(b.job.questions)?b.job.questions:null;
       j.questions_id=j.questions?b.job.questions_id:null;
+      // the intake wait's clock: seconds left as the server counts them, and whether "Wait for me" still adds time
+      if(j.questions&&typeof b.job.questions_left_s==='number'){ j.askEnd=Date.now()+b.job.questions_left_s*1000; j.canExtend=b.job.questions_can_extend!==false; }
+      if(typeof b.job.started_at==='string'&&!isNaN(Date.parse(b.job.started_at))) j.t0=Date.parse(b.job.started_at);
     }
     if(b.result&&typeof b.result==='object'){
       if(b.result.summary) j.summary=b.result.summary;
@@ -3092,9 +3106,44 @@
     window.clan.apiProxy('middleware', {task:'answer_question', input:{job_id:j.id, questions_id:j.questions_id, answers:answers}}).then(function(r){
       j.answering=false;
       var err=hostErr(r);
-      if(err){ toast('Not sent: '+err); clearTimeout(j.t); pollJob(j); return; }
+      if(err){ toast(r&&r.error&&r.error.type==='job_state'?'The wait ran out, so the agents went on without your answers.':'Not sent: '+err); clearTimeout(j.t); pollJob(j); return; }
       clearTimeout(j.t); onJobReply(j, r);
     }, function(e){ j.answering=false; j.onUpdate(j); toast('Not sent: the middleware could not be reached ('+(e&&e.message||e)+').'); });
+  }
+  // "Wait for me": more time on the questions, nothing answered (answer_question input.extend).
+  function extendJob(j){
+    if(!j||!j.id||!j.questions_id||j.answering||j.extending) return;
+    j.extending=true; j.onUpdate(j);
+    window.clan.apiProxy('middleware', {task:'answer_question', input:{job_id:j.id, questions_id:j.questions_id, extend:true}}).then(function(r){
+      j.extending=false;
+      if(hostErr(r)){ clearTimeout(j.t); pollJob(j); return; }
+      clearTimeout(j.t); onJobReply(j, r);
+    }, function(e){ j.extending=false; j.onUpdate(j); toast('Not extended: the middleware could not be reached ('+(e&&e.message||e)+').'); });
+  }
+  // A second start while the brief is being written: ask which runs the host has open on this document (the
+  // shell's clan:jobs list), poll them, and join the draft that is live. The page shows the agents screen, never an error.
+  var HOST_JOBS=[];
+  function attachRunning(j){
+    if(!(window.clan&&window.clan.apiProxy)) return false;
+    j.attaching=true; j.state='checking'; j.error=null; j.attachTries=(j.attachTries||0)+1;
+    var ids=HOST_JOBS.filter(function(id){ return id!==j.id; });
+    var done=false;
+    var give=function(){
+      if(done||DRAFT!==j) return; done=true;
+      if(j.attachTries<6){ clearTimeout(j.t); j.t=setTimeout(function(){ if(DRAFT===j&&j.attaching) attachRunning(j); }, 1500); return; }
+      j.attaching=false; j.state='unsent'; j.error='A draft is already being written for this brief. Give it a moment, or open it again from the library.'; endJob(j);
+    };
+    if(!ids.length){ give(); return true; }
+    var left=ids.length;
+    ids.forEach(function(id){
+      window.clan.apiProxy('middleware', {task:'job_status', input:{job_id:id}}).then(function(r){
+        left--;
+        if(!done&&DRAFT===j&&!hostErr(r)){ var b=mwBody(r), st=b.job&&b.job.state;
+          if(b.task==='draft_brief'&&LIVE_JOB[st]){ done=true; SEEN_JOBS[id]=1; j.attaching=false; j.id=id; j.delay=900; onJobReply(j, r); return; } }
+        if(!left) give();
+      }, function(){ left--; if(!left) give(); });
+    });
+    return true;
   }
   // A person stops a job: the reply is the job's own, as a poll's.
   function cancelJob(j){
@@ -3111,6 +3160,7 @@
   var STAGES=['extract','context','draft','judge'];
   // Who works each stage: the context stage is the Strategy agent's, writing from the research.
   var STAGE_K={extract:'extract', context:'synthesis', draft:'drafter', judge:'judge'};
+  function stopped(){ return !!DRAFT&&DRAFT.state==='cancelled'; }   // the person stopped the run: its unwritten parts say so (B12)
   function stateText(f, fs){
     var v=get(f.key);
     switch(fs.state){
@@ -3123,7 +3173,7 @@
       case 'proposed': return 'You hold this part: suggested, not changed';
       case 'absent': return 'Nothing in what you sent for this';
       case 'kept': return 'Locked, kept as it is';
-      case 'failed': return REV_+' turned it down twice, so it wasn’t written';
+      case 'failed': return stopped()?'Not written: you stopped the run':REV_+' turned it down twice, so it wasn’t written';
       default: return fs.state||'Waiting';
     }
   }
@@ -3308,7 +3358,7 @@
     $('tiles').innerHTML=FIELDS.map(function(f){ var x=fs[f.key]||{state:isLocked(f.key)?'kept':'waiting', by:null}, s0=x.state;
       var cls=BUSY[s0]?'now':s0==='done'||s0==='kept'||s0==='proposed'?'done':s0==='failed'?'fail':'';
       return '<span class="tile'+(cls?' '+cls:'')+'" data-key="'+esc(f.key)+'" data-state="'+esc(s0)+'" title="'+esc(stateText(f,x))+'">'+esc(f.label)+'</span>'; }).join('');
-    $('tilesSum').textContent='See each part as it is written · '+written+' of '+FIELDS.length;
+    $('tilesSum').textContent='Parts written: '+written+' of '+FIELDS.length;
     // Stop: a person may cancel it at any stage (cancel_job); what the crew already sent stays.
     var acts=$('procActs'), canStop=live&&j.id&&j.state!=='checking';
     acts.innerHTML=j.interrupted&&!live?'<button type="button" class="sp-btn" id="procAgain">Run it again</button>':canStop?(j.stopAsk?'<span class="stopq">Stop the draft? What’s written so far stays.</span><button type="button" class="sp-btn" id="procStopYes"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Yes, stop it')+'</button><button type="button" class="sp-btn" id="procStopNo"'+(j.stopping?' disabled':'')+'>Keep going</button>'
@@ -3317,7 +3367,7 @@
     var sno=$('procStopNo'); if(sno) sno.addEventListener('click',function(){ j.stopAsk=false; renderProc(); });
     var syes=$('procStopYes'); if(syes) syes.addEventListener('click',function(){ cancelJob(j); });
     var again=$('procAgain'); if(again) again.addEventListener('click',function(){ if(DRAFT===j) DRAFT=null; draftNow(''); });
-    syncHead(); sendBar();
+    clockLine(j); syncHead(); sendBar();
   }
   // ---------- the agent asks, on the one screen (owner, 2026-11-09) ----------
   // A job that stops to ask (needs_input, with its question) lifts the sphere inside the stage and shows the
@@ -3366,10 +3416,11 @@
     var cid=function(q){ return 'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,''); };
     return '<span class="aq-k">'+esc(name||'The agent')+' asks</span><span class="aq-q" id="bq-intake">A few quick questions before the plan</span>'
       +'<p class="aq-note">One line each is plenty. What you skip, '+esc(WRITER)+' proposes and marks for you to confirm.</p>'
+      +'<p class="aq-clock" id="askClock" role="timer" aria-live="off"></p>'
       +qs.map(function(q){ return '<div class="aq-item" data-q="'+esc(q.id)+'"><label class="aq-l" for="'+cid(q)+'">'+esc(q.text)+'</label>'
         +(q.why?'<span class="aq-why">'+esc(q.why)+'</span>':'')+'<textarea id="'+cid(q)+'" rows="2"></textarea>'
         +(q.skippable===false?'':'<button type="button" class="aq-skip" data-skip="'+esc(q.id)+'">Skip this one</button>')+'</div>'; }).join('')
-      +'<div class="aq-acts"><button type="button" class="sp-btn" id="askSkipAll">Skip, just draft</button><button type="button" class="sp-btn aq-send" id="askSend">Send answers</button></div>';
+      +'<div class="aq-acts"><button type="button" class="sp-btn" id="askWait">Wait for me</button><button type="button" class="sp-btn" id="askSkipAll">Skip, just draft</button><button type="button" class="sp-btn aq-send" id="askSend">Send answers</button></div>';
   }
   // Drawn once per set, so what is typed survives the next poll. -> true while intake's questions are on the card.
   function renderAsk(j){
@@ -3388,15 +3439,43 @@
         });
       });
       box.querySelector('#askSkipAll').addEventListener('click',function(){ answerJob(j, {}); });
-      box.querySelector('#askSend').addEventListener('click',function(){
-        var out={}; qs.forEach(function(q){ var v=j.skipped[q.id]?'':String(box.querySelector('#ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,'')).value||'').trim(); out[q.id]=v||null; });
-        answerJob(j, out);
-      });
+      box.querySelector('#askSend').addEventListener('click',function(){ answerJob(j, typedAnswers(j, qs)); });
+      box.querySelector('#askWait').addEventListener('click',function(){ extendJob(j); });
+      j.autoSent=false; tickAsk(j);
       box.hidden=false;
       try{ box.focus({preventScroll:true}); }catch(e){}
     }
-    box.querySelectorAll('button').forEach(function(el){ el.disabled=!!j.answering; });
+    box.querySelectorAll('button').forEach(function(el){ el.disabled=!!j.answering||(el.id==='askWait'&&(j.extending||j.canExtend===false)); });
+    tickAsk(j);
     return true;
+  }
+  // What is typed in intake's card, as answer_question wants it ({question id: text, or null}).
+  function typedAnswers(j, qs){
+    var box=$('procAsk'), out={};
+    qs.forEach(function(q){ var ta=box.querySelector('#ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,'')), v=j.skipped&&j.skipped[q.id]||!ta?'':String(ta.value||'').trim(); out[q.id]=v||null; });
+    return out;
+  }
+  function clock(sec){ sec=Math.max(0, Math.round(sec)); return Math.floor(sec/60)+':'+('0'+(sec%60)).slice(-2); }
+  // The clock on the questions. The wait is the server's; a few seconds before it ends whatever is typed is sent,
+  // so a slow answer is used rather than dropped.
+  function tickAsk(j){
+    var el=$('askClock'), qs=j&&j.state==='needs_input'?j.questions:null;
+    if(!el||!qs||!j.askEnd) return;
+    var left=Math.max(0, Math.round((j.askEnd-Date.now())/1000));
+    el.textContent=left>0?'Answer in the next '+clock(left)+', or '+WRITER+' drafts without them and marks the gaps for you to confirm.'
+      :'Time is up. '+WRITER+' is drafting without these answers.';
+    if(left<=4&&!j.answering&&!j.autoSent){
+      var out=typedAnswers(j, qs);
+      if(Object.keys(out).some(function(k){ return out[k]; })){ j.autoSent=true; answerJob(j, out); }
+    }
+  }
+  // Elapsed time on the agents screen, and the usual run length; the intake clock beats on the same second.
+  var CLOCK_ON=false;
+  function startClock(){ if(CLOCK_ON) return; CLOCK_ON=true; setInterval(function(){ var j=DRAFT; if(!j||!draftLive()) return; tickAsk(j); clockLine(j); }, 1000); }
+  function clockLine(j){
+    var el=$('procClock'); if(!el||phase!=='proc') return;
+    var live=draftLive();
+    el.textContent=!live||!j.t0?'':(j.state==='needs_input'?'Waiting for your answers · ':'')+clock((Date.now()-j.t0)/1000)+' so far · usually 3 to 6 minutes';
   }
   // Back to the ask: a stopped run goes back as before; a live one keeps working while you look
   // at the ask (step 2, Agents, brings you back to it).
@@ -3411,6 +3490,8 @@
   // In place (Draft it again on a drafted brief, features/brief-redraft-in-place): the same job and the same
   // polling, but the sheet stays on screen. Each part the run is writing sweeps (markSweep), the agent at work
   // is in the side panel (sideAgent), and the agents ask nothing (intake false: their defaults apply).
+  // The client the desk already names rides with the draft, so intake does not ask who the brief is for.
+  function withClient(input){ var c=clientName(); if(c) input.client=c; return input; }
   function startDraft(prompt, atts, resumeId, inPlace){
     var j=DRAFT={task:'draft_brief', fields:{}, inPlace:!!inPlace, onUpdate:inPlace?draftInPlace:renderProc, onEnd:function(j){
       linkRunEnded(j);
@@ -3422,15 +3503,16 @@
       renderProc();
       if(j.state==='done') setTimeout(function(){ if(DRAFT!==j) return; DRAFT=null; forceIntake=false; setPhase('doc'); render(); window.scrollTo(0,0); }, reduce?200:1100);
     }};
+    j.t0=Date.now(); startClock();
     if(!resumeId) j.sent={words:!!String(prompt||'').trim(), files:arr(atts).length};
     if(inPlace){
       if(resumeId){ j.id=resumeId; j.state='checking'; j.delay=900; pollJob(j); }
-      else runJob(j, {prompt:prompt, attachments:atts, intake:false, redraft:true});
+      else runJob(j, withClient({prompt:prompt, attachments:atts, intake:false, redraft:true}));
       draftInPlace(j); return;
     }
     setPhase('proc'); window.scrollTo(0,0);
     if(resumeId){ j.id=resumeId; j.state='checking'; j.delay=900; renderProc(); pollJob(j); return; }
-    runJob(j, {prompt:prompt, attachments:atts, intake:true});  // the planner is here to answer: ask first (§10.1)
+    runJob(j, withClient({prompt:prompt, attachments:atts, intake:true}));  // the planner is here to answer: ask first (§10.1)
     renderProc();
   }
 
@@ -3493,18 +3575,21 @@
   // brief started from research, the ask that started the research) and the
   // client's files, the ones that came with the research included.
   // `inPlace`: Draft it again on the sheet (startDraft). A first draft from the ask goes to the Agents screen.
+  var STARTING=false;   // set on the click, until the files are read and the run is sent
   function draftNow(prompt, inPlace){
     var typed=!!prompt, ask=prompt||String(get('brief_input')||'').trim()||(isResearchFed()?upPrompt():'');
     if(!window.clan){ $('intakeStatus').textContent='No host bridge — open this inside the studio.'; return; }
     if(draftLive()){ if(!DRAFT.inPlace){ setPhase('proc'); renderProc(); } return; }   // one draft at a time: back to the crew at work, or the sheet it is writing
+    if(STARTING) return;   // the first click is still reading the files: one run per click
     if(noMiddleware()){ renderIntake(); return; }
     if(!ask&&!(data().reference_assets||[]).length&&!upMaterials().length){ $('intakeStatus').textContent='Say what the brief is, or attach the client’s material.'; return; }
     $('intakeStatus').classList.remove('err'); $('intakeStatus').textContent='';
     // The ask is the planner's own words: theirs to write.
     var why=typed||!isResearchFed()?'The ask, in the planner’s words':'The ask that started the research “'+(upTitle()||'it')+'”, in the planner’s words';
     var ready=(ask&&ask!==get('brief_input'))?Promise.resolve(patch('brief_input',ask,{actor:'human',pinned:false,action:'edit brief_input',rationale:why})):Promise.resolve();
-    ready.then(attachmentsFor).then(function(atts){ startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
-      .catch(function(e){ $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
+    STARTING=true; $('genBtn').disabled=true;
+    ready.then(attachmentsFor).then(function(atts){ STARTING=false; genOff(); startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
+      .catch(function(e){ STARTING=false; genOff(); $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
   }
   $('genBtn').addEventListener('click',function(){ draftNow($('prompt').value.trim()); });
 
@@ -3523,6 +3608,8 @@
     return Object.keys(REGEN).some(function(k){ return REGEN[k]&&REGEN[k].id===id; });
   }
   function resumeJobs(ids){
+    HOST_JOBS=arr(ids).filter(function(x){ return typeof x==='string'&&x; });   // what the shell says is open: a second start joins one of these
+    if(DRAFT&&DRAFT.attaching) attachRunning(DRAFT);
     if(!(window.clan&&window.clan.apiProxy)) return;
     arr(ids).forEach(function(id){
       if(typeof id!=='string'||!id||SEEN_JOBS[id]||ownJob(id)) return;
@@ -3540,7 +3627,7 @@
     var b=mwBody(r), st=b.job&&b.job.state;
     if(!LIVE_JOB[st]){ loadChain(); return; }   // it ended: the host applied what the reply carried
     // a redraft on the sheet comes back in place; a first draft (or one asking its questions) to the Agents screen
-    if(b.task==='draft_brief'){ if(!DRAFT) startDraft('', [], id, st!=='needs_input'&&phase==='doc'&&hasContent()); }
+    if(b.task==='draft_brief'){ if(!DRAFT){ var red=b.job&&b.job.redraft; startDraft('', [], id, st!=='needs_input'&&phase==='doc'&&(typeof red==='boolean'?red:hasContent())); } }
     else if(b.task==='fix_parts'){ if(!FIX) fixParts('', id); }
     else if(b.task==='regenerate_field'){ var f=regenFieldOf(b); if(f&&!REGEN[f.key]) regenField(f, '', id); }
   }
