@@ -1011,7 +1011,7 @@ function provEnv(data: Record<string, unknown>, decisions: unknown[] = []) {
     citesOf(ds: unknown[]): string[]
     keptPin(pn: unknown): boolean
   }
-  return lift<F>(BM, ['srcLine', 'keptPin', 'wrongPin', 'sourcesHtml', 'citesOf', 'isVerdict', 'isProposal', 'acceptOf', 'claimDecision'], {
+  return lift<F>(BM, ['srcLine', 'keptPin', 'wrongPin', 'safeUrl', 'sourcesHtml', 'citesOf', 'isVerdict', 'isProposal', 'acceptOf', 'claimDecision'], {
     get, arr, esc, short, passage, captureItem, citationOf, citeLabel,
     hasReasoning: (d: { reasoning?: { decided?: string } }) => !!(d && d.reasoning && d.reasoning.decided),
     CHAIN: { state: 'ok', decisions },
@@ -1413,7 +1413,7 @@ test('the brief maker’s proposal is answered by the write that cites it', () =
 test('the brief’s export cites its sources: one number a publisher, links only for open web sources', () => {
   type Cit = { marks: Record<string, number[]>; notes: { n: number; name: string; items: { text: string; uri: string | null }[] }[] }
   type F = { exportCitations(parts: unknown[], env: unknown): Cit; exportMarkHtml(n?: number[]): string; exportSourcesHtml(c: Cit | null): string }
-  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'exportSourcesHtml'], { arr, esc })
+  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'safeUrl', 'exportSourcesHtml'], { arr, esc })
   const think = 'https://www.thinkbusiness.ie/articles/ballymaloe-foods-new-generation'
   const env = {
     sources: {
@@ -1472,7 +1472,7 @@ test('the brief’s export cites its sources: one number a publisher, links only
 test('a library precedent in the export is named, never quoted and never linked (feature award-in-brief-maker)', () => {
   type Cit = { marks: Record<string, number[]>; notes: { n: number; name: string; items: { text: string; uri: string | null }[] }[] }
   type F = { exportCitations(parts: unknown[], env: unknown): Cit; exportSourcesHtml(c: Cit | null): string }
-  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'exportSourcesHtml'], { arr, esc })
+  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'safeUrl', 'exportSourcesHtml'], { arr, esc })
   const insight = 'RECONSTRUCTED: music preference changes with the time of day, not just stable taste.'
   const award = 'https://www.oneclub.org/awards/theoneshow/-award/53387/daylist/'
   const env = {
@@ -1532,7 +1532,7 @@ type Grid = {
   gridContentSheets(): number
   gridCss(): string
 }
-const grid = (GRID_MEDIA_ROW = false) => lift<Grid>(BM, ['exportMarkHtml', 'exportSourcesList', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridGaps', 'gridHeld', 'gridGrounded', 'gridHollow', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss'], { arr, esc, GRID_MEDIA_ROW })
+const grid = (GRID_MEDIA_ROW = false) => lift<Grid>(BM, ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridGaps', 'gridHeld', 'gridGrounded', 'gridHollow', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss'], { arr, esc, GRID_MEDIA_ROW })
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ')
 const hasVal = (v: unknown) => v != null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== '')
 const notes = [{ n: 1, name: 'ThinkBusiness', items: [{ text: 'A title · 2024', uri: 'https://example.com/a' }] }]
@@ -1980,11 +1980,11 @@ test('the export tries the tight step once, writes with it, and fails only if th
 // tight, so a step that did nothing to the document leaves it over.
 test('the real overflow decision: a sheet with no part over its limit is redrawn tight, and one that still overflows goes to the Brief agent, then stops naming the sheet', async () => {
   const g = grid()
-  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
+  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
   const setup = (vals: Record<string, unknown>, alwaysOver: boolean) => {
     const toasts: string[] = [], exported: string[] = [], renders: string[] = [], filled: string[][] = []
     const env = {
-      arr, esc, GRID_MEDIA_ROW: false, hasVal, toast: (m: string) => toasts.push(m), listWords: listJoin, WRITER_: 'The Brief agent',
+      arr, esc, EXPORT_CSP: '', GRID_MEDIA_ROW: false, hasVal, toast: (m: string) => toasts.push(m), listWords: listJoin, WRITER_: 'The Brief agent',
       inlineLogos: () => Promise.resolve([]), confList: () => [],
       LAST_GRID_WARNINGS: [] as unknown[], LAST_GRID_OVERFLOW: [] as number[], docLocked: () => false, noMiddleware: () => false,
       get: (k: string) => vals[k], CHAIN: { state: 'ok' }, chainForExport: () => Promise.resolve(), exportCitations: () => ({ marks: {}, notes: [] }), exportParts: () => [],
