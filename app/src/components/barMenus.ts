@@ -369,16 +369,14 @@ export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] 
  * 2026-11-13, mock feedback-point-v1), then Sign out, last. The agency pill
  * only goes to the desk.
  */
-export function accountItems(account: Account | undefined, user?: string | null, onSignOut?: () => void, onBetaNotice?: () => void, onFeedback?: () => void, theme?: MenuItem): MenuItem[] {
+export function accountItems(account: Account | undefined, user?: string | null, onSignOut?: () => void, onBetaNotice?: () => void, onFeedback?: () => void): MenuItem[] {
   const n = account?.offlineCount
   return [
     ...(account?.onPeople ? [{ label: 'People', hint: 'Who can sign in, by agency', run: account.onPeople }] : []),
     ...(account?.onOffline ? [{ label: 'Offline copies', hint: `${n != null ? `${n} on this device · ` : ''}present without a connection`, run: account.onOffline }] : []),
-    // The theme (os-bar-portals): it was the bar's round button.
-    ...(theme ? [theme] : []),
     ...(onFeedback ? [{ label: 'Feedback', hint: 'Point at what it is about, and tell us', key: 'F', run: onFeedback }] : []),
     ...(onBetaNotice ? [{ label: 'About this beta', hint: 'What this beta records, and why', run: onBetaNotice }] : []),
-    ...(user && onSignOut ? [{ label: 'Sign out', hint: `Signed in as ${user}`, run: onSignOut, apart: !!(account?.onOffline || account?.onPeople || onBetaNotice || onFeedback || theme) }] : []),
+    ...(user && onSignOut ? [{ label: 'Sign out', hint: `Signed in as ${user}`, run: onSignOut, apart: !!(account?.onOffline || account?.onPeople || onBetaNotice || onFeedback) }] : []),
   ]
 }
 

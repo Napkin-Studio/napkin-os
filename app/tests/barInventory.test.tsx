@@ -68,8 +68,11 @@ test('the desk: medallion, the agency pill back to the desk, the client chip, yo
   assert.doesNotMatch(html, /tb-beta|>Beta</, 'no Beta chip in the bar (owner, 2026-11-13)')
   assert.doesNotMatch(html, /id="tb-theme"/, 'no round theme button beside an avatar: the theme is the avatar menu\'s')
   assert.match(bar({ needs: 0 }), /id="tb-theme"[^>]*aria-label="Switch to (light|dark) mode"/, 'with no avatar (no accounts) the theme keeps its round button')
-  const theme = { label: 'Dark mode', hint: 'Switch the studio to dark', run: noop, stays: true }
-  assert.deepEqual(labels(accountItems(sam, 'sam@studio-a', noop, undefined, undefined, theme)), ['Offline copies', 'Dark mode', 'Sign out'], 'the theme, in the avatar menu')
+  // The avatar's menu is the Production Tool's (owner 2026-12-04): who you are, then Theme as Light · Dark · System
+  // (its own row, not a menu item; topbarFit clicks it), then the items.
+  const tsrc = readFileSync('src/components/Toolbar.tsx', 'utf8')
+  assert.match(tsrc, /<div className="pp-me" data-testid="account-me">[\s\S]*?<hr \/>\s*<ThemeChoices \/>\s*\{acct\.length > 0 && <hr \/>\}\s*<Rows items=\{acct\}/, 'header, Theme, then the items')
+  assert.match(tsrc, /\{ id: 'light', label: 'Light' \}, \{ id: 'dark', label: 'Dark' \}, \{ id: 'system', label: 'System' \}/)
   assert.match(html, /aria-label="Decisions: 3 need your call"/)
   assert.match(html, /data-testid="needs-count">3</)
   assert.doesNotMatch(html, />More </, 'no More ▾ on the desk: its actions are in the account and desk menus')

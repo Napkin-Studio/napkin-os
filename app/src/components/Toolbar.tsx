@@ -42,7 +42,7 @@ const TITLE_MIN = 150
 import { useEngaged } from './markStore'
 import { markOf, type AgencyLogo } from '../shell/agency/palette'
 import ThemeToggle from './ThemeToggle'
-import { toggleTheme, useTheme } from '../theme'
+import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme'
 import { roles } from '../shell/agents/engine'
 import { DogfoodBadge } from '../dogfood/Dogfood'
 import { dogfoodState, subscribe as subscribeDogfood } from '../dogfood/recorder'
@@ -114,6 +114,29 @@ function Rows({ items, close }: { items: MenuItem[]; close: (refocus: boolean) =
       </button>
     </Fragment>
   ))}</>
+}
+
+const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'System' }]
+
+/** Theme: Light · Dark · System, as the Production Tool's account menu has it; applies at once, the menu stays open. */
+function ThemeChoices() {
+  const choice = useThemeChoice()
+  return (
+    <div className="pp-theme" data-testid="theme-choices">
+      <span id="pp-theme-label">Theme</span>
+      <span className="pp-seg" role="radiogroup" aria-labelledby="pp-theme-label">
+        {THEMES.map(t => (
+          <button key={t.id} type="button" role="radio" aria-checked={choice === t.id} onClick={() => setThemeChoice(t.id)}>{t.label}</button>
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/** "dev@napkin" as "@dev · napkin", the way the Production Tool names who you are. */
+function handleLine(user: string): string {
+  const at = user.indexOf('@')
+  return at > 0 ? `@${user.slice(0, at)} · ${user.slice(at + 1)}` : `@${user}`
 }
 
 /** The medallion: the mock's satin mark in a raised circle; it warms and rings when the app you are in needs you. */
@@ -363,10 +386,7 @@ export default function Toolbar({
 
   const dogfood = useSyncExternalStore(subscribeDogfood, dogfoodState, dogfoodState)
   const recording = dogfood.on
-  const theme = useTheme()
-  // The theme lives in the avatar's menu now (os-bar-portals; it was the bar's round button).
-  const themeItem = { label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: theme === 'dark' ? 'Switch the studio to light' : 'Switch the studio to dark', run: toggleTheme, stays: true }
-  const acct = accountItems(account, user, onSignOut, betaNoticeOpener(recording), feedbackOpener(dogfood.on && dogfood.consented), account ? themeItem : undefined)
+  const acct = accountItems(account, user, onSignOut, betaNoticeOpener(recording), feedbackOpener(dogfood.on && dogfood.consented))
   const me = account ? <AccountButton account={account} open={pop.open?.key === 'account'} onMenu={el => pop.toggle('account', el)} /> : null
   const lead = (
     <>
@@ -404,10 +424,15 @@ export default function Toolbar({
     <>
       {pop.open?.key === 'account' && account && (
         <Pop anchor={pop.open.anchor} align="right" onClose={pop.close} label="Your account" testid="account-menu">
-          <div className="pp-me">
-            <span className="pp-av" aria-hidden>{account.initials}</span>
-            <span><b>{account.name}</b><small>{account.line}</small></span>
+          {/* The Production Tool's account menu, for every tool (owner 2026-12-04: "I like how it looks for
+              Production, keep it same for everyone"): who you are, then Theme as Light · Dark · System. */}
+          <div className="pp-me" data-testid="account-me">
+            <b>{account.name}</b>
+            {user && <small className="pp-mono">{handleLine(user)}</small>}
+            {account.line && <small className="pp-mono">{account.line}</small>}
           </div>
+          <hr />
+          <ThemeChoices />
           {acct.length > 0 && <hr />}
           <Rows items={acct} close={pop.close} />
         </Pop>

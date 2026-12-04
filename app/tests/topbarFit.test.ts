@@ -221,3 +221,36 @@ test('in a mode (the prompt, the crew at work) ⋯ stays in the bar, with Share 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('the avatar menu is the Production Tool\'s: who you are, then Theme as Light · Dark · System, which applies at once and stays open', async t => {
+  const browser = await launch(t); if (!browser) return
+  const dir = await harness('topbar-theme-')
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 700 } })
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto(`file://${join(dir, 'light.html')}?title=${encodeURIComponent('Proper Crunch')}`)
+    await page.waitForSelector('[data-testid="doc-name"]')
+    await page.getByTestId('account-button').click()
+    const menu = page.getByTestId('account-menu')
+    assert.match(await menu.getByTestId('account-me').innerText(), /Sam Agent\s+@sam\s+Studio A/)
+    const choices = menu.getByTestId('theme-choices')
+    assert.deepEqual(await choices.getByRole('radio').allInnerTexts(), ['Light', 'Dark', 'System'])
+    const theme = () => page.evaluate(() => [document.documentElement.dataset.theme, localStorage.getItem('napkin.theme')])
+    await choices.getByRole('radio', { name: 'Dark' }).click()
+    assert.deepEqual(await theme(), ['dark', 'dark'], 'Dark: applied and remembered')
+    assert.equal(await menu.count(), 1, 'the menu stays open')
+    assert.equal(await choices.getByRole('radio', { name: 'Dark' }).getAttribute('aria-checked'), 'true')
+    await choices.getByRole('radio', { name: 'System' }).click()
+    assert.deepEqual(await theme(), ['light', null], 'System: forgotten, and the OS (light here) decides')
+    assert.equal(await choices.getByRole('radio', { name: 'System' }).getAttribute('aria-checked'), 'true')
+    await choices.getByRole('radio', { name: 'Light' }).click()
+    assert.deepEqual(await theme(), ['light', 'light'])
+    const rows = await menu.getByRole('menuitem').allInnerTexts()
+    assert.ok(rows.some(r => r.startsWith('Sign out')), `Sign out stays (${rows.join(' | ')})`)
+    assert.ok(!rows.some(r => /mode$/m.test(r.split('\n')[0])), 'no "Dark mode" row beside the choices')
+    await page.close()
+  } finally {
+    await browser.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
