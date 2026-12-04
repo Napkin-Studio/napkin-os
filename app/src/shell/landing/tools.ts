@@ -67,11 +67,11 @@ export const PRODUCTION_APP_ID = 'ie.napkin.production'
 export const toolOfApp = (appId: string | null | undefined): Tool | undefined =>
   appId === PRODUCTION_APP_ID ? toolById('prod') : appId ? TOOLS.find(t => t.appId === appId) : undefined
 
-/** Where a tool opens with a full page load, outside the shell (Prod: the Production Tool), or null
- *  when it opens as the shell's own tool page. From a client's dial it carries that client (`?client=`), so the
- *  film the Production Tool starts belongs to the client (Tidewell UAT: the dial said "Nothing yet"). */
-export const toolHref = (tool: { id: string }, clientId?: string): string | null =>
-  tool.id === 'prod' ? (clientId ? `${PRODUCTION_PATH}?client=${encodeURIComponent(clientId)}` : PRODUCTION_PATH) : null
+/** A client's documents of one tool, matched by toolOfApp, so Prod (no appId of its own) counts its films. Every tool,
+ *  Prod included, opens as the shell's own tool page: the Production Tool has no list of its own since #405, so sending
+ *  the dial there started a blank film (UAT acceptance 2026-12-04 H5). Only a "+" starts one (newDocHref). */
+export const docsOfTool = <T extends { app_id: string | null }>(items: readonly T[], toolId: string): T[] =>
+  items.filter(i => toolOfApp(i.app_id)?.id === toolId)
 
 /** Where a tool's "+" starts a new document outside the shell (Prod: a new film in the Production Tool, for this
  *  client), or null when the shell starts it (an app the shell launches). The Production Tool reads `new=1` once and
