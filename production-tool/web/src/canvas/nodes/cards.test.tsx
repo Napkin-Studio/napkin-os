@@ -80,7 +80,7 @@ describe('node cards, one per node (+ Node; ui-behaviour 3.3)', () => {
     expect(render(services, DEFAULT_CHROME, createElement(NodeCard, { kind: 'storyboard', id: ids.storyboard, onOpen: () => {} }))).toContain('No shots yet')
   })
 
-  it('a card without an id is the main one (the Excalidraw overlay)', () => {
+  it('a card without an id is the main one', () => {
     const { d, services } = project()
     const html = render(services, DEFAULT_CHROME, createElement(NodeCard, { kind: 'storyboard', onOpen: () => {} }))
     expect(html).toContain(`· ${mainStoryboard(d)!.ratio}</span>`)

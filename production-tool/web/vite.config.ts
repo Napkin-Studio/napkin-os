@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
-import { excalidrawFonts } from './excalidraw-fonts'
 
 // The new UI's shared pieces are imported from the shell's own source, never copied (features/production-new-ui.clan):
 // @napkin/app is app/src (the agency looks and tokens, the Deep O mark, the agent spheres, the Booth's key). The
@@ -24,27 +23,21 @@ const DEDUPE = [
 
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
-  // excalidrawFonts: Excalidraw's fonts served by us, Liberation Sans and Cascadia Code replaced
-  // by OFL-1.1 releases (features/licence-gate.clan).
-  plugins: [react(), excalidrawFonts()],
+  plugins: [react()],
   resolve: { dedupe: DEDUPE, alias: { '@napkin/app': APP_SRC } },
-  define: {
-    // Excalidraw checks this at runtime; it is not set outside its own build.
-    'process.env.IS_PREACT': JSON.stringify('false'),
-  },
   build: { chunkSizeWarningLimit: 4000 },
   // The store Worker (src/store/worker.ts, features/engine-store.clan) is a module Worker: it imports napkin-wasm and zstd by URL.
   worker: { format: 'es' },
   server: {
     fs: { allow: ['..', APP_SRC, fileURLToPath(new URL('../../app/templates/shared', import.meta.url))] },
   },
-  // Dev server only: crawl the canvas engines and the store Worker from the start. They load by dynamic
+  // Dev server only: crawl the canvas engine and the store Worker from the start. They load by dynamic
   // import (src/canvas/adapter/index.ts), so without this Vite found their packages (yjs, @tldraw/store,
   // rbush…) only when a canvas first opened, re-bundled, and reloaded the page under the person or a
   // test (the canvas-picture e2e failed on "Execution context was destroyed" once the own engine became
   // the default). Builds are unaffected.
   optimizeDeps: {
-    entries: ['index.html', 'src/canvas/adapter/own/engine.ts', 'src/canvas/adapter/excalidraw/engine.ts', 'src/store/worker.ts'],
+    entries: ['index.html', 'src/canvas/adapter/own/engine.ts', 'src/store/worker.ts'],
   },
   test: {
     environment: 'node',

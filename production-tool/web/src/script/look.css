@@ -4,7 +4,6 @@
 .se { background-color: var(--canvas-bg); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 24px 24px; }
 .se-top.ptbar { backdrop-filter: none; }
 .se-top::after { display: none; }
-.se-top .se-switch { margin-left: 12px; }
 .se-body { grid-template-columns: 234px minmax(0, 1fr) 338px; padding: 16px; gap: 0; }
 .se-outline {
   background: var(--frost-panel); border: 1px solid var(--line-soft); border-radius: var(--r-panel); box-shadow: var(--shadow-soft); backdrop-filter: var(--blur);
@@ -12,7 +11,6 @@
 .se-outline { padding: 12px; }
 .se-page { padding: 0 0 96px; }
 .se-page > .sp-rows { max-width: 700px; margin: 0 auto; }
-
 
 /* The page: a white sheet; prose in Geist, headings and shot labels in mono. */
 .sp-rows {
@@ -52,8 +50,6 @@
 .wmark { min-width: 0; height: 18px; background: transparent; font-size: 11px; font-weight: 600; color: var(--ink); gap: 3px; display: inline-flex; align-items: center; }
 .wmark-why { font-family: var(--f-mono); font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; text-decoration: none; color: var(--ink3); padding: 0 4px; }
 .sp-scene .wmarks { position: absolute; right: 0; top: 0; }
-
-
 
 /* Video · Audio takes the full width on the grid. */
 .se[data-view='av'] .se-body { grid-template-columns: minmax(0, 1fr); }
@@ -118,7 +114,7 @@ html[data-theme='dark'] .se-sheet { box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 
   background: color-mix(in srgb, #E7D5AC 30%, #FBF8F1); font-size: 13px; }
 .se-sheet .sheet-note .wl { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
 .se-sheet .sheet-note .sp-btn { background: #FFFDF8; color: #141413; border-color: #E2DACB; }
-.se-sheet .se-page-sp, .se-sheet .sp-rows { background: transparent; border: 0; box-shadow: none; border-radius: 0; max-width: none; margin: 0; padding: 30px 72px 60px 96px; font: 400 17px/1.7 var(--font-ui); }
+.se-sheet .sp-rows { background: transparent; border: 0; box-shadow: none; border-radius: 0; max-width: none; margin: 0; padding: 30px 72px 60px 96px; font: 400 17px/1.7 var(--font-ui); }
 .se-sheet .sp-rows .fragment, .se-sheet .sp-rows .sp-static { font: 400 17px/1.7 var(--font-ui); }
 .se-sheet .sp-rows[data-page='screenplay'] .fragment, .se-sheet .sp-rows[data-page='screenplay'] .sp-static { font: 400 14.5px/1.65 var(--f-mono); }
 .se-waits, .se-offpage { margin: 14px 56px 0; display: flex; flex-direction: column; gap: 10px; }

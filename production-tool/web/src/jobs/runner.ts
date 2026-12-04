@@ -52,7 +52,7 @@ export const ASK_POLL_S = 5
 
 /** Who starts a job when no one is signed in (the local mock), and their agency. */
 export const LOCAL_PERSON = 'human:p_local'
-export const LOCAL_TENANT = '00000000-0000-0000-0000-000000000000'
+const LOCAL_TENANT = '00000000-0000-0000-0000-000000000000'
 
 /** POST /jobs never answered, or answered with no verdict (a network error, a gateway 502/504, the
  *  relay's own 500): the relay may have taken the job. A refusal (quota, spend stop, invalid input)

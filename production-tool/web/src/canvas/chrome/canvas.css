@@ -114,19 +114,6 @@ button.tray-kind:hover { border-color: var(--tool); }
 /* What a slow send is doing (features/pt-canvas-r2.clan, R2-3). */
 .tray-slow { font-size: 12.5px; }
 
-/* ── Today's engine under the chrome: its own bars give way to ours ──────── */
-.canvas-wrap .excalidraw .App-toolbar-container,
-.canvas-wrap .excalidraw .main-menu-trigger,
-.canvas-wrap .excalidraw .layer-ui__wrapper__top-right,
-.canvas-wrap .excalidraw .layer-ui__wrapper__footer-left,
-.canvas-wrap .excalidraw .layer-ui__wrapper__footer-right,
-.canvas-wrap .excalidraw .disable-zen-mode,
-.canvas-wrap .excalidraw .HintViewer { display: none !important; }
-/* Its properties panel (stroke, fill) opens on the right, clear of the Boards rail. */
-.canvas-wrap .excalidraw .App-menu_top { display: flex; justify-content: flex-end; pointer-events: none; }
-.canvas-wrap .excalidraw .App-menu_top > * { pointer-events: auto; }
-.canvas-wrap .excalidraw .App-menu_top__left { position: absolute; right: 0; top: 0; }
-.canvas-wrap .excalidraw .App-menu__left { transform: translateX(-100%); }
 .tray-foot.nowrap { flex-wrap: nowrap; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 /* The dot grid, moving with the canvas (Character sets --grid-x, --grid-y and --grid-s). */
 .canvas-wrap.pt-grid { background-position: var(--grid-x, 0) var(--grid-y, 0); background-size: var(--grid-s, 24px) var(--grid-s, 24px); }
@@ -152,21 +139,8 @@ button.tray-kind:hover { border-color: var(--tool); }
 .zoom-pill.touch .zp-fit { width: auto; padding: 0 12px; font-size: 14px; }
 .br-pill { left: 100px; }
 
-/* ── The boards over today's canvas (mock Main) ───────────────────────────── */
-/* Layers, bottom up: the board frames, the canvas (transparent), the node cards, the chrome, the overlays. */
-.boards-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.boards-layer.frames { z-index: 0; }
-.canvas-wrap > .excalidraw { position: relative; z-index: 1; }
-.boards-layer.cards { z-index: 2; }
+/* ── The node cards on the canvas (canvas/nodes/NodeLayer) ───────────────── */
 .bl-cardbox { position: absolute; transform-origin: 0 0; }
-.bl-links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.bl-links path { fill: none; stroke: var(--ink); stroke-width: 1.6; }
-.bl-linklabel { position: absolute; padding: 2px 8px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); font-size: 11px; color: var(--ink2); }
-.bl-board { position: absolute; transform-origin: 0 0; border: 1px solid var(--line); border-radius: var(--r-board); background: rgba(255, 255, 255, 0.55); }
-:root[data-theme='dark'] .bl-board { background: rgba(22, 26, 31, 0.45); }
-.bl-board.current { border: 2px solid var(--tool); }
-.bl-title { position: absolute; left: 14px; top: -11px; padding: 2px 8px; background: var(--canvas-bg); font-size: 12px; font-weight: 600; color: var(--ink2); }
-.bl-board.current .bl-title { color: var(--tool-ink); top: -12px; }
 .bl-card {
   position: absolute; left: 16px; right: 16px; top: 22px; pointer-events: auto; box-sizing: border-box;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-soft);

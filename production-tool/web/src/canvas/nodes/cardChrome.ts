@@ -25,7 +25,7 @@ export interface CardChrome {
 }
 
 /** production-ui's nodeTitle rule (ui/chrome/panels.ts), as the default. */
-export function defaultTitle(own: string | undefined, templateWord: string, project: string | undefined): string {
+function defaultTitle(own: string | undefined, templateWord: string, project: string | undefined): string {
   if (own && own.trim() && own.trim() !== templateWord && !/^untitled/i.test(own.trim())) return own.trim()
   const ad = project?.split(' · ').at(-1)?.trim()
   return ad && !/^untitled/i.test(ad) ? ad : templateWord

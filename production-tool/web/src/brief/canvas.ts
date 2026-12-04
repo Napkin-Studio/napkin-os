@@ -13,7 +13,7 @@ import { addBrief, briefFromDocument, briefOf, newBrief } from './model'
 import type { OsBriefRead } from './os'
 
 /** The card's box on the canvas (the compact card; the Booth shows the whole spine). */
-export const BRIEF_CARD = { w: 300, h: 132 } as const
+const BRIEF_CARD = { w: 300, h: 132 } as const
 /** The gap between the Brief card and the Script it feeds. */
 const GAP = 72
 

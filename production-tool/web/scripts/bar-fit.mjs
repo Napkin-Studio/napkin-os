@@ -52,7 +52,7 @@ const wait = (ms) => p.waitForTimeout(ms)
 const button = (name) => p.getByRole('button', { name }).filter({ visible: true }).first()
 
 async function signIn() {
-  await p.goto(`${BASE}/production/?engine=own`)
+  await p.goto(`${BASE}/production/`)
   await wait(1500)
   await p.locator('text=Sign in').last().click()
   await wait(1200)

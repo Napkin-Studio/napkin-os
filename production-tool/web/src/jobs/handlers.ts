@@ -294,7 +294,7 @@ export function applyRemake(d: ProductionDocument, job: Job, ctx: RemakeCtx): Ge
 
 /** A stitch job's result as its video's new render (ctx.videoId, else the main video), picked now.
  *  Landing twice does nothing. */
-export function applyStitch(d: ProductionDocument, job: Job, ctx?: { videoId?: string }): Render | undefined {
+function applyStitch(d: ProductionDocument, job: Job, ctx?: { videoId?: string }): Render | undefined {
   const out = job.outputs?.[0]
   const video = (ctx?.videoId && d.videos[ctx.videoId]) || mainVideo(d)
   if (!out || !video) return undefined

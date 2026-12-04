@@ -73,7 +73,6 @@ export interface ServerCopyDeps {
   storage: ProjectStorage
   doc: () => ProductionDocument
   upload: (blob: Blob, mime: InputMime) => Promise<unknown>
-  onPosted?: (at: Date) => void
   /** What this tab's document is based on as it opens (readBase). */
   base: LocalBase
 }
@@ -240,7 +239,6 @@ export class ServerCopy {
     }
     this.unanswered = []
     await this.based({ etag: saved.etag, savedAt: saved.savedAt }, this.edits !== edits)
-    this.d.onPosted?.(new Date(saved.savedAt))
   }
 
   /** The server refused the save outright: the bar says so in its words until a save lands. */

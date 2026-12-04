@@ -81,7 +81,7 @@ describe('selectors over the example ad', () => {
     expect(reviewsOn(d, 'generation', 'gen_01K7A000000000000000000024').map((r) => r.id)).toEqual(['rev_01K7A00000000000000000002F'])
     expect(openAsks(d).map((a) => a.id)).toEqual(['q_01K7A00000000000000000003G'])
     const jobs = jobsList(d)
-    expect(jobs).toHaveLength(15)
+    expect(jobs).toHaveLength(13)
     expect(jobs.every((j, i) => i === 0 || jobs[i - 1].created_at <= j.created_at)).toBe(true)
   })
 })

@@ -23,10 +23,7 @@ import { fmtElapsed, useElapsed } from './hooks'
 import { chipText, dotState, jobLine, jobLook, trayGroups, WAITING, whereIs, type DotState, type TrayRow } from './tray'
 import { plainJobError } from '../jobs/errorWords'
 
-export function JobTray({ phone = false }: {
-  /** The phone bar: watch only, so no ask dock and no Show (asks are answered on a laptop or iPad, 2.5). */
-  phone?: boolean
-} = {}) {
+export function JobTray() {
   const { runner } = useServices()
   const doc = useDoc()
   const ui = useUi()
@@ -49,16 +46,16 @@ export function JobTray({ phone = false }: {
         chip={chipText(g.waiting.length, g.working.length, g.needsYou.length, g.working[0] ? what(g.working[0]) : undefined)}
         open={open} onClick={() => setOpen(!open)} />
       <span className="pt-sr" role="status" aria-live="polite">{empty ? '' : line}</span>
-      {!phone && <AskDock />}
+      <AskDock />
       <Float anchor={ref} open={open} onClose={close} align="end" role="dialog" label="Jobs" className="traypop">
         {empty && <div className="tray-empty faint">Nothing is being made right now. Jobs show here while they run, and stay here if one fails.</div>}
         {!empty && <div className="tray-lead">{line}</div>}
         {busy && <div className="fhead">Working now</div>}
-        {g.working.map((r) => <Row key={r.job.id} row={r} onShow={close} phone={phone} />)}
+        {g.working.map((r) => <Row key={r.job.id} row={r} onShow={close} />)}
         {g.waiting.length > 0 && <div className="fhead">{WAITING}</div>}
-        {g.waiting.map((r) => <Row key={r.job.id} row={r} onShow={close} phone={phone} />)}
+        {g.waiting.map((r) => <Row key={r.job.id} row={r} onShow={close} />)}
         {g.needsYou.length > 0 && <div className="fhead">Needs you</div>}
-        {g.needsYou.map((r) => <Row key={r.job.id} row={r} onShow={close} phone={phone} />)}
+        {g.needsYou.map((r) => <Row key={r.job.id} row={r} onShow={close} />)}
       </Float>
     </>
   )
@@ -96,7 +93,7 @@ export function StatusDot({ ref, state, line, chip, open, onClick }: {
   )
 }
 
-function Row({ row, onShow, phone }: { row: TrayRow; onShow: () => void; phone: boolean }) {
+function Row({ row, onShow }: { row: TrayRow; onShow: () => void }) {
   const { ui: uiStore, project } = useServices()
   const router = useContext(RouterContext)
   const doc = useDoc()
@@ -126,8 +123,7 @@ function Row({ row, onShow, phone }: { row: TrayRow; onShow: () => void; phone: 
         <b>{w.line}</b>
         {sub && <small>{sub}</small>}
       </div>
-      {phone ? (failed || waiting ? null : <span className="trayrow-t">{fmtElapsed(elapsed)}</span>)
-        : failed || waiting
+      {failed || waiting
         ? <button className="btn xs" onClick={show}>Show</button>
         : <span className="trayrow-t">{fmtElapsed(elapsed)}<button className="btn xs ghost" onClick={show} aria-label={`Show ${w.line}`}>Show</button></span>}
     </div>

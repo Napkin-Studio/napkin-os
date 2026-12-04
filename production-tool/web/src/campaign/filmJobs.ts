@@ -78,7 +78,7 @@ export function landFilmPlan(job: Job) {
 
 /** Up to three stills of a take's window (in, middle, out) as small JPEGs, for Claude to look at. Empty
  *  where this browser cannot read the video (the plan goes on without them). */
-export async function takeStills(blob: Blob, times: number[], side = 512): Promise<Blob[]> {
+async function takeStills(blob: Blob, times: number[], side = 512): Promise<Blob[]> {
   if (typeof document === 'undefined' || !blob.type.startsWith('video/')) return blob.type.startsWith('image/') ? [blob] : []
   const url = URL.createObjectURL(blob)
   const v = document.createElement('video')
@@ -164,14 +164,11 @@ export async function planFilm(deps: FilmDeps, master: MasterInfo, shots: Master
 
 // ── the sizes ───────────────────────────────────────────────────────────────
 
-const FILM_FORMATS: Record<string, string> = { '16:9': 'film-16x9', '9:16': 'film-9x16', '4:5': 'film-4x5', '1:1': 'film-1x1' }
-export const formatOfShape = (label: string) => FILM_FORMATS[label]
-
 /** How long the line and legal hold at the end of a size's clips (UAT round 5, R5-F6: over the last 3 s of a 3.5 s
  *  cutdown they ran over the whole picture), the same as the ad's end-line super (rooms/endLine END_LINE_S). */
 export const LINE_S = 2.5
 /** The least the line holds when it waits for a caption to end. */
-export const LINE_MIN_S = 1.5
+const LINE_MIN_S = 1.5
 
 /** The film layers of a size: the line and legal over the last 2.5 s of the clips, the logo over the first
  *  3 (the brand early), and the captions of the spoken lines on the social shapes (CF9) unless hidden;
@@ -404,7 +401,7 @@ export async function clientCardOf(deps: Pick<CampaignDeps, 'relay' | 'doc'>, se
 }
 
 /** Render one size (free): marked making, its job named on it. */
-export async function sendCutdown(deps: FilmDeps, setId: string, sizeId: string, _by?: PersonRef): Promise<string | null> {
+async function sendCutdown(deps: FilmDeps, setId: string, sizeId: string, _by?: PersonRef): Promise<string | null> {
   const d = liveGet(deps.doc)
   const set = d.format_sets[setId]
   const size = d.sizes[sizeId]
@@ -441,7 +438,7 @@ async function croppedFrame(deps: Pick<CampaignDeps, 'relay'>, blob: Blob | unde
 /** Send one reframe of the set (paid): Aleph 2's new edges of the take (a cutdown job, step outpaint), or
  *  Remake for vertical (a clip job: the shot's frame cropped to the shape, its words and its characters,
  *  at the shape, on `remake`). The reframe names its job. */
-export async function sendReframe(deps: FilmDeps, setId: string, key: string, remake?: ModelChoice, jobId = newUlidId('job')): Promise<string | null> {
+async function sendReframe(deps: FilmDeps, setId: string, key: string, remake?: ModelChoice, jobId = newUlidId('job')): Promise<string | null> {
   const d = liveGet(deps.doc)
   const set = d.format_sets[setId]
   const r = set?.reframes?.[key]

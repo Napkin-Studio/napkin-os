@@ -153,7 +153,6 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
     serverCopy = new ServerCopy({
       id, server: deps.server, index, storage, doc: () => doc.get(),
       upload: (blob, mime) => relay.upload(blob, mime),
-      onPosted: (at) => app.update((a) => { a.savedAt = at.toISOString() }),
       base: await readBase(storage, index, id),
     })
     // Every minute when something changed (clan-store startMirror posts nothing otherwise): every 5 minutes left

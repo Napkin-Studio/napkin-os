@@ -20,7 +20,7 @@ import { refNames } from './extensions'
 type Doc = ProductionDocument
 
 const TYPED = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
-export const NAME_ROUTES = { character: 'name_character', extra: 'name_extra', cut: 'cut_name' } as const
+const NAME_ROUTES = { character: 'name_character', extra: 'name_extra', cut: 'cut_name' } as const
 
 /** The names in the document: every ref (key_variant) and every key. */
 function known(d: Doc): Set<string> {

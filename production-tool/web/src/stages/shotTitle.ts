@@ -21,7 +21,7 @@ const ABBREVIATION = /(?:\b(?:[a-z]\.)+[a-z]|\b(?:mr|mrs|ms|dr|st))$/i
 
 /** The words up to the first stop or dash between words, never inside "1:04", "3.5", "close-up" or "a.m."
  *  (UAT 2026-11-21: "At 1:04, she tiptoes…" was titled "At 1"). */
-export function firstClause(text: string): string {
+function firstClause(text: string): string {
   const cut = /[.;,:](?=\s|$)|\s[—–-]\s|—/g
   for (let m = cut.exec(text); m; m = cut.exec(text)) {
     if (m[0] === '.' && ABBREVIATION.test(text.slice(0, m.index))) continue

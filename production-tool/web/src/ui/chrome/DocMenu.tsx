@@ -18,9 +18,8 @@ import { downloadAllMedia } from '../../media/download'
 import { mediaItems, viewsOnCanvas } from '../../media/names'
 import { idbGet } from '../../lib/idb'
 import type { CanvasSnapshot } from '../../canvas/controller'
-import { setThemeChoice } from '../../theme'
-import { useTheme } from '../shell/lookContext'
 import { usePanels } from './panels'
+import { libraryHref } from '../shell/bar'
 import { NodeIcon } from './Bar'
 import { LinkIcon } from './MoreMenu'
 import { TRASH_GO, TRASH_HINT, TRASH_LABEL, TRASH_SUB, trashQuestion } from '../../projects/deleteWords'
@@ -31,8 +30,10 @@ const SOON = 'Not in this version yet'
 
 /** The menu's rows. `page` is the open page's own rows (Script's Copy link to this, Shots from…), with its title. */
 export function DocMenu({ close, page }: { close: () => void; page?: { title: string; head?: ReactNode; rows?: ReactNode } }) {
-  const { project } = useServices()
+  const { project, doc: docStore } = useServices()
   const shell = useShell()
+  // All projects is the studio's library (the tool has no list of its own); none when the tool runs on its own.
+  const library = libraryHref()
   const saving = useSave()
   const ui = useUi()
   const name = useProjectName()
@@ -96,7 +97,7 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
     <>
       <MenuItem icon="+" hint="A blank canvas" onSelect={() => { close(); void shell.newProject() }}>New</MenuItem>
       <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip from your computer" onSelect={openPicker}>{busy === 'open' ? 'Opening…' : 'Open…'}</MenuItem>
-      <MenuItem icon="▤" hint="Every project you can open" onSelect={() => { close(); void shell.goHome() }}>All projects</MenuItem>
+      {library && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); location.assign(libraryHref(docStore.get().project?.client_id || shell.deps.clientId) ?? library) }}>All projects</MenuItem>}
       <SubItem icon="⇅" hint="Media, the project as .clan, the script" onSelect={() => setView('export')}>Import/Export</SubItem>
       <div className="pt-menusep" />
       <SubItem icon="→" hint="A deck from this project, or link a brief" onSelect={() => setView('continue')}>Continue in</SubItem>
@@ -130,7 +131,6 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
       )}
       <div className="pt-menusep" />
       {allow && <MenuItem icon="⇄" hint="Who receives what your agency puts in" onSelect={() => setSharing(true)}>Data sharing</MenuItem>}
-      <ThemeRow />
       {deleting ? (
         <div className="pt-menuhead" role="alertdialog" aria-label={trashQuestion(name ?? 'this project')}>
           <b>{trashQuestion(name ?? 'this project')}</b> {TRASH_SUB}
@@ -155,23 +155,6 @@ function SubItem({ icon, hint, children, onSelect }: { icon: ReactNode; hint: st
       <span className="fmi-text">{children}<span className="dm-chev" aria-hidden="true">›</span></span>
       <span className="fmi-hint">{hint}</span>
     </button>
-  )
-}
-
-/** Light / Dark: the bar's old theme button, as one row (applies at once; the account menu keeps System). */
-function ThemeRow() {
-  const theme = useTheme()
-  return (
-    <div className="pt-menurow dm-theme" role="group" aria-label="Light or dark">
-      <span className="fmi-ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg></span>
-      <span className="dm-theme-l">Light / Dark</span>
-      <span style={{ flex: 1 }} />
-      <span className="pt-seg pt-theme">
-        {(['light', 'dark'] as const).map((t) => (
-          <button key={t} type="button" role="menuitemradio" aria-checked={theme === t} aria-pressed={theme === t} onClick={() => setThemeChoice(t)}>{t === 'light' ? 'Light' : 'Dark'}</button>
-        ))}
-      </span>
-    </div>
   )
 }
 

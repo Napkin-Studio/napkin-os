@@ -5,7 +5,7 @@
 // "guide" on each storyboard frame. No mode name and no price is ever shown.
 
 import { newUlidId } from '../../../clan-store/src'
-import type { Config, Id, ModelChoice, ProductionDocument, RunMode, Seam, SeamKind, VideoJoin } from '../contracts/types'
+import type { Config, Id, ModelChoice, ProductionDocument, Seam, SeamKind, VideoJoin } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
@@ -200,7 +200,7 @@ export function videoUnits(d: ProductionDocument, ui: Pick<UiState, 'jobs'>, vid
 }
 
 /** The latest take job made for exactly `shotIds` in the video (its run's shots, the same and in order). */
-export function exactRunJob(d: ProductionDocument, ui: Pick<UiState, 'jobs'>, videoId: Id | undefined, shotIds: Id[]): Id | undefined {
+function exactRunJob(d: ProductionDocument, ui: Pick<UiState, 'jobs'>, videoId: Id | undefined, shotIds: Id[]): Id | undefined {
   return jobAt(d, ui, (c) => c.for === 'run' && c.videoId === videoId && d.videos[c.videoId]?.runs?.[c.runId]?.shot_ids.join() === shotIds.join())
 }
 
@@ -254,11 +254,6 @@ export function rowTitle(d: ProductionDocument, row: Pick<Row, 'shotIds' | 'kind
   return `${words[0].toUpperCase()}${words.slice(1)} · ${s}`
 }
 
-/** A row's Make in words: "Make", "Make as one video" (made before as separate clips), "Make again". */
-export function rowMakeWords(row: Pick<Row, 'state'>): string {
-  return row.state === 'made' ? 'Make again' : row.state === 'separate' ? 'Make as one video' : 'Make'
-}
-
 /** "0:42": how long a job has run. */
 export function elapsed(createdAt: string | undefined, now = Date.now()): string {
   const s = createdAt ? Math.max(0, Math.floor((now - Date.parse(createdAt)) / 1000)) : 0
@@ -266,32 +261,9 @@ export function elapsed(createdAt: string | undefined, now = Date.now()): string
 }
 
 /** A job that failed on the provider's moderation (Runway refused the words twice, or a picture). */
-export function refusedJob(d: ProductionDocument, jobId: Id | undefined): boolean {
+function refusedJob(d: ProductionDocument, jobId: Id | undefined): boolean {
   const j = jobId ? d.jobs[jobId] : undefined
   return !!j && j.state === 'failed' && j.error?.code === 'moderated'
-}
-
-/** About how long a video takes to make, said quietly beside its model ("~5 min"; phase 0 T4 and T7). */
-export function waitWords(model: Pick<PlanModel, 'model' | 'provider'>, lengthS: number): string {
-  if (model.provider === 'mock') return '~1 min'
-  const perFifteen: Record<string, number> = { wan3: 5.5, seedance2_5: 9, 'gemini_omni_flash_1.1': 1 }
-  const m = Math.max(1, Math.round((perFifteen[model.model] ?? 1) * Math.max(lengthS, 5) / 15))
-  return ['~', m, ' min'].join('') // a wait, not money
-}
-
-/** Each run being made now, in words: "Making shots 2-5 together", "Making shot 6". */
-export function runProgress(d: ProductionDocument, ui: Pick<UiState, 'jobs'>, videoId: Id | undefined): string[] {
-  const runs = Object.values((videoId && d.videos[videoId]?.runs) || {})
-  const out: string[] = []
-  for (const r of runs) {
-    if (r.state !== 'running') continue
-    const moving = r.job_id ? isMoving(d, r.job_id)
-      : r.shot_ids.some((id) => isMoving(d, jobAt(d, ui, (c) => c.for === 'clip' && c.shotId === id)))
-    if (!moving) continue
-    const words = shotsWords(d, r.shot_ids)
-    out.push(r.job_id ? `Making ${words} together` : r.shot_ids.length > 1 ? `Making ${words}, each landing on the next` : `Making ${words}`)
-  }
-  return out
 }
 
 export type FrameMark = 'pin' | 'guide'
@@ -318,11 +290,6 @@ export function frameMarks(d: ProductionDocument, videoId: Id | undefined, plan:
     else out[s.id] = 'pin'
   }
   return out
-}
-
-/** Run modes as the shot menu needs them. */
-export function isTakeMode(mode: RunMode | undefined): boolean {
-  return mode === 'take' || mode === 'take_refs'
 }
 
 /**

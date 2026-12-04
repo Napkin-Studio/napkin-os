@@ -34,7 +34,7 @@ export function workspacePictureUrl(sha256: string): string | null {
 type Prefix = 'in' | 'out'
 
 /** The prefixes to try, the likelier first: made things are out/, brought things in/. */
-export function prefixesFor(origin: DocAsset['origin'] | undefined): Prefix[] {
+function prefixesFor(origin: DocAsset['origin'] | undefined): Prefix[] {
   return origin === 'generated' || origin === 'mock' ? ['out', 'in'] : ['in', 'out']
 }
 

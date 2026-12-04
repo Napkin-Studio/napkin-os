@@ -4,11 +4,10 @@
 
 import { createMigrationIds, createMigrationSequence, Store } from '@tldraw/store'
 import { describe, expect, it } from 'vitest'
-import { element, ElementType, FORMAT, KINDS, makeSchema, MIGRATIONS, SEQUENCE_ID, sequenceVersion, validateElement, type ElementRecord } from '../src/model/records'
+import { element, ElementType, KINDS, makeSchema, MIGRATIONS, SEQUENCE_ID, sequenceVersion, validateElement, type ElementRecord } from '../src/model/records'
 
 describe('napkin/1 records', () => {
   it('is napkin/1 with no migrations yet', () => {
-    expect(FORMAT).toBe('napkin/1')
     expect(MIGRATIONS.sequenceId).toBe(SEQUENCE_ID)
     expect(sequenceVersion()).toBe(0)
   })

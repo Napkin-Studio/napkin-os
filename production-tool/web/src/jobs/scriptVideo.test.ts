@@ -14,7 +14,7 @@ import { MockRelay } from '../relay/mock'
 import { addScene } from '../script/edits'
 import { nextStep } from '../script/nextStep'
 import { addFrame, addShots, asset, id, job, MAYA, modelStore } from '../test/model'
-import { clipSource, makeClip, traySummary } from './clips'
+import { clipSource, makeClip } from './clips'
 import { fixesInFrame } from './fix'
 import { planFor } from './follow'
 import type { FrameDeps } from './frames'
@@ -238,12 +238,6 @@ describe('clips straight from the script (3.5)', () => {
     expect(fixesInFrame(doc(store), shotId, [{}], true)).toBe(false)
   })
 
-  it('the tray says what each clip is made from', () => {
-    expect(traySummary(['frame', 'frame'])).toBe('2 clips from frames')
-    expect(traySummary(['words', 'words', 'words'])).toBe('3 clips from the script\'s words, no frames')
-    expect(traySummary(['frame', 'words', null])).toBe('2 clips · 1 from frames, 1 from the script\'s words')
-    expect(traySummary([null])).toBe('No clip can be made yet')
-  })
 })
 
 describe('the Script editor\'s next step', () => {

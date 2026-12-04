@@ -33,7 +33,7 @@ export const BRIEF_OPS: readonly Op[] = ['write', 'shot_list', 'generate', 'fram
 /** The spine parts each op's director reads, in the relay's priority order (relay/brief.py BUDGET, parts_of; a relay
  *  test compares them): what "What the X agent will send" lists (UAT 2026-11-21: Draw frame listed every part, and
  *  a frame reads only the don'ts, tone, feel, audience and mandatories). */
-export const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
+const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
   write: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
   shot_list: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'format', 'insight'],
   generate: ['donts', 'tone', 'feel'],
@@ -48,7 +48,7 @@ export const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
 }
 
 /** The part of a spine an op's director reads (its parts only; the relay cuts them to its budget). */
-export function spineForOp(spine: BriefSpine, op: Op | undefined): BriefSpine {
+function spineForOp(spine: BriefSpine, op: Op | undefined): BriefSpine {
   const parts = op ? BRIEF_PARTS[op] : undefined
   if (!parts) return spine
   return Object.fromEntries(Object.entries(spine).filter(([k]) => (parts as readonly string[]).includes(k))) as BriefSpine
@@ -235,7 +235,7 @@ export function legalOf(spine: BriefSpine | undefined): string | undefined {
 }
 
 /** JobInput.brief: the title and the spine, nothing else of the brief. */
-export const jobBrief = (b: BriefNode): JobBrief => ({ title: b.title.slice(0, 200) || 'Brief', spine: { ...b.spine }, ...(b.route ? { route: jobRoute(b.route) } : {}) })
+const jobBrief = (b: BriefNode): JobBrief => ({ title: b.title.slice(0, 200) || 'Brief', spine: { ...b.spine }, ...(b.route ? { route: jobRoute(b.route) } : {}) })
 
 /**
  * The job's input with the node's brief added (on the director-backed ops), and its inputs row. No brief, or
@@ -260,7 +260,7 @@ export function withBrief(d: Doc, op: Op, node: LinkEndpoint, input: JobInput): 
 }
 
 /** The project's Brief node when it has exactly one; undefined with none or several. */
-export function onlyBrief(d: Doc): BriefNode | undefined {
+function onlyBrief(d: Doc): BriefNode | undefined {
   const all = briefsList(d)
   return all.length === 1 ? all[0] : undefined
 }
@@ -305,7 +305,7 @@ export function freshness(b: BriefNode, now: Pick<OsBriefRead, 'dataSha256'>): B
 }
 
 /** The spine parts that differ between two spines (what the notice and the decision name). */
-export function spineChanges(a: BriefSpine, b: BriefSpine): BriefSpinePart[] {
+function spineChanges(a: BriefSpine, b: BriefSpine): BriefSpinePart[] {
   return BRIEF_SPINE_PARTS.filter((p) => JSON.stringify(a[p] ?? null) !== JSON.stringify(b[p] ?? null))
 }
 
@@ -331,7 +331,7 @@ export function briefNotice(b: BriefNode, now: OsBriefRead): BriefNotice | null 
 }
 
 /** The nodes taking a brief update makes out of date: what it feeds, and what those drive (scope's reach). */
-export function briefReach(d: Doc, briefId: Id): LinkEndpoint[] {
+function briefReach(d: Doc, briefId: Id): LinkEndpoint[] {
   const out = new Map<Id, LinkEndpoint>()
   const nodes: { kind: LinkEndpoint['kind']; id: Id }[] = [
     ...Object.values(d.scripts ?? {}).map((x) => ({ kind: 'script' as const, id: x.id })),
@@ -384,9 +384,6 @@ export async function keepVersion(store: DocumentStore, briefId: Id, now: Pick<O
     if (x) x.source = { ...x.source, kept: now.dataSha256 as BriefNode['source']['data_sha256'] }
   }, `keep the brief ${named(b.title, b.source.version)}`, 'Brief Maker has a newer version; it was not taken')
 }
-
-/** Whether a stale mark came from a brief update (the amber "brief changed" mark, not a frame's). */
-export const staleFromBrief = (m: StaleMark): boolean => m.caused_by.kind === 'brief'
 
 // ── The Review flags: a job that breaks a mandatory or a don't (never blocking) ────────────────────
 

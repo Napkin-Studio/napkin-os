@@ -22,7 +22,7 @@ export interface HttpRelayOptions {
   host?: string
   /** The workspace: GET /session by default, asked once. */
   tenant?: () => Promise<string>
-  /** The library document the open project is (its id in the route), or null on Home. */
+  /** The library document the open project is (its id in the route), or null when none is open. */
   doc: () => string | null
 }
 

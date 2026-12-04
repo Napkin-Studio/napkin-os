@@ -1,10 +1,10 @@
 """Where artifacts live: S3 behind CloudFront (Lambda) or a local directory
 served by the dev server. Keys: in/sha256:<hex> (uploads), out/sha256:<hex>
 (provider outputs), out/w<w>/sha256:<hex> (a picture at most w wide, sized.py), ads/<jobId>.mp4 and ads/<jobId>.json (stitch), ads/cuts/<jobId>.* (a cutdown),
-library/<participantId>/… (the person's library, library.py), clan/<participantId>/… (saved
-projects, projects.py) and cards/<hex>.json (cards.py).
+library/<participantId>/… (the person's library, library.py) and cards/<hex>.json (cards.py);
+clan/<participantId>/… holds projects saved before they moved to the library (2026-11-23).
 
-get, list_keys and delete are for reading a saved project back and for scripts/prune_workspaces.py."""
+get, list_keys and delete are for sizing pictures (sized.py) and scripts/prune_workspaces.py."""
 
 from __future__ import annotations
 

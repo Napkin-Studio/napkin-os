@@ -21,7 +21,7 @@ type Doc = ProductionDocument
 type Box = { x: number; y: number; w: number; h: number }
 
 /** The gap between a node and the one made beside it. */
-export const BESIDE_GAP = 96
+const BESIDE_GAP = 96
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -99,7 +99,7 @@ export async function storyboardFor(env: NodeEnv, scriptId: string): Promise<{ s
 }
 
 /** A new Storyboard beside a script, driven by it, always a new one (never the project's main storyboard). */
-export async function newStoryboardFor(env: NodeEnv, scriptId: string): Promise<{ storyboardId: string; el: CanvasElement }> {
+async function newStoryboardFor(env: NodeEnv, scriptId: string): Promise<{ storyboardId: string; el: CanvasElement }> {
   const d = env.doc.get()
   const made = newEntity(d, 'storyboard')
   // Named after the script that drives it (UAT round 4 A18: Script "Copperell Refill" drove "Storyboard 2").

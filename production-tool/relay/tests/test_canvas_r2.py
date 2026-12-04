@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 
+import pytest
 from PIL import Image
 
 import formats
@@ -79,7 +80,7 @@ GENERATE = {"op": "generate", "providerJob": {"provider": "runway", "model": "ge
 
 def director(reply):
     wire = Wire(Client(), reply)
-    d = Director(ModelPort(wire, "m", timeout=20), PROMPTS, {"runway": RUNWAY}, prompt_version="director.v16")
+    d = Director(ModelPort(wire, "m", timeout=20), PROMPTS, {"runway": RUNWAY}, prompt_version="director.v17")
     return d, wire
 
 
@@ -144,10 +145,11 @@ def test_the_relays_lines_are_outside_dexs_budget():
         raise AssertionError("400 added should be refused")
 
 
-def test_v16_says_the_new_lines():
-    text = (PROMPTS / "director.v16.md").read_text()
+@pytest.mark.parametrize("version", ["director.v17", "director.v18"])
+def test_the_prompts_say_the_new_lines(version):
+    text = (PROMPTS / f"{version}.md").read_text()
     assert NO_OTHER_BRANDS in text and "not a copy of it" in text
-    assert "continue from @previous" not in text and "continue from @previous" in (PROMPTS / "director.v15.md").read_text()
+    assert "continue from @previous" not in text
 
 
 # ── R2-14: tags that read ────────────────────────────────────────────────────

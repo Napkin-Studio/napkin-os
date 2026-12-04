@@ -22,7 +22,7 @@ the op, once (Job.fallbackFrom and fallbackReason say so). Moderation and invali
 Every route but GET /health and GET /config takes its person from the identity seam (identity.py,
 features/drop-hackathon-extras.clan); no person is a 401. The person's agency is their tenant
 (features/os-sign-in.clan): a tenant that is missing from the tenants table or not enabled is a 403
-flag_off, saved projects and the library are the tenant's (shared by everyone in the agency), and
+flag_off, the library is the tenant's (shared by everyone in the agency), and
 every job carries the internal _tenant.
 
 Each request only ever advances its own job, and the scheduled sweep advances
@@ -52,7 +52,6 @@ import writer as writers
 import connected
 import cutdowns
 import soften
-import projects
 import sameness
 import sized
 import time_rules
@@ -187,14 +186,12 @@ def free_resize(req: dict) -> bool:
     if req.get("op") == "cutdown":
         return (inp.get("cutdown") or {}).get("step", "render") in ("plan", "render")
     return req.get("op") == "resize" and (inp.get("resize") or {}).get("method") in formats.FREE_METHODS
-QUESTION_ID = re.compile(r"^q_[0-9A-HJKMNP-TV-Z]{26}$")
 
 
 def crew_for(op: str) -> str:
     """Who works an op (ui-behaviour 5.1; clan-store's attribution.crewFor)."""
-    return {"shot_list": "dex", "frame_edit": "dex", "bridge": "dex", "write": "skye", "cutout": "rhea",
-            "upscale": "rhea", "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
-            "transcribe": "ellis", "check": "jude"}.get(op, "wren")
+    return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
+            "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie"}.get(op, "wren")
 TERMINAL = {"completed", "failed", "cancelled", "uncertain"}
 
 def whole_picture_models(sheet: dict, op: str) -> list[str]:
@@ -215,11 +212,6 @@ UNKNOWN_PRICE_USD = 1.0      # reserved for an op whose sheet has no price
 QUEUE_TIMEOUT_S = {"image": 1800, "video": 1800}
 NOT_ON = "The Production Tool is not on for your agency yet."
 TENANT_TTL_S = 30
-# The document routes retired for one release (features/production-in-library.clan): projects live in
-# the library now. Any method answers 410 `gone`; deleting the code is a follow-up.
-GONE_PATHS = {"/clan", "/projects"}
-GONE_PREFIXES = ("/clan/", "/projects/")
-GONE_MESSAGE = "Reload the page: projects now live in the library."
 KEY = re.compile(r"^[a-z][a-z0-9]{1,23}$")
 ASSET_SHA = re.compile(r"^(?:sha256:)?([0-9a-f]{64})$")
 NO_PICTURE = "No such picture."
@@ -231,7 +223,7 @@ STATUS_ERRORS = {
     "invalid_input": 400, "unauthorised": 401, "blocked": 403, "flag_off": 403, "not_allowed": 403,
     "quota_exhausted": 429, "queue_full": 429, "limit_reached": 429, "spend_stop": 503, "capability_missing": 422,
     "moderated": 422, "provider_failed": 502, "provider_unavailable": 503, "timeout": 504,
-    "uncertain": 409, "conflict": 409, "gone": 410, "internal": 500,
+    "uncertain": 409, "conflict": 409, "internal": 500,
 }
 
 # ── Fix this moment (features/clip-moment-edit.clan) ─────────────────────────
@@ -246,7 +238,6 @@ PATCH_BUSY = "A fix is already running on this take ({window}). Wait for it to l
 PATCH_UNAVAILABLE = ("Aleph 2 on Runway isn't available on our account right now, so nothing was made. "
                      "Try again later, or remake the whole clip.")
 PATCH_SPLICE_FAILED = "The fix was made, but it could not be put back into the take. Fix this moment again."
-PATCH_ROUTES = ("fix", "remake")
 
 
 def mss(s: float) -> str:
@@ -422,8 +413,6 @@ class Relay:
             return 200, self.config()
         if method == "GET" and path == "/health":
             return 200, {"ok": True}
-        if path in GONE_PATHS or path.startswith(GONE_PREFIXES):
-            raise ApiError("gone", GONE_MESSAGE)  # projects moved to the library (features/production-in-library.clan)
         who = self._auth(method, signed, headers, body)
         ctx["participant"] = who["pid"]
         ctx["doc"] = who.get("doc")
@@ -579,7 +568,7 @@ class Relay:
 
     @staticmethod
     def _workspace(who: dict) -> str:
-        """Where the person's saved projects and library live: their agency's (tenants/{id}/)."""
+        """Where the person's library lives: their agency's (tenants/{id}/)."""
         return who["tenant"]["id"]
 
     def _not_blocked(self, who: dict) -> None:
@@ -708,8 +697,7 @@ class Relay:
         policy = self._policy(who["tenant"]["id"])
         out = {"participantId": pid, "handle": who["h"], "team": who.get("t") or "", "workspace": workspace,
                "tenant": dict(who["tenant"]), "allow": policy["allow"],
-               "quotas": self.remaining(pid) if policy["dailyQuotas"] else None,
-               "projects": self._projects().count(workspace)}
+               "quotas": self.remaining(pid) if policy["dailyQuotas"] else None}
         if who.get("name"):
             out["name"] = who["name"]
         if self._dog_on():
@@ -787,9 +775,6 @@ class Relay:
             return key
         self.blobs.put(made, out[0], out[1])
         return made
-
-    def _projects(self) -> projects.Projects:
-        return projects.Projects(self.blobs, lambda: iso(self.clock()))
 
     # ── the workspace library ───────────────────────────────────────────────
     def library_route(self, who: dict, method: str, path: str, body: bytes | None, ctx: dict) -> dict:

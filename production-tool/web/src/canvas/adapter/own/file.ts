@@ -1,11 +1,23 @@
 // The own engine's scene inside an export (features/engine-adapter.clan): a
-// read-only JSON projection, canvas.napkin.json, never read back. engine-store
-// replaces the browser snapshot with the live store and the .clan checkpoint
-// (human/assets/canvas.ybin.zst); this projection stays an export-only file.
+// JSON projection, canvas.napkin.json. engine-store keeps the scene in the live
+// store and the .clan checkpoint (human/assets/canvas.ybin.zst), which wins on
+// opening; the projection is read back (projects/openFile.ts) only for a project
+// whose .clan carries no scene.
+// A scene the removed Excalidraw engine saved is converted first, as it would be
+// on opening (canvas-engine/src/import/excalidraw.ts; features/pt-cleanup.clan).
 
-import type { CanvasExportFile, CanvasSnapshot } from '../../core/canvasAdapter'
+import { convertExcalidraw, elementFromRecord } from '../../../../../canvas-engine/src'
+import type { CanvasElement, CanvasExportFile, CanvasSnapshot } from '../../core/canvasAdapter'
+
+/** The snapshot's elements as the own engine has them (an Excalidraw scene converted). */
+function ownElements(snapshot: CanvasSnapshot | undefined): CanvasElement[] {
+  const live = (snapshot?.elements ?? []).filter((e) => !e.isDeleted)
+  if (!live.length || snapshot?.engine === 'own') return live
+  const { records, points } = convertExcalidraw({ elements: live })
+  return records.map((r) => elementFromRecord(r, points[r.id]) as unknown as CanvasElement)
+}
 
 export function ownExportFile(snapshot: CanvasSnapshot | undefined): CanvasExportFile {
-  const body = { type: 'napkin-canvas', format: 'napkin/1', elements: (snapshot?.elements ?? []).filter((e) => !e.isDeleted) }
+  const body = { type: 'napkin-canvas', format: 'napkin/1', elements: ownElements(snapshot) }
   return { name: 'canvas.napkin.json', bytes: new TextEncoder().encode(JSON.stringify(body)) }
 }

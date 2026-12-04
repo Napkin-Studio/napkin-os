@@ -77,8 +77,6 @@ export function localPoints(bytes: Uint8Array): InkPoint[] {
   return decodePoints(bytes, { x: 0, y: 0 })
 }
 
-export const pointCount = (bytes: Uint8Array) => bytes.length / BYTES_PER_POINT
-
 const naturalSizes = new WeakMap<Uint8Array, { w: number; h: number }>()
 
 /** The extent of a stroke's own points: its record's w/h over this is the scale it is drawn at. */

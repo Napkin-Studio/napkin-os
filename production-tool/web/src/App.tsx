@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useConfig, useRoute, useRouter, useServices, useShell, useUi } from './app/context'
 import { routeFor } from './app/route'
 import { CONFIG_CHOICES, PROVIDER_CHOICES, routedProvider, type ConfigChoice, type ProviderChoice } from './capabilities'
@@ -10,8 +10,6 @@ import { DecisionsDrawer } from './ui/History'
 import { CanvasBar } from './ui/chrome/TopBars'
 import { UndoKeys } from './ui/UndoButtons'
 import { SaveKeys } from './ui/SaveButton'
-import { PhoneReview } from './stages/PhoneReview'
-import { PHONE, useMedia } from './ui/hooks'
 import { PanelsContext, type AssetsTab } from './ui/chrome/panels'
 import { CLAN_DB } from './model/store'
 import { clanDbFor, INDEX_KEY } from './projects/storage'
@@ -47,7 +45,9 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
     toggle: (p: 'history' | 'assets') => { setAssetsTab(null); setPanel((now) => (now === p ? null : p)) },
     openAssets: (tab: AssetsTab) => { setAssetsTab(tab); setAssetsAsk((n) => n + 1); setPanel('assets') },
   }), [panel, assetsTab, assetsAsk])
-  const phone = useMedia(PHONE)
+  const shell = useShell()
+  // Why a link or a project could not open (projects/shell.ts say): shown over the blank film that opened instead.
+  const notice = useSyncExternalStore(shell.subscribe, () => shell.get().notice)
   const [trouble, setTrouble] = useState<string | null>(null)
   useEffect(() => clan?.onTrouble((m) => setTrouble(m)), [clan])
   // The beta's record: where the person is, and what went wrong in front of them.
@@ -61,14 +61,12 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
   useEffect(() => { if (trouble) errorShown('clan-write', trouble) }, [trouble])
   useEffect(() => { if (storeNote) errorShown('store', storeNote) }, [storeNote])
 
-  // A phone gets Phone review whatever the route (ui-behaviour 2.5): watch and leave notes, no editing.
-  if (phone) return <PanelsContext.Provider value={panels}><PhoneReview /></PanelsContext.Provider>
-
   return (
     <PanelsContext.Provider value={panels}>
       {stage === 'character' && !pictureEditor && <CanvasBar />}
       {config.banner && <div className="banner">{config.banner}</div>}
       {storeNote && <div className="storenote" role="status">{storeNote}</div>}
+      {notice && <div className="storenote" role="status">{notice} <button className="btn xs ghost" onClick={() => shell.say(null)}>OK</button></div>}
       {trouble && <div className="storenote" role="alert">That change could not be saved to the .clan and was undone. <button className="btn xs ghost" onClick={() => setTrouble(null)}>OK</button></div>}
       <SaveConflictBox />
       <div className="stage">

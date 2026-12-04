@@ -18,7 +18,7 @@
 import { newUlidId } from '../../../clan-store/src'
 import { clipRefCapacity, modelChoicesFor, modelLabel, resolveQuality, type Sheets } from '../capabilities'
 import { SHEETS } from '../contracts/load'
-import type { CapabilitySheet, ClipQuality, Config, Id, ModelChoice, ProductionDocument, Provider, RunMode, Seam, SeamKind, Shot, VideoJoin, VideoRun } from '../contracts/types'
+import type { CapabilitySheet, ClipQuality, Config, Id, ModelChoice, ProductionDocument, Provider, RunMode, Seam, SeamKind, Shot, VideoJoin } from '../contracts/types'
 import { landUpdate, systemUpdate } from '../doc/store'
 import { currentTake, shotSegment, shotsOf, storyboardOfVideo, takesOf } from '../model/selectors'
 import { makeClip, makeTake, videoQuality } from './clips'
@@ -29,7 +29,7 @@ import { joinKind, planShot, type PlanShot } from './joins'
 export { takeTiming, takeWindows, type Window } from './takeTiming'
 
 /** A clip may be retimed to its shot by at most this much (stitch fit "speed"); a longer one is not end-framed. */
-export const SPEED_MAX = 1.33
+const SPEED_MAX = 1.33
 /** A take's length and shot count when the sheet names none (design 4.3; T4 tested 15 s and 4 shots). */
 export const TAKE_MAX_S = 15
 export const TAKE_MAX_SHOTS = 6
@@ -111,12 +111,12 @@ export function speakerModel(model: PlanModel, sheets: Sheets = SHEETS): PlanMod
 }
 
 /** The model lands a clip on a given last frame closely enough to plan on it. */
-export function canLand(model: PlanModel): boolean {
+function canLand(model: PlanModel): boolean {
   return model.video.lastFrame && model.video.lastFrameFidelity !== 'loose'
 }
 
 /** The model makes takes of several shots. */
-export function canTake(model: PlanModel): boolean {
+function canTake(model: PlanModel): boolean {
   return !!model.video.take?.ok
 }
 
@@ -128,7 +128,7 @@ export function billedS(durationS: number, model: Pick<PlanModel, 'durationsS' |
 }
 
 /** A clip of this shot can be retimed whole to its length (no more than SPEED_MAX faster). */
-export function fitsBySpeed(durationS: number, model: PlanModel): boolean {
+function fitsBySpeed(durationS: number, model: PlanModel): boolean {
   return billedS(durationS, model) / durationS <= SPEED_MAX + 1e-6
 }
 
@@ -301,13 +301,6 @@ export function planRuns(shots: PlanShot[], model: PlanModel, opts: { join?: 'fi
 
 // ── Reading runs ────────────────────────────────────────────────────────────
 
-/** The run a shot was last made in, in `videoId`. */
-export function runOf(d: ProductionDocument, videoId: Id | undefined, shotId: Id): (VideoRun & { id: Id }) | undefined {
-  const runs = (videoId && d.videos[videoId]?.runs) || {}
-  const hit = Object.entries(runs).filter(([, r]) => r.shot_ids.includes(shotId)).sort(([a], [b]) => (a < b ? -1 : 1)).at(-1)
-  return hit ? { ...hit[1], id: hit[0] } : undefined
-}
-
 /** "shot 3", "shots 2-5": the shots' numbers in the storyboard. */
 export function shotsWords(d: ProductionDocument, shotIds: Id[]): string {
   const all = shotsOf(d, d.shots[shotIds[0]]?.storyboard_id).map((s) => s.id)
@@ -319,7 +312,7 @@ export function shotsWords(d: ProductionDocument, shotIds: Id[]): string {
 }
 
 /** How a run is made, in words for History ("as one take"). */
-export function modeWords(mode: RunMode): string {
+function modeWords(mode: RunMode): string {
   return mode === 'take' || mode === 'take_refs' ? 'as one video' : 'one at a time'
 }
 
@@ -339,16 +332,6 @@ export function isOneTake(d: ProductionDocument, videoId: Id | undefined, shotId
   const sb = storyboardOfVideo(d, videoId)
   const all = sb ? shotsOf(d, sb.id).filter((s) => currentTake(d, s.id, videoId)?.job_id === jobId).map((s) => s.id) : []
   return all.length === shotIds.length
-}
-
-/** The plan's take runs whose shots are not one take yet: what "Make shots 1–5 as one take" makes. */
-export function pendingTakes(d: ProductionDocument, videoId: Id | undefined, plan: RunPlan | undefined): PlannedRun[] {
-  return (plan?.runs ?? []).filter((r) => isTakeRun(r) && !isOneTake(d, videoId, r.shotIds))
-}
-
-/** "Make shots 1–5 as one take" (again, when they already are one). */
-export function takeActionLabel(d: ProductionDocument, run: PlannedRun, again = false): string {
-  return `Make ${shotsWords(d, run.shotIds)} as one take${again ? ' again' : ''}`
 }
 
 export interface MakeRunsOpts {

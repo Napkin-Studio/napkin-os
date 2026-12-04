@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import { element, type ElementRecord } from '../src/model/records'
 import { SceneStore } from '../src/model/store'
-import { boundEnds, hitNodeOrLink, linkSegment } from '../src/render/links'
+import { boundEnds, hitNodeOrLink, linkPorts } from '../src/render/links'
+
+/** The segment a bound link's ports make: the source's edge nearest the target to the target's facing edge. */
+const linkSegment = (from: Parameters<typeof linkPorts>[0], to: Parameters<typeof linkPorts>[1]) => {
+  const { a, b } = linkPorts(from, to)
+  return { a, b }
+}
 import { Renderer, type DrawContext } from '../src/render/renderer'
 import { recordsFromElements, elementFromRecord } from '../src/model/elements'
 

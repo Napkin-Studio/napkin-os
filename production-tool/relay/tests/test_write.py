@@ -185,31 +185,19 @@ def test_a_free_instruct_lands_as_a_revise_with_its_note(h):
     assert draft["note"] == "I did what you asked."
 
 
-def test_v6_is_v5_plus_one_length_rule_with_the_band_and_v5_still_loads():
-    """Live test 2026-11-18: a 15 s film drafted at about 60 s on the band. skye.v6 sizes a page by the band's
-    rule (web script/compose.ts roughSeconds = writer.rough_seconds); skye.v5 stays loadable for a rollback."""
+def test_the_prompt_sizes_a_page_by_the_bands_rule_and_keeps_the_spoken_lines_and_v7_still_loads():
+    """Live test 2026-11-18: a 15 s film drafted at about 60 s on the band; since skye.v6 a page is sized by the band's
+    rule (web script/compose.ts roughSeconds = writer.rough_seconds). UAT round 3 (R3-F7): "Make it 10 seconds" cut the
+    whispered line the person had just asked for; since skye.v7 rule 11 keeps every spoken line. skye.v7 stays
+    loadable for a rollback."""
     root = Path(__file__).parent.parent / "prompts"
-    v6 = (root / "skye.v6.md").read_text()
-    assert "10. Length." in v6 and "2.5 words a second" in v6 and "1 s for every 6 words" in v6
-    assert "input.write.too_long" in v6 and "input.brief" in v6
-    old = ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v5")
-    assert old.system.startswith("# Skye · scripts (skye.v5)")
-
-
-def test_v7_is_v6_plus_a_shorter_version_keeps_the_spoken_lines_and_v6_still_loads():
-    """UAT round 3 (R3-F7): "Make it 10 seconds" cut the whispered line the person had just asked for. skye.v7
-    adds rule 11 (a shorter version keeps every spoken line); skye.v6 stays loadable for a rollback."""
-    root = Path(__file__).parent.parent / "prompts"
-    v6 = (root / "skye.v6.md").read_text()
-    v7 = (root / "skye.v7.md").read_text()
-    assert v7.startswith("# Skye · scripts (skye.v7)")
-    assert "11. What a shorter version keeps." in v7 and "word for word" in v7 and "11. " not in v6
-    # Nothing else of v6 changed: v7 is v6 with its title, the fit line's pointer and rule 11.
-    rule11 = v7[v7.index("\n\n11. "):v7.index("\n\nAnswer with the JSON only")]
-    assert v7.replace(rule11, "").replace("(skye.v7)", "(skye.v6)").replace(" Rule 11\n    says what stays.", "") == v6
-    old = ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v6")
-    assert old.system.startswith("# Skye · scripts (skye.v6)")
-    assert ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v7").system.startswith("# Skye · scripts (skye.v7)")
+    for v in ("skye.v7", "skye.v8"):
+        text = (root / f"{v}.md").read_text()
+        assert "10. Length." in text and "2.5 words a second" in text and "1 s for every 6 words" in text, v
+        assert "input.write.too_long" in text and "input.brief" in text, v
+        assert "11. What a shorter version keeps." in text and "word for word" in text, v
+    old = ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v7")
+    assert old.system.startswith("# Skye · scripts (skye.v7)")
 
 
 def test_rough_seconds_is_the_bands_rule():
@@ -249,17 +237,15 @@ def test_settle_keeps_new_beats_inside_the_length():
 
 
 def test_the_prompt_file_is_versioned_and_says_no_chat():
-    for v in ("skye.v1", "skye.v2", "skye.v3", "skye.v4", "skye.v5", "skye.v6", "skye.v7"):
+    for v in ("skye.v7", "skye.v8"):
         text = (Path(__file__).parent.parent / "prompts" / f"{v}.md").read_text()
         assert "You never chat" in text and "No prices, no costs" in text
 
 
-def test_v2_keeps_a_bare_key_and_v1_still_loads():
-    """Owner 2026-10-15: @samurai stays @samurai. skye.v1 stays loadable for a rollback."""
-    v2 = (Path(__file__).parent.parent / "prompts" / "skye.v2.md").read_text()
-    assert "stays `@samurai`" in v2 and "never turn it into one of its views" in v2
-    old = ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v1")
-    assert old.prompt_version == "skye.v1" and old.system.startswith("# Skye · scripts (skye.v1)")
+def test_the_prompt_keeps_a_bare_key():
+    """Owner 2026-10-15: @samurai stays @samurai (since skye.v2)."""
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    assert "stays `@samurai`" in text and "never turn it into one of its views" in text
 
 
 def test_settle_puts_a_swapped_view_back_to_the_bare_key_the_words_name():
@@ -380,20 +366,16 @@ def test_an_answered_question_is_never_answered_again_by_the_relay():
     assert out["question"]["text"] == "Draft the scene as written?" and len(port.asked) == 1
 
 
-def test_v3_says_never_ask_to_do_what_was_pressed_and_v2_still_loads():
-    v3 = (Path(__file__).parent.parent / "prompts" / "skye.v3.md").read_text()
-    assert "no question with one option" in v3 and "one line is enough to draft from" in v3
-    old = ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v2")
-    assert old.system.startswith("# Skye · scripts (skye.v2)")
+def test_the_prompt_says_never_ask_to_do_what_was_pressed():
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    assert "no question with one option" in text  # since skye.v3
 
 
-def test_v4_teaches_the_instruction_field_and_a_real_short_draft_and_v3_still_loads():
-    v4 = (Path(__file__).parent.parent / "prompts" / "skye.v4.md").read_text()
-    # The real draft reads the brief (instruction), never echoes it, and writes a slugline + action.
-    assert "input.write.instruction" in v4 and "never copy it back verbatim" in v4
-    assert "slugline" in v4 and "real short screenplay" in v4
-    old = ModelWriter(FakePort({"writes": []}), contracts_dir(), prompt_version="skye.v3")
-    assert old.system.startswith("# Skye · scripts (skye.v3)")
+def test_the_prompt_teaches_the_instruction_field_and_a_real_short_draft():
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    # The real draft reads the brief (instruction), never echoes it, and writes a slugline + action (since skye.v4).
+    assert "input.write.instruction" in text and "never copy it back verbatim" in text
+    assert "slugline" in text and "real short screenplay" in text
 
 
 def test_the_passthrough_draft_is_a_short_screenplay_from_the_brief_not_an_echo(h):
@@ -420,13 +402,11 @@ def test_the_relay_drafts_through_a_one_option_nudge_with_no_needs_input(h):
     assert job["writes"][0]["lines"][0]["text"] == "A samurai sweeps the hall."
 
 
-def test_v5_is_v4_plus_the_brief_and_reads_it_cut_to_the_write_budget():
+def test_the_prompt_reads_the_brief_cut_to_the_write_budget():
     """features/brief-node.clan: Skye drafts for the linked brief's audience and tone, keeps its mandatories
-    and never writes what a don't rules out; she reads its spine cut to the write op's budget."""
-    root = Path(__file__).parent.parent / "prompts"
-    v4, v5 = (root / "skye.v4.md").read_text(), (root / "skye.v5.md").read_text()
-    assert v5.replace("(skye.v5)", "(skye.v4)", 1).startswith(v4.split("Answer with the JSON only:")[0].split("- `input.answer`")[0])
-    assert "input.brief" in v5 and "never write what a don't rules out" in v5
+    and never writes what a don't rules out (since skye.v5); she reads its spine cut to the write op's budget."""
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    assert "input.brief" in text and "never write what a don't rules out" in text
     port = FakePort({"writes": [{"lines": [{"kind": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
     inp = write_input()
     inp["brief"] = {"title": "First Light brief", "spine": {"proposition": "P" * 150, "audience": "A" * 380, "tone": "T" * 290,

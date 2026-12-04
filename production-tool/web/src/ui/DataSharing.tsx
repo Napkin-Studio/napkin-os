@@ -1,4 +1,4 @@
-// Data sharing (features/tenant-limits.clan): who receives the agency's material, opened from Home's ⋯
+// Data sharing (features/tenant-limits.clan): who receives the agency's material, opened from the film's ▾
 // menu. Read-only: Napkin changes what an agency shares when the agency asks, so the sheet says so.
 // Its words are in sharing.ts. No prices, costs or limits here (owner, 2026-10-13).
 

@@ -136,6 +136,3 @@ export function spineSummary(spine: BriefSpine): string {
   }
   return out.join(', ')
 }
-
-/** Is the spine empty (a brief with none of its parts filled in)? */
-export const spineEmpty = (spine: BriefSpine): boolean => BRIEF_SPINE_PARTS.every((p) => spine[p] === undefined)

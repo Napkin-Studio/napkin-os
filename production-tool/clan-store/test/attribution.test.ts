@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { LocalPatchBus, agentKind, cardsFromRationale, crewFor, jobRationale, landingWhy, opVerb, recordJobOutcome, sawPart, type JobEntry } from '../src/index'
+import { LocalPatchBus, cardsFromRationale, crewFor, jobRationale, opVerb, recordJobOutcome, type JobEntry } from '../src/index'
+import { sawPart } from '../src/attribution'
 import { MAYA, id, jobValue, sha, store } from './fixtures'
 
 /** patch.schema.json Why.rationale maxLength. */
@@ -28,19 +29,11 @@ function realJob(): JobEntry {
 }
 
 describe('attribution: people and the crew', () => {
-  it('names people and crew', () => {
-    expect(agentKind('human:p_maya001')).toBe('person')
-    expect(agentKind('dex')).toBe('crew')
-    expect(agentKind('maya')).toBe('other')
-  })
-
   it('gives each op its verb and its crew member', () => {
     expect([opVerb('shot_list'), crewFor('shot_list')]).toEqual(['plan', 'dex'])
     expect([opVerb('clip'), crewFor('clip')]).toEqual(['render', 'wren'])
     expect([opVerb('clip_patch'), crewFor('clip_patch')]).toEqual(['edit', 'edie'])
     expect([opVerb('cutout'), crewFor('cutout')]).toEqual(['retouch', 'rhea'])
-    expect([opVerb('check'), crewFor('check')]).toEqual(['check', 'jude'])
-    expect([opVerb('read'), crewFor('read')]).toEqual(['read', 'ellis'])
     expect([opVerb('write'), crewFor('write')]).toEqual(['write', 'skye'])
   })
 
@@ -67,13 +60,6 @@ describe('attribution: people and the crew', () => {
     j.director!.input = { refs: [{ tag: 'in_1', role: 'character' }, { tag: 'in_2', role: 'other' }], text: 'the two on a bench', brief: { donts: [] }, context: [{}, {}] }
     expect(jobRationale(j)).toContain('given: in_1 character, in_2 other; words "the two on a bench"; brief; 2 context')
     expect(jobRationale(realJob())).not.toContain('given:')
-  })
-
-  it('a landing is the crew member\'s, citing the job', () => {
-    const w = landingWhy('doc1', realJob(), `frames[${id('frame', 1)}]`)
-    expect(w.agent).toBe('wren')
-    expect(w.action).toBe(`render frames[${id('frame', 1)}]`)
-    expect(w.cites).toEqual([`doc1#jobs[${id('job', 0)}]`])
   })
 
   it('cards ride at the end of a rationale and read back', () => {
@@ -159,7 +145,7 @@ describe('attribution: people and the crew', () => {
       await s.create({ person: MAYA })
       const j = longJob()
       const { id: jobId, ...value } = j as unknown as { id: string } & Record<string, unknown>
-      const why = landingWhy(s.documentId(), j, `frames[${id('frame', 1)}]`, cards)
+      const why = { action: `render frames[${id('frame', 1)}]`, agent: j.crew, rationale: jobRationale(j, cards), cites: [`${s.documentId()}#jobs[${jobId}]`] }
       const r = await new LocalPatchBus(s).apply({ patches: [{ op: 'create', entity: 'jobs', id: jobId, value, base_version: 0 }], why })
       expect(r.refused).toEqual([])
       expect(r.applied).toBe(true)

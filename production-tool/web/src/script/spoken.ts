@@ -6,15 +6,15 @@
 
 import type { Beat } from '../contracts/types'
 
-export const SPOKEN_RATE = 2.5
-export const WHISPER_RATE = 2.0
-export const LEAD_IN_S = 0.5
-export const TAIL_S = 0.5
+const SPOKEN_RATE = 2.5
+const WHISPER_RATE = 2.0
+const LEAD_IN_S = 0.5
+const TAIL_S = 0.5
 
 const SOFT = /\b(?:whisper\w*|murmur\w*|mutter\w*|hush\w*|softly|under (?:her|his|their) breath)\b/i
 
 /** The seconds a line's words take to say: whispered (its parenthetical says so) slower. */
-export function spokenSeconds(text: string, parenthetical?: string): number {
+function spokenSeconds(text: string, parenthetical?: string): number {
   const words = (text.match(/[\p{L}\p{N}']+/gu) ?? []).length
   return words / (SOFT.test(parenthetical ?? '') ? WHISPER_RATE : SPOKEN_RATE)
 }

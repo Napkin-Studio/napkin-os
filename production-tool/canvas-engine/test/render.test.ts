@@ -8,7 +8,7 @@ import { encodePoints } from '../src/model/points'
 import { element } from '../src/model/records'
 import { SceneStore } from '../src/model/store'
 import { BitmapCache } from '../src/render/bitmaps'
-import { backingBytes, deviceClass, drawDpr, MAX_DPR } from '../src/render/caps'
+import { backingBytes, drawDpr, MAX_DPR } from '../src/render/caps'
 import { Renderer, type DrawContext, type PathLike } from '../src/render/renderer'
 import { LIGHT_INK } from '../src/ink/palette'
 
@@ -46,12 +46,6 @@ describe('caps', () => {
     expect(drawDpr(3)).toBe(MAX_DPR)
     expect(drawDpr(0)).toBe(1)
     expect(backingBytes({ width: 100, height: 50 }, 3, 1)).toBe(200 * 100 * 4)
-  })
-
-  it('an iPad gets the smaller cache', () => {
-    expect(deviceClass({ userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)' })).toBe('ipad')
-    expect(deviceClass({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 })).toBe('ipad')
-    expect(deviceClass({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', maxTouchPoints: 0 })).toBe('desktop')
   })
 })
 

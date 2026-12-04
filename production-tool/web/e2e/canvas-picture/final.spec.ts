@@ -48,7 +48,7 @@ async function shot(page: Page, name: string) {
 }
 
 test('Final on v1, then edited to v2: the strip says v1 is the Final; un-marking removes it from the project', async ({ page }) => {
-  await page.goto('/?engine=own&mockDelay=300')
+  await page.goto('/?mockDelay=300')
   await page.waitForFunction(() => !!window.__seed, null, { timeout: 30_000 })
   await page.evaluate(() => window.__seed.canvas())
   await page.waitForFunction(() => !!window.__canvas)

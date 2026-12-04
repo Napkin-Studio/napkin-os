@@ -19,7 +19,7 @@ whole film at their times, fading in and out with their alpha. The film is exact
 Every input is scaled and padded to one size (the
 first clip's, even, at most 1280 on the long side), 24 fps. The sound is each clip's own, as the cut-downs
 keep it (owner 2026-11-18, until the Sound feature mixes one): placed, sped, faded and crossfaded with its
-picture; a gap, a still, a clip with no sound, the end card and the roll-up are silent. The result
+picture; a gap, a still, a clip with no sound and the end card are silent. The result
 is written like stitch's: {"ok", "sha256", "bytes", "w", "h", "durationS", "lengthS"}.
 """
 

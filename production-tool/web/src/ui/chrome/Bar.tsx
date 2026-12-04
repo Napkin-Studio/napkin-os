@@ -1,6 +1,6 @@
 // The pieces every top bar of the approved UI is made of (docs/production-tool/ui-mocks,
-// Main.dc.html; ui-behaviour 3.1): the brand, the back button, an editor's
-// title with its node mark, the people here and the account button with its menu.
+// Main.dc.html; ui-behaviour 3.1): the back button, an editor's title with its
+// node mark, and the account button with its menu.
 
 import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useShell } from '../../app/context'
@@ -12,18 +12,6 @@ import { useLook } from '../shell/lookContext'
 import { behindNapkinOs, signOut } from '../../relay/access'
 import './chrome.css'
 
-/** "Napkin Studio", "Production" in tool blue, and the project's name in grey (it shrinks first).
- *  `wordmark` false (a tight bar): "Napkin Studio" hides; the Home mark is the logo already. */
-export function Brand({ project, wordmark = true }: { project?: string; wordmark?: boolean }) {
-  return (
-    <>
-      {wordmark && <span className="pt-studio">Napkin Studio</span>}
-      <span className="pt-tool">Production</span>
-      {project && <span className="pt-project pt-shrink" title={project}>{project}</span>}
-    </>
-  )
-}
-
 /** ← and where it goes; `short` (a tight bar): the arrow alone, its words in the label and tooltip. */
 export function BackButton({ label, onClick, short = false }: { label: string; onClick: () => void; short?: boolean }) {
   return (
@@ -31,8 +19,6 @@ export function BackButton({ label, onClick, short = false }: { label: string; o
       title={`Back to ${label} (Ctrl+[)`}><span aria-hidden="true">←</span>{!short && label}</button>
   )
 }
-
-export const BarSep = () => <span aria-hidden="true" className="pt-sep" />
 
 export type NodeKind = 'script' | 'storyboard' | 'video' | 'frame' | 'sound'
 
@@ -52,13 +38,6 @@ export function NodeIcon({ kind, size = 20 }: { kind: NodeKind; size?: number })
       {p[kind]}
     </svg>
   )
-}
-
-/** The people in this project besides you. Live presence comes with live-sync; until then there is
- *  no one else to show, and the bar shows nothing rather than a pretend "here". */
-export function Presence({ line }: { line?: string }) {
-  if (!line) return null
-  return <div className="pt-presence">{line}</div>
 }
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }, { id: 'system', label: 'System' }]

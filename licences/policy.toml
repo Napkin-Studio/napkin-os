@@ -157,24 +157,6 @@ approved_by = "Shrey (2026-10-13 decision)"
 date = "2026-10-13"
 
 # ---- clarifications --------------------------------------------------------------
-[[clarification]]
-package = "fuzzy"
-ecosystem = "npm"
-version = "0.1.3"
-licence = "MIT"
-licence_file = "package/LICENSE-MIT"
-licence_file_sha256 = "a4aca837172fb1f6188c426e38835202e96bc853e25b7029cc5c933964f8401e"
-reason = "package.json has no license field; LICENSE-MIT is the MIT text (Matt York, 2012)."
-
-[[clarification]]
-package = "khroma"
-ecosystem = "npm"
-version = "2.1.0"
-licence = "MIT"
-licence_file = "package/license"
-licence_file_sha256 = "66b333b0f66759a0b710459e03f7029abe17f4358114a128d2c972e642961b49"
-reason = "package.json has no license field; the license file is the MIT text."
-
 # Build tier: layers-service's test dependency. Its wheel's LICENSE is Apache-2.0, and it
 # bundles PostgreSQL 16's binaries (PostgreSQL licence).
 [[clarification]]

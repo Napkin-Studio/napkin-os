@@ -18,7 +18,7 @@ const TYPES: Record<string, { wob: number[]; breath: number }> = { scan: { wob: 
 
 let done = false
 /** Adds the production roles to the engine; idempotent, and harmless where the engine is absent (tests without it). */
-export function registerProductionRoles(): void {
+function registerProductionRoles(): void {
   if (done) return
   done = true
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

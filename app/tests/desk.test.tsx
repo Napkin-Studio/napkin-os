@@ -155,6 +155,14 @@ test('the empty desk: the greeting says to add the first client, the row has onl
   assert.doesNotMatch(html, /p33-desk"/)
 })
 
+test('no clients but loose work: Pick up still lists it, so a film from a bare link can be found again', () => {
+  const html = desk(data([], [item(null, 'ie.napkin.production', { title: 'Loose film' })]))
+  assert.match(html, /Add your first client to start their desk\./)
+  assert.match(html, /data-testid="unassigned">1 piece of work is not attached to a client yet\./)
+  assert.match(html, /p33-desk"/)
+  assert.match(html, /data-testid="pick-row"[^>]*>.*Loose film.*No client/)
+})
+
 test('a desk with clients but no work says so in each section', () => {
   const html = desk(data([client(0)]))
   assert.match(html, /Nothing to pick up yet\. Open a client to start the first piece of work\./)

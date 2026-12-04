@@ -174,7 +174,7 @@ def _claude(reply):
     from test_director import PROMPTS, FakeWire
     wire = FakeWire(_copy.deepcopy(reply), _copy.deepcopy(reply))
     d = ClaudeDirector(Director(ModelPort(wire, "claude-haiku-4-5", timeout=5), PROMPTS,
-                                {"runway": load_sheet("runway")}, prompt_version="director.v8"))
+                                {"runway": load_sheet("runway")}, prompt_version="director.v18"))
     return d, wire
 
 

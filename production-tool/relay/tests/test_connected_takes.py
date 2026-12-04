@@ -334,7 +334,7 @@ def canned_take(prompt: str) -> dict:
 def direct_take(prompt: str) -> dict:
     sheet = effective_sheet(SHEET, "clip", "wan3")
     d = Director(ModelPort(FakeWire(canned_take(prompt)), "claude-haiku-4-5", timeout=5), PROMPTS,
-                 {"runway": sheet}, prompt_version="director.v9")
+                 {"runway": sheet}, prompt_version="director.v18")
     return d.run("clip", to_wire("clip", take_input()), "runway").output["providerJob"]
 
 
@@ -354,7 +354,7 @@ def test_dexs_take_prompt_that_times_it_otherwise_is_refused():
 
 
 def test_the_v9_clip_section_says_how_each_mode_is_written():
-    d = Director(None, PROMPTS, {}, prompt_version="director.v9")
+    d = Director(None, PROMPTS, {}, prompt_version="director.v18")
     text = d.system_for("clip")
     for words in ("`take`", "`take_refs`", "`frames`", "`redo_window`", "Shot k [a-b s]", "at most 300 characters",
                   connected.LANDING):

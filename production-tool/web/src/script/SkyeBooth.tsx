@@ -19,7 +19,7 @@ import { shareSeconds, type SkyeScope, type Span } from './skyeBoothModel'
 type Doc = ProductionDocument
 type StartOpts = { selection?: Span; seconds?: number; explicit?: boolean; instruction?: string; mode?: WriteMode }
 
-export const SKYE_PLACEHOLDER = 'Tell the Script agent what to write or change…'
+const SKYE_PLACEHOLDER = 'Tell the Script agent what to write or change…'
 
 export interface SkyeBoothProps {
   booth: BoothState

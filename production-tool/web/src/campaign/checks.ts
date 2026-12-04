@@ -135,7 +135,7 @@ function typedDrawnCount(laid: readonly { kind: string }[]): number {
 }
 
 /** An Ignore stays on a check while its result stands. */
-export function keepIgnores(before: Checks | undefined, after: Checks): Checks {
+function keepIgnores(before: Checks | undefined, after: Checks): Checks {
   for (const [code, c] of Object.entries(after) as [FormatCheckCode, FormatCheck][]) {
     const was = before?.[code]
     if (was?.ignored && was.result === c.result) c.ignored = was.ignored

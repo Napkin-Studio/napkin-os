@@ -94,8 +94,8 @@ Branches are `feat/<slug>`. Pull requests go into `develop` and are squash-merge
   runs each step through the relay and the real Runway adapter against a stand-in of Runway, and checks every request against the provider's published schema.
 - **Refresh those schemas:** `uv run --frozen --python 3.12 python scripts/refresh_provider_schemas.py`
   in `production-tool/relay` (`--check` shows what changed).
-- **Cost per ad:** `scripts/ad_costs.py` (contracts/cost-model.json priced by contracts/pricing.py). Live checks a person runs: `scripts/live_check_aleph2.sh`, `scripts/live_check_stop_charge.sh`.
-- **A real run, with a spending cap:** `scripts/pathway_smoke.py --live --max-usd 1 --image-url
-  <https picture>`. It's a dry run without `--live`, and reads keys only from your environment.
+- **Cost per ad:** `scripts/ad_costs.py` (contracts/cost-model.json priced by contracts/pricing.py). Live checks a person runs (in `production-tool/relay`): Aleph 2 access, `scripts/runway_smoke.py --live --max-usd 2 --ops clip_edit --video-url <https 4 s mp4> --input-s 4 --range 1-3 --keyframe-url <https image>`; a stopped render's charge, `scripts/runway_smoke.py --live --max-usd 2 --ops clip --model veo3.1_fast --duration 4 --image-url <https image> --cancel-after 15`.
+- **A real run, with a spending cap:** `scripts/runway_smoke.py --live --max-usd 1 --image-url
+  <https picture> --video-url <https clip>`. It's a dry run without `--live`, and reads the key only from your environment.
 - **The provider reference page:** regenerate it with `scripts/provider_reference.py` after a sheet
   or schema changes; a test fails until you do.

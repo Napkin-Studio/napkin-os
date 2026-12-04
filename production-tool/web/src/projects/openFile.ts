@@ -1,8 +1,11 @@
 // Open a file (features/project-home.clan): an Export zip (export.ts: the .clan,
-// assets/<sha256>.<ext> and canvas.excalidraw; or document.json when it was made
+// assets/<sha256>.<ext> and canvas.napkin.json; or document.json when it was made
 // without the .clan engine) or a bare .clan becomes a new project. Its pictures
 // go into the shared blob store (each checked against its hash) and its canvas
-// is put back.
+// is put back: the .clan's own scene first (its checkpoint), else the zip's canvas
+// file. An older zip's canvas.excalidraw is an Excalidraw scene, marked so, and the
+// own engine converts it as it opens (canvas-engine/src/import/excalidraw.ts;
+// Excalidraw itself was removed, features/pt-cleanup.clan).
 
 import { unzipSync } from 'fflate'
 import { sha256Hex } from '../../../clan-store/src'
@@ -30,6 +33,22 @@ export interface Unpacked {
 
 export class NotAProject extends Error {}
 
+/** The zip's canvas file as a snapshot: the own engine's projection, else an older export's Excalidraw scene. */
+function canvasOf(entries: Record<string, Uint8Array>): CanvasSnapshot | undefined {
+  const read = (name: string) => {
+    try {
+      return entries[name] ? (JSON.parse(new TextDecoder().decode(entries[name])) as Partial<CanvasSnapshot>) : null
+    } catch {
+      return null // no canvas then; the document still comes in
+    }
+  }
+  const own = read('canvas.napkin.json')
+  if (own?.elements) return { engine: 'own', elements: own.elements, files: {} }
+  const old = read('canvas.excalidraw')
+  if (old) return { engine: 'excalidraw', elements: old.elements ?? [], files: old.files ?? {} }
+  return undefined
+}
+
 export async function unpackFile(bytes: Uint8Array, fileName: string): Promise<Unpacked> {
   let entries: Record<string, Uint8Array>
   try {
@@ -52,12 +71,7 @@ export async function unpackFile(bytes: Uint8Array, fileName: string): Promise<U
     }
   } else throw new NotAProject('That zip has no .clan in it: choose an Export zip or a .clan file.')
 
-  if (entries['canvas.excalidraw']) {
-    try {
-      const scene = JSON.parse(new TextDecoder().decode(entries['canvas.excalidraw'])) as Partial<CanvasSnapshot>
-      out.canvas = { elements: scene.elements ?? [], files: scene.files ?? {} }
-    } catch { /* no canvas then; the document still comes in */ }
-  }
+  out.canvas = canvasOf(entries)
   for (const [path, data] of Object.entries(entries)) {
     const m = /^assets\/([0-9a-f]{64})\.(\w+)$/.exec(path)
     if (!m) continue

@@ -44,11 +44,6 @@ export function linkRuleFor(from: string, to: string, role: string, boardPurpose
   return { refused: `A ${from} does not feed a ${to} as ${role}.` }
 }
 
-/** canLink(): whether a link may be made (examples/links.json). */
-export function canLink(from: string, to: string, role: string, boardPurpose?: string): boolean {
-  return 'rule' in linkRuleFor(from, to, role, boardPurpose)
-}
-
 const key = (e: Endpoint) => `${e.kind}:${e.id}`
 
 /** Whether adding from→to would close a loop among the links (ui-behaviour 3.4: "That would make a loop."). */

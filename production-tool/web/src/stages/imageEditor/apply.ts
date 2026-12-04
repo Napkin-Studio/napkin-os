@@ -13,7 +13,7 @@ import type { DocumentStore } from '../../doc/types'
 
 export interface Edited { sha: string; bytes: number; w: number; h: number; edits: Frame['edits'] }
 
-export function applyEdited(d: ProductionDocument, shotId: string, parentId: string, out: Edited): Frame | undefined {
+function applyEdited(d: ProductionDocument, shotId: string, parentId: string, out: Edited): Frame | undefined {
   const shot = d.shots[shotId]
   const parent = d.frames[parentId]
   if (!shot || !parent) return undefined
@@ -84,7 +84,7 @@ function keepOriginal(d: ProductionDocument, pic: CanvasPicture, now: string): F
   return f
 }
 
-export function applyPictureEdited(d: ProductionDocument, pic: CanvasPicture, out: Edited, now = new Date().toISOString()): Frame | undefined {
+function applyPictureEdited(d: ProductionDocument, pic: CanvasPicture, out: Edited, now = new Date().toISOString()): Frame | undefined {
   if (!d.assets[out.sha]) {
     d.assets[out.sha] = { sha256: out.sha, kind: 'image', mime: 'image/png' as Mime, bytes: out.bytes, w: out.w, h: out.h,
       origin: 'edited' }
@@ -121,7 +121,7 @@ export async function applyPictureEditedStep(store: DocumentStore, pic: CanvasPi
 }
 
 /** Show an earlier (or later) version of a canvas picture again: it becomes the latest picked. */
-export function pickPictureVersion(d: ProductionDocument, frameId: string, now = new Date().toISOString()): boolean {
+function pickPictureVersion(d: ProductionDocument, frameId: string, now = new Date().toISOString()): boolean {
   const f = d.frames[frameId]
   if (!f?.node) return false
   const shown = currentPictureFrame(d, f.node)

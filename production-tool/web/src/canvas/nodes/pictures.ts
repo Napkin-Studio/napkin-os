@@ -1,7 +1,7 @@
 // Pictures onto a canvas that has no picture tool of its own (our own engine; ui-behaviour 3.6, 3.18):
 // the Picture tool's file picker, a dropped file and a pasted image all land here. Each picture is
 // downscaled to at most 1536 px, kept by its sha256, given to the engine and placed as a `pic` node
-// (as the controller's intake makes them on Excalidraw), all of them as one undoable step, and
+// (as the controller's intake makes them), all of them as one undoable step, and
 // selected, so the selection bar offers naming it (@name and its role). Many at once land as a grid, not a row. Dropped on a board (or placed
 // with a board in the middle of the view), they go into it: its next free slots, the board growing to
 // hold them, or just outside when it cannot grow (boards/fitting; owner decision 2026-10-15).
@@ -33,7 +33,7 @@ const LABEL_ROOM = 40
 
 /** The boxes as they need room once named: the @name under each, a key group's label over them (UAT round 3, IMG-22
  *  leftover: three uploads landed flush on the row below; named, their group's names lay over that row's captions). */
-export function withLabelRoom<T extends { x: number; y: number; w: number; h: number }>(boxes: readonly T[]): T[] {
+function withLabelRoom<T extends { x: number; y: number; w: number; h: number }>(boxes: readonly T[]): T[] {
   // A name and a label sit between any two rows, whichever is above: the same room on both sides.
   const room = LABEL_ROOM
   return boxes.map((b) => ({ ...b, y: b.y - room, h: b.h + 2 * room }))

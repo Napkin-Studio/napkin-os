@@ -66,7 +66,6 @@
 /* A node whose start is Dex's ask (ui-behaviour 3.17): the card grows to show it whole, over what is below. */
 .node-layer .bl-card.asking { overflow: visible; }
 .node-layer .bl-cardbox:has(.bl-card.asking) { z-index: 1; }
-.node-layer .bl-cardbox:has(.bl-card.asking) .nl-linkin { display: none; }
 /* An empty node's start (the chrome's PromptStart slot) takes the card's body. */
 .node-layer .bl-start { pointer-events: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 
@@ -96,12 +95,6 @@
 .node-layer .nl-endbox.target { outline: 2px solid var(--tool); outline-offset: 3px; }
 .node-layer .nl-endbox.source { outline: 2px dashed var(--tool); outline-offset: 3px; }
 .node-layer .nl-endbox.dim { background: color-mix(in srgb, var(--canvas-bg, #FAFAFB) 60%, transparent); }
-/* "+ Link input" under a selected node (3.16): the Link tool into it. */
-.node-layer .nl-linkin {
-  position: absolute; left: 0; pointer-events: auto; padding: 4px 12px; border-radius: var(--r-pill); font-size: 12px;
-  background: var(--card); border: 1px dashed var(--tool); color: var(--tool-ink, var(--tool)); cursor: pointer; white-space: nowrap;
-}
-.node-layer .nl-linkin:hover { background: var(--tool-soft); }
 
 /* A key group's label (owner 2026-10-15): "Samurai · 3 views" above its views, or on its stack. */
 .node-layer .nl-keychip {
@@ -123,12 +116,12 @@
 
 /* ── The node card as the mock draws it (production-new-ui-v2 css/pt.css .node): paper, a 6px corner, a head
    line with the kind in small caps and the facts on the right in mono, the body, the inputs at the foot. ── */
-.node-layer .bl-card, .boards-layer .bl-card {
+.node-layer .bl-card {
   padding: 0; gap: 0; border-radius: 6px; border: 1px solid var(--line); background: var(--paper); box-shadow: var(--shadow-card); color: var(--ink);
 }
-.node-layer .bl-cardhead, .boards-layer .bl-cardhead { gap: 7px; padding: 8px 10px; border-bottom: 1px solid var(--line); font: 600 12.5px var(--font-ui); flex: none; }
-.node-layer .bl-cardhead b, .boards-layer .bl-cardhead b { font: 600 12.5px var(--font-ui); flex: none; }
-.node-layer .bl-cardhead svg, .boards-layer .bl-cardhead svg { width: 15px; height: 15px; flex: none; }
+.node-layer .bl-cardhead { gap: 7px; padding: 8px 10px; border-bottom: 1px solid var(--line); font: 600 12.5px var(--font-ui); flex: none; }
+.node-layer .bl-cardhead b { font: 600 12.5px var(--font-ui); flex: none; }
+.node-layer .bl-cardhead svg { width: 15px; height: 15px; flex: none; }
 .bl-kind { font: 600 9.5px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .bl-r { font: 500 10.5px var(--font-mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .bl-nb { padding: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto; min-height: 0; overflow: clip; position: relative; }

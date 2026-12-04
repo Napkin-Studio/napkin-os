@@ -4,7 +4,7 @@
 //   template, no boards. Boards are for collections of pictures, made by a person or by the
 //   Gather nudge. Nodes never get a board.
 // - seedBoards: an existing project whose document has boards but whose canvas has no frames for
-//   them (made before the frames, or on Excalidraw) gets its frames, laid out as production-ui's
+//   them (made before the frames, or on the old Excalidraw canvas) gets its frames, laid out as production-ui's
 //   overlay drew them (mock Main, layout.ts): the Script board wrapping the Script node, the
 //   picture boards wrapping the named pictures of their role, the Storyboard and Video boards
 //   wrapping theirs. The nodes and the pictures sit in their boards (parentId).
@@ -158,7 +158,7 @@ export function fitClear(canvas: CanvasAdapter, what: readonly CanvasElement[], 
 }
 
 /** The screen pixels the tool rail covers at the canvas's left, measured now (0 with no rail: a test, the fallback). */
-export function railInsetNow(): number {
+function railInsetNow(): number {
   if (typeof document === 'undefined') return 0
   const rail = document.querySelector('.canvas-toolbar.rail, .canvas-toolbar.vertical')?.getBoundingClientRect()
   const wrap = document.querySelector('.canvas-wrap')?.getBoundingClientRect()

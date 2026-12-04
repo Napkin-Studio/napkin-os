@@ -1,7 +1,7 @@
 """The ad from a timeline on real ffmpeg (features/make-and-edit.clan): V1's clips placed at their start
 times with their windows, a fade from black, a dissolve and a dip, a black gap, a held last frame, a
-retimed clip, a text laid over its time with alpha fades, and the person's end card, then the studio's
-roll-up. The film is exactly the plan's length, and an event with no mode still builds the ad's command
+retimed clip, a text laid over its time with alpha fades, and the person's end card (no studio card).
+The film is exactly the plan's length, and an event with no mode still builds the ad's command
 as it always did."""
 
 from __future__ import annotations
@@ -190,7 +190,7 @@ def loudness(path: Path, start: float, seconds: float) -> float:
 @needs_ffmpeg
 def test_the_ad_keeps_each_clips_own_sound_until_sound_mixes_one(media):
     # Owner 2026-11-18: the master render keeps the clips' sound, as the cut-downs do. A clip with a tone, a
-    # silent clip after it; the end card and the roll-up are silent.
+    # silent clip after it; the end card is silent.
     ff("-f", "lavfi", "-i", "color=c=red:s=320x180:r=24:d=4", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=4",
        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(media / "tone.mp4"))
     plan = {"clips": [{"key": "tone.mp4", "startS": 0, "inS": 0.5, "outS": 2.5},

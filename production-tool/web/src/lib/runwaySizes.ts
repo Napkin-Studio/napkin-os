@@ -27,7 +27,7 @@ export const PRO_SIZES = pairs(`
 `)
 
 /** The model's table: Gemini 3 Pro's, else 3.1 Flash's (as director.provider_sizes reads them). */
-export function sizesFor(model: string | undefined): Aspect[] {
+function sizesFor(model: string | undefined): Aspect[] {
   return model === 'gemini_image3_pro' ? PRO_SIZES : FLASH_SIZES
 }
 

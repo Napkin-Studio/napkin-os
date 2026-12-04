@@ -915,7 +915,7 @@ function RheaLine({ busy, drawError }: {
   )
 }
 
-export function VersionRow({ f, open, onPick }: { f: Frame; open: boolean; onPick: () => void }) {
+function VersionRow({ f, open, onPick }: { f: Frame; open: boolean; onPick: () => void }) {
   const url = useBlobUrl(f.asset)
   const who = f.crew === 'rhea' ? 'The Retouch agent' : f.crew === 'dex' ? 'The Director agent' : 'The Camera agent'
   const what = f.kind === 'edited' ? 'edited' : f.kind === 'original' ? 'as it was on the canvas' : f.version === 1 ? `drawn by ${who}` : `redrawn by ${who}`

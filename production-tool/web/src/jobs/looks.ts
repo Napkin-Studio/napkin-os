@@ -18,9 +18,9 @@ import { namesPerson, unnamedPerson } from './cast'
 type Doc = ProductionDocument
 
 /** At most this long, a look (the line is one sentence of the person's introduction). */
-export const LOOK_MAX = 200
+const LOOK_MAX = 200
 /** At most this many people's looks on one frame. */
-export const LOOKS_MAX = 2
+const LOOKS_MAX = 2
 
 /** Words that make a description a person's look, not a place's ("Paris, a city of light"). */
 const LOOK_WORDS = /\b(?:m[ae]n|wom[ae]n|girl|boy|guy|lady|kid|child|teen(?:ager)?|person|beard(?:ed)?|moustache|mustache|stubble|hair(?:ed)?|bald|curls?|curly|braids?|ponytail|eyes|freckles|skin|wears?|wearing|dressed|coat|jacket|shirt|jumper|sweater|hoodie|dress|skirt|trousers|jeans|uniform|hat|beanie|cap|scarf|glasses|tall|short|slim|stocky|young|old|older|elderly|aged|twenties|thirties|forties|fifties|sixties|seventies|\d0s|years?)\b/i
@@ -62,7 +62,7 @@ export function looksIn(text: string): Map<string, string> {
 /** The words a storyboard was planned from: its own script (planning moves a scene's words into the shots, so this
  *  holds what is left), the texts linked into the storyboard or that script (the live repro's note), and the words its
  *  plans were sent with (a shot_list job keeps its text in the document). */
-export function plannedWords(d: Doc, storyboardId: Id | undefined): string {
+function plannedWords(d: Doc, storyboardId: Id | undefined): string {
   if (!storyboardId) return ''
   const script = scriptOfStoryboard(d, storyboardId)
   const parts = [script ? scriptText(d, script.id) : '']
@@ -76,7 +76,7 @@ const says = (shot: Shot, name: string) => new RegExp(`(^|[^a-z0-9_])@?${name}(?
 
 /** The looks of the people this shot shows: each one it names; with none named but a person implied ("He rides…")
  *  and only one person described, that one. A shot that brings in someone else ("a flatmate") gets none. */
-export function looksFor(d: Doc, storyboardId: Id | undefined, shot: Shot): { name: string; look: string }[] {
+function looksFor(d: Doc, storyboardId: Id | undefined, shot: Shot): { name: string; look: string }[] {
   const looks = looksIn(plannedWords(d, storyboardId))
   if (!looks.size) return []
   const named = [...looks].filter(([name]) => says(shot, name))

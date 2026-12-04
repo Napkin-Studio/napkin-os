@@ -84,7 +84,7 @@ export function boxModelSwitch(doc: ProductionDocument, box: Box, config: Config
 
 /** The model this box's newest take was made on, when it is still offered: a box keeps its own model after a Make
  *  of another box (UAT 2026-11-21, F3: every box flipped to the last model that worked anywhere). */
-export function boxOwnModel(doc: ProductionDocument, box: Pick<Box, 'shotIds'>, config: Config): ModelChoice | undefined {
+function boxOwnModel(doc: ProductionDocument, box: Pick<Box, 'shotIds'>, config: Config): ModelChoice | undefined {
   const offered = modelChoicesFor('clip', config)
   const mine = Object.values(doc.generations ?? {})
     .filter((g) => g.kind !== 'render' && g.kind !== 'upload' && g.kind !== 'combine' && !!g.inputs?.model && g.shot_ids.length === box.shotIds.length
@@ -131,7 +131,7 @@ export function boxDefault(doc: ProductionDocument, box: Box, config: Config, ca
  *  cannot. Undefined when the box has nothing to hear. */
 /** A sound beat that asks for no sound ("Silence: the kettle boils with no noise at all"): no sound at all, never a
  *  reason for sound on (UAT round 3, F22/R3-F6). The relay reads the same words (relay/sound.py SILENCE). */
-export const SILENCE = /\b(?:silence|silent|silently|soundless|noiseless|muted?|no (?:sound|noise)s?|without (?:a |any )?(?:sound|noise)s?|nothing (?:is )?heard|not a sound|hushed? quiet)\b/i
+const SILENCE = /\b(?:silence|silent|silently|soundless|noiseless|muted?|no (?:sound|noise)s?|without (?:a |any )?(?:sound|noise)s?|nothing (?:is )?heard|not a sound|hushed? quiet)\b/i
 export const isSilence = (b: { kind: string; text?: string }) => b.kind === 'sound' && SILENCE.test(b.text ?? '')
 
 export function boxSound(doc: ProductionDocument, box: Pick<Box, 'shotIds'>, m: ModelChoice | undefined): { on: boolean; words: string } | undefined {
