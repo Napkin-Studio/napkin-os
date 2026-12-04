@@ -91,6 +91,8 @@ export interface PortalsInput {
   linkNoun?: string | null
   /** Why nothing can be linked now; null when it can. */
   linkLocked?: string | null
+  /** What Link … does, when it is not the shell's Link list (Production: Assets › From Napkin). */
+  linkHint?: string
   /** A new document of this tool for this client (until the plate's card holds it). */
   onStartFresh?: () => void
   onHistory: () => void
@@ -243,7 +245,7 @@ export function portalsOf(p: PortalsInput): Portals {
   const link: PortalsLink | null = ln && p.onLinkList !== undefined
     ? {
         label: linkLabel(ln),
-        hint: p.linkLocked ?? `One that already exists: this client’s ${pluralOf(ln)} first, and a search for any client’s.`,
+        hint: p.linkLocked ?? p.linkHint ?? `One that already exists: this client’s ${pluralOf(ln)} first, and a search for any client’s.`,
         disabled: !!p.linkLocked,
         run: () => { if (!p.linkLocked) p.onLinkList?.() },
       }

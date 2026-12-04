@@ -86,3 +86,15 @@ test('Start fresh keeps a home in Portals, in each tool\'s noun', () => {
   assert.equal(portalsOf(input({ tool: 'territories', onStartFresh: noop })).fresh?.label, 'New Territories for this client')
   assert.equal(portalsOf(input()).fresh, null)
 })
+
+test('Link a <noun>…: the shell\'s list says where it looks; a tool that links elsewhere says so; locked says why', () => {
+  const shell = portalsOf(input({ tool: 'prod', linkNoun: 'brief', onLinkList: noop }))
+  assert.match(shell.link!.hint, /this client’s briefs first/)
+  // Production links a brief from its own Assets › From Napkin, so the row names that place, not the shell's list.
+  const prod = portalsOf(input({ tool: 'prod', linkNoun: 'brief', onLinkList: noop, linkHint: 'From Brief Maker, in Assets › From Napkin' }))
+  assert.equal(prod.link!.hint, 'From Brief Maker, in Assets › From Napkin')
+  assert.equal(prod.link!.disabled, false)
+  const locked = portalsOf(input({ tool: 'prod', linkNoun: 'brief', onLinkList: noop, linkHint: 'elsewhere', linkLocked: 'Locked: nothing can be linked in now.' }))
+  assert.equal(locked.link!.hint, 'Locked: nothing can be linked in now.')
+  assert.equal(locked.link!.disabled, true)
+})

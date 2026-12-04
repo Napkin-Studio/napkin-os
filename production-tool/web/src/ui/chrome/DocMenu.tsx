@@ -1,35 +1,32 @@
-// The film's ▾ menu in the slim bar (Shrey, 2026-11-18/19; features/production-new-ui.clan, pinned decision):
-//   New · Open… · All projects · Import/Export ›
-//   Continue in › · Share… · Rename · Duplicate · Save now
-//   (the page's own rows, when it has any)
-//   Data sharing · Light / Dark · Delete…
-// Two-line rows as the mock's .pop .mi. Import/Export, Continue in and Share open in place (a ‹ back row on
-// top), so the menu never stacks a second popover.
+// The film's menus in the OS frame (features/os-bar-portals.clan; docs/os-frame/BUILD-PLAN.md §2.6). They were one
+// ▾ menu on the film's name (features/production-new-ui.clan); now:
+//   ⋯ (part 'more'):  Open a file… · Rename · Duplicate · Save now · (the page's own rows) · Data sharing · Move to Trash…
+//                     and New and All projects where the plate's card cannot hold them (no library: standalone dev)
+//   Share ▾ (part 'share'): Download all media (zip) · Download a copy (.clan + assets) · Copy link · other formats
+//   Continue in's rows are Portals' (New deck from this project, Link a brief…: ui/shell/FramePortals.tsx).
+// Two-line rows as the mock's .pop .mi.
 
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { RouterContext, useDoc, useServices, useShell, useUi } from '../../app/context'
+import { useRef, useState, type ReactNode } from 'react'
+import { useDoc, useServices, useShell, useUi } from '../../app/context'
 import { DataSharing } from '../DataSharing'
 import { MenuItem } from '../Float'
 import { saveTime, useSave } from '../useSave'
 import { useProjectName } from '../useDownload'
 import { exportBundle, download } from '../../export'
-import { deckOffered, newDeckFromProject, SpinoffError } from '../../projects/spinoff'
 import { downloadAllMedia } from '../../media/download'
 import { mediaItems, viewsOnCanvas } from '../../media/names'
 import { idbGet } from '../../lib/idb'
 import type { CanvasSnapshot } from '../../canvas/controller'
-import { usePanels } from './panels'
 import { libraryHref } from '../shell/bar'
 import { NodeIcon } from './Bar'
 import { LinkIcon } from './MoreMenu'
 import { TRASH_GO, TRASH_HINT, TRASH_LABEL, TRASH_SUB, trashQuestion } from '../../projects/deleteWords'
 
-type View = 'main' | 'export' | 'continue' | 'share'
-
 const SOON = 'Not in this version yet'
 
-/** The menu's rows. `page` is the open page's own rows (Script's Copy link to this, Shots from…), with its title. */
-export function DocMenu({ close, page }: { close: () => void; page?: { title: string; head?: ReactNode; rows?: ReactNode } }) {
+/** The menu's rows. `part`: ⋯ ('more') or Share ▾ ('share'). `page` is the open page's own rows (Script's Copy link
+ *  to this, Shots from…), with its title. `card`: the plate's card holds New and All projects, so ⋯ does not. */
+export function DocMenu({ close, page, part = 'more', card = false }: { close: () => void; page?: { title: string; head?: ReactNode; rows?: ReactNode }; part?: 'more' | 'share'; card?: boolean }) {
   const { project, doc: docStore } = useServices()
   const shell = useShell()
   // All projects is the studio's library (the tool has no list of its own); none when the tool runs on its own.
@@ -38,20 +35,12 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
   const ui = useUi()
   const name = useProjectName()
   const allow = ui.me?.allow
-  const [view, setView] = useState<View>('main')
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [sharing, setSharing] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  // A deck is made in Napkin, so only where this page is served by it (the relay-only dev stack has no shell).
-  const [deckOn, setDeckOn] = useState(false)
-  useEffect(() => {
-    let live = true
-    deckOffered().then((on) => { if (live) setDeckOn(on) }, () => {})
-    return () => { live = false }
-  }, [])
   const run = async (what: string, fn: () => Promise<string | null>) => {
     setBusy(what)
     setNote(null)
@@ -76,32 +65,20 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
   )
   const status = note && <div className="pt-menuhead" role="status">{note}</div>
 
-  if (view !== 'main') {
-    const title = view === 'export' ? 'Import/Export' : view === 'continue' ? 'Continue in' : 'Share'
+  if (part === 'share') {
     return (
-      <div className="dm-sub" data-view={view}>
-        <button type="button" role="menuitem" className="fmi dm-back" onClick={() => { setNote(null); setView('main') }}>
-          <span className="fmi-ico" aria-hidden="true">‹</span><span className="fmi-text">{title}</span>
-        </button>
-        <div className="pt-menusep" />
-        {view === 'export' && <ExportRows busy={busy} run={run} onOpen={openPicker} />}
-        {view === 'continue' && <ContinueRows close={close} deck={deckOn && saving.can} busy={busy} run={run} save={saving.save} projectId={project.id} />}
-        {view === 'share' && <ShareRows run={run} />}
+      <div className="dm-sub" data-view="share">
+        <ShareRows busy={busy} run={run} />
         {status}
-        {picker}
       </div>
     )
   }
 
   return (
     <>
-      <MenuItem icon="+" hint="A blank canvas" onSelect={() => { close(); void shell.newProject() }}>New</MenuItem>
-      <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip from your computer" onSelect={openPicker}>{busy === 'open' ? 'Opening…' : 'Open…'}</MenuItem>
-      {library && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); location.assign(libraryHref(docStore.get().project?.client_id || shell.deps.clientId) ?? library) }}>All projects</MenuItem>}
-      <SubItem icon="⇅" hint="Media, the project as .clan, the script" onSelect={() => setView('export')}>Import/Export</SubItem>
-      <div className="pt-menusep" />
-      <SubItem icon="→" hint="A deck from this project, or link a brief" onSelect={() => setView('continue')}>Continue in</SubItem>
-      <MenuItem icon={<LinkIcon />} hint="Copy the link for people at your agency" onSelect={() => setView('share')}>Share…</MenuItem>
+      {!card && <MenuItem icon="+" hint="A blank canvas" onSelect={() => { close(); void shell.newProject() }}>New</MenuItem>}
+      <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip becomes a new project" onSelect={openPicker}>{busy === 'open' ? 'Opening…' : 'Open a file…'}</MenuItem>
+      {library && !card && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); location.assign(libraryHref(docStore.get().project?.client_id || shell.deps.clientId) ?? library) }}>All projects</MenuItem>}
       {renaming !== null ? (
         <form className="pt-menuform" onSubmit={(e) => { e.preventDefault(); const n = renaming.trim(); if (n) void shell.rename(project.id, n).then(close, () => setNote('Could not rename it. Try again.')); else setRenaming(null) }}>
           <input className="input" autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="The project's name" value={renaming} maxLength={120} onChange={(e) => setRenaming(e.target.value)}
@@ -147,18 +124,9 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
   )
 }
 
-/** A row that opens its part of the menu in place (›). */
-function SubItem({ icon, hint, children, onSelect }: { icon: ReactNode; hint: string; children: ReactNode; onSelect: () => void }) {
-  return (
-    <button type="button" role="menuitem" aria-haspopup="menu" className="fmi dm-subitem" onClick={onSelect}>
-      <span className="fmi-ico" aria-hidden="true">{icon}</span>
-      <span className="fmi-text">{children}<span className="dm-chev" aria-hidden="true">›</span></span>
-      <span className="fmi-hint">{hint}</span>
-    </button>
-  )
-}
-
-function ExportRows({ busy, run, onOpen }: { busy: string | null; run: (what: string, fn: () => Promise<string | null>) => Promise<void>; onOpen: () => void }) {
+/** Share ▾: every way the film leaves the tool. Production has no film PDF, so its first row is the media (D3,
+ *  docs/os-frame/BUILD-PLAN.md §7); then a copy of the project, the link, and the formats not built yet, said so. */
+function ShareRows({ busy, run }: { busy: string | null; run: (what: string, fn: () => Promise<string | null>) => Promise<void> }) {
   const { doc: docStore, project } = useServices()
   const doc = useDoc()
   const name = useProjectName()
@@ -166,73 +134,25 @@ function ExportRows({ busy, run, onOpen }: { busy: string | null; run: (what: st
   const files = mediaItems(doc, name).length
   return (
     <>
-      <div className="fhead">Import</div>
-      <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip becomes a new project" onSelect={onOpen}>{busy === 'open' ? 'Opening…' : 'Open a .clan file…'}</MenuItem>
-      <div className="fhead">Export</div>
       <MenuItem icon={<ExportIcon kind="zip" />} disabled={!!busy} hint={`${files} files`} onSelect={() => void run('media', async () => {
         const canvas = await idbGet<CanvasSnapshot>('kv', project.canvasKey).catch(() => undefined)
         const r = await downloadAllMedia(docStore.get(), name, viewsOnCanvas(docStore.get(), canvas?.elements ?? []))
         if (!r.packed) return 'Nothing to save in this browser'
         return r.missing ? `Saved ${r.packed} · ${r.missing} not in this browser` : null
       })}>{busy === 'media' ? 'Packing…' : 'Download all media (zip)'}</MenuItem>
-      <MenuItem icon={<ExportIcon kind="clan" />} disabled={!!busy} hint="A Napkin file anyone with Napkin can open" onSelect={() => void run('clan', async () => {
+      <MenuItem icon={<ExportIcon kind="clan" />} disabled={!!busy} hint="The project as .clan + assets: anyone with Napkin can open it" onSelect={() => void run('clan', async () => {
         const { blob, name: file } = await exportBundle(docStore, project.canvasKey, name)
         download(blob, file)
         return null
-      })}>{busy === 'clan' ? 'Packing…' : 'Project as .clan + assets'}</MenuItem>
+      })}>{busy === 'clan' ? 'Packing…' : 'Download a copy'}</MenuItem>
+      <MenuItem icon={<LinkIcon />} hint="Opens for people at your agency who can see the film" onSelect={() => void run('link', () => copyLink(location.href))}>Copy link</MenuItem>
+      <div className="pt-menusep" />
+      <div className="fhead">Other formats</div>
       <MenuItem icon={<NodeIcon kind="script" size={16} />} disabled hint={`${SOON} · the Script editor exports PDF and Fountain`} onSelect={() => {}}>Script as PDF</MenuItem>
       <MenuItem icon={<NodeIcon kind="script" size={16} />} disabled hint={SOON} onSelect={() => {}}>Script as Fountain</MenuItem>
       <MenuItem icon={<NodeIcon kind="storyboard" size={16} />} disabled hint={SOON} onSelect={() => {}}>Storyboard as PDF</MenuItem>
       <MenuItem icon={<ExportIcon kind="publish" />} disabled hint="Publish a reference from Assets" onSelect={() => {}}>Publish selected to team library</MenuItem>
     </>
-  )
-}
-
-/** Continue in: where this film goes next. Link a brief… opens Assets › From Napkin on the canvas, where the
- *  agency's Brief Maker briefs are (features/brief-node.clan; live test 2026-11-18). */
-function ContinueRows({ close, deck, busy, run, save, projectId }: {
-  close: () => void
-  /** A deck can be made: this page is served by Napkin and the project can be saved. */
-  deck: boolean
-  busy: string | null
-  run: (what: string, fn: () => Promise<string | null>) => Promise<void>
-  save: () => Promise<boolean>
-  projectId: string
-}) {
-  const { ui } = useServices()
-  // Read at the click only: the bar also shows where no router is (the editors' own tests).
-  const router = useContext(RouterContext)
-  const panels = usePanels()
-  const linkBrief = () => {
-    close()
-    // The Brief node goes on the canvas: an editor or a room goes back to it first.
-    if (router?.get().kind === 'script') router.leave()
-    ui.update((u) => { u.stage = 'character' }, 'stage')
-    panels.openAssets('napkin')
-  }
-  return (
-    <>
-      {deck && (
-        <MenuItem icon="+" disabled={!!busy} hint="Saves it, then opens the deck in Napkin" onSelect={() => void run('deck', async () => {
-          // The deck is made from the relay's copy, so the project is saved first: what was just changed goes too.
-          if (!(await save())) return 'The project could not be saved, so the deck was not made. Try again.'
-          try {
-            window.location.assign((await newDeckFromProject(projectId)).url)
-            return null
-          } catch (e) {
-            return e instanceof SpinoffError ? e.message : 'The deck could not be made. Try again.'
-          }
-        })}>{busy === 'deck' ? 'Making the deck…' : 'New deck from this project'}</MenuItem>
-      )}
-      <MenuItem icon="↔" hint="From Brief Maker, in Assets › From Napkin" onSelect={linkBrief}>Link a brief…</MenuItem>
-    </>
-  )
-}
-
-/** Share: copy the link (it opens only for people at your agency who can see the film). */
-function ShareRows({ run }: { run: (what: string, fn: () => Promise<string | null>) => Promise<void> }) {
-  return (
-    <MenuItem icon={<LinkIcon />} hint="Opens for people at your agency who can see the film" onSelect={() => void run('link', () => copyLink(location.href))}>Copy link</MenuItem>
   )
 }
 

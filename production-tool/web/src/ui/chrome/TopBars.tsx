@@ -1,5 +1,5 @@
-// The canvas's bar and every editor's bar: the slim shell bar (ui/shell/ShellBar; Shrey 2026-11-18/19, the
-// pinned decision in features/production-new-ui.clan) with the film's ▾ menu (ui/chrome/DocMenu), and, under an
+// The canvas's bar and every editor's bar: the shell bar in the OS frame (ui/shell/ShellBar; features/os-bar-portals.clan)
+// with the film's ⋯ menu (ui/chrome/DocMenu), and, under an
 // editor's bar, its band: ← Canvas, the view switch, Format, meta, the page's own actions and its primary
 // (Plan shots, Make clips, Render ad, Apply as new version), Undo/Redo. Nothing a page does sits in the bar.
 // History is the Decisions drawer. No spend, cost or limit in any bar (principle 4); costs show only in Decisions.
@@ -7,7 +7,6 @@
 import { useContext, type ReactNode } from 'react'
 import { Band, BandBack, ShellBar, type Crumb } from '../shell/ShellBar'
 import { MenuItem } from '../Float'
-import { JobTray } from '../JobTray'
 import { UndoButtons, UndoMenuItems } from '../UndoButtons'
 import { type NodeKind } from './Bar'
 import { DocMenu } from './DocMenu'
@@ -26,8 +25,7 @@ export function CanvasBar() {
   const crumb: Crumb[] = over ? [{ label: 'Canvas', onClick: over.close }, { label: over.label }] : [{ label: 'Canvas' }]
   return (
     <ShellBar bar="canvas" className="ptbar" crumb={crumb}
-      menu={(close) => <DocMenu close={close} />}
-      job={<JobTray />} />
+      menu={(close, card) => <DocMenu close={close} card={card} />} />
   )
 }
 
@@ -80,8 +78,8 @@ export function EditorBar({ className = '', back, onBack, icon, title, meta, vie
   ) : undefined
   return (
     <div className={`ptbar nui-bars ${className}`} data-bar={icon} data-fit={level}>
-      <ShellBar bar={icon} crumb={crumb} history={history} job={<JobTray />}
-        menu={(close) => <DocMenu close={close} page={{ title, head: moreHead || undefined, rows: pageRows(close) }} />} />
+      <ShellBar bar={icon} crumb={crumb} history={history}
+        menu={(close, card) => <DocMenu close={close} card={card} page={{ title, head: moreHead || undefined, rows: pageRows(close) }} />} />
       <Band label={`${title}: controls`}>
         <BandBack label={back} onClick={onBack} />
         <span className="band-sep" aria-hidden="true" />

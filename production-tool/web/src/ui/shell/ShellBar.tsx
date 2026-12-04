@@ -1,21 +1,25 @@
-// The slim shell bar on every Production screen (Shrey, 2026-11-18/19; features/production-new-ui.clan, the
-// pinned "slim shell bar" decision):
-//   (O)[Napkin Studio]  <Film name> ▾  › Canvas › Script            •  Decisions 0  (SH)
-// Left: the Deep O medallion and the agency pill (the way home), as Brief Maker and the shell wear them, the film's name with its saved line and its ▾ menu, and the crumb of
-// where you are (the steps before the current one are links). Right: only the agent status dot (ui/JobTray),
-// Decisions and you. Every page's own actions sit in its band (Band) under the bar, never in it.
+// The bar on every Production screen, in the OS frame (features/os-bar-portals.clan; docs/os-frame/BUILD-PLAN.md
+// §2.6), as the shell draws it for every other tool:
+//   (O)[Napkin Studio] | (CH) Client        <Film name> › Canvas › Script        Portals  Share ▾  ⋯  (SH)
+// Left: the Deep O medallion and the agency pill (the way home) and the film's client. Centre: the film's name and the
+// crumb of where you are (the steps before the current one are links). Right: Portals (Continue in's rows), Share ▾
+// (the film's files and its link), ⋯ (the film's own actions) and you. The save state, the agents' status dot and
+// Decisions are the bottom line's (ui/shell/FrameLine). Every page's own actions sit in its band (Band) under the bar.
 
 import { TOOL_OPTIONS_SLOT } from './toolSlot'
-import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useShell } from '../../app/context'
 import { Float } from '../Float'
-import { saveTime, useSave } from '../useSave'
 import { Account } from '../chrome/Bar'
 import { DeepO } from './look'
 import { pillMark } from './agency'
 import { useLook, useTheme } from './lookContext'
 import { setThemeChoice } from '../../theme'
-import { ICON, studioHref, useNeedsCount } from './bar'
+import { ICON, studioHref } from './bar'
+import { FramePortals } from './FramePortals'
+import { setOwnDecisions, useFrameLibrary } from './frameData'
+import { DocMenu } from '../chrome/DocMenu'
+import './frameLine.css'
 import { usePanels } from '../chrome/panels'
 import './shell.css'
 import { useProjectName } from '../useDownload'
@@ -57,36 +61,41 @@ export function BrandLead() {
   return <span className="tb-lead"><Medallion /><AgencyPill /></span>
 }
 
-function savedLine(s: ReturnType<typeof useSave>): string {
-  if (!s.can) return 'kept in this browser'
-  const st = s.state
-  return st.kind === 'saving' ? 'saving…' : st.kind === 'saved' ? `saved ${saveTime(st.at)}` : st.kind === 'failed' ? 'not saved · retry' : 'not saved yet'
-}
-
-/** The document slot: the film's name and its saved line; ▾ opens the document menu. */
-function DocSlot({ menu }: { menu?: (close: () => void) => ReactNode }) {
-  const save = useSave()
-  const ref = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
+/** The film's name, centred: the name alone (its save state is the bottom line's, its menus are ⋯ and Share ▾). */
+function DocName() {
   const name = useProjectName() ?? 'Untitled film'
   return (
+    <span className="tba-name tba-static" title={name} data-testid="doc-name">
+      <Ic d={ICON.film} cls="ticon" />
+      <span className="tba-n2"><NameText name={name} /></span>
+    </span>
+  )
+}
+
+/** A bar button that opens a menu under it: Share ▾ and ⋯. */
+function MenuButton({ label, testid, className, title, children }: { label: ReactNode; testid: string; className: string; title: string; children: (close: () => void) => ReactNode }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  return (
     <>
-      <button ref={ref} type="button" className="tba-name" aria-haspopup="menu" aria-expanded={open} title={name} onClick={() => setOpen(!open)}>
-        <Ic d={ICON.film} cls="ticon" />
-        <span className="tba-n2"><NameText name={name} /><span className={`tba-saved ${save.state.kind === 'failed' ? 'failed' : ''}`} title={save.state.kind === 'failed' ? save.state.why : undefined}>{savedLine(save)}</span></span>
-        <span className="tba-caret" aria-hidden="true">▾</span>
-      </button>
-      {/* A save that did not land says so, never an older "saved": Retry sends it again, its reason on hover and in the
-          menu (UAT acceptance A24). */}
-      {save.can && save.state.kind === 'failed' && (
-        <button type="button" className="btn xs tba-retry" title={save.state.why} aria-label={`Not saved: ${save.state.why}. Retry`} onClick={() => void save.save()}>Retry</button>
-      )}
-      <Float anchor={ref} open={open} onClose={() => setOpen(false)} role="menu" label={name} className="pt-menu nui-pop">
-        <div className="fhead">{name}</div>
-        {save.state.kind === 'failed' && <div className="tba-why" role="alert">Not saved: {save.state.why}</div>}
-        {menu?.(() => setOpen(false))}
+      <button ref={ref} type="button" className={`tb-btn ${className}`} data-testid={testid} aria-haspopup="menu" aria-expanded={open} title={title} onClick={() => setOpen(!open)}>{label}</button>
+      <Float anchor={ref} open={open} onClose={() => setOpen(false)} align="end" role="menu" label={title} className="pt-menu nui-pop">
+        {children(() => setOpen(false))}
       </Float>
     </>
+  )
+}
+
+/** The film's client, after the pill: back to the client's Productions in the studio. Absent while unknown. */
+function ClientChip({ client }: { client: { id: string; name: string } | null }) {
+  if (!client) return null
+  const mono = client.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')
+  const href = studioHref() ? `/#client-${client.id}` : null
+  return (
+    <button type="button" className="tb-client" data-testid="client-chip" title={href ? `Back to ${client.name}` : client.name}
+      onClick={() => { if (href) location.assign(href) }}>
+      <span className="tb-cdot" aria-hidden="true">{mono}</span><span className="tb-cname">{client.name}</span>
+    </button>
   )
 }
 
@@ -124,37 +133,50 @@ export function DecisionsButton({ needs, own }: { needs: number; own?: { on: boo
   )
 }
 
-/** The bar. `crumb` names where you are past the film (Canvas › Storyboard); `menu` fills the film's ▾;
- *  `job` is the agent status dot (ui/JobTray). */
-export function ShellBar({ crumb, menu, job, className = '', bar, history }: {
+/** The bar. `crumb` names where you are past the film (Canvas › Storyboard); `menu` fills ⋯ (`card`: the plate's
+ *  card holds New and All projects); `history` is an editor's own Decisions, which the bottom line opens while it is
+ *  on screen. */
+export function ShellBar({ crumb, menu, className = '', bar, history }: {
   crumb?: Crumb[]
   /** An editor's own Decisions (the Script editor's, narrowed for "Why?"); else the app's drawer. */
   history?: { on: boolean; toggle: () => void }
-  menu?: (close: () => void) => ReactNode
-  /** The agent status dot (ui/JobTray). */
-  job?: ReactNode
+  menu?: (close: () => void, card: boolean) => ReactNode
   className?: string
   /** data-bar, for tests and styles: canvas, script, storyboard, video, frame, sound. */
   bar?: string
 }) {
-  const needs = useNeedsCount()
   const shell = useShell()
+  const lib = useFrameLibrary()
   // The app store is read so the account's initials follow a sign-in.
   useSyncExternalStore(shell.deps.app.subscribe, shell.deps.app.get)
+  // The bottom line opens this editor's own Decisions while the editor is on screen.
+  useEffect(() => {
+    if (!history) return
+    setOwnDecisions(history)
+    return () => setOwnDecisions(null)
+  }, [history])
+  const card = !!(lib.client && lib.rows)
   return (
     <div className={`topbar-outer slim ${className}`} data-float-avoid="" data-bar={bar}>
-      <header className="tb" aria-label="Napkin Studio Top Bar">
-        <BrandLead />
-        <span className="tb-sep" aria-hidden="true" />
+      <header className="tb tb-centred" aria-label="Napkin Studio Top Bar">
+        <div className="tb-left">
+          <BrandLead />
+          <span className="tb-sep" aria-hidden="true" />
+          <ClientChip client={lib.client} />
+        </div>
         <div className="tb-app">
-          <DocSlot menu={menu} />
+          <DocName />
           {crumb && crumb.length > 0 && <Crumbs crumb={crumb} />}
         </div>
-        {bar === 'canvas' && <span className="tb-tooloptions" id={TOOL_OPTIONS_SLOT} />}
-        <span className="tb-spacer" />
         <span className="tb-right">
-          {job}
-          <DecisionsButton needs={needs} own={history} />
+          {bar === 'canvas' && <span className="tb-tooloptions" id={TOOL_OPTIONS_SLOT} />}
+          <FramePortals />
+          <MenuButton label={<>Share <span aria-hidden="true">▾</span></>} testid="share" className="tb-share" title="Share">
+            {(close) => <DocMenu part="share" close={close} />}
+          </MenuButton>
+          <MenuButton label="⋯" testid="doc-more" className="tb-more" title="This film: open a file, rename, duplicate, save, Trash">
+            {(close) => menu?.(close, card) ?? <DocMenu close={close} card={card} />}
+          </MenuButton>
           <span className="tb-me"><Account /></span>
         </span>
       </header>
