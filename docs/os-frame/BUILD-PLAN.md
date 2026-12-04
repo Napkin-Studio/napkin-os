@@ -2,7 +2,7 @@
 
 Feature record: `features/os-bar-portals.clan` (status: designed, approved by Shrey 2026-12-04).
 Mocks: Portals, Share, ⋯, card — https://claude.ai/artifact/KCLe1NyiFASeD2TSzCHmuM ·
-plates — https://claude.ai/artifact/Gv7oPBXf2WsaVpEBi5cT9p (version 4, "In the line") ·
+plates — https://claude.ai/artifact/Gv7oPBXf2WsaVpEBi5cT9p (version 4; the owner chose "Smaller tab" on 2026-12-04, over "In the line") ·
 agency looks — https://claude.ai/artifact/WCkWwG3xU6pxowqPmuk4yb.
 
 This file is the plan the build follows. Nothing in it is built yet.
@@ -15,7 +15,7 @@ This file is the plan the build follows. Nothing in it is built yet.
 | Portals | Made from (a changed source first: Update + Open on a draft, Open only when locked) · Made into · Make from this <document> (one line per spin-off target, Research, Brief, Territories, Production, Deck order; small plate, name, what it makes, New / Another) · Full history. Approved as drawn. |
 | Share ▾ | Download PDF first; the tool's other formats; the client copy; copy link; a .clan copy. |
 | ⋯ | The one document menu: this document's actions that its Booth does not already hold. |
-| Bottom line (28 px) | Plate (tool name, in the tool's own muted look, light and dark, "In the line") · state and version · the tool's counts · saved · agents at work · powered by CLAN · **Decisions** last. |
+| Bottom line (28 px) | Plate (tool name, in the tool's own muted look, light and dark, "Smaller tab": 34 px, rising 6 px above the line) · state and version · the tool's counts · saved · agents at work · powered by CLAN · **Decisions** last. |
 | Plate's card | Tool name and one line · this client's 5 latest documents in the tool · New <noun> for <client> (Territories: New Territories from…, a picker of the client's briefs and research) · All <nouns> for <client> · How <Tool> works (a small write-up shown over the tool, in its look). |
 | Booth | Untouched, keeps the name "Booth". |
 | Tools | All five, Production included, from one shared implementation. |

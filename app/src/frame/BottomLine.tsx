@@ -20,7 +20,7 @@ const UP = (
 
 /**
  * The plate: the tool's name in its own lettering, on its own ground (the five looks, light and dark,
- * frame.css), "In the line": the bottom line's height, as wide as its word. Brief's name carries its
+ * frame.css), "Smaller tab": 34px, standing 6px above the line, as wide as its word. Brief's name carries its
  * terracotta full stop. `dot`: another document of this tool, for this client, needs the person or failed.
  */
 export function Plate({ tool, onOpen, open, dot, title }: { tool: ToolKey; onOpen?: (el: HTMLElement) => void; open?: boolean; dot?: string | null; title?: string }) {

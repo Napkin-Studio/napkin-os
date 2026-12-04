@@ -88,8 +88,12 @@ test('a draft brief at 1024, 1280 and 1440: the title, Portals and ⋯ stay; Sha
           assert.equal(await page.locator('header.tb-locked [data-testid="agent-working"]').count(), 0, `nothing about the run on the top bar at ${at}`)
           assert.match(await page.locator('[data-testid="bottom-line"] [data-testid="agent-working"]').innerText(), /Working · step 4\/4/, `the line says the agents work at ${at}`)
         }
+        // the plate is the "Smaller tab" (owner, 2026-12-04): 34px, on the line's foot at its left, so it stands 6px above the line
         const plate = (await page.getByTestId('plate').boundingBox())!
-        assert.ok(plate.x <= 1 && plate.height <= 29, `the plate sits in the line, at its left, at ${at} (${Math.round(plate.x)}, ${Math.round(plate.height)}px)`)
+        const line = (await page.getByTestId('bottom-line').boundingBox())!
+        assert.ok(plate.x <= 1 && Math.abs(plate.height - 34) <= 1, `the plate is the smaller tab, at the line's left, at ${at} (${Math.round(plate.x)}, ${Math.round(plate.height)}px)`)
+        assert.ok(Math.abs(plate.y + plate.height - (line.y + line.height)) <= 1, `the plate stands on the line's foot at ${at}`)
+        assert.ok(Math.abs(line.y - plate.y - 6) <= 1, `the plate rises 6px above the line at ${at} (${Math.round(line.y - plate.y)}px)`)
         assert.ok(await page.locator('[data-testid="bottom-line"] [data-testid="decisions"]').isVisible(), `Decisions is on the line at ${at}`)
         const share = await shareRows(page)
         assert.ok(share[0].startsWith('Download PDF'), `Download PDF is first in Share at ${at} (${share.join(' | ')})`)
