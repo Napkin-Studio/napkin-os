@@ -120,16 +120,7 @@ def test_placeholder_wording_in_a_part_is_sent_back():
     assert "insight" not in sent  # the leading mark alone is the assumption flag, not placeholder wording
 
 
-def test_a_failed_whole_draft_is_written_part_by_part(tmp_path):
-    m = planned_model({})
-    m.overrides["explain_flags"] = _explain
-
-    def broken(p):
-        return "not json at all"
-    m.overrides["draft_brief_whole"] = broken
-    host = _run(tmp_path, m)
-    assert len(notes(tmp_path, "draft_whole_failed")) == 1
-    assert any(host.data.get(k) for k in STRATEGY)  # the field writers drafted the brief
+# A failed whole draft: test_brief_never_empty.py (WP02 replaced the field writers with three group drafts).
 
 
 def test_the_placeholder_check_catches_placeholders_and_leaves_plain_prose():

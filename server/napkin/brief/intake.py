@@ -17,6 +17,7 @@ A question skipped, or not answered in time, changes nothing: the part is an ass
 from __future__ import annotations
 
 import hashlib
+import re
 
 from .capture import Material, cap_id, format_question, material_id
 
@@ -106,6 +107,92 @@ def answer_items(asked: list[dict], answers: dict) -> tuple[Material | None, dic
     for q in done:
         value = answers[q["id"]].strip()
         key = file_under[q["key"]]
+        items[cap_id(key, value, mat.id)] = {"key": key, "value": value, "status": "fact", "material_id": mat.id,
+                                             "quote": value}
+    return mat, items, done, skipped
+
+
+# -- a thin ask (feature brief-lost-drafts, WP02, the owner's D8 of 4 Dec 2026) ----------------------------------------
+# When the person's words and files give the agents nothing to build on ("brief", a keyboard mash, a client's name and
+# no more), the brief is not drafted on guesses: the agents ask first, on the same question card as intake, and the job
+# waits for the answer. Thin is measured by code after the capture, never judged by a model.
+NEEDS_ASK = "I need a little more to write a brief: what it is for, and the one thing the work must do."
+# (id, capture key the answer is filed under, the question, why, skippable)
+THIN_ASKS = [
+    ("q_for", "business_problem", "What is this brief for? The product or campaign, and the one thing the work must do.",
+     "The agents need something real to build on; without it every part would be a guess.", False),
+    ("q_who", "target_audience", "Who is it for?",
+     "If we cannot picture them, neither can the creatives.", True),
+    ("q_musts", "constraints", "Anything the client has said about budget, timing or what must appear?",
+     "Scope and must-haves come from the client; nothing is invented for them.", True),
+]
+THIN_FILED = {a[0]: a[1] for a in THIN_ASKS}
+_WORD = re.compile(r"[^\W\d_]{2,}")
+
+
+def thin_questions() -> list[dict]:
+    """The questions a thin ask gets, the first one needing an answer."""
+    return [{"id": qid, "key": key, "text": text, "why": why, "priority": "blocker" if not skip else "important",
+             "skippable": skip} for qid, key, text, why, skip in THIN_ASKS]
+
+
+def _norm(s) -> str:
+    return " ".join(_WORD.findall(str(s or "").lower()))
+
+
+def substantive(item: dict, client_names=(), facts_only: bool = True) -> bool:
+    """A captured item the agents can build on: in at least two words, more than the client's name, and (unless
+    `facts_only` is off) stated by the material, not the capture's own inference."""
+    if not isinstance(item, dict) or (facts_only and item.get("status") != "fact"):
+        return False
+    v = item.get("value")
+    v = " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
+    words = _norm(v)
+    if len(words.split()) < 2:
+        return False
+    names = {_norm(n) for n in client_names if _norm(n)}
+    return not any(words == n or (words in n) for n in names)
+
+
+SHORT = 8  # an ask under this many words, with nothing the capture could take as said, is thin
+
+
+def words_in(text) -> int:
+    """How many words a person's text holds (letters only: a figure or a stray mark is not a word)."""
+    return len(_WORD.findall(str(text or "")))
+
+
+def thin(items: dict, client_names=(), attachments: int = 0, held_parts: int = 0, facts: int = 0,
+         words: int = 0) -> bool:
+    """True when nothing the person gave can be built on: no readable attachment, no part already written (other
+    than the client and the project's name), no fact the brief holds, no substantive capture item, and either the
+    capture read nothing it could use ("brief", a keyboard mash: no item beyond the client's name) or the ask is a
+    few words ("Quillmoor Teas"). A longer ask the capture could only infer from still drafts: asking whenever a core
+    item is missing would stop the one-line ask the tool is for (fix plan WP02, rejected option b)."""
+    if attachments or held_parts or facts:
+        return False
+    if any(substantive(i, client_names) for i in (items or {}).values()):
+        return False
+    read = any(substantive(i, client_names, facts_only=False) for i in (items or {}).values())
+    return not read or words < SHORT
+
+
+def thin_answer_items(asked: list[dict], answers: dict):
+    """(material, capture items, answered questions, skipped questions) for the thin ask's answers, as answer_items
+    does for intake's: each answer is the client's word as the planner gave it."""
+    done, skipped = [], []
+    for q in asked:
+        a = answers.get(q["id"])
+        (done if isinstance(a, str) and a.strip() else skipped).append(q)
+    if not done:
+        return None, {}, [], skipped
+    text = "\n\n".join(f"Q: {q['text']}\nA: {answers[q['id']].strip()}" for q in done)
+    sha = hashlib.sha256(text.encode()).hexdigest()
+    mat = Material(material_id(sha), "other", NAME, sha, text=text, media_type="text/plain")
+    items = {}
+    for q in done:
+        value = answers[q["id"]].strip()
+        key = THIN_FILED[q["id"]]
         items[cap_id(key, value, mat.id)] = {"key": key, "value": value, "status": "fact", "material_id": mat.id,
                                              "quote": value}
     return mat, items, done, skipped

@@ -56,7 +56,7 @@ def planned_model(seen):
                               "builds_on_client": False, "why": "a precedent"}
         out["client"] = {"value": "Brewline", "basis": "client", "cites": [], "builds_on_client": False,
                          "why": "named"}
-        return out
+        return {k: v for k, v in out.items() if k in p["parts"]}  # a call for some parts answers those (WP02's fill)
 
     def review(p, score):
         return {"dimensions": [{"dimension": d, "verdict": "pass" if i < score else "vague", "evidence": "e",
@@ -424,14 +424,20 @@ def test_the_role_of_each_medium_and_the_measurement_are_drafted_in_the_one_call
     assert dod["all_required_filled"] == "pass"
 
 
-def test_a_brief_without_either_part_fails_all_required_filled(tmp_path):
+def test_a_draft_without_either_part_has_them_written_before_the_review(tmp_path):
+    """The owner's rule (4 Dec 2026, WP02): a brief never ends done with a part empty. A draft that leaves the role of
+    each medium and the measurement out has them asked for once more, those two only, before the review reads it."""
+    calls = {"n": 0}
+
     def drop(out):
-        out["media_roles"] = out["measurement"] = None
+        calls["n"] += 1
+        if calls["n"] == 1:
+            out["media_roles"] = out["measurement"] = None
         return out
     host = _planned_run(tmp_path, {}, drop)
-    assert not host.data.get("media_roles") and not host.data.get("measurement")
+    assert host.data.get("media_roles") and host.data.get("measurement")
     dod = {d["id"]: d["status"] for d in host.data["review"]["judge"]["definition_of_done"]}
-    assert dod["all_required_filled"] == "fail", "an old brief with neither part is not done until they are written"
+    assert dod["all_required_filled"] == "pass"
 
 
 def test_a_figure_in_the_new_parts_that_no_fact_holds_stays_an_assumption_and_is_not_sent_back_for_it(tmp_path):

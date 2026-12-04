@@ -4761,17 +4761,22 @@ test('answers go out as answer_question; a refusal after the wait ran out is not
 })
 
 test('the questions card has Skip on each question and Skip, just draft for all', () => {
-  const html = lift<{ askHtml(qs: unknown[], name: string): string }>(BM, ['askHtml'], { esc, WRITER: 'the Brief agent' }).askHtml([
+  const html = lift<{ askHtml(qs: unknown[], name: string): string }>(BM, ['askNeeds', 'askHtml'], { esc, arr, WRITER: 'the Brief agent' }).askHtml([
     { id: 'q_budget', text: 'What is the budget?', why: 'Scope depends on it', skippable: true },
     { id: 'q_client', text: 'Which client <b>?', skippable: false }], 'The Strategy agent')
-  // the agent-stage card: signed by the agent of the stage asking (role names, never a persona)
-  assert.match(html, /^<span class="aq-k">The Strategy agent asks<\/span><span class="aq-q" id="bq-intake">A few quick questions before the plan<\/span>/)
-  assert.match(html, /What you skip, the Brief agent proposes and marks for you to confirm\./)
+  // the agent-stage card: signed by the agent of the stage asking (role names, never a persona). A question that cannot
+  // be skipped is a thin ask's (WP02, the owner's D8, 4 Dec 2026): the card says it needs more, and has no Skip-all.
+  assert.match(html, /^<span class="aq-k">The Strategy agent asks<\/span><span class="aq-q" id="bq-intake">I need a little more to write a brief<\/span>/)
+  const intake = lift<{ askHtml(qs: unknown[], name: string): string }>(BM, ['askNeeds', 'askHtml'], { esc, arr, WRITER: 'the Brief agent' }).askHtml([
+    { id: 'q_budget', text: 'What is the budget?', why: 'Scope depends on it', skippable: true }], 'The Strategy agent')
+  assert.match(intake, /^<span class="aq-k">The Strategy agent asks<\/span><span class="aq-q" id="bq-intake">A few quick questions before the plan<\/span>/)
+  assert.match(intake, /What you skip, the Brief agent proposes and marks for you to confirm\./)
+  assert.match(intake, /<button type="button" class="sp-btn" id="askSkipAll">Skip, just draft<\/button><button type="button" class="sp-btn aq-send" id="askSend">Send answers<\/button>/)
   assert.match(html, /<div class="aq-item" data-q="q_budget"><label class="aq-l" for="ask_q_budget">What is the budget\?<\/label><span class="aq-why">Scope depends on it<\/span><textarea id="ask_q_budget" rows="2"><\/textarea><button type="button" class="aq-skip" data-skip="q_budget">Skip this one<\/button><\/div>/)
   // a question that is not skippable has no Skip; text is escaped
   assert.match(html, /<div class="aq-item" data-q="q_client"><label class="aq-l" for="ask_q_client">Which client &#60;b&#62;\?<\/label><textarea id="ask_q_client" rows="2"><\/textarea><\/div>/)
   assert.equal(html.split('data-skip=').length - 1, 1)
-  assert.match(html, /<button type="button" class="sp-btn" id="askSkipAll">Skip, just draft<\/button><button type="button" class="sp-btn aq-send" id="askSend">Send answers<\/button>/)
+  assert.match(html, /<div class="aq-acts"><button type="button" class="sp-btn" id="askWait">Wait for me<\/button><button type="button" class="sp-btn aq-send" id="askSend">Send answers<\/button><\/div>$/)
   assert.doesNotMatch(html, /\b(Ellis|Dara|Jude|Sam|Dex)\b/)
 })
 
@@ -4790,8 +4795,8 @@ test('the card is drawn once per set of questions, so typed text survives a poll
   }
   const sent: Record<string, string | null>[] = []
   const ids: string[] = []
-  const f = lift<{ renderAsk(j: Record<string, unknown>): boolean }>(BM, ['askHtml', 'renderAsk', 'typedAnswers'], {
-    esc, tickAsk: () => {}, extendJob: () => {}, WRITER: 'the Brief agent', ROLES: { forStage: (_a: string, s: string) => (s === 'context' ? 'strategy' : ''), The: () => 'The Strategy agent' },
+  const f = lift<{ renderAsk(j: Record<string, unknown>): boolean }>(BM, ['askNeeds', 'askHtml', 'renderAsk', 'typedAnswers'], {
+    esc, arr, tickAsk: () => {}, extendJob: () => {}, WRITER: 'the Brief agent', ROLES: { forStage: (_a: string, s: string) => (s === 'context' ? 'strategy' : ''), The: () => 'The Strategy agent' },
     $: (id: string) => { ids.push(id); return box }, answerJob: (_: unknown, a: Record<string, string | null>) => { sent.push(a) },
   })
   const qs = [{ id: 'q_budget', text: 'Budget?', skippable: true }]

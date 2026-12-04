@@ -796,7 +796,8 @@ no fact proves has basis "assumption" (never invent a figure). Every part is you
 finished words: never write "To confirm", "TBC", "TBD", "to be decided", brackets or placeholders inside a part;
 code marks an assumption from its basis. What only the client can answer goes in open questions alone. Budget and scope: deliverables, channels and
 timing only, no budget figure the client did not give. Open questions: what only the client can answer.
-Return null for a part only when nothing sensible can be said. Never restate the person's request as content.
+Every part gets a value, never null: where nothing is known, give your best professional proposal with basis
+"assumption" and no figures. Never restate the person's request as content.
 Write in plain British English, specific and vivid, no category jargon."""
 SNAPSHOT_FIX_HEAD = """
 

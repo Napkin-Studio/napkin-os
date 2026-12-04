@@ -55,6 +55,8 @@ DRAFT_MAX_TOKENS = 16000
 FACTS_MAX = prov.FACTS_MAX
 # A part as it stands, on a redraft (`current`): its words up to this many characters, a list's items each.
 CURRENT_MAX, CURRENT_ITEM_MAX = 900, 220
+# How long a thin ask waits for its answer (WP02): longer than intake's, as nothing can be drafted without it.
+THIN_WAIT = 600
 # jev's "the facts held already answer the need" at or above this: the planned search is skipped.
 HELD = 0.6
 
@@ -196,9 +198,26 @@ no fact proves has basis "assumption" (never invent a figure). Every part is you
 finished words: never write "To confirm", "TBC", "TBD", "to be decided", brackets or placeholders inside a part;
 code marks an assumption from its basis. What only the client can answer goes in open questions alone. Budget and scope: deliverables, channels and
 timing only, no budget figure the client did not give. Open questions: what only the client can answer.
-Return null for a part only when nothing sensible can be said. Never restate the person's request as content.
+Every part gets a value, never null: where nothing is known, give your best professional proposal with basis
+"assumption" and no figures. Never restate the person's request as content.
 """ + REDRAFT_RULE + """Write in plain British English, specific and vivid, no category jargon."""
 
+
+# A whole draft that failed is written again in three smaller groups (WP02, the owner's D9): each group sees what the
+# groups before it wrote, so the parts still make one argument.
+GROUP_NOTE = """
+
+Write ONLY the parts in `parts`, every one of them. `brief_so_far` is what the other parts already say: write these to
+make one argument with them."""
+# What the draft left empty is asked for once more, those parts only (WP02: a brief never ends with a part empty).
+FILL_NOTE = """
+
+The brief in `brief` is written but for the parts in `parts`. Write ONLY those, every one of them, as your best complete
+proposal that makes one argument with the rest; where nothing is known, basis "assumption" and no figures."""
+# The service did not answer the draft, its three groups or the fill (the only way a draft_brief ends failed).
+OUTAGE = "The service did not answer. What was written is kept. Run it again."
+# What the job's end rule counts as a part: open questions may be empty, every other open part may not.
+OPTIONAL = ("open_questions",)
 
 # Every rewrite (the Review agent's revise, the check loop's, fix_parts') carries each part's claims as they stand.
 REWRITE_NOTE = """
@@ -308,6 +327,7 @@ class PlannedBriefJob(BriefJob):
         # intake (brief/intake.py): off unless the request asked and the wait is above 0
         self.intake_wait, self.intake_max = max(0, float(intake_wait)), max(0, int(intake_max))
         self.intake_skipped, self.intake_answered = [], {}  # questions left open; {key: the words it was asked in}
+        self.thin_asked = False  # the thin ask was answered: intake does not ask again (WP02)
         self.research_max = max(0, int(research_max))
         self.judge_mode = judge  # "review": the Review agent reviews the whole brief; "jev": the check loop (checkloop.py)
         self.plan_out, self.plan_dec = None, None
@@ -524,7 +544,7 @@ class PlannedBriefJob(BriefJob):
         calls; zero seconds when nothing is askable. What is answered becomes client words, what is skipped or
         not answered in time changes nothing and says so."""
         rl = self.caps.runlog
-        if self.task != "draft_brief" or self.intake_wait <= 0 or self.capture is None:
+        if self.task != "draft_brief" or self.intake_wait <= 0 or self.capture is None or self.thin_asked:
             return
         items = {**((self.W.get("capture") or {}).get("items") or {}), **self.capture["items"]}
         asked = intake.questions(items, intake.with_desk_client(self.capture.get("named"), self.desk_client), self.intake_max,
@@ -744,16 +764,147 @@ class PlannedBriefJob(BriefJob):
                 out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM, payload, draft_schema(keys),
                                                  max_tokens=DRAFT_MAX_TOKENS * 2)
             self.whole = self._clean(out, ev, "draft", keys=keys)
-        except Exception as e:  # noqa: BLE001 - a brief never ends empty (Sai, 2026-12-03): the field writers draft it
-            log.exception("draft_brief %s: the whole draft failed; the parts are drafted one by one", self.id)
-            self.caps.runlog.note("draft_whole_failed", detail=f"{type(e).__name__}: {str(e)[:200]}: drafted part by part")
+        except Exception as e:  # noqa: BLE001 - a brief never ends empty (Sai, 2026-12-03; D9, 4 Dec): three smaller drafts
+            log.exception("draft_brief %s: the whole draft failed; it is drafted again in three groups", self.id)
+            self.caps.runlog.note("draft_whole_failed", detail=f"{type(e).__name__}: {str(e)[:200]}: drafted in three groups")
             self.whole = {}
-            return super().stage_draft()
+            self._draft_in_groups(payload, keys, ev)
+        self._fill_missing(payload, keys, ev)
         self.set_state([k for k in keys if k in self.whole], "waiting", "drafter")
         self.set_state([k for k in keys if k not in self.whole], "absent", "drafter")
         self.caps.runlog.note("draft", written=sorted(self.whole), empty=[k for k in keys if k not in self.whole],
                               basis={k: v["basis"] for k, v in self.whole.items()},
                               uncited_research=[k for k, v in self.whole.items() if v.get("downgraded")])
+
+    def _draft_in_groups(self, payload, keys, ev):
+        """The whole draft failed: the same call in three smaller groups of parts, in the brief's order, each seeing what
+        the groups before it wrote. A group that fails is left to _fill_missing. Every rule of the whole draft holds: the
+        parts go through the same cleaner, marks and checks, and the same review reads them."""
+        n = max(1, -(-len(keys) // 3))
+        for i in range(0, len(keys), n):
+            group = keys[i:i + n]
+            p = dict(payload, parts={k: WHAT.get(k, LABELS.get(k, k)) for k in group},
+                     brief_so_far={k: v["value"] for k, v in self.whole.items()})
+            try:
+                out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM + GROUP_NOTE, p, draft_schema(group),
+                                                 max_tokens=DRAFT_MAX_TOKENS)
+                got = self._clean(out, ev, "draft_group", keys=group)
+            except Exception as e:  # noqa: BLE001 - the next group still runs; what is missing is filled after
+                self.caps.runlog.note("draft_group_failed", parts=group, detail=f"{type(e).__name__}: {str(e)[:200]}")
+                continue
+            self.whole.update(got)
+            self.caps.runlog.note("draft_group", parts=sorted(got))
+
+    def _missing(self, keys):
+        """The open parts nobody has written: not in this draft, not in the brief."""
+        return [k for k in keys if k not in OPTIONAL and k not in self.whole and not filled(get(self.W, k))]
+
+    def _fill_missing(self, payload, keys, ev):
+        """Rule B (WP02): every part is proposed. What the draft left empty is asked for once more, those parts only;
+        the client's and the project's names then fall back to code. Noted as parts_filled_late."""
+        missing = self._missing(keys)
+        if not missing or not self.whole:  # nothing written at all: the service is down, and the end rule says so
+            return
+        got = {}
+        p = dict(payload, parts={k: WHAT.get(k, LABELS.get(k, k)) for k in missing},
+                 brief={k: v["value"] for k, v in self.whole.items()})
+        try:
+            out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM + FILL_NOTE, p, draft_schema(missing),
+                                             max_tokens=DRAFT_MAX_TOKENS)
+            got = self._clean(out, ev, "fill", keys=missing)
+        except Exception as e:  # noqa: BLE001 - the code fallbacks below, then the end rule
+            self.caps.runlog.note("fill_failed", parts=missing, detail=f"{type(e).__name__}: {str(e)[:200]}")
+        self.whole.update(got)
+        coded = self._coded_names(ev, [k for k in missing if k not in got])
+        self.whole.update(coded)
+        filled_late = sorted(set(got) | set(coded))
+        if filled_late:
+            self.caps.runlog.note("parts_filled_late", parts=filled_late, by_code=sorted(coded))
+
+    def _coded_names(self, ev, keys):
+        """The client's and the project's names when no writer gave them: the desk's client (or the one the capture
+        or the plan names), and a working title from it."""
+        from ..pipeline.extract import workspace_client
+        wc = workspace_client(self.clan) or {}
+        named = ((self.capture or {}).get("named") or {}).get("client") or {}
+        client = next((str(x).strip() for x in (get(self.W, "client"), (self.whole.get("client") or {}).get("value"),
+                                                  wc.get("name"), named.get("value"), (self.plan_out or {}).get("brand"))
+                       if isinstance(x, str) and x.strip()), "")
+        out = {}
+        if "client" in keys and client:
+            out["client"] = {"value": client, "basis": "client", "cites": [], "builds_on_client": False,
+                             "why": "The client the brief is filed under."}
+        if "project_name" in keys and client:
+            out["project_name"] = {"value": f"{client} brief", "basis": "assumption", "cites": [],
+                                   "builds_on_client": False, "why": "A working title from the client's name."}
+        return self._clean(out, ev, "coded", keys=list(out)) if out else {}
+
+    # -- a thin ask (WP02, D8): asked first, never drafted on guesses ----------------------------
+    def _after_capture(self, cap):
+        if self.task != "draft_brief":
+            return cap
+        from ..pipeline.extract import workspace_client
+        names = [x for x in (get(self.data0, "client"), (workspace_client(self.clan) or {}).get("name"),
+                             ((cap.get("named") or {}).get("client") or {}).get("value")) if isinstance(x, str)]
+        items = {**((self.W.get("capture") or {}).get("items") or {}), **(cap.get("items") or {})}
+        held = [k for k in KEYS if k not in ("client", "project_name", "open_questions") and filled(get(self.data0, k))]
+        atts = [m for m in self.mats if m.readable and m.kind != "prompt"]
+        words = sum(intake.words_in(m.text) for m in self.mats if m.readable and m.kind == "prompt")
+        if not intake.thin(items, names, attachments=len(atts), held_parts=len(held), facts=len(self._held()),
+                           words=words):
+            return cap
+        rl = self.caps.runlog
+        rl.note("thin_ask", items=len(cap.get("items") or {}), intake=self.intake_wait > 0)
+        if self.intake_wait <= 0:
+            self._end_needs_ask("intake is off: nobody to ask")
+            return None
+        asked = intake.thin_questions()
+        wait = max(self.intake_wait, THIN_WAIT)
+        t0 = time.monotonic()
+        rl.waiting("a person's answer to the thin ask", budget_s=wait, asked=len(asked))
+        with rl.busy("person", "thin ask"):
+            answers, timed_out = self.ask(asked, wait)
+        if self.caps.jobs.cancelled:
+            return None
+        mat, new, done, skipped = intake.thin_answer_items(asked, answers)
+        rl.note("intake_wait", secs=round(time.monotonic() - t0, 1), asked=[q["key"] for q in asked], thin=True,
+                outcome="unanswered" if timed_out else "answered" if done else "skipped")
+        if mat is None or not any(q["id"] == "q_for" for q in done):
+            self._end_needs_ask("nobody answered in time" if timed_out else "the ask was not answered")
+            return None
+        self.mats.insert(0, mat)
+        cap = dict(cap, items={**new, **(cap.get("items") or {})})
+        self.thin_asked = True  # intake does not ask again
+        self.intake_answered = {q["key"]: q["text"] for q in done}
+        return cap
+
+    def _end_needs_ask(self, why):
+        """The job ends `cancelled` with reason needs_ask: nothing planned, researched or drafted, nothing written, and
+        never `done` or `failed`. The page goes back to the ask with the person's words and says what it needs."""
+        self.caps.runlog.note("needs_ask", why=why)
+        with self.lock:
+            if self.state not in ("running", "queued"):
+                return
+            self.state, self.finished_at, self.questions = "cancelled", iso(), []
+            self.reason = "needs_ask"
+            self.error = {"type": "needs_ask", "message": intake.NEEDS_ASK}
+            self.caps.jobs.stop()
+            self.cond.notify_all()
+            for k, f in self.fields.items():
+                if f["state"] in ("waiting", "extracting", "drafting", "judging", "revising"):
+                    self.fields[k] = {"state": "done" if filled(get(self.W, k)) else "absent", "by": None}
+
+    def _unfinished(self):
+        """The end rule (WP02): a draft_brief whose open parts are not all written does not end `done`. Every writer
+        and fallback has run by now, so what is left is an outage."""
+        if self.task != "draft_brief":
+            return None
+        empty = [k for k in self._open_keys() if k not in OPTIONAL and not filled(get(self.W, k))
+                 and not any(p.get("field") == k for p in self.proposals)]
+        if not empty:
+            return None
+        self.caps.runlog.note("parts_left_empty", parts=empty)
+        return OUTAGE
 
     # =========================================================================================
     # judge: the Review agent reviews the whole brief, the Brief agent revises once, the Review agent scores again
@@ -811,8 +962,9 @@ class PlannedBriefJob(BriefJob):
         return "jev" if self.judge_mode == "jev" and self.caps.jev.configured else "review"
 
     def stage_judge(self):
-        if not self.whole:
-            return super().stage_judge()  # nothing drafted as a whole: the field-by-field judge reviews what there is
+        if not self.whole:  # nothing drafted (the service did not answer): nothing to review; the end rule says so.
+            self.caps.runlog.note("judge_skipped", detail="nothing was drafted")  # never the field-by-field judge (WP02)
+            return None
         keys = list(self.whole)
         self.set_state(keys, "judging", "judge")
         ev = self._evidence()
@@ -1002,12 +1154,10 @@ class PlannedBriefJob(BriefJob):
         """What the planner's ask is cited against: nothing here (a whole-brief draft has none)."""
         return []
 
-    def _steer_points(self, v, answers=None, note=None):
-        """The points that say what steered a draft, each cited: the planner's ask in their own
-        words, and the Review agent's note this draft answers. Called as (live, answers, note) by the field-by-field
-        writers, which draft the brief when the whole draft fails (brief-lost-drafts): that call is BriefJob's."""
-        if note is not None or not isinstance(v, dict):
-            return BriefJob._steer_points(self, v, answers, note or "")
+    def _whole_steer_points(self, v, answers=None):
+        """The points that say what steered a whole-brief draft, each cited: the planner's ask in their own
+        words, and the Review agent's note this draft answers. Its own name (WP02): BriefJob._steer_points is the
+        field writers' and keeps its signature."""
         pts = []
         if self.guidance:
             pts.append(rsn.point(f"Your ask: “{_short(self.guidance, 300)}”", self._ask_cites()))
@@ -1025,7 +1175,7 @@ class PlannedBriefJob(BriefJob):
         pts, cert, attn = prov.because(v, client, extra_attention=extra)
         if bad and v["basis"] in ("research", "library"):
             cert = rsn.certainty("low", "The Review agent found a claim its fact does not fully support")
-        pts += self._steer_points(v, answers)
+        pts += self._whole_steer_points(v, answers)
         cites = list(v["cites"]) + ([answers] if answers else [])
         r = rsn.make(self._wrote(k, v, answers), pts, cert,
                      "the client says otherwise, the research changes, or a person edits it",

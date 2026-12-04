@@ -3071,6 +3071,8 @@
       // an agent asking the person: the job waits (needs_input) with its question (middleware-api, as the Research Tool's)
       j.question=j.state==='needs_input'&&b.job.question&&typeof b.job.question==='object'?b.job.question:null;
       if(b.job.error) j.error=b.job.error.message||b.job.error.type||String(b.job.error);
+      // why a job ended without a draft (WP02): needs_ask, a thin ask nobody could build on
+      j.endReason=typeof b.job.reason==='string'?b.job.reason:null;
       // intake: the questions the job waits on while it is needs_input (middleware-api §10.6)
       j.questions=j.state==='needs_input'&&Array.isArray(b.job.questions)?b.job.questions:null;
       j.questions_id=j.questions?b.job.questions_id:null;
@@ -3412,15 +3414,18 @@
   // Intake (feature brief-intake-qa, middleware-api §10.1 input.intake, §10.6 job.questions): a few questions before
   // the plan, in the agent-stage card under the risen sphere, signed by the agent of the stage asking (the Strategy
   // agent, at context). Skip on each skippable question; "Skip, just draft" sends none.
+  // A thin ask (WP02, the owner's D8): the job asks before anything is drafted, on this same card; its first question
+  // cannot be skipped and there is no "Skip, just draft", because nothing would be drafted but guesses.
+  function askNeeds(qs){ return arr(qs).some(function(q){ return q&&q.skippable===false; }); }
   function askHtml(qs, name){
-    var cid=function(q){ return 'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,''); };
-    return '<span class="aq-k">'+esc(name||'The agent')+' asks</span><span class="aq-q" id="bq-intake">A few quick questions before the plan</span>'
-      +'<p class="aq-note">One line each is plenty. What you skip, '+esc(WRITER)+' proposes and marks for you to confirm.</p>'
+    var cid=function(q){ return 'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,''); }, needs=askNeeds(qs);
+    return '<span class="aq-k">'+esc(name||'The agent')+' asks</span><span class="aq-q" id="bq-intake">'+(needs?'I need a little more to write a brief':'A few quick questions before the plan')+'</span>'
+      +'<p class="aq-note">'+(needs?'Answer the first question in a line or two; the others help if you know them.':'One line each is plenty. What you skip, '+esc(WRITER)+' proposes and marks for you to confirm.')+'</p>'
       +'<p class="aq-clock" id="askClock" role="timer" aria-live="off"></p>'
       +qs.map(function(q){ return '<div class="aq-item" data-q="'+esc(q.id)+'"><label class="aq-l" for="'+cid(q)+'">'+esc(q.text)+'</label>'
         +(q.why?'<span class="aq-why">'+esc(q.why)+'</span>':'')+'<textarea id="'+cid(q)+'" rows="2"></textarea>'
         +(q.skippable===false?'':'<button type="button" class="aq-skip" data-skip="'+esc(q.id)+'">Skip this one</button>')+'</div>'; }).join('')
-      +'<div class="aq-acts"><button type="button" class="sp-btn" id="askWait">Wait for me</button><button type="button" class="sp-btn" id="askSkipAll">Skip, just draft</button><button type="button" class="sp-btn aq-send" id="askSend">Send answers</button></div>';
+      +'<div class="aq-acts"><button type="button" class="sp-btn" id="askWait">Wait for me</button>'+(needs?'':'<button type="button" class="sp-btn" id="askSkipAll">Skip, just draft</button>')+'<button type="button" class="sp-btn aq-send" id="askSend">Send answers</button></div>';
   }
   // Drawn once per set, so what is typed survives the next poll. -> true while intake's questions are on the card.
   function renderAsk(j){
@@ -3438,8 +3443,14 @@
           sk.textContent=off?'Skipped. Answer it after all':'Skip this one'; if(!off) ta.focus();
         });
       });
-      box.querySelector('#askSkipAll').addEventListener('click',function(){ answerJob(j, {}); });
-      box.querySelector('#askSend').addEventListener('click',function(){ answerJob(j, typedAnswers(j, qs)); });
+      var skipAll=box.querySelector('#askSkipAll');
+      if(skipAll) skipAll.addEventListener('click',function(){ answerJob(j, {}); });
+      box.querySelector('#askSend').addEventListener('click',function(){
+        var out=typedAnswers(j, qs), missing=null;
+        qs.forEach(function(q){ if(!out[q.id]&&q.skippable===false&&!missing) missing=box.querySelector('#'+'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,'')); });
+        if(missing){ toast('Answer the first question: the brief needs it.'); try{ missing.focus(); }catch(e){} return; }
+        answerJob(j, out);
+      });
       box.querySelector('#askWait').addEventListener('click',function(){ extendJob(j); });
       j.autoSent=false; tickAsk(j);
       box.hidden=false;
@@ -3500,6 +3511,8 @@
         if(j.state!=='done'&&j.error) toast(j.error);
         render(); draftInPlace(j); return;
       }
+      // A thin ask nobody could build on (WP02): back to the ask with the person's words, saying what it needs.
+      if(j.state==='cancelled'&&j.endReason==='needs_ask'){ needsAskBack(j); return; }
       renderProc();
       if(j.state==='done') setTimeout(function(){ if(DRAFT!==j) return; DRAFT=null; forceIntake=false; setPhase('doc'); render(); window.scrollTo(0,0); }, reduce?200:1100);
     }};
@@ -3516,6 +3529,15 @@
     renderProc();
   }
 
+  var NEEDS_ASK='I need a little more to write a brief: what it is for, and the one thing the work must do.';
+  function needsAskBack(j){
+    if(DRAFT===j) DRAFT=null;
+    forceIntake=true; setPhase('intake'); render();
+    var pr=$('prompt'), said=String(get('brief_input')||'');
+    if(pr&&!pr.value.trim()&&said) pr.value=said;   // the person's words stay where they typed them
+    var st=$('intakeStatus'); if(st){ st.classList.remove('err'); st.textContent=j.error||NEEDS_ASK; }
+    try{ if(pr) pr.focus(); }catch(e){}
+  }
   // What the draft reads: each attached file by its asset name, the sha256 of
   // its bytes, its type and where it lives (middleware-api §10.1). The host
   // adds each one's extracted text, or a picture's bytes.
