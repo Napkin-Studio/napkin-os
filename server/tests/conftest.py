@@ -49,15 +49,41 @@ def layers(store):
     return store.open({"org": "org/test-agency", "brand": "brand/test"})
 
 
+def _brief_flow(fields: bool):
+    """Test-only: point the draft_brief / regenerate_field handlers at the field writers (BriefJob) or at the
+    planned jobs, whichever this Server wants. Every Server sets both, so one never leaks into the next."""
+    from napkin.brief import fix, planned
+    from napkin.brief.job import BriefJob
+    from napkin.handlers import draft_brief
+    if fields:
+        draft_brief.PlannedBriefJob = (
+            lambda jid, task, handler, req, caps, mats=None, **_: BriefJob(jid, task, handler, req, caps, mats=mats))
+        fix.FixPartsJob = (
+            lambda jid, task, handler, req, caps, field=None, guidance=None, **_:
+            BriefJob(jid, task, handler, req, caps, field=field, guidance=guidance))
+    else:
+        draft_brief.PlannedBriefJob = planned.PlannedBriefJob
+        fix.FixPartsJob = _REAL_FIX
+
+
+from napkin.brief import fix as _fix_mod  # noqa: E402
+
+_REAL_FIX = _fix_mod.FixPartsJob
+
+
 class Server:
     def __init__(self, tmp_path, model=None, research=None, retrieval=None, settings_kw=None, jev=None):
         from napkin.config import _default_pipelines
         self.model, self.research = model or FakeModel(), research or FakeResearch()
         self.retrieval = retrieval
         self.layers = layer_store()
-        # the field-by-field brief flow unless a test asks for the planned one (test_planned_brief.py)
-        settings = Settings(pipelines=_default_pipelines(), port=free_port(),
-                            **{"brief_flow": "fields", **(settings_kw or {})})
+        # The field writers (brief/job.py BriefJob) are what most tests drive: unless a test asks for the planned
+        # flow with settings_kw={"brief_flow": "planned"} (a test-only key, not a Setting), the handlers build a
+        # BriefJob in place of the planned job.
+        kw = dict(settings_kw or {})
+        self._fields_flow = kw.pop("brief_flow", "fields") == "fields"
+        settings = Settings(pipelines=_default_pipelines(), port=free_port(), **kw)
+        _brief_flow(self._fields_flow)
         self.app = create_app(settings, model_client=self.model, research_port=self.research,
                               layer_store=self.layers, retrieval_port=retrieval, jev_port=jev)
         self.url = f"http://127.0.0.1:{settings.port}"

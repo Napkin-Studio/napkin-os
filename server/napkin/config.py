@@ -109,7 +109,6 @@ class Settings:
     jev_api_key: str | None = None
     jev_model: str = "jev-latest"
     jev_base_url: str | None = None
-    brief_flow: str = "planned"
     brief_research_max: int = 3
     brief_judge: str = "review"
     brief_intake_wait: float = 600.0  # seconds a draft_brief that asked for intake waits for answers
@@ -175,7 +174,6 @@ class Settings:
                    jev_api_key=e("NAPKIN_JEV_API_KEY") or e("TYPESAFE_API_KEY") or None,
                    jev_model=e("NAPKIN_JEV_MODEL") or "jev-latest",
                    jev_base_url=e("NAPKIN_JEV_BASE_URL") or None,
-                   brief_flow=(e("NAPKIN_BRIEF_FLOW") or "planned").strip().lower(),
                    brief_research_max=int(e("NAPKIN_BRIEF_RESEARCH_MAX") or 3),
                    brief_judge=(e("NAPKIN_BRIEF_JUDGE") or "review").strip().lower(),
                    brief_intake_wait=float(e("NAPKIN_BRIEF_INTAKE_WAIT") or 600),

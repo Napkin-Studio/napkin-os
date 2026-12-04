@@ -1066,7 +1066,7 @@ never asked, and an answered question is never asked again.
   the person's time is not counted as the model's.
 
 **The planned engine** (*added 2026-10-19*, brief-fact-provenance). The
-default flow (`NAPKIN_BRIEF_FLOW=planned`) runs `extract → context → draft →
+flow runs `extract → context → draft →
 judge`: the Strategy agent plans the brief and runs the research it lacks, the Brief agent drafts every
 part at once, and the Review agent (or jev's check loop) has the parts that need it
 rewritten. Capture stays RAG-free and research-free as above. What changes is

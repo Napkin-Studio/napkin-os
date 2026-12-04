@@ -694,14 +694,12 @@ def test_without_input_intake_an_incomplete_brief_never_pauses(tmp_path):
     assert "needs_input" not in states(replies)
 
 
-def test_the_fields_flow_and_a_bad_intake_value_ignore_or_refuse_intake(tmp_path):
-    s = Server(tmp_path, retrieval=retrieval(), settings_kw={"brief_flow": "fields", "brief_intake_wait": 60})
+def test_a_bad_intake_value_is_refused(tmp_path):
+    s = Server(tmp_path, retrieval=retrieval(), settings_kw={"brief_intake_wait": 60})
     try:
-        replies = run(s, Host(), inp={"prompt": ASKABLE, "attachments": [], "intake": True}, timeout=20)
         st, body = post(s, "draft_brief", {"prompt": ASKABLE, "attachments": [], "intake": "yes"}, Host().clan())
     finally:
         s.stop()
-    assert "needs_input" not in states(replies) and states(replies)[-1] == "done"
     assert st == 400 and "intake" in json.dumps(body)
 
 
