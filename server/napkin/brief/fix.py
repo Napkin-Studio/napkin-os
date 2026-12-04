@@ -21,6 +21,7 @@ from ..doc import LENSES
 from .checkloop import FLAG_AT
 from .fields import KEYS, LABELS, filled, get
 from .planned import DRAFT_SYSTEM, WHAT, PlannedBriefJob, _obj, _S, _short, draft_schema, plan_schema
+from .questions import cap as cap_questions, dedupe
 
 FIX_PLAN_SYSTEM = """You are the lead strategic planner at an advertising agency. A creative brief has a problem
 standing on some of its parts: the brief's judge, or a person, said what is wrong. Your job is to plan the
@@ -254,7 +255,8 @@ class FixPartsJob(PlannedBriefJob):
     def _question_seed(self):
         """The questions the brief holds; the fix only adds to them."""
         have = get(self.W, "open_questions")
-        return list(have) if isinstance(have, list) else []
+        questions, _ = dedupe(list(have) if isinstance(have, list) else [])
+        return cap_questions(questions, 7)
 
     def _unwritten_outcome(self, k):
         """A part the fix did not touch keeps its entry from the last review."""

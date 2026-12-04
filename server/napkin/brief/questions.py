@@ -145,9 +145,40 @@ def dedupe(questions: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
     return kept, merged
 
 
+def cap(questions: list[str], maximum: int = 7) -> list[str]:
+    """Keep blockers before routine follow-ups, preserving order within each group."""
+    items = list(questions or [])
+    blocker = [q for q in items if re.search(r"\b(?:must|required|blocker|before|cannot|can't|which of|who decides|approval)\b", q, re.I)]
+    routine = [q for q in items if q not in blocker]
+    return (blocker + routine)[:max(0, maximum)]
+
+
 # An open question the planner answered (or left open, with why) keeps its words and gains the answer in the same
 # list item: "Q? — Answer: Yes" (brief-maker answerQ). The page reads the item back with this shape.
 _QA = re.compile(r"\s+—\s+(?:Answer|Left open):\s*\S")
+_VAT_Q = re.compile(r"\bvat\b", re.I)
+_MEDIA_Q = re.compile(r"\b(?:media|working media|media split)\b", re.I)
+_SOURCE_Q = re.compile(r"\b(?:source|evidence|proof)\b", re.I)
+
+
+def answered_in_material(question: str, material: str) -> bool:
+    """Drop the three common budget/source asks when the client's own material answers them."""
+    text = material or ""
+    if _VAT_Q.search(question or "") and re.search(r"\b(?:includes?|including|inclusive of|excludes?|excluding|exclusive of)\s+(?:\w+\s+){0,2}vat\b|\bvat\s+(?:included|excluded|inclusive|exclusive)\b", text, re.I):
+        return True
+    if _MEDIA_Q.search(question or "") and re.search(r"\b(?:budget|fee|investment)\b.{0,60}\b(?:includes?|including|inside|excludes?|excluding|outside|split)\b.{0,30}\bmedia\b|\bmedia\b.{0,30}\b(?:included|inside|excluded|outside)\b.{0,30}\b(?:budget|fee|investment)\b|\bmedia\s+(?:is\s+)?(?:included|excluded)\b", text, re.I):
+        return True
+    if _SOURCE_Q.search(question or ""):
+        # A generic source elsewhere does not answer a question about a particular claim.
+        claim = re.search(r"(?:for|behind|supports?)\s+(?:the\s+)?(.+?)(?:\?|$)", question or "", re.I)
+        if claim:
+            phrase = re.sub(r"\b(?:that|claim|source|evidence|proof)\b", " ",
+                            re.sub(r"\W+", " ", claim.group(1)).lower()).strip()
+            for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+                normalized = re.sub(r"\W+", " ", sentence).lower()
+                if phrase and phrase in normalized and re.search(r"\b(?:source|evidence|proof)\b\s*[:\-]\s*\S", sentence, re.I):
+                    return True
+    return False
 
 
 def answered_items(items) -> list[str]:

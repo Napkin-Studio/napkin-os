@@ -595,7 +595,7 @@ class BriefJob:
         readable = [m for m in self.mats if m.readable]
         if not readable:
             raise TaskError(400, "invalid_input", "nothing readable: " + "; ".join(tnotes or ["no text"]))
-        # the capture and the client brief's scorecard read the same material: both at once
+        # Capture and scorecard read the same source material concurrently.
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as ex:
             f_score = ex.submit(cap_stage.run_scorecard, view, self.mats)
