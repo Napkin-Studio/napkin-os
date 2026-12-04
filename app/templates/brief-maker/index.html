@@ -180,17 +180,6 @@
 .madefrom b{color:var(--ink);font-weight:600}
 .madefrom .linkbtn{padding:2px 0;font-size:13.5px}
 #redraft.armed{border-color:var(--ink);color:var(--ink)}
-  .onbox{position:relative;z-index:2;display:flex;justify-content:center;align-items:flex-end;gap:64px;min-height:200px;padding:0 24px}
-  .onbox .m{position:relative;display:flex;flex-direction:column;align-items:center;border-radius:12px}
-  .onbox .nk-ag{width:67px;height:67px;margin-bottom:-7px}
-  .onbox .first,.onbox .tip{position:absolute;bottom:calc(100% + 8px);z-index:3;width:max-content}
-  .onbox .first{left:-6px;max-width:min(340px,70vw);transition:opacity .15s var(--ease)}
-  .onbox .tip{left:50%;transform:translateX(-50%);max-width:min(260px,62vw);opacity:0;pointer-events:none;transition:opacity .15s var(--ease)}
-  .onbox .tip .say::after{left:calc(50% - 7px)}
-  .onbox .m:last-child .tip{left:auto;right:-6px;transform:none}
-  .onbox .m:last-child .tip .say::after{left:auto;right:22px}
-  .onbox .m:hover .tip,.onbox .m:focus .tip{opacity:1}
-  .onbox:has(.m:not(.lead):hover) .first,.onbox:has(.m:not(.lead):focus) .first{opacity:0}
   /* the box is a card laid on the desk: you write on it */
   .composer{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;background:var(--grain),linear-gradient(180deg,var(--paper),var(--card));border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 22px;box-shadow:var(--edge-hi),var(--lift);transition:background-color .35s var(--ease),border-color .35s var(--ease),box-shadow .2s var(--ease)}
   .composer:focus-within{border-color:color-mix(in srgb,var(--go) 45%,var(--line));box-shadow:var(--edge-hi),0 0 0 4px color-mix(in srgb,var(--go) 16%,transparent),var(--lift)}
@@ -234,8 +223,6 @@
   .mate .st{display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:14px;color:var(--muted)}
   .mate .st.ok{color:var(--ok)}
   .mate .st.err{color:var(--create-ink)}
-  .mate .pbar{display:block;height:7px;border-radius:6px;background:var(--tint-2);box-shadow:inset 0 1px 2px rgba(70,50,20,.2);overflow:hidden}
-  .mate .pbar i{display:block;height:100%;background:var(--go);border-radius:6px;transition:width .4s var(--ease)}
   .mate.next{opacity:.75}
   .procActs{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
   .procActs:empty{display:none}
@@ -272,8 +259,6 @@
 
   /* ---------- the brief ---------- */
   #structured{display:none}
-  .docband{padding:22px 24px 22px;display:grid;gap:16px;z-index:1}
-  .dtop{display:flex;align-items:flex-start;gap:12px 18px;flex-wrap:wrap}
   .spacer{flex:1}
   .proj.derived{opacity:.82}
   .dtitle{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.6;margin-top:6px}
@@ -284,9 +269,6 @@
   .cli{color:var(--zone-2);font-size:15px;margin-top:6px}
   .cli:empty{display:none}
   /* buttons on the folder: paper tabs laid on the card */
-  .bghost{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;background:var(--grain),linear-gradient(180deg,var(--card),var(--soft));border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 14px;min-height:40px;cursor:pointer;white-space:nowrap;box-shadow:var(--edge-hi),0 1px 1px rgba(70,50,20,.16),0 4px 8px -6px rgba(70,50,20,.4);transition:box-shadow .2s var(--ease),transform .15s var(--ease)}
-  .bghost:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
-  .bghost:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(70,50,20,.2)}
   /* the Brief and Review agents say where the brief stands, from real state */
   .bcrew{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 22px}
   .bcrew:empty{display:none}
@@ -295,9 +277,9 @@
   .bcrew .say{flex:1;min-width:0;font-size:14.5px}
   .flag{--ink:var(--create-ink);--plan:var(--create-ink);--plan-eye:var(--create-soft)}
   .linkbtn{font-size:14px;background:none;border:0;padding:8px 0;min-height:40px;color:var(--zone-fg);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-  .ghost,.save-as{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;background:var(--grain),linear-gradient(180deg,var(--card),var(--soft));border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 14px;cursor:pointer;white-space:nowrap;box-shadow:var(--edge-hi),0 1px 0 rgba(70,50,20,.14);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
-  .ghost:hover,.save-as:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
-  .ghost:active,.save-as:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(70,50,20,.2)}
+  .ghost{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;background:var(--grain),linear-gradient(180deg,var(--card),var(--soft));border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 14px;cursor:pointer;white-space:nowrap;box-shadow:var(--edge-hi),0 1px 0 rgba(70,50,20,.14);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
+  .ghost:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
+  .ghost:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(70,50,20,.2)}
   .ghost.big{font-size:15px;padding:11px 20px;min-height:46px}
   /* The sheet: the brief, a page of the pad tucked out from under the
      folder. Lit from the top left, fibres in it, its edges a shade warmer
@@ -307,7 +289,6 @@
     background:var(--grain),radial-gradient(120% 90% at 18% 0%,color-mix(in srgb,var(--paper) 60%,white 40%),transparent 60%),radial-gradient(140% 120% at 50% 40%,transparent 62%,rgba(120,96,56,.07) 100%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 94%,var(--soft-2)));
     box-shadow:0 1px 1px rgba(60,44,20,.08),0 5px 0 -2px var(--soft),0 5px 0 -1px var(--line),0 10px 0 -5px var(--soft-2),0 10px 0 -4px var(--line),0 3px 6px -2px rgba(60,44,20,.10),0 30px 50px -26px rgba(60,44,20,.40);
     transition:background-color .45s var(--ease),border-color .45s var(--ease)}
-  .docband{z-index:1}
   :root[data-color-scheme="dark"] .sheet{background:var(--grain),radial-gradient(120% 90% at 18% 0%,rgba(255,240,215,.05),transparent 60%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 90%,black))}
   @media (prefers-color-scheme:dark){:root:not([data-color-scheme="light"]) .sheet{background:var(--grain),radial-gradient(120% 90% at 18% 0%,rgba(255,240,215,.05),transparent 60%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 90%,black))}}
   #fields .row{border-top-color:color-mix(in srgb,var(--line) 70%,transparent)}
@@ -457,7 +438,6 @@
   .locklist{flex-basis:100%;display:flex;gap:12px;align-items:flex-start;margin-top:10px}
   .locklist .nk-ag{width:25px;height:25px;flex:none}
   .locklist .lb{min-width:0;flex:1;display:grid;gap:8px;font-size:14px}
-  .lkitems{display:flex;flex-wrap:wrap;gap:8px}
   .lkitem{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;min-height:44px;max-width:100%;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--grain),var(--card);color:var(--text);cursor:pointer;font-size:13.5px;line-height:1.3;box-shadow:var(--edge-hi),0 1px 0 rgba(70,50,20,.14);transition:box-shadow .15s var(--ease)}
   .lkitem:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
   .lkitem .k{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -468,8 +448,6 @@
   /* A brief started from research: what it carried, and what changed there
      since (the notice on the design tokens, so it reads under a brand's colours) */
   .fromup{width:100%;background:var(--grain),var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:26px;display:grid;gap:12px;box-shadow:var(--edge-hi),var(--lift);transition:background-color .35s var(--ease),border-color .35s var(--ease)}
-  .fromup .fu-k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-  .fromup .fu-t{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
   .fromup blockquote{margin:0;font-family:var(--fieldFont);font-size:16px;line-height:1.5;border-left:3px solid var(--go);padding-left:12px}
   .fromup .fu-n{font-size:14px;color:var(--muted)}
   .fromup .fu-n b{color:var(--text);font-weight:600}
@@ -480,7 +458,6 @@
   .upnote .m{color:var(--ink2)}
   .upnote details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-weight:500}
   .upnote .nk-ag{width:19px;height:19px;flex:none}
-  .footer .save-as{padding:9px 15px}
   .footer .muted{margin-left:4px}
   .status{display:inline-flex;align-items:center;gap:8px}
   .status .nk-ag{width:19px;height:19px}
@@ -510,13 +487,10 @@
     .app{padding:12px 16px 90px}
     .hello .h1{font-size:34px}
     .hello .lede{font-size:15.5px}
-    .onbox{gap:40px;min-height:186px;padding:0 8px}
-    .onbox .nk-ag{width:46px;height:46px;margin-bottom:-6px}
     .composer{padding:8px;border-radius:16px}
     .composer textarea{flex-basis:100%;height:78px;min-height:78px;padding:10px 10px 4px;font-size:17px}
     .go{flex:1;padding:14px 16px}
     .chips{padding:0 4px 4px}
-    .docband{padding:18px 16px}
     .sheet{width:calc(100% - 16px);padding:26px 16px 26px}
     .bcrew .pair{flex-basis:100%}
     .tiles{grid-template-columns:1fr 1fr;gap:8px}
@@ -552,24 +526,15 @@
     background:var(--grain),radial-gradient(120% 90% at 18% 0%,color-mix(in srgb,var(--paper) 60%,white 40%),transparent 60%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 94%,var(--soft-2)))!important}
   /* The sheet is A4 wide at every screen size above a phone, so its type does not follow the window. */
   .sheet.a4 .val.spp{font-size:28px}
-  .sheet.a4 .stitle .proj{font-size:38px}
   /* Where the printed page breaks: a guide row before the first part of each new page. */
   .pbreak{grid-column:1 / -1;position:relative;height:30px;margin:6px -64px;pointer-events:none}
   .pbreak::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed color-mix(in srgb,var(--ink3) 55%,transparent)}
   .pbreak span{position:absolute;right:16px;top:50%;transform:translateY(-50%);padding:0 8px;background:var(--paper);font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
   .sheettab{position:absolute;left:24px;top:-22px;height:22px;padding:4px 12px 0;border:1px solid var(--folder-edge);border-bottom:0;border-radius:4px 4px 0 0;background:var(--folder);color:var(--folder-ink);font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .sheettab:empty{display:none}
-  .shead{display:flex;align-items:center;gap:14px;padding-bottom:22px;border-bottom:1px solid var(--rule)}
-  .slogos{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
-  .slogos img{height:36px;max-width:120px;object-fit:contain;display:block}
-  .slogos .sep{width:1px;height:28px;background:var(--line)}
-  .slogos .names{font-weight:700;font-size:15.5px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sident .ident{color:var(--ink2);font-size:11px}
   .sident .ident svg{width:18px;height:18px}
-  .stitle{padding:22px 0 18px}
   .skick{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
-  .stitle .proj{display:block;background:none;border:0;box-shadow:none;padding:0;margin-top:6px;font-family:var(--fieldFont);font-weight:600;letter-spacing:-.02em;font-size:clamp(28px,4vw,38px);max-width:none}
-  .stitle .cli{color:var(--ink2)}
   /* the grid */
   .pgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:22px;align-items:start;grid-auto-flow:row}
   .pgrid > .sechead{grid-column:1 / -1}
@@ -622,9 +587,6 @@
   /* Nothing in the side tab is wider than it: a long chip ("Verified by … · 9 November 2026") wraps. */
   .stab>*{min-width:0}
   .stab .clf-sc-k,.stab .clf-sc-r{white-space:normal;overflow-wrap:anywhere}
-  .tlink{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0;border:0;background:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-  .tlink.armed{color:var(--create-ink)}
-  .tsec{display:grid;gap:10px;padding-top:14px;border-top:1px solid var(--rule)}
   .trow{display:flex;align-items:center;gap:10px}
   .pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:2px 10px;border-radius:var(--r-pill);background:var(--amber-soft);color:var(--amber-ink)}
   .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -668,7 +630,6 @@
   .logo.kit{border-style:dotted}
   .logo.offer{cursor:pointer;color:var(--ink2);font:inherit;font-size:11px}
   .logo.offer:hover,.logo.offer:focus-visible{border-color:var(--ink)}
-  .brandline .bdot{width:10px;height:10px;border-radius:50%;background:var(--brief-accent,var(--sec))}
   @media (max-width:1100px){
     .bdesk{grid-template-columns:minmax(0,1fr)}
     .stab{position:static;max-height:none}
@@ -677,7 +638,6 @@
     /* #sheet only: the printed sheet (and the probe that measures it) stays A4 on a phone. */
     #sheet.a4{padding:28px 18px 32px;min-height:0}
     #sheet.a4 .val.spp{font-size:22px}
-    #sheet.a4 .stitle .proj{font-size:28px}
     .pbreak{margin:6px -18px;grid-row:auto!important}
     /* On a phone the side tab sits under the sheet: the selected part opens over it as a bottom sheet. */
     .selpart:not([hidden]){position:fixed;left:8px;right:8px;bottom:calc(var(--clan-bottom,0px) + 8px);max-height:68vh;overflow:auto;z-index:30;background:var(--card);box-shadow:var(--lift)}
@@ -924,7 +884,7 @@
   /* the state: Brief · chip · version line */
   .b-state{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid var(--nd-line)}
   .b-state > b{display:flex;align-items:center;font:700 13.5px var(--font-ui);color:var(--nd-ink)}
-  #structured .b-state .pill,.st-chip{display:inline-flex;align-items:center;margin-left:8px;padding:4px 12px;border-radius:999px;border:0;background:color-mix(in srgb,var(--nd-warn) 16%,transparent);color:var(--nd-warn);font:400 11.5px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;gap:0}
+  #structured .b-state .pill{display:inline-flex;align-items:center;margin-left:8px;padding:4px 12px;border-radius:999px;border:0;background:color-mix(in srgb,var(--nd-warn) 16%,transparent);color:var(--nd-warn);font:400 11.5px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;gap:0}
   :root[data-color-scheme="dark"] #structured .b-state .pill{background:color-mix(in srgb,var(--nd-warn) 22%,transparent)}
   #structured .b-state .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
   #structured .b-state .pill.ok{background:var(--nd-ok);color:#fff}
@@ -954,7 +914,7 @@
   #structured .reopen .ghost{display:none}
   #structured .reolist{display:grid;gap:6px;margin:0}
   #structured .reolist p{font-size:12.5px;color:var(--nd-muted);line-height:1.45}
-  #structured .reolist .lkitem,.b-lk{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-card);color:var(--nd-ink);cursor:pointer;font:400 13px var(--font-ui)}
+  #structured .reolist .lkitem{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-card);color:var(--nd-ink);cursor:pointer;font:400 13px var(--font-ui)}
   #structured .reolist .lkitem .k{font:600 10px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--nd-warn)}
   .b-lockacts{display:flex;gap:16px;flex-wrap:wrap}
   /* the brand card */
@@ -962,7 +922,6 @@
   .brand-line b{font-weight:700}
   .brand-line small{display:block;font-size:11.5px;color:var(--nd-muted)}
   .bl-dot{width:12px;height:12px;border-radius:50%;background:var(--brief-accent,#C9462A)}
-  .bl-acts{grid-column:2;display:flex;align-items:center;gap:12px}
   /* made from */
   #structured .madefrom.b-made{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0;padding:0 2px;font-size:13px;line-height:1.55;color:var(--nd-muted)}
   .b-made small{flex-basis:100%;font:500 11px var(--font-mono);color:var(--nd-muted)}
@@ -1330,7 +1289,6 @@
      came with it on a click */
   .paperc .fromup{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;display:block;color:var(--nd-muted);font-size:13px;line-height:1.55}
   .fromup .fu-body{display:grid;gap:12px;margin-top:12px;padding:14px 16px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-card);color:var(--nd-ink);font-size:14px}
-  .fromup .fu-t{font-size:16px}
   /* while the crew work: the same header, compact (the mock's loading step) */
   .ahead.compact{padding:14px 0 12px;align-items:center}
   .ahead.compact .ahead-title{font-size:30px;margin-bottom:0}
@@ -2836,25 +2794,10 @@
   }
 
   // ---------- theme (immersive) — pass theme explicitly to avoid async lag ----------
-  function applyThemeLocal(t){
-    t=t||get('theme')||{}; var d=derive(t), r=document.documentElement.style;
-    r.setProperty('--bg',d.bg); r.setProperty('--text',d.text); r.setProperty('--accent',d.accent);
-    r.setProperty('--accent2',d.accent2); r.setProperty('--surface',d.surface);
-    r.setProperty('--border',d.border); r.setProperty('--muted',d.muted); r.setProperty('--btnText',d.btnText);
-    r.setProperty('--fieldFont', t.font||'var(--serif)');
-    if(t.grad && t.bg2){ r.setProperty('--bg2',t.bg2); document.body.classList.add('grad'); }
-    else { document.body.classList.remove('grad'); }
-  }
   function resetThemeLocal(){
     var r=document.documentElement.style;
     ['--bg','--bg2','--text','--accent','--accent2','--surface','--border','--muted','--btnText','--fieldFont'].forEach(function(p){r.removeProperty(p);});
     document.body.classList.remove('grad');
-  }
-  function pushThemeToViewer(t){
-    if(!(window.napkin && window.napkin.setTheme)) return;
-    var d=derive(t||get('theme')||{});
-    // app-only gradient: the viewer chrome gets the primary (solid) ground
-    window.napkin.setTheme({ bg:d.bg, surface:d.surface, border:d.border, muted:d.muted, accent:d.accent, text:d.text });
   }
   function resetViewerTheme(){ if(window.napkin && window.napkin.setTheme){ var d=derive({}); window.napkin.setTheme({bg:d.bg,surface:d.surface,border:d.border,muted:d.muted,accent:d.accent,text:d.text}); } }
 
@@ -3273,8 +3216,6 @@
     if(n) w.push(num(n)+' '+(n===1?'file':'files'));
     return w.length?': '+listWords(w):'';
   }
-  // Four agents: the Strategy agent plans the whole brief (and runs the research it needs) before the Brief agent writes.
-  function meetOf(j){ return ['extract','synthesis','drafter','judge']; }
   // The mock's four steps (RUN_PLANS.brief): who works each, its sphere and the kind of work.
   var PLAN=[
     {st:'extract', who:'extract',   agent:'knowledge', name:'Knowledge', mat:'ONYX',     kind:'read',  l1:'Reading what you sent'},
