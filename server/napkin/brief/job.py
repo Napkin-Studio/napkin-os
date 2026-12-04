@@ -136,12 +136,58 @@ def _snapshot(d):
     return s
 
 
+# A model error that passes (a rate limit, an overload, a server error, a time-out) is asked again, with a growing wait,
+# before the stage loses the brief over it (limit tests F36/F38, 4 Dec 2026: one 429 ended the extract or the plan). A
+# reply cut off at max_tokens is asked again once with twice the room. Brief jobs only; the port's own retry is unchanged.
+TRANSIENT = ("rate_limited", "overloaded", "server", "timeout")
+BACKOFF = (2.0, 6.0, 15.0)  # seconds before each further try: at most three more, a timeout at most two
+MAX_TOKENS_CAP = 64000
+# calls that give a cut-off reply more room themselves (planned.py, checkloop.py), and say so on the run log
+OWN_ROOM = ("draft_brief_whole", "review_brief", "review_brief_again", "explain_flags")
+
+
+class PatientModel:
+    """The job's model, asked again on a passing error (TRANSIENT, BACKOFF) and once more with room on a cut-off.
+    Everything else is the model's own: the same purposes, routes, usage and run log."""
+
+    def __init__(self, model, stopped=None, runlog_of=lambda: runlog.NULL, sleep=None):
+        self._m, self._stopped, self._log = model, stopped, runlog_of
+        self._sleep = sleep or (lambda s: stopped.wait(s) if stopped is not None else time.sleep(s))
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+    def structured(self, purpose, system, payload, schema, max_tokens=None, **kw):
+        tries, roomed = 0, False
+        while True:
+            try:
+                return self._m.structured(purpose, system, payload, schema, max_tokens=max_tokens, **kw)
+            except ModelError as e:
+                kind = getattr(e, "kind", None)
+                if kind == "truncated" and not roomed and max_tokens and purpose not in OWN_ROOM:
+                    roomed, max_tokens = True, min(MAX_TOKENS_CAP, int(max_tokens) * 2)
+                    self._log().note("model_retry", purpose=purpose, kind=kind, max_tokens=max_tokens)
+                    continue
+                limit = 2 if kind == "timeout" else len(BACKOFF)
+                if kind not in TRANSIENT or tries >= limit or (self._stopped is not None and self._stopped.is_set()):
+                    raise
+                wait = BACKOFF[tries]
+                tries += 1
+                self._log().note("model_retry", purpose=purpose, kind=kind, attempt=tries + 1, wait_s=wait)
+                self._sleep(wait)
+                if self._stopped is not None and self._stopped.is_set():
+                    raise
+
+
 class BriefJob:
     kind = "brief"
 
     def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None):
         self.id, self.task, self.handler = jid, task, handler
         self.doc, self.base, self.clan = req.doc, req.base, req.clan
+        if hasattr(caps, "model") and not isinstance(caps.model, PatientModel):  # a passing model error never loses the brief
+            caps.model = PatientModel(caps.model, getattr(getattr(caps, "jobs", None), "stopped", None),
+                                      lambda: caps.runlog)
         self.caps, self.scope = caps, caps.scope
         self.mats, self.field, self.guidance = mats or [], field, guidance
         self.stages = ["extract", "context", "draft", "judge"] if task == "draft_brief" else ["draft", "judge"]

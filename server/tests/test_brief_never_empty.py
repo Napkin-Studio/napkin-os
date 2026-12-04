@@ -302,3 +302,43 @@ def test_a_job_with_nothing_drafted_never_reaches_the_field_by_field_judge(monke
         job.whole, job.caps = {}, SimpleNamespace(runlog=rl)
         assert job.stage_judge() is None
     assert not [c for c in called if not isinstance(c, tuple)], "BriefJob.stage_judge was called"
+
+
+# -- a passing model error never loses the brief (limit tests F36/F38) --------------------------------------------------
+def test_a_passing_model_error_is_asked_again_with_a_growing_wait_and_then_gives_up():
+    from napkin.brief.job import BACKOFF, PatientModel
+    from napkin.model import ModelError
+    waits, calls = [], []
+
+    class Flaky:
+        model_id = "m"
+
+        def __init__(self, errors):
+            self.errors = list(errors)
+
+        def structured(self, purpose, system, payload, schema, max_tokens=None, **kw):
+            calls.append((purpose, max_tokens))
+            if self.errors:
+                raise ModelError("x", self.errors.pop(0))
+            return {"ok": True}
+    log = SimpleNamespace(note=lambda *a, **k: None)
+    pm = PatientModel(Flaky(["rate_limited", "server", "overloaded"]), None, lambda: log, sleep=waits.append)
+    assert pm.structured("capture", "s", {}, {}, max_tokens=12000) == {"ok": True} and waits == list(BACKOFF)
+    assert pm.model_id == "m", "everything else is the model's own"
+    waits.clear()
+    pm = PatientModel(Flaky(["timeout", "timeout", "timeout"]), None, lambda: log, sleep=waits.append)
+    with pytest.raises(ModelError):
+        pm.structured("plan_brief", "s", {}, {})
+    assert waits == list(BACKOFF[:2]), "a time-out is tried at most twice more"
+    calls.clear()
+    pm = PatientModel(Flaky(["truncated"]), None, lambda: log, sleep=waits.append)
+    assert pm.structured("capture", "s", {}, {}, max_tokens=12000) == {"ok": True}
+    assert calls == [("capture", 12000), ("capture", 24000)], "a cut-off reply gets twice the room once"
+    calls.clear()
+    pm = PatientModel(Flaky(["truncated"]), None, lambda: log, sleep=waits.append)
+    with pytest.raises(ModelError):
+        pm.structured("draft_brief_whole", "s", {}, {}, max_tokens=16000)  # the draft gives itself room, and says so
+    for kind in ("invalid_output", "refusal", "auth"):
+        pm = PatientModel(Flaky([kind]), None, lambda: log, sleep=waits.append)
+        with pytest.raises(ModelError):
+            pm.structured("capture", "s", {}, {})

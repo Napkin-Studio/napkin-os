@@ -95,3 +95,11 @@ def contract_suite():
         if 'API = "napkin.middleware/1"' in p.read_text():
             return p
     raise FileNotFoundError("the napkin.middleware/1 contract suite")
+
+
+@pytest.fixture(autouse=True)
+def _no_model_backoff(monkeypatch):
+    """Brief jobs ask a passing model error again after a growing wait (brief/job.py BACKOFF); the fakes' errors are
+    asked again at once, so a test never waits seconds for them."""
+    from napkin.brief import job
+    monkeypatch.setattr(job, "BACKOFF", (0.0, 0.0, 0.0))
