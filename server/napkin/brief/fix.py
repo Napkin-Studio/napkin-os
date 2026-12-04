@@ -50,7 +50,8 @@ argument with the rest of the brief and the problem in `problem` is gone. Follow
 Rest every claim on the facts given, citing their ids; a claim no fact supports is said plainly as a proposal, never
 with "To confirm", "TBC" or a placeholder in its words (code marks it from its basis).
 `prior_claims` says what each part rests on now: keep its worked-out conclusions (kind "derived") and the
-facts they rest on unless the problem says they are wrong."""
+facts they rest on unless the problem says they are wrong. Every part in `rewrite` gets a value, never null: where
+nothing is known, give your best professional proposal with basis "assumption" and no figures."""
 
 
 def fix_plan_schema(keys, lens_codes, cat_codes):

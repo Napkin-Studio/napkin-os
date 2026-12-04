@@ -153,6 +153,7 @@ class BriefJob:
         self.cond = threading.Condition(self.lock)
         self.questions, self.questions_id, self.answers = [], None, None  # intake's, while state is needs_input
         self.unattended = False  # the wait ran out: the job went on without answers
+        self.reason = None  # why a job ended without drafting: "needs_ask" (a thin ask nobody answered; WP02)
         self.state, self.stage_idx = "queued", 0
         self.started_at, self.finished_at, self.error = iso(), None, None
         self.chunks: list[Chunk] = []
@@ -291,6 +292,9 @@ class BriefJob:
                     raise bad(f"{k} is not one of the job's questions")
                 if v is not None and not isinstance(v, str):
                     raise bad("an answer is text, or null to skip the question")
+            for q in self.questions:  # a question that cannot be skipped (a thin ask's first) needs words
+                if q.get("skippable") is False and not str(given.get(q["id"]) or "").strip():
+                    raise bad(f"{q['id']} needs an answer: {q.get('text') or 'it cannot be skipped'}")
             self.answers = given
             self.state = "running"
             self.cond.notify_all()
@@ -322,7 +326,10 @@ class BriefJob:
             return
         with self.lock:
             if self.state not in ("cancelled", "failed"):
-                if self.stage_errors and not self._has_output():
+                unfinished = self._unfinished()
+                if unfinished is not None:  # a brief never ends done with a part empty (WP02): only an outage fails it
+                    self._fail(self.stages[min(self.stage_idx, len(self.stages) - 1)], "incomplete", unfinished)
+                elif self.stage_errors and not self._has_output():
                     # every stage that could write failed and nothing came of the job: `failed`, with the
                     # first real error (owner, 2026-11-12); a job with any output ends `done` with its gaps
                     stage, message = self.stage_errors[0]
@@ -332,6 +339,11 @@ class BriefJob:
                     self.stage_idx = len(self.stages)
                     self.state, self.finished_at = "done", iso()
         self._log_end()
+
+    def _unfinished(self):
+        """(Under the lock.) Why the job may not end `done` though every stage ran, or None. The field-by-field
+        job has no such rule; the planned job's is in planned.py."""
+        return None
 
     def _has_output(self) -> bool:
         """(Under the lock.) The job wrote something into the brief: a chunk with a patch or a pin."""
@@ -467,6 +479,8 @@ class BriefJob:
                    "started_at": self.started_at, "finished_at": self.finished_at, "error": self.error}
             if self.state == "needs_input":  # `question` stays null: it is the Research Tool's one question
                 out["questions_id"], out["questions"] = self.questions_id, copy.deepcopy(self.questions)
+            if self.reason:  # additive (middleware-api §10, S3): why it ended without a draft
+                out["reason"] = self.reason
             return out
 
     def result(self):
@@ -483,6 +497,8 @@ class BriefJob:
                 else self._regen_summary(fields)
         elif v["state"] == "failed":
             s = f"Failed at {v['stage']}: {self.error['message']}"
+        elif v["state"] == "cancelled" and self.reason == "needs_ask":
+            s = (self.error or {}).get("message") or "Nothing drafted: the ask needs a little more."
         elif v["state"] == "cancelled":
             s = f"Cancelled at the {v['stage']} stage: what finished before it is in the brief."
         elif v["state"] == "needs_input":
@@ -536,6 +552,10 @@ class BriefJob:
                 self.gaps.append({"stage": "extract", "reason": kind, "detail": f"the scorecard: {detail[:180]}"})
             score = None
             tnotes = list(tnotes) + [f"The scorecard could not be made ({WHY[kind]}); the review has none."]
+        cap = self._after_capture(cap)  # a thin ask: asked first, or the job ends needs_ask with nothing written (WP02)
+        if cap is None:
+            return
+        readable = [m for m in self.mats if m.readable]  # an answer to the thin ask is a material too
         self.capture = cap
         mats_by = {m.id: m for m in self.mats}
         wb = cap_stage.working_brief(cap["items"], cap["named"])
@@ -643,6 +663,11 @@ class BriefJob:
             sdec = self.dec(("score",), "edit", "score", ["review"], mat_ids, sr, "judge")  # the Judge's review
             scored = [sdec]
         self.add_chunk("extract", patch, [cdec] + scored + decisions)
+
+    def _after_capture(self, cap):
+        """The capture, before anything is written from it. -> it (possibly with a person's answers added), or None
+        when the job ends here. The field-by-field job takes it as it is."""
+        return cap
 
     # =============================================================================
     # context: what the client's words leave empty, from the research or assumed
