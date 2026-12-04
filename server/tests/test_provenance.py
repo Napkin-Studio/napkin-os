@@ -791,8 +791,10 @@ For each part give value, basis, cites, builds_on_client and why:
   to confirm. Name real competitors and a concrete audience where you can. No figures at all.
 - builds_on_client: true when the client stated this part and you wrote it out more fully.
 - why: one sentence on what the part rests on.
-Lists (reasons to believe, tone, mandatories, open questions) are arrays of short items. A reason to
-believe you cannot prove from a fact starts with "To confirm:". Budget and scope: deliverables, channels and
+Lists (reasons to believe, tone, mandatories, open questions) are arrays of short items; a reason to believe
+no fact proves has basis "assumption" (never invent a figure). Every part is your best complete proposal in
+finished words: never write "To confirm", "TBC", "TBD", "to be decided", brackets or placeholders inside a part;
+code marks an assumption from its basis. What only the client can answer goes in open questions alone. Budget and scope: deliverables, channels and
 timing only, no budget figure the client did not give. Open questions: what only the client can answer.
 Return null for a part only when nothing sensible can be said. Never restate the person's request as content.
 Write in plain British English, specific and vivid, no category jargon."""
@@ -800,7 +802,8 @@ SNAPSHOT_FIX_HEAD = """
 
 You are fixing a problem on this brief. Rewrite ONLY the parts in `rewrite`, together, so they make one
 argument with the rest of the brief and the problem in `problem` is gone. Follow each part's instruction.
-Rest every claim on the facts given, citing their ids; a claim no fact supports starts with "To confirm:".
+Rest every claim on the facts given, citing their ids; a claim no fact supports is said plainly as a proposal, never
+with "To confirm", "TBC" or a placeholder in its words (code marks it from its basis).
 """
 
 

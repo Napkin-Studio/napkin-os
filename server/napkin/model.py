@@ -60,6 +60,11 @@ KINDS = ("auth", "not_found", "invalid_request", "rate_limited", "overloaded", "
          "truncated", "refusal", "invalid_output", "unsupported")
 
 
+def is_truncated(e) -> bool:
+    """A model answer cut off at max_tokens (thinking counts against the cap)."""
+    return getattr(e, "kind", None) == "truncated"
+
+
 class ModelError(Exception):
     """A model failure, by kind (peripherals.md §1.7). Handlers see only the kind."""
 

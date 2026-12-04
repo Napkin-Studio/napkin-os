@@ -102,9 +102,29 @@ def facts(whole: dict) -> dict:
             asks = asked_in(t)
             if asks:
                 f["asks"] = asks[:2]
+        if k != "open_questions":
+            ph = placeholder_in(t)
+            if ph:
+                f["placeholder"] = ph
         if f:
             out[k] = f
     return out
+
+
+# Placeholder wording inside a part (Sai, 2026-12-03: "no text saying to be decided": a part is a finished proposal; the
+# assumption mark at its start is a flag the sheet draws as a tag, never words in the sentence). The leading mark itself is
+# not counted: _spoken takes it off first.
+_PLACEHOLDER = re.compile(
+    r"(?i)(?:\b(?:to be (?:confirmed|decided|agreed|finali[sz]ed|advised)|to confirm(?=\s*(?:[:;.,)]|$))|"
+    r"t\.?b\.?[cda]\b\.?|not yet (?:known|decided|agreed)|pending (?:client|confirmation))\b|"
+    r"\[[^\]]{0,40}(?:confirm|tbc|tbd|tba|insert|placeholder|client name|brand name|project name)[^\]]{0,40}\])")
+_PLACEHOLDER_FIGURE = re.compile(r"(?<![A-Za-z])(?:XX+%?|[£$€]X+)(?![A-Za-z])")  # a figure left as XX%, £X
+
+
+def placeholder_in(text: str) -> str | None:
+    """The first placeholder phrase in a part's spoken words, or None."""
+    m = _PLACEHOLDER.search(text or "") or _PLACEHOLDER_FIGURE.search(text or "")
+    return m.group(0) if m else None
 
 
 # the parts that state what is known: a question to the client there belongs in the open questions alone (acceptance run A6,
@@ -178,6 +198,9 @@ def revisions(whole: dict) -> list[dict]:
         if f.get("asks"):
             why.append(f"it asks the client a question ('{f['asks'][0]}'): a question goes only in the open questions, so say "
                        "what is known here and leave the ask to the open questions")
+        if f.get("placeholder"):
+            why.append(f"it says '{f['placeholder']}': write your best complete proposal plainly, with no 'to confirm', "
+                       "'TBC', 'TBD', 'to be decided' or placeholder; what only the client can answer stays in the open questions")
         if f.get("invented_person"):
             why.append(f"it invents a named person ('{f['invented_person']}') the brief never gives: describe the group from the brief's "
                        "data instead, with no name, age, city or habits the brief does not state")

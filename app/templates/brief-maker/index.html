@@ -2323,7 +2323,7 @@
       body='<p class="'+(c.kind==='quote'||c.big?(c.big?'job':'big'):'')+'">'+esc(gridText(v))+mk+'</p>';
     }
     var flag=has&&c.kind!=='sources'&&gridFlag(v);
-    return '<div class="'+cls+'">'+tab+(flag?'<span class="tc">to confirm</span>':'')+'<div class="bd">'+body+'</div></div>';
+    return '<div class="'+cls+'">'+tab+(flag?'<span class="tc" title="Proposed by the Brief agent: check it with the client">assumption</span>':'')+'<div class="bd">'+body+'</div></div>';
   }
   // The client's name without the descriptor a brief often carries ("Ballymaloe Relish, an Irish family relish brand").
   function gridClientName(c){ return String(c||'').split(/[,(]/)[0].trim(); }
@@ -2358,8 +2358,9 @@
     var client=String(e.client||'').trim(), who=String(e.me||'').trim()||'Napkin Studio';
     var initials=gridClientName(client).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase()||'NAP';
     var d=e.today||new Date(), yymmdd=String(d.getFullYear()).slice(2)+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2);
-    return [['Client',client||'[client, to confirm]'],['Project',e.project||'[project, to confirm]'],['Version',e.version||'1'],['Date',e.date],
-      ['Reference',initials+'-'+yymmdd+' (suggested)'],['Prepared by',who],['Agency lead',who],['Client lead','[client lead, to confirm]']];
+    // A row with nothing to say is left out, never filled with a placeholder (Sai, 2026-12-03).
+    return [['Client',client],['Project',e.project],['Version',e.version||'1'],['Date',e.date],
+      ['Reference',(initials?initials+'-':'')+yymmdd],['Prepared by',who],['Agency lead',who]].filter(function(r){ return r[1]; });
   }
   function gridInfo(info){
     return '<div class="info">'+arr(info).map(function(p){

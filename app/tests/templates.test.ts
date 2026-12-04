@@ -1788,14 +1788,16 @@ test('a brief leaves with nothing empty: the gate names every empty part, the he
   assert.equal(g.gridHollow(at(rooted)), false)
   assert.equal(g.gridHollow(at({ ...rooted, audience: 'To confirm: A.' })), true, 'two grounded parts are not enough')
   assert.equal(g.gridHollow(at({ goal: 'make me a brief' })), true)
-  // The header: a value, a suggestion marked as one, or a prompt for what only a person knows. Never a blank.
+  // The header: a value, or the row is left out. Never a placeholder such as "[client lead, to confirm]" (Sai, 2026-12-03).
   const info = g.gridHeaderInfo({ client: 'Ballymaloe Relish, an Irish family relish brand.', project: 'Better With Ballymaloe', version: '1.2', date: '29 October 2026',
     me: 'Sai', today: new Date(2026, 9, 29) })
-  assert.deepEqual(info.map(p => p[0]), ['Client', 'Project', 'Version', 'Date', 'Reference', 'Prepared by', 'Agency lead', 'Client lead'])
-  assert.equal(info.find(p => p[0] === 'Reference')?.[1], 'BAL-261029 (suggested)')
-  assert.deepEqual([info[5][1], info[6][1], info[7][1]], ['Sai', 'Sai', '[client lead, to confirm]'])
+  assert.deepEqual(info.map(p => p[0]), ['Client', 'Project', 'Version', 'Date', 'Reference', 'Prepared by', 'Agency lead'])
+  assert.equal(info.find(p => p[0] === 'Reference')?.[1], 'BAL-261029')
+  assert.deepEqual([info[5][1], info[6][1]], ['Sai', 'Sai'])
+  assert.ok(info.every(p => !/to confirm|\[/i.test(String(p[1]))), 'no placeholder in the header')
   const blank = g.gridHeaderInfo({ date: '29 October 2026', today: new Date(2026, 9, 29) })
-  assert.ok(blank.every(p => String(p[1]).trim() !== ''), 'even a brief with no client, project or signed-in person has no empty cell')
+  assert.ok(blank.every(p => String(p[1]).trim() !== ''), 'a row with nothing to say is left out, so no cell is empty')
+  assert.deepEqual(blank.map(p => p[0]).filter(k => k === 'Client' || k === 'Project'), [], 'no client or project: no placeholder row')
   assert.equal(blank.find(p => p[0] === 'Prepared by')?.[1], 'Napkin Studio')
   // The export: the grid asks the Brief agent for what is missing and stops, saying so, if it is still missing; the plain export never waits.
   const ex = fn(BM, 'exportOnce')
@@ -2093,7 +2095,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
   // what prints: the sheet draws the mark as the box's corner tag, and the sentence reads clean
   const g = grid()
   const out = g.gridBody(ctxOf({ audience: data.audience, insight: data.insight }))
-  assert.equal((out.html.match(/<span class="tc">to confirm<\/span>/g) || []).length, 1, 'only the rejected part carries the tag')
+  assert.equal((out.html.match(/<span class="tc"[^>]*>assumption<\/span>/g) || []).length, 1, 'only the rejected part carries the tag')
   assert.match(out.html, /People skip dinner\./)
   assert.doesNotMatch(out.html, /To confirm: People/)
   // the toast names it
@@ -2156,7 +2158,7 @@ test('a part the draft marks "To confirm:" prints a corner tag, not the words in
   assert.equal(g.gridFlag('Easy. To confirm: later'), false, 'only a leading mark counts')
   const ctx = (v: Record<string, unknown>) => ({ get: (k: string) => v[k], hasVal, cit: { marks: {}, notes: [] }, info: [], project: 'P', client: 'C', version: '1' })
   const marked = g.gridBody(ctx({ insight: 'To confirm: Tension here.', background: 'Plain fact.' })).html
-  assert.match(marked, /class="tc">to confirm</)
+  assert.match(marked, /class="tc"[^>]*>assumption</)
   assert.doesNotMatch(marked, /To confirm: Tension/)
   assert.equal((marked.match(/class="tc"/g) || []).length, 1, 'one tag, only on the marked box')
 })

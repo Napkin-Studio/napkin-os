@@ -470,7 +470,7 @@ def _derive_span(span, inps, ops=("difference", "sum", "percent_change", "ratio"
         for op in ops:
             r = derive.compute(op, [a, b])
             if r is not None and derive.number_supported(span, [r]):
-                sym = {"difference": "-", "sum": "+", "ratio": "/", "percent_change": "% change"}[op]
+                sym = {"difference": "-", "sum": "+", "ratio": "/", "percent_change": "% change", "product": "×"}.get(op, op)
                 w = (f"({derive.fmt_num(b)} - {derive.fmt_num(a)}) / {derive.fmt_num(a)} = {derive.fmt_num(round(r, 2))}%"
                      if op == "percent_change" else
                      f"{derive.fmt_num(a)} {sym} {derive.fmt_num(b)} = {derive.fmt_num(round(r, 4))}")

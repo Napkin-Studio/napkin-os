@@ -33,7 +33,7 @@ from .. import runlog
 from ..doc import ISO_3166, LENSES, ctx_facts, lens_of_key
 from ..jev import JevError, noul
 from ..rules import merge as merge_rules
-from ..model import ModelError
+from ..model import ModelError, is_truncated
 from ..util import iso
 from . import capture as cap_stage
 from . import provenance as prov
@@ -47,6 +47,9 @@ from .questions import answered_items, dedupe, without_answered
 # The Review agent's whole-brief review: a full brief's dimensions, claims and notes run past 8000 output
 # tokens (thinking counts against the cap), and a cut-off review writes only half the parts.
 REVIEW_MAX_TOKENS = 24000
+# The Brief agent's whole first draft; a draft cut off at this is asked for once more with twice the room (2026-12-03:
+# brief-lost-drafts, so a long brief at a higher effort is not lost).
+DRAFT_MAX_TOKENS = 16000
 
 # The facts the plan, the draft and the judge read (every fact the brief holds, up to this many).
 FACTS_MAX = prov.FACTS_MAX
@@ -86,12 +89,12 @@ WHAT = {
     "budget_and_scope": "deliverables, channels, timing; never a budget figure that was not given; ask whether the budget includes VAT and whether media sits inside it",
     "media_roles": "one line per medium, at most four and 55 words in all: 'Medium: the job it does for this audience and why', chosen "
                    "from the job, never from habit; no reach, frequency or cost figure the client or the facts did not give; a medium the "
-                   "client did not name starts 'To confirm:' (list)",
+                   "client did not name is your proposal, said plainly (list)",
     "measurement": "how the work is judged and how we will know it worked, one line each, at most five and 70 words in all: Judged by "
-                   "(the client's own criteria, else the objectives it is read against, marked 'To confirm:'); Attribution (a holdout "
+                   "(the client's own criteria, else the objectives it is read against); Attribution (a holdout "
                    "or geo comparison); Before and after (a tracker wave in market before launch, on the attitude the work changes); "
                    "In flight (the fast reads, one of them the action asked for); The lag (what lands inside the flight, what after). "
-                   "Targets are the objectives' own, never new; a tracker wave or holdout nobody has budgeted starts 'To confirm:' (list)",
+                   "Targets are the objectives' own, never new; a tracker wave or holdout nobody has budgeted is proposed plainly (list)",
     "mandatories": "what must appear or be avoided (list)",
     "open_questions": "what only the client can answer (list)",
 }
@@ -188,8 +191,10 @@ For each part give value, basis, cites, builds_on_client and why:
   to confirm. Name real competitors and a concrete audience where you can. No figures at all.
 - builds_on_client: true when the client stated this part and you wrote it out more fully.
 - why: one sentence on what the part rests on.
-Lists (reasons to believe, tone, mandatories, open questions) are arrays of short items. A reason to
-believe you cannot prove from a fact starts with "To confirm:". Budget and scope: deliverables, channels and
+Lists (reasons to believe, tone, mandatories, open questions) are arrays of short items; a reason to believe
+no fact proves has basis "assumption" (never invent a figure). Every part is your best complete proposal in
+finished words: never write "To confirm", "TBC", "TBD", "to be decided", brackets or placeholders inside a part;
+code marks an assumption from its basis. What only the client can answer goes in open questions alone. Budget and scope: deliverables, channels and
 timing only, no budget figure the client did not give. Open questions: what only the client can answer.
 Return null for a part only when nothing sensible can be said. Never restate the person's request as content.
 """ + REDRAFT_RULE + """Write in plain British English, specific and vivid, no category jargon."""
@@ -727,9 +732,22 @@ class PlannedBriefJob(BriefJob):
                    "parts": {k: WHAT.get(k, LABELS.get(k, k)) for k in keys},
                    "who_handles": {k: who for k, (_, who) in getattr(self, "routing", {}).items()}}
         self._with_current(payload, keys)
-        out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM, payload, draft_schema(keys),
-                                         max_tokens=16000)
-        self.whole = self._clean(out, ev, "draft", keys=keys)
+        try:
+            try:
+                out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM, payload, draft_schema(keys),
+                                                 max_tokens=DRAFT_MAX_TOKENS)
+            except ModelError as e:  # thinking counts against the cap: a cut-off draft is asked for once more with room
+                if not is_truncated(e):
+                    raise
+                self.caps.runlog.note("draft_cut_off", max_tokens=DRAFT_MAX_TOKENS)
+                out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM, payload, draft_schema(keys),
+                                                 max_tokens=DRAFT_MAX_TOKENS * 2)
+            self.whole = self._clean(out, ev, "draft", keys=keys)
+        except Exception as e:  # noqa: BLE001 - a brief never ends empty (Sai, 2026-12-03): the field writers draft it
+            log.exception("draft_brief %s: the whole draft failed; the parts are drafted one by one", self.id)
+            self.caps.runlog.note("draft_whole_failed", detail=f"{type(e).__name__}: {str(e)[:200]}: drafted part by part")
+            self.whole = {}
+            return super().stage_draft()
         self.set_state([k for k in keys if k in self.whole], "waiting", "drafter")
         self.set_state([k for k in keys if k not in self.whole], "absent", "drafter")
         self.caps.runlog.note("draft", written=sorted(self.whole), empty=[k for k in keys if k not in self.whole],
@@ -797,9 +815,30 @@ class PlannedBriefJob(BriefJob):
         keys = list(self.whole)
         self.set_state(keys, "judging", "judge")
         ev = self._evidence()
-        if self.judge_path() == "jev":
-            return self._judge_by_jev(ev)
-        return self._judge_by_review(ev)
+        try:
+            if self.judge_path() == "jev":
+                return self._judge_by_jev(ev)
+            return self._judge_by_review(ev)
+        except Exception as e:  # noqa: BLE001 - a judge that fails must never throw the written draft away
+            log.exception("draft_brief %s: the judge failed; the draft is placed as written, not reviewed", self.id)
+            if any(getattr(c, "stage", None) == "judge" for c in self.chunks):
+                return None  # the judge had already placed the brief before it failed: that placement stands
+            return self._place_unreviewed(ev, f"{type(e).__name__}: {str(e)[:200]}")
+
+    def _place_unreviewed(self, ev, why):
+        """The draft as written, when no judge could review it (2026-12-03: a failed judge used to leave the brief
+        empty while the job said done). The review says so; nothing is scored or sent back."""
+        self.caps.runlog.note("judge_failed_placed_unreviewed", detail=why)
+        self.set_state(list(self.whole), "judging", "judge")
+        # Brief Maker's scorecard holds all seven dimensions and has no "unchecked" verdict: each is "vague" (the
+        # planner's "review" status) with evidence saying it was not reviewed, never a pass.
+        rv = {"dimensions": [{"dimension": d, "verdict": "vague", "evidence": "Not reviewed: the review could not run.",
+                              "fix": "Run the review again (Write again)."} for d in DIMS],
+              "chain": {"verdict": "fail", "note": "Not reviewed: the review could not run."},
+              "claims": prov.code_verdicts(self.whole), "notes": [], "revise": [], "questions": [],
+              "single_mindedness": {"verdict": "unchecked", "split_into": []},
+              "summary": "The review could not run, so this brief stands as drafted and has not been reviewed."}
+        self._place(rv, ev)
 
     def _code_sent_back(self, named=(), note="checks_sent_back"):
         """What code measures (checks.revisions) that the judge's own list does not name: each part with the check's
@@ -869,10 +908,17 @@ class PlannedBriefJob(BriefJob):
                 values[k] = get(self.W, k)
         keys = self._open_keys()
         code = {x["part"]: x["instruction"] for x in self._code_sent_back()}
-        res = checkloop.run(self, values, self._said(), keys, ev, self._library(12), self.plan_out,
-                            clean=lambda out, ks: self._clean(out, ev, "check", keys=ks, prior=self._prior(ks)),
-                            claims={k: v.get("claims") or [] for k, v in self.whole.items()},
-                            code=code, tests=checks.tests(list(self.whole)), part_checks=checks.facts(self.whole))
+        try:
+            res = checkloop.run(self, values, self._said(), keys, ev, self._library(12), self.plan_out,
+                                clean=lambda out, ks: self._clean(out, ev, "check", keys=ks, prior=self._prior(ks)),
+                                claims={k: v.get("claims") or [] for k, v in self.whole.items()},
+                                code=code, tests=checks.tests(list(self.whole)), part_checks=checks.facts(self.whole))
+        except Exception as e:  # noqa: BLE001 - the check loop failed (a cut-off, a model error, an answer of the wrong
+            # shape from jev or the Review agent): the Review agent reviews the whole draft, as when jev is down
+            log.exception("draft_brief %s: the check loop failed; the Review agent reviews the draft", self.id)
+            self.caps.runlog.note("check_loop_failed", detail=f"{type(e).__name__}: {str(e)[:200]}: the Review agent "
+                                                              "reviews the draft instead")
+            return self._judge_by_review(ev)
         if res["rewritten"]:
             self.set_state(list(res["rewritten"]), "revising", "drafter")
         for k, v in res["rewritten"].items():
@@ -955,9 +1001,12 @@ class PlannedBriefJob(BriefJob):
         """What the planner's ask is cited against: nothing here (a whole-brief draft has none)."""
         return []
 
-    def _steer_points(self, v, answers):
+    def _steer_points(self, v, answers=None, note=None):
         """The points that say what steered a draft, each cited: the planner's ask in their own
-        words, and the Review agent's note this draft answers."""
+        words, and the Review agent's note this draft answers. Called as (live, answers, note) by the field-by-field
+        writers, which draft the brief when the whole draft fails (brief-lost-drafts): that call is BriefJob's."""
+        if note is not None or not isinstance(v, dict):
+            return BriefJob._steer_points(self, v, answers, note or "")
         pts = []
         if self.guidance:
             pts.append(rsn.point(f"Your ask: “{_short(self.guidance, 300)}”", self._ask_cites()))
