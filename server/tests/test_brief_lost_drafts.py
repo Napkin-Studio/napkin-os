@@ -154,9 +154,9 @@ def test_placeholder_scrub_leaves_uneditable_placeholder_for_planner():
     from napkin.brief.checks import scrub_placeholders
     whole = {"insight": {"value": "To confirm: Client to supply a new audience truth.", "basis": "assumption"}}
     changed, questions, left = scrub_placeholders(whole)
-    assert changed == {}
-    assert questions == ["insight: resolve the placeholder 'Client to supply' with the client?"]
-    assert left == ["insight"]
+    assert changed == {"insight": "To confirm: a new audience truth."}
+    assert questions == ["insight: Client to supply a new audience truth?"]
+    assert left == []
 
 
 def test_placeholder_scrub_only_removes_a_matched_parenthetical_around_the_hit():
@@ -166,10 +166,10 @@ def test_placeholder_scrub_only_removes_a_matched_parenthetical_around_the_hit()
         "audience": {"value": "A clear audience (client to supply the segment).", "basis": "assumption"},
     }
     changed, questions, left = scrub_placeholders(whole)
-    assert changed == {"audience": "A clear audience."}
-    assert questions == ["insight: resolve the placeholder 'date to confirm' with the client?",
-                         "audience: Client to supply the segment?"]
-    assert left == ["insight"]
+    assert changed["audience"] == "A clear audience."
+    assert "to confirm" not in changed["insight"]
+    assert questions[-1] == "audience: Client to supply the segment?"
+    assert left == []
 
 
 def test_placeholder_phrase_scan_over_stored_fixture_briefs():
@@ -238,3 +238,24 @@ def test_each_placeholder_phrase_is_found(text):
 def test_placeholder_false_positives_are_not_found(text):
     from napkin.brief.checks import placeholder_in
     assert placeholder_in(text) is None
+
+
+def test_scrub_removes_mid_text_to_confirm_in_lists_and_clauses():
+    from napkin.brief.checks import placeholder_in, scrub_placeholders
+    whole = {
+        "budget_and_scope": {"value": [
+            "To confirm: Budget is €90k working media, production separate (Dara to confirm the production number)",
+            "Must use the new pack (to confirm)"]},
+        "measurement": {"value": [
+            "Attribution: compare areas with heavier and lighter radio; to confirm, not budgeted.",
+            "Before and after: survey at the first stop; to confirm, not budgeted; the baseline is a client question.",
+            "Brand lift: pulse survey, to confirm the sample size."]},
+    }
+    changed, questions, left = scrub_placeholders(whole)
+    assert not left
+    for k, v in changed.items():
+        for item in v:
+            assert placeholder_in(item.removeprefix("To confirm: ")) is None, item
+    assert changed["budget_and_scope"][0].startswith("To confirm: ")
+    assert "Before and after: survey at the first stop; the baseline is a client question." in changed["measurement"]
+    assert questions

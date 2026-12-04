@@ -203,7 +203,7 @@ def remove_tender_terms(whole: dict) -> bool:
 # assumption mark at its start is a flag the sheet draws as a tag, never words in the sentence). The leading mark itself is
 # not counted: _spoken takes it off first.
 _PLACEHOLDER = re.compile(
-    r"(?i)(?:\b(?:to be (?:confirmed|decided|agreed|finali[sz]ed|advised|supplied)|to confirm(?=\s*(?:[:;.,)]|$))|"
+    r"(?i)(?:\b(?:to be (?:confirmed|decided|agreed|finali[sz]ed|advised|supplied)|to confirm(?=\s*(?:[:;.,)]|$))|(?-i:[A-Z][a-z]+)\s+to confirm\b|\(\s*to confirm\b|"
     r"t\.?b\.?[cda]\b\.?|not yet (?:known|decided|agreed|set)|pending (?:client|confirmation)|"
     r"awaiting (?:the\s+)?(?:client|confirmation|sign[\s-]?off)|we (?:still )?need to confirm|"
     r"(?:client|customer|brand)\s+will\s+(?:advise|provide|supply|set)|"
@@ -252,7 +252,12 @@ def scrub_placeholders(whole: dict, label=lambda k: k) -> tuple[dict, list[str],
             head = item[:mark.end()] if mark else ""
             body = item[len(head):]
             hit = _PLACEHOLDER.search(body) or _PLACEHOLDER_FIGURE.search(body)
-            if hit:
+            first_hit = hit
+            for _ in range(6):  # an item may carry several placeholders; each pass removes one
+                hit = _PLACEHOLDER.search(body) or _PLACEHOLDER_FIGURE.search(body)
+                if not hit:
+                    break
+                before = body
                 # Find the matched pair that actually encloses this hit. A
                 # preceding clause's '(' must not pair with a later clause's ')'.
                 stack, enclosing = [], None
@@ -274,8 +279,31 @@ def scrub_placeholders(whole: dict, label=lambda k: k) -> tuple[dict, list[str],
                         start = separators[-1].start()
                         cuts.append(body[separators[-1].end():].strip(" .;,-—–"))
                         body = body[:start].rstrip(" ,;—–-") + "."
+                    else:
+                        # drop the whole ';' / sentence clause that holds the phrase, if other clauses remain
+                        bounds = [0] + [m.end() for m in re.finditer(r"[;.!?]\s+", body)] + [len(body)]
+                        for lo, hi in zip(bounds, bounds[1:]):
+                            if lo <= hit.start() < hi:
+                                clause = body[lo:hi]
+                                rest = (body[:lo] + body[hi:]).strip()
+                                if rest:
+                                    cuts.append(clause.strip(" .;,-—–"))
+                                    body = rest
+                                break
+                        if body == before:
+                            # a single clause: take out only the phrase, keep the sentence readable
+                            cuts.append(body.strip(" .;,-—–"))
+                            body = (body[:hit.start()].rstrip(" ,;—–-") + " " + body[hit.end():].lstrip(" ,;—–-")).strip()
+                            if not body:
+                                body = before
+                                break
+                if not re.search(r"[.!?]$", body) and re.search(r"[;,\s]$", body):
+                    body = body.rstrip(" ,;") + "."
                 body = re.sub(r"\s+([.,;:])", r"\1", body)
-                item = head + body
+                if body == before:
+                    break
+            hit = first_hit
+            item = head + body
             output.append(item)
             if item == original and hit:
                 left.append(k)
