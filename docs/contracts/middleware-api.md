@@ -1688,84 +1688,12 @@ decision is refused for citing a marked id (*changed 2026-11-29*: a marked id
 may be cited like any other); every `fi_` cite resolves in
 `clan.findings` and is not rejected.
 
-### 10.14 Drafting through the brief engine
+### 10.14 Drafting through the brief engine (removed)
 
-*Added 2026-09-30* (owner: Sai's engine is the brief generator; we adapt to
-it and never change it). With `NAPKIN_BRIEF_ENGINE_URL` set, `draft_brief`
-is drafted by the engine's agent server (`engine/agent-server/server.py`),
-and the job turns its answer into the §10 change. Unset, nothing here
-applies. `regenerate_field` is unchanged either way. The adapter is
-`server/napkin/brief/engine.py`.
-
-1. **The request.** One `POST <url>/`, waiting at most 900 s:
-   `{request_kind: "agent", payload: {task: "draft_brief", input, attachments:
-   [{name, extracted_text}], upstream?}, clan: {data: {project_name?,
-   client?}}}`. `input` is the prompt's text (`""` when there is none). Each
-   other readable material is an attachment. A picture is transcribed
-   first (Contract 5 §1.6), and one that cannot be read is recorded unread
-   and not sent. *Changed 2026-09-30:* every material is the client's, so
-   `input` is the brief the engine captures: the prompt's text, then each
-   readable material's text under a plain heading of ours (`--- From the
-   client: <name> ---`), never the engine's `===== ATTACHMENT` header, whose
-   text it treats as supporting context, never as fact. Only a picture's
-   vision transcription goes in `attachments`. `loops37: true` is sent (the
-   engine's own switch for Loops 3–7: insight, SMP, reasons to believe);
-   `NAPKIN_BRIEF_ENGINE_LOOPS37=0` leaves it to the engine host's
-   `BRIEF_LOOPS37`. Confidential marks do not withhold `project_name` or `client` from inference; sink exclusions apply only at their respective Napkin destinations. `upstream` is `clan.upstream_payload` (the extract's
-   `upstream` printer, clan-extract.md §1.1, §11.2), narrowed to `brand`,
-   `category`, `competitors`, `facts` and `decisions`, and left out when it
-   is empty. Nothing else in the document is sent: the materials go whole
-   (they are the brief; a material mark is not read here yet, §10.13 item 6).
-2. **The reply** is mapped by the §10.3–§10.5 rules. Omitted, not blank. A
-   locked field is `kept`. A value equal to what the document holds is not
-   written, nor proposed (`map_brief` echoes the names sent). Otherwise a
-   field a person holds is proposed. Each written field (per
-   leaf) gets one `edit`, action `draft`, `agent draft_brief@1.x/drafter`
-   (the Brief agent), flatten `drafted_by: "brief-engine"`. Its cites are the `mat_` ids
-   the engine read and, for every `fact_ref` on that leaf, the fact id when
-   `clan.facts` holds it, or the research finding by its own id.
-   The refs themselves ride as flatten `fact_refs`. A ref the document holds
-   neither way is not cited, and the run decision says so. `certainty` is
-   `medium`, or `low` with `attention` for a draft the engine's rationale
-   names under "DRAFTS TO REVIEW".
-3. **Attention items.** `open_questions` is written whole (action
-   `questions`), and its `attention` lists them. Each `fact_conflicts` entry
-   is an `edit`, action `flag_conflict`, targeting `#facts[<id>]` (or the
-   finding), whose `attention` asks a person to settle which is current. The
-   engine picks no winner, and neither does the middleware.
-4. **The run decision** (action `draft_run`, targeting the materials)
-   records `material_read`, `unread`, `abstained`, the engine's `rationale`
-   as a point, `research_facts` and `research_decisions` when the reply
-   carries them (under `meta`), and the engine's `context` as
-   `engine_context`. Its `attention` names a degraded run, a non-Claude
-   answer, a capture without the model, research rows the engine skipped,
-   and values in a shape the field cannot hold.
-5. **No Judge.** The engine checks its own drafts, so the `judge` stage does
-   nothing: no verdicts, no `review`. The stages stay `extract | draft |
-   judge` for the view. The engine is called from `extract`, which reports
-   `job.stage: draft` and each field `drafting`/`drafter` while it waits.
-   `result.engine` is `{state: waiting | running | used | skipped,
-   reason?}` (display only).
-6. **Never a halt.** Any of these makes the job run the middleware's own
-   `extract → draft → judge`, exactly as without the setting: a timeout, an
-   unreachable engine, a non-2xx, a body that is not a JSON object or
-   carries `error`, a reply with no brief field, or a reply that cannot be
-   mapped. The reason (`result.engine.reason`) never carries request or
-   reply content. It is added to the capture decision's `attention` (or,
-   when the fallback's own capture does not finish either, to that stage's
-   gap decision, whose action is also `capture`, §10.11) and to
-   `result.summary`; the job still ends `done` with `result.gaps` (no stage
-   halts the brief, §8.4), unless nothing came of it at all (§10.9). A readable reply that is thin is not a failure:
-   what it has lands, and the rest is `absent` and named in `abstained`.
-   The engine call runs inside the `extract` stage, so that stage's time
-   limit (60 minutes) covers the engine's 900 s plus the fallback capture.
-7. **Rewrites are cleaned; the engine's draft is not** (*added
-   2026-10-19*, brief-fact-provenance). When the engine's draft is checked
-   and parts are rewritten (`EngineCheckedBriefJob`), each rewrite reads
-   `provenance.evidence` (the same facts the planned engine's Brief agent sees,
-   upstream headline cites included) and passes through `clean_parts`
-   (§10.3), so it carries `claims` (§10.7) and a derived basis. The engine's
-   own draft keeps item 2's cites and is not cleaned.
+*Removed 2026-12-04* (owner decision D2). `draft_brief` is never drafted by an external brief engine: the
+`NAPKIN_BRIEF_ENGINE_URL` and `NAPKIN_BRIEF_ENGINE_LOOPS37` settings, the adapter and the engine-checked job are gone.
+The middleware's own planned job (§10.1-§10.13) is the only drafter. Earlier text that cites this section describes
+the removed path.
 
 ---
 
@@ -1842,7 +1770,7 @@ contract, because client material is confidential.
 - **`provenance`**, one note per clean (§10.3):
 
   ```yaml
-  stage: draft | revise | check | fix | engine_checked
+  stage: draft | revise | check | fix
   parts:
     background:
       basis_said: client          # what the model labelled it

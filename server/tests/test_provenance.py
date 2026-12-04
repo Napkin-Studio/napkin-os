@@ -339,7 +339,7 @@ def _client_part(key):
             "why": "the client said so"}
 
 
-@pytest.mark.parametrize("path", ["draft", "draft_prefilled", "revise", "jev_rewrite", "fix_parts", "engine_checked"])
+@pytest.mark.parametrize("path", ["draft", "draft_prefilled", "revise", "jev_rewrite", "fix_parts"])
 def test_client_guard_all_paths(tmp_path, path):
     from test_planned_brief import THIN, FakeJev, planned_model
     seen = {}
@@ -380,21 +380,6 @@ def test_client_guard_all_paths(tmp_path, path):
                                             "brand": "Brewline", "competitors": [], "research": [], "category": None,
                                             "ask_client": []}
         m.overrides["fix_brief_parts"] = lambda p: {k: _client_part(k) for k in p["parts"]}
-    elif path == "engine_checked":
-        from napkin.brief import engine
-        from test_engine_adapter import ENGINE_URL, REPLY, Engine
-        import httpx
-        reply = copy.deepcopy(REPLY)
-        reply["background"] = "A vague background"
-        e = Engine(reply)
-        engine.TRANSPORT, old_t = httpx.MockTransport(e), engine.TRANSPORT
-        kw.update(brief_engine_url=ENGINE_URL, brief_judge="jev")
-        jev = FakeJev()
-        m.overrides["explain_flags"] = lambda p: {
-            "parts": {k: {"rework": k == key, "why": "vague", "instruction": "be specific" if k == key else ""}
-                      for k in list(p["flagged"]) + p["empty"]},
-            "chain": {"issue": None, "parts": []}, "dimensions": [], "questions": []}
-        m.overrides["rewrite_brief_parts"] = lambda p: {k: _client_part(k) for k in p["parts"]}
     s = Server(tmp_path, model=m, retrieval=retrieval(), jev=jev, settings_kw=kw)
     try:
         run(s, host, inp={"prompt": THIN, "attachments": []})
@@ -404,8 +389,6 @@ def test_client_guard_all_paths(tmp_path, path):
             run(s, host, task="fix_parts", inp={"verdict": note["id"]})
     finally:
         s.stop()
-        if path == "engine_checked":
-            engine.TRANSPORT = old_t
     top, _, leaf = key.partition(".")
     assert (host.data[top][leaf] if leaf else host.data[top]) == CLAIMED, "the value is never edited"
     d = next(x for x in host.chain if x.get("kind") == "edit" and x.get("action") != "plan"
@@ -416,7 +399,7 @@ def test_client_guard_all_paths(tmp_path, path):
              and key in e["parts"] and e["parts"][key]["basis_said"] == "client"]
     assert notes and notes[-1]["parts"][key].get("builds_on_client_dropped") is True
     assert notes[-1]["stage"] == {"draft": "draft", "draft_prefilled": "draft", "revise": "revise",
-                                  "jev_rewrite": "check", "fix_parts": "fix", "engine_checked": "engine_checked"}[path]
+                                  "jev_rewrite": "check", "fix_parts": "fix"}[path]
     if path == "draft":
         # the client's name passes: the material names it
         c = next(x for x in host.chain if x.get("action") == "draft" and x["targets"][0].endswith("#client"))
