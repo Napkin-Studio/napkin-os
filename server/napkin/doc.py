@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 
-from . import backend
+from . import backend, marks
 from .reasoning import give
 from .util import bad, iso, norm_sha
 
@@ -149,9 +149,9 @@ def ctx_data_carried(clan: dict) -> dict:
     data = ctx_data(clan)
     carried = (clan or {}).get("carried_upstream")
     if not isinstance(carried, dict) or not carried:
-        return data
+        return marks.without_internal_upstream(data)   # parts a brief marked Internal only never reach the engine
     up = data.get("upstream") if isinstance(data.get("upstream"), dict) else {}
-    return {**data, "upstream": {**up, **{k: v for k, v in carried.items() if isinstance(v, dict)}}}
+    return marks.without_internal_upstream({**data, "upstream": {**up, **{k: v for k, v in carried.items() if isinstance(v, dict)}}})
 
 
 def field_env(data: dict, name: str) -> dict | None:

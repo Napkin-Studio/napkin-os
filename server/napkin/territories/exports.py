@@ -24,6 +24,7 @@ import json
 import re
 from datetime import datetime
 
+from .. import marks
 from . import delivery
 
 BOARD = "territories-board.html"
@@ -227,7 +228,7 @@ def _upstream(data: dict) -> tuple[dict | None, dict, dict, str]:
             continue
         is_brief = any(text(src.get(k)) for k in ("single_minded_proposition", "objectives", "audience", "insight", "background"))
         if is_brief and brief is None:
-            brief = src
+            brief = marks.without_internal(src)   # Internal only parts are not cited on a route's page
         elif not is_brief and not rdoc:
             rdoc = src
     own, proj = _obj(rdoc.get("projection")), _obj(data.get("projection"))
