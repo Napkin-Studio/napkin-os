@@ -14,14 +14,16 @@ dependencies = [
     # category seeding (napkin/seed): the layers database, and PDF sources
     "psycopg[binary]>=3.2",
     "pypdf>=5.0",
-    # the picture library reads its safety packs and style pack as YAML (engine/visuals; territories-pictures-frames)
-    "pyyaml>=6",
     # brand_build: render a brand book page to cut a logo drawn as vectors out of it (licence reviewed: licences/policy.toml clarification)
     "pypdfium2==5.14.0",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    # only scripts/repair_sources.py reads YAML; napkin/ never imports it
+    "pyyaml>=6",
+]
 
 [tool.uv]
 package = false
