@@ -1752,7 +1752,7 @@ test('the grid names a part that ran over its box, drops an appendix with nothin
   const vals = { single_minded_proposition: words(30), audience: '<script>alert(1)</script>', background: words(120) }
   const out = g.gridBody(ctxOf(vals))
   assert.equal(out.sheets, 3, 'the appendix is always there, and says so when it has nothing to list')
-  assert.match(out.html, /No outside sources were cited\. Every claim rests on the client’s brief and on proposals marked to confirm\./)
+  assert.match(out.html, /No outside sources were cited\. Every claim rests on the client’s brief\.<\/p>/)
   assert.match(out.html, /<p>No open questions: the brief holds what it needs\.<\/p>/)
   assert.deepEqual(out.warnings.map(w => [w.key, w.step]).sort(), [['background', 3], ['single_minded_proposition', 2]])
   assert.match(out.html, /class="box dark fit2"/, 'the single thought steps down inside its own box')
@@ -1887,7 +1887,8 @@ test('the page rule: a brief is two content sheets however long its parts run, a
 })
 
 test('an export never prints a clipped sheet: it is measured, the Brief agent tightens the long parts once, and otherwise it stops', () => {
-  assert.match(fn(BM, 'gridOverflow'), /createElement\('iframe'\)/)
+  assert.match(fn(BM, 'gridOverflow'), /attachShadow/, 'measured in this page, in a shadow tree: a frame in a sandboxed app cannot be read')
+assert.doesNotMatch(fn(BM, 'gridOverflow'), /iframe|contentDocument/)
   assert.match(fn(BM, 'gridOverflow'), /rows\[rows\.length-1\]\.getBoundingClientRect\(\)\.bottom>ft\.getBoundingClientRect\(\)\.top/)
   assert.match(fn(BM, 'buildGridExportHTML'), /return measureGrid\(doc\)\.then\(function\(bad\)\{ LAST_GRID_OVERFLOW=bad; return doc; \}\)/)
   const run = fn(BM, 'runExport')
@@ -1896,7 +1897,7 @@ test('an export never prints a clipped sheet: it is measured, the Brief agent ti
   assert.match(run, /!retried&&long\.length/)
   assert.match(run, /Not exported: sheet '\+LAST_GRID_OVERFLOW\[0\]\+' is too full\./)
   // the guard returns before exportDoc is called
-  assert.ok(run.indexOf('Not exported: sheet') < run.indexOf('window.clan.exportDoc'))
+  assert.ok(run.indexOf('Not exported: sheet') < run.indexOf('exportWithWatchdog'))
 })
 
 // The real render: every box at its limit, drawn in headless Chrome, and the room left above each footer. Off unless
@@ -1952,6 +1953,7 @@ test('the export tries the tight step once, writes with it, and fails only if th
       return Promise.resolve(tight ? '<tight/>' : '<plain/>')
     },
     fillParts: (keys: string[]) => { filled.push(keys); return Promise.resolve() },
+    exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
     window: { clan: { exportDoc: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) } } },
   }
   const run = lift<{ runExport(kind: string, style?: string, retried?: boolean, tight?: number[]): Promise<unknown> }>(BM, ['runExport'], env)
@@ -1988,6 +1990,7 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
       inlineLogos: () => Promise.resolve([]), confList: () => [],
       LAST_GRID_WARNINGS: [] as unknown[], LAST_GRID_OVERFLOW: [] as number[], docLocked: () => false, noMiddleware: () => false,
       get: (k: string) => vals[k], CHAIN: { state: 'ok' }, chainForExport: () => Promise.resolve(), exportCitations: () => ({ marks: {}, notes: [] }), exportParts: () => [],
+      exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
       workingTitle: () => 'Better With Ballymaloe', window: { __CLAN__: { manifest: { version: '1.2' }, me: { name: 'Sai' } },
         clan: { exportDoc: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) } } },
       FIELDS: Object.keys(vals).map(key => ({ key, label: key })),
@@ -2030,47 +2033,41 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
   assert.equal(c.renders[1], 'plain', 'the first redraw after the Brief agent is the plain one, then the step')
 })
 
-test('a sheet that cannot be measured is never exported: one retry with a longer wait, then the plain buttons are offered', async () => {
+test('a grid that cannot be measured still exports, with a note; a sheet that cannot be laid out is not printed', async () => {
   assert.match(fn(BM, 'gridOverflow'), /setTimeout\(function\(\)\{ end\(null\); \},wait\)/)
   assert.match(fn(BM, 'measureGrid'), /gridOverflow\(doc,4000\)[\s\S]*gridOverflow\(doc,8000\)/)
   assert.match(fn(BM, 'buildGridExportHTML'), /return measureGrid\(doc\)/)
-  const run = fn(BM, 'runExport')
-  assert.ok(run.indexOf('LAST_GRID_OVERFLOW===null') < run.indexOf('LAST_GRID_OVERFLOW.length'), 'null is read before the length')
-  assert.match(run, /Try again, or use Plain PDF or Plain HTML/)
-  // run it: a frame that never loads must not reach exportDoc, and the wait doubles once
+  // run it: a page that cannot measure reports an empty list, never null
   const waits: number[] = []
   const timers: Array<() => void> = []
   const doc = { createElement: () => ({ setAttribute() {}, style: {} }), body: { appendChild() {}, removeChild() {} } }
   const g = lift<{ gridOverflow: (d: string, w: number) => Promise<unknown>; measureGrid: (d: string) => Promise<unknown> }>(
     BM, ['gridOverflow', 'measureGrid'],
-    { document: doc, setTimeout: (cb: () => void, ms: number) => { waits.push(ms); timers.push(cb) } })
-  const p = g.measureGrid('<html>')
-  timers[0]()
-  await new Promise(r => setImmediate(r))
-  timers[1]()
-  assert.equal(await p, null)
-  assert.deepEqual(waits, [4000, 8000])
+    { document: doc, setTimeout: (cb: () => void, ms: number) => { waits.push(ms); timers.push(cb) }, GRID_UNCHECKED: false })
+  assert.deepEqual(await g.measureGrid('<html>'), [], 'no shadow tree to measure in: an empty list and the unchecked flag')
+  assert.deepEqual(waits, [])
   let printed = 0, said = ''
   const env = {
-    LAST_GRID_OVERFLOW: null, LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m },
+    LAST_GRID_OVERFLOW: [], GRID_UNCHECKED: true, LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m },
     buildExportHTML: () => Promise.resolve('<html>'), listWords: (a: string[]) => a.join(', '), gridLongest: () => [],
     docLocked: () => false, noMiddleware: () => false, WRITER: 'the Brief agent', WRITER_: 'The Brief agent', fillParts: () => Promise.resolve(), gridLimit: () => 0,
-    get: () => 'x', window: { clan: { exportDoc: () => { printed++; return Promise.resolve({ ok: true }) } } },
+    get: () => 'x', exportWithWatchdog: () => { printed++; return Promise.resolve({ ok: true }) }, exportFailed: () => {},
+    window: { clan: { exportDoc: () => { printed++; return Promise.resolve({ ok: true }) } } },
   }
   const r = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['runExport'], env)
   await r.runExport('pdf', 'grid')
-  assert.equal(printed, 0, 'an unmeasured grid never reaches print')
-  assert.match(said, /^Not exported: .*Plain PDF or Plain HTML/)
+  assert.equal(printed, 1, 'an unchecked grid is still exported: it used to stop here and never download')
+  assert.match(said, /^Exported without the fit check/)
   await r.runExport('pdf', 'plain')
-  assert.equal(printed, 1, 'the plain export is unaffected')
+  assert.equal(printed, 2, 'the plain export is unaffected')
   // The sheet (Save · PDF): a sheet that could not be laid out on its pages comes back null and is not printed.
   said = ''
   const s2 = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['runExport'], { ...env, buildExportHTML: () => Promise.resolve(null) })
   await s2.runExport('pdf')
-  assert.equal(printed, 1, 'an unmeasured sheet never reaches print')
+  assert.equal(printed, 2, 'an unmeasured sheet never reaches print')
   assert.match(said, /^Not exported: this browser could not lay the sheet out/)
   await r.runExport('pdf')
-  assert.equal(printed, 2, 'a measured sheet prints, with no grid overflow rule')
+  assert.equal(printed, 3, 'a measured sheet prints, with no grid overflow rule')
 })
 
 test('a part the Review agent rejected is exported as to confirm, and the export says it was written, not approved', async () => {
@@ -2106,7 +2103,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
   let said = ''
   const run = lift<{ runExport(k: string, s: string, r?: boolean, t?: number[], rej?: string[]): Promise<unknown> }>(BM, ['runExport'], {
     LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m }, buildExportHTML: () => Promise.resolve('<html>'),
-    get: () => 'x', notApprovedWords: words, window: { clan: { exportDoc: () => Promise.resolve({ ok: true }) } },
+    get: () => 'x', notApprovedWords: words, exportWithWatchdog: () => Promise.resolve({ ok: true }), exportFailed: () => {}, GRID_UNCHECKED: false, window: { clan: { exportDoc: () => Promise.resolve({ ok: true }) } },
   })
   await run.runExport('pdf', 'grid', false, undefined, ['The insight'])
   assert.equal(said, 'Written, not approved by the Review agent: the insight.')
@@ -2133,17 +2130,17 @@ test('the grid prints on A4 sheets that break cleanly, and stays among the OS ba
   assert.match(fn(BM, 'runExport'), /buildExportHTML\(style, tight\)/)
   // Save · PDF and its other ways to save are the OS bar's (the side tab design): one ACTIONS entry each.
   const A = obj(BM, 'ACTIONS')
-  assert.match(A, /pdf:function\(\)\{ doExport\('pdf'\); \}/, 'Save · PDF, in the OS bar, is the sheet')
+  assert.match(A, /pdf:function\(\)\{ doExport\('pdf'\); \}/, 'Brief PDF, in the OS bar, is the sheet')
   assert.match(A, /client:function\(\)\{ doExport\('pdf','client'\); \}/)
   assert.match(A, /html:function\(\)\{ doExport\('html'\); \}/, 'Save · HTML is the sheet')
   assert.match(A, /gridPdf:function\(\)\{ doExport\('pdf','grid'\); \}/, 'the grid template is still a PDF')
   assert.match(A, /gridHtml:function\(\)\{ doExport\('html','grid'\); \}/)
   assert.match(A, /plainHtml:function\(\)\{ doExport\('html','plain'\); \}/)
   assert.match(A, /plainPdf:function\(\)\{ doExport\('pdf','plain'\); \}/)
-  assert.match(fn(BM, 'barItems'), /id:'pdf'[\s\S]*id:'client'[\s\S]*id:'html'[\s\S]*id:'gridPdf'[\s\S]*id:'gridHtml'[\s\S]*id:'plainPdf'[\s\S]*id:'plainHtml'/)
+  assert.match(fn(BM, 'barItems'), /id:'export'[\s\S]*id:'pdf'[\s\S]*id:'client'[\s\S]*id:'gridPdf'[\s\S]*id:'plainPdf'[\s\S]*id:'html'/)
   // The grid's fit rules apply to the grid only; the sheet flows onto as many pages as it needs.
   const run = fn(BM, 'runExport')
-  assert.match(run, /style==='grid'&&LAST_GRID_OVERFLOW===null/)
+  assert.doesNotMatch(run, /LAST_GRID_OVERFLOW===null/, 'an unchecked grid no longer stops the export')
   assert.match(run, /style==='grid'&&LAST_GRID_OVERFLOW\.length/)
   assert.match(fn(BM, 'exportOnce'), /style==='client'&&!docLocked\(\)/, 'the client copy is of a locked brief')
 })
@@ -2560,7 +2557,7 @@ test('the brief’s state pill says Draft, Ready to lock, Locked or Reopened; wh
 test('each OS bar button runs the same handler as its side-tab control; the document commands are the bar’s alone', () => {
   const ACTIONS = obj(BM, 'ACTIONS')
   const actionIds = [...ACTIONS.matchAll(/^\s*(\w+):/gm)].map(m => m[1])
-  assert.deepEqual(actionIds.sort(), ['client', 'gridHtml', 'gridPdf', 'html', 'lock', 'pdf', 'plainHtml', 'plainPdf', 'redraft', 'reopen', 'unlock'])
+  assert.deepEqual(actionIds.sort(), ['client', 'export', 'gridHtml', 'gridPdf', 'html', 'lock', 'pdf', 'plainHtml', 'plainPdf', 'redraft', 'reopen', 'unlock'])
   // Every control in the side tab that names an action has one, and is bound through the table.
   // Save · PDF, its other ways to save and Draft it again are not in the tab any more (the side tab design).
   const tab = BM.slice(BM.indexOf('<aside class="stab"'), BM.indexOf('</aside>'))
@@ -2571,33 +2568,36 @@ test('each OS bar button runs the same handler as its side-tab control; the docu
   assert.match(BM, /if\(m\.type==='clan:bar-action'\)\{ if\(phase==='doc'&&ACTIONS\.hasOwnProperty\(m\.id\)\) ACTIONS\[m\.id\]\(\); return; \}/)
   assert.match(BM, /if\(m\.type==='clan:bar\?'\)\{ sendBar\(true\); return; \}/)
   // The bar's list: only ids the table has, at most ten buttons, labels the bar takes.
-  type BarI = { kind: string; id?: string; label: string; disabled?: boolean }
+  type BarI = { kind: string; id?: string; label: string; disabled?: boolean; menu?: Array<{ id: string; label: string }> }
   const items = (o: { phase?: string; A?: boolean; L?: boolean; reopened?: string[]; armed?: boolean }) => lift<{ barItems(): BarI[] }>(BM, ['barItems'], {
     phase: o.phase ?? 'doc', DRAFT: o.phase === 'proc' ? { stage: 'context', state: 'running' } : null, STAGES: ['extract', 'context', 'draft', 'judge'], PLAN: [1, 2, 3, 4], draftLive: () => o.phase === 'proc', approveLocked: () => !!o.A, docLocked: () => !!(o.A || o.L), lockState: () => ({ reopened: o.reopened ?? [] }), arr,
     REDRAFT_ARMED: o.armed ? 1 : null,
   }).barItems()
   assert.deepEqual(items({ phase: 'intake' }), [{ kind: 'mode', mode: 'ask' }, { kind: 'status', label: 'Draft', tone: null, locked: false }, { kind: 'run', working: false }], 'before there is a brief: the name alone (mode ask), no buttons, and the state is Draft (never the host’s guess)')
   assert.deepEqual(items({ phase: 'proc' }), [{ kind: 'mode', mode: 'working', label: 'Working · Step 2/4' }, { kind: 'status', label: 'Draft', tone: null, locked: false }, { kind: 'run', working: true }], 'the crew at work: the run’s step for the bar, still a draft')
-  const SAVES = ['client', 'html', 'gridPdf', 'gridHtml', 'plainPdf', 'plainHtml']
+  const SAVES: string[] = []  // every way to save is a choice in the one Export menu
   const draft = items({})
+  const locked0 = () => items({ L: true })
   // No lock and no status item: Lock and the state pill are the side tab's brief view (no duplicates).
-  assert.deepEqual(draft.map(i => i.id ?? i.kind), ['run', 'pdf', 'redraft', ...SAVES])
+  assert.deepEqual(draft.map(i => i.id ?? i.kind), ['run', 'export', 'redraft', ...SAVES])
   assert.deepEqual(draft[0], { kind: 'run', working: false }, 'the sheet is on screen and no agents run: the page says so, so the bar drops a stale working chip')
   assert.ok(!draft.some(i => i.kind === 'status' || i.id === 'lock'), 'the bar repeats neither the lock nor the state')
-  assert.equal(draft.find(i => i.id === 'client')!.disabled, true, 'the client copy waits for the lock')
+  const menuOf = (l: BarI[]) => l.find(i => i.id === 'export')!.menu!
+  assert.deepEqual(menuOf(draft).map(m => m.label), ['Brief PDF', 'Client copy PDF · lock first', 'Two-page grid PDF', 'Text-only PDF', 'Web page (HTML)'], 'the five exports, in agency words')
+  assert.equal(menuOf(locked0()).find(m => m.id === 'client')!.label, 'Client copy PDF', 'the client copy waits for the lock')
   assert.equal(items({ armed: true }).find(i => i.id === 'redraft')!.label, 'Click again to redraft')
   const locked = items({ A: true })
-  assert.deepEqual(locked.map(i => i.id ?? i.kind), ['run', 'pdf', 'unlock', 'reopen', ...SAVES], 'a locked brief offers Unlock (POST /unapprove) and Reopen a part…, not a redraft')
-  assert.equal(locked.find(i => i.id === 'client')!.disabled, false)
+  assert.deepEqual(locked.map(i => i.id ?? i.kind), ['run', 'export', 'unlock', 'reopen', ...SAVES], 'a locked brief offers Unlock (POST /unapprove) and Reopen a part…, not a redraft')
   assert.match(fn(BM, 'unlockClick'), /hostPost\('\/unapprove',\{rationale:/, 'Unlock calls /unapprove as Lock calls /approve')
   assert.match(fn(BM, 'lockClick'), /unlockClick\(\)/, 'a lock pressed while locked still unlocks')
   assert.equal(locked.find(i => i.id === 'reopen')!.label, 'Reopen a part…')
-  assert.deepEqual(items({ A: true, reopened: ['x'] }).map(i => i.id ?? i.kind), ['run', 'pdf', ...SAVES], 'reopened: Lock the brief again is the side tab’s')
+  assert.deepEqual(items({ A: true, reopened: ['x'] }).map(i => i.id ?? i.kind), ['run', 'export', ...SAVES], 'reopened: Lock the brief again is the side tab’s')
   for (const list of [draft, locked]) {
     assert.ok(list.filter(i => i.kind === 'button').length <= 10, 'at most the ten buttons a bar takes')
     for (const i of list.filter(x => x.kind !== 'run')) {
       assert.ok(i.label.length <= 28, i.label)
       if (i.kind === 'button') assert.ok(actionIds.includes(i.id!), `bar button ${i.id} has a handler`)
+      for (const m of (i as BarI).menu ?? []) { assert.ok(m.label.length <= 28, m.label); assert.ok(actionIds.includes(m.id), `menu choice ${m.id} has a handler`) }
     }
   }
 })
@@ -2682,7 +2682,7 @@ test('nothing the brief did before is gone: every control is still on the page',
   // Draft it again (two clicks), the client copy, HTML, the grid and the plain layout. Save as… and a
   // new brief are the shell's own (the document menu's Save as…, Continue in › Start fresh).
   const bar = fn(BM, 'barItems')
-  for (const id of ['pdf', 'redraft', 'client', 'html', 'gridPdf', 'gridHtml', 'plainPdf', 'plainHtml', 'unlock', 'reopen']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
+  for (const id of ['export', 'pdf', 'redraft', 'client', 'html', 'gridPdf', 'plainPdf', 'unlock', 'reopen']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
   assert.match(fn(BM, 'redraftClick'), /if\(!REDRAFT_ARMED\)\{[\s\S]*draftNow\('', true\);/, 'Draft it again still takes two clicks')
   assert.match(BM, /See each part as it is written/)
   // Per-part: the way into why stays on the part; edit, write again and keep as is (locked_fields)
@@ -2772,7 +2772,7 @@ test('a part marked Confidential is hatched and tagged in the agency copy, and t
     assert.doesNotMatch(strs, /\b(RAG|knowledge layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i, name)
   }
   assert.doesNotMatch(BM.match(/class="conftag" title="[^"]*"/)![0], /\b(RAG|layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i)
-  assert.match(fn(BM, 'barItems'), /id:'client', label:'Client copy · PDF', disabled:!L, title:L\?'The locked sheet, every part in it, for the client'/)
+  assert.match(fn(BM, 'barItems'), /id:'client', label:L\?'Client copy PDF':'Client copy PDF · lock first', title:L\?'The locked sheet, every part in it, for the client'/)
   const g = grid()
   const out = g.gridBody({ ...ctxOf({ budget_and_scope: 'Secret money.' }), conf: ['budget_and_scope'] }).html
   assert.match(out, /class="box conf"><div class="lab"><b>06<\/b>Budget and scope<span class="cf">Confidential<\/span>/)
@@ -2872,7 +2872,7 @@ test('the screen and the PDF are one sheet: one builder, one measure, guides whe
   // Documents stay paper: the sheet keeps the light stock in a dark room, as it prints.
   assert.match(BM, /\.sheet\.a4\{color-scheme:light;\s*--paper:#FBF7EE;/)
   // The last page ends the document: no blank page after it.
-  assert.match(BM, /\.sheet\.a4\.page:last-child\{break-after:auto;page-break-after:auto\}/)
+  assert.match(BM, /\.sheet\.a4\.page \+ \.sheet\.a4\.page\{break-before:page;page-break-before:always\}/)
   // Place on page is one row that never folds, so nothing has to remember it open (owner, 2026-11-11).
   assert.doesNotMatch(fn(BM, 'renderSelPart'), /<details class="sp-l"|OPEN_WHY\['spl:'/)
 })
