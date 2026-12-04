@@ -841,6 +841,8 @@ export interface Person {
 
 /** A stored document's own routes (`Host.docOps`), on a token of its own. */
 export interface DocOps {
+  /** The document's manifest as it was opened (its file count says whether anything was added beside the data). */
+  manifest?: ManifestInfo
   decisions(): Promise<DecisionsView>
   related(): Promise<RelatedView>
   upstream(): Promise<UpstreamView>

@@ -6,7 +6,8 @@
 // (features/prod-gallery.clan). The Production Tool makes its document the moment a film starts, titled
 // "Untitled project" with every entity map written empty, so the host's listing counts it as work; the
 // Production Tool's own rule for a film with content is production-tool/web/src/projects/summary.ts hasContent
-// (any asset, or any entity). The shell cannot import it, so it keeps this copy, and both sides test it against
+// (any asset, or any entity), and Production also keeps a film with a mark on its canvas (a file beside the data,
+// counted by the manifest's file_count). The shell cannot import it, so it keeps this copy, and both sides test it against
 // production-tool/contracts/examples/film-blank.data.json and film-one-shot.data.json. A top-level map this copy
 // does not know of counts as content, so a map Production adds later errs on showing the film, never hiding it.
 // The reading itself is useProductionBlank.ts (it needs the host; this file does not, so it is tested on its own).
@@ -48,6 +49,18 @@ export function productionDataBlank(text: string): boolean {
     if (next !== undefined && /^(\s|-\s|-$)/.test(next)) return false
   }
   return keys > 0
+}
+
+/** The files a blank Production film's .clan holds: the manifest, the two spec files, the four agent files, the app
+ *  manifest, the data and the view. Anything a person adds beside the data (the canvas, human/assets/canvas.ybin.zst,
+ *  where drawings and canvas text live) makes more. production-tool/web/src/projects/blankFixtures.test.ts checks a
+ *  new blank film still has this many; if the template ever gains a file, blank films show (never work hidden). */
+export const PRODUCTION_BLANK_FILES = 10
+
+/** Whether a Production film is blank: its data holds no work and it has no file beside a blank film's. A film whose
+ *  file count is not known is not blank. */
+export function productionFilmBlank(dataText: string, fileCount: number | undefined): boolean {
+  return fileCount !== undefined && fileCount <= PRODUCTION_BLANK_FILES && productionDataBlank(dataText)
 }
 
 /** The Production projects a client's Production page shows: not a blank film, and a film still called

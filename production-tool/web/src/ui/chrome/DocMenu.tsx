@@ -43,6 +43,12 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
   const [busy, setBusy] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // All projects goes to the client's Production page in the studio: the client the film's record names, else the
+  // one the library files it under, else the one this page was opened for; with none, the studio's landing.
+  const allProjects = async () => {
+    const client = docStore.get().project?.client_id || (await shell.clientOfOpen().catch(() => undefined)) || shell.deps.clientId
+    location.assign(libraryHref(client) ?? library!)
+  }
   const [sharing, setSharing] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   // A deck is made in Napkin, so only where this page is served by it (the relay-only dev stack has no shell).
@@ -97,7 +103,7 @@ export function DocMenu({ close, page }: { close: () => void; page?: { title: st
     <>
       <MenuItem icon="+" hint="A blank canvas" onSelect={() => { close(); void shell.newProject() }}>New</MenuItem>
       <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip from your computer" onSelect={openPicker}>{busy === 'open' ? 'Opening…' : 'Open…'}</MenuItem>
-      {library && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); location.assign(libraryHref(docStore.get().project?.client_id || shell.deps.clientId) ?? library) }}>All projects</MenuItem>}
+      {library && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); void allProjects() }}>All projects</MenuItem>}
       <SubItem icon="⇅" hint="Media, the project as .clan, the script" onSelect={() => setView('export')}>Import/Export</SubItem>
       <div className="pt-menusep" />
       <SubItem icon="→" hint="A deck from this project, or link a brief" onSelect={() => setView('continue')}>Continue in</SubItem>

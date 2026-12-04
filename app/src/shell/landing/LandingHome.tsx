@@ -97,9 +97,11 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   }, [summary])
   const installed = useMemo(() => data.apps.map(app_id => ({ app_id })), [data.apps])
   // The Production Tool, when this server serves it to this person: Prod's tile opens /production.
-  const [production, setProduction] = useState(false)
+  // null until the server has said: a link to Prod's page (#tool-<client>-prod, the Production Tool's All projects)
+  // must not be corrected away while the answer is on its way (features/prod-gallery.clan).
+  const [production, setProduction] = useState<boolean | null>(null)
   useEffect(() => { void productionOn().then(setProduction) }, [])
-  const live = useMemo(() => liveTools(installed, production), [installed, production])
+  const live = useMemo(() => liveTools(installed, production === true), [installed, production])
   // A tool with a page here: live, and not one that opens outside the shell for a client (none does now: Prod has its
   // page too, features/prod-gallery.clan).
   const routable = useCallback((id: string) => live.has(id) && toolHref({ id }, 'client') === null, [live])
@@ -149,6 +151,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   useEffect(() => {
     if (!clientId) return
     if (client) {
+      if (production === null && route.level === 'tool' && route.tool === 'prod') return
       const fixed = correctRoute(route, { client: () => true, tool: routable })
       if (!sameRoute(fixed, route)) go(fixed, true)
       return
@@ -160,7 +163,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
     let fresh = true
     void onRefresh().finally(() => { if (fresh) setChecked(clientId) })
     return () => { fresh = false }
-  }, [clientId, client, route, go, checked, onRefresh, routable])
+  }, [clientId, client, route, go, checked, onRefresh, routable, production])
 
   // What the live region says: the level arrived at, or a word about a tool that is not here yet.
   const [soon, setSoon] = useState<{ key: string; text: string; n: number } | null>(null)

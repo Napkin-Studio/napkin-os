@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { ClientRecord, LibraryItem } from '../src/host/types.ts'
 import { ToolPage } from '../src/shell/landing/ToolPage.tsx'
 import { itemsOfTool, newDocHref, PRODUCTION_APP_ID, PRODUCTION_PATH, toolById, toolHref } from '../src/shell/landing/tools.ts'
-import { PRODUCTION_UNTITLED, productionDataBlank, visibleProductions } from '../src/shell/nui/productionBlank.ts'
+import { PRODUCTION_BLANK_FILES, PRODUCTION_UNTITLED, productionDataBlank, productionFilmBlank, visibleProductions } from '../src/shell/nui/productionBlank.ts'
 
 const CLIENT = 'cli_0000000a'
 const prod = toolById('prod')!
@@ -60,6 +60,14 @@ test('the same rule over the YAML the SDK writes', () => {
   assert.equal(productionDataBlank(head + 'assets: {}\nnew_map:\n  x:\n    id: x\n'), false, 'a map this copy does not know of errs on showing')
   assert.equal(productionDataBlank(''), false, 'nothing read is not blank')
   assert.equal(productionDataBlank('not: [valid'), false)
+})
+
+test('a film is blank only with blank data and no file beside a blank film\'s (a canvas mark is work)', () => {
+  const blank = fixture('film-blank')
+  assert.equal(productionFilmBlank(blank, PRODUCTION_BLANK_FILES), true)
+  assert.equal(productionFilmBlank(blank, PRODUCTION_BLANK_FILES + 1), false, 'the canvas file: a drawing or canvas text')
+  assert.equal(productionFilmBlank(blank, undefined), false, 'a count it does not know')
+  assert.equal(productionFilmBlank(fixture('film-one-shot'), PRODUCTION_BLANK_FILES), false)
 })
 
 test('blank films are left out, and an untitled film shows only once its read says it is not blank', () => {
