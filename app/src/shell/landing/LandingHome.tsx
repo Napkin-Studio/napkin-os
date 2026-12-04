@@ -13,7 +13,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolPage } from './ToolPage'
 import type { Manage } from './useLanding'
 import { agencySummary, newsOf, whoIs, type AgencySummary } from './model'
-import { liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
+import { itemsOfTool, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
+import { visibleProductions } from '../nui/productionBlank'
+import { useProductionBlank } from '../nui/useProductionBlank'
 import { productionOn } from '../../host/http'
 import { arrival, isTyping } from './keys'
 import type { LandingData } from './store'
@@ -98,8 +100,9 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   const [production, setProduction] = useState(false)
   useEffect(() => { void productionOn().then(setProduction) }, [])
   const live = useMemo(() => liveTools(installed, production), [installed, production])
-  // A tool with a page here: live, and not one that opens outside the shell (Prod).
-  const routable = useCallback((id: string) => live.has(id) && toolHref({ id }) === null, [live])
+  // A tool with a page here: live, and not one that opens outside the shell for a client (none does now: Prod has its
+  // page too, features/prod-gallery.clan).
+  const routable = useCallback((id: string) => live.has(id) && toolHref({ id }, 'client') === null, [live])
   // Territories starts from a brief: with none of its documents, or from a "+", the client's Brief opens
   // and says so; nothing empty is made.
   const [fromBrief, setFromBrief] = useState<string | null>(null)
@@ -164,7 +167,10 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   const sayingSoon = (t: { full: string }) => setSoon(p => ({ key, text: `${t.full} is coming soon. It keeps its place.`, n: (p?.n ?? 0) + 1 }))
   const tool = route.level === 'tool' ? toolById(route.tool) : undefined
   const mine = client ? data.items.filter(i => i.client?.id === client.id) : []
-  const inTool = tool?.appId ? mine.filter(i => i.app_id === tool.appId) : []
+  const ofTool = tool ? itemsOfTool(tool, mine) : []
+  // Production's blank films (a new film nothing was added to) are not its work: read each, and leave them out.
+  const blank = useProductionBlank(tool?.id === 'prod' ? ofTool : NONE)
+  const inTool = tool?.id === 'prod' ? visibleProductions(ofTool, blank) : ofTool
   const lenses = useLensDots(tool?.id === 'research' ? inTool : NONE)
   const counts = useTerritoryCounts(tool?.id === 'territories' ? inTool : NONE)
   // a repeated word is still a change to the region, so it is said again

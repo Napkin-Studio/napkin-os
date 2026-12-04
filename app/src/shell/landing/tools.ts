@@ -67,11 +67,17 @@ export const PRODUCTION_APP_ID = 'ie.napkin.production'
 export const toolOfApp = (appId: string | null | undefined): Tool | undefined =>
   appId === PRODUCTION_APP_ID ? toolById('prod') : appId ? TOOLS.find(t => t.appId === appId) : undefined
 
-/** Where a tool opens with a full page load, outside the shell (Prod: the Production Tool), or null
- *  when it opens as the shell's own tool page. From a client's dial it carries that client (`?client=`), so the
- *  film the Production Tool starts belongs to the client (Tidewell UAT: the dial said "Nothing yet"). */
+/** Where a tool opens with a full page load, outside the shell, or null when it opens as the shell's own tool
+ *  page. Only Prod with no client leaves (the desk's Production link: the Production Tool starts a film). For a
+ *  client, Prod opens its tool page like every other tool: that client's Production projects and a New card
+ *  (features/prod-gallery.clan; UAT 2026-12-04, the click landed on a blank canvas, never the client's work). */
 export const toolHref = (tool: { id: string }, clientId?: string): string | null =>
-  tool.id === 'prod' ? (clientId ? `${PRODUCTION_PATH}?client=${encodeURIComponent(clientId)}` : PRODUCTION_PATH) : null
+  tool.id === 'prod' && !clientId ? PRODUCTION_PATH : null
+
+/** A tool's documents among `items`, by the tool their app belongs to (toolOfApp): Prod has no app id of its own,
+ *  so its projects (ie.napkin.production) are found the way the client page groups them. */
+export const itemsOfTool = <T extends { app_id: string | null }>(tool: { id: string }, items: readonly T[]): T[] =>
+  items.filter(i => toolOfApp(i.app_id)?.id === tool.id)
 
 /** Where a tool's "+" starts a new document outside the shell (Prod: a new film in the Production Tool, for this
  *  client), or null when the shell starts it (an app the shell launches). The Production Tool reads `new=1` once and
