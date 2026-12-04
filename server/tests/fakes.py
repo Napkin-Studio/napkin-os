@@ -67,6 +67,9 @@ class FakeModel:
             self.calls.append((purpose, payload, kw))
         fn = self.overrides.get(purpose) or getattr(self, "r_" + purpose, None) or brief_responder(self, purpose)
         out = fn(payload)
+        if purpose == "plan_brief" and isinstance(out, dict):  # the plan's spine and approach (planning knowledge)
+            out = {"get": "Under-30s", "who": "They have not tried it", "to": "Try it once", "by": "One easy first step",
+                   "approach": {"framework_id": "AW-P001", "why": "fits", "missing_evidence": "none"}, **out}
         text = out if isinstance(out, str) else json.dumps(out)
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason="end_turn",
                                usage=SimpleNamespace(input_tokens=100, output_tokens=50))

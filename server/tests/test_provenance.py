@@ -758,7 +758,10 @@ or is left out. Never use a figure that is not in a cited fact."""
 
 
 def test_prompt_snapshot():
-    d = planned.DRAFT_SYSTEM
+    d = planned.DRAFT_SYSTEM_BASE
+    # the planning knowledge (M1 winner) is the one deliberate addition: the draft prompt is the base plus its text
+    from napkin.brief import planning_knowledge as pk
+    assert planned.DRAFT_SYSTEM == d + pk.draft_extra() and pk.draft_extra().startswith("\n\n# Planning skill")
     assert "never a number that is not in a cited fact" not in d
     assert "Cite the cap_ ids\n  of the client's words (client_words) it rests on." in d
     assert "Cite nothing." not in d.split('basis "research"')[0]
