@@ -2771,7 +2771,7 @@ test('a part marked Confidential is hatched and tagged in the agency copy, and t
     assert.doesNotMatch(strs, /\b(RAG|knowledge layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i, name)
   }
   assert.doesNotMatch(BM.match(/class="conftag" title="[^"]*"/)![0], /\b(RAG|layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i)
-  assert.match(fn(BM, 'barItems'), /id:'client', label:L\?'Client copy PDF':'Client copy PDF · lock first', title:L\?'The locked sheet, every part in it, for the client'/)
+  assert.match(fn(BM, 'barItems'), /id:'client', label:L\?'Client copy PDF':'Client copy PDF · lock first', title:L\?'The locked sheet, every part not marked Internal only, for the client'/)
   const g = grid()
   const out = g.gridBody({ ...ctxOf({ budget_and_scope: 'Secret money.' }), conf: ['budget_and_scope'] }).html
   assert.match(out, /class="box conf"><div class="lab"><b>06<\/b>Budget and scope<span class="cf">Confidential<\/span>/)
@@ -5881,4 +5881,48 @@ test('Internal only: the client copy omits the part, the agency copy keeps it an
   assert.equal(schema.properties.internal_fields.type, 'array')
   assert.ok(!(schema.required || []).includes('internal_fields'))
   assert.match(fn(BM, 'intBtn'), /Internal only \(hidden from the client copy\)/)
+})
+
+test('the client copy, built end to end, holds nothing of an Internal only part: words, sources, derived footer', async () => {
+  const vals: Record<string, unknown> = { client: 'Acme', objectives: { commercial: 'Grow Acme Gin sales' }, 'objectives.commercial': 'Grow Acme Gin sales', insight: 'Hidden margin worry.', background: 'Sales fell.',
+    internal_fields: ['insight', 'objectives.commercial', 'client'], open_questions: ['To confirm: Is the date fixed?'] }
+  const cells: Cell[] = [{ key: 'insight', row: 1, col: 1, w: 12, as: 'text' } as Cell, { key: 'background', row: 2, col: 1, w: 12, as: 'text' } as Cell,
+    { key: 'open_questions', row: 3, col: 1, w: 12, as: 'list' } as Cell]
+  let askedKeys: string[] = []
+  const env = {
+    get: (k: string) => vals[k], arr, esc, hasVal: (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length), fieldOf: fdef, headOf: (f: FieldDef) => f.label,
+    isMeta: () => false, AS_KINDS: AS, GRID_COLS: 12, CHAIN: { state: 'ok' }, IDENT: {}, fieldStyle: () => '', pageCss: () => '', shortName: (x: unknown) => String(x || ''),
+    layoutItems: () => cells.map(c => ({ key: c.key })), layoutPack: (items: { key: string }[]) => cells.filter(c => items.some(i => i.key === c.key)),
+    layoutData: () => ({}), clientName: () => 'Acme', agencyName: () => 'Agency', docVersion: () => '1', fmtDay: () => '', lastWhen: () => 0, standInTiles: () => [],
+    gridClientName: (c: string) => c, inlineLogos: () => Promise.resolve([]), inlineBoards: () => Promise.resolve([]), chainForExport: () => Promise.resolve(),
+    exportParts: (keys: string[]) => { askedKeys = keys; return keys },
+    exportCitations: (keys: string[]) => ({ marks: {}, notes: keys.map(k => ({ name: k, items: [{ text: 'source of ' + k }] })) }),
+    gridChunks: (n: unknown[]) => [n], sheetMeasure: () => Promise.resolve([]), sheetPaginate: () => [], LAST_SHEET_PAGES: null,
+    sheetDoc: (ctx: { foot: string; cells: Cell[]; sources: unknown }) => ctx.foot + '|' + print.sheetCells(ctx.cells, ctx, null) + '|' + JSON.stringify(ctx.sources),
+    sheetCells: (...a: unknown[]) => (print.sheetCells as (...x: unknown[]) => string)(...a),
+    isInternal: (k: string) => (vals.internal_fields as string[]).includes(k), internalList: () => (vals.internal_fields as string[]).filter(k => k !== 'client'),
+    confList: () => [], derivedTitle: () => 'Gin campaign', workingTitle: () => 'Gin campaign', copyVal: undefined as unknown,
+  }
+  const print = sheetCellsOf()
+  const b = lift<{ buildSheetExportHTML(c: string): Promise<string> }>(BM, ['buildSheetExportHTML', 'sheetCtx', 'copyVal', 'shown', 'qText', 'qPrio'], { ...env, copyVal: undefined, hasVal: env.hasVal })
+  const client = await b.buildSheetExportHTML('client')
+  assert.doesNotMatch(client, /Hidden margin worry|source of insight|Gin campaign|Internal only/)
+  assert.ok(!askedKeys.includes('insight'))
+  assert.match(client, /Sales fell\./)
+  assert.match(client, /Is the date fixed\?/)
+  assert.doesNotMatch(client, /To confirm/, 'a question’s stored mark never prints')
+  const agency = await b.buildSheetExportHTML('agency')
+  assert.match(agency, /Hidden margin worry\./)
+  assert.match(agency, /Internal only/)
+})
+
+test('the Booth note escapes the part key, and the plain export tags an Internal only part', () => {
+  const data: Record<string, unknown> = { 'x"><img onerror=1>': 'To confirm: A.' }
+  const b = lift<{ asmBooth(f: FieldDef): string }>(BM, ['asmBooth', 'gridFlag', 'assumed'], { get: (k: string) => data[k], hasVal: (v: unknown) => !!v, esc })
+  assert.doesNotMatch(b.asmBooth({ key: 'x"><img onerror=1>' } as FieldDef), /<img/)
+  const f = lift<{ exportField(field: FieldDef, nums: number[]): string }>(BM, ['exportField', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qText', 'exportMarkHtml'],
+    { get: () => 'Words.', qText: (v: string) => v, arr, isConf: () => false, isInternal: () => true, exportMarkHtml: () => '', esc, hasVal: (v: unknown) => !!v })
+  assert.match(f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'S' } as FieldDef, []), /Insight <span class="cf">Internal only<\/span>/)
+  assert.doesNotMatch(fn(BM, 'intBtn'), /undefined/)
+  assert.match(fn(BM, 'intBtn'), /f\.key==='client'\|\|f\.key==='project_name'/)
 })

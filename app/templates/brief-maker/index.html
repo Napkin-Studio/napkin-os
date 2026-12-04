@@ -1754,7 +1754,7 @@
   function isConf(k){ return confList().indexOf(k)!==-1; }
   // Internal only (owner, 2026-12-04): a part the client copy leaves out entirely. The agency views and exports still show it.
   // Confidential keeps its own meaning (Napkin does not learn from it; the client still sees it).
-  function internalList(){ return arr(get('internal_fields')).filter(function(k){ return typeof k==='string'; }); }
+  function internalList(){ return arr(get('internal_fields')).filter(function(k){ return typeof k==='string'&&k!=='client'&&k!=='project_name'; }); }   // the cover's own names are never internal
   function isInternal(k){ return internalList().indexOf(k)!==-1; }
   var forceIntake=false, handWrite=false, phase='intake';
   // The shell's client review mode, as it last said (clan:clientmode).
@@ -2330,7 +2330,7 @@
   function copyVal(key,v,copy){
     if(key!=='open_questions') return shown(v);
     return arr(Array.isArray(v)?v:[v]).filter(function(x){return copy!=='client'||! /\s+—\s+Answer:/.test(String(x));})
-      .map(function(x){ var t=qText(x); return copy==='client'?t.replace(/\s+—\s+Left open:[\s\S]*$/,''):t; });
+      .map(function(x){ var t=shown(qText(x)); return copy==='client'?t.replace(/\s+—\s+Left open:[\s\S]*$/,''):t; });
   }
   // An assumed part is shown in the Booth only (owner, 2026-12-04): the page, the sheet, every export and the client copy stay clean.
   function asmBooth(f){
@@ -5693,7 +5693,7 @@
   }
   function keepBtn(f,A,kept){ return !A?'<button type="button" class="sp-btn sp-keep" data-sp="keep" aria-pressed="'+kept+'" title="'+(kept?'Let the agents change this again':'Keep this part as it is when the brief is drafted again')+'">'+(kept?IC.lock:IC.unlock)+(kept?'Kept as is':'Keep as is')+'</button>':''; }
   function confBtn(f,wr,conf){ return '<button type="button" class="sp-btn sp-conf" data-sp="conf" aria-pressed="'+conf+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':conf?'Confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy still shows it. Click to unmark it.':'Mark confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy will still show it.')+'">Confidential</button>'; }
-  function intBtn(f,wr,on){ return '<button type="button" class="sp-btn sp-conf" data-sp="intl" aria-pressed="'+on+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':on?'Internal only: the client copy leaves this part out. Click to show it to the client again.':'Mark internal only: the client copy will leave this part out. The agency views and exports still show it.')+'">Internal only (hidden from the client copy)</button>'; }
+  function intBtn(f,wr,on){ if(f.key==='client'||f.key==='project_name') return ''; return '<button type="button" class="sp-btn sp-conf" data-sp="intl" aria-pressed="'+on+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':on?'Internal only: the client copy leaves this part out. Click to show it to the client again.':'Mark internal only: the client copy will leave this part out. The agency views and exports still show it.')+'">Internal only (hidden from the client copy)</button>'; }
   // The state chips, one line: how sure the writing is and how many facts it rests on (from the
   // record), and Kept, Confidential or Open for the client's change only when they are on.
   function chipsHtml(f){
@@ -5894,7 +5894,7 @@
     // The sheet is on screen: the agents are idle unless Draft it again is running (the bar drops a stale "working" chip).
     var items=[{kind:'run', working:draftLive()}, {kind:'button', id:'export', label:'Export', primary:true, title:'Save the brief as a PDF or a web page', menu:[
       {id:'pdf', label:'Brief PDF', title:'The page as it prints, on A4'},
-      {id:'client', label:L?'Client copy PDF':'Client copy PDF · lock first', title:L?'The locked sheet, every part in it, for the client':'Lock the brief first: the client sees the version you lock'},
+      {id:'client', label:L?'Client copy PDF':'Client copy PDF · lock first', title:L?'The locked sheet, every part not marked Internal only, for the client':'Lock the brief first: the client sees the version you lock'},
       {id:'gridPdf', label:'Two-page grid PDF', title:'The grid template: two sheets of boxes'},
       {id:'plainPdf', label:'Text-only PDF', title:'The plain layout as a PDF, without the grid'},
       {id:'html', label:'Web page (HTML)', title:'The sheet as a standalone web page'}]}];
@@ -6307,13 +6307,13 @@
   }
   // The context sheetDoc needs, from the brief as it is now. logos/boards are inlined by the caller.
   function sheetCtx(copy, extra){
-    var items=layoutItems(), pn=shortName(get('project_name')), l=layoutData(), cli=String(get('client')||'').trim();
+    var items=layoutItems(), pn=shortName(get('project_name')), ttl=pn||(copy==='client'&&isInternal('objectives.commercial')?'':derivedTitle()), l=layoutData(), cli=String(get('client')||'').trim();
     var ctx={css:pageCss(), get:get, fieldOf:fieldOf, styleOf:fieldStyle, conf:copy==='client'?[]:confList(), cells:layoutPack(items), items:items, internal:internalList(),
-      client:cli, project:pn||(copy==='client'&&isInternal('objectives.commercial')?'':derivedTitle())||'Untitled campaign', derived:!pn, ident:IDENT, copy:copy||'agency',
+      client:cli, project:ttl||'Untitled campaign', derived:!pn, ident:IDENT, copy:copy||'agency',
       look:{frame:l.frame, headings:l.headings, cover:l.cover, accent:get('theme.accent')}, marks:{}, sources:[], logos:[], boards:[],
       names:[clientName(), agencyName()].filter(Boolean).join(' · '), meta:[clientName(), docVersion(), fmtDay(lastWhen())].filter(Boolean).join(' · '),
       tiles:standInTiles(),
-      foot:[gridClientName(cli), workingTitle(), 'Creative brief', copy==='client'?'Client copy':'Confidential'].filter(Boolean).join(' / ')};
+      foot:[gridClientName(cli), ttl, 'Creative brief', copy==='client'?'Client copy':'Confidential'].filter(Boolean).join(' / ')};
     if(copy==='client'){   // a part marked Internal only stays out of the client copy, its words and its citations with it
       var hid=internalList(); ctx.items=items.filter(function(it){ return hid.indexOf(it.key)===-1; }); ctx.cells=layoutPack(ctx.items);
     }
