@@ -250,6 +250,17 @@ export class Shell {
     })
   }
 
+  /** The client the open project belongs to, as the library files it (its manifest), for All projects: the
+   *  document's own data does not carry it (features/prod-gallery.clan; a film started for a client from ?client= is
+   *  filed under the client by the host, and its project record has no client_id). Undefined with no project open,
+   *  no server, or a project the library has no client for. */
+  async clientOfOpen(): Promise<string | undefined> {
+    const id = this.state.session?.id
+    if (!id) return undefined
+    const rows = await this.serverProjects().catch(() => [] as SavedProject[])
+    return rows.find((r) => r.id === id)?.client?.id ?? undefined
+  }
+
   /** A project saved from another browser: its .clan, canvas and every picture it uses come down, and
    *  it opens as a project of this browser, under the same id (so its saves stay one project). */
   async openFromServer(row: Pick<SavedProject, 'id' | 'name'>): Promise<ProjectEntry> {

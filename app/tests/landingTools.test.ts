@@ -73,8 +73,9 @@ test('Territories with no documents goes to the Brief; with some it opens as its
   }
 })
 
-test('Prod from a client\'s dial carries the client, so the film it starts belongs to them', () => {
-  assert.equal(toolHref({ id: 'prod' }, 'cl_tide well'), '/production/?client=cl_tide%20well')
+test('Prod from a client\'s dial opens that client\'s Production page; its "+" carries the client (features/prod-gallery.clan)', () => {
+  assert.equal(toolHref({ id: 'prod' }, 'cl_tide well'), null)
+  assert.equal(newDocHref({ id: 'prod' }, 'cl_tide well'), '/production/?client=cl_tide%20well&new=1')
   assert.equal(toolHref({ id: 'brief' }, 'cl_1'), null)
 })
 
