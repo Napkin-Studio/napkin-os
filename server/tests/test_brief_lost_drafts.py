@@ -135,8 +135,115 @@ def test_a_failed_whole_draft_is_written_part_by_part(tmp_path):
 def test_the_placeholder_check_catches_placeholders_and_leaves_plain_prose():
     from napkin.brief.checks import placeholder_in
     for t in ("Budget TBC.", "T.B.C.", "Target: [insert name]", "Sales up XX% by June", "to be finalised with the client",
-              "the baseline is to be confirmed"):
+              "the baseline is to be confirmed", "Budget: client to supply.", "Spend is to supply", "We need to confirm the date",
+              "Target to confirm once the baseline is in", "Reach is to be set once media is booked", "[blocker] no budget",
+              "[important] audience size", "Budget is for the client to set", "Awaiting client sign-off", "Date to confirm",
+              "Client to provide the logo", "Awaiting confirmation of the date", "To be supplied by the client",
+              "The client will advise the final date", "Final figures to confirm", "Pending confirmation", "Not yet set",
+              "£XX", "XX%", "Brand name: [insert brand name]"):
         assert placeholder_in(t), t
     for t in ("they want to confirm their choice", "[B2B client segment]", "football", "pace to be set by users",
-              "A flavour you really fancy is worth paying full price for."):
+              "A flavour you really fancy is worth paying full price for.", "They want to confirm their choice before buying",
+              "Retailers to supply shelf space across 300 stores", "The team will confirm once live",
+              "Supplying the shelves is the retailer's job", "The date has not yet been announced to the audience",
+              "The client supplies the packaging", "Her job is to confirm the booking", "They need to confirm their choice"):
         assert placeholder_in(t) is None, t
+
+
+def test_placeholder_scrub_preserves_assumption_mark_and_moves_trailing_ask():
+    from napkin.brief.checks import scrub_placeholders
+    whole = {"budget_and_scope": {"value": "To confirm: One launch film; client to supply budget split", "basis": "assumption"}}
+    changed, questions, left = scrub_placeholders(whole, lambda key: "Budget and scope")
+    assert changed == {"budget_and_scope": "To confirm: One launch film."}
+    assert questions == ["Budget and scope: Client to supply budget split?"]
+    assert left == []
+
+
+def test_placeholder_scrub_leaves_uneditable_placeholder_for_planner():
+    from napkin.brief.checks import scrub_placeholders
+    whole = {"insight": {"value": "To confirm: Client to supply a new audience truth.", "basis": "assumption"}}
+    changed, questions, left = scrub_placeholders(whole)
+    assert changed == {}
+    assert questions == ["insight: resolve the placeholder 'Client to supply' with the client?"]
+    assert left == ["insight"]
+
+
+def test_placeholder_scrub_only_removes_a_matched_parenthetical_around_the_hit():
+    from napkin.brief.checks import scrub_placeholders
+    whole = {
+        "insight": {"value": "An audience (which shops weekly) wants a better routine; the date to confirm) matters.", "basis": "assumption"},
+        "audience": {"value": "A clear audience (client to supply the segment).", "basis": "assumption"},
+    }
+    changed, questions, left = scrub_placeholders(whole)
+    assert changed == {"audience": "A clear audience."}
+    assert questions == ["insight: resolve the placeholder 'date to confirm' with the client?",
+                         "audience: Client to supply the segment?"]
+    assert left == ["insight"]
+
+
+def test_placeholder_phrase_scan_over_stored_fixture_briefs():
+    import gzip
+    import json
+    from pathlib import Path
+    from napkin.brief.checks import placeholder_in
+
+    fixtures = Path(__file__).parent / "fixtures"
+    paths = sorted(fixtures.glob("*_brief.json.gz"))
+    assert paths, "the stored brief fixture scan should not silently have no briefs"
+    scanned = 0
+    for path in paths:
+        brief = json.loads(gzip.decompress(path.read_bytes()))["data"]
+        # Source material can quote a client's TBC verbatim. Scan authored part
+        # text, excluding its explicit leading assumption flag.
+        for key in ("insight", "audience", "job", "single_minded_proposition", "budget_and_scope", "mandatories"):
+            value = brief.get(key)
+            values = value if isinstance(value, list) else [value]
+            for text in values:
+                if isinstance(text, str):
+                    hit = placeholder_in(text)
+                    scanned += 1
+                    if hit:
+                        # The UAT4 budget has an embedded mark after its first
+                        # sentence; retain it as an explicit known fixture case.
+                        marked = re.match(r"^\s*To confirm:", text, flags=re.I) or (
+                            key == "budget_and_scope" and re.search(r"\.\s*To confirm:", text, flags=re.I)
+                        )
+                        assert marked, (
+                            f"{path.name}:{key}: unmarked stored fixture placeholder {hit!r}"
+                        )
+    assert scanned > 0
+
+
+def test_model_voice_is_measured_but_plain_brief_language_is_not():
+    from napkin.brief.checks import model_voice, revisions
+    assert model_voice("We infer that the audience wants more choice.") == "We infer that"
+    assert model_voice("We propose a summer launch.") == "We propose"
+    assert model_voice("This brief is written to align the team.") == "This brief is written to"
+    assert model_voice("The audience want to confirm their choice.") is None
+    sent = revisions({"insight": {"value": "We infer that people want more choice."}})
+    assert len(sent) == 1 and "say it as the brief, not as the writer" in sent[0]["instruction"]
+
+
+import pytest as _pytest
+
+
+@_pytest.mark.parametrize("text", [
+    "Budget is for the client to set.", "The client to supply the figure.", "Client to provide the date.",
+    "Brand to confirm the split.", "Client to advise on timing.", "We need to confirm the budget.",
+    "Target to confirm.", "Budget to confirm once signed off.", "Awaiting client sign-off.",
+    "Awaiting confirmation of the date.", "Date TBA.", "Figure TBC.", "Split TBD.",
+    "Client will advise the number.", "The sum is for the client to decide.",
+])
+def test_each_placeholder_phrase_is_found(text):
+    from napkin.brief.checks import placeholder_in
+    assert placeholder_in(text)
+
+
+@_pytest.mark.parametrize("text", [
+    "They want to confirm their choice before buying.", "Shoppers confirm their order at checkout.",
+    "The audience will confirm it themselves.", "Awaiting delivery is the main frustration.",
+    "A tabard is traditional.",
+])
+def test_placeholder_false_positives_are_not_found(text):
+    from napkin.brief.checks import placeholder_in
+    assert placeholder_in(text) is None

@@ -1532,7 +1532,7 @@ type Grid = {
   gridContentSheets(): number
   gridCss(): string
 }
-const grid = (GRID_MEDIA_ROW = false) => lift<Grid>(BM, ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridGaps', 'gridHeld', 'gridGrounded', 'gridHollow', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss'], { arr, esc, GRID_MEDIA_ROW })
+const grid = (GRID_MEDIA_ROW = false) => lift<Grid>(BM, ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridGaps', 'gridHeld', 'gridGrounded', 'gridHollow', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss'], { arr, esc, GRID_MEDIA_ROW })
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ')
 const hasVal = (v: unknown) => v != null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== '')
 const notes = [{ n: 1, name: 'ThinkBusiness', items: [{ text: 'A title · 2024', uri: 'https://example.com/a' }] }]
@@ -1982,7 +1982,7 @@ test('the export tries the tight step once, writes with it, and fails only if th
 // tight, so a step that did nothing to the document leaves it over.
 test('the real overflow decision: a sheet with no part over its limit is redrawn tight, and one that still overflows goes to the Brief agent, then stops naming the sheet', async () => {
   const g = grid()
-  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
+  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
   const setup = (vals: Record<string, unknown>, alwaysOver: boolean) => {
     const toasts: string[] = [], exported: string[] = [], renders: string[] = [], filled: string[][] = []
     const env = {
@@ -2708,7 +2708,7 @@ test('nothing the brief did before is gone: every control is still on the page',
 test('the selected part shows the OS part view, compact; a selected line only where it sits', () => {
   const src = fn(BM, 'renderProv')
   assert.match(src, /F\.partView\(f\.key, b, \{panel:true, compact:true, name:headOf\(f\), sheet:sheet, seen:seen, also:also\}\)/)
-  assert.match(src, /sheet=valToText\(get\(f\.key\), f\.type\)/, 'the sheet’s words, so Built from does not quote them back')
+  assert.match(src, /sheet=valToText\(shown\(get\(f\.key\)\), f\.type\)/, 'the sheet’s words, so Built from does not quote them back')
   assert.match(src, /hb\.textContent='History · '\+n\+' ›'/, 'History · n ›, counted from the record')
   assert.match(src, /data-sig/, 'drawn once per part and version, so picking a line does not redraw it')
   assert.match(src, /goPart\(c\.getAttribute\('data-clf-part'\)\)/, 'an Also used in chip selects that part')
@@ -3639,7 +3639,7 @@ test('a header row shows its whole text, never truncated (owner, 2026-11-10); th
   assert.equal((BM.match(/k-cell[^{}]*\{[^}]*line-clamp/g) || []).length, 0, 'no clamp on a header row')
   assert.doesNotMatch(BM, /k-cell[^{}]*\{[^}]*text-overflow:ellipsis/, 'no ellipsis on a header row')
   // The whole text sits on the sheet; the row's tooltip keeps it too.
-  assert.match(fn(BM, 'fieldRow'), /isMeta\(f\.key\)\?' title="'\+esc\(String\(v\)\)/)
+  assert.match(fn(BM, 'fieldRow'), /isMeta\(f\.key\)\?' title="'\+esc\(String\(dv\)\)/)
   // The sheet shows the whole text, so the panel never repeats it (owner, 2026-11-11).
   assert.doesNotMatch(fn(BM, 'renderSelPart'), /sp-full/)
   // Print draws the same ruled rows from the same parts (kindOf), with every word and no Version row.
@@ -3741,10 +3741,13 @@ test('the panel’s Show as and Tone save through saveLayout with a decision tha
   // The sheet on screen draws the stored kind and tone.
   assert.match(fn(BM, 'fieldRow'), /kd=kindOf\(f, lk\.as\)/)
   assert.match(fn(BM, 'fieldRow'), /row\.className='row k-'\+kd\+toneClass\(lk\.tone\)/)
+  assert.match(fn(BM, 'fieldRow'), /shown\(v\)/, 'the stored assumption prefix is removed from visible words')
+  assert.match(fn(BM, 'fieldRow'), /as="block" keep/, 'the shared snippet leaves the page’s clean words in place')
+  assert.match(fn(BM, 'asmTag'), /Confirmed with the client/, 'the tag has an explicit confirmation action')
 })
 
 type SC = { sheetCells(cells: Cell[], ctx: object, rows: number[] | null): string }
-const sheetCellsOf = () => lift<SC>(BM, ['sheetCells', 'kindOf', 'toneClass', 'sentencesOf', 'boxGaps', 'exportMarkHtml'],
+const sheetCellsOf = () => lift<SC>(BM, ['sheetCells', 'kindOf', 'toneClass', 'sentencesOf', 'boxGaps', 'exportMarkHtml', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'asmTag'],
   { AS_KINDS: AS, GRID_COLS: 12, arr, esc, hasVal: (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length), isMeta: (k: string) => ['client', 'project_name', 'budget_and_scope'].includes(k), headOf: (f: FieldDef) => f.label })
 
 test('print draws every kind and tone: prose, bullets, callout, statement, field; tint and inverse; Confidential kept', () => {
@@ -3787,6 +3790,59 @@ test('print draws every kind and tone: prose, bullets, callout, statement, field
   assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-tint\{background-color:color-mix\(in srgb,var\(--brief-accent\) 9%,var\(--b-bg\)\)!important/)
   assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-inverse\{background-color:var\(--b-text\)!important/)
   assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-inverse > \*\{--b-text:var\(--b-bg\)/)
+})
+
+test('assumption marks and open question notes are display-only in agency and client sheets', () => {
+  const cells: Cell[] = [{ key: 'insight', row: 1, col: 1, w: 12, as: 'text' } as Cell,
+    { key: 'open_questions', row: 2, col: 1, w: 12, as: 'list' } as Cell]
+  const vals = { insight: 'To confirm: One clear proposition.', open_questions: ['[blocker] Confirm the launch date? — Left open: client to decide', '[important] What is the approved budget? — Answer: €100k'] }
+  const ctx = { get: (k: string) => vals[k as keyof typeof vals], fieldOf: fdef, conf: [], cells, look: {} }
+  const print = sheetCellsOf()
+  const agency = print.sheetCells(cells, { ...ctx, copy: 'agency' }, null)
+  assert.match(agency, />Assumption</)
+  assert.match(agency, /One clear proposition\./)
+  assert.doesNotMatch(agency, /To confirm:/)
+  assert.doesNotMatch(agency, /blocker|important/i, 'the stored priority prefix is dropped in every export')
+  const client = print.sheetCells(cells, { ...ctx, copy: 'client' }, null)
+  assert.doesNotMatch(client, /Assumption|To confirm:|blocker|important|Left open:|Answer:/i)
+  assert.match(client, /Confirm the launch date\?/, 'open question remains without its internal reason')
+  assert.doesNotMatch(client, /approved budget/, 'answered question is omitted')
+  assert.equal(vals.insight, 'To confirm: One clear proposition.', 'rendering does not alter shared stored data')
+})
+
+test('assumption confirmation waits for the host patch to be recorded', async () => {
+  type Confirm = { confirmAssumption(f: FieldDef): Promise<boolean> }
+  let recorded = false
+  const notices: string[] = []
+  const f = lift<Confirm>(BM, ['confirmAssumption', 'shown'], {
+    window: { clan: {}, __CLAN__: { me: { name: 'Tia' } } },
+    get: () => 'To confirm: A clear proposition.', shown: (v: string) => v.replace(/^To confirm:\s*/i, ''),
+    patch: async (_key: string, value: string) => { assert.equal(value, 'A clear proposition.'); if (recorded) return { ok: true }; return { ok: false } },
+    isLocked: () => false, toast: (s: string) => notices.push(s),
+  })
+  const field = { key: 'insight' } as FieldDef
+  assert.equal(await f.confirmAssumption(field), false)
+  assert.deepEqual(notices, ['Could not confirm this assumption.'])
+  recorded = true
+  assert.equal(await f.confirmAssumption(field), true)
+  assert.equal(notices[1], 'Confirmed with the client.')
+})
+
+test('plain export and client copy use clean words while stored assumption marks survive', () => {
+  const vals = { insight: 'To confirm: One clear proposition.', open_questions: ['[blocker] Confirm the date? — Left open: waiting for client'] }
+  const f = lift<{ exportField(field: FieldDef, nums: number[]): string; copyVal(key: string, value: unknown, copy: string): unknown }>(BM,
+    ['exportField', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qText', 'arr', 'isConf', 'exportMarkHtml', 'esc', 'hasVal'],
+    { get: (k: string) => vals[k as keyof typeof vals],
+    qText: (v: string) => v.replace(/^\s*\[(blocker|important)\]\s*/i, ''), arr,
+    isConf: () => false, confList: () => [], exportMarkHtml: () => '', esc, hasVal: (v: unknown) => v != null && v !== '' })
+  const html = f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'Strategy' } as FieldDef, [])
+  assert.match(html, /Assumption/)
+  assert.match(html, /One clear proposition\./)
+  assert.doesNotMatch(html, /To confirm:/)
+  assert.deepEqual(f.copyVal('open_questions', vals.open_questions, 'client'), ['Confirm the date?'])
+  assert.equal(vals.insight, 'To confirm: One clear proposition.')
+  assert.match(fn(BM, 'buildExportHTML'), /style==='plain'\?buildPlainExportHTML\(\)/)
+  assert.match(fn(BM, 'runExport'), /buildExportHTML\(style, tight\)/)
 })
 
 test('Boxed is a ruled form: cells stretch to their row, neighbours share one 1px line, the frame closes on every row', () => {
