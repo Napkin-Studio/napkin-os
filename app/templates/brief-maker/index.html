@@ -1654,9 +1654,20 @@
   function data(){ return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function get(p){ return p.split('.').reduce(function(o,k){return (o==null)?undefined:o[k];}, data()); }
   function patch(p,v,opts){ if(window.clan) return window.clan.patchData(p,v,opts||{actor:'human',pinned:false}); }
-  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>\x22\x27]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function arr(v){ return Array.isArray(v)?v:[]; }
-  function assetUrl(n){ return clanScheme+'/assets/'+n; }
+  // An asset's address: each part of its name encoded, so a stored name can never close the attribute it sits in,
+  // and an empty, "." or ".." part is left out (a URL parser reads even "%2E%2E" as ".."), so a name stays in /assets/.
+  function assetUrl(n){ return clanScheme+'/assets/'+String(n==null?'':n).split('/').filter(function(p){ return p&&!/^\.+$/.test(p); }).map(encodeURIComponent).join('/'); }
+  // A link a person can follow: only http, https and mailto. Anything else (javascript:, data:, a bare word) is
+  // printed as words, never as a link (feature brief-lost-drafts, WP01).
+  function safeUrl(u){ u=String(u==null?'':u).trim(); return /^(https?:\/\/|mailto:)[^\s\x22\x27<>]+$/i.test(u)?u:''; }
+  // A picture an export may carry: an inlined image (data:image/…) only. The export is self-contained.
+  function dataImage(u){ u=String(u==null?'':u); return /^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i.test(u)?u:''; }
+  // Every document the Brief exports runs no script of its own. The one script allowed is the OS's legibility
+  // check, which the host splices into every export (crates/napkin-host/src/export.rs LEGIBLE); its hash is
+  // pinned here and checked against that source by app/tests/briefInjection.test.ts.
+  var EXPORT_CSP='<meta http-equiv="Content-Security-Policy" content="script-src \'sha256-/e/o+XOCPvJfI293Jg0uvDAU7NqWxnFDQwVMWu29bvs=\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
   function valToText(v,t){ if(v==null) return ''; return t==='list'?(Array.isArray(v)?v.join('\n'):String(v)):String(v); }
   function short(s,n){ n=n||48; s=String(s||''); return s.length>n?s.slice(0,n)+'…':s; }
   function toast(m){ var t=document.getElementById('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('on');},2100); }
@@ -2145,9 +2156,9 @@
       var p=/^psg_/.test(id)?passage(id):null, c=/^cap_/.test(id)?captureItem(id):null, m=/^mat_/.test(id)?M[id]:null;
       if(/^f_/.test(id)&&P[id]){
         var pn=P[id], sid=arr(pn.sources).filter(function(x){ return S[x]; })[0]||arr(pn.sources)[0], src=S[sid], q=(pn.quotes||{})[sid];
-        var web=src&&/^https?:\/\//.test(src.uri||'');
+        var web=src&&/^https?:\/\//i.test(safeUrl(src.uri));
         return '<li><blockquote>'+esc(short(q||String(pn.value),320))+'</blockquote><cite>'+esc(srcLine(src))
-          +(web?' · <a href="'+esc(src.uri)+'" target="_blank" rel="noopener noreferrer">Open it ↗</a>':'')
+          +(web?' · <a href="'+esc(safeUrl(src.uri))+'" target="_blank" rel="noopener noreferrer">Open it ↗</a>':'')
           +(keptPin(pn)?' · kept in this brief only':'')+(wrongPin(id)?' · <b>marked wrong</b>':'')+'</cite></li>';
       }
       if(/^fi_/.test(id)&&F[id]){ var fi=F[id], n=arr(fi.cites).length;
@@ -2228,7 +2239,9 @@
   function exportSourcesList(cit){
     var ns=arr(cit&&cit.notes); if(!ns.length) return '';
     return '<ol>'+ns.map(function(g){
-      var its=g.items.map(function(x){ return (x.text?esc(x.text):'')+(x.uri?(x.text?' — ':'')+'<a href="'+esc(x.uri)+'">'+esc(x.uri)+'</a>':''); }).filter(Boolean);
+      // A link only when safeUrl allows it; any other address prints as words.
+      var its=g.items.map(function(x){ var u=safeUrl(x.uri);
+        return (x.text?esc(x.text):'')+(x.uri?(x.text?' — ':'')+(u?'<a href="'+esc(u)+'">'+esc(u)+'</a>':esc(x.uri)):''); }).filter(Boolean);
       return '<li value="'+g.n+'"><b>'+esc(g.name)+'</b>'+(its.length?': '+its.join('; '):'')+'</li>'; }).join('')+'</ol>';
   }
   function exportSourcesHtml(cit){
@@ -3945,8 +3958,16 @@
     var F=OSF(); if(F&&!keep) F.refresh();
   }
 
-  function fieldStyle(key){ var fs=(get('field_styles')||{})[key]||{}; var s='';
-    if(fs.font) s+='font-family:'+fs.font+';'; if(fs.size) s+='font-size:'+fs.size+';'; if(fs.color) s+='color:'+fs.color+';'; return s; }
+  // A part's own type (field_styles): each value passes an allowlist before it reaches style="…", so a shared
+  // brief holding a hostile value draws the house type instead (WP01). Font: family names or a var(--token);
+  // size: a number with px, pt, rem or em; colour: a hex colour.
+  function fieldStyle(key){ var all=get('field_styles'), fs=all&&typeof all==='object'?all[key]:null; var s='';
+    if(!fs||typeof fs!=='object') return s;
+    var font=String(fs.font==null?'':fs.font).trim(), size=String(fs.size==null?'':fs.size).trim(), color=String(fs.color==null?'':fs.color).trim();
+    if(/^(var\(--[a-z0-9-]{1,40}\)|[a-z0-9 ,\x27-]{1,80})$/i.test(font)) s+='font-family:'+font+';';
+    if(/^\d{1,2}(\.\d)?(px|pt|rem|em)$/.test(size)) s+='font-size:'+size+';';
+    if(/^#[0-9a-f]{3,8}$/i.test(color)) s+='color:'+color+';';
+    return esc(s); }
 
   function fieldRow(f,i){
     var lk=partLook(f.key), kd=kindOf(f, lk.as);
@@ -4329,7 +4350,7 @@
     list.forEach(function(a,i){
       var el=document.createElement('div'); el.className='board'+(big?' big':''); var url=assetUrl(a.name), nm=a.label||a.name;
       var media=a.type==='audio'||a.type==='video';
-      var m=a.type==='image'?'<img src="'+url+'" alt=""/>':a.type==='audio'?'<audio controls src="'+url+'"></audio>':a.type==='video'?'<video controls src="'+url+'"></video>':'<div class="doc">'+IC.doc+'</div>';
+      var m=a.type==='image'?'<img src="'+esc(url)+'" alt=""/>':a.type==='audio'?'<audio controls src="'+esc(url)+'"></audio>':a.type==='video'?'<video controls src="'+esc(url)+'"></video>':'<div class="doc">'+IC.doc+'</div>';
       el.tabIndex=0;
       if(!media) el.setAttribute('role','button');
       el.setAttribute('aria-label','Take out '+nm+'?');
@@ -4423,7 +4444,7 @@
         if(!secs[f.sec]){secs[f.sec]=[];order.push(f.sec);} secs[f.sec].push(h); });
       var body=order.map(function(s){return '<section><h2>'+esc(s)+'</h2>'+secs[s].join('')+'</section>';}).join('')+exportSourcesHtml(cit);
       var boards=images.length?'<section class="boards"><h2>Mood board</h2><div class="grid">'+
-        images.map(function(im){return '<figure><img src="'+im.src+'"/><figcaption>'+esc(im.label)+'</figcaption></figure>';}).join('')+'</div></section>':'';
+        images.filter(function(im){ return dataImage(im.src); }).map(function(im){return '<figure><img src="'+esc(dataImage(im.src))+'"/><figcaption>'+esc(im.label)+'</figcaption></figure>';}).join('')+'</div></section>':'';
       var date=new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
       var css="*{box-sizing:border-box;margin:0;padding:0}"
         +"@page{margin:20mm}"
@@ -4449,8 +4470,8 @@
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's
       // bridge/style injectors can never mistake these literals for the
       // document's real closing tags.
-      return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>'+proj+'</title><style>'+css+'</style><\/head><body>'
-        +'<header>'+(logos.length?'<div class="logos" style="display:flex;gap:14px;align-items:center;margin-bottom:14px">'+logos.map(function(l){ return '<img src="'+esc(l.src)+'" alt="'+esc(l.alt)+'" style="height:34px;max-width:140px;object-fit:contain">'; }).join('')+'</div>':'')+'<div class="ey">Creative brief</div><h1>'+proj+'</h1>'+(client?'<div class="cli">'+client+'</div>':'')+'</header>'
+      return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+proj+'</title><style>'+css+'</style><\/head><body>'
+        +'<header>'+(logos.length?'<div class="logos" style="display:flex;gap:14px;align-items:center;margin-bottom:14px">'+logos.filter(function(l){ return dataImage(l.src); }).map(function(l){ return '<img src="'+esc(dataImage(l.src))+'" alt="'+esc(l.alt)+'" style="height:34px;max-width:140px;object-fit:contain">'; }).join('')+'</div>':'')+'<div class="ey">Creative brief</div><h1>'+proj+'</h1>'+(client?'<div class="cli">'+client+'</div>':'')+'</header>'
         +body+boards
         +'<footer>'+(CHAIN.state==='unavailable'?'Sources could not be read for this export. ':'')+'Generated with Napkin · powered by CLAN · '+esc(date)+'</footer>'
         +'<\/body><\/html>';
@@ -4494,7 +4515,7 @@
       var g=gridBody({get:get, hasVal:hasVal, cit:cit, info:info, project:project, client:client, version:m.version, logos:logos, conf:confList(), tight:tight});
       LAST_GRID_WARNINGS=g.warnings;
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's injectors never mistake these literals for the real ones.
-      var doc='<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>'+esc(project)+'</title><style>'+gridCss()+'</style><\/head><body>'
+      var doc='<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+esc(project)+'</title><style>'+gridCss()+'</style><\/head><body>'
         +g.html+(CHAIN.state==='unavailable'?'<p style="text-align:center;font:9px sans-serif;color:#767676;margin:6px">Sources could not be read for this export.</p>':'')+'<\/body><\/html>';
       return measureGrid(doc).then(function(bad){ LAST_GRID_OVERFLOW=bad; return doc; });
     });
@@ -5976,7 +5997,7 @@
       +'<div class="eyebrow-row"><span class="skick">Creative brief'+(ctx.copy==='client'?' · client copy':'')+'</span><span>'+esc(ctx.meta||'')+'</span></div>'
       +'<h2 class="proj'+(ctx.derived?' derived':'')+'">'+esc(ctx.project||'Untitled campaign')+'</h2></header>';
     var boards=arr(ctx.boards).length?'<div class="pblk" data-b="boards"><div class="sechead">Your pictures</div><div class="boards on">'+ctx.boards.map(function(b){
-      return '<div class="board">'+(b.src?'<img src="'+esc(b.src)+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':'';
+      return '<div class="board">'+(dataImage(b.src)?'<img src="'+esc(dataImage(b.src))+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':'';
     var srcs=arr(ctx.sources).filter(function(s){ return arr(s).length; });
     var total=(pages?pages.length:1)+srcs.length;
     function foot(n){ return '<div class="pfoot"><span>'+esc(ctx.foot||'')+'</span><span>'+n+' of '+total+'</span></div>'; }
@@ -5989,7 +6010,7 @@
       return '<div class="'+cls+' appx"'+acc+'><div class="sechead">Sources'+(j?' (continued)':'')+'</div><div class="srcs">'+exportSourcesList({notes:s})+'</div>'+foot(pages.length+j+1)+'</div>';
     }).join('');
     // NB: keep closing tags escaped so the host's injectors never mistake these literals for the real ones.
-    return '<!DOCTYPE html><html lang="en" data-color-scheme="light"><head><meta charset="UTF-8"><title>'+esc(ctx.project||'Creative brief')+'</title>'
+    return '<!DOCTYPE html><html lang="en" data-color-scheme="light"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+esc(ctx.project||'Creative brief')+'</title>'
       +'<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />'
       +'<style>'+String(ctx.css||'').replace(/<\/style/gi,'<\\/style')+SHEET_PRINT_CSS+SHEET_DOC_CSS+'<\/style><\/head><body class="'+(pages?'paged':'flow')+'">'+body+'<\/body><\/html>';
   }
