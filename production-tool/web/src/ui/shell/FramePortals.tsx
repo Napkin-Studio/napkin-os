@@ -2,8 +2,8 @@
 // panel (app/src/frame), fed with what the tool knows of the film. What was Continue in › is here: Make › Deck (the
 // deck is made from the server's copy, so the film is saved first, then Napkin opens it) and Link a brief…
 // (Assets › From Napkin, where the agency's briefs are). Full history is the film's Decisions drawer.
-// Not yet: Made from (the film's record does not hold its source's title) and Made into (it needs the host's
-// /related, which this page cannot reach today: D5).
+// Made from and Made into are the host's own answers for the film's library document (./lineage.ts): the source
+// opens in Napkin; it is not taken from here (the film keeps its own copy: a Brief node says "Brief changed").
 
 import { useContext, useEffect, useRef, useState } from 'react'
 import { PortalsPanel } from '@napkin/app/frame/Portals'
@@ -14,6 +14,8 @@ import { useSave } from '../useSave'
 import { usePanels } from '../chrome/panels'
 import { Float } from '../Float'
 import { DeepO } from './look'
+import { useLineage } from './frameData'
+import { pageBriefSource } from '../../brief/os'
 
 const DECK = 'ie.napkin.deck-maker'
 
@@ -47,9 +49,14 @@ export function FramePortals() {
     ui.update((u) => { u.stage = 'character' }, 'stage')
     panels.openAssets('napkin')
   }
+  const lineage = useLineage()
   const portals = portalsOf({
     tool: 'prod',
     locked: false,
+    source: lineage?.source ?? null,
+    linked: lineage?.linked ?? [],
+    madeInto: lineage?.madeInto ?? [],
+    onOpen: (path) => window.location.assign(pageBriefSource().openUrl(path)),
     targets: deckOn && saving.can ? [{ appId: DECK, name: 'Deck Maker' }] : [],
     onMake: (appId) => { if (appId === DECK) void makeDeck() },
     onLinkList: linkBrief,

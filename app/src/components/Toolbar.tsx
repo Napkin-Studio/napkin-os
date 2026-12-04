@@ -28,7 +28,7 @@ import { PortalsPanel } from '../frame/Portals'
 import { BottomLine, DecisionsTab, Plate, type LineItem } from '../frame/BottomLine'
 import { asToolKey } from '../frame/tools'
 import { HowItWorksPanel, ToolCardPanel } from '../frame/ToolCard'
-import { toolCardOf } from '../frame/toolCardModel'
+import { plateDot, toolCardOf } from '../frame/toolCardModel'
 import { portalsOf } from '../frame/portalsModel'
 import { staticMarkSvg } from '../brand/deepOSvg'
 import { DeepOMark } from '../brand/DeepOMark'
@@ -608,7 +608,7 @@ export function DocLine({ doc, needs, onDecisions, decisionsOpen, powered, lineR
     <>
       <BottomLine
         lineRef={lineRef}
-        plate={tool ? <Plate tool={tool} onOpen={onPlate} open={!!cardAt} title={card ? `${card.name}: this client’s ${card.name === 'Territories' ? 'Territories' : 'documents'} in it, a new one, and how it works` : doc.onToolPage?.label} /> : null}
+        plate={tool ? <Plate tool={tool} onOpen={onPlate} open={!!cardAt} dot={doc.card ? plateDot({ tool, current: doc.card.current, docs: doc.card.docs }) : null} title={card ? `${card.name}: this client’s ${card.name === 'Territories' ? 'Territories' : 'documents'} in it, a new one, and how it works` : doc.onToolPage?.label} /> : null}
         items={items}
         end={<>{powered}<DecisionsTab count={count} said={said} open={decisionsOpen} onOpen={onDecisions} /></>}
       />

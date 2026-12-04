@@ -28,7 +28,7 @@ export function Plate({ tool, onOpen, open, dot, title }: { tool: ToolKey; onOpe
   return (
     <button type="button" className={`fr-plate fr-t-${tool}`} data-testid="plate" data-tool={tool}
       aria-haspopup={onOpen ? 'dialog' : undefined} aria-expanded={onOpen ? !!open : undefined} disabled={!onOpen}
-      title={title ?? name} aria-label={dot ? `${name}: ${dot}` : name}
+      title={dot ? `${dot}. ${title ?? name}` : title ?? name} aria-label={dot ? `${name}: ${dot}` : name}
       onClick={e => onOpen?.(e.currentTarget)}>
       <span className="fr-plate-n">{name}{tool === 'brief' && <i className="fr-fs" aria-hidden>.</i>}</span>
       {onOpen && UP}

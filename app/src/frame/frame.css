@@ -122,7 +122,7 @@ button.fr-title:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outli
 .fr-plate.fr-t-prod { font: 800 11.5px var(--font-ui, Geist, system-ui, sans-serif); letter-spacing: .14em; text-transform: uppercase; padding-top: 7px; }
 .fr-plate.fr-t-prod::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: repeating-linear-gradient(-45deg, var(--fr-m) 0 6px, transparent 6px 12px); pointer-events: none; }
 .fr-plate.fr-t-deck { font: 800 14.5px var(--font-ui, Geist, system-ui, sans-serif); letter-spacing: -.035em; padding-top: 4px; padding-right: 18px; box-shadow: inset -3px 3px 0 0 var(--fr-m2), inset -6px 6px 0 0 var(--fr-m); }
-.fr-plate-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn, #c97a1f); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fr-g) 60%, white); flex: none; margin-left: 2px; }
+.fr-plate-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--needs, var(--warn, #c97a1f)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--fr-g) 55%, white); flex: none; margin-left: 1px; } /* an agency that makes its accent the needs colour (Catapult, ACNE) shows it here too */
 
 /* ── Decisions, last on the line ── */
 .fr-dec { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px; border-radius: 999px;

@@ -148,3 +148,21 @@ export function toolCardOf(p: ToolCardInput): ToolCard {
     empty: `No ${many} for ${p.client} yet.`,
   }
 }
+
+/**
+ * The plate's amber dot (owner, 2026-12-04: "Yes, show the amber dot"): another of this client's documents in the
+ * tool needs the person or failed, in words for the plate's name ("2 other briefs need you"). The open document is
+ * not counted: its own state is on the line. Null when nothing else waits.
+ */
+export function plateDot(p: Pick<ToolCardInput, 'tool' | 'current' | 'docs'>): string | null {
+  const others = p.docs.filter(d => d.path !== p.current)
+  const failed = others.filter(d => d.failed).length
+  const needs = others.filter(d => d.needsYou && !d.failed).length
+  if (!needs && !failed) return null
+  const [one, many] = TOOL_NOUN[p.tool]
+  const noun = (n: number) => (n === 1 ? one : many)
+  const lead = needs || failed
+  const head = `${lead} other ${noun(lead)}`
+  if (needs && failed) return `${head} need${needs === 1 ? 's' : ''} you, ${failed} failed`
+  return needs ? `${head} need${needs === 1 ? 's' : ''} you` : `${head} failed`
+}

@@ -698,3 +698,15 @@ test('the plate opens its card: All <nouns> and New move there from ⋯ and Port
   const src = readFileSync('src/frame/ToolCard.tsx', 'utf8')
   for (const want of ['data-testid="card-new"', 'data-testid="card-all"', 'data-testid="card-how"', 'New Territories from…', 'data-testid="how-it-works"']) assert.ok(src.includes(want), want)
 })
+
+test('the plate wears an amber dot when another of this client\'s documents in the tool needs you, and says why', () => {
+  const card = (docs: { path: string; title: string; updatedAt: string; needsYou?: boolean }[]) =>
+    ({ client: 'Copperell Home', current: 'b1', docs, ago: () => 'now', onOpen: noop, onNew: noop, onAll: noop })
+  const at = '2026-12-01T10:00:00Z'
+  const calm = line(doc({ card: card([{ path: 'b1', title: 'This one', updatedAt: at, needsYou: true }]) }))
+  assert.doesNotMatch(calm, /fr-plate-dot/, 'the open brief\'s own need is on the line, not the plate')
+  const waits = line(doc({ card: card([{ path: 'b1', title: 'This one', updatedAt: at }, { path: 'b2', title: 'Another', updatedAt: at, needsYou: true }]) }))
+  assert.match(waits, /class="fr-plate-dot"/, 'the dot')
+  assert.match(waits, /data-testid="plate"[^>]*aria-label="Brief: 1 other brief needs you"/, 'its words, for a screen reader')
+  assert.match(waits, /data-testid="plate"[^>]*title="1 other brief needs you\. /, 'and on hover')
+})

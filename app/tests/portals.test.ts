@@ -98,3 +98,24 @@ test('Link a <noun>…: the shell\'s list says where it looks; a tool that links
   assert.equal(locked.link!.hint, 'Locked: nothing can be linked in now.')
   assert.equal(locked.link!.disabled, true)
 })
+
+test('a tool outside the shell (Production) reads Made from and Made into from the host\'s own answers', async () => {
+  const { sourceOf, relatedOf } = await import('../src/frame/lineage.ts')
+  assert.equal(sourceOf(null), null)
+  assert.equal(sourceOf({ upstream: [{ document_id: 'x', direct: false, in_store: true, status: 'current' }] }), null, 'only the direct parent')
+  const src = sourceOf({ upstream: [
+    { document_id: 'far', direct: false, in_store: true, title: 'The brief', status: 'current' },
+    { document_id: 't1', direct: true, in_store: true, title: 'Copperell Refill · Territories', app_id: 'ie.napkin.territories', path: 'ie-napkin-territories-1', locked: true, status: 'changed', decisions_since: 2 },
+  ] })
+  assert.deepEqual(src, { title: 'Copperell Refill · Territories', path: 'ie-napkin-territories-1', appId: 'ie.napkin.territories', changed: true, decisionsSince: 2, locked: true })
+  const rel = relatedOf({
+    upstream: [{ document_id: 'b1', title: 'The brief', app_id: 'ie.napkin.brief-maker', how: 'linked', status: 'changed', taken: 2 }, { document_id: 't1', how: 'made_from' }],
+    downstream: [{ document_id: 'd1', title: 'Refill deck', app_id: 'ie.napkin.deck-maker', path: 'ie-napkin-deck-maker-1', how: 'made_into' }, { document_id: 'k1', how: 'linked_in' }],
+  })
+  assert.deepEqual(rel.madeInto, [{ id: 'd1', title: 'Refill deck', path: 'ie-napkin-deck-maker-1', appId: 'ie.napkin.deck-maker', noun: null }])
+  assert.deepEqual(rel.linked.map(l => [l.id, l.dir, l.changed ?? null]), [['b1', 'in', true], ['k1', 'out', null]])
+  // Portals then lists them as it does in the shell: the source first, every deck made from it below.
+  const p = portalsOf(input({ tool: 'prod', source: src, madeInto: rel.madeInto, onOpen: noop }))
+  assert.equal(p.madeFrom[0].title, 'Copperell Refill · Territories')
+  assert.deepEqual(p.madeInto.map(r => r.title), ['Refill deck'])
+})

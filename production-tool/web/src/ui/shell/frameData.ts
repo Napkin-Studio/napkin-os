@@ -5,6 +5,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useServices, useShell } from '../../app/context'
 import type { SavedProject } from '../../contracts/types'
+import { readLineage, type FilmLineage } from './lineage'
 
 export interface FrameLibrary {
   /** The person's productions on the server; null until read, or where there is none (standalone dev). */
@@ -30,6 +31,23 @@ export function useFrameLibrary(): FrameLibrary {
   }, [shell, project.id])
   const client = rows?.find((r) => r.id === project.id)?.client ?? null
   return { rows, client }
+}
+
+const lineages = new Map<string, Promise<FilmLineage | null>>()
+
+/** Where the film came from and what was made from it (Portals' Made from and Made into), read once per film
+ *  opened; null until read, and where Napkin cannot say. */
+export function useLineage(): FilmLineage | null {
+  const { project } = useServices()
+  const [got, setGot] = useState<{ id: string; v: FilmLineage | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    let read = lineages.get(project.id)
+    if (!read) { read = readLineage(project.id); lineages.set(project.id, read) }
+    read.then((v) => { if (live) setGot({ id: project.id, v }) })
+    return () => { live = false }
+  }, [project.id])
+  return got?.id === project.id ? got.v : null
 }
 
 /** A film's address in the tool: /production/d/<id>. */

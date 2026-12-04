@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { CARD_ROWS, findRows, shownRows, toolCardOf, type CardDoc, type ToolCardInput } from '../src/frame/toolCardModel.ts'
+import { CARD_ROWS, findRows, plateDot, shownRows, toolCardOf, type CardDoc, type ToolCardInput } from '../src/frame/toolCardModel.ts'
 import { HOW_IT_WORKS } from '../src/frame/howItWorks.ts'
 import { TOOL_ORDER } from '../src/frame/tools.ts'
 
@@ -81,4 +81,14 @@ test('every tool has a card line and a short How it works: a lead, four steps, a
     for (const [name, line] of h.steps) assert.ok(name.length <= 12 && line.length <= 110, `${tool}: ${name} is short`)
   }
   assert.match(HOW_IT_WORKS.deck.next, /nothing is made from it/)
+})
+
+test('the plate\'s amber dot: another of this client\'s documents in the tool needs you or failed; the open one never counts', () => {
+  const at = '2026-12-01T10:00:00Z'
+  assert.equal(plateDot({ tool: 'brief', current: 'a', docs: [d('a', at, { needsYou: true }), d('b', at)] }), null, 'the open one\'s need is on the line, not the plate')
+  assert.equal(plateDot({ tool: 'brief', current: 'a', docs: [d('a', at), d('b', at, { needsYou: true })] }), '1 other brief needs you')
+  assert.equal(plateDot({ tool: 'brief', current: 'a', docs: [d('b', at, { needsYou: true }), d('c', at, { needsYou: true })] }), '2 other briefs need you')
+  assert.equal(plateDot({ tool: 'deck', current: null, docs: [d('b', at, { failed: true })] }), '1 other deck failed')
+  assert.equal(plateDot({ tool: 'prod', current: 'a', docs: [d('b', at, { needsYou: true }), d('c', at, { failed: true, needsYou: true })] }), '1 other production needs you, 1 failed', 'a failure is counted once, as a failure')
+  assert.equal(plateDot({ tool: 'research', current: 'a', docs: [d('b', at, { running: true }), d('c', at, { locked: true })] }), null, 'working or locked is not a need')
 })
