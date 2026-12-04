@@ -633,7 +633,8 @@ export default function App() {
           account={account}
           toolKey={toolOfApp(running.open.manifest.app?.app_id)?.id ?? null}
           onToolPage={docRoute?.level === 'tool' && docClient ? {
-            label: `${toolById(docRoute.tool)?.full ?? 'Its tool'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
+            // "All briefs for Client A" (os-bar-portals: ⋯ holds it until the plate's card does).
+            label: `All ${docRoute.tool === 'territories' ? 'Territories' : toolById(docRoute.tool)?.noun[1] ?? 'its documents'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
             run: () => leaveTo(docRoute),
           } : null}
           agency={agency}

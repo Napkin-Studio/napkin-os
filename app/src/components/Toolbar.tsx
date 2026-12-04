@@ -20,7 +20,7 @@
 // Pure: everything it shows comes in as props, so a test can draw every state
 // with no host.
 
-import { Fragment, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { LogoSpinner } from '../brand/LogoSpinner'
 import { TrashConfirm } from '../shell/nui/TrashConfirm'
 import { accountItems, docMenuItems, linkList, plural, portalsInput, pressPortals, shareItems, type Account, type BarPlace, type ClientChip, type Crew, type DocBar, type LinkRow, type MenuItem } from './barMenus'
@@ -29,7 +29,7 @@ import { portalsOf } from '../frame/portalsModel'
 import { staticMarkSvg } from '../brand/deepOSvg'
 import { DeepOMark } from '../brand/DeepOMark'
 import type { MarkTarget } from './medallionMotion'
-import { modeOf, secondButton, shortStep, type BarItem } from '../shell/appBar'
+import { modeOf, shortStep } from '../shell/appBar'
 
 /** The tightest the document bar goes (the levels are listed where `fit` is kept). */
 const FIT_MAX = 7
@@ -38,12 +38,13 @@ const TITLE_MIN = 150
 import { useEngaged } from './markStore'
 import { markOf, type AgencyLogo } from '../shell/agency/palette'
 import ThemeToggle from './ThemeToggle'
+import { toggleTheme, useTheme } from '../theme'
 import { roles } from '../shell/agents/engine'
 import { DogfoodBadge } from '../dogfood/Dogfood'
 import { dogfoodState, subscribe as subscribeDogfood } from '../dogfood/recorder'
 import { betaNoticeOpener } from '../dogfood/notice'
 import { feedbackOpener } from '../dogfood/pointer'
-import { BarButtons, BarChips } from './AppBarItems'
+import { BarChips } from './AppBarItems'
 import { Pop } from '../shell/nui/Pop'
 import { usePop } from '../shell/nui/popKit'
 import { ToolIcon } from '../shell/nui/icons'
@@ -90,13 +91,14 @@ interface Props {
   place?: BarPlace | null
 }
 
-type PopKey = 'account' | 'client' | 'doc' | 'portals' | 'share' | 'link' | 'more'
+type PopKey = 'account' | 'client' | 'doc' | 'portals' | 'share' | 'link'
 
 /** A popover's rows: a button per item, with its hint; a rule above `apart`; disabled ones say why. */
 function Rows({ items, close }: { items: MenuItem[]; close: (refocus: boolean) => void }) {
   return <>{items.map(item => (
     <Fragment key={item.label}>
       {item.apart && <hr />}
+      {item.head && <div className="pp-h">{item.head}</div>}
       <button
         type="button"
         role="menuitem"
@@ -108,24 +110,6 @@ function Rows({ items, close }: { items: MenuItem[]; close: (refocus: boolean) =
         {item.hint && <small>{item.hint}</small>}
       </button>
     </Fragment>
-  ))}</>
-}
-
-/** The tba-menu's rows (Continue in, Share): an icon disc, then the name and what it does. */
-function TbaRows({ items, close, icon }: { items: MenuItem[]; close: (refocus: boolean) => void; icon?: (i: MenuItem) => ReactNode }) {
-  return <>{items.map(item => (
-    <button
-      key={item.label}
-      type="button"
-      role="menuitem"
-      className={icon ? undefined : 'p36-mi'}
-      aria-disabled={item.disabled || undefined}
-      data-dogfood={`menu: ${item.label}`}
-      onClick={() => { if (item.disabled) return; close(true); item.run() }}
-    >
-      {icon ? <><span className="tba-mi">{icon(item)}</span><span><b>{item.label}</b>{item.hint && <small>{item.hint}</small>}</span></>
-        : <><b>{item.label}</b>{item.hint && <small>{item.hint}</small>}</>}
-    </button>
   ))}</>
 }
 
@@ -307,10 +291,9 @@ function DecisionsButton({ needs, onDecisions, open, waiting }: { needs: number;
   )
 }
 
-/** The doc's name: its tool's icon, the name in serif, "saved · valid ✓" under it, the menu on it; double-click renames. */
-function DocName({ doc, onMenu, open, renaming, setRenaming }: {
-  doc: DocBar; onMenu: (el: HTMLElement) => void; open: boolean; renaming: boolean; setRenaming: (on: boolean) => void
-}) {
+/** The doc's name, centred: its tool's icon, the name in serif, "saved · valid ✓" under it; double-click (or Enter) renames.
+ *  The document's menu is ⋯ now (features/os-bar-portals.clan), so the name is not a menu button. */
+function DocName({ doc, renaming, setRenaming }: { doc: DocBar; renaming: boolean; setRenaming: (on: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const title = doc.loading ? null : (doc.title ?? 'No file open')
   const finish = (ok: boolean) => {
@@ -322,17 +305,15 @@ function DocName({ doc, onMenu, open, renaming, setRenaming }: {
   const check = invalid ? 'not valid' : doc.trusted ? 'signed ✓' : 'valid ✓'
   // Before there is a document to act on (the prompt, the crew at work): the name alone, as the mock.
   const pre = !!modeOf(doc.bar ?? [])
+  const can = !!doc.onRename && !renaming
   return (
     <span
       className={`tba-name tba-${doc.toolKey ?? 'brief'}`}
-      role="button"
-      tabIndex={0}
-      aria-haspopup="menu"
-      aria-expanded={open}
-      title="Document menu · double-click to rename"
+      tabIndex={can ? 0 : undefined}
+      title={can ? `${title ?? ''} · double-click to rename` : undefined}
+      aria-label={can ? `${title ?? 'This document'}: press Enter to rename` : undefined}
       data-testid="doc-name"
-      onClick={e => { if (!renaming && !(e.target as HTMLElement).closest('input')) onMenu(e.currentTarget) }}
-      onKeyDown={e => { if (!renaming && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); onMenu(e.currentTarget) } }}
+      onKeyDown={e => { if (can && e.key === 'Enter') { e.preventDefault(); setRenaming(true) } }}
       onDoubleClick={() => { if (doc.onRename) setRenaming(true) }}
     >
       <ToolIcon tool={doc.toolKey} />
@@ -351,7 +332,6 @@ function DocName({ doc, onMenu, open, renaming, setRenaming }: {
         ) : <b title={title ?? undefined}>{title ?? <LogoSpinner size="xs" label="Loading…" />}</b>}
         {!pre && <small className="tba-saved" data-testid="saved-line">{doc.saved ? <>{doc.saved} · {check}</> : check}</small>}
       </span>
-      {!pre && <i className="tba-caret" aria-hidden>▾</i>}
     </span>
   )
 }
@@ -363,12 +343,10 @@ export default function Toolbar({
   const appRef = useRef<HTMLDivElement>(null)
   // Renaming the document in place: the name's double-click, or Rename in its menu.
   const [renaming, setRenaming] = useState(false)
-  // A tight bar gives way in a fixed order, so the title (196px), Continue in and the primary button always stay:
-  // 1 the Working chip shrinks to a dot and its step, 2 the second button moves into the ⋯ menu, 3 so does Share,
+  // A tight bar gives way in a fixed order, so the title (150px), Portals and ⋯ always stay (os-bar-portals):
+  // 1 the Working chip shrinks to a dot and its step, 2 Share moves into ⋯ (its first row), 3 Portals tightens,
   // 4 the client chip keeps its monogram and the gaps close, 5 the agency pill drops its second line (CSS, on data-fit),
-  // 6 Decisions keeps its count alone (its name stays on its label), 7 one primary is left: with the shell's own primary
-  // shown (Client review, Done editing) the app's buttons go into ⋯, else the shell's other button does (UAT round 4 F1:
-  // a locked brief at 1024 still clipped Continue in at level 5).
+  // 6 Decisions keeps its count alone (its name stays on its label), 7 Portals keeps its word without its mark.
   const [fit, setFit] = useState(0)
   const [vw, setVw] = useState(() => (typeof window === 'undefined' ? 0 : window.innerWidth))
   useLayoutEffect(() => {
@@ -379,7 +357,7 @@ export default function Toolbar({
   const fitSig = useRef('')
   // A button is keyed by its id, not its words: a button that arms ("Draft it again" → "Click again to redraft") must not
   // re-fit the bar and move itself into ⋯ under the second click (UAT round 4 F9). Chips and the rest keep their words.
-  const barSig = (doc?.bar ?? []).map(i => `${i.kind}:${i.kind === 'button' ? `${i.id}${i.disabled ? '-' : ''}` : 'label' in i ? i.label : ''}`).join('|')
+  const barSig = (doc?.bar ?? []).map(i => `${i.kind}:${i.kind === 'button' || i.kind === 'action' || i.kind === 'export' ? `${i.id}${i.disabled ? '-' : ''}` : 'label' in i ? i.label : ''}`).join('|')
   const sig = [vw, doc?.title, doc?.saved, doc?.crew?.working, doc?.crew?.progress?.join('/'), barSig, !!doc?.loading].join('~')
   useLayoutEffect(() => {
     const el = appRef.current
@@ -394,15 +372,13 @@ export default function Toolbar({
     if ((el.scrollWidth > el.clientWidth + 1 || squeezed) && fit < FIT_MAX) setFit(f => f + 1)
   }, [sig, fit])
   const [askTrash, setAskTrash] = useState(false)
-  // The tba-menu sits 40px under the app slot, at the button's own left (the mock's .tba-menu).
-  const underSlot = useCallback((r: DOMRect) => {
-    const slot = appRef.current?.getBoundingClientRect()
-    return { top: (slot?.top ?? r.top) + 40, left: r.left }
-  }, [])
 
   const dogfood = useSyncExternalStore(subscribeDogfood, dogfoodState, dogfoodState)
   const recording = dogfood.on
-  const acct = accountItems(account, user, onSignOut, betaNoticeOpener(recording), feedbackOpener(dogfood.on && dogfood.consented))
+  const theme = useTheme()
+  // The theme lives in the avatar's menu now (os-bar-portals; it was the bar's round button).
+  const themeItem = { label: theme === 'dark' ? 'Light mode' : 'Dark mode', hint: theme === 'dark' ? 'Switch the studio to light' : 'Switch the studio to dark', run: toggleTheme, stays: true }
+  const acct = accountItems(account, user, onSignOut, betaNoticeOpener(recording), feedbackOpener(dogfood.on && dogfood.consented), account ? themeItem : undefined)
   const me = account ? <AccountButton account={account} open={pop.open?.key === 'account'} onMenu={el => pop.toggle('account', el)} /> : null
   const lead = (
     <>
@@ -461,10 +437,11 @@ export default function Toolbar({
     </>
   )
 
+  // With no avatar (a host with no accounts) the theme keeps its round button, so it is never out of reach.
   const right = (
     <>
       <DogfoodBadge variant="nui" />
-      <ThemeToggle variant="nui" />
+      {!account && <ThemeToggle variant="nui" />}
     </>
   )
 
@@ -527,81 +504,69 @@ export default function Toolbar({
   const portalsAnchor = pop.open?.key === 'portals' ? pop.open.anchor : null
   const portals = portalsOf(portalsInput(doc, () => { if (portalsAnchor) pop.setOpen({ key: 'link', anchor: portalsAnchor }) }))
   const mode = modeOf(doc.bar ?? [])
-  // Level 7 leaves one primary in the bar: the shell's own when it shows one, else the app's.
-  const reviewShown = !!doc.onClientReview && !doc.editMode
-  const shellPrimary = (reviewShown && !doc.clientAnswered) || (!!doc.onToggleEdit && !!doc.editMode)
-  const appButtonsOut = fit >= 7 && shellPrimary
-  const reviewOut = fit >= 7 && !shellPrimary && reviewShown
-  const firstOut = appButtonsOut ? (doc.bar ?? []).find((i): i is Extract<BarItem, { kind: 'button' }> => i.kind === 'button') ?? null : null
+  const shareOut = fit >= 2
+  const docMenu = docMenuItems({ ...doc, onTrash: doc.onTrash && (() => setAskTrash(true)) }, () => setRenaming(true))
   return (
     <div className="nui ch-bar-os" data-testid="os-bar" data-where="document">
       <div className="topbar-outer">
-        <header className="tb-locked" aria-label="Napkin Studio Top Bar" data-fit={fit}>
-          {lead}
+        <header className="tb-locked tb-centred" aria-label="Napkin Studio Top Bar" data-fit={fit}>
+          <div className="tb-left">{lead}</div>
           <div className="tb-app" id="tb-app" aria-label="App" ref={appRef}>
-            <DocName doc={doc} open={pop.open?.key === 'doc'} onMenu={el => pop.toggle('doc', el)} renaming={renaming} setRenaming={setRenaming} />
-            {!mode && <span className="tba-acts">
+            <DocName doc={doc} renaming={renaming} setRenaming={setRenaming} />
+          </div>
+          <div className="tb-right">
+            <span className="tb-tools">
+              {mode?.mode === 'working'
+                ? <span className={fit >= 1 ? 'tb-status tb-status-compact' : 'tb-status'} data-testid="working-chip" data-st="working" title={`Agents: ${mode.label || 'Working'}`} aria-label={mode.label || 'Working'}><i className="sdot" aria-hidden />{fit >= 1 ? shortStep(mode.label || 'Working') : mode.label || 'Working'}</span>
+                : doc.crew?.working ? <JobChip crew={doc.crew} compact={fit >= 1} /> : null}
+              {doc.isTemplate && <span className="ch-chip ch-chip-accent">Template</span>}
+              {doc.trusted && (
+                <span className="ch-chip ch-chip-ok" title="Signed by Napkin — scoped host capabilities enabled">Trusted</span>
+              )}
+              {invalid && (
+                <span className="ch-chip ch-chip-warn" title={doc.validation}>
+                  <span className="ch-chip-dot" />Something’s wrong with this file
+                </span>
+              )}
+              <BarChips bar={doc.bar ?? []} />
+              {doc.onToggleEdit && doc.editMode && (
+                <button type="button" className="tba-btn tba-cont tba-primary" onClick={doc.onToggleEdit} aria-pressed title="Stop editing">
+                  Done editing
+                </button>
+              )}
+            </span>
+            {!mode && <>
               <button type="button" className={portals.tone === 'amber' ? 'fr-pv fr-pv-amber' : 'fr-pv'} data-testid="portals" aria-haspopup="menu"
                 aria-expanded={pop.open?.key === 'portals'} title="Where it came from, what was made from it, and what it can become"
                 onClick={e => { const el = e.currentTarget; pressPortals(doc, pop.open?.key === 'portals', () => pop.toggle('portals', el)) }}>
                 <span aria-hidden dangerouslySetInnerHTML={{ __html: staticMarkSvg({ size: 14, palette: mark, uid: 'pv-mark' }) }} />{portals.label}
               </button>
-              {fit < 3 && <button type="button" className="tba-btn tba-share" data-p36-share aria-haspopup="menu" aria-expanded={pop.open?.key === 'share'}
-                onClick={e => pop.toggle('share', e.currentTarget)}>Share</button>}
-            </span>}
+              {!shareOut && <button type="button" className="tba-btn tba-share" data-testid="share" aria-haspopup="menu" aria-expanded={pop.open?.key === 'share'}
+                onClick={e => pop.toggle('share', e.currentTarget)}>Share <span aria-hidden>▾</span></button>}
+              <button type="button" className="tba-btn tba-more" data-testid="doc-more" aria-label={`More for ${doc.title ?? 'this document'}`} title="This document: rename, file details, Trash and the tool's own actions"
+                aria-haspopup="menu" aria-expanded={pop.open?.key === 'doc'} onClick={e => pop.toggle('doc', e.currentTarget)}>⋯</button>
+            </>}
+            {right}
+            {doc.crew && <CrewHere crew={doc.crew} mine={!!account} />}
+            {me}
+            <DecisionsButton needs={needs} onDecisions={onDecisions} open={decisionsOpen} waiting={!!doc.crew?.waiting} />
           </div>
-          <span className="tb-spacer" />
-          <span className="tb-tools">
-            {mode?.mode === 'working'
-              ? <span className={fit >= 1 ? 'tb-status tb-status-compact' : 'tb-status'} data-testid="working-chip" data-st="working" title={`Agents: ${mode.label || 'Working'}`} aria-label={mode.label || 'Working'}><i className="sdot" aria-hidden />{fit >= 1 ? shortStep(mode.label || 'Working') : mode.label || 'Working'}</span>
-              : doc.crew?.working ? <JobChip crew={doc.crew} compact={fit >= 1} /> : null}
-            {doc.isTemplate && <span className="ch-chip ch-chip-accent">Template</span>}
-            {doc.trusted && (
-              <span className="ch-chip ch-chip-ok" title="Signed by Napkin — scoped host capabilities enabled">Trusted</span>
-            )}
-            {invalid && (
-              <span className="ch-chip ch-chip-warn" title={doc.validation}>
-                <span className="ch-chip-dot" />Something’s wrong with this file
-              </span>
-            )}
-            <BarChips bar={doc.bar ?? []} />
-            <BarButtons bar={doc.bar ?? []} onAction={doc.onBarAction} hideSecond={fit >= 2 && !!secondButton(doc.bar ?? [])} hideAll={appButtonsOut} />
-            {fit >= 2 && !mode && (secondButton(doc.bar ?? []) || fit >= 3 || !!firstOut || reviewOut) && (
-              <button type="button" className="tba-btn tba-more" data-testid="bar-more" aria-label="More actions" aria-haspopup="menu" aria-expanded={pop.open?.key === 'more'}
-                onClick={e => pop.toggle('more', e.currentTarget)}>⋯</button>
-            )}
-            {reviewShown && !reviewOut && (
-              <button
-                type="button"
-                className={doc.clientAnswered ? 'tba-btn tba-cont' : 'tba-btn tba-cont tba-primary'}
-                onClick={doc.onClientReview}
-                title={doc.clientAnswered ? 'Record another answer from the client about the locked version' : 'Record what the client said about the locked version'}
-              >
-                {doc.clientAnswered ? 'New client answer' : 'Client review'}
-              </button>
-            )}
-            {doc.onToggleEdit && doc.editMode && (
-              <button type="button" className="tba-btn tba-cont tba-primary" onClick={doc.onToggleEdit} aria-pressed title="Stop editing">
-                Done editing
-              </button>
-            )}
-          </span>
-          {right}
-          {doc.crew && <CrewHere crew={doc.crew} mine={!!account} />}
-          {me}
-          <DecisionsButton needs={needs} onDecisions={onDecisions} open={decisionsOpen} waiting={!!doc.crew?.waiting} />
         </header>
       </div>
       {popovers}
       {askTrash && doc.onTrash && <TrashConfirm title={doc.title ?? 'This document'} onCancel={() => setAskTrash(false)} onConfirm={() => { setAskTrash(false); doc.onTrash?.() }} />}
-      {pop.open?.key === 'doc' && (
-        <Pop anchor={pop.open.anchor} onClose={pop.close} label="Document" testid="doc-menu">
-          <div className="pp-h">{doc.title ?? 'This document'}</div>
-          <Rows items={docMenuItems({ ...doc, onTrash: doc.onTrash && (() => setAskTrash(true)) }, () => setRenaming(true))} close={pop.close} />
-        </Pop>
-      )}
+      {pop.open?.key === 'doc' && (() => {
+        const anchor = pop.open.anchor
+        return (
+          <Pop anchor={anchor} align="right" onClose={pop.close} label="Document" testid="doc-menu">
+            <div className="pp-h">{doc.title ?? 'This document'}</div>
+            {shareOut && <><button type="button" role="menuitem" data-testid="doc-menu-share" onClick={() => pop.setOpen({ key: 'share', anchor })}>Share ›<small>Download, the client copy, a link</small></button><hr /></>}
+            <Rows items={docMenu} close={pop.close} />
+          </Pop>
+        )
+      })()}
       {pop.open?.key === 'portals' && (
-        <Pop anchor={pop.open.anchor} onClose={pop.close} label="Portals" className="fr-pop" at={underSlot} testid="portals-menu">
+        <Pop anchor={pop.open.anchor} align="right" onClose={pop.close} label="Portals" className="fr-pop" testid="portals-menu">
           <PortalsPanel portals={portals} close={pop.close} />
         </Pop>
       )}
@@ -610,25 +575,10 @@ export default function Toolbar({
           <LinkPicker doc={doc} close={pop.close} />
         </Pop>
       )}
-      {pop.open?.key === 'more' && (() => {
-        const second = fit >= 2 ? secondButton(doc.bar ?? []) : null
-        const anchor = pop.open.anchor
-        return (
-          <Pop anchor={anchor} align="right" onClose={pop.close} label="More actions" testid="more-menu">
-            {firstOut && !firstOut.disabled && (firstOut.menu
-              ? firstOut.menu.map(m => <button key={m.id} type="button" role="menuitem" onClick={() => { pop.close(false); doc.onBarAction?.(m.id) }}>{m.label}{m.title && <small>{m.title}</small>}</button>)
-              : <button type="button" role="menuitem" onClick={() => { if (!firstOut.stays) pop.close(false); doc.onBarAction?.(firstOut.id) }}>{firstOut.label}{firstOut.title && <small>{firstOut.title}</small>}</button>)}
-            {/* a button that changes in place (stays) keeps the menu open: its new words show and the second press lands (A7) */}
-            {second && !second.disabled && <button type="button" role="menuitem" data-testid="more-second" onClick={() => { if (!second.stays) pop.close(false); doc.onBarAction?.(second.id) }}>{second.label}{second.title && <small>{second.title}</small>}</button>}
-            {reviewOut && <button type="button" role="menuitem" onClick={() => { pop.close(false); doc.onClientReview?.() }}>New client answer<small>Record another answer from the client about the locked version</small></button>}
-            {fit >= 3 && <button type="button" role="menuitem" onClick={() => pop.setOpen({ key: 'share', anchor })}>Share<small>Send it to someone</small></button>}
-          </Pop>
-        )
-      })()}
       {pop.open?.key === 'share' && (
-        <Pop anchor={pop.open.anchor} onClose={pop.close} label="Share" className="tba-menu" at={underSlot} testid="share-menu">
+        <Pop anchor={pop.open.anchor} align="right" onClose={pop.close} label="Share" testid="share-menu">
           <div className="pp-h">Share</div>
-          <TbaRows items={shareItems(doc)} close={pop.close} />
+          <Rows items={shareItems(doc)} close={pop.close} />
         </Pop>
       )}
     </div>

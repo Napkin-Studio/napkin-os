@@ -1896,11 +1896,18 @@ var TerritoriesLogic = (function () {
     return why(g ? g : 'Portals, in the top bar, takes ' + (n === 1 ? 'it' : 'the ' + n + ' greenlit routes') + ' on to Production or Deck Maker.', g ? 'lock' : '');
   }
   /** What the shell's bar shows for Territories (clan:bar, app/src/shell/appBar.ts), as Brief and Research send it: the step while the engine
-   *  works, and the gate line Continue in begins with. */
+   *  works, the gate line Portals begins with, and its files for Share ▾ (os-bar-portals): the board is Download PDF; the client's board,
+   *  the routes as JSON and the Export window (each route's one-pager and client copy) are its other formats. Until a route is greenlit
+   *  they are there and say why they wait. */
   function barItems(data, ui) {
     var st = stageOf(data, ui || {}), job = ui && ui.job, busy = !!(job && BUSY_STATES[job.state]), out = [{ kind: 'run', working: busy }];
     if (busy) out.push({ kind: 'mode', mode: 'working', label: /^explor/.test(st || '') ? 'Working · Explore' : 'Working · Pick' });
     var g = continueGate(data); if (g && !busy) out.push({ kind: 'gate', label: g, tone: 'warn' });
+    var can = typeof TerritoriesExports !== 'undefined' ? TerritoriesExports.can(data) : { ok: false, why: 'Exports are not loaded.' }, no = !can.ok, why = function (t) { return no ? can.why : t; };
+    out.push({ kind: 'export', id: 'board', label: 'Territory board', primary: true, disabled: no, title: why('PDF. Every greenlit route, in the judge’s order, two to a page.') });
+    out.push({ kind: 'export', id: 'board-client', label: 'Board for the client', disabled: no, title: why('PDF. The same board without sources or derived marks.') });
+    out.push({ kind: 'export', id: 'json', label: 'Routes as JSON', disabled: no, title: why('The greenlit routes as data, in the document’s own shape.') });
+    out.push({ kind: 'export', id: 'export-window', label: 'Export…', disabled: no, title: why('Every file: the board, and each route’s one-pager and client copy.') });
     return out;
   }
   /** Compare feel: every route's one touchpoint side by side, with its Greenlight toggle. */
@@ -3531,6 +3538,14 @@ var TerritoriesLookups = (function () {
       if (dialogEl) openDialog('export', dialogFrom); else toast(st.note);
     });
   }
+  /** Share ▾ was pressed on one of the files the bar lists (TerritoriesLogic.barItems; clan:bar-action): make it, as the Export window does. */
+  var BAR_FILES = { board: 1, 'board-client': 1, json: 1 };
+  function barAction(id) {
+    var c = TerritoriesExports.can(data());
+    if (!c.ok) { toast(c.why); return; }
+    if (id === 'export-window') exportOpen();
+    else if (BAR_FILES[id]) exportGo(id);
+  }
   // ── end Export ──
 
   function openDialog(what, from) {
@@ -3809,7 +3824,14 @@ var TerritoriesLookups = (function () {
     var m = e.data; if (!inShell || e.source !== window.parent || !m) return;
     if (m.type === 'clan:booth') boothSet(m.open !== false, true);
     if (m.type === 'clan:bar?') sendBar(true);
+    if (m.type === 'clan:bar-action' && typeof m.id === 'string') barAction(m.id);
     if (m.type === 'clan:jobs') resumeJobs(m.jobs);
+  });
+  // The shell's own Download PDF (Share ▾, when the page sends no board yet) offers us the job first: the board, not this screen.
+  window.addEventListener('clan:export', function (e) {
+    if (typeof TerritoriesExports === 'undefined' || !TerritoriesExports.can(data()).ok) return;
+    e.preventDefault();
+    exportGo((e.detail && e.detail.kind) === 'html' ? 'json' : 'board');
   });
   // The bridge fires these when the document's data changes or loads.
   window.addEventListener('clan:dataupdated', function () { render(); });

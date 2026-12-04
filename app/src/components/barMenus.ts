@@ -7,7 +7,7 @@
 
 import type { ReactNode } from 'react'
 import type { AttachTarget, RelatedView, SpinoffTarget, UpstreamView } from '../host/types'
-import { gateOf, modeOf, overflowButtons, type BarItem, type BarStatus } from '../shell/appBar'
+import { actionsOf, exportsOf, gateOf, modeOf, overflowButtons, type BarItem, type BarStatus } from '../shell/appBar'
 import { ago, clientName } from '../shell/nui/deskData'
 import { LINK_LOCKED, type PortalsInput } from '../frame/portalsModel'
 import { asToolKey, shortTool } from '../frame/tools'
@@ -245,6 +245,8 @@ export interface MenuItem {
   disabled?: boolean
   /** The key that does the same anywhere (Feedback: F). */
   key?: string
+  /** A group's heading above this item ("Redo", "Other formats"). */
+  head?: string
 }
 
 /** What the links hook holds: one document's link targets and what is linked now. */
@@ -323,17 +325,25 @@ export function moreItems(doc: DocBar, user?: string | null, onSignOut?: () => v
 }
 
 /**
- * The document menu on its name (mock phase 33): every action the old More ▾
- * held but Sign out (which is the account's now), in the mock's order, with
- * the app's own buttons past the two the bar shows at the top.
+ * ⋯, the document's one menu (features/os-bar-portals.clan; docs/os-frame/BUILD-PLAN.md §2.3): the tool's own actions
+ * first, in their groups (Brief's Draft it again and Unlock, Research's Redo), then what the shell does to any
+ * document. What moved out of it: Save as… and Export are Share ▾'s (Download a copy, Download PDF), Where it came
+ * from is Portals' Full history.
  */
 export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] {
+  const app: MenuItem[] = actionsOf(doc.bar ?? []).flatMap(g => g.items.map((a, i) => ({
+    label: a.label,
+    hint: a.title || undefined,
+    run: () => doc.onBarAction?.(a.id),
+    ...(a.stays ? { stays: true } : {}),
+    ...(a.disabled ? { disabled: true } : {}),
+    ...(i === 0 && g.group ? { head: g.group } : {}),
+  })))
   return [
-    ...overflowButtons(doc.bar ?? []).map(b => ({ label: b.label, hint: b.title || undefined, run: () => doc.onBarAction?.(b.id), ...(b.stays ? { stays: true } : {}) })),
-    ...(doc.onRename && startRename ? [{ label: 'Rename', hint: 'Or double-click the name', run: startRename }] : []),
+    ...app,
+    ...(doc.onRename && startRename ? [{ label: 'Rename', hint: 'Or double-click the name', run: startRename, apart: app.length > 0 }] : []),
     ...(doc.onToolPage ? [{ label: doc.onToolPage.label, hint: 'Its other documents for this client, and New', run: doc.onToolPage.run }] : []),
-    { label: 'Open…', hint: 'A .clan, PDF or HTML file', run: doc.onOpenFile },
-    { label: 'Save as…', hint: 'A copy with a new name', run: doc.onSave },
+    { label: 'Open a file…', hint: 'A .clan, PDF or HTML file', run: doc.onOpenFile },
     {
       label: doc.sidebarOpen ? 'Hide the file details' : 'File details',
       hint: 'Manifest, signature, what uses it',
@@ -345,12 +355,9 @@ export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] 
     ...(doc.onKeepOffline
       ? [{ label: 'Present offline', hint: 'Keeps a copy that works without a connection', run: doc.onKeepOffline }]
       : []),
-    { label: 'Export', hint: 'Make a PDF of it', run: () => doc.onExport('pdf') },
-    { label: 'Where it came from', hint: 'Its parent, what it was made from, what it fed', run: doc.onLineage, apart: true },
     ...(doc.onTrash && !doc.isTemplate ? [{ label: 'Move to Trash', hint: 'Restorable for 30 days', run: doc.onTrash, apart: true }] : []),
   ]
 }
-
 
 /**
  * The account menu on the avatar (owner, 2026-11-11): Offline copies, then
@@ -358,41 +365,54 @@ export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] 
  * 2026-11-13, mock feedback-point-v1), then Sign out, last. The agency pill
  * only goes to the desk.
  */
-export function accountItems(account: Account | undefined, user?: string | null, onSignOut?: () => void, onBetaNotice?: () => void, onFeedback?: () => void): MenuItem[] {
+export function accountItems(account: Account | undefined, user?: string | null, onSignOut?: () => void, onBetaNotice?: () => void, onFeedback?: () => void, theme?: MenuItem): MenuItem[] {
   const n = account?.offlineCount
   return [
     ...(account?.onPeople ? [{ label: 'People', hint: 'Who can sign in, by agency', run: account.onPeople }] : []),
     ...(account?.onOffline ? [{ label: 'Offline copies', hint: `${n != null ? `${n} on this device · ` : ''}present without a connection`, run: account.onOffline }] : []),
+    // The theme (os-bar-portals): it was the bar's round button.
+    ...(theme ? [theme] : []),
     ...(onFeedback ? [{ label: 'Feedback', hint: 'Point at what it is about, and tell us', key: 'F', run: onFeedback }] : []),
     ...(onBetaNotice ? [{ label: 'About this beta', hint: 'What this beta records, and why', run: onBetaNotice }] : []),
-    ...(user && onSignOut ? [{ label: 'Sign out', hint: `Signed in as ${user}`, run: onSignOut, apart: !!(account?.onOffline || account?.onPeople || onBetaNotice || onFeedback) }] : []),
+    ...(user && onSignOut ? [{ label: 'Sign out', hint: `Signed in as ${user}`, run: onSignOut, apart: !!(account?.onOffline || account?.onPeople || onBetaNotice || onFeedback || theme) }] : []),
   ]
 }
 
 /**
- * "Share ▾" in the slot (owner, 9 Nov 2026): a link for the agency, the
- * client's copy, and the crew; with the download that was the bar's Share.
- * What the studio cannot do yet is shown and says so, never faked.
+ * Share ▾ (features/os-bar-portals.clan; owner: "Save · PDF and Share is SAME"): every way the document leaves
+ * Napkin, Download PDF first. Download PDF is the tool's own primary export (Brief's Save · PDF), else the shell's
+ * Export, which asks the app first (`clan:export-request`) and prints the page if it does not claim it. Then the
+ * client copy, the client's answer (Client review, which was the bar's button), a link for the agency, a .clan copy
+ * (the old Save as… and Research's "Napkin file (.clan)": both the shell's saveCurrent), the crew (not built yet,
+ * and says so), and the tool's other formats.
  *
- * Send the client copy runs the app's own client copy export (its bar's
- * `client` button, e.g. Brief Maker's "Client copy · PDF") on a locked
- * document. The client copy hides nothing: Confidential keeps a part from
- * Napkin's systems, never from the client (owner, 2026-11-13).
+ * Send the client copy runs the app's own client copy export on a locked document. The client copy hides
+ * nothing: Confidential keeps a part from Napkin's systems, never from the client (owner, 2026-11-13).
  */
-export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' | 'bar' | 'onBarAction'>): MenuItem[] {
-  const client = (doc.bar ?? []).find(b => b.kind === 'button' && b.id === 'client')
+export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' | 'bar' | 'onBarAction' | 'onExport' | 'onClientReview' | 'clientAnswered'>): MenuItem[] {
+  const ex = exportsOf(doc.bar ?? [])
+  const legacyClient = (doc.bar ?? []).find(b => b.kind === 'button' && b.id === 'client')
+  const clientId = ex.client?.id ?? (legacyClient ? 'client' : null)
+  const pdf: MenuItem = ex.primary && doc.onBarAction
+    ? { label: 'Download PDF', hint: ex.primary.title || 'The page as it prints', run: () => doc.onBarAction?.(ex.primary!.id), ...(ex.primary.disabled ? { disabled: true } : {}) }
+    : { label: 'Download PDF', hint: 'Make a PDF of it', run: () => doc.onExport('pdf') }
   const send = !doc.locked
-    ? { label: 'Send the client copy', hint: 'Lock it first: the client sees the version you lock', run: () => {}, disabled: true, apart: true }
-    : client && doc.onBarAction
-      ? { label: 'Send the client copy', hint: 'The locked version as a PDF, every part in it', run: () => doc.onBarAction?.('client'), apart: true }
-      : { label: 'Send the client copy', hint: 'This tool has no client copy yet', run: () => {}, disabled: true, apart: true }
+    ? { label: 'Send the client copy', hint: 'Lock it first: the client sees the version you lock', run: () => {}, disabled: true }
+    : clientId && doc.onBarAction
+      ? { label: 'Send the client copy', hint: 'The locked version as a PDF, every part in it', run: () => doc.onBarAction?.(clientId) }
+      : { label: 'Send the client copy', hint: 'This tool has no client copy yet', run: () => {}, disabled: true }
   return [
-    ...(doc.onCopyLink
-      ? [{ label: 'Copy link', hint: 'People in your agency open it in Napkin Studio', run: doc.onCopyLink }]
-      : []),
-    { label: 'Download a copy', hint: 'A .clan to send. It opens in Napkin with everything in it.', run: doc.onSave },
+    pdf,
     send,
+    ...(doc.onClientReview
+      ? [{ label: doc.clientAnswered ? 'Record another client answer' : 'Record the client’s answer', hint: 'What the client said about the locked version', run: doc.onClientReview }]
+      : []),
+    ...(doc.onCopyLink
+      ? [{ label: 'Copy link', hint: 'People in your agency open it in Napkin Studio', run: doc.onCopyLink, apart: true }]
+      : []),
+    { label: 'Download a copy', hint: 'A .clan to send. It opens in Napkin with everything in it.', run: doc.onSave, ...(doc.onCopyLink ? {} : { apart: true }) },
     { label: 'Invite to the crew', hint: 'Not built yet: the crew needs accounts that can be invited', run: () => {}, disabled: true },
+    ...ex.other.map((e, i) => ({ label: e.label, hint: e.title || undefined, run: () => doc.onBarAction?.(e.id), ...(i === 0 ? { head: 'Other formats', apart: true } : {}) })),
   ]
 }
 

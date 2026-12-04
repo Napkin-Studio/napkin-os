@@ -44,7 +44,7 @@ const panel = (d: DocBar, openLinkList?: () => void) => renderToStaticMarkup(cre
 
 const sam = { name: 'Sam Agent', initials: 'SA', line: 'Studio A', onOffline: noop, offlineCount: 2 }
 
-test('the desk: medallion, the agency pill back to the desk, the client chip, the theme, your avatar, Decisions with the count', () => {
+test('the desk: medallion, the agency pill back to the desk, the client chip, your avatar (the theme in its menu), Decisions with the count', () => {
   dogfood({ on: true, consented: false })
   const html = bar({
     needs: 3, user: 'sam@studio-a', onSignOut: noop, account: sam,
@@ -56,15 +56,18 @@ test('the desk: medallion, the agency pill back to the desk, the client chip, th
   assert.match(html, /data-testid="medallion"/)
   assert.match(html, /<button type="button" class="name-pill pill-accent" id="header-name-pill" title="Studio A: back to the desk" aria-label="Back to the desk" data-testid="agency-pill">.*Studio A.*Napkin Studio/, 'the pill is a button back to the desk')
   assert.doesNotMatch(html, /id="header-name-pill"[^>]*aria-haspopup/, 'no menu opens from the agency pill')
-  // Your avatar, beside the theme and Decisions: a menu button with your initials.
+  // Your avatar, before Decisions: a menu button with your initials. The theme is in its menu now (os-bar-portals).
   assert.match(html, /<button type="button" class="tb-me" id="tb-me" aria-haspopup="menu" aria-expanded="false" aria-label="Sam Agent: your account"[^>]*data-testid="account-button"><i class="cw" aria-hidden="true">SA<\/i><\/button>/)
-  assert.ok(html.indexOf('Switch to') < html.indexOf('id="tb-me"') && html.indexOf('id="tb-me"') < html.indexOf('id="tb-decisions-btn"'), 'after the theme, before Decisions')
+  assert.ok(html.indexOf('id="tb-me"') < html.indexOf('id="tb-decisions-btn"'), 'before Decisions')
   assert.doesNotMatch(html, /Flat circles|flat-circles/, 'no Flat circles toggle')
   assert.match(html, /data-testid="client-chip"[^>]*>.*Client A/, 'on a client page: the chip, a switcher')
   assert.match(html, /id="p33-cswitch"[^>]*title="Switch client"/)
   assert.match(html, />Offline</, 'a caller\'s own tools still have a place')
   assert.doesNotMatch(html, /tb-beta|>Beta</, 'no Beta chip in the bar (owner, 2026-11-13)')
-  assert.match(html, /Switch to (light|dark) mode/, 'ThemeToggle')
+  assert.doesNotMatch(html, /id="tb-theme"/, 'no round theme button beside an avatar: the theme is the avatar menu\'s')
+  assert.match(bar({ needs: 0 }), /id="tb-theme"[^>]*aria-label="Switch to (light|dark) mode"/, 'with no avatar (no accounts) the theme keeps its round button')
+  const theme = { label: 'Dark mode', hint: 'Switch the studio to dark', run: noop, stays: true }
+  assert.deepEqual(labels(accountItems(sam, 'sam@studio-a', noop, undefined, undefined, theme)), ['Offline copies', 'Dark mode', 'Sign out'], 'the theme, in the avatar menu')
   assert.match(html, /aria-label="Decisions: 3 need your call"/)
   assert.match(html, /data-testid="needs-count">3</)
   assert.doesNotMatch(html, />More </, 'no More ▾ on the desk: its actions are in the account and desk menus')
@@ -142,29 +145,29 @@ test('a document: its tool icon and name with saved · valid under it, Portals a
     needs: 2, attention: true, decisionsOpen: true,
     doc: doc({ bar: items, isTemplate: true, trusted: true, validation: 'bad header', state: { label: 'Draft', tone: null, locked: false } }),
   })
-  for (const want of ['class="tba-name tba-brief"', '>Spring brief<', 'data-testid="portals"', '>Portals</button>', '>Share<', '>Saved<', '· not valid',
-    '>Template<', '>Trusted<', 'Something’s wrong with this file', '>0 errors<', '>Build<', '>Check<']) {
+  for (const want of ['class="tba-name tba-brief"', '>Spring brief<', 'data-testid="portals"', '>Portals</button>', 'data-testid="share"', '>Share <span', 'data-testid="doc-more"', '>Saved<', '· not valid',
+    '>Template<', '>Trusted<', 'Something’s wrong with this file', '>0 errors<']) {
     assert.ok(html.includes(want), `bar shows ${want}`)
   }
+  assert.ok(!html.includes('>Build<') && !html.includes('>Check<'), 'no app buttons on the bar: they are in ⋯ (os-bar-portals)')
   assert.ok(!html.includes('Continue in'), 'Continue in is gone: Portals took its place')
   assert.ok(!html.includes('data-testid="state-pill"') && !html.includes('>Draft<'), 'no state pill in the bar (mock phase 26)')
-  assert.match(html, /aria-haspopup="menu"[^>]*data-testid="doc-name"/, 'the document menu is on the name')
-  assert.ok(!html.includes('>Rerun<'), 'a third app button goes to More')
+  assert.doesNotMatch(html, /aria-haspopup="menu"[^>]*data-testid="doc-name"/, 'the name is not a menu: ⋯ is the document menu')
+  assert.match(html, /data-testid="doc-more"[^>]*aria-haspopup="menu"/, '⋯ opens it')
   assert.match(html, /data-attention="true"/, 'the app you are in needs you: the medallion says so')
   assert.match(html, /aria-expanded="true"[^>]*data-testid="decisions"/)
   const more = labels(moreItems(doc({ bar: items }), 'sam@studio-a', noop))
   assert.deepEqual(more, ['Rerun', 'Edit', 'Open…', 'Save as…', 'Present offline', 'Export', 'Where it came from', 'Show the file’s details', 'Sign out'])
-  // The document menu on the name holds them now, in the mock's order; Sign out is the account's.
+  // ⋯ holds them now: the app's own (an older app's buttons, every one), then the document's; Sign out is the account's.
   const menu = labels(docMenuItems(doc({ bar: items, onRename: noop }), noop))
-  assert.deepEqual(menu, ['Rerun', 'Rename', 'Open…', 'Save as…', 'File details', 'Edit', 'Present offline', 'Export', 'Where it came from'])
+  assert.deepEqual(menu, ['Build', 'Check', 'Rerun', 'Rename', 'Open a file…', 'File details', 'Edit', 'Present offline'])
   assert.ok(!menu.some(l => l.startsWith('Portals') || l.startsWith('Continue in')), 'Portals is not in the document menu')
-  // "Where it came from" opens the Decisions drawer on its Lineage tab, from both menus and from Portals' Full history.
+  // "Where it came from" opens the Decisions drawer on its Lineage tab: Portals' Full history is its home now.
   let opened = 0
   const lineageDoc = doc({ bar: items, onLineage: () => { opened++ } })
-  docMenuItems(lineageDoc, noop).find(i => i.label === 'Where it came from')!.run()
   moreItems(lineageDoc).find(i => i.label === 'Where it came from')!.run()
   portals(lineageDoc).history.run()
-  assert.equal(opened, 3, 'all three open the Lineage tab')
+  assert.equal(opened, 2, 'both open the Lineage tab')
   assert.equal(portals(lineageDoc).history.label, 'Full history')
   // Start fresh keeps its home, as Portals' last row until the plate's card holds it.
   assert.equal(portals(doc({ onStartFresh: noop })).fresh?.label, 'New brief for this client', 'Start fresh, in Portals')
@@ -253,25 +256,34 @@ test('Portals on a brief: Production is a target like the others, and picking it
 })
 
 test('the old More menu\'s every action still has a home in the new bar (inventory)', () => {
-  // The old More ▾: each action's home is now the document menu on the name, or the avatar's menu (Sign out).
-  const OLD: [string, string][] = [['Edit', 'Edit'], ['Open…', 'Open…'], ['Save as…', 'Save as…'], ['Present offline', 'Present offline'],
-    ['Export', 'Export'], ['Where it came from', 'Where it came from'], ['Show the file’s details', 'File details'], ['Sign out', 'Sign out']]
-  const now = [...labels(docMenuItems(doc())), ...labels(accountItems(undefined, 'sam', noop))]
+  // The old More ▾: each action's home is now ⋯, Share ▾, Portals or the avatar's menu (Sign out) (os-bar-portals).
+  const OLD: [string, string][] = [['Edit', 'Edit'], ['Open…', 'Open a file…'], ['Save as…', 'Download a copy'], ['Present offline', 'Present offline'],
+    ['Export', 'Download PDF'], ['Where it came from', 'Full history'], ['Show the file’s details', 'File details'], ['Sign out', 'Sign out']]
+  const now = [...labels(docMenuItems(doc())), ...labels(shareItems(doc())), portals(doc()).history.label, ...labels(accountItems(undefined, 'sam', noop))]
   for (const [was, is] of OLD) assert.ok(now.includes(is), `${was} has a home (${is})`)
   assert.ok(labels(docMenuItems(doc({ sidebarOpen: true }))).includes('Hide the file details'))
   assert.ok(!labels(docMenuItems(doc({ onKeepOffline: undefined }))).includes('Present offline'), 'only where it makes sense, as before')
   assert.ok(labels(moreItems(doc(), 'sam', noop)).includes('Show the file’s details'), 'the inventory function is kept')
 })
 
-test('edit mode: Done editing on the bar, Edit leaves More', () => {
+test('edit mode: Done editing on the bar (D4: the way out stays in sight), Edit leaves ⋯', () => {
   const html = bar({ doc: doc({ editMode: true }) })
   assert.match(html, />Done editing</)
   assert.ok(!labels(moreItems(doc({ editMode: true }))).includes('Edit'))
+  assert.ok(!labels(docMenuItems(doc({ editMode: true }))).includes('Edit'))
+  assert.ok(labels(docMenuItems(doc())).includes('Edit'))
 })
 
-test('a locked document: Client review, or New client answer once the client has answered', () => {
-  assert.match(bar({ doc: doc({ onToggleEdit: undefined, onClientReview: noop }) }), />Client review</)
-  assert.match(bar({ doc: doc({ onToggleEdit: undefined, onClientReview: noop, clientAnswered: true }) }), />New client answer</)
+test('a locked document: Client review is Share ▾ › Record the client’s answer, or Record another client answer once answered', () => {
+  let started = 0
+  const share = shareItems(doc({ onClientReview: () => { started++ } }))
+  const row = share.find(i => i.label === 'Record the client’s answer')!
+  assert.ok(row, 'in Share ▾')
+  row.run()
+  assert.equal(started, 1, 'it starts client review, as the bar button did')
+  assert.ok(labels(shareItems(doc({ onClientReview: noop, clientAnswered: true }))).includes('Record another client answer'))
+  assert.ok(!labels(shareItems(doc())).some(l => l.startsWith('Record')), 'only while client review is offered')
+  assert.doesNotMatch(bar({ doc: doc({ onToggleEdit: undefined, onClientReview: noop }) }), />Client review<|>New client answer</, 'no longer a bar button')
 })
 
 test('client review: the bar is the mode\'s, with the tag and Cancel', () => {
@@ -332,24 +344,36 @@ test('one needs indicator: Decisions is amber with the count; the state pill nev
   assert.match(bar({ needs: 5, attention: true }), /data-testid="medallion-mark" data-state="sleep"/, 'the desk count never lights it')
 })
 
-test('Share ▾: Copy link where there is a server, Download a copy always; the client copy once locked; the crew says it is not built', () => {
-  const clientBtn = { kind: 'button' as const, id: 'client', label: 'Client copy · PDF', primary: false, disabled: false, title: '' }
-  const on = shareItems({ onSave: noop, onCopyLink: noop, locked: false, bar: [clientBtn], onBarAction: noop })
-  assert.deepEqual(labels(on), ['Copy link', 'Download a copy', 'Send the client copy', 'Invite to the crew'])
-  assert.match(on[2].hint ?? '', /Lock it first: the client sees the version you lock/)
-  assert.ok(on[2].disabled && on[3].disabled, 'shown, never faked')
-  // Locked: it runs the app's own client copy export (Confidential hides nothing from the client; owner, 2026-11-13).
+test('Share ▾: Download PDF first; the client copy once locked; Copy link where there is a server; Download a copy always; the crew says it is not built', () => {
+  const clientEx = { kind: 'export' as const, id: 'client', label: 'Client copy · PDF', primary: false, client: true, disabled: false, title: '' }
+  const pdfEx = { kind: 'export' as const, id: 'pdf', label: 'Save · PDF', primary: true, client: false, disabled: false, title: 'The page as it prints, on A4' }
+  const htmlEx = { kind: 'export' as const, id: 'html', label: 'Save · HTML', primary: false, client: false, disabled: false, title: 'The sheet as a standalone web page' }
   const ran: string[] = []
-  const locked = shareItems({ onSave: noop, locked: true, bar: [clientBtn], onBarAction: id => { ran.push(id) } })[1]
+  const on = shareItems({ onSave: noop, onExport: noop, onCopyLink: noop, locked: false, bar: [pdfEx, clientEx, htmlEx], onBarAction: id => { ran.push(id) } })
+  assert.deepEqual(labels(on), ['Download PDF', 'Send the client copy', 'Copy link', 'Download a copy', 'Invite to the crew', 'Save · HTML'])
+  assert.equal(on[5].head, 'Other formats', 'the tool\'s other formats, under their heading')
+  on[0].run(); on[5].run()
+  assert.deepEqual(ran, ['pdf', 'html'], 'Download PDF is the tool\'s own Save · PDF; its formats are its own')
+  assert.match(on[1].hint ?? '', /Lock it first: the client sees the version you lock/)
+  assert.ok(on[1].disabled && on[4].disabled, 'shown, never faked')
+  // Locked: it runs the app's own client copy export (Confidential hides nothing from the client; owner, 2026-11-13).
+  ran.length = 0
+  const locked = shareItems({ onSave: noop, onExport: noop, locked: true, bar: [clientEx], onBarAction: id => { ran.push(id) } })[1]
   assert.ok(!locked.disabled, 'enabled on a locked document')
   assert.doesNotMatch(locked.hint ?? '', /confidential|not built/i)
   locked.run()
   assert.deepEqual(ran, ['client'], 'the brief’s own Client copy · PDF')
-  assert.ok(shareItems({ onSave: noop, locked: true, bar: [], onBarAction: noop })[1].disabled, 'a tool with no client copy says so')
-  assert.deepEqual(labels(shareItems({ onSave: noop })), ['Download a copy', 'Send the client copy', 'Invite to the crew'], 'no server: no link')
+  const legacy = { kind: 'button' as const, id: 'client', label: 'Client copy · PDF', primary: false, disabled: false, title: '' }
+  assert.ok(!shareItems({ onSave: noop, onExport: noop, locked: true, bar: [legacy], onBarAction: noop })[1].disabled, 'an older app\'s client button still fills it')
+  assert.ok(shareItems({ onSave: noop, onExport: noop, locked: true, bar: [], onBarAction: noop })[1].disabled, 'a tool with no client copy says so')
+  assert.deepEqual(labels(shareItems({ onSave: noop, onExport: noop })), ['Download PDF', 'Send the client copy', 'Download a copy', 'Invite to the crew'], 'no server: no link')
+  // A tool that sends no PDF of its own: Download PDF is the shell's Export (it asks the app first, then prints the page).
+  const exported: string[] = []
+  shareItems({ onSave: noop, onExport: k => { exported.push(k) } })[0].run()
+  assert.deepEqual(exported, ['pdf'])
   let saved = 0
-  shareItems({ onSave: () => { saved++ } })[0].run()
-  assert.equal(saved, 1, 'the old Share (download a copy) keeps its home')
+  shareItems({ onSave: () => { saved++ }, onExport: noop }).find(i => i.label === 'Download a copy')!.run()
+  assert.equal(saved, 1, 'the old Share (download a copy) and Save as… keep their home')
 })
 
 test('Portals holds what the lineage chips said; the crew is people only, and a job shows as the working chip', () => {
@@ -596,11 +620,14 @@ test('UAT 5-tool run: a linked Brand Clan says the version it holds (v2), not ho
   assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => [r.toolName, r.sub]), [['Brand clan', 'Linked in later · v2 · no change'], ['Linked', 'Linked in later · v3 taken · no change']])
 })
 
-test('the bar: who and where, then the document left-aligned (phase 36), then the tools after the spacer', () => {
-  const html = bar({ doc: doc(), client: { name: 'Client A', mono: 'CA', look: { cl: '#111111', ink: '#FFFFFF' }, onOpen: noop } })
-  const dock = html.indexOf('dock-connected'), chip = html.indexOf('data-testid="client-chip"'), app = html.indexOf('id="tb-app"'), sp = html.indexOf('tb-spacer')
-  assert.ok(dock > 0 && dock < chip && chip < app && app < sp)
-  assert.ok(html.indexOf('data-testid="medallion"') < app && html.indexOf('data-testid="doc-name"') > app && html.indexOf('data-testid="decisions"') > sp)
+test('the bar: who and where on the left, the document centred, then what you can do on the right (os-bar-portals)', () => {
+  const html = bar({ doc: doc(), account: sam, client: { name: 'Client A', mono: 'CA', look: { cl: '#111111', ink: '#FFFFFF' }, onOpen: noop } })
+  const dock = html.indexOf('dock-connected'), chip = html.indexOf('data-testid="client-chip"'), app = html.indexOf('id="tb-app"'), right = html.indexOf('class="tb-right"')
+  assert.ok(dock > 0 && dock < chip && chip < app && app < right)
+  assert.ok(html.indexOf('data-testid="medallion"') < app && html.indexOf('data-testid="doc-name"') > app && html.indexOf('data-testid="doc-name"') < right)
+  const order = ['data-testid="portals"', 'data-testid="share"', 'data-testid="doc-more"', 'data-testid="account-button"', 'data-testid="decisions"'].map(k => html.indexOf(k))
+  assert.ok(order.every((x, i) => x > right && (i === 0 || x > order[i - 1])), 'Portals, Share, ⋯, you, Decisions, in that order')
+  assert.match(html, /class="tb-locked tb-centred"/, 'the three-column bar that centres the name')
   assert.match(html, /title="Back to Client A"/, 'in a document the chip goes back to its client')
 })
 
@@ -609,8 +636,9 @@ test('a long title never pushes the bar\'s tools off: the document slot shrinks 
   assert.match(css, /\.nui \.tb-locked > \* \{ flex-shrink: 0; \}/)
   assert.match(css, /\.nui \.tb-locked > \.tb-app \{ flex: 1 1 auto !important; min-width: 0; overflow: hidden !important; \}/)
   assert.match(css, /\.nui \.tb-app > \.tba-name \{ flex-shrink: 1;/)
+  assert.match(css, /\.nui \.tb-locked\.tb-centred \{ display: grid !important; grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, auto\) minmax\(max-content, 1fr\);/, 'the name\'s column is the one that gives way')
   const html = bar({ doc: doc({ title: 'A'.repeat(200), onToggleEdit: undefined, onClientReview: noop }) })
-  assert.ok(html.indexOf('>Client review<') > html.indexOf('tb-spacer'), 'Client review sits with the tools, after the slot')
+  assert.ok(html.indexOf('data-testid="share"') > html.indexOf('class="tb-right"'), 'Share sits with the tools, after the name')
 })
 
 test('no Beta chip and no thumbs in the bar; the notice is in the account menu (owner, 2026-11-13)', () => {

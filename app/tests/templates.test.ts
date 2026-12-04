@@ -2585,17 +2585,26 @@ test('each OS bar button runs the same handler as its side-tab control; the docu
   assert.equal(draft.find(i => i.id === 'client')!.disabled, true, 'the client copy waits for the lock')
   assert.equal(items({ armed: true }).find(i => i.id === 'redraft')!.label, 'Click again to redraft')
   const locked = items({ A: true })
-  assert.deepEqual(locked.map(i => i.id ?? i.kind), ['run', 'pdf', 'unlock', 'reopen', ...SAVES], 'a locked brief offers Unlock (POST /unapprove) and Reopen a part…, not a redraft')
+  assert.deepEqual(locked.map(i => i.id ?? i.kind), ['run', 'pdf', 'unlock', ...SAVES], 'a locked brief offers Unlock (POST /unapprove), not a redraft; Reopen a part… is the side tab’s (#reopenBtn), so the bar no longer repeats it (os-bar-portals)')
   assert.equal(locked.find(i => i.id === 'client')!.disabled, false)
   assert.match(fn(BM, 'unlockClick'), /hostPost\('\/unapprove',\{rationale:/, 'Unlock calls /unapprove as Lock calls /approve')
   assert.match(fn(BM, 'lockClick'), /unlockClick\(\)/, 'a lock pressed while locked still unlocks')
-  assert.equal(locked.find(i => i.id === 'reopen')!.label, 'Reopen a part…')
+  assert.match(BM, /id="reopenBtn"[^>]*data-act="reopen"[^>]*>Reopen a part…<\/button>/, 'Reopen a part… keeps its home in the side tab, on the same handler')
+  // Where each goes in the OS frame: the ways to save into Share ▾ (export; Save · PDF its Download PDF, the client
+  // copy its Send the client copy), Draft it again and Unlock into ⋯ (action; os-bar-portals).
+  assert.deepEqual(draft.filter(i => i.kind === 'export').map(i => i.id), ['pdf', ...SAVES])
+  assert.deepEqual(draft.filter(i => i.kind === 'action').map(i => i.id), ['redraft'])
+  assert.deepEqual(locked.filter(i => i.kind === 'action').map(i => i.id), ['unlock'])
+  assert.equal((draft.find(i => i.id === 'pdf') as BarI & { primary?: boolean }).primary, true)
+  assert.equal((draft.find(i => i.id === 'client') as BarI & { client?: boolean }).client, true)
+  assert.equal((draft.find(i => i.id === 'redraft') as BarI & { stays?: boolean }).stays, true, 'its first press arms it; ⋯ stays open for the second')
   assert.deepEqual(items({ A: true, reopened: ['x'] }).map(i => i.id ?? i.kind), ['run', 'pdf', ...SAVES], 'reopened: Lock the brief again is the side tab’s')
   for (const list of [draft, locked]) {
-    assert.ok(list.filter(i => i.kind === 'button').length <= 10, 'at most the ten buttons a bar takes')
+    assert.ok(list.filter(i => i.kind === 'export').length <= 8 && list.filter(i => i.kind === 'action').length <= 8, 'at most the eight of each a bar takes')
+    assert.ok(!list.some(i => i.kind === 'button'), 'no buttons: the bar draws none now')
     for (const i of list.filter(x => x.kind !== 'run')) {
       assert.ok(i.label.length <= 28, i.label)
-      if (i.kind === 'button') assert.ok(actionIds.includes(i.id!), `bar button ${i.id} has a handler`)
+      assert.ok(actionIds.includes(i.id!), `bar item ${i.id} has a handler`)
     }
   }
 })
@@ -2677,10 +2686,12 @@ test('nothing the brief did before is gone: every control is still on the page',
     'toast', 'walker', 'docIdent', 'hProj', 'hCli'])
     assert.match(BM, new RegExp(`id="${id}"`), `#${id} is on the page`)
   // What left the side tab is in the OS bar, by the same handlers (the side tab design): Save · PDF,
-  // Draft it again (two clicks), the client copy, HTML, the grid and the plain layout. Save as… and a
-  // new brief are the shell's own (the document menu's Save as…, Continue in › Start fresh).
+  // Draft it again (two clicks), the client copy, HTML, the grid and the plain layout; in the OS frame the ways to save are
+  // Share ▾'s and the commands ⋯'s (os-bar-portals). Reopen a part… is the side tab's (#reopenBtn, checked above), on the
+  // same handler. A copy and a new brief are the shell's own (Share › Download a copy, Portals › New brief for this client).
   const bar = fn(BM, 'barItems')
-  for (const id of ['pdf', 'redraft', 'client', 'html', 'gridPdf', 'gridHtml', 'plainPdf', 'plainHtml', 'unlock', 'reopen']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
+  for (const id of ['pdf', 'redraft', 'client', 'html', 'gridPdf', 'gridHtml', 'plainPdf', 'plainHtml', 'unlock']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
+  assert.match(BM, /id="reopenBtn"[^>]*data-act="reopen"/, 'Reopen a part… is the side tab’s, on ACTIONS.reopen')
   assert.match(fn(BM, 'redraftClick'), /if\(!REDRAFT_ARMED\)\{[\s\S]*draftNow\('', true\);/, 'Draft it again still takes two clicks')
   assert.match(BM, /See each part as it is written/)
   // Per-part: the way into why stays on the part; edit, write again and keep as is (locked_fields)
@@ -2761,7 +2772,7 @@ test('a part marked Confidential is hatched and tagged in the agency copy, and t
   // and evals; models may still read it; the client still sees it.
   assert.match(fn(BM, 'confBtn'), /kept out of Napkin RAG, knowledge layers, training and evals; models may still read it\. The client still sees it\./)
   assert.match(fn(BM, 'toggleConf'), /models may still read it\. The client copy still shows it\./)
-  assert.match(fn(BM, 'barItems'), /id:'client', label:'Client copy · PDF', disabled:!L, title:L\?'The locked sheet, every part in it, for the client'/)
+  assert.match(fn(BM, 'barItems'), /id:'client', label:'Client copy · PDF', client:true, disabled:!L, title:L\?'The locked sheet, every part in it, for the client'/)
   const g = grid()
   const out = g.gridBody({ ...ctxOf({ budget_and_scope: 'Secret money.' }), conf: ['budget_and_scope'] }).html
   assert.match(out, /class="box conf"><div class="lab"><b>06<\/b>Budget and scope<span class="cf">Confidential<\/span>/)
@@ -3385,14 +3396,16 @@ test('research: the report box and the OS bar say the report’s state in the sa
   assert.equal(f.reportStatus({}, false, true, 3).label, 'Out of date')
   assert.equal(f.reportStatus({}, false, false, 2).label, 'Draft')
   assert.equal(f.reportStatus({}, false, false, 0).label, 'Ready to lock')
-  // The OS bar (the design's Brief-tab parity): Redo ▾ and Save · PDF ▾, no state pill; locked, Save only.
+  // The OS frame (os-bar-portals): Redo's four choices are actions in ⋯ under "Redo", the ways to save exports in
+  // Share ▾ (PDF its Download PDF); no state pill; locked, the exports only. The .clan copy is Share's Download a copy.
   const st = f.reportStatus({}, false, false, 1)
-  const bar = f.barItems(st, true, false) as { kind: string; id?: string; menu?: { id: string }[] }[]
-  assert.deepEqual(bar.map(i => i.id), ['redo', 'save'])
-  assert.deepEqual(bar[0].menu?.map(m => m.id), ['refresh', 'synth', 'research', 'extract'])
-  assert.deepEqual(bar[1].menu?.map(m => m.id), ['export', 'export-html', 'save-clan'])
-  assert.deepEqual((f.barItems(f.reportStatus({}, true, false, 0), true, true) as { id?: string }[]).map(i => i.id), ['save'])
-  // Not brief-ready: Continue in begins with the gate line (gaps.md §7 L3); never once it is locked.
+  const bar = f.barItems(st, true, false) as { kind: string; id?: string; group?: string; primary?: boolean }[]
+  assert.deepEqual(bar.map(i => [i.kind, i.id]), [['action', 'refresh'], ['action', 'synth'], ['action', 'research'], ['action', 'extract'], ['export', 'export'], ['export', 'export-html']])
+  assert.ok(bar.filter(i => i.kind === 'action').every(i => i.group === 'Redo'), 'one group: Redo')
+  assert.equal(bar.find(i => i.id === 'export')!.primary, true)
+  assert.deepEqual((f.barItems(f.reportStatus({}, true, false, 0), true, true) as { id?: string }[]).map(i => i.id), ['export', 'export-html'])
+  assert.match(fn(RT, 'onBarAction'), /id==='save-clan'/, 'an older shell that still sends save-clan is still answered')
+  // Not brief-ready: Portals begins with the gate line (gaps.md §7 L3); never once it is locked.
   gate.t = 'Not brief-ready yet: 1 call open (Finding 3). You can still start; the brief flags what is open.'
   assert.deepEqual(f.barItems(st, true, false)[0], { kind: 'gate', label: gate.t, tone: 'warn' })
   assert.equal(f.barItems(f.reportStatus({}, true, false, 0), true, true).filter(i => i.kind === 'gate').length, 0)
@@ -3531,12 +3544,12 @@ test('a list printed in one line loses each item’s closing stop before the joi
   assert.equal(g.gridText(['Launch in the UK this spring.', 'Reach 3% share.']), 'Launch in the UK this spring; Reach 3% share.')
 })
 
-test('the reopen help names the client review button as the OS bar reads it now', () => {
+test('the reopen help names the client\'s-answer row as Share reads it now (os-bar-portals: Client review moved into Share)', () => {
   const view = { v: null as unknown }
   const f = lift<{ clientReviewLabel(): string }>(BM, ['clientReviewLabel'], { osView: () => view.v })
-  assert.equal(f.clientReviewLabel(), 'Client review')
+  assert.equal(f.clientReviewLabel(), 'Record the client’s answer')
   view.v = { client: { answer: { current: true } } }
-  assert.equal(f.clientReviewLabel(), 'New client answer')
+  assert.equal(f.clientReviewLabel(), 'Record another client answer')
   assert.match(fn(BM, 'renderReopen'), /clientReviewLabel\(\)/)
 })
 

@@ -135,7 +135,7 @@ Page copy to change: 3703 "use Draft it again in the bar at the top" → "use Dr
 | Redo ▾ › Read the ask again | `extract` | Same | ⋯, same group (the report body's link stays too) | action |
 | Save · PDF ▾ › PDF | `export` | Report | Share ▾ › Download PDF | export, primary |
 | Save · PDF ▾ › HTML file | `export-html` | Report | Share ▾ › Other formats | export |
-| Save · PDF ▾ › Napkin file (.clan) | `save-clan` | Report | Share ▾ › Download a copy (.clan) — check in the build that `clan.requestSave()` and the shell's `saveCurrent` give the same file; if they do, Research stops sending it | export (or dropped) |
+| Save · PDF ▾ › Napkin file (.clan) | `save-clan` | Report | Share ▾ › Download a copy. Checked in slice 2: `clan.requestSave()` posts `/request-save`, the host raises `clan-request-save`, and App.tsx runs `saveCurrent`, the same call as Download a copy. Research no longer sends it; its handler stays for an older shell. | dropped |
 | gate | — | Report, open checks | Portals, top of Make from | same |
 | mode | — | Working / asking | Bottom line agents item | same |
 
@@ -147,7 +147,7 @@ Page copy: 6009 "A brief starts from it with **Continue in ▾** in the bar abov
 |---|---|---|
 | run, mode ("Working · Explore / Pick") | Busy | Bottom line agents item |
 | gate ("No route greenlit yet…", "Not ready to go on yet…") | Not busy | Portals, top of Make from |
-| (no buttons; Export…, Present, Compare, Re-rank are page controls) | — | Page controls stay. **New:** Territories sends `export` items so Share ▾ has its files: Download PDF = "Territory board"; Other formats = "Board for the client", "Routes as JSON", "Export…" (opens its Export window). It also starts listening for `clan:bar-action` and claims `clan:export` (today the shell prints the page markup instead of the board). |
+| (no buttons; Export…, Present, Compare, Re-rank are page controls) | — | Page controls stay. **New (slice 2):** Territories sends `export` items so Share ▾ has its files: Download PDF = "Territory board"; Other formats = "Board for the client", "Routes as JSON", "Export…" (opens its Export window). "Board for the client" is not marked `client`, because the shell offers the client copy only on a locked document and Territories has no lock. Until a route is greenlit each says why it waits. It listens for `clan:bar-action` and claims `clan:export` for the board. |
 
 Page copy: 1345, 1895, 1896, 2490 "Continue in, in the top bar, takes…" → "Portals, in the top bar, takes…". Comments 1880-1899, 3495 updated.
 

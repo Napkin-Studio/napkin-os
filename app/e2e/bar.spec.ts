@@ -98,24 +98,27 @@ test('document: the call card sets a need aside (out of the count, still a need)
   await expect(page.getByTestId('set-aside-list')).toHaveCount(0)
 })
 
-test('document: Share holds Copy link, Download a copy, and says what is not built yet', async ({ page }) => {
+test('document: Share ▾ holds Download PDF, the client copy, Copy link, Download a copy, and says what is not built yet', async ({ page }) => {
   await seed(page)
   await openFromDesk(page, 'Spring brief')
-  await page.getByRole('button', { name: /^Share/ }).click()
+  await page.getByTestId('share').click()
   const menu = page.getByRole('menu', { name: 'Share' })
-  for (const l of ['Copy link', 'Download a copy', 'Send the client copy', 'Invite to the crew']) {
+  for (const l of ['Download PDF', 'Send the client copy', 'Copy link', 'Download a copy', 'Invite to the crew']) {
     await expect(menu.getByRole('menuitem', { name: new RegExp(l) })).toBeVisible()
   }
   await expect(menu.getByRole('menuitem', { name: /Send the client copy/ })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: /Send the client copy/ })).toContainText('Lock it first')
   await expect(menu.getByRole('menuitem', { name: /Invite to the crew/ })).toHaveAttribute('aria-disabled', 'true')
-  // The bar: who and where, the document (left-aligned), then the tools after the spacer; the crew sits before Decisions.
+  await page.keyboard.press('Escape')
+  // The bar (os-bar-portals): who and where on the left, the document centred, what you can do on the right.
   const bar = page.locator('[data-where="document"]')
-  for (const g of ['.dock-connected', '#tb-app', '.tb-spacer']) await expect(bar.locator(g)).toHaveCount(1)
+  for (const g of ['.tb-left', '#tb-app', '.tb-right']) await expect(bar.locator(g)).toHaveCount(1)
   const x = async (sel: string) => (await bar.locator(sel).first().boundingBox())!.x
-  expect(await x('.dock-connected')).toBeLessThan(await x('#tb-app'))
-  expect(await x('#tb-app')).toBeLessThan(await x('[data-testid="decisions"]'))
-  expect(await x('[data-testid="crew"]')).toBeLessThan(await x('[data-testid="decisions"]'))
+  expect(await x('.tb-left')).toBeLessThan(await x('#tb-app'))
+  expect(await x('#tb-app')).toBeLessThan(await x('[data-testid="portals"]'))
+  expect(await x('[data-testid="portals"]')).toBeLessThan(await x('[data-testid="share"]'))
+  expect(await x('[data-testid="share"]')).toBeLessThan(await x('[data-testid="doc-more"]'))
+  expect(await x('[data-testid="doc-more"]')).toBeLessThan(await x('[data-testid="decisions"]'))
 })
 
 test('glass: the inset the app is told follows the Decisions drawer open and closed', async ({ page }) => {

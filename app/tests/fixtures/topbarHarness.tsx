@@ -11,30 +11,33 @@ import { barFrom } from '../../src/shell/appBar'
 const q = new URLSearchParams(location.search)
 const chip = q.get('chip') === '1'
 const noop = () => {}
-// locked=1: a brief locked by approve, as Brief Maker sends it (Save · PDF, Unlock, the ways to save past two) with the
-// shell's own Client review beside it: the set that still clipped Continue in at 1024 (UAT round 4 F1).
+// locked=1: a brief locked by approve, as Brief Maker sends it in the OS frame (features/os-bar-portals.clan): its ways to
+// save are exports (Share ▾), Unlock an action (⋯), with the shell's own client review (Share › Record the client's answer).
 const lockedAs = q.get('locked')
 const locked = !!lockedAs
-// locked=research: a locked research report, as Research sends it: Save · PDF ▾ (a menu, the primary) and nothing else.
+// locked=research: a locked research report, as Research sends it: its two exports and nothing else.
 const armedLabel = 'Click again to redraft'
+const SAVES = [
+  { kind: 'export', id: 'html', label: 'Save · HTML' }, { kind: 'export', id: 'gridPdf', label: 'Grid PDF' }, { kind: 'export', id: 'gridHtml', label: 'Grid HTML' },
+  { kind: 'export', id: 'plainPdf', label: 'Plain PDF' }, { kind: 'export', id: 'plainHtml', label: 'Plain HTML' },
+]
 const items = (armed: boolean) => lockedAs === 'research' ? [
   { kind: 'run', working: false },
-  { kind: 'status', label: 'Locked', tone: 'ok', locked: true },
-  { kind: 'button', id: 'save', label: 'Save · PDF', primary: true, menu: [
-    { id: 'export', label: 'PDF' }, { id: 'export-html', label: 'HTML file' }, { id: 'save-clan', label: 'Napkin file (.clan)' }] },
+  { kind: 'export', id: 'export', label: 'PDF', primary: true, title: 'The report as it prints' },
+  { kind: 'export', id: 'export-html', label: 'HTML file', title: 'The report as one web page' },
 ] : locked ? [
   { kind: 'run', working: false },
-  { kind: 'status', label: 'Locked v1', tone: 'ok', locked: true },
-  { kind: 'button', id: 'pdf', label: 'Save · PDF', primary: true },
-  { kind: 'button', id: 'unlock', label: 'Unlock' },
-  { kind: 'button', id: 'reopen', label: 'Reopen a part…' },
-  { kind: 'button', id: 'client', label: 'Client copy · PDF' },
-  { kind: 'button', id: 'html', label: 'Save · HTML' },
+  { kind: 'export', id: 'pdf', label: 'Save · PDF', primary: true },
+  { kind: 'action', id: 'unlock', label: 'Unlock' },
+  { kind: 'export', id: 'client', label: 'Client copy · PDF', client: true },
+  ...SAVES,
 ] : [
   { kind: 'run', working: false },
-  { kind: 'button', id: 'pdf', label: 'Save · PDF', primary: true },
+  { kind: 'export', id: 'pdf', label: 'Save · PDF', primary: true },
   // Brief Maker arms Draft it again on the first press and redrafts on the second (UAT round 4 F9)
-  { kind: 'button', id: 'redraft', label: armed ? armedLabel : 'Draft it again', stays: !armed },   // as the page sends it (A7)
+  { kind: 'action', id: 'redraft', label: armed ? armedLabel : 'Draft it again', stays: !armed },   // as the page sends it (A7)
+  { kind: 'export', id: 'client', label: 'Client copy · PDF', client: true, disabled: true },
+  ...SAVES,
 ]
 const base = {
   title: q.get('title') ?? 'Proper Crunch', tool: { name: 'Brief' }, toolKey: 'brief',
@@ -44,6 +47,7 @@ const base = {
   crew: chip ? { people: [], working: 'working', agent: 'judge', progress: [4, 4] as [number, number] } : { people: [] },
   onClientReview: locked ? () => { (window as unknown as { __review: number }).__review = 1 } : undefined,
   clientAnswered: q.get('answered') === '1',
+  locked,
 }
 /** What the bar's buttons told the app, in order, for the test to read. */
 function record(id: string) {
