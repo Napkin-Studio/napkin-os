@@ -2761,8 +2761,17 @@ test('a part marked Confidential is hatched and tagged in the agency copy, and t
   assert.doesNotMatch(BM, /layoutWithout|left out of the client copy|leaves the part out/)
   // The toggle says what it means (the split mark, 2026-11-29): kept out of Napkin's own RAG, layers, training
   // and evals; models may still read it; the client still sees it.
-  assert.match(fn(BM, 'confBtn'), /kept out of Napkin RAG, knowledge layers, training and evals; models may still read it\. The client still sees it\./)
-  assert.match(fn(BM, 'toggleConf'), /models may still read it\. The client copy still shows it\./)
+  const PLAIN = 'Napkin will not learn from this part or reuse it\\. The agents can still read it to write this brief\\.'
+  assert.match(fn(BM, 'confBtn'), new RegExp('Mark confidential: ' + PLAIN + ' The client copy will still show it\\.'))
+  assert.match(fn(BM, 'confBtn'), new RegExp('Confidential: ' + PLAIN + ' The client copy still shows it\\. Click to unmark it\\.'))
+  assert.match(fn(BM, 'toggleConf'), new RegExp(PLAIN + ' The client copy still shows it\\.'))
+  assert.match(BM, new RegExp('class="conftag" title="Confidential: ' + PLAIN + ' The client copy still shows it\\."'))
+  // No engineering words in any user-facing Confidential text (code comments may keep them)
+  for (const name of ['confBtn', 'toggleConf']) {
+    const strs = (fn(BM, name).match(/'[^'\n]*'/g) || []).join(' ')
+    assert.doesNotMatch(strs, /\b(RAG|knowledge layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i, name)
+  }
+  assert.doesNotMatch(BM.match(/class="conftag" title="[^"]*"/)![0], /\b(RAG|layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i)
   assert.match(fn(BM, 'barItems'), /id:'client', label:'Client copy · PDF', disabled:!L, title:L\?'The locked sheet, every part in it, for the client'/)
   const g = grid()
   const out = g.gridBody({ ...ctxOf({ budget_and_scope: 'Secret money.' }), conf: ['budget_and_scope'] }).html
