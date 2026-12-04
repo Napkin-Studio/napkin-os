@@ -34,6 +34,14 @@ describe('the bar is the shell bar of the new UI (features/production-new-ui.cla
     expect(lead).toContain('<span className="tb-lead"><Medallion /><AgencyPill /></span>')
     for (const f of ['../shell/ShellBar.tsx', '../../Root.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/StudioMark|MarkTile|HomeMark/)
   })
+  it('the shell\'s pieces keep their look inside the tool: Portals is not reset to bare text, and its panel and the card are not cut at 360px', () => {
+    // Found on the local stack (2026-12-04): .tb button reset Portals to 15px text, and .fmenu's 360px cut off New and Full history.
+    const css = readFileSync(new URL('../shell/frameLine.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.tb \.tb-right \.fr-pv \{[^}]*padding: 0 13px;[^}]*background: color-mix/)
+    expect(css).toMatch(/\.float\.fmenu\.pt-portals, \.float\.fmenu\.pt-card \{[^}]*max-width: calc\(100vw - 32px\)/)
+    expect(readFileSync(new URL('../shell/FramePortals.tsx', import.meta.url), 'utf8')).toContain('className="fr-pop pt-portals"')
+    expect(readFileSync(new URL('../shell/FrameLine.tsx', import.meta.url), 'utf8')).toContain('className="fr-pop fr-pop-card pt-card"')
+  })
 })
 
 // The bars' small fixed set and the one More (features/topbar-declutter.clan).

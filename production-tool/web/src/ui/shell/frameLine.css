@@ -23,8 +23,13 @@
 body .updatebox, body .updatebox-pill, body .gotyou-stack { bottom: 48px; }
 body .devswitch { bottom: 144px; }
 
-/* The bar's right group in the OS frame: Portals, Share ▾, ⋯ and you. */
-.tb .tb-right .fr-pv { height: 30px; }
+/* The bar's right group in the OS frame: Portals, Share ▾, ⋯ and you. The tool's bar resets every button
+   (shell.css .tb button), so Portals takes the shell's look back here (frame.css .fr-pv), a step shorter. */
+.tb .tb-right .fr-pv { height: 30px; padding: 0 13px; gap: 7px; border-radius: 999px; font: 600 13.5px var(--font-ui);
+  color: color-mix(in srgb, var(--ag-act, #515BFF) 55%, var(--ink)); background: color-mix(in srgb, var(--ag-act, #515BFF) 12%, var(--paper)); }
+.tb .tb-right .fr-pv[aria-expanded='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-act, #515BFF) 40%, transparent); }
+/* Portals' panel and the plate's card are wider than the tool's menus (styles.css .fmenu caps them at 360px). */
+.float.fmenu.pt-portals, .float.fmenu.pt-card { padding: 0; max-width: calc(100vw - 32px); }
 .tb .tb-btn { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
   font: 600 12.5px var(--font-ui); display: inline-flex; align-items: center; gap: 5px; flex: none; }
 .tb .tb-btn:hover, .tb .tb-btn[aria-expanded='true'] { border-color: var(--ink); }
