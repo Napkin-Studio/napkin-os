@@ -16,6 +16,7 @@ can report that nothing was dropped (Sai's rule: never drop input).
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import zipfile
@@ -302,11 +303,49 @@ def marks_from_data(data: dict, chain: list | None = None, doc_id: str | None = 
     return out
 
 
+def _drop(node, parts: list) -> None:
+    """Remove the value at ``parts`` ((key, index|None) steps) from ``node`` in place; a path that is not there is ignored."""
+    key, idx = parts[0]
+    if not isinstance(node, dict) or key not in node:
+        return
+    if len(parts) == 1:
+        if idx is None:
+            del node[key]
+        elif isinstance(node[key], list) and 0 <= idx < len(node[key]):
+            del node[key][idx]
+        return
+    nxt = node[key]
+    if idx is not None:
+        nxt = nxt[idx] if isinstance(nxt, list) and 0 <= idx < len(nxt) else None
+    _drop(nxt, parts[1:])
+
+
+def without_internal(data):
+    """A brief's data without the parts marked Internal only (``internal_fields``, data paths like ``insight``, ``objectives.commercial``,
+    ``mandatories[0]``): they never reach a deck, the deck engine, the Production tool or a hand-off. A copy; the document itself is untouched.
+    Data without ``internal_fields`` is returned as it is. Confidential (``confidential_fields``) is a different mark and is not touched."""
+    marked = data.get("internal_fields") if isinstance(data, dict) else None
+    if not isinstance(marked, list) or not marked:
+        return data
+    out = copy.deepcopy(data)
+    for path in marked:
+        steps = []
+        for seg in str(path).split("."):
+            m = re.fullmatch(r"([^\[\]]+)(?:\[(\d+)\])?", seg)
+            if not m:
+                steps = []
+                break
+            steps.append((m.group(1), int(m.group(2)) if m.group(2) else None))
+        if steps:
+            _drop(out, steps)
+    return out
+
+
 def brief_from_data(data: dict, chain: list | None = None, doc_id: str | None = None,
                     docs: dict | None = None) -> tuple[dict, dict, list, dict]:
     """The one field mapping for a Brief Maker's data (``shared/data.yaml``, or ``data.upstream.<id>``
     in a Deck document): (fields, how_to_win, open_questions, coverage) via CLAN_FIELDS."""
-    data = data or {}
+    data = without_internal(data or {})   # parts marked Internal only never reach the deck
     fields = {fid: {"value": data.get(key), "kind": "brief-maker" if data.get(key) else "missing", "mark": "",
                     "fact_refs": [], "reason": None, "rejected_attempt": None, "review": None, "rival": None}
               for fid, key in CLAN_FIELDS.items()}
