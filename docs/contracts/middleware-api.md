@@ -2017,6 +2017,39 @@ is the only state (a run's stage, gates and answers live in `data.run`), so a st
   `502 file_failed` (words, never a trace) when it could not be made, `413` over 24 MB. The PDF of a board is the exports feature's to register.
 - **Not yet.** `look_up@1` (territories-lookups), the picture steps, a poll that survives a restart of the middleware (an in-memory job store, as
   everywhere here: the next step resumes from the document and the store).
+
+### 13a. Ideation: `run_ideation`, `fetch_ideation_file`
+
+*Added 2026-12-04* (`features/ideation-board.clan`). The contract is `docs/contracts/ideation.md` (§4 who writes what, §5 the steps, §6 the job
+status); this section says only how the middleware carries it. Ideation runs in this process as Territories does
+(`server/napkin/handlers/run_ideation.py`, `server/napkin/ideation/`), on the same per-document store, spend, lock and cancel, and the same
+envelope, errors and `409 job_state` (one step of a document at a time, across `run_territories` and `run_ideation`).
+
+- **One task, many steps.** `run_ideation@1` takes `input.step` (required). Board steps (long), each calling `engine/territory/board.py`:
+  `insights` (the Territories insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
+  `kind`, `instruction?`), `combine_ideas` (`cards[]`, `instruction?`), `suggest_sources`, `find_themes`, `file_ideas`, `redesign_theme` (`theme`),
+  `build_campaigns` (`by`: the press is the `campaigns` approval, recorded in `run.approvals` as any approval is; one campaign per theme with cards,
+  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes` and the quick
+  moves (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`,
+  `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) are §13's, on the members Ideation keeps. A board's gates are `campaigns` and
+  `greenlight` (`engine/territory/gates.py`, board mode).
+- **Decisions.** One `edit` decision per card, theme, campaign, developed route or insight, by `run_ideation@1.x/<agent key>` (`core`, `feel`,
+  `opposite`, `adjacent`, `outside`, `review`; `insights` for an insight, `engine` for the run's own state and the Territories machinery), with the
+  engine record's `action`, `targets` (`<doc>#board.ideas.<id>`, a leaf, a theme, `territories[<id>]`), `cites` and reasoning. No decision covers a
+  step as a whole. A patch path no decision names makes the job fail (`internal`, words) with nothing written. The ledger is §13's.
+- **Held paths and proposals.** Before `suggest_sources`, `find_themes`, `file_ideas` and `redesign_theme`, the job reads the board's held leaf paths
+  from `clan.decision_chain` with `server/napkin/held.py` (§10.5's rule on dotted paths: a target names its path, a parent of it, or something under
+  it; with no targets, `fields_changed` and the `action` as §10.5 says; a leaf a person's write only surrounded and left empty is not held). A held
+  path is never patched: the change carries an `edit` decision with `action: propose`, `targets: [<doc>#<path>]` and `proposed_value`, and
+  `result.proposals` lists `{path, value, decision, agent}`.
+- **Leaf paths in the change.** The patch writes `board.ideas.<id>` whole for a new card and leaf paths for a change, and the read-set names the
+  same paths, so a card a person types while a step runs is neither lost nor contested.
+- **Job status** adds `job.agent` (the key at work, null when finished), `job.reading` (≤ 60 characters: the card, "the 6 insights", the theme)
+  and, while several agents work at once, `job.agents: [{key, state}]`; `progress` counts the five agents for `seed_ideas`.
+- **`fetch_ideation_file@1`** is `fetch_territories_file@1` on an Ideation document (the same registered files, the same errors).
+- **Not yet.** A person's `patchData` records only the top-level key it wrote (`fields_changed: [board]`); until the frame's bridge sends the leaf
+  path as `targets`, a person's write holds every filled board path, and an agent proposes where it would otherwise write.
+
 ## 14. Brand Clan: `brand_identify`, `brand_build`
 
 *Added 2026-11-23* (`features/brand-clan.clan`, lane B; the Brand Clan itself is `docs/contracts/brand-clan.md`, section 7 is what these write against). Two tasks, both per agency

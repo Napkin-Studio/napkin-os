@@ -680,7 +680,14 @@ def ready(doc: dict, *, findings=None) -> tuple[bool, str]:
 
 
 def _problems(doc: dict, ts: list[dict], facts, findings) -> list:
-    """What the host would refuse in what this stage wrote: every route's shape, then ``contract.check`` on the whole document."""
+    """What the host would refuse in what this stage wrote: every route's shape, then ``contract.check`` on the whole document. A board
+    (Ideation) is checked against its own schema, as it stands with these routes (it has no journey)."""
+    if gates.is_board(doc):
+        ps = contract.validate_all("territory", ts, board=True)
+        if ps:
+            return ps
+        cand = {**doc, "territories": ts}
+        return [p for p in contract.check(cand, facts=facts or [], findings=findings or []) if str(p.path).split("[")[0].split(".")[0] == "territories"]
     ps = contract.validate_all("territory", ts) + contract.validate_all("journey", doc.get("journey") or [])
     if ps:
         return ps
@@ -789,7 +796,8 @@ def develop_ex(doc: dict, llm, *, facts=None, findings=None, sources=None, marks
     info["palette_clash"] = palette_clashes(out_ts)
     d = copy.deepcopy(doc)
     d["territories"] = out_ts
-    d.setdefault("journey", copy.deepcopy(JOURNEY))
+    if not gates.is_board(d):            # a board (Ideation) has no journey member
+        d.setdefault("journey", copy.deepcopy(JOURNEY))
     d = _sensitive(d, ctx, packs)
     ps = _problems(d, out_ts, facts, findings)
     if ps:

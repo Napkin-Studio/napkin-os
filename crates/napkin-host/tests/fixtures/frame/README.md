@@ -37,3 +37,9 @@ Re-recorded the 60 authored pages on 2026-11-25, when the structured bridge's
 (a JSON merge patch; acceptance A31: "Edit beats" wiped the Deck's gate on the
 page). Each authored page grew by exactly 804 bytes, the bridge's change; the
 legacy pages did not move.
+
+Re-recorded the 60 authored pages on 2026-12-04, when the structured bridge's
+`patchData` began passing the app's `targets` and `cites` to `/patch-data`
+(features/ideation-board.clan: a person's write names the leaf it set, so an
+agent step can tell which paths that person holds). Each authored page grew by
+exactly 432 bytes, the bridge's change; the legacy pages did not move.

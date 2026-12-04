@@ -74,7 +74,7 @@ decision per write, on the leaf path: `add_idea`, `edit_idea`, `set_kind`, `set_
 `undo`. `board_look` is appearance: no reason needed, one rolling entry. **Adding a card never calls the middleware.**
 
 **An agent** (the middleware, `run_ideation@1`): one decision per card, theme or campaign it makes, `kind: edit`,
-`agent: run_ideation@1/<key>` (`core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `action` the step's verb
+`agent: <handler>/<key>`, e.g. `run_ideation@1.0/core` (`core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `action` the step's verb
 (`seed_idea`, `push_idea`, `combine_ideas`, `suggest_source`, `find_theme`, `file_idea`, `redesign_theme`,
 `build_campaign`), `targets: ["<doc>#board.ideas.<id>"]` (or the theme, or `territories[<id>]`), `cites` (what it rests
 on), `reasoning`. A patch path no decision names is refused by the job (Brief's rule).
