@@ -202,6 +202,8 @@ def test_an_attachment_or_a_written_part_is_never_thin():
     assert intake.thin({"c": {**fact, "value": "Brewline Coffee"}}, ["Brewline Coffee"], words=2)
     assert not intake.thin({"c": {**fact, "status": "assumption"}}, words=20), "a long ask the capture read is not thin"
     assert intake.thin({}, words=40), "nothing the capture could read, however long: a mash"
+    assert intake.thin({"c": {**fact, "status": "assumption", "value": "Brewline"}}, ["Brewline"], words=30), \
+        "an inference that is only the client's name is not something to build on"
 
 
 def _answer(s, host, answers, seen):

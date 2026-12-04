@@ -131,10 +131,10 @@ def _norm(s) -> str:
     return " ".join(_WORD.findall(str(s or "").lower()))
 
 
-def substantive(item: dict, client_names=()) -> bool:
-    """A captured item the agents can build on: the material states it (a fact, not the capture's own inference), in
-    at least two words, and it is more than the client's name."""
-    if not isinstance(item, dict) or item.get("status") != "fact":
+def substantive(item: dict, client_names=(), facts_only: bool = True) -> bool:
+    """A captured item the agents can build on: in at least two words, more than the client's name, and (unless
+    `facts_only` is off) stated by the material, not the capture's own inference."""
+    if not isinstance(item, dict) or (facts_only and item.get("status") != "fact"):
         return False
     v = item.get("value")
     v = " ".join(map(str, v)) if isinstance(v, list) else str(v or "")
@@ -157,12 +157,15 @@ def thin(items: dict, client_names=(), attachments: int = 0, held_parts: int = 0
          words: int = 0) -> bool:
     """True when nothing the person gave can be built on: no readable attachment, no part already written (other
     than the client and the project's name), no fact the brief holds, no substantive capture item, and either the
-    capture found nothing at all ("brief", a keyboard mash) or the ask is a few words ("Quillmoor Teas")."""
+    capture read nothing it could use ("brief", a keyboard mash: no item beyond the client's name) or the ask is a
+    few words ("Quillmoor Teas"). A longer ask the capture could only infer from still drafts: asking whenever a core
+    item is missing would stop the one-line ask the tool is for (fix plan WP02, rejected option b)."""
     if attachments or held_parts or facts:
         return False
     if any(substantive(i, client_names) for i in (items or {}).values()):
         return False
-    return not items or words < SHORT
+    read = any(substantive(i, client_names, facts_only=False) for i in (items or {}).values())
+    return not read or words < SHORT
 
 
 def thin_answer_items(asked: list[dict], answers: dict):
