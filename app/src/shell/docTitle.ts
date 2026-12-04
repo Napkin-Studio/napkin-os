@@ -51,6 +51,10 @@ const KIND: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'Research',
   'ie.napkin.brief-maker': 'Brief',
   'ie.napkin.territories': 'Territories',
+  // A deck or a production made from another document said only its source's name, so one client had a deck and a
+  // film both called "Copperell Refill · Territories 3" (os-bar-portals): they say what they are too.
+  'ie.napkin.deck-maker': 'Deck',
+  'ie.napkin.production': 'Production',
 }
 
 /**
@@ -63,6 +67,6 @@ export function spinoffTitle(source: string | null | undefined, sourceAppId: str
   const kind = KIND[targetAppId]
   const t = docTitle(source, sourceAppId)
   if (!kind || t.untitled) return null
-  const base = t.text.replace(/ · (Research|Brief|Territories)$/, '')
+  const base = t.text.replace(/ · (Research|Brief|Territories|Deck|Production)$/, '')
   return `${base} · ${kind}`
 }

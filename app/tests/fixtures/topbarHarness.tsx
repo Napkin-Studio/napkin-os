@@ -5,7 +5,7 @@ import '../../src/index.css'
 import '../../src/shell/nui/tokens.css'
 import '../../src/shell/nui/nui.css'
 import '../../src/shell/nui/shell.css'
-import Toolbar from '../../src/components/Toolbar'
+import Toolbar, { DocLine } from '../../src/components/Toolbar'
 import { barFrom } from '../../src/shell/appBar'
 
 const q = new URLSearchParams(location.search)
@@ -61,11 +61,14 @@ export function Harness() {
     if (id === 'redraft') setArmed(a => !a)
   }
   const doc = { ...base, bar: barFrom({ v: 1, items: items(armed) } as never), onBarAction: acted }
-  return createElement(Toolbar, {
-    agency: 'Napkin Studio', onAgency: noop, onHome: noop, needs: 0, onDecisions: noop, user: 'sam', onSignOut: noop,
-    account: { name: 'Sam Agent', initials: 'SA', line: 'Studio A' },
-    client: { name: 'Harbour Bakes', mono: 'HB', look: { cl: '#DA291C', ink: '#FFC72C' }, switcher: [{ id: 'c1', name: 'Harbour Bakes' }], onSwitch: noop },
-    doc,
-  } as never)
+  // The top bar, and the bottom line under it (os-bar-portals): the working chip and Decisions are the line's.
+  return createElement('div', null,
+    createElement(Toolbar, {
+      agency: 'Napkin Studio', onAgency: noop, onHome: noop, needs: 0, onDecisions: noop, user: 'sam', onSignOut: noop,
+      account: { name: 'Sam Agent', initials: 'SA', line: 'Studio A' },
+      client: { name: 'Harbour Bakes', mono: 'HB', look: { cl: '#DA291C', ink: '#FFC72C' }, switcher: [{ id: 'c1', name: 'Harbour Bakes' }], onSwitch: noop },
+      doc,
+    } as never),
+    createElement(DocLine, { doc: doc as never, needs: 1, onDecisions: noop }))
 }
 createRoot(document.getElementById('root')!).render(createElement(Harness))

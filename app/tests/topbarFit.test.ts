@@ -84,11 +84,13 @@ test('a draft brief at 1024, 1280 and 1440: the title, Portals and ⋯ stay; Sha
         const at = `${width}px, chip ${chip}`
         await frameHolds(page, width, at)
         if (chip) {
-          // the chip is the first to give way: once anything else has (level 2 and up), it shows its step alone
-          const label = await page.locator('[data-testid="agent-working"]').innerText()
-          const fit = Number(await page.locator('header.tb-locked').getAttribute('data-fit'))
-          if (fit >= 2) assert.match(label, /^\s*4\/4\s*$/, `the chip shrank to its step before anything else gave way at ${at}`)
+          // the agents at work are the bottom line's now (os-bar-portals), in full words: the top bar has room for neither
+          assert.equal(await page.locator('header.tb-locked [data-testid="agent-working"]').count(), 0, `nothing about the run on the top bar at ${at}`)
+          assert.match(await page.locator('[data-testid="bottom-line"] [data-testid="agent-working"]').innerText(), /Working · step 4\/4/, `the line says the agents work at ${at}`)
         }
+        const plate = (await page.getByTestId('plate').boundingBox())!
+        assert.ok(plate.x <= 1 && plate.height <= 29, `the plate sits in the line, at its left, at ${at} (${Math.round(plate.x)}, ${Math.round(plate.height)}px)`)
+        assert.ok(await page.locator('[data-testid="bottom-line"] [data-testid="decisions"]').isVisible(), `Decisions is on the line at ${at}`)
         const share = await shareRows(page)
         assert.ok(share[0].startsWith('Download PDF'), `Download PDF is first in Share at ${at} (${share.join(' | ')})`)
         assert.ok(share.some(r => r.startsWith('Send the client copy')), `the client copy has its row at ${at}`)

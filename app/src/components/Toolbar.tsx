@@ -20,16 +20,18 @@
 // Pure: everything it shows comes in as props, so a test can draw every state
 // with no host.
 
-import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { LogoSpinner } from '../brand/LogoSpinner'
 import { TrashConfirm } from '../shell/nui/TrashConfirm'
 import { accountItems, docMenuItems, linkList, plural, portalsInput, pressPortals, shareItems, type Account, type BarPlace, type ClientChip, type Crew, type DocBar, type LinkRow, type MenuItem } from './barMenus'
 import { PortalsPanel } from '../frame/Portals'
+import { BottomLine, DecisionsTab, Plate, type LineItem } from '../frame/BottomLine'
+import { asToolKey } from '../frame/tools'
 import { portalsOf } from '../frame/portalsModel'
 import { staticMarkSvg } from '../brand/deepOSvg'
 import { DeepOMark } from '../brand/DeepOMark'
 import type { MarkTarget } from './medallionMotion'
-import { modeOf, shortStep } from '../shell/appBar'
+import { modeOf } from '../shell/appBar'
 
 /** The tightest the document bar goes (the levels are listed where `fit` is kept). */
 const FIT_MAX = 7
@@ -44,7 +46,6 @@ import { DogfoodBadge } from '../dogfood/Dogfood'
 import { dogfoodState, subscribe as subscribeDogfood } from '../dogfood/recorder'
 import { betaNoticeOpener } from '../dogfood/notice'
 import { feedbackOpener } from '../dogfood/pointer'
-import { BarChips } from './AppBarItems'
 import { Pop } from '../shell/nui/Pop'
 import { usePop } from '../shell/nui/popKit'
 import { ToolIcon } from '../shell/nui/icons'
@@ -257,16 +258,6 @@ function AccountButton({ account, open, onMenu }: { account: Account; open: bool
   )
 }
 
-/** A job runs on the open document while you're on its sheet: the mock's status
- * chip, with the step while the run says it. The agent itself is in the side panel. */
-function JobChip({ crew, compact }: { crew: Crew; compact?: boolean }) {
-  const p = crew.progress
-  const word = crew.working ? crew.working.charAt(0).toUpperCase() + crew.working.slice(1) : 'Working'
-  const label = p ? `${word} · step ${p[0]}/${p[1]}` : word
-  const who = crew.agent ? roles.name(crew.agent) : 'An agent'
-  return <span className={compact ? 'tb-status tb-status-compact' : 'tb-status'} data-testid="agent-working" data-st="working" title={`${who} is ${crew.working}: ${label}`} aria-label={label}><i className="sdot" aria-hidden />{compact ? shortStep(label) : label}</span>
-}
-
 /** Decisions, with the needs-your-call count. */
 function DecisionsButton({ needs, onDecisions, open, waiting }: { needs: number; onDecisions?: () => void; open?: boolean; waiting?: boolean }) {
   // A question the crew stopped on is answered in the document; it counts as one call here (gaps.md X8).
@@ -291,8 +282,8 @@ function DecisionsButton({ needs, onDecisions, open, waiting }: { needs: number;
   )
 }
 
-/** The doc's name, centred: its tool's icon, the name in serif, "saved · valid ✓" under it; double-click (or Enter) renames.
- *  The document's menu is ⋯ now (features/os-bar-portals.clan), so the name is not a menu button. */
+/** The doc's name, centred: its tool's icon and the name in serif; double-click (or Enter) renames. The document's menu
+ *  is ⋯ now and its saved line is the bottom line's (features/os-bar-portals.clan), so the name is the name alone. */
 function DocName({ doc, renaming, setRenaming }: { doc: DocBar; renaming: boolean; setRenaming: (on: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const title = doc.loading ? null : (doc.title ?? 'No file open')
@@ -301,10 +292,6 @@ function DocName({ doc, renaming, setRenaming }: { doc: DocBar; renaming: boolea
     setRenaming(false)
     if (ok && v && v !== title) doc.onRename?.(v)
   }
-  const invalid = !!doc.validation && doc.validation !== 'OK'
-  const check = invalid ? 'not valid' : doc.trusted ? 'signed ✓' : 'valid ✓'
-  // Before there is a document to act on (the prompt, the crew at work): the name alone, as the mock.
-  const pre = !!modeOf(doc.bar ?? [])
   const can = !!doc.onRename && !renaming
   return (
     <span
@@ -330,7 +317,6 @@ function DocName({ doc, renaming, setRenaming }: { doc: DocBar; renaming: boolea
             onBlur={() => finish(true)}
           />
         ) : <b title={title ?? undefined}>{title ?? <LogoSpinner size="xs" label="Loading…" />}</b>}
-        {!pre && <small className="tba-saved" data-testid="saved-line">{doc.saved ? <>{doc.saved} · {check}</> : check}</small>}
       </span>
     </span>
   )
@@ -471,8 +457,6 @@ export default function Toolbar({
     )
   }
 
-  const invalid = !!doc.validation && doc.validation !== 'OK'
-
   // ── client review: the bar is the mode's ──────────────────────────────────
   if (doc.clientMode) {
     return (
@@ -516,19 +500,6 @@ export default function Toolbar({
           </div>
           <div className="tb-right">
             <span className="tb-tools">
-              {mode?.mode === 'working'
-                ? <span className={fit >= 1 ? 'tb-status tb-status-compact' : 'tb-status'} data-testid="working-chip" data-st="working" title={`Agents: ${mode.label || 'Working'}`} aria-label={mode.label || 'Working'}><i className="sdot" aria-hidden />{fit >= 1 ? shortStep(mode.label || 'Working') : mode.label || 'Working'}</span>
-                : doc.crew?.working ? <JobChip crew={doc.crew} compact={fit >= 1} /> : null}
-              {doc.isTemplate && <span className="ch-chip ch-chip-accent">Template</span>}
-              {doc.trusted && (
-                <span className="ch-chip ch-chip-ok" title="Signed by Napkin — scoped host capabilities enabled">Trusted</span>
-              )}
-              {invalid && (
-                <span className="ch-chip ch-chip-warn" title={doc.validation}>
-                  <span className="ch-chip-dot" />Something’s wrong with this file
-                </span>
-              )}
-              <BarChips bar={doc.bar ?? []} />
               {doc.onToggleEdit && doc.editMode && (
                 <button type="button" className="tba-btn tba-cont tba-primary" onClick={doc.onToggleEdit} aria-pressed title="Stop editing">
                   Done editing
@@ -549,7 +520,6 @@ export default function Toolbar({
             {right}
             {doc.crew && <CrewHere crew={doc.crew} mine={!!account} />}
             {me}
-            <DecisionsButton needs={needs} onDecisions={onDecisions} open={decisionsOpen} waiting={!!doc.crew?.waiting} />
           </div>
         </header>
       </div>
@@ -582,5 +552,57 @@ export default function Toolbar({
         </Pop>
       )}
     </div>
+  )
+}
+
+/** The run on the open document in words: the app's own step while it works, else the host's job ("Reading · step 1/4"). */
+function agentsAt(doc: DocBar): LineItem | null {
+  const mode = modeOf(doc.bar ?? [])
+  if (mode?.mode === 'working') return { key: 'agents', tone: 'run', node: mode.label || 'Working', title: `Agents: ${mode.label || 'Working'}`, testid: 'working-chip' }
+  const crew = doc.crew
+  if (!crew?.working) return null
+  const word = crew.working.charAt(0).toUpperCase() + crew.working.slice(1)
+  const label = crew.progress ? `${word} · step ${crew.progress[0]}/${crew.progress[1]}` : word
+  const who = crew.agent ? roles.name(crew.agent) : 'An agent'
+  return { key: 'agents', tone: 'run', node: label, title: `${who} is ${crew.working}: ${label}`, testid: 'agent-working' }
+}
+
+/**
+ * A document's bottom line (features/os-bar-portals.clan): the plate naming the tool (it opens the tool's page for
+ * this client until its card is built), then the state, the file's own word when it is a template, signed or
+ * broken, the tool's counts (its chips), when it was saved and the agents at work; powered by CLAN, and Decisions
+ * last. What the top bar showed of these (the saved line, the chips, the working chip, Decisions) is here now.
+ */
+export function DocLine({ doc, needs, onDecisions, decisionsOpen, powered, lineRef }: {
+  doc: DocBar; needs: number; onDecisions?: () => void; decisionsOpen?: boolean; powered?: ReactNode; lineRef?: Ref<HTMLElement>
+}) {
+  const tool = asToolKey(doc.toolKey)
+  const pre = !!modeOf(doc.bar ?? [])
+  const invalid = !!doc.validation && doc.validation !== 'OK'
+  const st = doc.state
+  const items: LineItem[] = []
+  if (st && !pre) items.push({ key: 'state', tone: st.locked || st.tone === 'ok' ? 'ok' : st.tone === 'warn' ? 'warn' : 'quiet', node: <b>{st.label}</b>, testid: 'line-state' })
+  if (doc.isTemplate) items.push({ key: 'template', node: 'Template' })
+  if (doc.trusted) items.push({ key: 'trusted', tone: 'ok', node: 'Signed by Napkin', title: 'Signed by Napkin — scoped host capabilities enabled' })
+  if (invalid) items.push({ key: 'invalid', tone: 'bad', node: 'Something’s wrong with this file', title: doc.validation })
+  for (const c of (doc.bar ?? []).filter(i => i.kind === 'chip')) {
+    if (c.kind !== 'chip') continue
+    items.push({ key: `chip:${c.label}`, tone: c.tone === 'warn' ? 'warn' : null, node: c.label, title: c.title || undefined })
+  }
+  if (doc.saved && !pre) items.push({ key: 'saved', node: doc.saved, testid: 'saved-line' })
+  const agents = agentsAt(doc)
+  if (agents) items.push(agents)
+  // A question the crew stopped on is answered in the document; it counts as one call here (gaps.md X8).
+  const waiting = !!doc.crew?.waiting
+  const count = needs + (waiting ? 1 : 0)
+  const asked = waiting ? 'the crew is waiting on your answer in the document' : ''
+  const said = needs ? `${needs} need${needs === 1 ? 's' : ''} your call${asked ? `, and ${asked}` : ''}` : asked || 'nothing needs your call'
+  return (
+    <BottomLine
+      lineRef={lineRef}
+      plate={tool ? <Plate tool={tool} onOpen={doc.onToolPage ? () => doc.onToolPage!.run() : undefined} title={doc.onToolPage?.label} /> : null}
+      items={items}
+      end={<>{powered}<DecisionsTab count={count} said={said} open={decisionsOpen} onOpen={onDecisions} /></>}
+    />
   )
 }

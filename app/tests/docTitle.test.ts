@@ -29,7 +29,15 @@ test('a Territories spin-off is called after its source, from a brief or from re
 test('a source with no title of its own, or a tool with no word, is left to the host', () => {
   assert.equal(spinoffTitle('Brief Maker', BRIEF, RESEARCH), null)
   assert.equal(spinoffTitle('', BRIEF, RESEARCH), null)
-  assert.equal(spinoffTitle('Ferryman', BRIEF, 'ie.napkin.deck-maker'), null)
+  assert.equal(spinoffTitle('Ferryman', BRIEF, 'ie.napkin.some-other-app'), null)
+})
+
+test('a deck or a production says what it is, so two made from one source never share a name (os-bar-portals)', () => {
+  const T = 'ie.napkin.territories', DECK = 'ie.napkin.deck-maker', PROD = 'ie.napkin.production'
+  assert.equal(spinoffTitle('Copperell Refill · Territories', T, DECK), 'Copperell Refill · Deck')
+  assert.equal(spinoffTitle('Copperell Refill · Territories', T, PROD), 'Copperell Refill · Production')
+  assert.equal(spinoffTitle('Copperell Refill launch', BRIEF, DECK), 'Copperell Refill launch · Deck')
+  assert.equal(spinoffTitle('Copperell Refill · Production', PROD, DECK), 'Copperell Refill · Deck', 'never one kind after another')
 })
 
 test('a new document is called by its tool\'s untitled word: the mock\'s "New brief", "New question"', () => {

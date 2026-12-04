@@ -18,7 +18,7 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import Toolbar, { AgencyPill, LinkPicker } from '../src/components/Toolbar.tsx'
+import Toolbar, { AgencyPill, DocLine, LinkPicker } from '../src/components/Toolbar.tsx'
 import { PortalsPanel } from '../src/frame/Portals.tsx'
 import { portalsOf, RUNNING_WARNING } from '../src/frame/portalsModel.ts'
 import { accountItems, deskItems, docMenuItems, linkList, linksOf, linksRead, madeFromOf, moreItems, portalsInput, pressPortals, shareItems, type DocBar } from '../src/components/barMenus.ts'
@@ -38,6 +38,8 @@ const bar = (props: Partial<Parameters<typeof Toolbar>[0]> = {}) => renderToStat
   agency: 'Studio A', onAgency: noop, onHome: noop, needs: 0, onDecisions: noop, ...props,
 }))
 const labels = (items: { label: string }[]) => items.map(i => i.label)
+// The bottom line (os-bar-portals): the plate, the state, the saved line, the chips, the agents at work, Decisions.
+const line = (d: DocBar, needs = 0, extra: Partial<Parameters<typeof DocLine>[0]> = {}) => renderToStaticMarkup(createElement(DocLine, { doc: d, needs, onDecisions: noop, ...extra }))
 // Portals as the bar builds it (it replaced the lineage chips, the linked chip and Continue in ▾; os-bar-portals).
 const portals = (d: DocBar, openLinkList?: () => void) => portalsOf(portalsInput(d, openLinkList))
 const panel = (d: DocBar, openLinkList?: () => void) => renderToStaticMarkup(createElement(PortalsPanel, { portals: portals(d, openLinkList), close: noop }))
@@ -145,17 +147,24 @@ test('a document: its tool icon and name with saved · valid under it, Portals a
     needs: 2, attention: true, decisionsOpen: true,
     doc: doc({ bar: items, isTemplate: true, trusted: true, validation: 'bad header', state: { label: 'Draft', tone: null, locked: false } }),
   })
-  for (const want of ['class="tba-name tba-brief"', '>Spring brief<', 'data-testid="portals"', '>Portals</button>', 'data-testid="share"', '>Share <span', 'data-testid="doc-more"', '>Saved<', '· not valid',
-    '>Template<', '>Trusted<', 'Something’s wrong with this file', '>0 errors<']) {
+  for (const want of ['class="tba-name tba-brief"', '>Spring brief<', 'data-testid="portals"', '>Portals</button>', 'data-testid="share"', '>Share <span', 'data-testid="doc-more"']) {
     assert.ok(html.includes(want), `bar shows ${want}`)
   }
+  // The saved line, the file's own word and the tool's chips are the bottom line's now (os-bar-portals).
+  const below = line(doc({ bar: items, isTemplate: true, trusted: true, validation: 'bad header', state: { label: 'Draft', tone: null, locked: false } }), 2)
+  for (const want of ['>Saved<', '>Template<', '>Signed by Napkin<', 'Something’s wrong with this file', 'title="bad header"', '>0 errors<', '<b>Draft</b>']) {
+    assert.ok(below.includes(want), `the bottom line shows ${want}`)
+    assert.ok(!html.includes(want), `the top bar no longer shows ${want}`)
+  }
+  assert.match(below, /data-testid="plate" data-tool="brief"/, 'the plate names the tool')
   assert.ok(!html.includes('>Build<') && !html.includes('>Check<'), 'no app buttons on the bar: they are in ⋯ (os-bar-portals)')
   assert.ok(!html.includes('Continue in'), 'Continue in is gone: Portals took its place')
   assert.ok(!html.includes('data-testid="state-pill"') && !html.includes('>Draft<'), 'no state pill in the bar (mock phase 26)')
   assert.doesNotMatch(html, /aria-haspopup="menu"[^>]*data-testid="doc-name"/, 'the name is not a menu: ⋯ is the document menu')
   assert.match(html, /data-testid="doc-more"[^>]*aria-haspopup="menu"/, '⋯ opens it')
   assert.match(html, /data-attention="true"/, 'the app you are in needs you: the medallion says so')
-  assert.match(html, /aria-expanded="true"[^>]*data-testid="decisions"/)
+  assert.doesNotMatch(html, /data-testid="decisions"/, 'Decisions is the bottom line\'s in a document')
+  assert.match(line(doc(), 2, { decisionsOpen: true }), /data-testid="decisions"[^>]*aria-expanded="true"/)
   const more = labels(moreItems(doc({ bar: items }), 'sam@studio-a', noop))
   assert.deepEqual(more, ['Rerun', 'Edit', 'Open…', 'Save as…', 'Present offline', 'Export', 'Where it came from', 'Show the file’s details', 'Sign out'])
   // ⋯ holds them now: the app's own (an older app's buttons, every one), then the document's; Sign out is the account's.
@@ -328,15 +337,19 @@ test('madeFromOf reads the direct parent the host holds, and nothing else', () =
   assert.equal(madeFromOf({ ...view, upstream: [{ ...view.upstream[0], path: 'store/r' }] })?.path, 'store/r', 'the chip opens it where the store can say')
 })
 
-test('one needs indicator: Decisions is amber with the count; the state pill never repeats it', () => {
+test('one needs indicator: Decisions, last on the bottom line, is amber with the count; the state never repeats it', () => {
   const html = bar({ needs: 2, attention: true, doc: doc({ state: { label: 'Draft', tone: null, locked: false } }) })
-  assert.match(html, /class="tb-decisions-btn has-needs"/)
-  assert.doesNotMatch(html, /Needs you \(/)
-  assert.doesNotMatch(bar({ needs: 0, doc: doc() }), /has-needs/, 'nothing needs a call: not amber')
+  const below = line(doc({ state: { label: 'Draft', tone: null, locked: false } }), 2)
+  assert.match(below, /class="fr-dec has-needs"/)
+  assert.match(below, /data-testid="needs-count">2</)
+  assert.doesNotMatch(below + html, /Needs you \(/)
+  assert.doesNotMatch(line(doc(), 0), /has-needs|needs-count/, 'nothing needs a call: not amber, no count')
   // A run waiting on the person's answer counts as one call (gaps.md X8), never "0" in amber.
-  const waiting = bar({ needs: 0, doc: doc({ crew: { people: [], waiting: true } }) })
+  const waiting = line(doc({ crew: { people: [], waiting: true } }), 0)
   assert.match(waiting, /has-needs/)
   assert.match(waiting, /data-testid="needs-count">1</)
+  // The desk keeps Decisions in its top bar: it has no bottom line.
+  assert.match(bar({ needs: 3 }), /class="tb-decisions-btn has-needs"/)
   // The medallion reacts only for the open app, and never on the desk.
   assert.match(html, /data-testid="medallion-mark" data-state="needs"/)
   assert.doesNotMatch(bar({ needs: 0, doc: doc() }), /data-state="needs"/)
@@ -395,16 +408,15 @@ test('Portals holds what the lineage chips said; the crew is people only, and a 
   // Agents at work: Portals says so first, before anything is made from it (red-team 2026-12-03, #28).
   assert.deepEqual(p.warnings, [RUNNING_WARNING])
   assert.match(html, /aria-label="In this document: Sam \(you\); an agent is writing"/)
-  assert.ok(html.indexOf('data-testid="crew"') < html.indexOf('data-testid="decisions"'), 'the crew sits before Decisions')
-  // the agent is never drawn in the bar (owner, 2026-11-09): only the job chip says one works
-  assert.match(html, /data-testid="agent-working"[^>]*data-st="working"[^>]*><i class="sdot"[^>]*><\/i>Writing<\/span>/)
-  assert.doesNotMatch(html, /class="nk-ag"/, 'no agent sphere in the bar')
-  const knowing = bar({ doc: doc({ crew: { people: [{ name: 'Sam', initials: 'SA', you: true }], working: 'reading', agent: 'knowledge', progress: [1, 4] } }) })
-  assert.match(knowing, /aria-label="In this document: Sam \(you\); the Knowledge agent is reading"/)
-  assert.match(knowing, />Reading · step 1\/4<\/span>/)
-  assert.doesNotMatch(knowing, /class="nk-ag"/)
-  const idle = bar({ doc: doc({ crew: { people: [{ name: 'Sam', initials: 'SA', you: true }], working: null } }) })
-  assert.doesNotMatch(idle, /agent-working/, 'no job: no chip')
+  // the agent is never drawn in the bar (owner, 2026-11-09): the bottom line says one works (os-bar-portals)
+  assert.doesNotMatch(html, /agent-working|class="nk-ag"/, 'nothing about the run on the top bar')
+  assert.match(line(d), /class="fr-li fr-li-run"[^>]*data-testid="agent-working"><i class="fr-li-dot"[^>]*><\/i>Writing<\/span>/)
+  const kd = doc({ crew: { people: [{ name: 'Sam', initials: 'SA', you: true }], working: 'reading', agent: 'knowledge', progress: [1, 4] } })
+  assert.match(bar({ doc: kd }), /aria-label="In this document: Sam \(you\); the Knowledge agent is reading"/)
+  assert.match(line(kd), />Reading · step 1\/4<\/span>/)
+  assert.match(line(kd), /title="Knowledge agent is reading: Reading · step 1\/4"/, 'who is at work, on its title, as the job chip said it')
+  const idle = doc({ crew: { people: [{ name: 'Sam', initials: 'SA', you: true }], working: null } })
+  assert.doesNotMatch(line(idle), /agent-working/, 'no job: nothing said')
   assert.deepEqual(portals(doc()).warnings, [], 'nothing at work: no warning')
 })
 
@@ -625,8 +637,9 @@ test('the bar: who and where on the left, the document centred, then what you ca
   const dock = html.indexOf('dock-connected'), chip = html.indexOf('data-testid="client-chip"'), app = html.indexOf('id="tb-app"'), right = html.indexOf('class="tb-right"')
   assert.ok(dock > 0 && dock < chip && chip < app && app < right)
   assert.ok(html.indexOf('data-testid="medallion"') < app && html.indexOf('data-testid="doc-name"') > app && html.indexOf('data-testid="doc-name"') < right)
-  const order = ['data-testid="portals"', 'data-testid="share"', 'data-testid="doc-more"', 'data-testid="account-button"', 'data-testid="decisions"'].map(k => html.indexOf(k))
-  assert.ok(order.every((x, i) => x > right && (i === 0 || x > order[i - 1])), 'Portals, Share, ⋯, you, Decisions, in that order')
+  const order = ['data-testid="portals"', 'data-testid="share"', 'data-testid="doc-more"', 'data-testid="account-button"'].map(k => html.indexOf(k))
+  assert.ok(order.every((x, i) => x > right && (i === 0 || x > order[i - 1])), 'Portals, Share, ⋯, you, in that order')
+  assert.match(line(doc()), /data-testid="decisions"/, 'Decisions is last on the bottom line')
   assert.match(html, /class="tb-locked tb-centred"/, 'the three-column bar that centres the name')
   assert.match(html, /title="Back to Client A"/, 'in a document the chip goes back to its client')
 })
