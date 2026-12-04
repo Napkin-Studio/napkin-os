@@ -4639,7 +4639,7 @@
       catch(e){ finish({ok:false, why:'error'}); }
     });
   }
-  // A failed export: plain words, and a Try again that runs the same export. Stays up until pressed or dismissed.
+  // A failed export: plain words, and a Try again that runs the same export. Stays up for 15 seconds; Export in the bar tries again after that.
   function exportFailed(kind, style, res){
     var t=document.getElementById('toast'), words=kind==='pdf'?'The PDF did not come through. Try again, or save as a web page (HTML) and print it.'
       :'The file did not come through. Try again.';
