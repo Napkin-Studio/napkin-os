@@ -24,6 +24,7 @@ import { usePanels } from '../chrome/panels'
 import './shell.css'
 import { useProjectName } from '../useDownload'
 import { nameParts } from './nameParts'
+import { clientLook, initialsOf } from '@napkin/app/shell/agency/clients'
 
 export interface Crumb { label: string; onClick?: () => void }
 
@@ -89,12 +90,14 @@ function MenuButton({ label, testid, className, title, children }: { label: Reac
 /** The film's client, after the pill: back to the client's Productions in the studio. Absent while unknown. */
 function ClientChip({ client }: { client: { id: string; name: string } | null }) {
   if (!client) return null
-  const mono = client.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('')
+  // The studio's own monogram and colour (agency/clients.ts), so the chip is the one the desk shows (UAT, 2026-12-04: "1" on black for "1W" on maroon).
+  const mono = initialsOf(client.name)
+  const look = clientLook(client.id, client.name)
   const href = studioHref() ? `/#client-${client.id}` : null
   return (
     <button type="button" className="tb-client" data-testid="client-chip" title={href ? `Back to ${client.name}` : client.name}
       onClick={() => { if (href) location.assign(href) }}>
-      <span className="tb-cdot" aria-hidden="true">{mono}</span><span className="tb-cname">{client.name}</span>
+      <span className="tb-cdot" aria-hidden="true" style={{ background: look.cl, color: look.ink }}>{mono}</span><span className="tb-cname">{client.name}</span>
     </button>
   )
 }

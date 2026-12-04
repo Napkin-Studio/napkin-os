@@ -720,3 +720,23 @@ test('the plate wears an amber dot when another of this client\'s documents in t
   assert.match(waits, /data-testid="plate"[^>]*aria-label="Brief: 1 other brief needs you"/, 'its words, for a screen reader')
   assert.match(waits, /data-testid="plate"[^>]*title="1 other brief needs you\. /, 'and on hover')
 })
+
+test('the client chip is the same in the studio and the Production Tool: one monogram rule, one colour (UAT 2026-12-04)', async () => {
+  const shared = await import('../src/shell/agency/clients.ts')
+  const desk = await import('../src/shell/nui/deskData.ts')
+  const model = await import('../src/shell/landing/model.ts')
+  assert.equal(shared.initialsOf('1wk'), '1W', 'one word: its first two characters, as the desk shows')
+  assert.equal(shared.initialsOf('Halden Hardware'), 'HH')
+  assert.equal(model.initialsOf, shared.initialsOf, 'the desk reads the shared rule')
+  assert.equal(desk.clientLook, shared.clientLook, 'and the shared colour')
+  assert.deepEqual(shared.clientLook('cli_838ff13f', '1wk'), shared.hashLook('cli_838ff13f'), 'no registry entry: the hashed colour')
+  const chip = readFileSync('../production-tool/web/src/ui/shell/ShellBar.tsx', 'utf8')
+  assert.match(chip, /import \{ clientLook, initialsOf \} from '@napkin\/app\/shell\/agency\/clients'/, 'Production imports the same two')
+  assert.match(chip, /const mono = initialsOf\(client\.name\)/)
+  assert.match(chip, /style=\{\{ background: look\.cl, color: look\.ink \}\}/, 'and wears the colour')
+})
+
+test('on the studio\'s glass the bottom line takes the strong tint, so its words read over a light page in dark mode (UAT 2026-12-04)', () => {
+  const css = readFileSync('src/components/chrome.css', 'utf8')
+  assert.match(css, /\.ch-doc-glass \.ch-footer\.fr-line \{ background: var\(--glass-strong\); \}/)
+})
