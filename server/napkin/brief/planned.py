@@ -1286,6 +1286,21 @@ class PlannedBriefJob(BriefJob):
         return d
 
     def _place(self, rv, ev):
+        # Last deterministic pass after all review rewrites. The assumption prefix is data for other tools;
+        # scrub only the spoken placeholder clause and move its ask into the client questions.
+        scrubbed, scrub_questions, placeholder_left = checks.scrub_placeholders(
+            self.whole, lambda k: LABELS.get(k, k))
+        for key, value in scrubbed.items():
+            self.whole[key]["value"] = value
+        if scrub_questions:
+            question_part = self.whole.setdefault("open_questions", {"value": [], "basis": "assumption"})
+            existing_questions = question_part.get("value")
+            if not isinstance(existing_questions, list):
+                existing_questions = [existing_questions] if existing_questions else []
+                question_part["value"] = existing_questions
+            existing_questions.extend(scrub_questions)
+        if placeholder_left:
+            self.caps.runlog.note("placeholder_left", parts=placeholder_left)
         patch, decisions = {}, []
         mat_ids = [m.id for m in self.mats if m.readable]
         plan_id = self.plan_dec["id"] if self.plan_dec else None

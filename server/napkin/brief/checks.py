@@ -106,6 +106,9 @@ def facts(whole: dict) -> dict:
             ph = placeholder_in(t)
             if ph:
                 f["placeholder"] = ph
+            voice = model_voice(t)
+            if voice:
+                f["model_voice"] = voice
         if f:
             out[k] = f
     return out
@@ -115,9 +118,16 @@ def facts(whole: dict) -> dict:
 # assumption mark at its start is a flag the sheet draws as a tag, never words in the sentence). The leading mark itself is
 # not counted: _spoken takes it off first.
 _PLACEHOLDER = re.compile(
-    r"(?i)(?:\b(?:to be (?:confirmed|decided|agreed|finali[sz]ed|advised)|to confirm(?=\s*(?:[:;.,)]|$))|"
-    r"t\.?b\.?[cda]\b\.?|not yet (?:known|decided|agreed)|pending (?:client|confirmation))\b|"
-    r"\[[^\]]{0,40}(?:confirm|tbc|tbd|tba|insert|placeholder|client name|brand name|project name)[^\]]{0,40}\])")
+    r"(?i)(?:\b(?:to be (?:confirmed|decided|agreed|finali[sz]ed|advised|supplied)|to confirm(?=\s*(?:[:;.,)]|$))|"
+    r"t\.?b\.?[cda]\b\.?|not yet (?:known|decided|agreed|set)|pending (?:client|confirmation)|"
+    r"awaiting (?:the\s+)?(?:client|confirmation|sign[\s-]?off)|we (?:still )?need to confirm|"
+    r"(?:client|customer|brand)\s+will\s+(?:advise|provide|supply|set)|"
+    r"to confirm once|to be set once\b|"
+    r"(?:client|customer|brand|team)\s+to\s+(?:supply|provide|confirm|set|advise)|"
+    r"to supply(?=\s*(?:[:;.,)]|once\b|$))|"
+    r"(?:targets?|figures?|dates?|budgets?|splits?|numbers?)\s+to\s+confirm|"
+    r"is for the (?:client|brand) to (?:set|decide|confirm))\b|"
+    r"\[[^\]]{0,40}(?:confirm|tbc|tbd|tba|insert|placeholder|blocker|important|client name|brand name|project name)[^\]]{0,40}\])")
 _PLACEHOLDER_FIGURE = re.compile(r"(?<![A-Za-z])(?:XX+%?|[£$€]X+)(?![A-Za-z])")  # a figure left as XX%, £X
 
 
@@ -125,6 +135,74 @@ def placeholder_in(text: str) -> str | None:
     """The first placeholder phrase in a part's spoken words, or None."""
     m = _PLACEHOLDER.search(text or "") or _PLACEHOLDER_FIGURE.search(text or "")
     return m.group(0) if m else None
+
+
+_VOICE = re.compile(r"(?i)\b(?:we infer that|we propose\b|this brief is written to)\b")
+
+
+def model_voice(text: str) -> str | None:
+    """The first phrase where the writer talks about writing the brief."""
+    m = _VOICE.search(text or "")
+    return m.group(0) if m else None
+
+
+def scrub_placeholders(whole: dict, label=lambda k: k) -> tuple[dict, list[str], list[str]]:
+    """Remove a trailing placeholder clause or parenthetical, preserving the stored assumption mark.
+
+    Return changed part values, questions for the client and part keys that still need a planner's attention.
+    """
+    changed, questions, left = {}, [], []
+    for k, entry in whole.items():
+        if k == "open_questions" or not isinstance(entry, dict):
+            continue
+        value = entry.get("value")
+        values = value if isinstance(value, list) else [value]
+        output, cuts = [], []
+        for item in values:
+            if not isinstance(item, str):
+                output.append(item)
+                continue
+            original = item
+            mark = _LEAD_MARK.match(item)
+            head = item[:mark.end()] if mark else ""
+            body = item[len(head):]
+            hit = _PLACEHOLDER.search(body) or _PLACEHOLDER_FIGURE.search(body)
+            if hit:
+                # Find the matched pair that actually encloses this hit. A
+                # preceding clause's '(' must not pair with a later clause's ')'.
+                stack, enclosing = [], None
+                for pos, char in enumerate(body):
+                    if char == "(":
+                        stack.append(pos)
+                    elif char == ")" and stack:
+                        opening = stack.pop()
+                        if opening < hit.start() < pos and hit.end() <= pos + 1:
+                            enclosing = (opening, pos)
+                if enclosing:
+                    opening, closing = enclosing
+                    cuts.append(body[opening + 1:closing].strip())
+                    body = (body[:opening].rstrip() + body[closing + 1:]).strip()
+                else:
+                    separators = list(re.finditer(r"[;,—–]\s*|\s+-\s+", body[:hit.start()]))
+                    tail = body[hit.end():]
+                    if separators and body[:separators[-1].start()].strip() and not re.search(r"[;.!?]", tail):
+                        start = separators[-1].start()
+                        cuts.append(body[separators[-1].end():].strip(" .;,-—–"))
+                        body = body[:start].rstrip(" ,;—–-") + "."
+                body = re.sub(r"\s+([.,;:])", r"\1", body)
+                item = head + body
+            output.append(item)
+            if item == original and hit:
+                left.append(k)
+                # This is not safe to edit automatically. Keep the mark and
+                # give the planner a concrete follow-up as well as surfacing it.
+                questions.append(f"{label(k)}: resolve the placeholder '{hit.group(0)}' with the client?")
+        if cuts:
+            changed[k] = output if isinstance(value, list) else output[0]
+            questions.extend(f"{label(k)}: {cut[:1].upper() + cut[1:]}?" for cut in cuts if cut)
+        if any(isinstance(x, str) and placeholder_in(_LEAD_MARK.sub("", x)) for x in output):
+            left.append(k)
+    return changed, questions, list(dict.fromkeys(left))
 
 
 # the parts that state what is known: a question to the client there belongs in the open questions alone (acceptance run A6,
@@ -201,6 +279,8 @@ def revisions(whole: dict) -> list[dict]:
         if f.get("placeholder"):
             why.append(f"it says '{f['placeholder']}': write your best complete proposal plainly, with no 'to confirm', "
                        "'TBC', 'TBD', 'to be decided' or placeholder; what only the client can answer stays in the open questions")
+        if f.get("model_voice"):
+            why.append(f"it says '{f['model_voice']}': say it as the brief, not as the writer")
         if f.get("invented_person"):
             why.append(f"it invents a named person ('{f['invented_person']}') the brief never gives: describe the group from the brief's "
                        "data instead, with no name, age, city or habits the brief does not state")
