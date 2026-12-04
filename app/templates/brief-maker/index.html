@@ -1656,8 +1656,9 @@
   function patch(p,v,opts){ if(window.clan) return window.clan.patchData(p,v,opts||{actor:'human',pinned:false}); }
   function esc(s){ return String(s==null?'':s).replace(/[&<>\x22\x27]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function arr(v){ return Array.isArray(v)?v:[]; }
-  // An asset's address: each part of its name encoded, so a stored name can never close the attribute it sits in.
-  function assetUrl(n){ return clanScheme+'/assets/'+String(n==null?'':n).split('/').map(encodeURIComponent).join('/'); }
+  // An asset's address: each part of its name encoded, so a stored name can never close the attribute it sits in,
+  // and an empty, "." or ".." part is left out (a URL parser reads even "%2E%2E" as ".."), so a name stays in /assets/.
+  function assetUrl(n){ return clanScheme+'/assets/'+String(n==null?'':n).split('/').filter(function(p){ return p&&!/^\.+$/.test(p); }).map(encodeURIComponent).join('/'); }
   // A link a person can follow: only http, https and mailto. Anything else (javascript:, data:, a bare word) is
   // printed as words, never as a link (feature brief-lost-drafts, WP01).
   function safeUrl(u){ u=String(u==null?'':u).trim(); return /^(https?:\/\/|mailto:)[^\s\x22\x27<>]+$/i.test(u)?u:''; }

@@ -122,6 +122,9 @@ test('an asset named to break out of its attribute is encoded', () => {
   assert.equal(url, 'clan://localhost/assets/a%22%20onerror%3D%22x.png')
   assert.doesNotMatch(`<img src="${c.esc(url)}">`, /" onerror/)
   assert.equal(c.assetUrl('kit/logo one.png'), 'clan://localhost/assets/kit/logo%20one.png', 'a folder in the name still resolves')
+  assert.equal(c.assetUrl('../chain'), 'clan://localhost/assets/chain', 'a name cannot climb out of /assets/')
+  for (const n of ['../../x', './../x', 'a/../../x', '%2e%2e/x', '...'])
+    assert.ok(new URL(c.assetUrl(n).replace('clan://localhost', 'http://h')).pathname.startsWith('/assets/'), n)
   // the pictures on the sheet escape their address too
   assert.match(fn('renderBoards'), /'<img src="'\+esc\(url\)\+'"/)
 })
