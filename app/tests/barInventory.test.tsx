@@ -233,6 +233,13 @@ test('Portals › Made from: Update on a draft when the source changed; a locked
     assert.ok(html.includes(want), `Portals draws ${want}`)
   }
   assert.match(html, /class="fr-chip fr-t-research"/, 'each tool carries its small plate')
+  // Option A, Rings (owner 2026-12-04): each chip sits in its tool's portal ring; a document not made yet, an empty one.
+  assert.match(html, /<span class="fr-ring fr-t-research" aria-hidden="true"><i class="fr-chip fr-t-research"/, 'Made from: the chip inside its ring')
+  assert.match(html, /<span class="fr-ring fr-t-deck" aria-hidden="true"><i class="fr-chip fr-t-deck"/, 'Made into: the chip inside its ring')
+  assert.match(html, /data-testid="portals-make"><span class="fr-tool fr-tool-big"><span class="fr-ring fr-t-\w+ fr-ring-new"/, 'Make: an empty, dashed ring')
+  const css = readFileSync('src/frame/frame.css', 'utf8')
+  assert.match(css, /\.fr-pop:has\(> \.fr-portals\)[^{]*\{ animation: fr-iris/, 'the panel opens as an iris')
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.fr-pop, \.fr-ring::before, \.fr-pv svg \{ animation: none/, 'and is still under reduced motion')
 })
 
 test('Portals on a brief: Production is a target like the others, and picking it spins the brief off (features/production-spinoff.clan)', () => {

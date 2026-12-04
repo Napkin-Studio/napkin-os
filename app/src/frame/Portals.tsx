@@ -15,10 +15,18 @@ export function ToolChip({ tool }: { tool: ToolKey | null }) {
   return <i className={`fr-chip${tool ? ` fr-t-${tool}` : ''}`} aria-hidden />
 }
 
+/** The tool's chip inside its portal ring (owner 2026-12-04, option A "Rings"): a ring in the tool's colours, dark at
+ *  the centre, so each row reads as a way in. A document not made yet gets an empty dashed ring. */
+export function Ring({ tool, unmade }: { tool: ToolKey | null; unmade?: boolean }) {
+  return <span className={`fr-ring${tool ? ` fr-t-${tool}` : ''}${unmade ? ' fr-ring-new' : ''}`} aria-hidden><ToolChip tool={tool} /></span>
+}
+
 function Row({ row, close }: { row: PortalsRow; close: (refocus: boolean) => void }) {
   return (
     <div className={`fr-row${row.tone ? ` fr-row-${row.tone}` : ''}`} data-testid="portals-row" data-key={row.key}>
-      <span className="fr-tool"><ToolChip tool={row.tool} />{row.toolName}</span>
+      <Ring tool={row.tool} />
+      <span className="fr-body">
+      <span className="fr-tool">{row.toolName}</span>
       {row.open
         ? <button type="button" role="menuitem" className="fr-title" title={`Open ${row.title}`} onClick={() => { close(true); row.open!() }}>{row.title}</button>
         : <span className="fr-title">{row.title}</span>}
@@ -33,6 +41,7 @@ function Row({ row, close }: { row: PortalsRow; close: (refocus: boolean) => voi
           ))}
         </span>
       )}
+      </span>
     </div>
   )
 }
@@ -40,7 +49,7 @@ function Row({ row, close }: { row: PortalsRow; close: (refocus: boolean) => voi
 function Make({ m, close }: { m: PortalsMake; close: (refocus: boolean) => void }) {
   return (
     <div className="fr-make" data-testid="portals-make">
-      <span className="fr-tool fr-tool-big"><ToolChip tool={m.tool} />{m.name}</span>
+      <span className="fr-tool fr-tool-big"><Ring tool={m.tool} unmade />{m.name}</span>
       <small>{m.hint}{m.made > 0 && <> · <em>{m.made} already made</em></>}</small>
       <button type="button" role="menuitem" className="fr-b" aria-label={`${m.button} ${m.name}: ${m.hint}`}
         data-dogfood={`portals: make ${m.name}`} onClick={() => { close(true); m.run() }}>{m.button}</button>
