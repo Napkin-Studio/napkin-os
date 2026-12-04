@@ -121,7 +121,7 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
     rowOf: (k: string) => rows[k] ?? null, docId: () => 'doc_1',
     valToText: (v: unknown, t: string) => (v == null ? '' : t === 'list' ? (Array.isArray(v) ? v.join('\n') : String(v)) : String(v)),
     short: (s: string) => String(s).slice(0, 48),
-    approveLocked: () => !!o.locked, docLocked: () => !!(o.locked || o.docLocked), isLocked: (k: string) => (o.kept ?? []).includes(k), isConf: () => false,
+    approveLocked: () => !!o.locked, docLocked: () => !!(o.locked || o.docLocked), isLocked: (k: string) => (o.kept ?? []).includes(k), isConf: () => false, isInternal: () => false, assumed: () => false, hasVal: (v: unknown) => v != null && v !== '',
     reopenedOf: (k: string) => o.reopened?.[k] ?? null, reopenReason: (r: { reason?: string }) => r.reason ?? '', canWrite: (k: string) => !o.locked || !!o.reopened?.[k],
     layoutItems: () => FIELDS.map(f => ({ key: f.key })), layoutIndex: (items: { key: string }[], k: string) => items.findIndex(i => i.key === k), layoutCanStep: () => [true, true],
     kindOf: () => 'prose', notesHtml: () => '', openQs: () => (data.open_questions as string[]).map((q, i) => ({ i, raw: q, q, kind: null, a: '' })),
@@ -131,7 +131,7 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
     hostPost: (...a: unknown[]) => { posts.push(a); return Promise.resolve({ ok: true }) }, hostErrText: () => '',
     select: (k: string | null) => { calls.push(`select:${k}`) },
   }
-  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText']
+  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'intBtn', 'asmBooth', 'bindAsm', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText']
   const body = `${names.map(n => fn(BM, n)).join('\n')}
     return { ${names.join(',')}, edit: function(){ return EDIT; }, setSel: function(k){ SEL=k; } };`
   const T = new Function(...Object.keys(env), body)(...Object.values(env)) as Record<string, (...a: unknown[]) => unknown> & { edit(): null | { el: El; reason: string; err: string; saving: boolean } }

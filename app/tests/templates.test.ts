@@ -1614,7 +1614,7 @@ test('switched on, every box at its limit is two content sheets, nothing named a
   // over its limit a new box steps down like the others, and a part that rests on an assumption carries the tag
   const over = g.gridBody(ctxOf({ ...v, media_roles: ['To confirm: ' + words(4 * 20)], measurement: [words(120)] }))
   assert.deepEqual(over.warnings.map(w => [w.key, w.step]).sort(), [['measurement', 3], ['media_roles', 2]])
-  assert.equal((over.html.match(/class="tc"/g) || []).length, 1, 'the list box carries the to-confirm tag from its first item')
+  assert.equal((over.html.match(/class="tc"/g) || []).length, 0, 'no assumption tag on a list box either')
   assert.doesNotMatch(over.html, /To confirm:/)
   // a brief that has neither part prints the missing box and the gate names them
   const bare = g.gridBody(ctxOf({}))
@@ -2092,7 +2092,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
   // what prints: the sheet draws the mark as the box's corner tag, and the sentence reads clean
   const g = grid()
   const out = g.gridBody(ctxOf({ audience: data.audience, insight: data.insight }))
-  assert.equal((out.html.match(/<span class="tc"[^>]*>assumption<\/span>/g) || []).length, 1, 'only the rejected part carries the tag')
+  assert.equal((out.html.match(/class="tc"|assumption/gi) || []).length, 0, 'no assumption tag on the sheet: the Booth shows it')
   assert.match(out.html, /People skip dinner\./)
   assert.doesNotMatch(out.html, /To confirm: People/)
   // the toast names it
@@ -2155,9 +2155,8 @@ test('a part the draft marks "To confirm:" prints a corner tag, not the words in
   assert.equal(g.gridFlag('Easy. To confirm: later'), false, 'only a leading mark counts')
   const ctx = (v: Record<string, unknown>) => ({ get: (k: string) => v[k], hasVal, cit: { marks: {}, notes: [] }, info: [], project: 'P', client: 'C', version: '1' })
   const marked = g.gridBody(ctx({ insight: 'To confirm: Tension here.', background: 'Plain fact.' })).html
-  assert.match(marked, /class="tc"[^>]*>assumption</)
+  assert.doesNotMatch(marked, /class="tc"|assumption/i, 'no assumption tag in the grid export')
   assert.doesNotMatch(marked, /To confirm: Tension/)
-  assert.equal((marked.match(/class="tc"/g) || []).length, 1, 'one tag, only on the marked box')
 })
 
 // ── the shared fields snippet: the source card (OS-layer contract §8.3) ─────
@@ -3743,11 +3742,12 @@ test('the panel’s Show as and Tone save through saveLayout with a decision tha
   assert.match(fn(BM, 'fieldRow'), /row\.className='row k-'\+kd\+toneClass\(lk\.tone\)/)
   assert.match(fn(BM, 'fieldRow'), /shown\(v\)/, 'the stored assumption prefix is removed from visible words')
   assert.match(fn(BM, 'fieldRow'), /as="block" keep/, 'the shared snippet leaves the page’s clean words in place')
-  assert.match(fn(BM, 'asmTag'), /Confirmed with the client/, 'the tag has an explicit confirmation action')
+  assert.doesNotMatch(fn(BM, 'fieldRow'), /asmTag|asm-confirm|Assumption/, 'the page carries no assumption tag: the Booth shows it')
+  assert.match(fn(BM, 'asmBooth'), /Confirmed with the client/, 'the Booth has the explicit confirmation action')
 })
 
 type SC = { sheetCells(cells: Cell[], ctx: object, rows: number[] | null): string }
-const sheetCellsOf = () => lift<SC>(BM, ['sheetCells', 'kindOf', 'toneClass', 'sentencesOf', 'boxGaps', 'exportMarkHtml', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'asmTag'],
+const sheetCellsOf = () => lift<SC>(BM, ['sheetCells', 'kindOf', 'toneClass', 'sentencesOf', 'boxGaps', 'exportMarkHtml', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText'],
   { AS_KINDS: AS, GRID_COLS: 12, arr, esc, hasVal: (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length), isMeta: (k: string) => ['client', 'project_name', 'budget_and_scope'].includes(k), headOf: (f: FieldDef) => f.label })
 
 test('print draws every kind and tone: prose, bullets, callout, statement, field; tint and inverse; Confidential kept', () => {
@@ -3799,7 +3799,7 @@ test('assumption marks and open question notes are display-only in agency and cl
   const ctx = { get: (k: string) => vals[k as keyof typeof vals], fieldOf: fdef, conf: [], cells, look: {} }
   const print = sheetCellsOf()
   const agency = print.sheetCells(cells, { ...ctx, copy: 'agency' }, null)
-  assert.match(agency, />Assumption</)
+  assert.doesNotMatch(agency, /Assumption/i, 'the agency sheet carries no assumption tag either')
   assert.match(agency, /One clear proposition\./)
   assert.doesNotMatch(agency, /To confirm:/)
   assert.doesNotMatch(agency, /blocker|important/i, 'the stored priority prefix is dropped in every export')
@@ -3831,12 +3831,12 @@ test('assumption confirmation waits for the host patch to be recorded', async ()
 test('plain export and client copy use clean words while stored assumption marks survive', () => {
   const vals = { insight: 'To confirm: One clear proposition.', open_questions: ['[blocker] Confirm the date? — Left open: waiting for client'] }
   const f = lift<{ exportField(field: FieldDef, nums: number[]): string; copyVal(key: string, value: unknown, copy: string): unknown }>(BM,
-    ['exportField', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qText', 'arr', 'isConf', 'exportMarkHtml', 'esc', 'hasVal'],
+    ['exportField', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qText', 'arr', 'isConf', 'isInternal', 'internalList', 'exportMarkHtml', 'esc', 'hasVal'],
     { get: (k: string) => vals[k as keyof typeof vals],
     qText: (v: string) => v.replace(/^\s*\[(blocker|important)\]\s*/i, ''), arr,
     isConf: () => false, confList: () => [], exportMarkHtml: () => '', esc, hasVal: (v: unknown) => v != null && v !== '' })
   const html = f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'Strategy' } as FieldDef, [])
-  assert.match(html, /Assumption/)
+  assert.doesNotMatch(html, /Assumption/i, 'the plain export carries no assumption tag')
   assert.match(html, /One clear proposition\./)
   assert.doesNotMatch(html, /To confirm:/)
   assert.deepEqual(f.copyVal('open_questions', vals.open_questions, 'client'), ['Confirm the date?'])
@@ -5839,4 +5839,46 @@ test('Brief Maker: an attachment carries its own file name as label; the stored 
   assert.equal(got[0].name, 'document-1795538546841-0.txt', 'the stored name: the host reads the file by it')
   assert.equal(got[0].label, 'copperell-brand-notes.txt')
   assert.equal('label' in got[1], false, 'a label that is the name adds nothing')
+})
+
+test('Booth shows the assumption for an assumed part; clean parts show nothing', () => {
+  const data: Record<string, unknown> = { insight: 'To confirm: One clear proposition.', background: 'Plain fact.', open_questions: ['To confirm: x?'] }
+  const env = { get: (k: string) => data[k], hasVal: (v: unknown) => v != null && v !== '', esc }
+  const b = lift<{ asmBooth(f: FieldDef): string; chipsHtml(f: FieldDef): string }>(BM, ['asmBooth', 'gridFlag', 'assumed'], { ...env })
+  const html = b.asmBooth({ key: 'insight' } as FieldDef)
+  assert.match(html, /Assumed by the Brief agent/)
+  assert.match(html, /data-asm="insight"[^>]*>Confirmed with the client</)
+  assert.doesNotMatch(html, /To confirm/)
+  assert.equal(b.asmBooth({ key: 'background' } as FieldDef), '')
+  assert.equal(b.asmBooth({ key: 'open_questions' } as FieldDef), '')
+  assert.match(fn(BM, 'chipsHtml'), /sp-chip-c warn">Assumption</, 'the Booth chip row names it, as Research’s panel chips do')
+  assert.match(fn(BM, 'renderSelPart'), /id="spAsm">'\+asmBooth\(f\)/)
+})
+
+test('Internal only: the client copy omits the part, the agency copy keeps it and Confidential is unchanged', () => {
+  const cells: Cell[] = [{ key: 'insight', row: 1, col: 1, w: 12, as: 'text' } as Cell, { key: 'background', row: 2, col: 1, w: 12, as: 'text' } as Cell,
+    { key: 'barrier', row: 3, col: 1, w: 12, as: 'text' } as Cell]
+  const vals = { insight: 'Secret margin worry.', background: 'Sales fell.', barrier: 'Price.' }
+  const ctx = { get: (k: string) => vals[k as keyof typeof vals], fieldOf: fdef, conf: [] as string[], cells, look: {}, internal: ['insight'] }
+  const print = sheetCellsOf()
+  const client = print.sheetCells(cells, { ...ctx, copy: 'client' }, null)
+  assert.doesNotMatch(client, /Secret margin worry|<span>Insight<\/span>/, 'its words never reach the client copy')
+  assert.match(client, /Sales fell\./)
+  const agency = print.sheetCells(cells, { ...ctx, copy: 'agency' }, null)
+  assert.match(agency, /Secret margin worry\./)
+  assert.match(agency, /Internal only/)
+  // Confidential still shows to the client, untagged.
+  const conf = print.sheetCells(cells, { ...ctx, internal: [], conf: [], copy: 'client' }, null)
+  assert.match(conf, /Secret margin worry\./)
+  assert.doesNotMatch(conf, /Internal only|conftag/)
+  // sheetCtx leaves the part out of the items, the cells and so the citations the client copy prints.
+  assert.match(fn(BM, 'sheetCtx'), /hid\.indexOf\(it\.key\)===-1/)
+  assert.match(fn(BM, 'sheetCtx'), /conf:copy==='client'\?\[\]:confList\(\)/, 'Confidential keeps its meaning')
+  // The mark is its own additive list; the older documents stay valid.
+  assert.match(fn(BM, 'toggleInternal'), /patch\('internal_fields'/)
+  assert.match(fn(BM, 'toggleConf'), /patch\('confidential_fields'/)
+  const schema = JSON.parse(page('brief-maker/schema.json'))
+  assert.equal(schema.properties.internal_fields.type, 'array')
+  assert.ok(!(schema.required || []).includes('internal_fields'))
+  assert.match(fn(BM, 'intBtn'), /Internal only \(hidden from the client copy\)/)
 })
