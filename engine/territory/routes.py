@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -55,6 +56,14 @@ class Config:
 
 
 CONFIG = Config()
+
+#: After a cross, may the Review agent move a route A or B already had (on, the default), or only the new crossed routes (0/false/no/off)?
+ENV_CROSS_MOVES_EARLIER = "NAPKIN_TERRITORY_CROSS_MOVES_EARLIER"
+
+
+def cross_moves_earlier(environ=None) -> bool:
+    v = str((os.environ if environ is None else environ).get(ENV_CROSS_MOVES_EARLIER) or "").strip().lower()
+    return v not in ("0", "false", "no", "off")
 
 #: The default crew. Headings are about the brief in general, never one brief; the planner may edit them (crew is a member of the document).
 CREW = [
@@ -492,8 +501,10 @@ def _action(kind: str, text: str, ids: list[str], seed: str) -> dict:
             "undone": False}
 
 
-def _review(llm, ctx: Ctx, doc: dict, crew: list[dict], ts: list[dict], groups: dict, *, only: set | None = None, allow_gap: bool = True) -> dict:
-    """The Review agent's pass: fix close pairs (``only``: just pairs that touch these route ids), then one gap. Returns
+def _review(llm, ctx: Ctx, doc: dict, crew: list[dict], ts: list[dict], groups: dict, *, only: set | None = None, allow_gap: bool = True,
+            movable: set | None = None) -> dict:
+    """The Review agent's pass: fix close pairs (``only``: just pairs that touch these route ids; ``movable``: only these routes may be the one
+    moved), then one gap. Returns
     ``{routes, crew, actions, groups, dropped, new_expedition?}``; ``ts`` is what is on the compass now. A fix is made only if it improves the spread."""
     crew_by, order = {c["id"]: c for c in crew}, {c["id"]: n for n, c in enumerate(crew)}
     by = {t["id"]: t for t in ts}
@@ -505,6 +516,10 @@ def _review(llm, ctx: Ctx, doc: dict, crew: list[dict], ts: list[dict], groups: 
         if len(jobs) >= CONFIG.max_pair_fixes:
             break
         mover, other = _mover(by[p["a"]], by[p["b"]], order)
+        if movable is not None and mover["id"] not in movable:
+            if other["id"] not in movable:
+                continue
+            mover, other = other, mover
         if mover["id"] in claimed or other["id"] in claimed or mover["crew"] not in crew_by:
             continue
         claimed |= {mover["id"], other["id"]}
@@ -731,7 +746,8 @@ def steer(doc: dict, llm, crew_id: str, kind: str, by: str, *, with_: str | None
           at: str | None = None) -> tuple[dict, list[str]]:
     """A person's instruction to ONE crew member: ``further``, ``pull``, ``cross`` (with ``with_``) or ``stop``. Only that heading goes out
     again: every other call is one the run already made (or is not made), so nothing else is paid for. Routes of that heading that are only found
-    are replaced; a route with a world is parked, never thrown away. Returns ``(doc, refusals in words)``; never raises. The instruction is on
+    are replaced; a route with a world is parked, never thrown away. A ``cross`` replaces nothing: every route A and B had stays, and the crossed
+    routes are added under A (refused once the live routes are at ``CONFIG.max_routes``). Returns ``(doc, refusals in words)``; never raises. The instruction is on
     record in the trail (``expeditions[].steer``) and, for the decision history, ``steer_decision``."""
     def refuse(*w):
         return doc, list(w)
@@ -747,6 +763,12 @@ def steer(doc: dict, llm, crew_id: str, kind: str, by: str, *, with_: str | None
     other = crew.get(with_ or "") if kind == "cross" else None
     if kind == "cross" and (other is None or with_ == crew_id):
         return refuse("To cross two crew members, say which other one.")
+    if kind == "cross":
+        ts0 = doc.get("territories") or []
+        if len(_live(ts0)) >= CONFIG.max_routes:
+            return refuse(f"There are already {CONFIG.max_routes} live routes. Kill or park some before crossing two agents.")
+        if len(ts0) + CONFIG.per_heading > contract.limit("territories"):
+            return refuse("This run holds as many routes as it can. Remove some before crossing two agents.")
     entry = {"kind": kind, "by": who, "at": at or gates.now(), **({"with": with_} if kind == "cross" else {})}
     d = copy.deepcopy(doc)
     e = next(x for x in d["expeditions"] if x["crew"] == crew_id)
@@ -757,23 +779,29 @@ def steer(doc: dict, llm, crew_id: str, kind: str, by: str, *, with_: str | None
     ctx, counted = Ctx(doc, facts, findings, sources, marks), _Calls(llm)
     member, ts = crew[crew_id], d["territories"]
     others_live = [t for t in ts if t["crew"] != crew_id]
+    near = ts if kind == "cross" else others_live          # a cross keeps A's routes, so the new ones must land away from them too
     origin = {"kind": kind, "from": [crew_id, with_] if kind == "cross" else [crew_id]}
     start = start_from(ctx, list(crew.values()), crew_id) if member["direction"] != "custom" else None
-    hd = run_heading(counted, ctx, member, list(crew.values()), landed=_landed(others_live), origin=origin, taken={t["id"] for t in others_live}, start=start,
+    hd = run_heading(counted, ctx, member, list(crew.values()), landed=_landed(near), origin=origin, taken={t["id"] for t in near}, start=start,
                      steer=_steer_text(kind, [t for t in ts if t["crew"] == crew_id and t["status"] == "live"], other))
     if hd["error"]:
         return refuse(hd["error"].rstrip(".") + ". Nothing was changed.")
     if not hd["routes"]:
         return refuse("That trail came back with nothing that rests on what was carried. Nothing was changed.")
     try:
-        res = _checks(counted, ctx, hd["routes"], list(crew.values()), context=_live(others_live), min_keep=1)
+        res = _checks(counted, ctx, hd["routes"], list(crew.values()), context=_live(near), min_keep=1)
     except Exception as ex:   # noqa: BLE001
         return refuse((str(ex) if ex.__class__.__name__ == "CapReached" else "The checks on the new routes stopped before they finished.") + " Nothing was changed.")
     new = [_apply(t, res) for t in hd["routes"]]
-    mine_now = [dict(t, status="parked") if t.get("state") == "developed" else None for t in ts if t["crew"] == crew_id]
-    d["territories"] = [*others_live, *[t for t in mine_now if t], *new]
+    new_ids = {n["id"] for n in new}
+    if kind == "cross":
+        d["territories"] = [*ts, *new]
+    else:
+        mine_now = [dict(t, status="parked") if t.get("state") == "developed" else None for t in ts if t["crew"] == crew_id]
+        d["territories"] = [*others_live, *[t for t in mine_now if t], *new]
     groups = {k: v[1] for k, v in res["sort"].items()}
-    rev = _review(counted, ctx, d, list(crew.values()), d["territories"], groups, only={n["id"] for n in new}, allow_gap=False)
+    movable = new_ids if kind == "cross" and not cross_moves_earlier() else None
+    rev = _review(counted, ctx, d, list(crew.values()), d["territories"], groups, only=new_ids, allow_gap=False, movable=movable)
     d["territories"], groups = themed(rev["routes"], rev["groups"]), rev["groups"]
     d["actions"] = [*(d.get("actions") or []), *rev["actions"]][-contract.limit("actions"):]
     for x in d["expeditions"]:
