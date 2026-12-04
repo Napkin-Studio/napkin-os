@@ -390,7 +390,8 @@ export function accountItems(account: Account | undefined, user?: string | null,
  * Napkin's systems, never from the client (owner, 2026-11-13).
  */
 export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' | 'bar' | 'onBarAction'>): MenuItem[] {
-  const client = (doc.bar ?? []).find(b => b.kind === 'button' && b.id === 'client')
+  // A tool may offer it on its own button or as a choice in its Export menu.
+  const client = (doc.bar ?? []).find(b => b.kind === 'button' && (b.id === 'client' || b.menu?.some(m => m.id === 'client')))
   const send = !doc.locked
     ? { label: 'Send the client copy', hint: 'Lock it first: the client sees the version you lock', run: () => {}, disabled: true, apart: true }
     : client && doc.onBarAction

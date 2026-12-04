@@ -499,6 +499,7 @@
   @media (prefers-reduced-motion: reduce){.walker .wk-who,.walker .wk-fig{animation:none}}
   .toast{position:fixed;bottom:calc(22px + var(--clan-bottom,0px));left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:var(--r-pill);font-size:13px;font-weight:500;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .25s var(--ease),transform .25s var(--ease);z-index:50;max-width:calc(100vw - 32px)}
   .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast-retry{pointer-events:auto;margin-left:10px;padding:3px 10px;border:1px solid currentColor;border-radius:var(--r-pill);background:transparent;color:inherit;font:inherit;cursor:pointer}
 
   @media (max-width:860px){
     .meet{grid-template-columns:1fr;gap:14px;max-width:560px}
@@ -2321,7 +2322,7 @@
     var tab='<div class="lab"><b>'+esc(c.num)+'</b>'+esc(c.label)+(cf?'<span class="cf">Confidential</span>':'')+'</div>', body, missing='<p class="todo">Missing: ask the Brief agent to write this part.</p>';
     if(c.kind==='sources'){
       var l=exportSourcesList({notes:c.notes||arr(ctx.cit&&ctx.cit.notes)});
-      body=l?'<div class="src">'+l+'</div>':(c.done?'<p>All listed on the previous sheet.</p>':'<p>No outside sources were cited. Every claim rests on the client’s brief and on proposals marked to confirm.</p>');
+      body=l?'<div class="src">'+l+'</div>':(c.done?'<p>All listed on the previous sheet.</p>':'<p>No outside sources were cited. Every claim rests on the client’s brief.</p>');
     } else if(c.kind==='list'){
       var its=c.items||gridItems(v);
       body=its.length?'<ul>'+its.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>'+(mk?'<p class="mk">'+mk+'</p>':'')
@@ -4477,27 +4478,39 @@
         +'<\/body><\/html>';
     });
   }
-  // Which sheets run past their footer once drawn. Measured in a hidden frame, so the app's own styles stay as they are.
-  // A frame that cannot be measured within `wait` ms reports null, never an empty list: an unchecked sheet is not a fitting one.
+  // Which sheets run past their footer once drawn. Measured in this page, in a closed-off shadow tree that carries the grid's own
+  // styles: an app frame is sandboxed without same-origin, so a frame inside it cannot be read (sheetMeasure says the same).
+  // Reports null when the sheets could not be measured within `wait` ms; measureGrid decides what that means.
   function gridOverflow(doc, wait){
     return new Promise(function(res){
-      var f=document.createElement('iframe'), done=false;
-      f.setAttribute('aria-hidden','true'); f.style.cssText='position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;visibility:hidden';
-      function end(bad){ if(done) return; done=true; try{ document.body.removeChild(f); }catch(e){} res(bad); }
-      f.onload=function(){ try{
-        var bad=[];
-        [].forEach.call(f.contentDocument.querySelectorAll('.sheet'),function(sh,i){
-          var rows=sh.querySelectorAll('.row'), ft=sh.querySelector('.foot');
-          var wide=[].some.call(sh.querySelectorAll('.box'),function(b){ return b.scrollWidth>b.clientWidth+1; });
-          if(wide||(rows.length&&ft&&rows[rows.length-1].getBoundingClientRect().bottom>ft.getBoundingClientRect().top)) bad.push(i+1); });
-        end(bad); }catch(e){ end(null); } };
-      f.srcdoc=doc; document.body.appendChild(f);
+      var done=false, box=null;
+      function end(bad){ if(done) return; done=true; try{ if(box) box.remove(); }catch(e){} res(bad); }
+      try{
+        var m=/<body[^>]*>([\s\S]*)<\/body>/.exec(doc), st=/<style>([\s\S]*?)<\/style>/.exec(doc);
+        if(!m||!st||!document.body.attachShadow) return end(null);
+        box=document.createElement('div'); box.setAttribute('aria-hidden','true');
+        box.style.cssText='position:absolute;left:-10000px;top:0;width:900px;visibility:hidden;pointer-events:none';
+        // The grid's `body` rule moves to the wrapper that stands in for the body.
+        var css=st[1].replace(/(^|\x7D)body\x7B/g,function(x,a){ return a+'.gbody\x7B'; });
+        box.attachShadow({mode:'open'}).innerHTML='<style>'+css+'</style><div class="gbody">'+m[1]+'</div>';
+        document.body.appendChild(box);
+        var root=box.shadowRoot;
+        setTimeout(function(){ try{
+          var bad=[];
+          [].forEach.call(root.querySelectorAll('.sheet'),function(sh,i){
+            var rows=sh.querySelectorAll('.row'), ft=sh.querySelector('.foot');
+            var wide=[].some.call(sh.querySelectorAll('.box'),function(b){ return b.scrollWidth>b.clientWidth+1; });
+            if(wide||(rows.length&&ft&&rows[rows.length-1].getBoundingClientRect().bottom>ft.getBoundingClientRect().top)) bad.push(i+1); });
+          end(bad); }catch(e){ end(null); } }, 60);
+      }catch(e){ end(null); return; }
       setTimeout(function(){ end(null); },wait);
     });
   }
-  // Measure once; a slow browser gets one more go with a longer wait. Still null means the sheets could not be checked.
+  // Measure once; a slow browser gets one more go with a longer wait. Still null: the fit could not be checked, and that must not
+  // stop the export (it never arrived at all before). The sheets print as laid out, and GRID_UNCHECKED tells the planner to look.
+  var GRID_UNCHECKED=false;
   function measureGrid(doc){
-    return gridOverflow(doc,4000).then(function(bad){ return bad||gridOverflow(doc,8000); });
+    return gridOverflow(doc,4000).then(function(bad){ return bad||gridOverflow(doc,8000); }).then(function(bad){ GRID_UNCHECKED=bad===null; return bad||[]; });
   }
   // The grid export: the default. The parts that ran over their box are named in LAST_GRID_WARNINGS.
   var LAST_GRID_WARNINGS=[], LAST_GRID_OVERFLOW=[];
@@ -4559,7 +4572,7 @@
   function doExport(kind, style){
     if(EXPORTING){ toast('An export is already running.'); return; }
     EXPORTING=true;
-    return Promise.resolve(exportOnce(kind, style)).catch(function(e){ toast('Export failed: '+e); }).then(function(){ EXPORTING=false; });
+    return Promise.resolve().then(function(){ return exportOnce(kind, style); }).catch(function(e){ toast('Export failed: '+e); }).then(function(){ EXPORTING=false; });
   }
   function exportOnce(kind, style){
     if(!(window.clan&&window.clan.exportDoc)){ toast('Export needs the Napkin host.'); return; }
@@ -4569,7 +4582,7 @@
     var ctx={get:get, hasVal:hasVal}, gaps=gridGaps(ctx);
     if(gridHollow(ctx)){
       toast(gridHeld(ctx)<4?'Not exported: there is hardly anything in this brief yet. Tell '+WRITER+' about the client, the audience and the budget, then export.'
-        :'Not exported: almost everything here is a guess. Tell '+WRITER+' what the client, the research or you know, or choose Plain PDF or Plain HTML.');
+        :'Not exported: almost everything here is a guess. Tell '+WRITER+' what the client, the research or you know, or choose Text-only PDF.');
       return;
     }
     if(!gaps.length) return runExport(kind, style);
@@ -4590,12 +4603,7 @@
     return buildExportHTML(style, tight).then(function(html){
       // The sheet: a page that could not be measured is not printed.
       if(style!=='plain'&&style!=='grid'&&html==null){
-        toast('Not exported: this browser could not lay the sheet out on its pages. Try again, or use Plain PDF or Plain HTML.');
-        return null;
-      }
-      // Fail closed: sheets that could not be measured are not printed.
-      if(style==='grid'&&LAST_GRID_OVERFLOW===null){
-        toast('Not exported: this browser could not check that every sheet fits. Try again, or use Plain PDF or Plain HTML.');
+        toast('Not exported: this browser could not lay the sheet out on its pages. Try again, or use Text-only PDF.');
         return null;
       }
       if(style==='grid'&&LAST_GRID_OVERFLOW.length){
@@ -4614,10 +4622,32 @@
       }
       if(style==='grid'&&LAST_GRID_WARNINGS.length) toast('Printed smaller to fit its box: '+LAST_GRID_WARNINGS.map(function(w){ return w.label.toLowerCase(); }).join(', ')+'.');
       var base=(get('project_name')||'brief').replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
-      return window.clan.exportDoc(kind,base,html).then(function(res){
-        if(res&&res.ok===false) toast('Could not start export.');
+      if(style==='grid'&&GRID_UNCHECKED) toast('Exported without the fit check: look over both sheets before you send them.');
+      return exportWithWatchdog(kind,base,html).then(function(res){
+        if(res&&res.ok===false) exportFailed(kind, style, res);
         else if(rejected.length) toast(notApprovedWords(rejected)); });
     }).catch(function(e){ toast('Export failed: '+e); });
+  }
+  // The host answers an export once the file is made. If it never does (the server's PDF renderer hung) or says no, the page
+  // does not wait on "Preparing PDF…": it says so and offers a retry. -> {ok, why} always, within EXPORT_WAIT_MS.
+  var EXPORT_WAIT_MS=75000;
+  function exportWithWatchdog(kind, base, html){
+    return new Promise(function(res){
+      var done=false, t=setTimeout(function(){ finish({ok:false, why:'timeout'}); }, EXPORT_WAIT_MS);
+      function finish(v){ if(done) return; done=true; clearTimeout(t); res(v); }
+      try{ Promise.resolve(window.clan.exportDoc(kind,base,html)).then(function(r){ finish(r&&r.ok===false?{ok:false, why:'refused'}:(r||{ok:true})); }, function(){ finish({ok:false, why:'error'}); }); }
+      catch(e){ finish({ok:false, why:'error'}); }
+    });
+  }
+  // A failed export: plain words, and a Try again that runs the same export. Stays up until pressed or dismissed.
+  function exportFailed(kind, style, res){
+    var t=document.getElementById('toast'), words=kind==='pdf'?'The PDF did not come through. Try again, or save as a web page (HTML) and print it.'
+      :'The file did not come through. Try again.';
+    if(!t||!t.appendChild){ toast(words); return; }
+    t.textContent=words+' '; t.classList.add('on'); clearTimeout(t._t);
+    var b=document.createElement('button'); b.type='button'; b.textContent='Try again'; b.className='toast-retry';
+    b.onclick=function(){ t.classList.remove('on'); doExport(kind, style); };
+    t.appendChild(b); t._t=setTimeout(function(){ t.classList.remove('on'); },15000);
   }
   // Save · PDF and its other ways to save are the OS bar's (the side tab design): each is an ACTIONS
   // entry, sent in barItems; past the two the bar shows, they sit in the document menu.
@@ -5628,6 +5658,7 @@
     draftNow('', true);
   }
   var ACTIONS={
+    export:function(){ doExport('pdf'); },
     pdf:function(){ doExport('pdf'); },
     redraft:redraftClick,
     lock:function(){ lockClick(); },
@@ -5655,16 +5686,15 @@
     }
     var A=approveLocked(), l=lockState(), re=A&&arr(l&&l.reopened).length>0, L=docLocked();
     // The sheet is on screen: the agents are idle unless Draft it again is running (the bar drops a stale "working" chip).
-    var items=[{kind:'run', working:draftLive()}, {kind:'button', id:'pdf', label:'Save · PDF', primary:true, title:'The page as it prints, on A4'}];
+    var items=[{kind:'run', working:draftLive()}, {kind:'button', id:'export', label:'Export', primary:true, title:'Save the brief as a PDF or a web page', menu:[
+      {id:'pdf', label:'Brief PDF', title:'The page as it prints, on A4'},
+      {id:'client', label:L?'Client copy PDF':'Client copy PDF · lock first', title:L?'The locked sheet, every part in it, for the client':'Lock the brief first: the client sees the version you lock'},
+      {id:'gridPdf', label:'Two-page grid PDF', title:'The grid template: two sheets of boxes'},
+      {id:'plainPdf', label:'Text-only PDF', title:'The plain layout as a PDF, without the grid'},
+      {id:'html', label:'Web page (HTML)', title:'The sheet as a standalone web page'}]}];
     // stays: the first press only arms it, so a menu holding it stays open and shows 'Click again to redraft' (A7)
     if(!A) items.push({kind:'button', id:'redraft', label:REDRAFT_ARMED?'Click again to redraft':'Draft it again', stays:!REDRAFT_ARMED, disabled:draftLive(), title:'Run every agent again on the same ask. Parts you wrote yourself are kept, with a suggestion beside them.'});
     if(A&&!re){ items.push({kind:'button', id:'unlock', label:'Unlock', title:'Unlock the brief to change it'}); items.push({kind:'button', id:'reopen', label:'Reopen a part…', title:'A part reopens for a change the client asked for'}); }
-    items.push({kind:'button', id:'client', label:'Client copy · PDF', disabled:!L, title:L?'The locked sheet, every part in it, for the client':'Lock the brief first: the client sees the version you lock'});
-    items.push({kind:'button', id:'html', label:'Save · HTML', title:'The sheet as a standalone web page'});
-    items.push({kind:'button', id:'gridPdf', label:'Grid PDF', title:'The grid template: two sheets of boxes, as before the new page'});
-    items.push({kind:'button', id:'gridHtml', label:'Grid HTML', title:'The grid template as a web page'});
-    items.push({kind:'button', id:'plainPdf', label:'Plain PDF', title:'The plain layout as a PDF, without the grid'});
-    items.push({kind:'button', id:'plainHtml', label:'Plain HTML', title:'The plain layout, without the grid'});
     return items;
   }
   var BAR_LAST=null;
@@ -5972,7 +6002,7 @@
       var v=ctx.get(f.key), has=hasVal(v), conf=arr(ctx.conf).indexOf(f.key)!==-1, mk=exportMarkHtml((ctx.marks||{})[f.key]);
       var st=ctx.styleOf?ctx.styleOf(f.key):'', sa=st?' style="'+st+'"':'', kd=kindOf(f, c.as);
       var lines=f.type==='list'&&kd!=='prose'&&kd!=='bullets';
-      var val=!has?'<div class="val empty">'+(isMeta(f.key)?'not given':'Not written yet.')+'</div>'
+      var val=!has?'<div class="val empty">'+(isMeta(f.key)?'not given':'—')+'</div>'
         :lines?'<div class="val"'+sa+'>'+(Array.isArray(v)?v:[v]).map(function(x){ return '<p>'+esc(String(x))+'</p>'; }).join('')+mk+'</div>'
         :f.type==='list'||kd==='bullets'?'<div class="val"'+sa+'><ul>'+sentencesOf(v).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>'+mk+'</div>'
         :'<div class="val'+(kd==='statement'?' spp':'')+'"'+sa+'>'+esc(String(v))+mk+'</div>';
@@ -6020,9 +6050,9 @@
     +"body.flow,body.paged{min-height:0}"
     +"@media screen{.paged .sheet.a4.page{margin:18px auto;box-shadow:0 1px 4px rgba(0,0,0,.18)}body.paged{background:#d9d4ca!important}}"
     +"@media print{.sheet.a4.page{margin:0}}";
-  var SHEET_PRINT_CSS=".sheet.a4.page{width:794px;max-width:none;margin:0 auto;height:1123px;min-height:0;overflow:hidden;box-shadow:none;border-radius:0;border:0;position:relative;background:var(--paper);break-after:page;page-break-after:always}"
+  var SHEET_PRINT_CSS=".sheet.a4.page{width:794px;max-width:none;margin:0 auto;height:1122px;min-height:0;overflow:hidden;box-shadow:none;border-radius:0;border:0;position:relative;background:var(--paper)}"
+    +".sheet.a4.page + .sheet.a4.page{break-before:page;page-break-before:always}"
     +".flow .sheet.a4.page{height:auto;overflow:visible}"
-    +".sheet.a4.page:last-child{break-after:auto;page-break-after:auto}"
     +".sheet.a4.page::after{display:none}"
     +".sheet.a4.page .pgrid > .row:hover{background:none;box-shadow:none}"
     +".sheet.a4.page.appx .srcs ol{padding-left:22px;font-size:12px;line-height:1.55;color:var(--ink2)}.sheet.a4.page.appx .srcs li{margin:5px 0}.sheet.a4.page.appx .srcs a{color:var(--ink);word-break:break-all}"
