@@ -75,7 +75,7 @@ def item_rule(key: str) -> str:
     return next((c["test"].rstrip(".") for c in f.get("rubric", []) if c["id"] == "max_items"), "")
 
 
-def facts(whole: dict) -> dict:
+def facts(whole: dict, verbatim=()) -> dict:
     """What code measured, per part the Review agent judges or that has a limit."""
     out = {}
     for k, e in whole.items():
@@ -83,13 +83,23 @@ def facts(whole: dict) -> dict:
         if not t:
             continue
         f = {}
-        own = e.get("basis") == "client"  # the client's own words are written out, not cut to a limit
-        cap = None if own else max_items(k)
+        own = e.get("basis") == "client"
+        cap = max_items(k)
         if cap and isinstance(e.get("value"), list):
-            f["items"], f["max_items"] = len([x for x in e["value"] if text_of(x)]), cap
-        lim = None if own else limit(k)
+            countable = [x for x in e["value"] if text_of(x) and not (k == "mandatories" and any(
+                _norm_copy(span) in _norm_copy(text_of(x)) for span in verbatim))]
+            f["items"], f["max_items"] = len(countable), cap
+        lim = limit(k)
         if lim:
-            f["words"], f["limit"] = len(t.split()), lim
+            words = len(t.split())
+            if k == "mandatories":
+                normalized = _norm_copy(t)
+                for span in verbatim:
+                    occurrence = _norm_copy(span)
+                    if occurrence and occurrence in normalized:
+                        words -= len(occurrence.split())
+                        normalized = normalized.replace(occurrence, "", 1)
+            f["words"], f["limit"] = max(0, words), lim
         if k in ONE_SENTENCE:
             f["sentences"] = len(_sentences(t))
         if k == "single_minded_proposition":
@@ -102,6 +112,10 @@ def facts(whole: dict) -> dict:
             asks = asked_in(t)
             if asks:
                 f["asks"] = asks[:2]
+        if k in ("mandatories", "budget_and_scope"):
+            tender = tender_lines(t)
+            if tender:
+                f["tender_terms"] = len(tender)
         if k != "open_questions":
             ph = placeholder_in(t)
             if ph:
@@ -109,6 +123,77 @@ def facts(whole: dict) -> dict:
         if f:
             out[k] = f
     return out
+
+
+_VERBATIM_CUE = re.compile(r"\b(?:representative\s+example|warning|must\s+read|word\s+for\s+word|verbatim|must\s+run)\b", re.I)
+_TENDER = re.compile(r"\b(?:insurance|indemnity|GDPR|data\s+processing\s+agreement|freedom\s+of\s+information|FOI|payment\s+terms?|invoices?|conflict\s+declarations?|tender\s+submission|procurement)\b", re.I)
+_CREATIVE_INSTRUCTION = re.compile(r"\b(?:show|say|include|feature|use|avoid|must\s+appear|must\s+not|do\s+not|never|carry|display|promote|mention|collect|capture|request|obtain|secure|record|ask)\b", re.I)
+
+
+def tender_lines(text: str) -> list[str]:
+    """Tender/procurement lines with no instruction for the creative work."""
+    return [line.strip() for line in re.split(r"(?<=[.!?;])\s+|\n+", text or "")
+            if _TENDER.search(line) and not _CREATIVE_INSTRUCTION.search(line)]
+
+
+def verbatim_required(text: str) -> list[str]:
+    """Client copy explicitly presented as fixed wording, in its original spelling and punctuation."""
+    found = []
+    for line in (text or "").splitlines():
+        if not _VERBATIM_CUE.search(line):
+            continue
+        quoted = [m.group(1).strip() for m in _QUOTED.finditer(line)]
+        if quoted:
+            found.extend(q for q in quoted if len(q.split()) >= 2)
+            continue
+        m = re.search(r"(?i)(?:representative\s+example|warning|must\s+read|word\s+for\s+word|must\s+run|verbatim)\s*(?::|[-—])?\s*(.+)", line)
+        if m:
+            val = m.group(1).strip().strip('"“”\'‘’ ')
+            if len(val.split()) >= 2:
+                found.append(val)
+    return list(dict.fromkeys(found))
+
+
+def _norm_copy(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def verbatim_held(whole: dict, capture: str) -> list[str]:
+    """Restore any required client wording in Mandatories; return spans restored for word-limit accounting."""
+    required = verbatim_required(capture)
+    if not required:
+        return []
+    entry = whole.setdefault("mandatories", {"value": [], "basis": "client"})
+    value = entry.get("value")
+    items = list(value) if isinstance(value, list) else ([value] if isinstance(value, str) and value.strip() else [])
+    normalized = [_norm_copy(text_of(x)) for x in items]
+    for span in required:
+        norm = _norm_copy(span)
+        if norm in " ".join(normalized):
+            continue
+        items.append(f'Client wording: “{span}”')
+        normalized.append(_norm_copy(items[-1]))
+    entry["value"] = items
+    entry["basis"] = "client"
+    return required
+
+
+def remove_tender_terms(whole: dict) -> bool:
+    """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work."""
+    changed = False
+    for key in ("mandatories", "budget_and_scope"):
+        entry = whole.get(key) or {}
+        value = entry.get("value")
+        if isinstance(value, list):
+            kept = [x for x in value if not (_TENDER.search(text_of(x)) and not _CREATIVE_INSTRUCTION.search(text_of(x)))]
+            changed |= len(kept) != len(value)
+            entry["value"] = kept
+        elif isinstance(value, str):
+            pieces = re.split(r"(?<=[.!?])\s+|\n+", value)
+            kept = [x for x in pieces if not (_TENDER.search(x) and not _CREATIVE_INSTRUCTION.search(x))]
+            changed |= len(kept) != len(pieces)
+            entry["value"] = " ".join(kept)
+    return changed
 
 
 # Placeholder wording inside a part (Sai, 2026-12-03: "no text saying to be decided": a part is a finished proposal; the
@@ -180,10 +265,10 @@ def invented_person(text: str) -> str:
     return ""
 
 
-def revisions(whole: dict) -> list[dict]:
+def revisions(whole: dict, verbatim=()) -> list[dict]:
     """The parts code sends back, each with the instruction: only what it can measure."""
     out = []
-    for k, f in facts(whole).items():
+    for k, f in facts(whole, verbatim=verbatim).items():
         why = []
         if f.get("limit") and f["words"] > f["limit"] * MARGIN:
             why.append(f"it is {f['words']} words and the limit is {f['limit']}: cut it to at most {f['limit']} words, keeping what matters most")
