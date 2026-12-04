@@ -56,8 +56,11 @@ after a prefix (a key containing letters such as "eur" or "cost" would trip the 
 | `ideas{id_idea}` (≤150) | `text*` (1-280), `kind*` (`idea`, `question`, `line`, `reference`, `execution`), `by*` (`person`, `agent`), `agent` (when `by: agent`: `core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `who` (an `id_person`), `from` (an `id_insight`), `parents` (≤4 `id_idea`: built on, or combined from), `batch` (`b_` + hex: the cards one request made), `push` (`seed`, `same`, `opposite`, `next`, `rival`, `words`, `combine`), `instruction` (≤300: the person's words given to the agent), `rests_on` (≤8 board cites), `suggested` (≤8 board cites nobody has accepted), `theme` (an `id_theme` or null), `placed` (true when a person put it in its theme), `state*` (`live`, `aside`), `picture` (asset id), `at*` |
 | `themes{id_theme}` (≤12) | `name*` (1-60), `line` (≤240), `rests_on` (≤8), `named_by*` (`person`, `agent`), `order*` (0-11), `was` (`{name, line}`: what a redesign replaced, for undo) |
 | `people{id_person}` (≤12) | `name*` (1-40), `out` (taken out; their cards keep the name), `you` (the signed-in person) |
-| `look` (`x-clan-appearance`) | `cards{id_idea: {x, y}}` (a card a person dragged), `zoom`, `show` (`all`, `room`), `arrange` (`cards`, `themes`), `speaker` (an `id_person`) |
 | `undo` (≤20) | `{label, writes: [{path, before}]}`: undo is a new write that puts `before` back |
+
+**`board_look`** (top-level, `x-clan-appearance`: the host rolls appearance writes into one entry and reads that flag on
+top-level members only): `cards{id_idea: {x, y}}` (a card a person dragged), `zoom`, `show` (`all`, `room`), `arrange`
+(`cards`, `themes`), `speaker` (an `id_person`).
 
 Ids: `id_idea` `^id_[0-9a-f]{6,12}$`, `id_theme` `^th_[0-9a-f]{6,12}$`, `id_person` `^pp_[0-9a-f]{6,12}$`. A board cite
 is a Territories `cite` (`brief:<field>`, `f_…`, `fi_…`, `x_…`) or an `id_insight`.
@@ -68,7 +71,7 @@ is a Territories `cite` (`brief:<field>`, `f_…`, `fi_…`, `x_…`) or an `id_
 decision per write, on the leaf path: `add_idea`, `edit_idea`, `set_kind`, `set_who`, `set_aside`, `restore_idea`,
 `build_idea` (a card with `parents`, no model), `combine_mine`, `move_idea` (sets `theme` and `placed: true`),
 `make_theme`, `name_theme` (sets `named_by: person`), `accept_source`, `ignore_source`, `add_person`, `take_out`,
-`undo`. `board.look` is appearance: no reason needed, one rolling entry. **Adding a card never calls the middleware.**
+`undo`. `board_look` is appearance: no reason needed, one rolling entry. **Adding a card never calls the middleware.**
 
 **An agent** (the middleware, `run_ideation@1`): one decision per card, theme or campaign it makes, `kind: edit`,
 `agent: run_ideation@1/<key>` (`core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `action` the step's verb

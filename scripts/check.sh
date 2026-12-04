@@ -104,6 +104,8 @@ else
         want[desktop]=1 ;;
       app/templates/territories/*)  # the Territories schema, fixtures and page: the engine contract test, the CLI conformance case and the app tests read them
         want[engine]=1; want[conformance]=1; want[frontend]=1 ;;
+      app/templates/ideation/*)  # the Ideation schema and fixtures: the engine contract test reads them; npm run apps packs them
+        want[engine]=1; want[frontend]=1 ;;
       app/src/shell/bridge/*)  # the frame scripts napkin-host compiles in (frame.rs)
         want[frontend]=1; want[rust]=1; want[wasm]=1; want[desktop]=1 ;;
       app/src/shell/agency/*|app/src/shell/agents/*|app/src/shell/nui/tokens.css|app/src/brand/*|app/src/frame/*|app/src/components/medallion*|app/templates/shared/agent-sphere/*)

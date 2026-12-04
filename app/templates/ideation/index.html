@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ideation</title>
+<!-- A placeholder (feature ideation-board, slice ideation-contract): the real board page is a later slice. It carries the packer's
+     markers so make_ideation inlines the OS's fields, the source cards and the agent engine exactly as the real page will. -->
+<style>
+:root{ --te:#14947F; --ink:#141413; --muted:#6D655A; --paper:#FFFDF8;
+  --font-ui:"Geist",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif; --font-serif:"Newsreader",Georgia,serif; }
+html,body{ margin:0; background:var(--paper); color:var(--ink); font-family:var(--font-ui); }
+main{ max-width:640px; margin:15vh auto; padding:0 24px; }
+h1{ font-family:var(--font-serif); font-weight:400; font-size:40px; margin:0 0 12px; }
+h1 span{ color:var(--te); }
+p{ color:var(--muted); line-height:1.5; margin:0; }
+</style>
+<!-- @napkin:clan-fields -->
+<!-- @napkin:source-card -->
+</head>
+<body>
+<main>
+  <h1><span>Ideation</span></h1>
+  <p id="line">The room's ideas on a board, grouped into themes and built into campaigns.</p>
+</main>
+<!-- @napkin:agent-sphere -->
+<script>
+  (function () {
+    'use strict';
+    var d = (window.__CLAN__ && window.__CLAN__.data) || {};
+    var b = d.board || {};
+    var n = Object.keys(b.ideas || {}).length, t = Object.keys(b.themes || {}).length, c = (d.territories || []).length;
+    if (n || t || c) {
+      document.getElementById('line').textContent = n + (n === 1 ? ' card' : ' cards') + ', ' + t + (t === 1 ? ' theme' : ' themes') + ', ' +
+        c + (c === 1 ? ' campaign' : ' campaigns') + ' on this board.';
+    }
+  })();
+</script>
+</body>
+</html>
