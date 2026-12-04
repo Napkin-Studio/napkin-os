@@ -936,6 +936,10 @@
   #structured .locklist{display:block;margin:0;padding:2px 0 2px 12px;border-left:2px solid var(--nd-warn);font-size:13px;line-height:1.55}
   #structured .locklist > .nk-ag{display:none}
   .b-gate-h{font-weight:600;color:var(--nd-warn);margin-bottom:4px}
+  .lk-acc{display:grid;gap:8px;margin:8px 0 12px}
+  .lk-acc label{display:grid;gap:4px;font-size:12px}
+  .lk-why{width:100%;box-sizing:border-box}
+  .b-gate-oq{margin:8px 0 0;font-size:12px}
   .b-gate-l{list-style:none;display:grid;gap:3px;margin:0;padding:0}
   .b-gate-l button{all:unset;cursor:pointer;text-align:left;color:var(--nd-ink-soft);font:400 13px/1.4 var(--font-ui);text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
   .b-gate-l button:hover{text-decoration-color:currentColor}
@@ -2592,7 +2596,7 @@
       +'<span class="muted">Change any of these parts, or ask the agents to fix them. Someone answers this before the brief is locked.</span>'
       // Or answer it with a reason: one reasoned good verdict on each part it
       // still waits on, as the drawer's override records on one.
-      +fixBtn(d)+(!docLocked()&&OSF()?'<div class="editrow"><button type="button" class="cancel act-override" data-keys="'+esc(openPartsOf(d).map(function(x){ return x.key; }).join(' '))+'">Keep them as they are, and say why</button></div>':'')
+      +fixBtn(d)+(!docLocked()&&OSF()?'<div class="editrow"><button type="button" class="cancel act-override" data-keys="'+esc(openPartsOf(d).map(function(x){ return x.key; }).join(' '))+'">Keep them as they are</button></div>':'')
       +'</div></div>';
   }
   function gotoField(key){
@@ -2618,11 +2622,12 @@
   // verdict the OS drawer's override does (POST /verdict, polarity good).
   // A check across parts is answered on each part it still waits on (`keys`):
   // the same verdict, one part at a time, as the host settles it part by part.
+  var KEEP_REASON='Kept as it is. The review note stays on record.';
   function overrideHere(btn, f, keys){
     var ks=keys&&keys.length?keys:[f.key], many=ks.length>1;
     var row=btn.closest('.editrow')||btn, box=document.createElement('div');
     box.className='ovr'; box.setAttribute('aria-label',many?'Why these parts are right as they are':'Why '+partName(f)+' is right as it is');
-    box.innerHTML='<label><span>'+(many?'Why are they right as they are?':'Why is it right as it is?')+' <span class="muted">(needed)</span></span><textarea class="rat" rows="3" required></textarea></label>'
+    box.innerHTML='<label><span>'+(many?'Why are they right as they are?':'Why is it right as it is?')+' <span class="muted">(optional)</span></span><textarea class="rat" rows="3"></textarea></label>'
       +'<div class="note err" hidden></div><div class="editrow"><button type="button" class="save">'+(many?'Keep them as they are':'Keep it as it is')+'</button><button type="button" class="cancel">Cancel</button></div>';
     row.replaceWith(box);
     var ta=box.querySelector('textarea'), err=box.querySelector('.err'), go=box.querySelector('.save');
@@ -2631,8 +2636,7 @@
     function failed(t){ go.disabled=false; err.textContent=t; err.hidden=false; }
     // An app frame has no allow-forms: a form never submits, so Save acts on its click.
     go.addEventListener('click',function(){
-      var why=ta.value.trim();
-      if(!why){ err.textContent='Say why, in a few words.'; err.hidden=false; ta.focus(); return; }
+      var why=ta.value.trim()||KEEP_REASON;
       go.disabled=true; err.hidden=true;
       var left=ks.slice();
       (function next(){
@@ -3765,7 +3769,7 @@
       +'<p class="note">'+esc(mats.length
         ?KNOW_+' reads the client’s own words that came with it ('+listWords(mats.map(function(m){ return m.label; }))+') and the ask that started the research. The research’s findings can back the insight and the proposition; they never stand in for what the client said.'
         :'None of the client’s files came with the research, so '+KNOW+' reads the ask that started it. Add the client’s words below if you have them.')+'</p>';
-    if(items.length) h+='<div class="locklist">'+lockListHtml(items, lockWhy(items.length)+' Do it now, or once the brief is drafted.')+'</div>';
+    if(items.length) h+='<div class="locklist">'+lockListHtml(items, false)+'<p class="muted">These items need to be resolved before the brief can be locked.</p></div>';
     var up=upNoteInner(); if(up) h+='<div class="upnote" role="status">'+up+'</div>';
     var open_=FU_OPEN===null?!!(items.length||up):FU_OPEN;
     el.innerHTML='<div id="fuCards"></div><div class="fu-body" id="fuBody"'+(open_?'':' hidden')+'>'
@@ -4804,25 +4808,63 @@
   }
   // A part of this brief is settled at the part: the row selects it (the part view, Your call first);
   // anything else (a carried contest, a finding) opens where it came from, in the panel.
+  function openLockRow(x){
+    if(!x) return;
+    var f=x.field||fieldOfAddress(x.address), F=OSF();
+    if(f&&phase==='doc'){ goPart(f.key); return; }
+    if(F&&x.ref) F.open(x.ref, false, F.kindOf&&F.kindOf(x.ref)?'':x.text);
+  }
   function bindLkItems(el){
     el.querySelectorAll('.lkitem').forEach(function(b){ b.addEventListener('click',function(){
-      var k=b.getAttribute('data-key'), f=k?fieldOf(k):fieldOfAddress(b.getAttribute('data-addr')), F=OSF(), ref=b.getAttribute('data-ref');
-      if(f&&phase==='doc'){ goPart(f.key); return; }
-      if(F&&ref) F.open(ref, false, F.kindOf&&F.kindOf(ref)?'':b.getAttribute('data-note'));
+      openLockRow({field:fieldOf(b.getAttribute('data-key')),address:b.getAttribute('data-addr'),ref:b.getAttribute('data-ref'),text:b.getAttribute('data-note')});
     }); });
   }
   // Why the lock waits, in plain words: what to do (answer or accept each flagged item, listed above the button).
-  function lockWhy(n){ return n>0?(n===1?'To lock the brief, answer or accept the flagged item above.':'To lock the brief, answer or accept each of the '+n+' flagged items above.'):'To lock the brief, answer or accept everything flagged.'; }
+  function lockWhy(n){ return n>0?(n===1?'1 review note to accept, then lock.':n+' review notes to accept, then lock.'):'The brief is checking what is flagged. Lock when it is done.'; }
   // NEEDS YOU · n: the one settle-before-lock list. What the host's lock waits on, merged with the open
   // questions nobody has answered; each row names a part and its tag, never the part's words.
-  function needsRows(){
-    var rows=lockItems().slice(), q=docLocked()?0:openQsLeft().length, f=fieldOf('open_questions');
-    if(q&&f) rows.push({code:'open_question', key:f.key, field:f, address:'', ref:'', text:'', tag:q===1?'Open question':q+' open questions'});
-    return rows;
+  // Open questions do not hold the lock (owner decision D3): they are what the planner takes to the client, so they
+  // travel with the brief and are said on their own line (openQsLine), never counted here.
+  function needsRows(){ return lockItems().slice(); }
+  function openQsLine(){
+    var q=docLocked()?0:openQsLeft().length;
+    return q?(q===1?'1 question for the client travels with the brief.':q+' questions for the client travel with the brief.'):'';
   }
-  function lockListHtml(items){
+  // The next part still waiting on a person: the first row of the live list that names a part. A settled part is
+  // not in the list, so Next never lands where nothing is left to settle.
+  function nextRow(){ return needsRows().filter(function(x){ return x.field||x.ref; })[0]||null; }
+  var LOCK_REASON='Marked good as-is by the planner. Review note stays on record.';
+  // One action: one reason, one keep-as-is verdict per flagged part (the path overrideHere uses), then the lock.
+  function acceptAndLock(why){
+    var lb=$('lockBtn'), seen={}, targets=[], otherBlockers=false, reason=String(why||'').trim()||LOCK_REASON;
+    // Only a part-level bad verdict can be answered with a good verdict. Contested sources,
+    // unverified findings, and other lock blockers have their own resolution flows.
+    needsRows().forEach(function(x){
+      var t=x.code==='bad_verdict'&&x.field&&x.field.key;
+      if(t){ if(!seen[t]){ seen[t]=1; targets.push(t); } }
+      else otherBlockers=true;
+    });
+    if(!window.clan){ toast('Locking needs the Napkin host.'); return Promise.resolve(false); }
+    if(lb) lb.disabled=true;
+    function failed(t){ if(lb) lb.disabled=false; toast(t); loadChain(); return false; }
+    function next(){
+      if(!targets.length){
+        if(otherBlockers){ if(lb) lb.disabled=false; toast('The review notes are accepted. Resolve the other items above before locking.'); loadChain(); return false; }
+        return postApprove(!!approveLocked());
+      }
+      return hostPost('/verdict',{target:targets.shift(), polarity:'good', rationale:reason}).then(function(res){
+        if(!(res&&res.ok!==false&&!res.error)) return failed(hostErrText(res));
+        return next();
+      },function(){ return failed('That did not go through. Check your connection and try again.'); });
+    }
+    return next();
+  }
+  function lockListHtml(items, canAccept){
     var more=items.length>8?items.length-8:0;
-    return '<div class="b-gate-h">Needs you · '+items.length+'</div><ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
+    return '<div class="b-gate-h">Needs you · '+items.length+'</div>'
+      +(canAccept?'<div class="lk-acc"><label class="muted">Reason, kept on record (you can change it)<input type="text" class="lk-why" value="'+esc(LOCK_REASON)+'"></label>'
+        +'<button type="button" class="lk-accept btn-primary">Accept the review notes and lock</button></div>':'')
+      +'<ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
       +(more?'<span class="b-gate-more">and '+more+' more, in Decisions</span>':'');
   }
   function renderLock(){ renderLockBtn(); renderPill(); renderReopen(); renderClientAnswer(); sendBar(); }
@@ -4831,9 +4873,7 @@
   var NEEDS_N=null, READY_NUDGE=false;
   function renderLockBtn(){
     var lb=$('lockBtn'), l=lockState(), A=approveLocked(), L=A||get('locked')===true, re=l?arr(l.reopened):[];
-    // Needs you is the one settle-before-lock list: the host's lock list and the open questions nobody has
-    // answered. Lock waits on all of it, and "Settle n first" counts what Needs you shows (UAT round 9: Lock was on
-    // with an open question left, because only the host's can_lock was read).
+    // Needs you is the host's lock list. Open questions travel with the brief and do not hold Lock (owner decision D3).
     // Until the host's lock list has loaded (the fields snippet reads /decisions after the page), what blocks the
     // lock is unknown: Lock waits (UAT round 11: Needs you showed only the open questions for a few seconds, then
     // three Review agent items arrived).
@@ -4842,14 +4882,15 @@
     lb.classList.toggle('locked', L&&!again);
     // One needs indicator (owner, 9 Nov 2026): the count is Decisions'. The
     // button carries no badge of its own; why it waits is said in words.
-    var why=busy?'The agents are drafting it again. Lock it when they are done.':wait?lockWhy(n):'';
+    var why=busy?'The agents are still writing. Lock when they finish.':wait?lockWhy(n):'';
     if(again){ lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief again'; lb.title=why; }
     else if(A){ lb.hidden=true; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock the brief to change it. Locking it again makes a new version.'; }   // Unlock: the OS bar
     else if(L){ lb.hidden=false; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock this brief'; }   // a brief locked before /approve
     else { lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief'; lb.title=why; }
     var w=$('lockWhy'); if(w){ w.hidden=!(why&&!lb.hidden); w.textContent=why; }
-    // A way to the first flagged item: the same click as its row in the list above.
-    var lf=$('lockFirst'); if(lf){ lf.hidden=!(wait&&!busy&&n>0&&!lb.hidden); lf.onclick=function(){ var b=document.querySelector('#lockList .lkitem'); if(b) b.click(); }; }
+    // Move to the first live item in the lock list; after it is settled, the next render advances this target.
+    var lf=$('lockFirst'), nx=nextRow(); if(lf){ lf.hidden=!(wait&&!busy&&nx&&!lb.hidden); lf.textContent=nx&&nx.field?'Next: '+headOf(nx.field):'Next one';
+      lf.onclick=function(){ openLockRow(nextRow()); }; }
     boothAsk(boothWaiting());
     var lk=$('lockedBadge'); if(lk){ lk.hidden=!(A&&!again); lk.textContent='Locked for handoff'+(docVersion()?' · '+docVersion():''); }
     renderStateLine();
@@ -4857,10 +4898,13 @@
     // The last call settled while a part is selected: a one-line nudge under the crumb (Lock is out of view).
     if(NEEDS_N!==null&&NEEDS_N>0&&rows.length===0&&SEL&&!wait) READY_NUDGE=true;
     NEEDS_N=rows.length;
-    var el=$('lockList'), show=(!L||again)&&rows.length>0;
+    var el=$('lockList'), oq=(!L||again)?openQsLine():'', show=(!L||again)&&(rows.length>0||!!oq);
     el.hidden=!show; if(!show){ el.innerHTML=''; return; }
-    el.innerHTML=lockListHtml(rows);
+    var kept=el.querySelector('.lk-why'), keptV=kept?kept.value:null;
+    el.innerHTML=(rows.length?lockListHtml(rows,!busy&&!unknown):'')+(oq?'<p class="b-gate-oq muted">'+esc(oq)+'</p>':'');
     bindLkItems(el);
+    var rw=el.querySelector('.lk-why'); if(rw&&keptV!==null) rw.value=keptV;
+    var ac=el.querySelector('.lk-accept'); if(ac) ac.addEventListener('click',function(){ var r=el.querySelector('.lk-why'); acceptAndLock(r?r.value:''); });
   }
   // "v1.3 · edited 2 days ago", or "v1.3 · locked by Tia Test, today".
   function renderStateLine(){
@@ -4890,13 +4934,19 @@
     if(l&&!l.can_lock){ renderLock(); return; }
     if(!window.clan){ toast('Locking needs the Napkin host.'); return; }
     lb.disabled=true;
-    hostPost('/approve',{rationale:A?'Brief locked again after the client’s change':'Brief locked for handoff'}).then(function(res){
+    postApprove(A);
+  }
+  // The lock itself. It never asks the shell to save a file: the host holds the lock, and a download nobody asked
+  // for (and in a shell with several briefs open, of the wrong one) is not part of locking.
+  function postApprove(again){
+    var lb=$('lockBtn');
+    return hostPost('/approve',{rationale:again?'Brief locked again after the client’s change':'Brief locked for handoff'}).then(function(res){
       var F=OSF(); if(F) F.reload();
-      if(!(res&&res.ok)){ lb.disabled=false; toast(hostErrText(res)); return; }
+      if(!(res&&res.ok)){ if(lb) lb.disabled=false; toast(hostErrText(res)); return false; }
       if(window.napkin&&window.napkin.notify) window.napkin.notify('Brief locked',(get('project_name')||'Brief')+' is ready for handoff.');
-      if(window.clan&&window.clan.requestSave) window.clan.requestSave();
-      toast('Locked & saved as "'+(get('project_name')||'brief')+'.clan"');
-    },function(){ lb.disabled=false; toast('That did not go through. Check your connection and try again.'); });
+      toast('Locked for handoff.');
+      return true;
+    },function(){ if(lb) lb.disabled=false; toast('That did not go through. Check your connection and try again.'); return false; });
   }
 
   // ---------- the title: the working title, where the recent list and the top bar read it ----------

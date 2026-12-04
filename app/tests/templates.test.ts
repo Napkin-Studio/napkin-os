@@ -827,7 +827,7 @@ test('a part the Judge failed can be kept with a reason, empty or not', () => {
   const here = fn(BM, 'overrideHere')
   assert.match(here, /var ks=keys&&keys\.length\?keys:\[f\.key\]/)
   assert.match(here, /hostPost\('\/verdict',\{target:left\.shift\(\), polarity:'good', rationale:why\}\)/)
-  assert.match(here, /if\(!why\)/, 'a reason is needed')
+  assert.match(here, /ta\.value\.trim\(\)\|\|KEEP_REASON/, 'an empty reason falls back to the standard one')
   assert.doesNotMatch(here, /type="submit"/, 'an app frame has no allow-forms: Save acts on its click')
   // The drawer offers the override on a path whatever its value.
   const vb = fn(CLF, 'verdictBlock')
@@ -865,7 +865,7 @@ test('a check across parts shows its card on a part it still waits on', () => {
   const home = f.crossNoteHtml(f.crossVerdictsOf('mandatories')[0], FIELDS[1])
   assert.match(home, /The Review agent found a problem across budget &#38; scope, mandatories and open questions/)
   assert.match(home, /<fix d_x>/)
-  assert.match(home, /data-keys="mandatories open_questions">Keep them as they are, and say why/)
+  assert.match(home, /data-keys="mandatories open_questions">Keep them as they are</)
   const other = f.crossNoteHtml(f.crossVerdictsOf('open_questions')[0], FIELDS[2])
   assert.match(other, /see <a href="#" class="act-goto" data-k="mandatories">Mandatories<\/a>/)
   // Nothing answered yet: the first part it names carries it, as before.
@@ -3002,31 +3002,31 @@ test('brief: a file the agents cannot read is added, and the person is told so',
 // only the host's can_lock was read. Lock waits on everything Needs you lists, and says how many.
 test('brief: Lock waits until Needs you is empty, open questions included', () => {
   const els: Record<string, Record<string, unknown>> = {}
-  const el = (id: string) => els[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} } }
+  const el = (id: string) => els[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} }, querySelector: () => null }
   const run = (rows: unknown[], canLock = true) => {
     const env = { $: el, arr, lockState: () => ({ can_lock: canLock, reopened: [] }), approveLocked: () => false, get: () => false,
       draftLive: () => false, needsRows: () => rows, renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false,
-      lockListHtml: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }
-    lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'renderLockBtn'], env).renderLockBtn()
+      lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }
+    lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'nextRow', 'renderLockBtn'], env).renderLockBtn()
     return { disabled: el('lockBtn').disabled, why: el('lockWhy').textContent }
   }
-  const q = { code: 'open_question', tag: '6 open questions' }
-  assert.deepEqual(run([q]), { disabled: true, why: 'To lock the brief, answer or accept the flagged item above.' }, 'the host may lock, an open question is left: Lock waits')
+  const q = { code: 'open_question', tag: '6 open questions', ref: 'x' }
+  assert.deepEqual(run([q]), { disabled: true, why: '1 review note to accept, then lock.' }, 'the host may lock, an open question is left: Lock waits')
   assert.deepEqual(run([]), { disabled: false, why: '' }, 'nothing left: Lock is on')
   assert.equal(run([], false).disabled, true, 'the host says not yet: Lock waits')
   // Lock the brief "Settle 6 first" never said what settling meant (owner, 2026-11-23): it says what to do, and offers the first one.
   const rows6 = Array.from({ length: 6 }, () => q)
   run(rows6)
-  assert.equal(el('lockWhy').textContent, 'To lock the brief, answer or accept each of the 6 flagged items above.')
+  assert.equal(el('lockWhy').textContent, '6 review notes to accept, then lock.')
   assert.equal(el('lockFirst').hidden, false, 'a way to the first flagged item shows while Lock waits on items')
   run([])
   assert.equal(el('lockFirst').hidden, true, 'nothing flagged: no jump')
   // Round 11: before the host's lock list has loaded, what blocks the lock is unknown, so Lock waits.
   const els2: Record<string, Record<string, unknown>> = {}
-  const el2 = (id: string) => els2[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} } }
-  lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'renderLockBtn'], { $: el2, arr, lockState: () => null, approveLocked: () => false, get: () => false,
+  const el2 = (id: string) => els2[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} }, querySelector: () => null }
+  lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'nextRow', 'renderLockBtn'], { $: el2, arr, lockState: () => null, approveLocked: () => false, get: () => false,
     draftLive: () => false, needsRows: () => [], renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false,
-    lockListHtml: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }).renderLockBtn()
+    lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }).renderLockBtn()
   assert.equal(el2('lockBtn').disabled, true, 'the lock list not loaded yet: Lock waits')
 })
 
@@ -3531,8 +3531,8 @@ test('a new version re-reads the brief’s lock view with its chain, so the lock
 test('the lock carries no count badge of its own: Decisions holds the one count, the lock says why in words', () => {
   for (const src of [BM, RT]) assert.doesNotMatch(src, /class="n"/, 'no badge on a lock button')
   const w = lift<{ lockWhy(n: number): string }>(BM, ['lockWhy'], {})
-  assert.equal(w.lockWhy(2), 'To lock the brief, answer or accept each of the 2 flagged items above.')
-  assert.equal(w.lockWhy(1), 'To lock the brief, answer or accept the flagged item above.')
+  assert.equal(w.lockWhy(2), '2 review notes to accept, then lock.')
+  assert.equal(w.lockWhy(1), '1 review note to accept, then lock.')
   assert.doesNotMatch(w.lockWhy(6), /settle/i, 'no jargon: it says what to do')
   assert.doesNotMatch(fn(BM, 'renderLockBtn'), /need you|lb\.innerHTML/)
 })
