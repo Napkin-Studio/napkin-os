@@ -39,6 +39,12 @@ export function DocMenu({ close, page, part = 'more', card = false }: { close: (
   const [busy, setBusy] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // All projects goes to the client's Production page in the studio: the client the film's record names, else the
+  // one the library files it under, else the one this page was opened for; with none, the studio's landing.
+  const allProjects = async () => {
+    const client = docStore.get().project?.client_id || (await shell.clientOfOpen().catch(() => undefined)) || shell.deps.clientId
+    location.assign(libraryHref(client) ?? library!)
+  }
   const [sharing, setSharing] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const run = async (what: string, fn: () => Promise<string | null>) => {
@@ -78,7 +84,7 @@ export function DocMenu({ close, page, part = 'more', card = false }: { close: (
     <>
       {!card && <MenuItem icon="+" hint="A blank canvas" onSelect={() => { close(); void shell.newProject() }}>New</MenuItem>}
       <MenuItem icon="↥" disabled={!!busy} hint="A .clan or an Export zip becomes a new project" onSelect={openPicker}>{busy === 'open' ? 'Opening…' : 'Open a file…'}</MenuItem>
-      {library && !card && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); location.assign(libraryHref(docStore.get().project?.client_id || shell.deps.clientId) ?? library) }}>All projects</MenuItem>}
+      {library && !card && <MenuItem icon="▤" hint="Every project you can open, in the library" onSelect={() => { close(); void allProjects() }}>All projects</MenuItem>}
       {renaming !== null ? (
         <form className="pt-menuform" onSubmit={(e) => { e.preventDefault(); const n = renaming.trim(); if (n) void shell.rename(project.id, n).then(close, () => setNote('Could not rename it. Try again.')); else setRenaming(null) }}>
           <input className="input" autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="The project's name" value={renaming} maxLength={120} onChange={(e) => setRenaming(e.target.value)}

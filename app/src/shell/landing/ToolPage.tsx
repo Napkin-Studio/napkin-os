@@ -39,6 +39,7 @@ const LINE: Record<string, string> = {
   brief: 'Turn client notes, call transcripts, and verified research into a structured creative brief on a single sheet of paper.',
   research: 'Ask one sharp question. Napkin searches the open web, reads your files, pins every fact with a source, and puts every call on the record.',
   deck: 'A board deck from a brief and its facts.',
+  prod: 'Script, storyboard and video for an ad, from a brief.',
   territories: 'Pick the insights to work on. A crew of agents goes different ways from them, and you greenlight the routes worth making.',
 }
 
