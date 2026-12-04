@@ -21,7 +21,13 @@ const SAVES = [
   { kind: 'export', id: 'html', label: 'Save · HTML' }, { kind: 'export', id: 'gridPdf', label: 'Grid PDF' }, { kind: 'export', id: 'gridHtml', label: 'Grid HTML' },
   { kind: 'export', id: 'plainPdf', label: 'Plain PDF' }, { kind: 'export', id: 'plainHtml', label: 'Plain HTML' },
 ]
-const items = (armed: boolean) => lockedAs === 'research' ? [
+// mode=ask|working: Brief Maker before there is a brief, and while its crew works (its bar sends a mode first).
+const modeAs = q.get('mode')
+const items = (armed: boolean) => modeAs ? [
+  modeAs === 'working' ? { kind: 'mode', mode: 'working', label: 'Working · Step 2/4' } : { kind: 'mode', mode: 'ask' },
+  { kind: 'status', label: 'Draft', tone: null, locked: false },
+  { kind: 'run', working: modeAs === 'working' },
+] : lockedAs === 'research' ? [
   { kind: 'run', working: false },
   { kind: 'export', id: 'export', label: 'PDF', primary: true, title: 'The report as it prints' },
   { kind: 'export', id: 'export-html', label: 'HTML file', title: 'The report as one web page' },
@@ -41,7 +47,7 @@ const items = (armed: boolean) => lockedAs === 'research' ? [
 ]
 const base = {
   title: q.get('title') ?? 'Proper Crunch', tool: { name: 'Brief' }, toolKey: 'brief',
-  onOpenFile: noop, onToggleSidebar: noop, sidebarOpen: false, onLineage: noop, onSave: noop,
+  onOpenFile: noop, onToggleSidebar: noop, sidebarOpen: false, onLineage: noop, onSave: noop, onRename: noop, onTrash: noop,
   onKeepOffline: noop, onExport: noop, targets: [{ app_id: 'ie.napkin.deck-maker', name: 'Deck Maker', version: '1' }],
   onSpinoff: noop, onToggleEdit: noop, saved: 'saved 5m ago',
   crew: chip ? { people: [], working: 'working', agent: 'judge', progress: [4, 4] as [number, number] } : { people: [] },

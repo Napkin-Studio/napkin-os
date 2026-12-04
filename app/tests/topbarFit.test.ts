@@ -192,3 +192,32 @@ test('in ⋯, the first press on Draft it again keeps the menu open on "Click ag
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// The owner's rule (2026-12-04): no control of the old bar goes missing in any scenario. Before there is a brief and
+// while its crew works, the bar shows no Portals or Share (as develop showed no lineage or Continue in), but ⋯ stays,
+// with Rename, Open a file…, Trash and Share › inside, as develop's name menu stayed open then.
+test('in a mode (the prompt, the crew at work) ⋯ stays in the bar, with Share inside it', async t => {
+  const browser = await launch(t); if (!browser) return
+  const dir = await harness('topbar-mode-')
+  try {
+    for (const mode of ['ask', 'working']) {
+      for (const width of [1280, 1440, 1920]) {
+        const at = `${mode} at ${width}px`
+        const page = await browser.newPage({ viewport: { width, height: 700 } })
+        await page.goto(`file://${join(dir, 'light.html')}?mode=${mode}&title=${encodeURIComponent('Proper Crunch')}`)
+        await page.waitForSelector('[data-testid="doc-name"]'); await page.waitForTimeout(150)
+        assert.equal(await page.getByTestId('portals').count(), 0, `no Portals before there is a brief: ${at}`)
+        assert.equal(await page.getByTestId('share').count(), 0, `Share is inside ⋯: ${at}`)
+        assert.ok(await page.getByTestId('doc-more').isVisible(), `⋯ stays: ${at}`)
+        const more = await moreRows(page)
+        for (const want of ['Rename', 'Open a file…', 'Move to Trash']) assert.ok(more.some(r => r.startsWith(want)), `${want} in ⋯: ${at} (${more.join(' | ')})`)
+        const share = await shareRows(page)
+        assert.ok(share.some(r => r.startsWith('Download a copy')), `Share › Download a copy: ${at} (${share.join(' | ')})`)
+        await page.close()
+      }
+    }
+  } finally {
+    await browser.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

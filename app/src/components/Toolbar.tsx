@@ -490,7 +490,9 @@ export default function Toolbar({
   const portalsAnchor = pop.open?.key === 'portals' ? pop.open.anchor : null
   const portals = portalsOf(portalsInput(doc, () => { if (portalsAnchor) pop.setOpen({ key: 'link', anchor: portalsAnchor }) }))
   const mode = modeOf(doc.bar ?? [])
-  const shareOut = fit >= 2
+  // Share goes into ⋯ (its first row) when the bar is short of room, and while the tool is in a mode (the prompt,
+  // the crew at work), when the bar shows ⋯ alone, as develop's name menu stayed open then.
+  const shareOut = fit >= 2 || !!mode
   const docMenu = docMenuItems({ ...doc, onTrash: doc.onTrash && (() => setAskTrash(true)) }, () => setRenaming(true))
   return (
     <div className="nui ch-bar-os" data-testid="os-bar" data-where="document">
@@ -516,9 +518,11 @@ export default function Toolbar({
               </button>
               {!shareOut && <button type="button" className="tba-btn tba-share" data-testid="share" aria-haspopup="menu" aria-expanded={pop.open?.key === 'share'}
                 onClick={e => pop.toggle('share', e.currentTarget)}>Share <span aria-hidden>▾</span></button>}
-              <button type="button" className="tba-btn tba-more" data-testid="doc-more" aria-label={`More for ${doc.title ?? 'this document'}`} title="This document: rename, file details, Trash and the tool's own actions"
-                aria-haspopup="menu" aria-expanded={pop.open?.key === 'doc'} onClick={e => pop.toggle('doc', e.currentTarget)}>⋯</button>
             </>}
+            {/* ⋯ in every mode: before there is a brief, and while the crew works, it holds Rename, Open a file…,
+                Trash and Share (develop's name menu opened then too; os-bar-portals) */}
+            <button type="button" className="tba-btn tba-more" data-testid="doc-more" aria-label={`More for ${doc.title ?? 'this document'}`} title="This document: rename, file details, Trash and the tool's own actions"
+              aria-haspopup="menu" aria-expanded={pop.open?.key === 'doc'} onClick={e => pop.toggle('doc', e.currentTarget)}>⋯</button>
             {right}
             {doc.crew && <CrewHere crew={doc.crew} mine={!!account} />}
             {me}

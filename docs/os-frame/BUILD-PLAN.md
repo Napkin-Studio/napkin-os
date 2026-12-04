@@ -275,3 +275,4 @@ Each slice is one PR into `develop`, with its tests, screenshots at 1280/1440/19
 - Rename and Trash failures say "Could not change the link." (slice 2).
 - Production shows the theme button to signed-in people while a film opens; its Decisions button is blank at ≤720 px with nothing to do (slice 5).
 - Production's `fit.ts` BUDGET describes the old bar (slice 5).
+- Found on the local stack (2026-12-04), made by slice 1 and fixed after it: while a tool is in a mode (Brief's prompt before there is a brief, its crew at work), the bar hid ⋯ with Portals and Share, so Rename, Open a file…, Trash and Share could not be reached. On develop the name's ▾ menu still opened then. ⋯ now stays in every mode, with Share › as its first row (topbarFit: "in a mode … ⋯ stays").
