@@ -6006,7 +6006,7 @@ body.fresh .booth-edge{display:none}
       var by=L.who&&L.who.you?'You':(L.who&&L.who.name)||'A person';
       return h+'<p class="jb-text"><b>'+esc(jn)+' here: this report is locked.</b> '+esc(by)+' agreed to it'+(L.decision&&L.decision.timestamp?' on '+esc(fmtWhen(L.decision.timestamp)||String(L.decision.timestamp).slice(0,10)):'')+'. A change from here makes a new version.'+usedP+'</p>'
         +'<div class="jb-count"><span class="jb-done">✓ Locked</span>'
-        +'<span class="jb-hint">A brief starts from it with <b>Continue in ▾</b> in the bar above.</span>'
+        +'<span class="jb-hint">A brief starts from it with <b>Portals</b>, in the bar above.</span>'
         +'</div></div>';
     }
     if(!N) return h+'<p class="jb-text"><b>'+esc(jn)+' here: your report is ready.</b> Nothing in it needs a person to check.'+usedP+'</p><div class="jb-count">'+lockBtn+'</div></div>';

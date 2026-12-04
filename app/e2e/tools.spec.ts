@@ -219,9 +219,9 @@ test('a spin-off of a client’s document stays that client’s and the bar foll
   await expect((await docMenu(page)).getByRole('menuitem', { name: /^Brief Maker for Client A/ })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // Continue in ▾ is in the app slot.
-  await page.getByRole('button', { name: /^Continue in/ }).click()
-  await page.getByRole('menuitem', { name: /^Deck/ }).click()
+  // Portals (it replaced Continue in ▾) is in the app slot; its Make row for Deck spins it off.
+  await page.getByTestId('portals').click()
+  await page.getByRole('menuitem', { name: /^New Deck/ }).click()
   await expect(page.locator('.tba-name.tba-deck')).toBeVisible({ timeout: 30_000 })
   await expect(trail(page).getByRole('button', { name: 'Client A' })).toBeVisible()
   await expect((await docMenu(page)).getByRole('menuitem', { name: /^Deck Maker for Client A/ })).toBeVisible()

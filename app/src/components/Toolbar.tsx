@@ -9,7 +9,8 @@
 // desk, as the medallion), and the client chip (back to the client, or on the
 // client page a switcher). Then the document, left-aligned (phase 36): its
 // tool's icon and its name in serif with "saved · valid ✓" under it and the
-// document menu on it, what it was made from, Continue in ▾ and Share. Right:
+// document menu on it, Portals (what it was made from, what was made from it,
+// what it can become: features/os-bar-portals.clan) and Share. Right:
 // the app's own chips and buttons, Client review, the beta badge, the theme,
 // the crew in the document, your avatar (its menu: who you are, Offline
 // copies, Sign out; owner, 2026-11-11), and Decisions, the bar's one needs-your-call
@@ -22,13 +23,18 @@
 import { Fragment, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { LogoSpinner } from '../brand/LogoSpinner'
 import { TrashConfirm } from '../shell/nui/TrashConfirm'
-import { accountItems, continueItems, docMenuItems, linkList, linkedChip, linkedRows, plural, pressContinue, shareItems, type Account, type BarPlace, type ClientChip, type Crew, type DocBar, type LinkRow, type LinkedRow, type MenuItem } from './barMenus'
+import { accountItems, docMenuItems, linkList, plural, portalsInput, pressPortals, shareItems, type Account, type BarPlace, type ClientChip, type Crew, type DocBar, type LinkRow, type MenuItem } from './barMenus'
+import { PortalsPanel } from '../frame/Portals'
+import { portalsOf } from '../frame/portalsModel'
+import { staticMarkSvg } from '../brand/deepOSvg'
 import { DeepOMark } from '../brand/DeepOMark'
 import type { MarkTarget } from './medallionMotion'
 import { modeOf, secondButton, shortStep, type BarItem } from '../shell/appBar'
 
 /** The tightest the document bar goes (the levels are listed where `fit` is kept). */
 const FIT_MAX = 7
+/** The room the document's name keeps before the bar gives anything else up (owner, 2026-11-23; tests/topbarFit.test.ts). */
+const TITLE_MIN = 150
 import { useEngaged } from './markStore'
 import { markOf, type AgencyLogo } from '../shell/agency/palette'
 import ThemeToggle from './ThemeToggle'
@@ -41,7 +47,6 @@ import { BarButtons, BarChips } from './AppBarItems'
 import { Pop } from '../shell/nui/Pop'
 import { usePop } from '../shell/nui/popKit'
 import { ToolIcon } from '../shell/nui/icons'
-import { gateOf } from '../shell/appBar'
 import './chrome.css'
 
 export type { Account, ClientChip, Crew, DocBar, DocState, MenuItem, ToolBrand } from './barMenus'
@@ -85,7 +90,7 @@ interface Props {
   place?: BarPlace | null
 }
 
-type PopKey = 'account' | 'client' | 'doc' | 'cont' | 'share' | 'linked' | 'link' | 'more'
+type PopKey = 'account' | 'client' | 'doc' | 'portals' | 'share' | 'link' | 'more'
 
 /** A popover's rows: a button per item, with its hint; a rule above `apart`; disabled ones say why. */
 function Rows({ items, close }: { items: MenuItem[]; close: (refocus: boolean) => void }) {
@@ -145,81 +150,9 @@ function Medallion({ onHome, attention, mark, target }: { onHome: () => void; at
 }
 
 /**
- * Beside the document's name: what it was made from, what was made from it,
- * and one chip for everything linked with it ("↔ 2 linked ▾", with the dot
- * when one changed since it was taken), which opens their list
- * (features/linked-research-bar.clan). One chip, so the name keeps its room.
- */
-function Lineage({ doc, linkedOpen, onLinked }: { doc: DocBar; linkedOpen: boolean; onLinked: (el: HTMLElement) => void }) {
-  const from = doc.madeFrom
-  const open = (path?: string) => (path && doc.onOpenDocument ? () => doc.onOpenDocument!(path) : undefined)
-  const chips: ReactNode[] = []
-  if (from) {
-    const go = open(from.path)
-    chips.push(
-      <button key="from" type="button" className="tba-line" onClick={go} disabled={!go} data-testid="lineage-from"
-        title={from.changed ? `Made from ${from.title}, which has changed since` : `Made from ${from.title}`}>
-        from <b>{from.title}</b>{from.changed && <i className="ch-line-dot" aria-label="changed since" />}
-      </button>,
-    )
-  }
-  if (doc.madeInto && doc.madeInto.count > 0) {
-    const n = doc.madeInto.count, noun = doc.madeInto.noun ?? 'document'
-    const go = open(doc.madeInto.path)
-    chips.push(
-      <button key="into" type="button" className="tba-line" onClick={go} disabled={!go} data-testid="lineage-into"
-        title={`${n} ${n === 1 ? noun : noun + 's'} made from this`}>
-        → <b>{n} {n === 1 ? noun : `${noun}s`}</b>
-      </button>,
-    )
-  }
-  const chip = linkedChip(doc.linked)
-  if (chip) {
-    const said = `${chip.count} linked${chip.changed ? '; one has changed since it was taken' : ''}`
-    chips.push(
-      <button key="linked" type="button" className="tba-line tba-line-link" data-testid="lineage-linked" title={said}
-        aria-haspopup="menu" aria-expanded={linkedOpen} aria-label={said}
-        onClick={e => onLinked(e.currentTarget)}
-        onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); onLinked(e.currentTarget) } }}>
-        ↔ <b>{chip.count} linked</b>{chip.changed && <i className="ch-line-dot" aria-label="changed since" />} <span aria-hidden>▾</span>
-      </button>,
-    )
-  }
-  return chips.length ? <>{chips}</> : null
-}
-
-/** What the open document is, as the linked list's heading says it. */
-const DOC_NOUN: Record<string, string> = { brief: 'brief', research: 'research', deck: 'deck', prod: 'production' }
-
-/** The linked chip's list: each linked document with Update (when it changed), Open and Unlink, then "Link another…". */
-export function LinkedList({ doc, close, onLinkAnother }: { doc: DocBar; close: (refocus: boolean) => void; onLinkAnother: () => void }) {
-  const { into, out } = linkedRows(doc)
-  const here = DOC_NOUN[doc.toolKey ?? ''] ?? 'document'
-  const targets = doc.linkTargets ?? []
-  const noun = targets.length ? linkList(doc).noun : null
-  const row = (r: LinkedRow) => (
-    <div key={`${r.doc.dir}:${r.doc.documentId}`} className="pp-link" data-testid="linked-row" data-dir={r.doc.dir}>
-      <span className="pp-link-t"><b>{r.doc.title}</b><small>{r.sub}</small></span>
-      {r.actions.map(a => (
-        <button key={a.label} type="button" role="menuitem" title={a.hint} className={a.label === 'Update' ? 'pp-act pp-act-up' : 'pp-act'}
-          aria-label={`${a.label} ${r.doc.title}`} data-dogfood={`menu: linked ${a.label}`}
-          onClick={() => { close(true); a.run() }}>{a.label}</button>
-      ))}
-    </div>
-  )
-  return <>
-    {into.length > 0 && <><div className="pp-h">Linked into this {here}</div>{into.map(row)}</>}
-    {out.length > 0 && <><div className="pp-h">This {here} is linked into</div>{out.map(row)}</>}
-    {noun && doc.onLink && (
-      <button type="button" role="menuitem" className="pp-more" data-testid="link-another" onClick={onLinkAnother}>＋ Link another {noun}…</button>
-    )}
-  </>
-}
-
-/**
- * The Link list (Continue in ▾ › Link, and the chip's "Link another…"): this
- * client's documents, newest first, a search that finds any client's, and
- * all clients grouped by client, this client first.
+ * The Link list (Portals › Link …): this client's documents, newest first, a
+ * search that finds any client's, and all clients grouped by client, this
+ * client first.
  */
 export function LinkPicker({ doc, close, startQuery = '', startAll = false }: {
   doc: DocBar; close: (refocus: boolean) => void; startQuery?: string; startAll?: boolean
@@ -453,8 +386,12 @@ export default function Toolbar({
     if (!el) return
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fitSig.current !== sig) { fitSig.current = sig; if (fit !== 0) { setFit(0); return } }
-    // Measuring the laid-out bar, then stepping one level: a layout effect's own job, settled before paint.
-    if (el.scrollWidth > el.clientWidth + 1 && fit < FIT_MAX) setFit(f => f + 1)
+    // Measuring the laid-out bar, then stepping one level: a layout effect's own job, settled before paint. A slot that
+    // overflows steps, and so does a title cut below its 150px (the owner's floor, 2026-11-23): the name gives way by
+    // truncating before the slot overflows, so overflow alone would leave it squeezed.
+    const name = el.querySelector<HTMLElement>('.tba-name b')
+    const squeezed = !!name && name.scrollWidth > name.clientWidth + 1 && name.clientWidth < TITLE_MIN
+    if ((el.scrollWidth > el.clientWidth + 1 || squeezed) && fit < FIT_MAX) setFit(f => f + 1)
   }, [sig, fit])
   const [askTrash, setAskTrash] = useState(false)
   // The tba-menu sits 40px under the app slot, at the button's own left (the mock's .tba-menu).
@@ -586,19 +523,9 @@ export default function Toolbar({
     )
   }
 
-  // Continue in ▾ › Link opens the Link list where Continue in was.
-  const contAnchor = pop.open?.key === 'cont' ? pop.open.anchor : null
-  const cont = continueItems(doc, () => { if (contAnchor) pop.setOpen({ key: 'link', anchor: contAnchor }) })
-  const fresh = cont.fresh
-  // The research's gate line ("Not brief-ready yet: …"), first in Continue in, when the app sends one.
-  const gate = gateOf(doc.bar ?? [])?.label ?? null
-  const contIcon = (i: MenuItem) => {
-    if (i.label.startsWith('↔')) return '↔'
-    if (i.label.startsWith('New ')) return '+'
-    if (i.label.startsWith('Update ') || i.label.startsWith('Unlink ')) return '↻'
-    const l = i.label.toLowerCase()
-    return <ToolIcon tool={/research/.test(l) ? 'research' : /deck/.test(l) ? 'deck' : /brief/.test(l) ? 'brief' : 'production'} />
-  }
+  // Portals › Link … opens the Link list where Portals was.
+  const portalsAnchor = pop.open?.key === 'portals' ? pop.open.anchor : null
+  const portals = portalsOf(portalsInput(doc, () => { if (portalsAnchor) pop.setOpen({ key: 'link', anchor: portalsAnchor }) }))
   const mode = modeOf(doc.bar ?? [])
   // Level 7 leaves one primary in the bar: the shell's own when it shows one, else the app's.
   const reviewShown = !!doc.onClientReview && !doc.editMode
@@ -613,10 +540,12 @@ export default function Toolbar({
           {lead}
           <div className="tb-app" id="tb-app" aria-label="App" ref={appRef}>
             <DocName doc={doc} open={pop.open?.key === 'doc'} onMenu={el => pop.toggle('doc', el)} renaming={renaming} setRenaming={setRenaming} />
-            {!mode && <Lineage doc={doc} linkedOpen={pop.open?.key === 'linked'} onLinked={el => pop.toggle('linked', el)} />}
             {!mode && <span className="tba-acts">
-              <button type="button" className="tba-btn tba-cont" data-tba="b-cont" aria-haspopup="menu" aria-expanded={pop.open?.key === 'cont'}
-                onClick={e => { const el = e.currentTarget; pressContinue(doc, pop.open?.key === 'cont', () => pop.toggle('cont', el)) }}>Continue in ▾</button>
+              <button type="button" className={portals.tone === 'amber' ? 'fr-pv fr-pv-amber' : 'fr-pv'} data-testid="portals" aria-haspopup="menu"
+                aria-expanded={pop.open?.key === 'portals'} title="Where it came from, what was made from it, and what it can become"
+                onClick={e => { const el = e.currentTarget; pressPortals(doc, pop.open?.key === 'portals', () => pop.toggle('portals', el)) }}>
+                <span aria-hidden dangerouslySetInnerHTML={{ __html: staticMarkSvg({ size: 14, palette: mark, uid: 'pv-mark' }) }} />{portals.label}
+              </button>
               {fit < 3 && <button type="button" className="tba-btn tba-share" data-p36-share aria-haspopup="menu" aria-expanded={pop.open?.key === 'share'}
                 onClick={e => pop.toggle('share', e.currentTarget)}>Share</button>}
             </span>}
@@ -671,29 +600,9 @@ export default function Toolbar({
           <Rows items={docMenuItems({ ...doc, onTrash: doc.onTrash && (() => setAskTrash(true)) }, () => setRenaming(true))} close={pop.close} />
         </Pop>
       )}
-      {pop.open?.key === 'cont' && (
-        <Pop anchor={pop.open.anchor} onClose={pop.close} label="Continue in" className="tba-menu" at={underSlot} testid="continue-menu">
-          {gate && <p className="tba-gate" data-testid="continue-gate">{gate}</p>}
-          <div className="tba-mh">Turn it into</div>
-          {cont.spin.length ? <TbaRows items={cont.spin} close={pop.close} icon={contIcon} /> : <p className="tba-empty">No app here takes this as a source yet.</p>}
-          <div className="tba-mh">Link to an existing one</div>
-          {cont.link.length ? <TbaRows items={cont.link} close={pop.close} icon={contIcon} /> : <p className="tba-empty">Nothing in this workspace to link this to yet.</p>}
-          {doc.madeFrom && <>
-            <div className="tba-mh">Made from</div>
-            {cont.update.length ? <TbaRows items={cont.update} close={pop.close} icon={contIcon} />
-              : <p className="tba-empty">{doc.madeFrom.changed
-                ? `${doc.madeFrom.title} changed. A locked version keeps what it was made from.`
-                : `Up to date with ${doc.madeFrom.title}.`}</p>}
-          </>}
-          {fresh.length > 0 && <>
-            <div className="tba-mh">Start fresh</div>
-            <TbaRows items={fresh} close={pop.close} icon={contIcon} />
-          </>}
-        </Pop>
-      )}
-      {pop.open?.key === 'linked' && (
-        <Pop anchor={pop.open.anchor} onClose={pop.close} label="Linked" className="p33-pop pp-links" testid="linked-menu">
-          <LinkedList doc={doc} close={pop.close} onLinkAnother={() => { const a = pop.open?.anchor; if (a) pop.setOpen({ key: 'link', anchor: a }) }} />
+      {pop.open?.key === 'portals' && (
+        <Pop anchor={pop.open.anchor} onClose={pop.close} label="Portals" className="fr-pop" at={underSlot} testid="portals-menu">
+          <PortalsPanel portals={portals} close={pop.close} />
         </Pop>
       )}
       {pop.open?.key === 'link' && (

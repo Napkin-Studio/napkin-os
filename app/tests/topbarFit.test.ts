@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Owner, 2026-11-23: at laptop widths the document bar must keep the title, Continue in (the only way into the other
-// tools) and the primary button; what gives way is the Working chip, then the second button, then Share, in that order.
+// Owner, 2026-11-23: at laptop widths the document bar must keep the title, Portals (the only way into the other
+// tools; it replaced Continue in, os-bar-portals) and the primary button; what gives way is the Working chip, then the second button, then Share, in that order.
 // This runs the real Toolbar and CSS in Chromium, so it needs the browser (`npx playwright install chromium`); without
 // one it says so and skips rather than pass for nothing.
 
@@ -16,7 +16,7 @@ import { test } from 'node:test'
 const app = resolve(process.cwd())
 const LONG = 'Harbour Bakes Oven Crisps launch plan'
 
-test('the bar keeps the title, Continue in and Save at 1024, 1280 and 1440, with and without the Working chip', async t => {
+test('the bar keeps the title, Portals and Save at 1024, 1280 and 1440, with and without the Working chip', async t => {
   const { build } = await import('esbuild')
   const { chromium } = await import('playwright')
   let browser
@@ -37,14 +37,14 @@ test('the bar keeps the title, Continue in and Save at 1024, 1280 and 1440, with
         await page.waitForSelector('[data-testid="doc-name"]')
         await page.waitForTimeout(150)
         const at = `${width}px, chip ${chip}`
-        const cont = page.getByRole('button', { name: /^Continue in/ })
+        const cont = page.locator('[data-testid="portals"]')
         const box = await cont.boundingBox()
-        assert.ok(box, `Continue in is drawn at ${at}`)
+        assert.ok(box, `Portals is drawn at ${at}`)
         // visible: wholly inside the slot it sits in, and not under anything: a real click lands on it
         const slot = (await page.locator('#tb-app').boundingBox())!
-        assert.ok(box!.x >= slot.x - 1 && box!.x + box!.width <= slot.x + slot.width + 1, `Continue in is not clipped at ${at}`)
+        assert.ok(box!.x >= slot.x - 1 && box!.x + box!.width <= slot.x + slot.width + 1, `Portals is not clipped at ${at}`)
         await cont.click({ timeout: 2000 })
-        assert.equal(await page.locator('[data-testid="continue-menu"]').count(), 1, `Continue in opens its menu at ${at}`)
+        assert.equal(await page.locator('[data-testid="portals-menu"]').count(), 1, `Portals opens its menu at ${at}`)
         await page.keyboard.press('Escape')
         const name = (await page.locator('[data-testid="doc-name"] b').boundingBox())!
         assert.ok(name.width >= 150, `the title keeps room at ${at} (${Math.round(name.width)}px)`)
@@ -78,9 +78,9 @@ test('the bar keeps the title, Continue in and Save at 1024, 1280 and 1440, with
   }
 })
 
-// UAT round 4 F1: a locked brief adds Save · PDF, ⋯ and the shell's Client review, and at 1024 Continue in still ran
+// UAT round 4 F1: a locked brief adds Save · PDF, ⋯ and the shell's Client review, and at 1024 Portals still ran
 // under Save · PDF at the last level. Two more levels: Decisions keeps its count, then one primary is left in the bar.
-test('a locked brief or research report keeps the title, Continue in and its primary at 1024, 1280 and 1440, light and dark', async t => {
+test('a locked brief or research report keeps the title, Portals and its primary at 1024, 1280 and 1440, light and dark', async t => {
   const { build } = await import('esbuild')
   const { chromium } = await import('playwright')
   let browser
@@ -102,14 +102,14 @@ test('a locked brief or research report keeps the title, Continue in and its pri
           await page.waitForTimeout(200)
           const at = `${width}px, ${theme}, ${kind === '1' ? 'brief' : 'research'}, ${answered ? 'answered' : 'not answered'}`
           const slot = (await page.locator('#tb-app').boundingBox())!
-          const cont = page.getByRole('button', { name: /^Continue in/ })
+          const cont = page.locator('[data-testid="portals"]')
           const box = (await cont.boundingBox())!
-          assert.ok(box.x >= slot.x - 1 && box.x + box.width <= slot.x + slot.width + 1, `Continue in is not clipped at ${at}`)
+          assert.ok(box.x >= slot.x - 1 && box.x + box.width <= slot.x + slot.width + 1, `Portals is not clipped at ${at}`)
           // nothing in the tools sits over it: the next control starts after it ends
           const tools = (await page.locator('.tb-tools').boundingBox())
-          if (tools && tools.width > 0) assert.ok(tools.x >= box.x + box.width - 1, `the bar's buttons start after Continue in at ${at} (${Math.round(tools.x)} < ${Math.round(box.x + box.width)})`)
+          if (tools && tools.width > 0) assert.ok(tools.x >= box.x + box.width - 1, `the bar's buttons start after Portals at ${at} (${Math.round(tools.x)} < ${Math.round(box.x + box.width)})`)
           await cont.click({ timeout: 2000 })
-          assert.equal(await page.locator('[data-testid="continue-menu"]').count(), 1, `Continue in opens its menu at ${at}`)
+          assert.equal(await page.locator('[data-testid="portals-menu"]').count(), 1, `Portals opens its menu at ${at}`)
           await page.keyboard.press('Escape')
           const name = (await page.locator('[data-testid="doc-name"] b').boundingBox())!
           assert.ok(name.width >= 150, `the title keeps room at ${at} (${Math.round(name.width)}px)`)
@@ -171,8 +171,8 @@ test('arming Draft it again does not re-fit the bar: the second press lands on i
       await page.waitForTimeout(80)
       assert.equal(await page.locator('header.tb-locked').getAttribute('data-fit'), fit, `arming does not re-fit the bar at ${width}px`)
       const slot = (await page.locator('#tb-app').boundingBox())!
-      const cont = (await page.getByRole('button', { name: /^Continue in/ }).boundingBox())!
-      assert.ok(cont.x + cont.width <= slot.x + slot.width + 1, `Continue in is not clipped while it is armed at ${width}px`)
+      const cont = (await page.locator('[data-testid="portals"]').boundingBox())!
+      assert.ok(cont.x + cont.width <= slot.x + slot.width + 1, `Portals is not clipped while it is armed at ${width}px`)
       await page.locator('.tb-tools').getByRole('button', { name: 'Click again to redraft' }).click({ timeout: 1000 })
       const acted = await page.evaluate(() => (window as unknown as { __acted?: string[] }).__acted ?? [])
       assert.deepEqual(acted.slice(-2), ['redraft', 'redraft'], `both presses reach Draft it again at ${width}px (${acted.join(', ')})`)

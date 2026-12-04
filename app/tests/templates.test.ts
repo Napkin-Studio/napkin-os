@@ -2894,9 +2894,9 @@ test('research: every action the old header and the Review agent’s bar held is
   assert.match(fn(RT, 'renderAsks'), /askBoxHtml\('_new', 'Ask the research'\)/)
   // Owner removals stay removed.
   for (const gone of ['show-findings', 'source-mix', 'rb-outline', 'answer formed']) assert.ok(!RT.includes(gone), gone)
-  // Continue in is the OS bar's: the panel starts no brief of its own (same POST /spinoff).
+  // Portals is the OS bar's (it replaced Continue in): the panel starts no brief of its own (same POST /spinoff).
   assert.doesNotMatch(RT, /data-act="spin-brief"|function doSpinBrief/)
-  assert.match(fn(RT, 'judgeBarHtml'), /Continue in ▾/)
+  assert.match(fn(RT, 'judgeBarHtml'), /<b>Portals<\/b>, in the bar above/)
   // Save · PDF keeps its other ways to save behind ▾.
   assert.match(insp, /data-act="export-html"[^>]*>HTML file</)
 })

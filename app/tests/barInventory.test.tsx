@@ -18,8 +18,10 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import Toolbar, { AgencyPill, LinkPicker, LinkedList } from '../src/components/Toolbar.tsx'
-import { accountItems, continueItems, deskItems, docMenuItems, linkList, linkedChip, linkedRows, linksOf, linksRead, madeFromOf, moreItems, pressContinue, shareItems, type DocBar } from '../src/components/barMenus.ts'
+import Toolbar, { AgencyPill, LinkPicker } from '../src/components/Toolbar.tsx'
+import { PortalsPanel } from '../src/frame/Portals.tsx'
+import { portalsOf, RUNNING_WARNING } from '../src/frame/portalsModel.ts'
+import { accountItems, deskItems, docMenuItems, linkList, linksOf, linksRead, madeFromOf, moreItems, portalsInput, pressPortals, shareItems, type DocBar } from '../src/components/barMenus.ts'
 import { __test as dogfood } from '../src/dogfood/recorder.ts'
 import { betaNoticeOpen, betaNoticeOpener, closeBetaNotice } from '../src/dogfood/notice.ts'
 import { barFrom } from '../src/shell/appBar.ts'
@@ -36,6 +38,9 @@ const bar = (props: Partial<Parameters<typeof Toolbar>[0]> = {}) => renderToStat
   agency: 'Studio A', onAgency: noop, onHome: noop, needs: 0, onDecisions: noop, ...props,
 }))
 const labels = (items: { label: string }[]) => items.map(i => i.label)
+// Portals as the bar builds it (it replaced the lineage chips, the linked chip and Continue in ▾; os-bar-portals).
+const portals = (d: DocBar, openLinkList?: () => void) => portalsOf(portalsInput(d, openLinkList))
+const panel = (d: DocBar, openLinkList?: () => void) => renderToStaticMarkup(createElement(PortalsPanel, { portals: portals(d, openLinkList), close: noop }))
 
 const sam = { name: 'Sam Agent', initials: 'SA', line: 'Studio A', onOffline: noop, offlineCount: 2 }
 
@@ -128,7 +133,7 @@ test('the removed pieces are gone from the shell: All tools, Your agents, Instal
   assert.doesNotMatch(desk, /orbs|use3D|installPressGate|<Circle /, 'the desk draws flat discs only')
 })
 
-test('a document: its tool icon and name with saved · valid under it, Continue in and Share; the chips are on the bar; no state pill', () => {
+test('a document: its tool icon and name with saved · valid under it, Portals and Share; the chips are on the bar; no state pill', () => {
   const items = barFrom({ v: 1, items: [
     { kind: 'button', id: 'a', label: 'Build', primary: true }, { kind: 'button', id: 'b', label: 'Check' }, { kind: 'button', id: 'c', label: 'Rerun' },
     { kind: 'chip', label: '0 errors', tone: 'ok' },
@@ -137,10 +142,11 @@ test('a document: its tool icon and name with saved · valid under it, Continue 
     needs: 2, attention: true, decisionsOpen: true,
     doc: doc({ bar: items, isTemplate: true, trusted: true, validation: 'bad header', state: { label: 'Draft', tone: null, locked: false } }),
   })
-  for (const want of ['class="tba-name tba-brief"', '>Spring brief<', '>Continue in ▾<', '>Share<', '>Saved<', '· not valid',
+  for (const want of ['class="tba-name tba-brief"', '>Spring brief<', 'data-testid="portals"', '>Portals</button>', '>Share<', '>Saved<', '· not valid',
     '>Template<', '>Trusted<', 'Something’s wrong with this file', '>0 errors<', '>Build<', '>Check<']) {
     assert.ok(html.includes(want), `bar shows ${want}`)
   }
+  assert.ok(!html.includes('Continue in'), 'Continue in is gone: Portals took its place')
   assert.ok(!html.includes('data-testid="state-pill"') && !html.includes('>Draft<'), 'no state pill in the bar (mock phase 26)')
   assert.match(html, /aria-haspopup="menu"[^>]*data-testid="doc-name"/, 'the document menu is on the name')
   assert.ok(!html.includes('>Rerun<'), 'a third app button goes to More')
@@ -151,59 +157,82 @@ test('a document: its tool icon and name with saved · valid under it, Continue 
   // The document menu on the name holds them now, in the mock's order; Sign out is the account's.
   const menu = labels(docMenuItems(doc({ bar: items, onRename: noop }), noop))
   assert.deepEqual(menu, ['Rerun', 'Rename', 'Open…', 'Save as…', 'File details', 'Edit', 'Present offline', 'Export', 'Where it came from'])
-  assert.ok(!menu.some(l => l.startsWith('Continue in')), 'Continue in is not in the document menu')
-  // "Where it came from" opens the Decisions drawer on its Lineage tab, in both menus; never the old floating panel.
+  assert.ok(!menu.some(l => l.startsWith('Portals') || l.startsWith('Continue in')), 'Portals is not in the document menu')
+  // "Where it came from" opens the Decisions drawer on its Lineage tab, from both menus and from Portals' Full history.
   let opened = 0
   const lineageDoc = doc({ bar: items, onLineage: () => { opened++ } })
   docMenuItems(lineageDoc, noop).find(i => i.label === 'Where it came from')!.run()
   moreItems(lineageDoc).find(i => i.label === 'Where it came from')!.run()
-  assert.equal(opened, 2, 'both menus open the Lineage tab')
-  assert.deepEqual(labels(continueItems(doc({ onStartFresh: noop })).fresh), ['New brief for this client'], 'Start fresh, in Continue in')
-  const cont = continueItems(doc())
-  assert.deepEqual(labels(cont.spin), ['Deck'])
-  assert.match(cont.spin[0].hint ?? '', /A board deck from this/)
-  assert.deepEqual(cont.link, [], 'nothing to link: the group says so')
-  assert.deepEqual(cont.update, [], 'made from nothing: nothing to update from')
-  // Continue in, Territories (territories-spinoff-in): from a brief and from research, in the tool's own words.
+  portals(lineageDoc).history.run()
+  assert.equal(opened, 3, 'all three open the Lineage tab')
+  assert.equal(portals(lineageDoc).history.label, 'Full history')
+  // Start fresh keeps its home, as Portals' last row until the plate's card holds it.
+  assert.equal(portals(doc({ onStartFresh: noop })).fresh?.label, 'New brief for this client', 'Start fresh, in Portals')
+  const p = portals(doc())
+  assert.deepEqual(p.make.map(m => m.name), ['Deck'])
+  assert.match(p.make[0].hint, /A board deck from this/)
+  assert.equal(p.makeTitle, 'Make from this brief')
+  assert.equal(p.link, null, 'nothing to link: no Link row')
+  assert.deepEqual(p.madeFrom, [], 'made from nothing: no Made from')
+  assert.equal(p.empty, 'Nothing is linked to this brief yet.')
+  // Territories (territories-spinoff-in): from a brief and from research, in the tool's own words.
   const terr = { app_id: 'ie.napkin.territories', name: 'Territories', version: '0.1.0' }
-  const fromBrief = continueItems(doc({ targets: [terr], tool: { name: 'Brief Maker' } as DocBar['tool'] }))
-  assert.deepEqual(labels(fromBrief.spin), ['Territories'])
-  assert.equal(fromBrief.spin[0].hint, 'Routes for a campaign, from this brief')
-  const fromResearch = continueItems(doc({ targets: [terr], tool: { name: 'Research Tool' } as DocBar['tool'] }))
-  assert.equal(fromResearch.spin[0].hint, 'Routes for a campaign, from these findings')
+  const fromBrief = portals(doc({ targets: [terr], toolKey: 'brief' }))
+  assert.deepEqual(fromBrief.make.map(m => m.name), ['Territories'])
+  assert.equal(fromBrief.make[0].hint, 'Routes for a campaign, from this brief')
+  const fromResearch = portals(doc({ targets: [terr], toolKey: 'research', tool: { name: 'Research Tool' } }))
+  assert.equal(fromResearch.make[0].hint, 'Routes for a campaign, from these findings')
+  assert.equal(fromResearch.makeTitle, 'Make from this research')
 })
 
-test('Continue in ▾ groups: Turn it into, Link to an existing one, and Made from with Update when the parent changed', () => {
+test('Portals › Made from: Update on a draft when the source changed; a locked one keeps what it had; the panel draws every group', () => {
   let updated = 0
-  const changed = doc({ madeFrom: { title: 'Lúnasa research', changed: true, decisionsSince: 2 }, onUpdateFromUpstream: () => { updated++ } })
-  const cont = continueItems(changed)
-  assert.deepEqual(labels(cont.update), ['Update from Lúnasa research'])
-  assert.match(cont.update[0].hint ?? '', /2 new decisions/)
-  cont.update[0].run()
+  const opened: string[] = []
+  const changed = doc({ madeFrom: { title: 'Lúnasa research', path: 'store/r1', appId: 'ie.napkin.campaign-research', changed: true, decisionsSince: 2 },
+    onUpdateFromUpstream: () => { updated++ }, onOpenDocument: p => { opened.push(p) } })
+  const p = portals(changed)
+  assert.equal(p.label, 'Portals · Research changed', 'the button says what changed')
+  assert.equal(p.tone, 'amber', 'a draft can take it: amber')
+  const row = p.madeFrom[0]
+  assert.equal(row.toolName, 'Research')
+  assert.equal(row.sub, 'Changed since this brief was made: 2 new decisions')
+  assert.equal(row.note, 'Updating takes the newer version; your own work here stays.')
+  assert.deepEqual(labels(row.actions), ['Open', 'Update this brief'])
+  row.actions.forEach(a => a.run())
   assert.equal(updated, 1)
-  // Current, or locked (no update handler): nothing to run, and the group says why.
-  assert.deepEqual(continueItems(doc({ madeFrom: { title: 'Lúnasa research', changed: false }, onUpdateFromUpstream: noop })).update, [])
-  assert.deepEqual(continueItems(doc({ madeFrom: { title: 'Lúnasa research', changed: true } })).update, [])
-  // The menu itself is closed in static markup; its groups are in the source.
-  const src = readFileSync('src/components/Toolbar.tsx', 'utf8')
-  for (const want of ['>Turn it into<', '>Link to an existing one<', '>Made from<', '>Start fresh<', 'Up to date with', 'A locked version keeps what it was made from']) {
-    assert.ok(src.includes(want), `Toolbar has ${want}`)
+  assert.deepEqual(opened, ['store/r1'])
+  // Current: the source is listed, nothing to run.
+  const current = portals(doc({ madeFrom: { title: 'Lúnasa research', changed: false, locked: true }, onUpdateFromUpstream: noop }))
+  assert.equal(current.label, 'Portals')
+  assert.equal(current.madeFrom[0].sub, 'Locked · no change')
+  assert.deepEqual(current.madeFrom[0].actions, [])
+  // Locked (no update handler): it says so, quietly, and offers no Update.
+  const kept = portals(doc({ locked: true, madeFrom: { title: 'Lúnasa research', path: 'store/r1', changed: true, decisionsSince: 1 }, onOpenDocument: noop }))
+  assert.equal(kept.tone, 'quiet')
+  assert.equal(kept.madeFrom[0].sub, 'Changed since this brief was locked: 1 new decision')
+  assert.equal(kept.madeFrom[0].note, 'A locked version keeps what it was made from.')
+  assert.deepEqual(labels(kept.madeFrom[0].actions), ['Open'])
+  // Drawn: the groups, in the mock's words.
+  const html = panel(doc({ ...changed, madeInto: [{ documentId: 'd1', title: 'Q3 deck', path: 'store/d1', appId: 'ie.napkin.deck-maker' }], onStartFresh: noop }))
+  for (const want of ['<h4>Made from</h4>', '<h4>Made into</h4>', 'Make from this brief <span>· each opens a new document</span>', '>Full history<', 'Update this brief', 'New brief for this client']) {
+    assert.ok(html.includes(want), `Portals draws ${want}`)
   }
+  assert.match(html, /class="fr-chip fr-t-research"/, 'each tool carries its small plate')
 })
 
-test('Continue in on a brief: Production is a target like the others, and picking it spins the brief off (features/production-spinoff.clan)', () => {
+test('Portals on a brief: Production is a target like the others, and picking it spins the brief off (features/production-spinoff.clan)', () => {
   const picked: string[] = []
   const targets = [
     { app_id: 'ie.napkin.deck-maker', name: 'Deck Maker', version: '1' },
     { app_id: PRODUCTION_APP_ID, name: 'Production', version: '1.0.0' },
   ]
-  const cont = continueItems(doc({ targets, onSpinoff: (id: string) => { picked.push(id) } }))
-  assert.deepEqual(labels(cont.spin), ['Deck', 'Production'])
-  assert.match(cont.spin[1].hint ?? '', /Films and stills from this brief/)
-  cont.spin[1].run()
+  const p = portals(doc({ targets, onSpinoff: (id: string) => { picked.push(id) } }))
+  assert.deepEqual(p.make.map(m => m.name), ['Production', 'Deck'], 'the frame\'s order: Deck last')
+  assert.match(p.make[0].hint, /Films and stills from this brief/)
+  p.make[0].run()
   assert.deepEqual(picked, ['ie.napkin.production'])
   // the old ?brief= hop is gone: no separate "Production Tool" item, no query to the tool
-  assert.deepEqual(labels(continueItems(doc()).spin), ['Deck'])
+  assert.deepEqual(portals(doc()).make.map(m => m.name), ['Deck'])
   const app = readFileSync('src/App.tsx', 'utf8')
   assert.doesNotMatch(app, /\?brief=|filmFromBriefHref|onStartFilm/)
   // Production's pick is the plain spin-off; the project it makes opens in the tool by its id (no bridge route).
@@ -218,6 +247,9 @@ test('Continue in on a brief: Production is a target like the others, and pickin
   assert.match(host, /productionTarget \? offered : offered\.filter\(t => t\.app_id !== PRODUCTION_APP_ID\)/)
   for (const f of ['src/host/wasm.ts', 'src/host/tauri.ts', 'src/host/http.ts', 'src/host/types.ts'])
     assert.doesNotMatch(readFileSync(f, 'utf8'), /spinoffToProduction/, `${f} has no bridge call`)
+  // One made already: the row says so and offers Another.
+  const again = portals(doc({ targets, madeInto: [{ documentId: 'd1', title: 'Q3 deck', appId: 'ie.napkin.deck-maker' }] }))
+  assert.deepEqual(again.make.map(m => [m.name, m.button, m.made]), [['Production', 'New', 0], ['Deck', 'Another', 1]])
 })
 
 test('the old More menu\'s every action still has a home in the new bar (inventory)', () => {
@@ -320,16 +352,24 @@ test('Share ▾: Copy link where there is a server, Download a copy always; the 
   assert.equal(saved, 1, 'the old Share (download a copy) keeps its home')
 })
 
-test('lineage chips beside the name; the crew is people only, and a job shows as the working chip', () => {
+test('Portals holds what the lineage chips said; the crew is people only, and a job shows as the working chip', () => {
   const opened: string[] = []
-  const html = bar({ doc: doc({
+  const d = doc({
     madeFrom: { title: 'Lúnasa research', path: 'store/r1', changed: true },
-    madeInto: { count: 2, noun: 'deck' },
+    madeInto: [{ documentId: 'd1', title: 'Q3 deck', path: 'store/d1', noun: 'deck' }, { documentId: 'd2', title: 'Q4 deck', path: 'store/d2', noun: 'deck' }],
     onOpenDocument: p => { opened.push(p) },
     crew: { people: [{ name: 'Sam', initials: 'SA', you: true }], working: 'writing' },
-  }) })
-  assert.match(html, /data-testid="lineage-from"[^>]*>from <b>Lúnasa research<\/b>/)
-  assert.match(html, /→ <b>2 decks<\/b>/)
+  })
+  const html = bar({ doc: d })
+  assert.doesNotMatch(html, /tba-line|lineage-from|lineage-into/, 'no lineage chips on the bar: Portals holds them')
+  // What was made from it: every one, each opens (the old "→ 2 decks" opened only the first).
+  const p = portals(d)
+  assert.deepEqual(p.madeInto.map(r => [r.title, r.sub]), [['Q3 deck', 'Made from this brief'], ['Q4 deck', 'Made from this brief']])
+  p.madeInto.forEach(r => r.open?.())
+  p.madeFrom[0].open?.()
+  assert.deepEqual(opened, ['store/d1', 'store/d2', 'store/r1'])
+  // Agents at work: Portals says so first, before anything is made from it (red-team 2026-12-03, #28).
+  assert.deepEqual(p.warnings, [RUNNING_WARNING])
   assert.match(html, /aria-label="In this document: Sam \(you\); an agent is writing"/)
   assert.ok(html.indexOf('data-testid="crew"') < html.indexOf('data-testid="decisions"'), 'the crew sits before Decisions')
   // the agent is never drawn in the bar (owner, 2026-11-09): only the job chip says one works
@@ -341,7 +381,7 @@ test('lineage chips beside the name; the crew is people only, and a job shows as
   assert.doesNotMatch(knowing, /class="nk-ag"/)
   const idle = bar({ doc: doc({ crew: { people: [{ name: 'Sam', initials: 'SA', you: true }], working: null } }) })
   assert.doesNotMatch(idle, /agent-working/, 'no job: no chip')
-  assert.doesNotMatch(bar({ doc: doc() }), /tba-line/, 'made from nothing: no chips')
+  assert.deepEqual(portals(doc()).warnings, [], 'nothing at work: no warning')
 })
 
 const HERE = { id: 'cli_aaaa0001', name: 'UAT 11121025' }
@@ -351,71 +391,75 @@ const target = (id: string, title: string, over: Record<string, unknown> = {}) =
   client: HERE as { id: string; name: string } | null, ...over,
 })
 
-test('Link to an existing one: the way into the Link list, then Update and Unlink for what is linked', () => {
+test('Portals › Link …: the way into the Link list, then Update and Unlink for what is linked (D1: linking keeps a home)', () => {
   const ran: string[] = []
   let listed = 0
-  const cont = continueItems(doc({
+  const d = doc({
     linkTargets: [target('r1', 'Irish summer treats'), target('r2', 'Oat milk', { attached: true })],
     onLink: id => { ran.push(`link:${id}`) },
-    linked: [{ documentId: 'r2', title: 'Oat milk', dir: 'in', changed: true, taken: 1 }, { documentId: 'd9', title: 'Q3 deck', dir: 'out' }],
+    linked: [{ documentId: 'r2', title: 'Oat milk', dir: 'in', changed: true, taken: 1, appId: 'ie.napkin.campaign-research' }, { documentId: 'd9', title: 'Q3 deck', dir: 'out' }],
     onUpdateLinked: id => { ran.push(`update:${id}`) },
     onUnlink: id => { ran.push(`unlink:${id}`) },
-  }), () => { listed++ })
-  assert.deepEqual(labels(cont.link), ['↔ Link research…', 'Update Oat milk', 'Unlink Oat milk'], 'one way into the list; linked into another: not here')
-  assert.match(cont.link[0].hint ?? '', /^This client’s research, newest first; search finds any client’s/)
-  assert.match(cont.link[1].hint ?? '', /\(v1\)/)
-  assert.ok(cont.link[1].apart, 'what is linked sits apart from what could be')
-  cont.link.forEach(i => i.run())
+  })
+  const p = portals(d, () => { listed++ })
+  assert.equal(p.link?.label, 'Link research…')
+  assert.match(p.link?.hint ?? '', /^One that already exists: this client’s research first, and a search for any client’s/)
+  p.link!.run()
   assert.equal(listed, 1, 'Link research… opens the Link list')
+  const linkedIn = p.madeFrom.find(r => r.key === 'in:r2')!
+  assert.equal(linkedIn.sub, 'Linked in later · v1 taken · changed since')
+  assert.deepEqual(labels(linkedIn.actions), ['Update', 'Unlink'])
+  linkedIn.actions.forEach(a => a.run())
   assert.deepEqual(ran, ['update:r2', 'unlink:r2'])
+  assert.deepEqual(p.madeInto.map(r => [r.title, r.sub]), [['Q3 deck', 'Holds this brief']], 'linked into another: in Made into, to open')
+  assert.equal(p.label, 'Portals · Research changed', 'a linked document that changed says so on the button')
   // Locked: offered, disabled, saying why.
-  const locked = continueItems(doc({ linkTargets: [target('r1', 'Irish summer treats', { locked: true })], onLink: noop }), noop)
-  assert.equal(locked.link[0].disabled, true)
-  assert.match(locked.link[0].hint ?? '', /locked/)
-  assert.deepEqual(continueItems(doc({ linkTargets: [], onLink: noop }), noop).link, [], 'nothing to link: the group says so')
+  const locked = portals(doc({ linkTargets: [target('r1', 'Irish summer treats', { locked: true })], onLink: noop }), noop)
+  assert.equal(locked.link?.disabled, true)
+  assert.match(locked.link?.hint ?? '', /locked/)
+  assert.equal(portals(doc({ linkTargets: [], onLink: noop }), noop).link, null, 'nothing to link: no Link row')
+  assert.match(panel(d, noop), /data-testid="portals-link"[^>]*><b>Link research…<\/b>/)
 })
 
-test('the linked chip: one chip for any number of links, the dot when one changed, and its list', () => {
-  assert.equal(linkedChip([]), null)
+test('Portals: one button for any number of links, says when one changed, and lists each with what can be done', () => {
   const ran: string[] = []
   const linked: DocBar['linked'] = [
-    { documentId: 'r1', title: 'Oatly · Ireland and Great Britain', path: 'store/r1', dir: 'in', changed: true, taken: 1, noun: 'research' },
+    { documentId: 'r1', title: 'Oatly · Ireland and Great Britain', path: 'store/r1', dir: 'in', changed: true, taken: 1, noun: 'research', appId: 'ie.napkin.campaign-research' },
     { documentId: 'r2', title: 'Guinness 0.0 · Ireland', path: 'store/r2', dir: 'in', changed: false, taken: 2, noun: 'research' },
     { documentId: 'r3', title: 'Barista milk · cafés', path: 'store/r3', dir: 'in', taken: 1, noun: 'research' },
     { documentId: 'd1', title: 'Q3 deck', path: 'store/d1', dir: 'out', noun: 'deck' },
   ]
   for (const n of [1, 2, 4]) {
     const html = bar({ doc: doc({ linked: linked.slice(0, n), onOpenDocument: noop }) })
-    assert.equal(html.match(/data-testid="lineage-linked"/g)?.length, 1, `${n} links: one chip`)
-    assert.match(html, new RegExp(`data-testid="lineage-linked"[^>]*>↔ <b>${n} linked</b>`))
+    assert.equal(html.match(/data-testid="portals"/g)?.length, 1, `${n} links: one Portals button`)
     assert.ok(!html.includes('Oatly'), 'no title on the bar: the name keeps its room')
   }
-  assert.match(bar({ doc: doc({ linked: linked.slice(0, 2) }) }), /<b>2 linked<\/b><i class="ch-line-dot"/, 'one changed: the dot')
-  assert.doesNotMatch(bar({ doc: doc({ linked: linked.slice(1, 3) }) }), /ch-line-dot/, 'none changed: no dot')
-  assert.deepEqual(linkedChip(linked), { count: 4, changed: true })
+  assert.match(bar({ doc: doc({ linked: linked.slice(0, 2), onUpdateLinked: noop }) }), /class="fr-pv fr-pv-amber"[^>]*>.*Portals · Research changed<\/button>/, 'one changed: amber, and says what')
+  assert.doesNotMatch(bar({ doc: doc({ linked: linked.slice(1, 3) }) }), /fr-pv-amber|changed</, 'none changed: Portals alone')
 
   const d = doc({
     linked, linkTargets: [target('r9', 'Oat drinks')], onLink: noop,
     onOpenDocument: p => { ran.push(`open:${p}`) }, onUpdateLinked: id => { ran.push(`update:${id}`) }, onUnlink: id => { ran.push(`unlink:${id}`) },
   })
-  const { into, out } = linkedRows(d)
+  const p = portals(d, noop)
+  const into = p.madeFrom.filter(r => r.key.startsWith('in:'))
   assert.deepEqual(into.map(r => [r.sub, labels(r.actions)]), [
-    ['Research · v1 taken · changed since', ['Update', 'Open', 'Unlink']],
-    ['Research · v2 taken', ['Open', 'Unlink']],
-    ['Research · v1 taken', ['Open', 'Unlink']],
+    ['Linked in later · v1 taken · changed since', ['Update', 'Open', 'Unlink']],
+    ['Linked in later · v2 taken · no change', ['Open', 'Unlink']],
+    ['Linked in later · v1 taken · no change', ['Open', 'Unlink']],
   ], 'Update only when it changed')
-  assert.deepEqual(out.map(r => labels(r.actions)), [['Open']], 'linked into another: open it, unlink there')
+  assert.deepEqual(p.madeInto.map(r => labels(r.actions)), [['Open']], 'linked into another: open it, unlink there')
   into[0].actions.forEach(a => a.run())
   assert.deepEqual(ran, ['update:r1', 'open:store/r1', 'unlink:r1'])
   // Locked: no Update or Unlink.
-  assert.deepEqual(labels(linkedRows({ linked, onOpenDocument: noop }).into[0].actions), ['Open'])
+  assert.deepEqual(labels(portals(doc({ linked, onOpenDocument: noop })).madeFrom[0].actions), ['Open'])
 
-  const html = renderToStaticMarkup(createElement(LinkedList, { doc: d, close: noop, onLinkAnother: noop }))
-  assert.match(html, />Linked into this brief</)
-  assert.match(html, />This brief is linked into</)
-  assert.equal(html.match(/data-testid="linked-row" data-dir="in"/g)?.length, 3)
+  const html = panel(d, noop)
+  assert.match(html, /<h4>Made from<\/h4>/)
+  assert.match(html, /<h4>Made into<\/h4>/)
+  assert.equal(html.match(/data-testid="portals-row" data-key="in:/g)?.length, 3)
   assert.match(html, /aria-label="Update Oatly · Ireland and Great Britain"/)
-  assert.match(html, /data-testid="link-another"[^>]*>＋ Link another research…</)
+  assert.match(html, /data-testid="portals-link"[^>]*><b>Link research…<\/b>/)
 })
 
 test('the Link list: this client first and newest first, a search over every client, and all clients grouped', () => {
@@ -493,18 +537,18 @@ test('the Link list: this client first and newest first, a search over every cli
 
 // UAT round 4 (2026-11-12): "Link to an existing one" said there was nothing to link while a
 // finished Research on the same client existed; a reload listed it (features/stale-token-and-menus.clan).
-test('Continue in ▾ reads what it lists again as it opens, and a failed read never empties it', () => {
+test('Portals reads what it lists again as it opens, and a failed read never empties it', () => {
   const asked: string[] = []
   let open = false
   const d = { onContinueOpen: () => { asked.push('read') } }
   const toggle = () => { open = !open }
-  pressContinue(d, open, toggle)
+  pressPortals(d, open, toggle)
   assert.deepEqual(asked, ['read'], 'opening reads /attach-targets again')
   assert.equal(open, true)
-  pressContinue(d, open, toggle)
+  pressPortals(d, open, toggle)
   assert.deepEqual(asked, ['read'], 'closing asks nothing')
   assert.equal(open, false)
-  pressContinue({}, false, toggle)
+  pressPortals({}, false, toggle)
   assert.equal(open, true, 'a bar with nothing to read still opens')
 
   const t = (id: string) => ({ app_id: 'ie.napkin.campaign-research', app_name: 'Research Tool', document_id: id, title: id, path: `store/${id}`, updated_at: '', attached: false, many: true, locked: false, client: null })
@@ -516,8 +560,8 @@ test('Continue in ▾ reads what it lists again as it opens, and a failed read n
   assert.deepEqual(linksRead(later, 'brief-2', null, null).targets, [], 'another document starts from nothing')
 })
 
-test('linksOf reads /related into the lineage chips, both ways, and what was made from it', () => {
-  assert.deepEqual(linksOf(null), { linked: [], madeInto: null })
+test('linksOf reads /related into Portals, both ways, and every document made from it', () => {
+  assert.deepEqual(linksOf(null), { linked: [], madeInto: [] })
   const view = {
     document_id: 'b1',
     upstream: [
@@ -525,18 +569,18 @@ test('linksOf reads /related into the lineage chips, both ways, and what was mad
       { document_id: 'r1', title: 'Oat milk', path: 'store/r1', how: 'linked' as const, status: 'changed' as const, taken: 3 },
     ],
     downstream: [
-      { document_id: 'd1', title: 'Q3 deck', path: 'store/d1', how: 'made_into' as const, noun: 'deck' },
+      { document_id: 'd1', title: 'Q3 deck', path: 'store/d1', how: 'made_into' as const, noun: 'deck', app_id: 'ie.napkin.deck-maker' },
       { document_id: 'd2', title: 'Q4 deck', path: 'store/d2', how: 'made_into' as const, noun: 'deck' },
       { document_id: 'p1', title: 'Spring film', path: 'store/p1', how: 'linked_in' as const, noun: 'production' },
     ],
   }
   const { linked, madeInto } = linksOf(view)
-  assert.deepEqual(madeInto, { count: 2, noun: 'deck', path: 'store/d1' })
+  assert.deepEqual(madeInto.map(m => [m.documentId, m.path, m.appId ?? null]), [['d1', 'store/d1', 'ie.napkin.deck-maker'], ['d2', 'store/d2', null]], 'every one, not a count')
   assert.deepEqual(linked.map(l => [l.documentId, l.dir, !!l.changed]), [['r1', 'in', true], ['p1', 'out', false]])
-  const html = bar({ doc: doc({ linked, madeInto, onOpenDocument: noop }) })
-  assert.match(html, /data-testid="lineage-linked"[^>]*>↔ <b>2 linked<\/b><i class="ch-line-dot"/, 'both ways under one chip')
-  assert.deepEqual(linkedRows({ linked }).into.map(r => r.sub), ['Linked · v3 taken · changed since'])
-  assert.deepEqual(linkedRows({ linked }).out.map(r => [r.doc.title, r.sub]), [['Spring film', 'Production · holds this one']])
+  const p = portals(doc({ linked, madeInto, onOpenDocument: noop, onUpdateLinked: noop }))
+  assert.equal(p.label, 'Portals · Linked changed', 'a linked document of no known tool is named by its noun')
+  assert.deepEqual(p.madeFrom.map(r => r.sub), ['Linked in later · v3 taken · changed since'])
+  assert.deepEqual(p.madeInto.map(r => [r.title, r.toolName, r.sub]), [['Q3 deck', 'Deck', 'Made from this brief'], ['Q4 deck', 'Deck', 'Made from this brief'], ['Spring film', 'Production', 'Holds this brief']])
 })
 
 test('UAT 5-tool run: a linked Brand Clan says the version it holds (v2), not how many times it was taken', () => {
@@ -549,7 +593,7 @@ test('UAT 5-tool run: a linked Brand Clan says the version it holds (v2), not ho
     downstream: [],
   }
   const { linked } = linksOf(view)
-  assert.deepEqual(linkedRows({ linked }).into.map(r => r.sub), ['Brand clan · v2', 'Linked · v3 taken'])
+  assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => [r.toolName, r.sub]), [['Brand clan', 'Linked in later · v2 · no change'], ['Linked', 'Linked in later · v3 taken · no change']])
 })
 
 test('the bar: who and where, then the document left-aligned (phase 36), then the tools after the spacer', () => {

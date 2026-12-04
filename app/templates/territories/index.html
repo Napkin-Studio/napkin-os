@@ -1342,7 +1342,7 @@ var TerritoriesLogic = (function () {
     var sn = seen(data);
     if (sn.from === 'none') {
       return '<article class="sheet">' + sheetHead('Step 1 of 3 · What arrived', 'Nothing came in with this one', 'No brief and no research were carried in, so there is nothing for the crew to read.',
-        priBtn('Find the insights', 'data-act="first"', { disabled: true }) + why('Needs a brief or research. Start from Brief Maker or Research, then Continue in → Territories.', 'lock')) +
+        priBtn('Find the insights', 'data-act="first"', { disabled: true }) + why('Needs a brief or research. Start from Brief Maker or Research, then Portals › Territories.', 'lock')) +
         '<div class="sheet-body"><div class="empty"><h3>Start from your brief or research</h3><span>Territories reads what you already made. It does not start from a blank page.</span></div></div></article>';
     }
     var keyf = '';
@@ -1892,8 +1892,8 @@ var TerritoriesLogic = (function () {
   /** The words beside the step for Continue in (no button: the bar has it). */
   function continueWhy(data) {
     var n = greenIds(data).length, g = continueGate(data);
-    if (!n) return why('Greenlight at least one route. Continue in, in the top bar, takes the greenlit ones on to Production or Deck Maker.', 'lock');
-    return why(g ? g : 'Continue in, in the top bar, takes ' + (n === 1 ? 'it' : 'the ' + n + ' greenlit routes') + ' on to Production or Deck Maker.', g ? 'lock' : '');
+    if (!n) return why('Greenlight at least one route. Portals, in the top bar, takes the greenlit ones on to Production or Deck Maker.', 'lock');
+    return why(g ? g : 'Portals, in the top bar, takes ' + (n === 1 ? 'it' : 'the ' + n + ' greenlit routes') + ' on to Production or Deck Maker.', g ? 'lock' : '');
   }
   /** What the shell's bar shows for Territories (clan:bar, app/src/shell/appBar.ts), as Brief and Research send it: the step while the engine
    *  works, and the gate line Continue in begins with. */
@@ -2487,7 +2487,7 @@ var TerritoriesWorld = (function () {
     var ft = feel(t, dialOf(t, ui)), all = order(data), i = all.indexOf(t), m = L.crewOf(data).filter(function (c) { return c.id === t.crew; })[0], wv = ui && ui.wview === 'wall' ? 'wall' : 'journey';
     var on = L.greenIds(data).indexOf(t.id) !== -1, n = L.greenIds(data).length;
     var act;
-    L.putAct(act = on ? L.why('This route is greenlit. Continue in, in the top bar, takes it on.', 'ok') + '<button type="button" class="lnk" data-green="' + esc(t.id) + '" aria-pressed="true">Take it off the list</button>' :
+    L.putAct(act = on ? L.why('This route is greenlit. Portals, in the top bar, takes it on.', 'ok') + '<button type="button" class="lnk" data-green="' + esc(t.id) + '" aria-pressed="true">Take it off the list</button>' :
       L.priBtn('Greenlight this route', 'data-green="' + esc(t.id) + '" aria-pressed="false"') + L.why('Then send it onward from here.'));
     return '<article class="sheet world' + ffOf(ft) + '" id="wsheet" style="' + L.tvars(ft) + '"><header class="whead2"><div><span class="weyebrow">Route ' + String(i + 1).padStart(2, '0') + (m ? ' · found by ' + esc(m.name) : '') +
       (typeof t.rank === 'number' ? ' · Judge #' + t.rank : '') + '</span>' +

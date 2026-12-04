@@ -1,0 +1,87 @@
+/* The OS frame, shared by the shell and the Production Tool (docs/os-frame/BUILD-PLAN.md).
+   Its own `fr-` names, so it neither depends on nor collides with the shell's `.nui` rules
+   or Production's `.tb-*`, `.chip`, `.ag-pill`. Colours come from the app's tokens
+   (tokens.css: --paper, --ink, --line…), which both load. */
+
+/* ── the tools' looks (features/os-bar-portals.clan done_when; mock version 4) ── */
+.fr-t-brief { --fr-g: #E7D5AC; --fr-e: #C4AA75; --fr-i: #2E2416; --fr-m: #C9462A; }
+.fr-t-research { --fr-g: #272B34; --fr-e: #272B34; --fr-i: #F1EFEA; --fr-m: #E9D86E; }
+.fr-t-territories { --fr-g: #3E7F74; --fr-e: #33695F; --fr-i: #FFFFFF; --fr-m: #D6F0E9; }
+.fr-t-prod { --fr-g: #46433F; --fr-e: #46433F; --fr-i: #F3F1EC; --fr-m: #E9E5DD; }
+.fr-t-deck { --fr-g: #4F6FB6; --fr-e: #435F9E; --fr-i: #FFFFFF; --fr-m: #A3B4DB; --fr-m2: #D0D9EE; }
+:root[data-theme='dark'] .fr-t-brief { --fr-g: #4B3F2D; --fr-e: #6B5B41; --fr-i: #F1E7D2; --fr-m: #E0795F; }
+:root[data-theme='dark'] .fr-t-research { --fr-g: #2C303B; --fr-e: #4B5160; --fr-i: #ECEAE4; --fr-m: #D6C55B; }
+:root[data-theme='dark'] .fr-t-territories { --fr-g: #23564E; --fr-e: #2F7166; --fr-i: #D8F0EA; --fr-m: #8CCDBF; }
+:root[data-theme='dark'] .fr-t-prod { --fr-g: #3B3936; --fr-e: #5B5750; --fr-i: #F0EDE7; --fr-m: #B4AFA6; }
+:root[data-theme='dark'] .fr-t-deck { --fr-g: #34508F; --fr-e: #4463A8; --fr-i: #E8EEFB; --fr-m: #2A3F73; --fr-m2: #223258; }
+
+/* ── warning ink: amber words that read on paper, light and dark ── */
+.fr-portals, .fr-pv { --fr-warn-ink: #8A4C06; --fr-on-warn: #FFFFFF; }
+:root[data-theme='dark'] .fr-portals, :root[data-theme='dark'] .fr-pv { --fr-warn-ink: #F2B66D; --fr-on-warn: #1B1208; }
+
+/* ── the small plate: a tool's ground and mark, 17 × 12 ── */
+.fr-chip { display: inline-block; position: relative; flex: none; width: 17px; height: 12px; border-radius: 2px 6px 2px 2px;
+  background: var(--fr-g, var(--line, #ddd)); box-shadow: inset 0 0 0 1px var(--fr-e, transparent); vertical-align: -1px; overflow: hidden; }
+.fr-chip.fr-t-brief::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: var(--fr-m); }
+.fr-chip.fr-t-research { box-shadow: inset 0 -3px 0 var(--fr-m); }
+.fr-chip.fr-t-territories { outline: 1px dashed var(--fr-m); outline-offset: -3px; }
+.fr-chip.fr-t-prod::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+  background: repeating-linear-gradient(-45deg, var(--fr-m) 0 2px, transparent 2px 4px); }
+.fr-chip.fr-t-deck { box-shadow: inset -2px 2px 0 var(--fr-m2), inset -4px 4px 0 var(--fr-m); }
+
+/* ── the frame's floating panels (Portals; later Share, ⋯, the card) ── */
+.fr-pop { position: fixed; z-index: 120; background: var(--paper, #fff); color: var(--ink, #141210); border: 1px solid var(--line, #ddd7cd);
+  border-radius: 14px; box-shadow: 0 20px 44px -22px rgba(16, 17, 20, .4), 0 2px 6px rgba(16, 17, 20, .06); overflow: auto;
+  max-height: calc(100vh - 80px); outline: none; }
+
+/* ── Portals' panel ── */
+.fr-portals { width: 470px; max-width: calc(100vw - 32px); font: 13px var(--font-ui, Geist, system-ui, sans-serif); color: var(--ink, #141210); }
+.fr-portals .fr-sec { padding: 12px 16px 10px; border-top: 1px solid var(--line-soft, var(--line, #eee8df)); }
+.fr-portals .fr-sec:first-child { border-top: 0; }
+.fr-portals h4 { margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: var(--muted, #6b655d); }
+.fr-portals h4 span { font-weight: 400; }
+.fr-row { display: grid; justify-items: start; padding: 7px 8px; margin: 0 -8px; border-radius: 9px; }
+.fr-row + .fr-row { margin-top: 2px; }
+.fr-row-changed { background: color-mix(in srgb, var(--warn, #c97a1f) 9%, var(--paper, #fff)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn, #c97a1f) 28%, transparent); margin-bottom: 6px; padding: 10px 8px 11px; }
+.fr-row-kept { background: color-mix(in srgb, var(--ink, #141210) 4%, var(--paper, #fff)); box-shadow: inset 0 0 0 1px var(--line, #e6e0d6); margin-bottom: 6px; padding: 10px 8px 11px; }
+.fr-tool { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--ink-soft, #3a3631); }
+.fr-tool-big { font-size: 13.5px; color: var(--ink, #141210); white-space: nowrap; }
+.fr-title { all: unset; box-sizing: border-box; display: block; font: 600 14.5px/1.25 var(--font-serif, Newsreader, Georgia, serif); color: var(--ink, #141210); cursor: default; }
+button.fr-title { cursor: pointer; border-radius: 4px; }
+button.fr-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+button.fr-title:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outline-offset: 2px; }
+.fr-sub { font-size: 11.5px; color: var(--muted, #6b655d); }
+.fr-row-changed .fr-sub { color: var(--fr-warn-ink); font-weight: 600; }
+.fr-note { margin: 6px 0 9px; font-size: 12.5px; color: var(--ink-soft, #3a3631); }
+.fr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.fr-b { all: unset; box-sizing: border-box; cursor: pointer; display: inline-block; text-align: center; min-width: 72px; padding: 4px 10px;
+  font: 600 12.5px var(--font-ui, Geist, system-ui, sans-serif); color: var(--ink, #141210); background: var(--card, #fff);
+  border: 1px solid var(--line, #ddd7cd); border-radius: 8px; white-space: nowrap; }
+.fr-b:hover { border-color: var(--line-strong, #c9c2b6); }
+.fr-b:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outline-offset: 2px; }
+.fr-b-update { background: var(--fr-warn-ink); border-color: var(--fr-warn-ink); color: var(--fr-on-warn); }
+.fr-linkrow { all: unset; box-sizing: border-box; cursor: pointer; display: grid; width: calc(100% + 16px); margin: 4px -8px 0; padding: 7px 8px; border-radius: 9px; }
+.fr-linkrow:hover, .fr-linkrow:focus-visible { background: color-mix(in srgb, var(--ink, #141210) 5%, transparent); }
+.fr-linkrow b { font-size: 13px; font-weight: 600; }
+.fr-linkrow small { font-size: 11.5px; color: var(--muted, #6b655d); }
+.fr-linkrow[aria-disabled='true'] { cursor: default; opacity: .6; }
+.fr-quiet { margin: 2px 0 4px; color: var(--muted, #6b655d); }
+.fr-warn { margin: 4px 0 8px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4;
+  color: var(--fr-warn-ink); background: color-mix(in srgb, var(--warn, #c97a1f) 9%, var(--paper, #fff)); }
+.fr-mk { display: grid; }
+.fr-make { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line-soft, #f1ece4); }
+.fr-make:first-child { border-top: 0; }
+.fr-make small { font-size: 12px; line-height: 1.35; color: var(--muted, #6b655d); }
+.fr-make em { font-style: normal; font-weight: 600; color: var(--ink, #141210); }
+.fr-hist { padding: 9px 16px; border-top: 1px solid var(--line-soft, var(--line, #eee8df)); text-align: right; }
+.fr-hist button { all: unset; cursor: pointer; font-size: 12.5px; color: var(--muted, #6b655d); text-decoration: underline dotted; text-underline-offset: 3px; }
+.fr-hist button:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outline-offset: 2px; }
+
+/* ── the Portals button ── */
+.fr-pv { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px;
+  font: 600 13.5px var(--font-ui, Geist, system-ui, sans-serif); white-space: nowrap; flex: none;
+  color: color-mix(in srgb, var(--ag-act, #515BFF) 55%, var(--ink, #141210)); background: color-mix(in srgb, var(--ag-act, #515BFF) 12%, var(--paper, #fff)); }
+.fr-pv svg { width: 14px; height: 14px; flex: none; }
+.fr-pv[aria-expanded='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-act, #515BFF) 40%, transparent); }
+.fr-pv:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outline-offset: 2px; }
+.fr-pv-amber { color: var(--fr-warn-ink); background: color-mix(in srgb, var(--warn, #c97a1f) 12%, var(--paper, #fff)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn, #c97a1f) 40%, transparent); }

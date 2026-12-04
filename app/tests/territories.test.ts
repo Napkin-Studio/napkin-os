@@ -656,14 +656,14 @@ test('Greenlight is a request to the engine under its own move name; the page wr
 test('after a greenlight or a remove, the card, the count and the tray follow the document with no reload (LESSONS 18)', () => {
   const d = gl('greenlight_open')
   let page = L.view(d, {}), t = text(page)
-  // nothing greenlit: no tray in the Booth (the mock's); Continue in (the shell's) begins with why (the bar's gate)
+  // nothing greenlit: no tray in the Booth (the mock's); Portals (the shell's) begins with why (the bar's gate)
   assert.match(t, /0 greenlit/); assert.doesNotMatch(t, /Greenlit · 0/); assert.match(t, /Greenlight at least one route\./)
   assert.match(L.barItems(d, {}).find((i: Doc) => i.kind === 'gate')!.label, /^No route greenlit yet: Production and Deck Maker use the greenlit routes\. You can still continue/)
-  assert.match(t, /Greenlight at least one route\. Continue in, in the top bar, takes the greenlit ones on/)
+  assert.match(t, /Greenlight at least one route\. Portals, in the top bar, takes the greenlit ones on/)
   const two = greenlit(d, ['t_started', 't_sunday'])
   page = L.view(two, {}); t = text(page)
   assert.match(t, /2 greenlit/); assert.match(t, /Greenlit · 2/); assert.equal((page.match(/class="glrow"/g) ?? []).length, 2)
-  assert.equal((page.match(/class="rrow on"/g) ?? []).length, 2); assert.match(t, /Continue in, in the top bar, takes the 2 greenlit routes on to Production or Deck Maker/)
+  assert.equal((page.match(/class="rrow on"/g) ?? []).length, 2); assert.match(t, /Portals, in the top bar, takes the 2 greenlit routes on to Production or Deck Maker/)
   assert.ok(!L.barItems(two, {}).some((i: Doc) => i.kind === 'gate'), 'nothing to say first once routes are greenlit and nothing holds them')
   assert.match(page, /data-green="t_started"[^>]*aria-pressed="true"[^>]*>✓ Greenlit/)
   const one = greenlit(d, ['t_sunday']); page = L.view(one, {})
@@ -671,13 +671,13 @@ test('after a greenlight or a remove, the card, the count and the tray follow th
   assert.match(text(page), /takes it on to Production or Deck Maker/)
 })
 
-test('the engine\'s own holds are said first by Continue in, in its words; nothing is re-derived in the page', () => {
+test('the engine\'s own holds are said first by Portals, in its words; nothing is re-derived in the page', () => {
   const d = gl('greenlight_derived_pending')
   eq(L.holds(d).map(h => h.kind), ['derived_evidence'])
   const page = L.view(d, {})
   assert.match(L.barItems(d, {}).find((i: Doc) => i.kind === 'gate')!.label, /^Not ready to go on yet: Passenger Seat rests on a finding nobody has verified[\s\S]*You can still continue/)
   assert.match(text(page), /Review · before sending[\s\S]*Passenger Seat rests on a finding nobody has verified/)
-  assert.equal(L.act(d, {}, { a: 'send', to: 'deck-maker' }, ENV), null, 'the page sends nothing itself: Continue in is the shell\'s')
+  assert.equal(L.act(d, {}, { a: 'send', to: 'deck-maker' }, ENV), null, 'the page sends nothing itself: Portals is the shell\'s')
   eq(L.holds(gl('greenlight_open')), [], 'nothing_picked is cleared by a click, so it is not a hold')
   eq(L.holds(gl('greenlight_sensitive_missing')).map(h => h.kind), ['sensitive_review'])
 })

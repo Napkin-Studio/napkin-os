@@ -65,7 +65,7 @@ Landscape and whitespace are not here (non-goal); `territories-landscape` adds `
 
 ### 3.0 A document just spun off
 
-Continue in, Territories (`territories-spinoff-in`) carries the Brief or Research document **whole** (os-layer 5.1: its data, frozen under `upstream.<doc id>`;
+Portals › Territories (formerly Continue in; `territories-spinoff-in`) carries the Brief or Research document **whole** (os-layer 5.1: its data, frozen under `upstream.<doc id>`;
 its decisions in the chain; the pins, findings and sources merged into this document's members; its assets), with the spin-off declared by
 `crates/clan-sdk/examples/make_territories.rs` (`accepts` Brief Maker and Research Tool, `upstream: true`, no map, no lift). Research brought through a brief
 is hoisted beside it: both sit under `upstream`. Hosts start a document from `{}`, so a document just spun off holds **only `upstream` and `projection`**.
