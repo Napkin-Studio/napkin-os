@@ -2137,7 +2137,7 @@ test('the grid prints on A4 sheets that break cleanly, and stays among the OS ba
   assert.match(A, /gridHtml:function\(\)\{ doExport\('html','grid'\); \}/)
   assert.match(A, /plainHtml:function\(\)\{ doExport\('html','plain'\); \}/)
   assert.match(A, /plainPdf:function\(\)\{ doExport\('pdf','plain'\); \}/)
-  assert.match(fn(BM, 'barItems'), /id:'export'[\s\S]*id:'pdf'[\s\S]*id:'client'[\s\S]*id:'gridPdf'[\s\S]*id:'plainPdf'[\s\S]*id:'html'/)
+  assert.match(fn(BM, 'barItems'), /id:'pdf'[\s\S]*id:'client'[\s\S]*id:'gridPdf'[\s\S]*id:'plainPdf'[\s\S]*id:'html'/)
   // The grid's fit rules apply to the grid only; the sheet flows onto as many pages as it needs.
   const run = fn(BM, 'runExport')
   assert.doesNotMatch(run, /LAST_GRID_OVERFLOW===null/, 'an unchecked grid no longer stops the export')

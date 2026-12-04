@@ -96,11 +96,11 @@ test('the grid measure reads the sheets of a probe in the shadow tree: a sheet w
   assert.deepEqual(await g.gridOverflow('<html><head><style>body{a:b}</style></head><body><div class="sheet"></div></body></html>', 4000), [2, 3])
 })
 
-test('the Export menu names the five exports; the client copy says lock first until locked', () => {
+test('the five exports, in Share ▾ (os-bar-portals); the client copy says lock first until locked', () => {
   const bar = fn('barItems')
   for (const label of ['Brief PDF', 'Two-page grid PDF', 'Text-only PDF', 'Web page (HTML)']) assert.ok(bar.includes(`label:'${label}'`), label)
   assert.match(bar, /label:L\?'Client copy PDF':'Client copy PDF · lock first'/)
-  assert.match(bar, /id:'export', label:'Export', primary:true/)
+  assert.match(bar, /kind:'export', id:'pdf', label:'Brief PDF', primary:true/, 'Brief PDF is Share ▾\'s Download PDF')
 })
 
 test('the printed sheets: A4 height rounded down, no forced break after the last page, so no blank last page', () => {
