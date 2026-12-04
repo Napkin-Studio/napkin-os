@@ -1037,7 +1037,13 @@ never asked, and an answered question is never asked again.
 - `answer_question` with `{ job_id, questions_id, answers: { <question id>: text |
   null } }`. A `null`, a missing id and `answers: {}` each skip a question; the
   job runs again at once. It is `409 job_state` unless the job is `needs_input`.
-- **The wait is bounded** (`settings.brief_intake_wait`, 90 seconds; 0 turns
+- **The wait has a clock** (additive, WP07). While `needs_input`, the job also carries
+  `job.questions_left_s` (seconds left on the wait) and `job.questions_can_extend`.
+  `answer_question` with `{ job_id, questions_id, extend: true }` adds one wait (to a
+  ceiling of three) and leaves the questions open. `draft_brief` input may carry
+  `client` (the desk's client name): intake does not ask which client it is for.
+  A `draft_brief` job's reply carries `job.redraft` (true for a draft in place).
+- **The wait is bounded** (`settings.brief_intake_wait`, 600 seconds; 0 turns
   intake off). When it runs out the job goes on exactly as if every question
   were skipped, and says so; `cancel_job` ends the wait at once
   (`cancelled`, from `needs_input` as from `running`). The 60-minute stage

@@ -153,6 +153,7 @@ class BriefJob:
         self.cond = threading.Condition(self.lock)
         self.questions, self.questions_id, self.answers = [], None, None  # intake's, while state is needs_input
         self.unattended = False  # the wait ran out: the job went on without answers
+        self.ask_end, self.ask_ceiling, self.ask_step = 0.0, 0.0, 0.0  # the open wait's deadline (monotonic), its ceiling, one extension
         self.state, self.stage_idx = "queued", 0
         self.started_at, self.finished_at, self.error = iso(), None, None
         self.chunks: list[Chunk] = []
@@ -257,15 +258,16 @@ class BriefJob:
         """Pause for the person (intake): the job is `needs_input` with `questions` until `answer` arrives,
         cancel_job, or `wait` seconds pass. -> ({question id: answer or None}, timed_out). Called from a
         stage; the wait is bounded by `wait`, never by STAGE_TIMEOUT."""
-        end = time.monotonic() + wait
         with self.lock:
             if self.state != "running":
                 return {}, False  # cancelled before it asked
+            t0 = time.monotonic()
+            self.ask_end, self.ask_step, self.ask_ceiling = t0 + wait, wait, t0 + 3 * wait  # "Wait for me": +wait, to 3x
             self.questions, self.answers = copy.deepcopy(questions), None
             self.questions_id = uid("qs_", self.doc, self.id, *[q["id"] for q in questions])
             self.state = "needs_input"
-            while self.state == "needs_input" and time.monotonic() < end:
-                self.cond.wait(timeout=end - time.monotonic())
+            while self.state == "needs_input" and time.monotonic() < self.ask_end:
+                self.cond.wait(timeout=self.ask_end - time.monotonic())
             timed_out = self.state == "needs_input"
             if timed_out:
                 self.state, self.unattended = "running", True
@@ -282,6 +284,10 @@ class BriefJob:
                 raise TaskError(409, "job_state", f"job {self.id} is {self.state}, not waiting for an answer{why}")
             if inp.get("questions_id") != self.questions_id:
                 raise bad("questions_id is not the job's open questions")
+            if inp.get("extend") is True:  # "Wait for me": more time, no answer; the questions stay open
+                self.ask_end = min(self.ask_end + self.ask_step, self.ask_ceiling)
+                self.cond.notify_all()
+                return
             given = inp.get("answers")
             if not isinstance(given, dict):
                 raise bad("answers must be an object: {question id: text, or null to skip}")
@@ -465,8 +471,13 @@ class BriefJob:
                                 else self.stage_idx, "total": n},
                    "stage": self.stages[min(self.stage_idx, n - 1)], "question": None,
                    "started_at": self.started_at, "finished_at": self.finished_at, "error": self.error}
+            if self.task == "draft_brief":  # additive: a page coming back tells a draft in place from a first draft
+                out["redraft"] = bool(getattr(self, "redraft", False))
             if self.state == "needs_input":  # `question` stays null: it is the Research Tool's one question
                 out["questions_id"], out["questions"] = self.questions_id, copy.deepcopy(self.questions)
+                # the wait's clock, additive (middleware-api §10.6): seconds left now, and whether "Wait for me" still adds time
+                out["questions_left_s"] = max(0, round(self.ask_end - time.monotonic()))
+                out["questions_can_extend"] = self.ask_end < self.ask_ceiling
             return out
 
     def result(self):

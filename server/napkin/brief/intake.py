@@ -55,6 +55,15 @@ def answer_materials(materials: dict | None) -> set:
     return {mid for mid, m in (materials or {}).items() if isinstance(m, dict) and m.get("name") == NAME}
 
 
+def with_desk_client(named: dict | None, desk_client: str) -> dict:
+    """`named` with the client the desk already knows (the document's manifest client) as a named client, so the
+    client question is not asked when the app can already say who it is."""
+    out = dict(named or {})
+    if desk_client and not out.get("client"):
+        out["client"] = {"value": desk_client, "quote": desk_client, "material_id": None}
+    return out
+
+
 def questions(items: dict, named: dict, cap: int, answered_in: set | frozenset = frozenset()) -> list[dict]:
     """The questions the capture leaves open, most important first, at most `cap`. `items` is every capture
     item the brief holds (this job's and the document's), so an answer given before is never asked again;

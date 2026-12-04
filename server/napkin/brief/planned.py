@@ -300,8 +300,9 @@ class PlannedBriefJob(BriefJob):
     """draft_brief, planned (module docstring)."""
 
     def __init__(self, *a, research_max: int = 3, judge: str = "review", intake_wait: float = 0,
-                 intake_max: int = 3, redraft: bool = False, **kw):
+                 intake_max: int = 3, redraft: bool = False, desk_client: str = "", **kw):
         super().__init__(*a, **kw)
+        self.desk_client = desk_client  # the client the desk already names (WP07): never asked at intake
         # Draft it again (the template says so); whether parts are written is read from the data (_current)
         self.redraft = bool(redraft)
         # intake (brief/intake.py): off unless the request asked and the wait is above 0
@@ -526,7 +527,7 @@ class PlannedBriefJob(BriefJob):
         if self.task != "draft_brief" or self.intake_wait <= 0 or self.capture is None:
             return
         items = {**((self.W.get("capture") or {}).get("items") or {}), **self.capture["items"]}
-        asked = intake.questions(items, self.capture.get("named"), self.intake_max,
+        asked = intake.questions(items, intake.with_desk_client(self.capture.get("named"), self.desk_client), self.intake_max,
                                  intake.answer_materials(self.W.get("materials")))
         if not asked:
             return
