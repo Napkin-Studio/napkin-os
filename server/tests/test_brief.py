@@ -743,3 +743,16 @@ def test_the_field_by_field_flow_drafts_and_regenerates_both_new_parts(bserver):
         assert set(host.changes[-1]["data_patch"]) - {"passages"} == {k} and isinstance(host.data[k], list)
         assert any(d["kind"] == "verdict" for d in host.changes[-1]["decisions"])
     check_change_rules(host)
+
+
+def test_old_market_facts_leave_the_brief_case_evidence_keeps_its_year():
+    import datetime as dt
+    from napkin.brief import provenance as prov
+    now = dt.date(2026, 12, 4)
+    srcs = {"s1": {"published_at": "2018-04-16"}}
+    assert prov.too_old({"key": "market.share", "as_of": "2019-01-01"}, srcs, now)
+    assert not prov.too_old({"key": "market.share", "as_of": "2023-06-01"}, srcs, now)
+    assert prov.too_old({"key": "consumer.wash_temp", "sources": ["s1"]}, srcs, now)  # dated by its source
+    assert not prov.too_old({"key": "consumer.wash_temp"}, srcs, now)  # undated: kept
+    assert not prov.too_old({"key": "effectiveness.evidence.turn_to_30", "as_of": "2018-01-01"}, srcs, now)
+    assert prov.fact_year({"key": "effectiveness.x", "sources": ["s1"]}, srcs) == 2018

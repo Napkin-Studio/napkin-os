@@ -2123,7 +2123,9 @@
     if(/^material:/.test(s.uri||'')) return 'Your file '+(s.title||'');
     if(s.tier==='reviewer-verified') return 'Checked by a person';
     var y=/^\d{4}/.exec(s.published_at||'');
-    return [s.publisher||s.domain, s.title].filter(Boolean).join(', ')+(y?' · '+y[0]:'');
+    // Older than three years: said, so nobody reads it as how the market stands today (server OLD_YEARS).
+    var old=y&&(+y[0])<new Date().getFullYear()-3;
+    return [s.publisher||s.domain, s.title].filter(Boolean).join(', ')+(y?' · '+y[0]+(old?' · old, check it still holds':''):'');
   }
   // The passages, client words, research facts and points a field rests on,
   // quoted. With the part's claims (§10.7): each worked-out one first, with

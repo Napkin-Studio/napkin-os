@@ -99,6 +99,29 @@ def doc_allows(clan: dict, what: str) -> bool:
 # =============================================================================================
 # Evidence: the facts block every call reads
 # =============================================================================================
+# A fact about how a market stands today (share, prices, usage, claims, media) older than this many years is
+# left out of the brief: it reads as today's market when it is not. Case evidence, category codes and
+# regulation keep their place, carrying their year, which the brief must say ("In 2018, ...").
+OLD_YEARS = 3
+DATED_NAMESPACES = ("effectiveness.", "codes.", "regulation.")
+
+
+def fact_year(f: dict, srcs: dict) -> int | None:
+    """The year a fact describes: its as_of, else the earliest published date of its sources."""
+    d = _date(f.get("as_of"))
+    if d is None:
+        pubs = [_date((srcs.get(s) or {}).get("published_at")) for s in f.get("sources") or []]
+        pubs = [p for p in pubs if p is not None]
+        d = min(pubs) if pubs else None
+    return d.year if d else None
+
+
+def too_old(f: dict, srcs: dict, now: _dt.date | None = None) -> bool:
+    y = fact_year(f, srcs)
+    return y is not None and y < (now or today()).year - OLD_YEARS and \
+        not str(f.get("key") or "").startswith(DATED_NAMESPACES)
+
+
 def held(clan: dict, new_pins=()) -> list:
     """Every fact the brief holds and may use: this job's new and kept pins first (so the cap never cuts
     them), then the document's (those carried from the research included); never one a person marked
@@ -120,9 +143,12 @@ def evidence(clan: dict, data0: dict, new_pins=(), new_sources=(), unpinned=()) 
     records and findings the tie code reads (every quote of every source, whole)."""
     view = fill_stage.research_view(clan, data0)
     srcs = {**ctx_sources(clan), **{s["id"]: s for s in new_sources}}
-    pins = held(clan, new_pins)[:FACTS_MAX]
+    now = today()
+    pins = [f for f in held(clan, new_pins) if not too_old(f, srcs, now)][:FACTS_MAX]
     facts = []
     for f in pins:
+        y = fact_year(f, srcs)
+        old = y is not None and y < now.year - OLD_YEARS
         sid = next((s for s in f.get("sources") or [] if s in srcs), next(iter(f.get("sources") or []), None))
         s = srcs.get(sid) or {}
         q = next(iter((f.get("quotes") or {}).values()), None)
@@ -130,7 +156,9 @@ def evidence(clan: dict, data0: dict, new_pins=(), new_sources=(), unpinned=()) 
                       "unit": f.get("unit"), "market": f.get("market"), "as_of": f.get("as_of"),
                       "quote": q[:240] if isinstance(q, str) else None,
                       "source": {k: s.get(k) for k in ("publisher", "title", "uri", "published_at") if s.get(k)}
-                      or None})
+                      or None,
+                      **({"dated": f"from {y}: write the year with it (\"In {y}, ...\"); never as how things "
+                                   f"stand today"} if old else {})})
     found = [x for x in ctx_findings(clan)
              if isinstance(x.get("id"), str) and x.get("status") not in ("rejected", "superseded")][:60]
     findings = [{"id": x["id"], "statement": x.get("statement"), "status": x.get("status")} for x in found]
