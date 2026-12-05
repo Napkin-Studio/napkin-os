@@ -265,7 +265,8 @@
 .adc-open { pointer-events: auto; }
 
 /* ── the Art Director screen (mock artboard 2): one size at a time, a strip of all, the Booth ── */
-.ad { background: var(--desk, var(--paper)); }
+.ad { background: var(--desk, var(--paper)); bottom: 28px; }
+.ad-type .cb-typeedit { position: static; width: auto; padding: 0; border: 0; box-shadow: none; background: none; transform: none !important; }
 .ad-head { background: var(--paper); }
 .ad-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .ad-head .btn .pt-mono { font-size: 11px; opacity: .7; margin-left: 2px; }

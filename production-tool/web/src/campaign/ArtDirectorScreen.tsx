@@ -33,6 +33,7 @@ import { METHOD_WORD, methodModels, methodWords, PAID, type MethodModel } from '
 import { MethodMenu } from './MethodMenu'
 import { campaignSheet } from './sheet'
 import { FilmTools } from './FilmTile'
+import { TypeEditor } from './TypeEditor'
 import { filmWords } from './film'
 import { sizeFileName } from './sizeWords'
 import { Tile } from './SizeTile'
@@ -335,6 +336,11 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
                     <button type="button" className="btn sm primary" onClick={() => { setAdjusting(null); void adjustCrop(deps, cur.id, adjustingNow.crop, by); say('Crop saved · making it again') }}>Done</button>
                   </div>
                 </div>
+              ) : typing === cur.id ? (
+                <div className="bsec ad-type">
+                  <h4>Edit type</h4>
+                  <TypeEditor size={cur} set={set} deps={deps} by={by} zoom={1} onClose={() => setTyping(null)} />
+                </div>
               ) : cur.media === 'video' ? (
                 <div className="bsec ad-film">
                   <FilmTools size={cur} set={set} deps={deps} by={by} say={say} onTray={setTray} onLock={(on) => void setLocked(services.doc, cur.id, on)} />
@@ -345,7 +351,7 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
                   <div className="ad-acts">
                     <button type="button" className="btn sm" disabled={!cur.crop || cur.method !== 'crop'} title={cur.method !== 'crop' ? 'Only a crop is moved by hand' : undefined}
                       onClick={() => setAdjusting({ id: cur.id, crop: cur.crop! })}>Adjust crop</button>
-                    <button type="button" className="btn sm" aria-pressed={typing === cur.id} onClick={() => setTyping(typing === cur.id ? null : cur.id)}>{typing === cur.id ? 'Done with type' : 'Edit type'}</button>
+                    <button type="button" className="btn sm" onClick={() => setTyping(cur.id)}>Edit type</button>
                     <span className="cb-menuwrap">
                       <button type="button" className="btn sm" aria-haspopup="menu" aria-expanded={methodOpen} onClick={() => setMethodOpen(!methodOpen)}>Change method</button>
                       {methodOpen && <div className="cb-menu pt-panel" role="menu"><MethodMenu set={set} size={cur} models={models as Partial<Record<SizeMethod, MethodModel>>} onPick={(m) => pickMethod(cur, m)} /></div>}

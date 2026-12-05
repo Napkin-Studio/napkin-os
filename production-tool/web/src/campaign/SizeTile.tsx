@@ -204,7 +204,7 @@ export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, fla
         </div>
       )}
       </TileFloat>}
-      {typing && <TypeEditor size={size} set={set} deps={deps} by={by} zoom={zoom} onClose={() => onType(false)} />}
+      {typing && !bare && <TypeEditor size={size} set={set} deps={deps} by={by} zoom={zoom} onClose={() => onType(false)} />}
     </div>
   )
 }

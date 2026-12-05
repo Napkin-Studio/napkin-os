@@ -6,13 +6,14 @@
 import type { Size } from '../contracts/types'
 import { useBlobUrl } from '../ui/hooks'
 import type { BoardCounts } from './boardWords'
-import { cardGroups, miniBox } from './card'
+import { cardGroups, miniBox, rowScale } from './card'
 
 const DOT: Record<string, string> = { ready: 'ok', look: 'look', making: 'run' }
 
-function MiniPic({ size }: { size: Size }) {
+function MiniPic({ size, k }: { size: Size; k: number }) {
   const url = useBlobUrl(size.media === 'image' ? size.asset : undefined)
-  const b = miniBox(size)
+  const m = miniBox(size)
+  const b = { w: Math.max(4, Math.round(m.w * k)), h: Math.max(4, Math.round(m.h * k)) }
   return (
     <span className={`adc-tile ${size.status === 'making' ? 'making' : ''}`} style={{ width: b.w, height: b.h }} title={size.format.format_id}>
       {url ? <img src={url} alt="" draggable={false} /> : size.media === 'video' ? <span className="adc-film">▶</span> : null}
@@ -48,7 +49,7 @@ export function ArtDirectorCard({ title, sizes, counts, stale, selected, onOpen 
         {groups.map((g) => (
           <div key={g.channel} className="adc-group">
             <span className="adc-glabel">{g.label} · {g.sizes.length}</span>
-            <div className="adc-tiles">{g.sizes.map((s) => <MiniPic key={s.id} size={s} />)}</div>
+            <div className="adc-tiles">{g.sizes.map((s) => <MiniPic key={s.id} size={s} k={rowScale(g.sizes)} />)}</div>
           </div>
         ))}
       </div>
