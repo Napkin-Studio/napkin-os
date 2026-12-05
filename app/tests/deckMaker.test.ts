@@ -282,6 +282,17 @@ test('colours are tokens: no raw hex outside the token blocks and the studio mar
   assert.deepEqual(stripped.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [], [])
 })
 
+test('the screens say their styles through the shared classes: at most 25 inline style attributes, each a computed value or a one-off', () => {
+  const inline = [...html.matchAll(/ style="([^"]*)"/g)].map(m => m[1])
+  assert.ok(inline.length <= 25, `${inline.length} inline style attributes`)
+  // what stays inline is worked out per render (a width, a size, a colour) or an empty state's own layout
+  for (const v of inline) assert.ok(/' \+ /.test(v) || ['display:block;max-width:640px', 'white-space:pre-line'].includes(v), `inline style left: ${v}`)
+  const css = /<style>([\s\S]*?)<\/style>/.exec(html)![1]
+  const shared = [...css.matchAll(/^\.(u-[\w-]+)\{/gm)].map(m => m[1])
+  assert.ok(shared.length >= 6 && shared.length <= 8, `shared classes: ${shared.join(', ')}`)
+  for (const c of shared) assert.ok(html.split(`${c}`).length > 3, `.${c} is used`)
+})
+
 test('the one action colour is --create and the tool identity is --tool, both on the agency\'s colours', () => {
   assert.match(html, /--create:var\(--ag-act\)/)
   assert.match(html, /--tool:var\(--ag-base\)/)
@@ -1313,7 +1324,7 @@ const gateRun = () => ({
 const buildData = (r: unknown) => ({ inputs: { prompt: { client: 'Lumen', project: 'P', text: 'x' } }, run: r })
 // The run's stage in the middle column: the agent's sphere (its box), and under it what it asks or why it waits.
 const stageOf = (h: string) => /<section>(<div class="dkstage[^"]*" data-nk-stage[\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
-const statusCard = (h: string) => /<aside class="stack"><div class="card(?: status hero)?" style="padding:20px"[^>]*>([\s\S]*?)<div class="rule"><\/div>/.exec(h)?.[1] ?? ''
+const statusCard = (h: string) => /<aside class="stack"><div class="card(?: status(?: hero)?)? u-pad"[^>]*>([\s\S]*?)<div class="rule"><\/div>/.exec(h)?.[1] ?? ''
 
 test('gate 1 is the agent asking: its sphere rises in the stage with the gate under it, and the Deck agent\'s note has its sphere', () => {
   const h = mount(buildData(gateRun())).app.innerHTML
@@ -1321,7 +1332,7 @@ test('gate 1 is the agent asking: its sphere rises in the stage with the gate un
   assert.match(st, /^<div class="dkstage nk-asking" data-nk-stage style="--dk-sph:184px"><div class="aglbox"><button type="button" class="orbb" data-orb aria-label="Strategy agent, Needs you\. Press to ask what is happening\."><span data-activity="human" class="nk-ag cir" data-nk-agent="strategy" data-nk-state="needs"[^>]*aria-hidden="true">/)
   // the gate card is under the sphere, in the same stage, and the first render plays no entrance
   assert.match(st, /<div class="dkask">[\s\S]*Approve the storyline[\s\S]*<div class="card gcard"[\s\S]*<div class="gbody">[\s\S]*id="approve"/)
-  assert.match(st, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck" data-nk-state="idle" data-nk-size="32"[^>]*aria-hidden="true">[\s\S]*?<\/span><span class="mono" style="font-size:12px">Deck agent<\/span>/)
+  assert.match(st, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck" data-nk-state="idle" data-nk-size="32"[^>]*aria-hidden="true">[\s\S]*?<\/span><span class="mono u-small">Deck agent<\/span>/)
   const card = statusCard(h)
   assert.ok(card.includes('>Waiting for you<') && card.includes('>Nothing runs until you approve<'))
   assert.equal(card.includes('nk-ag'), false, 'the sphere asks in the stage, not again in the right column')
@@ -1479,7 +1490,7 @@ for (const n of RUNNING) {
     const px = L.circleSizeFor(who), cls = px === 60 ? 'cir s60' : 'cir'
     assert.ok(aside.startsWith('<div class="card status'), 'the status card is first')
     // the card says the name and the word, so its sphere is hidden from screen readers (said once, not twice)
-    assert.match(aside, new RegExp(`^<div class="card status${px === 60 ? '' : ' hero'}" style="padding:20px" data-status="${who.activity}"><div class="srow"><span class="slot[^"]*">(<button[^>]*>)?<span data-activity="${who.activity}"( data-to="\\w+")? class="nk-ag ${cls}" data-nk-agent="${who.agent}" data-nk-state="${L.ENGINE_STATE[who.activity]}" data-nk-size="${px}"[^>]*aria-hidden="true"`))
+    assert.match(aside, new RegExp(`^<div class="card status${px === 60 ? '' : ' hero'} u-pad" data-status="${who.activity}"><div class="srow"><span class="slot[^"]*">(<button[^>]*>)?<span data-activity="${who.activity}"( data-to="\\w+")? class="nk-ag ${cls}" data-nk-agent="${who.agent}" data-nk-state="${L.ENGINE_STATE[who.activity]}" data-nk-size="${px}"[^>]*aria-hidden="true"`))
     assert.equal(new RegExp(`class="nk-ag ${cls}"[^>]*(role="img"|aria-label=)`).test(aside), false)
     // the steps done (step_index - 1 of step_total) go to the sphere's ring
     assert.ok(aside.includes(`data-nk-progress="${Math.round((f.run.agent.step_index - 1) / 7 * 1000) / 1000}"`), 'the ring shows the steps done')
@@ -1597,7 +1608,7 @@ test('Build, hand-off: the card names both agents over one blended circle', () =
   const aside = rightAside(h)
   assert.ok(aside.includes('>Brief agent → Strategy agent<') && aside.includes('Writes the brief → Plans the work'))
   assert.match(aside, /<span data-activity="handoff" data-to="strategy" class="nk-ag cir" data-nk-agent="brief" data-nk-state="handoff" data-nk-size="130"[^>]*aria-hidden="true"/)
-  assert.ok(h.includes('<h1 class="sm" style="margin-bottom:6px">Passing the work on</h1>'))
+  assert.ok(h.includes('<h1 class="sm u-mb">Passing the work on</h1>'))
 })
 
 test('Build, slow: the state word says it takes longer, the line says nothing is wrong', () => {
@@ -1622,7 +1633,7 @@ test('Build, failed: a failed run opens on Build with the failure, the failed ro
   const b = box(h)!
   assert.equal(b[1], 'failed')
   assert.ok(b[2].includes('class="crow failed"') && b[2].includes('<span class="pill fail">Failed</span>'))
-  assert.match(h, /<button class="btn big" [^>]*data-retry="check">Try again now<\/button>/)
+  assert.match(h, /<button class="btn tall" [^>]*data-retry="check">Try again now<\/button>/)
   assert.ok(h.includes('<span class="ring failed" aria-hidden="true">!</span>'), 'the stage list marks the failed stage')
   m.click({ retry: 'check' })
   assert.equal(m.writes.length, 0)
@@ -1648,7 +1659,9 @@ test('Build, done: the deck is ready, what to supply is listed, and Open the dec
 test('the running views keep every button a big target and every word escaped', () => {
   for (const n of [...RUNNING, 'failed']) {
     const h = mount(fixture(n)).app.innerHTML
-    for (const btn of h.match(/<button class="[^"]*"[^>]*data-(retry|go)="(check|review)"/g) || []) assert.match(btn, /btn[^"]*big/)
+    for (const btn of h.match(/<button class="[^"]*"[^>]*data-(retry|go)="(check|review)"/g) || []) assert.match(btn, /btn[^"]*\b(big|tall)\b/)
+  assert.match(css, /\.btn\.big\{height:46px;/)
+  assert.match(css, /\.btn\.tall\{height:44px;/)
   }
   const f = fixture('reading')
   f.run.stages[1].items[2].text = hostile + ' · ' + hostile
@@ -1747,7 +1760,7 @@ test('gateRequest: an edit or a retry at the open gate is recorded, waiting, and
 test('Build, gate 2: three territory buttons, the first pick marked and pressed, Pick / Edit / Ask the Deck agent', () => {
   const h = mount(fixture('gate2')).app.innerHTML
   assert.equal(box(h), null, 'a gate, not a content box')
-  assert.ok(h.includes('<h1 class="sm" style="margin-bottom:6px">Pick a territory</h1>') && h.includes('Gate 2 of 3'))
+  assert.ok(h.includes('<h1 class="sm u-mb">Pick a territory</h1>') && h.includes('Gate 2 of 3'))
   assert.equal((h.match(/<button class="beat terr" data-territory="t\d"/g) || []).length, 3)
   assert.equal((h.match(/aria-pressed="true"/g) || []).length, 1)
   assert.ok(h.includes('data-territory="t1" aria-pressed="true"'))
@@ -1756,7 +1769,7 @@ test('Build, gate 2: three territory buttons, the first pick marked and pressed,
   assert.match(h, /<button class="btn go big" id="approve">Pick this territory<\/button>/)
   assert.ok(h.includes('data-edit="territories">Edit a territory<') && h.includes('data-retry="territories">Ask the Deck agent to try again<'))
   // the Deck agent's note sits beside its sphere and is marked as proposed; the Strategy agent asks above the card
-  assert.match(h, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck"[^>]*aria-hidden="true">[\s\S]*?<span class="mono" style="font-size:12px">Deck agent<\/span>[\s\S]*?<span class="pill plain dexp" title="The Deck agent's note here is our proposed wording, not yet agreed">Proposed<\/span><\/div>/)
+  assert.match(h, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck"[^>]*aria-hidden="true">[\s\S]*?<span class="mono u-small">Deck agent<\/span>[\s\S]*?<span class="pill plain dexp" title="The Deck agent's note here is our proposed wording, not yet agreed">Proposed<\/span><\/div>/)
   assert.match(h, /<div class="dkstage nk-asking" data-nk-stage[^>]*><div class="aglbox"><button type="button" class="orbb" data-orb aria-label="Strategy agent, Needs you\./)
   const aside = rightAside(h)
   assert.equal(aside.includes('nk-ag'), false, 'the sphere asks in the stage, not again here')
@@ -1800,7 +1813,7 @@ test('Build, gate 2: with no pick Pick this territory is off and says so', () =>
 
 test('Build, gate 3: the idea line, three executions, what it rests on, Approve / Edit the idea / Ask the Deck agent', () => {
   const m = mount(fixture('gate3')), h = m.app.innerHTML
-  assert.ok(h.includes('<h1 class="sm" style="margin-bottom:6px">Approve the idea</h1>') && h.includes('Gate 3 of 3'))
+  assert.ok(h.includes('<h1 class="sm u-mb">Approve the idea</h1>') && h.includes('Gate 3 of 3'))
   assert.ok(h.includes('from the territory you picked: The one small thing.'))
   assert.ok(h.includes('<div class="il">Tuesday&#39;s tea, but you tried.</div></div><span class="pill warn">Our proposal</span>'))
   assert.equal((h.match(/<div class="ex">/g) || []).length, 3)
@@ -1923,8 +1936,8 @@ test('no cost is ever shown: a stale run.cost_usd or report.cost_usd in an older
   }
 })
 const leftCol = (h: string) => /<main class="review"><div class="lcol">([\s\S]*?)<\/div><section>/.exec(h)?.[1] ?? ''
-const head = (h: string) => /<section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">([\s\S]*?)<\/div>(?:<p class="note" data-approve-note|<div style="margin-bottom:12px">)/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
-const exportCard = (h: string) => /<div class="frost" style="padding:22px">([\s\S]*?)<\/div><\/aside><\/main>/.exec(h)?.[1] ?? ''
+const head = (h: string) => /<section><div class="u-row u-mb">([\s\S]*?)<\/div>(?:<p class="note u-mb" data-approve-note|<div class="u-mb">)/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
+const exportCard = (h: string) => /<div class="frost u-pad">(<div class="u-row"><span class="u-strong">Export[\s\S]*?)<\/div><\/aside><\/main>/.exec(h)?.[1] ?? ''
 const middle = (h: string) => /<\/section><aside class="stack"><div class="eyebrow">Next<\/div>([\s\S]*?)<\/aside><aside class="stack">/.exec(h)?.[1] ?? ''
 const present = (n: string | Fx) => { const m = review(n); m.click({ go: 'present' }); return m }
 
@@ -2014,7 +2027,7 @@ test('Review, ready: the Approval circle and Approve the deck in the head, its c
   assert.equal(h.includes('data-approve-note'), false, 'nothing is open, so nothing to say')
   const lc = leftCol(h)
   assert.ok(lc.startsWith('<nav class="frost rail" aria-label="Slides">'), 'the rail comes first')
-  assert.match(lc, /<div class="card status" style="padding:16px" data-status="human" data-deck="open">[\s\S]*data-nk-agent="approval" data-nk-state="needs"[^>]*aria-hidden="true"[\s\S]*>Asks for sign-off<[\s\S]*<div class="sword">Needs you<\/div>[\s\S]*Step 7 of 7/)
+  assert.match(lc, /<div class="card status u-pad" data-status="human" data-deck="open">[\s\S]*data-nk-agent="approval" data-nk-state="needs"[^>]*aria-hidden="true"[\s\S]*>Asks for sign-off<[\s\S]*<div class="sword">Needs you<\/div>[\s\S]*Step 7 of 7/)
   assert.ok(lc.indexOf('Checked so far') > lc.indexOf('data-deck="open"'))
   assert.equal((lc.match(/class="tick ok"/g) || []).length, 3)
   // every fact supplied: the supply card answered, 0 to supply, every confirm item verified
@@ -2026,7 +2039,7 @@ test('Review, ready: the Approval circle and Approve the deck in the head, its c
 test('Review, done with facts open: Approve the deck is offered and says what stays open', () => {
   const h = review('done').app.innerHTML
   assert.ok(head(h).includes('id="approve-deck"'))
-  assert.match(h, /<p class="note" data-approve-note[^>]*>Still open: 2 to supply, 0 of 9 to confirm verified\. You can approve the deck now; what is open stays marked on its slide\.<\/p>/)
+  assert.match(h, /<p class="note u-mb" data-approve-note[^>]*>Still open: 2 to supply, 0 of 9 to confirm verified\. You can approve the deck now; what is open stays marked on its slide\.<\/p>/)
   assert.equal(leftCol(h).includes('Step '), false, 'the review agent finished; no Approval step is claimed')
 })
 
@@ -2069,7 +2082,7 @@ test('Review: the appendix opens in the rail, its slides are selectable, and clo
   m.click({ slide: 'a03' })
   h = m.app.innerHTML
   assert.ok(h.includes('data-slide="a03" aria-current="true"'))
-  assert.ok(head(h).startsWith('<span class="mono" style="font-size:12px;color:var(--ink3)">Appendix 03</span>'))
+  assert.ok(head(h).startsWith('<span class="mono u-small">Appendix 03</span>'))
   assert.equal(head(h).includes('Move to appendix'), false, 'an appendix slide is not moved to the appendix')
   assert.ok(h.includes('<h2>Tone and world</h2>') && h.includes('<span>A3</span></div></div>'))
   assert.ok(head(h).includes('Approve the deck'), 'the deck can be approved from any slide')
@@ -2085,7 +2098,7 @@ test('Review with only an appendix count keeps the count as text, and an unfinis
   const m = mount(sample)
   m.click({ go: 'review' })
   const h = m.app.innerHTML
-  assert.ok(h.includes('<span class="mono eyebrow" style="text-transform:none;letter-spacing:0">+ ' + (sample.deck.appendix_count ?? 0) + ' appendix</span>'))
+  assert.ok(h.includes('<span class="mono eyebrow u-plain">+ ' + (sample.deck.appendix_count ?? 0) + ' appendix</span>'))
   assert.equal(h.includes('data-appendix='), false)
   assert.equal(h.includes('class="lcol"') || h.includes('approve-deck') || h.includes('class="dstat"'), false)
 })
@@ -2093,12 +2106,12 @@ test('Review with only an appendix count keeps the count as text, and an unfinis
 test('Present, exported: Approved in the Export head, the file rows, the report line, and the confirm list kept', () => {
   const h = present('export-ready').app.innerHTML
   const ex = exportCard(h)
-  assert.match(ex, /^<div style="display:flex;align-items:center;gap:10px"><span[^>]*>Export<\/span><div class="spacer"><\/div><span class="dstat" data-deck="approved"><span data-activity="complete" class="nk-ag cir s32" data-nk-agent="approval"[^>]*role="img" aria-label="Approval agent"/)
+  assert.match(ex, /^<div class="u-row"><span[^>]*>Export<\/span><div class="spacer"><\/div><span class="dstat" data-deck="approved"><span data-activity="complete" class="nk-ag cir s32" data-nk-agent="approval"[^>]*role="img" aria-label="Approval agent"/)
   assert.equal(ex.includes('class="chip'), false)
-  assert.ok(ex.includes('<div class="note" style="font-size:12px;overflow-wrap:anywhere">Ready to open</div></div><button class="btn sm" data-export="web" style="font-weight:600" aria-label="Open index.html">Open</button>'))
-  assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm" data-export="pptx" style="font-weight:600" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
-  assert.ok(ex.includes('>Not built yet</div></div><button class="btn sm" data-export="anim" disabled style="font-weight:600">Get project</button>'))
-  assert.ok(ex.includes('data-export="pdf" style="font-weight:600" aria-label="Download better-with-ballymaloe.pdf"'))
+  assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open index.html">Open</button>'))
+  assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
+  assert.ok(ex.includes('>Not built yet</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'))
+  assert.ok(ex.includes('data-export="pdf" aria-label="Download better-with-ballymaloe.pdf"'))
   assert.ok(ex.includes('<p class="note rep" data-report><span class="mono eyebrow">Report</span>0 errors, every number traced, placeholders none</p>'))
   assert.ok(ex.includes('9 of 9 to confirm verified · 1 supplied by you · 10 counted as sourced'))
   assert.equal(ex.includes('data-approve-hint') || ex.includes('class="callout"'), false)
@@ -2163,7 +2176,7 @@ test('Present: an export click fetches the file from the engine, the web deck an
   const old = present({ ...runData(), run: { state: 'building', stages: [], gate: null, approvals: {} }, exports: { web: true, pptx: true, pdf: true } })
   const ex = exportCard(old.app.innerHTML)
   assert.ok(ex.includes('<span class="chip ok">Checked</span>') && !ex.includes('class="dstat"'))
-  assert.equal((ex.match(/data-export="\w+" style/g) || []).length, 3, 'the older `true` shape still opens')
+  assert.equal((ex.match(/data-export="\w+"(?! disabled)/g) || []).length, 3, 'the older `true` shape still opens')
   assert.ok(ex.includes('>Notes kept, appendix hidden<'))
 })
 
@@ -2241,9 +2254,9 @@ test('the export rows take the older file-name string and the animated deck on P
   const f = fixture('export-ready')
   f.exports = { web: 'index.html', pptx: 'out/deck.pptx', anim: { file: 'deck.hf.json' } }
   const ex = exportCard(present(f).app.innerHTML)
-  assert.ok(ex.includes('>deck.pptx</div></div><button class="btn sm" data-export="pptx" style="font-weight:600" aria-label="Download deck.pptx">Download</button>'))
-  assert.ok(ex.includes('>deck.hf.json</div></div><button class="btn sm" data-export="anim" style="font-weight:600" aria-label="Get project deck.hf.json">Get project</button>'))
-  assert.ok(ex.includes('data-export="pdf" style="font-weight:600">Download</button>'), 'the host prints the PDF from the web deck, so it is ready with it')
+  assert.ok(ex.includes('>deck.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download deck.pptx">Download</button>'))
+  assert.ok(ex.includes('>deck.hf.json</div></div><button class="btn sm u-strong" data-export="anim" aria-label="Get project deck.hf.json">Get project</button>'))
+  assert.ok(ex.includes('data-export="pdf">Download</button>'), 'the host prints the PDF from the web deck, so it is ready with it')
   assert.ok(ex.includes('>Printed from the web deck<'))
 })
 
@@ -2285,7 +2298,7 @@ test('the circle says the name only, or nothing, where the screen writes the res
   // the Review head: the sphere names the Approval agent, the word beside it says Needs you; the card says both, its sphere is hidden
   const h = review('review-ready').app.innerHTML
   assert.match(h, /<span class="dstat" data-deck="open"><span data-activity="human" class="nk-ag cir s32"[^>]*role="img" aria-label="Approval agent">[\s\S]*?<\/svg><\/span><span class="dword">Needs you<\/span>/)
-  assert.match(leftCol(h), /<span data-activity="human" class="nk-ag cir s60"[^>]*aria-hidden="true">[\s\S]*<div style="font-size:14px;font-weight:600">Approval agent<\/div>/)
+  assert.match(leftCol(h), /<span data-activity="human" class="nk-ag cir s60"[^>]*aria-hidden="true">[\s\S]*<div class="u-strong">Approval agent<\/div>/)
 })
 
 test('the new targets are 44px, and the waiting words and pending rows meet 4.5:1 in every theme', () => {
@@ -4007,7 +4020,7 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   await new Promise(r => setTimeout(r, 10))
   assert.match(m.app.innerHTML, /data-pic-line[^>]*>Pictures: 4 places, 2 from Production, 2 made \(drafts, \$0\.65 of \$2\.00\)</)
   m.click({ picopen: `${sid}.picture` })
-  const panel = /<div class="card"[^>]*data-pic-panel=[\s\S]*?<\/aside>/.exec(m.app.innerHTML)![0]
+  const panel = /<div class="card u-pad"[^>]*data-pic-panel=[\s\S]*?<\/aside>/.exec(m.app.innerHTML)![0]
   for (const w of ['Versions', 'v1 · Made', 'Apply', 'Keep both', 'Discard', 'Change this picture', 'Change parts', 'Redraw picture', 'Describe the change', 'Try again', 'Replace', 'Remove', 'Make final'])
     assert.ok(panel.includes(w), w)
   assert.doesNotMatch(panel.replace(/data:image[^"]+/g, ''), /\$\d/, 'no price on any button (owner, 2026-10-13)')
