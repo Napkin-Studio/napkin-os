@@ -93,6 +93,27 @@ def _stopped(a, rep: dict, t0: float, at: str) -> dict:
     return rep
 
 
+class RenderFailed(RuntimeError):
+    """The PDF or the page pictures could not be made. deck.json, deck.html, deck.pptx and every stage file are kept, report.json says what
+    is missing, and building again redoes the files from the recorded stages with no model call (package 03)."""
+
+
+#: What the person reads when the render step fails (the server shows it as the run's error).
+RENDER_FAILED = ("The deck is built and saved, but the {what} could not be made. Try again: it redoes only the files, from the finished "
+                 "steps, with no new writing and no new cost.")
+
+
+def _render_failed(a, rep: dict, deck: dict, t0: float, e: BaseException):
+    """Record a failed PDF / page-picture step in report.json, keep everything already written, and raise RenderFailed."""
+    missing = (["deck.pdf"] if not (a.out / "deck.pdf").exists() else []) + ["png"]
+    kept = [n for n in ("deck.json", "deck.html", "deck.pptx", "deck.pdf") if (a.out / n).exists()]
+    rep["render_failed"] = {"missing": missing, "kept": kept, "error": f"{type(e).__name__}: {e}"[:300], "retry": "render only, no model call"}
+    rep["slides"] = len(deck["order"])
+    rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
+    _close(a, rep, t0)
+    raise RenderFailed(RENDER_FAILED.format(what="PDF and the page pictures" if "deck.pdf" in missing else "page pictures")) from e
+
+
 def _soffice() -> str:
     """The LibreOffice binary on this machine (Linux VM or macOS app)."""
     for c in ("soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"):
@@ -666,6 +687,64 @@ def _criterion_answers(a, inp, st: dict, profile: dict, rep: dict) -> None:
         rep["stages"]["d_criteria"].update(stages._sum(usages))
 
 
+#: Package 03 (calls that survive): the optional steps. One that still has no usable reply after its call's retries (stages._call: a transport
+#: retry on the same model, a same-prompt retry, a repair call) is skipped: the deck is finished without it and report.json says so, in words.
+SKIP_WORDS = {
+    "insight_judge": "The insight check got no answer after retrying, so the deck uses the writer's chosen insight, unchecked.",
+    "insight_retry": "The storyline rewrite after the insight check got no answer after retrying, so the first storyline stands.",
+    "fit": "The check that each headline's evidence holds it up got no answer after retrying, so headlines were not narrowed to their evidence.",
+    "e": "Copy tightening got no answer after retrying, so long slides keep their full wording.",
+    "red_team": "The skeptical buyer's read got no answer after retrying, so the deck has no objections from it.",
+}
+#: Where the skips are kept, in the stages folder: a later segment or a rebuild (a render retry, a Review action) reads the skip and makes no
+#: call, so the deck does not change under the person. Its top-level usage is what the failed tries spent (the cost cap reads it, run_state.spent).
+SKIPPED_FILE = "skipped.json"
+_CORE = ("a_requirements.json", "b_storyline.json", "c_territories.json", "d_idea.json", "i_investor.json")
+#: The stage files each optional step reads: a skip stands only while they are byte for byte what it was skipped on (a gate retry re-runs it).
+SKIP_DEPS = {"insight_judge": ("b_storyline.json",), "insight_retry": ("b_storyline.json",), "fit": _CORE,
+             "e": _CORE + ("fit.json",), "red_team": _CORE + ("fit.json", "e_copy.json")}
+
+
+def _no_reply(e: BaseException) -> bool:
+    """The model layer's 'no usable reply after the retries' (brief_llm.NoClaudeAvailable), never a cost-cap stop or another error."""
+    L = sys.modules.get("brief_llm")
+    return bool(L) and isinstance(e, getattr(L, "NoClaudeAvailable", ()))
+
+
+def _skip_key(stages_dir: Path, step: str) -> str:
+    h = hashlib.sha256()
+    for fn in SKIP_DEPS[step]:
+        p = stages_dir / fn
+        h.update(fn.encode() + b"\0" + (p.read_bytes() if p.exists() else b"-") + b"\0")
+    return h.hexdigest()[:16]
+
+
+def _optional(a, rep: dict, step: str, call):
+    """Run an optional step's model call. A skip recorded on the same inputs stands (no call); a call with no usable reply after its retries
+    is recorded as skipped (report row ``source: skipped: ...``, ``reason`` in words, ``rep['skipped']``) and None is returned."""
+    path = a.stages / SKIPPED_FILE
+    rec = (json.loads(path.read_text()) if path.exists() else None) or {}
+    key = _skip_key(a.stages, step)
+    held = (rec.get("steps") or {}).get(step)
+    usage = {}
+    if not (held and held.get("key") == key):
+        try:
+            return call()
+        except Exception as e:   # noqa: BLE001  (only a no-reply is a skip: everything else, the cost cap above all, goes on up)
+            if not _no_reply(e):
+                raise
+            usage = dict(getattr(e, "usage", None) or {})
+            held = {"key": key, "reason": SKIP_WORDS[step], "error": str(e)[:300], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            rec.setdefault("steps", {})[step] = held
+            spent = float((rec.get("usage") or {}).get("usd") or 0) + float(usage.get("usd") or 0)
+            rec["usage"] = {"usd": round(spent, 4)}
+            path.write_text(json.dumps(rec, indent=1, ensure_ascii=False))
+            print(f"[!] {step} skipped: {held['error']}", file=sys.stderr)
+    rep["stages"][step] = {**usage, "source": "skipped: no answer after retries", "reason": held["reason"]}
+    rep["skipped"] = [x for x in rep.get("skipped", []) if x.get("stage") != step] + [{"stage": step, "reason": held["reason"]}]
+    return None
+
+
 def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     """The insight judge step: when stage b wrote insight candidates, read the recorded ``insight_judge.json`` into ``st``.
     With none recorded and no --live the step is skipped quietly (``skipped: no recorded output``) and the deck is built
@@ -694,16 +773,27 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     if not a.live:
         rep["stages"]["insight_judge"] = {"source": "skipped: no recorded output"}
         return
-    rep["stages"]["insight_judge"] = live_judge()
+    row = _optional(a, rep, "insight_judge", live_judge)   # package 03: no answer after retries, the writer's pick stands, said so
+    if row is None:
+        return
+    rep["stages"]["insight_judge"] = row
     verdicts = assemble.judge_verdicts(st["insight_judge"])
     if verdicts and not any(v["pass"] for v in verdicts.values()) and (rep["stages"].get("b") or {}).get("source") == "live" and not st["b"].get("insight_retry"):
         reasons = [f"{i}: {v['reason'] or ', '.join(v['failed'])}" for i, v in verdicts.items()]
         first = [str(c["id"]) for c in assemble.valid_candidates(st["b"])]
-        st["b"], usage = stages.storyline(inp, st, profile, retry_reasons=reasons)
+        got = _optional(a, rep, "insight_retry", lambda: stages.storyline(inp, st, profile, retry_reasons=reasons))
+        if not got:   # the first storyline and its verdicts stand
+            return
+        st["b"], usage = got
         st["b"].update(usage=usage, insight_retry={"reasons": reasons, "first_candidates": first})   # a logged decision, bounded to one
         bp.write_text(json.dumps(st["b"], indent=1, ensure_ascii=False))
         rep["stages"]["insight_retry"] = {"source": "live", **usage}
-        rep["stages"]["insight_judge"] = live_judge()
+        row = _optional(a, rep, "insight_judge", live_judge)
+        if row is None:   # the verdicts on file judged the first candidates, not these: never kept beside them
+            jp.unlink(missing_ok=True)
+            st.pop("insight_judge", None)
+            return
+        rep["stages"]["insight_judge"] = row
 
 
 def _follow_judge(a, st: dict, rep: dict) -> None:
@@ -733,7 +823,10 @@ def _red_team(a, deck: dict, inp, profile: dict, rep: dict) -> None:
         row = {"source": "recorded", "produced_by": rt.get("produced_by"), **(rt.get("usage") or {})}
     elif a.live:
         from . import stages
-        rt, usage = stages.red_team(deck, inp, profile)
+        got = _optional(a, rep, "red_team", lambda: stages.red_team(deck, inp, profile))   # package 03: no answer after retries, a skipped line
+        if not got:
+            return
+        rt, usage = got
         rt["usage"] = usage
         rp.write_text(json.dumps(rt, indent=1, ensure_ascii=False))
         row = {"source": "live", **usage}
@@ -897,9 +990,34 @@ def _picture_room(a, inp, deck: dict) -> tuple:
     from visuals import jobs as vjobs   # noqa: PLC0415
     ledger, _ = _picture_ledger(a, inp, deck)
     spent = vjobs.spent_usd(vjobs.load_manifest(a.images_cache or (a.stages / "images")), ledger)
-    cap = min(float(a.cap_usd if a.cap_usd is not None else vjobs.CAP_DEFAULT_USD), vjobs.CAP_MAX_USD,
-              float(os.environ.get("NAPKIN_DECK_IMAGES_MAX_USD") or vjobs.CAP_DEFAULT_USD))
+    cap = pc.deck_cap(a.cap_usd, (_cap_raise(a, inp, deck) or {}).get("usd", 0.0))
     return spent, cap, pc.fill_model(cap - spent) is not None
+
+
+def _picture_check(a, inp, deck: dict, pictures: str, ptypes) -> dict:
+    """report.pictures for a build that placed no picture: the count of the places that want one (picture_controls.check), the deck's spend
+    and cap read from its ledger, and the one line. Reads files only: no model, no Runway, no spend."""
+    chk = pc.check(deck, pictures, ptypes)
+    spent, cap, _ = _picture_room(a, inp, deck)
+    auto = a.images == "auto"
+    out = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": [],
+           "wanted": chk["wanted"], "distinct": chk["distinct"], "repeats": chk["repeats"], "short": chk["short"],
+           "made": chk["by_source"].get("generated", 0), "spent_usd": round(spent, 2), "cap_usd": round(cap, 2), "auto": auto,
+           "line": pc.line(chk, spent, cap, auto, drafts=not pc.has_final(deck))}
+    if _cap_raise(a, inp, deck):
+        out["cap_raise"] = _cap_raise(a, inp, deck)
+    return out
+
+
+def _cap_raise(a, inp, deck: dict) -> dict | None:
+    """deck-picture-rule (owner decisions 11 and 14): the deck's one recorded raise of its picture cap (``--cap-raise FILE``), settled once
+    per build beside the spend ledger (picture_controls.settle_raise). None when the deck has none; refusals are said, never fatal."""
+    if not hasattr(a, "_cap_raise"):
+        ledger, deck_id = _picture_ledger(a, inp, deck)
+        a._cap_raise = None
+        if a.cap_raise_req is not None or pc.raises_path(ledger.path).exists():
+            a._cap_raise = pc.settle_raise(pc.raises_path(ledger.path), deck_id, pc.deck_cap(a.cap_usd), a.cap_raise_req)
+    return a._cap_raise
 
 
 def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, deck_ctx, rep: dict, generate: str = "all", only=None,
@@ -918,7 +1036,7 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
         ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), ledger, deck_id,
                            review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=bt.get("imagery_bans") or [],
                            territory_usd=_territory_usd(a.stages), generate=generate, only=only if fill else None, fill=fill,
-                           extra_refs=extra_refs, palette=pc.palette_line(bt))
+                           extra_refs=extra_refs, palette=pc.palette_line(bt), cap_raise_usd=(_cap_raise(a, inp, deck) or {}).get("usd", 0.0))
         ctx.production_note = (rep.get("production") or {}).get("card")   # 'Production: N picked, M not reachable' on the card (no cost)
         res = imagegen.step(ctx, a.images, a.yes_cost, a.hero, a.retry_unknown, a.remake_style, remake=[x.strip() for v in a.remake for x in v.split(',') if x.strip()])
         if acts and store is not None:   # deck-picture-controls: the person's paid clicks (Try again, Change this picture, Make final)
@@ -1132,6 +1250,8 @@ def main(argv=None):
     ap.add_argument("--ledger", type=Path, help="DEV ONLY (needs --dev): the spend ledger file (normally $NAPKIN_DECK_LEDGER or ~/.napkin/deck-images/ledger.jsonl)")
     ap.add_argument("--dev", action="store_true", help="allow --deck-id and --ledger: they can split one deck's spend across ledgers, so they are for tests and tools that own both")
     ap.add_argument("--cap-usd", type=float, default=None, help="a cap for this deck's pictures (default 2.00, at most 2.50; the subject call, the gap fill, Review actions and failures count)")
+    ap.add_argument("--cap-raise", type=Path, help="a person's one raise of this deck's picture cap, JSON {by: human:<id>, at, usd} (usd at most 1.00; "
+                                                    "never past 3.00; recorded beside the spend ledger, refused if one was already used)")
     ap.add_argument("--images-reviewed", action="store_true", help="record a person's review of a sensitive brief in --review (needs --by human:<id>)")
     ap.add_argument("--by", help="who reviewed (human:<id>) with --images-reviewed")
     ap.add_argument("--images-only", action="store_true", help="rebuild from the recorded stages only (never a text model); refuses if any text stage is missing")
@@ -1155,6 +1275,12 @@ def main(argv=None):
         ap.error("--images-only never calls a text model: drop --live")
     if a.cap_usd is not None and not (0 < a.cap_usd <= 2.5):
         ap.error("--cap-usd must be above 0 and at most 2.50: the per-deck cap is Sai's and nothing raises it")
+    a.cap_raise_req = None
+    if a.cap_raise:
+        try:
+            a.cap_raise_req = pc.read_raise(json.loads(a.cap_raise.read_text()))
+        except (OSError, ValueError) as e:   # pc.ControlError is a ValueError
+            ap.error(f"--cap-raise: {e}")
     if (a.deck_id or a.ledger) and not a.dev:
         ap.error("--deck-id and --ledger split a deck's spend across ledgers and need --dev")
     if a.dev and (a.deck_id or a.ledger):
@@ -1373,11 +1499,13 @@ def main(argv=None):
         rep["stages"]["fit"] = {"source": "recorded", "produced_by": fit.get("produced_by"), **(fit.get("usage") or {})}
     elif a.live and profiles.runs(profile, "fit"):
         from . import stages
-        fit, usage = stages.fit(deck, inp, profile)
-        fit["usage"] = usage
-        fp.write_text(json.dumps(fit, indent=1, ensure_ascii=False))
-        rep["stages"]["fit"] = {"source": "live", **usage}
-        deck = build(fit)
+        got = _optional(a, rep, "fit", lambda: stages.fit(deck, inp, profile))   # package 03: no answer after retries, the deck is built without it
+        if got:
+            fit, usage = got
+            fit["usage"] = usage
+            fp.write_text(json.dumps(fit, indent=1, ensure_ascii=False))
+            rep["stages"]["fit"] = {"source": "live", **usage}
+            deck = build(fit)
     else:
         rep["stages"]["fit"] = {"source": "missing"}
     deck["meta"]["audience"] = a.audience
@@ -1407,10 +1535,13 @@ def main(argv=None):
         rep["stages"]["e"] = {"source": "recorded", "produced_by": ecopy.get("produced_by"), **(ecopy.get("usage") or {})}
     elif a.live and profiles.runs(profile, "e"):
         from . import stages
-        ecopy, usage = stages.copy(deck, inp, profile)
-        ecopy["usage"] = usage
-        ep.write_text(json.dumps(ecopy, indent=1, ensure_ascii=False))
-        rep["stages"]["e"] = {"source": "live", **usage}
+        got = _optional(a, rep, "e", lambda: stages.copy(deck, inp, profile))   # package 03: no answer after retries, slides keep their words
+        ecopy = None
+        if got:
+            ecopy, usage = got
+            ecopy["usage"] = usage
+            ep.write_text(json.dumps(ecopy, indent=1, ensure_ascii=False))
+            rep["stages"]["e"] = {"source": "live", **usage}
     else:
         ecopy = None
         rep["stages"]["e"] = {"source": "missing"}
@@ -1556,9 +1687,15 @@ def main(argv=None):
         stopped = ((rep.get("images") or {}).get("stopped_fill")) if auto else None
         if stopped:
             rep["pictures"]["stopped"] = stopped
+        if _cap_raise(a, inp, deck):   # deck-picture-rule: who raised the cap, when, by how much (or why it was refused)
+            rep["pictures"]["cap_raise"] = _cap_raise(a, inp, deck)
         pc.write_view(a.out, pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
                                               on=a.images != "off", stopped=stopped,
                                               refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0)))
+    else:   # deck-picture-rule (owner decisions 11 and 14): the enough-pictures check runs on every build and says what it found. Here no
+        # picture was asked for, so it only counts (the deck is not touched): no slot is written, nothing is planned, sent or spent
+        rep["pictures"] = _picture_check(a, inp, deck, "none" if kind == "investor" else (rec["pictures"]["on"] if rec else "creative_cover"),
+                                         rec["pictures"]["types"] if rec and not a.pictures_asked else None)
     if a.images != "off" and plan_res:
         imagegen.mark_planned(deck, plan_res["plan"])
     rep["stages"]["assemble"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
@@ -1690,9 +1827,13 @@ def main(argv=None):
     web_only = web_render()
     if not web_only:
         t = time.time()
-        to_pdf(pptx, a.out)   # a private profile per call: a shared one made a second LibreOffice exit 0 with no PDF
-        (a.out / "png").mkdir(exist_ok=True)   # pdftoppm overwrites by name; nothing is deleted
-        subprocess.run(["pdftoppm", "-png", "-r", "60", str(a.out / "deck.pdf"), str(a.out / "png" / "slide")], check=True)
+        (a.out / "deck.pdf").unlink(missing_ok=True)   # an earlier build's PDF must never pass for this deck's
+        try:
+            to_pdf(pptx, a.out)   # a private profile per call: a shared one made a second LibreOffice exit 0 with no PDF
+            (a.out / "png").mkdir(exist_ok=True)   # pdftoppm overwrites by name; nothing is deleted
+            subprocess.run(["pdftoppm", "-png", "-r", "60", str(a.out / "deck.pdf"), str(a.out / "png" / "slide")], check=True)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            _render_failed(a, rep, deck, t0, e)
         rep["stages"]["render_pdf_png"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     else:
         rep["qa"] = NO_PPTX_CHECK

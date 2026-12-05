@@ -96,6 +96,77 @@ def fill_model(left_usd: float) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------------------------------------------- the cap and its one raise
+
+#: The per-deck picture cap (owner, 2026-12-05, decisions 11 and 14): $2.00 by default, never above jobs.CAP_MAX_USD without a raise. A person may
+#: raise it ONCE for a deck, as a recorded decision {by, at, usd}: by at most CAP_RAISE_MAX_USD, never past CAP_CEILING_USD, which is then the
+#: deck's hard ceiling. The raise is kept beside the spend ledger under the deck's id, so a copied stages folder or a rebuild cannot raise it twice.
+CAP_RAISE_MAX_USD = 1.0
+CAP_CEILING_USD = 3.0
+RAISE_KIND = "cap_raise"
+
+
+def deck_cap(cap_usd=None, raise_usd: float = 0.0) -> float:
+    """This deck's picture cap: ``--cap-usd`` (default $2.00), never above jobs.CAP_MAX_USD, lowered by NAPKIN_DECK_IMAGES_MAX_USD; then the deck's
+    one recorded raise on top, never past CAP_CEILING_USD."""
+    from visuals import jobs   # noqa: PLC0415
+    base = min(float(cap_usd if cap_usd is not None else jobs.CAP_DEFAULT_USD), jobs.CAP_MAX_USD,
+               float(os.environ.get("NAPKIN_DECK_IMAGES_MAX_USD") or jobs.CAP_DEFAULT_USD))
+    return min(base + float(raise_usd), CAP_CEILING_USD) if raise_usd else base
+
+
+def read_raise(raw) -> dict:
+    """A person's raise of the cap, ``{by: human:<id>, at, usd}`` with 0 < usd <= CAP_RAISE_MAX_USD; ControlError (in words) otherwise."""
+    if not isinstance(raw, dict):
+        raise ControlError("picture_cap_raise must be {by: human:<id>, at, usd}: a person's recorded raise of this deck's picture cap")
+    by, at, usd = raw.get("by"), raw.get("at"), raw.get("usd")
+    if not (isinstance(by, str) and by.startswith("human:") and len(by) > 6):
+        raise ControlError("picture_cap_raise.by must be the person who raised the cap, human:<id>")
+    if not (isinstance(at, str) and at.strip()):
+        raise ControlError("picture_cap_raise.at must say when the cap was raised")
+    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not (0 < float(usd) <= CAP_RAISE_MAX_USD + 1e-9):
+        raise ControlError(f"picture_cap_raise.usd must be above 0 and at most {CAP_RAISE_MAX_USD:.2f}: the cap is raised once, by up to "
+                           f"${CAP_RAISE_MAX_USD:.2f}, to ${CAP_CEILING_USD:.2f} at most")
+    return {"by": by, "at": at.strip(), "usd": round(float(usd), 2)}
+
+
+def raises_path(ledger_path) -> Path:
+    """The raise file beside a deck's spend ledger (never inside a stages folder or the images cache)."""
+    p = Path(ledger_path)
+    return p.with_name(p.stem + ".raises.jsonl")
+
+
+def settle_raise(path, deck_id: str, base_cap: float, asked: dict | None) -> dict | None:
+    """The deck's one raise of its cap. The first raise asked is recorded (under the file lock) unless the base cap plus it would pass
+    CAP_CEILING_USD; a recorded raise stays for every later build; the same raise sent again is the one recorded; a different one is refused,
+    as is one past the ceiling. Returns None when there is no raise, else ``{by, at, usd, recorded_at}`` of the raise that applies (usd 0 when
+    none does) with ``refused`` (in words) and ``asked`` when the one asked was not taken. Nothing is sent or spent."""
+    from visuals import jobs   # noqa: PLC0415
+    led = jobs.Ledger(path, deck_id)
+
+    def recorded():
+        return next((r for r in led.lines() if r.get("kind") == RAISE_KIND), None)
+
+    def out(r):
+        return {"by": r["by"], "at": r["decided_at"], "usd": float(r["usd"]), "recorded_at": r.get("at")}
+    got = recorded()
+    if got is None and asked is None:
+        return None
+    if got is None and base_cap + asked["usd"] > CAP_CEILING_USD + 1e-9:
+        return {"by": None, "at": None, "usd": 0.0, "asked": asked,
+                "refused": f"Not raised: ${base_cap:.2f} plus ${asked['usd']:.2f} would pass this deck's ceiling of ${CAP_CEILING_USD:.2f}"}
+    if got is None:
+        with led.locked():
+            got = recorded()   # another build of this deck may have recorded one meanwhile
+            if got is None:
+                led.append({"kind": RAISE_KIND, "by": asked["by"], "decided_at": asked["at"], "usd": asked["usd"]})
+                got = recorded()
+    res = out(got)
+    if asked is not None and (asked["by"], asked["at"], asked["usd"]) != (res["by"], res["at"], res["usd"]):
+        res.update(asked=asked, refused=f"Not raised again: this deck's one raise was already used (${res['usd']:.2f} by {res['by']} at {res['at']})")
+    return res
+
+
 # ---------------------------------------------------------------------------------------------------------- the store
 
 class Store:

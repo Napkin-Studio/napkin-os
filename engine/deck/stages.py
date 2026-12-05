@@ -29,6 +29,7 @@ Calls go through ``brief_llm`` so transport (CLI login or API), retries, the Cla
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -89,6 +90,14 @@ REPAIR_CHARS = 60_000
 #: stage b of six client runs failed three times on trailing prose after the JSON, then the repair call read it). The reader now takes
 #: the one outermost object with prose around it (brief_llm._outer_value), so a retry is for a real failure, and one is enough.
 RETRIES = 1
+#: A transport fault (timeout, dropped connection, HTTP 408/409/429/5xx: brief_llm._is_transient) gets this many more tries on the SAME model,
+#: waiting TRANSIENT_BACKOFF seconds before each, before the call counts as failed. Never another model (stage d above all: owner, 2026-12-05).
+TRANSIENT_RETRIES = 2
+TRANSIENT_BACKOFF = (2.0, 8.0)
+#: The most one model request may take, in seconds. Was the SDK's default (600 s, not set by us) with the SDK's own 2 retries on top, so a
+#: hung call could hold a stage for 30 minutes unseen; now the SDK does not retry (the engine does, above, and logs it) and the bound is
+#: stated. 600 s keeps every recorded stage (the slowest, stage d, 518 s) inside it. NAPKIN_DECK_CALL_TIMEOUT overrides it.
+CALL_TIMEOUT_S = float(os.environ.get("NAPKIN_DECK_CALL_TIMEOUT", "") or 600)
 
 
 def _repair_user(bad: str) -> str:
@@ -118,32 +127,50 @@ def _call(stage: str, user: str, system: str) -> tuple[dict, dict]:
         bad.append(raw)
         return L._loads_lenient(raw, whole=True)
 
+    failure: dict = {}
+
     def ask(text, sysmsg, retries):
-        """One JSON call on the stage's model, reading replies through ``reader``."""
+        """One JSON call on the stage's model, reading replies through ``reader``: a transport fault gets TRANSIENT_RETRIES more tries
+        on the same model after TRANSIENT_BACKOFF (brief_llm._json_call); the model, effort and token cap are the stage's own."""
         del bad[:]
-        return L._json_call(text, system=sysmsg, model=MODELS[stage], only_model=True, parse=reader, max_tokens=16000, retries=retries)
+        failure.clear()
+        return L._json_call(text, system=sysmsg, model=MODELS[stage], only_model=True, parse=reader, max_tokens=16000, retries=retries,
+                            transient_retries=TRANSIENT_RETRIES, backoff=TRANSIENT_BACKOFF, failure=failure)
 
     repaired = False
-    with L.pinned_effort(EFFORT[stage]), L._stats_scope() as led:
+    with L.pinned_effort(EFFORT[stage]), L.call_options(timeout=CALL_TIMEOUT_S, max_retries=0), L._stats_scope() as led:
         obj = ask(user, system, RETRIES)
         if obj is None and bad and str(bad[-1]).strip():
             repaired = True
             obj = ask(_repair_user(str(bad[-1])), REPAIR_SYSTEM, 0)
-        obj, reasked = _complete(stage, obj, user, system, ask)   # stage checks: a reply missing a required field is asked for once more
+        obj, reasked, still = _complete(stage, obj, user, system, ask)   # stage checks: a reply missing a required field is asked for once more
+    usage = _usage(stage, led, t)
     if obj is None:
-        raise L.NoClaudeAvailable(f"deck stage {stage}: no usable reply from {MODELS[stage]}" + (" (and the repair call failed)" if repaired else ""))
-    usage = {k: int(led.get(k, 0) or 0) for k in ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_creation_tokens")}
-    usage.update(model=MODELS[stage], secs=round(time.time() - t, 1), calls=int(led.get("calls", 0) or 0))
+        why = (f"the reply from {MODELS[stage]} left out {'; '.join(still)}, and the re-ask did too" if still else
+               f"no usable reply from {MODELS[stage]}" + (" (and the repair call failed)" if repaired else ""))
+        err = L.NoClaudeAvailable(f"deck stage {stage}: {why}")
+        # what the server and the run need: which stage, whether the last fault was a transport one (the segment may be resumed once),
+        # and what the failed tries spent (the cost cap counts it)
+        err.stage, err.transient, err.usage = stage, failure.get("kind") == "transient", usage
+        raise err
     if repaired:
         usage["repaired"] = True
     if reasked:
         usage["reasked"] = reasked
+    return obj, usage
+
+
+def _usage(stage: str, led: dict, t: float) -> dict:
+    """A call's usage from its private ledger: tokens, model, seconds, calls, and usd (the transport's figure, else an estimate)."""
+    usage = {k: int(led.get(k, 0) or 0) for k in ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_creation_tokens")}
+    usage.update(model=MODELS[stage], secs=round(time.time() - t, 1), calls=int(led.get("calls", 0) or 0))
     real = led.get("usd") or led.get("cost_usd")
     if real:
         usage["usd"] = round(float(real), 4)
     else:
         usage.update(usd=spec.estimate_usd(MODELS[stage], usage["prompt_tokens"], usage["completion_tokens"], usage["cache_read_tokens"], usage["cache_creation_tokens"]), usd_estimated=True)
-    return obj, usage
+    return usage
+
 
 def _prompt_block(inp) -> str:
     """The person's prompt (sentences numbered, citable as prompt:<n>) and answers (answer:<qid>) as a
@@ -717,18 +744,15 @@ def reask_note(gone: list) -> str:
 
 
 def _complete(stage: str, obj, user: str, system: str, ask) -> tuple:
-    """``(obj, reasked)``: a parsed reply missing a required field (missing_fields) gets ONE re-ask through ``ask`` (inside the
-    stage's ledger scope, so its tokens count in the stage's usage and under the run's cap, as any retry), naming the fields. Still
-    missing: raises brief_llm.NoClaudeAvailable, the same end a reply that never parsed gets, so nothing is cached. ``reasked`` is the
-    list of fields asked for again ([] when none was)."""
+    """``(obj, reasked, still)``: a parsed reply missing a required field (missing_fields) gets ONE re-ask through ``ask``, a new call
+    inside the stage's ledger scope (its tokens count in the stage's usage and under the run's cap, as any retry; a transport fault on it
+    gets ask's own transient retries), naming the fields. Still missing: ``obj`` is None and ``still`` names what is missing, so _call
+    raises as for a reply that never parsed and nothing is cached. ``reasked`` lists the fields asked for again ([] when none was)."""
     if obj is None:
-        return obj, []
+        return obj, [], []
     gone = missing_fields(stage, obj)
     if not gone:
-        return obj, []
-    import brief_llm as L
+        return obj, [], []
     again = ask(user + reask_note(gone), system, 0)
     still = missing_fields(stage, again) if again is not None else gone
-    if still:
-        raise L.NoClaudeAvailable(f"deck stage {stage}: the reply from {MODELS[stage]} left out {'; '.join(still)}, and the re-ask did too")
-    return again, gone
+    return (None, gone, still) if still else (again, gone, [])
