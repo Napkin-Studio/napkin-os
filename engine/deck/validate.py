@@ -26,7 +26,9 @@ action_title      a presented slide whose title is a label, not a full-sentence 
 repeated_line     the same sentence on two presented slides (say it once)
 copy_number       a number (10 or more) in creative copy that appears nowhere in the inputs: ad copy that
                   states a figure must take it from the brief or the research
-pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX
+pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX; with spec.RESERVE, past
+                  meta.present.max_slides (spec.PRESENT_MAX unless more were asked for): an ERROR, and the reserve's slides
+                  (deck["reserve"]) are checked as backup (numbers, refs, claims), never as shown text
 pitch_cap         (spec.LOOK_V3) a pitch with no stated limit presenting more than spec.PITCH_CAP slides: ADVISORY, a warning
                   that never withholds a deck (its target is spec.PITCH_TARGET). With spec.RECIPES on, the deck type's own
                   cap and target (profiles.recipe: none for a tender), on spine types too
@@ -150,6 +152,11 @@ def presented(deck) -> list:
     """Slide ids of the presented story: everything before the Appendix divider (or the trace)."""
     cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
     return deck["order"][:cut]
+
+
+def reserve_slides(deck) -> dict:
+    """The ten-slide cap (spec.RESERVE): the reserve's slides by reserve id, ``{id: slide}``; empty for a deck with no reserve."""
+    return {it["id"]: it["slide"] for it in deck.get("reserve") or [] if isinstance(it, dict) and it.get("id") and isinstance(it.get("slide"), dict)}
 
 
 def words(sl) -> int:
@@ -388,9 +395,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     num = {sid: i for i, sid in enumerate(deck["order"], 1)}
     story = presented(deck)
     backup = set(deck["order"]) - set(story) if deck["meta"].get("format", "pitch") == "pitch" else set()   # read, not presented
+    held = reserve_slides(deck)   # the ten-slide cap: the reserve is data, checked as backup (its numbers trace like any slide's), never shown
+    backup |= set(held)
     corpus = number_corpus(deck, inp)   # every number the inputs state, for figures in creative copy
-    for sid in deck["order"]:
-        sl = deck["slides"][sid]
+    for sid in deck["order"] + list(held):
+        sl = held[sid] if sid in held else deck["slides"][sid]
         refs = slide_refs(sl)
         allowed = set()
         for r in refs:
@@ -482,7 +491,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         # agency-only text reaching the room
         client = audience == "client"
         seen = set()
-        for text, _ in _texts(sl, internal=False, human=client):
+        for text, _ in ([] if sid in held else _texts(sl, internal=False, human=client)):   # the reserve is not on screen
             for pat, what in spec.INTERNAL_PATTERNS:
                 m = re.search(pat, str(text))
                 if m and (what, m.group(0)) not in seen:
@@ -504,7 +513,8 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         prompt = " ".join([str((sl.get("visual") or {}).get("prompt") or "")] + [
             str(v["image"].get(k) or "") for v in (sl.get("slots") or {}).values() if isinstance(v, dict) and v.get("kind") == "image"
             for k in ("prompt", "subject")]).lower().strip()   # an image slot's prompt and subject are read as well as slide.visual
-        _images(sl, sid, deck, audience, add)
+        if sid not in held:   # the reserve draws no picture
+            _images(sl, sid, deck, audience, add)
         for p in packs:
             for bi in p.get("banned_imagery", []):
                 if re.search(rf"\b{re.escape(bi['text'])}\b", prompt):
@@ -526,7 +536,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     if sp.get("hold") or mh:
         add("style_pack_held", "warn", None, f"the Style Pack could not be read ({str(sp.get('hold_reason') or mh.get('reason', ''))[:120]}): the build went on and the pictures keep the style they were made in")
     # requirements (a rule is kept across the deck, not answered by a slide: its quoted phrase must not appear)
-    mapped = {r for sl in deck["slides"].values() for r in sl.get("requirements", [])}
+    mapped = {r for sl in list(deck["slides"].values()) + list(held.values()) for r in sl.get("requirements", [])}   # a reserve slide answers it as the backup did
     deck_text = " ".join(str(t) for x in deck["order"] if deck["slides"][x]["type"] != "requirement_trace"   # the trace quotes the rules
                          for t, _ in _texts(deck["slides"][x], internal=False)).lower()
     for rid, r in deck.get("requirements", {}).items():
@@ -540,7 +550,12 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             add("requirement_map", "error", None, f"{rid} ({r['text'][:60]}) is answered by no slide")
     # pitch length: the presented story is everything before the Appendix divider
     length = deck["meta"].get("length") or {}   # a spine profile records its limit, or the buyer's stated one
-    if deck["meta"].get("format", "pitch") == "pitch" and len(story) > length.get("max_slides", spec.PITCH_MAX):
+    cap = deck["meta"].get("present") or {}   # the ten-slide cap (spec.RESERVE): a hard rule, an error; asking for more raises it
+    if cap and deck["meta"].get("format", "pitch") == "pitch":
+        if len(story) > cap["max_slides"]:
+            add("pitch_length", "error", None, f"{len(story)} presented slides; this deck presents at most {cap['max_slides']} ({cap['source']}): "
+                f"ask for more slides, or move the rest to the reserve")
+    elif deck["meta"].get("format", "pitch") == "pitch" and len(story) > length.get("max_slides", spec.PITCH_MAX):
         what = f"a {profile['label'].lower() if profile else 'deck'} presents at most {length['max_slides']} ({length['source']})" if length else f"an agency pitch presents at most {spec.PITCH_MAX}"
         add("pitch_length", "warn", None, f"{len(story)} presented slides; {what} (move the rest behind the Appendix divider)")
     if profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)

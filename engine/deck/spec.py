@@ -83,7 +83,14 @@ THIN_EVIDENCE_SHARE = 0.5
 #: DECK-CRAFT-PLAN 5.1): at most SKETCH_MAX_SLIDES presented, and its cover says so. Data, not code: a prompt-only
 #: tier is always a sketch; ``prompt+documents`` is one when the documents hold under SKETCH_DOC_CHARS characters
 #: in all (about one page of text: a note, not a pack). Napkin defaults, not sourced figures.
-SKETCH_MAX_SLIDES = 10
+#: Owner decision 2026-12-05 (RESERVE): EVERY pitch presents at most PRESENT_MAX slides, the cover and each mandatory requirement's slide
+#: counted, unless the person asks for more: a request's max_slides (within PRESENT_ASK_BOUNDS) or their own words ("a 14-slide deck").
+#: A limit the buyer, the brief or a document states, and a type whose length is a hard rule, stays a maximum no ask passes. What would
+#: have been backup slides is kept as data (deck["reserve"], reserve.json) and one is built on request (assemble: add). A sketch's cap
+#: is the same number.
+PRESENT_MAX = 10
+PRESENT_ASK_BOUNDS = (3, 30)
+SKETCH_MAX_SLIDES = PRESENT_MAX
 SKETCH_DOC_CHARS = 1500
 #: The fixed label a sketch's cover carries (a small fixed label like DRAFT: no input words, no invention).
 SKETCH_LABEL = "SKETCH · built from a short prompt: to check and extend before use"
@@ -597,6 +604,11 @@ SHOW_WORK = flag_on("DECK_SHOW_WORK")
 #: never Gemini) asks whether the picture shows the idea in the setting, one retry, else drop; labels are Illustrative or Mock-up only,
 #: never Flagged, and a flagged picture is never drawn. ON by default; DECK_PICTURE_PLAN=0 builds exactly as before (the suite sets it to 0).
 PICTURE_PLAN = flag_on("DECK_PICTURE_PLAN")
+#: the ten-slide cap and the reserve (owner decision 2026-12-05; PRESENT_MAX): a pitch presents at most PRESENT_MAX slides unless more are
+#: asked for, the slides past it and every backup slide are written as data (deck["reserve"]: id, type, title, refs, why) rather than
+#: built behind an Appendix divider, a slide is built from the reserve on request (run_deck --add-slide), and presenting more than the
+#: cap is a pitch_length error. ON by default; DECK_RESERVE=0 builds exactly as before (the suite sets it to 0).
+RESERVE = flag_on("DECK_RESERVE")
 #: execution mock-ups in situ (round 4 blind judging: "the work is shown almost entirely as text"; deck/mockup.py): each presented
 #: execution is drawn as the work where it runs, picked by its channel (a poster in a street, a billboard, a phone with a social post, a
 #: shelf wobbler, a radio script card with a waveform, three or four storyboard frames), its headline and line typeset inside the ad, the
