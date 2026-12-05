@@ -798,7 +798,7 @@ export function Character({ initial, active, onPictureEditor }: {
                   const c = ownSel.els.map(cardOf).find((x) => x?.kind === 'video')
                   if (!c) return
                   const m = videoMaster(docStore.get(), c.id)
-                  if (!m) { setPlaceError('Render the ad first: Make all sizes starts from the rendered ad.'); return }
+                  if (!m) { setPlaceError('Render the ad first: Art Director starts from the rendered ad.'); return }
                   campaignSheet.open({ master: m, nearId: ownSel.els[0]?.id })
                 },
                 resize: () => setResizing(ownSel.els),
@@ -1247,7 +1247,7 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
       groups.push(<button key="edit" className="btn sm" title="Open in the Image editor (or double-click the picture)" onClick={() => onEdit(singleImage.id)}>Edit</button>)
     }
   }
-  if ((singleImage || scampAlone) && onSizes) groups.push(<button key="sizes" className="btn sm" title="Every still format of a campaign from this picture" onClick={() => onSizes(meaningful[0])}>Make all sizes…</button>)
+  if ((singleImage || scampAlone) && onSizes) groups.push(<button key="sizes" className="btn sm" title="Every still format of a campaign from this picture, art directed" onClick={() => onSizes(meaningful[0])}>Art Director…</button>)
   if (resizable.count) groups.push(<button key="resize" className="btn sm" title="Make these pictures at other shapes, each beside its original" onClick={() => setOpen('resize')}>Resize…</button>)
   // The beta's thumbs on a picture the tool made (features/production-tool-dogfood.clan).
   const made = singleImage?.kind === 'gen' ? cd(meaningful[0]) : undefined

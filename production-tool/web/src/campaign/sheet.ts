@@ -1,5 +1,5 @@
-// Which master the Make all sizes sheet is open for (one at a time), and the Campaign board's view
-// choices this browser keeps (safe areas shown). A tiny store for useSyncExternalStore.
+// Which master the Art Director sheet is open for (one at a time), which set's Art Director screen is
+// open, and the view choices this browser keeps (safe areas shown). A tiny store for useSyncExternalStore.
 
 import type { MasterInfo } from './master'
 
@@ -9,6 +9,8 @@ export interface SheetOpen { master: MasterInfo; nearId?: string; node?: { kind:
 
 let open: SheetOpen | null = null
 let safeAreas = true
+/** The format set whose Art Director screen is open (features/art-director.clan), one at a time. */
+let director: string | null = null
 const subs = new Set<() => void>()
 const emit = () => { for (const f of subs) f() }
 
@@ -24,6 +26,15 @@ export const campaignSheet = {
   },
   close() {
     open = null
+    emit()
+  },
+  director: () => director,
+  openDirector(setId: string) {
+    director = setId
+    emit()
+  },
+  closeDirector() {
+    director = null
     emit()
   },
   safeAreas: () => safeAreas,

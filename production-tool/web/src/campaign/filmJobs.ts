@@ -18,7 +18,7 @@ import { assetRef, logoRef } from '../jobs/assets'
 import { landingWhy } from '../jobs/landing'
 import { jobShot, refsFor } from '../jobs/select'
 import { getBlob } from '../lib/blobs'
-import { boardLayout } from './board'
+import { cardSize } from './card'
 import { checksFor } from './checks'
 import { alephRatio, captionBox, captionLayers, cardLength, cropKeys, edlFor, isSocialShape, masterShots, reframeKey, reframesOf, sameShape, shapeOf, type MasterShot } from './film'
 import { endCardFrom, endCardLook, readCut } from '../rooms/timelineModel'
@@ -296,18 +296,15 @@ export async function makeFilmSizes(deps: CampaignDeps, req: FilmRequest, by: Pe
   }
   if (Object.keys(reframes).length) set.reframes = reframes
   for (const s of sizes) s.checks = checksFor(s, set, d)
-  const layout = boardLayout(sizes.map((s) => ({ id: s.id, channel: channelOfSize(s), aspect: { w: s.delivery.width, h: s.delivery.height } })))
-  const last = boardsByRank(d).at(-1)
-  const board: Board = { id: newUlidId('board'), v: 1, field_v: {}, title: `Campaign · ${req.master.label}`, purpose: 'formats', rank: rankBetween(last?.rank ?? null, null) }
-  const box = placeBoard(canvas.elements(), req.near, layout.w + FRAME_PAD * 2, layout.h + FRAME_TOP + FRAME_PAD)
-  const frame = canvas.board({ x: box.x, y: box.y, width: box.w, height: box.h, title: board.title, boardId: board.id, purpose: 'formats' })
-  const el = canvas.patch(canvas.node({ x: box.x + FRAME_PAD, y: box.y + FRAME_TOP, width: layout.w, height: layout.h, customData: { kind: 'format_set', id: setId } }), { frameId: frame.id })
-  canvas.transact((all) => [...all, frame, el], { undoable: true })
+  // The Art Director node (round 2): one card beside the film, no Campaign board around it.
+  const card = cardSize(sizes)
+  const box = placeBoard(canvas.elements(), req.near, card.w, card.h)
+  const el = canvas.node({ x: box.x, y: box.y, width: card.w, height: card.h, customData: { kind: 'format_set', id: setId } })
+  canvas.transact((all) => [...all, el], { undoable: true })
   // A brief linked straight to this film's sizes carries on to the new set, so its sizes and reframes read it
   // as the plan did (re-test N2: the Booth said "the sizes read this brief", and the new set never did).
   const linked = sizesBriefOf(d, req.master.id)
   await systemUpdate(doc, (x) => {
-    x.boards[board.id] = board
     x.format_sets[setId] = set
     for (const s of sizes) x.sizes[s.id] = s
     if (linked) {
