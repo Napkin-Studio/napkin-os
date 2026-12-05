@@ -391,14 +391,16 @@
    "id": "w_pitch_length",
    "group": "words",
    "kind": "yes_no",
-   "question": "Is the presented story within spec.PITCH_MAX (18) slides (no pitch_length finding)?",
-   "source": "spec.PITCH_MAX = 18; validate.pitch_length",
+   "question": "Is the presented story within its limit (no pitch_length finding)? With the reserve on (spec.RESERVE, the default) a deck aims at spec.PRESENT_MAX (10) presented slides and never presents more than spec.PRESENT_CEILING (15), or a lower limit the buyer or the type states (meta.present.limit; past the target is only a pitch_cap warning); with it off, spec.PITCH_MAX (18).",
+   "source": "spec.PRESENT_MAX = 10, spec.PRESENT_CEILING = 15, meta.present (spec.RESERVE); spec.PITCH_MAX = 18 (reserve off); validate.pitch_length",
    "inputs": [
     "validation.json"
    ],
    "na_when": "validation.json is missing or is not a list",
    "threshold": {
-    "max_slides": 18
+    "max_slides": 18,
+    "target_with_reserve": 10,
+    "ceiling_with_reserve": 15
    },
    "tier": "gate"
   },
