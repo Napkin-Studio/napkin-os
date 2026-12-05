@@ -439,8 +439,57 @@ class _BedrockClient:
         self._c = client
         self.messages = _BedrockMessages(client.messages)
 
+    def with_options(self, **kw):
+        """The SDK's per-call copy (timeout, max_retries), still mapping model ids: __getattr__ would hand back a bare client."""
+        return _BedrockClient(self._c.with_options(**kw))
+
     def __getattr__(self, name):
         return getattr(self._c, name)
+
+
+_CALL_OPTS_TL = threading.local()   # the SDK options a caller set for this thread's Anthropic calls (call_options)
+
+
+class call_options:
+    """``with call_options(timeout=600, max_retries=0):`` gives this thread's Anthropic calls those SDK options (a per-call copy of the
+    shared client, the pool kept). Only the Deck Maker's stages set it (engine/deck/stages.py: a bounded timeout, and the engine's own
+    retry in _json_call instead of the SDK's, so the worst case is known). Nobody else does: every other caller, the Brief tool among them,
+    keeps the SDK's own defaults, unchanged."""
+
+    def __init__(self, **opts):
+        self.opts = {k: v for k, v in opts.items() if v is not None}
+
+    def __enter__(self):
+        self.prev = getattr(_CALL_OPTS_TL, "opts", None)
+        _CALL_OPTS_TL.opts = self.opts or None
+        return self
+
+    def __exit__(self, *exc):
+        _CALL_OPTS_TL.opts = self.prev
+        return False
+
+
+#: HTTP statuses worth the same call again: request timeout, conflict, rate limit, and every 5xx (529 is Anthropic's 'overloaded').
+_TRANSIENT_STATUS = (408, 409, 429)
+
+
+def _is_transient(e: BaseException) -> bool:
+    """A transport fault that the same call may well survive a moment later: a timeout, a dropped connection, an HTTP 408/409/429 or 5xx.
+    A refusal, a cut-off reply, an auth or a bad-request error is not: the same call would get the same answer."""
+    if isinstance(e, (_Truncated, _Refused, _RateLimited)):
+        return False
+    if isinstance(e, (TimeoutError, ConnectionError)):
+        return True
+    name = type(e).__name__
+    if name in ("APITimeoutError", "APIConnectionError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError", "InternalServerError",
+                "OverloadedError", "ServiceUnavailableError"):
+        return True
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    try:
+        status = int(status) if status is not None else None
+    except (TypeError, ValueError):
+        status = None
+    return status is not None and (status in _TRANSIENT_STATUS or status >= 500)
 
 
 def _anthropic_client():
@@ -480,6 +529,13 @@ def _chat_anthropic(user, system=None, max_tokens=None, schema=None, model=None)
     client = _anthropic_client()
     _stats_call(f"anthropic:{model or model_for('anthropic')}", len(system or DEFAULT_SYSTEM) + len(user))
     kw = {}
+    opts = getattr(_CALL_OPTS_TL, "opts", None)   # set only by a caller that asked (call_options: the deck stages); else the SDK defaults
+    if opts:
+        wo = getattr(client, "with_options", None)
+        if callable(wo):
+            client = wo(**opts)
+        elif "timeout" in opts:
+            kw["timeout"] = opts["timeout"]
     if schema:
         kw["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
     effort = getattr(_EFFORT_TL, "effort", None)
