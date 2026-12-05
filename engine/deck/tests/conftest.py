@@ -12,7 +12,10 @@ import os
 # suite sets the three switches to 0 EXPLICITLY, before any deck module is imported; a test that needs a feature turns it on itself
 # (the ``v3`` fixtures, monkeypatch of spec.LOOK_V3 / RECIPES / GRAPHICS, or DECK_*=1 in a subprocess's env). test_look_v3 and
 # test_deck_graphics check that the defaults are on. A value set outside the suite still wins (setdefault).
-for _flag in ("DECK_LOOK_V3", "DECK_RECIPES", "DECK_GRAPHICS", "DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK", "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT"):
+# DECK_FLAGS=prod (opt-in, advisory run in CI and scripts/check.sh): do NOT set the flags here, so every one keeps its production default
+# (spec.flag_on). See engine/deck/tests/FLAGS_ON_TRIAGE.md. Without the variable nothing below changes.
+_FLAGS_AT_PRODUCTION_DEFAULTS = os.environ.get("DECK_FLAGS", "").strip().lower() == "prod"
+for _flag in () if _FLAGS_AT_PRODUCTION_DEFAULTS else ("DECK_LOOK_V3", "DECK_RECIPES", "DECK_GRAPHICS", "DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK", "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT"):
     os.environ.setdefault(_flag, "0")
 
 
