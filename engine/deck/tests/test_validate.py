@@ -350,3 +350,43 @@ def test_the_imagery_check_reads_an_image_slots_prompt_and_subject():
     assert ("imagery", "error") in _found(d)
     assert ("imagery", "error") in _found(_pic_deck(subject="the railway line at dusk"))
     assert ("imagery", "error") not in _found(_pic_deck(prompt="A kettle on a stove"))
+
+
+# ---- numbers_uncited: a time, a name's digits and a cover year are not figures; a real unsourced figure still is
+
+def _uncited(deck, inp=None):
+    """The numbers_uncited / numbers_trace findings' messages."""
+    return [f["message"] for f in validate.run(deck, inp or _inp()) if f["check"] in ("numbers_uncited", "numbers_trace")]
+
+
+def test_minutes_of_a_time_are_not_uncited_figures():
+    i = _inp()
+    i.brief["background"] = {"value": "The journey takes 1 hour 05 today, 2 hours 10 before. Also 9:05 am start.", "mark": "", "kind": "client"}
+    s = _sl(blocks=[{"kind": "text", "text": "Ashcombe to Mereholm in 1 hour 05 minutes, from 2 hours 10, from 9:05 am"}])
+    found = _uncited(_deck(s), i)
+    assert not [m for m in found if "'5'" in m or "'10'" in m or "'9'" in m], found
+    assert [m for m in found if "'2'" in m]   # the hours figure of a duration is a figure: it still needs a ref
+
+
+def test_a_genuine_uncited_figure_next_to_a_time_is_still_caught():
+    i = _inp()
+    i.brief["background"] = {"value": "In 1 hour 05 minutes. 61% of residents do not know the service.", "mark": "", "kind": "client"}
+    s = _sl(blocks=[{"kind": "text", "text": "61% of residents, 1 hour 05 minutes"}, {"kind": "text", "text": "Reach 88% of adults"}])
+    found = _uncited(_deck(s), i)
+    assert any("'61'" in m for m in found) and any("'88'" in m for m in found) and not any("'5'" in m for m in found)
+    assert ("numbers_uncited", "warn") in {(f["check"], f["level"]) for f in validate.run(_deck(s), i)}
+    assert ("numbers_trace", "error") in {(f["check"], f["level"]) for f in validate.run(_deck(s), i)}   # 88 is in no input
+
+
+def test_digits_in_the_client_or_project_name_and_a_cover_year_are_not_figures():
+    i = _inp()
+    cover = _sl(type="title", title="Test client 03: Test project 03 (NX 2027)", blocks=[])
+    d = _deck(cover)
+    d["meta"] = {"client": "Test client 03", "project": "Test project 03"}
+    found = _uncited(d, i)
+    assert not any("'3'" in m for m in found) and not any("'2027'" in m for m in found), found
+    # the same year on a content slide, and a digit that is not in a name, are still figures
+    body = _sl(title="Launch in 2027 with 7 sites", blocks=[])
+    d2 = _deck(body)
+    d2["meta"] = {"client": "Test client 03", "project": "Test project 03"}
+    assert any("'2027'" in m or "'7'" in m for m in _uncited(d2, i))

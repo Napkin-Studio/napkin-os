@@ -1,12 +1,5 @@
 [
  {
-  "check": "numbers_uncited",
-  "level": "warn",
-  "slide": "s01",
-  "message": "'2027' in \"Fernley Drinks Ltd (FICTIONAL, Cork sparkling iced tea brand): Fernley\" is in the inputs but cited by no ref on this slide",
-  "slide_no": 1
- },
- {
   "check": "word_budget",
   "level": "warn",
   "slide": "s05",

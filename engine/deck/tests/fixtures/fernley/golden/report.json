@@ -385,12 +385,8 @@
  ],
  "validation": {
   "errors": 1,
-  "warnings": 19,
+  "warnings": 18,
   "by_check": {
-   "numbers_uncited": {
-    "error": 0,
-    "warn": 3
-   },
    "word_budget": {
     "error": 0,
     "warn": 2
@@ -400,6 +396,10 @@
     "warn": 2
    },
    "empty_slot": {
+    "error": 0,
+    "warn": 2
+   },
+   "numbers_uncited": {
     "error": 0,
     "warn": 2
    },
