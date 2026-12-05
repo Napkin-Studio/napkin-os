@@ -56,3 +56,69 @@ def test_the_insight_slide_cites_it_too():
     assemble.name_from_refs(b)
     built = assemble._insight(b, None, _inp())
     assert FINDING in built[0]["blocks"][0]["refs"]
+
+
+# Live runs, 2026-12: the judge failed every candidate on 'follows' ("req:R1 has no text", "brief:background is truncated"): the evidence
+# block cut every text at refs.describe's 140 characters and, built without stage a's requirements, listed a req: ref as unresolved.
+
+LONG = ("Harrowgate is an oat milk brand and its first-pour trial is the moment of risk. " * 6).strip() + " END-OF-BRIEF-FIELD"
+
+
+def _judge_user(monkeypatch, b, inp, st_extra=None):
+    seen = {}
+
+    def call(stage, user, system):
+        seen["user"] = user
+        return {"verdicts": [], "order": []}, {}
+    monkeypatch.setattr(stages, "_call", call)
+    stages.insight_judge({"b": b, **(st_extra or {})}, None, inp)
+    return seen["user"].split("<evidence>")[1]
+
+
+def _cand(refs):
+    return {"insight_candidates": [{"id": "A", "observation": "o", "tension": "t", "implication": "i", "refs": refs}]}
+
+
+def test_the_judge_reads_a_req_ref_from_stage_a(monkeypatch):
+    inp = _inp()
+    reqs = [{"id": "R1", "text": "The tender requires proof of a vet partner clinic network across all counties."}]
+    ev = _judge_user(monkeypatch, _cand(["req:R1"]), inp, {"a": {"requirements": reqs}})
+    assert "[req:R1] requirement: The tender requires proof of a vet partner clinic network across all counties." in ev
+    assert "unresolved" not in ev
+
+
+def test_a_req_ref_stage_a_does_not_hold_is_still_listed_unresolved(monkeypatch):
+    ev = _judge_user(monkeypatch, _cand(["req:R9"]), _inp())
+    assert "[req:R9] unresolved" in ev
+
+
+def test_the_judge_reads_a_long_brief_field_whole(monkeypatch):
+    inp = _inp()
+    inp.brief = {"background": {"value": LONG, "mark": "stated"}}
+    ev = _judge_user(monkeypatch, _cand(["brief:background"]), inp)
+    assert "END-OF-BRIEF-FIELD" in ev, "the 140-character note cut hid the end of the field"
+
+
+def test_the_judge_evidence_has_a_cap(monkeypatch):
+    inp = _inp()
+    inp.brief = {"background": {"value": "x" * 5000, "mark": "stated"}}
+    ev = _judge_user(monkeypatch, _cand(["brief:background"]), inp)
+    assert "x" * stages.EVIDENCE_CHARS in ev and "x" * (stages.EVIDENCE_CHARS + 1) not in ev
+
+
+def test_speaker_notes_keep_the_140_character_cut():
+    from deck.refs import Resolver
+    inp = _inp()
+    inp.brief = {"background": {"value": LONG, "mark": "stated"}}
+    d = Resolver(inp).describe("brief:background")
+    assert "END-OF-BRIEF-FIELD" not in d and LONG[:140] in d
+
+
+def test_describe_adds_no_text_the_inputs_do_not_hold():
+    from deck.refs import Resolver
+    assert Resolver(_inp(), [{"id": "R1", "text": "Only this."}]).describe("req:R1", 700, texts=True) == "[req:R1] requirement: Only this."
+
+
+def test_speaker_notes_still_list_a_req_ref_by_id_only():
+    from deck.refs import Resolver
+    assert Resolver(_inp(), [{"id": "R1", "text": "Only this."}]).describe("req:R1") == "[req:R1]"
