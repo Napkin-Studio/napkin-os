@@ -3017,6 +3017,8 @@ var IdeationLogic = (function () {
     out.push({ kind: 'export', id: 'board-client', label: 'Board for the client', primary: false, client: true, disabled: no, title: why('PDF. The same board without sources or derived marks.') });
     out.push({ kind: 'export', id: 'json', label: 'Routes as JSON', primary: false, client: false, disabled: no, title: why('The greenlit routes as data, in the document’s own shape.') });
     out.push({ kind: 'export', id: 'export-window', label: 'Export…', primary: false, client: false, disabled: no, title: why('Every file: the board, and each route’s one-pager and client copy.') });
+    var rc = typeof IdeationExports !== 'undefined' ? IdeationExports.canRecap(data) : { ok: false, why: 'Exports are not loaded.' };
+    out.push({ kind: 'export', id: 'recap', label: 'What the room said', primary: false, client: false, disabled: !rc.ok, title: rc.ok ? 'PDF. One page: the cards by theme, who said each, and the campaigns.' : rc.why });
     return out;
   }
 
@@ -3812,7 +3814,69 @@ var IdeationExports = (function () {
       (st.note ? '<p class="runnote' + (st.bad ? ' bad' : '') + '" role="status">' + esc(st.note) + '</p>' : '') +
       '<div class="row"><button type="button" class="btn-rect" data-close>Close</button></div>' };
   }
-  return { TASK: TASK, routes: routes, can: can, files: files, fileOf: fileOf, sign: sign, reply: reply, run: run, dialog: dialog, base: base };
+  // ── What the room said (Share ▾, ideation-recap): one page from the board itself, made here and printed by the host. No engine and no
+  //    model: it holds only what is on the board. Open from the first card; it never waits for a greenlit route. ──
+  var KIND_WORD = { question: 'Question', line: 'Line', reference: 'Reference', execution: 'Execution' };
+  function liveCards(data) {
+    var I = isObj(data && data.board) && isObj(data.board.ideas) ? data.board.ideas : {};
+    return Object.keys(I).map(function (k) { return isObj(I[k]) ? Object.assign({ id: k }, I[k]) : null; }).filter(function (i) { return i && i.state !== 'aside' && typeof i.text === 'string'; })
+      .sort(function (a, b) { return String(a.at || '').localeCompare(String(b.at || '')); });
+  }
+  function canRecap(data) { return liveCards(data).length ? { ok: true, why: '' } : { ok: false, why: 'Add a card first: the recap is what is on the board.' }; }
+  function recapHtml(data, when) {
+    var B = isObj(data && data.board) ? data.board : {}, T = isObj(B.themes) ? B.themes : {}, P = isObj(B.people) ? B.people : {};
+    var crew = {}; arr(data && data.crew).forEach(function (c) { if (isObj(c) && c.direction) crew[c.direction] = c.name; });
+    var cards = liveCards(data), title = String((data && data.title) || 'Ideation');
+    var themes = Object.keys(T).map(function (k) { return isObj(T[k]) ? Object.assign({ id: k }, T[k]) : null; }).filter(Boolean).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
+    var green = {}; arr(data && data.greenlit).forEach(function (g) { if (isObj(g)) green[g.territory_id] = 1; });
+    var camps = arr(data && data.territories).filter(function (r) { return isObj(r) && r.status !== 'killed'; });
+    function by(i) {
+      if (i.by === 'agent') return crew[i.agent] || (i.agent === 'review' ? 'Review agent' : 'An agent');
+      var p = P[i.who]; return isObj(p) && p.name ? p.name : 'The room';
+    }
+    function card(i) {
+      return '<li class="' + (i.by === 'agent' ? 'ag' : 'rm') + '"><span class="tx">' + esc(i.text) + '</span><span class="by">' + esc(by(i)) + (KIND_WORD[i.kind] ? ' · ' + KIND_WORD[i.kind] : '') + '</span></li>';
+    }
+    var people = Object.keys(P).map(function (k) { return P[k]; }).filter(function (p) { return isObj(p) && p.name; }).map(function (p) { return p.name; });
+    var room = cards.filter(function (i) { return i.by !== 'agent'; }).length, ag = cards.length - room;
+    var h = '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(title) + ' · What the room said</title><style>' +
+      '@page{size:A4;margin:14mm}body{font:10.5px/1.4 Georgia,serif;color:#141413;margin:0}h1{font:600 20px/1.15 Georgia,serif;margin:0 0 2px}' +
+      '.meta{font:9px/1.4 system-ui,sans-serif;color:#5f5d58;margin:0 0 10px}h2{font:700 11px/1.3 system-ui,sans-serif;margin:10px 0 3px;break-after:avoid}' +
+      'h2 small{font-weight:400;color:#5f5d58}p.line{margin:0 0 4px;font-style:italic;color:#3d3b37}ul{list-style:none;margin:0;padding:0;columns:2;column-gap:14px}' +
+      'li{break-inside:avoid;margin:0 0 4px;padding-left:7px;border-left:2px solid #141413}li.ag{border-left-color:#9a978f}.tx{display:block}' +
+      '.by{display:block;font:8.5px/1.3 system-ui,sans-serif;color:#5f5d58}.camp{break-inside:avoid;margin:0 0 5px}.camp b{font:700 10.5px system-ui,sans-serif}' +
+      '.g{font:700 8px system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#1f6f43;margin-left:6px}' +
+      '.key{font:8.5px system-ui,sans-serif;color:#5f5d58;margin:8px 0 0;border-top:1px solid #d9d6cf;padding-top:5px}</style></head><body>';
+    h += '<h1>' + esc(title) + '</h1><p class="meta">What the room said' + (when ? ' · ' + esc(when) : '') + ' · ' + cards.length + ' cards: ' + room + ' from the room, ' + ag + ' from the agents' +
+      (people.length ? ' · In the room: ' + esc(people.join(', ')) : '') + '</p>';
+    var shown = {};
+    themes.forEach(function (th) {
+      var mine = cards.filter(function (i) { return i.theme === th.id; }); mine.forEach(function (i) { shown[i.id] = 1; });
+      h += '<h2>' + esc(th.name || 'A theme') + ' <small>' + mine.length + ' card' + (mine.length === 1 ? '' : 's') + (th.named_by === 'person' ? ' · named by the room' : '') + '</small></h2>' +
+        (th.line ? '<p class="line">' + esc(th.line) + '</p>' : '') + (mine.length ? '<ul>' + mine.map(card).join('') + '</ul>' : '');
+    });
+    var rest = cards.filter(function (i) { return !shown[i.id]; });
+    if (rest.length) h += '<h2>' + (themes.length ? 'Not in a theme' : 'The cards') + ' <small>' + rest.length + '</small></h2><ul>' + rest.map(card).join('') + '</ul>';
+    if (camps.length) {
+      h += '<h2>The campaigns <small>one for each theme</small></h2>';
+      camps.forEach(function (r) { h += '<div class="camp"><b>' + esc(r.name || 'A campaign') + '</b>' + (green[r.id] ? '<span class="g">Greenlit</span>' : '') + (r.thought ? '<br>' + esc(r.thought) : '') + '</div>'; });
+    }
+    h += '<p class="key">A dark rule marks a card someone in the room said; a grey rule, a card an agent wrote. Cards set aside are left out. Made from the board as it stood' + (when ? ' on ' + esc(when) : '') + '.</p></body></html>';
+    return h;
+  }
+  /** Share ▾ › What the room said: drawn here, printed and saved by the host. Resolves { ok, name } or { ok: false, why }; never throws. */
+  function runRecap(data, host, when) {
+    var c = canRecap(data);
+    if (!c.ok) return Promise.resolve({ ok: false, why: c.why });
+    if (!(host && host.exportDoc)) return Promise.resolve({ ok: false, why: 'Exports go through the Napkin host, and it is not here.' });
+    var name = base(data) + '-what-the-room-said';
+    return Promise.resolve().then(function () { return host.exportDoc('pdf', name, recapHtml(data, when)); })
+      .then(function (x) { return x && x.ok === false ? { ok: false, why: 'The host could not start the download.' } : { ok: true, name: name + '.pdf' }; })
+      .catch(function (e) { return { ok: false, why: 'The recap did not finish: ' + ((e && e.message) || e) }; });
+  }
+
+  return { TASK: TASK, routes: routes, can: can, files: files, fileOf: fileOf, sign: sign, reply: reply, run: run, dialog: dialog, base: base,
+    canRecap: canRecap, recapHtml: recapHtml, runRecap: runRecap };
 })();
 </script>
 
@@ -4230,6 +4294,11 @@ var IdeationLookups = (function () {
   /** Share ▾ was pressed on one of the files the bar lists (clan:bar-action): make it, as the Export window does. */
   var BAR_FILES = { board: 1, 'board-client': 1, json: 1 };
   function barAction(id) {
+    if (id === 'recap') {
+      var when = new Date().toLocaleDateString('en-IE', { day: 'numeric', month: 'long', year: 'numeric' });
+      IdeationExports.runRecap(data(), window.clan, when).then(function (r) { toast(r.ok ? r.name + ' is on its way to your downloads.' : 'That did not work. ' + r.why); });
+      return;
+    }
     var c = IdeationExports.can(data());
     if (!c.ok) { toast(c.why); return; }
     if (id === 'export-window') exportOpen(); else if (BAR_FILES[id]) exportGo(id);

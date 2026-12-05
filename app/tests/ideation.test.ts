@@ -564,6 +564,29 @@ test('a proposal beside a card a person placed shows Accept and Ignore; acceptin
 
 // ── the frame ───────────────────────────────────────────────────────────────
 
+test('What the room said: one page from the board, the cards by theme with who said each, set-aside cards left out, the campaigns; printed by the host', async () => {
+  const X = vm.runInContext('IdeationExports', ctx) as { canRecap(d: Doc): { ok: boolean; why: string }; recapHtml(d: Doc, when?: string): string; runRecap(d: Doc, host: Doc, when?: string): Promise<Doc> }
+  assert.equal(X.canRecap({}).ok, false)
+  assert.match(X.canRecap({}).why, /Add a card first/)
+  const d = doc(FIX.built)
+  const ids = Object.keys(d.board.ideas)
+  d.board.ideas[ids[0]].state = 'aside'
+  const h = X.recapHtml(d, '5 December 2026')
+  assert.match(h, /^<!doctype html>/)
+  assert.match(h, /What the room said · 5 December 2026/)
+  const esc = (v: unknown) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  for (const th of Object.values(d.board.themes) as Doc[]) assert.ok(h.includes(esc(th.name)), `theme ${th.name}`)
+  assert.ok(!h.includes(esc(d.board.ideas[ids[0]].text)), 'a card set aside is left out')
+  assert.match(h, /The campaigns/)
+  for (const r of d.territories as Doc[]) if (r.status !== 'killed') assert.ok(h.includes(esc(r.name)), r.name)
+  assert.doesNotMatch(h, /<script/i, 'a printed page runs nothing')
+  const sent: unknown[][] = []
+  const r = await X.runRecap(d, { exportDoc: (...a: unknown[]) => { sent.push(a); return Promise.resolve({ ok: true }) } }, '5 December 2026')
+  assert.equal(r.ok, true)
+  assert.equal(sent[0][0], 'pdf')
+  assert.match(String(sent[0][1]), /-what-the-room-said$/)
+})
+
 test('the bar sends Ideation’s own state for the bottom line, never the shell’s “Ready to lock” (Ideation has no lock)', () => {
   const st = (d: Doc) => L.barItems(d, ui0()).filter(i => i.kind === 'status')
   eq(st({}), [{ kind: 'status', label: 'No brief linked', tone: null, locked: false }])
@@ -577,12 +600,13 @@ test('the bar sends the files for Share ▾, the gate line and the state, and no
   for (const rel of Object.values(FIX)) {
     const items = L.barItems(doc(rel), ui0())
     assert.ok(items.every(i => ['run', 'mode', 'gate', 'status', 'export'].includes(i.kind)), rel)
-    eq(items.filter(i => i.kind === 'export').map(i => i.id), ['board', 'board-client', 'json', 'export-window'])
+    eq(items.filter(i => i.kind === 'export').map(i => i.id), ['board', 'board-client', 'json', 'export-window', 'recap'])
     assert.equal(items.filter(i => i.kind === 'export' && i.primary).length, 1)
     assert.equal(items.filter(i => i.kind === 'export' && i.client)[0].id, 'board-client')
   }
   const none = L.barItems(doc(FIX.built), ui0())
-  assert.ok(none.filter(i => i.kind === 'export').every(i => i.disabled), 'no route greenlit: each file says why it waits')
+  assert.ok(none.filter(i => i.kind === 'export' && i.id !== 'recap').every(i => i.disabled), 'no route greenlit: each file says why it waits')
+  assert.equal(none.filter(i => i.id === 'recap')[0].disabled, false, 'the recap never waits for a greenlit route')
   const done = L.barItems(doc(FIX.done), ui0())
   assert.ok(done.filter(i => i.kind === 'export').every(i => !i.disabled))
   const d = doc(FIX.done); d.greenlit = []
