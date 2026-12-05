@@ -26,6 +26,16 @@ test('a Territories spin-off is called after its source, from a brief or from re
   assert.deepEqual(docTitle('Territories', T, 'Territories'), { text: 'New territories', untitled: true })
 })
 
+test('an Ideation spin-off is called after its source; a new board is a New board', () => {
+  const I = 'ie.napkin.ideation'
+  assert.equal(spinoffTitle('Linea: Weekend by Rail', BRIEF, I), 'Linea: Weekend by Rail · Ideation')
+  assert.equal(spinoffTitle('Linea · Research', RESEARCH, I), 'Linea · Ideation')
+  assert.equal(spinoffTitle('Linea · Ideation', BRIEF, I), 'Linea · Ideation', 'never one kind after another')
+  assert.deepEqual(docTitle('Ideation', I, 'Ideation'), { text: 'New board', untitled: true })
+  assert.deepEqual(docTitle('Ideation', I), { text: 'New board', untitled: true }, 'with its app no longer installed, too')
+  assert.deepEqual(docTitle('Rail weekend ideas', I, 'Ideation'), { text: 'Rail weekend ideas', untitled: false })
+})
+
 test('a source with no title of its own, or a tool with no word, is left to the host', () => {
   assert.equal(spinoffTitle('Brief Maker', BRIEF, RESEARCH), null)
   assert.equal(spinoffTitle('', BRIEF, RESEARCH), null)

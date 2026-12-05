@@ -15,7 +15,7 @@ import { initialsOf } from './model'
 import { clientName, ago, stateWords } from '../nui/deskData'
 import { ToolIcon } from '../nui/icons'
 import type { Cov } from '../nui/lenses'
-import { explorationSub, type TerritoryCount } from '../nui/territoryCounts'
+import { boardSub, explorationSub, type BoardCount, type TerritoryCount } from '../nui/territoryCounts'
 
 interface Props {
   client: ClientRecord
@@ -30,6 +30,8 @@ interface Props {
   lenses?: Readonly<Record<string, Cov[]>>
   /** What each exploration holds (routes, greenlit), for the Territories page. */
   counts?: Readonly<Record<string, TerritoryCount>>
+  /** What each board holds (cards, themes, greenlit), for the Ideation page. */
+  boards?: Readonly<Record<string, BoardCount>>
   /** A line under the heading (Territories sent here from nothing says it starts from a brief). */
   note?: string
 }
@@ -40,12 +42,13 @@ const LINE: Record<string, string> = {
   research: 'Ask one sharp question. Napkin searches the open web, reads your files, pins every fact with a source, and puts every call on the record.',
   deck: 'A board deck from a brief and its facts.',
   prod: 'Script, storyboard and video for an ad, from a brief.',
+  ideation: 'The room’s ideas on one board. Capture them as they are said, take them further with agents, group them into campaign themes, and greenlight the campaigns worth making.',
   territories: 'Pick the insights to work on. A crew of agents goes different ways from them, and you greenlight the routes worth making.',
 }
 
 const STATE_CLASS = (s: ReturnType<typeof stateWords>) => (s.needs ? 'needs' : s.working ? 'working' : s.text === 'Done' ? 'done' : 'draft')
 
-export function ToolPage({ client, tool, items, onNew, onOpenItem, onBack, lenses = {}, counts = {}, note }: Props) {
+export function ToolPage({ client, tool, items, onNew, onOpenItem, onBack, lenses = {}, counts = {}, boards = {}, note }: Props) {
   const [one, many] = tool.noun
   const name = clientName(client)
   const kind = tool.id === 'brief' ? 'brief' : tool.id === 'research' ? 'research' : 'other'
@@ -77,7 +80,8 @@ export function ToolPage({ client, tool, items, onNew, onOpenItem, onBack, lense
         </button>
       )
     }
-    const sub = tool.id === 'territories' ? `${words} · ${explorationSub(counts[i.path], ago(i.updated_at))}` : `${words} · ${updated}`
+    const sub = tool.id === 'territories' ? `${words} · ${explorationSub(counts[i.path], ago(i.updated_at))}`
+      : tool.id === 'ideation' ? `${words} · ${boardSub(boards[i.path], ago(i.updated_at))}` : `${words} · ${updated}`
     return (
       <button key={i.path} type="button" className="home-card" data-testid="work-item" onClick={() => onOpenItem(i.path)}>
         <small>{initialsOf(title)}</small><b>{title}</b><span className={`home-st ${STATE_CLASS(st)}`}>{sub}</span>
@@ -103,7 +107,7 @@ export function ToolPage({ client, tool, items, onNew, onOpenItem, onBack, lense
             {items.map(card)}
             <button type="button" className="home-card home-new" data-testid="new-doc" onClick={onNew} aria-label={startsFromBrief(tool) ? `Start ${one} for ${name} from a brief` : `New ${one} for ${name}`}>
               <small>NEW</small><b>{startsFromBrief(tool) ? 'Start from a brief' : `+ New ${one === 'research' ? 'research question' : one}`}</b>
-              <span>{startsFromBrief(tool) ? 'Opens the Brief; Portals makes it' : kind === 'brief' ? 'From notes, calls and decks' : kind === 'research' ? 'Sources pinned to every fact' : `For ${name}, theirs from the start`}</span>
+              <span>{startsFromBrief(tool) ? 'Opens the Brief; Portals makes it' : kind === 'brief' ? 'From notes, calls and decks' : kind === 'research' ? 'Sources pinned to every fact' : tool.id === 'ideation' ? 'Start empty; link a brief or research later' : `For ${name}, theirs from the start`}</span>
             </button>
           </div>
           {items.length === 0 && <p className="nui-empty">Nothing yet. Start the first {one} for {name}; it is theirs from the start.</p>}

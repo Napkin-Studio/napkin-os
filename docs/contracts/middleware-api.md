@@ -78,7 +78,9 @@ name the stand-in, its port, or branch on which implementation answered.
   brief (objectives, audience, mandatories, budget, timing; the spine `briefs` only when the project carries no brief) from it (no picture bytes: those are
   fetched from the relay by hash with the assets pass), puts it back under `data.upstream.<id>` for the Confidential marks, and sends it
   to the engine as `production_upstream`. Absent when the document carries no Production project.
-- **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`), the frozen copies of
+- **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`) or, since
+  features/ideation-board (2026-12-05), an Ideation document (`ie.napkin.ideation`; `CARRIES_UPSTREAM_APPS` in `ops/read.rs`, which also
+  sends both the Brand Clan they hold as `brand_clan`), the frozen copies of
   `data.upstream` that are a brief or research, whole, `{<document id>: copy}`, beside the index above (a kit and a Production project are
   left out). `run_territories` reads the brief from them (`doc.ctx_data_carried` puts them back under `data.upstream`), because from the
   index alone the engine finds no brief and asks for a category and a market. The index still lists them. Absent when the document

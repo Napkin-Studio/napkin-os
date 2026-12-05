@@ -12,7 +12,7 @@
 //   #client-<id>-trash      one client's Trash
 //
 // `<id>` is a client id (`cli_` and eight lowercase hex digits) and `<tool>`
-// one of `brief research idea deck prod ads territories`. Both are ASCII by construction:
+// one of `brief research ideation deck prod ads territories`. Both are ASCII by construction:
 // a client's name never goes in a URL, so non-ASCII names, renames and hostile
 // hashes cannot make a link that points somewhere else. Anything that is not
 // exactly one of these shapes is `#agency`.
@@ -20,7 +20,7 @@
 // The shell (App.tsx) owns the screen and writes the hash from it; a hashchange
 // only reads. This module is pure, so it is table-tested without a browser.
 
-export const TOOL_IDS = ['brief', 'research', 'idea', 'deck', 'prod', 'ads', 'territories'] as const
+export const TOOL_IDS = ['brief', 'research', 'ideation', 'deck', 'prod', 'ads', 'territories'] as const
 export type ToolId = (typeof TOOL_IDS)[number]
 
 export type Route =
@@ -93,7 +93,7 @@ export function up(r: Route): Route {
 /**
  * The route the shell may actually show, given what is here: a client that is
  * not here (archived, another studio's, mistyped) is `#clients`, and a tool that
- * is not live (Idea, Prod, an app not installed) is its client's page. Anything
+ * is not live (Prod not served, an app not installed) is its client's page. Anything
  * else is as asked. Pure, so the table of corrections is tested without a host.
  */
 export function correctRoute(

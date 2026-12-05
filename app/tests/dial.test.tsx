@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A client's dial on the desk, as the mock draws it (gaps.md D12, D13): four
-// quadrants (Brief, Research, Deck, Production) with what is in each, a hub in
-// the client's colour that opens the client, number keys 1 to 4.
+// A client's dial on the desk, as the mock draws it (gaps.md D12, D13): six
+// quadrants (Brief, Research, Ideation, Territories, Production, Deck) with what is in each, a hub in
+// the client's colour that opens the client, number keys 1 to 6.
 
 import './domFakes.ts'
 import assert from 'node:assert/strict'
@@ -27,18 +27,18 @@ const dial = (items: LibraryItem[], live = new Set(['brief', 'research', 'deck']
   client: c, items, live, place: { left: -8, top: -12, origin: '74px 70px' }, onOpenTool: noop, onSoon: noop, onOpenClient: noop, onClose: noop,
 }))
 
-test('five quadrants in the order Brief, Research, Territories, Production, Deck, each with its number key and what is in it', () => {
+test('six quadrants in the order Brief, Research, Ideation, Territories, Production, Deck, each with its number key and what is in it', () => {
   const html = dial([
     item('ie.napkin.brief-maker', { state: { needs_you: 2, locked: false } }),
     item('ie.napkin.campaign-research', { run: { state: 'working', label: 'x' } }),
   ])
   const ids = [...html.matchAll(/data-testid="quadrant-(\w+)"/g)].map(m => m[1])
-  assert.deepEqual(ids, ['brief', 'research', 'territories', 'prod', 'deck'])
-  for (let i = 1; i <= 5; i++) assert.match(html, new RegExp(`aria-keyshortcuts="${i}"`))
+  assert.deepEqual(ids, ['brief', 'research', 'ideation', 'territories', 'prod', 'deck'])
+  for (let i = 1; i <= 6; i++) assert.match(html, new RegExp(`aria-keyshortcuts="${i}"`))
   assert.match(html, /class="dz-tag dz-tag-sm">YOUR CALL</)
   assert.match(html, /class="dz-sub">1 brief</, 'what needs you is a mark under the count, not in its place')
   assert.match(html, /aria-label="Brief, needs your call"/)
-  assert.match(html, /title="Brief Maker for Client Alpha \(1 of 5\)"/, 'who it is for rides on the title')
+  assert.match(html, /title="Brief Maker for Client Alpha \(1 of 6\)"/, 'who it is for rides on the title')
   assert.match(html, /data-testid="quadrant-research"[^>]*data-activity="work"/, 'the quadrant says its ring\'s verb')
   assert.match(html, /tabindex="0"[^>]*data-testid="quadrant-brief"/)
   assert.match(html, /class="dz-sub">Agents working</)
@@ -79,7 +79,24 @@ test('a Soon quadrant dims its words and icon, never its fill (the desk would pr
   assert.doesNotMatch(css, /\.dial \.dz\[aria-disabled="true"\] \{ opacity/)
 })
 
-test('Territories is the third quadrant: its icon, its count, Soon until its app is served', () => {
+test('Ideation is the third quadrant: its icon, its count in boards, Soon until its app is installed', () => {
+  const soon = dial([])
+  assert.match(soon, /data-testid="quadrant-ideation"[^>]*aria-disabled="true"/)
+  assert.match(soon, /aria-label="Ideation, coming soon"/)
+  const live = new Set(['brief', 'research', 'ideation', 'deck'])
+  const none = dial([], live)
+  assert.doesNotMatch(none, /data-testid="quadrant-ideation"[^>]*aria-disabled/)
+  assert.match(none, /aria-label="Ideation, nothing yet"/)
+  const one = dial([item('ie.napkin.ideation')], live)
+  assert.match(one, /aria-label="Ideation, 1 board"/)
+  const two = dial([item('ie.napkin.ideation'), item('ie.napkin.ideation')], live)
+  assert.match(two, /class="dz-sub">2 boards</)
+  assert.match(two, /aria-label="Ideation, 2 boards"[^>]*title="Ideation for Client Alpha \(3 of 6\)"/)
+  // its icon is the shell's Ideation icon (cards on a board)
+  assert.match(two, /<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.2"><\/rect>/)
+})
+
+test('Territories is the fourth quadrant: its icon, its count, Soon until its app is served', () => {
   const soon = dial([])
   assert.match(soon, /data-testid="quadrant-territories"[^>]*aria-disabled="true"/)
   assert.match(soon, /aria-label="Territories, coming soon"/)
@@ -99,14 +116,14 @@ test('Territories is the third quadrant: its icon, its count, Soon until its app
 test('every quadrant is a real button with a plain name, cut to its own shape; the picture is hidden from a screen reader', () => {
   const html = dial([item('ie.napkin.brief-maker', { state: { needs_you: 1, locked: false } })])
   const buttons = [...html.matchAll(/<button type="button" class="dz-hit"[^>]*>/g)].map(m => m[0])
-  assert.equal(buttons.length, 5, 'five buttons')
+  assert.equal(buttons.length, 6, 'six buttons')
   const names = buttons.map(b => /aria-label="([^"]+)"/.exec(b)![1])
-  assert.deepEqual(names, ['Brief, needs your call', 'Research, nothing yet', 'Territories, coming soon', 'Production, coming soon', 'Deck, nothing yet'])
+  assert.deepEqual(names, ['Brief, needs your call', 'Research, nothing yet', 'Ideation, coming soon', 'Territories, coming soon', 'Production, coming soon', 'Deck, nothing yet'])
   for (const [i, b] of buttons.entries()) {
-    assert.match(b, new RegExp(`aria-keyshortcuts="${i + 1}"`), 'the keys 1 to 5 stay')
+    assert.match(b, new RegExp(`aria-keyshortcuts="${i + 1}"`), 'the keys 1 to 6')
     assert.match(b, /clip-path:url\(#dz-clip-\w+\)/, 'cut to its quadrant')
   }
-  assert.equal([...html.matchAll(/<clipPath /g)].length, 5)
+  assert.equal([...html.matchAll(/<clipPath /g)].length, 6)
   assert.match(html, /<svg class="dial-svg"[^>]*aria-hidden="true"/, 'the picture says nothing the buttons do not')
   assert.doesNotMatch(html, /<g[^>]*role="button"/, 'no button roles on picture parts')
 })
@@ -127,7 +144,8 @@ test('the hub wraps the sector inside the circle, and an open dial has a backdro
 })
 
 test('each button’s middle lies in its own quadrant, so a click or getByRole aimed at it does not land on the hub', () => {
-  const n = 5, span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
+  const n = 6, span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
+  assert.equal(dialBoxes().length, n, 'one box for each of the six quadrants')
   dialBoxes().forEach((b, i) => {
     const dx = b.x + b.w / 2 - 320, dy = b.y + b.h / 2 - 320, r = Math.hypot(dx, dy)
     let a = Math.atan2(dy, dx)
@@ -152,7 +170,7 @@ test('the hub’s text reads on the client’s colour (AA, 4.5:1): its own ink w
 test('a Production project of the client counts on its dial, whatever made it (UAT round 3: "Nothing yet" for Harrowgate)', () => {
   const live = new Set(['brief', 'research', 'deck', 'prod'])
   const html = dial([item('ie.napkin.production'), item('ie.napkin.production')], live)
-  // checked through the button's name, which holds in the 5-quadrant dial (the buttons follow the picture)
+  // checked through the button's name, which holds in the 6-quadrant dial (the buttons follow the picture)
   assert.match(html, /aria-label="Production, 2 films"[^>]*data-testid="quadrant-prod"/)
   assert.doesNotMatch(html, /aria-label="Production, (nothing yet|coming soon)"/)
 })

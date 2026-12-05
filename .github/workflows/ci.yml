@@ -508,6 +508,11 @@ jobs:
         run: |
           docker run --rm --entrypoint test napkin-web:ci -f /srv/napkin/seed/territories.app.clan
           docker run --rm --entrypoint test napkin-web:ci ! -f /srv/napkin/seed/territories.example.clan
+      - name: Ideation is in the seed (ideation-board)
+        if: steps.changed.outputs.build == 'true'
+        run: |
+          docker run --rm --entrypoint test napkin-web:ci -f /srv/napkin/seed/ideation.app.clan
+          docker run --rm --entrypoint test napkin-web:ci ! -f /srv/napkin/seed/ideation.example.clan
       - name: Image size
         if: steps.changed.outputs.build == 'true'
         run: docker image ls napkin-web:ci

@@ -40,6 +40,9 @@ const PRODUCTION_APP_ID: &str = "ie.napkin.production";
 /// A Territories document spun off into a deck: its routes are the deck's territories (the greenlit ones, as the recommendation); carried whole,
 /// its pictures stay links (territories-spinoff-out-deck).
 const TERRITORIES_APP_ID: &str = "ie.napkin.territories";
+/// An Ideation board (docs/contracts/ideation.md), Territories' successor, spun off into a deck the same way: its document has
+/// Territories' shape (`territories`, `greenlit`, `crew`), which is what the deck engine reads (engine/deck/inputs.py).
+const IDEATION_APP_ID: &str = "ie.napkin.ideation";
 /// The presentation kits a deck may hold, one at a time, never as research (deck-look-kits).
 const BRAND_APP_ID: &str = "ie.napkin.brand";
 const STYLE_PACK_APP_ID: &str = "ie.napkin.style-pack";
@@ -156,6 +159,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     RESEARCH_APP_ID.into(),
                     PRODUCTION_APP_ID.into(),
                     TERRITORIES_APP_ID.into(),
+                    IDEATION_APP_ID.into(),
                 ],
                 upstream: true,
                 ..Default::default()
@@ -192,9 +196,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             BRIEF_APP_ID.to_string(),
             RESEARCH_APP_ID.to_string(),
             PRODUCTION_APP_ID.to_string(),
-            TERRITORIES_APP_ID.to_string()
+            TERRITORIES_APP_ID.to_string(),
+            IDEATION_APP_ID.to_string()
         ],
-        "the Deck accepts the Brief Maker, the Research Tool, Production and Territories"
+        "the Deck accepts the Brief Maker, the Research Tool, Production, Territories and Ideation"
     );
     assert!(spin.upstream, "app.spinoff.upstream must be true");
     assert!(

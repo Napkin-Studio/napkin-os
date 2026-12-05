@@ -5,8 +5,8 @@
 // One client's page, as the approved mock draws it (renderClientPage, phase
 // 33; gaps.md §2): the client's disc, "CLIENT · SINCE MAR 2025", the name and
 // a line naming the work, the ⋯ menu (Rename, Archive); then Needs you, the
-// work by tool (Briefs, Research, Territories, Production, Decks, each with its +), the
-// Brand Clan card and the decisions on record. No tool wheel: 1 to 5 open a
+// work by tool (Briefs, Research, Ideation, Territories, Production, Decks, each with its +), the
+// Brand Clan card and the decisions on record. No tool wheel: 1 to 6 open a
 // tool's own page, as the wheel's number keys did.
 
 import { readableInk } from '../agency/palette'
@@ -42,6 +42,7 @@ const NO_BRAND: BrandApi = (() => {
 const GROUPS = [
   { tool: 'brief', label: 'Briefs', kind: 'Brief', icon: 'brief' },
   { tool: 'research', label: 'Research', kind: 'Research', icon: 'research' },
+  { tool: 'ideation', label: 'Ideation', kind: 'Ideation', icon: 'ideation' },
   { tool: 'territories', label: 'Territories', kind: 'Territories', icon: 'territories' },
   { tool: 'prod', label: 'Production', kind: 'Production', icon: 'production' },
   { tool: 'deck', label: 'Decks', kind: 'Deck', icon: 'deck' },
@@ -119,7 +120,7 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
   useEffect(() => {
     const onNumber = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return
-      if (!/^[1-5]$/.test(e.key)) return
+      if (!/^[1-9]$/.test(e.key) || Number(e.key) > GROUPS.length) return
       e.preventDefault()
       pick.current(Number(e.key) - 1)
     }
@@ -151,9 +152,9 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
   }
 
   const groups = GROUPS.map((g, n) => ({ ...g, n, docs: work.filter(i => toolOfApp(i.app_id)?.id === g.tool) }))
-    // A new client lists Briefs and Research, and Territories and Production when this person has them (Production's
+    // A new client lists Briefs and Research, and Ideation, Territories and Production when this person has them (Production's
     // blank films are not kept, so waiting for one would hide it); Decks once there is one (the mock's client page).
-    .filter(g => g.docs.length > 0 || g.tool === 'brief' || g.tool === 'research' || ((g.tool === 'territories' || g.tool === 'prod') && live.has(g.tool)))
+    .filter(g => g.docs.length > 0 || g.tool === 'brief' || g.tool === 'research' || ((g.tool === 'ideation' || g.tool === 'territories' || g.tool === 'prod') && live.has(g.tool)))
   // Each group's heading opens its tool's own page: one tab stop for them (roving), the arrows move it, as the tool wheel did.
   const [at, setAt] = useState(0)
   const heads = useRef<(HTMLButtonElement | null)[]>([])

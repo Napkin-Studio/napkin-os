@@ -162,12 +162,15 @@ test('who is signed in gives a first name and an agency, and says nothing it doe
 })
 
 test('the tool table: seven tools, each live only with its app installed', () => {
-  assert.deepEqual(TOOLS.map(t => t.id), ['brief', 'research', 'territories', 'prod', 'deck', 'idea', 'ads'])
+  assert.deepEqual(TOOLS.map(t => t.id), ['brief', 'research', 'ideation', 'territories', 'prod', 'deck', 'ads'])
   const installed = [{ app_id: BRIEF }, { app_id: 'ie.napkin.deck-maker' }]
   assert.deepEqual(TOOLS.filter(t => isLive(t, installed)).map(t => t.id), ['brief', 'deck'])
-  // Idea and Prod have no app to install: they are Soon whatever is installed.
+  // Ideation took the dim Idea slot: live once its app is installed, Soon until then.
+  assert.deepEqual(TOOLS.filter(t => isLive(t, [...installed, { app_id: 'ie.napkin.ideation' }])).map(t => t.id), ['brief', 'ideation', 'deck'])
+  // Prod has no app to install: it is Soon whatever is installed.
   const all = TOOLS.filter(t => t.appId).map(t => ({ app_id: t.appId! }))
-  assert.deepEqual(TOOLS.filter(t => !isLive(t, all)).map(t => t.id), ['prod', 'idea'])
+  assert.deepEqual(TOOLS.filter(t => !isLive(t, all)).map(t => t.id), ['prod'])
+  assert.equal(toolOfApp('ie.napkin.ideation')?.id, 'ideation')
   assert.equal(toolOfApp(BRIEF)?.id, 'brief')
   assert.equal(toolOfApp('ie.napkin.film')?.id, 'ads')
   assert.equal(toolOfApp(null), undefined)

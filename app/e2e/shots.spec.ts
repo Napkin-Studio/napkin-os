@@ -148,7 +148,7 @@ test('phase 2 screens: the client’s tools, a tool page, the bar in a document'
   await page.keyboard.press('ArrowRight')
   await expect(page.getByTestId('tool-research')).toBeFocused()
   await shot(page, 'p2-01-tools-focus-research')
-  await page.keyboard.press('4')
+  await page.keyboard.press('5')
   await expect(page.getByTestId('live')).toContainText('Production Tool is coming soon')
   await shot(page, 'p2-02-tools-soon-said')
 

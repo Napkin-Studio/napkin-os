@@ -198,6 +198,15 @@ test('a document: its tool icon and name with saved · valid under it, Portals a
   const fromResearch = portals(doc({ targets: [terr], toolKey: 'research', tool: { name: 'Research Tool' } }))
   assert.equal(fromResearch.make[0].hint, 'Routes for a campaign, from these findings')
   assert.equal(fromResearch.makeTitle, 'Make from this research')
+  // Ideation (ideation-board): offered from a brief or research because its maker accepts them (the host reads the
+  // installed apps' manifests), beside Territories, in its own words.
+  const idea = { app_id: 'ie.napkin.ideation', name: 'Ideation', version: '1.0.0' }
+  const both = portals(doc({ targets: [idea, terr], toolKey: 'brief' }))
+  assert.deepEqual(both.make.map(m => m.name), ['Ideation', 'Territories'])
+  assert.equal(both.make[0].hint, 'Ideas on a board, from this brief')
+  assert.equal(both.make[1].hint, 'Routes for a campaign, from this brief')
+  const ideaFromResearch = portals(doc({ targets: [idea], toolKey: 'research', tool: { name: 'Research Tool' } }))
+  assert.equal(ideaFromResearch.make[0].hint, 'Ideas on a board, from these findings')
 })
 
 test('Portals › Made from: Update on a draft when the source changed; a locked one keeps what it had; the panel draws every group', () => {

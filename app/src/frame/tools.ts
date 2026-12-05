@@ -69,6 +69,7 @@ export function spinHint(t: { app_id: string; name: string; map?: string | null 
     if (/deck/i.test(id)) return 'A board deck of the greenlit routes'
     if (/advertising|film|production/i.test(id)) return 'Films and stills of the greenlit routes'
   }
+  if (/ideation/i.test(id)) return noun === 'report' ? 'Ideas on a board, from these findings' : `Ideas on a board, from this ${noun}`
   if (/territor/i.test(id)) return noun === 'report' ? 'Routes for a campaign, from these findings' : `Routes for a campaign, from this ${noun}`
   if (/deck/i.test(id)) return `A board deck from this ${noun}`
   if (/advertising|film|production/i.test(id)) return noun === 'report' ? 'A film treatment from the findings' : `Films and stills from this ${noun}`

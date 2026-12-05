@@ -78,3 +78,5 @@ engine/deck-runs/
 .deck-local/
 # scripts/territories-local.sh: the local Territories stack runtime files
 .territories-local/
+# scripts/ideation-local.sh: the same stack's runtime files, for Ideation
+.ideation-local/
