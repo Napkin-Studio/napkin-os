@@ -2784,6 +2784,217 @@ var DeckProd = (function () {
   return { prodView: prodView, slideSlots: slideSlots, swapPatch: swapPatch, REACH: REACH, RIGHTS: RIGHTS,
     sourceView: sourceView, sourcePatch: sourcePatch, optionPatch: optionPatch, dropPatch: dropPatch, isProdFile: isProdFile, toBase64: toBase64, SEND_MAX: SEND_MAX };
 })();
+// ── deck-booth: what the Booth shows for what is picked (features/booth.clan) ─────────────────────────────────────────────
+// The Research pattern: one ref names what is picked, its prefix picks the view. Build picks beats and routes; Review picks
+// slides, checks, lines of the confirm list and held-back slides (deck.reserve). Each view is plain data in the words a planner
+// reads; the page draws it (the deck-booth block of the page script). Hidden or shown is the same state Brief keeps: the page
+// says clan:booth {open} when the person changes it, the shell stores it per person and tool and posts it back on load.
+var DeckBooth = (function () {
+  'use strict';
+  var L = DeckLogic;
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function str(v) { return v == null ? '' : String(v); }
+  function arr(v) { return Array.isArray(v) ? v : []; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  var KINDS = { build: { beat: 1, route: 1 }, review: { slide: 1, check: 1, confirm: 1, reserve: 1 } };
+  var MIN = 1101;   // at 1100px and below nothing hides, as in Brief
+
+  /** A ref as { kind, id, at }: 'slide:s04', 'check:s04:1', 'confirm:<ref>', 'reserve:<id>', 'beat:2', 'route:<id>'. Null for anything else. */
+  function parseRef(ref) {
+    var m = /^(slide|check|confirm|reserve|beat|route):([^\u0000-\u001f]{1,240})$/.exec(str(ref));
+    if (!m) return null;
+    if (m[1] === 'check') { var c = /^(.+):(\d{1,3})$/.exec(m[2]); return c ? { kind: 'check', id: c[1], at: Number(c[2]) } : null; }
+    if (m[1] === 'beat') return /^\d{1,3}$/.test(m[2]) ? { kind: 'beat', id: m[2], at: Number(m[2]) } : null;
+    return { kind: m[1], id: m[2], at: 0 };
+  }
+  /** The ref a screen shows, parsed: Build shows beats and routes; Review slides, checks, confirm lines and held-back slides. Null otherwise. */
+  function refFor(screen, ref) { var p = parseRef(ref); return p && KINDS[screen] && KINDS[screen][p.kind] ? p : null; }
+
+  /** Whether the Booth may hide at window width w (an unknown width may). */
+  function canHide(w) { return !(typeof w === 'number' && w < MIN); }
+  /** The next open state for an event {t: 'hide'|'show'|'toggle'|'pick'|'shell', open?} at window width w (Brief's boothStep). */
+  function step(s, ev, w) {
+    var n = { open: !!(s && s.open) };
+    if (!isObj(ev)) return n;
+    if (ev.t === 'shell') { n.open = ev.open !== false; return n; }
+    if (ev.t === 'show' || ev.t === 'pick') { n.open = true; return n; }
+    if (!canHide(w)) return n;
+    if (ev.t === 'hide') n.open = false;
+    else if (ev.t === 'toggle') n.open = !n.open;
+    return n;
+  }
+
+  var BASIS = { brief: ['From brief', 'ok'], research: ['From research', 'ok'], proposal: ['Our proposal', 'warn'], placeholder: ['Placeholder', 'warn'] };
+  var HELD = { over_cap: 'Held back for length', backup: 'Backup for questions', to_supply: 'Waits for you', client_asks: 'For the client to answer' };
+  var HELD_WHY = {
+    over_cap: 'Held back so the presented deck stays short. It keeps its sources, so it can go back in.',
+    backup: 'Kept to hand for questions in the room, not presented. It keeps its sources.',
+    to_supply: 'It needs something only you can give before it can be presented.',
+    client_asks: 'What only the client can give: a list to talk through with them.'
+  };
+  var CONFIRM = { proposal: 'Our proposal', figure: 'A figure to check', slide: 'Needs you' };
+  var ASK = {
+    proposal: 'Nothing in the brief gives this: it is our proposal. Verify it if you stand behind it. Verifying records your decision; it changes no slide.',
+    figure: 'Check it against your own source. Verifying records that you stand behind it; it changes no slide.',
+    slide: 'Only you can give this. The deck never invents it: give it on the card below and the slide fills when the deck is built again.',
+    slideNoCard: 'Only you can give this. The deck never invents it, so it stays marked on its slide and exports as marked text.'
+  };
+  function capital(t) { t = str(t); return t.charAt(0).toUpperCase() + t.slice(1); }
+
+  function deckOf(data) { var dk = isObj(data) && isObj(data.deck) ? data.deck : {}; return { order: arr(dk.order), slides: isObj(dk.slides) ? dk.slides : {}, raw: dk }; }
+  function slideLabel(deck, id) {
+    var i = L.presented(isObj(deck.raw.slides) ? deck.raw : { order: [], slides: {} }).indexOf(id);
+    if (i >= 0) return 'Slide ' + pad(i + 1);
+    var k = L.appendixOf(deck.raw).ids.indexOf(id);
+    return k >= 0 ? 'Appendix A' + (k + 1) : 'A slide';
+  }
+  /** What a list of refs points at, in plain words ({ where, text }), and how many it names that the deck does not spell out. */
+  function sources(refs, evidence) {
+    var ev = isObj(evidence) ? evidence : {}, seen = {}, list = [], missing = 0;
+    arr(refs).forEach(function (r) {
+      if (typeof r !== 'string' || seen[r]) return;
+      seen[r] = true;
+      if (isObj(ev[r])) list.push(L.plainEvidence(r, ev[r])); else missing++;
+    });
+    return { list: list, missing: missing };
+  }
+  /** The requirements a slide answers, in the brief's words (deck.requirements by id; a list of them too). */
+  function requirementsOf(deck, ids) {
+    var R = deck.raw.requirements, byId = {};
+    if (isObj(R)) byId = R;
+    else arr(R).forEach(function (q) { if (isObj(q) && q.id) byId[q.id] = q; });
+    var out = [];
+    arr(ids).forEach(function (r) { var q = isObj(byId[r]) ? byId[r] : null, t = q ? str(q.text).trim() : ''; if (t && out.indexOf(t) < 0) out.push(t); });
+    return out;
+  }
+  /** The lines a slide says, as the Review draws them (what moved to the notes is left out); a placeholder is marked. */
+  function saysOf(slide) {
+    var nm = L.notesMoved(slide), off = nm ? nm.off : [], out = [];
+    arr(slide.blocks).forEach(function (b, i) {
+      if (off.indexOf(i) >= 0 || !isObj(b)) return;
+      if (L.isPlaceholder(b)) { out.push({ text: str(b.text).replace(/^\[|\]$/g, ''), ph: true }); return; }
+      L.blockLines(b).forEach(function (t) { out.push({ text: t, ph: false }); });
+    });
+    return out;
+  }
+  /** What a slide holds that only a person can give: its placeholders and the items marked for a person. */
+  function placeholders(slide) {
+    var out = [];
+    arr(slide && slide.blocks).forEach(function (b) {
+      if (L.isPlaceholder(b)) out.push(str(b.text).replace(/^\[|\]$/g, ''));
+      arr(isObj(b) ? b.items : null).forEach(function (it) { if (isObj(it) && it.human === true && str(it.text).trim()) out.push(str(it.text).replace(/^\[|\]$/g, '')); });
+    });
+    return out.filter(function (t, i, a) { return t.trim() && a.indexOf(t) === i; });
+  }
+  /** The claims and figures on a slide, each with what it rests on: { text, number, sources, missing, basis, traced }. */
+  var DIGIT = /\d/;
+  function figuresOn(slide, evidence) {
+    var seen = {}, out = [];
+    var add = function (text, refs, basis) {
+      text = str(text).trim();
+      if (!text || seen[text]) return;
+      seen[text] = true;
+      var src = sources(refs, evidence);
+      out.push({ text: text, number: DIGIT.test(text), sources: src.list, missing: src.missing, basis: str(basis), traced: src.list.length > 0 });
+    };
+    arr(slide.claims).filter(isObj).forEach(function (c) { add(c.text, c.refs, c.basis); });
+    arr(slide.blocks).filter(isObj).forEach(function (b) { if (DIGIT.test(str(b.text)) && !L.isPlaceholder(b)) add(b.text, b.refs, b.basis); });
+    return out.sort(function (a, b) { return (b.number ? 1 : 0) - (a.number ? 1 : 0); });
+  }
+  /** The held-back slides (deck.reserve, the ten-slide cap): items with an id and the slide they keep. */
+  function reserveOf(deck) {
+    return arr(deck.raw.reserve).filter(function (x) { return isObj(x) && typeof x.id === 'string' && x.id && x.id.length <= 120 && isObj(x.slide); });
+  }
+
+  function slideModel(data, deck, id) {
+    var sl = deck.slides[id];
+    if (!isObj(sl)) return null;
+    var st = L.STATUS[L.statusOf(sl)], src = sources(L.refsOf(sl), data.evidence), nm = L.notesMoved(sl);
+    var conf = L.confirmList(data).items.filter(function (x) { return x.slide === id && !x.verified; });
+    return { kind: 'slide', id: id, eyebrow: slideLabel(deck, id) + (sl.section ? ' · ' + str(sl.section) : ''), title: str(sl.title || sl.section || 'Untitled slide'),
+      status: { label: st.label, tone: st.tone }, says: saysOf(sl), sources: src.list, missing: src.missing,
+      requirements: requirementsOf(deck, sl.requirements), notes: L.plainNotes(sl.notes), moved: nm ? L.notesChip(sl) : '',
+      open: conf.map(function (x) { return { ref: x.ref, text: x.text, kind: CONFIRM[x.kind] }; }) };
+  }
+  function checkModel(data, deck, p) {
+    var sl = deck.slides[p.id];
+    if (!isObj(sl)) return null;
+    var c = L.checksFor(p.id, sl, isObj(data.validation) ? data.validation : {})[p.at];
+    if (!c) return null;
+    return { kind: 'check', id: p.id, at: p.at, eyebrow: 'Check · ' + slideLabel(deck, p.id), title: str(c.text), ok: !!c.ok,
+      slide: { id: p.id, label: slideLabel(deck, p.id) + ': ' + str(sl.title || sl.section) }, figures: figuresOn(sl, data.evidence) };
+  }
+  function confirmModel(data, deck, id) {
+    var x = L.confirmList(data).items.filter(function (i) { return i.ref === id; })[0];
+    if (!x) return null;
+    var sl = x.slide && isObj(deck.slides[x.slide]) ? deck.slides[x.slide] : null;
+    var ev = isObj(data.evidence) && isObj(data.evidence[x.ref]) ? L.plainEvidence(x.ref, data.evidence[x.ref]) : null;
+    var supply = x.kind === 'slide' && sl ? L.supplyCards(data).filter(function (q) { return q.fills && q.fills === sl.type; }).map(function (q) { return q.id; }) : [];
+    return { kind: 'confirm', ref: x.ref, eyebrow: 'Confirm list · ' + CONFIRM[x.kind], word: CONFIRM[x.kind], title: x.text || CONFIRM[x.kind], why: capital(x.why),
+      tone: x.kind === 'slide' ? 'warn' : 'plain', verified: x.verified, source: ev, ask: x.kind === 'slide' && !supply.length ? ASK.slideNoCard : ASK[x.kind],
+      needs: x.kind === 'slide' ? placeholders(sl) : [], supply: supply,
+      slide: sl ? { id: x.slide, label: slideLabel(deck, x.slide) + ': ' + str(sl.title || sl.section) } : null };
+  }
+  function reserveModel(data, deck, id) {
+    var it = reserveOf(deck).filter(function (x) { return x.id === id; })[0];
+    if (!it) return null;
+    var sl = it.slide, src = sources(arr(it.refs).length ? it.refs : L.refsOf(sl), data.evidence);
+    return { kind: 'reserve', id: it.id, eyebrow: 'Held back · ' + (HELD[it.held] || 'Not presented'), title: str(it.title || sl.title || sl.section || 'A held-back slide'),
+      why: HELD_WHY[it.held] || 'Kept beside the deck, not presented. It keeps its sources.', says: saysOf(sl), sources: src.list, missing: src.missing,
+      requirements: requirementsOf(deck, arr(it.requirements).length ? it.requirements : sl.requirements), needs: placeholders(sl) };
+  }
+  function beatModel(ctx, p) {
+    var beats = arr(ctx.beats), b = beats[p.at];
+    if (!isObj(b) || !str(b.title).trim()) return null;
+    var mine = b.key === null || b.words === 'yours' || b.basis === 'yours';
+    var tag = mine ? ['Your words', 'plain'] : BASIS[b.basis] || BASIS.brief;
+    return { kind: 'beat', at: p.at, eyebrow: 'Storyline · Beat ' + (p.at + 1) + ' of ' + beats.length, title: str(b.title), tag: { label: tag[0], tone: tag[1] },
+      from: b.key !== undefined ? L.beatSource(b) : str(b.src),
+      carries: arr(b.carries).filter(function (c) { return isObj(c) && str(c.text).trim(); }).map(function (c) { return { text: str(c.text), to: str(c.to) || 'the guardrails slide' }; }),
+      editable: !!ctx.editable && !ctx.busy };
+  }
+  function routeModel(ctx, p) {
+    var routes = arr(ctx.routes), i = -1;
+    routes.forEach(function (t, k) { if (isObj(t) && t.id === p.id) i = k; });
+    if (i < 0) return null;
+    var t = routes[i], tags = [];
+    if (t.id === ctx.firstPick) tags.push({ label: 'Blind judge’s first pick', tone: 'ok' });
+    if (t.own) tags.push({ label: 'Your own route', tone: 'plain' });
+    else if (L.terrMine(t).length && t.orig) tags.push({ label: 'Your words', tone: 'plain' });
+    return { kind: 'route', id: t.id, eyebrow: 'Routes · Route ' + (i + 1) + ' of ' + routes.length, title: str(t.name), thought: str(t.thought), why: str(t.why),
+      tags: tags, picked: t.id === ctx.picked, canGo: !ctx.busy };
+  }
+  /** Nothing picked on Review: what the Booth says, and the held-back slides to pick from. */
+  function emptyModel(deck) {
+    return { kind: 'empty', title: 'Nothing picked yet',
+      lede: 'Click a slide, a line in Checks or on the confirm list, or a held-back slide below. What it says, where it came from and what it needs from you show here.',
+      reserve: reserveOf(deck).map(function (x) { return { ref: 'reserve:' + x.id, label: str(x.title || x.slide.title || x.type), note: HELD[x.held] || 'Not presented' }; }) };
+  }
+
+  /**
+   * The view for a parsed ref on a screen, or null when what it names is gone (a rebuilt deck, a closed sign-off). With no ref, Review's empty
+   * view. ctx (Build): { beats, editable, busy, routes, picked, firstPick } from the page's working copies. Never throws.
+   */
+  function model(data, p, ctx) {
+    try {
+      var x = isObj(data) ? data : {}, deck = deckOf(x), c = isObj(ctx) ? ctx : {};
+      if (!p) return emptyModel(deck);
+      if (p.kind === 'slide') return slideModel(x, deck, p.id);
+      if (p.kind === 'check') return checkModel(x, deck, p);
+      if (p.kind === 'confirm') return confirmModel(x, deck, p.id);
+      if (p.kind === 'reserve') return reserveModel(x, deck, p.id);
+      if (p.kind === 'beat') return beatModel(c, p);
+      if (p.kind === 'route') return routeModel(c, p);
+    } catch (e) { /* junk in the document: the whole view */ }
+    return null;
+  }
+  /** What waits for the person in the Booth on Review (the edge tab's count): open confirm lines and placeholders to supply. */
+  function waiting(data) {
+    try { return L.confirmList(data).open + L.toSupply(data).count; } catch (e) { return 0; }
+  }
+
+  return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN };
+})();
 </script>
 
 <script>

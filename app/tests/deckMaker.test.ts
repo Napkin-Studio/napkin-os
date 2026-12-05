@@ -4454,3 +4454,149 @@ test('deck-thumbnails: a slide with a change waiting for the next build says so 
   assert.equal((h.match(/data-changed-since-built/g) || []).length, 1)
   assert.match(h, new RegExp(`data-pv="${ids[1]}"><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span></span></button>`))
 })
+
+// ── deck-booth (package 08): the same Booth as Brief and Research, its view following what is picked ──────────────
+// Owner decision 2026-12-05: Deck gets the Booth, adaptive: a slide, a beat, a route, a check, a line of the confirm list
+// and a held-back slide each open their own view; nothing picked is its own state. Corrib Oat Co. is an invented client.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type BoothModel = Record<string, any>
+const DB = vm.runInNewContext(`${logicRun}; typeof DeckBooth === 'undefined' ? null : DeckBooth`) as {
+  parseRef(r: unknown): { kind: string; id: string; at: number } | null
+  refFor(screen: string, r: unknown): { kind: string; id: string; at: number } | null
+  canHide(w: unknown): boolean
+  step(s: unknown, ev: unknown, w?: unknown): { open: boolean }
+  model(data: unknown, p: unknown, ctx?: unknown): BoothModel | null
+  waiting(data: unknown): number
+  MIN: number
+}
+const boothDoc = (): Fx => ({
+  inputs: { prompt: { client: 'Corrib Oat Co.', project: 'Morning Run', text: 'An oat drink for runners' } },
+  run: { state: 'done', stages: [], gate: null, approvals: {} },
+  evidence: {
+    'brief:objectives': { kind: 'brief', text: 'Grow oat drink sales in Connacht by a fifth.' },
+    f_ab12cd: { kind: 'research finding', text: 'finding: 3 in 5 club runners drink an oat drink after a run.' },
+  },
+  validation: { errors: 0, findings: { s02: [{ level: 'warn', message: 'The 3 in 5 figure rests on one source', check: 'claim_fit' }] } },
+  intake: { questions: [{ id: 'q_supply_team', text: 'Who presents, and who else is in the room?', kind: 'supply', fills: 'team' }] },
+  deck: {
+    order: ['s01', 's02', 's03'],
+    requirements: { R1: { id: 'R1', kind: 'objective', text: 'Grow oat drink sales in Connacht', ref: 'brief:objectives' } },
+    meta: { client: 'Corrib Oat Co.', confirm: [
+      { ref: 'slide:team', kind: 'slide', text: 'Who presents.', why: 'still needs a person', slide: 's03', verified: null },
+      { ref: 'brief:objectives', kind: 'figure', text: 'A fifth more sales.', why: 'the brief marks it to confirm', slide: 's02', verified: null },
+    ] },
+    slides: {
+      s01: { type: 'title', section: 'Opening', title: 'Morning Run', status: 'from_source', blocks: [{ kind: 'text', text: 'A response to the brief.', refs: ['brief:objectives'] }], notes: 'Open warm.' },
+      s02: { type: 'insight', section: 'Insight', title: 'Runners reach for oat', status: 'from_source', requirements: ['R1'],
+        blocks: [{ kind: 'bullets', text: '3 in 5 club runners drink an oat drink after a run.', refs: ['f_ab12cd'], basis: 'sourced' }, { kind: 'bullets', text: 'Morning is the moment.', basis: 'opinion' }],
+        claims: [{ text: '3 in 5 club runners drink an oat drink after a run.', refs: ['f_ab12cd'], basis: 'sourced' }, { text: 'Morning is the moment.', refs: [], basis: 'opinion' },
+          { text: 'Sales up 20% in a year.', refs: [], basis: 'sourced' }],
+        notes: 'Say it plainly.\nEvidence:\nf_ab12cd' },
+      s03: { type: 'team', section: 'Team', title: 'Who presents', status: 'needs_human', blocks: [{ kind: 'text', text: '[Presenter name]', human: true }] },
+    },
+    reserve: [{ id: 'rv-proof-1a2b3c4d', type: 'proof', title: 'Why oat, why now', held: 'over_cap', why: 'Ask for it and it is built into the deck.', refs: ['f_ab12cd', 'f_gone99'], requirements: ['R1'],
+      slide: { type: 'proof', title: 'Why oat, why now', blocks: [{ kind: 'bullets', text: 'Oat is the club runner’s pick.', refs: ['f_ab12cd'] }] } }],
+  },
+})
+test('booth: a ref names what is picked and its kind picks the view; each screen shows only its own kinds', () => {
+  assert.deepEqual(plain(DB.parseRef('slide:s04')), { kind: 'slide', id: 's04', at: 0 })
+  assert.deepEqual(plain(DB.parseRef('check:s04:2')), { kind: 'check', id: 's04', at: 2 })
+  assert.deepEqual(plain(DB.parseRef('confirm:brief:objectives')), { kind: 'confirm', id: 'brief:objectives', at: 0 })
+  assert.deepEqual(plain(DB.parseRef('beat:3')), { kind: 'beat', id: '3', at: 3 })
+  for (const bad of ['', 'slide:', 'beat:x', 'check:s04', 'gate:storyline', 'slide:a\nb', null, 7, {}]) assert.equal(DB.parseRef(bad), null, String(bad))
+  assert.equal(DB.refFor('review', 'beat:1'), null, 'a beat is Build’s')
+  assert.equal(DB.refFor('build', 'slide:s01'), null, 'a slide is Review’s')
+  assert.equal(DB.refFor('start', 'slide:s01'), null, 'Start has no Booth')
+  assert.equal(DB.refFor('build', 'route:t_2')?.kind, 'route')
+})
+
+test('booth: hidden or shown follows Brief’s rules; at 1100px and below it never hides', () => {
+  const open = { open: true }, shut = { open: false }
+  assert.equal(DB.step(open, { t: 'hide' }, 1400).open, false)
+  assert.equal(DB.step(open, { t: 'toggle' }, 1400).open, false)
+  assert.equal(DB.step(shut, { t: 'toggle' }, 1400).open, true)
+  assert.equal(DB.step(shut, { t: 'pick' }, 1400).open, true, 'a pick brings it back')
+  assert.equal(DB.step(open, { t: 'shell', open: false }, 1400).open, false, 'the shell’s stored choice')
+  assert.equal(DB.step(open, { t: 'hide' }, DB.MIN - 1).open, true, 'too narrow to hide')
+  assert.equal(DB.step(open, { t: 'hide' }, null).open, false, 'an unknown width may hide')
+  assert.equal(DB.step(open, null).open, true)
+})
+
+test('booth: a slide view says what it says, its sources, the requirement it answers, its notes and what is still to confirm', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('slide:s02'))!
+  assert.equal(m.kind, 'slide')
+  assert.equal(m.eyebrow, 'Slide 02 · Insight')
+  assert.deepEqual(plain(m.says.map((x: BoothModel) => x.text)), ['3 in 5 club runners drink an oat drink after a run.', 'Morning is the moment.'])
+  assert.deepEqual(plain(m.sources), [{ where: 'A research finding', text: '3 in 5 club runners drink an oat drink after a run.' }])
+  assert.deepEqual(plain(m.requirements), ['Grow oat drink sales in Connacht'])
+  assert.equal(m.notes, 'Say it plainly.', 'the build’s evidence block is not notes')
+  assert.deepEqual(plain(m.open), [{ ref: 'brief:objectives', text: 'A fifth more sales.', kind: 'A figure to check' }])
+  const ph = DB.model(boothDoc(), DB.parseRef('slide:s03'))!
+  assert.deepEqual(plain(ph.says), [{ text: 'Presenter name', ph: true }])
+  assert.equal(DB.model(boothDoc(), DB.parseRef('slide:s99')), null, 'a slide that is gone')
+})
+
+test('booth: a check shows each figure and claim on its slide with what it traces to, or that it has no source', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('check:s02:0'))!
+  assert.equal(m.kind, 'check')
+  assert.equal(m.title, 'The 3 in 5 figure rests on one source')
+  assert.equal(m.ok, false)
+  const figs = plain(m.figures)
+  assert.deepEqual(figs.map((f: BoothModel) => [f.text, f.number, f.traced]), [
+    ['3 in 5 club runners drink an oat drink after a run.', true, true],
+    ['Sales up 20% in a year.', true, false],
+    ['Morning is the moment.', false, false],
+  ], 'figures first, each once')
+  assert.equal(figs[0].sources[0].where, 'A research finding')
+  assert.equal(DB.model(boothDoc(), DB.parseRef('check:s02:9')), null)
+})
+
+test('booth: a line of the confirm list says what only a person can give, with its supply card; a figure says what it rests on', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('confirm:slide:team'))!
+  assert.equal(m.kind, 'confirm')
+  assert.equal(m.word, 'Needs you')
+  assert.deepEqual(plain(m.needs), ['Presenter name'])
+  assert.deepEqual(plain(m.supply), ['q_supply_team'])
+  assert.match(m.ask, /never invents it/)
+  assert.equal(m.slide.id, 's03')
+  const f = DB.model(boothDoc(), DB.parseRef('confirm:brief:objectives'))!
+  assert.deepEqual(plain(f.source), { where: 'The brief, objectives', text: 'Grow oat drink sales in Connacht by a fifth.' })
+  assert.equal(f.why, 'The brief marks it to confirm')
+  const noCard = boothDoc(); noCard.intake = {}
+  assert.match(DB.model(noCard, DB.parseRef('confirm:slide:team'))!.ask, /exports as marked text/, 'no card: no card is promised')
+})
+
+test('booth: a held-back slide says why in our words, what it says, its sources and the ones it names but the deck does not spell out', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('reserve:rv-proof-1a2b3c4d'))!
+  assert.equal(m.kind, 'reserve')
+  assert.equal(m.eyebrow, 'Held back · Held back for length')
+  assert.match(m.why, /keeps its sources/)
+  assert.deepEqual(plain(m.says.map((x: BoothModel) => x.text)), ['Oat is the club runner’s pick.'])
+  assert.equal(m.sources.length, 1)
+  assert.equal(m.missing, 1)
+  assert.deepEqual(plain(m.requirements), ['Grow oat drink sales in Connacht'])
+  const e = DB.model(boothDoc(), null)!
+  assert.equal(e.kind, 'empty')
+  assert.deepEqual(plain(e.reserve), [{ ref: 'reserve:rv-proof-1a2b3c4d', label: 'Why oat, why now', note: 'Held back for length' }])
+  assert.equal(DB.waiting(boothDoc()), 3, 'two lines to confirm and one placeholder to supply')
+})
+
+test('booth: a beat and a route from Build’s working copies; junk never throws', () => {
+  const st = L.storyView(storyRun())!
+  const b = DB.model({}, DB.parseRef('beat:1'), { beats: (st as { beats: unknown[] }).beats, editable: true, busy: false })!
+  assert.equal(b.eyebrow, 'Storyline · Beat 2 of 3')
+  assert.deepEqual(plain(b.tag), { label: 'From research', tone: 'ok' })
+  assert.equal(b.from, 'Cites research, requirements · 7 refs')
+  assert.deepEqual(plain(b.carries), [{ text: 'No germ-kill claim until the lab report', to: 'the guardrails slide' }])
+  assert.equal(b.editable, true)
+  const r = DB.model({}, DB.parseRef('route:t2'), { routes: [{ id: 't1', name: 'One' }, { id: 't2', name: 'Two', thought: 'A thought', why: 'It fits' }], picked: 't2', firstPick: 't2' })!
+  assert.equal(r.eyebrow, 'Routes · Route 2 of 2')
+  assert.equal(r.picked, true)
+  assert.deepEqual(plain(r.tags.map((t: BoothModel) => t.label)), ['Blind judge’s first pick'])
+  for (const junk of [null, 5, { deck: 5 }, { deck: { slides: 5, reserve: [null, 5] } }]) {
+    assert.doesNotThrow(() => DB.model(junk, DB.parseRef('slide:s01')))
+    assert.doesNotThrow(() => DB.model(junk, DB.parseRef('reserve:x')))
+    assert.doesNotThrow(() => DB.model(junk, null))
+  }
+  assert.equal(DB.model({}, DB.parseRef('beat:7'), { beats: [] }), null)
+})
