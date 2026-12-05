@@ -769,6 +769,22 @@ def _optional(a, rep: dict, step: str, call):
     return None
 
 
+def _unplaced_needs(st: dict) -> list:
+    """Package 19 (the message-carry pass): each message requirement whose line no work in stage d carries (stages.unplaced_messages, which
+    stage d already asked again for once when it was written live), as ``{req, line, text}`` with the needs-a-person line in agency words.
+    Read from stage d itself, so an older recording that predates the pass says so too. Empty when every line is carried or there is no d."""
+    from . import stages   # noqa: PLC0415
+    out = []
+    for g in stages.unplaced_messages(st.get("d"), (st.get("a") or {}).get("requirements")):
+        what = " ".join(g["text"].split())
+        what = what if len(what) <= 100 else what[:100].rsplit(" ", 1)[0]
+        text = (f"Brief message {g['req']} ({what}): no slide carries its line \u201c{g['line']}\u201d; give it to a piece of work, or agree with the "
+                "client it can go" if g["line"] else
+                f"Brief message {g['req']} ({what}): no line of the work carries it; write one for a piece of work, or agree with the client it can go")
+        out.append({"req": g["req"], "line": g["line"], "text": text})
+    return out
+
+
 def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     """The insight judge step: when stage b wrote insight candidates, read the recorded ``insight_judge.json`` into ``st``.
     With none recorded and no --live the step is skipped quietly (``skipped: no recorded output``) and the deck is built
@@ -1449,7 +1465,8 @@ def main(argv=None):
             rep["stages"][k] = {"source": "territories", **usage}
         elif a.live:
             from . import stages
-            st[k], usage = stages.run_stage(k, inp, st, profile)
+            with stages.part_files(a.stages):   # package 19: stage d's parts are kept here until the whole stage is written
+                st[k], usage = stages.run_stage(k, inp, st, profile)
             st[k]["usage"] = usage   # kept with the output, so a later recorded run still reports its cost
             p.write_text(json.dumps(st[k], indent=1, ensure_ascii=False))
             rep["stages"][k] = {"source": "live", **usage}
@@ -1605,6 +1622,11 @@ def main(argv=None):
                 bmeta = None
         rep["pitch_ready"] = pitch_ready.apply(deck, inp, st, client=a.client, project=a.project, agency=a.agency,
                                                brief_meta=bmeta if isinstance(bmeta, dict) else None)
+    needs = _unplaced_needs(st) if kind != "investor" else []   # package 19: a message line no work carries is a person's to place, never dropped
+    if needs:
+        rep["needs_you"] = [*rep.get("needs_you", []), *({"kind": "message_unplaced", **n} for n in needs)]
+        if spec.PITCH_READY:   # on the needs-a-person list (the appendix slide and the cover's notes)
+            pitch_ready.list_lines(deck, [n["text"] for n in needs])
     from . import figures   # the figure guard: a number no input states never reaches a slide (stage b and d's figures rule, backstopped)
     cut = figures.guard(deck, inp)   # after pitch-ready, so a figure its evidence pass licenses stays
     if cut:

@@ -535,9 +535,10 @@ def _what(texts) -> str:
     return " ".join(t.split()).strip(" .")[:110]
 
 
-def needs_person(deck: dict) -> list:
+def needs_person(deck: dict, extra: list | None = None) -> list:
     """What still needs a person, slide by slide (``[text]``): every slide marked needs_human and every human placeholder on a slide, plus
-    the cover's notes to-do and every slide the figure guard took a figure off (meta.figures_removed). The list goes in the cover's speaker notes (whole) and an appendix slide (the first NEEDS_PERSON_MAX; the rest
+    the cover's notes to-do and every slide the figure guard took a figure off (meta.figures_removed), then ``extra`` (lines that belong to no
+    one slide, list_lines). The list goes in the cover's speaker notes (whole) and an appendix slide (the first NEEDS_PERSON_MAX; the rest
     in its notes); each such slide's notes say what it needs."""
     from . import figures   # noqa: PLC0415
     items = []
@@ -560,7 +561,7 @@ def needs_person(deck: dict) -> list:
             line = f"Needs a person: {what}."
             if line not in str(s.get("notes") or ""):
                 s["notes"] = "\n\n".join(x for x in [str(s.get("notes") or "").strip(), line] if x)
-    items = list(dict.fromkeys(items))
+    items = list(dict.fromkeys(items + [str(x) for x in extra or [] if str(x).strip()]))
     if not items:
         return []
     cov = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "title"), None)
@@ -586,9 +587,17 @@ def list_removed_figures(deck: dict) -> list:
     from . import figures   # noqa: PLC0415
     cut = list(dict.fromkeys(x.get("slide") for x in (deck.get("meta") or {}).get("figures_removed") or []))
     lines = [f"{deck['slides'][sid]['title']}: {figures.NEEDS}" for sid in cut if sid in deck["slides"]]
+    if not any(deck["slides"][x].get("role") == "needs_person" for x in deck["order"]):
+        return [x for x in needs_person(deck) if x in lines]
+    return list_lines(deck, lines)
+
+
+def list_lines(deck: dict, lines: list) -> list:
+    """Put ``lines`` on the needs-a-person list after needs_person built it: onto its appendix slide (past NEEDS_PERSON_MAX, into that slide's
+    notes) and the cover's notes. With no list yet, needs_person builds one with them. Returns the lines added."""
     page = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x].get("role") == "needs_person"), None)
     if page is None:
-        return [x for x in needs_person(deck) if x in lines]
+        return [x for x in needs_person(deck, lines) if x in lines]
     bl = page["blocks"][0]
     have = {str(i.get("text")) for i in bl.get("items") or [] if isinstance(i, dict)} | set(str(page.get("notes") or "").split("\n- "))
     new = [x for x in lines if x not in have and f"- {x}" not in str(page.get("notes") or "")]
