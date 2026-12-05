@@ -1449,7 +1449,8 @@ def main(argv=None):
             rep["stages"][k] = {"source": "territories", **usage}
         elif a.live:
             from . import stages
-            st[k], usage = stages.run_stage(k, inp, st, profile)
+            with stages.part_files(a.stages):   # package 19: stage d's parts are kept here until the whole stage is written
+                st[k], usage = stages.run_stage(k, inp, st, profile)
             st[k]["usage"] = usage   # kept with the output, so a later recorded run still reports its cost
             p.write_text(json.dumps(st[k], indent=1, ensure_ascii=False))
             rep["stages"][k] = {"source": "live", **usage}

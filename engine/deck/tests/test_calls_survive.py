@@ -203,7 +203,9 @@ def test_a_transport_failure_after_every_retry_is_resumed_once_by_itself(tmp_pat
     r = _Blips(tmp_path, monkeypatch, n=calls)   # the whole first try of stage d fails on the transport
     v = _to_idea_gate(r)
     assert v["state"] == "gate" and v["run"]["gate"], v.get("error")
-    assert srv.RESUMED in v["notices"] and r.links == calls + 1 and "d_idea.json" in r.stage_files()
+    # package 19: stage d is written in parts (the idea, the executions EXEC_BATCH at a time, the plan, the case); the resume makes each once
+    parts = 1 + -(-len(r.good("d")["executions"]) // stages.EXEC_BATCH) + 2
+    assert srv.RESUMED in v["notices"] and r.links == calls + parts and "d_idea.json" in r.stage_files()
     assert r.go()["state"] == "done"
 
 

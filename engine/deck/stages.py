@@ -13,7 +13,7 @@ its writer's model.
 | b       | storyline()    | storyline, hero, human truth, voices        | claude-opus-5-5   | high   |
 | c       | territories()  | three territories                           | claude-opus-5-5   | high   |
 | c_judge | territories()  | blind territory ranking                     | claude-sonnet-5-5 | low    |
-| d       | idea()         | idea, line, executions, messages            | claude-opus-5-5   | high   |
+| d       | idea()         | idea, line, executions, messages: in parts (idea_in_parts), never another model | claude-opus-5-5   | high   |
 | d_criterion | criterion_answer() | tender: one written answer per scored criterion, a word budget from its weight (one call each) | claude-opus-5-5 | medium |
 | i       | investor()     | investor deck story (kind=investor)         | claude-opus-5-5   | high   |
 | insight_judge | insight_judge() | four yes/no tests and a paraphrase on each of stage b's three insight candidates, blind | claude-sonnet-5-5 | low |
@@ -28,9 +28,13 @@ Calls go through ``brief_llm`` so transport (CLI login or API), retries, the Cla
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
+import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -143,7 +147,8 @@ def _call(stage: str, user: str, system: str) -> tuple[dict, dict]:
         if obj is None and bad and str(bad[-1]).strip():
             repaired = True
             obj = ask(_repair_user(str(bad[-1])), REPAIR_SYSTEM, 0)
-        obj, reasked, still = _complete(stage, obj, user, system, ask)   # stage checks: a reply missing a required field is asked for once more
+        # stage checks: a reply missing a required field is asked for once more (a part of stage d is held to its part's check, _checked_as)
+        obj, reasked, still = _complete(getattr(_PART, "check", None) or stage, obj, user, system, ask, getattr(_PART, "expect", None))
     usage = _usage(stage, led, t)
     if obj is None:
         why = (f"the reply from {MODELS[stage]} left out {'; '.join(still)}, and the re-ask did too" if still else
@@ -468,16 +473,19 @@ def _visuals_block(inp) -> str:
 
 
 def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
-    """Stage d: the line, the idea and 3-6 executions in the channels the brief names (after Gate 2)."""
+    """Stage d: the line, the idea and 3-6 executions in the channels the brief names (after Gate 2). Written in parts (idea_in_parts):
+    the idea and an execution plan, the executions in batches, the plan and the case, then one targeted re-ask for any message line no work
+    carries. Every part is on stage d's own model, effort and token cap; the result has the one-reply shape assemble and validate read."""
     chosen = next((t for t in (st.get("c") or {}).get("territories", []) if t["id"] == (st.get("c") or {}).get("chosen")), None)
+    reqs = (st.get("a") or {}).get("requirements", [])
     user = (f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<territory>{json.dumps(chosen, ensure_ascii=False)}</territory>\n"
-            f"<requirements>{json.dumps((st.get('a') or {}).get('requirements', []), ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}{_visuals_block(inp)}")
+            f"<requirements>{json.dumps(reqs, ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}{_visuals_block(inp)}")
     fixed = carried_idea(chosen)
     if fixed:
         user += (f"\n<fixed_idea>The idea belongs to the Territories route the person sent, and it is not rewritten. campaign_line is exactly "
                  f"{json.dumps(fixed['campaign_line'], ensure_ascii=False)}; idea is exactly {json.dumps(fixed['idea'], ensure_ascii=False)}. Write how_it_answers, the executions "
                  f"and the rest around it, using the route's own words in territory.their_words for headlines and copy before any new line.</fixed_idea>")
-    obj, u = _call("d", user, _sysmsg("d_idea.md", "d", profile))
+    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed)
     obj.update(stage="d_idea_and_executions", produced_by=f"live {MODELS['d']}")
     if fixed:
         obj.update(fixed)   # a route's idea is the route's: the model's framing never replaces it
@@ -496,6 +504,268 @@ def carried_idea(chosen) -> dict | None:
     words = chosen.get("their_words") or []
     line, thought = (words[0] if words else chosen.get("name")), chosen.get("thought")
     return {"campaign_line": line, "idea": thought} if line and thought else None
+
+
+# ---- stage d in parts (deck overhaul package 19). Stage d was one Opus reply of about 20 KB, near its 16k-token cap (two calls on each of
+# three live decks, Dec 2026). Owner (2026-12-05): stage d never falls back to another model; retry first, then split the work. So it is
+# written in smaller calls, every one on stage d's own model, effort and token cap (_call("d", ...)): the idea with a plan of executions;
+# the executions, EXEC_BATCH at a time, each batch told which message requirements its executions carry; the plan; the case. Each part has
+# its own required-field check and one re-ask (package 12, missing_fields) and package 03's transport retries. A part that worked is kept
+# as a file in the stages folder (part_files) until the whole stage is written, so a failure in batch 3 does not make batch 1 again.
+# Then the message-carry pass: a message requirement whose line no work carries goes back in ONE re-ask naming just those requirements;
+# one still not carried is kept in ``message_carry.unplaced`` and run_deck puts it on the needs-a-person list (never a silent drop).
+
+EXEC_BATCH = 2
+MAX_EXECUTIONS = 6
+#: A kept part's file name in the stages folder: d_part_idea.json, d_part_exec_1.json, ... (removed once d_idea.json is written).
+PART_PREFIX = "d_part_"
+#: The keys the plan and the case parts write (their own ``<key>_refs`` / ``<key>_title`` companions too); the idea part writes the rest.
+PLAN_FIELDS = ("channel_roles", "measurement_title", "measurement", "measurement_plan_title", "measurement_plan", "timeline", "process")
+CASE_FIELDS = ("innovation", "chain", "risks", "competition", "concept")
+#: Per thread (documents build side by side): the folder parts are kept in, and the check the next _call is held to.
+_PART = threading.local()
+
+
+@contextlib.contextmanager
+def part_files(folder):
+    """While a stage runs on this thread (run_deck's stage loop), keep stage d's parts in ``folder``; None keeps none."""
+    prev = getattr(_PART, "dir", None)
+    _PART.dir = Path(folder) if folder else None
+    try:
+        yield
+    finally:
+        _PART.dir = prev
+
+
+@contextlib.contextmanager
+def _checked_as(check: str, expect: dict | None = None):
+    """The next _call on this thread is held to ``check`` (missing_fields) instead of its stage's own check; the model stays the stage's."""
+    prev = (getattr(_PART, "check", None), getattr(_PART, "expect", None))
+    _PART.check, _PART.expect = check, expect
+    try:
+        yield
+    finally:
+        _PART.check, _PART.expect = prev
+
+
+def _part(name: str, check: str, text: str, system: str, usages: list, expect: dict | None = None) -> dict:
+    """One part of stage d: its kept file when that was made from the same prompt and still passes ``check``, else one call on stage d's
+    model (held to ``check``), kept as a file when part_files names a folder. Its usage goes on ``usages``."""
+    folder = getattr(_PART, "dir", None)
+    key = hashlib.sha256((system + "\0" + text).encode()).hexdigest()[:16]
+    path = folder / f"{PART_PREFIX}{name}.json" if folder else None
+    if path and path.exists():
+        try:
+            rec = json.loads(path.read_text())
+        except ValueError:
+            rec = None
+        if isinstance(rec, dict) and rec.get("key") == key and isinstance(rec.get("out"), dict) and not missing_fields(check, rec["out"], expect=expect):
+            usages.append({**(rec.get("usage") or {}), "part": name, "kept": True})
+            return rec["out"]
+    with _checked_as(check, expect):
+        obj, u = _call("d", text, system)
+    usages.append({**u, "part": name})
+    if path:   # its top-level usage counts in the run's spend while it is kept (run_state.spent)
+        path.write_text(json.dumps({"stage": "d_part", "part": name, "key": key, "out": obj, "usage": u}, indent=1, ensure_ascii=False))
+    return obj
+
+
+def message_requirements(reqs) -> list:
+    """``[{id, text}]``: the requirements of kind message, the ones the validator holds a line of the work to (message_carried)."""
+    return [{"id": str(r["id"]), "text": str(r.get("text") or "")} for r in reqs or [] if isinstance(r, dict) and r.get("kind") == "message" and r.get("id")]
+
+
+def _work_text(d: dict) -> str:
+    """Every line of stage d that a slide shows as the work (norm_text form): the campaign line and the idea, each execution's role and copy,
+    each channel's role and each innovation point. A line found only in an answer, the concept pack or ``messages`` itself is on no slide."""
+    bits = [d.get("campaign_line"), d.get("idea")]
+    for x in d.get("executions") or []:
+        if isinstance(x, dict):
+            bits += [x.get("role")] + (list(x["copy"]) if isinstance(x.get("copy"), list) else [])
+    bits += [r.get("role") for r in d.get("channel_roles") or [] if isinstance(r, dict)]
+    inn = d.get("innovation")
+    bits += [p.get("text") for p in (inn.get("points") or [] if isinstance(inn, dict) else []) if isinstance(p, dict)]
+    return spec.norm_text(" ".join(str(b) for b in bits if b))
+
+
+def unplaced_messages(d: dict | None, reqs) -> list:
+    """``[{req, text, line}]``: each message requirement (stage a's list) whose line in ``d['messages']`` no work in ``d`` carries (spec.message_parts,
+    as the validator matches), or that has no line at all. Empty when every one is carried, or when there is no stage d."""
+    if not isinstance(d, dict) or not d:
+        return []
+    have = _work_text(d)
+    lines = {str(m.get("req")): str(m.get("line") or "").strip() for m in d.get("messages") or [] if isinstance(m, dict)}
+    out = []
+    for m in message_requirements(reqs):
+        ln = lines.get(m["id"], "")
+        if not (ln and any(p and p in have for p in spec.message_parts(ln))):
+            out.append({"req": m["id"], "text": m["text"], "line": ln})
+    return out
+
+
+def _exec_plan(raw, msgs: list) -> list:
+    """The idea part's plan of executions, cleaned: ``[{id, channel, carries}]``, at most MAX_EXECUTIONS, unique ids (e1.. when one is missing),
+    and every message requirement carried by one execution (one the plan left out goes to the execution carrying fewest)."""
+    plan, seen, known, taken = [], set(), {m["id"] for m in msgs}, set()
+    for x in raw if isinstance(raw, list) else []:
+        if not (isinstance(x, dict) and _text(x.get("channel"))) or len(plan) == MAX_EXECUTIONS:
+            continue
+        i = str(x.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,16}", i) or i in seen:
+            i = next(f"e{n}" for n in range(1, 99) if f"e{n}" not in seen)
+        seen.add(i)
+        carries = [str(r) for r in (x.get("carries") or []) if str(r) in known and str(r) not in taken] if isinstance(x.get("carries"), list) else []
+        taken |= set(carries)
+        plan.append({"id": i, "channel": x["channel"].strip(), "carries": carries})
+    for m in msgs:
+        if m["id"] not in taken and plan:
+            min(plan, key=lambda p: len(p["carries"]))["carries"].append(m["id"])
+    return plan
+
+
+def _match(got, batch: list, plan: list) -> dict:
+    """``{id: execution}`` for the planned executions of ``batch`` in a part's reply: by id; a reply that names no id is read by place (the
+    batch's places, or the whole plan's when it holds every execution)."""
+    xs = [x for x in got or [] if isinstance(x, dict)] if isinstance(got, list) else []
+    by = {str(x.get("id")): x for x in xs if x.get("id") not in (None, "")}
+    if not by:
+        if len(xs) == len(batch):
+            by = {p["id"]: x for p, x in zip(batch, xs)}
+        elif len(xs) == len(plan):
+            by = {p["id"]: x for p, x in zip(plan, xs)}
+    return {p["id"]: by[p["id"]] for p in batch if p["id"] in by}
+
+
+def _exec_gone(x) -> list:
+    """What an execution lacks of channel, role, copy and answer (or their types), [] when it is whole."""
+    gone = [f for f in ("channel", "role", "copy", "answer") if not isinstance(x, dict) or x.get(f) is None]
+    if not gone and not (isinstance(x["channel"], str) and isinstance(x["role"], str) and isinstance(x["copy"], list)):
+        gone = ["channel and role as text and copy as a list of lines"]
+    return gone
+
+
+def _owned(obj: dict, fields: tuple) -> dict:
+    """The keys of a part's reply that part writes: its fields and their ``<field>_refs`` / ``<field>_title`` companions."""
+    return {k: v for k, v in obj.items() if k in fields or any(k.startswith(f + "_") for f in fields)}
+
+
+def _idea_part_text(msgs: list) -> str:
+    return ("\n<part name=\"idea\">Stage d is written in several smaller replies; this is the first. Follow every rule above, but write ONLY these "
+            "keys as one JSON object: campaign_line, idea, how_it_answers (with campaign_line_refs and how_it_answers_refs when they cite anything), and executions as a "
+            "plan only: 3-6 entries, each {id, channel, carries}, where id is e1, e2 and so on, channel is a channel the requirements name, and "
+            "carries lists the ids of the message requirements below that this execution's copy will carry. Give every message requirement to one "
+            "execution. Write no role, copy, answer or visual yet: the next replies write each execution in full, then the rest of the plan.\n"
+            f"<message_requirements>{json.dumps(msgs, ensure_ascii=False)}</message_requirements>\n</part>")
+
+
+def _exec_part_text(batch: list, texts: dict) -> str:
+    carry = {p["id"]: [{"req": r, "text": texts.get(r, "")} for r in p["carries"]] for p in batch}
+    return ("\n<part name=\"executions\">Stage d is written in several smaller replies; this one writes ONLY executions "
+            f"{', '.join(p['id'] for p in batch)} of the execution plan, in full. Follow every rule above. Each execution: id and channel as the plan "
+            "gives them, role, copy[lines], answer, visual{kind:image_prompt|layout_hint, prompt|hint, status:\"illustrative, not final\"}. An execution "
+            "that carries message requirements (below) has one copy line that carries each, in the work's own voice, and messages[{req,line}] gives "
+            "each of those lines exactly as it is written in the copy (three words or more). Return one JSON object: {\"executions\": [...], "
+            f"\"messages\": [...]}}.\n<carries>{json.dumps(carry, ensure_ascii=False)}</carries>\n</part>")
+
+
+PLAN_PART = ("\n<part name=\"plan\">Stage d is written in several smaller replies; the idea and the executions above are written. Follow every rule "
+             "above, but write ONLY these keys as one JSON object: " + ", ".join(PLAN_FIELDS) + ".\n</part>")
+CASE_PART = ("\n<part name=\"case\">Stage d is written in several smaller replies; the idea, the executions and the measures above are written. "
+             "Follow every rule above, but write ONLY these keys as one JSON object: " + ", ".join(CASE_FIELDS) + ". chain.proof_phrase is a phrase "
+             "an execution answer or a measurement how above repeats.\n</part>")
+
+
+def _carry_part_text(gone: list) -> str:
+    lines = "\n".join(f"- {g['req']}: {g['text']}" + (f" (the line written for it, which no work carries: {json.dumps(g['line'], ensure_ascii=False)})"
+                                                     if g["line"] else "") for g in gone)
+    return ("\n<part name=\"messages\">These message requirements are carried by no line of the work above:\n" + lines + "\nFor each one, change ONE "
+            "execution above so that one of its copy lines carries it, in the work's own voice, keeping its id, its channel and every line that "
+            "already works. Return one JSON object: {\"executions\": [only the executions you changed, each whole], \"messages\": [{req, line}, one "
+            "for each requirement named here, the line exactly as it is written in that execution's copy, three words or more]}.\n</part>")
+
+
+def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tuple[dict, dict]:
+    """Stage d's whole reply, written in parts (see above), and its usage. ``user`` is the stage's one input (each part adds its own block),
+    ``reqs`` stage a's requirements, ``fixed`` a carried route's idea (it stands over the idea part's own)."""
+    usages: list = []
+    msgs = message_requirements(reqs)
+    texts = {m["id"]: m["text"] for m in msgs}
+    head = dict(_part("idea", "d_idea", user + _idea_part_text(msgs), system, usages))
+    if fixed:
+        head.update(fixed)
+    plan = _exec_plan(head.get("executions"), msgs)
+    core = {k: head[k] for k in ("campaign_line", "idea", "how_it_answers") if head.get(k)}
+    ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<execution_plan>{json.dumps(plan, ensure_ascii=False)}</execution_plan>"
+    written, mine, other = {}, {}, {}
+    for n, i in enumerate(range(0, len(plan), EXEC_BATCH), 1):
+        batch = plan[i:i + EXEC_BATCH]
+        got = _part(f"exec_{n}", "d_exec", user + ctx + _exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
+        for pid, x in _match(got.get("executions"), batch, plan).items():
+            written[pid] = {**x, "id": pid}
+        owned = {r for p in batch for r in p["carries"]}
+        for m in got.get("messages") or []:
+            if isinstance(m, dict) and m.get("req") and str(m.get("line") or "").strip():
+                (mine if m["req"] in owned else other).setdefault(str(m["req"]), m)
+    executions = [written[p["id"]] for p in plan if p["id"] in written]
+    work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in executions]
+    ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
+    plan_obj = _part("plan", "d_plan", user + ctx + PLAN_PART, system, usages)
+    meas = plan_obj.get("measurement") if isinstance(plan_obj.get("measurement"), list) else []
+    case_obj = _part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>" + CASE_PART, system, usages)
+    out = {k: v for k, v in head.items() if k not in ("executions", "messages")}
+    out["executions"] = executions
+    out.update(_owned(plan_obj, PLAN_FIELDS))
+    out.update(_owned(case_obj, CASE_FIELDS))
+    first = {str(m.get("req")): m for m in head.get("messages") or [] if isinstance(m, dict) and m.get("req")}
+    lines = {**first, **other, **mine}   # the batch a requirement was given to has the last word
+    out["messages"] = [lines[m["id"]] for m in msgs if m["id"] in lines] + [m for r, m in lines.items() if r not in texts]
+    carry = _carry_messages(out, reqs, user, system, usages)
+    if carry:
+        out["message_carry"] = carry
+    folder = getattr(_PART, "dir", None)
+    if folder:   # the whole stage is written: its parts are not kept (a gate retry writes them afresh; their cost is in this usage)
+        for p in folder.glob(f"{PART_PREFIX}*.json"):
+            p.unlink(missing_ok=True)
+    usage = _sum(usages)
+    usage.update(calls=sum(int(u.get("calls", 1) or 0) for u in usages), split=True,
+                 parts=[{"part": u.get("part"), "calls": u.get("calls"), "usd": u.get("usd"), **({"kept": True} if u.get("kept") else {})} for u in usages])
+    asked = [x for u in usages for x in u.get("reasked") or []]
+    if asked:
+        usage["reasked"] = asked
+    return out, usage
+
+
+def _carry_messages(out: dict, reqs, user: str, system: str, usages: list) -> dict:
+    """The message-carry pass over the assembled stage d (``out``, changed in place): when a message requirement's line is carried by no work
+    (unplaced_messages), ONE re-ask on stage d's model names just those requirements and may rewrite the executions that carry them. A
+    requirement still not carried, or a re-ask with no usable reply, is never dropped: it is returned in ``unplaced`` with its line. Returns
+    ``{}`` when every line was carried, else ``{asked_again, placed, unplaced}``."""
+    import brief_llm as L
+    gone = unplaced_messages(out, reqs)
+    if not gone:
+        return {}
+    named = [g["req"] for g in gone]
+    text = (user + f"\n<idea>{json.dumps({k: out[k] for k in ('campaign_line', 'idea') if out.get(k)}, ensure_ascii=False)}</idea>"
+            f"\n<executions>{json.dumps(out.get('executions') or [], ensure_ascii=False)}</executions>" + _carry_part_text(gone))
+    rec: dict = {"asked_again": named}
+    try:
+        with _checked_as("d_carry", {"reqs": named, "ids": [x.get("id") for x in out.get("executions") or []]}):
+            got, u = _call("d", text, system)
+        usages.append({**u, "part": "messages"})
+    except L.NoClaudeAvailable as e:   # the stage is written: a re-ask with no usable reply leaves the lines for a person, never fails the deck
+        usages.append({**(getattr(e, "usage", None) or {}), "part": "messages"})
+        got, rec["error"] = None, str(e)[:300]
+    if isinstance(got, dict):
+        idx = {x.get("id"): n for n, x in enumerate(out.get("executions") or [])}
+        for x in got.get("executions") or []:
+            if isinstance(x, dict) and x.get("id") in idx and not _exec_gone(x):
+                out["executions"][idx[x["id"]]] = {**out["executions"][idx[x["id"]]], **x}   # a field the rewrite left out (its visual) stays
+        new = {str(m["req"]): m for m in got.get("messages") or [] if isinstance(m, dict) and str(m.get("req")) in named and str(m.get("line") or "").strip()}
+        msgs = [new.pop(str(m.get("req")), m) if isinstance(m, dict) else m for m in out.get("messages") or []]
+        out["messages"] = msgs + list(new.values())
+    still = unplaced_messages(out, reqs)
+    rec.update(placed=[r for r in named if r not in {s["req"] for s in still}], unplaced=[{"req": s["req"], "line": s["line"]} for s in still])
+    return rec
 
 
 def criterion_answer(inp, st, criterion: dict, budget: int, profile: dict | None = None) -> tuple[dict, dict]:
@@ -695,10 +965,14 @@ def _line_of(pr) -> str:
     return raw if _text(raw) else ""
 
 
-def missing_fields(stage: str, obj, stored: bool = False) -> list:
+def missing_fields(stage: str, obj, stored: bool = False, expect: dict | None = None) -> list:
     """What ``obj`` (stage ``stage``'s output) lacks, in plain words, each naming its field; [] when it holds what the deck needs.
     ``stored``: the looser check a stage file already on disk is held to (an older recording that predates a field the prompt now
-    asks for still replays: 11 of the 12 recorded stage b fixtures, Fernley's among them, have no proposition.line)."""
+    asks for still replays: 11 of the 12 recorded stage b fixtures, Fernley's among them, have no proposition.line).
+    Stage d's parts (package 19, idea_in_parts) have checks of their own: d_idea, d_exec (``expect``: the batch and the plan), d_plan,
+    d_case and d_carry (``expect``: the requirements named and the execution ids)."""
+    if stage.startswith("d_") and stage in _PART_CHECKS:
+        return _part_missing(stage, obj, expect or {}) if isinstance(obj, dict) else ["a JSON object"]
     if not isinstance(obj, dict):
         return ["a JSON object"]
     out = []
@@ -743,16 +1017,60 @@ def reask_note(gone: list) -> str:
             ". Answer again with the whole JSON object, including " + ("it" if len(gone) == 1 else "them") + ".\n</missing_fields>")
 
 
-def _complete(stage: str, obj, user: str, system: str, ask) -> tuple:
+def _complete(stage: str, obj, user: str, system: str, ask, expect: dict | None = None) -> tuple:
     """``(obj, reasked, still)``: a parsed reply missing a required field (missing_fields) gets ONE re-ask through ``ask``, a new call
     inside the stage's ledger scope (its tokens count in the stage's usage and under the run's cap, as any retry; a transport fault on it
     gets ask's own transient retries), naming the fields. Still missing: ``obj`` is None and ``still`` names what is missing, so _call
     raises as for a reply that never parsed and nothing is cached. ``reasked`` lists the fields asked for again ([] when none was)."""
     if obj is None:
         return obj, [], []
-    gone = missing_fields(stage, obj)
+    gone = missing_fields(stage, obj, expect=expect)
     if not gone:
         return obj, [], []
     again = ask(user + reask_note(gone), system, 0)
-    still = missing_fields(stage, again) if again is not None else gone
+    still = missing_fields(stage, again, expect=expect) if again is not None else gone
     return (None, gone, still) if still else (again, gone, [])
+
+
+_PART_CHECKS = ("d_idea", "d_exec", "d_plan", "d_case", "d_carry")
+
+
+def _part_missing(stage: str, obj: dict, expect: dict) -> list:
+    """missing_fields for one part of stage d."""
+    out = []
+    if stage == "d_idea":
+        words = {"campaign_line": "the campaign line (campaign_line)", "idea": "the idea in one sentence (idea)"}
+        out += [w for k, w in words.items() if not _text(obj.get(k))]
+        ex = obj.get("executions")
+        if not isinstance(ex, list) or not any(isinstance(x, dict) and _text(x.get("channel")) for x in ex):
+            out.append("the plan of executions (executions: a list of 3-6, each with id, channel and carries)")
+    elif stage == "d_exec":
+        batch = expect.get("batch") or []
+        got = _match(obj.get("executions"), batch, expect.get("plan") or batch)
+        for p in batch:
+            gone = _exec_gone(got.get(p["id"]))
+            if gone:
+                out.append(f"execution {p['id']} in full: its {', '.join(gone)} (executions, id {p['id']})")
+        if not batch and not isinstance(obj.get("executions"), list):
+            out.append("the executions (executions: a list)")
+    elif stage == "d_plan":
+        out += [f"{k} (a list)" for k in ("channel_roles", "measurement", "timeline", "process") if not isinstance(obj.get(k), list)]
+    elif stage == "d_case":
+        if not isinstance(obj.get("risks"), list):
+            out.append("risks (a list)")
+        if not isinstance(obj.get("chain"), dict):
+            out.append("the chain from insight to idea to proof (chain)")
+    elif stage == "d_carry":
+        have = {str(m.get("req")) for m in obj.get("messages") or [] if isinstance(m, dict) and str(m.get("line") or "").strip()} \
+            if isinstance(obj.get("messages"), list) else set()
+        out += [f"the line that carries {r} (messages, req {r})" for r in expect.get("reqs") or [] if r not in have]
+        ex = obj.get("executions", [])
+        if not isinstance(ex, list):
+            out.append("the executions you changed (executions: a list, empty when none changed)")
+        else:
+            ids = set(expect.get("ids") or [])
+            for x in ex:
+                gone = _exec_gone(x) + ([] if not ids or (isinstance(x, dict) and x.get("id") in ids) else ["an id from the executions above"])
+                if gone:
+                    out.append(f"execution {x.get('id') if isinstance(x, dict) else '?'}'s {', '.join(gone)} (executions)")
+    return out
