@@ -51,9 +51,14 @@ def _symbol(sym: str, v: Decimal) -> str:
     return f"{sym}{short}" if short else f"{sym}{_grouped(v)}"
 
 
+#: A value that is an address, never words: a picture's data URI or a link. Nothing in it is money or a unit (UAT 2026-12-01: base64 holding
+#: "/6lB" was rewritten to "about 2.7 kg (US figure: 6lB)" inside a picture's src, and the picture broke in the web deck and the PDF).
+_ADDRESS = re.compile(r"^\s*(?:data:|https?://|blob:|/|#|\.{0,2}/)", re.I)
+
+
 def format_text(text: str) -> str:
-    """``text`` with its money written for a slide; anything else, and every value, as it was."""
-    if not text or not any(c.isdigit() for c in text):
+    """``text`` with its money written for a slide; anything else, and every value, as it was. An address (a data URI, a link) is never words."""
+    if not text or not any(c.isdigit() for c in text) or _ADDRESS.match(text) or "base64," in text:
         return text
 
     def word_after(m):

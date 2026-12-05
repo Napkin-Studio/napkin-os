@@ -642,7 +642,9 @@ test('nothing in the app writes inputs.brief or inputs.research', () => {
 // A stub DOM: enough to run the page script, render, and click.
 type Writes = { obj: Record<string, unknown>; action: string }[]
 type MountOpts = { apiProxy?: (kind: string, payload: { task: string; input: Record<string, unknown> }) => Promise<unknown>; timers?: boolean
-  exportDoc?: (kind: string, name: string, html: string) => Promise<unknown> }
+  exportDoc?: (kind: string, name: string, html: string) => Promise<unknown>
+  /** The document's manifest (window.__CLAN__.manifest) and the tab's session storage, for the job-ownership tests. */
+  manifest?: Record<string, unknown>; session?: Map<string, string> }
 function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Record<string, unknown> = {}, opts: MountOpts = {}) {
   const writes: Writes = []
   const handlers: Record<string, ((e: unknown) => void)[]> = {}
@@ -655,7 +657,7 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
     title: '',
   }
   const win: Record<string, unknown> = {
-    __CLAN__: { data },
+    __CLAN__: { data, ...(opts.manifest ? { manifest: opts.manifest } : {}) },
     clan: { patchData: (obj: Record<string, unknown>, o: { action: string }) => { writes.push({ obj, action: o.action }); return Promise.resolve() },
             ...(opts.apiProxy ? { apiProxy: opts.apiProxy } : {}), ...(opts.exportDoc ? { exportDoc: opts.exportDoc } : {}) },
     addEventListener: (t: string, f: (e: unknown) => void) => { (handlers['win:' + t] ||= []).push(f) },
@@ -663,7 +665,9 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
   const timers: { fn: () => void; ms: number }[] = []   // with opts.timers the page's timeouts wait here until a test runs them
   const fakeTimeout = (fn: () => void, ms: number) => { if (ms >= 3000) return 0; timers.push({ fn, ms }); return timers.length }   // the toast's own timer is not a poll
   const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
-  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, atob, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date })
+  const ss = opts.session
+  const sessionStorage = ss ? { getItem: (k: string) => ss.get(k) ?? null, setItem: (k: string, v: string) => { ss.set(k, String(v)) }, removeItem: (k: string) => { ss.delete(k) } } : undefined
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date })
   vm.runInContext(logicRun, ctx)
   vm.runInContext(src, ctx)
   const click = (attrs: Record<string, string>, id = '') =>
@@ -3773,4 +3777,44 @@ test('re-test 3: Present draws the slide\'s blocks as Review does, a table as a 
   assert.match(slide, /<table class="stbl" data-table><tr><th>Route<\/th><\/tr><tr><td>The Night Shift Brew \(our recommendation\)<\/td><\/tr>/)
   assert.ok(slide.includes('<span>We recommend The Night Shift Brew.</span>'), 'a text block is drawn too')
   assert.ok(!slide.includes('Moved to the notes.'), 'what moved to the notes stays off the slide, as in Review')
+})
+
+// ── UAT 2026-12-01: two clients' decks open at once; Try again now acts only on this document's own job ──
+test('with a middleware, Try again now on a failed run starts the run again for this document and writes nothing', async () => {
+  const p = proxy(reply('queued'))
+  const m = mount(fixture('failed'), middleware(true), {}, { apiProxy: p.apiProxy, timers: true, manifest: { document_id: 'doc-tidewell' }, session: new Map() })
+  await settle()
+  m.click({ retry: 'check' })
+  await settle()
+  assert.deepEqual(p.calls, [{ kind: 'middleware', task: 'build_deck', input: {} }], 'the build is this page\'s own, through its own document')
+  assert.equal(m.writes.length, 0)
+  assert.match(m.toastEl.textContent, /starts again from this step/)
+})
+
+test('a job kept for another document is never resumed or polled; this document\'s own is', async () => {
+  const other = new Map([['clan.deck.job.doc-tidewell', JSON.stringify({ doc: 'doc-halden', id: 'job_halden' })]])
+  const p = proxy(reply('running'))
+  mount(buildData(gateRun()), middleware(true), {}, { apiProxy: p.apiProxy, timers: true, manifest: { document_id: 'doc-tidewell' }, session: other })
+  await settle()
+  assert.equal(p.calls.some(c => c.input.job_id === 'job_halden'), false, 'another document\'s job is not touched')
+  const legacy = new Map([['clan.deck.job.doc-tidewell', 'job_halden']])   // the old bare id names no document: not trusted
+  const q = proxy(reply('running'))
+  mount(buildData(gateRun()), middleware(true), {}, { apiProxy: q.apiProxy, timers: true, manifest: { document_id: 'doc-tidewell' }, session: legacy })
+  await settle()
+  assert.equal(q.calls.length, 0)
+  const own = new Map([['clan.deck.job.doc-tidewell', JSON.stringify({ doc: 'doc-tidewell', id: 'job_own' })]])
+  const r = proxy(reply('running'))
+  mount(buildData(gateRun()), middleware(true), {}, { apiProxy: r.apiProxy, timers: true, manifest: { document_id: 'doc-tidewell' }, session: own })
+  await settle()
+  assert.deepEqual(r.calls, [{ kind: 'middleware', task: 'job_status', input: { job_id: 'job_own' } }])
+})
+
+test('a job this page starts is kept under its own document id', async () => {
+  const ss = new Map<string, string>()
+  const p = proxy(reply('queued'))
+  const m = mount(buildData(gateRun()), middleware(true), {}, { apiProxy: p.apiProxy, timers: true, manifest: { document_id: 'doc-tidewell' }, session: ss })
+  await settle()
+  m.click({}, 'approve')
+  await settle()
+  assert.deepEqual(JSON.parse(ss.get('clan.deck.job.doc-tidewell')!), { doc: 'doc-tidewell', id: 'job_1' })
 })

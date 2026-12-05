@@ -3163,6 +3163,75 @@ async fn a_job_the_middleware_lost_is_no_longer_offered_to_settle() {
     );
 }
 
+async fn doc_text(s: &Server, b: &Browser, path: &str) -> String {
+    let uri = format!("/api/t/{}/d/{}/entry/data", b.tenant, path);
+    String::from_utf8_lossy(&get(s, &uri, Some(&b.cookie)).await.body).to_string()
+}
+
+/// UAT 2026-12-01: one person, two clients' documents open at once, and a settle that named one
+/// document's job under the other. A job the host heard on document A is refused on document B
+/// with a plain 409, nothing is asked of the middleware, B is not written, and A keeps its job.
+#[tokio::test]
+async fn a_job_settled_under_another_document_is_refused_and_changes_nothing() {
+    let (url, now) = settling_middleware().await;
+    let s = server_with(Arc::new(WithMiddleware(url)));
+    let b = browser(&s).await;
+    install_app(&s, &b, "ie.napkin.test", "Test App").await;
+    let halden = new_doc(&s, &b, "ie.napkin.test", "Halden", None)
+        .await
+        .json();
+    let tidewell = new_doc(&s, &b, "ie.napkin.test", "Tidewell", None)
+        .await
+        .json();
+    let (hp, tp) = (
+        halden["path"].as_str().unwrap().to_string(),
+        tidewell["path"].as_str().unwrap().to_string(),
+    );
+    // Halden's page starts the job; it is heard on Halden.
+    let proxy = format!("/s/{}/api-proxy", halden["token"].as_str().unwrap());
+    post(&s, &proxy, &b.cookie, middleware_task("ask_research")).await;
+    *now.lock().unwrap() = "done";
+
+    let wrong = format!("/api/t/{}/d/{}/jobs/job_0abc/settle", b.tenant, tp);
+    let r = post(&s, &wrong, &b.cookie, Body::empty()).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(
+        r.json()["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("belongs to another document; nothing was changed"),
+        "{}",
+        r.json()
+    );
+    assert!(
+        !doc_text(&s, &b, &tp)
+            .await
+            .contains("Gen Z own the late pint"),
+        "Tidewell is not written"
+    );
+    assert_eq!(settle_count(&s, &b, &tp).await, 0);
+    let lib = library(&s, &b, "").await;
+    let halden_jobs = lib["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["path"] == hp.as_str())
+        .map(|i| i["jobs"].clone());
+    assert_eq!(
+        halden_jobs,
+        Some(serde_json::json!(["job_0abc"])),
+        "Halden keeps its job"
+    );
+
+    // On its own document the same job still lands.
+    let right = format!("/api/t/{}/d/{}/jobs/job_0abc/settle", b.tenant, hp);
+    let r = post(&s, &right, &b.cookie, Body::empty()).await.json();
+    assert_eq!(r["data"]["change"]["applied"], true, "{r}");
+    assert!(doc_text(&s, &b, &hp)
+        .await
+        .contains("Gen Z own the late pint"));
+}
+
 // ── Opening a document quickly (features/doc-open-speed.clan) ───────────────
 
 fn gunzip(bytes: &[u8]) -> Vec<u8> {
