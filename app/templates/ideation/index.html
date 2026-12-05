@@ -1108,6 +1108,8 @@ body{padding-bottom:0;overflow:hidden}
 /* Present: the board alone, for the room's screen */
 .nk[data-pres="on"] .ib-bar,.nk[data-pres="on"] .ib-booth,.nk[data-pres="on"] .ib-edge,.nk[data-pres="on"] .ib-cap{display:none}
 .ib-unpresent{position:absolute;right:18px;top:16px;z-index:12}
+/* the brief strip stops short of Exit present, never under it */
+.nk[data-pres="on"] .strip{width:calc(var(--w) - 128px)}
 
 @media (max-width:1399px){ .ib-booth{width:316px} }
 @media (max-width:900px){ .ib-booth,.ib-edge,.spk{display:none} }
