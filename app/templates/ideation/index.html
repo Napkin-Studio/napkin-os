@@ -2413,6 +2413,12 @@ var IdeationLogic = (function () {
     return kind === 'opposite' ? 'opposite' : kind === 'next' ? 'adjacent' : kind === 'rival' ? 'review' : 'core';
   }
   function busyJob(ui) { return !!(ui && ui.job && BUSY_STATES[ui.job.state]); }
+  /** A picture's asset name on the board: flat (the host refuses a name with a "/": "invalid asset name"), unique by time, the file's own name
+   *  kept readable: "board-mbx3k2-platform-4.png". */
+  function assetNameOf(fileName, now) {
+    var base = String(fileName || 'picture').replace(/[^\w.-]+/g, '-').replace(/^[-.]+/, '').slice(-60) || 'picture';
+    return 'board-' + Math.max(0, +now || 0).toString(36) + '-' + base;
+  }
   /** The Review agent's caption request for a picture card. The picture itself goes with it (``image``: the asset the page reads and shrinks
    *  before it sends; the middleware never fetches it), so the shell fills ``input.image`` from ``picture`` before the call. */
   function captionJob(id, card) {
@@ -3104,7 +3110,7 @@ var IdeationLogic = (function () {
     insightList: insightList, routesOf: routesOf, linked: linked, unfiledOf: unfiledOf, chipWords: chipWords, citesOf: citesOf, pushAgent: pushAgent,
     pathOf: pathOf, wrote: wrote, heldBy: heldBy, proposalAt: proposalAt, placedByPerson: placedByPerson, newId: newId, valueAt: valueAt,
     citeAddress: citeAddress, callOf: callOf, commit: commit, lookCall: lookCall, lookCommit: lookCommit, jobCall: jobCall, stepState: stepState, arrangeOf: arrangeOf, stepWords: stepWords, staleOf: staleOf,
-    boardModel: boardModel, wiresHtml: wiresHtml, view: view, act: act, barItems: barItems, doneWords: doneWords, counts2: counts2, busyJob: busyJob,
+    boardModel: boardModel, wiresHtml: wiresHtml, view: view, act: act, barItems: barItems, doneWords: doneWords, assetNameOf: assetNameOf, counts2: counts2, busyJob: busyJob,
     // carried from Territories, for Greenlight, the world and the dialogs
     upEntry: upEntry, versionOf: versionOf, runErrWords: runErrWords, changeRefusal: changeRefusal, brandToStart: brandToStart,
     putAct: putAct, takeAct: takeAct, actSlot: actSlot, continueGate: continueGate, priBtn: priBtn, why: why, agentBlock: agentBlock, citeWords: citeWords, palDark: palDark,
@@ -4509,7 +4515,7 @@ var IdeationLookups = (function () {
   function pickPicture(file) {
     if (!file) return;
     if (!(window.clan && window.clan.uploadAsset && window.clan.patchData)) { toast('Adding a picture needs the host.'); return; }
-    var name = 'board/' + Date.now().toString(36) + '-' + String(file.name || 'picture').replace(/[^\w.-]+/g, '-').slice(-60);
+    var name = L.assetNameOf(file.name, Date.now());
     file.arrayBuffer().then(function (buf) { return window.clan.uploadAsset(name, buf, 'human'); }).then(function (res) {
       if (res && (res.ok === false || res.error)) throw new Error('refused');
       run({ a: 'picture', text: ui.draft, name: String(file.name || '').replace(/\.[a-z0-9]+$/i, ''), picture: name, who: speaker() });
