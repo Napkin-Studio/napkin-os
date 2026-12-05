@@ -2194,7 +2194,7 @@ test('Review: the appendix opens in the rail, its slides are selectable, and clo
   assert.ok(h.includes('data-appendix="hide" aria-expanded="true"'))
   assert.equal((h.match(/data-slide="a0\d"/g) || []).length, 5)
   assert.ok(h.includes('<div class="eyebrow rail-div">Appendix</div>') && h.includes('<span class="n">A3</span>'))
-  assert.ok(h.includes('<span class="n">A3</span><span><span class="t">Tone and world</span>'), 'an appendix slide goes by its title, not the shared section')
+  assert.ok(h.includes('<span class="n">A3</span><span class="t">Tone and world</span></span>'), 'an appendix slide goes by its title, not the shared section')
   m.click({ slide: 'a03' })
   h = m.app.innerHTML
   assert.ok(h.includes('data-slide="a03" aria-current="true"'))
@@ -3189,7 +3189,8 @@ test('Review: every one of the 19 pitch slides is named by its own title in the 
   const f = harrowgate()
   const m = mount(f)
   m.click({ go: 'review' })
-  const rail = [...m.app.innerHTML.matchAll(/<button class="thumb" data-slide="(s\d+)"[^>]*><span class="n">[^<]*<\/span><span><span class="t">([^<]*)<\/span>(?:<span class="sec">([^<]*)<\/span>)?/g)]
+  // one-booth: the number and the title on one line, then one small line: the status, then the section
+  const rail = [...m.app.innerHTML.matchAll(/<button class="thumb" data-slide="(s\d+)"[^>]*><span class="th-l"><span class="n">[^<]*<\/span><span class="t">([^<]*)<\/span><\/span><span class="th-s"><span class="st \w+">[^<]*<\/span>(?:<span class="sec">([^<]*)<\/span>)?<\/span><\/button>/g)]
   assert.equal(rail.length, 19)
   const names = rail.map(r => r[2].replace(/&#39;/g, "'"))
   assert.equal(new Set(names).size, 19, 'a name appears twice: ' + names.join(' | ')) // was: The real question x2, Insight x2, The work x4, How it runs x2, Timeline and investment x2
@@ -4428,7 +4429,8 @@ test('deck-thumbnails: Review mounts only the thumbnails the rail shows, keeps w
   await new Promise(r => setTimeout(r, 10))
   const h = p.m.app.innerHTML
   for (const id of ids) assert.ok(h.includes(`<button class="thumb has-pv" data-slide="${id}"`), 'every slide in deck.html has its preview box')
-  assert.match(h, /<span class="n">01<\/span><span><span class="t">[^<]+<\/span>[\s\S]*?<\/span><span class="pv" data-pv="/, 'the number, the title and the status stay, the preview after them')
+  // one-booth: the preview on top, then the number and the title on one line, then the status line
+  assert.match(h, /<button class="thumb has-pv" data-slide="[^"]+"[^>]*><span class="pv" data-pv="[^"]+"><\/span><span class="th-l"><span class="n">01<\/span><span class="t">[^<]+<\/span><\/span><span class="th-s"><span class="st \w+">[^<]+<\/span>/, 'the preview first, then the number and title, then the status')
   const io = p.io()
   assert.equal(io.seen.length, ids.length, 'every box is watched')
   assert.equal(p.made.length, 0, 'nothing is built before it is in view')
@@ -4459,7 +4461,7 @@ test('deck-thumbnails: Review mounts only the thumbnails the rail shows, keeps w
 
 test('deck-thumbnails: with no shadow roots, no deck.html, or a deck.html with no slides, the rail is the text cards it was', async () => {
   const { f, ids } = thumbDone()
-  const text = (h: string) => [...h.matchAll(/<button class="thumb" data-slide="(\w+)"[^>]*><span class="n">[^<]*<\/span><span><span class="t">[^<]*<\/span>/g)].map(x => x[1])
+  const text = (h: string) => [...h.matchAll(/<button class="thumb" data-slide="(\w+)"[^>]*><span class="th-l"><span class="n">[^<]*<\/span><span class="t">[^<]*<\/span><\/span><span class="th-s">/g)].map(x => x[1])
   for (const [deck, shadow] of [[builtDeck(ids), false], [null, true], ['<html><body>no slides</body></html>', true]] as [string | null, boolean][]) {
     const p = thumbPage(f, deck, { shadow })
     await settle()
@@ -4480,7 +4482,7 @@ test('deck-thumbnails: a slide with a change waiting for the next build says so 
   await new Promise(r => setTimeout(r, 10))
   const h = p.m.app.innerHTML
   assert.equal((h.match(/data-changed-since-built/g) || []).length, 1)
-  assert.match(h, new RegExp(`data-pv="${ids[1]}"><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span></span></button>`))
+  assert.match(h, new RegExp(`data-slide="${ids[1]}"><span class="pv" data-pv="${ids[1]}"><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span></span><span class="th-l">`))
 })
 
 // ── deck-booth (package 08): the same Booth as Brief and Research, its view following what is picked ──────────────

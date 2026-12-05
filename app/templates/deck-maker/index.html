@@ -360,18 +360,22 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 
 /* screen 3 */
 .review{display:grid;grid-template-columns:208px minmax(0,1fr) 320px;gap:20px;padding:12px 20px 24px;margin:0 auto;align-items:start}
-.rail{padding:14px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
-.thumb{width:100%;text-align:left;display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;border:1.5px solid transparent;background:transparent;margin-bottom:8px}
+.rail{padding:12px 10px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
+/* one-booth: each rail item is compact and aligned, as a slide navigator is: the preview on top, then the number and the
+   title on one line, then one small status line (its section after it). About six previews fit at 900px high. */
+.thumb{width:100%;min-height:44px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:4px 6px;border-radius:10px;border:1.5px solid transparent;background:transparent;margin-bottom:2px}
 .thumb[aria-current="true"]{border-color:var(--tool);background:var(--tool-soft)}
-.thumb .n{font-family:var(--f-mono);font-size:11px;color:var(--ink3);width:16px}
-.thumb .t{font-size:12px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .thumb .st{display:block;font-size:10px;font-weight:600} .thumb .sec{display:block;font-family:var(--f-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin-top:2px}
+.thumb .th-l,.thumb .th-s{display:flex;align-items:baseline;gap:6px;min-width:0}
+.thumb .n{flex:none;font-family:var(--f-mono);font-size:10.5px;color:var(--ink3)}
+.thumb .t{flex:1;min-width:0;font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thumb:not(.has-pv) .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.thumb .st{flex:none;font-size:10px;font-weight:600;line-height:1.3}
+.thumb .sec{min-width:0;font-family:var(--f-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
 /* deck-thumbnails: the engine's own slide, small, over the number and the words; the text card stays when there is none */
-.thumb.has-pv{display:grid;grid-template-columns:16px minmax(0,1fr);grid-template-areas:"n pv" ". tx";column-gap:10px;row-gap:6px;align-items:start}
-.thumb.has-pv .n{grid-area:n}
-.thumb.has-pv>span:not(.n):not(.pv){grid-area:tx;min-width:0}
-.thumb.has-pv .t{-webkit-line-clamp:1}
-.pv{grid-area:pv;position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
+.thumb.has-pv{align-items:center}
+.thumb.has-pv>span{width:min(100%,128px)}
+.pv{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
 .pv>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .pv img{display:block;width:100%;height:100%;object-fit:cover}
 .pv-chg{position:absolute;left:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
@@ -4681,10 +4685,12 @@ var DeckBooth = (function () {
     var chg = L.changedSinceBuilt(s.changes);   // deck-thumbnails: a slide whose edits wait for the next build says so on its thumbnail
     var thumb = function (sid, label, name, sub) {
       var x = s.deck.slides[sid], t = L.STATUS[L.statusOf(x)], pv = railPreview(sid, chg);
-      return '<button class="thumb' + (pv ? ' has-pv' : '') + '" data-slide="' + sid + '"' + (sid === id ? ' aria-current="true"' : '') + '><span class="n">' + label + '</span>' +
-        '<span><span class="t">' + esc(name) + '</span>' + (sub ? '<span class="sec">' + esc(sub) + '</span>' : '') + '<span class="st ' + t.tone + '">' + t.label + '</span></span>' + pv + '</button>';
+      // one-booth: the preview on top, the number and the title on one line, then one small line: the status, then the section
+      return '<button class="thumb' + (pv ? ' has-pv' : '') + '" data-slide="' + sid + '"' + (sid === id ? ' aria-current="true"' : '') + '>' + pv +
+        '<span class="th-l"><span class="n">' + label + '</span><span class="t">' + esc(name) + '</span></span>' +
+        '<span class="th-s"><span class="st ' + t.tone + '">' + t.label + '</span>' + (sub ? '<span class="sec">' + esc(sub) + '</span>' : '') + '</span></button>';
     };
-    // Each pitch slide goes by its own title, the section a small line over the status: sections repeat (two slides of The real question, four of The work), titles do not.
+    // Each pitch slide goes by its own title, the section small after the status: sections repeat (two slides of The real question, four of The work), titles do not.
     var rail = ids.map(function (sid, i) { var x = s.deck.slides[sid]; return thumb(sid, String(i + 1).padStart(2, '0'), x.title || x.section, x.title && x.section !== x.title ? x.section : ''); }).join('') +
       (ax.selectable && view.appendix ? '<div class="eyebrow rail-div">Appendix</div>' + ax.ids.map(function (sid, i) {
         var x = s.deck.slides[sid];
