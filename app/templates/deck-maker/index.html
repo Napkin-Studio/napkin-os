@@ -2627,6 +2627,11 @@ var DeckLogic = (function () {
     var w = Number(thumbs.w) > 0 ? Number(thumbs.w) : 1920, h = Number(thumbs.h) > 0 ? Number(thumbs.h) : 1080;
     return { kind: 'real', w: w, h: h, ar: Math.round((w / h) * 10000) / 10000 };
   }
+  /** The slide before (dir -1) or after (dir 1) the one on screen, in the rail's order; null at either end (no wrap) or when it is not listed. */
+  function slideStep(order, cur, dir) {
+    var list = Array.isArray(order) ? order : [], i = list.indexOf(cur), j = i + (dir < 0 ? -1 : 1);
+    return i < 0 || j < 0 || j >= list.length ? null : list[j];
+  }
   /** The one line the shut notes strip shows: the first line of what moved to the notes, else of the slide's own notes, at most 160 characters; '' when there are none. */
   function notesPreview(slide) {
     var nm = notesMoved(slide), first = nm && nm.sections.length ? nm.sections[0].heading + ': ' + nm.sections[0].lines[0] : '';
@@ -2714,7 +2719,7 @@ var DeckLogic = (function () {
 
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, changedSinceBuilt: changedSinceBuilt, stageView: stageView, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -5855,6 +5860,25 @@ var DeckBooth = (function () {
     if (e.key === 'ArrowRight') { view.present += 1; render(); }
     if (e.key === 'ArrowLeft') { view.present -= 1; render(); }
   });
+  // deck-big-slide: on Review ← and → step through the slides in the rail's order, as PowerPoint, Slides and Keynote do. Not while a person
+  // writes, nor inside a control that takes the arrows itself (the type picker, the Booth's tabs, the export list, a dialog).
+  document.addEventListener('keydown', function (e) {
+    var k = e && e.key;
+    if ((k !== 'ArrowLeft' && k !== 'ArrowRight') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    var s = d(), t = e.target;
+    if (screenOf(s) !== 'review' || !view.slide) return;
+    if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open],[role="tablist"],[role="radiogroup"],[role="menu"]')))) return;
+    var ax = L.appendixOf(s.deck), next = L.slideStep(L.presented(s.deck).concat(ax.selectable && view.appendix ? ax.ids : []), view.slide, k === 'ArrowRight' ? 1 : -1);
+    if (!next) return;
+    e.preventDefault();
+    var ae = document.activeElement, onRail = !!(ae && typeof ae.getAttribute === 'function' && ae.getAttribute('data-slide') != null);
+    view.slide = next;
+    boothSelect('slide:' + next, false);   // as a press in the rail: the Booth follows, a hidden Booth stays hidden
+    render();
+    if (onRail) boothFocus('[data-slide="' + next + '"]');
+    try { var th = document.querySelector('[data-slide="' + next + '"]'); if (th && th.scrollIntoView) th.scrollIntoView({ block: 'nearest' }); } catch (x) { /* the rail stays where it is */ }
+  });
+
   if (window.addEventListener) {
     // The bridge fires these when the document's data changes or loads, and sets data-color-scheme itself.
     window.addEventListener('clan:dataupdated', render);

@@ -4796,7 +4796,7 @@ test('booth: its words are agency language, its controls are 44px buttons, and t
 const curOf = (f: Fx) => /data-slide="(\w+)" aria-current="true"/.exec(mount(f).app.innerHTML)![1]
 const textSlide = (h: string) => /<div id="rslide"[\s\S]*?<div class="foot">[\s\S]*?<\/div><\/div>/.exec(h)?.[0] ?? ''
 
-test('deck-big-slide: the stage is the engine’s slide when deck.html holds it, else the text slide; the shut notes say one line', () => {
+test('deck-big-slide: the stage is the engine’s slide when deck.html holds it, else the text slide; ← and → step in order; the shut notes say one line', () => {
   const t = L.thumbsFromHtml(builtDeck(['s01', 's02']))
   assert.deepEqual(plain(L.stageView('s01', t)), { kind: 'real', w: 1920, h: 1080, ar: 1.7778 })
   assert.deepEqual(plain(L.stageView('s03', t)), { kind: 'text' }, 'no section for that slide: the text slide')
@@ -4805,6 +4805,13 @@ test('deck-big-slide: the stage is the engine’s slide when deck.html holds it,
   assert.deepEqual(plain(L.stageView('s01', four)), { kind: 'real', w: 1440, h: 1080, ar: 1.3333 }, 'a 4:3 deck keeps its shape')
   assert.deepEqual(plain(L.stageView('s01', { slides: { s01: 'x' }, w: -1, h: 'a' })), { kind: 'real', w: 1920, h: 1080, ar: 1.7778 })
   for (const junk of [undefined, 5, 'x', { slides: 'x' }, { slides: { __proto__: null } }]) assert.deepEqual(plain(L.stageView('s01', junk)), { kind: 'text' })
+  const order = ['s01', 's02', 's03']
+  assert.equal(L.slideStep(order, 's02', 1), 's03')
+  assert.equal(L.slideStep(order, 's02', -1), 's01')
+  assert.equal(L.slideStep(order, 's03', 1), null, 'no wrap past the last')
+  assert.equal(L.slideStep(order, 's01', -1), null, 'nor before the first')
+  assert.equal(L.slideStep(order, 'a01', 1), null)
+  assert.equal(L.slideStep(null, 's01', 1), null)
   assert.equal(L.notesPreview({ notes: 'Open warm.\nThen the numbers.' }), 'Open warm.')
   assert.equal(L.notesPreview({ notes: 'Say it plainly (f_ab12cd).\nEvidence:\nf_ab12cd' }), 'Say it plainly.', 'no source ids, no Evidence block')
   assert.equal(L.notesPreview({ notes: 'Open warm.', notes_moved: { words: 9, sections: [['Why it works', ['Coffee ads shout deals.']]] } }), 'Why it works: Coffee ads shout deals.', 'what moved there first, as the notes list it')
@@ -4937,6 +4944,42 @@ test('deck-big-slide: the notes are one shut line under the slide, About this de
   m.doc.querySelector = (q: string) => { asked.push(q); return { focus() {} } }
   m.click({ act: 'notes' })
   assert.equal(asked[0], '[data-act="notes"]')
+})
+
+test('deck-big-slide: ← and → step through the slides in the rail’s order, the Booth following; never past an end, never while typing', () => {
+  const m = mount(boothDoc())
+  const on = () => /data-slide="(\w+)" aria-current="true"/.exec(m.app.innerHTML)![1]
+  m.click({ slide: 's01' })
+  m.key('ArrowRight')
+  assert.equal(on(), 's02')
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'slide')
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h3>Runners reach for oat</h3>'), 'the Booth shows the slide on screen')
+  m.key('ArrowRight')
+  assert.equal(on(), 's03')
+  m.key('ArrowRight')
+  assert.equal(on(), 's03', 'the last stays the last')
+  m.key('ArrowLeft')
+  assert.equal(on(), 's02')
+  m.key('ArrowLeft', { closest: () => ({}), getAttribute: () => null })   // typing in a field: the arrow moves the caret
+  assert.equal(on(), 's02')
+  m.click({ booth: 'hide' })
+  m.key('ArrowRight')
+  assert.equal(on(), 's03')
+  assert.match(m.app.innerHTML, /<main class="review booth-off">/, 'a hidden Booth stays hidden: the slide stays big')
+  assert.equal(m.writes.length, 0)
+  // the appendix steps in once it is open in the rail
+  const r = review('review-ready')
+  const pitch = [...r.app.innerHTML.matchAll(/data-slide="(s\w+)"/g)].map(x => x[1])
+  r.click({ slide: pitch.at(-1)! })
+  r.key('ArrowRight')
+  assert.ok(r.app.innerHTML.includes(`data-slide="${pitch.at(-1)}" aria-current="true"`), 'the appendix is shut: the last pitch slide is the end')
+  r.click({ appendix: 'show' })
+  r.key('ArrowRight')
+  assert.ok(r.app.innerHTML.includes('data-slide="a01" aria-current="true"'))
+  // Present keeps its own arrows
+  r.click({ go: 'present' })
+  r.key('ArrowRight')
+  assert.ok(r.app.innerHTML.includes('<main class="present">'))
 })
 
 test('deck-big-slide: Review is rail | big slide | Booth; the slide takes the column, capped by the window’s height; every control is 44px', () => {
