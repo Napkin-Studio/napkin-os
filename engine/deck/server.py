@@ -25,6 +25,11 @@ deck-gate-edits adds to POST /run (the beat editor's way, at gates 2 and 3): ``t
 applied on that gate's approval with no model call, as ``storyline_edit`` is at gate 1) and ``requests`` (the person's asks that need the
 model: retry with a note, live only; their own idea at gate 3). The view gains ``run.human`` (each request's status and message).
 
+The straight-through run (owner decision 2026-12-05, ``spec.AUTOPICK``, deck/autopick.py): the engine passes gate 2 (the blind judge's
+first route) and gate 3 (the idea stage d wrote) by itself and records each choice like an approval, by the engine with its reason; the
+view gains ``run.auto`` ({skipped, approvals, decisions}). POST /run's ``stop_at_every_step: true`` holds all three gates as before. A judge
+with no clear pick, or a gate the person touched, still stops; a person's pick, edit or ask at a gate the engine passed rebuilds from there.
+
 Env (all optional)::
 
     NAPKIN_DECK_PORT       listen port (default 8793; 8787 is the agent-server, 8788 the live relay, 8795 the middleware)
@@ -59,7 +64,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from . import inputs as inputs_mod
-from . import gate_edit, profiles, prod_picker, spec, storyline_edit
+from . import autopick, gate_edit, profiles, prod_picker, spec, storyline_edit
 from . import run_deck, run_state as rs
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
@@ -401,6 +406,9 @@ def validate_request(body: dict, settings: Settings) -> dict:
         run_deck.assemble.check_present_ask(inp.get("max_slides"), inp.get("add_slides"))
     except run_deck.assemble.ReserveError as e:
         raise Refused(400, "bad_request", f"inputs.{e}") from None
+    stop_all = body.get("stop_at_every_step", False)
+    if not isinstance(stop_all, bool):   # the straight-through run: true holds gates 2 and 3 for the person, as before the switch
+        raise Refused(400, "bad_request", "stop_at_every_step must be true or false")
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
     return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
@@ -409,7 +417,8 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
             "production_upstream": production_upstream(body), "production_assets": production_assets(body), "members": members_of(body),
             "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit,
-            "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests}
+            "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
+            "stop_at_every_step": stop_all}
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
@@ -589,15 +598,19 @@ class Server:
             d.req, d.notices, d.error, d.pay = req, [], None, None
             present = {p.name for p in d.stages.glob("*.json")}
             self.check_type_change(d, req, present)   # deck-types: before anything runs or spends
-            until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), auto_gates(d.stages))
-            if req.get("requests") and self.apply_requests(d, req, held, until):   # deck-gate-edits: a retry or an own idea removed stage files
+            reopened = self.reopen_engine_gate(d, req)   # straight-through: the person changes a route or idea the engine chose
+            if reopened:
                 present = {p.name for p in d.stages.glob("*.json")}
-                until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), auto_gates(d.stages))
+            until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
+            if req.get("requests") and self.apply_requests(d, req, reopened or held, until):   # deck-gate-edits: a retry or an own idea removed stage files
+                present = {p.name for p in d.stages.glob("*.json")}
+                until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
             self.apply_storyline(d, req, present)
             self.apply_territories(d, req, present)
             self.apply_pick(d, req, present)
             self.apply_idea(d, req, present)
             if held:
+                self.record_engine_choices(d, req)
                 d.state, d.held, d.current = "gate", held, None
                 d.cost = rs.spent(d.stages)
                 self.write_status(d)
@@ -607,6 +620,7 @@ class Server:
             if until is None and req["render"] and not run_deck.web_render() and not (shutil.which("soffice") and shutil.which("pdftoppm")):
                 raise Refused(409, "no_renderer", "the last step builds the PowerPoint, the web deck and the PDF and needs LibreOffice (soffice) and "
                                                   "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
+            self.record_engine_choices(d, req)
             d.state, d.held, d.current, d.started = "building", None, None, time.time()
             d.until = until
             d.gen += 1
@@ -769,6 +783,9 @@ class Server:
         human = gate_edit.view(d.stages)
         if human:   # deck-gate-edits: what the engine did with each retry or own idea the person asked for
             run = {**run, "human": human}
+        auto = autopick.view(d.stages)
+        if auto:   # straight-through: the gates the engine passed by itself, each with who chose and why
+            run = {**run, "auto": auto}
         run = {**run, "types": type_offers()}   # deck-types: which types this engine offers (the picker hides one that needs the recipes while they are off)
         out = {"doc": d.name, "state": d.state, "run": run, "notices": list(d.notices), "mode": d.req["mode"] if d.req else None}
         if d.state == "done" and d.pay:
@@ -862,9 +879,21 @@ class Server:
         d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
         rep = self.call_engine(d, req, until)
         gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
-        if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
-            until = "d"
+        while until:
+            gate, nxt = self.gate_after(req, until)
+            if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
+                until = "d"
+            elif self.engine_goes_on(d, req, gate, nxt):   # straight-through: the engine chose at this gate and goes on
+                autopick.record(d.stages, gate)
+                until = nxt
+                self.seed(d, req, until)   # a replay copies in the recorded stages of the step it now goes on to
+                with self.lock:
+                    if d.gen == gen:
+                        d.until = until
+            else:
+                break
             rep = self.call_engine(d, req, until)
+            gate_edit.reapply_pins(d.stages)
         with self.lock:
             if d.gen != gen or d.expired == gen:   # let go at its deadline, or a newer segment owns the document now
                 return
@@ -1026,7 +1055,58 @@ class Server:
         current = held or next((g for s, g in plan if s == until), None)
         got = gate_edit.act(d.stages, req["requests"], held, live=req["mode"] == "live", order=[g for _, g in plan], current=current)
         d.notices += got["notices"]
+        led = gate_edit.read_ledger(d.stages)["requests"]   # straight-through: a gate the person asked about now is theirs to pass
+        req["acted"] = {led[i].get("gate") for i in got["handled"] if (led.get(i) or {}).get("status") == "done"}
         return bool(got["dropped"])
+
+    # -- the straight-through run (autopick): the engine's choices at gates 2 and 3 --
+    def auto(self, d: Doc, req: dict) -> frozenset:
+        """The gates this request does not hold: the one-route gate 2 (auto_gates), and with the switch on each gate the engine may pass."""
+        return auto_gates(d.stages) | frozenset(g for g in autopick.GATES if autopick.may_pass(d.stages, req, g))
+
+    @staticmethod
+    def gate_after(req: dict, until: str) -> tuple[str | None, str | None]:
+        """(the gate after stage ``until``, the stage after that gate or None for the last segment), in this deck's gate plan."""
+        plan = plan_for(req["kind"], req.get("type_stages"))
+        i = next((n for n, (s, _) in enumerate(plan) if s == until), None)
+        if i is None:
+            return None, None
+        return plan[i][1], (plan[i + 1][0] if i + 1 < len(plan) else None)
+
+    def engine_goes_on(self, d: Doc, req: dict, gate: str | None, nxt: str | None) -> bool:
+        """The engine passes ``gate`` inside this segment. Never into the last step on an engine that cannot make the files: the run then
+        stops at the gate for the person, and says why."""
+        if not gate or not autopick.may_pass(d.stages, req, gate):
+            return False
+        if nxt is None and req["render"] and not run_deck.web_render() and not (shutil.which("soffice") and shutil.which("pdftoppm")):
+            with self.lock:
+                d.notices.append(f"This engine cannot make the deck files (it needs LibreOffice), so the run stopped at the {gate} gate for you "
+                                 "instead of going on by itself.")
+            return False
+        return True
+
+    def record_engine_choices(self, d: Doc, req: dict) -> None:
+        """Record the engine's choice at each gate this request's plan passes by itself (the stage already written), in order."""
+        present = {p.name for p in d.stages.glob("*.json")}
+        one_route = auto_gates(d.stages)
+        for stage, gate in plan_for(req["kind"], req.get("type_stages")):
+            if STAGE_FILES[stage][0] not in present:
+                return
+            a = req["approvals"].get(gate)
+            if gate in one_route or (a and a.get("decision", "approve") == "approve"):
+                continue
+            if not autopick.may_pass(d.stages, req, gate):
+                return
+            autopick.record(d.stages, gate)
+
+    def reopen_engine_gate(self, d: Doc, req: dict) -> str | None:
+        """A person's pick, edit or ask at a gate the engine passed: the steps after it are removed so the run is built again from there.
+        Returns that gate (its asks are acted on as at a held gate), else None. Nothing happens when the engine chose nowhere."""
+        if not autopick.read(d.stages):
+            return None
+        gate, notes = autopick.reopen(d.stages, req, [g for _, g in plan_for(req["kind"], req.get("type_stages"))], live=req["mode"] == "live")
+        d.notices += notes
+        return gate
 
     def _apply_gate_edit(self, d: Doc, req: dict, present: set[str], *, key: str, gate: str, fn: str, later: str, apply, sha) -> bool:
         """The person's words at gate 2 or 3 (deck-gate-edits), the beat editor's way: applied to the stage file once the gate is approved,

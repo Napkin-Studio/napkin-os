@@ -287,6 +287,15 @@ Classification is by the first assertion message and the test area; a reviewer s
 - `test_whynow.py::test_a_supported_why_now_stays_presented[points1]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
 - `test_whynow.py::test_an_answer_to_the_card_brings_the_slide_back_into_the_story`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
 - `test_whynow.py::test_the_presented_count_and_limit_are_unaffected`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+
+## encodes gate-by-gate behaviour (DECK_AUTOPICK, added 2026-12-05)
+
+With `DECK_AUTOPICK` at its production default the engine passes gates 2 and 3 by itself, so these tests, which walk all three gates
+without `stop_at_every_step`, stop failing only when they send it (or pin `spec.AUTOPICK` off): `test_live_gates.py` (1),
+`test_server.py` (2: each approval runs only the next stage; a replay pick is said), `test_deck_gate_edits.py` (2: an idea ask waits at
+gate two; gate two and three edits over http), `test_territories_upstream.py` (5 of its gate walks), `test_deck_beat_editor.py` (1: the
+server applies the storyline). `test_autopick.py` holds the straight-through behaviour itself.
+
 ## Stale fixtures (not re-recorded: that needs live calls)
 
 Last change dates are from git. A fixture is stale when its stage prompt was rewritten after it.
