@@ -72,9 +72,9 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
 
   return (
     <div className="cf-scrim" role="presentation" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <section className="cf-sheet pt-panel" role="dialog" aria-modal="true" aria-label="Make all sizes">
+      <section className="cf-sheet pt-panel" role="dialog" aria-modal="true" aria-label="Art Director">
         <header className="cf-sheethead">
-          <b>Make all sizes</b>
+          <b>Art Director</b>
           <span className="cf-from">from {master.label}</span>
           <span className="pt-grow" />
           <button type="button" className="btn sm ghost" onClick={onClose}>Cancel</button>
@@ -163,7 +163,7 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
             </div>
             {error && <p className="cf-error" role="alert">{error}</p>}
             <footer className="cf-foot">
-              <span className="cf-note">{sheetLine(makeable.length, rows.filter((r) => !r.pick.unavailable && !r.on).length, rows.filter((r) => r.pick.unavailable).length, paidCount)}. Each lands on a Campaign board beside the master.</span>
+              <span className="cf-note">{sheetLine(makeable.length, rows.filter((r) => !r.pick.unavailable && !r.on).length, rows.filter((r) => r.pick.unavailable).length, paidCount)}. They land on an Art Director node beside the master.</span>
               <span className="pt-grow" />
               <button type="button" className="btn ghost" onClick={() => setStep(master.media === 'image' ? 'protect' : 'plan')}>Back</button>
               <button type="button" className="btn primary" disabled={busy || !makeable.length} onClick={() => void send()}>

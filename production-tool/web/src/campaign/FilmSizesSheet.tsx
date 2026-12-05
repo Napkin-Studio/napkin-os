@@ -163,9 +163,9 @@ export function FilmSizesSheet({ master, deps, by, near, onClose, onMade }: {
 
   return (
     <div className="cf-scrim" role="presentation" onPointerDown={(e) => { if (e.target === e.currentTarget && step !== 'planning') onClose() }}>
-      <section className="cf-sheet pt-panel" role="dialog" aria-modal="true" aria-label="Make all sizes" data-film-sheet>
+      <section className="cf-sheet pt-panel" role="dialog" aria-modal="true" aria-label="Art Director" data-film-sheet>
         <header className="cf-sheethead">
-          <b>Make all sizes</b>
+          <b>Art Director</b>
           <span className="cf-from" title={`${secs(filmS)} s of film`}>from {master.label} · {secs(filmS)} s</span>
           <span className="pt-grow" />
           <button type="button" className="btn sm ghost" onClick={onClose}>Cancel</button>
@@ -334,7 +334,7 @@ export function FilmSizesSheet({ master, deps, by, near, onClose, onMade }: {
             </div>
             {error && <p className="cf-error" role="alert">{error}</p>}
             <footer className="cf-foot">
-              <span className="cf-note">{versionsWord(rows.filter((r) => r.on).length)}, cut from the same takes{paid.length ? `; ${paid.length} ${paid.length === 1 ? 'shot' : 'shots'} on a model` : ''}. They land on the Campaign board's Film lane.</span>
+              <span className="cf-note">{versionsWord(rows.filter((r) => r.on).length)}, cut from the same takes{paid.length ? `; ${paid.length} ${paid.length === 1 ? 'shot' : 'shots'} on a model` : ''}. They land on the Art Director node's Film row.</span>
               <span className="pt-grow" />
               <button type="button" className="btn ghost" onClick={() => setStep('plan')}>Back</button>
               <button type="button" className="btn primary" disabled={busy || !rows.some((r) => r.on)} onClick={() => void send()}>

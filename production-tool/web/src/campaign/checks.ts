@@ -61,7 +61,7 @@ export function checksFor(size: Size, set: FormatSet, d: ProductionDocument): Ch
   if (size.media === 'image') {
     // The logo is a layer from the Brand board, never part of the model's picture. Without one on the board, or
     // when the relay could not draw it, the size has none: say so instead of passing quietly.
-    // No logo on the Brand board is one fact about the project, said once on the board (CampaignLayer), never
+    // No logo on the Brand board is one fact about the project, said once in the Art Director screen's Booth (ArtDirectorScreen), never
     // a "Needs a look" on every size (QA 2026-11-17: 11 of 11 sizes flagged for it).
     if (!inp.brand.logo) { /* the board says it */ }
     else if (logo && size.asset && size.render?.drawn !== undefined && size.render.drawn - typedDrawnCount(laid) < 1) {

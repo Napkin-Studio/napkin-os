@@ -121,6 +121,6 @@ describe('a Campaign of one size (UAT round 5, R5-F9)', () => {
     d.format_sets = { [set]: { id: set, v: 1, field_v: {} } } as never
     d.sizes = { size_01K6XA7Q3M9V2D4R8T0B000001: { id: 'size_01K6XA7Q3M9V2D4R8T0B000001', v: 1, field_v: {}, set_id: set } } as never
     const labels = historyItems(d, DOC).map((i) => i.label)
-    expect(labels).toContain('Campaign · 1 format')
+    expect(labels).toContain('Art Director · 1 format')
   })
 })

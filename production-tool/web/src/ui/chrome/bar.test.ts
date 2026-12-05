@@ -155,13 +155,13 @@ describe('the avatar menu and the film menu never repeat each other (Shrey 2026-
 })
 
 describe('the crumb is always "› Canvas › this page", Canvas a link back (Shrey 2026-11-19, Sizes)', () => {
-  it('editors, the rooms and the Sizes overview', () => {
+  it('editors, the rooms and the Art Director screen', () => {
     const bars = src('./TopBars.tsx')
     expect(bars).toContain("[{ label: 'Canvas', onClick: onBack }, { label: title }]")
     expect(bars).toContain("[{ label: 'Canvas', onClick: toCanvas }, { label: back, onClick: onBack }, { label: title }]")
     expect(bars).toContain("over ? [{ label: 'Canvas', onClick: over.close }, { label: over.label }] : [{ label: 'Canvas' }]")
-    const sizes = src('../../campaign/SizesOverview.tsx')
-    expect(sizes).toContain("useCanvasPage('Sizes', onClose)")
+    const sizes = src('../../campaign/ArtDirectorScreen.tsx')
+    expect(sizes).toContain("useCanvasPage('Art Director', onClose)")
     expect(sizes).toContain('<BandBack label="Canvas" onClick={onClose} />')
     expect(src('../../rooms/Rooms.tsx')).toContain("title={sound ? 'Sound' : room === 'make' ? 'Make' : 'Edit'}")
   })

@@ -8,10 +8,10 @@
 // document as a system write, as nodes/make.ts does); a tile's Adjust crop, Lock and method are each
 // one undo step (updateDoc); a landing is Wren's (landUpdate), never an undo step.
 
-import { newUlidId, rankBetween, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, Board, DocAsset, FormatSet, InputMime, Job, JobInput, PersonRef, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod } from '../contracts/types'
+import { newUlidId, ranksBetween } from '../../../clan-store/src'
+import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, PersonRef, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod } from '../contracts/types'
 import type { CanvasAdapter, CanvasElement } from '../canvas/core/canvasAdapter'
-import { isBoard, boardsByRank } from '../canvas/boards/boards'
+import { isBoard } from '../canvas/boards/boards'
 import { landUpdate, systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { JobCtx } from '../doc/ui'
@@ -21,7 +21,9 @@ import { getBlob, putBlobAs } from '../lib/blobs'
 import { landingWhy } from '../jobs/landing'
 import type { JobRunner } from '../jobs/runner'
 import type { Relay } from '../relay'
-import { boardLayout, PAD } from './board'
+import { PAD } from './board'
+import { cardSize } from './card'
+import { masterLink } from './artDirector'
 import { cropBox, previewSize } from './crop'
 import { channelOf, formatById, PACKS_VERSION, type PlanRow } from './formats'
 import { currentMasterAsset, type MasterInfo } from './master'
@@ -133,18 +135,17 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
   const ranks = ranksBetween(null, null, rows.length)
   const sizes = rows.map((r, i) => sizeFromRow(r, setId, ranks[i], req.master, req.protect.boxes))
   for (const s of sizes) if (s.crop) s.checks = checksFor(s, set, d)
-  const layout = boardLayout(sizes.map((s) => ({ id: s.id, channel: channelOfSize(s), aspect: { w: s.delivery.width, h: s.delivery.height } })))
-  const last = boardsByRank(d).at(-1)
-  const board: Board = { id: newUlidId('board'), v: 1, field_v: {}, title: `Campaign · ${req.master.label}`, purpose: 'formats', rank: rankBetween(last?.rank ?? null, null) }
-  const box = placeBoard(canvas.elements(), req.near, layout.w + FRAME_PAD * 2, layout.h + FRAME_TOP + FRAME_PAD)
-  const frame = canvas.board({ x: box.x, y: box.y, width: box.w, height: box.h, title: board.title, boardId: board.id, purpose: 'formats' })
-  const el = canvas.patch(canvas.node({ x: box.x + FRAME_PAD, y: box.y + FRAME_TOP, width: layout.w, height: layout.h, customData: { kind: 'format_set', id: setId } }), { frameId: frame.id })
-  canvas.transact((all) => [...all, frame, el], { undoable: true })
+  // The Art Director node (round 2): one card beside the master, no Campaign board around it.
+  const card = cardSize(sizes)
+  const box = placeBoard(canvas.elements(), req.near, card.w, card.h)
+  const el = canvas.node({ x: box.x, y: box.y, width: card.w, height: card.h, customData: { kind: 'format_set', id: setId } })
+  canvas.transact((all) => [...all, el], { undoable: true })
   await systemUpdate(doc, (x) => {
-    x.boards[board.id] = board
     x.format_sets[setId] = set
+    const ml = masterLink(x, set.master, setId)
+    if (ml) x.links[ml.id] = ml
     for (const s of sizes) x.sizes[s.id] = s
-  }, `make all sizes of ${req.master.label}: ${sizes.length} ${sizes.length === 1 ? 'format' : 'formats'}`)
+  }, `Art Director for ${req.master.label}: ${sizes.length} ${sizes.length === 1 ? 'format' : 'formats'}`)
   canvas.select([el.id])
   // The master goes up once before the sizes fan out (QA 2026-11-17).
   if (set.master.asset) await assetRef(deps.relay, set.master.asset, doc.get()).catch(() => undefined)

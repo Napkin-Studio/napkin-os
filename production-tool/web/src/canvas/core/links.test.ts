@@ -37,7 +37,7 @@ const CASES: Case[] = [
   // A key visual is a reference too, and a format set is a generating node.
   ['Key visual → Format set (system)', keyVisual, 'format_set', ['reference', 'master'], { system: true }],
   ['Video → Format set (system)', 'video', 'format_set', ['master'], { system: true }],
-  ['Frame → Format set, dragged (refused)', 'generated', 'format_set', 'Made only by Make all sizes.'],
+  ['Frame → Format set, dragged (refused)', 'generated', 'format_set', 'Made only by Art Director.'],
   ['Any other picture → Format set: a reference, not a master', product, 'format_set', ['reference'], { system: true }],
   ['Image → Shot', 'drawing', 'shot', ['frame', 'layout']],
   ['Frame → Shot', 'generated', 'shot', ['frame', 'layout']],

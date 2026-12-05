@@ -48,6 +48,13 @@ export async function pictureMaster(doc: ProductionDocument, pic: { id: string; 
   return { kind: 'picture', id: pic.id, asset: pic.asset, ...dims, media: 'image', label: named ? `@${nameOf(named)}` : 'Key visual' }
 }
 
+/** What a set's master is called now (the Art Director card's title): as the board was named when made. */
+export function masterLabel(doc: ProductionDocument, master: FormatSet['master']): string {
+  if (master.kind === 'video') return doc.videos?.[master.id]?.title || 'The ad'
+  const named = refsList(doc).find((r) => r.node === master.id)
+  return named ? `@${nameOf(named)}` : 'Key visual'
+}
+
 /** The master for a Film node: its current render (the ad). Null when it has none yet. */
 export function videoMaster(doc: ProductionDocument, videoId: string): MasterInfo | null {
   const v = doc.videos[videoId]

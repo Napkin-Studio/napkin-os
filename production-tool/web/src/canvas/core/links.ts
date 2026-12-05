@@ -99,7 +99,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   },
   {
     fromTo: 'Frame, key visual or Video → Format set', roleLabel: '`master`', allowed: 'One master per set',
-    effect: 'Make all sizes adapts the master (3.19). Created by Make all sizes.',
+    effect: 'Art Director adapts the master (3.19). Created by Art Director.',
     sources: [{ kind: 'generated' }, { kind: 'picture', role: 'key_visual' }, { kind: 'video' }], targets: [{ kind: 'format_set' }],
     roles: ['master'], limit: 'one-per-target', system: true,
   },
@@ -166,7 +166,7 @@ const matches = (m: Match | 'generating', e: LinkEnd) =>
 const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'brief' || e.kind === 'brand_clan' || (e.kind === 'board' && e.purpose === 'brand')
 
 const SYSTEM_REASON: Partial<Record<LinkRole, string>> = {
-  master: 'Made only by Make all sizes.',
+  master: 'Made only by Art Director.',
   made_from: 'Made only when a sketch area makes a frame.',
 }
 
