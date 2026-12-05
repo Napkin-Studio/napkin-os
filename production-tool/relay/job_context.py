@@ -27,6 +27,9 @@ BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
     "clip_edit": (240, ("brand_rule", "palette")),
     "clip_patch": (160, ("brand_rule",)),
     "shot_list": (900, ("brand_rule", "document")),
+    # The size planner only (resize step plan; features/art-director.clan): the brand's rules, colours and type for
+    # where the line and logo go. A resize that makes a size reads none (it has no director).
+    "resize": (600, LOOK),
 }
 MIN_CUT = 40  # a text is cut at a word only when at least this much room is left
 

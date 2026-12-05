@@ -81,7 +81,8 @@
         "moreOptions": { "type": "boolean", "default": false, "description": "Ask for 4 variants instead of 1." },
         "dogfood": { "type": "boolean", "description": "The beta's record (features/production-tool-dogfood.clan): the notice, the Beta tag and the thumbs in the web app, and POST /dogfood/* on the relay.", "default": false },
         "clipPatch": { "type": "boolean", "description": "Fix this moment (features/clip-moment-edit.clan): op clip_patch regenerates only a note's window and splices it back. Off, clip_patch answers flag_off. Separate from videoRegionEdit, which also unlocks boxed Aleph region edits.", "default": false },
-        "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true }
+        "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true },
+        "artDirectorPlan": { "type": "boolean", "description": "The size planner (features/art-director.clan, slice C): Claude plans each size of an Art Director set before it is made. false is the kill switch: the plan step answers with the rules (today's methods, models and type layout), free.", "default": true }
       },
       "additionalProperties": false
     },

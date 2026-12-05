@@ -21,7 +21,10 @@ type Doc = ProductionDocument
 
 /** The ops whose director reads input.context: the relay cuts it for exactly these (relay/job_context.py BUDGET; a
  *  relay test compares the lists). A view (the same character turned) reads none. */
-export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch']
+export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'resize']
+
+/** resize reads context only on the size planner's step (features/art-director.clan, slice C): a size made reads none. */
+const readsContext = (op: Op, input: Pick<JobInput, 'resize'>) => CONTEXT_OPS.includes(op) && (op !== 'resize' || input.resize?.step === 'plan')
 
 /** At most this many items (the contract allows 16), each text at most TEXT_MAX, all of them at most TOTAL_MAX. */
 export const ITEMS_MAX = 16
@@ -116,8 +119,8 @@ export interface BrandRow {
 }
 
 /** The project's brand refs as one job reads them: rules first, each with whether it goes (the tray's rows). */
-export function brandRows(d: Doc, op: Op, node: LinkEndpoint, input: Pick<JobInput, 'text' | 'brief' | 'refs'>, choice: BrandChoice = {}): BrandRow[] {
-  if (!CONTEXT_OPS.includes(op)) return []
+export function brandRows(d: Doc, op: Op, node: LinkEndpoint, input: Pick<JobInput, 'text' | 'brief' | 'refs' | 'resize'>, choice: BrandChoice = {}): BrandRow[] {
+  if (!readsContext(op, input)) return []
   const order: BrandRow['kind'][] = ['brand_rule', 'palette', 'typography']
   const work = !!choice.work || brandWork(d, node, input)
   // A brief with no Brand board linked: none of the project's brand by default, not even its rules (they are another
@@ -181,7 +184,7 @@ function documentItems(d: Doc, node: LinkEndpoint): Item[] {
 /** The input with the project's context added (on the director ops), and a row for each item. Nothing to add, or
  *  another op: the input as it was. */
 export function withContext(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, choice?: BrandChoice): { input: JobInput; rows: JobInputRow[] } {
-  if (!CONTEXT_OPS.includes(op) || input.context?.length) return { input, rows: [] }
+  if (!readsContext(op, input) || input.context?.length) return { input, rows: [] }
   const kept: Item[] = []
   let total = 0
   for (const it of [...brandItems(d, op, node, input, choice), ...documentItems(d, node)]) {

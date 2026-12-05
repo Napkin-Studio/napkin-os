@@ -2876,6 +2876,23 @@
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)."
         },
+        "plan": {
+          "type": "object",
+          "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).",
+          "properties": {
+            "words": { "type": "string", "maxLength": 600 },
+            "method": { "$ref": "common.schema.json#/$defs/sizeMethod" },
+            "model": { "type": "string", "maxLength": 120 },
+            "scene": { "type": "string", "maxLength": 600 },
+            "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
+            "product": { "$ref": "common.schema.json#/$defs/productPlace" },
+            "notes": { "type": "string", "maxLength": 600 },
+            "by": { "enum": ["claude", "rules"] },
+            "at": { "type": "string", "format": "date-time" }
+          },
+          "required": ["words", "method", "by", "at"],
+          "additionalProperties": false
+        },
         "edited": {
           "type": "object",
           "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).",

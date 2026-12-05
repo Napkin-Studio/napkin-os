@@ -97,7 +97,8 @@ def test_each_op_reads_its_kinds_in_order_and_a_view_reads_none():
     assert kinds("clip") == ["brand_rule", "palette"]
     assert kinds("clip_patch") == ["brand_rule"]
     assert kinds("shot_list") == ["brand_rule", "document"]
-    for op in ("view", "upscale", "resize", "cutdown", "write"):
+    assert kinds("resize") == ["brand_rule", "palette", "typography"]  # the size planner only (art-director, slice C)
+    for op in ("view", "upscale", "cutdown", "write"):
         assert "context" not in job_context.for_op(op, inp), op
 
 

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from typing import Callable, Optional
 
 from aspect import _half_up
@@ -203,6 +204,47 @@ def keep_product(result: bytes, master_data: bytes, master_size: dict, protect: 
 # sizes of a set look like one campaign (art-director). It is for the look only: its composition is not copied.
 REGENERATE_LOOK = (" @sibling is another size of the same ad: match its colour, light, grain and style exactly, "
                    "but compose for this shape.")
+# The size planner's scene words (features/art-director.clan, slice C): Claude writes what the picture shows at this
+# shape; the relay wraps them in its fixed rules (they go after the template, and the template's own "No text, no
+# letters, no logos." is said again last) and cuts every sentence that asks for type in the picture, as the director's
+# A53 guard does for a frame (director.without_overlays). A scene that is only that is dropped.
+SCENE_TYPE = re.compile(
+    r"\b(?:text|texts|lettering|letters?|words?|headlines?|taglines?|slogans?|captions?|logos?|logotype|word ?marks?|"
+    r"typograph\w*|fonts?|typefaces?|titles?|call to action|cta|legal|small print|copy ?lines?|brand ?names?|signage)\b"
+    r"|[\"“”]", re.I)
+SCENE_SENTENCE = re.compile(r"[^.!?]+[.!?]*")
+SCENE_EXTEND = " In the new space: {scene}"
+SCENE_REGENERATE = " At this shape: {scene}"
+NO_TYPE = " No text, no letters, no logos."
+PLACE_WORDS = {"top-left": "upper left", "top": "upper middle", "top-right": "upper right", "left": "left", "centre": "centre",
+               "right": "right", "bottom-left": "lower left", "bottom": "lower middle", "bottom-right": "lower right"}
+PRODUCT_PLACE = " Place the product in the {where} of the picture, about {pct}% of its height."
+
+
+def scene_clause(scene: object) -> str:
+    """The planner's scene words without any sentence that asks for type in the picture, one line, at most 600 chars.
+    Empty when nothing usable is left."""
+    if not isinstance(scene, str):
+        return ""
+    kept = [s.strip() for s in SCENE_SENTENCE.findall(" ".join(scene.replace("@", "").split())) if s.strip() and not SCENE_TYPE.search(s)]
+    out = " ".join(kept)[:600].strip()
+    if out and out[-1] not in ".!?":
+        out += "."
+    return out
+
+
+def scene_words(rz: dict) -> str:
+    """What a paid size adds to its fixed template from the planner: its scene words, where the product goes, and the
+    no-type rule again last. Empty with no plan."""
+    method = rz.get("method")
+    scene = scene_clause(rz.get("scene"))
+    out = (SCENE_EXTEND if method == "extend" else SCENE_REGENERATE).format(scene=scene) if scene else ""
+    p = rz.get("product") if method == "regenerate" else None
+    if isinstance(p, dict) and p.get("anchor") in PLACE_WORDS and isinstance(p.get("scale"), (int, float)):
+        out += PRODUCT_PLACE.format(where=PLACE_WORDS[p["anchor"]], pct=round(min(1.0, max(0.05, float(p["scale"]))) * 100))
+    return out + NO_TYPE if out else ""
+
+
 # A named picture's other views (features/resize-selection.clan): the same character or object, kept itself.
 REGENERATE_REFS = " {tags} show the same {what} from other sides: keep them exactly themselves."
 # At most this many other views go with a regenerate (Gemini 3 Pro takes 14 refs, 5 of them human).

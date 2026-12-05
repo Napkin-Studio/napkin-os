@@ -445,6 +445,8 @@ export interface Flags {
   clipPatch: boolean
   /** Shots made as runs that join (features/connected-video.clan; default on, false is the kill switch). */
   connectedVideo: boolean
+  /** The size planner (features/art-director.clan; default on, false is the kill switch: the rules plan). */
+  artDirectorPlan?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -941,6 +943,9 @@ export interface Size extends EntityBase {
   /** Edited by hand in the image editor: the version (a frame with size_id) the plate is now. Update sizes and the
    *  other remakes leave it alone unless the person says so; cleared when the size is made again from the master. */
   edited?: { frame: Id; by?: PersonRef; at: string }
+  /** The size planner's plan (features/art-director.clan, slice C): the plan in words for the Booth, the method and model,
+   *  the scene words, where the line, the logo and the product go; by claude or the rules. notes: Redo with words. */
+  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; product?: ProductPlace; notes?: string; by: 'claude' | 'rules'; at: string }
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
   render?: { drawn?: number; look?: number; product?: 'kept' | 'restored' | 'changed' }
   /** The delivery-size file Export at full size made, for the asset it was made for (from). */
@@ -1230,9 +1235,38 @@ export interface JobInput {
   timeline?: TimelinePlan
 }
 
+/** How far away a format is read (format-packs read_at; features/art-director.clan slice F). */
+export type ReadAt = 'phone' | 'arm' | '2m' | '50m'
+export type ProductAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'centre' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right'
+/** Where the size planner puts the product: the part of the size and the share of its height. */
+export interface ProductPlace { anchor: ProductAnchor; scale: number }
+/** Where the size planner puts the line and the logo, 0-1 of the size. */
+export interface PlanBoxes { line?: Region; logo?: Region }
+/** One size as the size planner reads it (resize step plan). */
+export interface PlanSize {
+  sizeId: Id; formatId: string; name?: string; channel: FormatChannel; delivery: DeliveryPx; safe?: Region; readAt?: ReadAt
+  methods: SizeMethod[]; rule: SizeMethod
+}
+/** relay-api Job.sizePlan: one plan per size asked for (features/art-director.clan, slice C). */
+export interface SizePlanEntry { sizeId: Id; method: SizeMethod; model?: string; scene?: string; words: string; boxes?: PlanBoxes; product?: ProductPlace }
+export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[] }
+
 export interface ResizeInput {
-  method: SizeMethod
+  /** Absent on the size planner's step. */
+  method?: SizeMethod
   masterSize: Aspect
+  /** plan: the size planner (features/art-director.clan, slice C); absent or make: one size is made. */
+  step?: 'plan' | 'make'
+  /** step plan: the sizes to plan, at most 6 (one channel's). */
+  sizes?: PlanSize[]
+  /** step plan: the words every size lays (the relay draws them; never sent to the image model). */
+  copy?: { line?: string; legal?: string }
+  /** step plan, one size: Redo with words (to the planner only). */
+  notes?: string
+  /** extend and regenerate: the planner's scene words (the relay wraps them in its fixed rules). */
+  scene?: string
+  /** regenerate: where the planner put the product. */
+  product?: ProductPlace
   protect?: ProtectBox[]
   crop?: PxBox
   previewMaxPx?: number
@@ -1413,6 +1447,8 @@ export interface Job {
   resize?: { method: SizeMethod; crop: PxBox; previewPx: DeliveryPx; layers?: number; plate?: Output; product?: { state: 'kept' | 'restored' | 'changed'; score?: number } }
   /** cutdown step plan only. */
   cutdownPlan?: CutdownPlan
+  /** resize step plan only (features/art-director.clan, slice C). */
+  sizePlan?: SizePlanResult
   /** A remake (JobRequest.remakeWith): its parent and what changed, `from` filled from the parent's held request. */
   remake?: { parentJobId: Id; parentId?: Id; delta: { field: RemakeDelta['field']; shotId?: Id; from?: unknown; to: unknown }[]; window?: { from_s: number; to_s: number }; atS?: number }
   /** The person chose another op when asked, and this job was cancelled, free: a clip_patch's "Remake the whole
