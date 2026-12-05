@@ -269,7 +269,9 @@ export function portalsOf(p: PortalsInput): Portals {
     const t = toolOfAppId(appId)
     return t ? TOOL_ORDER.indexOf(t) : TOOL_ORDER.length
   }
-  const make: PortalsMake[] = [...p.targets]
+  // Ideation replaced Territories (ideation-board): where both are offered, only Ideation is.
+  const ideation = p.targets.some(t => toolOfAppId(t.appId) === 'ideation')
+  const make: PortalsMake[] = p.targets.filter(t => !(ideation && toolOfAppId(t.appId) === 'territories'))
     .sort((a, b) => rank(a.appId) - rank(b.appId))
     .map(t => {
       const tool = toolOfAppId(t.appId)

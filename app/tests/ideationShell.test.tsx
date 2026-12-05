@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { ClientRecord, LibraryItem } from '../src/host/types.ts'
 import { ToolPage } from '../src/shell/landing/ToolPage.tsx'
-import { toolById } from '../src/shell/landing/tools.ts'
+import { isRetired, toolById } from '../src/shell/landing/tools.ts'
 import { boardCount, boardSub } from '../src/shell/nui/territoryCounts.ts'
 
 // `npm test` runs from app/, and the bundled test does not sit where its source does.
@@ -95,4 +95,18 @@ test('the Ideation page: its line without Pick or a crew, its boards with what t
   assert.match(html, /data-testid="new-doc"[^>]*aria-label="New board for Client A"/)
   assert.match(html, /\+ New board<\/b><span>Start empty; link a brief or research later<\/span>/)
   assert.match(html, />Client A · Boards</)
+})
+
+test('Territories retires where Ideation is live: its page opens its documents, says Ideation replaced it, and starts nothing new', () => {
+  const live = new Set(['brief', 'research', 'ideation', 'territories'])
+  assert.equal(isRetired('territories', live), true)
+  assert.equal(isRetired('territories', new Set(['brief', 'territories'])), false, 'without Ideation, Territories is as it was')
+  assert.equal(isRetired('ideation', live), false)
+  const tool = toolById('territories')!
+  const html = renderToStaticMarkup(createElement(ToolPage, {
+    client, tool, items: [{ ...board('doc-9', 'Old routes'), app_id: 'ie.napkin.territories' }], onNew: noop, onOpenItem: noop, onBack: noop, retired: true,
+  }))
+  assert.match(html, /Old routes/)
+  assert.doesNotMatch(html, /data-testid="new-doc"/)
+  assert.match(html, /data-testid="retired">Ideation replaced Territories\. These still open as they were; new work starts in Ideation\./)
 })

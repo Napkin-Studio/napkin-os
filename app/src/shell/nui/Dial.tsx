@@ -12,12 +12,12 @@ import { readableInk } from '../agency/palette'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { LibraryItem } from '../../host'
 import { activityOfItem, needsYou, strongest } from '../landing/model'
-import { toolById, toolOfApp, type Tool } from '../landing/tools'
+import { isRetired, toolById, toolOfApp, type Tool } from '../landing/tools'
 import { ToolPaths } from './icons'
 import type { ClientLook } from './deskData'
 import { R, arcD, f1, pol, sector, sectorBox } from './dialGeometry'
 
-/** The dial's six tools, in the mock's order round from the top; Ideation sits beside Territories until Territories retires. */
+/** The dial's tools, in the mock's order round from the top. Territories shows only where Ideation is not live, or the client has some. */
 const QUADRANTS = [
   { id: 'brief', name: 'Brief', noun: ['brief', 'briefs'] },
   { id: 'research', name: 'Research', noun: ['question', 'questions'] },
@@ -58,9 +58,11 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
   const quads = useRef<(HTMLButtonElement | null)[]>([])
   // The quadrant under the pointer, or the one the keyboard is on: its fill shows it (the button above the picture takes the pointer).
   const [lit, setLit] = useState<number | null>(null)
-  const n = QUADRANTS.length, span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
+  // A retired tool (Territories, once Ideation is live) keeps its quadrant only where the client has its documents.
+  const QS = QUADRANTS.filter(q => !isRetired(q.id, live) || items.some(it => toolOfApp(it.app_id)?.id === q.id))
+  const n = QS.length, span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
   const choose = (i: number) => {
-    const t = toolById(QUADRANTS[i].id)
+    const t = toolById(QS[i].id)
     if (!t) return
     if (live.has(t.id)) onOpenTool(t)
     else onSoon(t)
@@ -71,7 +73,7 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
-      if (/^[1-9]$/.test(e.key) && Number(e.key) <= QUADRANTS.length) { e.preventDefault(); pick.current(Number(e.key) - 1) }
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= QS.length) { e.preventDefault(); pick.current(Number(e.key) - 1) }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -87,8 +89,8 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
   }, [])
 
   // Each button is just its quadrant's box, so its middle (where a click or Playwright aims) lies in its own quadrant, not on the hub.
-  const boxes = QUADRANTS.map((_, i) => sectorBox(R.o0, R.o1, start + i * span, start + (i + 1) * span))
-  const parts = QUADRANTS.map((q, i) => {
+  const boxes = QS.map((_, i) => sectorBox(R.o0, R.o1, start + i * span, start + (i + 1) * span))
+  const parts = QS.map((q, i) => {
     const mine = items.filter(it => toolOfApp(it.app_id)?.id === q.id)
     const st = areaState(mine)
     const on = live.has(q.id)
@@ -134,13 +136,13 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
         <b>{hub.big}</b><small>{hub.small}</small>
       </button>
       <svg className="dial-svg" viewBox="0 0 640 640" aria-hidden="true" focusable="false">
-        <defs>{QUADRANTS.map((q, i) => (
+        <defs>{QS.map((q, i) => (
           <clipPath key={q.id} id={`dz-clip-${q.id}`} clipPathUnits="objectBoundingBox"><path d={sector(R.o0, R.o1, start + i * span, start + (i + 1) * span, boxes[i])} /></clipPath>
         ))}</defs>
         {parts}
       </svg>
       {/* One real button per quadrant, over the picture and cut to its shape: a name for a screen reader (and getByRole), the keys 1 to 6, the arrows. */}
-      {QUADRANTS.map((q, i) => {
+      {QS.map((q, i) => {
         const mine = items.filter(it => toolOfApp(it.app_id)?.id === q.id)
         const st = areaState(mine), on = live.has(q.id), c = mine.length
         // The count is what every slice says; what needs you is a small mark under it (never in its place).

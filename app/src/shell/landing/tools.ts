@@ -51,6 +51,10 @@ export const sendsToBrief = (tool: { id: string }, docs: number): boolean => sta
 
 export const toolById = (id: string): Tool | undefined => TOOLS.find(t => t.id === id)
 
+/** Ideation replaced Territories (ideation-board): where Ideation is live, Territories starts nothing new. Its documents still
+ *  list in their own section and open (its app stays installed for them); it shows only where a client has some. */
+export const isRetired = (id: string, live: ReadonlySet<string>): boolean => id === 'territories' && live.has('ideation')
+
 /** A tool is live when it has an app and that app is installed; otherwise it is "Soon". */
 export function isLive(tool: Tool, installed: readonly Pick<InstalledApp, 'app_id'>[]): boolean {
   return tool.appId !== null && installed.some(a => a.app_id === tool.appId)

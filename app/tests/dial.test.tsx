@@ -91,7 +91,12 @@ test('Ideation is the third quadrant: its icon, its count in boards, Soon until 
   assert.match(one, /aria-label="Ideation, 1 board"/)
   const two = dial([item('ie.napkin.ideation'), item('ie.napkin.ideation')], live)
   assert.match(two, /class="dz-sub">2 boards</)
-  assert.match(two, /aria-label="Ideation, 2 boards"[^>]*title="Ideation for Client Alpha \(3 of 6\)"/)
+  assert.match(two, /aria-label="Ideation, 2 boards"[^>]*title="Ideation for Client Alpha \(3 of 5\)"/, 'Territories retires where Ideation is live: five quadrants')
+  assert.doesNotMatch(two, /data-testid="quadrant-territories"/)
+  // A client with Territories documents keeps its quadrant, to open them.
+  const both = dial([item('ie.napkin.ideation'), item('ie.napkin.territories')], new Set([...live, 'territories']))
+  assert.match(both, /data-testid="quadrant-territories"/)
+  assert.match(both, /title="Ideation for Client Alpha \(3 of 6\)"/)
   // its icon is the shell's Ideation icon (cards on a board)
   assert.match(two, /<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.2"><\/rect>/)
 })

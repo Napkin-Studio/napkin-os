@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolPage } from './ToolPage'
 import type { Manage } from './useLanding'
 import { agencySummary, newsOf, whoIs, type AgencySummary } from './model'
-import { CLIENT_TOOL_ORDER, itemsOfTool, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
+import { CLIENT_TOOL_ORDER, isRetired, itemsOfTool, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
 import { visibleProductions } from '../nui/productionBlank'
 import { useProductionBlank } from '../nui/useProductionBlank'
 import { productionOn } from '../../host/http'
@@ -118,6 +118,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   }
   // A tool's "+": Territories starts from a brief (above), Production starts its film on its own page (a full load), an app starts in the shell.
   const startNew = (t: Tool, clientId: string) => {
+    if (isRetired(t.id, live)) return
     if (startsFromBrief(t)) { startFromBrief(clientId); return }
     const href = newDocHref(t, clientId)
     if (href) window.location.assign(href)
@@ -199,6 +200,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         lenses={lenses}
         counts={counts}
         boards={boards}
+        retired={isRetired(tool.id, live)}
         note={tool.id === 'brief' && fromBrief === key ? 'Territories starts from a brief. Open one, then Portals › Territories.' : undefined}
       />
     )

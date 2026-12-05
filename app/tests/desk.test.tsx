@@ -283,18 +283,23 @@ test('Territories with none: the group says Start from a brief, and its + starts
   assert.doesNotMatch(html, /\ba [aeiou]\w+ for Client A/i)
 })
 
-test('Ideation: its section shows when installed, between Research and Territories; with none it says Nothing here yet and its + makes a new board', () => {
+test('Ideation: its section shows when installed, after Research; with none it says Nothing here yet and its + makes a new board; Territories retires', () => {
   const a = client(0)
   const live = new Set([...LIVE_T, 'ideation'])
   const none = page([], { live })
   const ids = [...none.matchAll(/data-testid="group-(\w+)"/g)].map(m => m[1])
-  assert.deepEqual(ids, ['brief', 'research', 'ideation', 'territories', 'prod'])
+  assert.deepEqual(ids, ['brief', 'research', 'ideation', 'prod'], 'Ideation replaced Territories: no Territories section where the client has none')
   assert.match(none, /data-testid="group-ideation".*?Nothing here yet\./s, 'a board may start empty: never "Start from a brief"')
   assert.match(none, /data-testid="new-ideation"[^>]*title="New board"/)
   assert.match(none, /data-testid="new-ideation"[^>]*aria-label="New board for Client A"/)
   assert.match(none, /aria-label="Ideation for Client A, none open, start one \(3 of 6\)"/)
   const two = page([item(a, 'ie.napkin.ideation', { title: 'Rail ideas' }), item(a, 'ie.napkin.ideation', { title: 'Summer ideas' })], { live })
-  assert.match(two, /data-testid="group-ideation".*?Rail ideas.*?Summer ideas.*?data-testid="group-territories"/s)
+  assert.match(two, /data-testid="group-ideation".*?Rail ideas.*?Summer ideas.*?data-testid="group-prod"/s)
+  // A client with Territories documents still sees them, in their own section, and opens them; nothing new starts there.
+  const old = page([item(a, 'ie.napkin.territories', { title: 'Routes one' })], { live })
+  assert.match(old, /data-testid="group-territories".*?Routes one/s)
+  assert.doesNotMatch(old, /data-testid="new-territories"/, 'no + on a retired tool')
+  assert.match(old, /data-testid="new-ideation"/)
   assert.match(two, /data-testid="tool-ideation"[^>]*>.*?Ideation<small>2<\/small>/s)
   assert.doesNotMatch(two, /data-testid="group-other"/, 'Ideation boards are not Other')
   // not installed, but a board is here (made before its app was removed): its section still lists it, Soon
