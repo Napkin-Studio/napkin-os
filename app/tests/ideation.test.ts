@@ -1,0 +1,412 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// The Ideation page (feature ideation-board): what its board, Booth and bar say, and what each press writes, from the contract's own
+// fixtures (app/templates/ideation/example/), with the carried research put where the host keeps it (data.projection). The page's pure
+// blocks (layout, logic and the ones carried from Territories) run alone, as territories.test.ts runs Territories'.
+
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import { validate, type Schema } from './schemaCheck'
+
+let root = new URL('.', import.meta.url)
+while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
+const dir = new URL('templates/ideation/', root)
+const html = readFileSync(new URL('index.html', dir), 'utf8')
+const block = (id: string) => { const s = new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`).exec(html)?.[1]; assert.ok(s, `the page has its ${id} block`); return s }
+const sphereDir = new URL('templates/shared/agent-sphere/', root)
+const engine = `(function (window) {\n${['finish.js', 'agent-view.js', 'extra.js', 'roles.js'].map(f => readFileSync(new URL(f, sphereDir), 'utf8')).join('\n')}\n})(globalThis);\n`
+const helper = /<script>([\s\S]*?var NapkinSource[\s\S]*?)<\/script>/.exec(readFileSync(new URL('templates/shared/source-card.html', root), 'utf8'))![1]
+const blocks = ['ideation-layout', 'ideation-logic', 'ideation-world-logic', 'ideation-pictures-logic', 'ideation-exports-logic', 'ideation-lookups-logic'].map(block).join(';\n')
+
+type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+type Ui = Record<string, unknown>
+type Write = { action: string; leaves: [string, unknown][]; rationale: string; undo?: Doc; undoRest?: Doc[]; cites?: string[] }
+type Act = { writes?: Write[]; look?: { path: string; value: unknown }[]; job?: { input: Doc; step: string; agent: string }; toast?: string; ui?: Ui } | null
+type Call = { path?: string; value?: unknown; patch?: Doc; opts: Doc }
+type Plan = { cards: Record<string, { x: number; y: number; w: number; h: number }>; scale: number; wires: unknown[] }
+const ctx = vm.createContext({})
+vm.runInContext(`${engine}${helper}\n${blocks};`, ctx)
+const L = vm.runInContext('IdeationLogic', ctx) as {
+  TASKS: Record<string, string>
+  view(d: Doc, ui?: Ui): string
+  act(d: Doc, ui: Ui, e: Doc, env?: Doc): Act
+  callOf(w: Write, d: Doc, doc?: string): Call
+  commit(w: Write, d: Doc, clan: Doc, doc?: string): unknown
+  lookCall(path: string, value: unknown): Call
+  jobCall(input: Doc, clan: Doc): unknown
+  barItems(d: Doc, ui?: Ui): Doc[]
+  stepState(d: Doc, ui?: Ui): { at: string }
+  heldBy(chain: Doc[], doc: string, path: string): boolean
+  proposalAt(chain: Doc[], doc: string, path: string, current: unknown, ignored?: Doc): Doc | null
+  pushAgent(i: Doc, kind: string): string
+}
+const Lay = vm.runInContext('IdeationLayout', ctx) as {
+  arrangeTree(items: Doc[], cols: number): { pos: Record<string, { col: number; row: number }>; joins: Doc[]; rows: number }
+  plan(o: Doc): Plan
+  overlaps(cards: Plan['cards'], skip?: Doc): string[][]
+  CARD_W: number
+}
+
+const eq = (a: unknown, b: unknown, m?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m)
+const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, dir), 'utf8')) as Doc
+const DOC = 'doc_ideation_test'
+const ENV = { me: { name: 'Aoife' }, now: '2026-12-04T12:00:00Z', rnd: (() => { let n = 0; return () => ((n++ * 7919) % 1000) / 1000 })() }
+
+/** A fixture as the page meets it: the carried facts and findings under the host's projection. */
+function doc(rel: string): Doc {
+  const d = json(rel)
+  if (d.upstream) {
+    const pins: Doc = {}, findings: Doc = {}
+    for (const f of json('example/facts.json').facts as Doc[]) pins[f.id] = { value: f.value, unit: f.unit, as_of: f.as_of, confidence: f.confidence }
+    for (const f of json('example/findings.json').findings as Doc[]) findings[f.id] = { statement: f.statement, status: f.status, confidence: f.confidence, cites: f.cites }
+    d.projection = { pins, findings }
+  }
+  return d
+}
+const FIX = { empty: 'example/states/empty.json', ideas: 'example/states/ideas.json', themed: 'example/states/themed.json', built: 'example/states/built.json', done: 'example/data.json' }
+
+/** schema.json's definitions with $refs inlined and allOf left out, for the small checker (it reads no patternProperties: so each written
+ *  value is checked against its own definition). */
+const schemaJson = json('schema.json')
+function def(name: string): Schema {
+  const defs = schemaJson.definitions as Doc
+  const walk = (n: unknown, depth = 0): unknown => {
+    if (Array.isArray(n)) return n.map(x => walk(x, depth))
+    if (n && typeof n === 'object') {
+      const o = n as Doc
+      if (typeof o.$ref === 'string') { assert.ok(depth < 12, 'a $ref cycle'); return walk(defs[o.$ref.split('/').pop()!], depth + 1) }
+      const out: Doc = {}
+      for (const [k, v] of Object.entries(o)) if (k !== 'allOf' && k !== 'anyOf') out[k] = walk(v, depth)
+      return out
+    }
+    return n
+  }
+  return walk(defs[name]) as Schema
+}
+const ui0 = (more: Ui = {}): Ui => ({ docId: DOC, vw: 1100, vh: 760, more: [], ...more })
+const pane = (h: string) => /data-pane="(\w+)"/.exec(h)?.[1]
+const view = (h: string) => /<div class="nk" data-view="(\w+)"/.exec(h)?.[1]
+
+// ── the layout ──────────────────────────────────────────────────────────────
+
+test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
+  const items = [
+    { id: 'a' }, { id: 'b1', parent: 'a', batch: 'x' }, { id: 'b2', parent: 'a', batch: 'x' }, { id: 'b3', parent: 'a', batch: 'x' },
+    { id: 'c1', parent: 'b1', batch: 'y' }, { id: 'd' }, { id: 'e', parent: 'a', batch: 'z' }
+  ]
+  const t = Lay.arrangeTree(items, 6)
+  const p = t.pos
+  assert.equal(p.b1.row, p.a.row, 'a batch sits in its parent’s row')
+  eq([p.b1.col, p.b2.col, p.b3.col], [p.a.col + 1, p.a.col + 2, p.a.col + 3], 'one column each, to the right of the parent')
+  assert.equal(p.c1.col, p.b1.col + 1, 'a build on a build goes one column in from it')
+  assert.ok(p.c1.row > p.b1.row, 'beneath the row it was built on')
+  assert.ok(p.e.row > p.c1.row, 'a second request on the same card is a row of its own, below the first family')
+  const seen = new Set(Object.values(p).map(x => `${x.col}:${x.row}`))
+  assert.equal(seen.size, items.length, 'no two cards share a cell')
+})
+
+test('the board never puts two cards on top of each other, at laptop and desktop sizes, with or without the Booth', () => {
+  for (const rel of [FIX.ideas, FIX.themed, FIX.done]) {
+    const d = doc(rel)
+    const ideas = Object.entries(d.board.ideas as Doc).filter(([, i]) => i.state !== 'aside').map(([id, i]) => ({ id, parent: (i.parents || [])[0], also: (i.parents || []).slice(1), batch: i.batch, theme: i.theme }))
+    for (const [vw, vh] of [[1280 - 340 - 26, 800 - 46 - 24], [1440 - 316 - 26, 900 - 70], [1920 - 340 - 26, 1080 - 70], [1920 - 26, 1080 - 70]]) {
+      for (const mode of Object.keys(d.board.themes).length ? ['cards', 'themes'] : ['cards']) {
+        const lanes = mode === 'themes' ? Object.keys(d.board.themes).concat(['new']) : []
+        const plan = Lay.plan({ mode, vw, vh, items: ideas, insights: (d.focus.insights || []).length, lanes })
+        eq(Lay.overlaps(plan.cards), [], `${rel} ${mode} at ${vw}×${vh}`)
+        assert.ok(plan.scale >= 0.6, 'smaller only when it would not fit, and never below 60%')
+      }
+    }
+  }
+  // Many builds on one card still fit their columns without overlapping.
+  const many = [{ id: 'r' }].concat(Array.from({ length: 14 }, (_, i) => ({ id: 'k' + i, parent: 'r', batch: 'b' + Math.floor(i / 3) } as { id: string; parent?: string; batch?: string })))
+  for (const cols of [2, 3, 5, 8]) {
+    const t = Lay.arrangeTree(many, cols)
+    assert.equal(new Set(Object.values(t.pos).map(x => `${x.col}:${x.row}`)).size, many.length, `${cols} columns`)
+    assert.ok(Object.values(t.pos).every(x => x.col < cols), 'inside the columns there are')
+  }
+})
+
+// ── the screens ─────────────────────────────────────────────────────────────
+
+test('each fixture opens on its step, with the Booth on the step', () => {
+  const cases: [string, string, string, RegExp][] = [
+    [FIX.empty, 'board', 'cards', /No brief linked/],
+    [FIX.ideas, 'board', 'cards', /Find the themes/],
+    [FIX.themed, 'board', 'themes', /Group the 1 new card/],
+    [FIX.built, 'campaigns', 'campaigns', /Developing the campaigns/],
+    [FIX.done, 'greenlight', 'campaigns', /Developed, then chosen/]
+  ]
+  for (const [rel, step, layout, words] of cases) {
+    const h = L.view(doc(rel), ui0())
+    assert.equal(view(h), step, rel)
+    assert.match(h, new RegExp(`data-layout="${layout}"`), rel)
+    assert.equal(pane(h), step === 'greenlight' ? 'green' : 'board', rel)
+    assert.match(h, words, rel)
+  }
+})
+
+test('the board on its own says no brief is linked, and the Booth says Portals links one; with a brief, the insights step is offered', () => {
+  const alone = L.view(doc(FIX.empty), ui0())
+  assert.match(alone, /data-kind="brief" data-sel="brief" data-linked="no"/)
+  assert.match(alone, /Portals › Made from › Link a brief…/)
+  assert.doesNotMatch(alone, /data-act="insights"/)
+  const brief = L.view(doc(FIX.empty), ui0({ sel: 'brief' }))
+  assert.equal(pane(brief), 'source')
+  assert.match(brief, /Portals › Made from › Link a brief…/)
+  // A brief arrives (upstream, as a link or a spin-off writes it): Find the insights.
+  const d = doc(FIX.empty), up = doc(FIX.ideas)
+  d.upstream = up.upstream; d.projection = up.projection
+  const h = L.view(d, ui0())
+  assert.match(h, /<button type="button" class="ib-primary" data-act="insights">Find the insights<\/button>/)
+  const r = L.act(d, ui0(), { a: 'insights' }, ENV)!
+  eq(r.job!.input, { step: 'insights', by: 'Aoife' })
+})
+
+test('the Booth shows one thing at a time: a card, several, an insight, the research, a theme, a campaign', () => {
+  const ideas = doc(FIX.ideas), themed = doc(FIX.themed), built = doc(FIX.built)
+  assert.equal(pane(L.view(ideas, ui0({ sel: 'id_f3d4cd6d' }))), 'card')
+  assert.equal(pane(L.view(ideas, ui0({ sel: 'id_f3d4cd6d', more: ['id_9113c50a'] }))), 'cards')
+  assert.equal(pane(L.view(ideas, ui0({ sel: 'in_driver' }))), 'source')
+  const research = L.view(ideas, ui0({ sel: 'research' }))
+  assert.equal(pane(research), 'source')
+  assert.match(research, /<clan-field ref="f_TIRED0418">/, 'the research node through the OS’s fields')
+  const card = L.view(ideas, ui0({ sel: 'id_2116e23e' }))
+  assert.doesNotMatch(card, /<clan-cite refs="f_DRIVER0431">/, 'no sources records carried: the fact’s cite would only say so')
+  const withSources = doc(FIX.ideas); withSources.projection.sources = { src_linea03: { publisher: 'Linea' } }
+  assert.match(L.view(withSources, ui0({ sel: 'id_2116e23e' })), /<clan-cite refs="f_DRIVER0431"><\/clan-cite>/, 'what a card rests on carries the OS’s cite')
+  assert.match(L.view(ideas, ui0({ sel: 'id_e9d1d90d' })), /<clan-cite refs="fi_NOTALK003"><\/clan-cite>/, 'a finding’s cite says it was worked out')
+  assert.match(card, /Take it further/)
+  assert.match(card, /Ask an agent/)
+  assert.match(card, /Add as my own build/)
+  for (const w of ['Same way', 'Opposite', 'Next door', 'Challenge']) assert.match(card, new RegExp(`>${w}<`))
+  assert.equal(pane(L.view(themed, ui0({ sel: 'th_9def2717' }))), 'theme')
+  assert.equal(pane(L.view(built, ui0({ sel: 't_started' }))), 'campaign')
+  // A Booth with something in it has the way back; the step's own has none.
+  assert.match(L.view(ideas, ui0({ sel: 'id_f3d4cd6d' })), /class="ib-back" data-sel="">← Board</)
+  assert.doesNotMatch(L.view(ideas, ui0()), /class="ib-back"/)
+})
+
+test('by theme: a lane per theme, the room’s own as a dashed lane, the new cards in the tray, and “You placed” on a placed card', () => {
+  const h = L.view(doc(FIX.themed), ui0())
+  for (const id of ['th_6b45a09f', 'th_9def2717', 'th_3d9a1cd5', 'th_8b77086c', 'new']) assert.match(h, new RegExp(`data-lane="${id}"`))
+  assert.match(h, /New since the themes were found/)
+  assert.match(h, /data-act="file">Group this one</)
+  assert.match(h, /<span class="card-tab">You placed<\/span>/, 'The car stays home and sulks: placed by Priya')
+  assert.match(h, /data-sort="question"/)
+})
+
+test('no heading names the tool or the project, and no price is shown', () => {
+  for (const rel of Object.values(FIX)) {
+    const d = doc(rel)
+    for (const u of [ui0(), ui0({ sel: 'id_f3d4cd6d' }), ui0({ sel: 'brief' })]) {
+      const h = L.view(d, u)
+      assert.doesNotMatch(h, /<h1[\s>]/, rel)
+      const heads = [...h.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/g)].map(m => m[2].replace(/<[^>]+>/g, ''))
+      for (const t of heads) {
+        assert.doesNotMatch(t, /Ideation|Territories/i, `${rel}: “${t}”`)
+        assert.ok(!t.toLowerCase().includes(String(d.title).toLowerCase()), `${rel}: the project’s name in a heading: “${t}”`)
+      }
+      assert.doesNotMatch(h, /[$€£]\s?\d/, rel)
+    }
+  }
+})
+
+test('Greenlight is Territories’ screen, with Portals where Continue in was', () => {
+  const h = L.view(doc(FIX.done), ui0())
+  assert.match(h, /Ranked by the blind judge/)
+  assert.match(h, /data-green="t_started"/)
+  assert.match(h, /Portals, in the top bar/)
+  assert.doesNotMatch(h, /Continue in/)
+})
+
+// ── a person's writes (contract §4) ─────────────────────────────────────────
+
+function callsOf(r: Act, d: Doc): { calls: unknown[][]; clan: Doc } {
+  const calls: unknown[][] = []
+  const clan = { patchData: (...a: unknown[]) => { calls.push(a); return Promise.resolve({ ok: true }) } }
+  for (const w of r!.writes || []) L.commit(w, d, clan, DOC)
+  return { calls, clan }
+}
+
+test('adding a card writes board.ideas.<id> whole, as add_idea, with its target, and never calls the middleware', () => {
+  const d = doc(FIX.ideas)
+  const r = L.act(d, ui0(), { a: 'add', text: '  Two coffees,   one ticket ', kind: 'line', who: 'pp_9025c58f' }, ENV)!
+  assert.ok(!r.job, 'no agent step')
+  const { calls } = callsOf(r, d)
+  assert.equal(calls.length, 1)
+  const [path, value, opts] = calls[0] as [string, Doc, Doc]
+  assert.match(path, /^board\.ideas\.id_[0-9a-f]{8}$/)
+  eq(value, { text: 'Two coffees, one ticket', kind: 'line', by: 'person', who: 'pp_9025c58f', state: 'live', at: '2026-12-04T12:00:00Z' })
+  eq(validate(value, def('idea')), [])
+  assert.equal(opts.action, 'add_idea')
+  assert.equal(opts.actor, 'human')
+  assert.equal(opts.pinned, true)
+  assert.ok(opts.rationale.length > 0)
+  eq(opts.targets, [`${DOC}#${path}`])
+  assert.equal(L.act(d, ui0(), { a: 'add', text: '   ' }, ENV), null, 'nothing typed, nothing written')
+})
+
+test('a move sets theme and placed as move_idea, names both leaves in its targets, and can be undone', () => {
+  const d = doc(FIX.themed)
+  const r = L.act(d, ui0(), { a: 'move', id: 'id_ece76dc4', theme: 'th_9def2717' }, ENV)!
+  const { calls } = callsOf(r, d)
+  assert.equal(calls.length, 1, 'one decision')
+  const [patch, opts] = calls[0] as [Doc, Doc]
+  eq(patch.board.ideas, { id_ece76dc4: { theme: 'th_9def2717', placed: true } })
+  assert.equal(opts.action, 'move_idea')
+  eq(opts.targets, [`${DOC}#board.ideas.id_ece76dc4.theme`, `${DOC}#board.ideas.id_ece76dc4.placed`, `${DOC}#board.undo`])
+  const undo = patch.board.undo as Doc[]
+  assert.equal(undo.length, 3, 'pushed on the two that were there')
+  eq(undo[2].writes, [{ path: 'board.ideas.id_ece76dc4.theme', before: 'th_8b77086c' }, { path: 'board.ideas.id_ece76dc4.placed', before: null }])
+  for (const u of undo) eq(validate(u, def('undo_entry')), [])
+  // The board is held by those leaves only: the server's rule reads the targets.
+  const chain = [{ id: 'd_1', kind: 'edit', actor: 'human:aoife', action: 'move_idea', targets: opts.targets, fields_changed: ['board'] }]
+  assert.equal(L.heldBy(chain, DOC, 'board.ideas.id_ece76dc4.theme'), true)
+  assert.equal(L.heldBy(chain, DOC, 'board.ideas.id_e20e0bac.theme'), false)
+})
+
+test('naming a theme writes name and named_by as name_theme, with those leaves as its targets', () => {
+  const d = doc(FIX.themed)
+  const r = L.act(d, ui0(), { a: 'name_theme', id: 'th_9def2717', text: 'Somebody else drives' }, ENV)!
+  const { calls } = callsOf(r, d)
+  const [patch, opts] = calls[0] as [Doc, Doc]
+  eq(patch.board.themes, { th_9def2717: { name: 'Somebody else drives', named_by: 'person' } })
+  assert.equal(opts.action, 'name_theme')
+  eq(opts.targets, [`${DOC}#board.themes.th_9def2717.name`, `${DOC}#board.themes.th_9def2717.named_by`, `${DOC}#board.undo`])
+})
+
+test('a kind is one leaf: set_kind on board.ideas.<id>.kind', () => {
+  const d = doc(FIX.ideas)
+  const r = L.act(d, ui0(), { a: 'kind', id: 'id_f3d4cd6d', kind: 'question' }, ENV)!
+  const { calls } = callsOf(r, d)
+  eq(calls[0].slice(0, 2), ['board.ideas.id_f3d4cd6d.kind', 'question'])
+  assert.equal((calls[0][2] as Doc).action, 'set_kind')
+  eq((calls[0][2] as Doc).targets, [`${DOC}#board.ideas.id_f3d4cd6d.kind`])
+  assert.equal(L.act(d, ui0(), { a: 'kind', id: 'id_f3d4cd6d', kind: 'poem' }, ENV), null, 'not a kind')
+})
+
+test('undo writes each before back and drops the entry, as undo', () => {
+  const d = doc(FIX.themed)
+  const r = L.act(d, ui0(), { a: 'undo' }, ENV)!
+  const { calls } = callsOf(r, d)
+  const [patch, opts] = calls[0] as [Doc, Doc]
+  assert.equal(opts.action, 'undo')
+  eq(patch.board.themes.th_6b45a09f, { name: 'Friday is already the weekend', named_by: 'agent' })
+  eq(patch.board.undo, d.board.undo.slice(0, 1))
+  eq(opts.targets, [`${DOC}#board.themes.th_6b45a09f.name`, `${DOC}#board.themes.th_6b45a09f.named_by`, `${DOC}#board.undo`])
+})
+
+test('removing is set_aside, a card stays in the document; accepting a suggested source cites it', () => {
+  const d = doc(FIX.ideas)
+  const rm = L.act(d, ui0(), { a: 'remove', ids: ['id_582ae02e'] }, ENV)!
+  const c1 = callsOf(rm, d).calls[0] as [Doc, Doc]
+  eq(c1[0].board.ideas, { id_582ae02e: { state: 'aside' } })
+  assert.equal(c1[1].action, 'set_aside')
+  const ok = L.act(d, ui0(), { a: 'accept_source', id: 'id_cb3b16a2', cite: 'f_TIRED0418' }, ENV)!
+  const c2 = callsOf(ok, d).calls[0] as [Doc, Doc]
+  eq(c2[0].board.ideas.id_cb3b16a2, { rests_on: ['f_TIRED0418'], suggested: null })
+  assert.equal(c2[1].action, 'accept_source')
+  eq(c2[1].cites, [`${DOC}#facts[f_TIRED0418]`])
+})
+
+test('how the board looks is board_look: no targets, no reason, not pinned', () => {
+  const c = L.lookCall('cards.id_ece76dc4', { x: 10, y: 20 })
+  eq(c, { path: 'board_look.cards.id_ece76dc4', value: { x: 10, y: 20 }, opts: { actor: 'human', action: 'look', rationale: '', pinned: false } })
+  eq(validate({ x: 10, y: 20 }, def('card_at')), [])
+  const r = L.act(doc(FIX.ideas), ui0(), { a: 'add_person', text: 'Mo' }, ENV)!
+  eq(r.look, [{ path: 'speaker', value: (r.writes![0].leaves[0][0] as string).split('.').pop() }])
+  eq(validate(r.writes![0].leaves[0][1], def('person')), [])
+})
+
+// ── the agents (contract §5, §6) ────────────────────────────────────────────
+
+test('a push calls run_ideation with step push_idea, the card, the kind and the words', () => {
+  const d = doc(FIX.ideas)
+  const r = L.act(d, ui0(), { a: 'push_idea', id: 'id_f3d4cd6d', kind: 'opposite', text: 'for radio' }, ENV)!
+  assert.ok(!r.writes?.length, 'an agent writes it, not the page')
+  eq(r.job!.input, { step: 'push_idea', card: 'id_f3d4cd6d', kind: 'opposite', instruction: 'for radio', by: 'Aoife' })
+  assert.equal(r.job!.agent, 'opposite')
+  const calls: unknown[][] = []
+  L.jobCall(r.job!.input, { apiProxy: (...a: unknown[]) => { calls.push(a); return Promise.resolve({}) } })
+  eq(calls, JSON.parse(JSON.stringify([['middleware', { task: 'run_ideation', input: r.job!.input }]])))
+  assert.equal(L.TASKS.run, 'run_ideation')
+  // Same way is the card's own agent (core for a person's card); Next door is next door; Challenge the Review agent.
+  assert.equal(L.pushAgent({ by: 'person' }, 'same'), 'core')
+  assert.equal(L.pushAgent({ by: 'agent', agent: 'feel' }, 'same'), 'feel')
+  assert.equal(L.pushAgent({ by: 'person' }, 'next'), 'adjacent')
+  assert.equal(L.pushAgent({ by: 'person' }, 'rival'), 'review')
+  assert.equal(L.act(d, ui0(), { a: 'push_idea', id: 'id_f3d4cd6d', kind: 'words', text: '' }, ENV), null, 'own words need words')
+  // The rest of the board's steps, by name.
+  eq(L.act(d, ui0(), { a: 'combine', ids: ['id_f3d4cd6d', 'id_9113c50a'] }, ENV)!.job!.input, { step: 'combine_ideas', cards: ['id_f3d4cd6d', 'id_9113c50a'], by: 'Aoife' })
+  eq(L.act(d, ui0(), { a: 'themes' }, ENV)!.job!.input, { step: 'find_themes', by: 'Aoife' })
+  eq(L.act(doc(FIX.themed), ui0(), { a: 'file' }, ENV)!.job!.input, { step: 'file_ideas', by: 'Aoife' })
+  eq(L.act(doc(FIX.themed), ui0(), { a: 'redesign', id: 'th_9def2717' }, ENV)!.job!.input, { step: 'redesign_theme', theme: 'th_9def2717', by: 'Aoife' })
+  eq(L.act(doc(FIX.themed), ui0(), { a: 'build_campaigns' }, ENV)!.job!.input, { step: 'build_campaigns', by: 'Aoife' })
+})
+
+test('while a job runs, the Booth and the bar say which agent works and what it reads, in its colour; no second request goes', () => {
+  const d = doc(FIX.ideas)
+  const job = { id: 'j1', state: 'running', step: 'push_idea', stage: 'push_idea', agent: 'opposite', reading: '“A ticket for the one who always drives”', progress: { done: 1, total: 3 } }
+  const h = L.view(d, ui0({ job }))
+  assert.match(h, /class="ib-status" data-on="work" style="--ac:#3D5AFE"/)
+  assert.match(h, /The opposite pole/)
+  assert.match(h, /Working from “A ticket for the one who always drives”/)
+  const bar = L.barItems(d, ui0({ job }))
+  eq(bar.slice(0, 2), [{ kind: 'run', working: true }, { kind: 'mode', mode: 'working', label: 'The opposite pole is working' }])
+  assert.match(L.act(d, ui0({ job }), { a: 'themes' }, ENV)!.toast!, /still working/)
+  assert.ok(L.act(d, ui0({ job }), { a: 'add', text: 'Still typing' }, ENV)!.writes!.length, 'the room keeps typing while it works')
+})
+
+test('a proposal beside a card a person placed shows Accept and Ignore; accepting is the person’s move, citing it', () => {
+  const d = doc(FIX.themed)
+  const path = 'board.ideas.id_9113c50a.theme'
+  const chain = [
+    { id: 'd_PROP1', kind: 'edit', agent: 'run_ideation@1/review', action: 'propose', targets: [`${DOC}#${path}`], proposed_value: 'th_3d9a1cd5' },
+    { id: 'd_MOVE1', kind: 'edit', actor: 'human:priya', action: 'move_idea', targets: [`${DOC}#${path}`, `${DOC}#board.ideas.id_9113c50a.placed`] }
+  ]
+  assert.equal(L.heldBy(chain, DOC, path), true)
+  assert.equal(L.proposalAt(chain, DOC, path, 'th_9def2717')!.id, 'd_PROP1')
+  const h = L.view(d, ui0({ chain, sel: 'id_9113c50a' }))
+  assert.match(h, /Review agent would put this in “Two hours off”/)
+  assert.match(h, /data-prop-ok="d_PROP1"/)
+  assert.match(h, /data-prop-no="d_PROP1"/)
+  const r = L.act(d, ui0({ chain }), { a: 'accept_proposal', decision: 'd_PROP1' }, ENV)!
+  const c = callsOf(r, d).calls[0] as [Doc, Doc]
+  assert.equal(c[1].action, 'move_idea')
+  eq(c[0].board.ideas.id_9113c50a, { theme: 'th_3d9a1cd5', placed: true })
+  eq(c[1].cites, ['d_PROP1'])
+  assert.equal(c[1].reasoning.because[0].cites[0], 'd_PROP1')
+  assert.doesNotMatch(L.view(d, ui0({ chain, sel: 'id_9113c50a', ignored: { d_PROP1: 1 } })), /data-prop-ok/, 'ignored here')
+})
+
+// ── the frame ───────────────────────────────────────────────────────────────
+
+test('the bar sends the files for Share ▾ and the gate line, and no buttons or actions', () => {
+  for (const rel of Object.values(FIX)) {
+    const items = L.barItems(doc(rel), ui0())
+    assert.ok(items.every(i => ['run', 'mode', 'gate', 'export'].includes(i.kind)), rel)
+    eq(items.filter(i => i.kind === 'export').map(i => i.id), ['board', 'board-client', 'json', 'export-window'])
+    assert.equal(items.filter(i => i.kind === 'export' && i.primary).length, 1)
+    assert.equal(items.filter(i => i.kind === 'export' && i.client)[0].id, 'board-client')
+  }
+  const none = L.barItems(doc(FIX.built), ui0())
+  assert.ok(none.filter(i => i.kind === 'export').every(i => i.disabled), 'no route greenlit: each file says why it waits')
+  const done = L.barItems(doc(FIX.done), ui0())
+  assert.ok(done.filter(i => i.kind === 'export').every(i => !i.disabled))
+  const d = doc(FIX.done); d.greenlit = []
+  const gate = L.barItems(d, ui0()).filter(i => i.kind === 'gate')
+  assert.equal(gate.length, 1)
+  assert.match(gate[0].label, /No route greenlit yet/)
+})
+
+test('the page carries the packer’s markers and Territories’ modules under Ideation’s names', () => {
+  for (const m of ['<!-- @napkin:clan-fields -->', '<!-- @napkin:source-card -->', '<!-- @napkin:agent-sphere -->']) assert.equal(html.split(m).length, 2, m)
+  assert.doesNotMatch(html, /\bTerritories(Logic|World|Pictures|Exports|Lookups)\b/)
+  assert.match(html, /var TASK = 'fetch_ideation_file'/)
+  assert.doesNotMatch(html, /run_territories/)
+})
