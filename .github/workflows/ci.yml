@@ -228,6 +228,34 @@ jobs:
           PYTHONPATH: .
         run: python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests
 
+  # ADVISORY, never blocks a merge: the deck suite with the ten DECK_* flags at their production defaults (DECK_FLAGS=prod,
+  # engine/deck/tests/conftest.py). The default suite above forces them to 0, so it tests the old look. Triage:
+  # engine/deck/tests/FLAGS_ON_TRIAGE.md. When that list is empty, drop continue-on-error and fold this into the engine job.
+  deck-flags-on:
+    name: Deck flags-on (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Keep identical to the pip line in the engine job and PY_ENGINE_DEPS in scripts/check.sh.
+      - name: Install dependencies
+        run: pip install numpy requests httpx pypdf pdfplumber python-docx PyYAML python-dotenv pytest python-pptx lxml jsonschema fonttools
+
+      - name: Deck Maker tests, flags at production defaults (advisory)
+        working-directory: engine
+        env:
+          BRIEF_TESTS_OFFLINE: "1"
+          PYTHONPATH: .
+          DECK_FLAGS: prod
+        run: python -m pytest -q -p no:cacheprovider -rf deck/tests
+
   conformance:
     name: CLI conformance harness
     runs-on: ubuntu-latest
