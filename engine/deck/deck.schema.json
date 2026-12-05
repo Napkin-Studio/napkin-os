@@ -265,6 +265,69 @@
       }
      }
     },
+    "present": {
+     "type": "object",
+     "required": [
+      "target",
+      "limit"
+     ],
+     "$comment": "spec.RESERVE (owner 2026-12-05): the presented length of a pitch. target: spec.PRESENT_MAX (10), or the person's ask or own words; limit: the ceiling no build passes, spec.PRESENT_CEILING (15) or a lower limit the buyer, the brief, a document or a hard type states. why: set when the slides that cannot move hold the story past the target",
+     "properties": {
+      "target": {
+       "type": "integer"
+      },
+      "limit": {
+       "type": "integer"
+      },
+      "default": {
+       "type": "integer"
+      },
+      "ceiling": {
+       "type": "integer"
+      },
+      "source": {
+       "type": "string"
+      },
+      "limit_source": {
+       "type": "string"
+      },
+      "asked": {
+       "type": "integer"
+      },
+      "note": {
+       "type": "string"
+      },
+      "presented": {
+       "type": "integer"
+      },
+      "reserved": {
+       "type": "integer"
+      },
+      "why": {
+       "type": "string"
+      },
+      "added": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "id"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "type": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
     "weights": {
      "type": "object",
      "$comment": "the criterion weights the deck is judged on: the buyer's (source brief) or our default split, labelled 'default, not validated' (default_assumption)",
@@ -1423,6 +1486,63 @@
    "description": "Pictures, keyed by img_ plus the first 12 hex of the file's SHA-256, so one file is one asset in every slot and run. Written by the image plan and image step.",
    "additionalProperties": {
     "$ref": "#/definitions/asset"
+   }
+  },
+  "reserve": {
+   "type": "array",
+   "$comment": "spec.RESERVE: the slides a pitch holds as data rather than presents (the backup, and slides past the target); one is built into the deck on request (run_deck --add-slide <id>). The whole slide is kept, so its refs trace every number",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "title",
+     "held",
+     "why",
+     "refs",
+     "slide"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^rv-[a-z_]+-[0-9a-f]{8}(-[0-9]+)?$"
+     },
+     "type": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "held": {
+      "enum": [
+       "over_cap",
+       "backup",
+       "to_supply",
+       "client_asks"
+      ]
+     },
+     "why": {
+      "type": "string"
+     },
+     "refs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "requirements": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "place": {
+      "type": "integer"
+     },
+     "slide": {
+      "type": "object"
+     }
+    }
    }
   }
  },

@@ -150,8 +150,10 @@ def _texts(sl, with_notes=False, internal=True, human=True):
 
 
 def presented(deck) -> list:
-    """Slide ids of the presented story: everything before the Appendix divider (or the trace)."""
-    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
+    """Slide ids of the presented story: everything before the Appendix divider (or the trace, or the needs-a-person list that pitch_ready
+    puts after the story: with the reserve there is no divider before it)."""
+    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")
+                or deck["slides"][x].get("role") == "needs_person"), len(deck["order"]))
     return deck["order"][:cut]
 
 
@@ -624,7 +626,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         if not ln:
             add("message_carried", "error", None, f"{rid} ({r['text'][:60]}): no line of the work carries it")
         elif not any(x and x in flat for x in parts):
-            add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
+            kept = [k for k, v in held.items() if any(x and x in spec.norm_text(" ".join(str(t) for t, _ in _texts(v, internal=False))) for x in parts)]
+            if kept:   # the ten-slide target: the slide that carries it waits in the reserve (as a requirement it answers stays mapped)
+                add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is on a slide held in the reserve ({kept[0]}): ask for that slide to show it")
+            else:
+                add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
     # titles are takeaways; a sentence is said once
     seen, said_by = {}, {}
     v3 = bool(spec.LOOK_V3)   # deck-look (fix 2, Q13): a sentence is said once, the titles and the campaign line included, from four words

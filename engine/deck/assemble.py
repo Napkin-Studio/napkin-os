@@ -782,11 +782,16 @@ def _risks_slide(d: dict):
                   status="drafted")
 
 
-def _competition_slide(d: dict):
+def _competition_slide(d: dict, candidates: list | None = None):
     """The agency competition slide: the alternatives the client could pick instead (named in the inputs) and the plan to win each.
     Built only from stage d's ``competition.alternatives`` (``[{name, why_chosen, how_we_win, refs}]``), keeping those that cite an
-    input; the optional ``plan`` line follows. When the inputs name no alternative, a labelled placeholder asks the person."""
+    input; the optional ``plan`` line follows. When the inputs name no alternative, a labelled placeholder asks the person. A ref that
+    names one of stage b's insight ``candidates`` by its id (stage d wrote 'c1') is that candidate's own refs: an id resolves to nothing."""
     comp = d.get("competition") if isinstance(d.get("competition"), dict) else {}
+    cand = {str(c.get("id")): [r for r in c.get("refs") or [] if isinstance(r, str)] for c in candidates or [] if isinstance(c, dict) and c.get("id")}
+    if cand:
+        comp = {**comp, "alternatives": [{**a, "refs": list(dict.fromkeys(x for r in a.get("refs") or [] for x in (cand.get(r, [r]) if isinstance(r, str) else [r])))}
+                                         if isinstance(a, dict) else a for a in comp.get("alternatives") or []]}
     budget = spec.SLIDE_TYPES["competition"]["words"]
     alts = [a for a in comp.get("alternatives") or [] if isinstance(a, dict) and str(a.get("name") or "").strip() and a.get("refs")
             and str(a.get("why_chosen") or "").strip() and str(a.get("how_we_win") or "").strip()]
@@ -1186,7 +1191,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
             ps["brief_smp"] = smp
         S.append(beat(ps, "proposition"))
     S += _person_beats(person)   # the beats the person added at gate 1: their words, after the proposition until their order places them
-    S.append(_competition_slide(d))   # the alternatives the client could pick, and the plan to win (a placeholder when the inputs name none)
+    S.append(_competition_slide(d, b.get("insight_candidates")))   # the alternatives the client could pick, and the plan to win (a placeholder when the inputs name none)
 
     # 9. Territories
     for t in c.get("territories", []):

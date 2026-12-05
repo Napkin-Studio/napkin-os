@@ -1,0 +1,88 @@
+{
+ "verdicts": [
+  {
+   "id": "c1",
+   "tests": {
+    "generic": {
+     "answer": "yes",
+     "reason": "'young adults grab a can without thinking... habit hands the choice to the global brands' reads true for any local brand in any category once swapped for '[client]'."
+    },
+    "human_tension": {
+     "answer": "no",
+     "reason": "'They like local things, yet habit hands the choice to the global brands' is a habit claim, and the 'like local things' side is not a felt tension; it mostly restates the brief's 'never crosses their mind'."
+    },
+    "specific": {
+     "answer": "no",
+     "reason": "A rival in another category could say 'be in the fridge and the moment'; nothing ties it to gran's drink or Fizzwell Zero's situation."
+    },
+    "follows": {
+     "answer": "no",
+     "reason": "r7 supports that Fizzwell never crosses their mind, but nothing in the evidence says young adults like local things or that global brands win by habit at the fridge."
+    }
+   },
+   "paraphrase": "Young adults pick without thinking, so Fizzwell Zero has to be physically present at the moment of choice."
+  },
+  {
+   "id": "c2",
+   "tests": {
+    "generic": {
+     "answer": "no",
+     "reason": "'won't be seen with their gran's drink' is tied to Fizzwell's age image; swapped for '[client]' it no longer reads true for any category."
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": "'They'd back a local brand, yet won't be seen with their gran's drink' sets what they would support against what they do in front of mates."
+    },
+    "specific": {
+     "answer": "yes",
+     "reason": "The gran's-drink perception comes from this client's own audience line; a rival in another category could not say it."
+    },
+    "follows": {
+     "answer": "yes",
+     "reason": "brief:audience gives the grandparents' drink view, r3 gives the telling-friends behaviour, and tone_world_assets gives 'self-aware about its age'. The 'back a local brand' part is a slight stretch, but the core is supported."
+    }
+   },
+   "paraphrase": "Young adults won't carry a drink that looks like gran's in front of mates, so Fizzwell Zero should let the group share a joke about its age."
+  },
+  {
+   "id": "c3",
+   "tests": {
+    "generic": {
+     "answer": "yes",
+     "reason": "'zero sugar never tastes the same as the original... expect every zero version to disappoint' could be said of any zero sugar brand once swapped for '[client]'."
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": "'They'd happily drop the sugar, yet expect every zero version to disappoint' sets a want against an expectation."
+    },
+    "specific": {
+     "answer": "no",
+     "reason": "The zero sugar taste doubt applies to any zero sugar rival; nothing in it is particular to Fizzwell."
+    },
+    "follows": {
+     "answer": "no",
+     "reason": "r12 supports the objection and r36 says taste is the main doubt, but neither says the over-40s fans can vouch, and 'they'd happily drop the sugar' is not in the evidence."
+    }
+   },
+   "paraphrase": "People doubt any zero sugar version will match the original, so those who know the original best should vouch that Zero holds up."
+  }
+ ],
+ "order": [
+  "c2",
+  "c3",
+  "c1"
+ ],
+ "stage": "insight_judge",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 4792,
+  "completion_tokens": 1024,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 10.5,
+  "calls": 1,
+  "usd": 0.0198,
+  "usd_estimated": true
+ }
+}

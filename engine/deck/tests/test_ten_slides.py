@@ -323,3 +323,56 @@ def test_the_server_passes_the_ask_and_refuses_a_bad_one(tmp_path, monkeypatch):
     for bad in ({"max_slides": 2}, {"max_slides": "ten"}, {"add_slides": ["s04"]}):
         with pytest.raises(srv.Refused):
             srv.validate_request({"doc": "doc", "inputs": {**INPUTS, **bad}, "mode": "replay"}, cfg)
+
+
+# ---------------------------------------------------------------- regression: two live decks (stages recorded 2026-12-05, names invented)
+
+LIVE = HERE / "fixtures" / "reserve_live"
+
+
+def _replay_live(name: str, client: str, project: str, tmp_path: Path) -> tuple:
+    """Replay a recorded live deck offline, at the PRODUCTION defaults (every DECK_* switch unset, so on, the reserve included), in a
+    subprocess so the suite's own switch settings do not apply; stop once the deck is assembled and validated. No key reaches it."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    st = tmp_path / name / "stages"
+    shutil.copytree(LIVE / name / "stages", st)
+    out = tmp_path / name / "out"
+    engine = HERE.parents[1]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DECK_") and k not in
+           ("ANTHROPIC_API_KEY", "RUNWAYML_API_SECRET", "RUNWAY_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY")}
+    env.update(PYTHONPATH=str(engine), DECK_SKIP_GUARD="1", BRIEF_TESTS_OFFLINE="1", NAPKIN_DECK_LEDGER=str(tmp_path / "ledger.jsonl"))
+    cmd = [sys.executable, "-m", "deck.run_deck", "--prompt-file", str(LIVE / name / "prompt.txt"), "--doc", f"brief={LIVE / name / 'brief.md'}",
+           "--stages", str(st), "--client", client, "--project", project, "--agency", "Napkin", "--images", "off", "--out", str(out), "--until", "deck"]
+    res = subprocess.run(cmd, check=False, cwd=str(engine), env=env, capture_output=True, text=True, timeout=400)
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-2000:]
+    return json.loads((out / "deck.json").read_text()), json.loads((out / "validation.json").read_text()), json.loads((out / "reserve.json").read_text())
+
+
+@pytest.mark.parametrize("name,client,project,gap", [("crumbly", "Crumbly Jack's", "Single bar growth", set()),
+                                                     ("fizzwell", "Fizzwell", "Lemon and lime relaunch", {"r20"})])
+def test_live_decks_land_within_the_target_and_validate(name, client, project, gap, tmp_path):
+    """Both live decks said 'presented 10' yet failed pitch_length at 11 (the needs-a-person list, which the Appendix divider used to come
+    before, was counted as presented), message_carried for lines whose only slide the build moved to the reserve, and unknown_ref on a
+    reserve slide citing an insight candidate's id ('c1'). Now: the story is at most the target and the list is not counted; a message
+    held in the reserve is a warning naming the slide; every reserve ref resolves. The one error left is a stage d gap: a message line
+    (r20) that no slide, presented or held, carries."""
+    deck, F, rv = _replay_live(name, client, project, tmp_path)
+    pres = validate.presented(deck)
+    pr = deck["meta"]["present"]
+    assert len(pres) == pr["presented"] <= pr["target"] == 10 and pr["limit"] == 15
+    assert "needs_person" in [deck["slides"][x].get("role") for x in deck["order"]]   # the list is still built, after the story
+    assert not [f for f in F if f["check"] in ("pitch_length", "pitch_cap")]
+    assert not [f for f in F if f["check"] == "unknown_ref" and f["level"] == "error"]   # ('brief:<field>' with no brief object stays a warning, as before)
+    held = [f for f in F if f["check"] == "message_carried" and f["level"] == "warn"]
+    assert held and all("held in the reserve (rv-" in f["message"] for f in held)
+    errs = [f for f in F if f["level"] == "error"]
+    assert {f["message"].split(":")[0] for f in errs if f["check"] == "message_carried"} == gap and all(f["check"] == "message_carried" for f in errs)
+    assert rv["present"] == pr and all(it["refs"] == assemble.slide_refs(it["slide"]) for it in rv["reserve"])
+    import jsonschema
+    jsonschema.validate(deck, json.loads((HERE.parent / "deck.schema.json").read_text()))   # reserve and meta.present are in the contract
+    bad = {**deck, "reserve": [{**rv["reserve"][0], "held": "lost"}]}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, json.loads((HERE.parent / "deck.schema.json").read_text()))
