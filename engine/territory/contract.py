@@ -262,9 +262,27 @@ def _iter(node: dict, value) -> list[Problem]:
     return uniq
 
 
+# What an Ideation document holds once the engine has worked on it. The schema requires none of them: the host starts every new document
+# as ``{}`` and checks each write against the whole schema, so a person's first card on a new board must pass on its own (runner.prepare
+# fills the rest before the engine's first write). The engine's own output is held to the full set here.
+BOARD_MEMBERS = ("schema_version", "title", "focus", "crew", "territories", "greenlit", "run", "board")
+BOARD_PARTS = ("ideas", "themes", "people")
+
+
 def problems(doc: dict) -> list[Problem]:
     """Schema problems of a whole document (what the host would refuse): against Ideation's schema when it has a ``board``."""
     return _iter(schema_of(doc), doc)
+
+
+def _members(doc: dict) -> list[Problem]:
+    """What an engine-written Ideation document lacks of :data:`BOARD_MEMBERS` (the host would take it; the engine never writes one)."""
+    if not is_board(doc):
+        return []
+    out = [Problem("(document)", "required", f"The document has no {k}.") for k in BOARD_MEMBERS if k not in doc]
+    b = doc.get("board")
+    if isinstance(b, dict):
+        out += [Problem(f"board.{k}", "required", f"The board has no {k}.") for k in BOARD_PARTS if k not in b]
+    return out
 
 
 def validate(doc: dict) -> None:
@@ -366,7 +384,7 @@ def known_cites(doc: dict, facts=None, findings=None) -> set[str]:
 def check(doc: dict, *, facts=None, findings=None) -> list[Problem]:
     """Everything the host would refuse plus what only the contract knows. ``facts``/``findings`` given: ids f_ and fi_ must resolve
     in them (LESSONS 7: upstream content must arrive and be read); omitted: only brief: and x_ ids are resolved."""
-    ps = problems(doc)
+    ps = problems(doc) or _members(doc)
     if ps:
         return ps          # structure first: the rules below assume a well-formed document
     out: list[Problem] = list(lint(doc))

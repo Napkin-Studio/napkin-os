@@ -61,8 +61,12 @@ def start(req, caps, settings, jid):
     if step not in MODEL_STEPS + QUICK_STEPS:
         raise bad(f"input.step must be one of {', '.join(MODEL_STEPS + QUICK_STEPS)}")
     data = ctx_data_carried(req.clan)
-    if not data or not isinstance(data.get("board"), dict):
+    if not isinstance(data, dict):
         raise bad("this document has no Ideation board to work on")
+    if not isinstance(data.get("board"), dict):
+        # A new board: the host starts a document as {} (a spin-off from a brief holds only upstream and projection). It is an Ideation
+        # board all the same (only Ideation calls run_ideation): the engine fills the rest from Ideation's seed (runner.prepare).
+        data = {**data, "board": {}}
     runner, _ = RT._engine()
     clan = req.clan or {}
     facts, findings, sources = clan.get("facts"), clan.get("findings"), clan.get("sources")

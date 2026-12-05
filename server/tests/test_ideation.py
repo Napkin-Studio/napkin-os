@@ -220,6 +220,19 @@ def test_insights_land_then_the_five_agents_put_up_their_starters_one_decision_e
     assert host.data["run"]["state"] == "gate", "no Pick gate: the insights never move the run"
 
 
+def test_a_board_spun_off_from_a_brief_holds_only_upstream_and_still_finds_its_insights(srv):
+    """The host starts every document as {}: a board spun off from a brief carries upstream and projection, nothing else."""
+    full = with_brief_no_insights()
+    host = IdeaHost({k: full[k] for k in ("upstream", "projection") if k in full})
+    assert "board" not in host.data
+    replies = step(srv, host, "insights")
+    assert replies[-1]["job"]["state"] == "done", replies[-1]
+    d = host.data
+    assert d["focus"]["insights"] and isinstance(d["board"]["themes"], dict) and d["board"]["ideas"], "the insights, then the starters"
+    assert_every_write_named(host)
+    valid(host)
+
+
 def _agent_wrote(target, n):
     return {"id": f"d_AGENTWROTE{n:03d}", "kind": "edit", "agent": "run_ideation@1.0/core", "actor": "process:middleware", "action": "seed_idea",
             "targets": [f"{DOC}#{target}"], "cites": [], "rationale": "An agent made it."}

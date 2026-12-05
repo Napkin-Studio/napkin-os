@@ -71,7 +71,11 @@ def test_every_ref_resolves_and_no_definition_is_unused():
 
 def test_the_members_are_the_contracts():
     s = contract.ideation_schema()
-    assert s["required"] == ["schema_version", "title", "focus", "crew", "territories", "greenlit", "run", "board"]
+    # The host starts a new document as {} and checks every write against the whole schema, so the schema requires no member: a
+    # person's first card on a new board passes alone. The engine's own output is held to the full set (contract.BOARD_MEMBERS).
+    assert s["required"] == [] and s["definitions"]["board"]["required"] == []
+    assert contract.BOARD_MEMBERS == ("schema_version", "title", "focus", "crew", "territories", "greenlit", "run", "board")
+    assert set(contract.BOARD_MEMBERS) <= set(s["properties"])
     assert not {"expeditions", "journey", "spread", "actions"} & set(s["properties"])
     assert contract.enum("gate_id", board=True) == ("campaigns", "greenlight")
     assert contract.enum("stage_id", board=True) == ("board", "campaigns", "develop", "greenlight", "send")
@@ -347,3 +351,13 @@ def test_the_greenlight_inputs_do_not_read_the_board():
     d["board"]["ideas"]["id_abcdef12"] = {"text": "A new card", "kind": "idea", "by": "person", "state": "live", "at": "2026-12-04T12:00:00Z"}
     d["board_look"]["zoom"] = 2
     assert gates.inputs_hash(d, "greenlight") == before
+
+
+def test_a_new_board_takes_a_persons_first_card_and_the_engine_still_needs_every_member():
+    first = {"board": {"ideas": {"id_0a1b2c": {"text": "Two coffees, one ticket", "kind": "line", "by": "person", "state": "live",
+                                                "at": "2026-12-05T10:00:00Z"}}}}
+    assert contract.problems(first) == [], "what the host checks against the Ideation schema: a bare board passes"
+    ps = contract.check(first)
+    assert {p.words for p in ps} >= {"The document has no crew.", "The board has no themes."}, "what the engine checks: every member"
+    from territory import runner
+    assert contract.check(runner.prepare(first)) == [], "runner.prepare fills the rest"

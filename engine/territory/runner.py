@@ -185,6 +185,10 @@ def prepare(doc: dict) -> dict:
     d = copy.deepcopy(doc)
     for k, v in seed.items():
         d.setdefault(k, copy.deepcopy(v))
+    if board and isinstance(d.get("board"), dict):
+        # A board a person started (their first card) holds only what they wrote: the seed's empty parts fill the rest.
+        for k, v in seed["board"].items():
+            d["board"].setdefault(k, copy.deepcopy(v))
     for k in (() if board else ("finds", "actions")):
         d.setdefault(k, [])
     d["run"].setdefault("approvals", {})

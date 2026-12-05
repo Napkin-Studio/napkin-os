@@ -2970,8 +2970,9 @@ var IdeationLogic = (function () {
    *  draft, draftKind, kindOpen, further, mix, ins, theme, name, editing, edit, said, upEntries, world, cmp, tp, …}. */
   function view(data, ui) {
     data = isObj(data) ? data : {}; ui = isObj(ui) ? ui : {}; ACT = '';
-    if (!Object.keys(data).length) return '<div class="nk"><p class="ib-empty" role="status"><b>Opening the board…</b>The cards, the themes and the campaigns appear in a moment.</p></div>';
-    if (!isObj(data.board)) return '<div class="nk"><p class="ib-empty" role="status"><b>This document has no board.</b>It was made by an older version, or something did not save. Its history is in Decisions, at the bottom right.</p></div>';
+    // A new board is {} (the host starts every document empty; a spin-off holds only upstream): it is an empty board, not one still loading.
+    if (ui && ui.loading) return '<div class="nk"><p class="ib-empty" role="status"><b>Opening the board…</b>The cards, the themes and the campaigns appear in a moment.</p></div>';
+    if (!isObj(data.board)) data = assign({}, data, { board: { ideas: {}, themes: {}, people: {} } });
     var st = stepState(data, ui), M = boardModel(data, ui, st), center, wb = '';
     if (st.at === 'greenlight') {
       var W = typeof IdeationWorld !== 'undefined' ? IdeationWorld : null, wt = W && ui.world ? W.route(data, ui.world) : null;

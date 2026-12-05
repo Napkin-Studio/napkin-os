@@ -33,7 +33,11 @@ Three steps (owner, 2026-12-04):
 
 ## 3. Members
 
-`*` required. Kept from Territories with the same shape: `schema_version*` (const 1), `title*`, `upstream`,
+`*` marks what the engine always writes (`contract.BOARD_MEMBERS`; `board`'s `ideas`, `themes`, `people`). The schema itself
+requires none of them: the host starts every new document as `{}` and checks each write against the whole schema, so a
+person's first card on a new board must pass alone; `runner.prepare` fills the rest from `seed.json` before the engine's
+first write, and `run_ideation` takes a document with no `board` (a spin-off holds only `upstream` and `projection`) as a new
+board. Kept from Territories with the same shape: `schema_version*` (const 1), `title*`, `upstream`,
 `projection`, `finds`, `focus*` (`sources`, `insights`; an insight's `ticked` is optional and unused), `crew*`,
 `territories*`, `greenlit*`, `asks`, `lookups`, `notes`, `sends`, `review`, `run*`. **Not in Ideation:** `expeditions`,
 `journey`, `spread`, `actions`.

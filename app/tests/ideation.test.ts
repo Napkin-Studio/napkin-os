@@ -107,6 +107,18 @@ const view = (h: string) => /<div class="nk" data-view="(\w+)"/.exec(h)?.[1]
 
 // ── the layout ──────────────────────────────────────────────────────────────
 
+test('a new board is {} (the host starts every document empty) or a spin-off’s upstream alone: it shows an empty board, and a card adds to it', () => {
+  for (const d of [{}, { upstream: doc(FIX.ideas).upstream, projection: doc(FIX.ideas).projection }] as Doc[]) {
+    const h = L.view(d, ui0())
+    assert.doesNotMatch(h, /Opening the board/)
+    assert.match(h, /data-act="add"/, 'the typing bar is there')
+    const r = L.act(d, ui0(), { a: 'add', text: 'Two coffees, one ticket' }, ENV)!
+    const { calls } = callsOf(r, d)
+    assert.equal(calls.length, 1)
+    assert.match(String(calls[0][0]), /^board\.ideas\.id_[0-9a-f]+$/)
+  }
+})
+
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
   const items = [
     { id: 'a' }, { id: 'b1', parent: 'a', batch: 'x' }, { id: 'b2', parent: 'a', batch: 'x' }, { id: 'b3', parent: 'a', batch: 'x' },

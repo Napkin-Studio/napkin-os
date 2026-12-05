@@ -5,16 +5,7 @@
   "description": "The Ideation document (ie.napkin.ideation): the room's ideas on a board, grouped into campaign themes and built into one campaign (a route) for each theme, then Greenlight as Territories had it. One schema for the engine, the app and the host; docs/contracts/ideation.md says who writes and reads each member.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schema_version",
-    "title",
-    "focus",
-    "crew",
-    "territories",
-    "greenlit",
-    "run",
-    "board"
-  ],
+  "required": [],
   "properties": {
     "schema_version": {
       "type": "integer",
@@ -2719,11 +2710,7 @@
           "description": "Proposals a person ignored: the ids of the agents' `propose` decisions, so an ignored proposal stays ignored after a reload (Brief's dismissed_proposals). Only a person writes it."
         }
       },
-      "required": [
-        "ideas",
-        "themes",
-        "people"
-      ],
+      "required": [],
       "description": "The room's ideas, the campaign themes and the people. Maps keyed by id, so a card typed while a job runs is neither lost nor contested."
     }
   }
