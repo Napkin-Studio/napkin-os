@@ -231,3 +231,28 @@ def test_a_line_still_not_carried_is_left_for_a_person_not_dropped(monkeypatch, 
     assert out["message_carry"]["unplaced"] == [{"req": "r20", "line": R20_LINE}]
     assert {"req": "r20", "line": R20_LINE} in out["messages"], "the line is kept, so the validator still says it is on no slide"
     assert ("error" in out["message_carry"]) is (carry == "no_reply")
+
+
+def test_the_recorded_fizzwell_deck_puts_r20_on_the_needs_a_person_list(monkeypatch, tmp_path):
+    """Replay offline: the live Fizzwell stage d wrote r20's line in messages and on no work. The deck now lists it for a person, and the
+    validator still calls it an error, because no slide (presented or held) carries it."""
+    for f in ("PITCH_READY", "SHOW_WORK", "FINISH", "RESERVE"):
+        monkeypatch.setattr(spec, f, True)
+    monkeypatch.setattr(run_deck.render_pptx, "render", lambda *a, **k: tmp_path / "deck.pptx")
+    monkeypatch.setattr(run_deck.render_web, "render", lambda *a, **k: None)
+    st = tmp_path / "stages"
+    shutil.copytree(LIVE / "stages", st)
+    out = tmp_path / "out"
+    args = [a for a in _live_args(st, out) if a != "--live"]
+    rep = run_deck.main(args[:-1] + ["deck"])
+    need = rep["needs_you"]
+    assert [(n["kind"], n["req"], n["line"]) for n in need] == [("message_unplaced", "r20", R20_LINE)]
+    deck = json.loads((out / "deck.json").read_text())
+    page = next(deck["slides"][x] for x in deck["order"] if deck["slides"][x].get("role") == "needs_person")
+    shown = [i["text"] for b in page["blocks"] for i in b.get("items") or []] + [page.get("notes") or ""]
+    assert any("r20" in t and R20_LINE in t for t in shown)
+    assert "proudly from Northern Ireland" in need[0]["text"] and "TBC" not in need[0]["text"]
+    errs = [f for f in json.loads((out / "validation.json").read_text()) if f["check"] == "message_carried" and f["level"] == "error"]
+    assert [f["message"].split(":")[0] for f in errs] == ["r20"]
+    assert page["slides" if False else "type"] == "questions" and validate.presented(deck)[-1] != next(
+        x for x in deck["order"] if deck["slides"][x].get("role") == "needs_person"), "the list is not a presented slide"
