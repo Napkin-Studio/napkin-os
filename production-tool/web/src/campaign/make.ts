@@ -23,6 +23,7 @@ import type { JobRunner } from '../jobs/runner'
 import type { Relay } from '../relay'
 import { PAD } from './board'
 import { cardSize } from './card'
+import { masterLink } from './artDirector'
 import { cropBox, previewSize } from './crop'
 import { channelOf, formatById, PACKS_VERSION, type PlanRow } from './formats'
 import { currentMasterAsset, type MasterInfo } from './master'
@@ -141,6 +142,8 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
   canvas.transact((all) => [...all, el], { undoable: true })
   await systemUpdate(doc, (x) => {
     x.format_sets[setId] = set
+    const ml = masterLink(x, set.master, setId)
+    if (ml) x.links[ml.id] = ml
     for (const s of sizes) x.sizes[s.id] = s
   }, `Art Director for ${req.master.label}: ${sizes.length} ${sizes.length === 1 ? 'format' : 'formats'}`)
   canvas.select([el.id])

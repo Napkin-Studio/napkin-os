@@ -3,7 +3,9 @@
 // and status words. Kept apart from the components so fast refresh keeps working.
 
 import type { CanvasElement } from '../canvas/core/canvasAdapter'
-import type { ProductionDocument, Size } from '../contracts/types'
+import type { FormatSet, Link, ProductionDocument, Size } from '../contracts/types'
+import { newId } from '../lib/ulid'
+import { refsList } from '../model/selectors'
 import { formatById, LANES, shortName } from './formats'
 import { channelOfSize, type CampaignDeps } from './make'
 
@@ -52,4 +54,14 @@ export function stageBox(size: Pick<Size, 'delivery'>, room: { w: number; h: num
   const r = size.delivery.width / Math.max(1, size.delivery.height)
   const w = Math.max(40, room.w), h = Math.max(40, room.h)
   return r > w / h ? { w: Math.round(w), h: Math.round(w / r) } : { w: Math.round(h * r), h: Math.round(h) }
+}
+
+/** The system `master` link from a set's master to its Art Director node (core/links.ts), so the canvas draws
+ *  the arrow. A Film node links as itself, a named picture as its reference; an unnamed picture has no link
+ *  end yet, so it has none (its set still knows its master). */
+export function masterLink(d: Pick<ProductionDocument, 'refs' | 'keys'>, master: FormatSet['master'], setId: string): Link | null {
+  const from = master.kind === 'video' ? { kind: 'video' as const, id: master.id }
+    : master.kind === 'picture' ? (() => { const r = refsList(d as ProductionDocument).find((x) => x.node === master.id); return r ? { kind: 'ref' as const, id: r.id } : null })()
+      : master.kind === 'ref' || master.kind === 'frame' || master.kind === 'render' ? { kind: master.kind, id: master.id } : null
+  return from ? { id: newId('link'), v: 1, field_v: {}, from, to: { kind: 'format_set', id: setId }, role: 'master' } : null
 }

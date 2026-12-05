@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasElement } from '../canvas/core/canvasAdapter'
 import type { ProductionDocument, Size } from '../contracts/types'
-import { filtered, oldBoardOf, setElements, stageBox } from './artDirector'
+import { filtered, masterLink, oldBoardOf, setElements, stageBox } from './artDirector'
 import { CARD_W, cardGroups, cardSize, miniBox } from './card'
 
 const size = (id: string, format_id: string, w: number, h: number, status?: Size['status'], media: Size['media'] = 'image'): Size => ({
@@ -70,5 +70,16 @@ describe('a round-1 Campaign board', () => {
   it('only sets still in the document are Art Director nodes', () => {
     const gone = el({ id: 'n4', customData: { kind: 'format_set', id: 'fset_gone' } })
     expect(setElements([inBoard, gone, frame], doc).map((e) => e.id)).toEqual(['n1'])
+  })
+})
+
+describe('the master link', () => {
+  const d = { refs: { ref_1: { id: 'ref_1', node: 'pic_named', key: 'k' } }, keys: {} } as unknown as ProductionDocument
+  it('links a Film node as itself and a named picture as its reference', () => {
+    expect(masterLink(d, { kind: 'video', id: 'video_1' }, 'fset_1')).toMatchObject({ from: { kind: 'video', id: 'video_1' }, to: { kind: 'format_set', id: 'fset_1' }, role: 'master' })
+    expect(masterLink(d, { kind: 'picture', id: 'pic_named' }, 'fset_1')).toMatchObject({ from: { kind: 'ref', id: 'ref_1' }, role: 'master' })
+  })
+  it('has none for an unnamed picture', () => {
+    expect(masterLink(d, { kind: 'picture', id: 'pic_plain' }, 'fset_1')).toBeNull()
   })
 })

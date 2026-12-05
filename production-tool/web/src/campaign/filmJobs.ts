@@ -18,6 +18,7 @@ import { landingWhy } from '../jobs/landing'
 import { jobShot, refsFor } from '../jobs/select'
 import { getBlob } from '../lib/blobs'
 import { cardSize } from './card'
+import { masterLink } from './artDirector'
 import { checksFor } from './checks'
 import { alephRatio, captionBox, captionLayers, cardLength, cropKeys, edlFor, isSocialShape, masterShots, reframeKey, reframesOf, sameShape, shapeOf, type MasterShot } from './film'
 import { endCardFrom, endCardLook, readCut } from '../rooms/timelineModel'
@@ -305,6 +306,8 @@ export async function makeFilmSizes(deps: CampaignDeps, req: FilmRequest, by: Pe
   const linked = sizesBriefOf(d, req.master.id)
   await systemUpdate(doc, (x) => {
     x.format_sets[setId] = set
+    const ml = masterLink(x, set.master, setId)
+    if (ml) x.links[ml.id] = ml
     for (const s of sizes) x.sizes[s.id] = s
     if (linked) {
       const l = briefLink(linked.briefId, { kind: 'format_set', id: setId })
