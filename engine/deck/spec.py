@@ -620,6 +620,12 @@ RESERVE = flag_on("DECK_RESERVE")
 #: generated scene card picture) filling the ad's visual area, else a typographic ad; labelled Mock-up; stage g gets a picture slot per
 #: presented execution (5 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
 MOCKUPS = flag_on("DECK_MOCKUPS")
+#: the straight-through run (owner decision 2026-12-05; deck/autopick.py): the person stops at the storyline only; at gate 2 the engine takes
+#: the blind judge's first route and at gate 3 the idea stage d wrote, each recorded like an approval (by: engine, with the judge's own
+#: reason) so the History says who chose and why, and the person can change the route or the idea later and rebuild from that step. A judge
+#: with no clear pick (a tie, needs_human) or a gate the person has touched still stops. A request's ``stop_at_every_step: true`` holds all
+#: three gates as before. ON by default; DECK_AUTOPICK=0 runs exactly as before (the suite sets it to 0).
+AUTOPICK = flag_on("DECK_AUTOPICK")
 #: The presented slide's title and the most issues it asks about (each a question for the client; the rest are in the appendix list).
 BRIEF_GAPS_TITLE = "What the brief doesn't tell us"
 BRIEF_GAPS_MAX = 5
