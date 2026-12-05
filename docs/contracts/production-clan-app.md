@@ -60,7 +60,7 @@ All under `/api/t/{t}`, session required. Each agency has its own trash: another
 
 ## 9. Document (contract 3)
 
-`assets[].locations` is not written and never trusted when read; `client_id` unchanged; nothing else changes.
+`assets[].locations` is not written and never trusted when read. An asset may carry `poster` when it is a video: this is the `sha256:<hex>` key of a JPEG image asset holding a still. That image may carry `poster_of`, the video's key, and copies the video's `rights`. Both fields are optional; readers must continue to accept older assets without them. Bytes remain external and are addressed by sha256. `client_id` unchanged; nothing else changes.
 
 ## 10. Relay (T3)
 
