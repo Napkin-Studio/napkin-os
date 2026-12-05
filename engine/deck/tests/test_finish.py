@@ -149,6 +149,9 @@ def test_two_spine_slides_that_say_the_same_thing_become_one():
     a, b = {"type": "real_question", "section": "The real question"}, {"type": "chart", "section": "The real question"}
     finish.sections([a, b])
     assert b["section"] == "The barrier"
+    lone = {"type": "chart", "section": "The real question"}   # no real question presented before it (show_work.PITCH_FILL)
+    finish.sections([{"type": "objective", "section": "Objective"}, lone])
+    assert lone["section"] == "The barrier"
 
 
 def test_a_sentence_an_earlier_slide_said_leaves_for_the_notes(fin):

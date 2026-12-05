@@ -206,9 +206,17 @@ def merge_repeat(kept: dict, gone: dict) -> None:
 
 
 def sections(story: list) -> None:
-    """Give a presented slide its own section when the one before it has the same section and is of another type."""
-    for prev, sl in zip(story, story[1:]):
-        if sl["section"] == prev["section"] and sl["type"] != prev["type"] and sl["type"] in ROLE_SECTIONS:
+    """Give a presented slide its own section when the one before it has the same section and is of another type, or when the slide
+    its section is named after is not presented (a chart with no real question before it is the barrier, not 'The real question')."""
+    named = {spec.SLIDE_TYPES.get(t, {}).get("section"): t for t in ("real_question",)}
+    shown = {sl["type"] for sl in story}
+    for i, sl in enumerate(story):
+        if sl["type"] not in ROLE_SECTIONS:
+            continue
+        prev = story[i - 1] if i else None
+        same = prev is not None and sl["section"] == prev["section"] and sl["type"] != prev["type"]
+        orphan = sl["section"] in named and named[sl["section"]] not in shown
+        if same or orphan:
             sl["section"] = ROLE_SECTIONS[sl["type"]]
 
 

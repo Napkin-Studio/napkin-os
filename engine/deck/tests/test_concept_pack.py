@@ -88,8 +88,11 @@ def test_the_concept_slide_goes_first_in_the_appendix_when_the_ten_are_full(monk
 def test_the_concept_slide_is_presented_when_there_is_room(monkeypatch):
     for f in ("SHOW_WORK", "FINISH", "BRIEF_GAPS", "LOOK_V3"):
         monkeypatch.setattr(spec, f, True)
+    monkeypatch.setattr(spec, "PITCH_TARGET", 14)   # room after the pitch fill (show_work.PITCH_FILL: the chart and the audience come first)
     inp = inputs.load(FIX / "brief_object.json")
     inp.brief_issues = []
-    d = assemble.build(inp, _st(n_exec=2), client="Lumen Water", project="Water saving", fmt="pitch", profile=profiles.load("agency_pitch"))
+    prof = profiles.load("agency_pitch")
+    prof = {**prof, "length": {**(prof.get("length") or {}), "target": 14}}   # room for every optional slide after the pitch fill
+    d = assemble.build(inp, _st(n_exec=2), client="Lumen Water", project="Water saving", fmt="pitch", profile=prof)
     roles = [show_work.role(d["slides"][x]) for x in validate.presented(d)]
     assert "concept" in roles and roles.index("concept") > roles.index("execution") and roles[-1] == "next_step"
