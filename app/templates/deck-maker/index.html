@@ -1936,7 +1936,7 @@ var DeckLogic = (function () {
   /** What each activity is called. The state is always words as well as a ring: never colour alone. */
   var ACTIVITY_WORD = {
     work: 'Working', write: 'Writing', think: 'Thinking', read: 'Reading', check: 'Checking', human: 'Needs you',
-    error: 'Failed, retrying', complete: 'Done', waiting: 'Waiting', handoff: 'Handing off'
+    error: 'Failed', complete: 'Done', waiting: 'Waiting', handoff: 'Handing off'
   };
   /** This app's activities as the engine's states (idle, working, handoff, needs, done). A failure needs a person too. */
   var ENGINE_STATE = {
@@ -2167,11 +2167,16 @@ var DeckLogic = (function () {
    * What a failed step says to a person: its own message when it reads as words, and a plain sentence when it is a program error (a Python
    * 'TypeError: can only concatenate str (not "float") to str' means nothing to the person who pressed Build; UAT 2026-11-23). Never throws.
    */
+  function isCostCap(err) {
+    var e = isObj(err) ? err : {};
+    return e.type === 'cost_cap' || e.code === 'cost_cap' || /cost cap|spend limit/i.test(String(e.message || ''));
+  }
+  var COST_CAP_LEDE = 'This deck reached its spend limit, so the run stopped. What was written is kept, and nothing more will be spent on it without a person\u2019s go-ahead.';
   function plainError(message, retry) {
     var m = String(message == null ? '' : message).trim();
     var technical = /Traceback|\b[A-Za-z]*(Error|Exception)\b\s*:|can only concatenate|NoneType|object is not (subscriptable|iterable|callable)|object has no attribute|unhashable|KeyError|IndexError|\bat line \d+/.test(m);
-    if (!m) return retry ? 'A step did not finish. It is trying again by itself.' : 'A step did not finish. Try it again.';
-    if (technical) return 'A step could not read something it was given, so it stopped. Nothing you wrote is lost. ' + (retry ? 'It is trying again by itself.' : 'Try it again; if it stops again, tell us which deck it was.');
+    if (!m) return retry ? 'A step did not finish, so the run stopped. Nothing you wrote is lost. Try again picks up at the step that failed.' : 'A step did not finish. Try it again.';
+    if (technical) return 'A step could not read something it was given, so the run stopped. Nothing you wrote is lost. ' + (retry ? 'Try again picks up at the step that failed.' : 'Try it again; if it stops again, tell us which deck it was.');
     return m;
   }
 
@@ -2184,7 +2189,7 @@ var DeckLogic = (function () {
   function runView(run, deck) {
     var r = isObj(run) ? run : {}, dk = isObj(deck) && isObj(deck.slides) ? deck : { order: [], slides: {} };
     var stages = Array.isArray(r.stages) ? r.stages.filter(isObj) : [];
-    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false };
+    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false, costCap: false };
     var fill = function (o) { Object.keys(o).forEach(function (k) { base[k] = o[k]; }); return base; };
     try {
       if (isObj(r.gate)) return fill({ kind: 'gate', stage: String(r.gate.id || '') });
@@ -2195,11 +2200,12 @@ var DeckLogic = (function () {
         var err = isObj(r.error) ? r.error : {}, retry = err.retryable !== false;
         var fs = failed || byId(err.stage) || byId(r.stage);
         var fc = copyFor(fs, who.agent);
-        var rows = itemRows(fs, fc, dk, retry ? 'Failed, retrying' : 'Failed');
+        var rows = itemRows(fs, fc, dk, 'Failed');
+        var cap = isCostCap(err);
         return fill({
-          kind: 'failed', title: 'Something failed', head: fc.head, grid: !!fc.grid, retryable: retry,
+          kind: 'failed', title: cap ? 'The deck reached its spend limit' : 'Something failed', head: fc.head, grid: !!fc.grid, retryable: cap ? false : retry, costCap: cap,
           changeType: /type picker/i.test(String(err.message || '')),   // the engine refused a type change that needs the person's yes: the Change sheet is where it is given
-          lede: plainError(err.message, retry),
+          lede: cap ? COST_CAP_LEDE : plainError(err.message, retry),
           stage: fs ? String(fs.id) : String(err.stage || r.stage || ''),
           items: rows.filter(function (x) { return !x.tail; }), tail: rows.filter(function (x) { return x.tail; }).map(function (x) { return x.title; })
         });
@@ -2778,6 +2784,7 @@ var DeckProd = (function () {
   function onBuildReply(res) {
     var j = JOB, err = hostErr(res);
     if (!j) return;
+    j.pollFails = 0;   // a reply, good or bad, means the engine answered: an earlier lost poll is forgiven
     if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err); return; }
     var b = mwBody(res);
     var refused = landingRefusal(b);
@@ -2799,7 +2806,27 @@ var DeckProd = (function () {
   }
   function pollBuild() {
     if (!JOB || !JOB.id || !ownJob(JOB)) return;
-    window.clan.apiProxy('middleware', { task: 'job_status', input: { job_id: JOB.id } }).then(onBuildReply, buildUnreachable);
+    window.clan.apiProxy('middleware', { task: 'job_status', input: { job_id: JOB.id } }).then(onBuildReply, pollUnreachable);
+  }
+  /**
+   * One lost poll is not a lost build: the engine may be running the job still. Ask again after 2, 4 and 6 s; only the fourth
+   * miss in a row marks the build failed (and keeps the job id, so a reload picks the job up again).
+   */
+  var POLL_RETRY_MS = [2000, 4000, 6000];
+  function pollUnreachable(e) {
+    var j = JOB;
+    if (!j) return;
+    var n = j.pollFails || 0;
+    if (n < POLL_RETRY_MS.length) {
+      j.pollFails = n + 1;
+      if (n === 0) toast('Lost touch with the engine for a moment. Checking again; the build may still be running.');
+      clearTimeout(j.t);
+      j.t = setTimeout(pollBuild, POLL_RETRY_MS[n]);
+      return;
+    }
+    j.pollFails = 0; j.state = 'failed';
+    j.error = 'This page lost touch with the engine, so it cannot say how the build is going. The deck may still be building: reload the page to pick it up again.';
+    render(); toast(j.error);   // the job id stays stored: a reload resumes it
   }
   function buildUnreachable(e) {
     if (!JOB) return;
@@ -3852,7 +3879,8 @@ var DeckProd = (function () {
   function waitingCard() {
     var line = !mwKnown() ? mwWaitWords() + (PENDING_BUILD ? ' Your build starts as soon as it answers.' : '') : 'Not connected to this document yet';
     return '<div class="card wait" style="padding:20px;margin-top:16px"><div style="font-size:16px;font-weight:700">Waiting for the engine</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0;margin-top:2px">' + esc(line) + '</div>' +
-      '<div class="rule"></div><p class="note">Once the engine is connected it runs to the next gate and stops there.</p></div>';
+      '<div class="rule"></div><p class="note">Once the engine is connected it runs to the next gate and stops there. ' + (!mwKnown() ? 'This page keeps checking by itself; nothing needs you.' : 'If it stays this way, go back to Start or reload the page to check again.') + '</p>' +
+      (mwKnown() ? '<div style="margin-top:12px"><button class="btn" data-go="start">Back to Start</button></div>' : '') + '</div>';
   }
 
   /** One mark for a content-box row: done, now (a small turning arc), still to come, failed, or to supply. */
@@ -3861,6 +3889,13 @@ var DeckProd = (function () {
     return '<span class="mk ' + st + '" aria-hidden="true">' + (st === 'done' ? '✓' : st === 'failed' || st === 'supply' ? '!' : '') + '</span>';
   }
   var PILL_TONE = { done: 'ok', now: 'warn', pending: 'wait', failed: 'fail', supply: 'warn' };
+
+  /** What the content box says when the step has listed no work: what is happening and what to do, never a blank. */
+  var EMPTY_RUN = {
+    running: 'The agent has started this step but has not listed its work yet. This page updates by itself when it does.',
+    failed: 'The run stopped before this step listed any work. Nothing was lost.',
+    done: 'The run finished without listing its slides here. Open the deck to see what was built.'
+  };
 
   /** The running, failed and done views: title, the line under it, the content box of what is being done, then the action. */
   function runBody(v) {
@@ -3875,12 +3910,13 @@ var DeckProd = (function () {
         }).join('');
     var tail = v.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
     var act = v.kind === 'done' ? '<div style="margin-top:18px"><button class="btn go big" data-go="review">Open the deck</button></div>'
+      : v.kind === 'failed' && v.costCap ? '<div style="margin-top:18px" data-cost-cap><span class="note">Nothing you approved is lost. Ask a person on your team who can approve more spend to go ahead.</span></div>'
       : v.kind === 'failed' ? '<div style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn big' + (v.retryable ? '' : ' go') + '" style="padding:0 20px;font-size:14px" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
         (v.changeType ? '<button type="button" class="btn big go" style="padding:0 20px;font-size:14px" data-dask="1">Change deck type</button>' : '') +
-        '<span class="note">Nothing you approved is lost. The run starts again from this step.</span></div>' : '';
+        '<span class="note">Nothing you approved is lost. Try again starts from the step that failed.</span></div>' : '';
     return '<h1 class="sm" style="margin-bottom:6px">' + esc(v.title) + '</h1>' +
       '<p class="note" style="font-size:15px;max-width:600px;margin-bottom:20px">' + esc(v.lede) + '</p>' +
-      '<div class="card cbox' + (v.kind === 'failed' ? ' failed' : '') + '" data-run="' + esc(v.kind) + '"><div class="cbox-h eyebrow">' + esc(v.head) + '</div>' + (rows || '<div class="crow pending"><span class="note">Nothing to show yet.</span></div>') + tail + '</div>' + act;
+      '<div class="card cbox' + (v.kind === 'failed' ? ' failed' : '') + '" data-run="' + esc(v.kind) + '"><div class="cbox-h eyebrow">' + esc(v.head) + '</div>' + (rows || '<div class="crow pending"><span class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</span></div>') + tail + '</div>' + act;
   }
 
   // ── the deck's own status, on Review and Present (phase 4): the Approval agent asks for sign-off ──
@@ -4002,7 +4038,7 @@ var DeckProd = (function () {
 
   function review(s) {
     var ids = L.presented(s.deck);
-    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm" style="margin-top:40px">No deck yet</h1><p class="lede" style="margin-top:8px">Build a deck first. Nothing to review until the engine has written one.</p>' + (LANDING_ERROR ? '<p class="lede" style="margin-top:8px"><strong>' + esc(LANDING_ERROR) + '</strong></p>' : '') + '</main>';
+    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm" style="margin-top:40px">No deck yet</h1><p class="lede" style="margin-top:8px">Nothing to review until the engine has written a deck. If a build is under way, follow it on Build.</p><div style="margin-top:16px"><button class="btn go big" data-go="build">See the build</button> <button class="btn big" data-go="start">Back to Start</button></div>' + (LANDING_ERROR ? '<p class="lede" style="margin-top:8px"><strong>' + esc(LANDING_ERROR) + '</strong></p>' : '') + '</main>';
     // The appendix opens in the rail when the deck names its slides (appendix_ids, or slide.appendix); a count alone stays a count.
     var ax = L.appendixOf(s.deck), ds = L.deckApproval(s.raw);
     if (!view.slide || (ids.indexOf(view.slide) < 0 && ax.ids.indexOf(view.slide) < 0)) view.slide = ids[Math.min(3, ids.length - 1)];

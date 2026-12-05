@@ -226,7 +226,7 @@ run:
     status: done
   - id: check
     name: Check
-    sub: Failed, retrying
+    sub: Failed
     status: failed
     items:
     - text: €150k budget · Brief, budget and scope
@@ -289,7 +289,7 @@ run:
     at: '2026-11-03T10:52:00Z'
   error:
     stage: check
-    message: A check did not finish. It is trying again by itself.
+    message: A check did not finish, so the run stopped. Nothing you wrote is lost. Try again picks up at that step.
     retryable: true
 deck:
   meta:

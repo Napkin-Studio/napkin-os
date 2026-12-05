@@ -246,7 +246,8 @@ test('the notes a person reads carry no evidence block and no id', () => {
 test('a program error is never shown to a person as the reason a step failed', () => {
   const raw = 'TypeError: can only concatenate str (not "float") to str'
   assert.doesNotMatch(L.plainError(raw, true), /TypeError|concatenate/)
-  assert.match(L.plainError(raw, true), /trying again by itself/)
+  assert.match(L.plainError(raw, true), /Try again picks up at the step that failed/)
+  assert.doesNotMatch(L.plainError(raw, true), /by itself/)
   assert.match(L.plainError(raw, false), /Try it again/)
   assert.equal(L.plainError('The cost cap for this deck is reached.', false), 'The cost cap for this deck is reached.')
   assert.match(L.plainError('', true), /did not finish/)
@@ -663,7 +664,7 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
     addEventListener: (t: string, f: (e: unknown) => void) => { (handlers['win:' + t] ||= []).push(f) },
   }
   const timers: { fn: () => void; ms: number }[] = []   // with opts.timers the page's timeouts wait here until a test runs them
-  const fakeTimeout = (fn: () => void, ms: number) => { if (ms >= 3000) return 0; timers.push({ fn, ms }); return timers.length }   // the toast's own timer is not a poll
+  const fakeTimeout = (fn: () => void, ms: number) => { if (ms >= 3000 && ms !== 4000 && ms !== 6000) return 0; timers.push({ fn, ms }); return timers.length }   // the toast's own timer is not a poll
   const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
   const ss = opts.session
   const sessionStorage = ss ? { getItem: (k: string) => ss.get(k) ?? null, setItem: (k: string, v: string) => { ss.set(k, String(v)) }, removeItem: (k: string) => { ss.delete(k) } } : undefined
@@ -1206,8 +1207,8 @@ test('agentState: every row of the table', () => {
   assert.deepEqual(plain(pick({ state: 'gate', stages: [], gate: { id: 'storyline', agent: 'review' } })), ['review', 'human', 'Needs you'])
   assert.deepEqual(plain(pick({ state: 'gate', stages: [], gate: { id: 'x' }, agent: { key: 'copy', activity: 'write' } })), ['copy', 'human', 'Needs you'])
   // failed is an error, on the failed stage's agent
-  assert.deepEqual(plain(pick({ state: 'building', stages: stg([['inputs', 'done'], ['copy', 'failed']]) })), ['copy', 'error', 'Failed, retrying'])
-  assert.deepEqual(plain(pick({ state: 'failed', stages: [] })), ['deck', 'error', 'Failed, retrying'])
+  assert.deepEqual(plain(pick({ state: 'building', stages: stg([['inputs', 'done'], ['copy', 'failed']]) })), ['copy', 'error', 'Failed'])
+  assert.deepEqual(plain(pick({ state: 'failed', stages: [] })), ['deck', 'error', 'Failed'])
   // done is complete
   assert.deepEqual(plain(pick({ state: 'done', stages: [] })), ['deck', 'complete', 'Done'])
   // nothing running (no live feed): the stage's agent, waiting
@@ -1228,7 +1229,7 @@ test('agentState: every row of the table', () => {
   assert.deepEqual(plain(pick({ state: 'building', stages: withNow('copy'), agent: { key: 'dex', activity: 'work' } })), ['copy', 'waiting', 'Waiting'])
   assert.deepEqual(plain(pick({ state: 'building', stages: [], agent: { key: '__proto__' } })), ['brief', 'waiting', 'Waiting'])
   assert.deepEqual(plain(pick({ state: 'gate', stages: withNow('storyline'), gate: { id: 'storyline' }, agent: { key: 'dex', activity: 'write' } })), ['strategy', 'human', 'Needs you'])
-  assert.deepEqual(plain(pick({ state: 'failed', stages: stg([['inputs', 'done'], ['check', 'failed']]), agent: { key: 'dex' } })), ['review', 'error', 'Failed, retrying'])
+  assert.deepEqual(plain(pick({ state: 'failed', stages: stg([['inputs', 'done'], ['check', 'failed']]), agent: { key: 'dex' } })), ['review', 'error', 'Failed'])
   assert.deepEqual(plain(pick({ state: 'done', stages: [], agent: { key: 'dex', activity: 'complete' } })), ['deck', 'complete', 'Done'])
   const dex = L.agentState({ state: 'building', stages: withNow('copy'), agent: { key: 'dex', activity: 'write', step_index: 2, step_total: 7, to: 'deck' } })
   assert.deepEqual(plain([dex.step_index, dex.handoff, dex.to]), [null, false, null], 'nothing is read from a feed the app does not know')
@@ -1375,11 +1376,11 @@ test('runView: a failure shows the failed stage\'s items, the one running marked
   const f = fixture('failed'), v = L.runView(f.run, f.deck)
   assert.deepEqual(plain([v.title, v.stage, v.retryable, v.lede]), ['Something failed', 'check', true, f.run.error.message])
   assert.deepEqual(plain(v.items.map(x => x.status)), ['done', 'done', 'failed', 'pending', 'pending'])
-  assert.equal(v.items[2].pill, 'Failed, retrying')
+  assert.equal(v.items[2].pill, 'Failed')
   const hard = { ...f.run, error: { stage: 'check', message: 'x', retryable: false } }
   assert.equal(L.runView(hard, f.deck).items[2].pill, 'Failed')
   assert.equal(L.agentState(hard).word, 'Failed') // never "retrying" when it will not
-  assert.equal(L.agentState(f.run).word, 'Failed, retrying')
+  assert.equal(L.agentState(f.run).word, 'Failed')
 })
 
 test('runView: done lists the pitch and appendix slides, then each fact to supply by its slide', () => {
@@ -1558,10 +1559,10 @@ test('Build, failed: a failed run opens on Build with the failure, the failed ro
   assert.ok(h.includes('aria-current="step">Build<'), 'failed routes to Build, not Start')
   assert.ok(h.includes('>Something failed</h1>') && h.includes(f.run.error.message))
   assert.match(rightAside(h), /data-status="error"[\s\S]*data-nk-agent="review" data-nk-state="needs"[^>]*aria-hidden="true"[\s\S]*>Review agent</)
-  assert.ok(rightAside(h).includes('<div class="sword err">Failed, retrying</div>'))
+  assert.ok(rightAside(h).includes('<div class="sword err">Failed</div>'))
   const b = box(h)!
   assert.equal(b[1], 'failed')
-  assert.ok(b[2].includes('class="crow failed"') && b[2].includes('<span class="pill fail">Failed, retrying</span>'))
+  assert.ok(b[2].includes('class="crow failed"') && b[2].includes('<span class="pill fail">Failed</span>'))
   assert.match(h, /<button class="btn big" [^>]*data-retry="check">Try again now<\/button>/)
   assert.ok(h.includes('<span class="ring failed" aria-hidden="true">!</span>'), 'the stage list marks the failed stage')
   m.click({ retry: 'check' })
@@ -2483,6 +2484,100 @@ test('a job that fails says the engine\'s message', async () => {
   m.timers.shift()!.fn(); await settle()
   assert.match(m.toastEl.textContent, /The engine stopped: the model said no/)
   assert.equal(m.timers.length, 0)
+})
+
+/** A host api-proxy that answers each call in turn with a reply, or loses it (a rejected call) when the step is 'lost'. */
+function flaky(...steps: (unknown | 'lost')[]) {
+  const calls: string[] = []
+  const apiProxy = (_k: string, p: { task: string }) => {
+    calls.push(p.task)
+    const st = steps[Math.min(calls.length - 1, steps.length - 1)]
+    return st === 'lost' ? Promise.reject(new Error('socket closed')) : Promise.resolve(st)
+  }
+  return { calls, apiProxy }
+}
+
+test('a lost poll is asked again after 2, 4 and 6 s, and a later answer clears it: the build is not marked failed', async () => {
+  const p = flaky(reply('queued'), 'lost', 'lost', reply('running'))
+  const m = mount(buildData(gateRun()), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({}, 'approve'); await settle()
+  m.timers.shift()!.fn(); await settle()          // poll 1 is lost
+  assert.deepEqual(m.timers.map(t => t.ms), [2000], 'asks again after 2 s')
+  assert.match(m.toastEl.textContent, /Lost touch with the engine for a moment/)
+  m.timers.shift()!.fn(); await settle()          // poll 2 is lost
+  assert.deepEqual(m.timers.map(t => t.ms), [4000], 'then after 4 s')
+  m.timers.shift()!.fn(); await settle()          // poll 3 answers: running
+  assert.equal(m.timers.length, 1, 'polling goes on at the normal pace')
+  assert.ok(m.timers[0].ms < 3000)
+  assert.doesNotMatch(m.app.innerHTML, /lost touch with the engine, so it cannot say/)
+  assert.doesNotMatch(m.toastEl.textContent, /reload the page/)
+})
+
+test('a poll lost four times in a row marks the build failed, says the deck may still be building, and keeps the job to resume', async () => {
+  const p = flaky(reply('queued'), 'lost')
+  const sess = new Map<string, string>()
+  const m = mount(buildData(gateRun()), middleware(true), {}, { apiProxy: p.apiProxy, timers: true, manifest: { document_id: 'doc-lost' }, session: sess })
+  await settle()
+  m.click({}, 'approve'); await settle()
+  m.timers.shift()!.fn(); await settle()
+  const waits: number[] = []
+  while (m.timers.length) { waits.push(m.timers[0].ms); m.timers.shift()!.fn(); await settle() }
+  assert.deepEqual(waits, [2000, 4000, 6000], 'three more asks, no more')
+  assert.equal(p.calls.filter(t => t === 'job_status').length, 4)
+  assert.match(m.toastEl.textContent, /may still be building: reload the page to pick it up again/)
+  assert.ok([...sess.values()].some(v => v.includes('job_1')), 'the job id stays stored so a reload resumes it')
+})
+
+test('Build, failed and retryable: it says the run stopped and where Try again starts, and never claims it is trying again', () => {
+  const f = fixture('failed'), h = mount(f).app.innerHTML
+  assert.doesNotMatch(h, /trying again|retrying|by itself/i)
+  assert.match(h, /Try again starts from the step that failed/)
+  assert.match(h, />Try again now<\/button>/)
+  assert.equal(L.agentState(f.run).word, 'Failed')
+  assert.match(L.plainError('', true), /run stopped[\s\S]*Nothing you wrote is lost[\s\S]*Try again picks up at the step that failed/)
+})
+
+test('Build, spend limit: no Try again, plain words that nothing more is spent without a person\'s go-ahead', () => {
+  const f = fixture('failed')
+  f.run.error = { stage: 'check', message: 'The run stopped at its cost cap of 5.00 USD (spent 5.02). Raise NAPKIN_DECK_MAX_USD to go on; what was written stays.', retryable: false }
+  const h = mount(f).app.innerHTML
+  assert.ok(h.includes('>The deck reached its spend limit</h1>'))
+  assert.match(h, /reached its spend limit, so the run stopped[\s\S]*nothing more will be spent on it without a person/)
+  assert.equal(h.includes('data-retry="check"'), false, 'no Try again button')
+  assert.ok(h.includes('data-cost-cap'))
+  assert.doesNotMatch(h, /NAPKIN_DECK_MAX_USD|USD/)
+  const v = L.runView(f.run, f.deck)
+  assert.deepEqual(plain([v.kind, v.retryable, v.costCap]), ['failed', false, true])
+  // an error that names its type is read the same, whatever its words
+  const typed = { ...f.run, error: { stage: 'check', message: 'stopped', retryable: false, type: 'cost_cap' } }
+  assert.equal(L.runView(typed, f.deck).costCap, true)
+  assert.equal(L.runView(fixture('failed').run, f.deck).costCap, false)
+})
+
+test('Build, waiting for the engine: says what happens next and where to go, not a blank end', () => {
+  const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' } }, run: { state: 'building', stages: [{ id: 'inputs', name: 'Reading', status: 'now' }] } })
+  m.click({ go: 'build' })
+  const h = m.app.innerHTML
+  assert.match(h, /Waiting for the engine/)
+  assert.match(h, /keeps checking by itself; nothing needs you|go back to Start or reload the page/)
+})
+
+test('Build, a running step with no items says why and what to do instead of "Nothing to show yet"', () => {
+  const run = { state: 'building', stages: [{ id: 'inputs', name: 'Reading', status: 'now' }], agent: { key: 'brief', activity: 'read' } }
+  const h = mount(buildData(run)).app.innerHTML
+  assert.doesNotMatch(h, /Nothing to show yet/)
+  assert.match(h, /data-empty-run="running">The agent has started this step but has not listed its work yet\. This page updates by itself/)
+})
+
+test('Review with no deck gives a way on: the build and Start', () => {
+  const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'x' } } })
+  m.click({ go: 'review' })
+  const h = m.app.innerHTML
+  assert.match(h, />No deck yet</)
+  assert.match(h, /data-go="build">See the build</)
+  assert.match(h, /data-go="start">Back to Start</)
+  assert.doesNotMatch(h, /Build a deck first/)
 })
 
 test('the Start screen says it builds with the engine and stops at the first gate, once there is one', async () => {
