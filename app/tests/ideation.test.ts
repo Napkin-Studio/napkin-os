@@ -119,6 +119,15 @@ test('a new board is {} (the host starts every document empty) or a spin-off’s
   }
 })
 
+test('a card’s Said by, with nobody in the room named yet, says how to name them instead of an empty row', () => {
+  const d = doc(FIX.empty)
+  const r = L.act(d, ui0(), { a: 'add', text: 'Two coffees, one ticket' }, ENV)!
+  const id = String((callsOf(r, d).calls[0] as unknown[])[0]).split('.').pop()!
+  d.board.ideas[id] = { text: 'Two coffees, one ticket', kind: 'idea', by: 'person', state: 'live', at: ENV.now }
+  d.board.people = {}
+  assert.match(L.view(d, ui0({ sel: id })), /Nobody in the room is named yet/)
+})
+
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
   const items = [
     { id: 'a' }, { id: 'b1', parent: 'a', batch: 'x' }, { id: 'b2', parent: 'a', batch: 'x' }, { id: 'b3', parent: 'a', batch: 'x' },

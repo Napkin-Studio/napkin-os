@@ -2894,7 +2894,10 @@ var IdeationLogic = (function () {
     h += ui.editing === i.id ? field('ibEdit', ui.edit != null ? ui.edit : i.text, 'The words, press Enter', 'The card’s words') : '<p class="ib-quote">' + esc(i.text) + '</p>';
     h += '<p class="note">' + esc(made) + (a ? '' : ' <button type="button" class="lnk" data-edit="' + attr(i.id) + '">' + (ui.editing === i.id ? 'Keep the words' : 'Change the words') + '</button>') + '</p>';
     h += '<div class="seg" role="group" aria-label="What kind of card this is">' + KINDS.map(function (k) { return '<button type="button" data-setkind="' + k.key + '" aria-pressed="' + (kindOf(i.kind).key === k.key) + '">' + esc(k.name) + '</button>'; }).join('') + '</div>';
-    if (!a) h += sec('Said by', '<div class="seg" role="group" aria-label="Who said it">' + peopleList(data).filter(function (p) { return !p.out || p.id === i.who; }).map(function (p) { return '<button type="button" data-setwho="' + attr(p.id) + '" aria-pressed="' + (i.who === p.id) + '">' + esc(p.name) + '</button>'; }).join('') + '</div>');
+    var sayers = peopleList(data).filter(function (p) { return !p.out || p.id === i.who; });
+    // With nobody named in the room yet, say how to name them, not an empty row (the live walk, 2026-12-05).
+    if (!a) h += sec('Said by', sayers.length ? '<div class="seg" role="group" aria-label="Who said it">' + sayers.map(function (p) { return '<button type="button" data-setwho="' + attr(p.id) + '" aria-pressed="' + (i.who === p.id) + '">' + esc(p.name) + '</button>'; }).join('') + '</div>'
+      : '<p class="note">Nobody in the room is named yet. Add names with the + beside the typing bar, then pick who said each card.</p>');
     // A proposal beside a card a person placed: what an agent would do instead (contract §4, Held).
     var pr = ui.chain && ui.docId ? proposalAt(ui.chain, ui.docId, 'board.ideas.' + i.id + '.theme', i.theme, ignoredOf(data, ui)) : null, pt = pr ? themeOf(data, pr.proposed_value) : null;
     if (pr && pt) h += '<div class="sug" style="margin-top:6px"><span class="lbl">' + esc(AGENTS[agentOfDecision(pr)].name + ' proposes') + '</span><span>' + esc('The ' + AGENTS[agentOfDecision(pr)].name + ' would put this in ' + q(pt.name) + '. You placed it, so it stays where it is unless you accept.') + '</span>' +
