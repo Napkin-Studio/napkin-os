@@ -359,7 +359,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 @media (max-width:640px){.cgrid{grid-template-columns:minmax(0,1fr)}}
 
 /* screen 3 */
-.review{display:grid;grid-template-columns:208px minmax(0,1fr) 320px;gap:20px;padding:12px 20px 24px;margin:0 auto;align-items:start}
+.review{display:grid;grid-template-columns:208px minmax(0,1fr) 340px;gap:20px;padding:12px 20px 24px;margin:0 auto;align-items:start}
 .rail{padding:12px 10px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
 /* one-booth: each rail item is compact and aligned, as a slide navigator is: the preview on top, then the number and the
    title on one line, then one small status line (its section after it). About six previews fit at 900px high. */
@@ -423,15 +423,10 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .slide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:10px;color:var(--ink3)}
 .ph{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.9em;color:var(--warn-fg);background:var(--warn-bg);border-radius:var(--r-md);padding:2px 8px}
 .ph i{font-style:normal;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
-.tabs{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px;margin-bottom:14px}
-.tabs button{flex:1;height:30px;border:0;border-radius:var(--r-sm);font-size:12px;font-weight:600;background:transparent;color:var(--ink2)}
-.tabs button[aria-selected="true"]{background:var(--ink);color:var(--paper)}
 .ev{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-md);padding:12px;margin-bottom:10px}
 .ev .id{font-family:var(--f-mono);font-size:11px;color:var(--tool-ink);margin-bottom:4px}
 .side{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--barh) + 20px)}
 /* the deck's own status (Review, Present): the Approval agent's circle and its word; Approve the deck; the appendix */
-.lcol{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
-.lcol .rail{position:static;max-height:none;overflow:visible}
 .dstat{display:inline-flex;align-items:center;gap:8px;flex:none}
 .dword{font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--warn-fg)}
 .dword.ok{color:var(--ok-fg)}
@@ -495,7 +490,28 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 /* ── deck-booth: the Booth, as Brief and Research have it (features/booth.clan; mock panel-v3, B · Full) ──
    The right column of Build and Review is the Booth: its head (Booth, Hide), then what is picked, by kind (a slide, a beat,
    a route, a check, a line of the confirm list, a held-back slide), else the whole view. Hidden, its column closes and a tab
-   on the window's right edge brings it back; ] does both. At 1100px and below nothing hides. Every control is 44px. */
+   on the window's right edge brings it back; ] does both. At 1100px and below nothing hides. Every control is 44px.
+   one-booth (package 27): it is ONE panel, shaped as Research's inspector and Brief's side tab: the head, on Review a small
+   view switch (Slide, Evidence, Checks, Needs you, History), the agent's line (role=status), then one body. Nothing in the
+   body is a card of its own: its parts are sections split by a hairline. */
+.booth{padding:0 18px 18px;gap:16px;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-paper);color:var(--nd-ink)}
+.booth>*{flex-shrink:0;min-width:0}
+.booth>.booth-hd{margin:0 -18px;padding:4px 10px 4px 18px}
+.booth-sw{display:flex;margin:-16px -18px 0;border-bottom:1px solid var(--nd-line);background:var(--nd-card);position:sticky;top:0;z-index:2}
+.booth-sw button{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:0 6px;border:0;background:transparent;font:600 12px var(--font-ui);color:var(--nd-muted);white-space:nowrap}
+.booth-sw button+button{border-left:1px solid var(--nd-line)}
+.booth-sw button:hover{color:var(--nd-ink)}
+.booth-sw button[aria-pressed="true"]{background:var(--ag-act);color:var(--ag-act-ink)}
+.booth-sw .sw-ct{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 10px/16px var(--font-ui);text-align:center}
+.booth>.side-agent{margin:-16px -18px 0;padding:10px 18px;border-bottom:1px solid var(--nd-line)}
+.booth>.side-agent .u-row{flex-wrap:nowrap}
+.booth>.side-agent .dk-st{flex:none;text-align:right}
+.booth>.side-agent .dk-st .sword{margin-top:0}
+.bbody{display:flex;flex-direction:column;gap:14px;min-width:0}
+.bbody>*+*{border-top:1px solid var(--line-soft);padding-top:14px}
+.bbody>.card,.bbody>.frost,.bbody>.bview{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.bhint{font-size:13px;line-height:1.5;color:var(--ink3)}
+.bbody h4{margin:0 0 6px;font:700 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
 .booth-hd{display:flex;align-items:center;gap:8px;padding:0 0 8px 4px;border-bottom:1px solid var(--nd-line)}
 .booth-hd .booth-nm{font:500 10.5px var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--nd-muted)}
 .booth-hd .booth-sp{flex:1}
@@ -510,7 +526,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .booth-edge.has .booth-ct{display:block}
 .booth-back{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper);font-size:12px;font-weight:600;color:var(--ink)}
 .booth-back:hover{border-color:var(--ink3)}
-.bview{display:flex;flex-direction:column;gap:14px;padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-paper)}
+.bview{display:flex;flex-direction:column;gap:14px}
 .bview h3{font-size:17px;line-height:1.3;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
 .bview h4{margin:0 0 6px;font:700 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
 .bview .bv-list{list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45}
@@ -573,7 +589,7 @@ span[data-source]{font-size:12px;color:var(--tool-ink);background:var(--tool-sof
 label.note[for="picWords"]{display:block}
 @media (max-width:1100px){
   .start,.build,.review,.present{grid-template-columns:minmax(0,1fr);padding:20px 16px 48px}
-  .rail,.side,.lcol{position:static;max-height:none}
+  .rail,.side{position:static;max-height:none}
   .bar{flex-wrap:wrap;height:auto;padding:8px 16px}
   h1{font-size:34px}
 }
@@ -3121,7 +3137,7 @@ var DeckBooth = (function () {
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
   var QUEUED_CHANGE = 'Queued. This change applies the next time the deck is built. Nothing on the slide has changed yet.';
   var CHANGE_WORDS = { shorter: 'Shorter', add_figure: 'Add the figure', rephrase: 'Say it another way' };
-  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null, about: false, notesOpen: false };   // sel: what the Booth shows (deck-booth); about, notesOpen: Review's two strips (deck-big-slide)
+  var view = { screen: null, slide: null, tab: 'slide', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null, about: false, notesOpen: false };   // sel: what the Booth shows (deck-booth), tab: the Booth's view on Review (one-booth); about, notesOpen: Review's two strips (deck-big-slide)
   var qdraft = {}; // free-text answers typed but not saved, by question id
   var pending = {}; // inputs picked on the Start screen, written when Build is pressed
   var kitChanged = []; // Style Pack / Brand Clan notices (L.kitNotices); empty when the call fails or nothing moved
@@ -4278,15 +4294,17 @@ var DeckBooth = (function () {
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
     var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedCard(list) : '';
+    // one-booth: the Booth is one panel. Its agent line says who works ('Writing', 'Building ...') or that the run waits for you;
+    // its body holds what the sign-off asks of you, what has been checked, what the deck was built from and the supply note.
+    var agent = live ? statusCard(who) : gate ? '<div class="side-agent" role="status" data-status="human"><div class="u-strong">Waiting for you</div><div class="mono eyebrow u-plain">' + esc(gv.hold) + '</div></div>' : '';
+    var asks = gate ? '<div class="bnext">' +
+      (view.story ? '<p class="note u-mb">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
+      (view.terr ? '<p class="note u-mb">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
+      (view.idea ? '<p class="note u-mb">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
+      '<p class="note">' + esc(gv.next) + '</p></div>' : '';
     return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
-      '<section>' + main + '</section>' + boothAside('stack', 'build', s, (live ? statusCard(who) :
-      (gate ? '<div class="card u-pad"><div class="u-row">' +
-        '<div><div class="u-strong">Waiting for you</div><div class="mono eyebrow u-plain">' + esc(gv.hold) + '</div></div></div><div class="rule"></div>' +
-        (view.story ? '<p class="note u-mb">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
-        (view.terr ? '<p class="note u-mb">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
-        (view.idea ? '<p class="note u-mb">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
-        '<p class="note">' + esc(gv.next) + '</p></div>' : '')) +
-      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note hint">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div>') + '</main>';
+      '<section>' + main + '</section>' + buildBooth(s, agent, asks +
+      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<p class="note hint">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</p>') + '</main>';
   }
 
   /** The page's state with the run as it is drawn while the person's Approve is on its way to the engine (UAT golden run 2026-11-29: gate 3
@@ -4340,11 +4358,11 @@ var DeckBooth = (function () {
   }
   function sayHtml(who) { return L.circleSizeFor(who) === 60 ? '' : '<p class="say" data-say aria-live="polite">' + HINT + '</p>'; }
 
-  /** The status card while an agent works: the circle (60px, or enlarged in place while it works), who (a hand-off names both), their role, the state word, the step. */
+  /** The Booth's agent line while an agent works (one-booth: Research's side-agent): the circle (60px, or enlarged in place while it works), who (a hand-off names both), their role, the state word, the step. */
   function statusCard(who) {
     var n = nameOf(who), name = n.name, role = n.role, big = L.circleSizeFor(who) !== 60;
     var tone = who.activity === 'complete' ? ' ok' : who.activity === 'error' ? ' err' : '';
-    return '<div class="card status' + (big ? ' hero' : '') + ' u-pad" data-status="' + esc(who.activity) + '"><div class="srow">' + orbHtml(who, name) +
+    return '<div class="side-agent status' + (big ? ' hero' : '') + '" role="status" data-status="' + esc(who.activity) + '"><div class="srow">' + orbHtml(who, name) +
       '<div class="stext"><div class="u-strong">' + esc(name) + '</div>' + (role ? '<div class="note">' + esc(role) + '</div>' : '') +
       '<div class="sword' + tone + '">' + esc(who.word) + '</div>' +
       (who.step_index ? '<div class="mono eyebrow u-plain">Step ' + who.step_index + ' of ' + who.step_total + '</div>' : '') +
@@ -4572,10 +4590,10 @@ var DeckBooth = (function () {
     var h = b.dataset && THUMB_HOSTS[b.dataset.pv];
     if (h && h.parentNode === b) b.removeChild(h);
   }
-  /** The rail's scroller: the left column, or the rail itself, when it scrolls; else the page. */
+  /** The rail's scroller: the rail itself, when it scrolls; else the page. */
   function thumbRoot() {
     try {
-      var c = [document.querySelector('.lcol'), document.querySelector('nav.rail')];
+      var c = [document.querySelector('nav.rail')];
       for (var i = 0; i < c.length; i++) {
         var e = c[i];
         if (e && typeof getComputedStyle === 'function' && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1) return e;
@@ -4700,25 +4718,44 @@ var DeckBooth = (function () {
       ? '<button class="appx" data-appendix="' + (view.appendix ? 'hide' : 'show') + '" aria-expanded="' + !!view.appendix + '" aria-label="' + (view.appendix ? 'Hide' : 'Show') + ' the ' + ax.count + ' appendix slides">+ ' + ax.count + ' appendix</button>'
       : '<span class="mono eyebrow u-plain">+ ' + esc(ax.count) + ' appendix</span>';
     var nav = '<nav class="frost rail" aria-label="Slides"><div class="u-row u-mb"><span class="eyebrow">' + esc(s.inputs.format === 'full' ? 'Full' : 'Pitch') + ' · ' + ids.length + '</span><div class="spacer"></div>' + axHead + '</div>' + rail + '</nav>';
-    // Once the deck is finished, the Approval agent holds it: its circle in the head with Approve the deck, its card under the rail.
+    // Once the deck is finished, the Approval agent holds it: its circle in the head with Approve the deck, its line in the Booth.
     var approve = ds ? deckStat(ds) + (ds.state === 'open' ? '<button class="btn go tall" id="approve-deck" data-approve="deck">Approve the deck</button>' : '') : '';
-    var tabs = [['evidence', 'Evidence'], ['checks', 'Checks'], ['who', 'History']].map(function (t) {
-      return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (view.tab === t[0]) + '">' + t[1] + '</button>';
-    }).join('');
-    var panel = '';
-    if (view.tab === 'evidence') {
+    // one-booth: the Booth is one panel, as Research's: its head, the view switch, the agent's line, then one body. The body shows
+    // what is picked when it belongs to the view switched to, and the view's own content beneath it; every old card has one home.
+    var bm = boothSel('review', s, null), tab = REVIEW_TAB[view.tab] ? view.tab : 'slide', waits = DB.waiting(s.raw);
+    var top = bm && TAB_OF[bm.kind] === tab ? boothView(bm, s, 'review') : '', panel = '';
+    var sw = '<div class="booth-sw" role="group" aria-label="View">' + REVIEW_TABS.map(function (t) {
+      var k = t[0] === 'confirm' ? waits : 0;
+      return '<button type="button" data-tab="' + t[0] + '" data-sw aria-pressed="' + (tab === t[0]) + '"' + (k ? ' aria-label="' + t[1] + ', ' + k + ' waiting for you"' : '') + '>' + t[1] +
+        (k ? '<span class="sw-ct" aria-hidden="true">' + k + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+    if (tab === 'slide') {
+      // the slide's view (or a held-back slide's); nothing picked is one quiet line. The slide's own tools follow, unless a held-back slide is open.
+      var held = DB.model(s.raw, null), keep = !bm || bm.kind !== 'reserve';
+      panel = (top || '<p class="bhint" data-booth-hint>Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.</p>') +
+        (keep ? (picLine() ? '<div>' + picLine() + '</div>' : '') + picPanel(s, id) + prodPanel(s, id) +
+          '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
+          [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
+          '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div>' : '') +
+        (!top && held && held.reserve.length ? '<div class="bsec" data-held><h4>Held back · ' + held.reserve.length + '</h4>' + bnote('Kept beside the deck with their sources, not presented.') +
+          held.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('') + '</div>' : '');
+    } else if (tab === 'evidence') {
       var ev = L.evidenceFor(sl, s.evidence);
-      panel = ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div>' + esc(pe.text) + '</div></div>'; }).join('')
-        : '<p class="note">This slide cites nothing: its lines are labelled creative, opinion or proposal.</p>';
-    } else if (view.tab === 'checks') {
-      panel = '<div class="stack">' + L.checksFor(id, sl, s.validation).map(function (c, ci) {   // deck-booth: each check opens in the Booth with what it rests on
+      panel = '<div data-tab-body="evidence">' + (ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div>' + esc(pe.text) + '</div></div>'; }).join('')
+        : '<p class="note">This slide cites nothing: its lines are labelled creative, opinion or proposal.</p>') + '</div>';
+    } else if (tab === 'checks') {
+      panel = top + '<div class="stack" data-tab-body="checks">' + L.checksFor(id, sl, s.validation).map(function (c, ci) {   // deck-booth: each check opens in the Booth with what it rests on
         return '<button type="button" class="check" data-sel="check:' + esc(id) + ':' + ci + '"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></button>';
-      }).join('') + '</div>';
+      }).join('') + '</div>' + (ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedCard(s.run.checks) : '');
+    } else if (tab === 'confirm') {
+      // a picked line that holds its own supply card shows it there: the cards are not drawn twice
+      var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true);
+      panel = top + (lists || (top ? '' : '<p class="note" data-tab-body="confirm">Nothing on this deck waits for you to verify or supply.</p>'));
     } else {
       var ap = s.run.approvals || {}, keys = Object.keys(ap);
-      panel = '<p class="note u-mb">What a person did to this deck, from its record.</p>' +
+      panel = '<div data-tab-body="who"><p class="note u-mb">What a person did to this deck, from its record.</p>' +
         (keys.length ? keys.map(function (k) { return '<div class="check u-mb"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(ap[k].by) + ' approved the ' + esc(k) + '</span></div>'; }).join('') : '<p class="note">Nothing has been signed off in this document yet.</p>') +
-        '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div>';
+        '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div></div>';
     }
     // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
     // section for this slide in it, the text slide Review always drew. Over it one toolbar and one thin line; under it the notes strip.
@@ -4729,23 +4766,25 @@ var DeckBooth = (function () {
           (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
       : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + num + '</span></div></div>';
-    return '<main class="review' + boothOff() + '">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
+    return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
       stage + notesStrip(sl, id, real) + '</section>' +
-      boothAside('side', 'review', s, picLine() + picPanel(s, id) + '<div class="frost u-pad"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s, true) + prodPanel(s, id) +
-      '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
-        [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
-      '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div>') + '</main>';
+      boothAside(ds ? approvalLine(ds) : '', sw, panel, REVIEW_TAB[tab]) + '</main>';
   }
 
   // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
-  // The right column is the Booth: its head (Booth, Hide), then what is picked, else the whole view. A slide keeps its own tools
-  // under its view (pictures, evidence, checks, the cards, ask for a change); anything else is its own view, with a way back.
-  // Hidden, the column closes and a tab on the right edge brings it back; ] does both, Esc lets go of what is picked. Hidden or
-  // shown is the shell's to remember, per person and tool (clan:booth): this frame is sandboxed and its storage throws.
+  // The right column is the Booth, ONE panel as Research's inspector is (one-booth): its head (Booth, Hide), on Review a view
+  // switch, the agent's line, then one body showing what is picked (with a way back) and the view's own content. Picking selects
+  // the view it belongs to. Hidden, the column closes and a tab on the right edge brings it back; ] does both, Esc lets go of
+  // what is picked. Hidden or shown is the shell's to remember, per person and tool (clan:booth): this frame is sandboxed and its
+  // storage throws.
   var DB = DeckBooth, BOOTH = { open: true };
+  // Review's views, in the switch's order, and the view each kind of pick opens in (a held-back slide is a slide).
+  var REVIEW_TABS = [['slide', 'Slide'], ['evidence', 'Evidence'], ['checks', 'Checks'], ['confirm', 'Needs you'], ['who', 'History']];
+  var REVIEW_TAB = {}; REVIEW_TABS.forEach(function (t) { REVIEW_TAB[t[0]] = t[1]; });
+  var TAB_OF = { slide: 'slide', reserve: 'slide', check: 'checks', confirm: 'confirm' };
   var INFO_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v4"/><path d="M8 4.75v.01"/></svg>';
   function boothOff() { return BOOTH.open ? '' : ' booth-off'; }
   /** The small button on a beat that opens it in the Booth. */
@@ -4829,14 +4868,26 @@ var DeckBooth = (function () {
     return '<section class="bview" data-booth-view="' + m.kind + '" aria-label="What you picked">' + back + (m.eyebrow ? '<div class="eyebrow dark">' + esc(m.eyebrow) + '</div>' : '') +
       '<h3>' + esc(m.title) + '</h3>' + body + '</section>';
   }
-  /** The Booth column: its head, what is picked (on Review, the empty view when nothing is), then the whole view where it belongs. */
-  function boothAside(cls, scr, s, whole) {
-    var ctx = scr === 'build' ? boothCtx(s) : null, m = boothSel(scr, s, ctx), top = '', hint = '';
-    if (scr === 'review') top = boothView(m || DB.model(s.raw, null), s, scr);
-    else if (m) top = boothView(m, s, scr);
-    if (!m && ctx && ctx.body === 'beats') hint = '<p class="note hint">Press the i beside a beat to see here where it comes from and any mandatory it carries.</p>';
-    if (!m && ctx && ctx.body === 'territories') hint = '<p class="note hint">Pick a route and it opens here, with its thought and why it fits.</p>';
-    return '<aside class="' + cls + ' booth" id="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + top + (!m || m.kind === 'slide' ? whole : '') + hint + '</aside>';
+  /** The Booth: one panel (one-booth). Its head, the view switch (Review), the agent's line (role=status), then one body. */
+  function boothAside(agent, sw, body, label) {
+    return '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + sw + agent +
+      '<section class="bbody" aria-label="' + esc(label) + '">' + body + '</section></aside>';
+  }
+  /** Build's Booth: the agent's line, then what is picked (a beat, a route) or else what the sign-off asks, what was checked and what it was built from. */
+  function buildBooth(s, agent, whole) {
+    var ctx = boothCtx(s), m = boothSel('build', s, ctx), hint = '';
+    if (!m && ctx.body === 'beats') hint = '<p class="note hint">Press the i beside a beat to see here where it comes from and any mandatory it carries.</p>';
+    if (!m && ctx.body === 'territories') hint = '<p class="note hint">Pick a route and it opens here, with its thought and why it fits.</p>';
+    return boothAside(agent, '', m ? boothView(m, s, 'build') : whole + hint, m ? 'What you picked' : 'Where the build is');
+  }
+  /** Review's agent line in the Booth: the Approval agent, its role, its word, then the step or who approved. The line says the name, so its circle is hidden from screen readers. */
+  function approvalLine(ds) {
+    var ok = ds.state === 'approved';
+    var foot = ok && ds.by ? 'Approved by ' + ds.by : ds.step_index ? 'Step ' + ds.step_index + ' of ' + ds.step_total : '';
+    return '<div class="side-agent status" role="status" data-status="' + ds.activity + '" data-deck="' + ds.state + '"><div class="u-row">' +
+      L.circleSvg({ agent: ds.agent, activity: ds.activity, word: ds.word, size: 32, aria: 'hidden' }) +
+      '<div class="u-grow"><div class="u-strong">' + esc(ds.name) + '</div><div class="note">' + esc(ds.role) + '</div></div>' +
+      '<div class="dk-st"><div class="sword' + (ok ? ' ok' : '') + '">' + esc(ds.word) + '</div>' + (foot ? '<div class="mono eyebrow u-plain">' + esc(foot) + '</div>' : '') + '</div></div></div>';
   }
   /** The tab on the window's right edge while the Booth is hidden, with what waits in it (Review: the confirm list and what to supply). */
   function boothEdge(scr, s, body) {
@@ -4853,10 +4904,18 @@ var DeckBooth = (function () {
     if (ev.t !== 'shell' && inShell) { try { window.parent.postMessage({ type: 'clan:booth', open: BOOTH.open }, '*'); } catch (x) { /* the shell keeps the last it heard */ } }
     return true;
   }
-  /** Pick something for the Booth; `open` brings a hidden Booth back on it (a slide picked in the rail does not: a hidden Booth is a big slide). */
-  function boothSelect(ref, open) { view.sel = ref || null; if (ref && open) boothSet({ t: 'pick' }); }
-  /** A non-slide view on Review hides the slide's tools: a control that needs them (a tab, a picture) goes back to the slide. */
-  function boothTools() { var p = DB.refFor('review', view.sel); if (p && p.kind !== 'slide') view.sel = view.slide ? 'slide:' + view.slide : null; }
+  /**
+   * Pick something for the Booth; `open` brings a hidden Booth back on it (a slide picked in the rail does not: a hidden Booth is a big slide).
+   * On Review a pick selects the view it belongs to (one-booth); `keepView` (stepping through the slides with the arrow keys) leaves the view as it is.
+   */
+  function boothSelect(ref, open, keepView) {
+    view.sel = ref || null;
+    var p = DB.refFor('review', view.sel);
+    if (p && !keepView && TAB_OF[p.kind]) view.tab = TAB_OF[p.kind];
+    if (ref && open) boothSet({ t: 'pick' });
+  }
+  /** The picture panel is among the slide's tools: opening one shows the Slide view, on the slide (a held-back slide or another pick lets go). */
+  function boothTools() { var p = DB.refFor('review', view.sel); if (p && p.kind !== 'slide') view.sel = view.slide ? 'slide:' + view.slide : null; view.tab = 'slide'; }
   function boothFocus(sel) {
     if (typeof document.querySelector !== 'function') return;
     try { var el = document.querySelector(sel); if (el && el.focus) el.focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
@@ -4933,7 +4992,7 @@ var DeckBooth = (function () {
   function statusEls() {
     var app = document.getElementById('app');
     if (!app || typeof app.querySelector !== 'function') return null;
-    var card = app.querySelector('main.build .card.status'), circle = card && card.querySelector('.nk-ag');
+    var card = app.querySelector('main.build .side-agent.status'), circle = card && card.querySelector('.nk-ag');
     if (!circle) return null;
     return { card: card, circle: circle, size: +circle.getAttribute('data-nk-size') || 0 };
   }
@@ -5061,6 +5120,8 @@ var DeckBooth = (function () {
     if (dp != null) return '[data-dpick="' + cssEsc(dp) + '"]';
     var bs = ae.getAttribute('data-sel'), bk = ae.getAttribute('data-booth'), sd = ae.getAttribute('data-slide');   // deck-booth: what opens the Booth, and the rail
     if (bs != null) return '[data-sel="' + cssEsc(bs) + '"]';
+    var tb = ae.getAttribute('data-tab');   // one-booth: a button of the Booth's view switch (not Why this slide, which names the same view)
+    if (tb != null && ae.getAttribute('data-sw') != null) return '.booth-sw [data-tab="' + cssEsc(tb) + '"]';
     if (bk != null) return '[data-booth="' + cssEsc(bk) + '"]';
     if (sd != null) return '[data-slide="' + cssEsc(sd) + '"]';
     var fm = ae.getAttribute('data-format');
@@ -5520,7 +5581,11 @@ var DeckBooth = (function () {
       if (!view.appendix && L.appendixOf(s.deck).ids.indexOf(view.slide) >= 0) view.slide = null;
       return render();
     }
-    if (a.tab) { view.tab = a.tab; boothTools(); return render(); }
+    if (a.tab) {   // one-booth: a view of the Booth (its switch, or Why this slide, which brings a hidden Booth back); what is picked stays picked
+      if (!REVIEW_TAB[a.tab]) return;
+      view.tab = a.tab; boothSet({ t: 'pick' });
+      return render();
+    }
     if (a.prodSwap) return prodSwap(s, a); // the Production picker's swap (deck-prod-picker P6)
     if ((a.prodUse || a.prodOpt || a.prodDrop) && prodClick(a)) return; // the Production file and its opt-ins
     if (a.pres) { view.present += Number(a.pres); return render(); }
@@ -5867,19 +5932,19 @@ var DeckBooth = (function () {
     if (e.key === 'ArrowLeft') { view.present -= 1; render(); }
   });
   // deck-big-slide: on Review ← and → step through the slides in the rail's order, as PowerPoint, Slides and Keynote do. Not while a person
-  // writes, nor inside a control that takes the arrows itself (the type picker, the Booth's tabs, the export list, a dialog).
+  // writes, nor inside a control that takes the arrows itself (the type picker, the Booth's view switch, the export list, a dialog).
   document.addEventListener('keydown', function (e) {
     var k = e && e.key;
     if ((k !== 'ArrowLeft' && k !== 'ArrowRight') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     var s = d(), t = e.target;
     if (screenOf(s) !== 'review' || !view.slide) return;
-    if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open],[role="tablist"],[role="radiogroup"],[role="menu"]')))) return;
+    if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open],.booth-sw,[role="radiogroup"],[role="menu"]')))) return;
     var ax = L.appendixOf(s.deck), next = L.slideStep(L.presented(s.deck).concat(ax.selectable && view.appendix ? ax.ids : []), view.slide, k === 'ArrowRight' ? 1 : -1);
     if (!next) return;
     e.preventDefault();
     var ae = document.activeElement, onRail = !!(ae && typeof ae.getAttribute === 'function' && ae.getAttribute('data-slide') != null);
     view.slide = next;
-    boothSelect('slide:' + next, false);   // as a press in the rail: the Booth follows, a hidden Booth stays hidden
+    boothSelect('slide:' + next, false, true);   // as a press in the rail: the Booth follows, a hidden Booth stays hidden; the view switched to stays
     render();
     if (onRail) boothFocus('[data-slide="' + next + '"]');
     try { var th = document.querySelector('[data-slide="' + next + '"]'); if (th && th.scrollIntoView) th.scrollIntoView({ block: 'nearest' }); } catch (x) { /* the rail stays where it is */ }
