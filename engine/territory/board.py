@@ -174,8 +174,11 @@ class Board:
 
 
 def _view(cid: str, c: dict, *, ids: bool = True) -> dict:
-    """A card as a prompt reads it. ``ids`` False for the cards an agent only has to avoid repeating."""
+    """A card as a prompt reads it. ``ids`` False for the cards an agent only has to avoid repeating. A picture card carries its caption: what
+    the picture shows, which the agents read in its place."""
     v = {"text": c.get("text"), "kind": c.get("kind"), "by": c.get("agent") if c.get("by") == "agent" else "person"}
+    if c.get("caption"):
+        v["picture_shows"] = c["caption"]
     if ids:
         v = {"id": cid, **v}
         for k in ("from", "rests_on", "theme"):
@@ -554,6 +557,58 @@ def suggest(doc: dict, llm, *, held=None, facts=None, findings=None) -> dict:
     patch = {cid: {"suggested": good} for cid, good, _ in items if good != (want[cid].get("suggested") or [])}
     decisions = [_record(SORTER, "suggest_source", [f"board.ideas.{cid}.suggested"], good, why, cid) for cid, good, why in items if cid in patch]
     return _result({"board": {"ideas": patch}} if patch else {}, decisions, dropped)
+
+
+# ---------------------------------------------------------------- a picture's caption
+
+CAPTION_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")
+#: the page shrinks a picture to 1024 px before it sends it; this is room for that, never a full-size photo
+CAPTION_MAX_B64 = 2_000_000
+CAPTION_MAX = 160
+
+
+def caption(doc: dict, llm, card: str, image: dict, *, facts=None, findings=None) -> dict:
+    """What a picture card shows, in one sentence (stage ``board_caption``), read from the picture the page sends with the request (the host
+    keeps the asset; the middleware never fetches it). Written once, into ``board.ideas.<card>.caption``, as the Review agent's decision; a card
+    that has one is left alone. The agents that write ideas read the caption in the picture's place (``_view``)."""
+    B = Board(doc, facts, findings)
+    c = B.live().get(card)
+    if not isinstance(c, dict):
+        raise Refused("That card is not on the board.")
+    if not c.get("picture"):
+        raise Refused("That card has no picture to describe.")
+    if c.get("caption"):
+        return _result()
+    mt, data = (image or {}).get("media_type") if isinstance(image, dict) else None, (image or {}).get("data") if isinstance(image, dict) else None
+    if mt not in CAPTION_TYPES or not isinstance(data, str) or not data:
+        raise Refused("The picture did not come with the request. Add it again.")
+    if len(data) > CAPTION_MAX_B64:
+        raise Refused("The picture is too large to describe. Add a smaller one.")
+
+    def user_of(redo):
+        u = {"card": {"words": c.get("text"), "kind": c.get("kind")},
+             "board": [_view(k, v, ids=False) for k, v in B.live().items() if k != card][:40]}
+        if redo:
+            u["redo"] = redo
+        return [{"type": "image", "source": {"type": "base64", "media_type": mt, "data": data}}, {"type": "text", "text": _dump(u)}]
+
+    def shape_of(obj):
+        text = " ".join(str(obj.get("caption") or "").split())
+        if not text:
+            return [], [{"text": "", "reason": "wrote no caption"}]
+        if len(text) > CAPTION_MAX:
+            return [], [{"text": text[:60], "reason": f"longer than {CAPTION_MAX} characters"}]
+        bad = _text_problem(text)
+        if bad:
+            return [], [{"text": text[:60], "reason": bad}]
+        return [(text, _why(obj, "This is what the picture shows."))], []
+
+    items, dropped, err = _ask(llm, "board_caption", prompt("board_caption"), user_of, shape_of, "The Review agent")
+    if err or not items:
+        return _result(dropped=dropped, error=err or "The Review agent could not describe the picture this time. Try again.")
+    text, why = items[0]
+    return _result({"board": {"ideas": {card: {"caption": text}}}}, [_record(SORTER, "caption_picture", [f"board.ideas.{card}.caption"], [], why, card)],
+                   dropped)
 
 
 # ---------------------------------------------------------------- themes, file, redesign

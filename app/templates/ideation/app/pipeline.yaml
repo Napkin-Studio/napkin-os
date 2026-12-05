@@ -15,8 +15,8 @@ tasks:
     job: long
     stages: [run]
     reads:
-      - step (insights, seed_ideas, push_idea, combine_ideas, suggest_sources, find_themes, file_ideas, redesign_theme, build_campaigns, more, push, rerank_routes are long and call the model; greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final, set_rights, pin_quote, lookup, place_pictures are answered at once)
-      - push_idea's card, kind (same, opposite, next, rival, words) and instruction; combine_ideas' cards and instruction; redesign_theme's theme
+      - step (insights, seed_ideas, push_idea, combine_ideas, suggest_sources, find_themes, file_ideas, redesign_theme, build_campaigns, more, push, rerank_routes, caption_picture are long and call the model; greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final, set_rights, pin_quote, lookup, place_pictures are answered at once)
+      - push_idea's card, kind (same, opposite, next, rival, words) and instruction; combine_ideas' cards and instruction; redesign_theme's theme; caption_picture's card and the picture itself (image, base64, sent by the page)
       - the document's upstream brief and research, the carried pins, findings and sources, and the Confidential marks (the deck's reading of them)
       - the board as the room left it; a leaf path a person wrote last (held) is read, never written
       - the pictures an arriving document names (assets): all put on the workspace store before a run, or the run is refused in words

@@ -10,6 +10,7 @@ One task with a ``step``, as the app calls it (app/templates/ideation/app/pipeli
     find_themes         3-5 themes, every card not held placed in one                                                                   long
     file_ideas          the unfiled cards into the themes (may add one theme)                                                            long
     redesign_theme      theme: its line (and its name, unless a person named it)                                                        long
+    caption_picture     card, image {media_type, data}: what a picture card shows, in one sentence, written once (the page sends it)  long
     build_campaigns     by: the press is the campaigns approval; one campaign per theme with cards, then develop, then Greenlight        long
     more, push, rerank_routes                      as run_territories (one route's lines, its world again, the blind judge again)     long
     greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final,
@@ -34,7 +35,8 @@ from .build_deck import marks_of
 
 NAME, TASK, VERSION, KIND, CAPABILITY_MAJOR = "run_ideation", "run_ideation", "1.0", "territories", 1
 
-BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme", "build_campaigns")
+BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme", "build_campaigns",
+               "caption_picture")
 ROUTE_STEPS = ("more", "push", "rerank_routes")
 MODEL_STEPS = BOARD_STEPS + ROUTE_STEPS
 QUICK_STEPS = (*moves.LIVE_STEPS, "lookup", "place_pictures", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve", "send_routes")
@@ -105,6 +107,11 @@ def start(req, caps, settings, jid):
         if step == "combine_ideas":
             cards, words = _cards(inp), moves._s(inp, "instruction", 300) or None
             return make(lambda job: S.combine_ideas(job, data, ctx(job), cards, words))
+        if step == "caption_picture":
+            card, image = moves.need(inp, "card", "the picture's card"), inp.get("image")
+            if not isinstance(image, dict) or not isinstance(image.get("media_type"), str) or not isinstance(image.get("data"), str):
+                raise bad("input.image must be {media_type, data}: the picture, as base64")
+            return make(lambda job: S.caption_picture(job, data, ctx(job), card, image))
         if step == "redesign_theme":
             theme = moves.need(inp, "theme", "the theme to redesign")
             return make(lambda job: S.redesign_theme(job, data, ctx(job), theme))

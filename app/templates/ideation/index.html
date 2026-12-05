@@ -2413,6 +2413,11 @@ var IdeationLogic = (function () {
     return kind === 'opposite' ? 'opposite' : kind === 'next' ? 'adjacent' : kind === 'rival' ? 'review' : 'core';
   }
   function busyJob(ui) { return !!(ui && ui.job && BUSY_STATES[ui.job.state]); }
+  /** The Review agent's caption request for a picture card. The picture itself goes with it (``image``: the asset the page reads and shrinks
+   *  before it sends; the middleware never fetches it), so the shell fills ``input.image`` from ``picture`` before the call. */
+  function captionJob(id, card) {
+    return { input: { step: 'caption_picture', card: id }, step: 'caption_picture', agent: 'review', what: 'Describing the picture', picture: card.picture };
+  }
 
   /** Decide what one press on the board does. e: {a, …}. Returns {writes, look, job, request, move, toast, said, ui} or null. */
   function boardAct(data, ui, e, env) {
@@ -2431,7 +2436,14 @@ var IdeationLogic = (function () {
         var k = kindOf(n.card.kind), who = personOf(data, n.card.who);
         return { writes: [decide(data, 'add_idea', [['board.ideas.' + n.id, n.card]],
           'Added ' + (e.a === 'picture' ? 'a picture, ' : n.card.kind !== 'idea' ? 'the ' + k.name.toLowerCase() + ' ' : '') + q(short(n.card.text)) + (n.card.from ? ', from Insight ' + insNo(data, n.card.from) : '') + (who ? ', said by ' + who.name : '') + '.')],
-          draft: true, id: n.id, said: n.card.from ? said('Added, and it shows Insight ' + insNo(data, n.card.from) + ' as where it came from.') : e.a === 'picture' ? said('Picture added as a reference, with its caption. The caption is what the agents read.') : null };
+          draft: true, id: n.id, job: e.a === 'picture' && !busyJob(ui) && !(ui && ui.mw === false) ? captionJob(n.id, n.card) : undefined,
+          said: n.card.from ? said('Added, and it shows Insight ' + insNo(data, n.card.from) + ' as where it came from.') : e.a === 'picture' ? said('Picture added as a reference. The Review agent is saying what it shows: the agents read that in its place.', 'review') : null };
+      }
+      case 'caption': {
+        // "Describe the picture": a picture card with no caption yet (the first try was skipped while another agent worked, or failed)
+        if (!it || !it.picture || it.caption) return null;
+        var cj = job('caption_picture', {}, 'review', 'Describing the picture');
+        return cj.toast ? cj : { job: captionJob(it.id, it) };
       }
       case 'edit':
         if (!it || !words || words === it.text) return null;
@@ -2729,7 +2741,7 @@ var IdeationLogic = (function () {
     return '<div class="card" data-id="' + attr(i.id) + '" data-kind="' + (a ? 'agent' : 'person') + '" data-sort="' + attr(k.key) + '" data-mode="' + p.mode + '" data-lit="' + (lit ? 'yes' : 'no') + '" data-pic="' + (pic ? 'yes' : 'no') + '"' + (dragging ? ' data-drag="yes"' : '') +
       ' style="--x:' + Math.round(p.x) + 'px;--y:' + Math.round(p.y) + 'px;--w:' + Math.round(p.w) + 'px;--h:' + Math.round(p.h) + 'px;--ac:' + (a ? colourOf(i) : 'transparent') + '">' +
       (tab ? '<span class="card-tab">' + esc(tab) + '</span>' : '') +
-      '<button type="button" class="card-b" data-card="' + attr(i.id) + '" aria-pressed="' + picked + '" aria-label="' + attr((a ? AGENTS[makerKey(i)].name : who ? who.name : 'The room') + ': ' + i.text) + '">' +
+      '<button type="button" class="card-b" data-card="' + attr(i.id) + '" aria-pressed="' + picked + '" aria-label="' + attr((a ? AGENTS[makerKey(i)].name : who ? who.name : 'The room') + ': ' + i.text + (i.caption ? '. The picture shows: ' + i.caption : '')) + '"' + (i.caption ? ' title="' + attr(i.caption) + '"' : '') + '>' +
       (pic ? '<span class="ib-pic"><img src="' + attr(pic) + '" alt=""></span>' : '') +
       '<span class="card-t">' + esc(i.text) + '</span><span class="card-m">' + (who ? '<span class="ib-who" title="' + attr(who.name) + '">' + esc(initialOf(who.name)) + '</span>' : '') +
       (k.key !== 'idea' ? '<span class="ib-kind">' + esc(k.name) + '</span>' : '') + chips + '</span></button></div>' + (ps.length > 1 ? '' : '');
@@ -2905,6 +2917,8 @@ var IdeationLogic = (function () {
     h += '<div class="seg" role="group" aria-label="What kind of card this is">' + KINDS.map(function (k) { return '<button type="button" data-setkind="' + k.key + '" aria-pressed="' + (kindOf(i.kind).key === k.key) + '">' + esc(k.name) + '</button>'; }).join('') + '</div>';
     var sayers = peopleList(data).filter(function (p) { return !p.out || p.id === i.who; });
     // With nobody named in the room yet, say how to name them, not an empty row (the live walk, 2026-12-05).
+    if (i.picture) h += sec('What it shows', i.caption ? '<p class="ib-quote">' + esc(i.caption) + '</p><p class="note">Written by the Review agent from the picture. The agents read this in the picture’s place.</p>'
+      : '<div class="ib-row2">' + btn('abtn', 'Describe the picture', 'data-act="caption"', busyJob(ui)) + '</div><p class="note">The agents cannot see pictures. The Review agent says what this one shows, in one sentence, and they read that.</p>');
     if (!a) h += sec('Said by', sayers.length ? '<div class="seg" role="group" aria-label="Who said it">' + sayers.map(function (p) { return '<button type="button" data-setwho="' + attr(p.id) + '" aria-pressed="' + (i.who === p.id) + '">' + esc(p.name) + '</button>'; }).join('') + '</div>'
       : '<p class="note">Nobody in the room is named yet. Add names with the + beside the typing bar, then pick who said each card.</p>');
     // A proposal beside a card a person placed: what an agent would do instead (contract §4, Held).
@@ -3032,6 +3046,7 @@ var IdeationLogic = (function () {
     if (s === 'find_themes') return { text: 'Found ' + plural(after.themes, 'theme') + ' under the cards. Nothing anyone wrote was changed. Select a theme to rename it; drag a card to move it.', agent: 'review' };
     if (s === 'file_ideas') return { text: 'Put the new cards into the themes. A card you placed stayed where you put it.', agent: 'review' };
     if (s === 'redesign_theme') return { text: 'The theme is redesigned from the cards now in it. A name you gave stayed.', agent: 'review' };
+    if (s === 'caption_picture') return { text: 'Said what the picture shows. The agents read that in its place.', agent: 'review' };
     if (s === 'build_campaigns') return { text: 'Built ' + plural(after.routes, 'campaign') + ', one for each theme. They are being developed into worlds.', agent: 'review' };
     return null;
   }
@@ -4238,10 +4253,24 @@ var IdeationLookups = (function () {
     var p = Promise.resolve();
     (r.writes || []).forEach(function (w) { p = p.then(function () { return put(w); }); });
     (r.look || []).forEach(function (l) { p = p.then(function () { return look(l); }); });
-    var after = function () { if (r.clearDial) delete ui.dials[r.clearDial]; render(); if (r.job) startJob(r.job); if (r.request) startRequest(r.request); if (r.move) sendMove(r.move); if (r.present != null) presOpen(r.present); };
+    var after = function () { if (r.clearDial) delete ui.dials[r.clearDial]; render(); if (r.job && r.job.picture) captionGo(r.job); else if (r.job) startJob(r.job); if (r.request) startRequest(r.request); if (r.move) sendMove(r.move); if (r.present != null) presOpen(r.present); };
     if ((r.writes || []).length || (r.look || []).length) { render(); p.then(after); } else after();
   }
   function setLook(path, value) { look({ path: path, value: value }); }
+  /** A picture card's caption request: read the card's picture from the document, shrink it to 1024 px (a JPEG well under the step's limit), send. */
+  function captionGo(j) {
+    var url = typeof IdeationPictures !== 'undefined' && IdeationPictures.assetUrl ? IdeationPictures.assetUrl(null, j.picture) : '';
+    if (!url || typeof fetch !== 'function' || typeof createImageBitmap !== 'function') { toast('The picture could not be read here, so it has no caption yet.'); return; }
+    fetch(url).then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.blob(); }).then(createImageBitmap).then(function (bm) {
+      var s = Math.min(1, 1024 / Math.max(bm.width, bm.height, 1)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bm.width * s)); c.height = Math.max(1, Math.round(bm.height * s));
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      var u = c.toDataURL('image/jpeg', 0.85);
+      var input = {}; Object.keys(j.input).forEach(function (k) { input[k] = j.input[k]; });
+      input.image = { media_type: 'image/jpeg', data: u.slice(u.indexOf(',') + 1) };
+      startJob({ input: input, step: j.step, agent: j.agent, what: j.what });
+    }).catch(function () { toast('The picture could not be read, so it has no caption yet. Select it and press Describe the picture.'); });
+  }
 
   // ── drawing ──
   var dialogEl = null, dialogFrom = null, lastHtml = null, BAR_LAST = '';
@@ -4464,6 +4493,7 @@ var IdeationLookups = (function () {
       case 'multi': ui.multi = !ui.multi; render(); return;
       case 'push': run({ a: 'push_idea', id: ui.sel, kind: b.getAttribute('data-kind'), text: ui.further }); return;
       case 'build': run({ a: 'build', id: ui.sel, text: ui.further, who: speaker() }); return;
+      case 'caption': run({ a: 'caption', id: ui.sel }); return;
       case 'remove': run({ a: 'remove', ids: ids }); return;
       case 'combine_mine': run({ a: 'combine_mine', ids: ids, text: ui.mix, who: speaker() }); return;
       case 'combine': run({ a: 'combine', ids: ids, text: ui.mix }); return;

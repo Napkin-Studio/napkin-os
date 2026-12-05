@@ -26,7 +26,7 @@ const blocks = ['ideation-layout', 'ideation-logic', 'ideation-world-logic', 'id
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 type Ui = Record<string, unknown>
 type Write = { action: string; leaves: [string, unknown][]; rationale: string; undo?: Doc; undoRest?: Doc[]; cites?: string[] }
-type Act = { writes?: Write[]; look?: { path: string; value: unknown }[]; job?: { input: Doc; step: string; agent: string }; toast?: string; ui?: Ui } | null
+type Act = { writes?: Write[]; look?: { path: string; value: unknown }[]; job?: { input: Doc; step: string; agent: string; what?: string; picture?: string }; toast?: string; ui?: Ui } | null
 type Call = { path?: string; value?: unknown; patch?: Doc; opts: Doc }
 type Box = { x: number; y: number; w: number; h: number }
 type Wire = { x: number; y: number; w: number; a: string; colour: string }
@@ -137,6 +137,30 @@ test('research alone arrived: the Booth says research arrived, never a brief', (
   assert.doesNotMatch(h, /A brief arrived/)
   const said = L.doneWords({ step: 'insights', agent: 'review' }, { ideas: 0, insights: 0, themes: 0, routes: 0 }, { ideas: 5, insights: 4, themes: 0, routes: 0 }, research)!
   assert.match(said.text, /^Found 4 insights in the research\./)
+})
+
+test('a picture card asks the Review agent what it shows; the picture goes with the request; the Booth offers it again until there is a caption', () => {
+  const d = doc(FIX.ideas)
+  const r = L.act(d, ui0(), { a: 'picture', text: '', name: 'platform-4', picture: 'board/abc-platform-4.png' }, ENV)!
+  const add = callsOf(r, d).calls[0] as unknown[]
+  const id = String(add[0]).split('.').pop()!
+  eq(r.job, { input: { step: 'caption_picture', card: id }, step: 'caption_picture', agent: 'review', what: 'Describing the picture', picture: 'board/abc-platform-4.png' })
+  // busy, or no agents here: the card is added and the caption waits, quietly
+  const busy = { id: 'j1', state: 'running', step: 'push_idea', agent: 'core' }
+  assert.equal(L.act(d, ui0({ job: busy }), { a: 'picture', name: 'p', picture: 'board/p.png' }, ENV)!.job, undefined)
+  assert.equal(L.act(d, ui0({ mw: false }), { a: 'picture', name: 'p', picture: 'board/p.png' }, ENV)!.job, undefined)
+  d.board.ideas[id] = { text: 'platform-4', kind: 'reference', by: 'person', state: 'live', at: ENV.now, picture: 'board/abc-platform-4.png' }
+  const before = L.view(d, ui0({ sel: id }))
+  assert.match(before, /What it shows/)
+  assert.match(before, /data-act="caption"[^>]*>Describe the picture</)
+  assert.equal(L.act(d, ui0(), { a: 'caption', id }, ENV)!.job!.picture, 'board/abc-platform-4.png')
+  assert.match(L.act(d, ui0({ job: busy }), { a: 'caption', id }, ENV)!.toast!, /still working/)
+  d.board.ideas[id].caption = 'A crowded platform at dusk.'
+  const after = L.view(d, ui0({ sel: id }))
+  assert.match(after, /A crowded platform at dusk\./)
+  assert.doesNotMatch(after, /Describe the picture/)
+  assert.equal(L.act(d, ui0(), { a: 'caption', id }, ENV), null, 'written once')
+  assert.match(after, /aria-label="[^"]*The picture shows: A crowded platform at dusk\./)
 })
 
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {

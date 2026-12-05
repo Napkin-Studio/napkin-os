@@ -584,3 +584,48 @@ def test_only_idea_stages_fall_back(monkeypatch):
     with pytest.raises(L.NoClaudeAvailable):
         live("board_themes", "s", "u")
     assert asked == ["claude-fable-5-2"]
+
+
+# ---------------------------------------------------------------- a picture's caption (ideation-pictures)
+
+PNG = {"media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+
+
+def picture_doc(**extra):
+    d = ideas_doc()
+    d["board"]["ideas"]["id_aaaa0009"] = {**card("platform-4", kind="reference"), "picture": "board/abc-platform-4.png", **extra}
+    return d
+
+
+def test_caption_reads_the_picture_and_writes_it_once_as_the_review_agents_decision():
+    seen = []
+    fake = FakeLLM({"board_caption": lambda u: seen.append(u) or {"caption": "A crowded platform at dusk, a sign reading “Platform 4”.",
+                                                                    "why": "The sign and the light."}})
+    out = board.caption(picture_doc(), fake, "id_aaaa0009", PNG)
+    image, text = seen[0]
+    assert image == {"type": "image", "source": {"type": "base64", **PNG}}, "the picture goes to the model as an image block"
+    assert json.loads(text["text"])["card"] == {"words": "platform-4", "kind": "reference"}
+    assert out["patch"] == {"board": {"ideas": {"id_aaaa0009": {"caption": "A crowded platform at dusk, a sign reading “Platform 4”."}}}}
+    (d,) = out["decisions"]
+    assert d["agent"] == "review" and d["action"] == "caption_picture" and d["targets"] == ["board.ideas.id_aaaa0009.caption"]
+    assert STAGE_MODEL["board_caption"] == "claude-sonnet-5-5"
+    # written once: a card that has one is left alone, with no call
+    again = FakeLLM({})
+    assert board.caption(picture_doc(caption="Already said."), again, "id_aaaa0009", PNG)["patch"] == {} and again.calls == []
+
+
+def test_caption_refuses_in_words_with_no_picture_and_drops_a_long_or_id_caption():
+    with pytest.raises(board.Refused, match="no picture"):
+        board.caption(ideas_doc(), FakeLLM({}), "id_aaaa0002", PNG)
+    with pytest.raises(board.Refused, match="did not come with the request"):
+        board.caption(picture_doc(), FakeLLM({}), "id_aaaa0009", {"media_type": "image/tiff", "data": "x"})
+    with pytest.raises(board.Refused, match="too large"):
+        board.caption(picture_doc(), FakeLLM({}), "id_aaaa0009", {"media_type": "image/png", "data": "A" * (board.CAPTION_MAX_B64 + 1)})
+    fake = FakeLLM({"board_caption": {"caption": "x" * 200}})
+    out = board.caption(picture_doc(), fake, "id_aaaa0009", PNG)
+    assert out["patch"] == {} and out["error"] and fake.calls == ["board_caption", "board_caption"], "one more try, naming why, then words"
+
+
+def test_the_agents_read_a_pictures_caption_in_its_place():
+    v = board._view("id_aaaa0009", {**card("platform-4", kind="reference"), "picture": "p.png", "caption": "A crowded platform at dusk."})
+    assert v["picture_shows"] == "A crowded platform at dusk."

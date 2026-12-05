@@ -38,6 +38,7 @@ WORDS = {
     "develop_campaign": "Developed a campaign into a world, with its checks and the blind judge's rank.",
     "relink_insight": "Took off a link to an insight that is no longer among the insights found.",
     "keep_insight": "Kept an insight a person's card still names, after the insights were found again.",
+    "caption_picture": "Said what a picture on the board shows, for the agents to read in its place.",
 }
 #: The machinery's action per step, for what it writes beside the board.
 STEP_ACTION = {"insights": "find_insight", "seed_ideas": "find_insight", "build_campaigns": "develop_campaign", "more": "write_more",

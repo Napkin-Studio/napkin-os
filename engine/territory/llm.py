@@ -25,7 +25,9 @@ STAGE_MODEL = {"assumed_brief": "claude-sonnet-5-5", "tensions": "claude-sonnet-
                # themes into campaigns; Sonnet suggests sources and files new cards
                **{s: IDEA_MODEL for s in IDEA_STAGES},
                "board_themes": "claude-opus-5-5", "board_redesign": "claude-opus-5-5", "board_shape": "claude-opus-5-5",
-               "board_suggest": "claude-sonnet-5-5", "board_file": "claude-sonnet-5-5"}
+               "board_suggest": "claude-sonnet-5-5", "board_file": "claude-sonnet-5-5",
+               # a picture card's caption, read from the picture (ideation-pictures): Sonnet reads pictures well and the caption is short
+               "board_caption": "claude-sonnet-5-5"}
 
 
 def prompt(name: str) -> str:

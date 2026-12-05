@@ -555,3 +555,27 @@ def test_route_steps_run_on_a_board_and_name_the_route(srv):
     assert r[-1]["job"]["state"] == "done", r[-1]
     assert_every_write_named(host)
     valid(host)
+
+
+# ---------------------------------------------------------------- a picture's caption (ideation-pictures)
+
+PNG = {"media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+
+
+def test_caption_picture_writes_the_caption_once_as_the_review_agent(srv):
+    d = state("ideas")
+    d["board"]["ideas"]["id_0c0ffee1"] = {"text": "platform-4", "kind": "reference", "by": "person", "state": "live", "at": "2026-12-05T10:00:00Z",
+                                         "picture": "board/abc-platform-4.png"}
+    host = IdeaHost(d)
+    seen = []
+    srv.model_calls.fake.outputs["board_caption"] = lambda u: seen.append(u) or {"caption": "A crowded platform at dusk.", "why": "The light."}
+    replies = step(srv, host, "caption_picture", card="id_0c0ffee1", image=PNG)
+    assert replies[-1]["job"]["state"] == "done", replies[-1]
+    assert host.data["board"]["ideas"]["id_0c0ffee1"]["caption"] == "A crowded platform at dusk."
+    assert seen[0][0]["type"] == "image", "the picture reached the model as an image block"
+    (dec,) = [x for x in host.chain if x["action"] == "caption_picture"]
+    assert paths(dec) == ["board.ideas.id_0c0ffee1.caption"] and dec["agent"] == "run_ideation@1.0/review"
+    assert_every_write_named(host)
+    valid(host)
+    st, body = post(srv, "run_ideation", {"step": "caption_picture", "card": "id_0c0ffee1"}, host.clan())
+    assert st == 400 and "input.image" in json.dumps(body), "no picture: refused before any job"

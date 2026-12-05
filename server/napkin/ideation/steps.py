@@ -208,6 +208,14 @@ def combine_ideas(job, doc: dict, ctx: dict, cards: list, instruction: str | Non
     return locked(job, doc, ctx, lambda d, llm: _done(d, board.combine(d, llm, cards, instruction, **_kw(ctx)), "The combined card is on the board."))
 
 
+def caption_picture(job, doc: dict, ctx: dict, card: str, image: dict) -> Result:
+    """What a picture card shows, in one sentence, from the picture the page sent (written once; ``board.caption``)."""
+    _, board, _, _ = _engine()
+    c = ((doc.get("board") or {}).get("ideas") or {}).get(card)
+    job.working(board.SORTER, (c or {}).get("text") or "the picture")
+    return locked(job, doc, ctx, lambda d, llm: _done(d, board.caption(d, llm, card, image, **_kw(ctx)), "The picture's caption is on its card."))
+
+
 def suggest_sources(job, doc: dict, ctx: dict) -> Result:
     _, board, _, _ = _engine()
     n = len([c for c in _live(doc).values() if c.get("by") == "person"])
