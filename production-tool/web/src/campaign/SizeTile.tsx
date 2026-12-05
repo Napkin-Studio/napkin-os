@@ -27,20 +27,9 @@ import { TypeEditor, TypeOverlay } from './TypeEditor'
 import { FilmPic, FilmTools } from './FilmTile'
 import { filmWords } from './film'
 import type { TrayOpen } from './SendTray'
+import { STATUS } from './artDirector'
 
 /** A job of this browser's runner, or of the document, still under way. */
-export function isLive(runner: CampaignDeps['runner'], doc: Pick<ReturnType<typeof useDoc>, 'jobs'>, jobId: string): boolean {
-  const state = runner.liveInfo(jobId)?.state ?? doc.jobs[jobId]?.state
-  return !!state && !['completed', 'failed', 'cancelled', 'uncertain'].includes(state)
-}
-
-export function tileName(s: Size): string {
-  const f = formatById(s.format.format_id)
-  return `${f ? shortName(f.format) : s.format.format_id} · ${s.delivery.width}×${s.delivery.height}`
-}
-
-export const STATUS: Record<NonNullable<Size['status']>, string> = { making: 'Making…', ready: 'Ready', look: 'Needs a look', stale: 'Out of date' }
-
 export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, flagsOpen, adjusting, typing, onPick, onAdjust, onAdjustDone, onLock, onType, onIgnore, deps, by, say, models, onTray, bare = false }: {
   /** The Art Director screen's big picture: no tile bar, caption or flag button (the Booth has them). */
   bare?: boolean

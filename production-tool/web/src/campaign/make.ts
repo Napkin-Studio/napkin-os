@@ -8,10 +8,10 @@
 // document as a system write, as nodes/make.ts does); a tile's Adjust crop, Lock and method are each
 // one undo step (updateDoc); a landing is Wren's (landUpdate), never an undo step.
 
-import { newUlidId, rankBetween, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, Board, DocAsset, FormatSet, InputMime, Job, JobInput, PersonRef, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod } from '../contracts/types'
+import { newUlidId, ranksBetween } from '../../../clan-store/src'
+import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, PersonRef, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod } from '../contracts/types'
 import type { CanvasAdapter, CanvasElement } from '../canvas/core/canvasAdapter'
-import { isBoard, boardsByRank } from '../canvas/boards/boards'
+import { isBoard } from '../canvas/boards/boards'
 import { landUpdate, systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { JobCtx } from '../doc/ui'
@@ -21,7 +21,7 @@ import { getBlob, putBlobAs } from '../lib/blobs'
 import { landingWhy } from '../jobs/landing'
 import type { JobRunner } from '../jobs/runner'
 import type { Relay } from '../relay'
-import { boardLayout, PAD } from './board'
+import { PAD } from './board'
 import { cardSize } from './card'
 import { cropBox, previewSize } from './crop'
 import { channelOf, formatById, PACKS_VERSION, type PlanRow } from './formats'

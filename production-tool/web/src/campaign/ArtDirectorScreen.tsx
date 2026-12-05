@@ -35,26 +35,13 @@ import { campaignSheet } from './sheet'
 import { FilmTools } from './FilmTile'
 import { filmWords } from './film'
 import { sizeFileName } from './sizeWords'
-import { isLive, STATUS, Tile, tileName } from './SizeTile'
+import { Tile } from './SizeTile'
+import { filtered, isLive, STATUS, stageBox, tileName, type Filter } from './artDirector'
 import { SendTray, type TrayOpen } from './SendTray'
 import { miniBox } from './card'
 import './campaign.css'
 
 const LOCAL_PERSON: PersonRef = 'human:p_local'
-type Filter = 'all' | 'look' | string
-
-/** The sizes the strip shows for a filter, in lane order (the order of the card). */
-export function filtered(sizes: readonly Size[], filter: Filter): Size[] {
-  const inLanes = LANES.flatMap((l) => sizes.filter((s) => channelOfSize(s) === l.channel))
-  return inLanes.filter((s) => filter === 'all' ? true : filter === 'look' ? s.status === 'look' : channelOfSize(s) === filter)
-}
-
-/** The stage's picture box: the size's shape, as large as fits. */
-export function stageBox(size: Pick<Size, 'delivery'>, room: { w: number; h: number }): { w: number; h: number } {
-  const r = size.delivery.width / Math.max(1, size.delivery.height)
-  const w = Math.max(40, room.w), h = Math.max(40, room.h)
-  return r > w / h ? { w: Math.round(w), h: Math.round(w / r) } : { w: Math.round(h * r), h: Math.round(h) }
-}
 
 function Thumb({ size, on, onPick }: { size: Size; on: boolean; onPick(): void }) {
   const url = useBlobUrl(size.media === 'image' ? size.asset : undefined)
@@ -122,8 +109,8 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
   const list = filtered(sizes, filter)
   const index = Math.max(0, list.findIndex((s) => s.id === currentId))
   const cur: Size | undefined = list[index]
-  const go = useCallback((id: string) => { setCurrentId(id); setView('size'); setAdjusting(null); setTyping(null); setMethodOpen(false) }, [])
-  const step = useCallback((d: number) => { if (list.length) go(list[(index + d + list.length) % list.length]!.id) }, [list, index, go])
+  const go = (id: string) => { setCurrentId(id); setView('size'); setAdjusting(null); setTyping(null); setMethodOpen(false) }
+  const step = (d: number) => { if (list.length) go(list[(index + d + list.length) % list.length]!.id) }
 
   const say = useCallback((t: string) => {
     setNote(t)
@@ -166,7 +153,8 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [adjusting, typing, methodOpen, tray, protectOpen, step, onClose])
+  // Every render: the keys read this render's size list and position.
+  })
 
   // ── The set's actions (the Campaign board's header, moved here) ──────────────────────────────────
   const noLogoYet = sizes.filter((z) => z.media === 'image' && !z.locked && z.checks?.logo_present?.result === 'flag' && !z.checks.logo_present.ignored && z.render?.drawn !== undefined)

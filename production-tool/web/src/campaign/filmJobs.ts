@@ -8,9 +8,8 @@
 // Writes: the board and the set are one person's step (as make.ts); a tile's beats, crop, captions and
 // lock are each one undo step (updateDoc); a landing is the crew's (landUpdate), never an undo step.
 
-import { newUlidId, rankBetween, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, Aspect, Board, CutdownClip, CutdownInput, CutdownPlan, FormatSet, Id, InputMime, Job, JobInput, ModelChoice, PersonRef, ProductionDocument, PxBox, Size, SizeBeat, TypeLayer } from '../contracts/types'
-import { boardsByRank } from '../canvas/boards/boards'
+import { newUlidId, ranksBetween } from '../../../clan-store/src'
+import type { AssetRef, Aspect, CutdownClip, CutdownInput, CutdownPlan, FormatSet, Id, InputMime, Job, JobInput, ModelChoice, PersonRef, ProductionDocument, PxBox, Size, SizeBeat, TypeLayer } from '../contracts/types'
 import type { CanvasElement } from '../canvas/core/canvasAdapter'
 import { landUpdate, systemUpdate, updateDoc } from '../doc/store'
 import type { JobCtx } from '../doc/ui'
@@ -24,7 +23,7 @@ import { alephRatio, captionBox, captionLayers, cardLength, cropKeys, edlFor, is
 import { endCardFrom, endCardLook, readCut } from '../rooms/timelineModel'
 import { formatById, PACKS_VERSION } from './formats'
 import { brandKit, layersFor } from './layout'
-import { FRAME_PAD, FRAME_TOP, channelOfSize, placeBoard, sizesOf, type CampaignDeps } from './make'
+import { placeBoard, sizesOf, type CampaignDeps } from './make'
 import type { MasterInfo } from './master'
 import { rowFracs } from './rules'
 import { liveGet } from '../model/live'

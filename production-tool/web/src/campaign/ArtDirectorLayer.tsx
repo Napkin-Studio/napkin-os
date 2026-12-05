@@ -5,35 +5,17 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useDoc, useServices } from '../app/context'
-import type { CanvasAdapter, CanvasElement } from '../canvas/core/canvasAdapter'
-import type { ProductionDocument } from '../contracts/types'
+import type { CanvasAdapter } from '../canvas/core/canvasAdapter'
 import { systemUpdate } from '../doc/store'
 import { boardCounts } from './boardWords'
 import { sizesOf, staleSizes } from './make'
 import { campaignSheet } from './sheet'
 import { masterLabel } from './master'
+import { oldBoardOf, setElements, tagOf } from './artDirector'
 import { ArtDirectorCard } from './ArtDirectorCard'
 import { cardSize } from './card'
 import { ArtDirectorScreen } from './ArtDirectorScreen'
 import './campaign.css'
-
-const tagOf = (e: CanvasElement) => e.customData as { kind?: string; id?: string } | undefined
-
-/** A format set's element on the canvas, alive and with its set in the document. */
-export function setElements(els: readonly CanvasElement[], doc: Pick<ProductionDocument, 'format_sets'>): CanvasElement[] {
-  return els.filter((e) => !e.isDeleted && tagOf(e)?.kind === 'format_set' && !!doc.format_sets?.[tagOf(e)!.id!])
-}
-
-/** A set's element still inside a round-1 Campaign board: the board's frame and its document board. */
-export function oldBoardOf(el: CanvasElement, els: readonly CanvasElement[], doc: Pick<ProductionDocument, 'boards'>): { frame: CanvasElement; boardId?: string } | null {
-  if (!el.frameId) return null
-  const frame = els.find((e) => e.id === el.frameId && !e.isDeleted)
-  if (!frame) return null
-  const boardId = tagOf(frame)?.id
-  const purpose = (frame as CanvasElement & { purpose?: string }).purpose ?? (boardId ? doc.boards?.[boardId]?.purpose : undefined)
-  return purpose === 'formats' ? { frame, boardId } : null
-}
-
 
 export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
   const doc = useDoc()
