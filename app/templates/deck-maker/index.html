@@ -3075,7 +3075,7 @@ var DeckProd = (function () {
     var sz = L.sizeOf(s.raw, L.cardOf(shownType(t)), format);
     var pillTone = t.source === 'picked' || t.source === 'answered' ? 'ok' : 'plain';
     var pillWord = t.source === 'picked' ? 'Picked' : t.source === 'answered' ? 'Chosen' : t.source === 'inferred' ? 'Suggested' : 'Not picked yet';
-    return '<section class="card sec" id="deck-type" data-type-picker><div class="sec-h"><span class="mono eyebrow">01</span><b>What kind of deck?</b><div class="spacer"></div>' +
+    return '<section class="card sec" id="deck-type" data-type-picker><div class="sec-h"><span class="mono eyebrow">Type</span><b>What kind of deck?</b><div class="spacer"></div>' +
       '<span class="pill ' + pillTone + '">' + pillWord + '</span></div>' +
       '<p class="note u-mb">Pick first: the type decides which slides there are, their order and their layouts.</p>' +
       '<div class="dtypes" role="radiogroup" aria-label="What kind of deck?">' + cards + '</div>' +
@@ -3116,7 +3116,7 @@ var DeckProd = (function () {
       }).join('') + '<button class="btn sm" data-qskip="' + esc(q.id) + '">Skip</button></div>' +
         (q.allow_text ? '<div class="free"><input class="inp" id="qt_' + esc(q.id) + '" placeholder="Or say it in your own words" /><button class="btn sm" data-qtext="' + esc(q.id) + '">Save</button></div>' : '') + '</div>';
     }).join('');
-    return '<section class="card sec" id="check"><div class="sec-h"><span class="mono eyebrow">05</span><b>Check</b><div class="spacer"></div>' +
+    return '<section class="card sec" id="check"><div class="sec-h"><span class="mono eyebrow">04</span><b>Check</b><div class="spacer"></div>' +
       '<span class="pill ' + (g.hasGaps ? 'warn' : 'ok') + '">' + (g.hasGaps ? 'Gaps found' : 'No gaps') + '</span></div>' +
       '<p class="note">What the deck cannot fill from what you gave it. Answer what you can, skip the rest: Build never waits for these.</p>' +
       gapList('Brief fields nothing supports', g.brief_fields) + gapList('Slide types that would be thin', g.slide_types) +
@@ -3193,14 +3193,14 @@ var DeckProd = (function () {
     var an = L.agencyLookNotice(s.raw);
     if (an) kitNote += '<div class="upnote" role="status" data-agency-look-notice>' + esc(an.text) +
       (an.canUpdate && !an.requested ? ' <button class="btn sm" data-agency-update>Update to current look</button>' : (an.requested ? ' <b>Asked: the next build takes it.</b>' : '')) + '</div>';
-    return '<div class="eyebrow dark">Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three">' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">04</span><b>Research</b><div class="spacer"></div>' + (r ? attached : opt) + '</div>' +
+    return '<div class="eyebrow dark"><span class="mono eyebrow">03</span> Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three">' +
+      '<section class="card sec"><div class="sec-h"><b>Research</b><div class="spacer"></div>' + (r ? attached : opt) + '</div>' +
         (r ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(r.name) + '</div><div class="mono eyebrow u-plain">' + (r.findings == null ? 'report brought in' : esc(r.findings) + ' findings · ' + esc(r.rejected) + ' rejected') + '</div></div></div>' +
           '<p class="note u-mt">Rejected findings are never used on a slide.' + (r.findings == null ? ' Finding counts show once the Research Tool shares them.' : '') + '</p>' : '<p class="note">No research brought in. Start one from a Research Tool document with Spin off.</p>') + '</section>' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">04</span><b>Brief</b><div class="spacer"></div>' + (b ? attached : opt) + '</div>' +
+      '<section class="card sec"><div class="sec-h"><b>Brief</b><div class="spacer"></div>' + (b ? attached : opt) + '</div>' +
         (b ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(b.name) + '</div><div class="mono eyebrow u-plain">' + esc(b.fields_filled) + ' of ' + esc(b.fields_total) + ' fields · ' + esc(b.mandatories) + ' mandatories</div></div></div>' +
           '<p class="note u-mt">Mandatories become requirements the deck must answer.' + (b.from === 'production' ? ' This one came with the Production project.' : '') + '</p>' : '<p class="note">No brief brought in. The deck builds from your prompt and documents.</p>') + '</section>' +
-      '<section class="card sec" data-production-card><div class="sec-h"><span class="mono eyebrow">04</span><b>Production</b><div class="spacer"></div>' + (pr ? attached : opt) + '</div>' +
+      '<section class="card sec" data-production-card><div class="sec-h"><b>Production</b><div class="spacer"></div>' + (pr ? attached : opt) + '</div>' +
         (pr ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(pr.name) + '</div><div class="mono eyebrow u-plain">' + esc(pr.finals) + (pr.finals === 1 ? ' final' : ' finals') + ' brought in' + (pr.to_supply ? ' · ' + esc(pr.to_supply) + ' rights to supply' : '') + '</div></div></div>' +
           '<p class="note u-mt">The pictures marked final go on the cover, the idea and the executions first. The pictures stay in Production and are fetched when you build.' + (pr.to_supply ? ' A picture whose rights are not stated waits as Rights to supply.' : '') + '</p>' : '<p class="note">No Production project brought in. Start one from a Production project with New deck from this project.</p>') + '</section></div>' +
       (tr ? territoriesCard(tr, attached) : '');
@@ -3209,7 +3209,7 @@ var DeckProd = (function () {
   /** The Territories card: how many routes came through and which, shown only when the deck was spun off from a Territories document. */
   function territoriesCard(tr, attached) {
     var n = tr.sent, what = n + (n === 1 ? ' route' : ' routes') + ' from Territories' + (tr.by ? ', greenlit by ' + tr.by : '');
-    return '<div class="three"><section class="card sec" data-territories-card><div class="sec-h"><span class="mono eyebrow">04</span><b>Territories</b><div class="spacer"></div>' + attached + '</div>' +
+    return '<div class="three"><section class="card sec" data-territories-card><div class="sec-h"><b>Territories</b><div class="spacer"></div>' + attached + '</div>' +
       '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(tr.name) + '</div><div class="mono eyebrow u-plain">' + esc(what) + '</div></div></div>' +
       '<p class="note u-mt">' + esc(tr.names.join(', ')) + '. These are the territories you choose from at gate 2; the strongest by the blind judge is picked for you and you can change it.' +
       (tr.not_chosen ? ' ' + esc(tr.not_chosen) + (tr.not_chosen === 1 ? ' route was' : ' routes were') + ' not chosen and stay in Territories.' : '') + '</p></section></div>';
@@ -3323,11 +3323,11 @@ var DeckProd = (function () {
       '<h1 class="u-mt u-mb">What are we pitching?</h1>' +
       '<p class="lede">Tell us in a line or paste everything you have, and attach any documents. A brief or research is optional. Nothing else is used, so every line on a slide traces back to what you gave.</p>' +
       '<div class="stack">' + optionsBlock(s, format) +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Your prompt</b><div class="spacer"></div>' +
+      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">01</span><b>Your prompt</b><div class="spacer"></div>' +
         '<span class="pill ' + (hasText ? 'ok' : 'plain') + '">' + (hasText ? 'Ready' : 'A line is enough') + '</span></div>' +
         '<div class="three">' + field('client', 'Client', p.client || sd.client) + field('project', 'Project', p.project || sd.project) + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div>' +
         '<div class="u-mt"><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext">' + esc(text) + '</textarea></div></section>' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">03</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
+      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
         docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
         '<p class="note u-mt">Attaching needs the host. Files stay in this document.</p></div></section>' +
       upstreamCards(s) +
@@ -4585,7 +4585,7 @@ var DeckProd = (function () {
       return '<div class="doc u-mt"><span class="ico">' + (/\.zip$/i.test(f.name) ? 'ZIP' : 'CLAN') + '</span><div class="u-grow"><div class="u-strong">' + esc(f.name) + '</div></div>' +
         '<button class="btn sm" data-prod-use="' + esc(f.name) + '">Use for pictures</button></div>';
     }).join('');
-    return '<div class="card sec" data-prod-source><div class="sec-h"><span class="mono eyebrow">P</span><b>Production pictures</b><div class="spacer"></div>' +
+    return '<div class="card sec" data-prod-source><div class="sec-h"><b>Production pictures</b><div class="spacer"></div>' +
       '<span class="pill ' + (sv.current ? 'ok' : 'plain') + '">' + (sv.current ? 'In use' : 'Optional') + '</span></div>' + body + files + '</div>';
   }
   /** Hand the engine an attached Production file (attach_production), then record what it holds. Local: the host serves the bytes. */

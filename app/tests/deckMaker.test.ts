@@ -766,6 +766,22 @@ test('markup in a brief name, a document name, a gap or a question is escaped', 
   assert.ok(m.app.innerHTML.includes('&lt;img'))
 })
 
+test('the Start sections are numbered 01 to n in reading order; Options, Type and Look are named, not numbered', () => {
+  const nums = (h: string) => [...(/<main class="start">[\s\S]*?<aside/.exec(h)?.[0] ?? '').matchAll(/<span class="mono eyebrow">(\d+)<\/span>/g)].map(m => Number(m[1]))
+  const shut = mount(intakeData).app.innerHTML
+  const open = mount({ ...intakeData, inputs: { ...intakeData.inputs, deck_type: 'agency_pitch' } }, undefined, {}, {})
+  open.click({ optionsToggle: '1' })
+  for (const h of [shut, open.app.innerHTML]) {
+    const got = nums(h)
+    assert.deepEqual(got, got.map((_, i) => i + 1), `consecutive from 1: ${got.join(', ')}`)
+    assert.equal(got.length, 4, 'prompt, documents, bring in, check')
+    // a section's label is a number or a word, never a lone letter
+    for (const m of h.matchAll(/<div class="sec-h"><span class="mono eyebrow">([^<]*)<\/span>/g)) assert.match(m[1], /^(\d{2}|[A-Z][a-z]{2,})$/, m[1])
+  }
+  assert.ok(open.app.innerHTML.includes('<span class="mono eyebrow">Type</span><b>What kind of deck?</b>'))
+  assert.ok(nums(mount({ inputs: { prompt: {} } }).app.innerHTML).join() === '1,2,3', 'no gaps: no Check, and still 01 to 03')
+})
+
 test('Start shows Optional with no upstream and offers Build with no brief', () => {
   const m = mount({ inputs: { prompt: {} } })
   assert.ok(m.app.innerHTML.includes('Optional'))
