@@ -212,6 +212,12 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .trow .ib{width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:none;color:var(--ink2);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .trow .ib:hover:not(:disabled){border-color:var(--line);background:var(--soft)}
 .trow .ib:disabled{opacity:.3;cursor:not-allowed}
+#options-body[hidden]{display:none}
+.rtools{display:flex;align-items:center;gap:8px;margin-left:6px}
+.expw{position:relative;display:inline-block}
+.expmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:220px}
+.expmenu .btn{justify-content:flex-start;white-space:nowrap}
+.trow .go-route{display:flex;align-items:center;flex:none;padding-right:14px}
 .beat .bt.il{font-size:22px;font-weight:600;letter-spacing:-.01em}
 .addrow{display:flex;align-items:center;gap:10px;padding:12px 20px;color:var(--ink2);font-size:14px;cursor:pointer;width:100%;border:0;border-top:1px solid var(--line-soft);background:none;text-align:left}
 .addrow:hover:not(:disabled){background:var(--soft)}
@@ -3212,6 +3218,23 @@ var DeckProd = (function () {
       (bc && L.brandLook(s.raw, BCL.targets || []).held ? '' : '<p class="note" style="margin-top:8px">A look never changes what a slide says.</p>') + '</section>';
   }
 
+  /**
+   * Deck type, format, slide size, look and the pictures switch, folded into one Options line that says the defaults in words.
+   * Change opens the controls in place. They are always drawn, only hidden while closed, so each keeps its behaviour and the
+   * values written (inputs.deck_type, inputs.format, look.size, look.make_pictures) are the same as before.
+   */
+  function optionsBlock(s, format) {
+    var t = L.deckTypeOf(s.raw), card = L.cardOf(t.id), sz = L.sizeOf(s.raw, L.cardOf(shownType(t)), format);
+    var lp = L.lookPanel(s.raw), bl = null;
+    try { bl = brandLookRow(s) ? L.brandLook(s.raw, BCL.targets || []).held : null; } catch (e) { bl = null; }
+    var look = bl ? String(bl.name) + ' look' : lp.agency.shown && lp.agency.use ? 'agency look' : 'standard look';
+    var line = [card ? card.label : 'Agency pitch', format === 'full' ? 'sent to be read' : 'presented', (L.SIZES.filter(function (z) { return z.id === sz.canvas; })[0] || { short: String(sz.canvas) }).short, look, L.makePicturesOf(s.raw).on ? 'pictures on' : 'pictures off'];
+    var open = !!(view.optionsOpen || view.typeAsk);
+    return '<section class="card sec" data-options><div class="sec-h"><span class="mono eyebrow">Options</span><b data-options-line>' + esc(line.join(' · ')) + '</b><div class="spacer"></div>' +
+      '<button type="button" class="lnk" data-options-toggle="1" aria-expanded="' + open + '" aria-controls="options-body">' + (open ? 'Hide' : 'Change') + '</button></div></section>' +
+      '<div id="options-body" class="stack"' + (open ? '' : ' hidden') + '>' + typePicker(s, format) + lookSection(s) + '</div>';
+  }
+
   function start(s) {
     var inp = s.inputs, p = inp.prompt || {};
     var dt = L.deckTypeOf(s.raw), typed = dt.source === 'picked' || dt.source === 'answered';
@@ -3232,7 +3255,7 @@ var DeckProd = (function () {
       '<div class="eyebrow">New deck</div>' +
       '<h1 style="margin:10px 0 6px">What are we pitching?</h1>' +
       '<p class="lede" style="margin-bottom:28px">Tell us in a line or paste everything you have, and attach any documents. A brief or research is optional. Nothing else is used, so every line on a slide traces back to what you gave.</p>' +
-      '<div class="stack">' + typePicker(s, format) + lookSection(s) +
+      '<div class="stack">' + optionsBlock(s, format) +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Your prompt</b><div class="spacer"></div>' +
         '<span class="pill ' + (hasText ? 'ok' : 'plain') + '">' + (hasText ? 'Ready' : 'A line is enough') + '</span></div>' +
         '<div class="three">' + field('client', 'Client', p.client || sd.client) + field('project', 'Project', p.project || sd.project) + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div>' +
@@ -3563,7 +3586,8 @@ var DeckProd = (function () {
       (t.thought ? '<span class="tt">' + esc(t.thought) + '</span>' : '') + (t.why ? '<span class="tw"><b>Why it fits:</b> ' + esc(t.why) + '</span>' : '') +
       '</span><span class="sel" aria-hidden="true"></span></button>' +
       '<div class="tools" role="group" aria-label="Route ' + (i + 1) + '"><button class="ib" type="button" data-terr-edit="' + i + '" aria-label="Edit route ' + (i + 1) + '’s words"' + (busy ? ' disabled' : '') + '>✎</button>' +
-      (t.own ? '<button class="ib" type="button" data-terr-del="' + i + '" aria-label="Take your route ' + (i + 1) + ' out"' + (busy ? ' disabled' : '') + '>✕</button>' : '') + '</div></div>';
+      (t.own ? '<button class="ib" type="button" data-terr-del="' + i + '" aria-label="Take your route ' + (i + 1) + ' out"' + (busy ? ' disabled' : '') + '>✕</button>' : '') + '</div>' +
+      '<div class="go-route"><button class="btn sm go" type="button" data-territory-go="' + esc(t.id) + '"' + (busy ? ' disabled' : '') + '>Go with this route</button></div></div>';
   }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function terrBody(x, gv) {
@@ -3736,10 +3760,11 @@ var DeckProd = (function () {
       // Each territory is a button: pressing it picks it (view state only); Pick this territory writes the pick.
       return '<div role="group" aria-label="Territories">' + gv.territories.map(function (t) {
         var on = t.id === gv.picked;
-        return '<button class="beat terr" data-territory="' + esc(t.id) + '" aria-pressed="' + on + '"><span class="n">' + esc(t.n) + '</span><span class="tb">' +
+        return '<div class="trow"><button class="beat terr" data-territory="' + esc(t.id) + '" aria-pressed="' + on + '"><span class="n">' + esc(t.n) + '</span><span class="tb">' +
           '<span class="tn"><span>' + esc(t.name) + '</span>' + (t.id === gv.first_pick ? '<span class="pill ok">Blind judge’s first pick</span>' : '') + '</span>' +
           (t.thought ? '<span class="tt">' + esc(t.thought) + '</span>' : '') + (t.why ? '<span class="tw"><b>Why it fits:</b> ' + esc(t.why) + '</span>' : '') +
-          '</span><span class="sel" aria-hidden="true"></span></button>';
+          '</span><span class="sel" aria-hidden="true"></span></button>' +
+          '<div class="go-route"><button class="btn sm go" type="button" data-territory-go="' + esc(t.id) + '">Go with this route</button></div></div>';
       }).join('') + '</div>';
     }
     if (gv.body === 'idea' && gv.idea) {
@@ -4036,6 +4061,16 @@ var DeckProd = (function () {
     return sl && sl.type === 'title' && COVER_LOGO ? '<img class="cover-logo" data-cover-logo src="' + esc(COVER_LOGO) + '" alt="The client’s logo">' : '';
   }
 
+  /** Present and Export together at the top right of Review: one click apart on one screen. Export opens its list of files in place. */
+  function reviewTools(s) {
+    var rows = L.exportRows(s.exports, { hostPdf: true });
+    var menu = view.exportMenu ? '<div class="expmenu" role="menu" aria-label="Export formats" data-export-menu>' + rows.map(function (r) {
+      return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + '</button>';
+    }).join('') + '</div>' : '';
+    return '<div class="rtools" role="group" aria-label="Present and export"><button class="btn sm go" data-go="present">Present</button>' +
+      '<span class="expw"><button class="btn sm" data-act="exportmenu" aria-haspopup="true" aria-expanded="' + !!view.exportMenu + '">Export</button>' + menu + '</span></div>';
+  }
+
   function review(s) {
     var ids = L.presented(s.deck);
     if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm" style="margin-top:40px">No deck yet</h1><p class="lede" style="margin-top:8px">Nothing to review until the engine has written a deck. If a build is under way, follow it on Build.</p><div style="margin-top:16px"><button class="btn go big" data-go="build">See the build</button> <button class="btn big" data-go="start">Back to Start</button></div>' + (LANDING_ERROR ? '<p class="lede" style="margin-top:8px"><strong>' + esc(LANDING_ERROR) + '</strong></p>' : '') + '</main>';
@@ -4085,7 +4120,7 @@ var DeckProd = (function () {
     return '<main class="review">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
       '<section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><span class="mono" style="font-size:12px;color:var(--ink3)">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (L.notesChip(sl) ? '<span class="pill plain" data-notes-chip title="Moved to the speaker notes, word for word">' + esc(L.notesChip(sl)) + '</span>' : '') +
-        (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + '</div>' +
+        (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       (ds ? approveNote(ds) : '') + (upChanged.length ? '<div style="margin-bottom:12px">' + changedNote() + '</div>' : '') +
       '<div style="margin-bottom:12px">' + builtLine(builtOf(s), null, typeChip(s)) + '</div>' +
       '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
@@ -4199,6 +4234,9 @@ var DeckProd = (function () {
   }
   function render() {
     var s = d(), scr = screenOf(s);
+    // The build finished while the person watched Build: Review opens by itself, once per build. Build stays one click away in the steps.
+    if (s.run.state !== 'done') view.autoOpened = false;
+    else { if (scr === 'build' && !view.autoOpened) { view.screen = 'review'; scr = 'review'; } view.autoOpened = true; }
     var ae = document.activeElement, focusId = ae && ae.id && /^(qt_|ptext$|client$|project$|agency$)/.test(ae.id) ? ae.id : '';
     var selS = focusId ? ae.selectionStart : null, selE = focusId ? ae.selectionEnd : null;
     var focusSel = focusId ? '' : focusAgain(ae);
@@ -4682,10 +4720,11 @@ var DeckProd = (function () {
     if (a.dask) {
       // From a refused type change: Start's picker with the Change sheet already open on the type that was picked, where the yes is given.
       var wantT = L.deckTypeOf(s.raw).id, builtT = L.builtTypeOf(s.raw);
-      view.screen = 'start'; view.typeAsk = wantT && builtT && wantT !== builtT && L.cardOf(wantT) ? wantT : null; render(); focusPicker(); return;
+      view.screen = 'start'; view.optionsOpen = true; view.typeAsk = wantT && builtT && wantT !== builtT && L.cardOf(wantT) ? wantT : null; render(); focusPicker(); return;
     }
-    if (a.dfocus) { focusPicker(); return; }
-    if (a.dchange) { view.screen = 'start'; view.typeAsk = null; render(); focusPicker(); return; }
+    if (a.optionsToggle) { view.optionsOpen = !view.optionsOpen; return render(); }
+    if (a.dfocus) { view.optionsOpen = true; render(); focusPicker(); return; }
+    if (a.dchange) { view.screen = 'start'; view.optionsOpen = true; view.typeAsk = null; render(); focusPicker(); return; }
     if (a.dtype || a.dtskip) {
       stashDraft();
       var tp = L.typePatch(s.raw, a.dtype || null, now());
@@ -4826,6 +4865,8 @@ var DeckProd = (function () {
       toast('Recorded. Launching research needs the server, which is not connected yet.');
       return;
     }
+    var goRoute = !!(a.territoryGo && s.run.gate && s.run.gate.id === 'territories');
+    if (goRoute) view.pick = a.territoryGo;   // Go with this route: the pick and the approval in one click; the approve branch below records them as one attributed decision
     if (a.territory) {
       // Picking is view state only: Pick this territory writes it, with the approval.
       if (s.run.gate) view.pick = a.territory;
@@ -4839,7 +4880,7 @@ var DeckProd = (function () {
       toast('Deck approved. Its files are on Present.');
       return;
     }
-    if (t.id === 'approve') {
+    if (t.id === 'approve' || goRoute) {
       var gv = L.gateView(runNow(s.run), view.pick);
       if (!gv) { toast('There is no step waiting for you. Reload the page if one should be.'); return; }
       if (gv.body === 'territories' && !gv.picked) { toast('Pick a territory first.'); return; }
@@ -4926,7 +4967,9 @@ var DeckProd = (function () {
       toast(QUEUED_CHANGE);
       return;
     }
+    if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
     if (a.export) {
+      view.exportMenu = false;
       exportDeck(a.export, s);
       return;
     }

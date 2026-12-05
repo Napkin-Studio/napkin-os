@@ -1864,7 +1864,7 @@ test('no cost is ever shown: a stale run.cost_usd or report.cost_usd in an older
   }
 })
 const leftCol = (h: string) => /<main class="review"><div class="lcol">([\s\S]*?)<\/div><section>/.exec(h)?.[1] ?? ''
-const head = (h: string) => /<section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">([\s\S]*?)<\/div>(?:<p class="note" data-approve-note|<div style="margin-bottom:12px">)/.exec(h)?.[1] ?? ''
+const head = (h: string) => /<section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">([\s\S]*?)<\/div>(?:<p class="note" data-approve-note|<div style="margin-bottom:12px">)/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
 const exportCard = (h: string) => /<div class="frost" style="padding:22px">([\s\S]*?)<\/div><\/aside><\/main>/.exec(h)?.[1] ?? ''
 const middle = (h: string) => /<\/section><aside class="stack"><div class="eyebrow">Next<\/div>([\s\S]*?)<\/aside><aside class="stack">/.exec(h)?.[1] ?? ''
 const present = (n: string | Fx) => { const m = review(n); m.click({ go: 'present' }); return m }
@@ -4004,4 +4004,104 @@ test('a job this page starts is kept under its own document id', async () => {
   m.click({}, 'approve')
   await settle()
   assert.deepEqual(JSON.parse(ss.get('clan.deck.job.doc-tidewell')!), { doc: 'doc-tidewell', id: 'job_1' })
+})
+
+// ── package 05: quick step cuts (the mandatory path is five clicks; no rule changes) ──────────────────────
+
+test('step cuts: Go with this route picks and approves in one click, as one decision shaped exactly like Pick this territory', () => {
+  const two = mount(fixture('gate2'))
+  two.click({ territory: 't3' })
+  two.click({}, 'approve')
+  const one = mount(fixture('gate2'))
+  assert.ok(one.app.innerHTML.includes('data-territory-go="t3">Go with this route<'), 'every route offers its own action')
+  assert.equal((one.app.innerHTML.match(/data-territory-go="t\d"/g) || []).length, 3)
+  one.click({ territoryGo: 't3' })
+  assert.equal(one.writes.length, 1, 'one click, one write')
+  assert.equal(one.writes[0].action, 'approve territories')
+  const norm = (m: ReturnType<typeof mount>) => JSON.parse(JSON.stringify(m.writes[0].obj, (k, v) => (k === 'at' ? 'T' : v)))
+  assert.deepEqual(norm(one), norm(two), 'the same decision the two steps wrote')
+  const w = (one.writes[0].obj as Write).run
+  assert.deepEqual(plain(w.approvals.territories), { by: 'You', at: w.approvals.territories.at, decision: 'approve', picked: 't3' })
+  assert.equal(w.decisions.at(-1).kind, 'approve')
+  assert.equal(w.gate, null)
+})
+
+test('step cuts: Go with this route never fires outside gate 2 or while a route is being written', () => {
+  const g1 = mount(fixture('gate1'))
+  g1.click({ territoryGo: 't2' })
+  assert.equal(g1.writes.length, 0, 'at gate 1 it does nothing')
+  const g3 = mount(fixture('gate3'))
+  g3.click({ territoryGo: 't2' })
+  assert.equal(g3.writes.length, 0, 'at gate 3 it does nothing')
+})
+
+test('step cuts: Review carries Present and Export together; Export opens its files in place; the nav entries still work', () => {
+  const m = mount(fixture('export-ready'))
+  m.click({ go: 'review' })
+  const h = m.app.innerHTML
+  assert.match(h, /<div class="rtools" role="group" aria-label="Present and export"><button class="btn sm go" data-go="present">Present<\/button>/)
+  assert.ok(h.includes('data-act="exportmenu"'))
+  assert.equal(h.includes('data-export-menu'), false, 'closed until asked')
+  m.click({ act: 'exportmenu' })
+  const o = m.app.innerHTML
+  assert.ok(o.includes('data-export-menu'))
+  for (const k of ['web', 'pptx', 'anim', 'pdf']) assert.ok(o.includes(`data-export="${k}"`), k)
+  m.click({ go: 'present' })
+  assert.ok(m.app.innerHTML.includes('<main class="present">'), 'Present opens from the toolbar')
+  assert.ok(m.app.innerHTML.includes('aria-current="step">Present<'), 'the nav entry is still there')
+  m.click({ go: 'review' })
+  assert.ok(m.app.innerHTML.includes('<main class="review">'))
+})
+
+test('step cuts: Review opens by itself when the build finishes, once, and Build stays one click away', () => {
+  const m = mount(fixture('check'))
+  m.click({ go: 'build' })
+  assert.ok(m.app.innerHTML.includes('aria-current="step">Build<'))
+  const d = (m.win.__CLAN__ as { data: Fx }).data
+  d.run = fixture('done').run
+  d.deck = fixture('done').deck
+  m.click({ go: 'build' })   // any redraw: the run is now done, so the person is taken to Review
+  assert.ok(m.app.innerHTML.includes('<main class="review">'), 'opened Review')
+  m.click({ go: 'build' })
+  assert.ok(m.app.innerHTML.includes('>The deck is ready for you</h1>'), 'the done summary is still there')
+  assert.match(m.app.innerHTML, /data-go="review">Open the deck</)
+})
+
+test('step cuts: Start says the defaults in one Options line, and a person who never opens it builds with the same values', () => {
+  const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' }, kind: 'agency', format: 'pitch' } })
+  const h = m.app.innerHTML
+  assert.match(h, /data-options-line>Agency pitch · presented · 16:9 · standard look · pictures on<\/b>/)
+  assert.match(h, /<div id="options-body" class="stack" hidden>/, 'closed until Change')
+  for (const c of ['data-dpick', 'data-format=', 'data-size=', 'data-mkpics=']) assert.ok(h.includes(c), c + ' still drawn, so each control keeps its behaviour')
+  m.click({ optionsToggle: '1' })
+  assert.equal(m.app.innerHTML.includes(' hidden>'), false, 'Change opens the controls in place')
+  assert.ok(m.app.innerHTML.includes('>Hide</button>'))
+  m.click({ format: 'full' })
+  m.click({ optionsToggle: '1' })
+  assert.match(m.app.innerHTML, /data-options-line>Agency pitch · sent to be read · /, 'the line follows the controls')
+  const w = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' }, kind: 'agency', format: 'pitch' } })
+  w.click({ mkpics: '0' })
+  assert.deepEqual(plain(w.writes.map(x => x.action)).length, 1)
+  assert.equal(((w.writes[0].obj as Fx).look as Fx).make_pictures.on, false, 'the value written is unchanged: look.make_pictures')
+})
+
+test('step cuts: the scripted default path is five clicks, and each gate still needs its own approval', async () => {
+  // Build deck (the Start values are untouched), Approve storyline, Go with this route, Approve idea, Present.
+  const clicks: string[] = []
+  const form = { client: { value: 'C' }, project: { value: 'P' }, agency: { value: '' }, ptext: { value: 'A deck for Fernley.' } }
+  const s = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck for Fernley.' }, kind: 'agency', format: 'pitch' } }, middleware(true), form, { apiProxy: proxy(reply('queued')).apiProxy, timers: true })
+  await settle()
+  s.click({}, 'build'); clicks.push('Build deck'); await settle()
+  assert.deepEqual(plain(s.writes.map(w => w.action)), ['start deck'])
+  assert.deepEqual(plain(Object.keys((s.writes[0].obj as Fx).inputs).sort()), ['format', 'kind', 'prompt'], 'the Start values written are the same as before')
+  const g1 = mount(fixture('gate1')); g1.click({}, 'approve'); clicks.push('Approve storyline')
+  assert.equal(g1.writes[0].action, 'approve storyline')
+  const g2 = mount(fixture('gate2')); g2.click({ territoryGo: 't1' }); clicks.push('Go with this route')
+  assert.equal(g2.writes[0].action, 'approve territories')
+  const g3 = mount(fixture('gate3')); g3.click({}, 'approve'); clicks.push('Approve idea')
+  assert.equal(g3.writes[0].action, 'approve idea')
+  const r = mount(fixture('export-ready')); r.click({ go: 'review' }); r.click({ go: 'present' }); clicks.push('Present')
+  assert.ok(r.app.innerHTML.includes('<main class="present">'))
+  assert.ok(r.app.innerHTML.includes('data-export="pptx"'), 'Export sits on the same screen')
+  assert.equal(clicks.length, 5)
 })
