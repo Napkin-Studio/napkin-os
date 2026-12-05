@@ -393,6 +393,34 @@ function hexLum(hex: string) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 
+test('Deck wears the same paper as Brief and Research: its resolved surface, ink, line and radius tokens equal theirs, light and dark', () => {
+  const brief = readFileSync(new URL('templates/brief-maker/index.html', root), 'utf8')
+  const research = readFileSync(new URL('templates/campaign-research/index.html', root), 'utf8')
+  for (const scheme of ['light', 'dark'] as const) {
+    const d = cssTokens(html, scheme), b = cssTokens(brief, scheme), r = cssTokens(research, scheme)
+    // Brief: the panel-v3 tokens and the old names on them, fully resolved (Deck's default agency tint is Brief's)
+    for (const t of ['nd-desk', 'nd-paper', 'nd-paper-2', 'nd-card', 'nd-ink', 'nd-ink-soft', 'nd-muted', 'nd-faint', 'nd-line', 'nd-line-strong',
+      'nd-warn', 'nd-warn-soft', 'nd-ok', 'nd-ok-soft', 'ag-base', 'ag-acc', 'ag-act', 'ag-act-ink']) {
+      assert.equal(resolveToken(d, t), resolveToken(b, t), `${scheme}: --${t} is Brief's`)
+    }
+    // Brief's old names sit on the panel-v3 tokens in light; in dark its older paper-desk rule outranks them (a more specific
+    // selector), so there Deck's old names follow the panel-v3 dark that Brief's new parts and Research both wear
+    for (const t of ['paper', 'card', 'soft', 'ink', 'ink2', 'ink3', 'line', 'line-soft']) {
+      assert.equal(resolveToken(d, t), resolveToken(d, ({ paper: 'nd-paper', card: 'nd-card', soft: 'nd-paper-2', ink: 'nd-ink', ink2: 'nd-muted', ink3: 'nd-faint', line: 'nd-line', 'line-soft': 'nd-line' } as Record<string, string>)[t]), `--${t} is an alias`)
+      if (scheme === 'light') assert.equal(resolveToken(d, t), resolveToken(b, t), `light: --${t} is Brief's`)
+    }
+    assert.equal(resolveToken(d, 'canvas'), resolveToken(b, 'nd-desk'), `${scheme}: Deck's desk is Brief's`)
+    // Research names the same tokens without the nd- prefix and has its own default tint, so compare with the tint left open
+    const keep = ['ag-base']
+    for (const [mine, theirs] of [['nd-desk', 'desk'], ['nd-paper', 'paper'], ['nd-card', 'card'], ['nd-ink', 'ink'], ['nd-line', 'line'], ['nd-muted', 'muted'], ['nd-faint', 'faint']]) {
+      assert.equal(resolveToken(d, mine, keep), resolveToken(r, theirs, keep), `${scheme}: --${mine} is Research's --${theirs}`)
+    }
+    // the radii: Research's scale (Brief has no radius tokens), and the shadows
+    for (const t of ['r-sm', 'r-md', 'r-lg', 'shadow-card', 'shadow-paper']) assert.equal(resolveToken(d, t), resolveToken(r, t), `${scheme}: --${t} is Research's`)
+  }
+  assert.deepEqual(['r-sm', 'r-md', 'r-lg'].map(t => resolveToken(cssTokens(html, 'light'), t)), ['4px', '8px', '14px'])
+})
+
 test('Geist and Geist Mono are the type', () => {
   assert.match(html, /family=Geist:[^"]*family=Geist\+Mono/)
   assert.match(html, /--font-ui:"Geist"/)
