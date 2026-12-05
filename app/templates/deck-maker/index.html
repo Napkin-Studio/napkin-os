@@ -360,21 +360,28 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 
 /* screen 3 */
 .review{display:grid;grid-template-columns:208px minmax(0,1fr) 340px;gap:20px;padding:12px 20px 24px;margin:0 auto;align-items:start}
-.rail{padding:12px 10px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
+.rail{padding:8px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 32px);overflow:auto}
+.rail>.u-row.u-mb{margin-bottom:4px}
 /* one-booth: each rail item is compact and aligned, as a slide navigator is: the preview on top, then the number and the
-   title on one line, then one small status line (its section after it). About six previews fit at 900px high. */
-.thumb{width:100%;min-height:44px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:4px 6px;border-radius:10px;border:1.5px solid transparent;background:transparent;margin-bottom:2px}
+   title on one line, then one small status line (its section after it).
+   booth-plain (package 28): no gap between the title and the status line. The gap was Start's .sec (padding:20px 22px)
+   reaching the section name in the status line, which made that line 51px tall; the rail's .sec has no padding. The title
+   line is one block (the number inline in it) clamped to two lines. Measured in headless Chromium: an item with its preview
+   is about 106px (2+72+1+15+12+2, its 1.5px border; 1px between items), so six fit in the rail at 1440x900 with the page head (about 666px to fill
+   once the appendix button is there); a text item is about 48px. */
+.thumb{width:100%;min-height:44px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:2px 4px;border-radius:8px;border:1.5px solid transparent;background:transparent;margin-bottom:1px}
 .thumb[aria-current="true"]{border-color:var(--tool);background:var(--tool-soft)}
-.thumb .th-l,.thumb .th-s{display:flex;align-items:baseline;gap:6px;min-width:0}
-.thumb .n{flex:none;font-family:var(--f-mono);font-size:10.5px;color:var(--ink3)}
-.thumb .t{flex:1;min-width:0;font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.thumb:not(.has-pv) .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.thumb .st{flex:none;font-size:10px;font-weight:600;line-height:1.3}
-.thumb .sec{min-width:0;font-family:var(--f-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thumb .th-l{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;font-size:12px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.thumb .th-s{display:flex;align-items:baseline;gap:6px;min-width:0;line-height:1}
+.thumb .n{margin-right:6px;font-family:var(--f-mono);font-size:10.5px;font-weight:400;color:var(--ink3)}
+.thumb .st{flex:none;font-size:10px;font-weight:600;line-height:1.2}
+.thumb .sec{min-width:0;padding:0;font-family:var(--f-mono);font-size:9px;line-height:1.2;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
 /* deck-thumbnails: the engine's own slide, small, over the number and the words; the text card stays when there is none */
 .thumb.has-pv{align-items:center}
 .thumb.has-pv>span{width:min(100%,128px)}
+.thumb.has-pv .th-l{display:block;white-space:nowrap;text-overflow:ellipsis}
+.thumb .pv{margin-bottom:1px}
 .pv{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
 .pv>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .pv img{display:block;width:100%;height:100%;object-fit:cover}

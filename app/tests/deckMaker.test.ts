@@ -4877,6 +4877,16 @@ test('booth: its words are agency language, its controls are 44px buttons, and t
   assert.equal(asked[0], '[data-sel="check:s02:0"]')
 })
 
+// booth-plain (package 28): the rail item's status line sits right under its title (owner, 2026-12-05).
+test('booth-plain: the rail’s status line sits right under the title: Start’s .sec padding does not reach it, and nothing spaces them', () => {
+  assert.match(css, /(?:^|\n)\.sec\{padding:20px 22px\}/, 'Start’s section padding: what made the gap')
+  assert.match(css, /\.thumb \.sec\{min-width:0;padding:0;/)
+  assert.match(css, /\.thumb\{[^}]*gap:0;padding:2px 4px;/)
+  assert.match(css, /\.thumb \.th-l\{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;/, 'the title clamps as one block')
+  assert.equal(/\.thumb \.th-l,\.thumb \.th-s\{display:flex/.test(css), false, 'the title is not a flex row around a clamped box')
+  assert.match(css, /\.thumb\.has-pv \.th-l\{display:block;white-space:nowrap;text-overflow:ellipsis\}/, 'with its preview, the title is one line')
+})
+
 // ── deck-big-slide (packages 10 and 11): Review's slide is always big, and it is the engine's own ─────────────────────
 // Owner request 2026-12-05 (problem D): like PowerPoint, Slides and Keynote, the slide in the middle of Review is big; the rail shows
 // the real slides (package 09) and the centre draws the picked one the same way; the notes and the deck's facts fold into thin lines.
