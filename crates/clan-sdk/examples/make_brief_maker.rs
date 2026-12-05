@@ -39,6 +39,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+// inline_canvas_engine is Ideation's alone.
+#[allow(dead_code)]
 #[path = "shared/app_ui.rs"]
 mod app_ui;
 

@@ -1125,8 +1125,12 @@ body{padding-bottom:0;overflow:hidden}
 
 <!-- The board's layout, alone (feature ideation-board, slice ideation-branches): where every node, insight, card, lane and line sits, for
      the space the board has on screen. Ported from the approved mock (docs/ideation/mock/Main.dc.html: arrangeTree, share, the fit loop and
-     the lines). Pure: positions in, positions out, no DOM. The canvas engine spike (slice ideation-canvas-spike, Production's
-     canvas-engine) replaces this block whole; nothing else on the page computes a position. -->
+     the lines). Pure: positions in, positions out, no DOM; nothing else on the page computes a position. The canvas engine spike (slice
+     ideation-canvas-spike) kept arrangeTree as the arrangement and hands two things to Production's canvas engine, inlined just above: a
+     moved card's lines (a bound link, routed from the two boxes) and where a dropped card lands (clear of the others). -->
+<!-- Production's canvas engine (production-tool/canvas-engine), the slice this page uses, as NapkinCanvasEngine: bundled from the engine's own
+     sources by app/scripts/canvas-engine.mjs and inlined here by make_ideation. Without it the layout below draws and places on its own. -->
+<!-- @napkin:canvas-engine -->
 <script id="ideation-layout">
 var IdeationLayout = (function () {
   'use strict';
@@ -1228,6 +1232,69 @@ var IdeationLayout = (function () {
     return { x: Math.round(ax), y: Math.round(ay), w: Math.round(Math.hypot(bx - ax, by - ay)), a: (Math.atan2(by - ay, bx - ax) * 180 / Math.PI).toFixed(2) };
   }
 
+  /* Production's canvas engine (production-tool/canvas-engine; NapkinCanvasEngine, inlined by make_ideation at the canvas-engine marker)
+     draws a moved card's lines and says where a dropped card lands. Without it (a page packed where the engine could not be built) a moved
+     card's lines run straight, centre to centre, and a drop lands where it is let go. */
+  function engine() { return typeof NapkinCanvasEngine !== 'undefined' && NapkinCanvasEngine && NapkinCanvasEngine.linkRoute ? NapkinCanvasEngine : null; }
+  /* The brief and research nodes at the top of the left column (boardHtml draws them there); the insights sit below them (INS). */
+  var NODES = [{ id: 'brief', x: 16, y: 16, w: 200, h: 84 }, { id: 'research', x: 16, y: 108, w: 200, h: 70 }];
+  /* How far a dropped card keeps from the next card: the gap between two rows of the tree. */
+  var GAP = PITCH_Y - CARD_H;
+
+  /** A box as the engine reads one: a napkin/1 element (model/records.ts), a 'node' card where the plan puts it. */
+  function el(id, kind, b, props) { return { id: id, typeName: 'el', kind: kind, x: b.x, y: b.y, w: b.w, h: b.h, rotation: 0, flipX: false, flipY: false, z: 'a0', parentId: null, groupIds: [], locked: false, opacity: 1, style: {}, customData: null, props: props || {} }; }
+
+  /**
+   * The engine's view of a board: every card and fixed box as a node, so a bound link (records.ts 'link', its start and end bound to two
+   * cards) is routed from the two boxes every time (render/links.ts linkRoute): edge to facing edge, a gentle curve, round any card in
+   * the way. Nothing is stored: the boxes are the plan's, and the plan is the document's (board_look).
+   */
+  function linkEnv(E, boxes) {
+    var els = {}, list = [];
+    Object.keys(boxes).forEach(function (id) { var e = el(id, 'node', boxes[id]); els[id] = e; list.push(e); });
+    return {
+      route: function (from, to) {
+        if (!els[from] || !els[to]) return null;
+        var link = el('link:' + from + '>' + to, 'link', { x: 0, y: 0, w: 0, h: 0 }, { start: { elementId: from }, end: { elementId: to } });
+        var r = E.linkRoute({
+          get: function (id) { return els[id]; },
+          members: function () { return []; },
+          obstacles: function (b) { return list.filter(function (e) { return e.x < b.x + b.w && e.x + e.w > b.x && e.y < b.y + b.h && e.y + e.h > b.y; }); }
+        }, link);
+        return r ? r.pts : null;
+      }
+    };
+  }
+
+  /** A polyline as the page's line pieces (one .wire each), a hair longer so the joins do not show. */
+  function polyline(pts) {
+    var out = [];
+    for (var k = 1; k < pts.length; k += 1) {
+      var a = pts[k - 1], b = pts[k], len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.01) continue;
+      out.push({ x: +a.x.toFixed(1), y: +a.y.toFixed(1), w: +(len + 0.6).toFixed(1), a: (Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI).toFixed(2) });
+    }
+    return out;
+  }
+
+  /**
+   * Where a card dragged on the board lands when it is let go at `at` (board units): there, when it is clear of every other card, the
+   * brief, the research and the insights, else the nearest place that is (the engine's boards/sizing.ts nearestFree, GAP clear), always
+   * inside the board. P: a plan of the cards view.
+   */
+  function drop(P, id, at) {
+    var me = P.cards[id]; if (!me) return { x: Math.round(at.x), y: Math.round(at.y) };
+    var w = me.w, h = me.h, x = Math.max(0, Math.min(at.x, P.W - w)), y = Math.max(0, Math.min(at.y, P.H - h)), E = engine();
+    if (!E || !E.nearestFree) return { x: Math.round(x), y: Math.round(y) };
+    var avoid = (P.fixed || []).slice(), far = 1e5;
+    Object.keys(P.cards).forEach(function (k) { if (k !== id) avoid.push(P.cards[k]); });
+    /* The board's edges, as walls just outside it: a card may sit against an edge, never past one. */
+    avoid.push({ x: -far, y: -far, w: far - GAP, h: 3 * far }, { x: -far, y: -far, w: 3 * far, h: far - GAP },
+      { x: P.W + GAP, y: -far, w: far, h: 3 * far }, { x: -far, y: P.H + GAP, w: 3 * far, h: far });
+    var p = E.nearestFree({ x: Math.round(x), y: Math.round(y), w: w, h: h }, avoid, { margin: GAP });
+    return { x: Math.round(p.x), y: Math.round(p.y) };
+  }
+
   /**
    * The whole board for one view. o: {
    *   mode: 'cards' | 'themes' | 'campaigns', vw, vh (the board's size on screen), zoom,
@@ -1289,22 +1356,40 @@ var IdeationLayout = (function () {
     var mid = function (p) { return p.y + p.h / 2; };
     var isPicked = function (id) { return picked.indexOf(id) !== -1; };
     function wire(ax, ay, bx, by, colour, hot, dash) { var l = lineTo(ax, ay, bx, by); l.hot = hot ? 'yes' : 'no'; l.dash = dash ? 'yes' : 'no'; l.colour = colour; wires.push(l); }
+    function wiresOf(pts, colour, hot) { polyline(pts).forEach(function (l) { l.hot = hot ? 'yes' : 'no'; l.dash = 'no'; l.colour = colour; wires.push(l); }); }
+    /* The fixed boxes of the left column: the brief, the research and the insights (a dropped card keeps clear of them, a line goes round). */
+    var fixed = !board ? [] : NODES.map(function (n) { return { x: n.x, y: n.y, w: n.w, h: n.h }; }).concat(Array.apply(null, Array(nIns)).map(function (_, k) { return { x: LEFT_X, y: INS.y + k * INS.dy, w: LEFT_W, h: INS.h }; }));
+    var E = board && Object.keys(moved).length ? engine() : null, env = null;
+    if (E) {
+      var boxes = {};
+      Object.keys(P).forEach(function (id) { boxes[id] = P[id]; });
+      fixed.forEach(function (b, k) { boxes['#fixed' + k] = b; });
+      /* The board's edges, as boxes just outside it, so a line goes round inside the board rather than off its edge. */
+      [{ x: -1e4, y: -1e4, w: 3e4, h: 1e4 - 2 }, { x: -1e4, y: -1e4, w: 1e4 - 2, h: 3e4 }, { x: W + 2, y: -1e4, w: 1e4, h: 3e4 }, { x: -1e4, y: H + 2, w: 3e4, h: 1e4 }].forEach(function (b, k) { boxes['#edge' + k] = b; });
+      env = linkEnv(E, boxes);
+    }
     if (board) {
       tree.joins.forEach(function (j) {
         var par = P[j.parent], all = j.rows.reduce(function (m, r) { return m.concat(r); }, []);
         if (!par || !all.length) return;
         var made = byId[all[0]], colour = made && made.colour ? made.colour : 'var(--ink)';
         var hot = isPicked(j.parent) || all.some(isPicked);
-        if (moved[j.parent] || all.some(function (id) { return moved[id]; })) {
-          all.forEach(function (id) { wire(par.x + par.w / 2, mid(par), P[id].x + P[id].w / 2, mid(P[id]), colour, hot, false); });
-          return;
-        }
-        var end = P[j.rows[j.rows.length - 1][0]];
-        if (j.style === 'under') { wire(par.x + par.w / 2, par.y + par.h, par.x + par.w / 2, P[all[all.length - 1]].y, colour, hot, false); return; }
+        /* A card someone dragged is joined to what it was built on by the engine's bound link, from the two boxes; when it is what they were
+           built on that was dragged, every one of them is. The cards left in their places keep the tree's lines. */
+        var loose = moved[j.parent] ? all : all.filter(function (id) { return moved[id]; });
+        loose.forEach(function (id) {
+          var pts = env ? env.route(j.parent, id) : null;
+          if (pts && pts.length > 1) wiresOf(pts, colour, hot);
+          else wire(par.x + par.w / 2, mid(par), P[id].x + P[id].w / 2, mid(P[id]), colour, hot, false);
+        });
+        var rows = j.rows.map(function (r) { return r.filter(function (id) { return loose.indexOf(id) === -1; }); }).filter(function (r) { return r.length; });
+        if (!rows.length) return;
+        var end = P[rows[rows.length - 1][0]], last = rows[rows.length - 1];
+        if (j.style === 'under') { wire(par.x + par.w / 2, par.y + par.h, par.x + par.w / 2, P[last[last.length - 1]].y, colour, hot, false); return; }
         var xg = j.style === 'side' ? par.x + par.w + 12 : par.x + 14;
         if (j.style === 'side') { wire(par.x + par.w, mid(par), xg, mid(par), 'var(--ink)', hot, false); wire(xg, mid(par), xg, mid(end), 'var(--ink)', hot, false); }
         else wire(xg, par.y + par.h, xg, mid(end), 'var(--ink)', hot, false);
-        j.rows.forEach(function (ids) {
+        rows.forEach(function (ids) {
           var a = P[ids[0]], z = P[ids[ids.length - 1]];
           wire(xg, mid(a), a.x, mid(a), colour, hot, false);
           if (ids.length > 1) wire(a.x + a.w, mid(a), z.x, mid(a), colour, hot, false);
@@ -1325,7 +1410,7 @@ var IdeationLayout = (function () {
       link = lineTo(LEFT_X + LEFT_W, INS.y + o.from * INS.dy + INS.h / 2, sp.x, sp.y + sp.h / 2);
     }
     return {
-      scale: scale, W: W, H: H, cards: P, wires: wires, link: link, laneW: laneW, dock: dock,
+      scale: scale, W: W, H: H, cards: P, wires: wires, link: link, laneW: laneW, dock: dock, fixed: fixed,
       lanes: board ? [] : lanes.map(function (t, li) { return { id: t, x: laneX(li), y: LANE_TOP, w: laneW, h: Math.round(laneH) }; }),
       tray: { y: trayY, w: W - 32, h: trayH }, laneBottom: laneBottom,
       /** Which lane a point on the board is over (null: none). */
@@ -1348,7 +1433,8 @@ var IdeationLayout = (function () {
   }
 
   return { CARD_W: CARD_W, CARD_H: CARD_H, PITCH_X: PITCH_X, PITCH_Y: PITCH_Y, LEFT_X: LEFT_X, LEFT_W: LEFT_W, IDEAS_X: IDEAS_X, TOP: TOP, INS: INS,
-    LANE_TOP: LANE_TOP, DOCK: DOCK, share: share, arrangeTree: arrangeTree, lineTo: lineTo, plan: plan, overlaps: overlaps };
+    LANE_TOP: LANE_TOP, DOCK: DOCK, GAP: GAP, NODES: NODES, share: share, arrangeTree: arrangeTree, lineTo: lineTo, plan: plan, overlaps: overlaps, drop: drop,
+    engine: function () { return !!engine(); } };
 })();
 </script>
 
@@ -2627,6 +2713,13 @@ var IdeationLogic = (function () {
       (k.key !== 'idea' ? '<span class="ib-kind">' + esc(k.name) + '</span>' : '') + chips + '</span></button></div>' + (ps.length > 1 ? '' : '');
   }
 
+  /** The board's lines: from the selected card to its insight, and every card to what it was built on. Redrawn alone while a card is dragged. */
+  function wiresHtml(P) {
+    var out = P.link ? '<div class="link" style="--x:' + P.link.x + 'px;--y:' + P.link.y + 'px;--w:' + P.link.w + 'px;--a:' + P.link.a + 'deg"></div>' : '';
+    P.wires.forEach(function (w) { out += '<div class="wire" data-hot="' + w.hot + '" data-dash="' + w.dash + '" style="--x:' + w.x + 'px;--y:' + w.y + 'px;--w:' + w.w + 'px;--a:' + w.a + 'deg;--ac:' + w.colour + '"></div>'; });
+    return out;
+  }
+
   function boardHtml(data, ui, st, M) {
     var P = M.plan, link = linked(data), sn = seen(data), up = upstreamOf(data), L = IdeationLayout, out = '';
     var scene = '--s:' + P.scale.toFixed(4) + ';--px:' + (ui.panX || 0) + 'px;--py:' + (ui.panY || 0) + 'px;--sw:' + Math.round(P.W) + 'px;--sh:' + Math.round(P.H) + 'px';
@@ -2637,8 +2730,7 @@ var IdeationLogic = (function () {
       out += '<button type="button" class="node" data-kind="brief" data-sel="brief" data-linked="' + (sn.brief ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'brief') + '" style="--x:16px;--y:16px;--w:200px;--h:84px"><span class="lbl">The brief</span><span class="node-p">' + esc(sn.brief ? unconfirmed(smp).text || sn.brief.title || 'The brief' : 'No brief linked') + '</span><span class="node-m">' + esc(sn.brief ? bMeta : 'Select to see how to link one') + '</span></button>';
       out += '<button type="button" class="node" data-kind="research" data-sel="research" data-linked="' + (sn.research ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'research') + '" style="--x:16px;--y:108px;--w:200px;--h:70px"><span class="lbl">Research</span><span class="node-p">' + esc(sn.research ? (sn.research.title || 'The research') : 'No research linked') + '</span><span class="node-m">' + esc(rMeta) + '</span></button>';
       if (!M.ins.length) out += '<div class="ib-hint" style="--x:16px;--y:186px">' + esc(link ? 'Insights land here once they are found.' : 'Nothing is linked, so there are no insights yet.') + '</div>';
-      if (P.link) out += '<div class="link" style="--x:' + P.link.x + 'px;--y:' + P.link.y + 'px;--w:' + P.link.w + 'px;--a:' + P.link.a + 'deg"></div>';
-      P.wires.forEach(function (w) { out += '<div class="wire" data-hot="' + w.hot + '" data-dash="' + w.dash + '" style="--x:' + w.x + 'px;--y:' + w.y + 'px;--w:' + w.w + 'px;--a:' + w.a + 'deg;--ac:' + w.colour + '"></div>'; });
+      out += wiresHtml(P);
       M.ins.forEach(function (s, k) {
         var ev = arr(s.evidence), lit = M.picked.some(function (i) { return i.from === s.id; });
         out += '<button type="button" class="ib-ins" data-sel="' + attr(s.id) + '" data-lit="' + (lit ? 'yes' : 'no') + '" aria-pressed="' + (ui.sel === s.id) + '" style="--x:' + L.LEFT_X + 'px;--y:' + (L.INS.y + k * L.INS.dy) + 'px"><span class="lbl">' + esc('Insight ' + (k + 1) + ' · ' + (KIND_WORDS[s.kind] || 'Insight')) + '</span><span class="ib-ins-t">' + esc(s.text) + '</span><span class="chips">' + ev.slice(0, 2).map(function (c) { return chip(c, data); }).join('') + '</span></button>';
@@ -2961,7 +3053,7 @@ var IdeationLogic = (function () {
     insightList: insightList, routesOf: routesOf, linked: linked, unfiledOf: unfiledOf, chipWords: chipWords, citesOf: citesOf, pushAgent: pushAgent,
     pathOf: pathOf, wrote: wrote, heldBy: heldBy, proposalAt: proposalAt, placedByPerson: placedByPerson, newId: newId, valueAt: valueAt,
     citeAddress: citeAddress, callOf: callOf, commit: commit, lookCall: lookCall, lookCommit: lookCommit, jobCall: jobCall, stepState: stepState, arrangeOf: arrangeOf, stepWords: stepWords, staleOf: staleOf,
-    boardModel: boardModel, view: view, act: act, barItems: barItems, doneWords: doneWords, counts2: counts2, busyJob: busyJob,
+    boardModel: boardModel, wiresHtml: wiresHtml, view: view, act: act, barItems: barItems, doneWords: doneWords, counts2: counts2, busyJob: busyJob,
     // carried from Territories, for Greenlight, the world and the dialogs
     upEntry: upEntry, versionOf: versionOf, runErrWords: runErrWords, changeRefusal: changeRefusal, brandToStart: brandToStart,
     putAct: putAct, takeAct: takeAct, actSlot: actSlot, continueGate: continueGate, priBtn: priBtn, why: why, agentBlock: agentBlock, citeWords: citeWords, palDark: palDark,
@@ -4419,7 +4511,7 @@ var IdeationLookups = (function () {
     if (cb && view) {
       var M = L.boardModel(data(), ui, st), id = cb.getAttribute('data-card'), p = M.plan && M.plan.cards[id];
       if (!p) return;
-      drag = { id: id, sx: ev.clientX, sy: ev.clientY, ox: p.x, oy: p.y, scale: M.plan.scale, plan: M.plan, arrange: M.arrange, moved: false, el: cb.parentNode };
+      drag = { id: id, sx: ev.clientX, sy: ev.clientY, ox: p.x, oy: p.y, scale: M.plan.scale, plan: M.plan, arrange: M.arrange, st: st, moved: false, el: cb.parentNode };
       return;
     }
     if (view && !t.closest('button')) pan = { sx: ev.clientX, sy: ev.clientY, ox: ui.panX, oy: ui.panY };
@@ -4436,17 +4528,34 @@ var IdeationLookups = (function () {
         drag.el.style.setProperty('--w', w + 'px'); drag.el.style.setProperty('--h', h + 'px');
         var over = P.laneAt(x + w / 2, y + h / 2); drag.over = over;
         Array.prototype.forEach.call(document.querySelectorAll('.bd[data-lane]'), function (el) { el.setAttribute('data-over', el.getAttribute('data-lane') === over ? 'yes' : 'no'); });
-      }
+      } else liveLines(drag);
       return;
     }
     if (pan) { ui.panX = pan.ox + (ev.clientX - pan.sx); ui.panY = pan.oy + (ev.clientY - pan.sy); var sc = $('ibScene'); if (sc) { sc.style.setProperty('--px', ui.panX + 'px'); sc.style.setProperty('--py', ui.panY + 'px'); } }
   });
+  /* While a card is dragged its lines follow it: once a frame, the plan with the card where it is now, and only the lines redrawn. */
+  var lineFrame = 0;
+  function liveLines(d) {
+    if (lineFrame) return;
+    lineFrame = requestAnimationFrame(function () {
+      lineFrame = 0;
+      var sc = $('ibScene'); if (drag !== d || !sc) return;
+      var moved = {}; Object.keys(ui.moved || {}).forEach(function (k) { moved[k] = ui.moved[k]; }); moved[d.id] = { x: d.x, y: d.y };
+      var u = {}; Object.keys(ui).forEach(function (k) { u[k] = ui[k]; }); u.moved = moved;
+      var M = L.boardModel(data(), u, d.st); if (!M.plan) return;
+      var old = sc.querySelectorAll('.wire, .link'), tmp = document.createElement('div'), at = old.length ? old[0] : sc.firstChild;
+      tmp.innerHTML = L.wiresHtml(M.plan);
+      while (tmp.firstChild) sc.insertBefore(tmp.firstChild, at);
+      Array.prototype.forEach.call(old, function (el) { el.parentNode.removeChild(el); });
+    });
+  }
   function dragEnd() {
     if (pan) { pan = null; lastHtml = null; }
     var d = drag; drag = null; if (!d || !d.moved) return;
     justDragged = true; setTimeout(function () { justDragged = false; }, 0);
     if (d.arrange === 'cards') {
-      var at = { x: Math.round(d.x), y: Math.round(d.y) }; ui.moved[d.id] = at; setLook('cards.' + d.id, at); render(); return;
+      /* It lands clear of every other card (the canvas engine's nearestFree), and only where it landed is written. */
+      var at = IdeationLayout.drop(d.plan, d.id, { x: d.x, y: d.y }); ui.moved[d.id] = at; setLook('cards.' + d.id, at); lastHtml = null; render(); return;
     }
     var it = L.ideaOf(data(), d.id);
     if (d.over && it && d.over !== it.theme) { if (d.over === 'new') run({ a: 'make_theme', ids: [d.id] }); else run({ a: 'move', id: d.id, theme: d.over }); }

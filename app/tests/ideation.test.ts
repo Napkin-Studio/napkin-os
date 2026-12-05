@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { validate, type Schema } from './schemaCheck'
+import { bundle as bundleCanvas, scan as scanCanvas, GLOBAL as CANVAS_GLOBAL } from '../scripts/canvas-engine.mjs'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
@@ -27,9 +28,17 @@ type Ui = Record<string, unknown>
 type Write = { action: string; leaves: [string, unknown][]; rationale: string; undo?: Doc; undoRest?: Doc[]; cites?: string[] }
 type Act = { writes?: Write[]; look?: { path: string; value: unknown }[]; job?: { input: Doc; step: string; agent: string }; toast?: string; ui?: Ui } | null
 type Call = { path?: string; value?: unknown; patch?: Doc; opts: Doc }
-type Plan = { cards: Record<string, { x: number; y: number; w: number; h: number }>; scale: number; wires: unknown[] }
+type Box = { x: number; y: number; w: number; h: number }
+type Wire = { x: number; y: number; w: number; a: string; colour: string }
+type Plan = { cards: Record<string, Box>; scale: number; wires: Wire[]; W: number; H: number; fixed: Box[] }
+// Production's canvas engine, the slice make_ideation inlines at the page's canvas-engine marker, built from the engine's own sources as
+// the maker builds it (app/scripts/canvas-engine.mjs; it needs `npm ci --omit=dev` in production-tool/canvas-engine).
+const canvas = await bundleCanvas()
 const ctx = vm.createContext({})
-vm.runInContext(`${engine}${helper}\n${blocks};`, ctx)
+vm.runInContext(`${canvas.code}\n${engine}${helper}\n${blocks};`, ctx)
+// The same blocks with no engine (a page packed where it could not be built): the layout draws and places on its own.
+const bare = vm.createContext({})
+vm.runInContext(`${engine}${helper}\n${blocks};`, bare)
 const L = vm.runInContext('IdeationLogic', ctx) as {
   TASKS: Record<string, string>
   view(d: Doc, ui?: Ui): string
@@ -44,12 +53,17 @@ const L = vm.runInContext('IdeationLogic', ctx) as {
   proposalAt(chain: Doc[], doc: string, path: string, current: unknown, ignored?: Doc): Doc | null
   pushAgent(i: Doc, kind: string): string
 }
-const Lay = vm.runInContext('IdeationLayout', ctx) as {
+type Layout = {
   arrangeTree(items: Doc[], cols: number): { pos: Record<string, { col: number; row: number }>; joins: Doc[]; rows: number }
   plan(o: Doc): Plan
   overlaps(cards: Plan['cards'], skip?: Doc): string[][]
+  drop(P: Plan, id: string, at: { x: number; y: number }): { x: number; y: number }
+  engine(): boolean
   CARD_W: number
+  GAP: number
 }
+const Lay = vm.runInContext('IdeationLayout', ctx) as Layout
+const Bare = vm.runInContext('IdeationLayout', bare) as Layout
 
 const eq = (a: unknown, b: unknown, m?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m)
 const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, dir), 'utf8')) as Doc
@@ -129,6 +143,89 @@ test('the board never puts two cards on top of each other, at laptop and desktop
     assert.equal(new Set(Object.values(t.pos).map(x => `${x.col}:${x.row}`)).size, many.length, `${cols} columns`)
     assert.ok(Object.values(t.pos).every(x => x.col < cols), 'inside the columns there are')
   }
+})
+
+// ── the canvas engine: a moved card's lines, and where a dropped card lands ─────
+
+/** The cards of a fixture as the page hands them to the layout (boardModel's items). */
+const itemsOf = (d: Doc) => Object.entries(d.board.ideas as Doc).filter(([, i]) => i.state !== 'aside')
+  .map(([id, i]) => ({ id, parent: (i.parents || [])[0] || null, also: (i.parents || []).slice(1), batch: i.batch || null, theme: i.theme || null, colour: 'var(--ink)' }))
+/** Both ends of a line piece. */
+const ends = (w: Wire) => { const r = (+w.a * Math.PI) / 180; return [[w.x, w.y], [w.x + w.w * Math.cos(r), w.y + w.w * Math.sin(r)]] }
+/** Whether a point lies on a box's edge (within a pixel and a half). */
+const onEdge = ([x, y]: number[], b: Box, t = 1.5) =>
+  x >= b.x - t && x <= b.x + b.w + t && y >= b.y - t && y <= b.y + b.h + t && !(x > b.x + t && x < b.x + b.w - t && y > b.y + t && y < b.y + b.h - t)
+const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+test('the canvas engine the page inlines is the slice it uses, and reaches no WebAssembly, worker, fetch or eval', () => {
+  eq(scanCanvas(canvas.code), [], 'nothing the frame forbids')
+  assert.ok(canvas.bytes < 40 * 1024, `small: ${canvas.bytes} bytes`)
+  assert.ok(vm.runInContext(`typeof ${CANVAS_GLOBAL}.linkRoute === 'function' && typeof ${CANVAS_GLOBAL}.nearestFree === 'function'`, ctx))
+  assert.ok(Lay.engine(), 'the layout finds the engine')
+  assert.ok(!Bare.engine(), 'and runs without it')
+  assert.equal(html.split('<!-- @napkin:canvas-engine -->').length, 2, 'the page asks for it once')
+  assert.ok(html.indexOf('<!-- @napkin:canvas-engine -->') < html.indexOf('<script id="ideation-layout">'), 'before the layout that reads it')
+})
+
+test('the lines follow a dragged card: each is the engine’s bound link, routed from the two cards’ boxes wherever the card is', () => {
+  const d = doc(FIX.ideas), items = itemsOf(d), ins = (d.focus.insights || []).length
+  const kid = items.find(i => i.parent && items.some(p => p.id === i.parent))!
+  assert.ok(kid, 'the fixture has a card built on another')
+  const base = { mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: ins }
+  const before = Lay.plan(base)
+  const starts: number[][][] = []
+  for (const at of [{ x: 640, y: 420 }, { x: 900, y: 120 }, { x: 300, y: 600 }]) {
+    const p = Lay.plan({ ...base, moved: { [kid.id]: at } }), me = p.cards[kid.id], par = p.cards[kid.parent!]
+    eq({ x: me.x, y: me.y }, at, 'the card is where it was put')
+    eq(par, JSON.parse(JSON.stringify(before.cards[kid.parent!])), 'what it was built on stays')
+    const pieces = p.wires.flatMap(ends)
+    assert.ok(pieces.some(pt => onEdge(pt, me)), `a line reaches the card’s edge at ${at.x},${at.y}`)
+    assert.ok(pieces.some(pt => onEdge(pt, par)), 'and leaves from the edge of what it was built on')
+    assert.ok(!pieces.some(pt => Math.abs(pt[0] - (me.x + me.w / 2)) < 1 && Math.abs(pt[1] - (me.y + me.h / 2)) < 1), 'edge to edge, not centre to centre')
+    // Nothing is stored: the same boxes give the same line.
+    eq(Lay.plan({ ...base, moved: { [kid.id]: at } }).wires, JSON.parse(JSON.stringify(p.wires)))
+    starts.push(pieces)
+  }
+  assert.notDeepEqual(starts[0], starts[1], 'the line moved with the card')
+  // Without the engine the line still follows, straight from centre to centre (the page before the spike).
+  const at = { x: 640, y: 420 }, p = Bare.plan({ ...base, moved: { [kid.id]: at } }), me = p.cards[kid.id]
+  assert.ok(p.wires.flatMap(ends).some(pt => Math.abs(pt[0] - (me.x + me.w / 2)) <= 1 && Math.abs(pt[1] - (me.y + me.h / 2)) <= 1))
+  // A card nobody moved keeps the tree’s lines exactly.
+  eq(Bare.plan(base).wires, JSON.parse(JSON.stringify(before.wires)), 'the look of an untouched board is the layout’s own')
+})
+
+test('a drop never overlaps a card, the brief, the research or an insight, and stays on the board; a clear spot is kept as it was let go', () => {
+  for (const rel of [FIX.ideas, FIX.themed, FIX.done]) {
+    const d = doc(rel), items = itemsOf(d), ins = (d.focus.insights || []).length
+    for (const [vw, vh] of [[1280 - 340 - 26, 800 - 46 - 24], [1440 - 316 - 26, 900 - 70], [1920 - 340 - 26, 1080 - 70]]) {
+      const base = { mode: 'cards', vw, vh, items, insights: ins }
+      const P = Lay.plan(base)
+      for (const id of [items[0].id, items[items.length - 1].id]) {
+        const me = P.cards[id]
+        for (let y = -40; y < P.H + 40; y += 29) for (let x = -40; x < P.W + 40; x += 37) {
+          const at = Lay.drop(P, id, { x, y }), box = { x: at.x, y: at.y, w: me.w, h: me.h }
+          const where = `${rel} ${vw}×${vh} ${id} let go at ${x},${y}, landed ${at.x},${at.y}`
+          assert.ok(at.x >= 0 && at.y >= 0 && at.x + me.w <= P.W + 0.5 && at.y + me.h <= P.H + 0.5, `on the board: ${where}`)
+          for (const [k, c] of Object.entries(P.cards)) if (k !== id) assert.ok(!meets(box, c), `clear of ${k}: ${where}`)
+          for (const f of P.fixed) assert.ok(!meets(box, f), `clear of the left column: ${where}`)
+          // And as the page draws it after the drop (board_look.cards.<id> written, the plan made again): no two cards overlap.
+          const again = Lay.plan({ ...base, moved: { [id]: at } })
+          eq(Lay.overlaps(again.cards), [], where)
+        }
+      }
+    }
+  }
+  // Let go somewhere clear: it stays exactly there.
+  const d = doc(FIX.ideas), items = itemsOf(d), P = Lay.plan({ mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: (d.focus.insights || []).length })
+  const free = { x: Math.round(P.W - Lay.CARD_W - 20), y: Math.round(P.H - 120) }
+  assert.ok(!Object.values(P.cards).some(c => meets({ ...free, w: Lay.CARD_W, h: 78 }, c)), 'the corner is clear in this fixture')
+  eq(Lay.drop(P, items[0].id, free), free)
+  // Let go on top of another card: the nearest clear place, a gap away.
+  const other = P.cards[items[1].id], at = Lay.drop(P, items[0].id, { x: other.x + 10, y: other.y + 10 })
+  assert.ok(!meets({ ...at, w: Lay.CARD_W, h: 78 }, other))
+  assert.ok(Math.hypot(at.x - other.x - 10, at.y - other.y - 10) < 200, 'near where it was let go')
+  // Without the engine a drop lands where it is let go, inside the board (the page before the spike).
+  eq(Bare.drop(P, items[0].id, { x: other.x + 10, y: other.y + 10 }), { x: other.x + 10, y: other.y + 10 })
 })
 
 // ── the screens ─────────────────────────────────────────────────────────────

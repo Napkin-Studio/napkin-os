@@ -152,14 +152,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "ideation.example.clan".to_string());
 
     let schema = fs::read_to_string(dir.join("schema.json"))?;
-    // The OS's fields, the source cards and the one agent engine are inlined at the page's markers (one snippet each, every app).
-    let index_html = app_ui::inline_sphere(
+    // The OS's fields, the source cards and the one agent engine are inlined at the page's markers (one snippet each, every app), and
+    // Production's canvas engine (the slice the board uses: a moved card's lines, where a dropped card lands) at its own.
+    let index_html = app_ui::inline_canvas_engine(
         &dir.join(".."),
-        &app_ui::inline_source_card(
+        &app_ui::inline_sphere(
             &dir.join(".."),
-            &app_ui::inline_fields(
+            &app_ui::inline_source_card(
                 &dir.join(".."),
-                &fs::read_to_string(dir.join("index.html"))?,
+                &app_ui::inline_fields(
+                    &dir.join(".."),
+                    &fs::read_to_string(dir.join("index.html"))?,
+                )?,
             )?,
         )?,
     )?;

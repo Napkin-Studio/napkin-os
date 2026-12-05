@@ -119,7 +119,10 @@ else
         want[middleware]=1 ;;
       mock-backend/*|mock-middleware/*)
         want[mock-backend]=1 ;;
-      production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*|production-tool/canvas-engine/*)
+      production-tool/canvas-engine/*)
+        # napkin-web's image bundles the canvas engine (Dockerfile, production stage); the Ideation page inlines a slice of it
+        want[production-tool]=1; want[image]=1; want[frontend]=1 ;;
+      production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*)
         # napkin-web's image bundles the tool's web app and the canvas engine it imports (Dockerfile, production stage)
         want[production-tool]=1; want[image]=1 ;;
       production-tool/*)
@@ -193,6 +196,8 @@ suite_conformance() {
   node test-sandbox/pipeline/conformance.mjs --clan "$root/target/release/clan"
 }
 suite_frontend() {
+  # tests/ideation.test.ts bundles the canvas engine's slice from its sources (app/scripts/canvas-engine.mjs): its runtime dependencies.
+  ( cd production-tool/canvas-engine && { [[ -f node_modules/rbush/package.json ]] || npm ci --omit=dev --no-audit --no-fund; } ) &&
   ( cd app &&
     { [[ -d node_modules && node_modules/.package-lock.json -nt package-lock.json ]] || npm ci --no-audit --no-fund; } &&
     npm run -s lint && npm test && npm run -s build )

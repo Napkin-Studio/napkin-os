@@ -48,6 +48,7 @@ app/src/wasm/*
 
 # Templates packaged by `npm run apps` from app/templates/ — build output.
 app/public/apps/
+# Production's canvas engine, the slice the Ideation page inlines: built by app/scripts/canvas-engine.mjs (make_ideation runs it).
 
 # Middleware runtime data (default knowledge-layers database)
 server/var/
