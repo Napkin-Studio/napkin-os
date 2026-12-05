@@ -2570,7 +2570,7 @@ var IdeationLogic = (function () {
   function field(id, val, ph, label) { return '<input class="field" id="' + id + '" data-keep type="text" autocomplete="off" maxlength="' + (id === 'ibTheme' ? MAX.theme : id === 'ibName' ? MAX.name : MAX.text) + '" placeholder="' + attr(ph) + '" aria-label="' + attr(label || ph) + '" value="' + attr(val || '') + '">'; }
 
   /** The model of the board for one render: what is shown, what is selected, and the layout's answer. */
-  function model(data, ui, st) {
+  function boardModel(data, ui, st) {
     var arrange = arrangeOf(data, st), vis = shownIdeas(data), themes = themeList(data), ins = insightList(data);
     var byId = {}; vis.forEach(function (i) { byId[i.id] = i; });
     var sel = ui.sel || null, selIdea = byId[sel] || null;
@@ -2867,7 +2867,7 @@ var IdeationLogic = (function () {
     data = isObj(data) ? data : {}; ui = isObj(ui) ? ui : {}; ACT = '';
     if (!Object.keys(data).length) return '<div class="nk"><p class="ib-empty" role="status"><b>Opening the board…</b>The cards, the themes and the campaigns appear in a moment.</p></div>';
     if (!isObj(data.board)) return '<div class="nk"><p class="ib-empty" role="status"><b>This document has no board.</b>It was made by an older version, or something did not save. Its history is in Decisions, at the bottom right.</p></div>';
-    var st = stepState(data, ui), M = model(data, ui, st), center, wb = '';
+    var st = stepState(data, ui), M = boardModel(data, ui, st), center, wb = '';
     if (st.at === 'greenlight') {
       var W = typeof IdeationWorld !== 'undefined' ? IdeationWorld : null, wt = W && ui.world ? W.route(data, ui.world) : null;
       if (!wt) M.pane = 'green';
@@ -2961,7 +2961,7 @@ var IdeationLogic = (function () {
     insightList: insightList, routesOf: routesOf, linked: linked, unfiledOf: unfiledOf, chipWords: chipWords, citesOf: citesOf, pushAgent: pushAgent,
     pathOf: pathOf, wrote: wrote, heldBy: heldBy, proposalAt: proposalAt, placedByPerson: placedByPerson, newId: newId, valueAt: valueAt,
     citeAddress: citeAddress, callOf: callOf, commit: commit, lookCall: lookCall, lookCommit: lookCommit, jobCall: jobCall, stepState: stepState, arrangeOf: arrangeOf, stepWords: stepWords, staleOf: staleOf,
-    model: model, view: view, act: act, barItems: barItems, doneWords: doneWords, counts2: counts2, busyJob: busyJob,
+    boardModel: boardModel, view: view, act: act, barItems: barItems, doneWords: doneWords, counts2: counts2, busyJob: busyJob,
     // carried from Territories, for Greenlight, the world and the dialogs
     upEntry: upEntry, versionOf: versionOf, runErrWords: runErrWords, changeRefusal: changeRefusal, brandToStart: brandToStart,
     putAct: putAct, takeAct: takeAct, actSlot: actSlot, continueGate: continueGate, priBtn: priBtn, why: why, agentBlock: agentBlock, citeWords: citeWords, palDark: palDark,
@@ -4417,7 +4417,7 @@ var IdeationLookups = (function () {
     var st = L.stepState(data(), ui); if (st.at !== 'board') { if (st.at === 'campaigns' && t.closest('#ibView') && !t.closest('button')) pan = { sx: ev.clientX, sy: ev.clientY, ox: ui.panX, oy: ui.panY }; return; }
     var cb = t.closest('.card-b'), view = t.closest('#ibView');
     if (cb && view) {
-      var M = L.model(data(), ui, st), id = cb.getAttribute('data-card'), p = M.plan && M.plan.cards[id];
+      var M = L.boardModel(data(), ui, st), id = cb.getAttribute('data-card'), p = M.plan && M.plan.cards[id];
       if (!p) return;
       drag = { id: id, sx: ev.clientX, sy: ev.clientY, ox: p.x, oy: p.y, scale: M.plan.scale, plan: M.plan, arrange: M.arrange, moved: false, el: cb.parentNode };
       return;
