@@ -21,7 +21,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import os
 import re
 import shutil
 from pathlib import Path
@@ -411,12 +410,12 @@ class Ctx:
     """Everything one run of the image step reads. Built by run_deck; tests build it directly."""
 
     def __init__(self, deck, inp, territories, style, stages, cache, ledger, deck_id, review=None, approver=None, cap_usd=None, subjects=None,
-                 banned_extra=(), territory_usd=0.0, names=(), generate: str = "all", only=None, fill: bool = False, extra_refs=(), palette: str = ""):
+                 banned_extra=(), territory_usd=0.0, names=(), generate: str = "all", only=None, fill: bool = False, extra_refs=(), palette: str = "",
+                 cap_raise_usd: float = 0.0):
         self.deck, self.inp, self.territories, self.style = deck, inp, territories or [], style
         self.stages, self.cache, self.ledger, self.deck_id = Path(stages), Path(cache), ledger, deck_id
         self.review, self.approver, self.subjects = review or {}, approver, subjects
-        self.cap = min(float(cap_usd if cap_usd is not None else jobs.CAP_DEFAULT_USD), jobs.CAP_MAX_USD,
-                       float(os.environ.get("NAPKIN_DECK_IMAGES_MAX_USD") or jobs.CAP_DEFAULT_USD))
+        self.cap = pc.deck_cap(cap_usd, cap_raise_usd)   # deck-picture-rule: the deck's one recorded raise, never past pc.CAP_CEILING_USD
         self.banned_extra, self.territory_usd, self.names = list(banned_extra), territory_usd, list(names)
         self.generate = generate if generate in GENERATE_TYPES else "all"   # deck-types: the recipe's picture policy (narrowing only)
         self.manifest = jobs.load_manifest(self.cache)
