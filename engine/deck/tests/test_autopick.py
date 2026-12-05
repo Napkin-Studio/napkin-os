@@ -170,7 +170,7 @@ def test_a_person_changes_the_engines_route_later_and_the_idea_is_rebuilt(rig, m
     n_d = rig.asked.count("d")
     v = rig.go(_approve("storyline", territories={"picked": "T3"}))
     assert v["state"] == "done", v["run"].get("error")
-    assert rig.asked.count("d") == n_d + 1                     # stage d written again from the person's route
+    assert rig.asked.count("d") == 2 * n_d                     # stage d written again from the person's route
     assert json.loads((rig.stages() / "c_territories.json").read_text())["chosen"] == "T3"
     assert v["run"]["auto"]["skipped"] == ["idea"]
     gates = [(x["gate"], x["by"]) for x in v["run"]["auto"]["decisions"]]
@@ -185,7 +185,7 @@ def test_a_retry_at_the_engines_idea_gate_rebuilds_it_and_stops_there(rig, monke
     retry = {"id": "rq2", "gate": "idea", "kind": "retry", "by": "human:sai", "at": "t", "note": "Warmer, please."}
     v = rig.go(_approve("storyline"), requests=[retry])
     _at(v, "idea")
-    assert rig.asked.count("d") == n_d + 1
+    assert rig.asked.count("d") == 2 * n_d
     assert v["run"]["human"]["requests"]["rq2"]["status"] == "done"
     assert v["run"]["auto"]["skipped"] == ["territories"]
 
