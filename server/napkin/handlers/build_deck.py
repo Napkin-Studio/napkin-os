@@ -330,6 +330,11 @@ def start(req, caps, settings, jid):
     dt = deck_type_of(inputs)
     if dt:   # deck-types: the person's pick on the type picker (and any new writing they confirmed): the engine builds that type, not the kind's default
         body["inputs"]["deck_type"] = dt
+    stop = inputs.get("stop_at_every_step")
+    if stop is not None:   # the straight-through run (engine owner decision 2026-12-05): true holds all three gates; absent lets the engine pass gates 2 and 3
+        if not isinstance(stop, bool):
+            raise bad("inputs.stop_at_every_step must be true or false")
+        body["stop_at_every_step"] = stop
     size = size_of(data)
     if size:   # deck-slide-size: the person's slide size (Start, Review, or the intake card's answer); the engine forwards it as --size
         body["look"] = {"size": {"canvas": size}}
