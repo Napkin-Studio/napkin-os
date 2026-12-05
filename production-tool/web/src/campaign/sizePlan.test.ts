@@ -60,6 +60,8 @@ describe('the plan step', () => {
     const ooh = sent[2].input.resize!.sizes![0]
     expect(ooh.channel).toBe('ooh')
     expect(ooh.rule).toBe('regenerate')
+    expect(ooh.readAt).toBe('50m') // format-packs read_at (slice F)
+    expect(sent[0].input.resize!.sizes![0].readAt).toBe('phone')
     expect(ooh.safe!.w).toBeGreaterThan(0)
     expect(store.get().sizes[ID(20)].job_id).toBe(jobs[2])
     expect(store.get().sizes[ID(1)].status).toBe('making')

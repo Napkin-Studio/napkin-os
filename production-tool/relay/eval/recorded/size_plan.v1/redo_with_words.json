@@ -1,0 +1,5 @@
+{
+ "version": "size_plan.v1",
+ "model": "hand-written fixture: not a model reply (record live with eval.size_plan_eval record on the owner's say)",
+ "reply": "{\"sizes\": [{\"sizeId\": \"size_01K7C00000000000000000CS21\", \"method\": \"regenerate\", \"model\": \"gemini_image3_pro\", \"scene\": \"The runner further back on the road; the can in the lower half, large and sharp.\", \"product\": {\"anchor\": \"bottom\", \"scale\": 0.35}, \"line\": {\"x\": 0.08, \"y\": 0.16, \"w\": 0.84, \"h\": 0.08}, \"logo\": {\"x\": 0.38, \"y\": 0.58, \"w\": 0.24, \"h\": 0.04}, \"words\": \"As asked: the line moves to the top of the safe area and the can is drawn larger in the lower half. The logo sits above the reply bar.\"}], \"rationale\": \"The person's words: line up, can bigger.\"}"
+}

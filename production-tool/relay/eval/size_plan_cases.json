@@ -1,0 +1,41 @@
+{
+  "about": "The size planner's cases (features/art-director.clan, slice F): one channel's sizes of a set each, as the web sends them (resize step plan). Scored offline by eval/size_plan_eval.py: valid, method_allowed, model_valid (a model of the method, and the one that draws the shape), boxes_in_safe, line_reads (the line's box tall enough for how far away it is read), no_type_in_scene and words.",
+  "cases": [
+    {
+      "id": "social_from_landscape",
+      "about": "A 16:9 key visual of a runner and a can, to a story, a square and a 4:5 feed post.",
+      "masterSize": {"w": 1536, "h": 864},
+      "protect": [{"role": "product", "label": "can", "x": 900, "y": 360, "w": 140, "h": 300}, {"role": "subject", "x": 420, "y": 120, "w": 260, "h": 680}],
+      "copy": {"line": "First light. First sip."},
+      "sizes": [
+        {"sizeId": "size_01K7C00000000000000000CS01", "formatId": "meta-stories-9x16", "name": "Stories 9:16", "channel": "social", "delivery": {"width": 1440, "height": 2560}, "safe": {"x": 0.06, "y": 0.14, "w": 0.88, "h": 0.51}, "readAt": "phone", "methods": ["crop", "extend", "regenerate"], "rule": "extend"},
+        {"sizeId": "size_01K7C00000000000000000CS02", "formatId": "meta-feed-image-1x1", "name": "Feed 1:1", "channel": "social", "delivery": {"width": 1440, "height": 1440}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "readAt": "phone", "methods": ["crop", "extend", "regenerate"], "rule": "extend"},
+        {"sizeId": "size_01K7C00000000000000000CS03", "formatId": "meta-feed-image-4x5", "name": "Feed 4:5", "channel": "social", "delivery": {"width": 1440, "height": 1800}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "readAt": "phone", "methods": ["crop", "extend", "regenerate"], "rule": "extend"}
+      ]
+    },
+    {
+      "id": "roadside_from_portrait",
+      "about": "A 4:5 picture to a 96-sheet (4:1), a 48-sheet (2:1) and a 6-sheet: the 4:1 must be redrawn on the model that draws 4:1.",
+      "masterSize": {"w": 1080, "h": 1350},
+      "protect": [{"role": "product", "label": "bottle", "x": 430, "y": 700, "w": 220, "h": 520}],
+      "copy": {"line": "Cold from the first pour."},
+      "sizes": [
+        {"sizeId": "size_01K7C00000000000000000CS11", "formatId": "uk-96-sheet", "name": "96-sheet", "channel": "ooh", "delivery": {"width": 14400, "height": 3600}, "safe": {"x": 0.01, "y": 0.02, "w": 0.98, "h": 0.96}, "readAt": "50m", "methods": ["crop", "regenerate"], "rule": "regenerate"},
+        {"sizeId": "size_01K7C00000000000000000CS12", "formatId": "uk-48-sheet", "name": "48-sheet", "channel": "ooh", "delivery": {"width": 7200, "height": 3600}, "safe": {"x": 0.01, "y": 0.02, "w": 0.98, "h": 0.96}, "readAt": "50m", "methods": ["crop", "extend", "regenerate"], "rule": "regenerate"},
+        {"sizeId": "size_01K7C00000000000000000CS13", "formatId": "uk-6-sheet", "name": "6-sheet", "channel": "ooh", "delivery": {"width": 3543, "height": 5315}, "safe": {"x": 0.03, "y": 0.03, "w": 0.94, "h": 0.94}, "readAt": "2m", "methods": ["crop", "extend", "regenerate"], "rule": "crop"}
+      ]
+    },
+    {
+      "id": "redo_with_words",
+      "about": "Redo with words on one size: the person wants the line at the top and the can bigger.",
+      "masterSize": {"w": 1536, "h": 864},
+      "protect": [{"role": "product", "label": "can", "x": 900, "y": 360, "w": 140, "h": 300}],
+      "copy": {"line": "First light. First sip."},
+      "notes": "put the line at the top and make the can bigger",
+      "sizes": [
+        {"sizeId": "size_01K7C00000000000000000CS21", "formatId": "meta-stories-9x16", "name": "Stories 9:16", "channel": "social", "delivery": {"width": 1440, "height": 2560}, "safe": {"x": 0.06, "y": 0.14, "w": 0.88, "h": 0.51}, "readAt": "phone", "methods": ["crop", "regenerate"], "rule": "regenerate"}
+      ],
+      "expect": {"line_top": true}
+    }
+  ]
+}
