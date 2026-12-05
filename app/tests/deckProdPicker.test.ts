@@ -108,7 +108,7 @@ test('fetch and the vision check are opt-in, and an empty allow-list is said pla
   assert.match(off.lookLine, /off \(opt-in\).*never place or remove/)
   assert.match(off.lookLine, /Claude Haiku, which sends the pictures to Anthropic and is paid.*every build/)
   const onEmpty = P.prodView({ production: production('s01', { fetch: { on: true, allow_list_empty: true, refused: 'fetch refused' } }) })!
-  assert.match(onEmpty.fetchLine, /no provider host is on the fetch allow-list.*production_fetch\.yaml/)
+  assert.match(onEmpty.fetchLine, /no provider host is on the fetch allow-list yet, so nothing was fetched\. Your admin adds the hosts once they are named\./)
   const onHosts = P.prodView({ production: production('s01', { fetch: { on: true, allow_list_empty: false }, look: { on: true } }) })!
   assert.match(onHosts.fetchLine, /only the picked pictures, only from the allowed hosts/)
   assert.match(onHosts.lookLine, /only flags/)
@@ -242,14 +242,14 @@ test('the Production file card shows only when a .clan or .zip is attached or in
 test('fetch and the vision check start off, and the card says what an empty allow-list means', () => {
   const cur = { name: 'lumen.clan', sha256: 'ab'.repeat(32), fetch: false, look: false, rows: 21, eligible: 12 }
   const off = P2.sourceView(startData(['lumen.clan'], cur))!
-  assert.match(off.fetchNote, /^Off: .*Nothing is downloaded unless you turn this on, and only from hosts on the engine's allow-list/)
+  assert.match(off.fetchNote, /^Off: .*Nothing is downloaded unless you turn this on, and only from hosts on the allow-list/)
   assert.match(off.lookNote, /^Off: .*never place or remove/)
   for (const note of [off.lookNote, P2.sourceView(startData(['lumen.clan'], { ...cur, look: true }))!.lookNote]) {
     assert.match(note, /falls back to Claude Haiku, which sends the pictures to Anthropic and is paid/)
     assert.match(note, /runs on every build/)
   }
   const on = P2.sourceView(startData(['lumen.clan'], { ...cur, fetch: true }))!
-  assert.match(on.fetchNote, /no provider host is on the engine's fetch allow-list yet/)
+  assert.match(on.fetchNote, /no provider host is on the fetch allow-list yet/)
   const hosts = P2.sourceView({ ...startData(['lumen.clan'], { ...cur, fetch: true }), production: { fetch: { on: true, allow_list_empty: false } } })!
   assert.match(hosts.fetchNote, /only from the allowed hosts/)
   const h = mount(startData(['lumen.clan'], cur)).app.innerHTML

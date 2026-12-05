@@ -6,7 +6,7 @@
 // that its page keeps to the host's rules and the house look.
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { parseYaml } from './deckMakerYaml'
@@ -766,6 +766,26 @@ test('markup in a brief name, a document name, a gap or a question is escaped', 
   assert.ok(m.app.innerHTML.includes('&lt;img'))
 })
 
+test('the screens speak agency language: no engine, gate, replay, middleware or upstream in the words people read', () => {
+  const dir = new URL('templates/deck-maker/example/states/', root)
+  const names = readdirSync(dir).filter(f => f.endsWith('.yaml')).map(f => f.replace(/\.yaml$/, ''))
+  assert.ok(names.length > 10)
+  const internal = /\b(engines?|gates?|replays?|middleware|upstream|segments?|json|payload|schema)\b/i
+  for (const n of names) {
+    const raw = readFileSync(new URL(`${n}.yaml`, dir), 'utf8')
+    const screens = [mount(fixture(n)).app.innerHTML, present(n).app.innerHTML]
+    for (const h of screens) {
+      // the words on screen: text between tags; what the run itself wrote (the fixture's own text) is the run's, not ours
+      for (const m of h.replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/>([^<]+)</g)) {
+        const text = m[1].trim()
+        if (!text || !internal.test(text)) continue
+        const said = text.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+        assert.ok(raw.includes(said) || said.split(/[.:;] /).some(part => part.length > 12 && raw.includes(part)), `${n}: "${text}"`)
+      }
+    }
+  }
+})
+
 test('the Start sections are numbered 01 to n in reading order; Options, Type and Look are named, not numbered', () => {
   const nums = (h: string) => [...(/<main class="start">[\s\S]*?<aside/.exec(h)?.[0] ?? '').matchAll(/<span class="mono eyebrow">(\d+)<\/span>/g)].map(m => Number(m[1]))
   const shut = mount(intakeData).app.innerHTML
@@ -1355,7 +1375,7 @@ test('gate 1 is the agent asking: its sphere rises in the stage with the gate un
   assert.equal(h.includes('class="av"'), false)
   assert.equal(/class="spin"|qspin/.test(h), false)
   // the gate keeps its controls
-  for (const want of ['id="approve"', 'data-edit="beats"', 'data-retry="storyline"', 'Approve the storyline', 'Gate 1 of 3', '+ 4 more beats']) assert.ok(h.includes(want), want)
+  for (const want of ['id="approve"', 'data-edit="beats"', 'data-retry="storyline"', 'Approve the storyline', 'Sign-off 1 of 3', '+ 4 more beats']) assert.ok(h.includes(want), want)
 })
 
 test('with no gate the stage shows the waiting sphere, down, and still says it waits for the engine', () => {
@@ -1365,10 +1385,10 @@ test('with no gate the stage shows the waiting sphere, down, and still says it w
   const st = stageOf(mount(buildData(next)).app.innerHTML)
   // nothing is running: the sphere is in the middle, larger, and is a button that says who and what once
   assert.match(st, /^<div class="dkstage" data-nk-stage style="--dk-sph:184px"><div class="aglbox"><button type="button" class="orbb" data-orb aria-label="Idea agent, Waiting\. Press to ask what is happening\."><span data-activity="waiting" class="nk-ag cir" data-nk-agent="idea" data-nk-state="idle"[^>]*aria-hidden="true">/)
-  assert.ok(st.includes('>Waiting for the engine<') && st.includes('>Not connected to this document yet<'))
+  assert.ok(st.includes('>Waiting for the deck builder<') && st.includes('>Not connected to this document yet<'))
   const h = mount(buildData(next)).app.innerHTML
   assert.equal(h.includes('class="dex"'), false)
-  assert.equal(/<aside class="stack">[\s\S]*Waiting for the engine/.test(h), false, 'the card is not also in the right column')
+  assert.equal(/<aside class="stack">[\s\S]*Waiting for the deck builder/.test(h), false, 'the card is not also in the right column')
 })
 
 test('the build screens show no percentage and no time range', () => {
@@ -1521,7 +1541,7 @@ for (const n of RUNNING) {
     assert.equal((b[2].match(/class="mk now"|class="cslide now"/g) || []).length, 1, 'one thing is being done now')
     assert.equal(/\d\s?%/.test(h.replace(/<[^>]*>/g, ' ')), false)
     assert.equal(/\d+\s?(min|sec|hours?)\b/i.test(h), false)
-    assert.equal(h.includes('Waiting for the engine'), false)
+    assert.equal(h.includes('Waiting for the deck builder'), false)
     assert.equal(h.includes('class="dex"'), false)
   })
 }
@@ -1563,9 +1583,9 @@ test('circle: the aria-label says the agent and the state once, and the svg insi
   assert.equal((aside.match(/aria-label=/g) ?? []).length, 1)
   assert.match(aside, /aria-label="Copy agent, Writing\. Press to ask what is happening\."/)
   assert.match(aside, /<span data-activity="write" class="nk-ag cir"[^>]*aria-hidden="true"/)
-  // Waiting for the engine: the same circle, a short prompt, no percentage and no time at all
+  // Waiting for the deck builder: the same circle, a short prompt, no percentage and no time at all
   const w = mount(buildData({ state: 'building', stages: stg([['inputs', 'done'], ['storyline', 'now']]), gate: null, approvals: {} })).app.innerHTML
-  assert.ok(w.includes('Waiting for the engine') && w.includes('Press the circle to ask what is happening.'))
+  assert.ok(w.includes('Waiting for the deck builder') && w.includes('Press the circle to ask what is happening.'))
   assert.equal(/\d\s?%|\d+\s?(min|sec|hours?)\b/i.test(w.replace(/<[^>]*>/g, ' ')), false)
 })
 
@@ -1573,7 +1593,7 @@ test('circleSays: who it is, what it is doing or why nothing runs, and that it g
   const waiting = L.circleSays(L.agentState({ state: 'building', stages: stg([['inputs', 'done'], ['storyline', 'now']]), gate: null, approvals: {} }))
   assert.ok(waiting.length >= 3)
   assert.match(waiting[0], /^I am the Strategy agent, the one that plans the work\.$/)
-  assert.match(waiting[1], /Nothing is running: the engine is not connected to this document yet/)
+  assert.match(waiting[1], /Nothing is running: the deck builder is not connected to this document yet/)
   assert.match(waiting[2], /grow .* shrink back/)
   const writing = L.circleSays(L.agentState(fixture('copy').run))
   assert.match(writing[1], /I am writing right now\. I can not tell you how far along/)
@@ -1776,7 +1796,7 @@ test('gateRequest: an edit or a retry at the open gate is recorded, waiting, and
 test('Build, gate 2: three territory buttons, the first pick marked and pressed, Pick / Edit / Ask the Deck agent', () => {
   const h = mount(fixture('gate2')).app.innerHTML
   assert.equal(box(h), null, 'a gate, not a content box')
-  assert.ok(h.includes('<h1 class="sm u-mb">Pick a territory</h1>') && h.includes('Gate 2 of 3'))
+  assert.ok(h.includes('<h1 class="sm u-mb">Pick a territory</h1>') && h.includes('Sign-off 2 of 3'))
   assert.equal((h.match(/<button class="beat terr" data-territory="t\d"/g) || []).length, 3)
   assert.equal((h.match(/aria-pressed="true"/g) || []).length, 1)
   assert.ok(h.includes('data-territory="t1" aria-pressed="true"'))
@@ -1829,7 +1849,7 @@ test('Build, gate 2: with no pick Pick this territory is off and says so', () =>
 
 test('Build, gate 3: the idea line, three executions, what it rests on, Approve / Edit the idea / Ask the Deck agent', () => {
   const m = mount(fixture('gate3')), h = m.app.innerHTML
-  assert.ok(h.includes('<h1 class="sm u-mb">Approve the idea</h1>') && h.includes('Gate 3 of 3'))
+  assert.ok(h.includes('<h1 class="sm u-mb">Approve the idea</h1>') && h.includes('Sign-off 3 of 3'))
   assert.ok(h.includes('from the territory you picked: The one small thing.'))
   assert.ok(h.includes('<div class="il">Tuesday&#39;s tea, but you tried.</div></div><span class="pill warn">Our proposal</span>'))
   assert.equal((h.match(/<div class="ex">/g) || []).length, 3)
@@ -1873,7 +1893,7 @@ test('every gate fixture renders, and a gate with no body data does not throw', 
   }
   const f = fixture('gate1')
   f.run.gate = { id: 'budget', n: 4, of: 4 }
-  assert.ok(mount(f).app.innerHTML.includes('Nothing to show for this gate yet.'))
+  assert.ok(mount(f).app.innerHTML.includes('Nothing to show for this sign-off yet.'))
 })
 
 test('gates 2 and 3 escape every word the runner wrote', () => {
@@ -2493,7 +2513,7 @@ test('with a middleware, Build deck saves the inputs and then asks for build_dec
   assert.deepEqual(m.writes.map(w => w.action), ['start deck'])
   assert.deepEqual(sentToEngine(m), ['inputs'], 'only the inputs: the engine writes the run')
   assert.deepEqual(p.calls, [{ kind: 'middleware', task: 'build_deck', input: {} }])
-  assert.match(m.toastEl.textContent, /engine is starting/)
+  assert.match(m.toastEl.textContent, /deck is starting/)
 })
 
 test('with a middleware, Approve writes only the person\'s decision, then asks for the next segment', async () => {
@@ -2568,7 +2588,7 @@ test('a job that fails says the engine\'s message', async () => {
   await settle()
   m.click({}, 'approve'); await settle()
   m.timers.shift()!.fn(); await settle()
-  assert.match(m.toastEl.textContent, /The engine stopped: the model said no/)
+  assert.match(m.toastEl.textContent, /The deck builder stopped: the model said no/)
   assert.equal(m.timers.length, 0)
 })
 
@@ -2590,7 +2610,7 @@ test('a lost poll is asked again after 2, 4 and 6 s, and a later answer clears i
   m.click({}, 'approve'); await settle()
   m.timers.shift()!.fn(); await settle()          // poll 1 is lost
   assert.deepEqual(m.timers.map(t => t.ms), [2000], 'asks again after 2 s')
-  assert.match(m.toastEl.textContent, /Lost touch with the engine for a moment/)
+  assert.match(m.toastEl.textContent, /Lost touch with the deck builder for a moment/)
   m.timers.shift()!.fn(); await settle()          // poll 2 is lost
   assert.deepEqual(m.timers.map(t => t.ms), [4000], 'then after 4 s')
   m.timers.shift()!.fn(); await settle()          // poll 3 answers: running
@@ -2645,7 +2665,7 @@ test('Build, waiting for the engine: says what happens next and where to go, not
   const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' } }, run: { state: 'building', stages: [{ id: 'inputs', name: 'Reading', status: 'now' }] } })
   m.click({ go: 'build' })
   const h = m.app.innerHTML
-  assert.match(h, /Waiting for the engine/)
+  assert.match(h, /Waiting for the deck builder/)
   assert.match(h, /keeps checking by itself; nothing needs you|go back to Start or reload the page/)
 })
 
@@ -2666,14 +2686,14 @@ test('Review with no deck gives a way on: the build and Start', () => {
   assert.doesNotMatch(h, /Build a deck first/)
 })
 
-test('the Start screen says it builds with the engine and stops at the first gate, once there is one', async () => {
+test('the Start screen says it builds and stops at the first sign-off, once there is one', async () => {
   const data = { inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' }, kind: 'agency', format: 'pitch' } }
   const on = mount(data, middleware(true), {}, { apiProxy: proxy().apiProxy })
   await settle()
-  assert.match(on.app.innerHTML, /Builds with the engine and stops at the first gate/)
+  assert.match(on.app.innerHTML, /Builds now and stops at the first sign-off\. Nothing after a sign-off runs until you approve it\./)
   const off = mount(data, middleware(false), {}, { apiProxy: proxy().apiProxy })
   await settle()
-  assert.match(off.app.innerHTML, /Live building needs the engine server/)
+  assert.match(off.app.innerHTML, /Live building needs the deck builder/)
 })
 
 test('humanApproval is the person\'s half of approveGate and is refused where approveGate is', () => {
@@ -3265,11 +3285,11 @@ test('while the engine has not answered, Build deck is disabled and says it is c
   const m = mount(startData(), h.fetchImpl, startForm, { timers: true })
   await settle()
   assert.match(m.app.innerHTML, /id="build"[^>]*disabled[^>]*>Build deck/)
-  assert.match(m.app.innerHTML, /Connecting to the engine…/)
-  assert.doesNotMatch(m.app.innerHTML, /Live building needs the engine server/)
-  h.answer(true); await settle()   // applied the moment it comes (round 4: the footer kept 'needs the engine server' ~12 s)
+  assert.match(m.app.innerHTML, /Connecting to the deck builder…/)
+  assert.doesNotMatch(m.app.innerHTML, /Live building needs the deck builder/)
+  h.answer(true); await settle()   // applied the moment it comes (round 4: the footer kept 'needs the deck builder' ~12 s)
   assert.doesNotMatch(m.app.innerHTML, /id="build"[^>]*disabled/)
-  assert.match(m.app.innerHTML, /Builds with the engine/)
+  assert.match(m.app.innerHTML, /Builds now and stops at the first sign-off/)
 })
 
 test('a Build pressed before the engine answered starts the moment it is on, never skipped', async () => {
@@ -3282,7 +3302,7 @@ test('a Build pressed before the engine answered starts the moment it is on, nev
   assert.deepEqual(m.writes.map(w => w.action), ['start deck'])
   assert.equal(p.calls.length, 0)
   assert.match(m.toastEl.textContent, /build starts as soon as it answers/)
-  assert.match(m.app.innerHTML, /Connecting to the engine…/)   // round 4: "Not connected to this document yet", for 26 minutes
+  assert.match(m.app.innerHTML, /Connecting to the deck builder…/)   // round 4: "Not connected to this document yet", for 26 minutes
   h.answer(true); await settle()
   assert.deepEqual(p.calls.map(c => c.task), ['build_deck'])
 })
@@ -3292,13 +3312,13 @@ test('a failed engine check is tried again with backoff, and the page says so', 
   const m = mount(startData(), h.fetchImpl, startForm, { timers: true })
   await settle()
   h.fail(); await settle()
-  assert.match(m.app.innerHTML, /Cannot reach the engine yet\. Trying again in 1 s\./)
+  assert.match(m.app.innerHTML, /Cannot reach the deck builder yet\. Trying again in 1 s\./)
   const retry = m.timers.find(t => t.ms === 1000)
   assert.ok(retry, 'a retry is waiting')
   retry!.fn(); await settle()
   assert.equal(h.pending.length, 1, 'asked again')
   h.answer(true); await settle()
-  assert.match(m.app.innerHTML, /Builds with the engine/)
+  assert.match(m.app.innerHTML, /Builds now and stops at the first sign-off/)
 })
 
 test('UAT round 4 F37: Approve before the engine answered keeps the decision and starts the next step once it is on', async () => {
@@ -3329,16 +3349,16 @@ test('UAT round 4 F37: after a reload, a gate approved but never picked up start
   await settle()
   assert.equal(p.calls.length, 0)
   h.answer(true); await settle()
-  assert.deepEqual(p.calls.map(c => c.task), ['build_deck'], 'round 4: "Waiting for the engine · Not connected", across reloads')
+  assert.deepEqual(p.calls.map(c => c.task), ['build_deck'], 'round 4: "Waiting for the deck builder · Not connected", across reloads')
   const q = proxy(reply('queued'))
   mount(buildData(gateRun()), middleware(true), {}, { apiProxy: q.apiProxy, timers: true })   // a gate not yet approved: nothing starts
   await settle()
   assert.equal(q.calls.length, 0)
 })
 
-test('with no host to ask, the page keeps its honest "needs the engine server"', () => {
+test('with no host to ask, the page keeps its honest "needs the deck builder"', () => {
   const m = mount(startData())
-  assert.match(m.app.innerHTML, /Live building needs the engine server/)
+  assert.match(m.app.innerHTML, /Live building needs the deck builder/)
   assert.doesNotMatch(m.app.innerHTML, /id="build"[^>]*disabled/)
 })
 
@@ -3772,9 +3792,9 @@ test('gate edits: on a replay, Build the work around my idea and Try again are o
   m.click({ ideaEdit: 'line' })
   m.click({ ideaDone: 'line' })
   const h = m.app.innerHTML
-  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs a live run: this deck is a replay\.">/)
-  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs a live run: this deck is a replay\.">/)
-  assert.ok(h.includes('Build the work around my idea and Try again need a live run: this deck is a replay.'))
+  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs a live run: this deck is a recorded run\.">/)
+  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs a live run: this deck is a recorded run\.">/)
+  assert.ok(h.includes('Build the work around my idea and Try again need a live run: this deck is a recorded run.'))
   const before = m.writes.length
   m.click({ ownIdea: '1' })
   m.click({ retry: 'idea' })
