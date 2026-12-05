@@ -177,7 +177,7 @@ test('the Booth shows one thing at a time: a card, several, an insight, the rese
   assert.match(research, /<clan-field ref="f_TIRED0418">/, 'the research node through the OS’s fields')
   const card = L.view(ideas, ui0({ sel: 'id_2116e23e' }))
   assert.doesNotMatch(card, /<clan-cite refs="f_DRIVER0431">/, 'no sources records carried: the fact’s cite would only say so')
-  const withSources = doc(FIX.ideas); withSources.projection.sources = { src_linea03: { publisher: 'Linea' } }
+  const withSources = doc(FIX.ideas); withSources.projection.sources = { src_linea03: { publisher: 'Linea' } }; withSources.projection.pins.f_DRIVER0431.sources = ['src_linea03']
   assert.match(L.view(withSources, ui0({ sel: 'id_2116e23e' })), /<clan-cite refs="f_DRIVER0431"><\/clan-cite>/, 'what a card rests on carries the OS’s cite')
   assert.match(L.view(ideas, ui0({ sel: 'id_e9d1d90d' })), /<clan-cite refs="fi_NOTALK003"><\/clan-cite>/, 'a finding’s cite says it was worked out')
   assert.match(card, /Take it further/)
@@ -198,6 +198,28 @@ test('by theme: a lane per theme, the room’s own as a dashed lane, the new car
   assert.match(h, /data-act="file">Group this one</)
   assert.match(h, /<span class="card-tab">You placed<\/span>/, 'The car stays home and sulks: placed by Priya')
   assert.match(h, /data-sort="question"/)
+})
+
+test('every chip on the board says what it rests on in short words (Fact 2, Finding 1, Insight 4, Brief: proposition), never “source details missing”', () => {
+  const label = /^Insight \d+ · (Human truth|Tension|What if|Borrowed|Yours|Insight)$|^(Fact|Finding|Insight|Find) \d+\??( · to confirm)?$|^Brief: [a-z]+\??$|^Source\??$/
+  for (const rel of Object.values(FIX)) {
+    const d = doc(rel)
+    const sels = [undefined, 'brief', 'research', 'in_driver', 'id_2116e23e', 'id_e9d1d90d', 'th_9def2717', 't_passenger']
+    for (const sel of sels) {
+      const h = L.view(d, ui0({ sel }))
+      assert.doesNotMatch(h, /source details missing/i, `${rel} ${sel}`)
+      for (const m of h.matchAll(/<span class="ib-chip"[^>]*>([^<]*)<\/span>/g)) assert.match(m[1], label, `${rel} ${sel}: “${m[1]}”`)
+      // The OS's cite only in the Booth's rows, and only for what the document carries a source record for (a finding says it was worked out).
+      const board = h.slice(h.indexOf('<section class="boardcol"'), h.indexOf('<aside class="ib-booth"'))
+      assert.doesNotMatch(board, /<clan-cite/, `${rel} ${sel}: no OS cite on the board`)
+      for (const m of h.matchAll(/<clan-cite refs="([^"]+)">/g)) assert.match(m[1], /^fi_/, `${rel} ${sel}: no source record is carried for ${m[1]}`)
+    }
+  }
+  // A finding nobody has verified carries the mark on its chip; the brief's proposition is short enough for a card.
+  const h = L.view(doc(FIX.ideas), ui0())
+  assert.match(h, /data-derived="yes"[^>]*>Finding 1 · to confirm</, 'on an insight, in words')
+  assert.match(h, /data-derived="yes" title="To confirm: nobody has verified it\.[^"]*">Finding 1</, 'on a card, its colour and its title')
+  assert.match(h, />Brief: proposition</)
 })
 
 test('no heading names the tool or the project, and no price is shown', () => {
