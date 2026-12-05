@@ -1154,6 +1154,12 @@ def main(argv=None):
     ap.add_argument("--live", action="store_true", help="run missing model stages (paid)")
     ap.add_argument("--format", choices=("pitch", "full"), default="pitch",
                     help="pitch (default): the presented story, then an appendix; full: every slide in story order")
+    ap.add_argument("--max-slides", type=int, default=None, metavar="N",
+                    help="the ten-slide cap (spec.RESERVE): present up to N slides (3 to 30) in place of the default 10; a limit the buyer, the brief "
+                         "or a document states, and a tender's or credentials deck's own limit, still win")
+    ap.add_argument("--add-slide", action="append", default=[], metavar="ID",
+                    help="build this slide from the reserve into the deck (an id from reserve.json, rv-<type>-<hash>; repeatable): it is checked like any "
+                         "slide and the cap rises by one for it. An id the reserve does not hold is refused")
     ap.add_argument("--audience", choices=("review", "client"), default="review",
                     help="client: drop agency notes and fail the gate on any agency-only text left on screen")
     ap.add_argument("--animate", choices=("auto", "click"), help="native PowerPoint animations: builds play on their own, or one per click")
@@ -1517,7 +1523,17 @@ def main(argv=None):
         extra["production"] = True
         _doc = (prod_up[1] if prod_up else getattr(picker_src, "doc", None)) or {}
         extra["working_title"] = str(((_doc.get("project") or {}) if isinstance(_doc, dict) else {}).get("title") or "")   # the name Start prefilled: not a cover title
-    build = lambda f: builder(inp, st, client=a.client, project=a.project, agency=a.agency, fmt=a.format, fit=f, profile=profile, **extra)
+    if a.max_slides is not None or a.add_slide:   # the ten-slide cap: the person asks for more slides, or for slides from the reserve
+        try:
+            extra["present"] = assemble.check_present_ask(a.max_slides, a.add_slide)
+        except assemble.ReserveError as e:
+            raise SystemExit(f"refused: {e}") from None
+
+    def build(f):
+        try:
+            return builder(inp, st, client=a.client, project=a.project, agency=a.agency, fmt=a.format, fit=f, profile=profile, **extra)
+        except assemble.ReserveError as e:   # an --add-slide id this deck's reserve does not hold: refused, never a deck without it
+            raise SystemExit(f"refused: {e}") from None
     deck = build(fit)
     if fit:
         rep["stages"]["fit"] = {"source": "recorded", "produced_by": fit.get("produced_by"), **(fit.get("usage") or {})}
@@ -1801,6 +1817,10 @@ def main(argv=None):
         rep["insight"] = {**deck["meta"]["insight"], "candidates": len(deck["meta"].get("insight_candidates") or [])}
     rep["stages"]["validate"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+    if "reserve" in deck:   # the ten-slide cap: the slides held as data, beside the deck (a person asks for one by its id: --add-slide)
+        (a.out / "reserve.json").write_text(json.dumps({"present": deck["meta"].get("present"), "reserve": deck["reserve"]}, indent=1, ensure_ascii=False, default=str))
+    elif (a.out / "reserve.json").exists():   # a full deck, or the cap off: an earlier build's reserve is not this deck's
+        (a.out / "reserve.json").unlink()
     (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     if spec.SHOW_WORK and kind != "investor" and (st.get("d") or {}).get("campaign_line"):   # the concept pack beside the deck (deck/concept_pack.py)
         from . import concept_pack   # noqa: PLC0415
