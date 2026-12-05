@@ -462,6 +462,52 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .callout{margin-top:16px;background:var(--warn-bg);border-radius:var(--r-md);padding:12px 14px;font-size:12px;line-height:1.5;color:var(--warn-fg)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
 .toast.on{opacity:1}
+/* ── deck-booth: the Booth, as Brief and Research have it (features/booth.clan; mock panel-v3, B · Full) ──
+   The right column of Build and Review is the Booth: its head (Booth, Hide), then what is picked, by kind (a slide, a beat,
+   a route, a check, a line of the confirm list, a held-back slide), else the whole view. Hidden, its column closes and a tab
+   on the window's right edge brings it back; ] does both. At 1100px and below nothing hides. Every control is 44px. */
+.booth-hd{display:flex;align-items:center;gap:8px;padding:0 0 8px 4px;border-bottom:1px solid var(--nd-line)}
+.booth-hd .booth-nm{font:500 10.5px var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--nd-muted)}
+.booth-hd .booth-sp{flex:1}
+.booth-hide{box-sizing:border-box;min-height:44px;padding:0 12px 0 14px;border-radius:999px;border:1px solid var(--nd-line);display:inline-flex;align-items:center;gap:6px;color:var(--nd-ink-soft);flex:none;font:500 12px var(--font-ui);background:var(--nd-paper)}
+.booth-hide svg,.booth-edge svg{flex:none;width:14px;height:14px}
+.booth-hide:hover{background:color-mix(in srgb,var(--ag-base) 8%,var(--nd-paper));color:var(--nd-ink);border-color:color-mix(in srgb,var(--ag-base) 30%,var(--nd-line))}
+.booth-edge{box-sizing:border-box;cursor:pointer;position:fixed;right:var(--clan-right,0px);top:calc(var(--clan-top,0px) + 56px);z-index:40;width:44px;min-height:44px;padding:14px 0 16px;
+  display:flex;flex-direction:column;align-items:center;gap:10px;border:1px solid var(--nd-line);border-right:0;border-radius:var(--r-md) 0 0 var(--r-md);background:var(--nd-paper);color:var(--nd-ink-soft);box-shadow:var(--shadow-card)}
+.booth-edge:hover{color:var(--nd-ink);border-color:color-mix(in srgb,var(--ag-base) 25%,var(--nd-line))}
+.booth-edge .booth-lb{writing-mode:vertical-rl;transform:rotate(180deg);font:600 12px var(--font-mono);letter-spacing:.2em;text-transform:uppercase}
+.booth-edge .booth-ct{position:absolute;left:-7px;top:-7px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 9.5px/15px var(--font-ui);text-align:center;border:1.5px solid var(--nd-desk);display:none}
+.booth-edge.has .booth-ct{display:block}
+.booth-back{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper);font-size:12px;font-weight:600;color:var(--ink)}
+.booth-back:hover{border-color:var(--ink3)}
+.bview{display:flex;flex-direction:column;gap:14px;padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-paper)}
+.bview h3{font-size:17px;line-height:1.3;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.bview h4{margin:0 0 6px;font:700 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.bview .bv-list{list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45}
+.bview .bv-list li{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.bview .bv-list li .dot{margin-top:6px}
+.bview .bv-p{font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.bview .ev{margin-bottom:8px}
+.bview .bv-fig{border-top:1px solid var(--line-soft);padding-top:10px}
+.bview .bv-fig:first-of-type{border-top:0;padding-top:0}
+.bview .bv-acts{display:flex;gap:8px;flex-wrap:wrap}
+.bview .bv-acts .btn{min-height:44px}
+.bpick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:44px;padding:8px 10px;text-align:left;border:1px solid var(--line-soft);border-radius:var(--r-md);background:var(--card);color:var(--ink);margin-top:8px}
+.bpick:hover{border-color:var(--ink3)}
+.bpick b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.bpick span{font-size:12px;color:var(--ink2)}
+button.check{width:100%;min-height:44px;padding:4px 6px;text-align:left;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--ink)}
+button.check:hover,button.what:hover{background:var(--tool-soft)}
+button.what{min-height:44px;padding:0 4px;text-align:left;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink)}
+.beat .ib.bsel svg{width:14px;height:14px}
+@media (min-width:1101px){
+  .side.booth{max-height:calc(100vh - var(--barh) - 40px);overflow-y:auto}
+  .review.booth-off{grid-template-columns:230px minmax(0,1fr)}
+  .build.booth-off{grid-template-columns:300px minmax(0,1fr)}
+  .booth-off > .booth{display:none}
+}
+@media (max-width:1100px){ .booth-edge,.booth-hide{display:none} }
+/* ── end deck-booth ── */
 /* The shared classes: what the screens used to say in inline style attributes, said once (Brief keeps a dozen inline
    styles; the deckMaker test holds Deck to at most 25). Defined last so they win over a component's own spacing. */
 .u-strong{font-size:14px;font-weight:600}
@@ -2784,6 +2830,7 @@ var DeckProd = (function () {
   return { prodView: prodView, slideSlots: slideSlots, swapPatch: swapPatch, REACH: REACH, RIGHTS: RIGHTS,
     sourceView: sourceView, sourcePatch: sourcePatch, optionPatch: optionPatch, dropPatch: dropPatch, isProdFile: isProdFile, toBase64: toBase64, SEND_MAX: SEND_MAX };
 })();
+
 // ── deck-booth: what the Booth shows for what is picked (features/booth.clan) ─────────────────────────────────────────────
 // The Research pattern: one ref names what is picked, its prefix picks the view. Build picks beats and routes; Review picks
 // slides, checks, lines of the confirm list and held-back slides (deck.reserve). Each view is plain data in the words a planner
@@ -3024,7 +3071,7 @@ var DeckBooth = (function () {
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
   var QUEUED_CHANGE = 'Queued. This change applies the next time the deck is built. Nothing on the slide has changed yet.';
   var CHANGE_WORDS = { shorter: 'Shorter', add_figure: 'Add the figure', rephrase: 'Say it another way' };
-  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null };
+  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null };   // sel: what the Booth shows (deck-booth)
   var qdraft = {}; // free-text answers typed but not saved, by question id
   var pending = {}; // inputs picked on the Start screen, written when Build is pressed
   var kitChanged = []; // Style Pack / Brand Clan notices (L.kitNotices); empty when the call fails or nothing moved
@@ -3432,13 +3479,14 @@ var DeckBooth = (function () {
   }
 
   /** The Confirm list: every proposal, every figure only your own words support and every slide still needing a person, each with a Verify button. Empty when the deck has none. */
-  function confirmPanel(s) {
+  function confirmPanel(s, pick) {   // pick (Review): each line opens in the Booth (deck-booth)
     var c = L.confirmList(s.raw);
     if (!c.total) return '';
     var kinds = { proposal: 'Proposal', figure: 'Figure', slide: 'Needs you' };
     var rows = c.items.map(function (x) {
       return '<div class="conf' + (x.verified ? ' done' : '') + '" data-confirm="' + esc(x.ref) + '"><span class="pill ' + (x.verified ? 'ok' : x.kind === 'slide' ? 'warn' : 'plain') + '">' + (x.verified ? 'Verified' : kinds[x.kind]) + '</span>' +
-        '<span class="what">' + esc(x.text) + '<small>' + esc(x.why) + '</small></span>' +
+        (pick ? '<button type="button" class="what" data-sel="confirm:' + esc(x.ref) + '">' + esc(x.text) + '<small>' + esc(x.why) + '</small></button>'
+          : '<span class="what">' + esc(x.text) + '<small>' + esc(x.why) + '</small></span>') +
         (x.verified ? '' : '<button class="btn sm" data-verify="' + esc(x.ref) + '">Verify</button>') + '</div>';
     }).join('');
     return '<div class="card u-pad" id="confirm"><div class="u-row"><b class="u-strong">Confirm list</b><div class="spacer"></div>' +
@@ -3707,7 +3755,7 @@ var DeckBooth = (function () {
       (st.warn === i && carry ? '<div class="warnbox" role="alert">This beat states a mandatory: “' + esc(carry.text) + '”. Taking it out moves it to ' + esc(carry.to) + '.' +
         '<div class="row"><button class="btn sm dark" type="button" data-beat-delok="' + i + '">Take it out, move the mandatory</button><button class="btn sm" type="button" data-beat-delno="' + i + '">Keep the beat</button></div></div>' : '') +
       '</div><span class="pill ' + tag[1] + '">' + tag[0] + '</span>' +
-      '<div class="tools" role="group" aria-label="Beat ' + (i + 1) + '"><span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>' +
+      '<div class="tools" role="group" aria-label="Beat ' + (i + 1) + '">' + boothInfo(i) + '<span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>' +
       '<button class="ib" type="button" data-beat-up="' + i + '" aria-label="Move beat ' + (i + 1) + ' up"' + (i === 0 || busy ? ' disabled' : '') + '>↑</button>' +
       '<button class="ib" type="button" data-beat-down="' + i + '" aria-label="Move beat ' + (i + 1) + ' down"' + (i === last || busy ? ' disabled' : '') + '>↓</button>' +
       '<button class="ib" type="button" data-beat-del="' + i + '" aria-label="Take beat ' + (i + 1) + ' out"' + (busy ? ' disabled' : '') + '>✕</button></div></div>';
@@ -4094,9 +4142,9 @@ var DeckBooth = (function () {
     var st = gv.body === 'beats' && s ? storyNow(s) : null;
     if (st) return storyBody(s, st);
     if (gv.body === 'beats') {
-      return (Array.isArray(gate.beats) ? gate.beats : []).filter(L.isObj).map(function (b) {
+      return (Array.isArray(gate.beats) ? gate.beats : []).filter(L.isObj).map(function (b, bi) {
         var c = L.own(BASES, b.basis) ? BASES[b.basis] : BASES.brief;
-        return '<div class="beat"><span class="n">' + esc(b.n) + '</span><div class="u-grow"><div class="u-strong">' + esc(b.title) + '</div><div class="mono eyebrow u-plain">' + esc(b.src) + '</div></div><span class="pill ' + c[1] + '">' + c[0] + '</span></div>';
+        return '<div class="beat"><span class="n">' + esc(b.n) + '</span><div class="u-grow"><div class="u-strong">' + esc(b.title) + '</div><div class="mono eyebrow u-plain">' + esc(b.src) + '</div></div><span class="pill ' + c[1] + '">' + c[0] + '</span>' + boothInfo(bi) + '</div>';
       }).join('') +
         (gate.more_beats ? '<div class="bcount">+ ' + esc(gate.more_beats) + ' more beats, then the appendix</div>' : '');
     }
@@ -4180,15 +4228,15 @@ var DeckBooth = (function () {
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
     var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedCard(list) : '';
-    return '<main class="build"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
-      '<section>' + main + '</section><aside class="stack">' + (live ? statusCard(who) :
+    return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
+      '<section>' + main + '</section>' + boothAside('stack', 'build', s, (live ? statusCard(who) :
       (gate ? '<div class="card u-pad"><div class="u-row">' +
         '<div><div class="u-strong">Waiting for you</div><div class="mono eyebrow u-plain">' + esc(gv.hold) + '</div></div></div><div class="rule"></div>' +
         (view.story ? '<p class="note u-mb">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
         (view.terr ? '<p class="note u-mb">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
         (view.idea ? '<p class="note u-mb">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
         '<p class="note">' + esc(gv.next) + '</p></div>' : '')) +
-      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note hint">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div></aside></main>';
+      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note hint">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div>') + '</main>';
   }
 
   /** The page's state with the run as it is drawn while the person's Approve is on its way to the engine (UAT golden run 2026-11-29: gate 3
@@ -4557,8 +4605,8 @@ var DeckBooth = (function () {
       panel = ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div>' + esc(pe.text) + '</div></div>'; }).join('')
         : '<p class="note">This slide cites nothing: its lines are labelled creative, opinion or proposal.</p>';
     } else if (view.tab === 'checks') {
-      panel = '<div class="stack">' + L.checksFor(id, sl, s.validation).map(function (c) {
-        return '<div class="check"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></div>';
+      panel = '<div class="stack">' + L.checksFor(id, sl, s.validation).map(function (c, ci) {   // deck-booth: each check opens in the Booth with what it rests on
+        return '<button type="button" class="check" data-sel="check:' + esc(id) + ':' + ci + '"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></button>';
       }).join('') + '</div>';
     } else {
       var ap = s.run.approvals || {}, keys = Object.keys(ap);
@@ -4567,7 +4615,7 @@ var DeckBooth = (function () {
         '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div>';
     }
     var s1 = slideHtml(id, s, n, ids.length);
-    return '<main class="review">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
+    return '<main class="review' + boothOff() + '">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
       '<section><div class="u-row u-mb"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (L.notesChip(sl) ? '<span class="pill plain" data-notes-chip title="Moved to the speaker notes, word for word">' + esc(L.notesChip(sl)) + '</span>' : '') +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
@@ -4576,11 +4624,161 @@ var DeckBooth = (function () {
       '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (inAx ? 'A' + n : String(n).padStart(2, '0')) + '</span></div></div>' +
       '<div class="card u-mt u-pad"><div class="eyebrow u-mb">Speaker notes</div>' + notesHtml(sl) + '</div></section>' +
-      '<aside class="side">' + picLine() + picPanel(s, id) + '<div class="frost u-pad"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s) + prodPanel(s, id) +
+      boothAside('side', 'review', s, picLine() + picPanel(s, id) + '<div class="frost u-pad"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s, true) + prodPanel(s, id) +
       '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
         [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
-      '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div></aside></main>';
+      '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div>') + '</main>';
   }
+
+  // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
+  // The right column is the Booth: its head (Booth, Hide), then what is picked, else the whole view. A slide keeps its own tools
+  // under its view (pictures, evidence, checks, the cards, ask for a change); anything else is its own view, with a way back.
+  // Hidden, the column closes and a tab on the right edge brings it back; ] does both, Esc lets go of what is picked. Hidden or
+  // shown is the shell's to remember, per person and tool (clan:booth): this frame is sandboxed and its storage throws.
+  var DB = DeckBooth, BOOTH = { open: true };
+  var INFO_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v4"/><path d="M8 4.75v.01"/></svg>';
+  function boothOff() { return BOOTH.open ? '' : ' booth-off'; }
+  /** The small button on a beat that opens it in the Booth. */
+  function boothInfo(i) { return '<button class="ib bsel" type="button" data-sel="beat:' + i + '" aria-label="Beat ' + (i + 1) + ' in the Booth: where it comes from">' + INFO_SVG + '</button>'; }
+  function boothHead() {
+    return '<div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span><button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="true" aria-controls="booth" aria-keyshortcuts="]">Hide' +
+      '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>';
+  }
+  /** Build's working copies, for a beat or a route: the beats and routes as drawn, and what is picked. */
+  function boothCtx(s) {
+    var g = s.run && s.run.gate, gv = g ? L.gateView(runNow(s.run), view.pick) : null;
+    return { body: gv ? gv.body : '',
+      beats: view.story ? view.story.beats : (gv && gv.body === 'beats' && Array.isArray(g.beats) ? g.beats.filter(L.isObj) : []),
+      editable: !!view.story, busy: !!((view.story && view.story.editing !== null) || (view.terr && view.terr.editing !== null)),
+      routes: view.terr ? view.terr.items : (gv && gv.body === 'territories' ? gv.territories : []),
+      picked: gv ? gv.picked : null, firstPick: gv ? gv.first_pick : null };
+  }
+  /** What is picked on this screen, as its view; a pick whose thing is gone (a rebuilt deck, a closed sign-off) is let go. */
+  function boothSel(scr, s, ctx) {
+    var p = DB.refFor(scr, view.sel);
+    if (!p) return null;
+    var m = DB.model(s.raw, p, ctx);
+    if (!m) view.sel = null;
+    return m;
+  }
+  function bsec(head, body) { return body ? '<div><h4>' + esc(head) + '</h4>' + body + '</div>' : ''; }
+  function blist(items) { return items.length ? '<ul class="bv-list">' + items.map(function (t) { return '<li><span class="dot"></span><span>' + t + '</span></li>'; }).join('') + '</ul>' : ''; }
+  function bnote(t) { return '<p class="note">' + esc(t) + '</p>'; }
+  function bsources(list, missing, none) {
+    var h = list.map(function (e) { return '<div class="ev"><div class="id">' + esc(e.where) + '</div><div>' + esc(e.text) + '</div></div>'; }).join('');
+    if (missing) h += bnote(missing + (missing === 1 ? ' source is' : ' sources are') + ' named here but not spelled out in this deck.');
+    return h || (none ? bnote(none) : '');
+  }
+  function bpick(ref, label, note) { return '<button type="button" class="bpick" data-sel="' + esc(ref) + '"><b>' + esc(label) + '</b>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</button>'; }
+  function bpills(list) { return list.length ? '<div class="u-row">' + list.map(function (p) { return '<span class="pill ' + p[1] + '">' + esc(p[0]) + '</span>'; }).join('') + '</div>' : ''; }
+  var NO_CITE = 'It cites nothing: its lines are labelled creative, opinion or proposal.';
+  /** One view, drawn from DeckBooth.model. */
+  function boothView(m, s, scr) {
+    var body = '';
+    if (m.kind === 'empty') {
+      body = bnote(m.lede) + (m.reserve.length ? bsec('Held back · ' + m.reserve.length, bnote('Kept beside the deck with their sources, not presented.') +
+        m.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('')) : '');
+    } else if (m.kind === 'slide') {
+      body = bpills([[m.status.label, m.status.tone]].concat(m.moved ? [[m.moved, 'plain']] : [])) +
+        bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
+        bsec('Its sources', bsources(m.sources, m.missing, NO_CITE)) +
+        bsec('What it answers in the brief', blist(m.requirements.map(esc)) || bnote('No requirement of the brief rests on this slide alone.')) +
+        bsec('Speaker notes', m.notes ? '<p class="bv-p">' + esc(m.notes) + '</p>' : bnote('No notes for this slide.')) +
+        bsec('On the confirm list', m.open.map(function (x) { return bpick('confirm:' + x.ref, x.text, x.kind); }).join(''));
+    } else if (m.kind === 'check') {
+      body = bpills([[m.ok ? 'Passed' : 'To look at', m.ok ? 'ok' : 'warn']]) +
+        bsec('Where it applies', bpick('slide:' + m.slide.id, m.slide.label, 'Open the slide')) +
+        bsec('What the slide rests on', m.figures.map(function (f) {
+          return '<div class="bv-fig"><div class="eyebrow dark">' + (f.number ? 'A figure' : 'A claim') + '</div><p class="bv-p">' + esc(f.text) + '</p>' +
+            (f.traced ? bsources(f.sources, f.missing) : bnote(f.basis && f.basis !== 'sourced' ? 'Labelled ' + f.basis + ', so it carries no source.' : 'No source named: check it before the deck goes out.')) + '</div>';
+        }).join('') || bnote('No figure or claim on this slide.'));
+    } else if (m.kind === 'confirm') {
+      var qs = L.gapView(s.intake).questions.filter(function (q) { return m.supply.indexOf(q.id) >= 0; });
+      body = bpills([[m.verified ? 'Verified' : m.word, m.verified ? 'ok' : m.tone]]) + (m.why ? bnote(m.why) : '') +
+        bsec('What only you can give', blist(m.needs.map(esc))) + qs.map(supplyCard).join('') +
+        bsec('What it rests on', m.source ? bsources([m.source], 0) : '') +
+        (m.slide ? bsec('Where it is', bpick('slide:' + m.slide.id, m.slide.label, 'Open the slide')) : '') +
+        (m.verified ? bnote('Verified: your decision is recorded.') : bnote(m.ask) + '<div class="bv-acts"><button class="btn go" type="button" data-verify="' + esc(m.ref) + '">Verify</button></div>');
+    } else if (m.kind === 'reserve') {
+      body = bnote(m.why) +
+        bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide yet.')) +
+        bsec('Its sources', bsources(m.sources, m.missing, NO_CITE)) +
+        bsec('What it answers in the brief', blist(m.requirements.map(esc))) +
+        bsec('What only you can give', blist(m.needs.map(esc)));
+    } else if (m.kind === 'beat') {
+      body = bpills([[m.tag.label, m.tag.tone]]) +
+        bsec('Where it comes from', m.from ? '<p class="bv-p">' + esc(m.from) + '</p>' : bnote('No source named for this beat yet.')) +
+        bsec('The mandatory it carries', m.carries.map(function (c) { return '<p class="bv-p">“' + esc(c.text) + '”</p>' + bnote('Taking this beat out moves it to ' + c.to + '.'); }).join('')) +
+        (m.editable ? '<div class="bv-acts"><button class="btn" type="button" data-beat-edit="' + m.at + '" aria-label="Edit beat ' + (m.at + 1) + '">Edit the words</button></div>' : '');
+    } else if (m.kind === 'route') {
+      body = bpills((m.picked ? [['Your pick', 'ok']] : []).concat(m.tags.map(function (t) { return [t.label, t.tone]; }))) +
+        bsec('The thought', m.thought ? '<p class="bv-p">' + esc(m.thought) + '</p>' : '') + bsec('Why it fits', m.why ? '<p class="bv-p">' + esc(m.why) + '</p>' : '') +
+        (m.canGo ? '<div class="bv-acts"><button class="btn go" type="button" data-territory-go="' + esc(m.id) + '">Go with this route</button></div>' : '');
+    }
+    var back = m.kind === 'empty' ? '' : '<div><button type="button" class="booth-back" data-booth="whole">' + (scr === 'build' ? '← The sign-off' : '← The whole deck') + '</button></div>';
+    return '<section class="bview" data-booth-view="' + m.kind + '" aria-label="What you picked">' + back + (m.eyebrow ? '<div class="eyebrow dark">' + esc(m.eyebrow) + '</div>' : '') +
+      '<h3>' + esc(m.title) + '</h3>' + body + '</section>';
+  }
+  /** The Booth column: its head, what is picked (on Review, the empty view when nothing is), then the whole view where it belongs. */
+  function boothAside(cls, scr, s, whole) {
+    var ctx = scr === 'build' ? boothCtx(s) : null, m = boothSel(scr, s, ctx), top = '', hint = '';
+    if (scr === 'review') top = boothView(m || DB.model(s.raw, null), s, scr);
+    else if (m) top = boothView(m, s, scr);
+    if (!m && ctx && ctx.body === 'beats') hint = '<p class="note hint">Press the i beside a beat to see here where it comes from and any mandatory it carries.</p>';
+    if (!m && ctx && ctx.body === 'territories') hint = '<p class="note hint">Pick a route and it opens here, with its thought and why it fits.</p>';
+    return '<aside class="' + cls + ' booth" id="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + top + (!m || m.kind === 'slide' ? whole : '') + hint + '</aside>';
+  }
+  /** The tab on the window's right edge while the Booth is hidden, with what waits in it (Review: the confirm list and what to supply). */
+  function boothEdge(scr, s, body) {
+    if (BOOTH.open || body.indexOf('id="booth"') < 0) return '';
+    var k = scr === 'review' ? DB.waiting(s.raw) : 0;
+    return '<button type="button" class="booth-edge' + (k ? ' has' : '') + '" id="boothEdge" data-booth="show" aria-controls="booth" aria-expanded="false" aria-label="Open the Booth' + (k ? ', ' + k + ' waiting for you' : '') + '" aria-keyshortcuts="]">' +
+      '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg><span class="booth-lb">Booth</span><span class="booth-ct">' + (k || '') + '</span></button>';
+  }
+  /** Open or close it for an event (DeckBooth.step); the person's own change is said to the shell. True when it changed. */
+  function boothSet(ev) {
+    var was = BOOTH.open;
+    BOOTH.open = DB.step(BOOTH, ev, typeof window.innerWidth === 'number' ? window.innerWidth : null).open;
+    if (was === BOOTH.open) return false;
+    if (ev.t !== 'shell' && inShell) { try { window.parent.postMessage({ type: 'clan:booth', open: BOOTH.open }, '*'); } catch (x) { /* the shell keeps the last it heard */ } }
+    return true;
+  }
+  /** Pick something for the Booth; `open` brings a hidden Booth back on it (a slide picked in the rail does not: a hidden Booth is a big slide). */
+  function boothSelect(ref, open) { view.sel = ref || null; if (ref && open) boothSet({ t: 'pick' }); }
+  /** A non-slide view on Review hides the slide's tools: a control that needs them (a tab, a picture) goes back to the slide. */
+  function boothTools() { var p = DB.refFor('review', view.sel); if (p && p.kind !== 'slide') view.sel = view.slide ? 'slide:' + view.slide : null; }
+  function boothFocus(sel) {
+    if (typeof document.querySelector !== 'function') return;
+    try { var el = document.querySelector(sel); if (el && el.focus) el.focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
+  }
+  function boothClick(a) {
+    if (a.booth === 'hide') { if (boothSet({ t: 'hide' })) { render(); boothFocus('#boothEdge'); } return; }
+    if (a.booth === 'show') { if (boothSet({ t: 'show' })) { render(); boothFocus('[data-booth="hide"]'); } return; }
+    if (a.booth === 'whole') { view.sel = null; render(); boothFocus('[data-booth="hide"]'); return; }
+    var p = DB.parseRef(a.sel);
+    if (!p) return;
+    if (p.kind === 'slide') view.slide = p.id;
+    boothSelect(a.sel, true);
+    render();
+    var ae = document.activeElement;   // the control pressed went with the view it was in: the keyboard goes to the new view
+    if (!ae || ae.isConnected === false) boothFocus('[data-booth="whole"]');
+  }
+  // ] hides and shows the Booth; Esc lets go of what is picked. Not while a person writes.
+  document.addEventListener('keydown', function (e) {
+    var k = e && e.key;
+    if ((k !== ']' && k !== 'Escape') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    var t = e.target, scr = screenOf(d());
+    if (scr !== 'build' && scr !== 'review') return;
+    if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open]')))) return;
+    if (k === 'Escape') { if (view.sel && DB.refFor(scr, view.sel)) { e.preventDefault(); view.sel = null; render(); } return; }
+    var ae = document.activeElement, inBooth = !!(ae && typeof ae.closest === 'function' && ae.closest('#booth')), onEdge = !!(ae && ae.id === 'boothEdge');
+    e.preventDefault();
+    if (!boothSet({ t: 'toggle' })) return;
+    render();
+    if (!BOOTH.open && inBooth) boothFocus('#boothEdge');
+    if (BOOTH.open && onEdge) boothFocus('[data-booth="hide"]');
+  });
+  // ── end deck-booth ──
 
   // ── 4 · Present and export ────────────────────────────────────────────
   function presentScreen(s) {
@@ -4697,7 +4895,7 @@ var DeckBooth = (function () {
     askWant = null;
     var body = scr === 'start' ? start(s) : scr === 'build' ? build(s) : scr === 'review' ? review(s) : presentScreen(s);
     var app = document.getElementById('app');
-    app.innerHTML = bar(s, scr) + body;
+    app.innerHTML = bar(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden
     sendBar(s, scr);
     askAgain(app); // the stage's sphere rises to ask, or comes back down, only when that changed
     growCard(before); // the status card's circle grows or shrinks in place when the state changes its size
@@ -4750,6 +4948,10 @@ var DeckBooth = (function () {
     if (ae.getAttribute('data-appendix') != null) return '[data-appendix]';
     var dp = ae.getAttribute('data-dpick');
     if (dp != null) return '[data-dpick="' + cssEsc(dp) + '"]';
+    var bs = ae.getAttribute('data-sel'), bk = ae.getAttribute('data-booth'), sd = ae.getAttribute('data-slide');   // deck-booth: what opens the Booth, and the rail
+    if (bs != null) return '[data-sel="' + cssEsc(bs) + '"]';
+    if (bk != null) return '[data-booth="' + cssEsc(bk) + '"]';
+    if (sd != null) return '[data-slide="' + cssEsc(sd) + '"]';
     var fm = ae.getAttribute('data-format');
     if (fm != null) return '[data-format="' + cssEsc(fm) + '"]';
     var zs = ae.getAttribute('data-size');
@@ -5032,6 +5234,7 @@ var DeckBooth = (function () {
     var t = e.target.closest('button'); if (!t) return;
     var s = d(), a = t.dataset;
     if (a.orb !== undefined) return pressOrb();
+    if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
     if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno ||
         a.propEdit || a.propDone || a.propCancel)) {
       var st = view.story;   // gate 1's storyline (deck-beat-editor): each change is saved as the person's run.storyline_edit
@@ -5046,7 +5249,7 @@ var DeckBooth = (function () {
       }
       if (st.editing !== null) { toast('Finish what you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
       if (a.propEdit) { st.editing = 'prop'; st.perr = ''; st.warn = null; clearFields(); return render(); }
-      if (a.beatEdit) { st.editing = Number(a.beatEdit); st.draft = null; st.err = ''; st.warn = null; return render(); }
+      if (a.beatEdit) { st.editing = Number(a.beatEdit); st.draft = null; st.err = ''; st.warn = null; boothSelect('beat:' + st.editing, false); return render(); }
       if (a.beatUp) return beatMove(Number(a.beatUp), Number(a.beatUp) - 1);
       if (a.beatDown) return beatMove(Number(a.beatDown), Number(a.beatDown) + 1);
       if (a.beatDel) return beatDelete(Number(a.beatDel), false);
@@ -5192,18 +5395,19 @@ var DeckBooth = (function () {
       put(L.makePicturesPatch(a.mkpics === '1', now()), 'make pictures when the deck is short: ' + (a.mkpics === '1' ? 'on' : 'off'), 'look');
       return render();
     }
+    if (a.picopen) boothTools();   // deck-booth: the picture panel is among the slide's tools
     if (a.picopen || a.picclose !== undefined || a.picmode || a.pictray || a.pictraycancel !== undefined || a.picact) return picClick(s, a);
     if (a.kind || a.format) stashDraft();
     if (a.kind) { pending.kind = a.kind; return render(); }
     if (a.format) { pending.format = a.format; return render(); }
-    if (a.slide) { view.slide = a.slide; return render(); }
+    if (a.slide) { view.slide = a.slide; boothSelect('slide:' + a.slide, false); return render(); }   // deck-booth: the slide picked in the rail is the Booth's
     if (a.appendix) {
       // Opening the appendix is view state; closing it while an appendix slide is open goes back to the pitch.
       view.appendix = a.appendix === 'show';
       if (!view.appendix && L.appendixOf(s.deck).ids.indexOf(view.slide) >= 0) view.slide = null;
       return render();
     }
-    if (a.tab) { view.tab = a.tab; return render(); }
+    if (a.tab) { view.tab = a.tab; boothTools(); return render(); }
     if (a.prodSwap) return prodSwap(s, a); // the Production picker's swap (deck-prod-picker P6)
     if ((a.prodUse || a.prodOpt || a.prodDrop) && prodClick(a)) return; // the Production file and its opt-ins
     if (a.pres) { view.present += Number(a.pres); return render(); }
@@ -5321,6 +5525,7 @@ var DeckBooth = (function () {
     if (a.territory) {
       // Picking is view state only: Pick this territory writes it, with the approval.
       if (s.run.gate) view.pick = a.territory;
+      boothSelect('route:' + a.territory, false);   // deck-booth: the route picked is the Booth's
       return render();
     }
     if (a.approve === 'deck') {
@@ -5562,6 +5767,7 @@ var DeckBooth = (function () {
       if (!inShell || e.source !== window.parent || !m) return;
       if (m.type === 'clan:bar?') { lastBar = null; var s = d(); sendBar(s, screenOf(s)); }
       else if (m.type === 'clan:bar-action' && STEPS.some(function (st) { return st[0] === m.id; })) { view.screen = m.id; render(); }
+      else if (m.type === 'clan:booth' && typeof m.open === 'boolean') { if (boothSet({ t: 'shell', open: m.open })) render(); }   // deck-booth: what this person last had, on every load
     });
   }
   // The agency's colours, as Brief and Research take them (shared/clan-fields' NapkinAgency): the shell answers clan:me
