@@ -1,5 +1,6 @@
 import ast
 import inspect
+import re
 from pathlib import Path
 
 import pytest
@@ -120,3 +121,29 @@ def test_a_brief_made_before_answer_question_was_declared_can_still_answer():
     old = _template_pipeline("brief-maker")
     old["tasks"].pop("answer_question", None)
     assert registry.resolve("answer_question", {"pipeline": old})[1] == "answer_question@1.0"
+
+
+def _packed_pipelines():
+    """The templates whose maker packs app/pipeline.yaml into the app (the host reads only those, as YAML)."""
+    root = Path(__file__).resolve().parents[2]
+    out = []
+    for maker in sorted((root / "crates" / "clan-sdk" / "examples").glob("make_*.rs")):
+        src = maker.read_text()
+        m = re.search(r'"app/templates/([a-z-]+)"', src)
+        if m and '"app/pipeline.yaml"' in src:
+            out.append(root / "app" / "templates" / m.group(1) / "app" / "pipeline.yaml")
+    return out
+
+
+def test_the_packed_pipelines_are_found():
+    assert {p.parts[-3] for p in _packed_pipelines()} >= {"brief-maker", "campaign-research", "ideation"}
+
+
+@pytest.mark.parametrize("path", _packed_pipelines(), ids=lambda p: p.parts[-3])
+def test_every_packed_pipeline_is_yaml_the_host_can_read(path):
+    # Live walk (ideation-board, 2026-12-05): the middleware's own parser read Ideation's pipeline, but the host reads it as YAML
+    # before it applies a job's change, and a plain list item with ": " in it refused every result ("does not parse").
+    import yaml
+    doc = yaml.safe_load(path.read_text())
+    assert isinstance(doc, dict) and isinstance(doc.get("tasks"), dict)
+    assert set(doc["tasks"]) == set(registry.parse_pipeline(path.read_text())), "the host and the middleware read the same tasks"

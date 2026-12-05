@@ -528,10 +528,19 @@ test('a proposal beside a card a person placed shows Accept and Ignore; acceptin
 
 // ── the frame ───────────────────────────────────────────────────────────────
 
-test('the bar sends the files for Share ▾ and the gate line, and no buttons or actions', () => {
+test('the bar sends Ideation’s own state for the bottom line, never the shell’s “Ready to lock” (Ideation has no lock)', () => {
+  const st = (d: Doc) => L.barItems(d, ui0()).filter(i => i.kind === 'status')
+  eq(st({}), [{ kind: 'status', label: 'No brief linked', tone: null, locked: false }])
+  assert.equal(st(doc(FIX.ideas))[0].label, 'Brief linked')
+  assert.match(st(doc(FIX.themed))[0].label, /^Board · \d+ themes$/)
+  assert.match(st(doc(FIX.built))[0].label, /^Campaigns · \d+$|^Greenlight · \d+ greenlit$/)
+  for (const rel of Object.values(FIX)) assert.equal(st(doc(rel)).length, 1, `${rel}: one state`)
+})
+
+test('the bar sends the files for Share ▾, the gate line and the state, and no buttons or actions', () => {
   for (const rel of Object.values(FIX)) {
     const items = L.barItems(doc(rel), ui0())
-    assert.ok(items.every(i => ['run', 'mode', 'gate', 'export'].includes(i.kind)), rel)
+    assert.ok(items.every(i => ['run', 'mode', 'gate', 'status', 'export'].includes(i.kind)), rel)
     eq(items.filter(i => i.kind === 'export').map(i => i.id), ['board', 'board-client', 'json', 'export-window'])
     assert.equal(items.filter(i => i.kind === 'export' && i.primary).length, 1)
     assert.equal(items.filter(i => i.kind === 'export' && i.client)[0].id, 'board-client')

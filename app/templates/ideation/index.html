@@ -2995,6 +2995,11 @@ var IdeationLogic = (function () {
     var busy = busyJob(ui) || reqBusy(ui.req), out = [{ kind: 'run', working: busy }];
     if (busyJob(ui)) { var a = AGENTS[ui.job.agent] ? ui.job.agent : 'review'; out.push({ kind: 'mode', mode: 'working', label: (AGENTS[a].name + ' is working').slice(0, 28) }); }
     var g = continueGate(data); if (g && !busy) out.push({ kind: 'gate', label: g, tone: 'warn' });
+    // The document's state, in Ideation's words, for the bottom line. Ideation has no lock (owner, 2026-12-04): without this the shell
+    // would say its own "Ready to lock".
+    var up = upstreamOf(data), nG = greenIds(data).length, nR = routesOf(data).length, nT = themeList(data).length;
+    var st = nG ? 'Greenlight · ' + nG + ' greenlit' : nR ? 'Campaigns · ' + nR : nT ? 'Board · ' + plural(nT, 'theme') : up.brief ? 'Brief linked' : up.research ? 'Research linked' : 'No brief linked';
+    out.push({ kind: 'status', label: st.slice(0, 28), tone: nG ? 'ok' : null, locked: false });
     var can = typeof IdeationExports !== 'undefined' ? IdeationExports.can(data) : { ok: false, why: 'Exports are not loaded.' }, no = !can.ok, why = function (t) { return no ? can.why : t; };
     out.push({ kind: 'export', id: 'board', label: 'Territory board', primary: true, client: false, disabled: no, title: why('PDF. Every greenlit route, in the judge’s order, two to a page.') });
     out.push({ kind: 'export', id: 'board-client', label: 'Board for the client', primary: false, client: true, disabled: no, title: why('PDF. The same board without sources or derived marks.') });
