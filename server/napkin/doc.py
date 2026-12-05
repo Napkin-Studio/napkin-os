@@ -39,7 +39,7 @@ KEY_LENS = {v: k for k, v in LENS_NAMESPACE.items()}
 KEY_LENS.update({"awareness": "brands_positioning", "launch": "brands_positioning",
                  "product": "brands_positioning", "share": "market_structure"})
 
-STAGES = ["extract", "identify", "select", "research", "synthesise", "report"]
+STAGES = ["extract", "identify", "select", "research", "synthesise", "report", "answer"]
 
 CAMPAIGN_FIELDS = [
     "id", "name", "brand", "client_org", "categories", "markets", "campaign_type",
@@ -197,12 +197,15 @@ def human_owned(data: dict, decisions: list, doc: str, fname: str) -> str | None
 
 def field_paths(patch: dict) -> list:
     """The fields a data_patch writes, at the granularity the host judges them:
-    campaign.<f>, selection.<k>, materials.<id>, intake.messages.<id>, report."""
+    campaign.<f>, selection.<k>, materials.<id>, asks.<id>, intake.messages.<id>, report.
+    Each question in asks is its own field (features/research-questions, local run 2026-12-03): judged as
+    one, a follow-up asked while the run answered the prompt's questions read `asks` before the run changed
+    another question in it, and the host held the follow-up's answer as a contest instead of writing it."""
     out = []
     for top, sub in patch.items():
         if top == "intake" and isinstance(sub, dict) and isinstance(sub.get("messages"), dict):
             out += [f"intake.messages.{k}" for k in sub["messages"]]
-        elif top in ("campaign", "selection", "materials") and isinstance(sub, dict) and sub:
+        elif top in ("campaign", "selection", "materials", "asks") and isinstance(sub, dict) and sub:
             out += [f"{top}.{k}" for k in sub]
         else:
             out.append(top)
@@ -211,7 +214,7 @@ def field_paths(patch: dict) -> list:
 
 def address(path: str) -> str:
     """Patch path -> address path: map keys go in brackets (Contract 3 §2.4)."""
-    for m in ("intake.messages.", "materials."):
+    for m in ("intake.messages.", "materials.", "asks."):
         if path.startswith(m):
             return f"{m[:-1]}[{path[len(m):]}]"
     return path

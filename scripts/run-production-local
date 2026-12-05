@@ -16,7 +16,8 @@
 # Modes:
 #   default (mock)  the relay's mock provider, no Runway key, the passthrough director.
 #                   Nothing costs money. Use it for building and testing.
-#   --live          real Runway (RUNWAY_API_KEY from the environment or the repo's .env,
+#   --live          real Runway (RUNWAY_API_KEY from the environment, the repo's .env or
+#                   ~/.config/napkin/runway.key,
 #                   never printed) and Dex/Skye on scripts/model-local (your Claude login).
 #                   Every Generate, frame and clip costs money; a hard spend stop applies
 #                   (PRODUCTION_SPEND_CAP, default 50 USD; warning at 80%).
@@ -67,9 +68,23 @@ build() { # build only what is missing or wrong; --build forces the Production T
     say "building napkin-web (cargo, first time only)"
     (cd "$root" && cargo build -q -p napkin-web)
   fi
-  if [[ ! -f "$root/app/dist/index.html" ]]; then
+  # The shell is rebuilt when missing or older than its sources, so a run never tests stale code.
+  if [[ ! -f "$root/app/dist/index.html" ]] || [[ -n "$(find "$root/app/src" "$root/app/index.html" -newer "$root/app/dist/index.html" -print -quit)" ]]; then
     say "building the OS shell (app/)"
     (cd "$root/app" && { [[ -d node_modules ]] || npm ci --silent; } && npm run -s build)
+  fi
+  # A fresh state dir needs the apps a new tenant opens (Production, plus Brief Maker and Deck
+  # Maker for the spin-offs), or the first film fails with "app not installed".
+  if [[ -z "${BUILD_SKIP_WEB_HOST:-}" && -z "${NAPKIN_WEB_SEED:-}" ]]; then
+    local seed="$state/seed" e
+    if [[ ! -s "$seed/production.app.clan" || ! -s "$seed/brief-maker.app.clan" || ! -s "$seed/deck-maker.app.clan" ]]; then
+      say "packaging the apps a new tenant needs"
+      mkdir -p "$seed" "$state/work/seed-example"
+      for e in production brief_maker deck_maker; do
+        (cd "$root" && cargo run -q -p clan-sdk --example "make_$e" -- \
+          "$seed/${e//_/-}.app.clan" "$state/work/seed-example/$e.example.clan" >/dev/null) || die "could not package the $e app"
+      done
+    fi
   fi
   # scripts/check.sh builds this dist with base '/', which leaves /production blank; a dist
   # that doesn't load its assets from /production/ is rebuilt.
@@ -145,7 +160,14 @@ start() {
     if [[ -z "$key" && -f "$root/.env" ]]; then
       key="$(grep -E '^RUNWAY_API_KEY=' "$root/.env" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/')"
     fi
-    [[ -n "$key" ]] || die "--live needs RUNWAY_API_KEY (environment or $root/.env)"
+    # The owner's standing key (mode 600, outside every checkout, so no worktree clean-up takes it):
+    # either a bare key or a RUNWAY_API_KEY= line.
+    local keyfile="${NAPKIN_RUNWAY_KEY_FILE:-$HOME/.config/napkin/runway.key}"
+    if [[ -z "$key" && -f "$keyfile" ]]; then
+      key="$( { grep -E '^RUNWAY_API_KEY=' "$keyfile" || true; } | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/')"
+      [[ -n "$key" ]] || key="$( { grep -vE '^\s*(#|$)' "$keyfile" || true; } | head -1 | tr -d '[:space:]')"
+    fi
+    [[ -n "$key" ]] || die "--live needs RUNWAY_API_KEY (environment, $root/.env or $keyfile)"
     "$root/scripts/model-local" start >/dev/null
     live_config
     local menv; menv="$("$root/scripts/model-local" env)"
@@ -170,10 +192,10 @@ start() {
   (cd "$root" || exit 1; exec env NAPKIN_AUTH=roster NAPKIN_AUTH_ROSTER="$roster" \
       NAPKIN_SESSION_SECRET="$(secret session)" \
       NAPKIN_PRODUCTION_RELAY_URL="http://127.0.0.1:$relay_port" \
-      NAPKIN_PRODUCTION_MEDIA_BASE="http://127.0.0.1:$relay_port" \
+      NAPKIN_PRODUCTION_MEDIA_BASE="http://localhost:$relay_port" \
       NAPKIN_PRODUCTION_UPLOAD_ORIGIN="http://localhost:$relay_port" \
       NAPKIN_PRODUCTION_RELAY_SECRET="$token" NAPKIN_PRODUCTION_SERVICE_KEY="$service" \
-      NAPKIN_PRODUCTION_STATIC="$state/production-dist" NAPKIN_WEB_STATIC="$root/app/dist" \
+      NAPKIN_PRODUCTION_STATIC="$state/production-dist" NAPKIN_WEB_STATIC="$root/app/dist" NAPKIN_WEB_SEED="${NAPKIN_WEB_SEED:-$state/seed}" \
       NAPKIN_WEB_DATA="$state/webdata" NAPKIN_WEB_ADDR="127.0.0.1:$web_port" \
       "${new_session[@]}" bash -c 'echo $$ >"$1"; shift; exec "$@"' _ "$state/web.pid" \
       "$root/target/debug/napkin-web" >>"$state/web.log" 2>&1 </dev/null) &

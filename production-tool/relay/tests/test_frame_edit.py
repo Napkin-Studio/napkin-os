@@ -81,7 +81,7 @@ def dex(h: Harness, *replies) -> FakeWire:
     """The relay's director is Claude on a recorded reply (director.v7 from the config)."""
     wire = FakeWire(*replies)
     h.relay.director = ClaudeDirector(Director(ModelPort(wire, "eu.anthropic.claude-sonnet-5-5", timeout=5),
-                                               PROMPTS, {}, prompt_version="director.v7"))
+                                               PROMPTS, {}, prompt_version="director.v18"))
     return wire
 
 
@@ -191,7 +191,7 @@ def test_other_ops_send_the_model_no_image():
     wire = FakeWire({"op": "generate", "providerJob": {"provider": "runway", "model": "gemini_image3_pro",
                                                       "prompt": "a hero", "refs": [], "ratio": "1024:1024"},
                      "question": None, "rationale": "x", "confidence": 0.5})
-    d = Director(ModelPort(wire, "m", timeout=5), PROMPTS, {"runway": load_sheet("runway")}, prompt_version="director.v7")
+    d = Director(ModelPort(wire, "m", timeout=5), PROMPTS, {"runway": load_sheet("runway")}, prompt_version="director.v18")
     d.run("generate", {"text": "a hero", "ratio": "1:1"}, "runway", images=[{"media_type": "image/png", "data": "x"}])
     assert wire.calls[0]["turns"][0]["images"] == []
 

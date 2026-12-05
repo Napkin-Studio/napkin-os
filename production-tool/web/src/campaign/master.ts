@@ -22,7 +22,7 @@ export interface MasterInfo {
 }
 
 /** A canvas picture element's own id (its customData id) and asset, when it is a picture. */
-export function pictureOf(el: CanvasElement | undefined): { id: string; asset: string } | null {
+function pictureOf(el: CanvasElement | undefined): { id: string; asset: string } | null {
   const c = el?.customData as { kind?: string; id?: string; asset?: string } | undefined
   if (!el || el.isDeleted || !c || !['pic', 'gen', 'drawn'].includes(c.kind ?? '') || !c.id) return null
   const asset = c.asset ?? (el as CanvasElement & { assetSha?: string | null }).assetSha ?? undefined

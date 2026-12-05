@@ -1,7 +1,7 @@
 // The box around some elements, engine-free (features/engine-adapter.clan): a
 // line, arrow or stroke by its points, anything else by its box, each turned by
 // its angle about its centre. The pure helpers in canvas/scene.ts use it, and
-// so does the own adapter; Excalidraw's adapter keeps its own getCommonBounds.
+// so does the own adapter.
 
 import type { Bounds, CanvasElement } from './canvasAdapter'
 

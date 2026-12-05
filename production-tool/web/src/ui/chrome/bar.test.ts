@@ -2,34 +2,45 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 describe('the bar is the shell bar of the new UI (features/production-new-ui.clan)', () => {
-  it('where no film is open (All projects, signed out, not confirmed, not on for the agency) the bar is PlaceBar: no old header', () => {
+  it('where no film is open (opening, signed out, not confirmed, not on for the agency) the bar is PlaceBar: no old header', () => {
     const shell = readFileSync(new URL('../shell/ShellBar.tsx', import.meta.url), 'utf8')
     const place = shell.slice(shell.indexOf('export function PlaceBar'), shell.indexOf('function ThemeButton'))
     expect(place).toContain('<BrandLead />')
-    for (const f of ['../../Root.tsx', '../Home.tsx']) {
-      const src = readFileSync(new URL(f, import.meta.url), 'utf8')
-      expect(src).toContain('<PlaceBar')
-      expect(src).not.toMatch(/hm-bar|hm-brand|MarkTile|BetaTag/)
-    }
-    expect(readFileSync(new URL('../home.css', import.meta.url), 'utf8')).not.toContain('.hm-bar')
+    const root = readFileSync(new URL('../../Root.tsx', import.meta.url), 'utf8')
+    expect(root).toContain('<PlaceBar')
+    expect(root).not.toMatch(/hm-bar|hm-brand|MarkTile|BetaTag/)
   })
-  it('the canvas bar and every editor bar are the slim ShellBar: the medallion and pill, the film, the crumb; the dot, Decisions, you', () => {
+  it('the canvas bar and every editor bar are the ShellBar in the OS frame: the medallion and pill, the client, the film and the crumb centred, Portals, Share, ⋯, you', () => {
     const bars = readFileSync(new URL('./TopBars.tsx', import.meta.url), 'utf8')
     expect(bars.match(/<ShellBar /g)?.length).toBe(2)
     const shell = readFileSync(new URL('../shell/ShellBar.tsx', import.meta.url), 'utf8')
     const bar = shell.slice(shell.indexOf('export function ShellBar'), shell.indexOf('export function PlaceBar'))
-    for (const part of ['<BrandLead />', '<DocSlot menu={menu} />', '<Crumbs crumb={crumb} />', '{job}', '<DecisionsButton', '<Account />']) expect(bar).toContain(part)
-    // Shrey 2026-11-18/19: no medallion (the sphere ran off), no Production pill, no Continue in / Share / theme
-    // button, no BETA or thumbs, and no page action in the bar.
-    for (const gone of ['<ClientChip', '<ContinueIn', '<Share ', '<ThemeButton', 'BetaTag', 'Thumbs', 'primary', 'tools']) expect(bar).not.toContain(gone)
+    // The OS frame (owner, 2026-12-04, features/os-bar-portals.clan: "we build it for all of the tools"): the bar Production
+    // shares with every tool. It supersedes the slim bar's "no Continue in / Share" (Shrey 2026-11-18/19): Continue in's rows
+    // are Portals', the film's files and link are Share's.
+    for (const part of ['<BrandLead />', '<ClientChip client={lib.client} />', '<DocName />', '<Crumbs crumb={crumb} />', '<FramePortals />', 'testid="share"', 'testid="doc-more"', '<Account />', 'className="tb tb-centred"']) expect(bar).toContain(part)
+    // The save state, the agents' dot and Decisions are the bottom line's (ui/shell/FrameLine); still no theme button,
+    // BETA, thumbs or page action in the bar.
+    for (const gone of ['{job}', '<DecisionsButton', '<JobTray', '<ContinueIn', '<ThemeButton', 'BetaTag', 'Thumbs', 'primary', 'tools']) expect(bar).not.toContain(gone)
     expect(bars).not.toContain('BetaTag')
-    expect(readFileSync(new URL('../Home.tsx', import.meta.url), 'utf8')).not.toContain('BetaTag')
+    expect(bars).not.toContain('<JobTray />')
+    const line = readFileSync(new URL('../shell/FrameLine.tsx', import.meta.url), 'utf8')
+    for (const part of ['<Plate tool="prod"', '<JobTray />', '<DecisionsTab', "aria-label={`Not saved: ${save.state.why}. Retry`}"]) expect(line).toContain(part)
+    expect(readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8')).toContain('<FrameLine />')
     // The brand is the Deep O medallion over the agency pill, as Brief Maker and the shell wear it; the old
     // four-quarter mark is nowhere in a bar or the projects page (Shrey 2026-11-19).
-    const lead = shell.slice(shell.indexOf('function Medallion'), shell.indexOf('function savedLine'))
+    const lead = shell.slice(shell.indexOf('function Medallion'), shell.indexOf('/** The film\'s name, centred'))
     expect(lead).toContain('<DeepO size={54} state="awake" />')
     expect(lead).toContain('<span className="tb-lead"><Medallion /><AgencyPill /></span>')
-    for (const f of ['../shell/ShellBar.tsx', '../Home.tsx', '../../Root.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/StudioMark|MarkTile|HomeMark/)
+    for (const f of ['../shell/ShellBar.tsx', '../../Root.tsx']) expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/StudioMark|MarkTile|HomeMark/)
+  })
+  it('the shell\'s pieces keep their look inside the tool: Portals is not reset to bare text, and its panel and the card are not cut at 360px', () => {
+    // Found on the local stack (2026-12-04): .tb button reset Portals to 15px text, and .fmenu's 360px cut off New and Full history.
+    const css = readFileSync(new URL('../shell/frameLine.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.tb \.tb-right \.fr-pv \{[^}]*padding: 0 13px;[^}]*background: color-mix/)
+    expect(css).toMatch(/\.float\.fmenu\.pt-portals, \.float\.fmenu\.pt-card \{[^}]*max-width: calc\(100vw - 32px\)/)
+    expect(readFileSync(new URL('../shell/FramePortals.tsx', import.meta.url), 'utf8')).toContain('className="fr-pop pt-portals"')
+    expect(readFileSync(new URL('../shell/FrameLine.tsx', import.meta.url), 'utf8')).toContain('className="fr-pop fr-pop-card pt-card"')
   })
 })
 
@@ -37,21 +48,40 @@ describe('the bar is the shell bar of the new UI (features/production-new-ui.cla
 
 const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-describe('the film\'s ▾ menu holds the film\'s actions; each page\'s actions are in its band', () => {
+describe('the film\'s ⋯ and Share ▾ hold the film\'s actions; each page\'s actions are in its band', () => {
   const bars = src('./TopBars.tsx')
   const menu = src('./DocMenu.tsx')
-  it('the menu: New, Open…, All projects, Import/Export; Continue in, Share…, Rename, Duplicate; Data sharing, Light / Dark, Move to Trash…', () => {
-    const order = ['>New<', "'Open…'", '>All projects<', '>Import/Export<', '>Continue in<', '>Share…<', '>Rename<', "'Duplicate'", '>Data sharing<', '<ThemeRow />', '{TRASH_LABEL}</MenuItem>']
+  it('every row of the old ▾ menu has a home (os-bar-portals): ⋯, Share ▾, Portals, or the plate\'s card', () => {
+    // ⋯: Open a file…, Rename, Duplicate, Save now, the page's rows, Data sharing, Move to Trash…; New and All projects too
+    // where the plate's card cannot hold them (no library: standalone dev).
     const main = menu.slice(menu.indexOf('  return (\n    <>'))
+    const order = ["'Open a file…'", '>Rename<', "'Duplicate'", "'Save now'", '>Data sharing<', '{TRASH_LABEL}</MenuItem>']
     const at = order.map((o) => main.indexOf(o))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect([...at].sort((x, y) => x - y)).toEqual(at)
-    for (const row of ['Download all media (zip)', 'Project as .clan + assets', 'Save now', 'Copy link', 'Link a brief…', 'New deck from this project']) expect(menu).toContain(row)
-    expect(menu).toContain('shell.goHome()')
+    expect(main).toContain('{!card && <MenuItem icon="+" hint="A blank canvas"')
+    expect(main).toContain('{library && !card && <MenuItem')
+    expect(menu).toContain('location.assign(libraryHref(')
+    // Share ▾: the media first (D3: Production has no film PDF), a copy, the link, the formats not built yet.
+    const share = menu.slice(menu.indexOf('function ShareRows'))
+    const rows = ["'Download all media (zip)'", "'Download a copy'", '>Copy link<', '>Other formats<', '>Script as PDF<', '>Script as Fountain<', '>Storyboard as PDF<', '>Publish selected to team library<']
+    const sat = rows.map((o) => share.indexOf(o))
+    expect(sat.every((i) => i >= 0)).toBe(true)
+    expect([...sat].sort((x, y) => x - y)).toEqual(sat)
+    // Continue in's rows are Portals' (ui/shell/FramePortals); New and All projects are the plate's card's (FrameLine).
+    const portals = src('../shell/FramePortals.tsx')
+    expect(portals).toContain("linkNoun: 'brief'")
+    expect(portals).toContain('panels.openAssets(\'napkin\')')
+    expect(portals).toContain('newDeckFromProject(project.id)')
+    const line = src('../shell/FrameLine.tsx')
+    expect(line).toContain('onNew: () => { void shell.newProject() }')
+    expect(line).toContain('location.assign(libraryHref(client.id)!)')
+    expect(menu).not.toContain('ThemeRow')
+    expect(menu).not.toContain('shell.goHome()')
   })
   it('the canvas and every editor use it; an editor adds its own rows under its title', () => {
-    expect(bars).toContain('menu={(close) => <DocMenu close={close} />}')
-    expect(bars).toContain('<DocMenu close={close} page={{ title, head: moreHead || undefined, rows: pageRows(close) }} />')
+    expect(bars).toContain('menu={(close, card) => <DocMenu close={close} card={card} />}')
+    expect(bars).toContain('<DocMenu close={close} card={card} page={{ title, head: moreHead || undefined, rows: pageRows(close) }} />')
     expect(src('../../script/ScriptEditor.tsx')).toContain('<EditorBar className="se-top"')
     expect(src('../../script/ScriptEditor.tsx')).toMatch(/<MenuItem icon=\{<LinkIcon \/>\} onSelect=\{[^]*?\}>Copy link to this<\/MenuItem>/)
   })

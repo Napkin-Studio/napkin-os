@@ -232,7 +232,8 @@ describe('groups and sketch areas follow the same rule', () => {
 
 describe('labels', () => {
   it('a press on a Drawing’s label takes the Drawing; a board title comes first', async () => {
-    const { hitTitle } = await import('../src/render/links')
+    const { hitFrameLabel } = await import('../src/render/links')
+    const hitTitle = (s: SceneStore, p: { x: number; y: number }, zoom: number) => hitBoardTitle(s, p, zoom) ?? hitFrameLabel(s, p, zoom)
     const scene = new SceneStore(new Y.Doc())
     scene.seed([
       element({ id: 'D', kind: 'frame', z: 'a1', x: 0, y: 0, w: 300, h: 300, props: { name: 'Drawing' } }),

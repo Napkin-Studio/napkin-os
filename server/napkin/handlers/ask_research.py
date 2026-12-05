@@ -2,15 +2,17 @@
 asked in, about the fact or finding it was asked from when `about` names one; jev decides
 whether the facts already here answer it or the researchers search (long task)."""
 
-from ..pipeline.ask import Asker, validate
+from ..pipeline.ask import Asker, check_ask_id, validate
 
 NAME, TASK, VERSION, KIND, CAPABILITY_MAJOR = "ask_research", "ask_research", "1.0", "long", 1
 
 
 def prepare(req, caps, settings):
     question, lens, about = validate(req.clan, req.inp)
+    # ask_id: a question already in the document asked again (one the run could not answer in time)
+    aid = check_ask_id(req.clan, req.inp.get("ask_id"))
     a = Asker(req.doc, req.base, req.clan, req.handler, caps, question, lens, settings,
-              attachments=req.inp.get("attachments") or [], about=about)
+              attachments=req.inp.get("attachments") or [], about=about, aid=aid)
 
     def work():
         return a.run(progress=lambda done: caps.jobs.progress(done))

@@ -1,5 +1,6 @@
 """ask_research: a person's question answered in its section; jev decides whether to search."""
 
+import re
 import threading
 from types import SimpleNamespace
 
@@ -20,13 +21,24 @@ SETTINGS = SimpleNamespace(reuse_days=30, research_concurrency=2)
 
 
 class FakeJev:
-    def __init__(self, *answers):
-        self.answers, self.calls = list(answers), []
+    """jev for asks: call 1 is the status choice (answered when `a` >= 0.6, else partly) and grounded; call 2
+    (the gaps) is one noul per missing item, each `speaks`. `answers` are used in turn by the status calls."""
+
+    def __init__(self, *answers, speaks=0.2):
+        self.answers, self.calls, self.speaks = list(answers), [], speaks
 
     def ask(self, state, questions):
         self.calls.append((state, questions))
+        if "status" not in questions:  # call 2 (m0, m1, …); any other check (reconsider's stands) gets the answer value
+            return {n: (self.speaks if re.fullmatch(r"m\d+", n) else self.answers[0]) for n in questions}
         a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-        return {n: (0.9 if n == "grounded" else a) for n in questions}
+        out = {}
+        for n, q in questions.items():
+            if q["type"] == "choice":
+                out[n] = ("answered" if a >= 0.6 else "partly", {"answered": a, "partly": 1 - a, "not_answered": 0.0})
+            else:
+                out[n] = 0.9
+        return out
 
 
 def stated(v, gate):
@@ -329,3 +341,98 @@ def test_a_figure_only_the_about_facts_quote_holds_needs_that_fact_cited(store):
     _, change, _ = ask(store, oatly_doc(), q="What year is this from?", lens="regulation_clearance",
                        jev=FakeJev(0.9), about=OATLY, model=FakeModel({"ask_answer": r}))
     assert next(iter(change["data_patch"]["asks"].values()))["answer"] == []
+
+
+def test_a_search_keeps_the_off_list_fact_it_finds_and_the_answer_cites_it(store):
+    """features/ask-keeps-found-facts: a question is mostly off the lenses' measure lists. What its search
+    finds is pinned in the document only (kept_in_document, never a layer row), so the answer can cite it;
+    before, it was only a note and the answer said nothing answers it."""
+    clan = researched(store)
+
+    def extract(p):
+        s = p["sources"][0]
+        return {"facts": [{"about": "category", "category": "automotive.ev_charging", "competitor": None,
+                           "key_suffix": "x_rugby_sponsorship", "value_number": None,
+                           "value_text": "rugby sponsorship", "value_boolean": None, "unit": "text", "as_of": None,
+                           "market_specific": True,
+                           "evidence": [{"source_id": s["source_id"], "quote": s["excerpts"][0]}]}],
+                "not_found": []}
+
+    def answer(p):
+        x = [q["id"] for q in p["pins"] if ".x_" in (q["key"] or "")]
+        return {"sentences": [{"text": "It sponsored rugby.", "cites": x[:1]}] if x else [],
+                "missing": [] if x else ["the sponsorship"], "lens": "media_spend", "topic": "Sponsorship"}
+    model = FakeModel({"extract_facts": extract, "ask_answer": answer})
+    result, change, _ = ask(store, clan, q="What did BMW spend sponsoring rugby?", jev=FakeJev(0.9),
+                            model=model)
+    rec = change["data_patch"]["asks"][result["ask"]]
+    kept = [f for f in change["facts_append"] if ".x_" in f["key"]]
+    assert kept and rec["status"] == "answered" and rec["answer"][0]["cites"] == [kept[0]["id"]]
+    assert set(rec["new_facts"]) >= {kept[0]["id"]}
+    f = kept[0]
+    assert f["kept_in_document"]["why"] and "origin" not in f and "version" not in f and f["quotes"]
+    assert f["pin_reason"].startswith("found for a question")
+    # a document pin meets the Research app's facts schema (the host checks every write against it)
+    import json
+    from pathlib import Path
+    import jsonschema
+    fs = json.loads((Path(__file__).resolve().parents[2] / "app/templates/campaign-research/facts.schema.json").read_text())
+    errs = [e.message for e in jsonschema.Draft7Validator(fs).iter_errors({"facts": kept})]
+    assert not errs, errs[:3]
+    # never filed in the layers
+    rows = store.open(SCOPE).facts("category", "category/automotive.ev_charging") if hasattr(store, "open") else []
+    assert not any(".x_" in r["key"] for r in rows)
+    # no note for it: it is a pin
+    assert not [g for g in (change["data_patch"].get("selection") or {}).get("gaps") or [] if "x_rugby" in g["key"]]
+
+
+# -- why what is missing is missing (owner, 2026-12-03) -------------------------------------------------------
+# jev call 1 says answered / partly / not answered; call 2, on the final answer only, says for each missing item
+# whether the sources read say anything about it. Nothing is said about where information exists.
+
+def test_a_partial_answer_says_for_each_gap_whether_a_source_spoke_to_it(store):
+    clan = researched(store)
+    gaps_of = {}
+    for speaks, cause in ((0.8, "unconfirmed"), (0.1, "no_source")):
+        jev = FakeJev(0.2, speaks=speaks)
+        result, change, _ = ask(store, clan, q="What share of spend is on TV?", jev=jev,
+                                model=FakeModel({"ask_answer": answering(missing=["TV share of beer spend"])}))
+        rec = change["data_patch"]["asks"][result["ask"]]
+        assert rec["status"] == "partial" and rec["searched"]
+        assert rec["gaps"] == [{"text": "TV share of beer spend", "cause": cause}]
+        gaps_of[cause] = jev.calls[-1]
+        # call 2 reads what the searches read, and asks only about the sources
+        state, qs = jev.calls[-1]
+        assert state["sources_read"] and list(qs) == ["m0"]
+        assert "say anything about this: TV share of beer spend" in qs["m0"]["instructions"]["question"]
+    # no claim about where information is: not on the page, not in the reasoning
+    words = str(change).lower()
+    assert "public" not in words and "client's own" not in words and "paid" not in words
+
+
+def test_an_answered_question_makes_no_second_jev_call(store):
+    clan = researched(store)
+    jev = FakeJev(0.9)
+    result, change, _ = ask(store, clan, jev=jev)
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["status"] == "answered" and "gaps" not in rec
+    assert all("status" in qs for _, qs in jev.calls)
+
+
+def test_a_gap_nothing_was_searched_for_is_not_looked_into_yet_without_asking_jev(store, monkeypatch):
+    import napkin.pipeline.ask as ask_mod
+    monkeypatch.setattr(ask_mod, "SEARCH_NEEDS_S", 10_000.0)  # no time for a search
+    clan = researched(store)
+    jev = FakeJev(0.2)
+    result, change, _ = ask(store, clan, jev=jev, model=FakeModel({"ask_answer": answering(missing=["TV share"])}))
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["gaps"] == [{"text": "TV share", "cause": "not_searched"}]
+    assert all("status" in qs for _, qs in jev.calls), "the search record decides it, not jev"
+
+
+def test_without_jev_a_gap_carries_no_cause_it_cannot_show(store):
+    clan = researched(store)
+    result, change, _ = ask(store, clan, research=FakeResearch(),
+                            model=FakeModel({"ask_answer": answering(missing=["TV share"])}))
+    rec = change["data_patch"]["asks"][result["ask"]]
+    assert rec["gaps"] == [{"text": "TV share", "cause": None}]

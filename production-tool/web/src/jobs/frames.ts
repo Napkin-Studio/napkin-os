@@ -77,7 +77,7 @@ export function scriptText(d: ProductionDocument, storyboardId?: string): string
 }
 
 /** How much of shot 1 a later frame carries as @anchor's place (FRAME_ANCHOR_MAX characters). */
-export const FRAME_ANCHOR_MAX = 300
+const FRAME_ANCHOR_MAX = 300
 
 /**
  * What a frame reads besides its own shot (UAT round 3 R3-12: every frame carried the whole 4-beat note, and frame 4
@@ -85,7 +85,7 @@ export const FRAME_ANCHOR_MAX = 300
  * nothing more; a later one reads shot 1's beat, labelled, so the Director agent keeps @anchor's setting only when this
  * shot is in that place (director.v17). A shot with no words of its own reads the script's opening, as before.
  */
-export function frameScript(d: ProductionDocument, storyboardId: string | undefined, index: number): string | undefined {
+function frameScript(d: ProductionDocument, storyboardId: string | undefined, index: number): string | undefined {
   const shots = shotsOf(d, boardOf(d, storyboardId)?.id)
   const shot = shots[index]
   if (!shot?.action?.trim()) return scriptText(d, storyboardId)
@@ -155,7 +155,7 @@ export function ownAspect(d: Pick<ProductionDocument, 'assets'>, sha: string): A
 }
 
 /** Any frame (or frame region edit) job still moving. */
-export function frameJobRunning(d: ProductionDocument): boolean {
+function frameJobRunning(d: ProductionDocument): boolean {
   return jobsList(d).some((j) => isActive(j.state) && purposeOf(j)?.for === 'frame')
 }
 

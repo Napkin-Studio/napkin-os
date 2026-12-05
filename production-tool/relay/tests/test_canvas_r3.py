@@ -36,7 +36,7 @@ class Wire:
         return Reply(json.dumps(self.reply), "ok", (100, 50))
 
 
-def director(reply=GENERATE, version="director.v17"):
+def director(reply=GENERATE, version="director.v18"):
     wire = Wire(reply)
     return Director(ModelPort(wire, "m", timeout=20), PROMPTS, {"runway": RUNWAY}, prompt_version=version), wire
 
@@ -54,13 +54,12 @@ def ask_parts(d: Director, op: str, payload: dict) -> dict:
 
 def test_a_words_only_generate_asks_far_less_than_round_three_measured():
     words = {"text": "a cottage at midday, photo", "ratio": "4:5"}
-    v16, _ = director(version="director.v16")
-    v17, _ = director()
-    before, after = ask_parts(v16, "generate", words), ask_parts(v17, "generate", words)
-    print("generate ask by part (characters): v16", before, "v17", after)
-    assert before["schema"] > 17000 and before["system"] > 13000  # round 3's 15.1k tokens: the whole schema, every section
+    d, _ = director()
+    after = ask_parts(d, "generate", words)
+    print("generate ask by part (characters):", after)
+    whole = len(json.dumps(d.schema, separators=(",", ":")))
+    assert whole > 17000  # round 3's 15.1k tokens sent the whole schema and every section
     assert after["schema"] < 5500 and after["system"] < 12500
-    assert sum(after.values()) < 0.62 * sum(before.values())
 
 
 def test_the_schema_holds_only_the_ops_fields_and_validation_keeps_the_whole_one():
@@ -73,9 +72,10 @@ def test_the_schema_holds_only_the_ops_fields_and_validation_keeps_the_whole_one
     assert "frameEdit" in schema_for("frame_edit", d.schema, {})["properties"]
     assert "firstFrame" in schema_for("clip", d.schema, {})["properties"]["providerJob"]["properties"]
     assert "description" not in json.dumps(without_descriptions(gen))
-    # A prompt before v17 is sent with the whole schema, as it was, for a rollback.
-    old, _ = director(version="director.v16")
-    assert old.schema_sent("generate", {}) is old.schema
+    # Every bundled prompt answers in its op's cut, never the whole schema.
+    for version in ("director.v17", "director.v18"):
+        d, _ = director(version=version)
+        assert d.schema_sent("generate", {}) is not d.schema
 
 
 def test_the_shared_sections_go_only_with_the_input_they_are_for():
@@ -121,23 +121,19 @@ def test_only_these_colours_becomes_accents_unless_the_palette_is_strict(prompt)
     assert view["prompt"] == prompt  # a view reads no context
 
 
-def test_v17_says_accents_and_the_anchors_setting_only_in_its_place():
-    v16 = (PROMPTS / "director.v16.md").read_text()
-    v17 = (PROMPTS / "director.v17.md").read_text()
-    assert '"use only these colours"' in v16
-    assert "accent colours, not the only colours" in v17 and "Strict:" in v17
-    assert "never write \"use only these colours\"" in v17
-    assert "keep the setting, light and style of @anchor" in v16 and "keep the setting, light and style of @anchor" not in v17
-    assert "\"and its setting\" only when this shot happens where @anchor does" in v17
-    changed = [b for a, b in zip(v16.splitlines(), v17.splitlines()[2:]) if a != b]
-    assert len(v17.splitlines()) == len(v16.splitlines()) + 2 and len(changed) <= len(v16.splitlines())
+@pytest.mark.parametrize("version", ["director.v17", "director.v18"])
+def test_the_prompts_say_accents_and_the_anchors_setting_only_in_its_place(version):
+    text = (PROMPTS / f"{version}.md").read_text()
+    assert "accent colours, not the only colours" in text and "Strict:" in text
+    assert "never write \"use only these colours\"" in text
+    assert "keep the setting, light and style of @anchor" not in text
+    assert "\"and its setting\" only when this shot happens where @anchor does" in text
 
 
-def test_v17s_role_line_for_a_palette_says_accents_and_v16s_is_as_it_was():
-    v17, _ = director()
-    v16, _ = director(version="director.v16")
-    assert "brand palette: its colours as accents" in v17.system and "keep to these colours" not in v17.system
-    assert "brand palette: keep to these colours" in v16.system
+@pytest.mark.parametrize("version", ["director.v17", "director.v18"])
+def test_the_role_line_for_a_palette_says_accents(version):
+    d, _ = director(version=version)
+    assert "brand palette: its colours as accents" in d.system and "keep to these colours" not in d.system
 
 
 def test_a_generate_with_a_palette_lands_with_accents():

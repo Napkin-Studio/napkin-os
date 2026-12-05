@@ -65,7 +65,7 @@ Landscape and whitespace are not here (non-goal); `territories-landscape` adds `
 
 ### 3.0 A document just spun off
 
-Continue in, Territories (`territories-spinoff-in`) carries the Brief or Research document **whole** (os-layer 5.1: its data, frozen under `upstream.<doc id>`;
+Portals › Territories (formerly Continue in; `territories-spinoff-in`) carries the Brief or Research document **whole** (os-layer 5.1: its data, frozen under `upstream.<doc id>`;
 its decisions in the chain; the pins, findings and sources merged into this document's members; its assets), with the spin-off declared by
 `crates/clan-sdk/examples/make_territories.rs` (`accepts` Brief Maker and Research Tool, `upstream: true`, no map, no lift). Research brought through a brief
 is hoisted beside it: both sit under `upstream`. Hosts start a document from `{}`, so a document just spun off holds **only `upstream` and `projection`**.
@@ -151,7 +151,7 @@ in one go, or `run.error` in words with the document otherwise untouched (a retr
 | The spread | `spread.close`: pairs of live routes under `CONFIG.threshold` (same idea group, or word overlap); `spread.gaps`: a distance band with no live route, or a bearing wider than `CONFIG.arc` with no member that came back |
 | Review fixes | At most `CONFIG.max_pair_fixes` close pairs rewritten outward and `CONFIG.max_gap_agents` agent sent into a gap, each an `actions[]` entry (`agent: review`). `spread_fix`: `territory_ids = [moved route, its replacement, the route it was too close to]`; the moved route is **parked**, never deleted. `sent_agent`: `territory_ids` = the routes the new `custom` crew member brought back |
 | `routes.undo(doc, action_id, by)` | No model call. `spread_fix`: replacement goes, original is live again. `sent_agent`: crew member, trail and routes go. The action stays, `undone: true`. A later steer does not fix an undone pair again |
-| `routes.steer(doc, llm, crew_id, kind, by, with_=)` | `further`, `pull`, `cross` (needs `with_`), `stop`. Re-runs ONLY that heading: its found routes are replaced, a developed one is parked. The instruction is in `expeditions[].steer`; `routes.steer_decision` is the history entry. `(doc, refusals in words)` |
+| `routes.steer(doc, llm, crew_id, kind, by, with_=)` | `further`, `pull`, `cross` (needs `with_`), `stop`. Re-runs ONLY that heading. `further` and `pull`: its found routes are replaced, a developed one is parked. `cross`: nothing is replaced; every route both members had stays and the crossed routes are added under the steered member (`origin.from` names both). A cross is refused once `CONFIG.max_routes` (16) routes are live. `NAPKIN_TERRITORY_CROSS_MOVES_EARLIER` (on unless `0`/`false`/`no`/`off`) lets the Review agent's pass after a cross move an earlier route; off, it moves only crossed routes. The instruction is in `expeditions[].steer`; `routes.steer_decision` is the history entry. `(doc, refusals in words)` |
 | Theme | `territory.theme` and `insight.theme` (optional, 1 to 40 characters): the idea group in a few words, the chip under a card. Routes take develop's sort group (`routes.themed`); insights take the model's own words (`insights.theme_of`). Absent when there is none, never an id |
 | Cost | About 11 calls (5 headings, kill, sort, distance, up to 3 repair calls and the two checks on what they made), about USD 0.45 to 0.60 on a real brief at the 2026-11-23 prices. Prices stay in the history, never in the document |
 

@@ -29,7 +29,7 @@ export interface StoreServerDeps {
 }
 
 /** A refusal, as the main thread rebuilds it. */
-export function toWire(e: unknown): WireError {
+function toWire(e: unknown): WireError {
   if (e instanceof UnsupportedContract) return { name: e.name, message: e.message, found: e.found }
   if (e instanceof InvalidDocument) return { name: e.name, message: e.message, problems: e.problems }
   if (e instanceof HostRefused) return { name: e.name, message: e.message, status: e.status }

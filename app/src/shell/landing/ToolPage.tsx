@@ -39,6 +39,7 @@ const LINE: Record<string, string> = {
   brief: 'Turn client notes, call transcripts, and verified research into a structured creative brief on a single sheet of paper.',
   research: 'Ask one sharp question. Napkin searches the open web, reads your files, pins every fact with a source, and puts every call on the record.',
   deck: 'A board deck from a brief and its facts.',
+  prod: 'Script, storyboard and video for an ad, from a brief.',
   territories: 'Pick the insights to work on. A crew of agents goes different ways from them, and you greenlight the routes worth making.',
 }
 
@@ -102,7 +103,7 @@ export function ToolPage({ client, tool, items, onNew, onOpenItem, onBack, lense
             {items.map(card)}
             <button type="button" className="home-card home-new" data-testid="new-doc" onClick={onNew} aria-label={startsFromBrief(tool) ? `Start ${one} for ${name} from a brief` : `New ${one} for ${name}`}>
               <small>NEW</small><b>{startsFromBrief(tool) ? 'Start from a brief' : `+ New ${one === 'research' ? 'research question' : one}`}</b>
-              <span>{startsFromBrief(tool) ? 'Opens the Brief; Continue in makes it' : kind === 'brief' ? 'From notes, calls and decks' : kind === 'research' ? 'Sources pinned to every fact' : `For ${name}, theirs from the start`}</span>
+              <span>{startsFromBrief(tool) ? 'Opens the Brief; Portals makes it' : kind === 'brief' ? 'From notes, calls and decks' : kind === 'research' ? 'Sources pinned to every fact' : `For ${name}, theirs from the start`}</span>
             </button>
           </div>
           {items.length === 0 && <p className="nui-empty">Nothing yet. Start the first {one} for {name}; it is theirs from the start.</p>}

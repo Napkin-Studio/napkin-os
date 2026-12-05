@@ -12,7 +12,7 @@ at(1)('S1-17 an import resolves every picture by hash', async ({ browser }) => {
   const doc = await createProject(page.request, tenant, 'Import walk')
   await page.goto(toolUrl(doc))
   await expect(page.locator('canvas').first()).toBeVisible({ timeout: 60_000 })
-  await page.getByRole('banner').getByRole('button', { name: /saved|not saved|saving/i }).first().click()
+  await page.getByTestId('doc-more').click() // ⋯, the film's menu in the OS frame (it was the ▾ on the name; os-bar-portals)
   await page.locator('input[type=file][aria-label="Open a .clan file"]').setInputFiles(EXPORT_ZIP)
   await expect(page.locator('canvas').first()).toBeVisible({ timeout: 90_000 })
   // every asset of the zip is in this browser by its hash: the blob store holds at least as many as the zip has

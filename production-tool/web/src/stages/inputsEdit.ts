@@ -70,7 +70,7 @@ export function searchChoices(choices: readonly LinkChoice[], typed: string): Li
 }
 
 /** The shots (by number) that use what a chip brings in: its own, or, for a board or group, any of its references'. */
-export function chipShots(d: Doc, items: readonly ScopeItem[], chip: ScopeItem): number[] {
+function chipShots(d: Doc, items: readonly ScopeItem[], chip: ScopeItem): number[] {
   const ids = new Set(chip.usedBy)
   for (const it of items) if (it.linkId === chip.linkId && it !== chip) for (const s of it.usedBy) ids.add(s)
   return [...ids].map((s) => shotNumber(d, s)).filter((n) => n > 0).sort((a, b) => a - b)

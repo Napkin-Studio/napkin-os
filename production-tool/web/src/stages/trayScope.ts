@@ -114,7 +114,7 @@ const FROM_WORDS: Record<Exclude<ShotRefFrom, 'offered'>, string> = { words: 'fr
 
 /** What Dex added to this shot's newest frame or clip, by reference (the providerJob's ref with that tag,
  *  matched to the reference whose picture it is). */
-export function lastAdditions(doc: ProductionDocument, shotId: string): { refId: string; name: string; why: string }[] {
+function lastAdditions(doc: ProductionDocument, shotId: string): { refId: string; name: string; why: string }[] {
   const jobs = Object.values(doc.jobs ?? {})
     .filter((j) => (j.op === 'frame' || j.op === 'clip') && j.node?.id === shotId)
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))

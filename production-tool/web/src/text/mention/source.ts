@@ -46,7 +46,7 @@ const linksInto = (d: Doc, kind: 'ref' | 'key', id: Id, node: { kind: LinkEndpoi
 const keyEntry = (d: Doc, key: string) => Object.values(d.keys ?? {}).find((k) => k.key === key)
 
 /** Whether a whole key is linked to the node (a key→node link; owner 2026-10-15). */
-export function isKeyLinked(d: Doc, keyId: Id, node: { kind: LinkEndpointKind; id: Id }): boolean {
+function isKeyLinked(d: Doc, keyId: Id, node: { kind: LinkEndpointKind; id: Id }): boolean {
   return linksInto(d, 'key', keyId, node)
 }
 

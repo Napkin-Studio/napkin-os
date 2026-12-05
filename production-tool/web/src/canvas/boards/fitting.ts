@@ -4,7 +4,7 @@
 // slot (or the spot asked for) and the board grows toward free canvas, down first, then right; it never
 // grows onto another board or loose things, and when it cannot grow the thing lands just outside it,
 // on no board, and the board says "Board is full · Resize" (boardNotices). The geometry is
-// canvas-engine's boards/sizing. On Excalidraw there are no board frames, so nothing here acts.
+// canvas-engine's boards/sizing.
 
 import { BOARD_CLEAR, growToHold, nearestFree, placeAllInBoard, type Rect, type SlotAsk } from '../../../../canvas-engine/src'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
@@ -36,7 +36,7 @@ export function boardAt(els: readonly CanvasElement[], p: Pt, which: (f: CanvasE
 }
 
 /** What is on a board, a group (a key's views, an ink group) as one unit: their boxes. */
-export function unitsOn(els: readonly CanvasElement[], frameId: string, skip: ReadonlySet<string> = new Set()): Rect[] {
+function unitsOn(els: readonly CanvasElement[], frameId: string, skip: ReadonlySet<string> = new Set()): Rect[] {
   const by = new Map<string, CanvasElement[]>()
   for (const e of els) {
     if (e.isDeleted || e.frameId !== frameId || skip.has(e.id) || follows(e)) continue

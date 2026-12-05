@@ -231,9 +231,21 @@ bar of its own (`app/src/shell/appBar.ts`, features/app-bar-actions.clan):
   The `tab` kind is retired (owner removal of top tabs, features/new-ui-shell.clan,
   2026-11-09): the shell drops a tab like any unknown kind, and an app keeps its
   steps or sections in its own page.
+  *The OS frame (features/os-bar-portals.clan, 2026-12-04; docs/os-frame/BUILD-PLAN.md §4)*
+  draws no app buttons in the bar. Two kinds say where an app's items go:
+  `{kind: 'export', id, label, title?, primary?, client?, disabled?}` is a way to save
+  the document as a file and goes into **Share ▾** (the `primary` one is its first
+  row, "Download PDF"; the `client: true` one fills "Send the client copy", which
+  the shell offers only on a locked document; the rest are "Other formats"), and
+  `{kind: 'action', id, label, title?, group?, disabled?, stays?}` is something to
+  do to the document and goes into **⋯**, under its `group` heading ("Redo").
+  At most 8 of each; ids unique across every kind. A `button` from an app that
+  has not moved still works: ⋯ lists it (a menu button's choices under its
+  label). A `gate` is the first line of **Portals**' "Make from this …"; `mode`
+  and `run` drive the working chip.
 - `clan:bar?` (shell → app, on every frame load) — send it again.
-- `clan:bar-action {id}` (shell → app) — a button was pressed. The app
-  does what its own button did; the shell runs nothing.
+- `clan:bar-action {id}` (shell → app) — a button, export or action was
+  pressed. The app does what its own button did; the shell runs nothing.
 
 An app in the shell (its frame has a parent) draws no second bar of its own;
 on its own it keeps one. Deck Maker sends its chips and keeps its steps at the

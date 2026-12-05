@@ -42,7 +42,7 @@ def offered(payload):
                             "asset": {"sha256": EXTRA, "url": f"https://hack.napkin.ie/in/{EXTRA}", "mime": "image/png"}})
 
 
-def run(edit_reply=lambda r: None, edit_input=lambda i: None, op="frame", version="director.v8"):
+def run(edit_reply=lambda r: None, edit_input=lambda i: None, op="frame", version="director.v18"):
     reply, payload = copy.deepcopy(FIXTURE["reply"]), copy.deepcopy(FIXTURE["input"])
     edit_input(payload), edit_reply(reply)
     reply["op"] = op
@@ -127,7 +127,7 @@ def test_the_fallback_after_a_refusal_sends_exactly_the_required_refs():
     payload = copy.deepcopy(FIXTURE["input"])
     offered(payload)
     d = ClaudeDirector(Director(ModelPort(FakeWire(reply, reply), "claude-haiku-4-5", timeout=5), PROMPTS,
-                                {"runway": load_sheet("runway")}, prompt_version="director.v8"))
+                                {"runway": load_sheet("runway")}, prompt_version="director.v18"))
     out = d.direct({"jobId": "job_x", "op": "frame", "input": to_wire("frame", payload)}, load_sheet("runway"))
     assert "left out @hero_front" in out["rationale"]
     sent = {r["sha256"] for r in out["providerJob"]["refs"]}
@@ -172,16 +172,16 @@ def test_a_plan_puts_a_swapped_view_back_to_the_bare_key_the_script_names():
     reply = plan_reply([shot("@samurai_side sweeps the hall.", ["samurai_side"]),
                         shot("@samurai_three-quarter folds the laundry.", ["samurai_three-quarter"]),
                         shot("@samurai_back looks out.", ["samurai_back"])])
-    d = Director(ModelPort(FakeWire(reply), "claude-haiku-4-5", timeout=5), PROMPTS, {}, prompt_version="director.v8")
+    d = Director(ModelPort(FakeWire(reply), "claude-haiku-4-5", timeout=5), PROMPTS, {}, prompt_version="director.v18")
     shots = d.run("shot_list", payload).output["shots"]
     assert [s["action"] for s in shots] == ["@samurai sweeps the hall.", "@samurai folds the laundry.", "@samurai_back looks out."]
     assert [s["refs"] for s in shots] == [["samurai"], ["samurai"], ["samurai_back"]]
     assert shots[0]["beats"][0]["text"] == "@samurai sweeps the hall."
 
 
-def test_v8_says_required_refs_stay_and_additions_carry_why_and_v7_still_loads():
-    d = Director(None, PROMPTS, {}, prompt_version="director.v8")
+def test_the_prompt_says_required_refs_stay_and_additions_carry_why():
+    d = Director(None, PROMPTS, {}, prompt_version="director.v18")
     frame, plan = d.system_for("frame"), d.system_for("shot_list")
     assert "Never leave one out, and never swap it for another picture" in frame and "`added`" in frame
     assert "A bare `@samurai` stays `@samurai`" in plan
-    assert Director(None, PROMPTS, {}, prompt_version="director.v7").prompt_version == "director.v7"
+    assert Director(None, PROMPTS, {}, prompt_version="director.v17").prompt_version == "director.v17"

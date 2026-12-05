@@ -41,7 +41,7 @@ async function settled<T>(page: Page, fn: () => Promise<T>): Promise<T> {
 
 /** Opens the app, seeds a project with a drawn frame and opens it in the Image editor. */
 export async function openEditor(page: Page, opts: OpenOpts = {}): Promise<Seeded> {
-  const q = new URLSearchParams({ engine: 'own', ...(opts.mockDelay ? { mockDelay: String(opts.mockDelay) } : {}) })
+  const q = new URLSearchParams({ ...(opts.mockDelay ? { mockDelay: String(opts.mockDelay) } : {}) })
   await page.addInitScript(() => {
     // Long tasks from the start, for the performance checks.
     window.__longTasks = []

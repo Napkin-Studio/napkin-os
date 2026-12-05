@@ -100,6 +100,7 @@ COPY app/src/shell/agency/ ../app/src/shell/agency/
 COPY app/src/shell/agents/ ../app/src/shell/agents/
 COPY app/src/shell/nui/tokens.css ../app/src/shell/nui/tokens.css
 COPY app/src/brand/ ../app/src/brand/
+COPY app/src/frame/ ../app/src/frame/
 COPY app/src/components/medallionMotion.ts app/src/components/medallionLook.ts ../app/src/components/
 COPY app/templates/shared/agent-sphere/ ../app/templates/shared/agent-sphere/
 COPY --from=device /out/wasm/ ./clan-store/src/wasm/

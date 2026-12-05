@@ -14,7 +14,7 @@ declare global {
 interface OnCanvas { id: string; node: string; sha: string; x: number; y: number; w: number; h: number }
 
 async function openCanvas(page: Page) {
-  await page.goto('/?engine=own&mockDelay=300')
+  await page.goto('/?mockDelay=300')
   await page.waitForFunction(() => !!window.__seed, null, { timeout: 30_000 })
   await page.evaluate(() => window.__seed.canvas())
   await page.waitForFunction(() => !!window.__canvas)

@@ -36,7 +36,7 @@ T3 = ("An Indian man in a patterned shirt sells the cloth from behind the stall,
 def dex(h: Harness, *replies) -> FakeWire:
     wire = FakeWire(*replies)
     h.relay.director = ClaudeDirector(Director(ModelPort(wire, "eu.anthropic.claude-sonnet-5-5", timeout=5),
-                                               PROMPTS, {}, prompt_version="director.v9.1"))
+                                               PROMPTS, {}, prompt_version="director.v18"))
     return wire
 
 
@@ -413,8 +413,8 @@ def test_a_takes_budget_grows_with_its_shots():
         _within_budget({"prompt": "x" * 1200}, "clip", {"mode": "take", "shots": shots})
 
 
-def test_the_bundled_v9_1_prompt_carries_redraw_recast_and_the_take_budget():
-    text = (PROMPTS / "director.v9.1.md").read_text()
+def test_the_bundled_prompt_carries_redraw_recast_and_the_take_budget():
+    text = (PROMPTS / "director.v18.md").read_text()
     for line in ("### redraw", "`kind` `recast`", "Redraw frame instead", "120 for each shot's line",
                  "Keep the setting, light and style of @current.", "where they stand in this shot's framing",
                  "is not in this picture", "`input.castFrame`", "`frameEdit.who`"):
@@ -459,9 +459,7 @@ def test_a_redraw_of_a_shot_with_no_people_that_places_nothing_is_still_refused(
         Director._check_redraw(edit_input(RECAST_WORDS, mode="redraw"), redraw_reply(prompt=UNPLACED), dict(redraw_reply()["frameEdit"]))
 
 
-def test_v14_is_v13_plus_the_object_placement_line_only():
-    v13 = (PROMPTS / "director.v13.md").read_text().splitlines()
-    v14 = (PROMPTS / "director.v14.md").read_text().splitlines()
-    assert [line for line in v13 if line not in v14] == []
-    added = [line for line in v14 if line not in v13]
-    assert len(added) == 1 and added[0].startswith("- A shot with no people in it") and "frameEdit.who" in added[0]
+def test_the_prompt_carries_the_object_placement_line():
+    lines = (PROMPTS / "director.v18.md").read_text().splitlines()
+    placed = [line for line in lines if line.startswith("- A shot with no people in it")]
+    assert len(placed) == 1 and "frameEdit.who" in placed[0]

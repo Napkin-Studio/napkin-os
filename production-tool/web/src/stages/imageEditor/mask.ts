@@ -195,7 +195,7 @@ export const THIN_MASK = 0.05
 export const RETRY_MASK = 0.08
 
 /** A mask's typical width in pixels: twice its area over its edge (a strip of width t has area L·t and edge about 2L). */
-export function maskWidthPx(m: ArrayLike<number>, w: number, h: number): number {
+function maskWidthPx(m: ArrayLike<number>, w: number, h: number): number {
   let area = 0
   for (let i = 0; i < m.length; i++) if (m[i] >= 128) area++
   if (!area) return 0

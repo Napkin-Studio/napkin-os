@@ -33,7 +33,7 @@ export const CONTRACT_VERSION: ContractVersion = '3'
 export type Sha256 = string
 /** Prefixed ULID: job_…, ref_…, shot_…, beat_…, frame_…, take_…, rev_…, link_…, q_… */
 export type Id = string
-/** An Excalidraw element id (a group, a note, an ink group). */
+/** A canvas element id (a group, a note, an ink group). */
 export type SceneId = string
 /** A solid key: one character, place or object. `^[a-z][a-z0-9]{1,23}$` (no underscore). */
 export type Key = string
@@ -211,7 +211,7 @@ export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'bridge', 'cutout', 'transcribe', 'write', 'read', 'check', 'resize', 'cutdown', 'upscale'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale'] as const
 export type Op = (typeof OPS)[number]
 
 export type QuotaClass = 'image' | 'video' | 'render' | 'text'
@@ -445,8 +445,6 @@ export interface Flags {
   clipPatch: boolean
   /** Shots made as runs that join (features/connected-video.clan; default on, false is the kill switch). */
   connectedVideo: boolean
-  /** Our own canvas engine (features/production-tool-land.clan; default on, false is the kill switch: Excalidraw). */
-  ownCanvas: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -1115,8 +1113,6 @@ export interface Me {
   allow: Allow
   /** Remaining today, per quota class, while the agency's daily quotas are on; null while off (the default). */
   quotas: { image: number; video: number; render: number } | null
-  /** How many projects the agency has saved on the relay. */
-  projects: number
   /** Only while flags.dogfood is on: whether this person has read the beta notice. */
   dogfood?: { consented: boolean }
 }

@@ -227,7 +227,7 @@ describe('scope', () => {
     expect(Object.keys(out.input.brief!)).toEqual(['title', 'spine'])
     expect(out.rows).toEqual([{ kind: 'brief', ref: b1.id, link_id: expect.any(String), used_as: 'brief (from its script)', included: true, text: 'First Light brief v1' }])
     for (const op of BRIEF_OPS) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeTruthy()
-    for (const op of ['view', 'stitch', 'upscale', 'cutout', 'transcribe'] as const) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeUndefined()
+    for (const op of ['view', 'stitch', 'upscale', 'cutout'] as const) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeUndefined()
   })
 
   it('a canvas Generate reads the project\'s only brief; with two it reads none; a frame edit inside a picture reads its shot\'s (pt-dex-context)', () => {

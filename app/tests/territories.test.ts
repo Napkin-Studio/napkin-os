@@ -656,14 +656,14 @@ test('Greenlight is a request to the engine under its own move name; the page wr
 test('after a greenlight or a remove, the card, the count and the tray follow the document with no reload (LESSONS 18)', () => {
   const d = gl('greenlight_open')
   let page = L.view(d, {}), t = text(page)
-  // nothing greenlit: no tray in the Booth (the mock's); Continue in (the shell's) begins with why (the bar's gate)
+  // nothing greenlit: no tray in the Booth (the mock's); Portals (the shell's) begins with why (the bar's gate)
   assert.match(t, /0 greenlit/); assert.doesNotMatch(t, /Greenlit · 0/); assert.match(t, /Greenlight at least one route\./)
   assert.match(L.barItems(d, {}).find((i: Doc) => i.kind === 'gate')!.label, /^No route greenlit yet: Production and Deck Maker use the greenlit routes\. You can still continue/)
-  assert.match(t, /Greenlight at least one route\. Continue in, in the top bar, takes the greenlit ones on/)
+  assert.match(t, /Greenlight at least one route\. Portals, in the top bar, takes the greenlit ones on/)
   const two = greenlit(d, ['t_started', 't_sunday'])
   page = L.view(two, {}); t = text(page)
   assert.match(t, /2 greenlit/); assert.match(t, /Greenlit · 2/); assert.equal((page.match(/class="glrow"/g) ?? []).length, 2)
-  assert.equal((page.match(/class="rrow on"/g) ?? []).length, 2); assert.match(t, /Continue in, in the top bar, takes the 2 greenlit routes on to Production or Deck Maker/)
+  assert.equal((page.match(/class="rrow on"/g) ?? []).length, 2); assert.match(t, /Portals, in the top bar, takes the 2 greenlit routes on to Production or Deck Maker/)
   assert.ok(!L.barItems(two, {}).some((i: Doc) => i.kind === 'gate'), 'nothing to say first once routes are greenlit and nothing holds them')
   assert.match(page, /data-green="t_started"[^>]*aria-pressed="true"[^>]*>✓ Greenlit/)
   const one = greenlit(d, ['t_sunday']); page = L.view(one, {})
@@ -671,25 +671,30 @@ test('after a greenlight or a remove, the card, the count and the tray follow th
   assert.match(text(page), /takes it on to Production or Deck Maker/)
 })
 
-test('the engine\'s own holds are said first by Continue in, in its words; nothing is re-derived in the page', () => {
+test('the engine\'s own holds are said first by Portals, in its words; nothing is re-derived in the page', () => {
   const d = gl('greenlight_derived_pending')
   eq(L.holds(d).map(h => h.kind), ['derived_evidence'])
   const page = L.view(d, {})
   assert.match(L.barItems(d, {}).find((i: Doc) => i.kind === 'gate')!.label, /^Not ready to go on yet: Passenger Seat rests on a finding nobody has verified[\s\S]*You can still continue/)
   assert.match(text(page), /Review · before sending[\s\S]*Passenger Seat rests on a finding nobody has verified/)
-  assert.equal(L.act(d, {}, { a: 'send', to: 'deck-maker' }, ENV), null, 'the page sends nothing itself: Continue in is the shell\'s')
+  assert.equal(L.act(d, {}, { a: 'send', to: 'deck-maker' }, ENV), null, 'the page sends nothing itself: Portals is the shell\'s')
   eq(L.holds(gl('greenlight_open')), [], 'nothing_picked is cleared by a click, so it is not a hold')
   eq(L.holds(gl('greenlight_sensitive_missing')).map(h => h.kind), ['sensitive_review'])
 })
 
-test('Continue in is the shell\'s, as in Brief and Research: no Send dialog, no Send button; the bar says what is not ready first (owner, 2026-11-24)', () => {
+test('Portals is the shell\'s, as in Brief and Research: no Send dialog, no Send button; the bar says what is not ready first (owner, 2026-11-24)', () => {
   // owner: "Why a whole dialogue box for continue/send forward to and not just normal continue in just like before in brief and research"
   const d = greenlit(gl('greenlight_open'), ['t_started', 't_passenger']), page = L.view(d, {})
   assert.equal(L.dialogFor('send', d), null); assert.doesNotMatch(page, /data-send|data-dest/)
   assert.equal(L.act(d, {}, { a: 'send', to: 'deck-maker' }, ENV), null)
-  // the bar: the step while the engine works, the gate line otherwise (Research's "Not brief-ready yet …" pattern); Continue in is never blocked
-  eq(L.barItems(d, {}), [{ kind: 'run', working: false }])
-  eq(L.barItems(d, { job: { state: 'running', id: 'j', crewRun: true } }).map((i: Doc) => i.kind), ['run', 'mode'])
+  // the bar: the step while the engine works, the gate line otherwise (Research's "Not brief-ready yet …" pattern); Portals is never blocked
+  const notFiles = (items: Doc[]) => items.filter((i: Doc) => i.kind !== 'export')
+  eq(notFiles(L.barItems(d, {})), [{ kind: 'run', working: false }])
+  eq(notFiles(L.barItems(d, { job: { state: 'running', id: 'j', crewRun: true } })).map((i: Doc) => i.kind), ['run', 'mode'])
+  // its files for Share ▾ (os-bar-portals): the board is Download PDF, the rest are other formats; each says why it waits
+  const files = L.barItems(d, {}).filter((i: Doc) => i.kind === 'export')
+  eq(files.map((i: Doc) => [i.id, i.label, !!i.primary]), [['board', 'Territory board', true], ['board-client', 'Board for the client', false], ['json', 'Routes as JSON', false], ['export-window', 'Export…', false]])
+  assert.ok(files.every((i: Doc) => i.disabled === true && i.title === 'Exports are not loaded.'), 'with no exports module the files wait, and say why')
   for (const it of L.barItems(gl('greenlight_open'), {})) if (it.kind === 'gate') assert.ok(it.label.length <= 200 && it.tone === 'warn')
   // what goes: the host's spin-off carries the document whole; Deck and Production read the greenlit routes when nothing was sent
   // (engine/deck/from_territory.py, production-tool/web/src/canvas/adapter/own/bringRoutes.test.ts), so both payloads stand as they were
@@ -806,7 +811,7 @@ test('the sensitive review is a named person\'s: Mark as reviewed by them, never
   eq(L.act(d, { me: { name: 'Shrey' } }, { a: 'review' }, ENV)!.request, { key: 'review', what: 'The review', input: { step: 'record_review', by: 'Shrey' } })
   assert.match(L.act(d, {}, { a: 'review' }, { me: null, now: ENV.now })!.toast!, /Sign in first/)
   assert.equal(L.act(d, {}, { a: 'answer', id: 'ask_sensitive', answer: 'ok' }, ENV), null)
-  assert.ok(L.barItems(d, {}).some((i: Doc) => i.kind === 'gate'), 'Continue in says it first')
+  assert.ok(L.barItems(d, {}).some((i: Doc) => i.kind === 'gate'), 'Portals says it first')
 })
 
 test('an ask for a route that is not greenlit is not shown, and an answered ask is never asked again', () => {
@@ -842,9 +847,13 @@ test('an ask card and the picture rights card sit in the same answer-first list'
   assert.match(text(page), /Not ready to go on yet: /); assert.ok(L.barItems(d, {}).some((i: Doc) => i.kind === 'gate'))
 })
 
-test('the page tells the shell its bar as Brief and Research do, and asks for no spin-off itself: Continue in is the shell\'s (territories-spinoff-out-deck)', () => {
+test('the page tells the shell its bar as Brief and Research do, and asks for no spin-off itself: Portals is the shell\'s (territories-spinoff-out-deck)', () => {
   const rt = html.slice(html.lastIndexOf('<script>'))
   assert.match(rt, /postMessage\(\{ type: 'clan:bar', v: 1, items: items \}, '\*'\)/); assert.match(rt, /m\.type === 'clan:bar\?'\) sendBar\(true\)/)
+  // Share ▾'s files reach the page, and the shell's own Download PDF is claimed for the board, not this screen (os-bar-portals)
+  assert.match(rt, /m\.type === 'clan:bar-action' && typeof m\.id === 'string'\) barAction\(m\.id\)/)
+  assert.match(rt, /if \(id === 'export-window'\) exportOpen\(\);\s*else if \(BAR_FILES\[id\]\) exportGo\(id\);/)
+  assert.match(rt, /addEventListener\('clan:export', function \(e\) \{[\s\S]*?e\.preventDefault\(\);\s*exportGo\(/)
   assert.doesNotMatch(html, /type: 'clan:continue-in'/)
   // the shell: its Continue in reaches the host's spin-off, for the apps that take a Territories document (Deck Maker, Production)
   const host = readFileSync(new URL('src/shell/AppHost.tsx', root), 'utf8')

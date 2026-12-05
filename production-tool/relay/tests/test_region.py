@@ -6,7 +6,7 @@ from PIL import Image
 from providers import AssetRef, MockProvider, ProviderError, ProviderJob, Status, load_sheet
 from providers.types import CapabilityMissing, ProviderOutput
 from region import (
-    draw_box, evaluate_gate, inside_box_ok, mask_png, paste_back, pixel_diff, run_region_edit, to_endpoint_mask,
+    draw_box, inside_box_ok, mask_png, paste_back, pixel_diff, run_region_edit, to_endpoint_mask,
 )
 
 SIZE = (200, 160)
@@ -125,20 +125,6 @@ def test_inside_box_ok_takes_thresholds():
     m = {"outside_changed_fraction": 0.01, "mean_abs_diff": 0.1, "inside_changed_fraction": 0.5}
     assert not inside_box_ok(m)
     assert inside_box_ok(m, {"max_outside_changed_fraction": 0.02})
-
-
-# --- gate
-
-def test_gate_six_of_ten_fails_seven_passes():
-    assert evaluate_gate([True] * 6 + [False] * 4) == {"passed": False, "count": 6, "need": 7, "of": 10}
-    assert evaluate_gate([True] * 7 + [False] * 3) == {"passed": True, "count": 7, "need": 7, "of": 10}
-
-
-def test_gate_takes_metrics_and_needs_all_ten_runs():
-    good = {"outside_changed_fraction": 0, "mean_abs_diff": 0, "inside_changed_fraction": 0.5}
-    bad = {"outside_changed_fraction": 0.3, "mean_abs_diff": 20, "inside_changed_fraction": 0.5}
-    assert evaluate_gate([good] * 7 + [bad] * 3)["passed"]
-    assert not evaluate_gate([good] * 7 + [bad] * 2)["passed"]  # only 9 run
 
 
 # --- pipeline

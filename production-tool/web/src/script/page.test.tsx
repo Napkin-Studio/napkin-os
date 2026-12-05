@@ -5,10 +5,8 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-// The canvas engine does not load in node; the project reaches it only through export.ts.
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { RouterContext, ServicesContext, ShellContext } from '../app/context'
 import { Router, scriptRoute, type HistoryLike } from '../app/route'
@@ -26,12 +24,13 @@ import { systemUpdate, updateDoc } from '../doc/store'
 import { addScene, importFountain } from './edits'
 import { parseFountain } from './fountain'
 import { ScriptEditor } from './ScriptEditor'
+import { FrameLine } from '../ui/shell/FrameLine'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const makeClan: MakeClan = (persistence, opts = {}) =>
   new ModelStore(new ClanDocumentStore({ wasm: wasm(), persistence, saveDebounceMs: 0, person: opts.person }), { debounceMs: 1, undo: opts.undo })
-const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null, projects: 0 }
+const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null }
 
 let root: Root | null = null
 afterEach(() => {
@@ -82,7 +81,9 @@ async function open(pick?: (services: import('../app/context').Services) => Prom
     root ??= createRoot(el)
     root.render(createElement(ShellContext.Provider, { value: shell },
       createElement(RouterContext.Provider, { value: router },
-        createElement(ServicesContext.Provider, { value: services }, createElement(ScriptEditor, { scriptId })))))
+        createElement(ServicesContext.Provider, { value: services },
+          // the editor and, under it, the OS frame's bottom line, as App.tsx lays them out (os-bar-portals)
+          createElement(ScriptEditor, { scriptId }), createElement(FrameLine)))))
   })
   render()
   return { services, router, scriptId, el, render }
@@ -351,7 +352,8 @@ describe("The Script agent's question on a draft (owner 2026-10-15: shown nowher
     await act(async () => { askId = (await waitingWrite(services, scriptId, { kind: 'scene', id: id('scene') })).askId })
     render()
     await settle()
-    await act(async () => { (el.querySelector('.tb-status-dot') as HTMLButtonElement).click() })
+    // the agents' status dot is on the bottom line now (it was in the top bar; os-bar-portals)
+    await act(async () => { (el.querySelector('[data-testid="bottom-line"] .tb-status-dot') as HTMLButtonElement).click() })
     await settle()
     const show = [...document.querySelectorAll<HTMLButtonElement>('.traypop button')].find((b) => b.textContent === 'Show')!
     await act(async () => { show.click() })

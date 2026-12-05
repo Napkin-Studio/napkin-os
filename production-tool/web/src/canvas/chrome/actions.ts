@@ -1,9 +1,8 @@
 // What the chrome asks of the canvas below it, when the canvas can do it (features/canvas-nodes.clan,
 // features/art-boards.clan; ui-behaviour 3.2, 3.3, 3.4): + Node making a node, "+ New board" and the
 // Board tool (B) making a board, the Link tool (L), and the Picture tool on a canvas without its own.
-// The canvas that can (our own engine: the node and board layers) registers here while it is mounted;
-// the tool bar and the rail read whether one is registered, so on a canvas that cannot they fall back
-// (Excalidraw: + Node opens the editor) or are disabled with the reason. One bus per page: only one canvas is mounted at a time.
+// The canvas (our own engine: the node and board layers) registers here while it is mounted; the tool
+// bar and the rail read whether one is registered, and are disabled with the reason until it is. One bus per page: only one canvas is mounted at a time.
 
 import type { CardKind } from '../nodes/cardChrome'
 import type { MadeVideo, MakeVideoFrom } from '../nodes/make'
@@ -92,7 +91,7 @@ class Bus {
     return true
   }
 
-  /** "+ Link input" (an inputs strip's button): false when no canvas can link (Excalidraw). */
+  /** "+ Link input" (an inputs strip's button): false when no canvas is mounted. */
   linkInto(node: { kind: string; id: string }): boolean {
     if (!this.into) return false
     this.into.linkInto(node)

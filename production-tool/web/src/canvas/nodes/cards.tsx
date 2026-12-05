@@ -35,9 +35,8 @@ const cap = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1)
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : s)
 
 /** A node card as the mock draws it (production-new-ui-v2 .node): a head of icon, what it is, "· its name" in small
- *  caps and its facts on the right; the body; its inputs as chips at the foot. No Open in the head on our own
- *  engine: a click selects it, and the selection bar's Open (or a double-click) opens it. The Excalidraw
- *  fallback's overlay keeps Open (`openButton`), since its cards cannot be selected. */
+ *  caps and its facts on the right; the body; its inputs as chips at the foot. No Open in the head: a click
+ *  selects it, and the selection bar's Open (or a double-click) opens it (`openButton` puts one in the head). */
 export function Card({ icon, kind, name, meta, extra, inputs, tag, onOpen, openButton = false, children, style, className = '' }: {
   icon: CardKind; kind: string; name?: string; meta?: ReactNode; extra?: ReactNode; inputs?: ReactNode
   /** An agent's question waits on this node: the amber tag on its edge ("Needs your call"; mock "ask"). */
@@ -88,7 +87,7 @@ function Start({ kind, id, fallback }: { kind: CardKind; id: string | undefined;
   return <div className="bl-start">{chrome.PromptStart({ kind, nodeId: id })}</div>
 }
 
-/** `id`: the node's document entity; absent, the project's main one (the Excalidraw overlay). */
+/** `id`: the node's document entity; absent, the project's main one. */
 export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: () => void; openButton?: boolean }) {
   useJobsTick()
   const chrome = useContext(CardChromeContext)

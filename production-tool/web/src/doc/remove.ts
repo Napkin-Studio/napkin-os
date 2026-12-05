@@ -432,7 +432,7 @@ export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string, lineSc
 }
 
 /** The frames and clips whose job took this picture in. */
-export function usersOf(d: Doc, asset: string): Target[] {
+function usersOf(d: Doc, asset: string): Target[] {
   const used = (jobId: string | undefined) => !!jobId && !!d.jobs[jobId]?.input_hashes?.includes(asset)
   return [
     ...Object.values(d.frames).filter((f) => used(f.job_id)).map((f) => ({ kind: 'frame' as const, id: f.id })),

@@ -33,15 +33,13 @@ export const SKYE_OPTIONS: { intent: WriteIntent; label: (seconds: number) => st
   { intent: 'write_vo', label: () => 'Write the VO' },
   { intent: 'rephrase', label: () => 'Say it another way' },
 ]
-/** The free 'Tell Skye' field beside the canned verbs: the typed words ride as the write's instruction. */
-export const TELL_SKYE_PLACEHOLDER = 'Tell the Script agent…'
 export const HANDS_OFF_LINE = 'The Script agent is leaving this alone. Ask it anyway?'
 export const NOT_HERE = "The Script agent isn't available here yet"
 export const QUOTA_OUT = "The Script agent has used today's writing allowance"
-export const keptLine = (shotNo?: number, seconds?: number) => `Kept the Script agent's draft.${shotNo && seconds ? ` Shot ${shotNo} now runs ${seconds} s.` : ''}`
+const keptLine = (shotNo?: number, seconds?: number) => `Kept the Script agent's draft.${shotNo && seconds ? ` Shot ${shotNo} now runs ${seconds} s.` : ''}`
 /** Skye's line when the scene she drafted for was gone and her draft became a new first scene (owner 2026-10-15). */
 export const NEW_SCENE_LINE = 'That scene was gone, so I put my draft in a new first scene. Undo takes it back.'
-export const keptMineLine = (kind: WriteTarget['kind']) => `Kept yours. The Script agent will leave this ${kind} alone.`
+const keptMineLine = (kind: WriteTarget['kind']) => `Kept yours. The Script agent will leave this ${kind} alone.`
 
 const KIND: Record<WriteTarget['kind'], FragmentKind> = { scene: 'scene', shot: 'shot', beat: 'beat' }
 
@@ -157,7 +155,7 @@ export class WhichItem extends Error {
  * share as much: `tie`, the shots to ask about (R4-F3: "snoring" was in shot 4's action and sound and shot 5's action,
  * and the ask fell back to the scene). Nothing shared: neither.
  */
-export function askedItems(d: Doc, scriptId: Id, sceneId: Id, instruction: string): { pick?: WriteTarget; tie?: { target: WriteTarget; label: string }[] } {
+function askedItems(d: Doc, scriptId: Id, sceneId: Id, instruction: string): { pick?: WriteTarget; tie?: { target: WriteTarget; label: string }[] } {
   const asked = stems(instruction)
   if (!asked.size) return {}
   const score = (t: string) => [...stems(t)].filter((w) => asked.has(w)).length
@@ -182,11 +180,6 @@ export function askedItems(d: Doc, scriptId: Id, sceneId: Id, instruction: strin
     return { tie: tied.map((x) => ({ target: { kind: 'shot' as const, id: x.id }, label: `Shot ${x.number}${x.action.trim() ? ` (${words(x.action)})` : ''}` })) }
   }
   return { pick: ranked[0].best.t }
-}
-
-/** The one item an ask is about, or undefined (no single one: none shares words, or two shots share as many). */
-export function askedItem(d: Doc, scriptId: Id, sceneId: Id, instruction: string): WriteTarget | undefined {
-  return askedItems(d, scriptId, sceneId, instruction).pick
 }
 
 /** The seconds 'Make it N s' asks for: the shot's fair share of the target, in half seconds. */
@@ -399,8 +392,8 @@ async function landAsFirstScene(store: DocumentStore, job: Job, scriptId: Id, w:
  * The one entry for a draft from a brief (owner's named bug, 2026-11-03): the brief is carried as the
  * write job's `instruction`, never planted in the scene, so the draft is not diffed against the prompt.
  * The brief is the line the person typed; the scene it lands on is cleared first so Skye's draft is a
- * whole-block insertion, not a rewrite of the prompt. `scriptFromLine`, `draftFromLine` and the
- * empty-script Enter path all come through here, so none can regress on its own.
+ * whole-block insertion, not a rewrite of the prompt. `scriptFromLine` comes through here, so a draft
+ * from a line cannot regress on its own.
  */
 export async function draftFromBrief(deps: FrameDeps & { doc: ModelStore | DocumentStore }, store: ModelStore, scriptId: Id, sceneId: Id, brief: string): Promise<string> {
   const instruction = brief.trim().slice(0, 4000)
@@ -415,13 +408,6 @@ export async function draftFromBrief(deps: FrameDeps & { doc: ModelStore | Docum
     await store.flush()
   }
   return startWrite(deps, store, scriptId, { kind: 'scene', id: sceneId }, 'draft', { mode: 'draft', instruction })
-}
-
-/** The empty-script Enter path (ScriptEditor): the line in the scene is the brief. One entry: draftFromBrief. */
-export async function draftFromLine(deps: FrameDeps & { doc: ModelStore | DocumentStore }, store: ModelStore, scriptId: Id, sceneId: Id): Promise<string> {
-  const refs = refNames(store.get())
-  const brief = (store.text.prose('scene', sceneId).content ?? []).map((b) => flatText(b.content, refs)).join('\n')
-  return draftFromBrief(deps, store, scriptId, sceneId, brief)
 }
 
 /**

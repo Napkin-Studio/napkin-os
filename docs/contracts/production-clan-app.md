@@ -64,7 +64,7 @@ All under `/api/t/{t}`, session required. Each agency has its own trash: another
 
 ## 10. Relay (T3)
 
-`GET|POST|PUT /clan*` and `/projects*` answer 410 `{"error":{"code":"gone","message":"Reload the page: projects now live in the library."}}`; napkin-web's `/production/api` proxy answers 404 for those prefixes. Jobs, uploads, assets, library, config and me are unchanged.
+The relay has no document routes: `/clan*` and `/projects*` answered 410 `gone` for one release and were deleted on 2026-12-02 (features/pt-cleanup.clan), so they are unknown routes (404) like any other. Jobs, uploads, assets, library, config and me are unchanged (me without its old `projects` count).
 
 ## Vector format
 

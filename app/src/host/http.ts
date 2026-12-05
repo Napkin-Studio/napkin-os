@@ -424,6 +424,7 @@ export const httpHost: Host = {
     }
     const post = (route: string, body: unknown) => call<unknown>(route, { method: 'POST', body: JSON.stringify(body) })
     return {
+      manifest: view.manifest,
       decisions: () => call<DecisionsView>('/decisions'),
       related: () => call<RelatedView>('/related'),
       upstream: () => call<UpstreamView>('/upstream'),

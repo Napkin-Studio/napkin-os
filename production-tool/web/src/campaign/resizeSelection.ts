@@ -42,7 +42,7 @@ export const SHAPES: readonly Shape[] = [
 ]
 
 /** The longest side a ratio's result is made at (the relay's preview; Make all sizes exports bigger). */
-export const LONG_SIDE = 2048
+const LONG_SIDE = 2048
 /** The most extreme shape Resize… takes (Gemini reaches 8:1; Ideogram extends past it). */
 export const MAX_RATIO = REDRAW_MAX_RATIO
 
@@ -190,7 +190,7 @@ export function planResize(sources: readonly Source[], shapes: readonly Shape[],
 }
 
 /** Whether no method can hold this picture's marked product at this shape (fit.ts): it is left out and said, not sent. */
-export function productWontFit(src: Pick<Source, 'w' | 'h' | 'protect'>, shape: Shape, models: Models) {
+function productWontFit(src: Pick<Source, 'w' | 'h' | 'protect'>, shape: Shape, models: Models) {
   return fitFor({ w: src.w, h: src.h }, { w: shape.w, h: shape.h }, src.protect, availableMethods(models)).product === 'wont'
 }
 
@@ -261,7 +261,7 @@ export function previewLayout(src: { w: number; h: number }, frames: readonly { 
 // made twice).
 const MEMORY = 'napkin.resize.last'
 export interface ResizePick { how: How }
-export const DEFAULT_PICK: ResizePick = { how: 'regenerate' }
+const DEFAULT_PICK: ResizePick = { how: 'regenerate' }
 
 export function loadPick(store: Pick<Storage, 'getItem'> | undefined = safeStorage()): ResizePick {
   try {
@@ -325,11 +325,11 @@ function safeStorage(): Storage | undefined {
 
 // ── placing the results ──
 
-export const ROW_GAP = 40
-export const AWAY = 80
+const ROW_GAP = 40
+const AWAY = 80
 
 /** A result's node size: its shape, its longest side the original's longest side. */
-export function resultSize(src: Pick<El, 'width' | 'height'>, shape: Shape): { w: number; h: number } {
+function resultSize(src: Pick<El, 'width' | 'height'>, shape: Shape): { w: number; h: number } {
   const long = Math.max(Math.abs(src.width), Math.abs(src.height), 120)
   const r = shape.w / shape.h
   return r >= 1 ? { w: Math.round(long), h: Math.round(long / r) } : { w: Math.round(long * r), h: Math.round(long) }

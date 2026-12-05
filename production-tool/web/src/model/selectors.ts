@@ -59,15 +59,6 @@ export function mainStoryboard(d: Doc): Storyboard | undefined {
   return (link && d.storyboards[link.from.id]) || values(d.storyboards).filter((x) => !x.implicit).sort(byId)[0] || first(d.storyboards)
 }
 
-/**
- * A video's own shot list (ui-behaviour 3.5, decided 2026-10-15): a storyboard with `implicit` set holds the
- * shots of a video made straight from the script. It has no canvas node and renders exactly that video;
- * the Film editor shows and edits its shots. Make a storyboard from these shots clears the flag.
- */
-export function isImplicit(sb: Pick<Storyboard, 'implicit'> | undefined): boolean {
-  return !!sb?.implicit
-}
-
 /** The video a storyboard renders: a video's own shot list's video, else its first `renders` link's. */
 export function videoOfStoryboard(d: Doc, storyboardId: Id | undefined): Video | undefined {
   if (!storyboardId) return undefined
@@ -77,7 +68,9 @@ export function videoOfStoryboard(d: Doc, storyboardId: Id | undefined): Video |
     .map((l) => d.videos[l.to.id]).filter((v): v is Video => !!v).sort(byId)[0]
 }
 
-/** A video's own shot list, as a storyboard with no node (isImplicit), if it has one. */
+/** A video's own shot list (ui-behaviour 3.5, decided 2026-10-15), if it has one: a storyboard with `implicit` set holds
+ *  the shots of a video made straight from the script. It has no canvas node and renders exactly that video; the Film
+ *  editor shows and edits its shots. Make a storyboard from these shots clears the flag. */
 export function ownShotsOf(d: Doc, videoId: Id | undefined): Storyboard | undefined {
   if (!videoId) return undefined
   return values(d.storyboards).filter((x) => x.implicit && x.video_id === videoId).sort(byId)[0]
@@ -257,7 +250,7 @@ const oldestTake = (a: Generation, b: Generation) =>
     : (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id)
 
 /** The shots a take was made of, as one key: its box's run's shots (box_id), else its own (rooms/model boxKeyOf). */
-export function madeKeyOf(d: Doc, g: Pick<Generation, 'shot_ids' | 'box_id'>): string {
+function madeKeyOf(d: Doc, g: Pick<Generation, 'shot_ids' | 'box_id'>): string {
   if (g.box_id) {
     for (const v of values(d.videos)) {
       const run = v.runs?.[g.box_id]

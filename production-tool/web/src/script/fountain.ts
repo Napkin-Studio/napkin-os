@@ -25,7 +25,7 @@ const TRANSITION = /^(?:[A-Z0-9 .'-]+TO:|FADE OUT\.?|FADE TO BLACK\.?|CUT TO BLA
 const CHARACTER = /^(?=.*[A-Z])[A-Z0-9 ._'()-]+(?:\s*\(.*\))?\s*\^?$/
 
 /** The heading a line forces or names, or null. */
-export function fountainHeading(line: string): string | null {
+function fountainHeading(line: string): string | null {
   const t = line.trim()
   if (t.startsWith('.') && !t.startsWith('..') && t.length > 1) return t.slice(1).trim()
   if (HEADING.test(t)) return t.replace(/\s+#[^#]*#\s*$/, '').toUpperCase()

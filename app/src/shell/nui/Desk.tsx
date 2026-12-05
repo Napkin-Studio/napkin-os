@@ -48,9 +48,6 @@ interface Props {
   offlineCount?: number | null
   /** Said in the polite live region (a restore, an adoption). */
   onSay: (words: string) => void
-  /** Where the Production Tool opens, when this server serves it: the desk links to it even with no
-   *  clients yet (its tile otherwise lives only on a client's dial). */
-  productionHref?: string
 }
 
 type PopKey = 'archived' | 'more'
@@ -65,7 +62,7 @@ function placeOf(row: HTMLElement, circle: HTMLElement): { left: number; top: nu
   return { left, top, origin: `${cx - left}px ${dr.height / 2 + 12}px` }
 }
 
-export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, onOpenTool, onSoon, onOpenDocument, onOpenFile, onOffline, offlineCount, onSay, productionHref }: Props) {
+export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, onOpenTool, onSoon, onOpenDocument, onOpenFile, onOffline, offlineCount, onSay }: Props) {
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -159,6 +156,8 @@ export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, on
   const worth = useMemo(() => worthItems(data.items, facts), [data.items, facts])
   const open = dial ? all.find(c => c.id === dial) ?? null : null
   const none = data.clients.length === 0
+  // Work with no client (a film started from a bare /production/ link) still needs a way back: the lower grid shows whenever there is work.
+  const grid = !none || data.items.length > 0
   // The eyebrow counts the desk: clients, open work, and what needs you, runs or failed (the old agency home's line).
   const counts = countsLine(agencySummary(data.clients, data.items, data.unassigned))
 
@@ -189,9 +188,6 @@ export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, on
                   data-testid="client-search" onChange={e => { setQuery(e.target.value); setDial(null) }} />
               </label>
               <span className="sp" />
-              {productionHref && (
-                <a className="side-link p33-prod" href={productionHref} data-testid="desk-production" title="Script, storyboard and video for an ad">Production</a>
-              )}
               {manage && (
                 <button type="button" className="side-link" id="p33-archived" aria-haspopup="menu" aria-expanded={pop.open?.key === 'archived'}
                   data-testid="archived-link" onClick={e => pop.toggle('archived', e.currentTarget)}>Archived · {archived.length}</button>
@@ -252,7 +248,7 @@ export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, on
             )}
             {adding && <AddForm onAdd={onAdd} onClose={() => setAdding(false)} />}
 
-            {!none && (
+            {grid && (
               <section className="p33-desk" id="p33-desk">
                 <div>
                   <h3>Pick up where you left off

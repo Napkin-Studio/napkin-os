@@ -19,7 +19,7 @@ const PICK_HEAD: Partial<Record<Op, string>> = {
 }
 
 /** A provider's small square mark: the first letter on its colour. */
-export function ProviderMark({ provider }: { provider: string }) {
+function ProviderMark({ provider }: { provider: string }) {
   return <span className={`pmark pmark-${provider}`} aria-hidden="true">{provider.slice(0, 1).toUpperCase()}</span>
 }
 

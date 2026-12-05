@@ -4,7 +4,7 @@
 import { sameOption, type ModelOption } from '../capabilities'
 import type { DocJob, ModelChoice, Provider } from '../contracts/types'
 
-export const PROVIDER_NAMES: Record<Provider, string> = { runway: 'Runway', mock: 'Mock' }
+const PROVIDER_NAMES: Record<Provider, string> = { runway: 'Runway', mock: 'Mock' }
 
 /** A provider's name. A document's madeBy can name one no longer routed
  *  (features/drop-hackathon-extras.clan): as recorded, then. */

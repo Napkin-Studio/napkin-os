@@ -52,7 +52,7 @@ export function editId(): string {
 const masks = (s: EditSession) => s.edits.filter((e): e is Extract<Edit, { kind: 'mask' }> => e.kind === 'mask')
 
 /** A mask's name: "Mask 1", "Mask 2"… */
-export function nextMaskName(s: EditSession): string {
+function nextMaskName(s: EditSession): string {
   const used = new Set(masks(s).map((m) => m.name))
   for (let n = 1; ; n++) if (!used.has(`Mask ${n}`)) return `Mask ${n}`
 }
@@ -269,10 +269,10 @@ export function fillPlaceholder(masked: boolean, filled: boolean, hidden?: strin
 
 /** The longest side Runway's Magnific reads a picture at (UAT round 2 R2-8): 1638 x 2048 at 2x came back 2458 x 3072,
  *  1365 x 768 came back 2730 x 1536. Both runs fit "read at most 1536 px a side, then scaled". One paid check confirms. */
-export const UPSCALE_READS_PX = 1536
+const UPSCALE_READS_PX = 1536
 
 /** What an upscale gives, as Runway returns it: the picture read at most UPSCALE_READS_PX a side, times the scale. */
-export function upscaledTo(w: number, h: number, scale: 2 | 4): { w: number; h: number } {
+function upscaledTo(w: number, h: number, scale: 2 | 4): { w: number; h: number } {
   const k = Math.min(1, UPSCALE_READS_PX / Math.max(w, h))
   return { w: Math.round(w * k) * scale, h: Math.round(h * k) * scale }
 }

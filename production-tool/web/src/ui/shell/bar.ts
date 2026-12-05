@@ -10,10 +10,19 @@ export const ICON = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
 }
 
-/** Where the medallion goes: the studio, when the tool is served inside it (at /production/); else Home. */
+/** Where the medallion goes: the studio, when the tool is served inside it (at /production/); else nowhere. */
 export function studioHref(base: string = import.meta.env.BASE_URL): string | null {
   const b = base.replace(/\/+$/, '')
   return b && b !== '' && b !== '.' ? '/' : null
+}
+
+/** All projects: the studio's library, at the client's Production list when the film has a client (the shell's route
+ *  `#tool-<client>-prod`, app/src/shell/route.ts), else the studio's landing. Null when the tool runs on its own
+ *  (standalone dev): there is no library to go to. */
+export function libraryHref(clientId?: string | null, base: string = import.meta.env.BASE_URL): string | null {
+  const studio = studioHref(base)
+  if (!studio) return null
+  return clientId && /^cli_[0-9a-f]{8}$/.test(clientId) ? `${studio}#tool-${clientId}-prod` : studio
 }
 
 

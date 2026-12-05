@@ -155,6 +155,14 @@ test('the empty desk: the greeting says to add the first client, the row has onl
   assert.doesNotMatch(html, /p33-desk"/)
 })
 
+test('no clients but loose work: Pick up still lists it, so a film from a bare link can be found again', () => {
+  const html = desk(data([], [item(null, 'ie.napkin.production', { title: 'Loose film' })]))
+  assert.match(html, /Add your first client to start their desk\./)
+  assert.match(html, /data-testid="unassigned">1 piece of work is not attached to a client yet\./)
+  assert.match(html, /p33-desk"/)
+  assert.match(html, /data-testid="pick-row"[^>]*>.*Loose film.*No client/)
+})
+
 test('a desk with clients but no work says so in each section', () => {
   const html = desk(data([client(0)]))
   assert.match(html, /Nothing to pick up yet\. Open a client to start the first piece of work\./)
@@ -258,7 +266,7 @@ test('the client page lists Brief, Research, Territories, Production, Deck; Terr
     item(a, 'ie.napkin.territories', { title: 'Routes one' }), item(a, 'ie.napkin.territories', { title: 'Routes two' }),
   ], { live: LIVE_T })
   const ids = [...html.matchAll(/data-testid="group-(\w+)"/g)].map(m => m[1])
-  assert.deepEqual(ids, ['brief', 'research', 'territories', 'deck'], 'Production is not an installed app: its section appears with its documents, between Territories and Decks')
+  assert.deepEqual(ids, ['brief', 'research', 'territories', 'prod', 'deck'], 'Production is on: its section shows, between Territories and Decks')
   assert.doesNotMatch(html, /data-testid="group-other"/, 'Territories documents are not Other')
   assert.match(html, /data-testid="group-territories".*?Routes one.*?Routes two.*?data-testid="group-deck"/s)
   assert.match(html, /data-testid="tool-territories"[^>]*>.*?Territories<small>2<\/small>/s)
@@ -331,8 +339,17 @@ test('desk: its reads wait for the open document’s page', async () => {
   assert.match(app, /useDeskFacts\(landing\.data\?\.items \?\? null,\s*landing\.state === 'ready' && !\(device && !serverless\) && deskMayRead\)/)
 })
 
-test('with the Production Tool served the desk links to it, even with no clients; not otherwise', () => {
-  const on = desk(data([]), { productionHref: '/production/' })
-  assert.match(on, /<a class="side-link p33-prod" href="\/production\/"[^>]*data-testid="desk-production"/)
-  assert.doesNotMatch(desk(data([])), /desk-production/)
+test('the desk has no Production link of its own: Production opens from a client', () => {
+  assert.doesNotMatch(desk(data([client(0)]), { live: LIVE_T }), /desk-production|p33-prod/)
+})
+
+test('with Production on, a client\'s page always has its Production section: the client\'s films and a + for a new one', () => {
+  const a = client(0)
+  const none = page([], { live: LIVE_T })
+  assert.match(none, /data-testid="group-prod".*?Nothing here yet\./s)
+  assert.match(none, /data-testid="new-prod"/)
+  const some = page([item(a, 'ie.napkin.production', { title: 'Spring film' })], { live: LIVE_T })
+  assert.match(some, /data-testid="group-prod".*?Spring film/s)
+  assert.doesNotMatch(some, /data-testid="group-other"/, 'a film is not Other')
+  assert.doesNotMatch(page([]), /data-testid="group-prod"/, 'not when this person has no Production')
 })

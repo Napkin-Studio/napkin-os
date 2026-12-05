@@ -1,7 +1,7 @@
 """What Dex receives and sends (features/pt-dex-context.clan, UAT-loop Dex audit 2026-11-21): a joined take's
 "follows image n" is the frame's place in the refs the provider job sends; the project's brand rules and linked
 documents reach Dex as input.context, cut per op; the brief reaches generate and region_edit within small
-budgets and view not at all; the dogfood record keeps neither; director.v15 is v14 plus those lines only.
+budgets and view not at all; the dogfood record keeps neither; the bundled prompts carry those lines (since director.v15).
 No model or provider is called."""
 
 from __future__ import annotations
@@ -165,14 +165,13 @@ def test_the_dogfood_record_drops_the_context():
     assert dogfood.without_context(plain) == (plain, False)
 
 
-# ── director.v15 ─────────────────────────────────────────────────────────────
+# ── the take lines (since director.v15) ─────────────────────────────────────────────────────────────
 
-def test_v15_is_v14_with_three_lines_changed():
-    v14 = (PROMPTS / "director.v14.md").read_text().splitlines()
-    v15 = (PROMPTS / "director.v15.md").read_text().splitlines()
-    changed = [b for a, b in zip(v14, v15) if a != b]
-    assert len(v14) == len(v15) and len(changed) == 3
-    roles, drawing, take = changed
-    assert roles.startswith("- Provider roles:") and "An unnamed picture (role `other` and no `name`" in roles
-    assert drawing.startswith("- A drawing with role `character`, or an unnamed drawing")
-    assert take.startswith("  - `take_refs`:") and "its place among the refs you send" in take and "follows image 4 (@in_2)" in take
+@pytest.mark.parametrize("version", ["director.v17", "director.v18"])
+def test_the_prompts_carry_v15s_three_lines(version):
+    lines = (PROMPTS / f"{version}.md").read_text().splitlines()
+    roles = next(line for line in lines if line.startswith("- Provider roles:"))
+    assert "An unnamed picture (role `other` and no `name`" in roles
+    assert any(line.startswith("- A drawing with role `character`, or an unnamed drawing") for line in lines)
+    take = next(line for line in lines if line.startswith("  - `take_refs`:"))
+    assert "its place among the refs you send" in take and "follows image 4 (@in_2)" in take

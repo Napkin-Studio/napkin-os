@@ -1,4 +1,4 @@
-"""Shared by runway_smoke.py and runway_testpack.py: the key, the spend cap, polling.
+"""Shared by runway_smoke.py and live_check_clip_patch.py: the key, the spend cap, polling.
 
 Both scripts are dry runs unless given --live. The key comes from the environment
 variable RUNWAYML_API_SECRET and is only ever printed as "set (N chars)".
@@ -12,7 +12,6 @@ import dataclasses
 import hashlib
 import io
 import math
-import os
 import random
 import re
 import sys
@@ -31,9 +30,8 @@ if str(RELAY) not in sys.path:
     sys.path.insert(0, str(RELAY))
 
 from providers import (  # noqa: E402
-    AssetRef, CapabilityMissing, ProviderError, ProviderJob, Status, load_sheet, video_audio,
+    AssetRef, CapabilityMissing, ProviderError, ProviderJob, Status, video_audio,
 )
-from providers.types import effective_sheet  # noqa: E402
 from contracts_dir import pricing  # noqa: E402
 from providers.runway import RunwayProvider, min_poll_s  # noqa: E402
 
@@ -52,7 +50,6 @@ PRO_RATIOS = ("1344:768", "768:1344", "1024:1024", "1184:864", "864:1184", "1536
 IMAGE_RATIO = "1024:1024"
 CLIP_RATIO = "1280:720"
 DATA_URI_MAX = 5 * 1024 * 1024  # Runway's limit for an encoded image data URI
-GATE_NOTE = "thresholds untuned, judged on the raw model output"
 EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4"}
 UPLOAD_NOTE = "will upload the first frame to Runway (free, ephemeral)"
 UPLOADS_URL = "https://api.dev.runwayml.com/v1/uploads"
@@ -66,12 +63,6 @@ def is_https(url: Optional[str]) -> bool:
 def key_status(env: dict) -> str:
     key = env.get(KEY_ENV)
     return f"set ({len(key)} chars)" if key else "missing"
-
-
-def redact_url(url: str) -> str:
-    """Scheme, host and path only: a signed URL's query is a credential."""
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}{parts.path}"
 
 
 def scrub(text: str) -> str:
@@ -102,29 +93,12 @@ def estimate_usd(sheet: dict, op: str, settings: dict | None = None) -> float:
     return 1.0 if price is None else price
 
 
-def sheet_with_model(sheet: dict, op: str, model: str) -> dict:
-    """A copy of the sheet that sends `model` for `op`. A model the sheet lists as an alternate
-    brings its own price and settings (effective_sheet); any other only replaces the name."""
-    if any(a["model"] == model for a in sheet["ops"][op].get("alternates", [])):
-        return effective_sheet(sheet, op, model)
-    ops = {**sheet["ops"], op: {**sheet["ops"][op], "model": model}}
-    return {**sheet, "ops": ops}
-
-
 def make_job(sheet: dict, op: str, prompt: str, **kw) -> ProviderJob:
     model = kw.pop("model", None) or sheet["ops"][op]["model"]
     job = ProviderJob(op=op, provider="runway", model=model, prompt=prompt, **kw)
     if op in ("clip", "clip_edit"):
         job.audio = video_audio(job)
     return job
-
-
-def percentile(values: list[float], p: float) -> Optional[float]:
-    """Nearest-rank percentile."""
-    if not values:
-        return None
-    ordered = sorted(values)
-    return round(ordered[max(0, math.ceil(p / 100 * len(ordered)) - 1)], 2)
 
 
 # Inputs: the adapter reads an asset by hash, so each input gets a hash and is registered here.
@@ -428,40 +402,7 @@ def region_edit(runner: Runner, png: bytes, ratio: str, region: dict, prompt: st
     return run_region_edit(Metered(runner), job, png, region, assets.upload, grab, wait, retries=0)
 
 
-def write_file(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-
-
-def save_outputs(rec: dict, item: str, save_dir: Path, base: Path, fetch: Callable[[str], bytes],
-                 default_ext: str = "png") -> None:
-    """Download each output of a finished job to <save_dir>/<item>/<label>[_<n>].<ext> and put the paths,
-    relative to `base`, in rec["files"]. A download that fails is noted in rec["download_errors"]."""
-    urls, mimes = rec.get("outputs") or [], rec.get("output_mimes") or []
-    files, errors = [], []
-    for n, url in enumerate(urls):
-        ext = EXT.get(mimes[n] if n < len(mimes) else None, default_ext)
-        path = save_dir / item / f"{rec['label']}{f'_{n + 1}' if len(urls) > 1 else ''}.{ext}"
-        try:
-            write_file(path, fetch(url))
-            files.append(os.path.relpath(path, base))
-        except Exception as exc:  # the run is not lost for want of a picture
-            errors.append(f"{type(exc).__name__}: {str(exc).replace(url, redact_url(url))}")
-    if urls:
-        rec["files"] = files
-        rec["outputs"] = [redact_url(u) for u in urls]  # the signed URL is a credential; the files are saved
-    if errors:
-        rec["download_errors"] = errors
-
-
 def fetch_bytes(url: str) -> bytes:
     resp = httpx.get(url, follow_redirects=True, timeout=60)
     resp.raise_for_status()
     return resp.content
-
-
-def head_url(url: str) -> dict:
-    """What Runway's input check will see: a HEAD, no redirects, with the type and length."""
-    resp = httpx.head(url, follow_redirects=False, timeout=10)
-    return {"status": resp.status_code, "content_type": resp.headers.get("content-type"),
-            "content_length": resp.headers.get("content-length")}

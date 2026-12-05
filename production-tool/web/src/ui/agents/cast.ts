@@ -74,11 +74,9 @@ export function castOf(crew: CrewId | undefined): CastKey {
 export const MAKER_OF: Readonly<Record<DocJob['op'], CastKey>> = {
   shot_list: 'dex', frame_edit: 'dex',
   write: 'skye',
-  generate: 'wren', view: 'wren', frame: 'wren', clip: 'wren', bridge: 'wren', resize: 'wren', cutdown: 'wren',
+  generate: 'wren', view: 'wren', frame: 'wren', clip: 'wren', resize: 'wren', cutdown: 'wren',
   region_edit: 'rhea', cutout: 'rhea', upscale: 'rhea',
   clip_edit: 'edie', clip_patch: 'edie', stitch: 'edie',
-  read: 'ellis', transcribe: 'ellis',
-  check: 'jude',
 }
 
 /** The loader's department for a job (ui-behaviour 6.3): it follows the work, not the agent. */
@@ -87,7 +85,6 @@ export function workOf(op: DocJob['op'] | undefined, state?: JobState): Work {
   if (state === 'validating' || state === 'uncertain') return 'learn'
   switch (op) {
     case 'shot_list': case 'frame_edit': case 'write': return 'plan'
-    case 'read': case 'transcribe': case 'check': return 'learn'
     case 'stitch': case 'clip_edit': case 'clip_patch': case 'resize': case 'cutdown': return 'produce'
     default: return 'create'
   }

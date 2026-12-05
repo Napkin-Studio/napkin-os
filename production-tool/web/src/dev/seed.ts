@@ -36,7 +36,7 @@ export interface Seeded { projectId: string; shotIds: string[]; shotId: string; 
 const SIZES: Record<string, [number, number]> = { '16:9': [1344, 756], '9:16': [756, 1344], '1:1': [1024, 1024], '4:5': [820, 1024] }
 
 /** A picture with known pixels: four colour quadrants, a white disc in the middle and a dark bar near the top. */
-export async function seedPicture(w: number, h: number): Promise<Blob> {
+async function seedPicture(w: number, h: number): Promise<Blob> {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -56,7 +56,7 @@ export async function seedPicture(w: number, h: number): Promise<Blob> {
 }
 
 /** A new project (unless one is open and empty of shots), `shots` shots and a frame on one of them. */
-export async function seedFrame(shell: Shell, opts: SeedFrameOpts = {}): Promise<Seeded> {
+async function seedFrame(shell: Shell, opts: SeedFrameOpts = {}): Promise<Seeded> {
   const ratio = opts.ratio ?? '16:9'
   const [dw, dh] = SIZES[ratio] ?? [1024, 1024]
   const w = opts.w ?? dw
@@ -103,6 +103,12 @@ export async function seedFrame(shell: Shell, opts: SeedFrameOpts = {}): Promise
  *  canvas has already read its scene and so would not draw the Script, Storyboard and Film a seed adds; then a
  *  fresh film, as at boot before entry opened a blank canvas (owner 2026-11-18). */
 async function seedTarget(shell: Shell): Promise<void> {
+  // After start-up (app/startup.ts): it opens a film of its own, which would close the seed's mid-way.
+  if (!shell.get().started) {
+    await new Promise<void>((resolve) => {
+      const off = shell.subscribe(() => { if (shell.get().started) { off(); resolve() } })
+    })
+  }
   const open = shell.get().session
   if (!open || shell.index.get(open.id)?.draft) await shell.newProject()
 }

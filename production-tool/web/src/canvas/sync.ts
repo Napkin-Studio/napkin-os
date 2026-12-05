@@ -28,7 +28,7 @@ export interface SceneEl {
 }
 
 /** The most words a texts[id] row keeps (document.schema.json). */
-export const TEXT_WORDS_MAX = 4000
+const TEXT_WORDS_MAX = 4000
 
 /** A text written on the canvas (features/canvas-text.clan): a text element of its own, not a shape's label. */
 const isCanvasText = (e: SceneEl) => !e.isDeleted && e.type === 'text' && !e.containerId

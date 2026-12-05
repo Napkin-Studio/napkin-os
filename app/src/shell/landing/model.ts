@@ -281,14 +281,8 @@ export function jobOf(run: { label?: string | null; progress?: readonly [number,
 /** Which tool a document belongs to, for a strip's second line. */
 export const toolName = (item: LibraryItem): Tool | undefined => toolOfApp(item.app_id)
 
-/** Up to two characters for a circle: the same rule as the host's `initials_of`. */
-export function initialsOf(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean)
-  const chars = (w: string, n: number) => Array.from(w).slice(0, n).join('')
-  if (words.length === 0) return ''
-  if (words.length === 1) return chars(words[0], 2).toUpperCase()
-  return (chars(words[0], 1) + chars(words[1], 1)).toUpperCase()
-}
+/** Up to two characters for a circle: the same rule as the host's `initials_of` (shared with the Production Tool). */
+export { initialsOf } from '../agency/clients'
 
 const titleCase = (s: string): string => s.replace(/(^|[\s._-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 

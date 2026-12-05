@@ -3,7 +3,7 @@
 // the id Shell.open takes. A project of this browser opens as it is; one only on the relay comes
 // down first (Shell.openFromServer, under the same id). The editor then shows over the
 // Storyboard stage, which is where '← Storyboard' returns. A link this browser cannot open
-// drops its route, saying why on Home.
+// drops its route, saying why over the blank film that opens instead.
 
 import type { Shell } from '../projects/shell'
 import type { Router } from './route'

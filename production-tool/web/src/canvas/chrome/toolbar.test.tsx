@@ -85,7 +85,7 @@ describe('the chrome\'s actions', () => {
 
   it('the rail\'s + New board is live on our own canvas and off with why on the other', () => {
     const rows = boardRows(emptyDocument({ id: 'p1', handle: 'shrey', tenant_id: 't1' }))
-    const rail = () => renderToStaticMarkup(createElement(BoardRail, { rows, current: null, onPick: () => {}, onFit: () => {} }))
+    const rail = () => renderToStaticMarkup(createElement(BoardRail, { rows, current: null, onPick: () => {} }))
     expect(button(rail(), /br-new/)).toContain('aria-disabled="true"')
     off = canvasActions.register({ board: () => {} })
     const live = button(rail(), /br-new/)

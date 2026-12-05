@@ -11,7 +11,7 @@ import { liveGet } from '../model/live'
 type Doc = ProductionDocument
 
 /** A mention's name now, and whether it is in scope: linked to the script (`scope`), or simply existing. */
-export function resolveMention(d: Doc, id: string, scope?: { kind: 'script'; id: string }): { name: string; known: boolean } | null {
+function resolveMention(d: Doc, id: string, scope?: { kind: 'script'; id: string }): { name: string; known: boolean } | null {
   const r = d.refs[id]
   if (r) return { name: `${r.key}_${r.variant}`, known: scope ? isLinked(d, r.id, scope) : true }
   const k = d.keys[id]

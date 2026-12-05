@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs'
 import { unzipSync, zipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import type { DocAsset, ProductionDocument, SavedProject, Size } from '../contracts/types'
 import { SnapshotStore, updateDoc } from '../doc/store'
@@ -20,8 +19,7 @@ import { mainScript, mainStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { RelayError, type Relay } from '../relay'
-import { homeItems } from './homeList'
-import { emptySummary, ProjectIndex, type ProjectEntry } from './projectIndex'
+import { ProjectIndex } from './projectIndex'
 import { ProjectServer, SaveConflict, UPLOAD_MAX_BYTES } from './server'
 import { describeAsset, forgetSent, MissingPictures } from './serverAssets'
 import type { MakeClan } from './session'
@@ -43,7 +41,7 @@ const CDN = 'https://cdn.test'
  *  the document moved. The pictures sit on the relay's in/ (the media base); `uploads` is what it holds. */
 class FakeRelay {
   t = Date.parse('2026-10-10T10:00:00Z')
-  projects = new Map<string, { row: SavedProject; bytes: Uint8Array; trashed?: string }>()
+  projects = new Map<string, { row: SavedProject; bytes: Uint8Array; trashed?: string; client?: string }>()
   refusedSaves = 0
   uploads = new Map<string, Uint8Array>()
   /** What the relay made itself, at out/<sha256> (a provider's picture, a size's file at full size). */
@@ -95,7 +93,7 @@ class FakeRelay {
     const path = url.replace(/^\/api/, '')
     if (path === '/session') return this.json(200, { tenant: 't1', media_base: CDN })
     if (method === 'GET' && path === '/t/t1/library') {
-      const items = [...this.projects.values()].filter((p) => !p.trashed).map((p) => ({ path: p.row.id, title: p.row.name ?? p.row.id, app_id: 'ie.napkin.production', updated_at: p.row.savedAt, client: null }))
+      const items = [...this.projects.values()].filter((p) => !p.trashed).map((p) => ({ path: p.row.id, title: p.row.name ?? p.row.id, app_id: 'ie.napkin.production', updated_at: p.row.savedAt, client: p.client ? { id: p.client, name: p.client } : null }))
       return this.json(200, { items, clients_unassigned: 0 })
     }
     if (method === 'POST' && path === '/t/t1/documents') {
@@ -103,6 +101,7 @@ class FakeRelay {
       const { title, client_id: clientId } = JSON.parse(String(init.body)) as { title: string; client_id?: string }
       this.createdFor.push(clientId)
       await this.make(await blankProject(title), id, title)
+      if (clientId) this.projects.get(id)!.client = clientId // the host files it under the client (its manifest)
       return this.json(200, { path: id })
     }
     if (method === 'POST' && path === '/t/t1/documents/upload') {
@@ -190,7 +189,7 @@ function browser(fake: FakeRelay, clientId?: string) {
   const storage = memoryStorage()
   let t = Date.parse('2026-10-10T09:00:00Z')
   const index = new ProjectIndex(storage, () => new Date((t += 1000)))
-  const app = new SnapshotStore<AppUi>({ ...initialAppUi(), me: { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null, projects: 0 } }, null)
+  const app = new SnapshotStore<AppUi>({ ...initialAppUi(), me: { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null } }, null)
   const renderer: MockRenderer = { async render() { return [] } }
   const mock = new MockRelay({ renderer, now: () => 0, delayMs: 10, persistKey: null })
   // The real relay over HTTP, as far as saving is concerned.
@@ -243,22 +242,34 @@ describe('a project started from a client\'s dial belongs to that client (Tidewe
   })
 })
 
-describe('Home lists the relay\'s projects with this browser\'s', () => {
-  const entry = (id: string, updated: string, server?: ProjectEntry['server']): ProjectEntry =>
-    ({ id, name: id, naming: 'person', created: updated, updated, summary: emptySummary(), ...(server ? { server } : {}) })
-  const row = (id: string, savedAt: string, etag = 'e'): SavedProject => ({ id, savedAt, bytes: 1, etag, name: `${id} there` })
+describe('All projects finds the client a film is filed under (features/prod-gallery.clan)', () => {
+  it('the library says the client, though the film\'s own record has none; a film for no client has none', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const dial = browser(fake, 'cli_0a1b2c3d')
+    const film = await dial.shell.newProject()
+    expect(services(dial.shell).doc.get().project.client_id).toBeUndefined() // why the record is not enough
+    expect(await dial.shell.clientOfOpen()).toBe('cli_0a1b2c3d')
+    // Opened by its link in another browser, with no ?client=: still the client's.
+    const other = browser(fake)
+    await other.shell.openFromServer({ id: film.id, name: 'Untitled project' })
+    expect(await other.shell.clientOfOpen()).toBe('cli_0a1b2c3d')
+    const loose = browser(fake)
+    await loose.shell.newProject()
+    expect(await loose.shell.clientOfOpen()).toBeUndefined()
+    await loose.shell.goHome()
+    expect(await loose.shell.clientOfOpen()).toBeUndefined()
+  })
+})
 
-  it('one card per project, newest first, saying which are only on the server', () => {
-    const local = [entry('prj_a', '2026-10-10T09:00:00.000Z', { etag: 'e', savedAt: '2026-10-10T09:00:00Z' }), entry('prj_b', '2026-10-10T08:00:00.000Z')]
-    const server = [row('prj_a', '2026-10-10T09:00:00Z'), row('prj_c', '2026-10-10T10:00:00Z'), row('prj_b', '2026-10-10T11:00:00Z', 'newer')]
-    const items = homeItems(local, server)
-    expect(items.map((i) => [i.kind, i.kind === 'local' ? i.p.id : i.row.id])).toEqual([['local', 'prj_b'], ['server', 'prj_c'], ['local', 'prj_a']])
-    const b = items[0]
-    expect(b.kind === 'local' && b.newerThere).toBe(true) // saved elsewhere since: Home says so
-    const a = items[2]
-    expect(a.kind === 'local' && !a.newerThere && a.server?.id).toBe('prj_a')
-    expect(homeItems(local, server, 'name').map((i) => (i.kind === 'local' ? i.p.name : i.name))).toEqual(['prj_a', 'prj_b', 'prj_c there'])
-    expect(homeItems(local, server, 'recent', 'there').map((i) => i.kind)).toEqual(['server'])
+describe('a blank film\'s files, as the studio counts them (features/prod-gallery.clan)', () => {
+  it('a new film nothing was added to has the 10 files app/src/shell/nui/productionBlank.ts PRODUCTION_BLANK_FILES says', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const film = await browser(fake, 'cli_0a1b2c3d').shell.newProject()
+    const files = Object.keys(unzipSync(fake.projects.get(film.id)!.bytes))
+    expect(files.some((f) => f.startsWith('human/assets/'))).toBe(false)
+    expect(files.length).toBe(10)
   })
 })
 
@@ -286,21 +297,6 @@ describe('the tidy-up of blank films (UAT acceptance A43: an untouched "Untitled
     await laptop.shell.pruneDrafts()
     expect(fake.projects.get(filled.id)!.trashed).toBeUndefined()
     expect(laptop.index.get(filled.id)).toBeDefined()
-  })
-})
-
-describe('Move to Trash and its Undo (UAT round 4 F13)', () => {
-  it('the film leaves the library at once; Undo brings it back to the library', async () => {
-    forgetSent()
-    const fake = new FakeRelay()
-    const { laptop, p } = await made(fake)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).toContain(p.id)
-    await laptop.shell.remove(p.id)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).not.toContain(p.id)
-    expect(await laptop.shell.restore(p.id)).toBe(true)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).toContain(p.id)
-    // A second Undo has nothing to bring back: the host says so.
-    await expect(laptop.shell.restore(p.id)).rejects.toThrow()
   })
 })
 

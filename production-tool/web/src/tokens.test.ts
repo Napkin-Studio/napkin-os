@@ -46,13 +46,6 @@ describe('the tokens are the new UI\'s', () => {
     expect(light.get('create')).toBe('var(--needs, var(--warn))')
     expect(OURS).not.toMatch(/#d63b1f|#ff4f2e/i)
   })
-  it('the crew colours are the shell figures\'', () => {
-    // The shell moved to role spheres (#151); the tool keeps its crew until its own rework, so its colours
-    // are checked against the shell's sheet as it was, frozen in agents/house-sheet.fixture.html (2026-11-11).
-    const shell = block(read('./ui/agents/house-sheet.fixture.html'), '.agent-figure,')
-    const ours = block(read('./ui/agents/AgentFigure.css'), '.agent-figure,')
-    for (const k of ['af-cobalt', 'af-coral', 'af-marigold', 'af-iris', 'af-mint', 'af-mark']) expect(ours.get(k)).toBe(shell.get(k))
-  })
   it('no theme follows the OS alone: dark is chosen by data-theme', () => {
     expect(OURS).not.toMatch(/prefers-color-scheme/)
   })

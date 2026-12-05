@@ -1,7 +1,7 @@
 // What production-ui lends the shared node cards (canvas/nodes/cards.tsx through
 // CardChromeContext): the bar's node icon, the node title rule and the full cast's
-// figures (at work in place of any loader, ui-behaviour 6.5), and an empty node's prompt start. The stage provides it over both the Excalidraw
-// overlay (BoardsLayer) and the own engine's node layer, so both draw one card.
+// figures (at work in place of any loader, ui-behaviour 6.5), and an empty node's prompt start. The stage provides it
+// over the node layer, so canvas/nodes never imports the tool's chrome.
 
 import { createElement } from 'react'
 import type { CardChrome } from '../nodes/cardChrome'

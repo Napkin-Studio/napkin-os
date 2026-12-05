@@ -86,7 +86,7 @@ export class TypingBursts {
 }
 
 /** Whether a transaction is the person's own change (not the binding bringing in the fragment). */
-export const isLocalEdit = (tr: Transaction) => tr.docChanged && !isChangeOrigin(tr)
+const isLocalEdit = (tr: Transaction) => tr.docChanged && !isChangeOrigin(tr)
 
 /**
  * Follow one editor's typing into the bursts. Returns the unbinding. The burst closes on

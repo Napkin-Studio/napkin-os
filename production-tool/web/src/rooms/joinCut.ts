@@ -5,14 +5,14 @@
 // model before Make, and the gap's tip are worked out here, pure, so they are tested on their own.
 
 import { clipRefCapacity, modelChoicesFor } from '../capabilities'
-import type { Config, Id, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
+import type { Config, Id, ModelChoice, ProductionDocument } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { selectedFrame } from '../jobs/frames'
 import { joinBlock } from '../jobs/runs'
 import { gapJoins, videoShots, writeJoins } from '../jobs/runView'
 import { shotRefSet } from '../jobs/select'
 import { beatsOf, shotNumber } from '../model/selectors'
-import { boxModel, boxModelCant, boxModelWhyNot, entryOf, takeLimits } from './boxModel'
+import { boxModel, boxModelWhyNot, entryOf, takeLimits } from './boxModel'
 import { roomBoxes, type Box } from './model'
 import { startPicture } from './newBox'
 
@@ -49,12 +49,12 @@ export function stripGaps(doc: Doc, boxes: Box[], videoId: Id, config: Pick<Conf
 }
 
 /** A shot's first spoken line (a line or VO beat), for the gap's words. */
-export function spokenLine(doc: Doc, shotId: Id): string | undefined {
+function spokenLine(doc: Doc, shotId: Id): string | undefined {
   return beatsOf(doc, shotId).find((b) => (b.kind === 'line' || b.kind === 'vo') && b.text?.trim())?.text?.trim()
 }
 
 /** The boxes as they would be once this gap is flipped (the same join model, on a copy of the document). */
-export function boxesAfterFlip(doc: Doc, ui: Pick<UiState, 'jobs'>, videoId: Id, config: Config, gap: Pick<Gap, 'shotId' | 'joined'>): Box[] {
+function boxesAfterFlip(doc: Doc, ui: Pick<UiState, 'jobs'>, videoId: Id, config: Config, gap: Pick<Gap, 'shotId' | 'joined'>): Box[] {
   const copy = structuredClone(doc)
   const shown = roomBoxes(doc, ui, videoId, config).map((b) => b.shotIds)
   writeJoins(copy, videoId, gapJoins(doc, videoId, gap.shotId, gap.joined ? 'cut' : 'continue', shown))
@@ -249,12 +249,4 @@ export function flipWords(doc: Doc, ui: Pick<UiState, 'jobs'>, videoId: Id, conf
 /** The shot a box is named by in the Box tab's guides: "Image 2 → shot 5". */
 export function guideLine(doc: Doc, p: BoxPicture): string {
   return p.kind === 'frame' && p.shotId ? `${p.label} → shot ${shotNumber(doc, p.shotId)}` : p.label
-}
-
-/** Whether a model can make this box at all (its limits aside): Veo is greyed for shots made together. */
-export const canMakeBox = (doc: Doc, box: Box, m: ModelChoice) => !boxModelCant(doc, box, m)
-
-/** A shot's line for the strip: "Wide · 4 s". */
-export function shotCamLine(shot: Pick<Shot, 'camera' | 'duration_s'> | undefined, size: (s: string | undefined) => string): string {
-  return `${size(shot?.camera.size)} · ${s1(shot?.duration_s ?? 0)} s`
 }

@@ -17,7 +17,7 @@ const sizeWord = (text: string) => (text.toLowerCase().match(/[a-z]+/g) ?? []).f
 
 /** The camera leaves the words name: the longest phrase wins its span; a field named twice takes its first
  *  mention; a speed counts only beside a movement ("push in slowly", never "she slowly turns"). */
-export function cameraInWords(text: string): CameraPatch {
+function cameraInWords(text: string): CameraPatch {
   const low = text.toLowerCase().replace(/\s+/g, ' ')
   const taken = new Array<boolean>(low.length).fill(false)
   const found: Partial<Record<CameraWordField, { at: number; value: string }>> = {}

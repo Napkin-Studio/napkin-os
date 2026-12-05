@@ -3,11 +3,8 @@
 // landing, and stops listening when the project closes. On the real .clan engine and the real snapshot store; the host's
 // inbox is the stand-in (its once-only rules are tested in Rust against the real store).
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({
-  serializeScene: (elements: unknown[], files: unknown) => JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements, appState: {}, files }),
-}))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import type { Job } from '../contracts/types'
 import { SnapshotStore } from '../doc/store'
@@ -28,7 +25,7 @@ const settle = async () => {
   for (let i = 0; i < 40; i++) await new Promise<void>((r) => setImmediate(r))
 }
 
-const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null, projects: 0 }
+const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null }
 
 /** The mock relay with the host's inbox in front of it: the host reads a job from the relay when it settles it
  *  (put-if-absent), and keeps the outcome until the tool acknowledges it. */

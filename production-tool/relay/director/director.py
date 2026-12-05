@@ -29,7 +29,7 @@ from providers.tags import TAG as TAG_IN_TEXT, UnknownTag, rewrite_tags, unsent_
 import brief as briefs
 import job_context
 from . import record
-from .base import fit_duration, prompt_number, require_prompt, view_angle, view_subject
+from .base import fit_duration, require_prompt, view_angle, view_subject
 from .model import AnthropicWire, ModelPort, Usage
 
 BASE = "https://napkin.ie/production-tool/contracts/"
@@ -917,7 +917,7 @@ def _without_dialogue(op: str, payload: dict) -> dict:
 class Director:
     def __init__(self, model_port: ModelPort, prompt_dir: Path, sheets: dict, *,
                  per_click_model: Optional[str] = None, shot_list_model: Optional[str] = None,
-                 prompt_version: str = "director.v6", contracts: Path = CONTRACTS):
+                 prompt_version: str = "director.v18", contracts: Path = CONTRACTS):
         """No model ids: the port's own (its default route, resolved for its wire), never a bare id that one
         wire refuses (UAT 2026-11-18: "claude-sonnet-5-5" is not a Bedrock id). The relay passes its own
         (director/claude.py PER_CLICK, SHOT_LIST)."""
@@ -931,8 +931,8 @@ class Director:
         require_prompt(prompt_version)
         self.prompt_version = prompt_version
         self.system = load_prompt(self.prompt_dir / f"{prompt_version}.md", contracts)
-        if prompt_number(prompt_version) >= 17:  # a palette is accents (R3-2); the contract's role line says "keep to"
-            self.system = self.system.replace(PALETTE_ROLE_LINE, PALETTE_ROLE_LINE_V17)
+        # A palette is accents (R3-2, since director.v17); the contract's role line says "keep to".
+        self.system = self.system.replace(PALETTE_ROLE_LINE, PALETTE_ROLE_LINE_V17)
         schemas = load_schemas(contracts)
         self.schema = bundle(schemas)
         registry = Registry().with_resources((BASE + n, Resource.from_contents(s)) for n, s in schemas.items())
@@ -966,10 +966,7 @@ class Director:
         return bool(SECTION.search(self.system))
 
     def schema_sent(self, op: str, payload: Optional[dict] = None) -> dict:
-        """The schema Dex answers in: the whole one for a prompt before director.v17 (sent as it was, for a rollback);
-        from v17 its op's cut (schema_for), without descriptions."""
-        if prompt_number(self.prompt_version) < 17:
-            return self.schema
+        """The schema Dex answers in: its op's cut (schema_for), without descriptions (since director.v17)."""
         return without_descriptions(schema_for(op, self.schema, payload))
 
     def system_for(self, op: str, payload: Optional[dict] = None) -> str:
@@ -979,8 +976,7 @@ class Director:
         parts = SECTION.split(self.system)
         if len(parts) == 1:
             return self.system
-        # From director.v17 on (older prompts are sent byte for byte, for a rollback).
-        common, sections = (drop_sections(parts[0], payload) if prompt_number(self.prompt_version) >= 17 else parts[0]), {}
+        common, sections = drop_sections(parts[0], payload), {}
         for ops, body in zip(parts[1::2], parts[2::2]):
             for o in ops.split():
                 sections[o] = body

@@ -367,7 +367,7 @@ function TextBlock({ tx, x, pps, picked, onPick, onChange, snapTo }: {
 }
 
 /** Keys (owner default 2026-11-18): the Edit room's keys behind a band button, not an always-on list. */
-export function EditKeys() {
+function EditKeys() {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])

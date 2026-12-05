@@ -138,6 +138,17 @@ _CAPTURE = threading.local()
 _STREAM_LOCK = threading.Lock()
 
 
+#: How many of the engine's last lines a failed run writes to the service log.
+TAIL_LINES = 40
+
+
+def log_engine_tail(name: str, text: str) -> None:
+    """Write the last TAIL_LINES lines the engine said during a failed run to the service log (stderr), named by run."""
+    tail = [ln for ln in text.strip().splitlines() if ln.strip()][-TAIL_LINES:]
+    if tail:
+        sys.stderr.write(f"deck-server: run {name} failed; the engine said:\n" + "\n".join("  " + ln for ln in tail) + "\n")
+
+
 @contextlib.contextmanager
 def capture():
     """This thread's stdout and stderr go to their own buffers for the block; yields the stderr buffer. Other threads are untouched."""
@@ -961,6 +972,11 @@ class Server:
                 return run_deck.main(argv)
         except SystemExit as e:
             raise Refused(400, "engine_refused", (err.getvalue().strip().splitlines() or [str(e.code)])[-1]) from e
+        except Exception:
+            # The engine's own lines say why a stage failed (a reply cut off at its token cap, a link that errored, a refusal);
+            # they were captured and dropped, so "no usable reply" came with no cause (UAT acceptance 2026-12-04 B5).
+            log_engine_tail(d.name, err.getvalue())
+            raise
         finally:
             if unnote:
                 unnote()

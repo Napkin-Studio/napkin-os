@@ -4,7 +4,7 @@ import type { Shot } from '../contracts/types'
 
 /** The common ad lengths, in seconds, offered wherever the target is set (Script editor, Storyboard). */
 export const TARGETS = [6, 10, 15, 20, 30, 45, 60] as const
-export const MIN_SHOTS = 2
+const MIN_SHOTS = 2
 /** The most drawn shots (the end card is typeset, not drawn, so it does not count) that + Add shot allows. Drawing
  *  itself has no limit: Draw the rest works in batches (jobs/frames.ts PARALLEL_FRAMES). */
 export const MAX_SHOTS = 12

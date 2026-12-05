@@ -2,8 +2,7 @@
 // pictures (mock Main; features/production-ui.clan): each picture board wraps
 // the named pictures of its role, the Script board stands to their left, the
 // Storyboard board below and the Film board beside it, with the three nodes
-// inside their boards. The same geometry production-ui's Excalidraw overlay draws
-// (chrome/boards.ts boardFrames), so a project opens on either engine alike.
+// inside their boards, by the Ad template's geometry (chrome/boards.ts boardFrames).
 // Engine-neutral and pure: seedNodes and seedBoards place by it.
 
 import type { BoardPurpose, ProductionDocument, RefRole } from '../../contracts/types'
@@ -32,7 +31,7 @@ export const boardPurposeOfRole = (role: RefRole | undefined): BoardPurpose => (
 const TITLE: Record<string, string> = { character: 'Characters', location: 'Locations', reference: 'References', product: 'Products' }
 
 /** The named pictures on the canvas by the board they belong on. */
-export function picturesByPurpose(els: readonly CanvasElement[], doc: ProductionDocument): Map<BoardPurpose, CanvasElement[]> {
+function picturesByPurpose(els: readonly CanvasElement[], doc: ProductionDocument): Map<BoardPurpose, CanvasElement[]> {
   const roleOf = new Map(keysList(doc).map((k) => [k.key, k.role]))
   const out = new Map<BoardPurpose, CanvasElement[]>()
   for (const r of refsList(doc)) {

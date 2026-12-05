@@ -161,7 +161,7 @@ const mapClip = (cut: Cut, id: string, fn: (c: CutClip) => CutClip): Cut => ({
   v2: cut.v2.map((c) => (c.id === id ? fn(c) : c)),
 })
 
-export function findClip(cut: Cut, id: string): { clip: CutClip; track: 'V1' | 'V2' } | undefined {
+function findClip(cut: Cut, id: string): { clip: CutClip; track: 'V1' | 'V2' } | undefined {
   const a = cut.v1.find((c) => c.id === id)
   if (a) return { clip: a, track: 'V1' }
   const b = cut.v2.find((c) => c.id === id)
@@ -279,7 +279,7 @@ export function setFades(cut: Cut, id: string, fades: { inS?: number; outS?: num
 }
 
 /** Why a transition into clip `id` cannot be `s` long: there is no clip before it, or the clip is shorter. */
-export function transitionBlock(cut: Cut, id: string, s: number): string | undefined {
+function transitionBlock(cut: Cut, id: string, s: number): string | undefined {
   const v1 = sortV1(cut.v1)
   const i = v1.findIndex((c) => c.id === id)
   if (i <= 0) return 'The first clip has nothing before it to dissolve from.'

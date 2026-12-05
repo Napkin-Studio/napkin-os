@@ -461,8 +461,8 @@
     "provider": { "enum": ["mock", "runway"], "description": "A provider the relay can route to." },
     "madeBy": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$", "description": "The provider that made an output, as recorded at the time. Free, not the routing enum." },
     "op": {
-      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "bridge", "cutout", "transcribe", "write", "read", "check", "resize", "cutdown", "upscale"],
-      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. bridge: a clip between two shots. cutout: Rhea's cut-out. transcribe: Nell reads ink. write: Skye drafts or rewrites. read: Nell reads a document. check: Jude judges a result. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. Ops with no builder yet answer 422 capability_missing."
+      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale"],
+      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. Ops with no builder yet answer 422 capability_missing."
     },
     "quotaClass": {
       "enum": ["image", "video", "render", "text"],
@@ -472,9 +472,9 @@
       "description": "The quota class of every op.",
       "const": {
         "generate": "image", "view": "image", "frame": "image", "region_edit": "image", "frame_edit": "image", "cutout": "image", "resize": "image", "upscale": "image",
-        "clip": "video", "clip_edit": "video", "clip_patch": "video", "bridge": "video", "cutdown": "video",
+        "clip": "video", "clip_edit": "video", "clip_patch": "video", "cutdown": "video",
         "stitch": "render",
-        "shot_list": "text", "transcribe": "text", "write": "text", "read": "text", "check": "text"
+        "shot_list": "text", "write": "text"
       }
     },
     "jobState": {
@@ -530,7 +530,7 @@
       "type": "object",
       "properties": {
         "code": {
-          "enum": ["invalid_input", "unauthorised", "blocked", "flag_off", "quota_exhausted", "spend_stop", "limit_reached", "not_allowed", "queue_full", "capability_missing", "moderated", "provider_failed", "provider_unavailable", "timeout", "uncertain", "conflict", "gone", "internal"]
+          "enum": ["invalid_input", "unauthorised", "blocked", "flag_off", "quota_exhausted", "spend_stop", "limit_reached", "not_allowed", "queue_full", "capability_missing", "moderated", "provider_failed", "provider_unavailable", "timeout", "uncertain", "conflict", "internal"]
         },
         "message": { "type": "string", "description": "One line a person can read in the node." },
         "retryable": { "type": "boolean" },

@@ -1,5 +1,3 @@
-// First: tells Excalidraw to load its fonts from our copy (OFL replacements), before anything draws.
-import './excalidrawAssets'
 // The shell's light or dark, on <html> before anything paints.
 import './theme'
 import { StrictMode } from 'react'
@@ -9,7 +7,6 @@ import '@napkin/app/shell/nui/tokens.css'
 import './styles.css'
 import { idbPersister, SnapshotStore } from './doc/store'
 import { initialAppUi, splitUi, type AppUi } from './doc/ui'
-import { migrateSingleProject } from './projects/migrate'
 import { INDEX_CHANNEL, ProjectIndex } from './projects/projectIndex'
 import { ProjectServer } from './projects/server'
 import { browserClan } from './projects/session'
@@ -25,17 +22,9 @@ async function boot() {
   const relay = createRelay()
   const storage = browserStorage
 
-  // The projects this browser holds (features/project-home.clan). The first load with projects
-  // makes the one project of before the first in the list; nothing of it is lost.
+  // The projects this browser holds (features/project-home.clan).
   const index = new ProjectIndex(storage, undefined, { channel: INDEX_CHANNEL })
-  if (!(await index.load())) {
-    try {
-      await migrateSingleProject(storage, index, browserClan)
-    } catch (e) {
-      // Left where it was (only a finished copy clears the old place): the next load tries again.
-      console.error('could not carry the project over into the list', e)
-    }
-  }
+  await index.load()
 
   // The app's part of the UI: who is signed in, the dev switch, which view. Each project keeps its own part.
   const app = new SnapshotStore<AppUi>(initialAppUi(), idbPersister<AppUi>('ui'))
@@ -67,7 +56,7 @@ async function boot() {
   const remoteConfig = relay.kind === 'http' && access.get() === 'ok' ? await configAsked : null
 
   // The person's projects on the relay (features/personal-workspaces.clan): saved from here, listed
-  // on Home and opened from any browser under the same name. Not on the in-browser mock relay.
+  // in the studio's library and opened from any browser under the same name. Not on the in-browser mock relay.
   const server = relay.kind === 'http' ? new ProjectServer({ signedIn: () => !!app.get().me, onUnauthorised: refused }) : undefined
   const clientId = new URLSearchParams(window.location.search).get('client') || undefined
   const shell = new Shell({ relay, app, index, storage, remoteConfig, makeClan: browserClan, server, clientId })

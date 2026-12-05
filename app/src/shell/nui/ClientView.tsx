@@ -151,8 +151,9 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
   }
 
   const groups = GROUPS.map((g, n) => ({ ...g, n, docs: work.filter(i => toolOfApp(i.app_id)?.id === g.tool) }))
-    // A new client lists Briefs and Research; Decks and Production once there is one (the mock's client page).
-    .filter(g => g.docs.length > 0 || g.tool === 'brief' || g.tool === 'research' || (g.tool === 'territories' && live.has('territories')))
+    // A new client lists Briefs and Research, and Territories and Production when this person has them (Production's
+    // blank films are not kept, so waiting for one would hide it); Decks once there is one (the mock's client page).
+    .filter(g => g.docs.length > 0 || g.tool === 'brief' || g.tool === 'research' || ((g.tool === 'territories' || g.tool === 'prod') && live.has(g.tool)))
   // Each group's heading opens its tool's own page: one tab stop for them (roving), the arrows move it, as the tool wheel did.
   const [at, setAt] = useState(0)
   const heads = useRef<(HTMLButtonElement | null)[]>([])
@@ -278,7 +279,7 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
           <div className="pp-h">Start a deck from</div>
           {sources.map(s => (
             <button key={s.path} type="button" role="menuitem" onClick={() => { pop.close(false); onOpenItem(s.path) }}>
-              {s.title || 'Untitled'}<small>{toolOfApp(s.app_id)?.id === 'brief' ? 'Brief' : 'Research'} · opens it; Continue in ▾ makes the deck</small>
+              {s.title || 'Untitled'}<small>{toolOfApp(s.app_id)?.id === 'brief' ? 'Brief' : 'Research'} · opens it; Portals makes the deck</small>
             </button>
           ))}
           <button type="button" role="menuitem" onClick={() => { pop.close(false); onNew(toolById('deck')!) }}>A blank deck<small>Start from nothing</small></button>

@@ -10,15 +10,15 @@
 // off regenerates instead of extending). A film's lengths (reedit) and shapes (reframe) are made from a
 // Film node through its own sheet (phases 5 and 6: film.ts, filmJobs.ts, FilmSizesSheet.tsx).
 
-import type { Aspect, CapabilitySheet, Config, Provider, ProtectBox, SizeMethod } from '../contracts/types'
+import type { Aspect, Config, Provider, ProtectBox, SizeMethod } from '../contracts/types'
 import { SHEETS } from '../contracts/load'
 import { modelOn, type Sheets } from '../capabilities'
 import { cropBox, safeFracs, type Fracs } from './crop'
 import type { PlanRow } from './formats'
 
 /** Methods built now, and the build each other one waits for. */
-export const RUNNABLE: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])
-export const WAITS_FOR: Partial<Record<SizeMethod, string>> = {
+const RUNNABLE: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])
+const WAITS_FOR: Partial<Record<SizeMethod, string>> = {
   nearest: 'a later build', reedit: 'the Film node\'s Make all sizes', reframe: 'the Film node\'s Make all sizes',
 }
 /** The methods a still can be changed to on its tile. */
@@ -31,7 +31,7 @@ export const METHOD_WORD: Record<SizeMethod, string> = {
 }
 
 /** Below this share of the size filled by the master, an extend leaves the subject small: regenerate (Resize on canvas pictures). */
-export const REGENERATE_BELOW = 0.35
+const REGENERATE_BELOW = 0.35
 /**
  * The same, for Make all sizes (2026-11-03, art-director): lower, because a regenerate draws a new picture that rarely
  * matches the master, so it is the last resort; an extend keeps the master's own pixels.
@@ -42,7 +42,7 @@ export const SET_REGENERATE_BELOW = 0.25
  * steps_needed and extend_fits: the same numbers). Past that (16:9 to 9:16 is 3.2 times) the bands were seeded with
  * mirrored shapes the model kept, four suns stacked (UAT round 4 S1-1): it is not an extend, it is a Redraw at that shape.
  */
-export const EXTEND_STEP_GROWTH = 0.35
+const EXTEND_STEP_GROWTH = 0.35
 export const EXTEND_STEPS_MAX = 3
 
 /** How many extend steps of at most 35 % reach `target` from `master` (uncapped; 1 for the same shape). */
@@ -56,7 +56,7 @@ export function extendSteps(master: Aspect, target: Aspect): number {
 export const extendFits = (master: Aspect, target: Aspect): boolean => extendSteps(master, target) <= EXTEND_STEPS_MAX
 
 /** A display banner this long or this tall is laid out on a brand colour field. */
-export const STRIP = 3
+const STRIP = 3
 
 export interface Master { w: number; h: number; media: 'image' | 'video' }
 
@@ -74,14 +74,6 @@ export interface MethodChoice {
 }
 
 type ResizeSpec = { model: string; label?: string; method?: SizeMethod; alternates?: { model: string; label?: string; method?: SizeMethod }[] }
-
-/** The paid methods a capability sheet offers for resize (its method field; contracts check.py). */
-export function sheetMethods(sheet: CapabilitySheet | undefined): Set<SizeMethod> {
-  const spec = (sheet?.ops as Record<string, ResizeSpec | undefined> | undefined)?.resize
-  const out = new Set<SizeMethod>()
-  for (const s of spec ? [spec, ...(spec.alternates ?? [])] : []) if (s.method) out.add(s.method)
-  return out
-}
 
 /** The model a paid method runs on, in the tray's and the tile's words ("Ideogram 4.5"). */
 export interface MethodModel { provider: Provider; model: string; label: string }
@@ -157,7 +149,7 @@ export function methodFor(row: PlanRow, master: Master, protect: readonly Protec
 }
 
 /** Auto on a loose picture (features/resize-selection.clan): a crop keeps at least this share of it. */
-export const AUTO_CROP_KEEPS = 0.8
+const AUTO_CROP_KEEPS = 0.8
 
 /**
  * Auto for Resize… on canvas pictures, which have no protected boxes: the rule table's order. Crop when

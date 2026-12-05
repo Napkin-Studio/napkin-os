@@ -15,7 +15,7 @@ export const HANDLES: readonly Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw'
 export const ROLE_WORD: Record<Role, string> = { subject: 'Subject', product: 'Product', other: 'Something else' }
 
 /** The label a box wears until the person names it. */
-export function defaultLabel(role: Role): string {
+function defaultLabel(role: Role): string {
   return role === 'other' ? 'keep' : role
 }
 

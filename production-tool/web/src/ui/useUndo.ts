@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export const UNDO_MS = 8000
+const UNDO_MS = 8000
 
 export interface UndoOffer {
   /** What it says before "Undo" ("Shot 2 deleted"). */
