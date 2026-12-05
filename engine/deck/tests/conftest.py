@@ -98,3 +98,10 @@ def build_demo():
             run_deck.subprocess.run, run_deck._soffice = saved
         return Path(out)
     return build
+
+
+@pytest.fixture(autouse=True)
+def _no_retry_pause(monkeypatch):
+    """Package 03: a deck call's transport retry waits 2 s, then 8 s. Tests script the faults, so they retry at once."""
+    from deck import stages
+    monkeypatch.setattr(stages, "TRANSIENT_BACKOFF", (0.0, 0.0))

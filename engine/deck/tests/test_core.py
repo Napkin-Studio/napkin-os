@@ -5,6 +5,7 @@ stubbed brief_llm and recorded JSON; every client is invented (Lumen Water, Fern
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import types
@@ -381,6 +382,7 @@ def _fake_llm(monkeypatch, replies, ledger=None):
 
     mod.NoClaudeAvailable, mod._stats_scope, mod._loads_lenient, mod._json_call = NoClaudeAvailable, Scope, loads, json_call
     mod.pinned_effort = PinnedEffort
+    mod.call_options = lambda **opts: contextlib.nullcontext()   # package 03: the deck's SDK options (test_calls_survive checks them)
     monkeypatch.setitem(sys.modules, "brief_llm", mod)
     return calls
 
