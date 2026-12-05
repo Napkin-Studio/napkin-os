@@ -338,6 +338,27 @@ def number_corpus(deck: dict, inp) -> set:
     return corpus
 
 
+#: A clock time or a duration's minutes: "1 hour 05", "2 hours 10 minutes", "9:05", "9.05 am". The leading hours figure stays a figure;
+#: the minutes (and the clock time as a whole) are the way a time is written, not a quantity someone must cite.
+_MINUTES_PART = re.compile(r"(?<=\bhours )\d{1,2}\b|(?<=\bhour )\d{1,2}\b|(?<=\bhrs )\d{1,2}\b|(?<=\bhr )\d{1,2}\b", re.I)
+_CLOCK = re.compile(r"\b\d{1,2}[:.]\d{2}\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b", re.I)
+_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+def _figure_text(text: str, sl: dict, meta: dict) -> str:
+    """The text a number is read from for numbers_uncited / numbers_trace: with the client's and project's names taken out
+    (digits in a name are not figures), the minutes of a time and clock times taken out, and on the cover a year (a title is a label).
+    Any other number stays, so a real unsourced figure is still found."""
+    for name in (meta.get("client"), meta.get("project")):
+        if name and len(str(name).strip()) >= 2:
+            text = re.sub(re.escape(str(name).strip()), " ", text, flags=re.I)
+    text = _CLOCK.sub(" ", text)
+    text = _MINUTES_PART.sub(" ", text)
+    if sl.get("type") == "title":
+        text = _YEAR.sub(" ", text)
+    return text
+
+
 def slide_allowed(sl: dict, R) -> set:
     """The numbers a slide's own refs license (a ref that resolves to nothing licenses none)."""
     allowed = set()
@@ -390,7 +411,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         for text, basis in _texts(sl):
             if basis in ("creative", "proposal", "meta"):
                 continue
-            for n in numbers_in(text):
+            for n in numbers_in(_figure_text(str(text), sl, deck["meta"])):
                 if n in allowed or n in (0.0, 1.0) or round(n / 1000, 4) in allowed:   # $788K from a cited $0.788M
                     continue
                 if not untraced(n, allowed, corpus):
