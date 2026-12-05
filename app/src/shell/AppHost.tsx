@@ -393,9 +393,9 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
       onOpen: onOpenDocument,
       onNew: onStartFresh,
       onAll: onToolPage?.run,
-      ...(toolKey === 'territories' && onNewFrom ? {
+      ...((toolKey === 'territories' || toolKey === 'ideation') && onNewFrom ? {
         sources: { briefs: rowsOf('brief'), research: rowsOf('research') },
-        onNewFrom: (path: string) => onNewFrom(path, 'ie.napkin.territories'),
+        onNewFrom: (path: string) => onNewFrom(path, toolKey === 'ideation' ? 'ie.napkin.ideation' : 'ie.napkin.territories'),
       } : {}),
     }
   }, [docClient, library, toolKey, client?.name, docPath, onOpenDocument, onStartFresh, onToolPage, onNewFrom])

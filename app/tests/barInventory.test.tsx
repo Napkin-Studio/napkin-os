@@ -713,9 +713,9 @@ test('the plate opens its card: All <nouns> and New move there from ⋯ and Port
   assert.ok(!labels(docMenuItems(doc({ onToolPage: toolPage, card }))).includes('All briefs for Copperell Home'), 'not in ⋯')
   assert.equal(portals(doc({ onStartFresh: noop, card })).fresh, null, 'not in Portals')
   assert.match(line(doc({ card })), /data-testid="plate"[^>]*aria-haspopup="dialog" aria-expanded="false"/, 'the plate opens the card')
-  // Its source has the card's rows, How it works and New Territories from… (the model is tests/toolCard.test.ts).
+  // Its source has the card's rows, How it works and the picker (New Territories from…; the model is tests/toolCard.test.ts).
   const src = readFileSync('src/frame/ToolCard.tsx', 'utf8')
-  for (const want of ['data-testid="card-new"', 'data-testid="card-all"', 'data-testid="card-how"', 'New Territories from…', 'data-testid="how-it-works"']) assert.ok(src.includes(want), want)
+  for (const want of ['data-testid="card-new"', 'data-testid="card-all"', 'data-testid="card-how"', 'card.pickLabel', 'data-testid="how-it-works"']) assert.ok(src.includes(want), want)
 })
 
 test('the plate wears an amber dot when another of this client\'s documents in the tool needs you, and says why', () => {

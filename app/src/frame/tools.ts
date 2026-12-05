@@ -2,19 +2,20 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The five tools as the OS frame names them (docs/os-frame/BUILD-PLAN.md).
+// The tools as the OS frame names them (docs/os-frame/BUILD-PLAN.md).
 // The frame is shared by the shell and the Production Tool, so this folder
 // imports nothing from the host or the shell: plain data and plain words.
 
-export type ToolKey = 'research' | 'brief' | 'territories' | 'prod' | 'deck'
+export type ToolKey = 'research' | 'brief' | 'ideation' | 'territories' | 'prod' | 'deck'
 
 /** The order the frame lists the tools in, everywhere (Deck last). */
-export const TOOL_ORDER: readonly ToolKey[] = ['research', 'brief', 'territories', 'prod', 'deck']
+export const TOOL_ORDER: readonly ToolKey[] = ['research', 'brief', 'ideation', 'territories', 'prod', 'deck']
 
 /** Each tool's name, as the plate and Portals say it. */
 export const TOOL_NAME: Record<ToolKey, string> = {
   research: 'Research',
   brief: 'Brief',
+  ideation: 'Ideation',
   territories: 'Territories',
   prod: 'Production',
   deck: 'Deck',
@@ -23,6 +24,7 @@ export const TOOL_NAME: Record<ToolKey, string> = {
 const APP_TOOL: Record<string, ToolKey> = {
   'ie.napkin.campaign-research': 'research',
   'ie.napkin.brief-maker': 'brief',
+  'ie.napkin.ideation': 'ideation',
   'ie.napkin.territories': 'territories',
   'ie.napkin.production': 'prod',
   // The retired Advertising Studio: its films are Production's work.
@@ -35,7 +37,7 @@ export function toolOfAppId(appId: string | null | undefined): ToolKey | null {
   return (appId && APP_TOOL[appId]) || null
 }
 
-/** A tool key from a looser string ("brief", "prod"); null when it is not one of the five. */
+/** A tool key from a looser string ("brief", "prod"); null when it is not one of the frame's. */
 export function asToolKey(key: string | null | undefined): ToolKey | null {
   return key && (TOOL_ORDER as readonly string[]).includes(key) ? (key as ToolKey) : null
 }
@@ -45,6 +47,7 @@ export function docNoun(tool: ToolKey | null): { one: string; this: string } {
   switch (tool) {
     case 'brief': return { one: 'brief', this: 'this brief' }
     case 'research': return { one: 'research', this: 'this research' }
+    case 'ideation': return { one: 'board', this: 'this board' }
     case 'territories': return { one: 'set of routes', this: 'these routes' }
     case 'prod': return { one: 'production', this: 'this production' }
     case 'deck': return { one: 'deck', this: 'this deck' }
@@ -64,7 +67,7 @@ export function shortTool(name: string): string {
  */
 export function spinHint(t: { app_id: string; name: string; map?: string | null }, noun: string): string {
   const id = `${t.app_id} ${t.name}`
-  // From Territories, the tools take the greenlit routes (its page says so).
+  // From Territories and Ideation, the tools take the greenlit routes (their pages say so).
   if (noun === 'routes') {
     if (/deck/i.test(id)) return 'A board deck of the greenlit routes'
     if (/advertising|film|production/i.test(id)) return 'Films and stills of the greenlit routes'
@@ -80,5 +83,5 @@ export function spinHint(t: { app_id: string; name: string; map?: string | null 
 
 /** The open document's kind as {@link spinHint} says it. */
 export function hintNoun(tool: ToolKey | null): string {
-  return tool === 'brief' ? 'brief' : tool === 'research' ? 'report' : tool === 'territories' ? 'routes' : 'one'
+  return tool === 'brief' ? 'brief' : tool === 'research' ? 'report' : tool === 'territories' || tool === 'ideation' ? 'routes' : 'one'
 }
