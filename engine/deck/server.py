@@ -77,6 +77,16 @@ CURRENT = "current.json"
 #: What a segment the restart cut short says: the stages written before it stay, so building again picks up from there.
 RESTARTED = ("The deck engine restarted while this deck was building. Build the deck again: it picks up from the last finished step, "
              "and nothing already paid for is paid again.")
+#: Package 03: what the run says when the server picked a segment up again by itself (once), and when a segment ran past its deadline.
+RESUMED = "The model service dropped out during a step. The engine picked the deck up again by itself from the last finished step (once)."
+RESTART_RESUMED = "The deck engine restarted while this deck was building. It picked the deck up again by itself from the last finished step."
+DEADLINE = ("This step ran past its time limit, so the engine stopped waiting for it. Build the deck again: it picks up from the last "
+            "finished step, and nothing already paid for is paid again.")
+#: A segment's longest life (NAPKIN_DECK_SEGMENT_MAX_S): a hung call cannot hold a deck for ever. A model request is bounded at 600 s
+#: (stages.CALL_TIMEOUT_S) with two retries; the final segment can add 600 s of picture polling. One hour covers that with room.
+SEGMENT_MAX_S = 3600.0
+#: The request a running segment came from, kept beside the document (without its secrets) so a restarted engine resumes it once.
+RESUME = "resume.json"
 CONTENT = {".html": "text/html; charset=utf-8", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
            ".pdf": "application/pdf", ".json": "application/json"}
 
@@ -95,8 +105,12 @@ class Cap:
 
     def __init__(self, max_usd: float, already: float = 0.0):
         self.max_usd, self.spent = float(max_usd), float(already)
+        self.lost = 0.0         # what calls that failed spent (package 03: a resume counts it)
+        self.stopped = None     # a message once the segment ran past its deadline: no further paid call
 
     def check(self) -> None:
+        if self.stopped:
+            raise Refused(504, "deadline", self.stopped)
         if self.spent >= self.max_usd:
             raise Refused(402, "cost_cap", f"The run stopped at its cost cap of {self.max_usd:.2f} USD (spent {self.spent:.2f}). "
                                            "Raise NAPKIN_DECK_MAX_USD to go on; what was written stays.")
@@ -185,6 +199,10 @@ class Settings:
             self.max_runs = max(1, int(e.get("NAPKIN_DECK_MAX_RUNS") or DEFAULT_MAX_RUNS))
         except ValueError:
             self.max_runs = DEFAULT_MAX_RUNS
+        try:
+            self.segment_max_s = max(1.0, float(e.get("NAPKIN_DECK_SEGMENT_MAX_S") or SEGMENT_MAX_S))
+        except ValueError:
+            self.segment_max_s = SEGMENT_MAX_S
 
 
 #: A Production file sent for a document: a .clan or the export zip, at most the importer's .clan cap (64 MB; the middleware's own body cap
@@ -507,10 +525,14 @@ class Doc:
         self.pay: dict | None = None
         self.cost = 0.0
         self.images: dict | None = None   # run.images: the picture cards the person reads (engine-owned)
+        self.gen = 0                      # package 03: which segment is this document's own; an older thread never writes its state
+        self.expired = -1                 # the gen of a segment that ran past its deadline (its thread may still be finishing a call)
+        self.cap = None                   # the running live segment's cost cap (the deadline stops its next paid call)
+        self.lost = 0.0                   # what the running segment's failed calls spent (a resume counts it in the cap)
 
     def running(self) -> bool:
-        """A segment of this document is going (or waits for a slot)."""
-        return bool(self.thread and self.thread.is_alive())
+        """A segment of this document is going (or waits for a slot). One past its deadline is not: the document may build again."""
+        return bool(self.thread and self.thread.is_alive()) and self.expired != self.gen
 
     @property
     def stages(self) -> Path:
@@ -537,7 +559,7 @@ class Server:
         return {"ok": True, "live": self.s.live, "replay": bool(self.s.replay and self.s.replay.is_dir()), "max_usd": self.s.max_usd,
                 "max_runs": self.s.max_runs, "building": building, "waiting": waiting, "types": type_offers()}
 
-    def run(self, body: dict) -> dict:
+    def run(self, body: dict, _resumed: int = 0) -> dict:
         req = validate_request(body, self.s)
         with self.lock:
             d = self.docs.setdefault(req["doc"], Doc(self.s.data / req["doc"], req["doc"]))
@@ -569,7 +591,9 @@ class Server:
                                                   "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
             d.state, d.held, d.current, d.started = "building", None, None, time.time()
             d.until = until
+            d.gen += 1
             self.write_status(d)
+            self.keep_resume(d, body, _resumed)
             d.thread = threading.Thread(target=self.segment, args=(d, req, until), daemon=True, name=f"deck-{d.name}")
             d.thread.start()
             return self.view(d)
@@ -765,7 +789,11 @@ class Server:
         return "validate" if not (d.out / "deck.json").exists() else "render_pptx"
 
     # -- one segment, in a thread --
-    def segment(self, d: Doc, req: dict, until: str | None) -> None:
+    def segment(self, d: Doc, req: dict, until: str | None, gen: int | None = None) -> None:
+        """Run one segment. Package 03: a segment whose model call failed on the transport after every retry is picked up again ONCE, by
+        itself, from the stage files (inside the cost cap, counting what the failed tries spent); a segment past its deadline is let go
+        (expire); only this document's current segment ever writes its state."""
+        gen = d.gen if gen is None else gen   # read before any wait: run() set it, and no newer segment starts while this one owns the document
         if not self.slots.acquire(blocking=False):   # at the limit: wait for another document's segment to end, then start by itself
             with self.lock:
                 self.waiting.add(d.name)
@@ -774,33 +802,145 @@ class Server:
             with self.lock:
                 self.waiting.discard(d.name)
                 d.started = time.time()
+        timer = threading.Timer(self.s.segment_max_s, self.expire, args=(d, gen))
+        timer.daemon = True
+        timer.start()
+        lost = 0.0
         try:
-            self.seed(d, req, until)
-            inp = self.load_inputs(d, req)
-            d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
-                         "production": bool(req.get("production_upstream"))}   # the Brief row shows when a brief came in (from upstream too)
-            rep = self.call_engine(d, req, until)
-            gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
-            if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
-                until = "d"
-                rep = self.call_engine(d, req, until)
-            with self.lock:
-                if until:
-                    d.state, d.held = "gate", next(g for s, g in plan_for(req["kind"], req.get("type_stages")) if s == until)
-                else:
-                    d.pay = rs.payload(d.out, rep, inp, live=req["mode"] == "live")
-                    d.state, d.held = "done", None
-                d.error, d.cost = None, rs.spent(d.stages)
-                d.images = self.images_view(d)
-        except Refused as e:
-            self.fail(d, e.message, retryable=e.kind != "cost_cap")
-        except BaseException as e:   # noqa: BLE001 - a failing engine ends the job as failed with its message, never a mock success
-            traceback.print_exc()
-            self.fail(d, f"{type(e).__name__}: {e}"[:600] if not isinstance(e, SystemExit) else f"the engine refused the run: {e.code}"[:600], retryable=True)
+            for attempt in (0, 1):
+                try:
+                    self.run_segment(d, req, until, gen, lost)
+                    break
+                except Refused as e:
+                    self.fail(d, e.message, retryable=e.kind != "cost_cap", gen=gen)
+                    break
+                except BaseException as e:   # noqa: BLE001 - a failing engine ends the job as failed with its message, never a mock success
+                    lost += float((getattr(e, "usage", None) or {}).get("usd") or 0)
+                    if attempt == 0 and self.may_resume(d, req, e, gen, lost):
+                        print(f"deck-server: {d.name}: resuming once after a transport fault: {e}"[:400], file=sys.stderr)
+                        with self.lock:
+                            d.notices.append(RESUMED)
+                        continue
+                    traceback.print_exc()
+                    if isinstance(e, run_deck.RenderFailed):   # the run wrote its report before the files failed: its skipped lines still show
+                        with self.lock:
+                            self.note_skips(d, rs.read_json(d.out / "report.json"))
+                    self.fail(d, self.failure_message(e), retryable=True, gen=gen)
+                    break
         finally:
+            timer.cancel()
             self.slots.release()
+            self.drop_resume(d, gen)
             with self.lock:
-                self.write_status(d)
+                if d.gen == gen and d.expired != gen:
+                    self.write_status(d)
+
+    def run_segment(self, d: Doc, req: dict, until: str | None, gen: int, lost: float = 0.0) -> None:
+        """The segment's work: seed a replay, read the inputs, run the engine to the stop, and set the state (this segment's own only)."""
+        self.seed(d, req, until)
+        inp = self.load_inputs(d, req)
+        d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
+                     "production": bool(req.get("production_upstream"))}   # the Brief row shows when a brief came in (from upstream too)
+        d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
+        rep = self.call_engine(d, req, until)
+        gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
+        if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
+            until = "d"
+            rep = self.call_engine(d, req, until)
+        with self.lock:
+            if d.gen != gen or d.expired == gen:   # let go at its deadline, or a newer segment owns the document now
+                return
+            self.note_skips(d, rep)
+            if until:
+                d.state, d.held = "gate", next(g for s, g in plan_for(req["kind"], req.get("type_stages")) if s == until)
+            else:
+                d.pay = rs.payload(d.out, rep, inp, live=req["mode"] == "live")
+                d.state, d.held = "done", None
+            d.error, d.cost = None, rs.spent(d.stages)
+            d.images = self.images_view(d)
+
+    @staticmethod
+    def note_skips(d: Doc, rep) -> None:
+        """Package 03: each optional step the run skipped (report.json ``skipped``) as a notice the page shows, in its own words, once."""
+        for x in ((rep.get("skipped") if isinstance(rep, dict) else None) or []):
+            line = str(x.get("reason") or "").strip()
+            if line and line not in d.notices:
+                d.notices.append(line)
+
+    def may_resume(self, d: Doc, req: dict, e: BaseException, gen: int, lost: float) -> bool:
+        """One automatic resume: only for a model call that failed on the transport (timeout, dropped connection, 5xx) after its retries,
+        only while this segment owns the document, and only while the run is inside its cost cap with the failed tries counted."""
+        if not getattr(e, "transient", False) or d.gen != gen or d.expired == gen:
+            return False
+        if req["mode"] == "live":
+            try:
+                Cap(self.s.max_usd, rs.spent(d.stages) + lost).check()
+            except Refused:
+                return False
+        return True
+
+    @staticmethod
+    def failure_message(e: BaseException) -> str:
+        """What a failed segment says: a render failure in its own words (the deck is kept), else the engine's error."""
+        if isinstance(e, run_deck.RenderFailed):
+            return str(e)[:600]
+        if isinstance(e, SystemExit):
+            return f"the engine refused the run: {e.code}"[:600]
+        return f"{type(e).__name__}: {e}"[:600]
+
+    def expire(self, d: Doc, gen: int) -> None:
+        """The segment ran past NAPKIN_DECK_SEGMENT_MAX_S: the document fails (retryable) and may build again; the old thread's next paid
+        call is refused (its cap is stopped) and it never writes the document's state. A call already under way ends at its own timeout."""
+        with self.lock:
+            if d.gen != gen or d.state != "building":
+                return
+            d.expired = gen
+            if d.cap is not None:
+                d.cap.stopped = DEADLINE
+            self.fail(d, DEADLINE, retryable=True)
+            self.write_status(d)
+        print(f"deck-server: {d.name}: segment past its deadline ({self.s.segment_max_s:.0f} s), let go", file=sys.stderr)
+
+    # -- a restarted engine picks a cut segment up again, once --
+    def keep_resume(self, d: Doc, body: dict, resumed: int = 0) -> None:
+        """Keep the request a segment starts from (``<data>/<doc>/resume.json``), without the relay pass (a secret), so a restarted engine
+        can start it again once (resume_interrupted). Removed when the segment ends, whatever its end."""
+        try:
+            keep = {k: v for k, v in body.items() if k != "production_assets"}
+            d.root.mkdir(parents=True, exist_ok=True)
+            tmp = d.root / (RESUME + ".tmp")
+            tmp.write_text(json.dumps({"body": keep, "resumed": int(resumed), "gen": d.gen}, ensure_ascii=False, default=str))
+            tmp.replace(d.root / RESUME)
+        except (OSError, TypeError, ValueError):
+            pass
+
+    def drop_resume(self, d: Doc, gen: int) -> None:
+        rec = rs.read_json(d.root / RESUME)
+        if isinstance(rec, dict) and rec.get("gen") == gen:
+            (d.root / RESUME).unlink(missing_ok=True)
+
+    def resume_interrupted(self) -> list[str]:
+        """At start-up: every document whose segment the last engine was running when it stopped (its resume.json is still there) is
+        started again from its stage files, once (a second cut leaves it failed, retryable, as before). Returns the documents resumed."""
+        out = []
+        for rf in sorted(self.s.data.glob(f"*/{RESUME}")):
+            rec = rs.read_json(rf)
+            name = rf.parent.name
+            rf.unlink(missing_ok=True)
+            if not isinstance(rec, dict) or not isinstance(rec.get("body"), dict) or int(rec.get("resumed") or 0) >= 1:
+                continue
+            try:
+                safe_name(name)
+                d = self.doc(name)   # restore(): the cut segment reads failed, RESTARTED
+                if d is None or d.state != "failed" or (d.error or {}).get("message") != RESTARTED:
+                    continue
+                self.run(rec["body"], _resumed=1)
+                with self.lock:
+                    self.docs[name].notices.append(RESTART_RESUMED)
+                out.append(name)
+            except Exception as e:   # noqa: BLE001 - a resume that cannot start leaves the document as restore() left it
+                print(f"deck-server: {name}: not resumed after the restart: {e}"[:300], file=sys.stderr)
+        return out
 
     def load_inputs(self, d: Doc, req: dict):
         """The engine's own reading of the inputs (no model): what the rows under 'Read the inputs' say, and what the evidence resolves against."""
@@ -1016,7 +1156,7 @@ class Server:
             argv.append("--live")
         argv += self.image_args(d, req, until)
         err = io.StringIO()
-        restore = self.guard_live(d, req) if req["mode"] == "live" else None
+        restore = self.guard_live(d, req, d.lost) if req["mode"] == "live" else None
         unnote = self.with_notes(gate_edit.take_notes(d.stages)) if req["mode"] == "live" else None   # deck-gate-edits: a retry's note, an own idea
         try:
             with capture() as err, prod_picker.use_relay(req.get("production_assets")):
@@ -1099,12 +1239,14 @@ class Server:
         spent = max([c.get("spent_usd", 0) for c in (plan.get("cards") or {}).values()] or [0])
         return {"state": "card" if cards else "idle", "cards": cards, "spent_usd": spent, "cap_usd": plan.get("cap_usd")}
 
-    def guard_live(self, d: Doc, req: dict):
+    def guard_live(self, d: Doc, req: dict, lost: float = 0.0):
         """Live only: every paid model call first asks the cap, and adds what it cost, so a run stops at NAPKIN_DECK_MAX_USD. Runs build side
         by side, so the model call is wrapped once while any live run is going, and the wrapper asks the cap of the run on the calling thread
         (deck stages call the model on the segment's own thread). Returns the undo for this run."""
         from . import stages
-        _RUN_CAP.cap = Cap(self.s.max_usd, rs.spent(d.stages))
+        _RUN_CAP.cap = d.cap = Cap(self.s.max_usd, rs.spent(d.stages) + lost)   # lost: what this segment's failed tries spent (package 03)
+        if d.expired == d.gen:
+            d.cap.stopped = DEADLINE
         with _GUARD_LOCK:
             if _GUARD["users"] == 0 or stages._call is not _GUARD["wrapper"]:
                 orig = stages._call
@@ -1113,7 +1255,14 @@ class Server:
                     cap = getattr(_RUN_CAP, "cap", None)
                     if cap:
                         cap.check()
-                    obj, usage = orig(stage, user, system)
+                    try:
+                        obj, usage = orig(stage, user, system)
+                    except Exception as e:   # package 03: a call that failed still spent (bad replies, a repair call): the cap counts it
+                        if cap:
+                            u = float((getattr(e, "usage", None) or {}).get("usd") or 0)
+                            cap.add(u)
+                            cap.lost += u
+                        raise
                     if cap:
                         cap.add((usage or {}).get("usd"))
                     return obj, usage
@@ -1123,6 +1272,7 @@ class Server:
 
         def restore():
             _RUN_CAP.cap = None
+            d.cap = None
             with _GUARD_LOCK:
                 _GUARD["users"] -= 1
                 if _GUARD["users"] == 0:
@@ -1131,8 +1281,10 @@ class Server:
                     _GUARD.update(orig=None, wrapper=None)
         return restore
 
-    def fail(self, d: Doc, message: str, retryable: bool) -> None:
+    def fail(self, d: Doc, message: str, retryable: bool, gen: int | None = None) -> None:
         with self.lock:
+            if gen is not None and (d.gen != gen or d.expired == gen):   # an older segment, or one let go at its deadline: not its to say
+                return
             cur = d.current or self.guess_step(d) or "load"
             row = rs.STEP_ROW.get(cur, "inputs")
             d.state, d.held, d.pay = "failed", None, None
@@ -1167,6 +1319,7 @@ class Server:
 def make_handler(server: Server):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        deck_server = server   # main() asks it to resume what a restart cut
 
         def log_message(self, fmt, *args):
             sys.stderr.write("deck-server: " + (fmt % args) + "\n")
@@ -1232,6 +1385,7 @@ def serve(settings: Settings | None = None) -> ThreadingHTTPServer:
 def main() -> int:
     s = Settings()
     httpd = serve(s)
+    httpd.RequestHandlerClass.deck_server.resume_interrupted()   # package 03: a segment the last engine was running starts again, once
     mode = "live runs allowed" if s.live else "live off"
     sys.stderr.write(f"Deck Maker engine server on http://127.0.0.1:{s.port} ({mode}; replay {'from ' + str(s.replay) if s.replay else 'off'}; cap {s.max_usd:.2f} USD)\n")
     try:
