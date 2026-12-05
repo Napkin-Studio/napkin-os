@@ -634,7 +634,7 @@ fn spinoff_from(
     Ok(Change::create(out, bytes))
 }
 
-/// A spin-off carries the Brand Clan the source holds (`lineage.attached`) and the logo files its attach copied
+/// A spin-off carries the Brand Clan the source holds (`lineage.attached`) and the picture files its attach copied
 /// ([`brand_logo_entry`]); a workspace with a file store carries those files as links, which the deck's carrier
 /// (`ops::read::brand_upstream`, a read of the archive alone) cannot follow, so a deck made by Continue in wore the
 /// Brand Clan's colours with no logo (UAT 5-tool run, 2026-11-26). They are put back inside, as attach puts them.
@@ -1515,8 +1515,8 @@ pub fn attach_change(
     }
     let out = clan_sdk::attach(doc.clan(), source.clan())?;
     let bytes = with_projection(out.bytes)?;
-    // A Brand Clan's logo files travel with its frozen copy (owner 2026-11-24, "Yes it reaches deck"): attach takes
-    // shared/data.yaml only, so the files its logos name are copied too, for the deck to place.
+    // A Brand Clan's logo and example files travel with its frozen copy: attach takes shared/data.yaml only, so the
+    // files its pictures name are copied too, for the deck to place.
     let bytes = with_brand_logos(store, source.clan(), source_document_id, bytes)?;
     let bytes = attribute_attach(bytes, doc.clan(), ctx)?;
     let after = ClanFile::from_bytes(bytes.clone())?;
@@ -1545,15 +1545,15 @@ pub fn attach_change(
     Ok((change, reply))
 }
 
-/// Where a Brand Clan's logo file sits in a work document that holds it: `human/assets/brand/<brand document id>/<file name>`.
-/// The deck reads the logo from here (contract brand-clan.md section 8).
+/// Where a Brand Clan picture file sits in a work document that holds it: `human/assets/brand/<brand document id>/<file name>`.
+/// The deck reads logos and example pictures from here (contract brand-clan.md section 8).
 pub fn brand_logo_entry(brand_document_id: &str, asset: &str) -> String {
     let name = asset.rsplit('/').next().unwrap_or(asset);
     format!("human/assets/brand/{brand_document_id}/{name}")
 }
 
-/// Copy the files a Brand Clan's published logos name (`visual.logos[].asset`) into `bytes` (the work document after
-/// attach), under [`brand_logo_entry`]. Anything that is not a Brand Clan, or a logo whose file cannot be read, is left
+/// Copy the files a Brand Clan's published logos and imagery examples name into `bytes` (the work document after
+/// attach), under [`brand_logo_entry`]. Anything that is not a Brand Clan, or a picture whose file cannot be read, is left
 /// as it is: the copy never blocks a link. A linked file is read from the store's blobs.
 fn with_brand_logos(
     store: &dyn DocStore,
@@ -1576,7 +1576,7 @@ fn with_brand_logos(
     else {
         return Ok(bytes);
     };
-    let assets: Vec<String> = data
+    let mut assets: Vec<String> = data
         .get("visual")
         .and_then(|v| v.get("logos"))
         .and_then(|l| l.as_sequence())
@@ -1587,6 +1587,15 @@ fn with_brand_logos(
                 .collect()
         })
         .unwrap_or_default();
+    assets.extend(
+        data.get("imagery")
+            .and_then(|v| v.get("examples"))
+            .and_then(|l| l.as_sequence())
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.get("asset").and_then(|a| a.as_str()).map(String::from))
+            .filter(|a| a.starts_with("human/assets/") && !a.contains("..")),
+    );
     let mut out = bytes;
     for asset in assets {
         let file = match source.manifest().file_by_path(&asset) {

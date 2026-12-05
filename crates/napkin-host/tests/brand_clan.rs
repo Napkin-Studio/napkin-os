@@ -997,7 +997,7 @@ fn competitors_found_by_research_are_a_draft_a_person_publishes() {
 /// Owner 2026-11-24, "Yes it reaches deck": a Brand Clan's logo FILES travel with its frozen copy, under
 /// human/assets/brand/<brand document id>/<file>, on attach and on Update, so the deck can place the logo.
 #[test]
-fn the_logo_files_travel_with_the_brand_clan_into_work() {
+fn the_logo_and_example_files_travel_with_the_brand_clan_into_work() {
     let s = store();
     let t = client(&s, "Tidewell");
     let z = zero(&s, &t);
@@ -1013,9 +1013,21 @@ fn the_logo_files_travel_with_the_brand_clan_into_work() {
     )
     .unwrap();
     let asset = put["path"].as_str().unwrap().to_string();
+    let example_png = b"\x89PNG\r\n\x1a\nexample".to_vec();
+    let example_put = call_json_bytes(
+        &s,
+        &me(),
+        "asset.put",
+        json!({"path": path, "name": "example.png"}),
+        example_png.clone(),
+    )
+    .unwrap();
+    let example_asset = example_put["path"].as_str().unwrap().to_string();
     let mut cand = z["data"].clone();
     cand.as_object_mut().unwrap().remove("kit");
     cand["visual"]["logos"] = json!([{"id": "wordmark-dark", "label": "Wordmark, dark ground", "variant": "dark", "asset": asset}]);
+    cand["imagery"]["examples"] =
+        json!([{"id": "example", "asset": example_asset, "rights": "own"}]);
     ok(
         &s,
         &me(),
@@ -1039,6 +1051,12 @@ fn the_logo_files_travel_with_the_brand_clan_into_work() {
         Some(&svg[..]),
         "the logo file is in the work document"
     );
+    let example_at = napkin_host::library::brand_logo_entry(&brand_id, &example_asset);
+    assert_eq!(
+        entry(&s, brief.as_str(), &example_at).as_deref(),
+        Some(&example_png[..]),
+        "the example picture file is in the work document"
+    );
     // a new logo published later reaches work only when a person presses Update
     let svg2 = b"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><circle r='5' cx='5' cy='5'/></svg>".to_vec();
     let put2 = call_json_bytes(
@@ -1054,6 +1072,17 @@ fn the_logo_files_travel_with_the_brand_clan_into_work() {
     let mut cand2 = v2["data"].clone();
     cand2.as_object_mut().unwrap().remove("kit");
     cand2["visual"]["logos"][0]["asset"] = json!(asset2);
+    let example_png2 = b"\x89PNG\r\n\x1a\nexample2".to_vec();
+    let example_put2 = call_json_bytes(
+        &s,
+        &me(),
+        "asset.put",
+        json!({"path": path, "name": "example-2.png"}),
+        example_png2.clone(),
+    )
+    .unwrap();
+    let example_asset2 = example_put2["path"].as_str().unwrap().to_string();
+    cand2["imagery"]["examples"][0]["asset"] = json!(example_asset2);
     ok(
         &s,
         &me(),
@@ -1067,10 +1096,16 @@ fn the_logo_files_travel_with_the_brand_clan_into_work() {
         json!({"path": path, "expect_version": 2}),
     );
     let logo_at2 = napkin_host::library::brand_logo_entry(&brand_id, &asset2);
+    let example_at2 = napkin_host::library::brand_logo_entry(&brand_id, &example_asset2);
     assert_eq!(
         entry(&s, brief.as_str(), &logo_at2),
         None,
         "not before Update"
+    );
+    assert_eq!(
+        entry(&s, brief.as_str(), &example_at2),
+        None,
+        "new example file waits for Update"
     );
     ok(
         &s,
@@ -1082,6 +1117,11 @@ fn the_logo_files_travel_with_the_brand_clan_into_work() {
         entry(&s, brief.as_str(), &logo_at2).as_deref(),
         Some(&svg2[..]),
         "Update brings the new file"
+    );
+    assert_eq!(
+        entry(&s, brief.as_str(), &example_at2).as_deref(),
+        Some(&example_png2[..]),
+        "Update brings the new example file"
     );
 }
 
@@ -1105,10 +1145,22 @@ fn a_deck_is_sent_the_brand_clan_it_wears_and_its_logo_beside_the_index() {
     )
     .unwrap();
     let asset = put["path"].as_str().unwrap().to_string();
+    let example_png = b"\x89PNG\r\n\x1a\nexample".to_vec();
+    let example_put = call_json_bytes(
+        &s,
+        &me(),
+        "asset.put",
+        json!({"path": path, "name": "example.png"}),
+        example_png.clone(),
+    )
+    .unwrap();
+    let example_asset = example_put["path"].as_str().unwrap().to_string();
     let mut cand = z["data"].clone();
     cand.as_object_mut().unwrap().remove("kit");
     cand["visual"]["logos"] =
         json!([{"id": "wordmark", "label": "Wordmark", "variant": "dark", "asset": asset}]);
+    cand["imagery"]["examples"] =
+        json!([{"id": "example", "asset": example_asset, "rights": "licensed"}]);
     ok(
         &s,
         &me(),
@@ -1135,6 +1187,7 @@ fn a_deck_is_sent_the_brand_clan_it_wears_and_its_logo_beside_the_index() {
         .as_array()
         .is_some_and(|c| !c.is_empty()));
     let entry = napkin_host::library::brand_logo_entry(&brand_id, &asset);
+    let example_entry = napkin_host::library::brand_logo_entry(&brand_id, &example_asset);
     let b64 = carried["logos"][&entry]
         .as_str()
         .expect("the logo file goes with it");
@@ -1143,6 +1196,12 @@ fn a_deck_is_sent_the_brand_clan_it_wears_and_its_logo_beside_the_index() {
             .decode(b64)
             .unwrap(),
         png
+    );
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(carried["examples"][&example_entry].as_str().unwrap())
+            .unwrap(),
+        example_png
     );
     // a Brief wearing the same Brand Clan is not sent it whole: only the Deck's build reads it
     let brief = create_instance_for(&s, BRIEF, Some("Brief".into()), Some(&t)).unwrap();

@@ -92,8 +92,8 @@ name the stand-in, its port, or branch on which implementation answered.
   chain holds on its research names that document, and `marks_of` and the engine's marks check read it there. A mark naming a document
   the Deck does not hold is still refused.
 - **`brand_upstream`** (2026-11-25, acceptance A60): on a Deck Maker document that wears a Brand Clan (its `lineage.attached[]` entry of app
-  `ie.napkin.brand`), the host sends `{id, version, data, logos}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
-  logo files as the host copied them in on attach or Update (`logos`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of files).
+  `ie.napkin.brand`), the host sends `{id, version, data, logos, examples}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
+  logo and example files as the host copied them in on attach or Update (`logos` and `examples`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of logo files and 24 MB of example files).
   `build_deck@1` forwards it to the engine as `brand_upstream` (anything else is dropped), and the engine dresses the deck from it as from a
   deck document (`run_deck --brand-upstream`): the Brand Clan's colours, type and logo. Absent when the Deck wears none. (Before it, a deck
   whose Start said it wore the client's Brand Clan was built in the default look: the middleware saw only the index.)
