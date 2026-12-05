@@ -106,6 +106,9 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
   exportRows(exports: unknown, opts?: { hostPdf?: boolean }): { key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string }[]
   reportLine(data: unknown): { known: boolean; errors: number | null; line: string }
+  thumbsFromHtml(html: unknown): { w: number; h: number; css: string; fonts: string[]; ids: string[]; slides: Record<string, string> } | null
+  railThumb(sid: string, thumbs: unknown, pngs: unknown): { kind: string; src: string }
+  changedSinceBuilt(changes: unknown): Record<string, boolean>
 }
 type TypeCard = {
   id: string; label: string; one_line: string; kind: string; flag: string; default_format: string; target: number | null; cap: number | null; max: number
@@ -704,7 +707,9 @@ type Writes = { obj: Record<string, unknown>; action: string }[]
 type MountOpts = { apiProxy?: (kind: string, payload: { task: string; input: Record<string, unknown> }) => Promise<unknown>; timers?: boolean
   exportDoc?: (kind: string, name: string, html: string) => Promise<unknown>
   /** The document's manifest (window.__CLAN__.manifest) and the tab's session storage, for the job-ownership tests. */
-  manifest?: Record<string, unknown>; session?: Map<string, string> }
+  manifest?: Record<string, unknown>; session?: Map<string, string>
+  /** Browser globals the stub leaves out (deck-thumbnails: Element, IntersectionObserver, CSSStyleSheet). */
+  globals?: Record<string, unknown> }
 function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Record<string, unknown> = {}, opts: MountOpts = {}) {
   const writes: Writes = []
   const handlers: Record<string, ((e: unknown) => void)[]> = {}
@@ -727,7 +732,7 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
   const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
   const ss = opts.session
   const sessionStorage = ss ? { getItem: (k: string) => ss.get(k) ?? null, setItem: (k: string, v: string) => { ss.set(k, String(v)) }, removeItem: (k: string) => { ss.delete(k) } } : undefined
-  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date })
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date, ...(opts.globals || {}) })
   vm.runInContext(logicRun, ctx)
   vm.runInContext(src, ctx)
   const click = (attrs: Record<string, string>, id = '') =>
@@ -4161,4 +4166,178 @@ test('step cuts: the scripted default path is five clicks, and each gate still n
   assert.ok(r.app.innerHTML.includes('<main class="present">'))
   assert.ok(r.app.innerHTML.includes('data-export="pptx"'), 'Export sits on the same screen')
   assert.equal(clicks.length, 5)
+})
+
+// ── deck-thumbnails: the Review rail draws the engine's own slides (render_web's deck.html), small ─────────────────────────
+// A deck.html as render_web writes it: one <style> in the head (the theme on :root, the fonts as @font-face, the page-level html,body rule),
+// then one <section class="slide ..." id="sNN"> per slide on the stage, then the deck's own script.
+const FACE_SRC = 'data:font/ttf;base64,AAEAAA=='
+const builtDeck = (ids: string[], o: { stage?: string } = {}) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Fernley: Refill</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#14161B;--paper:#FFFFFF;--accent:#C2410C;--body:'Source Sans 3', Arial, sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--body);-webkit-font-smoothing:antialiased}
+.slide{position:absolute;inset:0;display:flex;flex-direction:column;padding:72px 112px 0;background:var(--paper);color:var(--ink);--s:1}
+.slide .body{display:flex}
+html,body{height:100%;background:#0e1319;overflow:hidden}
+.slide{opacity:0;visibility:hidden;pointer-events:none}
+.rv,.w{opacity:0}
+@import url(https://evil.example/x.css);
+@font-face{font-family:'Archivo';font-weight:100 900;src:local('Archivo'),url(${FACE_SRC}) format('truetype')}
+@font-face{font-family:'Source Sans 3';font-weight:200 900;src:local('Source Sans 3'),url(${FACE_SRC}) format('truetype')}${o.stage || ''}
+</style></head>
+<body><div id="app"><div id="view"><div id="bar"></div><div id="stage">
+${ids.map((id, i) => `<section class="slide t-${i ? 'content' : 'title'}${i % 2 ? ' dark' : ''}" id="${id}" data-steps="2" aria-label="Slide ${i + 1}: Slide ${i + 1}"><header><h1 class="rv">Slide ${i + 1} of the deck</h1></header>` +
+  `<div class="body"><p class="w">Words</p><img src="${PNG}" alt="a"><img src="https://evil.example/${i}.png" onerror="alert(1)" alt="b"><a href="javascript:alert(1)">x</a></div>` +
+  `<script>alert(${i})</script><iframe src="https://evil.example/f"></iframe></section>`).join('\n')}
+</div><div id="ov"></div></div></div>
+<script type="application/json" id="deck-meta">[]</script>
+<script>document.title='x'</script></body></html>
+`
+
+test('deck-thumbnails: the built deck.html is cut into one still, safe slide per section, its fonts apart and its stylesheet shadow-ready', () => {
+  const ids = Array.from({ length: 12 }, (_, i) => 's' + String(i + 1).padStart(2, '0'))
+  const t = L.thumbsFromHtml(builtDeck(ids))!
+  assert.ok(t, 'a deck with slides parses')
+  assert.deepEqual(plain(t.ids), ids, 'one entry per section, in deck order')
+  assert.equal(Object.keys(t.slides).length, 12)
+  assert.deepEqual([t.w, t.h], [1920, 1080], 'the stage a 16:9 deck is drawn on')
+  for (const id of ids) {
+    const s = t.slides[id]
+    assert.ok(s.startsWith('<section class="slide cur still t-') && s.endsWith('</section>'), 'drawn still, as the deck\'s own overview draws its thumbnails')
+    assert.ok(s.includes(`id="${id}"`) && s.includes('Slide ') && s.includes(`<img src="${PNG}" alt="a">`), 'the slide and its inline picture stay')
+    assert.doesNotMatch(s, /<script|<iframe|onerror|evil\.example|javascript:/, 'nothing that runs or fetches is left')
+  }
+  assert.equal(t.fonts.length, 2)
+  assert.ok(t.fonts.every(f => f.startsWith('@font-face{') && f.includes(FACE_SRC)), 'the faces go to the page, where Chrome honours them')
+  assert.doesNotMatch(t.css, /@font-face|@import|:root|html,body|evil\.example/)
+  assert.match(t.css, /:host\{--ink:#14161B/, 'the theme reaches the shadow root')
+  assert.match(t.css, /:host\{font-family:var\(--body\)/, 'the body font too')
+  assert.ok(t.css.includes('.slide .body{display:flex}'), 'a class named body is left alone')
+  assert.match(t.css, /\.slide\{opacity:1!important;visibility:visible!important/, 'the deck hides slides that are not on; a thumbnail shows its own')
+  // a 4:3 deck says its stage (render_web.size_css), and the thumbnail takes that size
+  const four = L.thumbsFromHtml(builtDeck(['s01'], { stage: '\n#stage{width:1440px;height:1080px}' }))!
+  assert.deepEqual([four.w, four.h], [1440, 1080])
+  // no slide, nothing at all, or junk: null, and the rail keeps its text cards
+  assert.equal(L.thumbsFromHtml('<html><body><p>no deck</p></body></html>'), null)
+  assert.equal(L.thumbsFromHtml(null), null)
+  assert.equal(L.thumbsFromHtml('<section class="slide" id="s01">never closed'), null)
+})
+
+test('deck-thumbnails: the rail draws the real slide first, then its picture, then the text card; a waiting change is changed since built', () => {
+  const t = L.thumbsFromHtml(builtDeck(['s01', 's02']))
+  assert.deepEqual(plain(L.railThumb('s01', t, { s01: PNG })), { kind: 'real', src: '' })
+  assert.deepEqual(plain(L.railThumb('s03', t, { s03: PNG })), { kind: 'png', src: PNG }, 'not in deck.html: its picture')
+  assert.deepEqual(plain(L.railThumb('s03', null, { s03: PNG })), { kind: 'png', src: PNG })
+  assert.deepEqual(plain(L.railThumb('s03', t, { s03: 'https://evil.example/x.png' })), { kind: 'text', src: '' }, 'a picture is only ever a data: URL')
+  assert.deepEqual(plain(L.railThumb('s03', t, {})), { kind: 'text', src: '' })
+  assert.deepEqual(plain(L.railThumb('s01', null, null)), { kind: 'text', src: '' })
+  assert.deepEqual(plain(L.changedSinceBuilt([{ slide: 's02', change: 'shorter', status: 'waiting' }, { slide: 's03', change: 'shorter', status: 'applied' }, null, { slide: 4, status: 'waiting' }])), { s02: true })
+  assert.deepEqual(plain(L.changedSinceBuilt(undefined)), {})
+})
+
+/** A page with the browser pieces the thumbnails use: shadow roots, a shared stylesheet, an observer the test drives, and boxes read from the markup. */
+function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?: boolean } = {}) {
+  const ios: { cb: (es: { target: unknown; isIntersecting: boolean }[]) => void; seen: Box[]; off: boolean }[] = []
+  class IO { cb: (es: { target: unknown; isIntersecting: boolean }[]) => void; seen: Box[] = []; off = false
+    constructor(cb: (es: { target: unknown; isIntersecting: boolean }[]) => void) { this.cb = cb; ios.push(this) }
+    observe(b: Box) { this.seen.push(b) }
+    disconnect() { this.off = true } }
+  class Sheet { text = ''; replaceSync(t: string) { this.text = t } }
+  type Host = { style: Record<string, string>; parentNode: Box | null; shadowRoot: { innerHTML: string; adoptedStyleSheets: unknown[] } | null; attachShadow(): unknown }
+  type Box = { dataset: { pv: string }; clientWidth: number; kids: Host[]; appendChild(n: Host): void; removeChild(n: Host): void }
+  const made: Host[] = [], head: { id: string; textContent: string }[] = []
+  let boxes: Box[] = [], seenHtml = ''
+  const apiProxy = (_k: string, p: { task: string; input: { name?: string } }) => deck === null || p.input.name !== 'deck.html'
+    ? Promise.resolve({ ok: false, error: 'no_file' })
+    : Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', result: { name: p.input.name, media_type: 'text/html', data_b64: Buffer.from(deck).toString('base64') } } })
+  const globals = o.shadow === false ? {} : { Element: Object.assign(function Element() {}, { prototype: { attachShadow() {} } }), IntersectionObserver: IO, CSSStyleSheet: Sheet }
+  const m = mount(f, middleware(true), {}, { apiProxy, globals })
+  Object.assign(m.doc, {
+    head: { appendChild: (n: { id: string; textContent: string }) => { head.push(n) } },
+    createElement: (tag: string) => {
+      const h: Host = { style: {}, parentNode: null, shadowRoot: null, attachShadow() { this.shadowRoot = { innerHTML: '', adoptedStyleSheets: [] }; return this.shadowRoot } }
+      if (tag === 'div') made.push(h)
+      return h
+    },
+    querySelector: () => null,
+    querySelectorAll: (sel: string) => {
+      if (sel !== '.pv[data-pv]') return []
+      if (m.app.innerHTML !== seenHtml) {   // the page drew again: new boxes, as innerHTML makes new elements
+        seenHtml = m.app.innerHTML
+        boxes = [...seenHtml.matchAll(/<span class="pv" data-pv="([^"]+)"/g)].map(x => ({ dataset: { pv: x[1] }, clientWidth: 192, kids: [] as Host[],
+          appendChild(n: Host) { if (n.parentNode) n.parentNode.removeChild(n); n.parentNode = this; this.kids.push(n) },
+          removeChild(n: Host) { this.kids = this.kids.filter(k => k !== n); n.parentNode = null } }))
+      }
+      return boxes
+    },
+  })
+  const io = () => ios.filter(x => !x.off).at(-1)!
+  return { m, io, made, head, boxes: () => boxes }
+}
+const thumbDone = () => { const f = fixture('done') as Fx; return { f, ids: (f.deck.order as string[]).filter(id => f.deck.slides[id]) } }
+
+test('deck-thumbnails: Review mounts only the thumbnails the rail shows, keeps what it built, and drops one that scrolls away', async () => {
+  const { f, ids } = thumbDone()
+  assert.ok(ids.length >= 5, 'enough slides to have a window')
+  const p = thumbPage(f, builtDeck(ids))
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const h = p.m.app.innerHTML
+  for (const id of ids) assert.ok(h.includes(`<button class="thumb has-pv" data-slide="${id}"`), 'every slide in deck.html has its preview box')
+  assert.match(h, /<span class="n">01<\/span><span><span class="t">[^<]+<\/span>[\s\S]*?<\/span><span class="pv" data-pv="/, 'the number, the title and the status stay, the preview after them')
+  const io = p.io()
+  assert.equal(io.seen.length, ids.length, 'every box is watched')
+  assert.equal(p.made.length, 0, 'nothing is built before it is in view')
+  assert.ok(p.head.some(s => s.id === 'deck-thumb-fonts' && (s.textContent.match(/@font-face/g) || []).length === 2), 'the deck\'s fonts are hoisted to the page')
+  // the rail shows the first three
+  io.cb(io.seen.map((b, i) => ({ target: b, isIntersecting: i < 3 })))
+  const mounted = p.boxes().filter(b => b.kids.length)
+  assert.deepEqual(mounted.map(b => b.dataset.pv), ids.slice(0, 3), 'only the visible window is mounted')
+  assert.equal(p.made.length, 3)
+  const first = mounted[0].kids[0]
+  assert.ok(first.shadowRoot!.innerHTML.startsWith(`<section class="slide cur still t-title" id="${ids[0]}"`), 'the engine\'s own slide, in its shadow root')
+  assert.equal(first.shadowRoot!.adoptedStyleSheets.length, 1)
+  assert.ok(mounted.every(b => b.kids[0].shadowRoot!.adoptedStyleSheets[0] === first.shadowRoot!.adoptedStyleSheets[0]), 'one stylesheet shared by every thumbnail')
+  assert.equal(first.style.transform, 'scale(0.1)', 'scaled to the box: 192 / 1920')
+  assert.deepEqual([first.style.width, first.style.height], ['1920px', '1080px'])
+  // the first scrolls away: unmounted; the next comes in
+  io.cb([{ target: io.seen[0], isIntersecting: false }, { target: io.seen[3], isIntersecting: true }])
+  assert.deepEqual(p.boxes().filter(b => b.kids.length).map(b => b.dataset.pv), ids.slice(1, 4))
+  // drawn again (another slide picked): the built thumbnail moves into the new box, it is not built again
+  p.m.click({ slide: ids[2] })
+  const again = p.io()
+  assert.notEqual(again, io, 'a fresh observer for the fresh boxes')
+  again.cb([{ target: again.seen[1], isIntersecting: true }])
+  assert.equal(p.made.length, 4, 'no rebuild for a slide already built')
+  assert.equal(p.boxes()[1].kids.length, 1)
+  assert.ok(p.m.app.innerHTML.includes(`data-slide="${ids[2]}" aria-current="true"`), 'selection is as before')
+})
+
+test('deck-thumbnails: with no shadow roots, no deck.html, or a deck.html with no slides, the rail is the text cards it was', async () => {
+  const { f, ids } = thumbDone()
+  const text = (h: string) => [...h.matchAll(/<button class="thumb" data-slide="(\w+)"[^>]*><span class="n">[^<]*<\/span><span><span class="t">[^<]*<\/span>/g)].map(x => x[1])
+  for (const [deck, shadow] of [[builtDeck(ids), false], [null, true], ['<html><body>no slides</body></html>', true]] as [string | null, boolean][]) {
+    const p = thumbPage(f, deck, { shadow })
+    await settle()
+    p.m.click({ go: 'review' })
+    await new Promise(r => setTimeout(r, 10))
+    const h = p.m.app.innerHTML
+    assert.equal(h.includes('has-pv') || h.includes('class="pv"'), false)
+    assert.deepEqual(text(h), ids, 'the text card for every slide, unchanged')
+    assert.equal(p.made.length, 0)
+  }
+})
+
+test('deck-thumbnails: a slide with a change waiting for the next build says so on its thumbnail, and only that slide', async () => {
+  const { f, ids } = thumbDone()
+  const p = thumbPage({ ...f, change_requests: [{ slide: ids[1], change: 'shorter', at: 't', status: 'waiting' }] }, builtDeck(ids))
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const h = p.m.app.innerHTML
+  assert.equal((h.match(/data-changed-since-built/g) || []).length, 1)
+  assert.match(h, new RegExp(`data-pv="${ids[1]}"><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span></span></button>`))
 })
