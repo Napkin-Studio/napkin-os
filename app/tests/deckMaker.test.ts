@@ -2043,8 +2043,9 @@ test('no cost is ever shown: a stale run.cost_usd or report.cost_usd in an older
     }
   }
 })
-const leftCol = (h: string) => /<main class="review"><div class="lcol">([\s\S]*?)<\/div><section>/.exec(h)?.[1] ?? ''
-const head = (h: string) => /<section><div class="u-row u-mb">([\s\S]*?)<\/div>(?:<p class="note u-mb" data-approve-note|<div class="u-mb">)/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
+// deck-big-slide: the slide column is a section of its own (class stagecol); its toolbar ends where the thin About this deck line starts
+const leftCol = (h: string) => /<main class="review"><div class="lcol">([\s\S]*?)<\/div><section class="stagecol"/.exec(h)?.[1] ?? ''
+const head = (h: string) => /<section class="stagecol"[^>]*><div class="u-row rhead">([\s\S]*?)<\/div><div class="about" data-about>/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
 const exportCard = (h: string) => /<div class="frost u-pad">(<div class="u-row"><span class="u-strong">Export[\s\S]*?)<\/div><\/aside><\/main>/.exec(h)?.[1] ?? ''
 const middle = (h: string) => /<\/section><aside class="stack"><div class="eyebrow">Next<\/div>([\s\S]*?)<\/aside><aside class="stack">/.exec(h)?.[1] ?? ''
 const present = (n: string | Fx) => { const m = review(n); m.click({ go: 'present' }); return m }
@@ -2132,7 +2133,10 @@ test('Review, ready: the Approval circle and Approve the deck in the head, its c
   assert.ok(hd.includes('<span class="dword">Needs you</span>'), 'the state is a word, not colour alone')
   assert.ok(hd.includes('<button class="btn go tall" id="approve-deck" data-approve="deck">Approve the deck</button>'))
   assert.ok(hd.indexOf('data-act="appendix"') < hd.indexOf('data-tab="evidence"') && hd.indexOf('data-tab="evidence"') < hd.indexOf('Approve the deck'))
-  assert.equal(h.includes('data-approve-note'), false, 'nothing is open, so nothing to say')
+  assert.equal(h.includes('data-still-open'), false, 'nothing is open, so the thin line says nothing is')
+  const m = review('review-ready'); m.click({ act: 'about' })   // deck-big-slide: the note sits in About this deck
+  assert.ok(m.app.innerHTML.includes('id="about-deck"'), 'About this deck is open')
+  assert.equal(m.app.innerHTML.includes('data-approve-note'), false, 'nothing is open, so nothing to say')
   const lc = leftCol(h)
   assert.ok(lc.startsWith('<nav class="frost rail" aria-label="Slides">'), 'the rail comes first')
   assert.match(lc, /<div class="card status u-pad" data-status="human" data-deck="open">[\s\S]*data-nk-agent="approval" data-nk-state="needs"[^>]*aria-hidden="true"[\s\S]*>Asks for sign-off<[\s\S]*<div class="sword">Needs you<\/div>[\s\S]*Step 7 of 7/)
@@ -2145,8 +2149,12 @@ test('Review, ready: the Approval circle and Approve the deck in the head, its c
 })
 
 test('Review, done with facts open: Approve the deck is offered and says what stays open', () => {
-  const h = review('done').app.innerHTML
-  assert.ok(head(h).includes('id="approve-deck"'))
+  const m = review('done'), shut = m.app.innerHTML
+  assert.ok(head(shut).includes('id="approve-deck"'))
+  // deck-big-slide: shut, the thin line says what is open; About this deck says the whole sentence
+  assert.match(shut, /<span class="pill warn" data-still-open>Still open: 2 to supply, 0 of 9 to confirm verified<\/span>/)
+  m.click({ act: 'about' })
+  const h = m.app.innerHTML
   assert.match(h, /<p class="note u-mb" data-approve-note[^>]*>Still open: 2 to supply, 0 of 9 to confirm verified\. You can approve the deck now; what is open stays marked on its slide\.<\/p>/)
   assert.equal(leftCol(h).includes('Step '), false, 'the review agent finished; no Approval step is claimed')
 })
@@ -3038,6 +3046,8 @@ test('with a deck built, a different type shows the Change sheet first and write
 
 test('Review shows the deck type as a chip with Change, which goes back to Start\'s picker', () => {
   const m = mount(fixture('done'))
+  assert.match(m.app.innerHTML, /<span class="about-sum">Agency pitch · Built from: /, 'shut, the thin line names the type')
+  m.click({ act: 'about' })   // deck-big-slide: the chip and Change sit in About this deck
   const chip = /<span class="tchip" data-type-chip>[\s\S]*?<\/button><\/span>/.exec(m.app.innerHTML)?.[0] ?? ''
   assert.ok(chip.includes('<span class="chip">Agency pitch</span>'))
   assert.ok(chip.includes('data-dchange="1">Change</button>'))
@@ -3048,7 +3058,8 @@ test('Review shows the deck type as a chip with Change, which goes back to Start
   const inf = fixture('done')
   inf.deck.meta.built_from.type = 'tender_response'
   inf.intake = { ...(inf.intake || {}), questions: [typeQ({ options: [{ id: 'tender_response', label: 'T', value: 'tender_response', origin: 'proposed', source: 'invitation to tender' }] })], answers: {} }
-  assert.ok(mount(inf).app.innerHTML.includes('Read as a tender response because: &quot;invitation to tender&quot;.'))
+  const im = mount(inf); im.click({ act: 'about' })
+  assert.ok(im.app.innerHTML.includes('Read as a tender response because: &quot;invitation to tender&quot;.'))
 })
 
 
@@ -3980,7 +3991,10 @@ test('golden run: Review shows the "N words in the notes" chip and the notes und
   assert.equal(L.notesChip(data.deck.slides[sid]), '9 words in the notes')
   assert.equal(L.notesChip(sl), '', 'nothing moved: no chip')
   assert.equal(L.notesMoved({ notes_moved: { words: 0 } }), null)
-  const h = mount(data).app.innerHTML
+  const nmv = mount(data)
+  assert.match(nmv.app.innerHTML, /data-notes-chip[^>]*>9 words in the notes</)
+  nmv.click({ act: 'notes' })   // deck-big-slide: the notes strip is shut until asked
+  const h = nmv.app.innerHTML
   assert.match(h, /data-notes-chip[^>]*>9 words in the notes</)
   assert.match(h, /data-notes-heading[\s\S]*Why it works:[\s\S]*Coffee ads shout deals/)
   const slide = /<div id="rslide"[\s\S]*?<div class="foot">/.exec(h)![0]
@@ -4357,7 +4371,7 @@ test('deck-thumbnails: the rail draws the real slide first, then its picture, th
 })
 
 /** A page with the browser pieces the thumbnails use: shadow roots, a shared stylesheet, an observer the test drives, and boxes read from the markup. */
-function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?: boolean } = {}) {
+function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?: boolean; stage?: number } = {}) {
   const ios: { cb: (es: { target: unknown; isIntersecting: boolean }[]) => void; seen: Box[]; off: boolean }[] = []
   class IO { cb: (es: { target: unknown; isIntersecting: boolean }[]) => void; seen: Box[] = []; off = false
     constructor(cb: (es: { target: unknown; isIntersecting: boolean }[]) => void) { this.cb = cb; ios.push(this) }
@@ -4392,8 +4406,16 @@ function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?
       return boxes
     },
   })
+  // deck-big-slide: with o.stage, the page's #rstage box (o.stage px wide) while the markup has one; it reads its slide from the markup
+  type Stage = { clientWidth: number; kids: Host[]; getAttribute(k: string): string | null; appendChild(n: Host): void; removeChild(n: Host): void }
+  const stage: Stage = { clientWidth: o.stage || 0, kids: [],
+    getAttribute: (k: string) => (k === 'data-stage' ? /<div id="rstage" class="rstage" data-stage="([^"]+)"/.exec(m.app.innerHTML)?.[1] ?? null : null),
+    appendChild(n: Host) { if (n.parentNode) (n.parentNode as unknown as Stage).removeChild(n); n.parentNode = this as unknown as Box; this.kids.push(n) },
+    removeChild(n: Host) { this.kids = this.kids.filter(k => k !== n); n.parentNode = null } }
+  const byId = m.doc.getElementById as (id: string) => unknown
+  if (o.stage) m.doc.getElementById = (id: string) => (id === 'rstage' ? (m.app.innerHTML.includes('<div id="rstage"') ? stage : null) : byId(id))
   const io = () => ios.filter(x => !x.off).at(-1)!
-  return { m, io, made, head, boxes: () => boxes }
+  return { m, io, made, head, boxes: () => boxes, stage }
 }
 const thumbDone = () => { const f = fixture('done') as Fx; return { f, ids: (f.deck.order as string[]).filter(id => f.deck.slides[id]) } }
 
@@ -4765,4 +4787,210 @@ test('booth: its words are agency language, its controls are 44px buttons, and t
   m.doc.querySelector = (q: string) => { asked.push(q); return { focus() {} } }
   m.click({ sel: 'check:s02:0' })
   assert.equal(asked[0], '[data-sel="check:s02:0"]')
+})
+
+// ── deck-big-slide (packages 10 and 11): Review's slide is always big, and it is the engine's own ─────────────────────
+// Owner request 2026-12-05 (problem D): like PowerPoint, Slides and Keynote, the slide in the middle of Review is big; the rail shows
+// the real slides (package 09) and the centre draws the picked one the same way; the notes and the deck's facts fold into thin lines.
+// Fernley and Corrib Oat Co. are invented clients.
+const curOf = (f: Fx) => /data-slide="(\w+)" aria-current="true"/.exec(mount(f).app.innerHTML)![1]
+const textSlide = (h: string) => /<div id="rslide"[\s\S]*?<div class="foot">[\s\S]*?<\/div><\/div>/.exec(h)?.[0] ?? ''
+
+test('deck-big-slide: the stage is the engine’s slide when deck.html holds it, else the text slide; ← and → step in order; the shut notes say one line', () => {
+  const t = L.thumbsFromHtml(builtDeck(['s01', 's02']))
+  assert.deepEqual(plain(L.stageView('s01', t)), { kind: 'real', w: 1920, h: 1080, ar: 1.7778 })
+  assert.deepEqual(plain(L.stageView('s03', t)), { kind: 'text' }, 'no section for that slide: the text slide')
+  assert.deepEqual(plain(L.stageView('s01', null)), { kind: 'text' })
+  const four = L.thumbsFromHtml(builtDeck(['s01'], { stage: '\n#stage{width:1440px;height:1080px}' }))
+  assert.deepEqual(plain(L.stageView('s01', four)), { kind: 'real', w: 1440, h: 1080, ar: 1.3333 }, 'a 4:3 deck keeps its shape')
+  assert.deepEqual(plain(L.stageView('s01', { slides: { s01: 'x' }, w: -1, h: 'a' })), { kind: 'real', w: 1920, h: 1080, ar: 1.7778 })
+  for (const junk of [undefined, 5, 'x', { slides: 'x' }, { slides: { __proto__: null } }]) assert.deepEqual(plain(L.stageView('s01', junk)), { kind: 'text' })
+  const order = ['s01', 's02', 's03']
+  assert.equal(L.slideStep(order, 's02', 1), 's03')
+  assert.equal(L.slideStep(order, 's02', -1), 's01')
+  assert.equal(L.slideStep(order, 's03', 1), null, 'no wrap past the last')
+  assert.equal(L.slideStep(order, 's01', -1), null, 'nor before the first')
+  assert.equal(L.slideStep(order, 'a01', 1), null)
+  assert.equal(L.slideStep(null, 's01', 1), null)
+  assert.equal(L.notesPreview({ notes: 'Open warm.\nThen the numbers.' }), 'Open warm.')
+  assert.equal(L.notesPreview({ notes: 'Say it plainly (f_ab12cd).\nEvidence:\nf_ab12cd' }), 'Say it plainly.', 'no source ids, no Evidence block')
+  assert.equal(L.notesPreview({ notes: 'Open warm.', notes_moved: { words: 9, sections: [['Why it works', ['Coffee ads shout deals.']]] } }), 'Why it works: Coffee ads shout deals.', 'what moved there first, as the notes list it')
+  assert.equal(L.notesPreview({}), '')
+  const long = L.notesPreview({ notes: 'steep '.repeat(60) })
+  assert.ok(long.length <= 160 && long.endsWith('steep…'), 'cut at a word')
+  for (const junk of [null, 5, { notes: 7 }, { notes_moved: 'x' }]) assert.doesNotThrow(() => L.notesPreview(junk))
+})
+
+test('deck-big-slide: Review draws the picked slide as the engine draws it, in a shadow root with the rail’s one stylesheet, scaled to the stage', async () => {
+  const { f, ids } = thumbDone()
+  const p = thumbPage(f, builtDeck(ids), { stage: 960 })
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const h = p.m.app.innerHTML, cur = /data-slide="(\w+)" aria-current="true"/.exec(h)![1], n = String(ids.indexOf(cur) + 1).padStart(2, '0')
+  assert.ok(h.includes('<section class="stagecol" style="--ar:1.7778"><div class="u-row rhead">'), 'the deck’s shape goes to the slide column')
+  assert.match(h, new RegExp(`<div id="rstage" class="rstage" data-stage="${cur}" role="img" aria-label="Slide ${n}: [^"]+"></div>`), 'the stage names the slide it shows')
+  assert.equal(h.includes('id="rslide"'), false, 'not the text slide')
+  const host = p.stage.kids.at(-1)!
+  assert.ok(host.shadowRoot!.innerHTML.startsWith('<section class="slide cur still t-') && host.shadowRoot!.innerHTML.includes(`id="${cur}"`), 'the engine’s own slide, in its shadow root')
+  assert.deepEqual([host.style.width, host.style.height, host.style.transform], ['1920px', '1080px', 'scale(0.5)'], 'the deck’s stage, scaled to the stage box: 960 / 1920')
+  assert.ok(p.head.some(s => s.id === 'deck-thumb-fonts'), 'the deck’s fonts are on the page')
+  const io = p.io()
+  io.cb(io.seen.map((b, i) => ({ target: b, isIntersecting: i < 2 })))
+  const thumb = p.boxes().find(b => b.kids.length)!.kids[0]
+  assert.equal(host.shadowRoot!.adoptedStyleSheets.length, 1)
+  assert.equal(host.shadowRoot!.adoptedStyleSheets[0], thumb.shadowRoot!.adoptedStyleSheets[0], 'one stylesheet for the rail and the big slide')
+  // drawn again on the same slide: the same box, not rebuilt
+  const made = p.made.length
+  p.m.click({ act: 'notes' })
+  assert.equal(p.made.length, made)
+  assert.equal(p.stage.kids.at(-1), host)
+  // another slide: its own box, the last one taken off the stage
+  p.m.click({ slide: ids[0] })
+  const next = p.stage.kids.at(-1)!
+  assert.notEqual(next, host)
+  assert.equal(host.parentNode, null)
+  assert.ok(next.shadowRoot!.innerHTML.includes(`id="${ids[0]}"`))
+  assert.ok(p.m.app.innerHTML.includes(`data-stage="${ids[0]}"`) && p.m.app.innerHTML.includes(`data-slide="${ids[0]}" aria-current="true"`))
+  // a 4:3 deck: its own shape and stage size
+  const q = thumbPage(f, builtDeck(ids, { stage: '\n#stage{width:1440px;height:1080px}' }), { stage: 960 })
+  await settle()
+  q.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  assert.ok(q.m.app.innerHTML.includes('<section class="stagecol" style="--ar:1.3333">'))
+  const qh = q.stage.kids.at(-1)!
+  assert.deepEqual([qh.style.width, qh.style.height, qh.style.transform], ['1440px', '1080px', `scale(${960 / 1440})`])
+})
+
+test('deck-big-slide: with no shadow roots, no deck.html, or no section for the slide, the stage is the text slide exactly as before', async () => {
+  const { f, ids } = thumbDone()
+  const cur = curOf(f), before = textSlide(mount(f).app.innerHTML)
+  assert.ok(before.length > 100, 'the text slide as Review drew it')
+  for (const [deck, shadow] of [[builtDeck(ids), false], [null, true], [builtDeck(ids.filter(x => x !== cur)), true]] as [string | null, boolean][]) {
+    const p = thumbPage(f, deck, { shadow, stage: 960 })
+    await settle()
+    p.m.click({ go: 'review' })
+    await new Promise(r => setTimeout(r, 10))
+    const h = p.m.app.innerHTML
+    assert.equal(textSlide(h), before, 'the same text slide, word for word')
+    assert.equal(h.includes('id="rstage"'), false)
+    assert.ok(h.includes('<section class="stagecol"><div class="u-row rhead">'), 'a text slide is 16:9: no shape of its own')
+    assert.equal(p.stage.kids.length, 0)
+  }
+  // the next slide is in deck.html: it draws as the engine's
+  const p = thumbPage(f, builtDeck(ids.filter(x => x !== cur)), { stage: 960 })
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const other = ids.find(x => x !== cur)!
+  p.m.click({ slide: other })
+  assert.ok(p.m.app.innerHTML.includes(`data-stage="${other}"`) && !p.m.app.innerHTML.includes('id="rslide"'))
+})
+
+test('deck-big-slide: on the engine’s slide its pictures stay one press away, and a waiting change says so on the stage', async () => {
+  const { f, ids } = thumbDone()
+  const cur = curOf(f), deck = builtDeck(ids), at = deck.indexOf(`id="${cur}"`)
+  const withPic = deck.slice(0, at) + deck.slice(at).replace('<div class="body">', `<div class="body"><figure class="pic" data-slot="picture"><img src="${PNG}" alt="p"></figure>`)
+  const p = thumbPage({ ...f, change_requests: [{ slide: cur, change: 'shorter', at: 't', status: 'waiting' }] }, withPic, { stage: 960 })
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const h = p.m.app.innerHTML
+  assert.ok(h.includes(`data-stage="${cur}"`))
+  assert.match(h, /<div id="rstage"[^>]*><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built<\/span><\/div>/)
+  assert.match(h, new RegExp(`<div class="spics" role="group" aria-label="Pictures on this slide" data-pics><button type="button" class="picbtn" data-picopen="${cur}\\.picture" aria-expanded="false"`))
+  assert.ok(p.stage.kids.at(-1)!.shadowRoot!.innerHTML.includes(`<img src="${PNG}" alt="p">`), 'the picture is on the drawn slide too')
+  p.m.click({ picopen: `${cur}.picture` })
+  assert.ok(p.m.app.innerHTML.includes('data-pic-panel'), 'the picture panel opens as it did from the text slide')
+})
+
+test('deck-big-slide: the notes are one shut line under the slide, About this deck one shut line over it; each opens in place and stays as left', () => {
+  const m = mount(boothDoc())
+  m.click({ slide: 's02' })
+  let h = m.app.innerHTML
+  const col = /<section class="stagecol"[^>]*>([\s\S]*?)<\/section><aside/.exec(h)![1]
+  const at = (k: string) => col.indexOf(k)
+  assert.ok(at('<div class="u-row rhead">') === 0 && at('data-about') > 0 && at('data-about') < at('id="rslide"') && at('id="rslide"') < at('data-notes'), 'toolbar, the thin line, the slide, the notes strip')
+  const over = col.slice(at('data-about'), at('id="rslide"'))
+  for (const tall of ['data-built-from', 'data-type-chip', 'data-approve-note', 'class="card']) assert.equal(over.includes(tall), false, `${tall} folds into About this deck`)
+  assert.ok(over.includes('<button type="button" class="about-t" data-act="about" aria-expanded="false"><svg class="chev"') && over.includes('About this deck</button>'))
+  assert.equal(h.includes('<div class="eyebrow u-mb">Speaker notes</div>'), false, 'no tall notes box under the slide')
+  assert.ok(col.includes('<button type="button" class="notes-t" data-act="notes" aria-expanded="false"><svg class="chev"'))
+  assert.ok(col.includes('Notes</button><span class="notes-sum">Say it plainly.</span>'), 'shut, its first line')
+  assert.equal(h.includes('id="rnotes"'), false)
+  // Notes opens in place, keeps open from slide to slide, and shuts again
+  m.click({ act: 'notes' })
+  h = m.app.innerHTML
+  assert.ok(h.includes('data-act="notes" aria-expanded="true" aria-controls="rnotes"'))
+  assert.match(h, /<div class="notes-body" id="rnotes" role="region" aria-label="Speaker notes"><div [^>]*>[\s\S]*Say it plainly\.[\s\S]*<\/div><\/div><\/div><\/section>/)
+  m.click({ slide: 's01' })
+  assert.match(m.app.innerHTML, /id="rnotes"[^>]*><div [^>]*><div[^>]*>Open warm\.<\/div>/, 'still open on the next slide')
+  m.click({ slide: 's03' })
+  assert.ok(m.app.innerHTML.includes('id="rnotes"') && m.app.innerHTML.includes('No notes for this slide.'))
+  m.click({ act: 'notes' })
+  assert.ok(m.app.innerHTML.includes('<span class="notes-sum">No notes for this slide.</span>') && !m.app.innerHTML.includes('id="rnotes"'))
+  // About this deck opens what it was built from and its type, with Change
+  m.click({ act: 'about' })
+  h = m.app.innerHTML
+  assert.match(h, /data-act="about" aria-expanded="true" aria-controls="about-deck"[\s\S]*<div class="about-body" id="about-deck" role="region" aria-label="About this deck">[\s\S]*data-built-from[\s\S]*data-type-chip[\s\S]*<\/div><div id="rslide"/)
+  m.click({ slide: 's02' })
+  assert.ok(m.app.innerHTML.includes('id="about-deck"'), 'still open on the next slide')
+  m.click({ act: 'about' })
+  assert.equal(m.app.innerHTML.includes('id="about-deck"'), false)
+  assert.equal(m.writes.length, 0, 'opening and shutting is view state only')
+  // the keyboard stays on the toggle pressed
+  const asked: string[] = []
+  m.doc.activeElement = { id: '', getAttribute: (k: string) => (k === 'data-act' ? 'notes' : null) }
+  m.doc.querySelector = (q: string) => { asked.push(q); return { focus() {} } }
+  m.click({ act: 'notes' })
+  assert.equal(asked[0], '[data-act="notes"]')
+})
+
+test('deck-big-slide: ← and → step through the slides in the rail’s order, the Booth following; never past an end, never while typing', () => {
+  const m = mount(boothDoc())
+  const on = () => /data-slide="(\w+)" aria-current="true"/.exec(m.app.innerHTML)![1]
+  m.click({ slide: 's01' })
+  m.key('ArrowRight')
+  assert.equal(on(), 's02')
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'slide')
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h3>Runners reach for oat</h3>'), 'the Booth shows the slide on screen')
+  m.key('ArrowRight')
+  assert.equal(on(), 's03')
+  m.key('ArrowRight')
+  assert.equal(on(), 's03', 'the last stays the last')
+  m.key('ArrowLeft')
+  assert.equal(on(), 's02')
+  m.key('ArrowLeft', { closest: () => ({}), getAttribute: () => null })   // typing in a field: the arrow moves the caret
+  assert.equal(on(), 's02')
+  m.click({ booth: 'hide' })
+  m.key('ArrowRight')
+  assert.equal(on(), 's03')
+  assert.match(m.app.innerHTML, /<main class="review booth-off">/, 'a hidden Booth stays hidden: the slide stays big')
+  assert.equal(m.writes.length, 0)
+  // the appendix steps in once it is open in the rail
+  const r = review('review-ready')
+  const pitch = [...r.app.innerHTML.matchAll(/data-slide="(s\w+)"/g)].map(x => x[1])
+  r.click({ slide: pitch.at(-1)! })
+  r.key('ArrowRight')
+  assert.ok(r.app.innerHTML.includes(`data-slide="${pitch.at(-1)}" aria-current="true"`), 'the appendix is shut: the last pitch slide is the end')
+  r.click({ appendix: 'show' })
+  r.key('ArrowRight')
+  assert.ok(r.app.innerHTML.includes('data-slide="a01" aria-current="true"'))
+  // Present keeps its own arrows
+  r.click({ go: 'present' })
+  r.key('ArrowRight')
+  assert.ok(r.app.innerHTML.includes('<main class="present">'))
+})
+
+test('deck-big-slide: Review is rail | big slide | Booth; the slide takes the column, capped by the window’s height; every control is 44px', () => {
+  assert.match(css, /\.review\{display:grid;grid-template-columns:208px minmax\(0,1fr\) 320px;/)
+  assert.doesNotMatch(/\.review\{[^}]*\}/.exec(css)![0], /max-width/, 'no cap on the page: the window’s height caps the slide')
+  assert.match(css, /\.review\.booth-off\{grid-template-columns:208px minmax\(0,1fr\)\}/, 'the Booth hidden, the slide takes its room')
+  assert.match(css, /\.stagecol\{--ar:1\.7778;--stage-w:min\(100%,max\(420px,calc\(\(100vh - var\(--barh\) - 184px\) \* var\(--ar\)\)\)\);/)
+  assert.match(css, /\.stagecol>\*\{width:var\(--stage-w\);margin-left:auto;margin-right:auto\}/, 'the toolbar, the lines and the slide line up')
+  assert.ok(css.indexOf('.stagecol>*{') > css.indexOf('.slide{aspect-ratio:16/9;width:100%'), 'after the text slide’s own width, so it wins')
+  assert.match(css, /\.rstage\{[^}]*aspect-ratio:var\(--ar\)/)
+  assert.match(css, /\.rstage>div\{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none\}/)
+  for (const r of ['\\.rhead \\.btn', '\\.about-t,\\.notes-t', '\\.notes-row', '\\.spics \\.picbtn']) assert.match(css, new RegExp(`(?:^|[\\n}])${r}\\{[^}]*(?:min-height|height):44px`), r)
+  assert.match(css, /\.notes-body\{[^}]*max-height:32vh;overflow:auto\}/, 'opened, the notes scroll in a short strip')
 })

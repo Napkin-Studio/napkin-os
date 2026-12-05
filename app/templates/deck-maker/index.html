@@ -359,7 +359,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 @media (max-width:640px){.cgrid{grid-template-columns:minmax(0,1fr)}}
 
 /* screen 3 */
-.review{display:grid;grid-template-columns:230px minmax(0,1fr) 320px;gap:24px;padding:20px 24px 40px;max-width:1500px;margin:0 auto;align-items:start}
+.review{display:grid;grid-template-columns:208px minmax(0,1fr) 320px;gap:20px;padding:12px 20px 24px;margin:0 auto;align-items:start}
 .rail{padding:14px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
 .thumb{width:100%;text-align:left;display:flex;gap:10px;align-items:center;padding:8px;border-radius:12px;border:1.5px solid transparent;background:transparent;margin-bottom:8px}
 .thumb[aria-current="true"]{border-color:var(--tool);background:var(--tool-soft)}
@@ -437,6 +437,32 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .rail-div{margin:12px 4px 8px}
 .rep{margin-top:14px;font-size:13px;color:var(--ink)}
 .rep .eyebrow{margin-right:8px}
+/* deck-big-slide: Review is slide rail | big slide | Booth, as PowerPoint, Slides and Keynote lay out their editors. The slide column holds
+   one toolbar, one thin About this deck line, the slide at the largest size the column and the window's height allow, and a one-line
+   notes strip; everything in it takes the slide's width. --ar is the deck's own shape (its stage, from deck.html); 16:9 otherwise. */
+.stagecol{--ar:1.7778;--stage-w:min(100%,max(420px,calc((100vh - var(--barh) - 184px) * var(--ar))));display:flex;flex-direction:column;gap:8px;min-width:0}
+.stagecol>*{width:var(--stage-w);margin-left:auto;margin-right:auto}
+.stagecol>.u-mb{margin-bottom:0}
+.rhead{gap:8px}
+.rhead .btn{min-height:44px}
+.about{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--ink2)}
+.about-t,.notes-t{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:44px;padding:0 10px 0 8px;border:0;border-radius:var(--r-sm);background:transparent;font-size:12px;font-weight:600;color:var(--ink)}
+.about-t:hover,.notes-t:hover{background:var(--tool-soft)}
+.about-t:focus-visible,.notes-t:focus-visible{outline:2px solid var(--tool);outline-offset:2px}
+.about-sum,.notes-sum{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chev{flex:none;width:12px;height:12px;transition:transform .15s}
+[aria-expanded="true"]>.chev{transform:rotate(90deg)}
+.about-body{display:flex;flex-direction:column;gap:8px}
+.about-body>.note.u-mb{margin:0}
+.rstage{position:relative;aspect-ratio:var(--ar);overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);contain:layout paint}
+.rstage>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.rstage>.pv-chg{left:12px;bottom:12px;font-size:12px;padding:3px 10px}
+.notes{border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper)}
+.notes-row{display:flex;align-items:center;gap:10px;min-height:44px;padding-right:8px;font-size:13px;color:var(--ink2)}
+.notes-body{border-top:1px solid var(--line-soft);padding:12px 16px;max-height:32vh;overflow:auto}
+.spics{display:flex;gap:6px;flex:none}
+.spics .picbtn{display:block;flex:none;width:78px;height:44px;padding:0;border:0;border-radius:var(--r-sm);background:none;cursor:pointer;overflow:hidden}
+.spics .picbtn img{display:block;width:100%;height:100%;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line)}
 
 /* screen 4 */
 .present{display:grid;grid-template-columns:minmax(0,760px) 210px 360px;gap:32px;padding:24px 32px 40px;max-width:1500px;margin:0 auto;align-items:start;justify-content:space-between}
@@ -502,7 +528,7 @@ button.what{min-height:44px;padding:0 4px;text-align:left;border:0;border-radius
 .beat .ib.bsel svg{width:14px;height:14px}
 @media (min-width:1101px){
   .side.booth{max-height:calc(100vh - var(--barh) - 40px);overflow-y:auto}
-  .review.booth-off{grid-template-columns:230px minmax(0,1fr)}
+  .review.booth-off{grid-template-columns:208px minmax(0,1fr)}
   .build.booth-off{grid-template-columns:300px minmax(0,1fr)}
   .booth-off > .booth{display:none}
 }
@@ -2592,6 +2618,26 @@ var DeckLogic = (function () {
     (Array.isArray(changes) ? changes : []).forEach(function (c) { if (isObj(c) && c.status === 'waiting' && typeof c.slide === 'string') out[c.slide] = true; });
     return out;
   }
+  /**
+   * deck-big-slide: what Review's big slide draws, from the same cut deck.html the rail draws from (thumbsFromHtml): the engine's own slide at
+   * the deck's own size, { kind: 'real', w, h, ar }, else the text slide Review always drew, { kind: 'text' }. ar is w / h to 4 places.
+   */
+  function stageView(sid, thumbs) {
+    if (!thumbs || !isObj(thumbs.slides) || !own(thumbs.slides, sid)) return { kind: 'text' };
+    var w = Number(thumbs.w) > 0 ? Number(thumbs.w) : 1920, h = Number(thumbs.h) > 0 ? Number(thumbs.h) : 1080;
+    return { kind: 'real', w: w, h: h, ar: Math.round((w / h) * 10000) / 10000 };
+  }
+  /** The slide before (dir -1) or after (dir 1) the one on screen, in the rail's order; null at either end (no wrap) or when it is not listed. */
+  function slideStep(order, cur, dir) {
+    var list = Array.isArray(order) ? order : [], i = list.indexOf(cur), j = i + (dir < 0 ? -1 : 1);
+    return i < 0 || j < 0 || j >= list.length ? null : list[j];
+  }
+  /** The one line the shut notes strip shows: the first line of what moved to the notes, else of the slide's own notes, at most 160 characters; '' when there are none. */
+  function notesPreview(slide) {
+    var nm = notesMoved(slide), first = nm && nm.sections.length ? nm.sections[0].heading + ': ' + nm.sections[0].lines[0] : '';
+    var t = (first || plainNotes(isObj(slide) ? slide.notes : '')).split('\n').map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
+    return t.length > 160 ? t.slice(0, 159).replace(/\s+\S*$/, '') + '…' : t;
+  }
 
   // ── deck-picture-controls: the switch and Review's picture panel (mirrors Production's ShotBooth: Versions, Change this picture, Apply /
   // Keep both / Discard, Try again, Replace, Remove, Make final; no price on any button, owner 2026-10-13). The engine decides and writes
@@ -2673,7 +2719,7 @@ var DeckLogic = (function () {
 
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, changedSinceBuilt: changedSinceBuilt, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -3071,7 +3117,7 @@ var DeckBooth = (function () {
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
   var QUEUED_CHANGE = 'Queued. This change applies the next time the deck is built. Nothing on the slide has changed yet.';
   var CHANGE_WORDS = { shorter: 'Shorter', add_figure: 'Add the figure', rephrase: 'Say it another way' };
-  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null };   // sel: what the Booth shows (deck-booth)
+  var view = { screen: null, slide: null, tab: 'evidence', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null, about: false, notesOpen: false };   // sel: what the Booth shows (deck-booth); about, notesOpen: Review's two strips (deck-big-slide)
   var qdraft = {}; // free-text answers typed but not saved, by question id
   var pending = {}; // inputs picked on the Start screen, written when Build is pressed
   var kitChanged = []; // Style Pack / Brand Clan notices (L.kitNotices); empty when the call fails or nothing moved
@@ -4370,12 +4416,36 @@ var DeckBooth = (function () {
   }
 
   /** What is still open when the deck is approved now. Approving is allowed; this says what stays marked. Empty when nothing is open. */
-  function approveNote(ds) {
-    if (ds.state !== 'open' || ds.clear) return '';
+  function stillOpen(ds) {
+    if (!ds || ds.state !== 'open' || ds.clear) return '';
     var parts = [];
     if (ds.to_supply) parts.push(ds.to_supply + ' to supply');
     if (ds.open) parts.push((ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified');
-    return '<p class="note u-mb" data-approve-note>Still open: ' + esc(parts.join(', ')) + '. You can approve the deck now; what is open stays marked on its slide.</p>';
+    return 'Still open: ' + parts.join(', ');
+  }
+  function approveNote(ds) {
+    var still = stillOpen(ds);
+    return still ? '<p class="note u-mb" data-approve-note>' + esc(still) + '. You can approve the deck now; what is open stays marked on its slide.</p>' : '';
+  }
+
+  // ── deck-big-slide: the two thin strips around the big slide, each shut by default and remembered in view like the other toggles ──
+  var CHEV = '<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>';
+  /** One line over the slide: About this deck opens what it was built from, its type (with Change) and what is still open; shut, the line says them short. */
+  function aboutStrip(s, ds) {
+    var open = !!view.about, card = L.cardOf(L.builtTypeOf(s.raw) || L.deckTypeOf(s.raw).id), still = stillOpen(ds);
+    var sum = [card ? card.label : '', L.describeBuiltFrom(builtOf(s), null).line].filter(Boolean).join(' · ');
+    return '<div class="about" data-about><button type="button" class="about-t" data-act="about" aria-expanded="' + open + '"' + (open ? ' aria-controls="about-deck"' : '') + '>' + CHEV + 'About this deck</button>' +
+      '<span class="about-sum">' + esc(sum) + '</span>' + (still ? '<span class="pill warn" data-still-open>' + esc(still) + '</span>' : '') + '</div>' +
+      (open ? '<div class="about-body" id="about-deck" role="region" aria-label="About this deck">' + approveNote(ds || {}) + builtLine(builtOf(s), null, typeChip(s)) + '</div>' : '');
+  }
+  /** One line under the slide: Notes opens the speaker notes in place; shut, it shows their first line. The words moved there, and on the engine's own slide its pictures, sit on the same line. */
+  function notesStrip(sl, id, real) {
+    var open = !!view.notesOpen, chip = L.notesChip(sl), pics = real ? slidePics(id, true) : '';
+    return '<div class="notes' + (open ? ' open' : '') + '" data-notes><div class="notes-row"><button type="button" class="notes-t" data-act="notes" aria-expanded="' + open + '"' + (open ? ' aria-controls="rnotes"' : '') + '>' + CHEV + 'Notes</button>' +
+      '<span class="notes-sum">' + (open ? '' : esc(L.notesPreview(sl) || 'No notes for this slide.')) + '</span>' +
+      (chip ? '<span class="pill plain" data-notes-chip title="Moved to the speaker notes, word for word">' + esc(chip) + '</span>' : '') +
+      (pics ? '<div class="spics" role="group" aria-label="Pictures on this slide" data-pics>' + pics + '</div>' : '') + '</div>' +
+      (open ? '<div class="notes-body" id="rnotes" role="region" aria-label="Speaker notes">' + notesHtml(sl) + '</div>' : '') + '</div>';
   }
 
   // ── 3 · Review ────────────────────────────────────────────────────────
@@ -4463,17 +4533,22 @@ var DeckBooth = (function () {
       if (el) el.textContent = THUMBS.fonts.join('\n');
     } catch (e) { /* the thumbnails fall back to the fonts the stylesheet names next */ }
   }
-  function thumbHost(sid) {
-    var h = THUMB_HOSTS[sid], i = THUMB_LRU.indexOf(sid);
-    if (i >= 0) THUMB_LRU.splice(i, 1);
-    THUMB_LRU.push(sid);
-    if (h) return h;
-    h = document.createElement('div');
+  /** One slide of the built deck in its own shadow root at the deck's stage size, with the one shared stylesheet: the rail and the big slide draw with it. */
+  function slideHost(sid) {
+    var h = document.createElement('div');
     h.style.width = THUMBS.w + 'px'; h.style.height = THUMBS.h + 'px';
     try { h.inert = true; } catch (e) { /* older browsers: the box is still not focusable, pointer-events are off */ }
     var root = h.attachShadow({ mode: 'open' }), sheet = thumbSheet();
     if (sheet && 'adoptedStyleSheets' in root) { root.adoptedStyleSheets = [sheet]; root.innerHTML = THUMBS.slides[sid]; }
     else root.innerHTML = '<style>' + THUMBS.css + '</style>' + THUMBS.slides[sid];
+    return h;
+  }
+  function thumbHost(sid) {
+    var h = THUMB_HOSTS[sid], i = THUMB_LRU.indexOf(sid);
+    if (i >= 0) THUMB_LRU.splice(i, 1);
+    THUMB_LRU.push(sid);
+    if (h) return h;
+    h = slideHost(sid);
     THUMB_HOSTS[sid] = h;
     for (var j = 0; THUMB_LRU.length > THUMB_MAX && j < THUMB_LRU.length; ) {   // forget the oldest that is not on screen
       var old = THUMB_LRU[j], oh = THUMB_HOSTS[old];
@@ -4521,6 +4596,31 @@ var DeckBooth = (function () {
     boxes.forEach(function (b, i) { if (b.dataset.pv === view.slide) at = i; });
     boxes.forEach(function (b, i) { if (Math.abs(i - at) <= THUMB_WINDOW) thumbPut(b); });
   }
+
+  // ── deck-big-slide: Review's big slide is the engine's own slide, drawn as the rail draws it (slideHost), scaled to the stage's width ──
+  // One host, kept while the same slide of the same built deck is on the stage, so drawing the page again moves it rather than rebuilds it.
+  // The stage box says its size in CSS (the column's width, capped by the window's height); the scale follows it when it changes.
+  var STAGE = { sid: null, of: null, host: null }, STAGE_RO = null, STAGE_BAD = null;   // STAGE_BAD: a built deck whose slide could not be drawn here
+  function stageBox() { try { return document.getElementById('rstage'); } catch (e) { return null; } }
+  function fitStage() {
+    var box = stageBox(), h = STAGE.host;
+    if (!box || !h || h.parentNode !== box || !THUMBS) return;
+    h.style.transform = 'scale(' + ((box.clientWidth || 960) / THUMBS.w) + ')';   // as render_web scales its own overview
+  }
+  function mountStage() {
+    if (STAGE_RO) { try { STAGE_RO.disconnect(); } catch (e) { /* gone */ } STAGE_RO = null; }
+    var box = stageBox(), sid = box && typeof box.getAttribute === 'function' ? box.getAttribute('data-stage') : '';
+    if (!sid || !thumbOk() || !L.own(THUMBS.slides, sid)) return;
+    thumbFonts();
+    if (STAGE.sid !== sid || STAGE.of !== THUMBS || !STAGE.host) {
+      if (STAGE.host && STAGE.host.parentNode) STAGE.host.parentNode.removeChild(STAGE.host);
+      STAGE = { sid: sid, of: THUMBS, host: slideHost(sid) };
+    }
+    if (STAGE.host.parentNode !== box) box.appendChild(STAGE.host);
+    fitStage();
+    if (typeof ResizeObserver === 'function') { try { STAGE_RO = new ResizeObserver(fitStage); STAGE_RO.observe(box); } catch (e) { STAGE_RO = null; } }
+  }
+  if (window.addEventListener) window.addEventListener('resize', function () { try { fitStage(); } catch (e) { /* the scale stays */ } });
   function slidePics(id, clickable) {
     var m = PICS[id];
     return m ? Object.keys(m).map(function (k) {
@@ -4614,16 +4714,20 @@ var DeckBooth = (function () {
         (keys.length ? keys.map(function (k) { return '<div class="check u-mb"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(ap[k].by) + ' approved the ' + esc(k) + '</span></div>'; }).join('') : '<p class="note">Nothing has been signed off in this document yet.</p>') +
         '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div>';
     }
-    var s1 = slideHtml(id, s, n, ids.length);
+    // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
+    // section for this slide in it, the text slide Review always drew. Over it one toolbar and one thin line; under it the notes strip.
+    var sv = L.stageView(id, thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), real = sv.kind === 'real', num = inAx ? 'A' + n : String(n).padStart(2, '0');
+    var s1 = real ? null : slideHtml(id, s, n, ids.length);
+    var stage = real
+      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' +
+          (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
+      : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
+        '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + num + '</span></div></div>';
     return '<main class="review' + boothOff() + '">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
-      '<section><div class="u-row u-mb"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
-        (L.notesChip(sl) ? '<span class="pill plain" data-notes-chip title="Moved to the speaker notes, word for word">' + esc(L.notesChip(sl)) + '</span>' : '') +
+      '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
-      (ds ? approveNote(ds) : '') + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
-      '<div class="u-mb">' + builtLine(builtOf(s), null, typeChip(s)) + '</div>' +
-      '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
-        '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (inAx ? 'A' + n : String(n).padStart(2, '0')) + '</span></div></div>' +
-      '<div class="card u-mt u-pad"><div class="eyebrow u-mb">Speaker notes</div>' + notesHtml(sl) + '</div></section>' +
+      aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
+      stage + notesStrip(sl, id, real) + '</section>' +
       boothAside('side', 'review', s, picLine() + picPanel(s, id) + '<div class="frost u-pad"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s, true) + prodPanel(s, id) +
       '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
         [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
@@ -4918,6 +5022,7 @@ var DeckBooth = (function () {
     if (scr === 'review' || scr === 'present') loadPictures(s);
     if (scr === 'review') fitSlideText();
     if (scr === 'review') { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
+    if (scr === 'review' && stageBox()) { try { mountStage(); } catch (e) { if (STAGE_BAD !== THUMBS) { STAGE_BAD = THUMBS; render(); } /* this deck draws as text from now on */ } }
   }
 
   /**
@@ -4959,6 +5064,8 @@ var DeckBooth = (function () {
     var po = ae.getAttribute('data-picopen');
     if (po != null) return '[data-picopen="' + cssEsc(po) + '"]';
     if (ae.getAttribute('data-mkpics') != null) return '[data-mkpics]';
+    var ac = ae.getAttribute('data-act');   // deck-big-slide: About this deck and Notes keep the keyboard when they open or shut
+    if (ac === 'about' || ac === 'notes') return '[data-act="' + ac + '"]';
     if (ae.id === 'picWords') return '#picWords';
     return '';
   }
@@ -5624,6 +5731,8 @@ var DeckBooth = (function () {
       return;
     }
     if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
+    if (a.act === 'about') { view.about = !view.about; return render(); }   // deck-big-slide: the thin line over the slide
+    if (a.act === 'notes') { view.notesOpen = !view.notesOpen; return render(); }   // and the notes strip under it
     if (a.export) {
       view.exportMenu = false;
       exportDeck(a.export, s);
@@ -5750,6 +5859,24 @@ var DeckBooth = (function () {
     if (screenOf(d()) !== 'present' || /INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
     if (e.key === 'ArrowRight') { view.present += 1; render(); }
     if (e.key === 'ArrowLeft') { view.present -= 1; render(); }
+  });
+  // deck-big-slide: on Review ← and → step through the slides in the rail's order, as PowerPoint, Slides and Keynote do. Not while a person
+  // writes, nor inside a control that takes the arrows itself (the type picker, the Booth's tabs, the export list, a dialog).
+  document.addEventListener('keydown', function (e) {
+    var k = e && e.key;
+    if ((k !== 'ArrowLeft' && k !== 'ArrowRight') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    var s = d(), t = e.target;
+    if (screenOf(s) !== 'review' || !view.slide) return;
+    if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open],[role="tablist"],[role="radiogroup"],[role="menu"]')))) return;
+    var ax = L.appendixOf(s.deck), next = L.slideStep(L.presented(s.deck).concat(ax.selectable && view.appendix ? ax.ids : []), view.slide, k === 'ArrowRight' ? 1 : -1);
+    if (!next) return;
+    e.preventDefault();
+    var ae = document.activeElement, onRail = !!(ae && typeof ae.getAttribute === 'function' && ae.getAttribute('data-slide') != null);
+    view.slide = next;
+    boothSelect('slide:' + next, false);   // as a press in the rail: the Booth follows, a hidden Booth stays hidden
+    render();
+    if (onRail) boothFocus('[data-slide="' + next + '"]');
+    try { var th = document.querySelector('[data-slide="' + next + '"]'); if (th && th.scrollIntoView) th.scrollIntoView({ block: 'nearest' }); } catch (x) { /* the rail stays where it is */ }
   });
 
   if (window.addEventListener) {
