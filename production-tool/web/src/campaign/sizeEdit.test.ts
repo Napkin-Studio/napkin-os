@@ -17,7 +17,7 @@ import { currentSizeFrame, sizeVersions } from '../model/selectors'
 import { SnapshotDocumentStore } from '../doc/store'
 import { roots, unused } from '../doc/gc'
 import { sizeFinalAsset } from '../doc/finals'
-import { applySize, isEdited, sendSize, setProtect, staleSizes, updateSizes } from './make'
+import { applySize, isEdited, landSizePlan, sendSize, setProtect, staleSizes, updateSizes } from './make'
 import { fullPlan } from './delivery'
 import { exportSizes } from './exportZip'
 
@@ -154,8 +154,15 @@ describe('an edited size is never silently made again', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(store.get().sizes[A].plate).toBe(sha('9'))
     expect(isEdited(store.get().sizes[A])).toBe(true)
-    expect(sent.map((x) => (x.ctx as { sizeId: string }).sizeId).sort()).toEqual([B, C].sort())
+    // Planned again from the new master first (slice C): the edited size is not among them.
+    expect(sent.every((x) => (x.ctx as { for: string }).for === 'size_plan')).toBe(true)
+    expect(sent.flatMap((x) => x.input.resize?.sizes?.map((s) => s.sizeId) ?? []).sort()).toEqual([B, C].sort())
+    expect(store.get().sizes[A].job_id).toBe(JOB)
     expect(await updateSizes(dd, SET.id, 'human:p_a', [A], { withEdited: true })).toBe(1)
+    const plan = sent.at(-1)!
+    expect(plan.input.resize?.sizes?.map((s) => s.sizeId)).toEqual([A])
+    const planJob = store.get().sizes[A].job_id!
+    await landSizePlan(dd, { jobId: planJob, op: 'resize', sizePlan: { by: 'rules', sizes: [{ sizeId: A, method: 'crop', words: 'Cropped.' }] } } as never, { setId: SET.id })
     await new Promise((r) => setTimeout(r, 0))
     expect(isEdited(store.get().sizes[A])).toBe(false)
     expect(sent.at(-1)!.input.image?.sha256).toBe(sha('5'))

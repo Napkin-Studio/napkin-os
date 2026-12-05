@@ -28,8 +28,9 @@ import { zoomCrop } from './crop'
 import { fullPlan } from './delivery'
 import { exportSizes } from './exportZip'
 import { formatById, LANES, shortName, sizeWords } from './formats'
-import { adjustCrop, changeMethod, channelOfSize, isEdited, redoSize, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
-import { METHOD_WORD, methodModels, methodWords, PAID, type MethodModel } from './rules'
+import { adjustCrop, changeMethod, channelOfSize, isEdited, redoSize, redoWithWords, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
+import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, type MethodModel } from './rules'
+import { BoothBox } from '../ui/booth/BoothParts'
 import { MethodMenu } from './MethodMenu'
 import { campaignSheet } from './sheet'
 import { FilmTools } from './FilmTile'
@@ -196,7 +197,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const keptWords = staleEdited.length ? ` · ${staleEdited.length} edited by hand ${staleEdited.length === 1 ? 'stays' : 'stay'} as ${staleEdited.length === 1 ? 'it is' : 'they are'}` : ''
   const update = () => {
     const paid = staleRemake.filter((s) => PAID.has(s.method))
-    const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
+    const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only, { available: availableMethods(models) }).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
     if (!paid.length) return go2()
     setTray({
       who: 'wren', title: 'Update sizes',
@@ -209,7 +210,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
     who: 'wren', title: 'Remake those too',
     rows: staleEdited.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
     note: EDITED_NOTE,
-    send: async (ids) => { if (ids.length) void updateSizes(deps, set.id, by, ids, { withEdited: true }).then((n) => say(`Making ${n} ${n === 1 ? 'size' : 'sizes'} again from the master`)) },
+    send: async (ids) => { if (ids.length) void updateSizes(deps, set.id, by, ids, { withEdited: true, available: availableMethods(models) }).then((n) => say(`Making ${n} ${n === 1 ? 'size' : 'sizes'} again from the master`)) },
   })
   const ignore = (s: Size, code: FormatCheckCode) => void updateDoc(services.doc, (x) => {
     const c = x.sizes[s.id]?.checks?.[code]
@@ -235,6 +236,25 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
     note: isEdited(s) ? EDITED_NOTE : method === 'extend' ? 'Keeps the picture exactly and makes its new edges.' : method === 'crop' || method === 'layout' ? 'Made again from the master.' : 'Remakes the picture at this shape from the master.',
     send: async (ids) => { if (ids.length) await send() },
   })
+  // Redo with words (slice E): to the planner for this size only, which rewrites its plan; then it is made again. A paid
+  // size, or one edited by hand, says so in the tray first.
+  const redoWords = (s: Size, words: string) => {
+    const go3 = () => redoWithWords(deps, s.id, words, availableMethods(models)).then(() => say('Planning it again with your words'))
+    if (PAID.has(s.method) || isEdited(s)) {
+      setTray({
+        who: 'wren', title: 'Redo with your words', rows: [{ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) }],
+        note: `${isEdited(s) ? `${EDITED_NOTE} ` : ''}Your words go to the planner, which rewrites this size's plan; the picture model never sees them.`,
+        send: async (ids) => { if (ids.length) await go3() },
+      })
+      return true
+    }
+    void go3()
+    return true
+  }
+  const madeWith = (s: Size) => {
+    const planned = s.plan?.model && s.plan.method === s.method && PAID.has(s.method) ? modelLabel(s.plan.model) : undefined
+    return planned ? `${METHOD_WORD[s.method]} · ${planned}` : methodWords(s.method, models)
+  }
   const pickMethod = (s: Size, m: SizeMethod) => {
     setMethodOpen(false)
     // A size edited by hand is never remade silently: the tray says the edit goes (it stays among its versions).
@@ -312,9 +332,18 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                 <span className="faint">{f ? sizeWords(f.format) : `${cur.delivery.width}×${cur.delivery.height}`} · {LANES.find((l) => l.channel === channelOfSize(cur))?.label}</span>
                 {failed && job?.error?.message && <span className="ad-fail" role="note">{job.error.message}</span>}
               </div>
+              {cur.media === 'image' && (
+                <div className="bsec ad-plan">
+                  <h4>Plan for this size</h4>
+                  {cur.plan ? <p className="ad-planwords">{cur.plan.words}</p> : <p className="faint">{cur.status === 'making' && !cur.asset ? 'Planning…' : 'No plan: made by the house rules for this shape.'}</p>}
+                  {cur.plan?.notes && <p className="faint ad-asked">You asked: “{cur.plan.notes}”</p>}
+                  {cur.plan && cur.plan.method !== cur.method && <p className="faint">Its method was changed by hand since: the type follows the house layout.</p>}
+                  {cur.plan?.by === 'rules' && <p className="faint">From the house rules.</p>}
+                </div>
+              )}
               <div className="bsec">
                 <h4>Made with</h4>
-                <p className="ad-made">{cur.media === 'video' ? filmWords(set, cur) : methodWords(cur.method, models)}{isEdited(cur) ? ' · edited by hand' : ''}</p>
+                <p className="ad-made">{cur.media === 'video' ? filmWords(set, cur) : madeWith(cur)}{isEdited(cur) ? ' · edited by hand' : ''}</p>
               </div>
               <div className="bsec">
                 <h4>Checks</h4>
@@ -361,6 +390,9 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                 </div>
               ) : (
                 <div className="bsec">
+                  <BoothBox key={cur.id} placeholder="Tell it what to change on this size…" button="Redo" scope={<span className="faint">This size only</span>}
+                    disabled={status === 'making' || !!cur.locked} hint={cur.locked ? 'Unlock it first.' : undefined}
+                    onSend={(words) => redoWords(cur, words)} />
                   <div className="ad-acts ad-editor-go">
                     <button type="button" className="btn sm primary" disabled={!cur.plate || status === 'making'}
                       title={!cur.plate ? 'Make this size first: the editor opens its picture without type' : status === 'making' ? 'It is being made' : 'Its picture without type, with the type and the safe area drawn over it'}

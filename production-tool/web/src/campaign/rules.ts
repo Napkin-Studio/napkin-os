@@ -95,6 +95,16 @@ export function methodModels(config?: Pick<Config, 'routing' | 'allow'>, sheets:
   return out
 }
 
+/** A resize model in the Booth's words ("Gemini 3.1 Flash"): its label on the sheet that runs it, else its id. */
+export function modelLabel(model: string, sheets: Sheets = SHEETS): string {
+  for (const sheet of Object.values(sheets)) {
+    const spec = (sheet?.ops as Record<string, ResizeSpec | undefined> | undefined)?.resize
+    const hit = spec ? [spec, ...(spec.alternates ?? [])].find((s) => s.model === model) : undefined
+    if (hit) return hit.label ?? model
+  }
+  return model
+}
+
 /** The methods the rule table may pick: the free ones and the paid ones the agency can run. */
 export function availableMethods(models: Partial<Record<SizeMethod, MethodModel>> = methodModels()): Set<SizeMethod> {
   return new Set<SizeMethod>(['crop', 'layout', 'reedit', 'reframe', ...(Object.keys(models) as SizeMethod[])])

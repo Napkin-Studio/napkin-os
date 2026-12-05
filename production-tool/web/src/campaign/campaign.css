@@ -318,3 +318,7 @@
 .ad-film .cb-tools { position: static; }
 /* A size in the image editor, over the canvas and its bar (features/art-director.clan, slice B). */
 .ad-editor { position: fixed; inset: 0; z-index: 21; background: var(--canvas-bg, var(--paper)); }
+/* The size planner's plan in the Booth (features/art-director.clan, slice C). */
+.ad-planwords { margin: 0; line-height: 1.45; color: var(--ink); }
+.ad-plan .faint { margin: 4px 0 0; }
+.ad-asked { font-style: italic; }

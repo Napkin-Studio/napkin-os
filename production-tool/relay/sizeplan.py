@@ -112,6 +112,8 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]]) -> lis
             out.append(rules_plan(size, models))
             continue
         method = a.get("method") if a.get("method") in size["methods"] else rules_plan(size, models)["method"]
+        if method in PAID and not models.get(method) and method != size["rule"]:
+            method = rules_plan(size, models)["method"]  # a paid method the agency has no model for: the rule's
         plan: dict = {"sizeId": size["sizeId"], "method": method, "words": " ".join(str(a["words"]).split())[:WORDS_MAX]}
         if method in PAID:
             allowed = models.get(method) or []

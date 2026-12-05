@@ -296,7 +296,7 @@ export const PROVIDER_CHOICES: { id: ProviderChoice; label: string }[] = [
 ]
 
 const ALL_FLAGS_ON: Flags = {
-  video: true, videoRegionEdit: true, feelEdit: true, moreOptions: true, clipPatch: true, connectedVideo: true,
+  video: true, videoRegionEdit: true, feelEdit: true, moreOptions: true, clipPatch: true, connectedVideo: true, artDirectorPlan: true,
   dogfood: false,
 }
 

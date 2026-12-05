@@ -58,7 +58,7 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
     setError(null)
     try {
       const plan = { kind: choice.kind, id: choice.id, lengths_s: rows.some((r) => r.media === 'video') ? lengths : undefined }
-      const { el } = await makeAllSizes(deps, { master, plan, protect: { boxes: keepMiddle ? [] : boxes, keep_middle: keepMiddle }, copy: { line, legal }, rows, near }, by)
+      const { el } = await makeAllSizes(deps, { master, plan, protect: { boxes: keepMiddle ? [] : boxes, keep_middle: keepMiddle }, copy: { line, legal }, rows, near, available: availableMethods(models) }, by)
       onMade(el)
       onClose()
     } catch (e) {

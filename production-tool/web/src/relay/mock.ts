@@ -68,7 +68,7 @@ interface LedgerItem {
   answer?: Answer
   answeredBy?: string
   answeredAt?: number
-  done?: { state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff'] }
+  done?: { state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize'] }
 }
 
 const MOCK_HOST = 'https://mock.napkin.invalid'
@@ -445,6 +445,9 @@ export class MockRelay implements Relay {
           item.done = { state: 'completed', at: this.opts.now(), outputs: [] }
         } else if (req.op === 'write' && req.input.write) {
           item.done = { state: 'completed', at: this.opts.now(), writes: mockWrites(req.input.write), outputs: [] }
+        } else if (req.op === 'resize' && req.input.resize?.step === 'plan') {
+          // The size planner (features/art-director.clan, slice C): the rules, said in words, as the relay's passthrough.
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], sizePlan: mockSizePlan(req.input) }
         } else if (req.op === 'shot_list') {
           const names = (req.input.refs ?? []).flatMap((r) => (r.name ? [r.name] : []))
           item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? []), outputs: [] }
@@ -460,7 +463,12 @@ export class MockRelay implements Relay {
             if (r.croppedFrom) o.croppedFrom = { ...r.croppedFrom }
             outputs.push(o)
           }
-          if (!item.done) item.done = { state: 'completed', at: this.opts.now(), outputs }
+          // A size's result names its plate (the picture without type): the mock draws no type, so the two are one.
+          const rz = req.op === 'resize' && req.input.resize && outputs[0] ? {
+            method: req.input.resize.method ?? 'crop', crop: req.input.resize.crop ?? { x: 0, y: 0, w: req.input.resize.masterSize.w, h: req.input.resize.masterSize.h },
+            previewPx: { width: outputs[0].w ?? 1, height: outputs[0].h ?? 1 }, layers: req.input.resize.layers?.length ?? 0, plate: outputs[0],
+          } : undefined
+          if (!item.done) item.done = { state: 'completed', at: this.opts.now(), outputs, ...(rz ? { resize: rz } : {}) }
         }
       } catch (e) {
         item.done = { state: 'failed', at: this.opts.now(), error: { code: 'internal', message: e instanceof Error ? e.message : 'The mock failed.', retryable: true } }
@@ -549,6 +557,8 @@ export class MockRelay implements Relay {
     }
     if (item.done?.shots) job.shots = item.done.shots
     if (item.done?.writes) job.writes = item.done.writes
+    if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
+    if (item.done?.resize) job.resize = item.done.resize
     if (item.done?.error) job.error = item.done.error
     if (item.done?.handoff) job.handoff = item.done.handoff
     // [same]: the edit came back the same picture (the relay's sameness check), so no Apply is offered.
@@ -565,6 +575,27 @@ export class MockRelay implements Relay {
       job.answeredBy = item.answeredBy
     }
     return job
+  }
+}
+
+const MOCK_METHOD_WORDS: Record<string, string> = {
+  crop: 'Cropped from the master round what must stay, inside the safe area.',
+  layout: 'The master sits in a panel on the brand colour, with the type beside it.',
+  extend: 'The master is kept exactly and new picture is drawn round its edges.',
+  regenerate: 'The scene is drawn again at this shape from the master.',
+}
+
+/** The mock's size plan: the rules for each size, in words (the relay's PassthroughPlanner); a person's words are echoed
+ *  so Redo with words can be seen working. */
+export function mockSizePlan(input: JobRequest['input']): NonNullable<Job['sizePlan']> {
+  const sizes = input.resize?.sizes ?? []
+  return {
+    by: 'rules',
+    sizes: sizes.map((s) => {
+      const method = s.methods.includes(s.rule) ? s.rule : s.methods[0]!
+      const notes = input.resize?.notes?.trim()
+      return { sizeId: s.sizeId, method, words: `${MOCK_METHOD_WORDS[method] ?? 'Made by the house rules.'} The line and the logo follow the house layout.${notes ? ` Asked: ${notes.slice(0, 200)}` : ''}` }
+    }),
   }
 }
 
