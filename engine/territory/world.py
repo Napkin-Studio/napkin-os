@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import carried, compare, contract, gates, insights, ladder, routes
+from . import board, carried, compare, contract, gates, insights, ladder, routes
 from .llm import prompt
 from .routes import NotReady, _Calls, _fit
 
@@ -406,6 +406,15 @@ def _json(ctx, o) -> str:
     return json.dumps(o, ensure_ascii=False, sort_keys=True)   # a Confidential part is sent like any other (2026-11-29)
 
 
+def _built_from(ctx, t: dict) -> dict | None:
+    """On a board (Ideation), what the route's campaign was built from (``board.built_from``: its theme's cards, the insights they come from or
+    rest on, the sources they cite), in words; None for a Territories route, whose context is the ticked insights and the sources in play."""
+    o = t.get("origin") or {}
+    if o.get("kind") != "board":
+        return None
+    return (getattr(ctx, "built_from", None) or {}).get(o.get("theme")) or None
+
+
 def _rules_view(rules: dict | None) -> dict | None:
     if not rules or not rules["ids"]:
         return None
@@ -419,6 +428,10 @@ def _world_user(ctx, batch: list[dict], everyone: list[dict], rules, redo: str |
            "routes": [_route_view(t, handles[t["id"]], lean_of(sorted(x["id"] for x in everyone).index(t["id"])) if t["id"] in {x["id"] for x in everyone} else None)
                       for t in batch],
            "the_whole_set": [{"name": t["name"], "thought": t["thought"]} for t in everyone]}
+    for v, t in zip(obj["routes"], batch):     # a board's route: what its campaign was built from (a Territories route: nothing added)
+        bf = _built_from(ctx, t)
+        if bf:
+            v["built_from"] = bf
     rv = _rules_view(rules)
     if rv:
         obj["category_rules"] = rv
@@ -510,6 +523,10 @@ def run_checks(llm, ctx, devs: list[dict]) -> dict[str, dict]:
     handles = {t["id"]: _handle(i) for i, t in enumerate(devs)}
     obj = {"brief": {k: v for k, v in _brief_of(ctx).items() if k.split(":")[1] in ("smp", "objectives", "audience", "mandatories", "competitor_context", "tone_world_assets", "desired_response")},
            "routes": [{"id": handles[t["id"]], "thought": t["thought"], **_words_of(t)} for t in devs]}
+    for v, t in zip(obj["routes"], devs):      # a board's route: the insights and cards its campaign was built from
+        bf = _built_from(ctx, t)
+        if bf:
+            v["built_from"] = {k: bf[k] for k in ("insights", "cards") if bf.get(k)}
     out, _ = llm("world_checks", prompt("world_checks"), _json(ctx, obj))
     by = {str(c.get("id")): c for c in (out or {}).get("checks") or [] if isinstance(c, dict)}
     return {t["id"]: by.get(handles[t["id"]]) or {} for t in devs}
@@ -522,7 +539,9 @@ def _letter(i: int) -> str:
 def _evidence_view(ctx, t: dict) -> list[str]:
     """What the route rests on, in the words of the research and the brief and without ids: the judge cannot weigh whether a tension is true from
     the route's own words alone."""
-    return [_fit(ctx.ix[c]["text"], 240) for c in t["evidence"] if c in ctx.ix][:5]
+    out = [_fit(ctx.ix[c]["text"], 240) for c in t["evidence"] if c in ctx.ix][:5]
+    bf = _built_from(ctx, t)                    # a board's route rests on its theme's insights too (Territories: unchanged)
+    return out + [_fit(x, 240) for x in bf["insights"] if _fit(x, 240) not in out][:3] if bf else out
 
 
 def judge_view(ctx, devs: list[dict], redo: str | None = None) -> tuple[str, dict[str, str]]:
@@ -711,6 +730,8 @@ def _fail(doc: dict, message: str, refused: list | None = None, retryable: bool 
 def _context(doc, facts, findings, sources, marks):
     ctx = routes.Ctx(doc, facts, findings, sources, marks)
     ctx.journey = doc.get("journey") or JOURNEY
+    # a board (Ideation) ticks nothing: each route's context is its theme's cards and what they rest on (``_built_from``)
+    ctx.built_from = board.built_from(doc, facts=facts, findings=findings) if gates.is_board(doc) else {}
     return ctx
 
 

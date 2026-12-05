@@ -40,6 +40,7 @@ No brief linked (no insights and no sources in ``focus``): every prompt is told 
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -943,3 +944,134 @@ def shape(doc: dict, llm, theme_id: str, *, facts=None, findings=None) -> dict:
     r = routes._apply(r, res)
     return _result({"territories": [*ts, r]}, [_record(BUILDER, "build_campaign", [f"territories[{r['id']}]"], list(r["evidence"]),
                                                        why or f"The campaign built from the theme “{t.get('name')}”.", r["id"])], dropped)
+
+
+# ---------------------------------------------------------------- what a campaign was built from (develop reads it on a board)
+
+
+def built_from(doc: dict, *, facts=None, findings=None) -> dict:
+    """theme id -> what a campaign built from that theme was built from, in words and without ids: the theme's ``name`` and ``line``, its live
+    ``cards`` (their text), the ``insights`` those cards come ``from`` or rest on (and the theme rests on), and the ``sources`` (in
+    ``focus.sources``) they cite. ``world.develop`` sends it with a board route to the world writer and the checks: on a board nothing is
+    ticked, so ``routes.Ctx`` alone would give the writer no insight at all."""
+    B = Board(doc, facts, findings)
+    live = B.live()
+    order = {i["id"]: n for n, i in enumerate(B.insights)}
+    out = {}
+    for tid, t in B.themes.items():
+        cards = [c for c in live.values() if c.get("theme") == tid]
+        cites = list(dict.fromkeys([*(t.get("rests_on") or []), *(x for c in cards for x in _card_cites(c))]))
+        ins = sorted((x for x in cites if x in B.insight_ids), key=lambda x: order[x])
+        srcs = [x for x in cites if x in B.source_ids]
+        out[tid] = {"theme": t.get("name") or "", "line": t.get("line") or "",
+                    "cards": [_fit(c.get("text"), TEXT_MAX) for c in cards if c.get("text")],
+                    "insights": [_fit(B.text_of(i), 300) for i in ins if B.text_of(i)],
+                    "sources": [_fit(B.text_of(s), 400) for s in srcs if B.text_of(s)]}
+    return out
+
+
+# ---------------------------------------------------------------- the insights found again: the board's links kept whole
+
+
+def _norm(text) -> str:
+    """An insight's words compared as words: case, punctuation and spacing do not make a different insight."""
+    return " ".join(re.sub(r"[^\w\s]", " ", str(text or "").lower()).split())
+
+
+#: The leaves of a card that may name an insight, and of a theme.
+_CARD_LEAVES, _THEME_LEAVES = ("from", "rests_on", "suggested"), ("rests_on",)
+
+
+def relink(doc: dict, old_insights, held=()) -> dict:
+    """After the insights are found again (a brief changed, ``insights`` re-run), ``focus.insights`` holds the new set and the board may name an
+    insight that is gone. This keeps every board link whole without writing a held path, as a result of ``{"patch", "decisions", ...}``:
+
+    1. A new insight whose words (``_norm``) are an old insight's takes the old id, so what came from it still does.
+    2. An old insight still named on the board, and gone from the new set:
+       * where an agent's card (or a theme) names it at a path nobody holds, the link is taken off: ``from`` is cleared, the id is dropped
+         from ``rests_on`` / ``suggested`` (a list left empty goes). One ``relink_insight`` record per card or theme, naming the leaves.
+       * where a person's card names it, or the path is held, nothing is written there: the old insight is KEPT in ``focus.insights`` after the
+         new ones (its evidence narrowed to the sources in play now), with one ``keep_insight`` record saying why.
+    3. Never past the schema's limit: new insights nothing names are dropped from the end to make room (what is kept is all old insights, so
+       it always fits in the 25 the old set fitted in).
+
+    ``held``: the leaf paths a person holds (``board.ideas.<id>.from`` ...). The patch is ``focus.insights`` whole when it changed, and leaf
+    paths on the board."""
+    held = set(held or ())
+    focus = doc.get("focus") if isinstance(doc.get("focus"), dict) else {}
+    new = [copy.deepcopy(i) for i in focus.get("insights") or [] if isinstance(i, dict) and i.get("id")]
+    old = [i for i in old_insights or [] if isinstance(i, dict) and i.get("id")]
+    old_by_text = {}
+    for o in old:
+        old_by_text.setdefault(_norm(o.get("text")), o)
+    ids = {i["id"] for i in new}
+    for i in new:                                       # 1. same words, same id
+        o = old_by_text.get(_norm(i.get("text")))
+        if o and o["id"] != i["id"] and o["id"] not in ids:
+            ids.discard(i["id"])
+            i["id"] = o["id"]
+            ids.add(i["id"])
+    gone = {o["id"] for o in old} - ids
+    b = doc.get("board") if isinstance(doc.get("board"), dict) else {}
+    ideas = {k: v for k, v in (b.get("ideas") or {}).items() if isinstance(v, dict)}
+    themes_ = {k: v for k, v in (b.get("themes") or {}).items() if isinstance(v, dict)}
+    W, decisions, keep, why_kept = _Writes(set()), [], [], {}
+
+    def leaves(base: str, item: dict, names, person: bool, label: str):
+        targets, left = [], []
+        for leaf in names:
+            v = item.get(leaf)
+            vals = [v] if leaf == "from" and v else (list(v) if isinstance(v, list) else [])
+            bad = [x for x in vals if x in gone]
+            if not bad:
+                left += [x for x in vals if x not in gone]
+                continue
+            path = f"{base}.{leaf}"
+            if person or path in held:                  # a person's: never written; the insight it names stays on the board
+                for x in bad:
+                    if x not in keep:
+                        keep.append(x)
+                    why_kept.setdefault(x, label)
+                left += vals
+                continue
+            rest = [x for x in vals if x not in gone]
+            W.set(path, (rest or None) if leaf != "from" else None, v, agent="insights", cites=[], rationale="", item=base)
+            targets.append(path)
+            left += rest
+        return targets, left
+
+    for cid, c in ideas.items():
+        targets, left = leaves(f"board.ideas.{cid}", c, _CARD_LEAVES, c.get("by") == "person", "a person's card")
+        if targets:
+            decisions.append(_record("insights", "relink_insight", targets, list(dict.fromkeys(left)),
+                                     "The insights were found again and the one this card named is no longer among them, so the link was taken off.",
+                                     cid))
+    for tid, t in themes_.items():
+        targets, left = leaves(f"board.themes.{tid}", t, _THEME_LEAVES, False, "a theme a person holds")
+        if targets:
+            decisions.append(_record("insights", "relink_insight", targets, list(dict.fromkeys(left)),
+                                     "The insights were found again and one this theme rested on is no longer among them, so the link was taken off.",
+                                     tid))
+    in_play = {s["id"] for s in focus.get("sources") or [] if isinstance(s, dict) and s.get("id")}
+    kept = []
+    for o in old:
+        if o["id"] in keep:
+            k = copy.deepcopy(o)
+            k["evidence"] = [e for e in k.get("evidence") or [] if e in in_play]
+            kept.append(k)
+            decisions.append(_record("insights", "keep_insight", [f"focus.insights[{o['id']}]"], k["evidence"],
+                                     f"Kept from the insights found before: {why_kept[o['id']]} still names it, and only a person changes that.",
+                                     o["id"]))
+    named = {x for v in ideas.values() for leaf in _CARD_LEAVES for x in ([v.get(leaf)] if leaf == "from" else v.get(leaf) or [])}
+    named |= {x for v in themes_.values() for x in v.get("rests_on") or []}
+    room = contract.limit("focus", "insights", board=True)
+    while len(new) + len(kept) > room:                  # 3. room for what is kept: drop new insights nothing names, from the end
+        drop = next((n for n in range(len(new) - 1, -1, -1) if new[n]["id"] not in named), None)
+        if drop is None:
+            break
+        new.pop(drop)
+    final = new + kept
+    patch = W.patch
+    if final != (focus.get("insights") or []):
+        patch = {**patch, "focus": {"insights": final}}
+    return _result(patch, decisions)

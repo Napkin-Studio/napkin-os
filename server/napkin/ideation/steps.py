@@ -121,9 +121,9 @@ def held_paths(job, doc: dict) -> set:
     b = doc.get("board") or {}
     paths = []
     for k in (b.get("ideas") or {}):
-        paths += [f"board.ideas.{k}.theme", f"board.ideas.{k}.suggested"]
+        paths += [f"board.ideas.{k}.{leaf}" for leaf in ("theme", "suggested", "from", "rests_on")]
     for k in (b.get("themes") or {}):
-        paths += [f"board.themes.{k}.{leaf}" for leaf in ("name", "named_by", "line", "was")]
+        paths += [f"board.themes.{k}.{leaf}" for leaf in ("name", "named_by", "line", "was", "rests_on")]
     return held(job.doc, doc, ctx_decisions(job.clan or {}), paths)
 
 
@@ -141,19 +141,26 @@ def _open_campaigns_gate(doc: dict, ctx: dict) -> dict:
 
 
 def insights(job, doc: dict, ctx: dict) -> Result:
-    """The insights (the Territories runner's insights stage, no Pick gate), then the starters once, when the board has none yet."""
+    """The insights (the Territories runner's insights stage, no Pick gate), then the starters once, when the board has none yet.
+
+    Found again (a brief changed), the new set replaces ``focus.insights``; ``board.relink`` then keeps every card's and theme's link whole:
+    a new insight with an old one's words keeps the old id; a link an agent wrote to an insight that is gone is taken off (one decision per
+    card or theme); a link a person holds (a person's card, or a held leaf) is never written, and the insight it names is kept after the
+    new ones."""
     runner, board, _, _ = _engine()
     from territory import carried
     inp = carried.engine_input(doc, ctx.get("facts"), ctx.get("findings"), ctx.get("sources"))
     if not (inp["brief"] or inp["facts"] or inp["findings"]):
         return Result(doc, refusals=[NO_BRIEF_INSIGHTS])
     job.working(None, "the brief and the research")
+    held = held_paths(job, doc)
 
     def go(d, llm):
         session = type("S", (), {})()
         session.llm, session.store = llm, ctx["store"]
         session.counts = {}
         run0 = copy.deepcopy(d.get("run") or {})
+        before = copy.deepcopy((d.get("focus") or {}).get("insights") or [])
         d = runner._insights_stage(session, d, ctx.get("facts"), ctx.get("findings"), ctx.get("sources"), None, None, "")
         job.progress({})
         if (d.get("run") or {}).get("state") == "failed":      # said in words; the board and the run stay as they were
@@ -162,13 +169,19 @@ def insights(job, doc: dict, ctx: dict) -> Result:
         d["run"].pop("error", None)
         n = len((d.get("focus") or {}).get("insights") or [])
         note = f"Found {_plural(n, 'insight')}."
+        if before:                      # found again: the board's links to the insights stay whole (board.relink)
+            rel = board.relink(d, before, held)
+            d, relinked = _apply(d, rel), list(rel["decisions"])
+        else:
+            relinked = []
         if _seed_cards(d):
-            return Result(d, note=note)
+            return Result(d, note=note, records=relinked)
         job.working(SEED_AGENTS[0], _seed_reading(d), setting_off=SEED_AGENTS)
         out = board.seed(d, llm, **_kw(ctx))
         r = _done(d, out, note + " The agents put up their starters.")
         if r.refusals:          # the insights stand; the starters did not come: said, not failed
-            return Result(d, note=note + " " + r.refusals[0], info=r.info)
+            return Result(d, note=note + " " + r.refusals[0], info=r.info, records=relinked)
+        r.records = relinked + r.records
         return r
     return locked(job, doc, ctx, go)
 

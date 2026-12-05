@@ -220,6 +220,73 @@ def test_insights_land_then_the_five_agents_put_up_their_starters_one_decision_e
     assert host.data["run"]["state"] == "gate", "no Pick gate: the insights never move the run"
 
 
+def _agent_wrote(target, n):
+    return {"id": f"d_AGENTWROTE{n:03d}", "kind": "edit", "agent": "run_ideation@1.0/core", "actor": "process:middleware", "action": "seed_idea",
+            "targets": [f"{DOC}#{target}"], "cites": [], "rationale": "An agent made it."}
+
+
+def test_insights_found_again_keep_every_card_link_whole_and_never_write_a_held_path(srv):
+    """The brief changed and the insights are found again: the old set goes. A new insight with an old one's words keeps the old id; an
+    agent's link to an insight that is gone is taken off (one decision per card or theme); a person's link is never written, and the insight
+    it names is kept after the new ones. Every state passes contract.check."""
+    d = state("themed")
+    ideas = d["board"]["ideas"]
+    d["board"]["themes"]["th_8b77086c"]["rests_on"] = ["fi_RIVALS005", "in_journey"]
+    agents = [k for k, c in ideas.items() if c["by"] == "agent"]
+    person_link = {"id": "d_PERSONLINK01", "kind": "edit", "agent": "human", "actor": "human:aoife", "action": "link_insight",
+                   "targets": [f"{DOC}#board.ideas.id_0f40fa5f.from"], "cites": ["in_friday"], "rationale": "This is where it came from."}
+    chain = [person_link, _agent_wrote("board.themes.th_8b77086c", 0)] + [_agent_wrote(f"board.ideas.{k}", n + 1) for n, k in enumerate(agents)]
+    host = IdeaHost(d, chain=chain)
+    old = {i["id"]: i for i in d["focus"]["insights"]}
+    srv.model_calls.fake.outputs["insights"] = lambda u: {"insights": [
+        {"kind": "truth", "text": "arriving tired is the WORST part of the weekend!", "cites": ["f_TIRED0418"]},        # in_arrive's words
+        {"kind": "provocation", "text": "What if the platform was the first room of the holiday?", "cites": []}]}
+    assert ideas["id_f3d4cd6d"]["by"] == "person" and ideas["id_f3d4cd6d"]["suggested"] == ["in_driver"]
+    n = len(host.chain)
+    r = step(srv, host, "insights")
+    assert r[-1]["job"]["state"] == "done", r[-1]
+    out = host.data
+    ins = [i["id"] for i in out["focus"]["insights"]]
+    assert ins[0] == "in_arrive", "the same words keep the old id"
+    assert out["board"]["ideas"]["id_32600ecb"]["from"] == "in_arrive", "so a card from it still comes from it"
+    assert ins[-2:] == ["in_driver", "in_friday"], "the insights a person's link names are kept, after the new ones"
+    assert {"in_timeback", "in_journey", "in_fare"}.isdisjoint(ins)
+    assert out["focus"]["insights"][-1]["text"] == old["in_friday"]["text"]
+    # a person's links: never written
+    assert out["board"]["ideas"]["id_f3d4cd6d"]["suggested"] == ["in_driver"]
+    assert out["board"]["ideas"]["id_0f40fa5f"]["from"] == "in_friday"
+    for ch in host.changes:
+        assert not {"board.ideas.id_f3d4cd6d.suggested", "board.ideas.id_0f40fa5f.from"} & set(ch["read"])
+    # an agent's links to an insight that went: taken off, one decision per card or theme, naming the leaves
+    for cid in ("id_2ff13693", "id_e9d1d90d", "id_582ae02e", "id_97d90db8", "id_7be5131d"):
+        assert "from" not in out["board"]["ideas"][cid], cid
+    assert out["board"]["ideas"]["id_582ae02e"]["rests_on"] == ["f_ROUTE0412"]
+    assert out["board"]["themes"]["th_8b77086c"]["rests_on"] == ["fi_RIVALS005"]
+    decs = new_decisions(host, n)
+    rel = {x["targets"][0].split("#")[1]: x for x in decs if x["action"] == "relink_insight"}
+    assert set(rel) == {f"board.ideas.{c}.from" for c in ("id_2ff13693", "id_e9d1d90d", "id_582ae02e", "id_97d90db8", "id_7be5131d")} | \
+        {"board.themes.th_8b77086c.rests_on"}
+    assert all(x["agent"] == "run_ideation@1.0/insights" for x in rel.values())
+    kept = [x for x in decs if x["action"] == "keep_insight"]
+    assert sorted(p for x in kept for p in paths(x)) == ["focus.insights.in_driver", "focus.insights.in_friday"]
+    assert_every_write_named(host)
+    valid(host)
+    assert contract.check(out, facts=FACTS, findings=FINDINGS) == []
+
+
+def test_relink_keeps_within_the_limit_by_dropping_new_insights_nothing_names():
+    d = state("ideas")
+    old = d["focus"]["insights"]
+    d["focus"]["insights"] = [{"id": f"in_new{n:02d}", "kind": "truth", "text": f"A new insight number {n}.", "evidence": [], "strength": 3, "by": "engine"}
+                              for n in range(25)]
+    out = B.relink(d, old, held={"board.ideas.id_0f40fa5f.from"})
+    final = out["patch"]["focus"]["insights"]
+    assert len(final) == 25 and [i["id"] for i in final][-2:] == ["in_driver", "in_friday"]
+    assert [i["id"] for i in final][:23] == [f"in_new{n:02d}" for n in range(23)]
+    assert "id_0f40fa5f" not in (out["patch"].get("board") or {}).get("ideas", {}), "a held leaf is never in the patch"
+    assert all(set(r["targets"]) and r["agent"] == "insights" for r in out["decisions"])
+
+
 def test_no_brief_linked_insights_are_refused_in_words(srv):
     host = IdeaHost(no_brief_board())
     r = step(srv, host, "insights")
