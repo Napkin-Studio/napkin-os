@@ -2499,10 +2499,11 @@ var DeckLogic = (function () {
       var fonts = css.match(FACE) || [], w = 1920, h = 1080;
       var sz = /#stage\{width:(\d{3,4})px;height:(\d{3,4})px\}/.exec(css);   // render_web.size_css: a 4:3 or A4 deck says its stage
       if (sz) { w = +sz[1]; h = +sz[2]; }
-      css = css.replace(FACE, '').replace(/@import[^;]*;/gi, '')
+      // The reset comes FIRST: `all:initial` after the deck's own :host rules wiped the body font on the box (it computed to Times).
+      css = ':host{all:initial;display:block}\n' + css.replace(FACE, '').replace(/@import[^;]*;/gi, '')
         .replace(/(^|[{};\s])html\s*,\s*body\s*\{[^{}]*\}/g, '$1')
         .replace(/:root\b/g, ':host').replace(/(^|[{};,\s])body(\s*[{,])/g, '$1:host$2') +
-        '\n:host{all:initial;display:block}.slide{opacity:1!important;visibility:visible!important;transform:none!important;transition:none!important;animation:none!important;pointer-events:none!important}' +
+        '\n.slide{opacity:1!important;visibility:visible!important;transform:none!important;transition:none!important;animation:none!important;pointer-events:none!important}' +
         '.rv,.w,.held,.held .w{opacity:1!important;animation:none!important}\n';
       var bad = 'script|iframe|object|embed|noscript|template|frameset';
       var safeTag = function (tag) {

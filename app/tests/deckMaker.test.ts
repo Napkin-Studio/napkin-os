@@ -4326,6 +4326,7 @@ test('deck-thumbnails: the built deck.html is cut into one still, safe slide per
   assert.doesNotMatch(t.css, /@font-face|@import|:root|html,body|evil\.example/)
   assert.match(t.css, /:host\{--ink:#14161B/, 'the theme reaches the shadow root')
   assert.match(t.css, /:host\{font-family:var\(--body\)/, 'the body font too')
+  assert.ok(t.css.indexOf(':host{all:initial') >= 0 && t.css.indexOf(':host{all:initial') < t.css.indexOf(':host{font-family:var(--body)'), 'the reset comes before the deck\'s own font rule, or `all:initial` wipes the body font to Times')
   assert.ok(t.css.includes('.slide .body{display:flex}'), 'a class named body is left alone')
   assert.match(t.css, /\.slide\{opacity:1!important;visibility:visible!important/, 'the deck hides slides that are not on; a thumbnail shows its own')
   // a 4:3 deck says its stage (render_web.size_css), and the thumbnail takes that size
