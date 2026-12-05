@@ -3859,6 +3859,16 @@ test('plain export and client copy use clean words while stored assumption marks
   assert.match(fn(BM, 'runExport'), /buildExportHTML\(style, tight\)/)
 })
 
+test('an inverse part under Tab headings keeps its tab readable: paper with ink words, not paper on paper', () => {
+  // Inside an inverse part --b-text is paper, and the tab is drawn on --b-text: it must take the ink the part kept.
+  assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-inverse\{[^}]*--inv-ink:var\(--b-text\)\}/)
+  assert.match(BM, /\.sheet\.a4\.head-tab \.pgrid > \.row\.tone-inverse \.lab > span:first-child\{background:var\(--b-bg\);color:var\(--inv-ink\)!important;opacity:1\}/)
+  // It comes after the tab and the inverse label rules, so it is the one that holds.
+  const at = (s: string) => BM.indexOf(s)
+  assert.ok(at('.sheet.a4.head-tab .pgrid > .row.tone-inverse .lab') > at('.sheet.a4.head-tab .pgrid > .row .lab > span:first-child{background:var(--b-text)'))
+  assert.ok(at('.sheet.a4.head-tab .pgrid > .row.tone-inverse .lab') > at('.sheet.a4 .pgrid > .row.tone-inverse .lab > span:first-child,'))
+})
+
 test('Boxed is a ruled form: cells stretch to their row, neighbours share one 1px line, the frame closes on every row', () => {
   // Stretch, no gaps, and one opaque line per edge (inside top/left, 1px outside right/bottom, so neighbours overlap).
   assert.match(BM, /\.sheet\.a4\.frame-boxed \.pgrid\{column-gap:0;row-gap:0;align-items:stretch/)

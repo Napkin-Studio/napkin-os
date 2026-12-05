@@ -789,7 +789,7 @@
   .sheet.a4 .pgrid > .row .val > p + p{margin-top:.45em}
   /* Tone: a soft paper tint, or ink with paper words (the mock's .gi.tone-tint and .gi.tone-inverse) */
   .sheet.a4 .pgrid > .row.tone-tint{background-color:color-mix(in srgb,var(--brief-accent) 9%,var(--b-bg))!important;padding-left:16px;padding-right:16px}
-  .sheet.a4 .pgrid > .row.tone-inverse{background-color:var(--b-text)!important;padding-left:18px;padding-right:18px;border-top-color:transparent}
+  .sheet.a4 .pgrid > .row.tone-inverse{background-color:var(--b-text)!important;padding-left:18px;padding-right:18px;border-top-color:transparent;--inv-ink:var(--b-text)}
   .sheet.a4 .pgrid > .row.tone-inverse > *{--b-text:var(--b-bg);--b-muted:color-mix(in srgb,var(--b-bg) 76%,transparent);color:var(--b-bg)}
   .sheet.a4 .pgrid > .row.tone-inverse .lab > span:first-child,.sheet.a4 .pgrid > .row.tone-inverse .conftag{color:var(--b-bg)!important;opacity:.85}
   .sheet.a4 .pgrid > .row.tone-inverse .val li::marker{color:var(--b-bg)}
@@ -865,6 +865,9 @@
   .sheet.a4.frame-boxed .redge{right:-6px;width:12px;z-index:3}
   .sheet.a4.head-tab .pgrid > .row .lab > span:first-child{background:var(--b-text);color:var(--b-bg);padding:6px 12px;font:800 10.5px/1.2 var(--font-ui);letter-spacing:.14em;border-radius:0;position:absolute;top:0;left:0}
   .sheet.a4.head-tab .pgrid > .row{padding-top:40px}
+  /* An inverse part's tab turns over too: paper with ink words, as the grid PDF's .dark .lab. Inside the part
+     --b-text is paper, so the tab takes the ink the part kept (--inv-ink); on --b-text it drew paper on paper. */
+  .sheet.a4.head-tab .pgrid > .row.tone-inverse .lab > span:first-child{background:var(--b-bg);color:var(--inv-ink)!important;opacity:1}
 
   /* ── the side tab (#13.4) ── */
   #structured .stab{position:sticky;top:calc(var(--clan-top,0px) + 12px);display:flex;flex-direction:column;gap:16px;padding:18px;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-paper);box-shadow:none;color:var(--nd-ink);font:400 15px/1.55 var(--font-ui);max-height:calc(100vh - var(--clan-top,0px) - var(--clan-bottom,0px) - 24px);overflow-y:auto;backdrop-filter:none}
