@@ -143,15 +143,20 @@ def _call(stage: str, user: str, system: str) -> tuple[dict, dict]:
         if obj is None and bad and str(bad[-1]).strip():
             repaired = True
             obj = ask(_repair_user(str(bad[-1])), REPAIR_SYSTEM, 0)
+        obj, reasked, still = _complete(stage, obj, user, system, ask)   # stage checks: a reply missing a required field is asked for once more
     usage = _usage(stage, led, t)
     if obj is None:
-        err = L.NoClaudeAvailable(f"deck stage {stage}: no usable reply from {MODELS[stage]}" + (" (and the repair call failed)" if repaired else ""))
+        why = (f"the reply from {MODELS[stage]} left out {'; '.join(still)}, and the re-ask did too" if still else
+               f"no usable reply from {MODELS[stage]}" + (" (and the repair call failed)" if repaired else ""))
+        err = L.NoClaudeAvailable(f"deck stage {stage}: {why}")
         # what the server and the run need: which stage, whether the last fault was a transport one (the segment may be resumed once),
         # and what the failed tries spent (the cost cap counts it)
         err.stage, err.transient, err.usage = stage, failure.get("kind") == "transient", usage
         raise err
     if repaired:
         usage["repaired"] = True
+    if reasked:
+        usage["reasked"] = reasked
     return obj, usage
 
 
@@ -672,3 +677,82 @@ def run_stage(k: str, inp, st: dict, profile: dict | None = None) -> tuple[dict,
     return {"a0": lambda: intake(inp) if profile is None else intake(inp, profile["kind"], profile),
             "i": lambda: investor(inp, st, profile), "a": lambda: requirements(inp, profile), "b": lambda: storyline(inp, st, profile),
             "c": lambda: territories(inp, st, profile), "d": lambda: idea(inp, st, profile)}[k]()
+
+
+# ---- stage checks (deck overhaul package 12): a reply that parses but misses a field the deck cannot do without is asked for once
+# more, naming the field in plain words, and never cached as a good stage when it is still missing. The fields are the ones the
+# assembler indexes hard or the validator fails the deck on (show_work.findings proposition_line), nothing more.
+
+def _text(v) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _line_of(pr) -> str:
+    """proposition.line as show_work.proposition_title reads it (a string, or a person's {text|line, by})."""
+    raw = pr.get("line") if isinstance(pr, dict) else None
+    if isinstance(raw, dict):
+        raw = raw.get("text") or raw.get("line")
+    return raw if _text(raw) else ""
+
+
+def missing_fields(stage: str, obj, stored: bool = False) -> list:
+    """What ``obj`` (stage ``stage``'s output) lacks, in plain words, each naming its field; [] when it holds what the deck needs.
+    ``stored``: the looser check a stage file already on disk is held to (an older recording that predates a field the prompt now
+    asks for still replays: 11 of the 12 recorded stage b fixtures, Fernley's among them, have no proposition.line)."""
+    if not isinstance(obj, dict):
+        return ["a JSON object"]
+    out = []
+    if stage == "b" and not stored and not _line_of(obj.get("proposition")):
+        out.append("the single-minded proposition line (proposition.line)")
+    elif stage == "d":
+        need = ("campaign_line", "idea") if not stored else (("idea",) if obj.get("campaign_line") else ())
+        words = {"campaign_line": "the campaign line (campaign_line)", "idea": "the idea in one sentence (idea)"}
+        out += [words[k] for k in need if not _text(obj.get(k))]
+        ex = obj.get("executions")
+        if not isinstance(ex, list) or (not ex and not stored):
+            out.append("the executions (executions: a list, each with channel, role, copy and answer)")
+        else:
+            for n, x in enumerate(ex, 1):
+                gone = [f for f in ("channel", "role", "copy", "answer") if not isinstance(x, dict) or x.get(f) is None]
+                if not gone and not (isinstance(x["channel"], str) and isinstance(x["role"], str) and isinstance(x["copy"], list)):
+                    gone = ["channel and role as text and copy as a list of lines"]
+                if gone:
+                    out.append(f"execution {n}'s {', '.join(gone)} (executions[{n - 1}])")
+    elif stage == "c":
+        ts = obj.get("territories")
+        fields = ("id", "name", "thought", "why") + (() if stored else ("risks",))
+        if not isinstance(ts, list) or not ts:
+            out.append("the territories (territories: a list, each with id, name, thought, why and risks)")
+        else:
+            for n, t in enumerate(ts, 1):
+                gone = [f for f in fields if not isinstance(t, dict) or t.get(f) in (None, "")]
+                if gone:
+                    out.append(f"territory {n}'s {', '.join(gone)} (territories[{n - 1}])")
+    elif stage == "insight_judge":
+        vs = obj.get("verdicts")
+        if not isinstance(vs, list) or not [v for v in vs if isinstance(v, dict) and v.get("id")]:
+            out.append("the verdicts, one per candidate with its id and its four tests (verdicts)")
+    elif stage == "red_team" and not isinstance(obj.get("objections"), list):
+        out.append("the objections (objections: a list, empty when there are none)")
+    return out
+
+
+def reask_note(gone: list) -> str:
+    """The user-turn addition of the one re-ask: what the last reply left out, in plain words."""
+    return ("\n<missing_fields>\nYour last reply was valid JSON but left out: " + "; ".join(gone) +
+            ". Answer again with the whole JSON object, including " + ("it" if len(gone) == 1 else "them") + ".\n</missing_fields>")
+
+
+def _complete(stage: str, obj, user: str, system: str, ask) -> tuple:
+    """``(obj, reasked, still)``: a parsed reply missing a required field (missing_fields) gets ONE re-ask through ``ask``, a new call
+    inside the stage's ledger scope (its tokens count in the stage's usage and under the run's cap, as any retry; a transport fault on it
+    gets ask's own transient retries), naming the fields. Still missing: ``obj`` is None and ``still`` names what is missing, so _call
+    raises as for a reply that never parsed and nothing is cached. ``reasked`` lists the fields asked for again ([] when none was)."""
+    if obj is None:
+        return obj, [], []
+    gone = missing_fields(stage, obj)
+    if not gone:
+        return obj, [], []
+    again = ask(user + reask_note(gone), system, 0)
+    still = missing_fields(stage, again) if again is not None else gone
+    return (None, gone, still) if still else (again, gone, [])

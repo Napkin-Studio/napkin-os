@@ -39,6 +39,8 @@ def _rich(st: dict, line: str | None = LINE, n_exec: int = 4) -> dict:
     st = copy.deepcopy(st)
     if line is not None:
         st["b"].setdefault("proposition", {})["line"] = line
+    else:   # the recorded stage b holds a line (package 12): None means a stage b without one
+        st["b"].setdefault("proposition", {}).pop("line", None)
     st["c"] = {"stage": "c", "produced_by": "invented", "chosen": "t2", "chosen_by": "test",
                "territories": [{"id": f"t{i}", "name": n, "thought": f"{n} as a thought", "why": "Fits the insight", "mood": "Warm",
                                 "risks": "Twee", "sketch": s} for i, (n, s) in enumerate(
