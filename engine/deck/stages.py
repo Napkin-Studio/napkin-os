@@ -351,18 +351,22 @@ def storyline(inp, st, profile: dict | None = None, retry_reasons: list | None =
     return obj, u
 
 
-def _candidate_evidence(inp, cands: list) -> str:
+EVIDENCE_CHARS = 700   # per ref: enough for a whole finding, brief field or requirement; the notes' 140 cut left the judge answering 'no text'
+
+
+def _candidate_evidence(inp, cands: list, requirements: list | None = None) -> str:
     """The text behind every ref the candidates cite (refs and from_refs), one line each through refs.Resolver.describe,
-    so the judge can test 'follows'. A ref that resolves to nothing is listed as unresolved. Empty when there is no ``inp``."""
+    so the judge can test 'follows'. The text is cut at EVIDENCE_CHARS, not the notes' 140, and ``requirements`` (stage a's list) lets
+    a ``req:`` ref resolve to its text. A ref that resolves to nothing is listed as unresolved. Empty when there is no ``inp``."""
     if inp is None:
         return ""
     from .refs import Resolver
-    R = Resolver(inp)
+    R = Resolver(inp, requirements)
     ids = list(dict.fromkeys(r for c in cands for k in ("refs", "from_refs") for r in c.get(k) or [] if isinstance(r, str)))
     lines = []
     for r in ids:
         r = r.split(":", 1)[1] if r.startswith("finding:") else r   # a candidate may write 'finding:f3' for the id f3
-        lines.append(R.describe(r) if R.kind(r) != "unknown" else f"[{r}] unresolved: no text for this ref")
+        lines.append(R.describe(r, EVIDENCE_CHARS, texts=True) if R.kind(r) != "unknown" else f"[{r}] unresolved: no text for this ref")
     return "\n".join(lines)
 
 
@@ -382,7 +386,7 @@ def insight_judge(st, profile: dict | None = None, inp=None) -> tuple[dict, dict
               **({"refs": list(dict.fromkeys(list(c.get("refs") or []) + list(c.get("from_refs") or [])))} if c.get("from_refs") else {})}
              for j, c in blind.items()]
     diag = {k: b.get(k) for k in ("reframe", "barrier", "audience", "from_to") if b.get(k)}
-    ev = _candidate_evidence(inp, cands) or "(no evidence text is given)"
+    ev = _candidate_evidence(inp, cands, (st.get("a") or {}).get("requirements")) or "(no evidence text is given)"
     user = (f"<diagnosis>\n{json.dumps(diag, ensure_ascii=False)}\n</diagnosis>\n<candidates>\n{json.dumps(shown, ensure_ascii=False)}\n</candidates>\n"
             f"<evidence>\n{ev}\n</evidence>")
     obj, u = _call("insight_judge", user, _sysmsg("insight_judge.md", "insight_judge", profile))

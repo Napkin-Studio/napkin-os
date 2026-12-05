@@ -250,8 +250,11 @@ class Resolver:
             return ("calc", "Calculated from the figures cited on the slide", None)
         return ("unknown", ref, None)
 
-    def describe(self, ref: str) -> str:
-        """One line for speaker notes: id, value and provenance."""
+    def describe(self, ref: str, limit: int = 140, texts: bool = False) -> str:
+        """One line for speaker notes: id, value and provenance. Free text (finding, brief field, prompt sentence, answer,
+        requirement, document) is cut to ``limit`` characters: 140 for notes, more for the insight judge (stages._candidate_evidence),
+        which must read the evidence it is asked to check; ``texts`` also gives the text of a requirement or a client
+        document (the notes list those by id only, which the golden decks pin)."""
         k = self.kind(ref)
         if k == "fact":
             f = self.inp.facts[ref]
@@ -261,16 +264,20 @@ class Resolver:
             return f"[{ref}] {f.get('label')} = {fmt(f)} (page {f.get('page')})"
         if k == "finding":
             f = self.inp.findings[ref]
-            return f"[{ref}] finding, {f.get('status')}: {str(f.get('statement'))[:140]}"
+            return f"[{ref}] finding, {f.get('status')}: {str(f.get('statement'))[:limit]}"
         if k == "brief":
             b = self.inp.brief.get(ref[6:].split(".")[0], {})
             v = self.brief_value(ref[6:])
             text = " ".join(f"{k}: {x}" for k, x in v.items() if x) if isinstance(v, dict) else "; ".join(map(str, v)) if isinstance(v, list) else str(v or "")
             under = [r for r in b.get("refs") or [] if isinstance(r, str)] or [r for r in b.get("fact_refs") or [] if isinstance(r, str)]
-            return (f"[{ref}] brief field ({b.get('mark') or b.get('kind')})" + (f": {text[:140]}" if text.strip() else "")
+            return (f"[{ref}] brief field ({b.get('mark') or b.get('kind')})" + (f": {text[:limit]}" if text.strip() else "")
                     + (f" (rests on {', '.join(under)})" if under else ""))
         if k == "prompt":
-            return f"[{ref}] {'the brief' if prompt_from_brief(self.inp) else 'prompt'}: {prompt_sentence(self.inp, int(ref[7:]))[:140]}"
+            return f"[{ref}] {'the brief' if prompt_from_brief(self.inp) else 'prompt'}: {prompt_sentence(self.inp, int(ref[7:]))[:limit]}"
         if k == "answer":
-            return f"[{ref}] the person's answer: {answer_text(self.inp, ref[7:])[:140]}"
+            return f"[{ref}] the person's answer: {answer_text(self.inp, ref[7:])[:limit]}"
+        if k == "req" and texts:
+            return f"[{ref}] requirement: {str(self.reqs[ref[4:]].get('text'))[:limit]}"
+        if k == "doc" and texts:
+            return f"[{ref}] client document: {str(self.inp.docs[ref[4:].split('#')[0]].get('text') or '')[:limit]}"
         return f"[{ref}]"
