@@ -251,3 +251,50 @@ def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
     deck = assemble.build_investor(_type_inputs("investor_seed"), st, client="Fixture Client", project="Fixture Project",
                                    profile=profiles.load("investor_seed"))
     assert "why_now" in [it["type"] for it in deck["reserve"]] and "why_now" in assemble.investor_gaps(deck)
+
+
+# ---------------------------------------------------------------- the CLI and the server
+
+def test_run_deck_writes_the_reserve_and_builds_a_slide_on_request(cap_on, demo_stages, build_demo, tmp_path):
+    """run_deck writes reserve.json beside deck.json; --add-slide ID builds that slide into the next build; an unknown id and a slide count
+    out of bounds are refused (no deck)."""
+    st = tmp_path / "st"
+    import shutil
+    shutil.copytree(demo_stages, st)
+    out = build_demo(st, tmp_path / "one", "--until", "deck")
+    deck = json.loads((out / "deck.json").read_text())
+    rv = json.loads((out / "reserve.json").read_text())
+    assert rv["reserve"] == deck["reserve"] and rv["present"] == deck["meta"]["present"] == {**rv["present"], "max_slides": 10}
+    assert len(validate.presented(deck)) == rv["present"]["presented"] and "appendix" not in [deck["slides"][x]["type"] for x in deck["order"]]
+    pick = rv["reserve"][0]
+    out2 = build_demo(st, tmp_path / "two", "--until", "deck", "--add-slide", pick["id"])
+    deck2 = json.loads((out2 / "deck.json").read_text())
+    assert pick["title"] in [deck2["slides"][x]["title"] for x in validate.presented(deck2)]
+    assert pick["id"] not in [i["id"] for i in json.loads((out2 / "reserve.json").read_text())["reserve"]]
+    with pytest.raises(SystemExit, match="not in this deck's reserve"):
+        build_demo(st, tmp_path / "three", "--until", "deck", "--add-slide", "rv-idea-00000000")
+    with pytest.raises(SystemExit, match="max_slides"):
+        build_demo(st, tmp_path / "four", "--until", "deck", "--max-slides", "40")
+    assert not (tmp_path / "three" / "deck.json").exists() and not (tmp_path / "four" / "deck.json").exists()
+
+
+def test_the_server_passes_the_ask_and_refuses_a_bad_one(tmp_path, monkeypatch):
+    """inputs.max_slides and inputs.add_slides reach the engine as --max-slides and --add-slide; a bad value is a 400 before any run."""
+    from test_server import FERN, INPUTS
+
+    from deck import server as srv
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    s = srv.Server(cfg)
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    req = srv.validate_request({"doc": "doc", "inputs": {**INPUTS, "max_slides": 12, "add_slides": ["rv-audience-ca00d001"]}, "mode": "replay"}, cfg)
+    s.call_engine(d, req, None)
+    argv = seen[0]
+    assert argv[argv.index("--max-slides") + 1] == "12" and argv[argv.index("--add-slide") + 1] == "rv-audience-ca00d001"
+    s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay"}, cfg), None)
+    assert not {"--max-slides", "--add-slide"} & set(seen[1])
+    for bad in ({"max_slides": 99}, {"max_slides": "ten"}, {"add_slides": ["s04"]}):
+        with pytest.raises(srv.Refused):
+            srv.validate_request({"doc": "doc", "inputs": {**INPUTS, **bad}, "mode": "replay"}, cfg)

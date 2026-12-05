@@ -397,6 +397,10 @@ def validate_request(body: dict, settings: Settings) -> dict:
             gate_edit.check_request(r)
         except gate_edit.EditRefused as e:
             raise Refused(400, "bad_request", str(e)) from None
+    try:   # the ten-slide cap: inputs.max_slides (3 to 30) and inputs.add_slides (reserve ids), passed as --max-slides and --add-slide
+        run_deck.assemble.check_present_ask(inp.get("max_slides"), inp.get("add_slides"))
+    except run_deck.assemble.ReserveError as e:
+        raise Refused(400, "bad_request", f"inputs.{e}") from None
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
     return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
@@ -1096,6 +1100,10 @@ class Server:
         inp = req["inputs"]
         if inp.get("text_mode") in ("condense", "preserve"):
             argv += ["--text-mode", inp["text_mode"]]
+        if inp.get("max_slides") is not None:   # the ten-slide cap (checked in validate_request): the person asks for more slides
+            argv += ["--max-slides", str(inp["max_slides"])]
+        for rid in inp.get("add_slides") or []:   # and for slides from the reserve, by id
+            argv += ["--add-slide", rid]
         # deck-types: the picker's pick is passed as --type (a --kind would outrank it); with no pick the kind is passed as before
         argv += ["--type", picked_type(inp)] if picked_type(inp) else ["--kind", req["kind"]]
         if req.get("size"):   # deck-slide-size: the person's slide size (look.size.canvas)
