@@ -75,7 +75,10 @@ export function putLogo(c: BrandBible, asset: string, label: string, id?: string
   })
 }
 export function addExample(c: BrandBible, asset: string) {
-  return edit(c, n => { (n.imagery ??= {}).examples = [...examples(n), { id: newId('example', examples(n).map(x => x.id)), asset }] })
+  return edit(c, n => { (n.imagery ??= {}).examples = [...examples(n), { id: newId('example', examples(n).map(x => x.id)), asset, rights: 'unknown' }] })
+}
+export function setExampleRights(c: BrandBible, id: string, rights: NonNullable<BrandExample['rights']>) {
+  return edit(c, n => { n.imagery!.examples = examples(n).map(x => x.id === id ? { ...x, rights } : x) })
 }
 export function removeExample(c: BrandBible, id: string) {
   return edit(c, n => { n.imagery!.examples = examples(n).filter(x => x.id !== id) })

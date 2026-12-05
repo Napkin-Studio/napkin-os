@@ -158,7 +158,8 @@
     "examples": [
       {
         "id": "ex1",
-        "asset": "human/assets/img-zero-1.svg"
+        "asset": "human/assets/img-zero-1.svg",
+        "rights": "client_supplied"
       },
       {
         "id": "ex2",
