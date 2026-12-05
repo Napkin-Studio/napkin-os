@@ -205,11 +205,43 @@ def safe_name(doc) -> str:
     return d
 
 
-def inputs_key(inp: dict) -> str:
-    """What a run's cache is keyed by: the inputs that decide its stage outputs. Change one and the run starts again."""
+#: Keys that are rewritten on every save or rebuild of an upstream document without the content changing; they are left out of the upstream
+#: hashes so an identical re-send reuses the stages. Ids, versions, pinned_at and retrieved_at are content (a fact's version or a Brand Clan's
+#: version only moves when it changes), so they stay in.
+_VOLATILE_KEYS = frozenset({"built_at", "updated_at", "saved_at", "modified_at", "last_saved", "last_modified", "synced_at"})
+_UPSTREAM_KEYS = ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "members")
+
+
+def _stable(o):
+    if isinstance(o, dict):
+        return {k: _stable(v) for k, v in o.items() if k not in _VOLATILE_KEYS}
+    if isinstance(o, list):
+        return [_stable(v) for v in o]
+    return o
+
+
+def upstream_hashes(req: dict | None) -> dict:
+    """A short hash of each upstream document the request carries (brief, territories, production, brand, research), over its canonical JSON
+    (sorted keys, volatile timestamps dropped); only the ones present."""
+    out = {}
+    for k in _UPSTREAM_KEYS:
+        v = (req or {}).get(k)
+        if v:
+            blob = json.dumps(_stable(v), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+            out[k] = hashlib.sha256(blob.encode()).hexdigest()[:16]
+    return out
+
+
+def inputs_key(inp: dict, req: dict | None = None) -> str:
+    """What a run's cache is keyed by: the inputs that decide its stage outputs. Change one and the run starts again.
+    ``req`` is the validated request: the upstream documents it carries are hashed in, so editing the Brief, the research, the Production
+    project or the Brand Clan starts a fresh run. A request carrying none keeps the key it always had."""
     p = inp.get("prompt") or {}
     key = {"p": [p.get("text", ""), p.get("client", ""), p.get("project", ""), p.get("agency", "")],
            "k": inp.get("kind", "agency"), "f": inp.get("format", "pitch")}
+    up = upstream_hashes(req)
+    if up:
+        key["u"] = up
     # deck-types: the picked type is NOT part of the key. Types of one assembler share their recorded stages, so a type change re-arranges
     # from them for free; one that needs a stage they lack is caught by Server.run (409 needs_stages) before anything runs.
     blob = json.dumps(key, sort_keys=True)
@@ -511,7 +543,7 @@ class Server:
             d = self.docs.setdefault(req["doc"], Doc(self.s.data / req["doc"], req["doc"]))
             if d.running():   # one segment per document: the next one starts from what this one writes
                 raise Refused(409, "job_state", "this deck is already building: wait for the step under way to finish")
-            d.folder = self.s.data / req["doc"] / inputs_key(req["inputs"])
+            d.folder = self.s.data / req["doc"] / inputs_key(req["inputs"], req)
             d.out_tag = out_key(req["inputs"])
             d.stages.mkdir(parents=True, exist_ok=True)
             d.req, d.notices, d.error, d.pay = req, [], None, None
