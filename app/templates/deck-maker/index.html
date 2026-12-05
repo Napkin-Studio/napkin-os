@@ -8,46 +8,76 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" />
 <style>
-/* The studio palette, copied from app/src/index.css (a template is its own page, so it
-   cannot import the shell's sheet). Light is the default; the shell pushes
-   data-color-scheme, and with none set we follow the OS. --tool is the Deck tool's identity,
-   as in production-tool/web/src/styles.css. --create is the one action colour. */
+/* The paper tokens Brief and Research wear (the approved mock, panel-v3; brief-maker and
+   campaign-research index.html), so the three tools read as one product. A template is its own
+   page and cannot import a sheet, so the values are copied: the deckMaker test parses all three
+   files and fails if Deck's resolved surface, ink, line and radius values drift from theirs.
+   The desk and cards take the agency's tint (--ag-base, --ag-acc: the shell answers clan:me and
+   the page script sets them on :root); primary actions are the agency's base in light and its
+   accent in dark. Dark follows data-color-scheme from the shell, else the OS, as in Brief. */
 :root{
-  --paper:#FFFFFF; --card:#FFFFFF; --soft:#F5F6F8; --soft-2:#F2F3F6; --frost:rgba(255,255,255,.82);
-  --line:#D6DAE2; --line-soft:#E7E9EE; --dots:#D6DAE2; --canvas:#FAFAFB;
-  --ink:#14161B; --ink2:#4A4F5C; --ink3:#737987;
-  --create:#FF4F2E; --create-fg:#FFFFFF; --on-fill:#FFFFFF;
-  --tool:#2F64F5; --tool-ink:color-mix(in oklab,var(--tool) 78%,var(--ink)); --tool-soft:color-mix(in oklab,var(--tool) 10%,transparent);
-  --ok-bg:#e7f6ed; --ok-fg:#15803d; --warn-bg:#fdf3e3; --warn-fg:#b45309;
-  --shadow-soft:0 10px 30px rgba(20,30,60,.08); --shadow-lift:0 12px 32px rgba(20,30,60,.16),0 2px 6px rgba(20,30,60,.08);
-  --f-display:'Geist','Helvetica Neue',Arial,sans-serif; --f-mono:'Geist Mono',ui-monospace,Menlo,monospace;
-}
-:root[data-color-scheme="dark"]{
-  --paper:#0F1114; --card:#161A1F; --soft:#1B1F25; --soft-2:#22262D; --frost:rgba(15,17,20,.8);
-  --line:#2A2F38; --line-soft:#22262D; --dots:#22262D; --canvas:#0F1114;
-  --ink:#F2F3F5; --ink2:#A6ACB8; --ink3:#7A808C;
-  --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
-  --ok-bg:#1e3a2f; --ok-fg:#4ade80; --warn-bg:#3a2a1e; --warn-fg:#f59e0b;
-  --shadow-soft:0 10px 30px rgba(0,0,0,.4); --shadow-lift:0 12px 32px rgba(0,0,0,.5);
+  color-scheme:light;
+  --ag-base:#515BFF; --ag-acc:#C8CBFF; --ag-base-ink:#FFFFFF; --ag-acc-ink:#141413;
+  --ag-act:var(--ag-base); --ag-act-ink:var(--ag-base-ink);
+  --nd-desk:color-mix(in srgb,var(--ag-base) 6%,#F6F1E7);
+  --nd-paper:color-mix(in srgb,var(--ag-base) 2.5%,#FFFDF8);
+  --nd-paper-2:#F3ECDC; --nd-card:#FFFFFF;
+  --nd-ink:#141413; --nd-ink-soft:#2A2620; --nd-muted:#6D655A; --nd-faint:#9A9082;
+  --nd-line:color-mix(in srgb,var(--ag-base) 10%,#E2D9C8); --nd-line-strong:#2A2620;
+  --nd-warn:#B45309; --nd-warn-soft:#FEF3DC; --nd-ok:#1D8A4E; --nd-ok-soft:#E6F6EC; --nd-alert:#C9462A;
+  --font-ui:"Geist",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+  --font-serif:"Newsreader",Georgia,"Iowan Old Style",serif;
+  --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r-sm:4px; --r-md:8px; --r-lg:14px;
+  --shadow-card:0 1px 2px rgba(20,20,19,.06),0 4px 12px -4px rgba(20,20,19,.08);
+  --shadow-paper:0 1px 0 rgba(255,255,255,.75) inset,0 8px 24px -8px rgba(50,38,18,.10),0 1px 3px rgba(50,38,18,.08);
+  /* Deck's own names, on the shared tokens (as Brief keeps its build's names) */
+  --canvas:var(--nd-desk); --paper:var(--nd-paper); --card:var(--nd-card); --soft:var(--nd-paper-2); --soft-2:var(--nd-paper-2);
+  --frost:color-mix(in srgb,var(--nd-paper) 85%,transparent);
+  --line:var(--nd-line); --line-soft:var(--nd-line); --dots:var(--nd-line);
+  --ink:var(--nd-ink); --ink2:var(--nd-muted); --ink3:var(--nd-faint);
+  --create:var(--ag-act); --create-fg:var(--ag-act-ink); --on-fill:#FFFFFF;
+  --tool:var(--ag-base); --tool-ink:color-mix(in oklab,var(--tool) 78%,var(--ink)); --tool-soft:color-mix(in oklab,var(--tool) 10%,transparent);
+  /* words in the state colours sit on the desk and cards too: Brief's warn and ok, a little deeper, keep them at 4.5:1 (the deckMaker contrast test) */
+  --ok-bg:var(--nd-ok-soft); --ok-fg:color-mix(in srgb,var(--nd-ok) 80%,var(--nd-ink)); --warn-bg:var(--nd-warn-soft); --warn-fg:color-mix(in srgb,var(--nd-warn) 85%,var(--nd-ink)); --alert:var(--nd-alert);
+  --shadow-soft:var(--shadow-card); --shadow-lift:var(--shadow-paper);
+  --f-display:var(--font-ui); --f-mono:var(--font-mono);
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-color-scheme="light"]):not([data-color-scheme="dark"]){
-    --paper:#0F1114; --card:#161A1F; --soft:#1B1F25; --soft-2:#22262D; --frost:rgba(15,17,20,.8);
-    --line:#2A2F38; --line-soft:#22262D; --dots:#22262D; --canvas:#0F1114;
-    --ink:#F2F3F5; --ink2:#A6ACB8; --ink3:#7A808C;
+  :root:not([data-color-scheme="light"]){
+    color-scheme:dark;
+    --ag-act:var(--ag-acc); --ag-act-ink:#141413;
+    --nd-desk:color-mix(in srgb,var(--ag-base) 12%,#121110);
+    --nd-paper:color-mix(in srgb,var(--ag-base) 9%,#1B1A18);
+    --nd-paper-2:#262320; --nd-card:color-mix(in srgb,var(--ag-base) 7%,#201E1B);
+    --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367;
+    --nd-line:color-mix(in srgb,var(--ag-base) 16%,#34302A); --nd-line-strong:#CFC6B6;
+    --nd-warn:#E09A4B; --nd-warn-soft:#3A2A18; --nd-ok:#5DBB83; --nd-ok-soft:#1C2E23;
     --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
-    --ok-bg:#1e3a2f; --ok-fg:#4ade80; --warn-bg:#3a2a1e; --warn-fg:#f59e0b;
-    --shadow-soft:0 10px 30px rgba(0,0,0,.4); --shadow-lift:0 12px 32px rgba(0,0,0,.5);
   }
 }
+:root[data-color-scheme="dark"]{
+  color-scheme:dark;
+  --ag-act:var(--ag-acc); --ag-act-ink:#141413;
+  --nd-desk:color-mix(in srgb,var(--ag-base) 12%,#121110);
+  --nd-paper:color-mix(in srgb,var(--ag-base) 9%,#1B1A18);
+  --nd-paper-2:#262320; --nd-card:color-mix(in srgb,var(--ag-base) 7%,#201E1B);
+  --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367;
+  --nd-line:color-mix(in srgb,var(--ag-base) 16%,#34302A); --nd-line-strong:#CFC6B6;
+  --nd-warn:#E09A4B; --nd-warn-soft:#3A2A18; --nd-ok:#5DBB83; --nd-ok-soft:#1C2E23;
+  --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
+}
+/* An agency whose accent is a line, never a fill (accentUse 'line'): the primary stays the base in dark too, as in Brief. */
+@media (prefers-color-scheme:dark){ :root[data-agency-accent="line"]:not([data-color-scheme="light"]){ --ag-act:var(--ag-base); --ag-act-ink:var(--ag-base-ink); } }
+:root[data-agency-accent="line"][data-color-scheme="dark"]{ --ag-act:var(--ag-base); --ag-act-ink:var(--ag-base-ink); }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{min-height:100%}
-body{font-family:var(--f-display);font-size:14px;line-height:1.5;color:var(--ink);background-color:var(--canvas);
-  background-image:radial-gradient(var(--dots) 1px,transparent 1px);background-size:24px 24px;-webkit-font-smoothing:antialiased}
+/* the desk: plain warm paper, as Brief and Research (no dot grid) */
+body{font-family:var(--f-display);font-size:14px;line-height:1.5;color:var(--ink);background:var(--canvas);-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.55}
-button:focus-visible,input:focus-visible{outline:3px solid var(--create);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline-offset:2px}
 .mono{font-family:var(--f-mono)}
 .eyebrow{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
 .eyebrow.dark{color:var(--ink2)}
@@ -67,14 +97,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--create);outline
 .chip{font-family:var(--f-mono);font-size:11px;color:var(--ink2);background:var(--soft-2);border-radius:999px;padding:4px 10px;white-space:nowrap}
 .chip.ok{color:var(--ok-fg);background:var(--ok-bg)}
 .chip.warn{color:var(--warn-fg);background:var(--warn-bg)}
-.steps{display:flex;gap:4px;background:var(--soft-2);border-radius:999px;padding:3px}
-.steps button{height:28px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:var(--ink2);font-size:12px;font-weight:600}
-.steps button[aria-current="step"]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(20,22,27,.1)}
-.btn{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:500;color:var(--ink)}
+.steps{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px}
+.steps button{height:28px;padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink2);font-size:12px;font-weight:600}
+.steps button[aria-current="step"]{background:var(--ink);color:var(--paper)}
+/* buttons: Brief's treatment (its .sp-btn and .go): a paper card with a hairline, square-ish; the one primary in the agency's colour */
+.btn{height:32px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--paper);font-size:13px;font-weight:600;color:var(--ink);box-shadow:none}
+.btn:hover:not(:disabled){border-color:var(--ink3)}
 .btn.sm{height:30px;padding:0 12px;font-size:12px}
-.btn.go{border:0;background:var(--create);color:var(--create-fg);font-weight:600;box-shadow:0 1px 3px rgba(20,22,27,.1)}
+.btn.go{border:1px solid var(--ag-act-line,var(--create));background:var(--create);color:var(--create-fg);font-weight:600;box-shadow:none}
+.btn.go:hover:not(:disabled){border-color:var(--ag-act-line,var(--create));filter:brightness(1.08)}
 .btn.big{height:46px;padding:0 24px;font-size:15px}
-.btn.dark{border:0;background:var(--ink);color:var(--paper)}
+.btn.dark{border:1px solid var(--ink);background:var(--ink);color:var(--paper)}
 /* Brand Clan look row and Update look menu (Brand Clan phase 2, mocks e1, e2) */
 .bclook{position:relative}
 .bclook .row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--soft)}
@@ -96,8 +129,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--create);outline
 .bclook .menu .ft{margin:0 8px;padding:10px 12px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink2)}
 
 /* surfaces */
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow-soft)}
-.frost{background:var(--frost);border:1px solid var(--line-soft);border-radius:18px;box-shadow:var(--shadow-soft)}
+/* surfaces: Brief's paper card (its .pwrap): paper, a hairline, 8px, the paper shadow */
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-paper)}
+.frost{background:var(--frost);border:1px solid var(--line-soft);border-radius:var(--r-md);box-shadow:var(--shadow-paper)}
 .pill{font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .pill.ok{color:var(--ok-fg);background:var(--ok-bg)} .pill.warn{color:var(--warn-fg);background:var(--warn-bg)} .pill.plain{color:var(--ink2);background:var(--soft-2)}
 h1{font-size:44px;line-height:1.05;letter-spacing:-.03em;font-weight:800}
@@ -168,7 +202,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .summary{padding:22px}
 .summary .t{margin:12px 0 4px;font-size:22px;font-weight:700;letter-spacing:-.02em}
 .li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;margin-top:10px}
-.lib{padding:18px 22px;background:var(--card);border:1px solid var(--line);border-radius:18px}
+.lib{padding:18px 22px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md)}
 .lib.off{border-style:dashed;background:transparent}
 
 /* screen 2 */
@@ -177,7 +211,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .ring{width:20px;height:20px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border:1.5px solid var(--line);background:var(--card);color:var(--ink3)}
 .ring.done{border-color:var(--ok-fg);background:var(--ok-fg);color:var(--on-fill)}
 .ring.now{border-color:var(--tool);background:var(--tool);color:var(--on-fill)}
-.ring.failed{border-color:var(--create);background:var(--create);color:var(--on-fill)}
+.ring.failed{border-color:var(--alert);background:var(--alert);color:var(--on-fill)}
 .stage b{display:block;font-size:14px;font-weight:500} .stage.now b{font-weight:700}
 .stage span.s{display:block;font-family:var(--f-mono);font-size:11px;color:var(--ink3)}
 .dex{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line-soft);background:var(--soft)}
@@ -376,9 +410,9 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .slide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:10px;color:var(--ink3)}
 .ph{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.9em;color:var(--warn-fg);background:var(--warn-bg);border-radius:8px;padding:2px 8px}
 .ph i{font-style:normal;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
-.tabs{display:flex;gap:4px;background:var(--soft-2);border-radius:999px;padding:3px;margin-bottom:14px}
-.tabs button{flex:1;height:30px;border:0;border-radius:999px;font-size:12px;font-weight:600;background:transparent;color:var(--ink2)}
-.tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(20,22,27,.1)}
+.tabs{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px;margin-bottom:14px}
+.tabs button{flex:1;height:30px;border:0;border-radius:var(--r-sm);font-size:12px;font-weight:600;background:transparent;color:var(--ink2)}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--paper)}
 .ev{background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:12px;margin-bottom:10px}
 .ev .id{font-family:var(--f-mono);font-size:11px;color:var(--tool-ink);margin-bottom:4px}
 .side{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--barh) + 20px)}
@@ -389,7 +423,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .dword{font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--warn-fg)}
 .dword.ok{color:var(--ok-fg)}
 .btn.tall{height:44px;padding:0 20px;font-size:14px}
-.appx{border:0;border-radius:999px;background:transparent;font-family:var(--f-mono);font-size:11px;color:var(--tool-ink);padding:2px 8px;min-height:44px}
+.appx{border:0;border-radius:var(--r-sm);background:transparent;font-family:var(--f-mono);font-size:11px;color:var(--tool-ink);padding:2px 8px;min-height:44px}
 .appx[aria-expanded="true"]{background:var(--tool-soft)}
 .rail-div{margin:12px 4px 8px}
 .rep{margin-top:14px;font-size:13px;color:var(--ink)}
@@ -401,7 +435,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .pslide h2{margin:12px 0 0;font-size:clamp(28px,4.2vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:800;max-width:75%}
 .pslide .kick{font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
 .pslide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:10px;color:var(--ink3)}
-.controls{margin-top:14px;display:flex;align-items:center;gap:10px;background:var(--frost);border:1px solid var(--line-soft);border-radius:999px;padding:8px 10px;box-shadow:var(--shadow-soft)}
+.controls{margin-top:14px;display:flex;align-items:center;gap:10px;background:var(--frost);border:1px solid var(--line-soft);border-radius:var(--r-md);padding:8px 10px;box-shadow:var(--shadow-paper)}
 .circ{width:38px;height:38px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:16px}
 .prog{flex:1;height:4px;border-radius:2px;background:var(--line-soft);position:relative}
 .prog span{position:absolute;left:0;top:0;height:4px;border-radius:2px;background:var(--tool)}
@@ -417,7 +451,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .conf.done .what{color:var(--ink2)}
 .sup .hint-line{font-size:12px;color:var(--ink3);margin-top:2px}
 .callout{margin-top:16px;background:var(--warn-bg);border-radius:12px;padding:12px 14px;font-size:12px;line-height:1.5;color:var(--warn-fg)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:999px;padding:10px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
 .toast.on{opacity:1}
 @media (max-width:1100px){
   .start,.build,.review,.present{grid-template-columns:minmax(0,1fr);padding:20px 16px 48px}

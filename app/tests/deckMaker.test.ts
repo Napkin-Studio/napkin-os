@@ -282,22 +282,81 @@ test('colours are tokens: no raw hex outside the token blocks and the studio mar
   assert.deepEqual(stripped.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [], [])
 })
 
-test('the one action colour is --create and the tool identity is --tool', () => {
-  assert.match(html, /--create:#FF4F2E/)
-  assert.match(html, /--tool:#2F64F5/)
+test('the one action colour is --create and the tool identity is --tool, both on the agency\'s colours', () => {
+  assert.match(html, /--create:var\(--ag-act\)/)
+  assert.match(html, /--tool:var\(--ag-base\)/)
+  assert.match(html, /--ag-base:#515BFF/)
   assert.match(html, /\.btn\.go\{[^}]*var\(--create\)/)
 })
 
 test('light and dark both define the surface tokens', () => {
-  for (const tok of ['--paper', '--ink', '--line', '--soft', '--tool-ink']) {
+  for (const tok of ['--nd-paper', '--nd-ink', '--nd-line', '--nd-paper-2', '--tool-ink']) {
     assert.ok((html.match(new RegExp(`${tok}:`, 'g')) ?? []).length >= 3, `${tok} in light, dark and OS-dark`)
+  }
+  // Deck's old names stay, as aliases of the shared tokens (as Brief keeps its build's names)
+  for (const [old, nd] of [['--paper', '--nd-paper'], ['--ink', '--nd-ink'], ['--line', '--nd-line'], ['--soft', '--nd-paper-2'], ['--canvas', '--nd-desk']]) {
+    assert.match(html, new RegExp(`${old}:var\\(${nd}\\)`), `${old} is an alias of ${nd}`)
   }
 })
 
+// ── the token layer, as a browser resolves it ──
+// Top-level :root rules only (the @media OS-dark copy is checked to match the explicit dark rule), in cascade order:
+// specificity first (:root, then :root[data-color-scheme…]), then source order. A selector naming any other attribute
+// (data-agency-accent, data-theme) is a state the default page is not in.
+function cssTokens(page: string, scheme: 'light' | 'dark'): Record<string, string> {
+  const src = [...page.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules: { spec: number; at: number; body: string }[] = []
+  let depth = 0, sel = 0, inMedia = false, mediaDepth = -1
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    if (ch === '{') {
+      const head = src.slice(sel, i).trim()
+      if (head.startsWith('@')) { if (!inMedia) { inMedia = true; mediaDepth = depth } }
+      else if (!inMedia) {
+        const close = src.indexOf('}', i)
+        const sels = head.split(',').map(x => x.trim())
+        const ok = sels.filter(x => x === ':root' || x === ':root[data-color-scheme]' || x === `:root[data-color-scheme="${scheme}"]`)
+        if (ok.length) rules.push({ spec: Math.max(...ok.map(x => 1 + (x.match(/\[/g) || []).length)), at: i, body: src.slice(i + 1, close) })
+      }
+      depth++; sel = i + 1
+    } else if (ch === '}') { depth--; if (inMedia && depth === mediaDepth) inMedia = false; sel = i + 1 }
+    else if (ch === ';' && depth === 0) sel = i + 1
+  }
+  rules.sort((a, b) => a.spec - b.spec || a.at - b.at)
+  const out: Record<string, string> = {}
+  for (const r of rules) for (const m of r.body.matchAll(/--([\w-]+)\s*:\s*([^;]+)/g)) out[m[1]] = m[2].trim()
+  return out
+}
+function resolveToken(t: Record<string, string>, name: string, keep: string[] = [], seen: string[] = []): string {
+  if (keep.includes(name)) return `var(--${name})`
+  assert.ok(!seen.includes(name), `--${name} refers to itself`)
+  const v = t[name]
+  assert.ok(v !== undefined, `--${name} is defined`)
+  return v.replace(/var\(--([\w-]+)(?:,([^()]*(?:\([^()]*\))?[^()]*))?\)/g, (_m, n: string, fb?: string) =>
+    t[n] !== undefined || keep.includes(n) ? resolveToken(t, n, keep, [...seen, name]) : (fb ?? '').trim())
+}
+function colourHex(v: string): string | null {
+  v = v.trim()
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v.toUpperCase()
+  if (v === 'white') return '#FFFFFF'
+  const m = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%,\s*(.+)\)$/.exec(v)
+  if (!m) return null
+  const a = colourHex(m[1]), b = colourHex(m[3]), p = Number(m[2]) / 100
+  if (!a || !b) return null
+  const ch = (x: string, i: number) => parseInt(x.slice(i, i + 2), 16)
+  return '#' + [1, 3, 5].map(i => Math.round(ch(a, i) * p + ch(b, i) * (1 - p)).toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+function hexLum(hex: string) {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
+
 test('Geist and Geist Mono are the type', () => {
   assert.match(html, /family=Geist:[^"]*family=Geist\+Mono/)
-  assert.match(html, /--f-display:'Geist'/)
-  assert.match(html, /--f-mono:'Geist Mono'/)
+  assert.match(html, /--font-ui:"Geist"/)
+  assert.match(html, /--font-mono:"Geist Mono"/)
+  assert.match(html, /--f-display:var\(--font-ui\)/)
+  assert.match(html, /--f-mono:var\(--font-mono\)/)
 })
 
 test('the app draws no brand of its own: the OS bar above it already carries the studio mark and name', () => {
@@ -2236,27 +2295,25 @@ test('the new targets are 44px, and the waiting words and pending rows meet 4.5:
   assert.match(css, /\.crow\.pending \.t\{color:var\(--ink2\);/)
   assert.match(css, /\.cslide\.pending\{[^}]*color:var\(--ink2\)\}/)
   assert.match(css, /\.status \.sword\{[^}]*color:var\(--warn-fg\)\}/)
-  const block = (re: RegExp) => Object.fromEntries([...re.exec(css)![1].matchAll(/--([\w-]+):(#[0-9A-Fa-f]{6})\b/g)].map(m => [m[1], m[2]])) as Record<string, string>
-  const lum = (hex: string) => {
-    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-  }
-  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
-  const themes: Record<string, Record<string, string>> = {
-    light: block(/:root\{([^}]*)\}/),
-    dark: block(/:root\[data-color-scheme="dark"\]\{([^}]*)\}/),
-    'os dark': block(/:root:not\(\[data-color-scheme="light"\]\):not\(\[data-color-scheme="dark"\]\)\{([^}]*)\}/),
-  }
+  const ratio = (a: string, b: string) => { const [x, y] = [hexLum(a), hexLum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+  // the tokens as the browser resolves them (var() and color-mix in srgb), with the default agency tint
+  const themes: Record<string, Record<string, string>> = { light: cssTokens(html, 'light'), dark: cssTokens(html, 'dark') }
+  // the OS-dark rule says the same as the explicit dark one
+  const osDark = /@media \(prefers-color-scheme:dark\)\{\s*:root:not\(\[data-color-scheme="light"\]\)\{([^}]*)\}/.exec(css)![1]
+  const darkRule = /\n:root\[data-color-scheme="dark"\]\{([^}]*)\}/.exec(css)![1]
+  assert.equal(osDark.replace(/\s+/g, ''), darkRule.replace(/\s+/g, ''), 'OS dark and data-color-scheme dark are the same tokens')
   for (const [name, t] of Object.entries(themes)) {
     for (const fg of ['ink2', 'warn-fg', 'ok-fg']) {
       for (const bg of ['card', 'canvas', 'soft']) {
-        assert.ok(t[fg] && t[bg], `${name}: --${fg} and --${bg} are hex tokens`)
-        assert.ok(ratio(t[fg], t[bg]) >= 4.5, `${name}: --${fg} on --${bg} is ${ratio(t[fg], t[bg]).toFixed(2)}:1`)
+        const f = colourHex(resolveToken(t, fg)), b = colourHex(resolveToken(t, bg))
+        assert.ok(f && b, `${name}: --${fg} and --${bg} resolve to colours`)
+        assert.ok(ratio(f, b) >= 4.5, `${name}: --${fg} on --${bg} is ${ratio(f, b).toFixed(2)}:1`)
       }
     }
   }
-  assert.ok(ratio(themes.light.ink3, themes.light.card) < 4.5, 'why --ink3 is not used for these words')
+  assert.ok(ratio(colourHex(resolveToken(themes.light, 'ink3'))!, colourHex(resolveToken(themes.light, 'card'))!) < 4.5, 'why --ink3 is not used for these words')
 })
+
 
 // ── one agent engine: every circle is its sphere, and the template draws none of its own ──
 const uiSrc = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
