@@ -409,9 +409,9 @@ _METRIC_MARKET = re.compile(r"(?i)\b(?:ireland|irish|eire|europe|european|eu|uk|
                             r"france|germany|spain|italy|netherlands|belgium|portugal|austria|denmark|sweden|finland|poland)\b|€|\beur\b")
 _US_MARKET = re.compile(r"(?i)\b(?:united states|usa|u\.s\.|america|american)\b|\$|\busd\b")
 #: (pattern, factor, metric unit, the market it marks). US gallons: a 'gallon' figure in English-language research is the US EPA's.
-_UNITS = ((re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:US\s+)?gallons?\b(?!\s*\()", re.I), 3.785411784, "litres", "US"),
-          (re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*miles?\b(?!\s*\()", re.I), 1.609344, "km", "US"),
-          (re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:lbs?|pounds? weight)\b(?!\s*\()", re.I), 0.45359237, "kg", "US"))
+_UNITS = ((re.compile(r"(?<![\w.,/+=])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:US\s+)?gallons?\b(?!\s*\()", re.I), 3.785411784, "litres", "US"),
+          (re.compile(r"(?<![\w.,/+=])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*miles?\b(?!\s*\()", re.I), 1.609344, "km", "US"),
+          (re.compile(r"(?<![\w.,/+=])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:lbs?|pounds? weight)\b(?!\s*\()", re.I), 0.45359237, "kg", "US"))
 
 
 def metric_market(meta: dict | None, text: str = "") -> bool:
