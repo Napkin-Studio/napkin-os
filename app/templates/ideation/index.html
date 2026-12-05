@@ -923,6 +923,8 @@ body{padding-bottom:0;overflow:hidden}
 .node-m{margin-top:auto;font:800 9.5px/1.3 var(--font-ui);letter-spacing:.04em;color:color-mix(in srgb,var(--paper) 80%,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .node[data-kind="research"]{background:var(--card);border-color:var(--line-strong);color:var(--ink)}
 .node[data-kind="research"] .lbl,.node[data-kind="research"] .node-m{color:var(--muted)}
+/* The research node is 70px: its title on one line, or its facts line is cut (the live walk, 2026-12-05). */
+.node[data-kind="research"] .node-p{-webkit-line-clamp:1}
 .node[data-linked="no"]{background:transparent;border:1.5px dashed var(--muted);box-shadow:none;color:var(--ink)}
 .node[data-linked="no"] .lbl,.node[data-linked="no"] .node-m{color:var(--muted)}
 .node[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ag-act),var(--shadow-card)}
@@ -2241,6 +2243,8 @@ var IdeationLogic = (function () {
   }
   /** A brief or research is linked: carried under upstream (on a spin-off, or after Portals › Link a brief…). */
   function linked(data) { var up = upstreamOf(data); return !!(up.brief || up.research); }
+  /** What is linked, as a sentence says it: "the brief and the research", "the brief", "the research". */
+  function srcWords(data) { var up = upstreamOf(data); return up.brief && up.research ? 'the brief and the research' : up.brief ? 'the brief' : up.research ? 'the research' : 'the sources'; }
   function unfiledOf(list, data) { var T = boardOf(data).themes; return list.filter(function (i) { return !i.theme || !isObj(T[i.theme]); }); }
   /** A brief field in one or two words, short enough for a chip on a card (the mock's "Brief: proposition"). */
   var BRIEF_SHORT = { background: 'background', objectives: 'objectives', audience: 'audience', competitor_context: 'competitors', insight: 'insight', smp: 'proposition',
@@ -2604,7 +2608,8 @@ var IdeationLogic = (function () {
       if (!link && !ins.length) {
         o.line = 'This board started on its own. No brief and no research are linked, so there are no insights and the agents have made no cards up front. The room can still add cards, take them further, group them and build campaigns.';
       } else if (!ins.length) {
-        o.line = 'A brief arrived' + (upstreamOf(data).research ? ' with its research' : '') + '. Nobody has read it for insights yet.';
+        var upA = upstreamOf(data);
+        o.line = (upA.brief ? 'A brief arrived' + (upA.research ? ' with its research' : '') : 'Research arrived, with no brief') + '. Nobody has read it for insights yet.';
         o.label = 'Find the insights'; o.act = 'insights';
         o.effect = 'An agent reads the brief and the research and puts each insight on the board as a card that names its facts. Then each of the five agents brings 3 to 5 starter ideas from them. “The room’s only”, below, hides the agents’ cards whenever the room wants the board to itself.';
       } else {
@@ -2827,7 +2832,7 @@ var IdeationLogic = (function () {
     if (w.need && !busy) h += sec('Needs you', '<div class="ib-need">' + esc(w.need) + '</div>');
     var bare = live.filter(function (i) { return i.by !== 'agent' && !citesOf(i).length && !arr(i.suggested).length; }).length;
     if (st.at === 'board' && linked(data) && insightList(data).length && bare && !live.some(function (i) { return arr(i.suggested).length; }))
-      h += sec('From the brief', '<div class="ib-row2">' + btn('abtn', 'Suggest what the room’s cards rest on', 'data-act="suggest"', busy) + '</div><p class="note">An agent reads ' + cardsWord(bare) + ' of the room’s against the brief and the research and suggests a source for each, as a dashed chip. Nothing counts until you accept it.</p>');
+      h += sec('From ' + srcWords(data), '<div class="ib-row2">' + btn('abtn', 'Suggest what the room’s cards rest on', 'data-act="suggest"', busy) + '</div><p class="note">An agent reads ' + cardsWord(bare) + ' of the room’s against ' + srcWords(data) + ' and suggests a source for each, as a dashed chip. Nothing counts until you accept it.</p>');
     h += sec('In the room', people.filter(function (p) { return !p.out; }).map(function (p) {
       var on = sp && sp.id === p.id, n = live.filter(function (c) { return c.by !== 'agent' && c.who === p.id; }).length;
       return '<div class="ib-prow"><span class="ib-who" aria-hidden="true">' + esc(initialOf(p.name)) + '</span><span>' + esc(p.name) + ' <small>' + esc((p.you ? 'you, typing · ' : '') + cardsWord(n)) + '</small></span>' +
@@ -3012,9 +3017,9 @@ var IdeationLogic = (function () {
   }
 
   /** What a finished step said, in one line, for the Booth (the bottom line says the same through the bar's run item). */
-  function doneWords(job, before, after) {
+  function doneWords(job, before, after, data) {
     var a = AGENTS[job.agent] ? job.agent : 'review', n = Math.max(0, after.ideas - before.ideas), nm = AGENTS[a].name, s = job.step;
-    if (s === 'insights') return { text: 'Found ' + plural(after.insights, 'insight') + ' in the brief and the research.' + (n ? ' The agents brought ' + plural(n, 'starter idea') + ' from them.' : ''), agent: 'review' };
+    if (s === 'insights') return { text: 'Found ' + plural(after.insights, 'insight') + ' in ' + (data ? srcWords(data) : 'the brief and the research') + '.' + (n ? ' The agents brought ' + plural(n, 'starter idea') + ' from them.' : ''), agent: 'review' };
     if (s === 'push_idea') return { text: n ? nm + (job.input && job.input.kind === 'rival' ? ' wrote one rival idea, joined to the card it argues against.' : ' wrote ' + plural(n, 'new idea') + ', joined to the card.') + (job.input && job.input.instruction ? ' It was given your words too.' : '') : nm + ' wrote nothing new this time.', agent: a };
     if (s === 'combine_ideas') return { text: n ? 'One idea from the ' + arr(job.input && job.input.cards).length + ' cards, joined to each of them. Remove it if it is not the one.' : 'No card came back this time.', agent: a };
     if (s === 'suggest_sources') return { text: 'The dashed chips are suggestions for what the room’s cards rest on. Select a card to accept or ignore one.', agent: a };
@@ -4064,7 +4069,7 @@ var IdeationLookups = (function () {
       j.delay = Math.min(Math.round(j.delay * 1.4), 2500);
     } else if (j.state === 'failed' && !j.error) j.error = 'The step stopped.';
     else if (j.state === 'done') {
-      ui.said = L.doneWords(j, j.before || L.counts2(data()), L.counts2(data()));
+      ui.said = L.doneWords(j, j.before || L.counts2(data()), L.counts2(data()), data());
       if (j.step === 'build_campaigns' && L.routesOf(data()).length) { ui.view = 'campaigns'; ui.sel = null; }
       if (j.step === 'find_themes' && L.themeList(data()).length) look({ path: 'arrange', value: 'themes' });
       if (j.step === 'combine_ideas') { ui.sel = null; ui.more = []; ui.multi = false; }

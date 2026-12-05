@@ -52,6 +52,7 @@ const L = vm.runInContext('IdeationLogic', ctx) as {
   heldBy(chain: Doc[], doc: string, path: string): boolean
   proposalAt(chain: Doc[], doc: string, path: string, current: unknown, ignored?: Doc): Doc | null
   pushAgent(i: Doc, kind: string): string
+  doneWords(job: Doc, before: Doc, after: Doc, data?: Doc): { text: string; agent: string | null } | null
 }
 type Layout = {
   arrangeTree(items: Doc[], cols: number): { pos: Record<string, { col: number; row: number }>; joins: Doc[]; rows: number }
@@ -126,6 +127,16 @@ test('a card’s Said by, with nobody in the room named yet, says how to name th
   d.board.ideas[id] = { text: 'Two coffees, one ticket', kind: 'idea', by: 'person', state: 'live', at: ENV.now }
   d.board.people = {}
   assert.match(L.view(d, ui0({ sel: id })), /Nobody in the room is named yet/)
+})
+
+test('research alone arrived: the Booth says research arrived, never a brief', () => {
+  const d = doc(FIX.ideas)
+  const research = { upstream: { research: d.upstream.research }, projection: d.projection } as Doc
+  const h = L.view(research, ui0())
+  assert.match(h, /Research arrived, with no brief\. Nobody has read it for insights yet\./)
+  assert.doesNotMatch(h, /A brief arrived/)
+  const said = L.doneWords({ step: 'insights', agent: 'review' }, { ideas: 0, insights: 0, themes: 0, routes: 0 }, { ideas: 5, insights: 4, themes: 0, routes: 0 }, research)!
+  assert.match(said.text, /^Found 4 insights in the research\./)
 })
 
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
