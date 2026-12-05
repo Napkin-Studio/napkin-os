@@ -19,6 +19,7 @@ const UNTITLED: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'New question',
   'ie.napkin.brief-maker': 'New brief',
   'ie.napkin.territories': 'New territories',
+  'ie.napkin.ideation': 'New board',
 }
 
 /**
@@ -29,6 +30,7 @@ const TOOL_NAMES: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'Research Tool',
   'ie.napkin.brief-maker': 'Brief Maker',
   'ie.napkin.territories': 'Territories',
+  'ie.napkin.ideation': 'Ideation',
 }
 
 /**
@@ -57,6 +59,7 @@ const KIND: Readonly<Record<string, string>> = {
   // film both called "Copperell Refill · Territories 3" (os-bar-portals): they say what they are too.
   'ie.napkin.deck-maker': 'Deck',
   'ie.napkin.production': 'Production',
+  'ie.napkin.ideation': 'Ideation',
 }
 
 /**
@@ -69,7 +72,7 @@ export function spinoffTitle(source: string | null | undefined, sourceAppId: str
   const kind = KIND[targetAppId]
   const t = docTitle(source, sourceAppId)
   if (!kind || t.untitled) return null
-  const base = t.text.replace(/ · (Research|Brief|Territories|Deck|Production)$/, '')
+  const base = t.text.replace(/ · (Research|Brief|Territories|Ideation|Deck|Production)$/, '')
   return `${base} · ${kind}`
 }
 

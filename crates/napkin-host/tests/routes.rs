@@ -1649,6 +1649,49 @@ mod upstream {
         );
     }
 
+    // Ideation (docs/contracts/ideation.md) is Territories' successor: spun off a brief that holds the client's Brand
+    // Clan, its engine is sent that Brand Clan and the brief whole, as a Territories document is.
+    #[test]
+    fn an_ideation_document_is_sent_the_brand_clan_and_the_brief_it_carries() {
+        const BRAND: &str = "ie.napkin.brand";
+        const IDEATION: &str = "ie.napkin.ideation";
+        let store = Arc::new(MemStore::default());
+        install(&*store, "Brand Clan", BRAND, None);
+        let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
+        let brand = Doc::open(&store, id);
+        brand.post(
+            "/patch-data",
+            r##"{"patch":{"name":"Original","kit":{"version":2},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
+        );
+        install_accepting(&*store, "Brief Maker", BRIEF, None, &[BRAND]);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"background":"Sales are flat."},"agent":"human"}"#,
+        );
+        brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
+        install_accepting(
+            &*store,
+            "Ideation",
+            IDEATION,
+            Some(carries(BRIEF)),
+            &[BRAND],
+        );
+        let board = spin(&store, &brief, IDEATION);
+        let ctx = board.session.clan_context_for_agent();
+        assert_eq!(ctx["brand_clan"]["document_id"], brand.doc, "{ctx}");
+        assert_eq!(ctx["brand_clan"]["data"]["imagery"]["bans"][0], "mascots");
+        assert_eq!(
+            ctx["carried_upstream"][&brief.doc]["background"], "Sales are flat.",
+            "{ctx}"
+        );
+        assert!(
+            ctx["carried_upstream"].get(&brand.doc).is_none(),
+            "a kit stays out of carried_upstream"
+        );
+    }
+
     fn post_err(d: &Doc, path: &str, body: &str) -> (u16, String) {
         let resp = d.call(d.session.ctx(), path, body);
         (

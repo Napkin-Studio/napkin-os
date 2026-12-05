@@ -4,9 +4,15 @@ ledger; Bedrock with NAPKIN_MODEL_API=bedrock) and refuses to run unless the cal
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 PROMPTS = Path(__file__).parent / "prompts"
+#: Ideation's idea stages (docs/contracts/ideation.md §5): the owner asked for the best model for the agents' ideas. A deployment that cannot
+#: call it yet sets NAPKIN_IDEATION_IDEA_MODEL; a default refused as unknown falls back to IDEA_FALLBACK (LiveLLM, once, recorded in usage).
+IDEA_MODEL = os.environ.get("NAPKIN_IDEATION_IDEA_MODEL", "claude-fable-5-2")
+IDEA_FALLBACK = "claude-opus-5-5"
+IDEA_STAGES = ("board_seed", "board_push", "board_combine")
 STAGE_MODEL = {"assumed_brief": "claude-sonnet-5-5", "tensions": "claude-sonnet-5-5",
                "seeds": "claude-opus-5-5", "kill": "claude-sonnet-5-5", "sort": "claude-sonnet-5-5", "score": "claude-sonnet-5-5", "propositions": "claude-opus-5-5", "baseline": "claude-opus-5-5",
                "frames_plan": "claude-sonnet-5-5", "frames_repair": "claude-sonnet-5-5", "insights": "claude-sonnet-5-5",
@@ -14,7 +20,12 @@ STAGE_MODEL = {"assumed_brief": "claude-sonnet-5-5", "tensions": "claude-sonnet-
                **{f"route_{d}": "claude-opus-5-5" for d in ("core", "feel", "opposite", "adjacent", "outside", "yours", "custom")},
                "distance": "claude-sonnet-5-5", "spread_repair": "claude-sonnet-5-5",
                # develop (territories-engine-develop): the writer and the blind judge are different models, on purpose
-               "world": "claude-opus-5-5", "world_more": "claude-opus-5-5", "world_checks": "claude-sonnet-5-5", "judge": "claude-sonnet-5-5"}
+               "world": "claude-opus-5-5", "world_more": "claude-opus-5-5", "world_checks": "claude-sonnet-5-5", "judge": "claude-sonnet-5-5",
+               # Ideation's board (ideation-board, engine/territory/board.py): the idea model writes cards; Opus finds, redesigns and builds
+               # themes into campaigns; Sonnet suggests sources and files new cards
+               **{s: IDEA_MODEL for s in IDEA_STAGES},
+               "board_themes": "claude-opus-5-5", "board_redesign": "claude-opus-5-5", "board_shape": "claude-opus-5-5",
+               "board_suggest": "claude-sonnet-5-5", "board_file": "claude-sonnet-5-5"}
 
 
 def prompt(name: str) -> str:
@@ -41,6 +52,26 @@ REPAIR_SYSTEM = ("You repair a reply that was meant to be one JSON object but ca
 REPAIR_CHARS = 60_000
 EFFORT = "medium"
 MAX_TOKENS = 16000
+
+
+def _not_found(e: BaseException) -> bool:
+    """A NotFound-type API error: the model id is unknown to (or not offered by) the endpoint. HTTP 404 / ``NotFoundError`` on the Anthropic API,
+    ``ResourceNotFoundException`` or "The provided model identifier is invalid" on Bedrock. Nothing else (a timeout, a 429, a 5xx, a refusal)."""
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    text = str(e).lower()
+    return (status == 404 or e.__class__.__name__ in ("NotFoundError", "ResourceNotFoundException")
+            or "model identifier is invalid" in text or text.startswith("http 404"))
+
+
+def _refused_as_unknown(L, model: str) -> bool:
+    """Whether ``model`` is refused as unknown. ``brief_llm._json_call`` swallows a link's exception (it prints the class and returns None), so
+    a call that got no reply at all cannot say why. Only then, this asks the one link again with a tiny message and reads the exception
+    itself: True only for a NotFound-type error (``_not_found``). A model that answers, or fails any other way, is not treated as unknown."""
+    try:
+        L._call_link(L._provider_for_model(model) or "anthropic", model, "Reply with {}.", system="Reply with {} and nothing else.", max_tokens=16)
+    except Exception as e:   # noqa: BLE001: the exception is what is being read
+        return _not_found(e)
+    return False
 
 
 def _repair_user(bad: str) -> str:
@@ -71,6 +102,7 @@ class LiveLLM:
         import brief_llm as L
         import price_table
         model = STAGE_MODEL[stage]
+        first = model
         t, bad = time.time(), []
 
         def reader(raw):
@@ -84,6 +116,10 @@ class LiveLLM:
         repaired = False
         with L.pinned_effort(EFFORT), L._stats_scope() as led:
             obj = ask(user, system, 2)
+            # an idea stage whose model is refused as unknown (no reply text at all, and a NotFound-type error): once more on IDEA_FALLBACK
+            if obj is None and not bad and stage in IDEA_STAGES and model != IDEA_FALLBACK and _refused_as_unknown(L, model):
+                model = IDEA_FALLBACK
+                obj = ask(user, system, 2)
             if obj is None and bad and str(bad[-1]).strip():
                 repaired = True
                 obj = ask(_repair_user(str(bad[-1])), REPAIR_SYSTEM, 0)
@@ -91,6 +127,8 @@ class LiveLLM:
             raise L.NoClaudeAvailable(f"territory stage {stage}: no usable reply from {model}" + (" (and the repair call failed)" if repaired else ""))
         usage = {k: int(led.get(k, 0) or 0) for k in ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_creation_tokens")}
         usage.update(model=model, secs=round(time.time() - t, 1), calls=int(led.get("calls", 0) or 0))
+        if model != first:
+            usage["fallback_from"] = first
         real = led.get("usd") or led.get("cost_usd")
         if real:
             usage["usd"] = round(float(real), 4)

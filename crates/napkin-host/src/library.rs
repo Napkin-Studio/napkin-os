@@ -2542,16 +2542,22 @@ mod tests {
     const BRIEF_APP: &str = "ie.napkin.brief-maker";
     const RESEARCH_APP: &str = "ie.napkin.campaign-research";
     const TERR_APP: &str = "ie.napkin.territories";
+    const IDEATION_APP: &str = "ie.napkin.ideation";
     const PROD_APP: &str = "ie.napkin.production";
     const DECK_APP: &str = "ie.napkin.deck-maker";
 
-    /// Production takes a brief, research or territories; the Deck takes Production.
+    /// Production takes a brief, research, territories or an Ideation board; the Deck takes Production.
     fn install_chain(store: &dyn DocStore) {
         install_template_app(
             store,
             "Production",
             PROD_APP,
-            Some(chain_spec(&[BRIEF_APP, RESEARCH_APP, TERR_APP])),
+            Some(chain_spec(&[
+                BRIEF_APP,
+                RESEARCH_APP,
+                TERR_APP,
+                IDEATION_APP,
+            ])),
         );
         install_template_app(store, "Deck Maker", DECK_APP, Some(chain_spec(&[PROD_APP])));
     }
@@ -2560,7 +2566,7 @@ mod tests {
     fn production_is_a_target_for_brief_research_territory_and_a_source_for_the_deck() {
         let store = MemStore::default();
         install_chain(&store);
-        for from in [BRIEF_APP, RESEARCH_APP, TERR_APP] {
+        for from in [BRIEF_APP, RESEARCH_APP, TERR_APP, IDEATION_APP] {
             let ids: Vec<_> = spinoff_targets(&store, Some(from))
                 .into_iter()
                 .map(|t| t.app_id)
@@ -2573,6 +2579,52 @@ mod tests {
             .map(|t| t.app_id)
             .collect();
         assert_eq!(ids, vec![DECK_APP.to_string()], "never itself");
+    }
+
+    /// Ideation (`make_ideation`) is offered beside Territories from a brief or research, never from itself or
+    /// a deck, and an Ideation board spins off into Production and the Deck as Territories does.
+    #[test]
+    fn ideation_is_a_target_for_brief_and_research_and_a_source_for_production_and_the_deck() {
+        let store = MemStore::default();
+        install_chain(&store);
+        install_template_app(
+            &store,
+            "Territories",
+            TERR_APP,
+            Some(chain_spec(&[BRIEF_APP, RESEARCH_APP])),
+        );
+        install_template_app(
+            &store,
+            "Ideation",
+            IDEATION_APP,
+            Some(chain_spec(&[BRIEF_APP, RESEARCH_APP])),
+        );
+        install_template_app(
+            &store,
+            "Deck Maker",
+            DECK_APP,
+            Some(chain_spec(&[PROD_APP, TERR_APP, IDEATION_APP])),
+        );
+        for from in [BRIEF_APP, RESEARCH_APP] {
+            let ids: Vec<_> = spinoff_targets(&store, Some(from))
+                .into_iter()
+                .map(|t| t.app_id)
+                .collect();
+            assert!(ids.contains(&IDEATION_APP.to_string()), "{from}: {ids:?}");
+            assert!(ids.contains(&TERR_APP.to_string()), "{from}: {ids:?}");
+        }
+        let ids: Vec<_> = spinoff_targets(&store, Some(IDEATION_APP))
+            .into_iter()
+            .map(|t| t.app_id)
+            .collect();
+        assert!(ids.contains(&PROD_APP.to_string()), "{ids:?}");
+        assert!(ids.contains(&DECK_APP.to_string()), "{ids:?}");
+        assert!(!ids.contains(&IDEATION_APP.to_string()), "never itself");
+        let ids: Vec<_> = spinoff_targets(&store, Some(DECK_APP))
+            .into_iter()
+            .map(|t| t.app_id)
+            .collect();
+        assert!(!ids.contains(&IDEATION_APP.to_string()), "{ids:?}");
     }
 
     #[test]

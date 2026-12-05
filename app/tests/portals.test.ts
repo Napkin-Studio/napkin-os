@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { portalsOf, portalsWarnings, RUNNING_WARNING, type PortalsInput } from '../src/frame/portalsModel.ts'
-import { TOOL_ORDER, docNoun, toolOfAppId } from '../src/frame/tools.ts'
+import { TOOL_ORDER, docNoun, hintNoun, toolOfAppId } from '../src/frame/tools.ts'
 
 const noop = () => {}
 const T = {
@@ -22,7 +22,10 @@ const T = {
 const input = (over: Partial<PortalsInput> = {}): PortalsInput => ({ tool: 'brief', locked: false, targets: [], onMake: noop, onHistory: noop, ...over })
 
 test('the tools: one order everywhere, Deck last, and each app id names its tool', () => {
-  assert.deepEqual([...TOOL_ORDER], ['research', 'brief', 'territories', 'prod', 'deck'])
+  assert.deepEqual([...TOOL_ORDER], ['research', 'brief', 'ideation', 'territories', 'prod', 'deck'])
+  assert.equal(toolOfAppId('ie.napkin.ideation'), 'ideation', 'Ideation has its own plate (ideation-board)')
+  assert.deepEqual(docNoun('ideation'), { one: 'board', this: 'this board' })
+  assert.equal(hintNoun('ideation'), 'routes', 'Deck and Production take its greenlit routes, as from Territories')
   assert.equal(toolOfAppId('ie.napkin.film'), 'prod', 'the retired Advertising Studio files under Production')
   assert.equal(toolOfAppId('ie.napkin.brand'), null)
   assert.deepEqual(docNoun('territories'), { one: 'set of routes', this: 'these routes' })

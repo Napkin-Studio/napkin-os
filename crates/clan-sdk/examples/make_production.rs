@@ -34,6 +34,8 @@ const APP_ID: &str = "ie.napkin.production";
 const BRIEF_APP_ID: &str = "ie.napkin.brief-maker";
 const RESEARCH_APP_ID: &str = "ie.napkin.campaign-research";
 const TERRITORIES_APP_ID: &str = "ie.napkin.territories";
+/// An Ideation board (docs/contracts/ideation.md): its campaigns are routes of Territories' shape, which the tool's brief reader takes.
+const IDEATION_APP_ID: &str = "ie.napkin.ideation";
 const VERSION: &str = "1.0.0";
 const DATA_PATH: &str = "shared/data.yaml";
 
@@ -123,6 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     BRIEF_APP_ID.into(),
                     RESEARCH_APP_ID.into(),
                     TERRITORIES_APP_ID.into(),
+                    IDEATION_APP_ID.into(),
                 ],
                 upstream: true,
                 ..Default::default()
@@ -142,7 +145,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         vec![
             BRIEF_APP_ID.to_string(),
             RESEARCH_APP_ID.to_string(),
-            TERRITORIES_APP_ID.to_string()
+            TERRITORIES_APP_ID.to_string(),
+            IDEATION_APP_ID.to_string()
         ]
     );
     assert!(spin.upstream, "app.spinoff.upstream must be true");

@@ -1,0 +1,38 @@
+# Ideation pipeline contract. Travels with the document, so any middleware continuing an Ideation .clan knows the pipeline it must speak.
+# A DECLARATION (decision M2): each task names a handler, name@major, which the middleware resolves against its registry; an unknown handler,
+# task or version is a hard error, never a fall-through (M4). Contract: docs/contracts/middleware-api.md §13, docs/contracts/ideation.md.
+#
+# Ideation runs INSIDE the middleware, as Brief, Research and Territories do: no engine URL, no sidecar. One task carries every step, as the
+# app calls it: run_ideation with a `step` (docs/contracts/ideation.md §5). Adding a card never calls the middleware.
+pipeline: napkin-ideation
+version: 1
+request_kind: middleware
+contract: middleware-api/1#13
+
+tasks:
+  run_ideation:
+    handler: run_ideation@1
+    job: long
+    stages: [run]
+    reads:
+      - step (insights, seed_ideas, push_idea, combine_ideas, suggest_sources, find_themes, file_ideas, redesign_theme, build_campaigns, more, push, rerank_routes are long and call the model; greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final, set_rights, pin_quote, lookup, place_pictures are answered at once)
+      - push_idea's card, kind (same, opposite, next, rival, words) and instruction; combine_ideas' cards and instruction; redesign_theme's theme
+      - the document's upstream brief and research, the carried pins, findings and sources, and the Confidential marks (the deck's reading of them)
+      - the board as the room left it; a leaf path a person wrote last (held) is read, never written
+      - the pictures an arriving document names (assets): all put on the workspace store before a run, or the run is refused in words
+      - run.approvals, which the person wrote (a gate goes on only when its approval was given for the choices as they stand)
+    never:
+      - writes a held path (a card a person placed, a theme a person named): it records a proposal beside it instead
+      - writes a patch path no decision names (one decision per card, theme or campaign it makes)
+      - writes run.approvals, run.decisions or run.gate_requests from a model step (the person's); only approve, answer_ask and record_review, and a send that went, write the person's own move
+      - runs a stage after a gate that is not approved, or makes a model call while a gate is held
+      - writes a price into the document (prices are decisions in the history and lines in the run log)
+      - shows a failed step as a success: the run is written failed, with its words in run.error
+      - says a hand-off went when its destination is not built (the send is written not_built)
+  fetch_ideation_file:
+    handler: fetch_ideation_file@1
+    job: short
+    reads:
+      - input.name, a finished file of this document that an export registered (a board PDF, a one-pager)
+    never:
+      - writes to the document

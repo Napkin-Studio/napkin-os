@@ -33,6 +33,8 @@ use clan_sdk::{
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// inline_canvas_engine is Ideation's alone.
+#[allow(dead_code)]
 #[path = "shared/app_ui.rs"]
 mod app_ui;
 

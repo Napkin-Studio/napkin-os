@@ -104,6 +104,8 @@ else
         want[desktop]=1 ;;
       app/templates/territories/*)  # the Territories schema, fixtures and page: the engine contract test, the CLI conformance case and the app tests read them
         want[engine]=1; want[conformance]=1; want[frontend]=1 ;;
+      app/templates/ideation/*)  # the Ideation schema and fixtures: the engine contract test reads them; npm run apps packs them
+        want[engine]=1; want[frontend]=1 ;;
       app/src/shell/bridge/*)  # the frame scripts napkin-host compiles in (frame.rs)
         want[frontend]=1; want[rust]=1; want[wasm]=1; want[desktop]=1 ;;
       app/src/shell/agency/*|app/src/shell/agents/*|app/src/shell/nui/tokens.css|app/src/brand/*|app/src/frame/*|app/src/components/medallion*|app/templates/shared/agent-sphere/*)
@@ -117,7 +119,10 @@ else
         want[middleware]=1 ;;
       mock-backend/*|mock-middleware/*)
         want[mock-backend]=1 ;;
-      production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*|production-tool/canvas-engine/*)
+      production-tool/canvas-engine/*)
+        # napkin-web's image bundles the canvas engine (Dockerfile, production stage); the Ideation page inlines a slice of it
+        want[production-tool]=1; want[image]=1; want[frontend]=1 ;;
+      production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*)
         # napkin-web's image bundles the tool's web app and the canvas engine it imports (Dockerfile, production stage)
         want[production-tool]=1; want[image]=1 ;;
       production-tool/*)
@@ -191,6 +196,8 @@ suite_conformance() {
   node test-sandbox/pipeline/conformance.mjs --clan "$root/target/release/clan"
 }
 suite_frontend() {
+  # tests/ideation.test.ts bundles the canvas engine's slice from its sources (app/scripts/canvas-engine.mjs): its runtime dependencies.
+  ( cd production-tool/canvas-engine && { [[ -f node_modules/rbush/package.json ]] || npm ci --omit=dev --no-audit --no-fund; } ) &&
   ( cd app &&
     { [[ -d node_modules && node_modules/.package-lock.json -nt package-lock.json ]] || npm ci --no-audit --no-fund; } &&
     npm run -s lint && npm test && npm run -s build )
@@ -242,7 +249,8 @@ suite_image() {
   docker build -q --target runtime -t napkin-web:check . >/dev/null &&
   docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/production/index.html &&
   docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/deck-maker.app.clan &&
-  docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/territories.app.clan
+  docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/territories.app.clan &&
+  docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/ideation.app.clan
 }
 suite_production-tool() {
   # Installs and the CLAN store build first (the web app builds on clan-store/src/wasm and the canvas

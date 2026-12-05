@@ -5,6 +5,9 @@
 #
 #   scripts/territories-local.sh
 #   RUNWAY_API_KEY=... scripts/territories-local.sh     # also makes Production's pictures and film, for real
+#   scripts/ideation-local.sh                           # the same stack, for Ideation (ie.napkin.ideation): it runs in the same
+#                                                       # middleware and is packed beside Territories; only the words and the data
+#                                                       # folder (.ideation-local) differ (LOCAL_TOOL=Ideation)
 #
 # WHAT RUNS (all on 127.0.0.1, all stopped by Ctrl-C):
 #   the web host (shell + /production)      TERRITORIES_WEB_PORT   8399
@@ -42,6 +45,7 @@
 # TERRITORIES_REBUILD=1 (rebuild app/dist), NAPKIN_TERRITORY_MAX_USD (model cap per run, default 3.00).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TOOL="${LOCAL_TOOL:-Territories}"   # what the walk is for, in the words printed: Territories, or Ideation (scripts/ideation-local.sh)
 RUN="${TERRITORIES_LOCAL_DIR:-$ROOT/.territories-local}"
 WEB_PORT="${TERRITORIES_WEB_PORT:-8399}"
 MW_PORT="${TERRITORIES_MW_PORT:-8395}"
@@ -58,8 +62,9 @@ for p in "${PORTS[@]}"; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "port $p is already in use: set TERRITORIES_WEB_PORT / TERRITORIES_MW_PORT / TERRITORIES_RELAY_PORT"; exit 1; fi
 done
 
-# the apps and the shell, built once (the Territories app must be in the build)
-if [ ! -f "$ROOT/app/dist/index.html" ] || [ ! -f "$ROOT/app/dist/apps/territories.app.clan" ] || [ "${TERRITORIES_REBUILD:-0}" = 1 ]; then
+# the apps and the shell, built once (the Territories and Ideation apps must be in the build)
+if [ ! -f "$ROOT/app/dist/index.html" ] || [ ! -f "$ROOT/app/dist/apps/territories.app.clan" ] || [ ! -f "$ROOT/app/dist/apps/ideation.app.clan" ] \
+   || [ ! -f "$ROOT/app/public/apps/ideation.app.clan" ] || [ "${TERRITORIES_REBUILD:-0}" = 1 ]; then
   echo "building the apps and the shell (once)..."
   (cd "$ROOT/app" && npm ci --silent && npm run apps >/dev/null && npm run build >/dev/null)
 fi
@@ -176,8 +181,11 @@ for url in "${URLS[@]}"; do
   for _ in $(seq 1 180); do up "$url" && break; sleep 1; done
   up "$url" || { echo "did not start: $url (see $RUN/logs)"; exit 1; }
 done
-echo "Territories: http://127.0.0.1:$WEB_PORT/   (middleware :$MW_PORT, model and research :$MODEL_LOCAL_PORT; logs in $RUN/logs)"
+echo "$TOOL: http://127.0.0.1:$WEB_PORT/   (middleware :$MW_PORT, model and research :$MODEL_LOCAL_PORT; logs in $RUN/logs)"
 echo "Claude (model work and look-ups through claude -p web search) runs on your Claude Code login: no API bill."
+if [ "$TOOL" = Ideation ]; then
+  echo "Ideation: open a client, Ideation, + New board (it may start empty); or make a brief or research and Continue in -> Ideation."
+fi
 if [ "$PROD" = 1 ]; then
   echo "Sign in as $SIGN_IN (no password). Production: http://127.0.0.1:$WEB_PORT/production/   (relay :$RELAY_PORT, log $PS/relay.log)"
   case "$PROD_MODE" in
