@@ -5180,6 +5180,32 @@ var DeckProd = (function () {
       else if (m.type === 'clan:bar-action' && STEPS.some(function (st) { return st[0] === m.id; })) { view.screen = m.id; render(); }
     });
   }
+  // The agency's colours, as Brief and Research take them (shared/clan-fields' NapkinAgency): the shell answers clan:me
+  // with the agency's base and accent; they land on :root as --ag-base and --ag-acc with the ink that reads on each, and
+  // the paper tokens and the primary buttons take their tint. Only well-formed colours are taken. The bridge is injected
+  // after this script, so it is asked once the page has loaded.
+  (function agencyTint() {
+    var HEX = /^#[0-9a-f]{6}$/i;
+    function lum(h) {
+      var n = parseInt(h.slice(1), 16);
+      return [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); })
+        .reduce(function (a, v, i) { return a + v * [.2126, .7152, .0722][i]; }, 0);
+    }
+    function inkOn(h) { return lum(h) > .3 ? '#141413' : '#FFFFFF'; }
+    function apply(c) {
+      var r = document.documentElement;
+      if (!r || !r.style || !c || !HEX.test(c.base || '') || !HEX.test(c.accent || '')) return;
+      r.style.setProperty('--ag-base', c.base); r.style.setProperty('--ag-acc', c.accent);
+      r.style.setProperty('--ag-base-ink', inkOn(c.base)); r.style.setProperty('--ag-acc-ink', HEX.test(c.accentInk || '') ? c.accentInk : inkOn(c.accent));
+      // accentUse 'line': actions stay the base in both themes, the accent their outline, never a fill (as Brief)
+      if (c.accentUse === 'line') { r.setAttribute('data-agency-accent', 'line'); r.style.setProperty('--ag-act-line', c.accent); }
+      else { r.removeAttribute('data-agency-accent'); r.style.removeProperty('--ag-act-line'); }
+    }
+    function start() {
+      if (window.clan && typeof window.clan.me === 'function') window.clan.me().then(function (m) { if (m && m.agency) apply(m.agency); }, function () {});
+    }
+    if (document.readyState === 'complete') setTimeout(start, 0); else if (window.addEventListener) window.addEventListener('load', start);
+  })();
   // Every circle on the page is the one agent engine's sphere: live where the browser can draw it, its still frame where not.
   if (Roles) Roles.auto();
   render();

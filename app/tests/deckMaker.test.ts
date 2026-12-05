@@ -293,6 +293,37 @@ test('the screens say their styles through the shared classes: at most 25 inline
   for (const c of shared) assert.ok(html.split(`${c}`).length > 3, `.${c} is used`)
 })
 
+test('the agency\'s colours from clan:me land on :root as the shared tokens, as Brief and Research take them', async () => {
+  const fakeRoot = () => {
+    const props: Record<string, string> = {}, attrs: Record<string, string> = {}
+    return { props, attrs, root: { style: { setProperty: (k: string, v: string) => { props[k] = v }, removeProperty: (k: string) => { delete props[k] } },
+      setAttribute: (k: string, v: string) => { attrs[k] = v }, removeAttribute: (k: string) => { delete attrs[k] } } }
+  }
+  const a = fakeRoot()
+  const m = mount({ inputs: { prompt: {} } }, undefined, {}, { me: { agency: { base: '#0B5E8A', accent: '#F2C14E' } }, root: a.root })
+  assert.deepEqual(a.props, {}, 'asked only once the page has loaded, when the bridge is there')
+  m.fire('load', {})
+  await new Promise(r => setTimeout(r, 0))
+  assert.deepEqual(a.props, { '--ag-base': '#0B5E8A', '--ag-acc': '#F2C14E', '--ag-base-ink': '#FFFFFF', '--ag-acc-ink': '#141413' })
+  assert.equal(a.attrs['data-agency-accent'], undefined)
+  // an accent used as a line (never a fill) keeps the base as the action, outlined
+  const b = fakeRoot()
+  mount({ inputs: { prompt: {} } }, undefined, {}, { me: { agency: { base: '#7A1E2C', accent: '#D7263D', accentUse: 'line' } }, root: b.root }).fire('load', {})
+  await new Promise(r => setTimeout(r, 0))
+  assert.equal(b.attrs['data-agency-accent'], 'line')
+  assert.equal(b.props['--ag-act-line'], '#D7263D')
+  // anything but two well-formed colours is left alone
+  for (const me of [null, {}, { agency: { base: 'red', accent: '#F2C14E' } }, { agency: { base: '#0B5E8A' } }]) {
+    const c = fakeRoot()
+    mount({ inputs: { prompt: {} } }, undefined, {}, { me, root: c.root }).fire('load', {})
+    await new Promise(r => setTimeout(r, 0))
+    assert.deepEqual(c.props, {}, JSON.stringify(me))
+  }
+  // the primary button and the desk read those tokens
+  assert.match(html, /\.btn\.go\{[^}]*var\(--ag-act-line,var\(--create\)\)/)
+  assert.match(html, /--nd-desk:color-mix\(in srgb,var\(--ag-base\) 6%,#F6F1E7\)/)
+})
+
 test('the one action colour is --create and the tool identity is --tool, both on the agency\'s colours', () => {
   assert.match(html, /--create:var\(--ag-act\)/)
   assert.match(html, /--tool:var\(--ag-base\)/)
@@ -715,7 +746,9 @@ type Writes = { obj: Record<string, unknown>; action: string }[]
 type MountOpts = { apiProxy?: (kind: string, payload: { task: string; input: Record<string, unknown> }) => Promise<unknown>; timers?: boolean
   exportDoc?: (kind: string, name: string, html: string) => Promise<unknown>
   /** The document's manifest (window.__CLAN__.manifest) and the tab's session storage, for the job-ownership tests. */
-  manifest?: Record<string, unknown>; session?: Map<string, string> }
+  manifest?: Record<string, unknown>; session?: Map<string, string>
+  /** What the shell answers to clan:me, and the page's :root (its style and attributes), for the agency-colour test. */
+  me?: unknown; root?: Record<string, unknown> }
 function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Record<string, unknown> = {}, opts: MountOpts = {}) {
   const writes: Writes = []
   const handlers: Record<string, ((e: unknown) => void)[]> = {}
@@ -726,11 +759,13 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
     getElementById: (id: string) => els[id] ?? null,
     addEventListener: (t: string, f: (e: unknown) => void) => { (handlers[t] ||= []).push(f) },
     title: '',
+    ...(opts.root ? { documentElement: opts.root } : {}),
   }
   const win: Record<string, unknown> = {
     __CLAN__: { data, ...(opts.manifest ? { manifest: opts.manifest } : {}) },
     clan: { patchData: (obj: Record<string, unknown>, o: { action: string }) => { writes.push({ obj, action: o.action }); return Promise.resolve() },
-            ...(opts.apiProxy ? { apiProxy: opts.apiProxy } : {}), ...(opts.exportDoc ? { exportDoc: opts.exportDoc } : {}) },
+            ...(opts.apiProxy ? { apiProxy: opts.apiProxy } : {}), ...(opts.exportDoc ? { exportDoc: opts.exportDoc } : {}),
+            ...(opts.me !== undefined ? { me: () => Promise.resolve(opts.me) } : {}) },
     addEventListener: (t: string, f: (e: unknown) => void) => { (handlers['win:' + t] ||= []).push(f) },
   }
   const timers: { fn: () => void; ms: number }[] = []   // with opts.timers the page's timeouts wait here until a test runs them
