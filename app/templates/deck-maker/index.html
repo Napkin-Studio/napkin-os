@@ -366,6 +366,15 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .thumb .n{font-family:var(--f-mono);font-size:11px;color:var(--ink3);width:16px}
 .thumb .t{font-size:12px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .thumb .st{display:block;font-size:10px;font-weight:600} .thumb .sec{display:block;font-family:var(--f-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin-top:2px}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
+/* deck-thumbnails: the engine's own slide, small, over the number and the words; the text card stays when there is none */
+.thumb.has-pv{display:grid;grid-template-columns:16px minmax(0,1fr);grid-template-areas:"n pv" ". tx";column-gap:10px;row-gap:6px;align-items:start}
+.thumb.has-pv .n{grid-area:n}
+.thumb.has-pv>span:not(.n):not(.pv){grid-area:tx;min-width:0}
+.thumb.has-pv .t{-webkit-line-clamp:1}
+.pv{grid-area:pv;position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;border:1px solid var(--line);background:var(--card);contain:layout paint}
+.pv>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.pv img{display:block;width:100%;height:100%;object-fit:cover}
+.pv-chg{position:absolute;left:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
 .slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
 .pslide[data-cover-look] h2,.pslide[data-cover-look] .foot{color:inherit}.pslide[data-cover-look] .kick{color:var(--cover-kick)}
@@ -2439,6 +2448,71 @@ var DeckLogic = (function () {
     return out;
   }
 
+  /**
+   * deck-thumbnails: the built deck.html cut, once per built deck, into what the Review rail draws as the engine's own slides, small:
+   * { w, h, css, fonts, ids, slides: { s01: '<section ...>...</section>' } }. css is the deck's stylesheet made to work inside a shadow root
+   * (:root and body become :host; the page-level html,body rules and any @import go) with the slide drawn still, as the deck's own overview
+   * draws its thumbnails. fonts are its @font-face rules: the page hoists them to its own document, since a face declared in a shadow tree
+   * may be ignored. Scripts, frames, inline handlers and every link that is not a data: picture or an #anchor are taken out of each slide:
+   * nothing is fetched or run. Null when the page holds no slide. Never throws.
+   */
+  var FACE = /@font-face\s*\{[^{}]*\}/g;
+  function thumbsFromHtml(html) {
+    try {
+      var src = String(html || ''), cut = src.search(/<section\b[^>]*\bclass="slide\b/);
+      if (cut < 0) return null;
+      var head = src.slice(0, cut), css = '', m, re = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+      while ((m = re.exec(head))) css += m[1] + '\n';
+      var fonts = css.match(FACE) || [], w = 1920, h = 1080;
+      var sz = /#stage\{width:(\d{3,4})px;height:(\d{3,4})px\}/.exec(css);   // render_web.size_css: a 4:3 or A4 deck says its stage
+      if (sz) { w = +sz[1]; h = +sz[2]; }
+      css = css.replace(FACE, '').replace(/@import[^;]*;/gi, '')
+        .replace(/(^|[{};\s])html\s*,\s*body\s*\{[^{}]*\}/g, '$1')
+        .replace(/:root\b/g, ':host').replace(/(^|[{};,\s])body(\s*[{,])/g, '$1:host$2') +
+        '\n:host{all:initial;display:block}.slide{opacity:1!important;visibility:visible!important;transform:none!important;transition:none!important;animation:none!important;pointer-events:none!important}' +
+        '.rv,.w,.held,.held .w{opacity:1!important;animation:none!important}\n';
+      var bad = 'script|iframe|object|embed|noscript|template|frameset';
+      var safeTag = function (tag) {
+        return tag.replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+          .replace(/\s+(src|href|xlink:href|srcset|action|formaction|poster|background)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, function (all, k, v) {
+            var u = v.replace(/^["']|["']$/g, '').trim();
+            return /^(#|data:image\/(png|jpeg|webp|gif|svg\+xml)[;,])/i.test(u) && k.toLowerCase() !== 'srcset' ? all : '';
+          });
+      };
+      var ids = [], slides = {}, parts = src.slice(cut).split(/(?=<section\b)/);
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i], open = /^<section\b[^>]*>/.exec(p), end = p.indexOf('</section>');
+        if (!open || end < 0 || !/\bclass="slide\b/.test(open[0])) continue;
+        var id = /\bid="([A-Za-z][A-Za-z0-9_-]{0,40})"/.exec(open[0]);
+        if (!id || own(slides, id[1])) continue;
+        var body = p.slice(0, end + 10)
+          .replace(new RegExp('<(' + bad + ')\\b[\\s\\S]*?<\\/\\1\\s*>', 'gi'), '')
+          .replace(new RegExp('<\\/?(' + bad + '|link|meta|base|form|frame)\\b[^>]*>', 'gi'), '')
+          .replace(/<[A-Za-z][^>]*>/g, safeTag)
+          .replace(/^<section\b([^>]*?)\bclass="slide\b/, '<section$1class="slide cur still');
+        ids.push(id[1]);
+        slides[id[1]] = body;
+      }
+      return ids.length ? { w: w, h: h, css: css, fonts: fonts, ids: ids, slides: slides } : null;
+    } catch (e) { return null; }
+  }
+  /**
+   * What the rail draws for one slide, best first: the engine's own slide (thumbsFromHtml), then its picture (out/png, a data: URL, when
+   * the engine serves it; it does not yet), then nothing, and the text card stays. { kind: 'real' | 'png' | 'text', src }.
+   */
+  function railThumb(sid, thumbs, pngs) {
+    if (thumbs && isObj(thumbs.slides) && own(thumbs.slides, sid)) return { kind: 'real', src: '' };
+    var p = isObj(pngs) && own(pngs, sid) ? String(pngs[sid] || '') : '';
+    if (/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(p)) return { kind: 'png', src: p };
+    return { kind: 'text', src: '' };
+  }
+  /** The slides with an edit waiting for the next build (a change asked for and not built yet): the drawn render does not show it. */
+  function changedSinceBuilt(changes) {
+    var out = {};
+    (Array.isArray(changes) ? changes : []).forEach(function (c) { if (isObj(c) && c.status === 'waiting' && typeof c.slide === 'string') out[c.slide] = true; });
+    return out;
+  }
+
   // ── deck-picture-controls: the switch and Review's picture panel (mirrors Production's ShotBooth: Versions, Change this picture, Apply /
   // Keep both / Discard, Try again, Replace, Remove, Make final; no price on any button, owner 2026-10-13). The engine decides and writes
   // pictures.json; the page writes only the person's action (review.pictures) and asks for a build. ──
@@ -2519,7 +2593,7 @@ var DeckLogic = (function () {
 
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, changedSinceBuilt: changedSinceBuilt, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -4048,7 +4122,8 @@ var DeckProd = (function () {
         var html = new TextDecoder('utf-8').decode(f.bytes);
         PICS = L.picturesFromHtml(html);
         COVER_LOGO = L.coverLogoFromHtml(html);
-        if (Object.keys(PICS).length || COVER_LOGO) render();
+        setThumbs(L.thumbsFromHtml(html));   // deck-thumbnails: the same fetch, parsed once per built deck (the key above)
+        if (Object.keys(PICS).length || COVER_LOGO || THUMBS) render();
       }).catch(function () { PICS_KEY = null; /* the engine holds no deck.html yet: no pictures to draw; the next render asks again */ });
       // deck-picture-controls: the picture panel's versions, thumbnails and the spend line (an engine without it leaves the panel out)
       fetchDeckFile('pictures.json').then(function (f) {
@@ -4057,6 +4132,101 @@ var DeckProd = (function () {
         render();
       }).catch(function () { PICVIEW = null; });
     } catch (e) { /* no host */ }
+  }
+
+  // ── deck-thumbnails: the Review rail draws the engine's own slides, small (L.thumbsFromHtml) ──
+  // Each slide goes into its own shadow root (the frame's sandbox allows it; it needs no permission), one shared stylesheet for all of
+  // them, the deck's fonts hoisted to this document. Only the thumbnails near the rail's visible part are mounted; the rest stay empty
+  // boxes. A built thumbnail is kept (up to THUMB_MAX) so scrolling back or drawing the page again moves it, not rebuilds it.
+  var THUMBS = null, PNGS = {}, THUMB_HOSTS = {}, THUMB_LRU = [], THUMB_IO = null, THUMB_SHEET = null, THUMB_SHEET_OF = null, THUMB_FONTS_OF = null;
+  var THUMB_MAX = 30, THUMB_WINDOW = 6;
+  function setThumbs(t) {
+    if (!t && THUMBS) return;   // a deck.html with no slide keeps the last one drawn
+    THUMBS = t; THUMB_HOSTS = {}; THUMB_LRU = [];
+  }
+  function thumbOk() {
+    return !!THUMBS && typeof Element === 'function' && !!Element.prototype && typeof Element.prototype.attachShadow === 'function' && typeof document.createElement === 'function';
+  }
+  /** The small slide in a rail button: the engine's slide box (mounted later), or its picture, or nothing (the text card stays). */
+  function railPreview(sid, chg) {
+    var k = L.railThumb(sid, thumbOk() ? THUMBS : null, PNGS);
+    if (k.kind === 'text') return '';
+    var t = THUMBS, ar = t && (t.w !== 1920 || t.h !== 1080) ? ' style="aspect-ratio:' + t.w + '/' + t.h + '"' : '';
+    return '<span class="pv" data-pv="' + esc(sid) + '"' + ar + '>' + (k.kind === 'png' ? '<img src="' + esc(k.src) + '" alt="">' : '') +
+      (chg[sid] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</span>';
+  }
+  function thumbSheet() {
+    if (THUMB_SHEET_OF === THUMBS) return THUMB_SHEET;
+    THUMB_SHEET_OF = THUMBS; THUMB_SHEET = null;
+    try { if (typeof CSSStyleSheet === 'function') { var sh = new CSSStyleSheet(); sh.replaceSync(THUMBS.css); THUMB_SHEET = sh; } } catch (e) { THUMB_SHEET = null; }
+    return THUMB_SHEET;
+  }
+  function thumbFonts() {
+    if (THUMB_FONTS_OF === THUMBS) return;
+    THUMB_FONTS_OF = THUMBS;
+    try {
+      var el = document.getElementById('deck-thumb-fonts');
+      if (!el && document.head) { el = document.createElement('style'); el.id = 'deck-thumb-fonts'; document.head.appendChild(el); }
+      if (el) el.textContent = THUMBS.fonts.join('\n');
+    } catch (e) { /* the thumbnails fall back to the fonts the stylesheet names next */ }
+  }
+  function thumbHost(sid) {
+    var h = THUMB_HOSTS[sid], i = THUMB_LRU.indexOf(sid);
+    if (i >= 0) THUMB_LRU.splice(i, 1);
+    THUMB_LRU.push(sid);
+    if (h) return h;
+    h = document.createElement('div');
+    h.style.width = THUMBS.w + 'px'; h.style.height = THUMBS.h + 'px';
+    try { h.inert = true; } catch (e) { /* older browsers: the box is still not focusable, pointer-events are off */ }
+    var root = h.attachShadow({ mode: 'open' }), sheet = thumbSheet();
+    if (sheet && 'adoptedStyleSheets' in root) { root.adoptedStyleSheets = [sheet]; root.innerHTML = THUMBS.slides[sid]; }
+    else root.innerHTML = '<style>' + THUMBS.css + '</style>' + THUMBS.slides[sid];
+    THUMB_HOSTS[sid] = h;
+    for (var j = 0; THUMB_LRU.length > THUMB_MAX && j < THUMB_LRU.length; ) {   // forget the oldest that is not on screen
+      var old = THUMB_LRU[j], oh = THUMB_HOSTS[old];
+      if (oh && oh.isConnected) { j++; continue; }
+      delete THUMB_HOSTS[old]; THUMB_LRU.splice(j, 1);
+    }
+    return h;
+  }
+  function thumbPut(b) {
+    var sid = b.dataset && b.dataset.pv, h;
+    if (!sid || !L.own(THUMBS.slides, sid)) return;
+    h = thumbHost(sid);
+    h.style.transform = 'scale(' + ((b.clientWidth || 170) / THUMBS.w) + ')';   // as render_web scales its own overview
+    if (h.parentNode !== b) b.appendChild(h);
+  }
+  function thumbDrop(b) {
+    var h = b.dataset && THUMB_HOSTS[b.dataset.pv];
+    if (h && h.parentNode === b) b.removeChild(h);
+  }
+  /** The rail's scroller: the left column, or the rail itself, when it scrolls; else the page. */
+  function thumbRoot() {
+    try {
+      var c = [document.querySelector('.lcol'), document.querySelector('nav.rail')];
+      for (var i = 0; i < c.length; i++) {
+        var e = c[i];
+        if (e && typeof getComputedStyle === 'function' && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1) return e;
+      }
+    } catch (e) { /* the page */ }
+    return document;
+  }
+  function mountThumbs() {
+    if (THUMB_IO) { try { THUMB_IO.disconnect(); } catch (e) { /* gone */ } THUMB_IO = null; }
+    if (!thumbOk() || typeof document.querySelectorAll !== 'function') return;
+    var boxes = [].slice.call(document.querySelectorAll('.pv[data-pv]')).filter(function (b) { return b.dataset && L.own(THUMBS.slides, b.dataset.pv); });
+    if (!boxes.length) return;
+    thumbFonts();
+    if (typeof IntersectionObserver === 'function') {
+      var see = function (es) { es.forEach(function (e) { (e.isIntersecting ? thumbPut : thumbDrop)(e.target); }); };
+      try { THUMB_IO = new IntersectionObserver(see, { root: thumbRoot(), rootMargin: '240px 0px' }); } catch (e) { THUMB_IO = new IntersectionObserver(see, { rootMargin: '240px 0px' }); }
+      boxes.forEach(function (b) { THUMB_IO.observe(b); });
+      return;
+    }
+    // No observer: the slides around the one on screen, the rest stay empty boxes.
+    var at = 0;
+    boxes.forEach(function (b, i) { if (b.dataset.pv === view.slide) at = i; });
+    boxes.forEach(function (b, i) { if (Math.abs(i - at) <= THUMB_WINDOW) thumbPut(b); });
   }
   function slidePics(id, clickable) {
     var m = PICS[id];
@@ -4115,10 +4285,11 @@ var DeckProd = (function () {
     if (inAx) view.appendix = true;
     var st = L.STATUS[L.statusOf(sl)];
     var agency = L.agencyShown({ prompt: { agency: s.deck.meta && s.deck.meta.agency } });
+    var chg = L.changedSinceBuilt(s.changes);   // deck-thumbnails: a slide whose edits wait for the next build says so on its thumbnail
     var thumb = function (sid, label, name, sub) {
-      var x = s.deck.slides[sid], t = L.STATUS[L.statusOf(x)];
-      return '<button class="thumb" data-slide="' + sid + '"' + (sid === id ? ' aria-current="true"' : '') + '><span class="n">' + label + '</span>' +
-        '<span><span class="t">' + esc(name) + '</span>' + (sub ? '<span class="sec">' + esc(sub) + '</span>' : '') + '<span class="st ' + t.tone + '">' + t.label + '</span></span></button>';
+      var x = s.deck.slides[sid], t = L.STATUS[L.statusOf(x)], pv = railPreview(sid, chg);
+      return '<button class="thumb' + (pv ? ' has-pv' : '') + '" data-slide="' + sid + '"' + (sid === id ? ' aria-current="true"' : '') + '><span class="n">' + label + '</span>' +
+        '<span><span class="t">' + esc(name) + '</span>' + (sub ? '<span class="sec">' + esc(sub) + '</span>' : '') + '<span class="st ' + t.tone + '">' + t.label + '</span></span>' + pv + '</button>';
     };
     // Each pitch slide goes by its own title, the section a small line over the status: sections repeat (two slides of The real question, four of The work), titles do not.
     var rail = ids.map(function (sid, i) { var x = s.deck.slides[sid]; return thumb(sid, String(i + 1).padStart(2, '0'), x.title || x.section, x.title && x.section !== x.title ? x.section : ''); }).join('') +
@@ -4303,6 +4474,7 @@ var DeckProd = (function () {
     loadUpstream(s);
     if (scr === 'review' || scr === 'present') loadPictures(s);
     if (scr === 'review') fitSlideText();
+    if (scr === 'review') { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
   }
 
   /**
