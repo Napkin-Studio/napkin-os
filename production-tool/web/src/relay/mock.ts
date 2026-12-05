@@ -594,7 +594,10 @@ export function mockSizePlan(input: JobRequest['input']): NonNullable<Job['sizeP
     sizes: sizes.map((s) => {
       const method = s.methods.includes(s.rule) ? s.rule : s.methods[0]!
       const notes = input.resize?.notes?.trim()
-      return { sizeId: s.sizeId, method, words: `${MOCK_METHOD_WORDS[method] ?? 'Made by the house rules.'} The line and the logo follow the house layout.${notes ? ` Asked: ${notes.slice(0, 200)}` : ''}` }
+      // A very wide or very tall redraw goes to the model that draws that shape (slice D), as the relay's planner settles it.
+      const r = s.delivery.width / s.delivery.height
+      const model = method === 'regenerate' ? (Math.max(r, 1 / r) > 2.5 ? 'gemini_image3.1_flash' : 'gemini_image3_pro') : method === 'extend' ? 'ideogram_4_5' : undefined
+      return { sizeId: s.sizeId, method, ...(model ? { model } : {}), words: `${MOCK_METHOD_WORDS[method] ?? 'Made by the house rules.'} The line and the logo follow the house layout.${notes ? ` Asked: ${notes.slice(0, 200)}` : ''}` }
     }),
   }
 }

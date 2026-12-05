@@ -13,6 +13,7 @@ import { SnapshotDocumentStore } from '../doc/store'
 import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { applyPlan, landSizePlan, planMethods, planSizes, PLAN_CHUNK, redoWithWords, resizeProviderOf, sendSize } from './make'
 import { layoutInput, layoutType, type LayoutIn } from './layout'
+import { methodModelChoices, methodModels, modelLabel } from './rules'
 import { mockSizePlan } from '../relay/mock'
 
 const sha = (c: string) => `sha256:${c.repeat(64)}`
@@ -115,6 +116,25 @@ describe('the plan landing', () => {
     expect(resizeProviderOf('gemini_image3_pro')).toBe('runway')
     expect(resizeProviderOf('ideogram_4_5')).toBe('runway')
     expect(resizeProviderOf('nope')).toBeUndefined()
+  })
+
+  it('a regenerate may run on Gemini 3 Pro or Gemini 3.1 Flash (slice D); the plan\'s Flash goes as the job\'s pick', async () => {
+    const choices = methodModelChoices()
+    expect(choices.regenerate?.map((m) => m.model)).toEqual(['gemini_image3_pro', 'gemini_image3.1_flash'])
+    expect(choices.extend?.map((m) => m.model)).toEqual(['ideogram_4_5'])
+    expect(methodModels().regenerate?.model).toBe('gemini_image3_pro') // the default stays
+    expect(modelLabel('gemini_image3.1_flash')).toBe('Gemini 3.1 Flash')
+    const { sent, deps } = harness([size(2, { ...OOH, method: 'regenerate', job_id: 'job_P' })])
+    await landSizePlan(deps, planJob('job_P', { by: 'claude', sizes: [{ sizeId: ID(2), method: 'regenerate', model: 'gemini_image3.1_flash', words: 'Drawn at 4:1.' }] }), { setId: SET.id })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(sent[0].pick).toEqual({ provider: 'runway', model: 'gemini_image3.1_flash' })
+  })
+
+  it('the mock\'s plan sends a 4:1 redraw to Flash and a 4:5 one to Pro', () => {
+    const plan = mockSizePlan({ resize: { step: 'plan', masterSize: { w: 1, h: 1 }, sizes: [
+      { sizeId: ID(1), formatId: 'a', channel: 'ooh', delivery: { width: 4000, height: 1000 }, methods: ['regenerate'], rule: 'regenerate' },
+      { sizeId: ID(2), formatId: 'b', channel: 'social', delivery: { width: 1440, height: 1800 }, methods: ['regenerate'], rule: 'regenerate' }] } })
+    expect(plan.sizes.map((s) => s.model)).toEqual(['gemini_image3.1_flash', 'gemini_image3_pro'])
   })
 })
 

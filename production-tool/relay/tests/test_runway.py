@@ -633,6 +633,11 @@ def test_the_make_all_sizes_bodies_match_runways_own_schemas(editor, runway, ser
                       refs=[Ref(FRAME, "current", "current")], mask=MASK, outputs=1))
     runway.submit(job("resize", model="gemini_image3_pro", prompt=formats.REGENERATE_PROMPT.format(shape="wide 4:1"),
                       ratio="3168:1344", refs=[Ref(SHA, "master", "object")], outputs=1))
+    # A 4:1 and an 8:1 redraw on Gemini 3.1 Flash at their own ratios (features/art-director.clan, slice D).
+    for ratio in ("4096:1024", "5632:704"):
+        runway.submit(job("resize", model="gemini_image3.1_flash", prompt=formats.REGENERATE_PROMPT.format(shape="very wide 4:1"),
+                          ratio=ratio, refs=[Ref(SHA, "master", "object")], outputs=1))
+        assert server.body["model"] == "gemini_image3.1_flash" and server.body["ratio"] == ratio
     for scale in (4, 8):
         runway.submit(job("upscale", model="magnific_precision_upscaler_v2", prompt="upscale", ratio=None,
                           refs=[Ref(SHA, "current", "current")], scale=scale))

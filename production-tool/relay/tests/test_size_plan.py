@@ -15,7 +15,7 @@ from PIL import Image
 import cutdowns
 import formats
 import sizeplan
-from conftest import Harness, asset, base_config
+from conftest import Harness, asset, base_config, job_request, new_id
 
 SIZE = "size_01K7C00000000000000000CS{:02d}"
 
@@ -122,7 +122,7 @@ def test_claude_looks_at_the_master_and_the_relay_settles_the_answer():
     assert one["boxes"]["line"] == {"x": 0.06, "y": 0.14, "w": 0.88, "h": 0.1}
     assert one["boxes"]["logo"]["x"] + one["boxes"]["logo"]["w"] <= 0.94 + 1e-9 and one["boxes"]["logo"]["y"] + one["boxes"]["logo"]["h"] <= 0.65 + 1e-9
     two = plan[SIZE.format(2)]
-    assert two["method"] == "regenerate" and two["model"] == "gemini_image3_pro"
+    assert two["method"] == "regenerate" and two["model"] == "gemini_image3.1_flash"  # 4:1: moved to the model that draws it
     # The sentence asking for a headline in the picture is cut; the rest is kept.
     assert "headline" not in two["scene"] and "letters" not in two["scene"] and "The can stands on the wall." in two["scene"]
     assert two["product"] == {"anchor": "bottom-right", "scale": 0.4}
@@ -262,3 +262,80 @@ def test_a_planned_regenerate_sends_its_scene_inside_the_fixed_rules():
     assert "Big words" not in p and p.endswith("No text, no letters, no logos.")
     assert "Place the product in the right of the picture, about 50% of its height." in p
     assert json.dumps(sent).count("No text, no letters, no logos.") == 2
+
+
+# ── models per shape (slice D) ─────────────────────────────────────────────────
+def test_flash_is_a_resize_alternate_for_regenerate_and_the_planner_is_offered_it():
+    h = paid_harness()
+    models, ratios = h.relay._resize_models(h.relay.config(), {"claude": True, "makers": ["runway", "google", "ideogram"]})
+    assert models["regenerate"] == ["gemini_image3_pro", "gemini_image3.1_flash"] and models["extend"] == ["ideogram_4_5"]
+    assert "2048:512" in ratios["gemini_image3.1_flash"] and "2816:352" in ratios["gemini_image3.1_flash"]
+    assert "2048:512" not in ratios["gemini_image3_pro"]
+    # Ideogram off for the agency: extend is not offered at all.
+    models, _ = h.relay._resize_models(h.relay.config(), {"claude": True, "makers": ["runway", "google"]})
+    assert "extend" not in models
+
+
+def post_pick(h, token, pick, expect, **inp):
+    """A size job with the plan's model as its pick (web make.ts sendSize)."""
+    req = job_request("resize", new_id("job"), **inp)
+    req["modelChoice"] = pick
+    return h.call("POST", "/jobs", req, token, expect=expect)
+
+
+def regen_input(h, w, hh, **rz):
+    return {"image": stored(h), "aspect": {"w": w, "h": hh}, "delivery": {"width": w, "height": hh},
+            "resize": {"method": "regenerate", "masterSize": {"w": 320, "h": 180}, **rz}}
+
+
+@pytest.mark.parametrize("w,hh,ratio", [(14400, 3600, "4096:1024"), (9359, 1200, "5632:704"), (1200, 9600, "704:5632")])
+def test_a_4_1_or_8_1_regenerate_on_flash_is_drawn_at_its_ratio(w, hh, ratio):
+    h = paid_harness()
+    token = h.as_person()
+    _, job = post_pick(h, token, {"provider": "runway", "model": "gemini_image3.1_flash"}, 200, **regen_input(h, w, hh))
+    (sent,) = h.providers["runway"].submits
+    assert job["model"] == "gemini_image3.1_flash"
+    assert sent["ratio"] == ratio  # drawn at the size's own shape, not drawn narrower and cropped
+    # Gemini 3 Pro at the same shape tops out about 2.3:1.
+    h2 = paid_harness()
+    t2 = h2.as_person()
+    h2.post_job(t2, op="resize", expect=200, **regen_input(h2, w, hh))
+    (pro,) = h2.providers["runway"].submits
+    pw, ph = (int(x) for x in pro["ratio"].split(":"))
+    assert max(pw / ph, ph / pw) < 2.5
+
+
+def test_claude_picking_pro_for_a_4_1_redraw_is_moved_to_the_model_that_draws_it():
+    h = paid_harness()
+    models, ratios = h.relay._resize_models(h.relay.config(), {"claude": True, "makers": ["runway", "google", "ideogram"]})
+    wide, tall = a_size(1, 14400, 3600, rule="regenerate"), a_size(2, 1440, 1800, rule="regenerate")
+    answer = {"sizes": [{"sizeId": SIZE.format(i), "method": "regenerate", "model": "gemini_image3_pro", "words": "Redrawn."} for i in (1, 2)]}
+    one, two = sizeplan.settle([wide, tall], answer, models, ratios)
+    assert one["model"] == "gemini_image3.1_flash"  # 4:1: Pro would draw ~2.3:1 and crop
+    assert two["model"] == "gemini_image3_pro"  # 4:5: Pro draws it; Claude's pick stands
+
+
+def test_a_pick_that_is_not_a_model_of_the_sizes_method_is_refused_before_any_spend():
+    h = paid_harness()
+    token = h.as_person()
+    inp = regen_input(h, 1440, 1800)
+    inp["resize"]["method"] = "extend"
+    _, out = post_pick(h, token, {"provider": "runway", "model": "gemini_image3.1_flash"}, 400, **inp)
+    assert out["error"]["code"] == "invalid_input" and "extend" in out["error"]["message"]
+    assert not h.providers["runway"].submits and h.store.counters("spend").get("usd", 0) == 0
+    _, out = post_pick(h, token, {"provider": "runway", "model": "ideogram_4_5"}, 400, **regen_input(h, 1440, 1800))
+    assert out["error"]["code"] == "invalid_input"
+
+
+def test_the_directors_ratio_copies_agree_with_the_sheet():
+    from director.director import FLASH_RATIOS, PRO_RATIOS
+    from providers import load_sheet
+    sheet = load_sheet("runway")
+    tables = {"gemini_image3.1_flash": FLASH_RATIOS, "gemini_image3_pro": PRO_RATIOS}
+    for model, table in tables.items():
+        on_sheet = {r["ratio"] for r in sheet["models"][model]["ratios"] if r["ratio"] != "auto"}
+        assert on_sheet == set(table), model
+    # Every Gemini a resize may run on has its copy in the director.
+    for alt in sheet["ops"]["resize"]["alternates"]:
+        if alt["model"].startswith("gemini"):
+            assert alt["model"] in tables

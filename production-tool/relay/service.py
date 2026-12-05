@@ -836,14 +836,21 @@ class Relay:
         return [p for p in chain if self._run_model(p, op, pick, inp or {}, allow)]
 
     # ── a model the person picked (features/model-choice.clan) ──────────────
-    def _check_pick(self, cfg: dict, op: str, pick: dict | None) -> None:
-        """Refuse, before any spend or quota, a pick the routing or the sheet does not allow."""
+    def _check_pick(self, cfg: dict, op: str, pick: dict | None, inp: dict | None = None) -> None:
+        """Refuse, before any spend or quota, a pick the routing or the sheet does not allow. A size's pick must be a
+        model of its method (features/art-director.clan, slice D): a mask-less Gemini on an extend is refused."""
         if pick is None:
             return
         provider, model = pick["provider"], pick["model"]
         sheet = self.registry.sheet(provider) if provider in cfg["routing"].get(op, []) else None
         if op in INTERNAL_OPS or not sheet or model not in op_models(sheet, op):
             raise ApiError("invalid_input", f"{model} on {provider} cannot make this step. Pick another model.")
+        if op == "resize":
+            rz = (inp or {}).get("resize") or {}
+            spec = (sheet.get("ops") or {}).get("resize") or {}
+            methods = {s.get("method") for s in [spec, *spec.get("alternates", [])] if s.get("model") == model}
+            if rz.get("method") not in methods:
+                raise ApiError("invalid_input", f"{model} cannot make a size by {rz.get('method') or 'this method'}. Pick another model.")
 
     def _check_allowed(self, cfg: dict, req: dict, allow: dict) -> None:
         """Refuse up front, before any quota or spend, what the agency's allowlist rules out
@@ -1076,7 +1083,7 @@ class Relay:
         qclass = QUOTA_CLASS[op]
         self._check_flags(cfg, req)
         pick = req.get("modelChoice")
-        self._check_pick(cfg, op, pick)
+        self._check_pick(cfg, op, pick, req["input"])
         tenant = who["tenant"]["id"]
         policy = self._policy(tenant)
         self._check_allowed(cfg, req, policy["allow"])

@@ -143,7 +143,8 @@ ALTERNATES = {"generate": {"gemini_image3.1_flash"}, "view": {"gemini_image3.1_f
                        "hailuo3", "gemini_omni_flash_1.1", "wan3", "seedance2_5", "seedance2_fast"},
               "clip_edit": {"klingO3_pro", "klingO3_standard", "gemini_omni_flash_1.1", "seedance2_5"},
               "region_edit": {"gemini_image3_pro"},  # the box-drawn edit, before ideogram_4_5 took masks
-              "resize": {"gemini_image3_pro"}}  # Make all sizes' regenerate (features/campaign-formats.clan)
+              # Make all sizes' regenerate (features/campaign-formats.clan); Flash for 4:1 and 8:1 (art-director, slice D)
+              "resize": {"gemini_image3_pro", "gemini_image3.1_flash"}}
 
 
 class RunwayProvider:

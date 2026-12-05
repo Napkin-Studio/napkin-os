@@ -13,6 +13,7 @@ the method goes, boxes are clamped into the safe area, and scene words that ask 
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from pathlib import Path
@@ -101,7 +102,23 @@ def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None
     return out
 
 
-def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]]) -> list[dict]:
+RATIO_SLACK = 0.1  # in log ratio (about 10%): a model is kept unless another draws the shape this much closer
+
+
+def ratio_gap(model: str, ratios: dict[str, list[str]], delivery: dict) -> float:
+    """How far `model`'s nearest ratio is from the size's shape, in log ratio (inf: it lists none)."""
+    want = math.log(delivery["width"] / delivery["height"])
+    gaps = [abs(math.log(int(w) / int(h)) - want) for w, h in (r.split(":") for r in ratios.get(model) or [])]
+    return min(gaps) if gaps else math.inf
+
+
+def nearest_model(chosen: str, allowed: list[str], ratios: dict[str, list[str]], delivery: dict) -> str:
+    """The chosen model, unless another allowed one draws the size's shape clearly closer."""
+    best = min(allowed, key=lambda m: ratio_gap(m, ratios, delivery), default=chosen)
+    return best if ratio_gap(best, ratios, delivery) + RATIO_SLACK < ratio_gap(chosen, ratios, delivery) else chosen
+
+
+def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios: dict[str, list[str]] | None = None) -> list[dict]:
     """The planner's answer made safe for every size asked for, in their order: one the answer left out gets the rules."""
     import formats
     given = {s.get("sizeId"): s for s in answer.get("sizes") or [] if isinstance(s, dict)}
@@ -121,6 +138,11 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]]) -> lis
                 plan["model"] = a["model"]
             elif allowed:
                 plan["model"] = allowed[0]
+            if method == "regenerate" and ratios and plan.get("model"):
+                # A redraw on a model whose ratios cannot reach the shape is drawn narrower and cropped (a 4:1 on Gemini 3
+                # Pro lost about 41% of its height): the allowed model that draws closest to the shape, when it is clearly
+                # closer (slice D).
+                plan["model"] = nearest_model(plan["model"], allowed, ratios, size["delivery"])
             scene = formats.scene_clause(a.get("scene"))
             if scene:
                 plan["scene"] = scene[:SCENE_MAX]
@@ -212,7 +234,7 @@ class SizePlanner:
             # What Claude spent before it failed is still this job's cost (as the cut plan's, F21).
             e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
             raise
-        return {"sizes": settle(rz["sizes"], answer, models), "rationale": (answer.get("rationale") or "")[:2000],
+        return {"sizes": settle(rz["sizes"], answer, models, ratios), "rationale": (answer.get("rationale") or "")[:2000],
                 "_latencyMs": round((time.monotonic() - t0) * 1000),
                 "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}}
 

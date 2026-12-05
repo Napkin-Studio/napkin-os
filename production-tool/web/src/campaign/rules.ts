@@ -95,6 +95,22 @@ export function methodModels(config?: Pick<Config, 'routing' | 'allow'>, sheets:
   return out
 }
 
+/** Every model each paid method may run on for this agency, the default first (methodModels' choice), then the
+ *  alternates for the same method in the sheet's order (features/art-director.clan, slice D: Gemini 3.1 Flash beside
+ *  Gemini 3 Pro for regenerate, the planner picking per shape). */
+export function methodModelChoices(config?: Pick<Config, 'routing' | 'allow'>, sheets: Sheets = SHEETS): Partial<Record<SizeMethod, MethodModel[]>> {
+  const out: Partial<Record<SizeMethod, MethodModel[]>> = {}
+  for (const provider of config ? config.routing.resize ?? [] : ['runway' as Provider]) {
+    const spec = (sheets[provider]?.ops as Record<string, ResizeSpec | undefined> | undefined)?.resize
+    for (const s of spec ? [spec, ...(spec.alternates ?? [])] : []) {
+      if (!s.method || !modelOn(sheets, provider, s.model, config?.allow)) continue
+      const list = (out[s.method] ??= [])
+      if (!list.some((m) => m.model === s.model)) list.push({ provider, model: s.model, label: s.label ?? s.model })
+    }
+  }
+  return out
+}
+
 /** A resize model in the Booth's words ("Gemini 3.1 Flash"): its label on the sheet that runs it, else its id. */
 export function modelLabel(model: string, sheets: Sheets = SHEETS): string {
   for (const sheet of Object.values(sheets)) {
