@@ -276,6 +276,30 @@ def _recorded_stages(stages: Path) -> set:
     return {k for k, fn in files.items() if (stages / fn).exists()}
 
 
+def _keep_cached(a, k: str, p: Path, rep: dict) -> bool:
+    """Package 12 (stage checks): whether the recorded stage file ``p`` (stage ``k``) is replayed. On a live run a file that fails its stored
+    check (stages.missing_fields with stored=True: what the assembler cannot build from) is dropped, with the files written after it, so the
+    stage is made again instead of replayed; the drop is in ``rep['dropped']``. Never on a replay (nothing could make it again: it replays as
+    before) and never a file a person edited (its ``person`` record): their words are not thrown away."""
+    if not a.live:
+        return True
+    from . import gate_edit, stages   # noqa: PLC0415
+    try:
+        obj = json.loads(p.read_text())
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict) and obj.get("person"):
+        return True
+    gone = stages.missing_fields(k, obj, stored=True)
+    if not gone:
+        return True
+    p.unlink()
+    later = gate_edit._drop(a.stages, list(gate_edit.COMPANIONS.get(k, ())) + (gate_edit.downstream(k) if k in gate_edit.ORDER else []))
+    rep.setdefault("dropped", []).append({"stage": k, "file": p.name, "missing": gone, **({"also": later} if later else {})})
+    print(f"[!] {p.name} dropped, to be written again: it has no {'; '.join(gone)}", file=sys.stderr)
+    return False
+
+
 def _type_change(a, profile: dict) -> dict:
     """deck-types slice 6 (design.precedence.changing_later): what building as ``profile`` costs from what --stages holds. Free (every stage the
     type runs is recorded): code only, seconds. Otherwise a deck built before (some model stage recorded) changing type needs new writing: with
@@ -766,7 +790,7 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
         return {"source": "live", **usage}
 
     b_live = (rep["stages"].get("b") or {}).get("source") == "live"
-    if jp.exists() and not b_live:   # verdicts are keyed by candidate id: a recorded file never describes candidates written this run
+    if jp.exists() and not b_live and _keep_cached(a, "insight_judge", jp, rep):   # verdicts are keyed by candidate id: a recorded file never describes candidates written this run
         st["insight_judge"] = json.loads(jp.read_text())
         rep["stages"]["insight_judge"] = {"source": "recorded", "produced_by": st["insight_judge"].get("produced_by"), **(st["insight_judge"].get("usage") or {})}
         return
@@ -818,7 +842,7 @@ def _red_team(a, deck: dict, inp, profile: dict, rep: dict) -> None:
     (stages.red_team) is made and recorded first. The objections go to ``deck.meta.red_team`` and each is a decision in
     ``report.json`` (``decisions``), applied by assemble.apply_red_team only when safe. The report carries a cost note."""
     rp = a.stages / "red_team.json"
-    if rp.exists():
+    if rp.exists() and _keep_cached(a, "red_team", rp, rep):
         rt = json.loads(rp.read_text())
         row = {"source": "recorded", "produced_by": rt.get("produced_by"), **(rt.get("usage") or {})}
     elif a.live:
@@ -1401,7 +1425,7 @@ def main(argv=None):
             if a.until == k:
                 return _stopped(a, rep, t0, k)
             continue   # intake adds no stage, and no cost, when the brief supplies everything or there is nothing else to read
-        if p.exists():
+        if p.exists() and _keep_cached(a, k, p, rep):   # package 12: a recorded stage that fails its check is made again, not replayed
             st[k] = json.loads(p.read_text())
             if k == "a0":
                 errs = intake.validate_a0(st[k])
