@@ -209,7 +209,7 @@ XFAIL: dict[tuple[str, str], str] = {
     **{(f, s): P3 for f in ("http5xx", "timeout", "cutoff", "badjson", "refusal") for s in OPTIONAL},
     **{("missing_field", s): P12 for s in STAGES},
 }
-XFAIL_BLIP: dict[tuple[str, str], str] = {(f, s): P3 for f in ("http5xx", "timeout") for s in STAGES}
+XFAIL_BLIP: dict[tuple[str, str], str] = {}   # package 03 landed: a 5xx or a timeout gets its retry on the same model
 XFAIL_RENDER: dict[str, str] = {}
 
 

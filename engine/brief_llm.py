@@ -843,7 +843,7 @@ def _note_answer(provider: str, m: str):
 
 def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens=None,
                schema=None, parse=None, whole=False, only_model=False, info=None,
-               route=None, exclude=None):
+               route=None, exclude=None, transient_retries=0, backoff=(), failure=None):
     """Chat call that must return JSON, with provider juggling: each chain link gets up to
     `retries`+1 tries; unparseable output (or one rejected by `accept`) advances to the next
     link. Returns the first usable object, or None if the whole chain is exhausted.
@@ -855,8 +855,17 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
     link: the critic and the eval judges must answer on their own model or not at all.
     `info`, when a dict, receives {"link": "<provider:model>"} of the link that answered.
     A reply cut off at the output cap is retried once with 1.5x the cap on the same link,
-    then the next link; a refusal is logged and counted, then the next link."""
+    then the next link; a refusal is logged and counted, then the next link.
+    `transient_retries` (default 0: off, as every Brief call has it) gives a transport fault
+    (_is_transient: timeout, dropped connection, 408/409/429, 5xx) that many more tries on the
+    SAME link, waiting `backoff[i]` seconds first; it never counts against `retries`. Only the
+    deck stages turn it on. `failure`, when a dict, receives {"kind", "error"} of the last
+    failure (kind: transient, error, truncated, refused, unusable)."""
     _stats_logical()
+
+    def _failed(kind, e=None):
+        if isinstance(failure, dict):
+            failure.update(kind=kind, error=type(e).__name__ if e is not None else "")
     routed = None if (model or only_model) else route_models(route, exclude)
     if only_model and model:
         chain = [(_provider_for_model(model) or "anthropic", model)]
@@ -879,17 +888,19 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
         reader = parse or (functools.partial(_loads_lenient, whole=True) if whole else _loads_lenient)
         for provider, m in chain:
             cap, grew = max_tokens, False
-            attempt = 0
+            attempt, blips = 0, 0
             while attempt <= retries:
                 try:
                     raw = _call_link(provider, m, user, system=system, max_tokens=cap,
                                      json_mode=parse is None, schema=schema)
-                except _RateLimited:
+                except _RateLimited as e:
+                    _failed("transient", e)
                     _cooldown(provider, m)
                     print(f"[i] link {provider}:{m} rate-limited; cooling {int(_COOLDOWN_SECS)}s, next link…",
                           file=sys.stderr)
                     break
                 except _Truncated as e:
+                    _failed("truncated", e)
                     if not grew:
                         cap, grew = int((cap or MAXTOK_EXTRACT) * 1.5), True
                         print(f"[i] {e}; retrying once with {cap} tokens.", file=sys.stderr)
@@ -897,13 +908,27 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
                     print(f"[!] {e} again at {cap} tokens; next link…", file=sys.stderr)
                     break
                 except _Refused as e:
+                    _failed("refused", e)
                     print(f"[!] {e}; next link…", file=sys.stderr)
                     break
                 except Exception as e:
+                    transient = _is_transient(e)
+                    _failed("transient" if transient else "error", e)
+                    if transient and blips < transient_retries:   # opt-in (the deck stages): the same link again, after a pause
+                        wait = float(backoff[min(blips, len(backoff) - 1)]) if backoff else 0.0
+                        blips += 1
+                        _stats_bump("retries")
+                        print(f"[i] link {provider}:{m} failed ({e.__class__.__name__}); same link again in {wait:.0f}s "
+                              f"({blips}/{transient_retries}).", file=sys.stderr)
+                        if wait > 0:
+                            import time as _t
+                            _t.sleep(wait)
+                        continue
                     print(f"[i] link {provider}:{m} failed ({e.__class__.__name__}); next link…",
                           file=sys.stderr)
                     break                            # this link is down — go to the next one
                 if not raw:
+                    _failed("unusable")
                     break
                 raw = re.sub(r"^```(?:json|toon)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
                 obj = reader(raw)
@@ -912,6 +937,7 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
                     if isinstance(info, dict):
                         info["link"] = f"{provider}:{m}"
                     return obj
+                _failed("unusable")
                 attempt += 1
                 if attempt <= retries:
                     print(f"[i] {provider}:{m} unclean/unusable JSON; retrying once.", file=sys.stderr)
