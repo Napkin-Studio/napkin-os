@@ -469,7 +469,7 @@ def test_an_uncited_tender_answer_point_cannot_carry_an_invented_figure(tmp_path
 
 def test_a_needs_human_answer_does_not_push_a_real_slide_behind_the_appendix(tmp_path, monkeypatch):
     """An answer that is only a placeholder (no points) leaves the real slides for that criterion in the presented story."""
-    monkeypatch.setattr(assemble, "_trim", lambda S, story, backup, limit: (story, backup))   # the prompt's slide limit is not under test
+    monkeypatch.setattr(assemble, "_trim", lambda S, story, backup, limit, **kw: (story, backup))   # the prompt's slide limit is not under test
     sd = _tender_stages(tmp_path)
     (sd / "d_measurement_and_reporting.json").write_text(json.dumps({"stage": "d_criterion", "criterion": "Measurement and reporting", "points": [], "needs": "x"}))
     inp = inputs.load(None, prompt_text=(TYPES / "tender_response" / "prompt.txt").read_text().strip())
