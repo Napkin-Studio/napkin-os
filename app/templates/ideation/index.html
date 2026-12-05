@@ -1143,6 +1143,8 @@ var IdeationLayout = (function () {
   var DOCK = 76;
   /* Smaller only when it would not fit: the floor is 60%. */
   var FLOOR_STEPS = 16;
+  /** The largest a presented board grows to (Present: the board alone, for a room's screen). */
+  var PRESENT_MAX = 1.5;
 
   /** How n rows share a height: the usual card while it fits, then closer with no chips, then one line each. */
   function share(n, room, pitch0, h0, mode0) {
@@ -1314,8 +1316,10 @@ var IdeationLayout = (function () {
     var maxLane = lanes.reduce(function (m, t) { return Math.max(m, inLane(t).length); }, 0);
     var trayH = unfiled.length > 0 ? TRAY_H : TRAY_EMPTY;
     var s0 = 1, W = vw, H = vh, dock = DOCK, tree = { pos: {}, joins: [], rows: 0 }, laneW = 200, laneRoom = 300, nl = Math.max(1, lanes.length);
-    for (var k = 0; k <= FLOOR_STEPS; k += 1) {
-      s0 = 1 - k * 0.025; W = vw / s0; H = vh / s0; dock = DOCK / s0;
+    // Present (the board alone, for the room): no typing bar to keep room for, and the board may grow to half as big again when it fits.
+    var top = o.present ? PRESENT_MAX : 1, steps = Math.round((top - (1 - FLOOR_STEPS * 0.025)) / 0.025), dock0 = o.present ? 12 : DOCK;
+    for (var k = 0; k <= steps; k += 1) {
+      s0 = top - k * 0.025; W = vw / s0; H = vh / s0; dock = dock0 / s0;
       if (board) {
         var cols = Math.max(2, Math.floor((W - IDEAS_X - 16 + (PITCH_X - CARD_W)) / PITCH_X));
         tree = arrangeTree(items, cols);
@@ -2688,7 +2692,7 @@ var IdeationLogic = (function () {
     Object.keys(ui.moved || {}).forEach(function (k) { moved[k] = ui.moved[k]; });
     var L = typeof IdeationLayout !== 'undefined' ? IdeationLayout : null;
     var items = vis.map(function (i) { var ps = parentsOf(i); return { id: i.id, parent: ps[0] || null, also: ps.slice(1), batch: i.batch || null, theme: i.theme || null, colour: i.by === 'agent' ? colourOf(i) : 'var(--ink)' }; });
-    var plan = L ? L.plan({ mode: arrange, vw: ui.vw, vh: ui.vh, zoom: +lookOf(data).zoom || 1, items: items, insights: ins.length, lanes: lanes, moved: arrange === 'cards' ? moved : {},
+    var plan = L ? L.plan({ mode: arrange, vw: ui.vw, vh: ui.vh, zoom: +lookOf(data).zoom || 1, present: !!ui.present && st.at !== 'greenlight', items: items, insights: ins.length, lanes: lanes, moved: arrange === 'cards' ? moved : {},
       picked: picked.map(function (i) { return i.id; }), from: picked.length === 1 && selIdea.from ? insNo(data, selIdea.from) - 1 : -1 }) : null;
     var pane = st.at === 'greenlight' ? (ui.world ? 'world' : 'green') : picked.length > 1 ? 'cards' : selIdea ? 'card' : (selIns || selNode) ? 'source' : selTheme && st.at === 'board' ? 'theme' : selRoute ? 'campaign' : 'board';
     return { arrange: arrange, vis: vis, byId: byId, themes: themes, ins: ins, selIdea: selIdea, picked: picked, selIns: selIns, selNode: selNode, selTheme: selTheme, selRoute: selRoute, routes: routes, lanes: lanes, plan: plan, pane: pane, moved: moved };

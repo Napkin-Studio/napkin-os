@@ -155,6 +155,22 @@ test('arrangeTree puts a card’s builds in a row beside it, and builds on a bui
   assert.equal(seen.size, items.length, 'no two cards share a cell')
 })
 
+test('Present: the board alone grows for the room when it fits, never past half as big again, and never smaller than outside Present', () => {
+  const few = [{ id: 'a' }, { id: 'b' }, { id: 'c', parent: 'a' }]
+  const vw = 1440 - 26, vh = 900 - 70
+  const plain = Lay.plan({ mode: 'cards', vw, vh, items: few, insights: 2, lanes: [] })
+  const shown = Lay.plan({ mode: 'cards', vw, vh, items: few, insights: 2, lanes: [], present: true })
+  assert.equal(plain.scale, 1)
+  assert.ok(shown.scale > 1 && shown.scale <= 1.5, `a few cards grow: ${shown.scale}`)
+  eq(Lay.overlaps(shown.cards), [])
+  const d = doc(FIX.done)
+  const ideas = Object.entries(d.board.ideas as Doc).map(([id, i]) => ({ id, parent: (i.parents || [])[0], theme: i.theme }))
+  const full = Lay.plan({ mode: 'cards', vw, vh, items: ideas, insights: (d.focus.insights || []).length, lanes: [] })
+  const fullShown = Lay.plan({ mode: 'cards', vw, vh, items: ideas, insights: (d.focus.insights || []).length, lanes: [], present: true })
+  assert.ok(fullShown.scale >= full.scale, 'with no typing bar to keep room for, a full board is never smaller in Present')
+  eq(Lay.overlaps(fullShown.cards), [])
+})
+
 test('the board never puts two cards on top of each other, at laptop and desktop sizes, with or without the Booth', () => {
   for (const rel of [FIX.ideas, FIX.themed, FIX.done]) {
     const d = doc(rel)
