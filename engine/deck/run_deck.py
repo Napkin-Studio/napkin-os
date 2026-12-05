@@ -897,9 +897,34 @@ def _picture_room(a, inp, deck: dict) -> tuple:
     from visuals import jobs as vjobs   # noqa: PLC0415
     ledger, _ = _picture_ledger(a, inp, deck)
     spent = vjobs.spent_usd(vjobs.load_manifest(a.images_cache or (a.stages / "images")), ledger)
-    cap = min(float(a.cap_usd if a.cap_usd is not None else vjobs.CAP_DEFAULT_USD), vjobs.CAP_MAX_USD,
-              float(os.environ.get("NAPKIN_DECK_IMAGES_MAX_USD") or vjobs.CAP_DEFAULT_USD))
+    cap = pc.deck_cap(a.cap_usd, (_cap_raise(a, inp, deck) or {}).get("usd", 0.0))
     return spent, cap, pc.fill_model(cap - spent) is not None
+
+
+def _picture_check(a, inp, deck: dict, pictures: str, ptypes) -> dict:
+    """report.pictures for a build that placed no picture: the count of the places that want one (picture_controls.check), the deck's spend
+    and cap read from its ledger, and the one line. Reads files only: no model, no Runway, no spend."""
+    chk = pc.check(deck, pictures, ptypes)
+    spent, cap, _ = _picture_room(a, inp, deck)
+    auto = a.images == "auto"
+    out = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": [],
+           "wanted": chk["wanted"], "distinct": chk["distinct"], "repeats": chk["repeats"], "short": chk["short"],
+           "made": chk["by_source"].get("generated", 0), "spent_usd": round(spent, 2), "cap_usd": round(cap, 2), "auto": auto,
+           "line": pc.line(chk, spent, cap, auto, drafts=not pc.has_final(deck))}
+    if _cap_raise(a, inp, deck):
+        out["cap_raise"] = _cap_raise(a, inp, deck)
+    return out
+
+
+def _cap_raise(a, inp, deck: dict) -> dict | None:
+    """deck-picture-rule (owner decisions 11 and 14): the deck's one recorded raise of its picture cap (``--cap-raise FILE``), settled once
+    per build beside the spend ledger (picture_controls.settle_raise). None when the deck has none; refusals are said, never fatal."""
+    if not hasattr(a, "_cap_raise"):
+        ledger, deck_id = _picture_ledger(a, inp, deck)
+        a._cap_raise = None
+        if a.cap_raise_req is not None or pc.raises_path(ledger.path).exists():
+            a._cap_raise = pc.settle_raise(pc.raises_path(ledger.path), deck_id, pc.deck_cap(a.cap_usd), a.cap_raise_req)
+    return a._cap_raise
 
 
 def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, deck_ctx, rep: dict, generate: str = "all", only=None,
@@ -918,7 +943,7 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
         ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), ledger, deck_id,
                            review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=bt.get("imagery_bans") or [],
                            territory_usd=_territory_usd(a.stages), generate=generate, only=only if fill else None, fill=fill,
-                           extra_refs=extra_refs, palette=pc.palette_line(bt))
+                           extra_refs=extra_refs, palette=pc.palette_line(bt), cap_raise_usd=(_cap_raise(a, inp, deck) or {}).get("usd", 0.0))
         ctx.production_note = (rep.get("production") or {}).get("card")   # 'Production: N picked, M not reachable' on the card (no cost)
         res = imagegen.step(ctx, a.images, a.yes_cost, a.hero, a.retry_unknown, a.remake_style, remake=[x.strip() for v in a.remake for x in v.split(',') if x.strip()])
         if acts and store is not None:   # deck-picture-controls: the person's paid clicks (Try again, Change this picture, Make final)
@@ -1132,6 +1157,8 @@ def main(argv=None):
     ap.add_argument("--ledger", type=Path, help="DEV ONLY (needs --dev): the spend ledger file (normally $NAPKIN_DECK_LEDGER or ~/.napkin/deck-images/ledger.jsonl)")
     ap.add_argument("--dev", action="store_true", help="allow --deck-id and --ledger: they can split one deck's spend across ledgers, so they are for tests and tools that own both")
     ap.add_argument("--cap-usd", type=float, default=None, help="a cap for this deck's pictures (default 2.00, at most 2.50; the subject call, the gap fill, Review actions and failures count)")
+    ap.add_argument("--cap-raise", type=Path, help="a person's one raise of this deck's picture cap, JSON {by: human:<id>, at, usd} (usd at most 1.00; "
+                                                    "never past 3.00; recorded beside the spend ledger, refused if one was already used)")
     ap.add_argument("--images-reviewed", action="store_true", help="record a person's review of a sensitive brief in --review (needs --by human:<id>)")
     ap.add_argument("--by", help="who reviewed (human:<id>) with --images-reviewed")
     ap.add_argument("--images-only", action="store_true", help="rebuild from the recorded stages only (never a text model); refuses if any text stage is missing")
@@ -1155,6 +1182,12 @@ def main(argv=None):
         ap.error("--images-only never calls a text model: drop --live")
     if a.cap_usd is not None and not (0 < a.cap_usd <= 2.5):
         ap.error("--cap-usd must be above 0 and at most 2.50: the per-deck cap is Sai's and nothing raises it")
+    a.cap_raise_req = None
+    if a.cap_raise:
+        try:
+            a.cap_raise_req = pc.read_raise(json.loads(a.cap_raise.read_text()))
+        except (OSError, ValueError) as e:   # pc.ControlError is a ValueError
+            ap.error(f"--cap-raise: {e}")
     if (a.deck_id or a.ledger) and not a.dev:
         ap.error("--deck-id and --ledger split a deck's spend across ledgers and need --dev")
     if a.dev and (a.deck_id or a.ledger):
@@ -1556,9 +1589,15 @@ def main(argv=None):
         stopped = ((rep.get("images") or {}).get("stopped_fill")) if auto else None
         if stopped:
             rep["pictures"]["stopped"] = stopped
+        if _cap_raise(a, inp, deck):   # deck-picture-rule: who raised the cap, when, by how much (or why it was refused)
+            rep["pictures"]["cap_raise"] = _cap_raise(a, inp, deck)
         pc.write_view(a.out, pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
                                               on=a.images != "off", stopped=stopped,
                                               refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0)))
+    else:   # deck-picture-rule (owner decisions 11 and 14): the enough-pictures check runs on every build and says what it found. Here no
+        # picture was asked for, so it only counts (the deck is not touched): no slot is written, nothing is planned, sent or spent
+        rep["pictures"] = _picture_check(a, inp, deck, "none" if kind == "investor" else (rec["pictures"]["on"] if rec else "creative_cover"),
+                                         rec["pictures"]["types"] if rec and not a.pictures_asked else None)
     if a.images != "off" and plan_res:
         imagegen.mark_planned(deck, plan_res["plan"])
     rep["stages"]["assemble"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}

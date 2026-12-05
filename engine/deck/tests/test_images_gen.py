@@ -632,11 +632,13 @@ def test_python_dash_m_territory_visuals_still_runs():
 
 # ------------------------------------------------------------------------------------------------ the engine server
 
-def _server(tmp_path, images):
+def _server(tmp_path, images, key=True):
+    """deck-picture-rule: pictures are made only with a Runway key too; the server's own environment carries it (the engine's client is the fake)."""
     import threading
     from deck import server as srv
     from test_server import FERN
-    env = {"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0", **({"NAPKIN_DECK_IMAGES": "1"} if images else {})}
+    env = {"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0", **({"NAPKIN_DECK_IMAGES": "1"} if images else {}),
+           **({"RUNWAYML_API_SECRET": KEY} if key else {})}
     httpd = srv.serve(srv.Settings(env))
     ALLOWED_PORTS.add(httpd.server_address[1])
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -689,6 +691,28 @@ def test_the_server_with_the_switch_on_makes_only_drafts_for_the_short_slots_wit
         assert all(p["model"] in ("gemini_image3_pro", "gemini_image3.1_flash") and "promptText" in p for p in fake.posts)   # drafts, never an upscale
         im = v["run"]["images"]
         assert im["cap_usd"] == 2.0 and im["spent_usd"] <= 2.0 and not im["cards"].get("pictures", {}).get("jobs")
+    finally:
+        httpd.shutdown()
+
+
+def test_the_server_with_the_switch_on_and_no_runway_key_makes_nothing_and_still_checks(monkeypatch, tmp_path):
+    """deck-picture-rule (owner decisions 11 and 14): images on and the switch on, but no Runway key: zero Runway calls, zero stage g calls,
+    zero ledger spend; the build is done and its report still carries the picture check's line."""
+    def boom(*a, **k):
+        raise AssertionError("a picture call was made with no Runway key")
+    monkeypatch.setattr(imagegen, "CLIENT_FACTORY", boom)
+    monkeypatch.setattr(imagegen, "SUBJECTS_CALL", boom)
+    monkeypatch.setattr(runway, "Client", boom)
+    httpd, base = _server(tmp_path, images=True, key=False)
+    try:
+        v = _drive(base, marks=[])
+        assert v["state"] == "done", v.get("error")
+        assert "images" not in v["run"]   # no card: nothing can be made here
+        led = tmp_path / "runs" / "ledger.jsonl"
+        assert jobs.spent_usd({"jobs": {}}, jobs.Ledger(led, "doc1")) == 0 and not (led.exists() and led.read_text().strip())
+        reps = sorted((tmp_path / "runs").rglob("report.json"), key=lambda q: q.stat().st_mtime)
+        p = json.loads(reps[-1].read_text())["pictures"]
+        assert p["made"] == 0 and p["spent_usd"] == 0 and p["auto"] is False and p["line"].startswith("Pictures: ")
     finally:
         httpd.shutdown()
 

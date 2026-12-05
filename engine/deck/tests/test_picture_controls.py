@@ -398,7 +398,9 @@ def test_the_server_reads_the_switch_and_passes_auto_or_plan(tmp_path):
         srv.make_pictures({"look": {"make_pictures": "yes"}})
     assert "pictures.json" in srv.SERVED
     from deck.tests.test_server import FERN, INPUTS
-    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0", "NAPKIN_DECK_IMAGES": "1"})
+    # deck-picture-rule: auto (or plan) needs a Runway key as well as NAPKIN_DECK_IMAGES=1; the key is in this server's environment
+    env = {"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0", "NAPKIN_DECK_IMAGES": "1"}
+    cfg = srv.Settings({**env, "RUNWAYML_API_SECRET": "rw_TEST"})
     s = srv.Server(cfg)
     d = srv.Doc(tmp_path / "doc", "doc")
     on = srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay", "render": True}, cfg)
@@ -422,3 +424,100 @@ def test_the_server_hands_the_picture_actions_and_the_store_to_the_build(tmp_pat
     assert argv[argv.index("--pictures-store") + 1] == str(d.root / "images")   # per document: a rebuild keeps every version
     s.call_engine(d, req, "b")
     assert "--pictures-store" not in seen[1]   # only the last segment works on pictures
+
+
+# ------------------------------------------------------------------------------------------------ deck-picture-rule (owner decisions 11 and 14)
+
+def _no_calls(monkeypatch):
+    """Runway and stage g as fakes that fail the test if anything calls them."""
+    def boom(*a, **k):
+        raise AssertionError("a picture call was made with picture making off")
+    monkeypatch.setattr(imagegen, "CLIENT_FACTORY", boom)
+    monkeypatch.setattr(imagegen, "SUBJECTS_CALL", boom)
+    monkeypatch.setattr(runway, "Client", boom)
+
+
+def test_the_check_runs_on_a_build_with_images_off_and_touches_nothing(monkeypatch, stages, tmp_path):
+    """Before: report.pictures appeared only with --images plan (or auto). Now the check counts the places on every build: no slot is
+    written, nothing is planned, sent or spent, and the line says making pictures is off."""
+    _no_calls(monkeypatch)
+    out = tmp_path / "o"
+    d, text = go(stages, out)   # no --images: off
+    p = _report(out)["pictures"]
+    assert p["wanted"] > 0 and p["short"] and p["made"] == 0 and p["spent_usd"] == 0 and p["cap_usd"] == 2.0 and p["auto"] is False
+    assert p["line"] == f"Pictures: {p['wanted']} places, {len(p['short'])} still without a picture (making pictures is off)"
+    assert p["slots"] == 0 and not any(isinstance(v, dict) and v.get("kind") == "image" for s in d["slides"].values() for v in (s.get("slots") or {}).values())
+    assert "images" not in _report(out) and not (stages.parent / "ledger.jsonl").exists() and "COST CARD" not in text
+    assert not (stages.parent / "ledger.raises.jsonl").exists()
+
+
+def test_the_cap_raise_is_one_recorded_decision_up_to_three_dollars():
+    assert pc.deck_cap() == 2.0 and pc.deck_cap(None, 1.0) == 3.0 and pc.deck_cap(1.5, 0.5) == 2.0 and pc.deck_cap(2.5, 1.0) == 3.0
+    ok = pc.read_raise({"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 1})
+    assert ok == {"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 1.0}
+    for bad in ({"by": "human:ann", "at": "t", "usd": 1.01}, {"by": "person", "at": "t", "usd": 0.5}, {"by": "human:ann", "at": "", "usd": 0.5},
+                {"by": "human:ann", "at": "t", "usd": True}, {"by": "human:ann", "at": "t", "usd": 0}, "1.00"):
+        with pytest.raises(pc.ControlError):
+            pc.read_raise(bad)
+
+
+def test_the_build_records_the_raise_once_and_refuses_a_second_or_one_past_the_ceiling(monkeypatch, stages, tmp_path):
+    _no_calls(monkeypatch)
+    raise_ = {"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 1.0}
+    f = tmp_path / "raise.json"
+    f.write_text(json.dumps(raise_))
+    go(stages, tmp_path / "o1", "--cap-raise", str(f))
+    p = _report(tmp_path / "o1")["pictures"]
+    assert p["cap_usd"] == 3.0 and {k: p["cap_raise"][k] for k in ("by", "at", "usd")} == raise_ and "refused" not in p["cap_raise"]
+    assert p["line"].endswith("(making pictures is off)")
+    go(stages, tmp_path / "o2", "--cap-raise", str(f))   # the same decision sent again (every build sends the document): the one recorded
+    assert _report(tmp_path / "o2")["pictures"]["cap_usd"] == 3.0 and "refused" not in _report(tmp_path / "o2")["pictures"]["cap_raise"]
+    f.write_text(json.dumps({**raise_, "at": "2026-12-06T09:00:00Z", "usd": 0.5}))
+    go(stages, tmp_path / "o3", "--cap-raise", str(f))
+    p = _report(tmp_path / "o3")["pictures"]
+    assert p["cap_usd"] == 3.0 and "already used" in p["cap_raise"]["refused"] and p["cap_raise"]["usd"] == 1.0
+    go(stages, tmp_path / "o4")   # no raise asked: the deck keeps the one it has
+    assert _report(tmp_path / "o4")["pictures"]["cap_usd"] == 3.0
+    rows = [json.loads(x) for x in (stages.parent / "ledger.raises.jsonl").read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["deck"] == "d1" and rows[0]["by"] == "human:ann"
+    assert jobs.spent_usd({"jobs": {}}, jobs.Ledger(stages.parent / "ledger.jsonl", "d1")) == 0   # a raise is never spend
+    # another deck at $2.50 (the host allows it and --cap-usd asks it): a $1.00 raise would pass $3.00, so it is refused and nothing is recorded
+    monkeypatch.setenv("NAPKIN_DECK_IMAGES_MAX_USD", "2.5")
+    f.write_text(json.dumps(raise_))
+    go(stages, tmp_path / "o5", "--cap-raise", str(f), "--deck-id", "d2", "--cap-usd", "2.5")
+    p = _report(tmp_path / "o5")["pictures"]
+    assert p["cap_usd"] == 2.5 and "would pass" in p["cap_raise"]["refused"] and p["cap_raise"]["usd"] == 0
+    assert len((stages.parent / "ledger.raises.jsonl").read_text().splitlines()) == 1
+    f.write_text(json.dumps({**raise_, "usd": 1.5}))
+    with pytest.raises(SystemExit):
+        go(stages, tmp_path / "o6", "--cap-raise", str(f))
+
+
+def test_the_raised_cap_is_the_gap_fills_cap(monkeypatch, stages, tmp_path):
+    wire(monkeypatch)
+    f = tmp_path / "raise.json"
+    f.write_text(json.dumps({"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 0.5}))
+    go(stages, tmp_path / "o", "--images", "auto", "--cap-raise", str(f))
+    rep = _report(tmp_path / "o")
+    assert rep["images"]["cap_usd"] == 2.5 and rep["pictures"]["cap_usd"] == 2.5 and rep["pictures"]["auto"] is True
+
+
+def test_the_server_always_passes_the_check_and_makes_nothing_without_a_key(tmp_path):
+    from deck.tests.test_server import FERN, INPUTS
+    env = {"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"}
+    d = srv.Doc(tmp_path / "doc", "doc")
+    yes = {"images": {"decision": "approve", "by": "human:ann", "at": "t", "card": "c_" + "a" * 16, "usd": 0.5}}
+    for e in (env, {**env, "NAPKIN_DECK_IMAGES": "1"}, {**env, "RUNWAYML_API_SECRET": "rw_TEST"}):   # images off, or on with no key, or a key alone
+        cfg = srv.Settings(e)
+        req = srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay", "render": True, "approvals": yes}, cfg)
+        args = srv.Server(cfg).image_args(d, req, None)
+        assert args[:2] == ["--images", "off"] and "--ledger" in args and args[args.index("--deck-id") + 1] == "doc", e
+        assert "--yes-cost" not in args and "--hero" not in args
+        assert srv.Server(cfg).image_args(d, req, "b") == []   # an earlier segment: no picture step
+    cfg = srv.Settings(env)
+    body = {"doc": "doc", "inputs": INPUTS, "mode": "replay", "render": True, "picture_cap_raise": {"by": "human:ann", "at": "t", "usd": 0.75}}
+    args = srv.Server(cfg).image_args(d, srv.validate_request(body, cfg), None)
+    assert json.loads(Path(args[args.index("--cap-raise") + 1]).read_text()) == {"by": "human:ann", "at": "t", "usd": 0.75}
+    with pytest.raises(srv.Refused) as e:
+        srv.validate_request({**body, "picture_cap_raise": {"by": "human:ann", "at": "t", "usd": 1.5}}, cfg)
+    assert e.value.status == 400 and "at most 1.00" in e.value.message
