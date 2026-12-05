@@ -12,7 +12,7 @@ PROMPTS = Path(__file__).parent / "prompts"
 #: call it yet sets NAPKIN_IDEATION_IDEA_MODEL; a default refused as unknown falls back to IDEA_FALLBACK (LiveLLM, once, recorded in usage).
 IDEA_MODEL = os.environ.get("NAPKIN_IDEATION_IDEA_MODEL", "claude-fable-5-2")
 IDEA_FALLBACK = "claude-opus-5-5"
-IDEA_STAGES = ("board_seed", "board_push", "board_combine")
+IDEA_STAGES = ("board_seed", "board_push", "board_combine", "board_thin")
 STAGE_MODEL = {"assumed_brief": "claude-sonnet-5-5", "tensions": "claude-sonnet-5-5",
                "seeds": "claude-opus-5-5", "kill": "claude-sonnet-5-5", "sort": "claude-sonnet-5-5", "score": "claude-sonnet-5-5", "propositions": "claude-opus-5-5", "baseline": "claude-opus-5-5",
                "frames_plan": "claude-sonnet-5-5", "frames_repair": "claude-sonnet-5-5", "insights": "claude-sonnet-5-5",

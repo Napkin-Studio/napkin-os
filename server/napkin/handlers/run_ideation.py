@@ -11,6 +11,7 @@ One task with a ``step``, as the app calls it (app/templates/ideation/app/pipeli
     file_ideas          the unfiled cards into the themes (may add one theme)                                                            long
     redesign_theme      theme: its line (and its name, unless a person named it)                                                        long
     caption_picture     card, image {media_type, data}: what a picture card shows, in one sentence, written once (the page sends it)  long
+    thin_areas          after the themes: at most 3 directions the board is thin in, 1-2 cards in each, as that direction's agent      long
     build_campaigns     by: the press is the campaigns approval; one campaign per theme with cards, then develop, then Greenlight        long
     more, push, rerank_routes                      as run_territories (one route's lines, its world again, the blind judge again)     long
     greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final,
@@ -36,7 +37,7 @@ from .build_deck import marks_of
 NAME, TASK, VERSION, KIND, CAPABILITY_MAJOR = "run_ideation", "run_ideation", "1.0", "territories", 1
 
 BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme", "build_campaigns",
-               "caption_picture")
+               "caption_picture", "thin_areas")
 ROUTE_STEPS = ("more", "push", "rerank_routes")
 MODEL_STEPS = BOARD_STEPS + ROUTE_STEPS
 QUICK_STEPS = (*moves.LIVE_STEPS, "lookup", "place_pictures", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve", "send_routes")

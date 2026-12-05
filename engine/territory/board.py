@@ -559,6 +559,75 @@ def suggest(doc: dict, llm, *, held=None, facts=None, findings=None) -> dict:
     return _result({"board": {"ideas": patch}} if patch else {}, decisions, dropped)
 
 
+# ---------------------------------------------------------------- thin areas (ideation-thin-areas)
+
+THIN_GAPS, THIN_CARDS = 3, 2
+#: who looks for the thin areas (the job's status); each card is written in its gap's direction, by that direction's agent
+THIN_LOOKER = SORTER
+
+
+def thin(doc: dict, llm, *, facts=None, findings=None, at: str | None = None) -> dict:
+    """Where the board is thin, after the themes (stage ``board_thin``, the idea model): at most 3 of the five directions few cards go, and 1-2
+    cards in each, written as that direction's agent (``push: thin``), one batch per gap. A card that plainly belongs in a theme is filed there
+    (``theme``, not ``placed``: a person's move would hold it); the rest wait in the tray. Asked for, never run on its own."""
+    B = Board(doc, facts, findings)
+    themes = {k: v for k, v in ((doc.get("board") or {}).get("themes") or {}).items() if isinstance(v, dict)}
+    if not themes:
+        raise Refused("Find the themes first: the thin areas are what the themes leave out.")
+    room = _room(B)
+    at = _now(at)
+    live = B.live()
+    hi = min(THIN_GAPS * THIN_CARDS, room)
+
+    def user_of(redo):
+        u = {"directions": [{"key": a, "name": HEADINGS[a]["name"], "go": HEADINGS[a]["go"]} for a in SEED_AGENTS],
+             "themes": [{"id": k, "name": v.get("name"), "line": v.get("line"), "cards": [c.get("text") for c in live.values() if c.get("theme") == k]}
+                        for k, v in themes.items()],
+             "on_the_board": [_view(k, v, ids=False) for k, v in live.items()], **B.base()}
+        if redo:
+            u["redo"] = redo
+        return _dump(u)
+
+    def shape_of(obj):
+        out, dropped, ids, texts, seen = [], [], set(B.ideas), {str(c.get("text") or "").lower() for c in B.ideas.values()}, set()
+        for g in (obj.get("gaps") if isinstance(obj.get("gaps"), list) else [])[:THIN_GAPS + 1]:
+            a = str((g or {}).get("direction") or "") if isinstance(g, dict) else ""
+            if a not in SEED_AGENTS or a in seen:
+                dropped.append({"text": _fit(a, 40), "reason": "not one of the five directions, or named twice"})
+                continue
+            seen.add(a)
+            for raw in (g.get("cards") if isinstance(g.get("cards"), list) else [])[:THIN_CARDS]:
+                cid, c, why = _card(B, raw, agent=a, push="thin", ids=ids, texts=texts, at=at)
+                if cid is None:
+                    dropped.append({"text": _fit((raw or {}).get("text") if isinstance(raw, dict) else raw, 60), "reason": why, "agent": a})
+                    continue
+                if len(out) >= hi:
+                    dropped.append({"text": _fit(c["text"], 60), "reason": "the board is full", "agent": a})
+                    continue
+                th = str(raw.get("theme") or "")
+                if th in themes:
+                    c["theme"] = th
+                ids.add(cid)
+                texts.add(c["text"].lower())
+                out.append((a, cid, c, _why(raw, _why(g, f"The board had little {HEADINGS[a]['name'].lower()}."))))
+        return out, dropped
+
+    items, dropped, err = _ask(llm, "board_thin", prompt("board_thin"), user_of, shape_of, "The agent looking for thin areas")
+    if err:
+        return _result(dropped=dropped, error=err)
+    if not items:
+        return _result(dropped=dropped, error=None if not dropped else "The agents came back with nothing that held up, so no cards were made. Try again.")
+    patch, decisions, batches = {}, [], _batches(B)
+    for a in dict.fromkeys(x[0] for x in items):
+        mine = [(cid, c, why) for g, cid, c, why in items if g == a]
+        b = _batch_id(f"thin:{a}", mine, batches)
+        batches.add(b)
+        for cid, c, why in mine:
+            patch[cid] = {**c, "batch": b}
+            decisions.append(_record(a, "thin_idea", [f"board.ideas.{cid}"], _card_cites(c), why, cid))
+    return _result({"board": {"ideas": patch}}, decisions, dropped)
+
+
 # ---------------------------------------------------------------- a picture's caption
 
 CAPTION_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif")

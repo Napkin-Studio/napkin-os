@@ -2325,9 +2325,10 @@
         "next",
         "rival",
         "words",
-        "combine"
+        "combine",
+        "thin"
       ],
-      "description": "The request that made a card: a starter, a shortcut (same way, opposite, next door, challenge), the person's own words, or a combination."
+      "description": "The request that made a card: a starter, a shortcut (same way, opposite, next door, challenge), the person's own words, a combination, or a thin area found after the themes."
     },
     "idea_state": {
       "type": "string",

@@ -629,3 +629,46 @@ def test_caption_refuses_in_words_with_no_picture_and_drops_a_long_or_id_caption
 def test_the_agents_read_a_pictures_caption_in_its_place():
     v = board._view("id_aaaa0009", {**card("platform-4", kind="reference"), "picture": "p.png", "caption": "A crowded platform at dusk."})
     assert v["picture_shows"] == "A crowded platform at dusk."
+
+
+# ---------------------------------------------------------------- thin areas (ideation-thin-areas)
+
+
+def thin_doc():
+    d = ideas_doc()
+    d["board"]["themes"] = {"th_aaaa0001": {"name": "The longer weekend", "line": "The ride home is part of the weekend.", "named_by": "agent", "order": 0}}
+    d["board"]["ideas"]["id_aaaa0002"]["theme"] = "th_aaaa0001"
+    return d
+
+
+def test_thin_writes_cards_in_the_thin_directions_as_their_agents_and_files_only_what_belongs():
+    seen = []
+    fake = FakeLLM({"board_thin": lambda u: seen.append(json.loads(u)) or {"gaps": [
+        {"direction": "opposite", "why": "Every card loves the train.", "cards": [
+            {"text": "Admit the train is slow, and make slowness the point of the trip.", "kind": "idea", "rests_on": [FIND], "theme": "th_aaaa0001",
+             "why": "Nobody argued against the ride."},
+            {"text": "A Sunday with no train at all: stay over, go in on Monday.", "kind": "idea", "rests_on": [PIN], "theme": "th_NOTREAL0"}]},
+        {"direction": "outside", "why": "Nothing from outside rail.", "cards": [
+            {"text": "Borrow the hotel late checkout: a late train home, as a perk.", "kind": "idea", "rests_on": [IN1]}]},
+        {"direction": "nobody", "cards": [{"text": "x"}]}]}})
+    out = board.thin(thin_doc(), fake, facts=FACTS, findings=FINDINGS)
+    assert [d["key"] for d in seen[0]["directions"]] == list(board.SEED_AGENTS)
+    assert seen[0]["themes"][0]["cards"] == [thin_doc()["board"]["ideas"]["id_aaaa0002"]["text"]]
+    made = out["patch"]["board"]["ideas"]
+    assert len(made) == 3 and {c["push"] for c in made.values()} == {"thin"}
+    by = {c["text"][:10]: c for c in made.values()}
+    assert by["Admit the "]["agent"] == "opposite" and by["Admit the "]["theme"] == "th_aaaa0001" and "placed" not in by["Admit the "]
+    assert "theme" not in by["A Sunday w"], "a theme that is not on the board files nothing"
+    assert by["Borrow the"]["agent"] == "outside"
+    assert len({c["batch"] for c in made.values()}) == 2, "one batch per gap"
+    assert {d["action"] for d in out["decisions"]} == {"thin_idea"} and {d["agent"] for d in out["decisions"]} == {"opposite", "outside"}
+    assert any(x["reason"].startswith("not one of the five") for x in out["dropped"])
+    assert_named(out)
+    assert STAGE_MODEL["board_thin"] == llm_mod.IDEA_MODEL, "it writes ideas: the idea model, with its fallback"
+
+
+def test_thin_needs_themes_and_says_nothing_is_thin_in_words():
+    with pytest.raises(board.Refused, match="Find the themes first"):
+        board.thin(ideas_doc(), FakeLLM({}))
+    out = board.thin(thin_doc(), FakeLLM({"board_thin": {"gaps": []}}), facts=FACTS, findings=FINDINGS)
+    assert out["patch"] == {} and out["error"] is None, "nothing thin: nothing written, no error"

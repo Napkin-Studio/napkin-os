@@ -163,6 +163,19 @@ test('a picture card asks the Review agent what it shows; the picture goes with 
   assert.match(after, /aria-label="[^"]*The picture shows: A crowded platform at dusk\./)
 })
 
+test('thin areas: offered on the board once there are themes; one request to the Review agent; a thin card says where it came from', () => {
+  assert.doesNotMatch(L.view(doc(FIX.ideas), ui0()), /data-act="thin"/, 'no themes yet: nothing to be thin against')
+  assert.match(L.act(doc(FIX.ideas), ui0(), { a: 'thin' }, ENV)!.toast!, /Find the themes first/)
+  const d = doc(FIX.themed)
+  assert.match(L.view(d, ui0()), /data-act="thin"[^>]*>Find where the board is thin</)
+  eq(L.act(d, ui0(), { a: 'thin' }, ENV)!.job!.input.step, 'thin_areas')
+  const id = Object.keys(d.board.ideas)[0]
+  Object.assign(d.board.ideas[id], { by: 'agent', agent: 'opposite', push: 'thin', parents: undefined })
+  assert.match(L.view(d, ui0({ sel: id })), /Written by an agent, where the board was thin\./)
+  assert.match(L.doneWords({ step: 'thin_areas', agent: 'review' }, { ideas: 5, insights: 0, themes: 3, routes: 0 }, { ideas: 8, insights: 0, themes: 3, routes: 0 }, d)!.text, /^Wrote 3 cards where the board was thin/)
+  assert.match(L.doneWords({ step: 'thin_areas', agent: 'review' }, { ideas: 5, insights: 0, themes: 3, routes: 0 }, { ideas: 5, insights: 0, themes: 3, routes: 0 }, d)!.text, /not thin anywhere/)
+})
+
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
   const items = [
     { id: 'a' }, { id: 'b1', parent: 'a', batch: 'x' }, { id: 'b2', parent: 'a', batch: 'x' }, { id: 'b3', parent: 'a', batch: 'x' },

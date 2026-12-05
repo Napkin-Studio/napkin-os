@@ -208,6 +208,13 @@ def combine_ideas(job, doc: dict, ctx: dict, cards: list, instruction: str | Non
     return locked(job, doc, ctx, lambda d, llm: _done(d, board.combine(d, llm, cards, instruction, **_kw(ctx)), "The combined card is on the board."))
 
 
+def thin_areas(job, doc: dict, ctx: dict) -> Result:
+    """Where the board is thin after the themes, and a few cards there (``board.thin``)."""
+    _, board, _, _ = _engine()
+    job.working(board.THIN_LOOKER, f"the {_plural(len(((doc.get('board') or {}).get('themes') or {})), 'theme')}")
+    return locked(job, doc, ctx, lambda d, llm: _done(d, board.thin(d, llm, **_kw(ctx)), "Cards for the thin areas are on the board."))
+
+
 def caption_picture(job, doc: dict, ctx: dict, card: str, image: dict) -> Result:
     """What a picture card shows, in one sentence, from the picture the page sent (written once; ``board.caption``)."""
     _, board, _, _ = _engine()

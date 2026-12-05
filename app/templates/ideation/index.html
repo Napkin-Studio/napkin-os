@@ -2571,6 +2571,7 @@ var IdeationLogic = (function () {
       case 'suggest': return job('suggest_sources', {}, 'core', 'Suggesting sources');
       case 'themes': return live.length < 2 ? { toast: 'Add a few cards first.' } : job('find_themes', {}, 'review', 'Finding the themes');
       case 'file': return unfiledOf(live, data).length ? job('file_ideas', {}, 'review', 'Grouping the new cards') : null;
+      case 'thin': return themeList(data).length ? job('thin_areas', {}, 'review', 'Looking for thin areas') : { toast: 'Find the themes first: the thin areas are what they leave out.' };
       case 'push_idea': {
         if (!it) return null;
         var kind = PUSH_KINDS.some(function (x) { return x.key === e.kind; }) || e.kind === 'words' ? e.kind : null, ins = clean(e.text, MAX.words);
@@ -2846,6 +2847,7 @@ var IdeationLogic = (function () {
       (w.label ? '<button type="button" class="ib-primary" data-act="' + attr(w.act) + '"' + (w.off || !w.act ? ' disabled' : '') + '>' + esc(w.label) + '</button>' : '') + (w.effect ? '<p class="effect">' + esc(w.effect) + '</p>' : '');
     if (!linked(data) && st.at === 'board') h += sec('A brief, later', '<p class="note">Portals › Made from › Link a brief…, in the top bar, links a brief or research to this board. Its insights land here, and an agent can suggest what the room’s cards rest on.</p>');
     if (w.need && !busy) h += sec('Needs you', '<div class="ib-need">' + esc(w.need) + '</div>');
+    if (st.at === 'board' && themeList(data).length) h += sec('Thin areas', '<div class="ib-row2">' + btn('abtn', 'Find where the board is thin', 'data-act="thin"', busy) + '</div><p class="note">An agent reads the themes and every card, names up to three directions few cards go, and writes one or two ideas in each, before you build the campaigns. They count like any card.</p>');
     var bare = live.filter(function (i) { return i.by !== 'agent' && !citesOf(i).length && !arr(i.suggested).length; }).length;
     if (st.at === 'board' && linked(data) && insightList(data).length && bare && !live.some(function (i) { return arr(i.suggested).length; }))
       h += sec('From ' + srcWords(data), '<div class="ib-row2">' + btn('abtn', 'Suggest what the room’s cards rest on', 'data-act="suggest"', busy) + '</div><p class="note">An agent reads ' + cardsWord(bare) + ' of the room’s against ' + srcWords(data) + ' and suggests a source for each, as a dashed chip. Nothing counts until you accept it.</p>');
@@ -2906,7 +2908,7 @@ var IdeationLogic = (function () {
     var i = M.selIdea, a = i.by === 'agent', who = !a ? personOf(data, i.who) : null, ps = parentsOf(i).map(function (id) { return ideaOf(data, id); }).filter(Boolean);
     var kids = liveIdeas(data).filter(function (x) { return parentsOf(x).indexOf(i.id) !== -1; }), th = themeOf(data, i.theme), busy = busyJob(ui);
     var made;
-    if (a) made = 'Written by an agent' + (i.push === 'combine' || ps.length > 1 ? ', combining ' + ps.length + ' cards' : ps.length === 1 ? (i.push === 'rival' ? ', as a rival to ' : ', from ') + q(short(ps[0].text)) : i.from ? ', from Insight ' + insNo(data, i.from) : '') + (i.instruction ? ', on the words ' + q(short(i.instruction, 80)) : '') + '. It counts like any card; remove it if it does not belong.';
+    if (a) made = 'Written by an agent' + (i.push === 'combine' || ps.length > 1 ? ', combining ' + ps.length + ' cards' : ps.length === 1 ? (i.push === 'rival' ? ', as a rival to ' : ', from ') + q(short(ps[0].text)) : i.push === 'thin' ? ', where the board was thin' : i.from ? ', from Insight ' + insNo(data, i.from) : '') + (i.instruction ? ', on the words ' + q(short(i.instruction, 80)) : '') + '. It counts like any card; remove it if it does not belong.';
     else made = (ps.length > 1 ? 'Made by the room from ' + ps.length + ' cards.' : ps.length === 1 ? 'Built by the room on ' + q(short(ps[0].text)) + '.' : 'Added by the room.') + (i.picture ? ' A picture, kept as a reference.' : '');
     if (th && placedByPerson(i, ui)) made += ' You placed it in ' + q(th.name) + '.';
     else if (th) made += ' In the theme ' + q(th.name) + '.';
@@ -3047,6 +3049,7 @@ var IdeationLogic = (function () {
     if (s === 'file_ideas') return { text: 'Put the new cards into the themes. A card you placed stayed where you put it.', agent: 'review' };
     if (s === 'redesign_theme') return { text: 'The theme is redesigned from the cards now in it. A name you gave stayed.', agent: 'review' };
     if (s === 'caption_picture') return { text: 'Said what the picture shows. The agents read that in its place.', agent: 'review' };
+    if (s === 'thin_areas') return { text: n ? 'Wrote ' + plural(n, 'card') + ' where the board was thin. Each says which agent wrote it; remove what does not belong.' : 'The board is not thin anywhere the agents could find. Nothing was added.', agent: 'review' };
     if (s === 'build_campaigns') return { text: 'Built ' + plural(after.routes, 'campaign') + ', one for each theme. They are being developed into worlds.', agent: 'review' };
     return null;
   }

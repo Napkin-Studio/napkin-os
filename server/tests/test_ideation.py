@@ -579,3 +579,19 @@ def test_caption_picture_writes_the_caption_once_as_the_review_agent(srv):
     valid(host)
     st, body = post(srv, "run_ideation", {"step": "caption_picture", "card": "id_0c0ffee1"}, host.clan())
     assert st == 400 and "input.image" in json.dumps(body), "no picture: refused before any job"
+
+
+def test_thin_areas_writes_cards_as_the_thin_directions_agents(srv):
+    host = IdeaHost(state("themed"))
+    th = next(iter(host.data["board"]["themes"]))
+    srv.model_calls.fake.outputs["board_thin"] = {"gaps": [{"direction": "outside", "why": "Nothing from outside rail.", "cards": [
+        {"text": "Borrow the hotel late checkout: a late train home, as a perk.", "kind": "idea", "theme": th, "why": "Nobody went outside rail."}]}]}
+    replies = step(srv, host, "thin_areas")
+    assert replies[-1]["job"]["state"] == "done", replies[-1]
+    (dec,) = [x for x in host.chain if x["action"] == "thin_idea"]
+    assert dec["agent"] == "run_ideation@1.0/outside"
+    cid = paths(dec)[0].split(".")[-1]
+    c = host.data["board"]["ideas"][cid]
+    assert c["push"] == "thin" and c["theme"] == th and "placed" not in c
+    assert_every_write_named(host)
+    valid(host)

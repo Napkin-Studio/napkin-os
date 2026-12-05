@@ -57,7 +57,7 @@ after a prefix (a key containing letters such as "eur" or "cost" would trip the 
 
 | Member | Shape |
 |---|---|
-| `ideas{id_idea}` (≤150) | `text*` (1-280), `kind*` (`idea`, `question`, `line`, `reference`, `execution`), `by*` (`person`, `agent`), `agent` (when `by: agent`: `core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `who` (an `id_person`), `from` (an `id_insight`), `parents` (≤4 `id_idea`: built on, or combined from), `batch` (`b_` + hex: the cards one request made), `push` (`seed`, `same`, `opposite`, `next`, `rival`, `words`, `combine`), `instruction` (≤300: the person's words given to the agent), `rests_on` (≤8 board cites), `suggested` (≤8 board cites nobody has accepted), `theme` (an `id_theme` or null), `placed` (true when a person put it in its theme), `state*` (`live`, `aside`), `picture` (asset id), `caption` (≤200: what the picture shows, written once by the Review agent; the agents read it in the picture's place), `at*` |
+| `ideas{id_idea}` (≤150) | `text*` (1-280), `kind*` (`idea`, `question`, `line`, `reference`, `execution`), `by*` (`person`, `agent`), `agent` (when `by: agent`: `core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `who` (an `id_person`), `from` (an `id_insight`), `parents` (≤4 `id_idea`: built on, or combined from), `batch` (`b_` + hex: the cards one request made), `push` (`seed`, `same`, `opposite`, `next`, `rival`, `words`, `combine`, `thin`), `instruction` (≤300: the person's words given to the agent), `rests_on` (≤8 board cites), `suggested` (≤8 board cites nobody has accepted), `theme` (an `id_theme` or null), `placed` (true when a person put it in its theme), `state*` (`live`, `aside`), `picture` (asset id), `caption` (≤200: what the picture shows, written once by the Review agent; the agents read it in the picture's place), `at*` |
 | `themes{id_theme}` (≤12) | `name*` (1-60), `line` (≤240), `rests_on` (≤8), `named_by*` (`person`, `agent`), `order*` (0-11), `was` (`{name, line}`: what a redesign replaced, for undo) |
 | `people{id_person}` (≤12) | `name*` (1-40), `out` (taken out; their cards keep the name), `you` (the signed-in person) |
 | `undo` (≤20) | `{label, writes: [{path, before}]}`: undo is a new write that puts `before` back |
@@ -81,7 +81,7 @@ decision per write, on the leaf path: `add_idea`, `edit_idea`, `set_kind`, `set_
 **An agent** (the middleware, `run_ideation@1`): one decision per card, theme or campaign it makes, `kind: edit`,
 `agent: <handler>/<key>`, e.g. `run_ideation@1.0/core` (`core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `action` the step's verb
 (`seed_idea`, `push_idea`, `combine_ideas`, `suggest_source`, `find_theme`, `file_idea`, `redesign_theme`,
-`build_campaign`, `caption_picture`), `targets: ["<doc>#board.ideas.<id>"]` (or the theme, or `territories[<id>]`), `cites` (what it rests
+`build_campaign`, `caption_picture`, `thin_idea`), `targets: ["<doc>#board.ideas.<id>"]` (or the theme, or `territories[<id>]`), `cites` (what it rests
 on), `reasoning`. A patch path no decision names is refused by the job (Brief's rule).
 
 **Held.** A leaf path is held when the newest decision that wrote it is a person's (`docs/contracts/middleware-api.md`
@@ -100,6 +100,7 @@ differently, it records `action: propose` with `proposed_value` instead; the app
 | `find_themes` | — | Opus 5.5 | `themes`, each card's `theme` (not held ones) |
 | `file_ideas` | — | Sonnet 5.5 | `theme` on unfiled cards; may add one theme |
 | `redesign_theme` | `theme` | Opus 5.5 | `name` (unless a person named it), `line`, `was` |
+| `thin_areas` | — (themes must exist) | idea model | at most 3 thin directions, 1-2 cards each as that direction's agent (`push: thin`); a card that plainly belongs is filed in its theme, not `placed` |
 | `caption_picture` | `card`, `image` (`{media_type, data}`: the page reads the card's picture and shrinks it to 1024 px; the middleware never fetches assets) | Sonnet 5.5 | `caption` on the card, once |
 | `build_campaigns` | — | Opus 5.5 per theme + Sonnet checks | `territories`, `run`; then develop runs |
 | `more`, `push`, `rerank_routes` | as Territories | as Territories | as Territories |
