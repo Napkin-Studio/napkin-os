@@ -251,7 +251,8 @@ def test_frames_that_fit_raise_no_collision(monkeypatch, tmp_path):
 # ------------------------------------------------------------------------------------------------ one call, not four
 
 #: The shape of a captured stage b reply (19 Nov 2026), content invented: fenced JSON, then a paragraph after the fence.
-TRAILING_PROSE = '```json\n{"reframe": {"title": "The job is a shared saving", "line": "Use less, together.", "claims": []}}\n```\n\n' \
+TRAILING_PROSE = '```json\n{"reframe": {"title": "The job is a shared saving", "line": "Use less, together.", "claims": []}, ' \
+                 '"proposition": {"line": "Saving water is something we do together", "rtbs": []}}\n```\n\n' \
                  '**Questions for the client.** The evidence is thin:\n1. What is the baseline?\n2. When is the budget set?'
 
 

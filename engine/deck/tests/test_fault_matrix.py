@@ -204,10 +204,7 @@ def assert_skipped_not_failed(r: Rig, v: dict, stage: str) -> None:
 
 # ---- XFAIL table: (fault, stage) -> the package that fixes it. Everything not listed passes today. ---------------------------------
 P3 = "package 03 (calls that survive): an optional step that fails must finish as a visible skipped line, and a blip must be retried"
-P12 = "package 12 (stage checks): a reply missing a required field must be refused, not cached as a good stage"
-XFAIL: dict[tuple[str, str], str] = {
-    **{("missing_field", s): P12 for s in STAGES},
-}
+XFAIL: dict[tuple[str, str], str] = {}   # package 12 landed: a reply missing a required field is asked again once, then refused, never cached
 XFAIL_BLIP: dict[tuple[str, str], str] = {}   # package 03 landed: a 5xx or a timeout gets its retry on the same model
 XFAIL_RENDER: dict[str, str] = {}
 

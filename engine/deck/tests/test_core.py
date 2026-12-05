@@ -387,18 +387,21 @@ def _fake_llm(monkeypatch, replies, ledger=None):
     return calls
 
 
+B_OK = '{"ok": 1, "proposition": {"line": "Looking after water starts at your own tap"}}'
+
+
 def test_a_call_records_an_estimated_usd_from_tokens(monkeypatch):
     """Under the CLI transport (tokens, no dollars) each stage records usd from the price table and says it is an estimate."""
-    calls = _fake_llm(monkeypatch, ['{"ok": 1}'])
+    calls = _fake_llm(monkeypatch, [B_OK])   # a stage b reply holds its proposition line (package 12: else it is asked again)
     obj, usage = stages._call("b", "u", "s")
-    assert obj == {"ok": 1} and len(calls) == 1 and "repaired" not in usage
+    assert obj == json.loads(B_OK) and len(calls) == 1 and "repaired" not in usage
     assert usage["usd"] == spec.estimate_usd("claude-opus-5-5", 1000, 400) > 0 and usage["usd_estimated"] is True
 
 
 def test_each_stage_calls_at_its_own_effort(monkeypatch):
     """The stage's effort reaches its pinned-model calls through brief_llm.pinned_effort (no env variable)."""
     for stage in ("b", "fit"):
-        calls = _fake_llm(monkeypatch, ['{"ok": 1}'])
+        calls = _fake_llm(monkeypatch, [B_OK])
         stages._call(stage, "u", "s")
         assert [c["effort"] for c in calls] == [stages.EFFORT[stage]]
 
