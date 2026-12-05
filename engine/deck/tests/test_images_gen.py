@@ -207,7 +207,7 @@ def test_a_missing_or_different_or_stale_card_id_is_refused_before_any_call(monk
     old = card_id(text)
     go(stages, tmp_path / "o", "--images", "live", "--yes-cost", old)
     with pytest.raises(SystemExit):
-        go(stages, tmp_path / "o2", "--images", "live", "--yes-cost", old, "--cap-usd", "2.0")   # the cap changed: the old id is stale
+        go(stages, tmp_path / "o2", "--images", "live", "--yes-cost", old, "--cap-usd", "1.5")   # the cap changed: the old id is stale
     assert len(fake.posts) > 0
 
 
@@ -656,19 +656,39 @@ def _drive(base, **extra):
 
 
 def test_the_server_passes_the_picture_cards_through_and_never_makes_a_picture_without_a_yes(monkeypatch, tmp_path):
+    """With the switch off (look.make_pictures false) nothing is made without a yes to a card, as before."""
     fake = wire(monkeypatch)
+    httpd, base = _server(tmp_path, images=True)
+    off = {"make_pictures": False}
+    try:
+        v = _drive(base, marks=[], look=off)
+        assert v["state"] == "done", v.get("error")
+        im = v["run"]["images"]
+        assert im["state"] == "card" and im["cards"]["subjects"]["id"].startswith("c_") and im["cap_usd"] == 2.0   # deck-picture-controls: the default cap is $2.00
+        assert fake.posts == []
+        v = _drive(base, marks=[], look=off, approvals={"images": {"decision": "approve", "by": "human:ann", "at": "2026-11-17T10:00:00Z", "card": im["cards"]["subjects"]["id"], "usd": 0.05}})
+        assert v["state"] == "done", v.get("error")
+        assert fake.posts == [] and "pictures" in v["run"]["images"]["cards"]       # stage g ran on the yes, and the picture card is now open
+        v = _drive(base, marks=[], look=off, approvals={"images": {"decision": "approve", "by": "human:ann", "at": "x", "card": "c_00000000", "usd": 0.5}})
+        assert v["state"] == "failed" and fake.posts == []
+    finally:
+        httpd.shutdown()
+
+
+def test_the_server_with_the_switch_on_makes_only_drafts_for_the_short_slots_within_the_cap(monkeypatch, tmp_path):
+    """deck-picture-controls (Sai, 2026-12-01): the switch on by default, the server runs --images auto: one stage g call for the short
+    slots, then their draft pictures (Production's generate op), no card click, within the $2.00 cap; nothing else is made."""
+    rec = []
+    fake = wire(monkeypatch, subjects=fake_subjects(rec))
     httpd, base = _server(tmp_path, images=True)
     try:
         v = _drive(base, marks=[])
         assert v["state"] == "done", v.get("error")
+        assert len(rec) == 1 and rec[0]["slots"], "one stage g call, over the short slots only"
+        assert len(fake.posts) == len(rec[0]["slots"]), "one draft per short slot, nothing more"
+        assert all(p["model"] in ("gemini_image3_pro", "gemini_image3.1_flash") and "promptText" in p for p in fake.posts)   # drafts, never an upscale
         im = v["run"]["images"]
-        assert im["state"] == "card" and im["cards"]["subjects"]["id"].startswith("c_") and im["cap_usd"] == 2.5
-        assert fake.posts == []
-        v = _drive(base, marks=[], approvals={"images": {"decision": "approve", "by": "human:ann", "at": "2026-11-17T10:00:00Z", "card": im["cards"]["subjects"]["id"], "usd": 0.05}})
-        assert v["state"] == "done", v.get("error")
-        assert fake.posts == [] and "pictures" in v["run"]["images"]["cards"]       # stage g ran on the yes, and the picture card is now open
-        v = _drive(base, marks=[], approvals={"images": {"decision": "approve", "by": "human:ann", "at": "x", "card": "c_00000000", "usd": 0.5}})
-        assert v["state"] == "failed" and fake.posts == []
+        assert im["cap_usd"] == 2.0 and im["spent_usd"] <= 2.0 and not im["cards"].get("pictures", {}).get("jobs")
     finally:
         httpd.shutdown()
 

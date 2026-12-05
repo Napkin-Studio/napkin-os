@@ -227,9 +227,9 @@ class _Slide:
 def _mockup(im: dict | None = None, label: str = "") -> str:
     """The labels under a frame or a strip: the picture's own (unless approved), then the fixed 'Mock-up'."""
     own = ""
-    if im is not None and im.get("status") != "approved" and not spec.PICTURE_PLAN:   # the picture plan: one label on a frame, Mock-up
+    if im is not None and im.get("status") != "approved" and (not spec.PICTURE_PLAN or images.to_check(im)):   # the picture plan: one label on a frame, Mock-up (a Production picture to check keeps its own)
         flagged = im.get("status") == "flagged"
-        own = f'<span class="mockup own{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + (" · Flagged" if flagged else ""))}</span>'
+        own = f'<span class="mockup own{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + images.flag_suffix(im))}</span>'
     return own + f'<span class="mockup">{_e(spec.MOCKUP_LABEL)}</span>'
 
 
@@ -332,11 +332,11 @@ def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: s
         return "", ""
 
     def fig(slot, im, style=""):
-        flagged = im.get("status") == "flagged" and not spec.PICTURE_PLAN   # the picture plan: never the word Flagged, never the red outline
+        flagged = (im.get("status") == "flagged" and not spec.PICTURE_PLAN) or images.to_check(im)   # the picture plan: never the word Flagged, never the red outline (a Production picture to check is marked)
         pos = f' style="object-position:{round(im["focal"]["x"] * 100)}% {round(im["focal"]["y"] * 100)}%"' if im.get("focal") else ""
         tag = ""
         if im.get("status") != "approved":
-            tag = f'<figcaption class="plabel{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + (" · Flagged" if flagged else ""))}</figcaption>'
+            tag = f'<figcaption class="plabel{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + images.flag_suffix(im))}</figcaption>'
         return (f'<figure class="pic{" flagged" if flagged else ""}" data-slot="{_a(slot)}" style="{style}">'
                 f'<img src="{_a(src(im["asset"], pictures[im["asset"]]))}" alt="{_a(im.get("alt") or "An illustrative picture")}"{pos}>{tag}</figure>')
 
@@ -585,6 +585,11 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict) -> str:
                 + (f'<div class="rtb">{rtb}</div>' if rtb else "") + "</div>")
     if lid == "picture_column":
         out = hero
+        for x in bl:   # deck-more-pictures: a proposition's shift first, its words whole, as the pptx sets it
+            if x["kind"] == "fromto":
+                for lab, key, cls in (("From", "from", "lead from"), ("To", "to", "lead")):
+                    if str(x.get(key) or "").strip():
+                        out += _kick(b, lab, "mute" if key == "from" else "") + b.rv(cls, _e(str(x[key]).strip()), "p", 140)
         for x in bl:
             k = x["kind"]
             if k in ("statement", "text") and text(x):
@@ -745,8 +750,8 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             b.icons = list(icons[sid]["ids"])
         v3 = bool(spec.LOOK_V3)
         dark = s["type"] in (dark_types(v3) if v3 else DARK_TYPES)
-        logo = _cover_logo(deck, assets_dir) if s["type"] == "title" else None
-        kick = (b.rv("brand-logo", logo, "div", 160) if logo else
+        logo = _cover_logo(deck, assets_dir) if s["type"] in ("title",) + spec.CLOSE_LOGO_TYPES else None   # the close is signed too (decision 4)
+        kick = (b.rv("brand-logo", logo, "div", 160) if logo and s["type"] == "title" else
                 b.rv("kicker", _e(KICKERS[s["type"]] or _kicker(deck["meta"])), "div", 120) if s["type"] in KICKERS else "")
         if v3 and s["type"] != "title":   # deck-look: the section band replaces the kicker (and the accent tick): a topic, never the title
             lab = band_label(s, deck["meta"])
@@ -755,6 +760,9 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         planned = bool(lay.get("blocks_sha") and lay["blocks_sha"] == blocks_sha(s, audience))
         _sb = less_text.shown(s, shown_blocks(s, audience), audience)   # deck-less-text: an answer in the notes is off the work
         v3lid = lay["id"] if (v3 and planned and lay.get("id") in _web_ids()) else None
+        fell = ((icons or {}).get(sid) or {}).get("fell_to")
+        if v3 and fell:   # the pptx drew another picture layout than the plan's (B2, B3): the web draws the same one, so the picture is kept
+            v3lid = fell if fell in _web_ids() else None
         if pic_cls.split(" ")[0] in ("pic-ooh", "pic-sb"):   # frames of its own (out of home, a storyboard strip) take the slide's foot: a layout that sets its own picture column cannot share it
             v3lid = None
         if v3lid in GRAPHICS_WEB and spec.GRAPHICS:   # a chart or diagram the slide cannot hold here: the blocks as before
@@ -769,7 +777,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             body, pic_html, pic_cls = mock
         elif v3lid:   # deck-look: the layout places its own title; the band stays in the header (none on the cover and the close)
             if v3lid in ("cover_image", "close"):
-                kick = ""
+                kick = b.rv("brand-logo", logo, "div", 160) if logo else ""   # the client's logo, as the pptx draws it on these layouts
             title = ""
             body = _v3_body(s, b, _sb, v3lid, deck)
             if pic_html and v3lid in ("cover_bleed", "full_bleed_statement"):

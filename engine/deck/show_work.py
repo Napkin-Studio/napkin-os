@@ -19,6 +19,9 @@ import re
 RANK = {"title": 0, "brief_gaps": 1, "objective": 2, "real_question": 2.5, "chart": 2.7, "insight": 3, "audience": 3.5, "proposition": 4,
         "territory_choice": 5, "territory": 5.5, "idea": 6, "execution": 7, "concept": 8, "questions": 8.5, "next_step": 9, "ask": 9,
         "close": 9}
+#: A pitch's fill after the objective, the routes, the brief gaps and a third execution, before the real question and the concept page:
+#: the barrier chart's big numbers and the audience with its picture (Lúnasa UAT 2026-12-01: two tables in their place read flat).
+PITCH_FILL = ("chart", "audience")
 #: At least this many executions are presented after the idea, whatever the length (the keep set).
 MIN_EXECUTIONS = 2
 #: The words for a count of routes in the routes slide's title.
@@ -73,9 +76,10 @@ def agency_story(S: list, shown: list, size: int, routes: int = 1, mode: str = "
 
     Always presented: the cover, the insight, the proposition, the idea, at least MIN_EXECUTIONS executions (``shown``, the hero first)
     and the ask, plus the routes the client asked to see (``routes``; every route in a creative work session, ``mode='tissue'``). Then,
-    while the story is under ``size``: the objective, the routes slide, the brief gaps (compact), the next presented execution, the
-    concept page, the client's questions (a work session), then the real question, the audience and the first chart to fill. Nothing
-    else is presented: competition, measurement, risks, team and investment wait in the backup."""
+    while the story is under ``size``: the objective, the routes slide, the brief gaps (compact), then for a pitch the next presented
+    execution, the first chart and the audience (PITCH_FILL: the numbers and the people make the strongest slides), the real question
+    and the concept page; for a work session the next execution, the concept page, the client's questions, the real question, the
+    audience and the chart. Nothing else is presented: competition, measurement, risks, team and investment wait in the backup."""
     first = lambda t: next((x for x in S if role(x) == t), None)   # noqa: E731
     pick: list = []
     add = lambda x: pick.append(x) if x is not None and all(x is not y for y in pick) else None   # noqa: E731
@@ -90,8 +94,12 @@ def agency_story(S: list, shown: list, size: int, routes: int = 1, mode: str = "
             for x in terr:
                 add(x)
     client_qs = next((x for x in S if x["type"] == "questions" and x.get("role") not in ("brief_gaps", "client_asks")), None) if mode == "tissue" else None
-    optional = [first("objective"), first("territory_choice"), first("brief_gaps"), *shown[MIN_EXECUTIONS:], first("concept"), client_qs,
-                first("real_question"), first("audience"), first("chart")]
+    if mode == "tissue":
+        optional = [first("objective"), first("territory_choice"), first("brief_gaps"), *shown[MIN_EXECUTIONS:], first("concept"), client_qs,
+                    first("real_question"), first("audience"), first("chart")]
+    else:   # a pitch: the numbers and the audience before the real question and the concept page (owner, 2026-12-01)
+        optional = [first("objective"), first("territory_choice"), first("brief_gaps"), *shown[MIN_EXECUTIONS:],
+                    *[first(t) for t in PITCH_FILL], first("real_question"), first("concept")]
     for x in optional:
         if x is not None and len(pick) < size:
             add(x)

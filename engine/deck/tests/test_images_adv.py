@@ -254,5 +254,7 @@ def test_the_server_plans_pictures_with_no_mark_data_too(tmp_path):
     from deck import server as srv
     s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_IMAGES": "1"}))
     d = srv.Doc(tmp_path / "runs" / "doc1", "doc1")
-    args = s.image_args(d, {"approvals": {}}, None)
+    args = s.image_args(d, {"approvals": {}, "make_pictures": False}, None)   # the switch off: the cards wait for a yes
     assert args[:2] == ["--images", "plan"] and "--marks" not in args
+    args = s.image_args(d, {"approvals": {}}, None)   # deck-picture-controls: the switch on by default, the gap fill within the cap
+    assert args[:2] == ["--images", "auto"] and "--marks" not in args

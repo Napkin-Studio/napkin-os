@@ -30,7 +30,10 @@ MODELS = {"quick": ("gemini_image3.1_flash", 7, "flash"), "best": ("gemini_image
 TIER_MODEL = {"draft": "gemini_image3.1_flash", "hero": "gemini_image3_pro"}
 TIER_SIZE = {"draft": "1K", "hero": "2K"}
 #: Credits per picture by model and size (Runway's pricing page, read 17 Nov 2026): a 2K pro picture costs what a 1K one does.
-PRICE = {"gemini_image3.1_flash": {"1K": 7}, "gemini_image3_pro": {"1K": 20, "2K": 20}}
+PRICE = {"gemini_image3.1_flash": {"1K": 7}, "gemini_image3_pro": {"1K": 20, "2K": 20},
+         # deck-picture-controls: Make final, Production's upscale op (production-tool/contracts/capabilities/runway.json): 25 credits a
+         # picture up to 4096 px out, 150 over (deck.picture_controls.upscale_credits picks the row).
+         "magnific_precision_upscaler_v2": {"x2": 25, "over": 150}}
 #: The ratios each model and size offers (Runway openapi, read 17 Nov 2026). The Deck snaps a slot's aspect to one of these.
 RATIO_SETS = {
     ("gemini_image3.1_flash", "1K"): ("1344:768", "1248:832", "1184:864", "1024:1024", "896:1152", "768:1344"),
@@ -131,6 +134,11 @@ class Client:
         if refs:
             body["referenceImages"] = refs
         return self._json("POST", "/text_to_image", body)
+
+    def upscale(self, model: str, image_uri: str, scale: int = 2) -> dict:
+        """POST /v1/image_upscale (deck-picture-controls: Make final keeps the picture, as Production's upscale op does): the image and its
+        scale factor. Answer {id}, polled like any task."""
+        return self._json("POST", "/image_upscale", {"model": model, "imageUri": image_uri, "scaleFactor": int(scale)})
 
     def task(self, task_id: str) -> dict:
         return self._json("GET", f"/tasks/{task_id}")

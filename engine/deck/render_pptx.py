@@ -130,6 +130,8 @@ ANIM_DUR, ANIM_GAP = 450, 120
 EFFECTS = {"fade": (10, 0, "fade"), "wipe": (22, 8, "wipe(left)")}
 #: Fixed labels a layout may add (everything else on a slide is the deck's own words).
 TAG, CHIP = "PROPOSED", "TO SUPPLY"
+#: deck-more-pictures: the client's logo's height on the close (spec.CLOSE_LOGO_TYPES), in inches.
+CLOSE_LOGO_H = 0.6
 #: Scales a layout is tried at, from full size down; below the last it falls back to the flow.
 SCALES = (1.0, 0.92, 0.85, 0.78, 0.72)
 #: The table style id for "no style, no grid" (borders and fills are set per cell).
@@ -365,6 +367,8 @@ class Renderer:
         numfmt.set_units(deck)   # finish fixes: a metric market's imperial figures read in metric (render time only)
         # Pictures (deck-frames-in): ``pictures`` maps an asset id to its derived JPEG. None: nothing is drawn and nothing changes.
         self.pictures = pictures
+        self.assets_dir = None   # the run folder, set by render(); None in a layout probe (B1: _logo_file read it before it was set)
+        self.fell_to = {}        # deck-more-pictures (B2, B3): slide id -> the picture layout drawn when the planned one did not fit at render
         self.drawn = {k: v for k, v in images.drawn(deck, deck["meta"].get("audience", "review")).items() if v["asset"] in (pictures or {})} if pictures else {}
         self.pic_label = ((deck["meta"].get("preferences") or {}).get("picture_approval") or {}).get("label") or spec.PICTURE_LABEL
         self.picture_findings = []   # [{check, level, slide, message}]: a picture dropped because its slide would not fit it
@@ -3283,6 +3287,8 @@ class Renderer:
             raise NoFit("close too full")
         if sl is None:
             return
+        if s["type"] in spec.CLOSE_LOGO_TYPES and self._has_logo():   # deck-more-pictures (decision 4): the client's logo signs the close too
+            self._logo(sl, 0.6, CLOSE_LOGO_H)
         y = max(1.5, (g.body_end + 1.0 - total) / 2 - 0.2)
         m = self._mark(sl)
         self._mark_above_title(sl, s, p.acc_l, band=False)
@@ -3979,9 +3985,11 @@ class Renderer:
         side = self._pic_side.get(self._sid, "left") if sl is not None else "left"
         px, tx0, tx1 = self._pic_box(side)
         self._own_picture(None, "picture", px, 0, self.PIC_COL, H)   # NoFit without a picture
-        bl = [b for b in s["blocks"] if self._text_of(b) or b.get("items") or b.get("lines") or b.get("rows")]
-        if any(b["kind"] not in ("statement", "text", "copy", "kv", "bullets", "small", "callout", "table") for b in bl):
+        bl = [b for b in s["blocks"] if self._text_of(b) or b.get("items") or b.get("lines") or b.get("rows") or b["kind"] == "fromto"]
+        if any(b["kind"] not in ("statement", "text", "copy", "kv", "bullets", "small", "callout", "table", "fromto") for b in bl):
             raise NoFit("picture column holds text, copy and labelled points")
+        if sum(1 for b in bl if b["kind"] == "fromto") > 1:
+            raise NoFit("a picture column holds one from-to")
         if any(b["kind"] == "table" and not all(len(r) == 2 for r in b.get("rows") or [[]]) for b in bl):
             raise NoFit("a picture column holds a two-column table only")
         lead = [b for b in bl if b["kind"] in ("statement", "text")]
@@ -3995,8 +4003,12 @@ class Renderer:
         gw1 = tw - gw0 - 0.2
         top, bottom = BAND_TITLE_Y + 0.25, g.body_end
         for bsize in (22, 20, 18, 16, 14):
-            lp = [x for b in lead for x in ([self._kick(str(b["title"]).strip())] if str(b.get("title") or "").strip() else [])   # a merged slide: the absorbed title heads its line
-                  + [self.para(self._text_of(b), bsize, p.fg, line=1.25, after=6)]]
+            # deck-more-pictures: a proposition's shift beside its picture, its words whole: From (mute), then To (ink), before the lead
+            lp = [x for b in bl if b["kind"] == "fromto" for x in ([self._kick("From", 12), self.para(str(b.get("from") or "").strip(), bsize - 2, p.mute, line=1.2, after=6)]
+                                                                   if str(b.get("from") or "").strip() else [])
+                  + ([self._kick("To", 12), self.para(str(b.get("to") or "").strip(), bsize, p.fg, line=1.2, after=8)] if str(b.get("to") or "").strip() else [])]
+            lp += [x for b in lead for x in ([self._kick(str(b["title"]).strip())] if str(b.get("title") or "").strip() else [])   # a merged slide: the absorbed title heads its line
+                   + [self.para(self._text_of(b), bsize, p.fg, line=1.25, after=6)]]
             cp = []
             for c in copy:
                 cp += [self.para(str(x), bsize + 4, p.fg, self.th.head, bold=True, line=1.05, after=4) for x in c.get("lines") or []]
@@ -4162,7 +4174,8 @@ class Renderer:
         lw = self._span(4)
         rx = self.x0 + lw + g.G
         rw = self.x1 - rx
-        top = 0.75
+        logo = s["type"] in spec.CLOSE_LOGO_TYPES and self._has_logo()   # deck-more-pictures (decision 4): the client's logo signs the close too
+        top = 1.35 if logo else 0.75
         fit = None
         for size in (54, 48, 44, 40, 36, 32):
             hp, hh, _ = self._hero(s["title"], self.x1 - self.x0, sizes=(size,), max_lines=3) if self._hero_fits(s["title"], self.x1 - self.x0, size, 3) else (None, 0, 0)
@@ -4195,6 +4208,8 @@ class Renderer:
         hp, hh, ctop, left, rps, rhs = fit
         if sl is None:
             return
+        if logo:
+            self._logo(sl, 0.45, CLOSE_LOGO_H)
         m = self._mark(sl)
         self.ptext(sl, self.x0, top, self.x1 - self.x0, hh, hp, name="Title")
         self._build(sl, m, title=True)
@@ -4266,7 +4281,7 @@ class Renderer:
         band = images.subject_band(self._pics.get("picture"), self.deck.get("assets"))   # a zone an earlier build recorded is held to the same rule
         if not images.zone_clear_of(tz["zone"], band, images.zone_block(self._cv)):
             raise NoFit("the words would cover the picture's subject: they go beside it")
-        if cover and self._logo_file():
+        if cover and self._has_logo():   # known in the plan's probe too (B2: the probe saw no logo, planned the bleed, and the render lost the picture)
             raise NoFit("a logo is not set over a picture: the cover keeps the picture column")
         blocks = [b for b in s["blocks"] if self._text_of(b)]
         if any(b["kind"] not in ("text", "small", "statement") for b in blocks) or (not cover and len(blocks) > 2):
@@ -4608,7 +4623,16 @@ class Renderer:
                 n_sh, n_st = len(sl.shapes), len(self.steps)
                 if not self._try_layout(sl, s, name, sid):
                     self._rollback(sl, n_sh, n_st)
-                    name = "flow"
+                    fell = None
+                    for alt in self._picture_fallbacks(s, name, want):   # B2, B3: a picture layout before the flow, never a picture lost
+                        n_sh, n_st = len(sl.shapes), len(self.steps)
+                        if self._try_layout(sl, s, alt, sid):
+                            fell = alt
+                            break
+                        self._rollback(sl, n_sh, n_st)
+                    if fell:
+                        self.fell_to[sid] = fell
+                    name = fell or "flow"
             if name == "flow":
                 self._relaxed = True   # the last resort: stepped down as far as the caption floor, never under it
                 try:
@@ -4676,6 +4700,16 @@ class Renderer:
             sl._element.set("show", "0")
         if self.animate:
             self._animate(sl)
+
+    def _picture_fallbacks(self, s, name, want) -> list:
+        """The layouts that draw this slide's picture beside its words, to try when the planned ``name`` does not fit at render and the slide
+        has a picture to draw (deck-more-pictures, B2 and B3): the cover's picture column for a cover, else layouts.beside_picture. Empty
+        without a picture, under the classic theme, or when ``name`` draws no picture."""
+        lib = layouts.load()
+        if not want or not self.th.layouts or name not in lib or not layouts.image_slots(lib[name]):
+            return []
+        return [a for a in layouts.beside_picture(lib, name, s, self.deck["meta"].get("audience", "review"), frozenset(want))
+                if layouts.image_ready(lib[a], want)]
 
     def _try_layout(self, sl, s, name, sid) -> bool:
         """Draw the layout ``name``; once more with body text allowed down to the caption floor when it is too dense. True when it drew;
@@ -4859,7 +4893,7 @@ class Renderer:
 
     def _label_text(self, im) -> str:
         lab = images.picture_label(im, self.pic_label)   # 'Production' for a Production Tool picture, at the same place
-        return f"{lab} · Flagged" if im.get("status") == "flagged" and not spec.PICTURE_PLAN else lab   # the picture plan: Illustrative or Mock-up only
+        return lab + images.flag_suffix(im)   # the picture plan: Illustrative or Mock-up only; a flagged Production picture says to check it
 
     def _label_w(self, im, w) -> float:
         return min(w - 0.2, self._unk(0.24 + 0.085 * len(self._label_text(im))))
@@ -4982,15 +5016,23 @@ class Renderer:
             return (self.assets_dir / rec["file"]) if rec.get("file") and self.assets_dir else None
         return (self.deck["meta"].get("brand") or {}).get("logo_dark_png")
 
-    def _logo(self, sl, y) -> float:
+    def _has_logo(self) -> bool:
+        """Whether the deck carries a logo to draw: the cleared client logo (``meta.theme.logo``, its asset recorded, placement not ``none``),
+        else the ``--brand`` file's. Read from the deck alone, so a layout probe (no run folder yet) knows it as the render does."""
+        lg = (self.deck["meta"].get("theme") or {}).get("logo")
+        if lg:
+            return lg.get("placement") != "none" and bool(((self.deck.get("assets") or {}).get(lg.get("asset")) or {}).get("file"))
+        return bool((self.deck["meta"].get("brand") or {}).get("logo_dark_png"))
+
+    def _logo(self, sl, y, height: float = 0.9) -> float:
         """Place the brand's own dark-ground logo (``meta.brand.logo_dark_png``) at ``y`` with alt text and the
-        name "Logo". Returns the x where the kicker label should start: beside the logo, or the left margin
+        name "Logo", ``height`` inches tall. Returns the x where the kicker label should start: beside the logo, or the left margin
         when the brand has no logo file."""
         logo = self._logo_file()
         if not (logo and _is_image(logo)):
             return self.x0
         try:
-            pic = sl.shapes.add_picture(str(logo), *self._g(self.x0, y, 0, 0)[:2], height=Inches(0.9))
+            pic = sl.shapes.add_picture(str(logo), *self._g(self.x0, y, 0, 0)[:2], height=Inches(height))
         except Exception:   # a corrupt image degrades to no logo
             return self.x0
         pic.name = "Logo"
@@ -5244,6 +5286,8 @@ def render(deck, inp, out: Path, master: Path | None = None, findings: list | No
         placed |= r.placed
     if icons is not None:
         icons.update(r.icons_drawn)
+        for sid, lid in r.fell_to.items():   # the web draws the layout the pptx fell to (B2, B3), not the plan's
+            icons.setdefault(sid, {"layout": lid, "ids": []})["fell_to"] = lid
         for sid, m in r.mockups.items():   # spec.MOCKUPS: the web draws the same scene in the same box, only where the pptx drew one
             icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["mockup_box"] = m["box"]
     return out

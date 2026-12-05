@@ -33,7 +33,7 @@ Env (all optional)::
     NAPKIN_DECK_LIVE       1 to allow mode "live": paid model calls (about 0.50 to 0.95 USD a deck: the 2026-10-05 eval rescaled to the 17 Nov 2026 price table). Off by default
     NAPKIN_DECK_MAX_USD    the most one run may spend live (default 2.00); the run stops, with its message, at the cap
     NAPKIN_DECK_IMAGES     1 to allow picture generation (deck-image-gen): off by default. A cost card and a person's yes come first, always
-    NAPKIN_DECK_IMAGES_MAX_USD  the ceiling on one deck's picture spend over its whole life (default 2.50), failures and stage g included
+    NAPKIN_DECK_IMAGES_MAX_USD  the ceiling on one deck's picture spend over its whole life (default 2.00, never above 2.50), failures, stage g, auto-fill and Review actions included
     NAPKIN_DECK_MAX_RUNS   how many documents build at once (default 3: a build waits on model calls far more than it computes, and the
                            cloud's deck container has 2 GiB); a run past it waits for a slot, never refused
 
@@ -69,7 +69,7 @@ ORDER = {"agency": ["a0", "a", "b", "c", "d", "final"], "investor": ["a0", "i", 
 #: The gate after each stage, per deck kind.
 PLAN = {"agency": [("b", "storyline"), ("c", "territories"), ("d", "idea")], "investor": [("i", "storyline")]}
 KINDS = tuple(PLAN)
-SERVED = ("deck.html", "deck.pptx", "deck.pdf", "report.json")
+SERVED = ("deck.html", "deck.pptx", "deck.pdf", "report.json", "pictures.json")   # pictures.json: Review's picture panel (deck-picture-controls)
 #: A document's last run, written beside its run folders after every segment (``<data>/<doc>/current.json``): which folder it ran in and
 #: what the screens read. A restarted engine (a deploy, a crash) holds nothing in memory; it reads this to find the document again, so a
 #: finished deck's files and run are still served (UAT 2026-11-26: a deploy made a built deck's Export say "no deck.pptx").
@@ -237,6 +237,19 @@ def picked_size(body: dict) -> str | None:
     return c
 
 
+def make_pictures(body: dict) -> bool:
+    """deck-picture-controls: the document's 'Make pictures when the deck is short' switch, ``look.make_pictures`` (a boolean, or {on}); on when
+    absent (owner, 2026-12-01). On: the last segment runs the picture step in ``auto`` (the gap fill within the cap, no card); off: ``plan``."""
+    lk = body.get("look") if isinstance(body.get("look"), dict) else {}
+    v = lk.get("make_pictures")
+    v = v.get("on") if isinstance(v, dict) else v
+    if v is None:
+        return True
+    if not isinstance(v, bool):
+        raise Refused(400, "bad_request", "look.make_pictures must be true or false")
+    return v
+
+
 def confirmed_stages(body: dict, inp: dict) -> set:
     """deck-types: the model stages the person said yes to on the Change sheet (``inputs.deck_type.confirmed_stages``, or the request's own
     ``confirm_stages``): a type change that needs them runs them; one that needs any other is refused (409 needs_stages)."""
@@ -322,7 +335,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             raise Refused(400, "bad_request", str(e)) from None
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
-    return {"size": size, "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
+    return {"size": size, "make_pictures": make_pictures(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
             "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
@@ -907,11 +920,17 @@ class Server:
             argv.append("--same-type")
         swaps = (req.get("review") or {}).get("production") if isinstance(req.get("review"), dict) else None
         pinned = inp["review"].get("pinned") if isinstance(inp.get("review"), dict) else None
-        if pinned or swaps:   # the pins (the repair loop leaves them alone) and the person's Production swaps (the picker honours them)
+        pics = (req.get("review") or {}).get("pictures") if isinstance(req.get("review"), dict) else None
+        pics = pics if isinstance(pics, dict) and pics else None
+        if pinned or swaps or pics:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them) and the picture actions
             rv = d.out / "review.json"
             rv.parent.mkdir(parents=True, exist_ok=True)
-            rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {})}))
+            rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
+                                      **({"pictures": pics} if pics else {})}))
             argv += ["--review", str(rv)]
+        if not until and req["kind"] != "investor":   # deck-picture-controls: each slot's versions live per document, so a rebuild keeps them
+            (d.root / "images").mkdir(parents=True, exist_ok=True)
+            argv += ["--pictures-store", str(d.root / "images")]
         prod = inp.get("production") if isinstance(inp.get("production"), dict) else None
         if prod and prod.get("sha256") and req["kind"] != "investor":   # deck-prod-picker: the person's Production file, on every build
             pf = self.production_file(d, prod)
@@ -1012,7 +1031,9 @@ class Server:
         root = d.root
         (root / "images").mkdir(parents=True, exist_ok=True)
         # The host owns the ledger and the deck id (the document id): --dev is how a caller that owns both says so.
-        argv = ["--images", "plan", "--images-cache", str(root / "images"), "--dev", "--ledger", str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
+        # deck-picture-controls: the switch on (the default), the gap fill makes the short slots' pictures within the cap with no card
+        argv = ["--images", "auto" if req.get("make_pictures", True) else "plan", "--images-cache", str(root / "images"), "--dev", "--ledger",
+                str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
         if req.get("review"):
             rv = root / "review.json"
             rv.write_text(json.dumps(req["review"], ensure_ascii=False))
@@ -1036,7 +1057,8 @@ class Server:
         return argv
 
     def images_view(self, d: Doc) -> dict | None:
-        """run.images {state, cards, spent_usd, cap_usd}: what the app shows (every prompt readable, one button per card). Engine-owned."""
+        """run.images {state, cards, spent_usd, cap_usd}: what the app shows (every prompt readable, one button per card). Engine-owned. With the
+        gap fill (auto) a card shows only when the switch is off or a hero was asked for; the picture panel reads pictures.json."""
         plan = rs.read_json(d.root / "images" / "plan.json")
         if not self.s.images or not plan:
             return None

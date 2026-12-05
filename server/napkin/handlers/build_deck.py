@@ -120,6 +120,15 @@ def size_of(data: dict) -> str | None:
     return None
 
 
+def make_pictures_of(data: dict) -> bool | None:
+    """deck-picture-controls: the person's 'Make pictures when the deck is short' switch, ``look.make_pictures.on`` (Start); None when they
+    never set it (the engine's default, on, applies). Sent as ``look.make_pictures``, a boolean."""
+    look = data.get("look") if isinstance(data.get("look"), dict) else {}
+    mp = look.get("make_pictures")
+    v = mp.get("on") if isinstance(mp, dict) else mp
+    return v if isinstance(v, bool) else None
+
+
 def with_production(data: dict, pu) -> dict:
     """``data`` with the carried Production project put back whole under ``upstream.<id>``. The host sends ``clan.data.upstream`` as an index
     (middleware-api.md §1) and the project beside it as ``clan.production_upstream {id, data}``; the marks and the engine read the project from
@@ -315,9 +324,12 @@ def start(req, caps, settings, jid):
     size = size_of(data)
     if size:   # deck-slide-size: the person's slide size (Start, Review, or the intake card's answer); the engine forwards it as --size
         body["look"] = {"size": {"canvas": size}}
+    mp = make_pictures_of(data)
+    if mp is not None:   # deck-picture-controls: the gap-fill switch (absent: the engine's default, on)
+        body.setdefault("look", {})["make_pictures"] = mp
     if inputs.get("text_mode") in ("condense", "preserve"):   # the person's choice: condense lets the repair loop move points to the notes and shorten
         body["inputs"]["text_mode"] = inputs["text_mode"]
-    if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures and pins): the picture step reads it, the engine takes the pins from it
+    if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures, picture actions in review.pictures, and pins): the picture step reads it, the engine takes the pins from it
         body["review"] = data["review"]
         if data["review"].get("pinned"):   # the slides the person pinned: the repair loop leaves them alone
             body["inputs"]["review"] = {"pinned": data["review"]["pinned"]}

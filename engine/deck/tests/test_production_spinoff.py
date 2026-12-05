@@ -222,13 +222,20 @@ def test_a_final_of_a_size_that_was_removed_still_stands_and_the_marked_picture_
     assert prod2["items"][mb.S_STORY]["sha256"] == hashlib.sha256(pics["story"]).hexdigest() and prod2["items"][mb.S_STORY]["status"] == "ready"
 
 
-def test_a_still_frame_marked_final_stands_in_for_the_pick_and_only_finals_reach_the_film_slide(tmp_path, pics):
+def test_a_still_frame_marked_final_stands_in_for_its_shots_pick_and_every_other_shot_keeps_its_pick(tmp_path, pics, monkeypatch):
+    """Owner 2026-12-01 (deck-more-pictures) reversed 'only finals reach the film slide': per shot, the final where a shot has one, else its
+    pick, so one final no longer drops the other shots from the strip."""
     d, res, st, _ = build(tmp_path, pics, [("frame", mb.F1_OLD, "f1_old", {})])   # an alternate of shot 1, not the pick
-    assert im(d, "s05")["from"]["key"] == mb.F1_OLD
+    assert im(d, "s05")["from"]["key"] == mb.F1_OLD   # the film's one frame (no strip without graphics): shot 1's final
     prod = json.loads((st / "production.json").read_text())
-    assert [k for k, i in prod["items"].items() if i["role"] == "frame"] == [mb.F1_OLD]   # only the final was pulled
+    assert [k for k, i in prod["items"].items() if i["role"] == "frame"] == [mb.F1_OLD]   # only the frame placed was pulled
     d2, _, _, _ = build(tmp_path, pics, name="st2")
     assert im(d2, "s05")["from"]["key"] == mb.F1   # no final: today's pick
+    monkeypatch.setattr(spec, "GRAPHICS", True)
+    d3, _, st3, _ = build(tmp_path, pics, [("frame", mb.F1_OLD, "f1_old", {})], name="st3")
+    assert [im(d3, "s05", f"shot_{i}")["from"]["key"] for i in (1, 2, 3)] == [mb.F1_OLD, mb.F2, mb.F3]   # the strip: every shot
+    prod3 = json.loads((st3 / "production.json").read_text())
+    assert {k for k, i in prod3["items"].items() if i["role"] == "frame"} == {mb.F1_OLD, mb.F2, mb.F3}
 
 
 def test_a_canvas_picture_marked_final_that_no_format_set_holds_is_a_key_visual_of_its_own(tmp_path, pics):
