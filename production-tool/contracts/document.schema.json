@@ -2876,6 +2876,28 @@
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)."
         },
+        "edited": {
+          "type": "object",
+          "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).",
+          "properties": {
+            "frame": {
+              "type": "string",
+              "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "by": {
+              "$ref": "common.schema.json#/$defs/personRef"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "frame",
+            "at"
+          ],
+          "additionalProperties": false
+        },
         "render": {
           "type": "object",
           "description": "Facts measured when the size's picture landed, read by Jude's checks: drawn is how many type layers the relay drew on it (a logo it could not read is not drawn); look is how far its colour and tone are from the master's, 0 (the same) to 1, measured for extend and regenerate. Added 2026-11-03 (art-director, additive).",

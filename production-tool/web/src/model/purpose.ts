@@ -14,9 +14,10 @@ import { mainScript, mainStoryboard, mainVideo } from './selectors'
 
 export type FrameHow = 'first' | 'next' | 'rest' | 'chain' | 'again' | 'update'
 
-/** What the Image editor works on (features/edit-canvas-pictures.clan): a shot's frame, or a picture on the
- *  canvas (its pic or gen node id). */
-export type EditTarget = { kind: 'shot'; shotId: Id } | { kind: 'picture'; nodeId: string }
+/** What the Image editor works on (features/edit-canvas-pictures.clan): a shot's frame, a picture on the
+ *  canvas (its pic or gen node id), or one size of an Art Director set (features/art-director.clan, slice B:
+ *  its picture without type, the plate). */
+export type EditTarget = { kind: 'shot'; shotId: Id } | { kind: 'picture'; nodeId: string } | { kind: 'size'; sizeId: Id }
 
 export type JobPurpose =
   | { for: 'canvas' }
@@ -71,6 +72,7 @@ export function purposeWords(p: JobPurpose): string {
   if (p.for === 'reframe') return `reframe ${p.key}`
   if (p.for === 'run') return `run ${p.runId}`
   if (p.for === 'remake') return `remake ${p.parentId}`
+  if (p.for === 'image_edit' && p.target.kind === 'size') return `image_edit ${p.target.sizeId}`  // its node is the set
   if (p.for === 'frame_edit' && p.mode) return `frame_edit ${p.mode}`  // Redraw frame (features/frame-edit-or-redraw.clan)
   return p.for === 'frame' && p.how ? `frame ${p.how}` : p.for
 }
@@ -83,6 +85,7 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
     case 'frame_edit':
       return { kind: 'shot', id: p.shotId }
     case 'image_edit':
+      if (p.target.kind === 'size') return { kind: 'format_set', id: d.sizes?.[p.target.sizeId]?.set_id ?? p.target.sizeId }
       return p.target.kind === 'shot' ? { kind: 'shot', id: p.target.shotId } : { kind: 'group', id: p.target.nodeId }
     case 'shot_list':
       return { kind: 'storyboard', id: (p.storyboardId && d.storyboards[p.storyboardId] ? p.storyboardId : mainStoryboard(d)!.id) }
@@ -161,7 +164,8 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
     }
     case 'image_edit': {
       const pf = parent('frame')
-      const target: EditTarget | null = j.node.kind === 'shot' ? { kind: 'shot', shotId: j.node.id } : j.node.kind === 'group' ? { kind: 'picture', nodeId: j.node.id } : null
+      const target: EditTarget | null = j.node.kind === 'shot' ? { kind: 'shot', shotId: j.node.id } : j.node.kind === 'group' ? { kind: 'picture', nodeId: j.node.id }
+        : j.node.kind === 'format_set' && how?.startsWith('size_') ? { kind: 'size', sizeId: how } : null
       return target ? { for: kind, target, ...(pf ? { parentFrameId: pf } : {}) } : null
     }
     case 'clip': {

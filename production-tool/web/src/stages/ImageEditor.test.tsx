@@ -63,7 +63,7 @@ async function open(session?: (frameId: string) => EditSession, makers = ['runwa
     root?.unmount() // a second editor in one test: the first goes, with its timers
     root = createRoot(el)
     root.render(createElement(ShellContext.Provider, { value: shell },
-      createElement(ServicesContext.Provider, { value: services }, createElement(ImageEditor, { target: { kind: 'shot', shotId: ids.shots[1] }, onBack, onTarget: (t: EditTarget) => onShot(t.kind === 'shot' ? t.shotId : t.nodeId) }))))
+      createElement(ServicesContext.Provider, { value: services }, createElement(ImageEditor, { target: { kind: 'shot', shotId: ids.shots[1] }, onBack, onTarget: (t: EditTarget) => onShot(t.kind === 'shot' ? t.shotId : t.kind === 'size' ? t.sizeId : t.nodeId) }))))
   })
   await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
   return { el, services, ids, onShot, onBack }

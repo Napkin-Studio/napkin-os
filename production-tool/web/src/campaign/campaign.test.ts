@@ -203,7 +203,7 @@ describe('changing what must stay after the sizes exist', () => {
     } as unknown as Parameters<typeof setProtect>[0]
     const r = await setProtect(deps, SET.id, { boxes: SUBJECT }, 'human:p_a')
     const d = store.get()
-    expect(r).toEqual({ again: 2, stale: 1 })
+    expect(r).toEqual({ again: 2, stale: 1, kept: 0 })
     expect(d.format_sets[SET.id].protect?.boxes).toEqual(SUBJECT)
     expect(d.sizes[paid.id].status).toBe('stale')
     expect(d.sizes[locked.id].status).toBe('ready')

@@ -316,3 +316,5 @@
 .ad-keys { font-size: 12px; margin: 0; }
 .ad-note { position: fixed; left: 50%; bottom: 24px; right: auto; transform: translateX(-50%); z-index: 30; }
 .ad-film .cb-tools { position: static; }
+/* A size in the image editor, over the canvas and its bar (features/art-director.clan, slice B). */
+.ad-editor { position: fixed; inset: 0; z-index: 21; background: var(--canvas-bg, var(--paper)); }

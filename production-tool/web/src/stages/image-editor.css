@@ -234,3 +234,6 @@
 .ie-actseg button { white-space: nowrap; font-size: 12px; padding: 0 6px; }
 .ie-tool kbd { background: transparent; }
 .ie-edits { border-radius: 0; }
+/* A size's type and safe area over its plate (features/art-director.clan, slice B): seen, never painted or applied. */
+.ie-sizeover { position: absolute; inset: 0; pointer-events: none; }
+.ie-sizeover .ie-tl { outline: 1px dashed rgba(255, 255, 255, 0.7); outline-offset: 1px; }

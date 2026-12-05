@@ -51,7 +51,9 @@ import {
 } from './imageEditor/edits'
 import { bounds, rasterize, RETRY_MASK, sendableMask, strongerWords } from './imageEditor/mask'
 import { applyProblem, compose, maskToPng, sendPlan, toPng, untouched, type Pic } from './imageEditor/compose'
-import { applyEditedStep, applyPictureEditedStep, pickPictureVersionStep } from './imageEditor/apply'
+import { applyEditedStep, applyPictureEditedStep, applySizeEditedStep, pickPictureVersionStep, pickSizeVersionStep } from './imageEditor/apply'
+import { sendSize } from '../campaign/make'
+import { SizeOverlay } from '../campaign/SizeOverlay'
 import { subjectOf, type PictureNow } from './imageEditor/subject'
 import { BRUSH_MAX, BRUSH_MIN, MASK_TOOLS, TOOLS, brushStep, toolForKey, zoomStep, type ToolId } from './imageEditor/tools'
 import { Stage, type Brush } from './imageEditor/Stage'
@@ -71,14 +73,16 @@ const TRAY_TITLE: Record<Action, string> = {
 const TRAY_SEND: Record<Action, string> = { fill: 'Fill', remove: 'Remove', whole: 'Change', upscale: 'Upscale' }
 type MaskEdit = Extract<Edit, { kind: 'mask' }>
 
-export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
+export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, checkId }: {
   /** A shot's frame, or a picture on the canvas. */
   target: EditTarget
   /** A canvas picture as the canvas shows it now (its picture before the first edit has no version). */
   picture?: PictureNow
   onBack: () => void
-  /** ← → between a storyboard's shots. */
+  /** ← → between a storyboard's shots, or an Art Director set's sizes. */
   onTarget?: (t: EditTarget) => void
+  /** The crumb's Canvas, when Back goes somewhere else first (a size: Back is the Art Director screen). */
+  onCanvas?: () => void
   /** Arriving from Jude's brand flag ("Fix in image editor", 3.18): its rule shows at the top of Edits. */
   checkId?: string
 }) {
@@ -99,7 +103,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
   const prevUrl = useBlobUrl(prevVersion?.asset)
   const asset = sha ? doc.assets[sha] : undefined
   // Final (features/prod-assets-route.clan): the version open, else a canvas picture with no versions yet.
-  const finalOf: FinalOf | undefined = current ? { kind: 'frame', id: current.id } : target.kind === 'picture' ? { kind: 'picture', id: target.nodeId } : undefined
+  // A size's final is its typed picture, marked on the Art Director screen; the editor shows it without type.
+  const finalOf: FinalOf | undefined = target.kind === 'size' ? undefined : current ? { kind: 'frame', id: current.id } : target.kind === 'picture' ? { kind: 'picture', id: target.nodeId } : undefined
   // The other names this picture may be final under: its canvas node (marked before it had versions) and its frames.
   const finalNames: FinalOf[] = [...(target.kind === 'picture' ? [{ kind: 'picture' as const, id: target.nodeId }] : []), ...frames.map((f) => ({ kind: 'frame' as const, id: f.id }))]
   const ratio = subject?.ratio
@@ -143,6 +148,9 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
   const [scale, setScale] = useState<2 | 4>(2)
   const [tray, setTray] = useState<Action | null>(null)
   const [versionsOpen, setVersionsOpen] = useState(false)
+  /** A size's type and safe area over its plate (slice B): shown unless the person hides them. */
+  const [sizeOver, setSizeOver] = useState(true)
+  const by = ui.me ? `human:${ui.me.participantId}` as const : undefined
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   /** A plain line about what was done for the person (a thin area widened), cleared on the next action. */
@@ -522,9 +530,13 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
     const blob = await toPng(c)
     const out = { sha: await putBlob(blob), bytes: blob.size, w: c.width, h: c.height, edits: editsForFrame(session) }
     // A frame: v(n+1) of the shot. A canvas picture: v(n+1) in place, its name following (one undo step each).
+    // A size: v(n+1) is its plate now, and its type is laid again on it (free); no other size changes.
     const made = target.kind === 'shot'
       ? current && await applyEditedStep(docStore, target.shotId, current.id, out)
-      : await applyPictureEditedStep(docStore, { nodeId: target.nodeId, sha: framePic.sha, w: W, h: H }, out)
+      : target.kind === 'size'
+        ? await applySizeEditedStep(docStore, target.sizeId, out, by)
+        : await applyPictureEditedStep(docStore, { nodeId: target.nodeId, sha: framePic.sha, w: W, h: H }, out)
+    if (made && target.kind === 'size') await retypeSize(target.sizeId)
     // The applied edits are in v(n+1) now. Hidden ones were left out of it and go with the rest: nothing
     // rides on to the new version (owner 2026-11-18, replacing IM3's carry-once).
     if (made) uiStore.update((u) => {
@@ -536,6 +548,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
   const pickVersion = (f: Frame) => {
     setVersionsOpen(false)
     if (target.kind === 'shot') void selectFrame(docStore, target.shotId, f.id)
+    else if (target.kind === 'size') void pickSizeVersionStep(docStore, f.id, by).then(() => retypeSize(target.sizeId))
     else void pickPictureVersionStep(docStore, f.id)
   }
   // Ask nothing on the way out (owner, 2026-11-19): edits not applied are kept for later on this frame, and
@@ -544,7 +557,12 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
   const leave = (to: string, discard: boolean) => {
     if (discard) uiStore.update((u) => { if (u.imageEdits && frameId) delete u.imageEdits[frameId] }, 'image edits discarded')
     if (to === 'back') onBack()
-    else onTarget?.({ kind: 'shot', shotId: to })
+    else onTarget?.(target.kind === 'size' ? { kind: 'size', sizeId: to } : { kind: 'shot', shotId: to })
+  }
+  /** The size's type drawn again on its plate as it is now (the relay's free crop of the plate, with its type layers). */
+  const retypeSize = async (sizeId: string) => {
+    const z = docStore.get().sizes[sizeId]
+    if (z) await sendSize({ doc: docStore, runner, relay }, z.set_id, sizeId, by, { retype: true })
   }
   const deleteVersion = () => void attempt('deleting', async () => { if (current) await deleteFrom(docStore, (d) => removeFrame(d, current.id)) })
 
@@ -564,9 +582,9 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
 
   return (
     <div className="editor image-editor" data-image-editor="">
-      <EditorBar back={subject.back} onBack={() => go('back')} icon="frame" title={subject.title}
+      <EditorBar back={subject.back} onBack={() => go('back')} toCanvas={onCanvas} icon="frame" title={subject.title}
         holdEscape={!!tray || versionsOpen}
-        meta={<span className="pt-mono ie-meta">{ratio ? `${ratio} locked` : 'Picture'}</span>}
+        meta={<span className="pt-mono ie-meta">{subject.meta ?? (ratio ? `${ratio} locked` : 'Picture')}</span>}
         afterView={(
           <>
             {frames.length > 0 && (
@@ -580,6 +598,10 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
               return <span className="pt-mono ie-pill" title={long}><span className="ie-n-long">{long}</span><span className="ie-n-short">{short}</span></span>
             })()}
             {!(n + applyLeftOut) && <span className="pt-mono ie-pill">No edits yet</span>}
+            {target.kind === 'size' && (
+              <button type="button" className={`btn xs ${sizeOver ? 'on' : ''}`} aria-pressed={sizeOver} onClick={() => setSizeOver((o) => !o)}
+                title="Where the type is laid again on Apply, and the safe area: not part of the picture">Type and safe area</button>
+            )}
             {/* Either half toggles, pressed or not, so a second press on Before goes back (owner, 2026-10-16). */}
             <div className="pt-seg ie-compare" role="group" aria-label="Compare">
               <button type="button" aria-pressed={showBefore} disabled={!before} title={before ? `v${before.version} as saved` : 'Nothing to compare yet'}
@@ -621,7 +643,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
             <div className="ie-stagewrap">
             <Stage src={url} beforeSrc={before?.url} plan={shownPlan} image={image} w={W} h={H} session={session} tool={activeTool} brush={brush} zoom={zoom} pan={pan} onPan={setPan}
               before={showBefore} onAfter={() => setView('after')} motion={motion} onDrawn={setDrawError} onMaskOp={onMaskOp} onAddText={onAddText} onText={onText} onCrop={onCrop}
-              pending={runningEdit?.kind === 'fill' ? runningEdit.maskId : undefined} progress={!!runningEdit && runningEdit.kind !== 'fill'} settled={settledMasks}>
+              pending={runningEdit?.kind === 'fill' ? runningEdit.maskId : undefined} progress={!!runningEdit && runningEdit.kind !== 'fill'} settled={settledMasks}
+              over={target.kind === 'size' && sizeOver && !showBefore ? <SizeOverlay sizeId={target.sizeId} /> : undefined}>
               {showBefore && <span className="pt-mono ie-before">Before · v{before.version} as saved</span>}
             </Stage>
             </div>
@@ -640,11 +663,11 @@ export function ImageEditor({ target, picture, onBack, onTarget, checkId }: {
           </div>
 
             <div className="ie-foot">
-              {prev ? <button type="button" className="btn link" onClick={() => go(prev.id)}>← {prev.title}</button> : <span />}
+              {prev ? <button type="button" className="btn link" onClick={() => go(prev.id)}>{target.kind === 'size' ? '‹' : '←'} {prev.title}</button> : <span />}
               <span className="pt-grow" />
               <span className="faint">Applying makes <span className="pt-mono">v{Math.max(version, frames.at(-1)?.version ?? 0) + 1}</span> and {subject.applyWhere}</span>
               <span className="pt-grow" />
-              {next ? <button type="button" className="btn link" onClick={() => go(next.id)}>{next.title} →</button> : <span />}
+              {next ? <button type="button" className="btn link" onClick={() => go(next.id)}>{next.title} {target.kind === 'size' ? '›' : '→'}</button> : <span />}
             </div>
           </div>
         </div>

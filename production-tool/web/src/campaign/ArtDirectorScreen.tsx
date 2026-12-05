@@ -28,7 +28,7 @@ import { zoomCrop } from './crop'
 import { fullPlan } from './delivery'
 import { exportSizes } from './exportZip'
 import { formatById, LANES, shortName, sizeWords } from './formats'
-import { adjustCrop, changeMethod, channelOfSize, redoSize, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
+import { adjustCrop, changeMethod, channelOfSize, isEdited, redoSize, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
 import { METHOD_WORD, methodModels, methodWords, PAID, type MethodModel } from './rules'
 import { MethodMenu } from './MethodMenu'
 import { campaignSheet } from './sheet'
@@ -72,7 +72,10 @@ function LayoutBoxes({ size, set, w, h }: { size: Size; set: FormatSet; w: numbe
   )
 }
 
-export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: FormatSet; canvas: CanvasAdapter; title: string; onClose(): void }) {
+/** What a remake of a size edited by hand says before it is sent: the edit is not lost, it stays among its versions. */
+export const EDITED_NOTE = 'Edited by hand: it is made again from the master. The edit stays among its versions in the image editor.'
+
+export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { set: FormatSet; canvas: CanvasAdapter; title: string; startAt?: string; onClose(): void }) {
   const doc = useDoc()
   const ui = useUi()
   const services = useServices()
@@ -95,7 +98,7 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
   const counts = boardCounts(sizes, failedNow)
 
   const [filter, setFilter] = useState<Filter>('all')
-  const [currentId, setCurrentId] = useState<string | null>(null)
+  const [currentId, setCurrentId] = useState<string | null>(startAt ?? null)
   const [view, setView] = useState<'size' | 'set'>('size')
   const [boxes, setBoxes] = useState(false)
   const [adjusting, setAdjusting] = useState<{ id: string; crop: PxBox } | null>(null)
@@ -147,7 +150,7 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
         else if (s === 'back') onClose()
         return
       }
-      if (inField || adjusting || typing || tray || protectOpen || e.metaKey || e.ctrlKey || e.altKey) return
+      if (inField || adjusting || typing || tray || protectOpen || campaignSheet.editing() || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
       if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
       if (e.key === 's' || e.key === 'S') { e.preventDefault(); campaignSheet.toggleSafeAreas() }
@@ -187,17 +190,27 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
       },
     })
   }
+  // Update sizes skips sizes edited by hand and says so (owner 2026-12-05); Remake those too makes them again.
+  const staleEdited = stale.filter(isEdited)
+  const staleRemake = stale.filter((s) => !isEdited(s))
+  const keptWords = staleEdited.length ? ` · ${staleEdited.length} edited by hand ${staleEdited.length === 1 ? 'stays' : 'stay'} as ${staleEdited.length === 1 ? 'it is' : 'they are'}` : ''
   const update = () => {
-    const paid = stale.filter((s) => PAID.has(s.method))
-    const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}`))
+    const paid = staleRemake.filter((s) => PAID.has(s.method))
+    const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
     if (!paid.length) return go2()
     setTray({
       who: 'wren', title: 'Update sizes',
-      rows: stale.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
-      note: 'Locked sizes stay as they are. An unticked size stays out of date.',
+      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
+      note: `Locked sizes stay as they are. An unticked size stays out of date.${staleEdited.length ? ' Sizes edited by hand stay as they are.' : ''}`,
       send: async (ids) => go2(ids),
     })
   }
+  const remakeEdited = () => setTray({
+    who: 'wren', title: 'Remake those too',
+    rows: staleEdited.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
+    note: EDITED_NOTE,
+    send: async (ids) => { if (ids.length) void updateSizes(deps, set.id, by, ids, { withEdited: true }).then((n) => say(`Making ${n} ${n === 1 ? 'size' : 'sizes'} again from the master`)) },
+  })
   const ignore = (s: Size, code: FormatCheckCode) => void updateDoc(services.doc, (x) => {
     const c = x.sizes[s.id]?.checks?.[code]
     if (c) c.ignored = { by, at: new Date().toISOString() }
@@ -218,13 +231,14 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
   const adjustingNow = adjusting && cur && adjusting.id === cur.id ? adjusting : null
   const master = { w: set.master.w ?? 1, h: set.master.h ?? 1 }
   const paidTray = (s: Size, method: SizeMethod, head: string, send: () => Promise<unknown>) => setTray({
-    who: 'wren', title: head, rows: [{ id: s.id, name: tileName(s), words: methodWords(method, models) }],
-    note: method === 'extend' ? 'Keeps the picture exactly and makes its new edges.' : 'Remakes the picture at this shape from the master.',
+    who: 'wren', title: head, rows: [{ id: s.id, name: tileName(s), words: methodWords(method, models), paid: PAID.has(method) }],
+    note: isEdited(s) ? EDITED_NOTE : method === 'extend' ? 'Keeps the picture exactly and makes its new edges.' : method === 'crop' || method === 'layout' ? 'Made again from the master.' : 'Remakes the picture at this shape from the master.',
     send: async (ids) => { if (ids.length) await send() },
   })
   const pickMethod = (s: Size, m: SizeMethod) => {
     setMethodOpen(false)
-    if (PAID.has(m)) paidTray(s, m, 'Change method', () => changeMethod(deps, s.id, m, by))
+    // A size edited by hand is never remade silently: the tray says the edit goes (it stays among its versions).
+    if (PAID.has(m) || isEdited(s)) paidTray(s, m, 'Change method', () => changeMethod(deps, s.id, m, by))
     else void changeMethod(deps, s.id, m, by).then(() => say(`${METHOD_WORD[m]} · making it again`))
   }
   const channels = LANES.filter((l) => sizes.some((s) => channelOfSize(s) === l.channel))
@@ -300,7 +314,7 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
               </div>
               <div className="bsec">
                 <h4>Made with</h4>
-                <p className="ad-made">{cur.media === 'video' ? filmWords(set, cur) : methodWords(cur.method, models)}</p>
+                <p className="ad-made">{cur.media === 'video' ? filmWords(set, cur) : methodWords(cur.method, models)}{isEdited(cur) ? ' · edited by hand' : ''}</p>
               </div>
               <div className="bsec">
                 <h4>Checks</h4>
@@ -347,9 +361,14 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
                 </div>
               ) : (
                 <div className="bsec">
+                  <div className="ad-acts ad-editor-go">
+                    <button type="button" className="btn sm primary" disabled={!cur.plate || status === 'making'}
+                      title={!cur.plate ? 'Make this size first: the editor opens its picture without type' : status === 'making' ? 'It is being made' : 'Its picture without type, with the type and the safe area drawn over it'}
+                      onClick={() => campaignSheet.editSize(cur.id)}>Edit in image editor</button>
+                  </div>
                   <h4>Change it</h4>
                   <div className="ad-acts">
-                    <button type="button" className="btn sm" disabled={!cur.crop || cur.method !== 'crop'} title={cur.method !== 'crop' ? 'Only a crop is moved by hand' : undefined}
+                    <button type="button" className="btn sm" disabled={!cur.crop || cur.method !== 'crop' || isEdited(cur)} title={isEdited(cur) ? 'Edited by hand: change it in the image editor' : cur.method !== 'crop' ? 'Only a crop is moved by hand' : undefined}
                       onClick={() => setAdjusting({ id: cur.id, crop: cur.crop! })}>Adjust crop</button>
                     <button type="button" className="btn sm" onClick={() => setTyping(cur.id)}>Edit type</button>
                     <span className="cb-menuwrap">
@@ -360,7 +379,7 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
                       title={!PAID.has(cur.method) ? 'A crop is the same each time: Redo is another take of Extend or Regenerate.' : cur.locked ? 'Unlock it first' : undefined}
                       onClick={() => paidTray(cur, cur.method, 'Redo', () => redoSize(deps, cur.id, by))}>Redo</button>
                     {status === 'failed' && !PAID.has(cur.method) && (
-                      <button type="button" className="btn sm" onClick={() => void sendSize(deps, set.id, cur.id, by).then(() => say('Making it again'))}>Try again</button>
+                      <button type="button" className="btn sm" onClick={() => void sendSize(deps, set.id, cur.id, by, { retype: isEdited(cur) }).then(() => say('Making it again'))}>Try again</button>
                     )}
                   </div>
                   <div className="ad-acts">
@@ -386,7 +405,13 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
                 <div className="bsec">
                   <h4>Out of date</h4>
                   <p>{stale.length} {stale.length === 1 ? 'size was' : 'sizes were'} made from an earlier master.</p>
-                  <div className="ad-acts"><button type="button" className="btn sm primary" onClick={update}>Update sizes</button></div>
+                  {staleRemake.length > 0 && <div className="ad-acts"><button type="button" className="btn sm primary" onClick={update}>Update sizes</button></div>}
+                  {staleEdited.length > 0 && (
+                    <>
+                      <p className="faint">{staleEdited.length} edited by hand {staleEdited.length === 1 ? 'stays' : 'stay'} as {staleEdited.length === 1 ? 'it is' : 'they are'}: Update sizes skips {staleEdited.length === 1 ? 'it' : 'them'}.</p>
+                      <div className="ad-acts"><button type="button" className="btn sm" onClick={remakeEdited}>Remake those too</button></div>
+                    </>
+                  )}
                 </div>
               )}
               <div className="bsec">
@@ -433,7 +458,7 @@ export function ArtDirectorScreen({ set, canvas, title, onClose }: { set: Format
       {protectOpen && (
         <ProtectSheet set={set} onClose={() => setProtectOpen(false)} onSave={(p) => {
           setProtectOpen(false)
-          void setProtect(deps, set.id, p, by).then((r) => say(r.stale ? `Kept · ${r.again} crops made again · ${r.stale} out of date, Update sizes remakes them` : `Kept · ${r.again} crops made again`))
+          void setProtect(deps, set.id, p, by).then((r) => say(`${r.stale ? `Kept · ${r.again} crops made again · ${r.stale} out of date, Update sizes remakes them` : `Kept · ${r.again} crops made again`}${r.kept ? ` · ${r.kept} edited by hand left as ${r.kept === 1 ? 'it is' : 'they are'}` : ''}`))
         }} />
       )}
       {tray && <SendTray tray={tray} setId={set.id} onClose={() => setTray(null)} />}

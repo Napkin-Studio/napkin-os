@@ -938,6 +938,9 @@ export interface Size extends EntityBase {
   checks?: Partial<Record<FormatCheckCode, FormatCheck>>
   /** The picture before its type layers: Edit type draws on it again for free; Export at full size upscales it. */
   plate?: Sha256
+  /** Edited by hand in the image editor: the version (a frame with size_id) the plate is now. Update sizes and the
+   *  other remakes leave it alone unless the person says so; cleared when the size is made again from the master. */
+  edited?: { frame: Id; by?: PersonRef; at: string }
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
   render?: { drawn?: number; look?: number; product?: 'kept' | 'restored' | 'changed' }
   /** The delivery-size file Export at full size made, for the asset it was made for (from). */

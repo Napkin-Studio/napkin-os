@@ -43,6 +43,13 @@ export interface CampaignDeps {
   relay: Relay
 }
 
+/** What sending a size needs (the image editor sends one without the canvas). */
+export type SendDeps = Pick<CampaignDeps, 'doc' | 'runner' | 'relay'>
+
+/** Edited by hand in the image editor (slice B): Update sizes, What must stay and the other remakes leave it alone
+ *  unless the person says so. */
+export const isEdited = (s: Pick<Size, 'edited'>) => !!s.edited
+
 /** A row of the send tray as Send makes it: the format, the rule's choice, ticked or not. */
 export interface TrayRow extends PlanRow { pick: MethodChoice; on: boolean }
 
@@ -229,12 +236,14 @@ async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatS
  * drawn again on its plate for free; a free size is simply made again. The size is marked making and
  * names the job.
  */
-export async function sendSize(deps: CampaignDeps, setId: string, sizeId: string, _by?: PersonRef, opts: { retype?: boolean } = {}): Promise<string | null> {
+export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _by?: PersonRef, opts: { retype?: boolean } = {}): Promise<string | null> {
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   const size = d.sizes[sizeId]
   if (!set || !size || size.media !== 'image' || !['crop', 'layout', 'extend', 'regenerate'].includes(size.method)) return null
-  const retype = !!opts.retype && PAID.has(size.method) && !!size.plate
+  // A size edited by hand (slice B) is always drawn again on its edited plate, whatever its method: a crop made again
+  // from the master would wipe the edit.
+  const retype = !!opts.retype && !!size.plate && (PAID.has(size.method) || !!size.edited)
   const input = await sizeInput(deps, set, size, retype)
   const jobId = newUlidId('job')
   await systemUpdate(deps.doc, (x) => {
@@ -242,6 +251,8 @@ export async function sendSize(deps: CampaignDeps, setId: string, sizeId: string
     if (!s) return
     s.job_id = jobId
     s.status = 'making'
+    // Made again from the master: the hand edit is no longer its picture (it stays among its versions).
+    if (!retype) delete s.edited
   }, 'sync')
   await deps.runner.submit('resize', input, [], { for: 'size', setId, sizeId }, jobId)
   return jobId
@@ -269,7 +280,9 @@ export function applySize(d: ProductionDocument, job: Job, sizeId: string, plate
       : { sha256: out.sha256, kind: 'video', mime: 'video/mp4', origin: job.kind === 'mock' ? 'mock' : 'generated', job_id: job.jobId, duration_s: out.durationS,
         ...(out.w ? { w: out.w } : {}), ...(out.h ? { h: out.h } : {}), ...(job.kind !== 'mock' ? { rights: 'generated' as const } : {}) }
   }
-  if (plate) {
+  // An edited size keeps its edited picture as its plate (the type was drawn again on it): the relay's copy is the same
+  // picture, and the size's version names this one.
+  if (plate && !size.edited) {
     if (!d.assets[plate.sha256]) d.assets[plate.sha256] = plate
     size.plate = plate.sha256
   }
@@ -329,16 +342,17 @@ export function staleSizes(d: ProductionDocument, els: readonly CanvasElement[],
 
 /**
  * Update sizes: every out-of-date size that is not locked is made again from the master as it is now
- * (a person's crop kept), as one write, then sent. Locked sizes never change.
+ * (a person's crop kept), as one write, then sent. Locked sizes never change. A size edited by hand is
+ * skipped (owner 2026-12-05) unless `withEdited` (Remake those too): the caller says how many were kept.
  */
-export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonRef, only?: readonly string[]): Promise<number> {
+export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonRef, only?: readonly string[], opts: { withEdited?: boolean } = {}): Promise<number> {
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   if (!set) return 0
   const els = deps.canvas.elements()
   const now = currentMasterAsset(d, els, set) ?? set.master.asset
   // `only`: the sizes the person left ticked in the tray; the rest stay out of date.
-  const stale = staleSizes(d, els, setId).filter((s) => !only || only.includes(s.id))
+  const stale = staleSizes(d, els, setId).filter((s) => (!only || only.includes(s.id)) && (opts.withEdited || !isEdited(s)))
   if (!stale.length) return 0
   let dims = { w: set.master.w!, h: set.master.h! }
   const a = now ? d.assets[now] : undefined
@@ -381,9 +395,10 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
  * boxes (a person's own crop is kept) and are made again, free. Extend and regenerate sizes are marked out of date: they
  * spend, so Update sizes asks first. Locked sizes never change. Jude's checks are worked out again for all of them.
  */
-export async function setProtect(deps: CampaignDeps, setId: string, protect: { boxes: ProtectBox[]; keep_middle?: boolean }, by: PersonRef): Promise<{ again: number; stale: number }> {
+export async function setProtect(deps: CampaignDeps, setId: string, protect: { boxes: ProtectBox[]; keep_middle?: boolean }, by: PersonRef): Promise<{ again: number; stale: number; kept: number }> {
   const again: string[] = []
   const stale: string[] = []
+  const kept: string[] = []
   await updateDoc(deps.doc, (x) => {
     const set = x.format_sets[setId]
     if (!set) return
@@ -391,6 +406,12 @@ export async function setProtect(deps: CampaignDeps, setId: string, protect: { b
     const dims = { w: set.master.w ?? 1, h: set.master.h ?? 1 }
     for (const s of sizesOf(x, setId)) {
       if (s.locked || s.media !== 'image') continue
+      // Edited by hand: kept as it is (never made again from the master here); Update sizes says so and can remake it.
+      if (isEdited(s)) {
+        kept.push(s.id)
+        s.checks = checksFor(s, set, x)
+        continue
+      }
       if (s.method === 'crop' || s.method === 'layout') {
         if (s.crop_by !== 'person' || !s.crop) {
           const row = formatById(s.format.format_id)
@@ -408,7 +429,7 @@ export async function setProtect(deps: CampaignDeps, setId: string, protect: { b
     }
   }, `change what must stay in format_sets[${setId}]: ${protect.boxes.length} marked`)
   for (const id of again) void sendSize(deps, setId, id, by).catch((e) => console.warn('the size was not sent', e))
-  return { again: again.length, stale: stale.length }
+  return { again: again.length, stale: stale.length, kept: kept.length }
 }
 
 /** Adjust crop: the person's crop for this size (one undo step), then the size is made again. */
