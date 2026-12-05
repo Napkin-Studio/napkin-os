@@ -239,7 +239,7 @@ def test_card_ids_are_sixteen_hex_characters(monkeypatch, stages, tmp_path):
 
 def test_the_server_asks_for_the_hero_card_on_a_plain_run_too(tmp_path):
     from deck import server as srv
-    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_IMAGES": "1"}))
+    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_IMAGES": "1", "RUNWAYML_API_SECRET": "rw_TEST"}))
     d = srv.Doc(tmp_path / "runs" / "doc1", "doc1")
     (d.root / "images").mkdir(parents=True)
     (d.root / "images" / "plan.json").write_text(json.dumps({"cards": {"heroes": {"id": "c_" + "a" * 16, "jobs": ["j"]}}, "heroes": {"s01.picture": {"ask": "s01.picture"}}}))
@@ -252,7 +252,7 @@ def test_the_server_asks_for_the_hero_card_on_a_plain_run_too(tmp_path):
 def test_the_server_plans_pictures_with_no_mark_data_too(tmp_path):
     """Owner, 26 Nov 2026: Confidential keeps a part out of Napkin's own knowledge only, so a request without marks still gets the picture step."""
     from deck import server as srv
-    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_IMAGES": "1"}))
+    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_IMAGES": "1", "RUNWAYML_API_SECRET": "rw_TEST"}))
     d = srv.Doc(tmp_path / "runs" / "doc1", "doc1")
     args = s.image_args(d, {"approvals": {}, "make_pictures": False}, None)   # the switch off: the cards wait for a yes
     assert args[:2] == ["--images", "plan"] and "--marks" not in args

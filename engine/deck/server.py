@@ -32,8 +32,8 @@ Env (all optional)::
     NAPKIN_DECK_REPLAY     a folder of recorded stage files: with it, mode "replay" replays them, paced by nothing, free
     NAPKIN_DECK_LIVE       1 to allow mode "live": paid model calls (about 0.50 to 0.95 USD a deck: the 2026-10-05 eval rescaled to the 17 Nov 2026 price table). Off by default
     NAPKIN_DECK_MAX_USD    the most one run may spend live (default 2.00); the run stops, with its message, at the cap
-    NAPKIN_DECK_IMAGES     1 to allow picture generation (deck-image-gen): off by default. A cost card and a person's yes come first, always
-    NAPKIN_DECK_IMAGES_MAX_USD  the ceiling on one deck's picture spend over its whole life (default 2.00, never above 2.50), failures, stage g, auto-fill and Review actions included
+    NAPKIN_DECK_IMAGES     1 to allow picture generation (deck-image-gen): off by default; pictures are made only with RUNWAYML_API_SECRET set too (the picture check runs on every build either way)
+    NAPKIN_DECK_IMAGES_MAX_USD  the ceiling on one deck's picture spend over its whole life (default 2.00, never above 2.50 but for a person's one recorded raise, to 3.00 at most), failures, stage g, auto-fill and Review actions included
     NAPKIN_DECK_MAX_RUNS   how many documents build at once (default 3: a build waits on model calls far more than it computes, and the
                            cloud's deck container has 2 GiB); a run past it waits for a slot, never refused
 
@@ -181,6 +181,7 @@ class Settings:
         self.live = (e.get("NAPKIN_DECK_LIVE") or "").strip() == "1"
         self.max_usd = float(e.get("NAPKIN_DECK_MAX_USD") or 2.0)
         self.images = (e.get("NAPKIN_DECK_IMAGES") or "").strip() == "1"
+        self.runway_key = bool((e.get("RUNWAYML_API_SECRET") or "").strip())   # deck-picture-rule: no key, no picture is made (the check still runs)
         try:
             self.max_runs = max(1, int(e.get("NAPKIN_DECK_MAX_RUNS") or DEFAULT_MAX_RUNS))
         except ValueError:
@@ -282,6 +283,19 @@ def make_pictures(body: dict) -> bool:
     return v
 
 
+def picture_cap_raise(body: dict) -> dict | None:
+    """deck-picture-rule (owner decisions 11 and 14): a person's one raise of this deck's picture cap, ``picture_cap_raise: {by: human:<id>, at,
+    usd}`` (usd at most 1.00). The engine records it once beside the deck's ledger and refuses another, or one past $3.00, in the report."""
+    from . import picture_controls as pc   # noqa: PLC0415
+    raw = body.get("picture_cap_raise")
+    if raw is None:
+        return None
+    try:
+        return pc.read_raise(raw)
+    except pc.ControlError as e:
+        raise Refused(400, "bad_request", str(e)) from None
+
+
 def confirmed_stages(body: dict, inp: dict) -> set:
     """deck-types: the model stages the person said yes to on the Change sheet (``inputs.deck_type.confirmed_stages``, or the request's own
     ``confirm_stages``): a type change that needs them runs them; one that needs any other is refused (409 needs_stages)."""
@@ -367,7 +381,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             raise Refused(400, "bad_request", str(e)) from None
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
-    return {"size": size, "make_pictures": make_pictures(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
+    return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
             "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
@@ -1055,17 +1069,27 @@ class Server:
         return undo
 
     def image_args(self, d: Doc, req: dict, until: str | None) -> list[str]:
-        """The picture step's flags, only on the last segment, only when NAPKIN_DECK_IMAGES=1. Marks do not gate pictures (owner, 26 Nov 2026:
+        """The picture step's flags, on the last segment only. deck-picture-rule (owner decisions 11 and 14): they always go, so the enough-pictures
+        check runs on every build against this document's ledger and says what it found. Pictures are made (``auto``: the gap fill within the cap,
+        no card) only with NAPKIN_DECK_IMAGES=1, the person's switch on and a Runway key; with images on, a key and the switch off the cards wait
+        for a yes (``plan``); anything else is ``off``: nothing is planned, sent or spent. Marks do not gate pictures (owner, 26 Nov 2026:
         Confidential keeps a part out of Napkin's own knowledge only). A person's yes (run.approvals.images, naming a card) is passed as --yes-cost for the card it names; any other
         run only plans (prints the open cards, makes nothing). The cache is keyed by document, never by the inputs; the key is the host's own."""
-        if not self.s.images or until:
+        if until:
             return []
         root = d.root
         (root / "images").mkdir(parents=True, exist_ok=True)
+        can_make = self.s.images and self.s.runway_key
         # The host owns the ledger and the deck id (the document id): --dev is how a caller that owns both says so.
         # deck-picture-controls: the switch on (the default), the gap fill makes the short slots' pictures within the cap with no card
-        argv = ["--images", "auto" if req.get("make_pictures", True) else "plan", "--images-cache", str(root / "images"), "--dev", "--ledger",
-                str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
+        argv = ["--images", ("auto" if req.get("make_pictures", True) else "plan") if can_make else "off", "--images-cache", str(root / "images"),
+                "--dev", "--ledger", str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
+        if req.get("picture_cap_raise"):   # the person's one raise of the cap: the engine records it, or says why not
+            cr = root / "cap_raise.json"
+            cr.write_text(json.dumps(req["picture_cap_raise"], ensure_ascii=False))
+            argv += ["--cap-raise", str(cr)]
+        if not can_make:
+            return argv
         if req.get("review"):
             rv = root / "review.json"
             rv.write_text(json.dumps(req["review"], ensure_ascii=False))
