@@ -23,43 +23,13 @@ import type { AttentionItem, ClientRecord, LibraryItem } from '../../host'
 import { initialsOf, needsYou, ordered, summarise, type ClientSummary } from '../landing/model'
 import { toolOfApp } from '../landing/tools'
 import type { ToolId } from '../route'
-import { clientBrand } from '../agency/clients'
+import { clientBrand, clientLook, type ClientLook } from '../agency/clients'
 
-/** A client's colour on the desk: the disc's fill and the ink of its monogram. */
-export interface ClientLook { cl: string; ink: string }
-
-/**
- * The mock's client colours (McDonald's, Ballymaloe, Guinness, Bord Bia), then
- * four more in the same register. No backend holds a client's colour yet
- * (ClientRecord has none; the Brand Clan kit is unmerged): a client takes one
- * by its id, so it keeps it on every screen and every visit.
- */
-export const CLIENT_LOOKS: readonly ClientLook[] = [
-  { cl: '#DA291C', ink: '#FFC72C' },
-  { cl: '#7A1E1E', ink: '#F3D9A4' },
-  { cl: '#111111', ink: '#C9A86A' },
-  { cl: '#1F6B3A', ink: '#CDE8B5' },
-  { cl: '#1E3A8A', ink: '#FDE68A' },
-  { cl: '#5B2A86', ink: '#F5D0FE' },
-  { cl: '#0F6B5C', ink: '#BFF3E6' },
-  { cl: '#9A3412', ink: '#FED7AA' },
-]
-
-/** A client's colours: the admin's registry entry, else the hashed palette colour (hashLook). */
-export function clientLook(id: string, name = ''): ClientLook {
-  const b = clientBrand({ id, name })
-  return b ? { cl: b.base, ink: b.accent } : hashLook(id)
-}
+// A client's colour and its hash live with the registry, shared with the Production Tool (agency/clients.ts).
+export { CLIENT_LOOKS, clientLook, hashLook, type ClientLook } from '../agency/clients'
 
 /** The name a client shows under: the registry's display name, else its stored name. */
 export const clientName = (c: { id: string; name: string }): string => clientBrand(c)?.name || c.name
-
-/** FNV-1a over the id: the same id, the same colour, everywhere. */
-export function hashLook(id: string): ClientLook {
-  let h = 0x811c9dc5
-  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
-  return CLIENT_LOOKS[h % CLIENT_LOOKS.length]
-}
 
 /** The monogram on a client's disc: the registry's initials, else the host's rule. */
 export const monogramOf = (c: Pick<ClientRecord, 'name' | 'initials'>): string => c.initials || initialsOf(c.name)

@@ -3,7 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import Toolbar, { type Account, type ClientChip, type Crew, type ToolBrand } from '../components/Toolbar'
+import { PRODUCTION_APP_ID, toolOfApp } from './landing/tools'
+import { needsYou } from './landing/model'
+import { ago } from './nui/deskData'
+import type { CardDoc } from '../frame/toolCardModel'
+import Toolbar, { DocLine, type Account, type ClientChip, type Crew, type DocBar, type ToolBrand } from '../components/Toolbar'
 import SaveStatus from '../components/SaveStatus'
 import { useLinks, useMadeFrom, useSpinoffTargets, useWakeTick } from '../components/ContinueIn'
 import { linksOf } from '../components/barMenus'
@@ -20,10 +24,12 @@ import { splitAside } from './decisions/needs'
 import { useSetAside } from './decisions/useSetAside'
 import ClientReviewPanel from './clientReview/ClientReviewPanel'
 import ClientReviewBand from './clientReview/ClientReviewBand'
+import BrandAsk from './brand/BrandAsk'
+import { takesBrandFiles } from './brand/brandFlow'
 import { assetNameOf, bodyOf, canReview, emptyDraft, knownClients, markedOf, nounOf, problemOf } from './clientReview/review'
 import type { Draft, Mark } from './clientReview/review'
 import { barAction, refreshApp } from './appExport'
-import { modeOf, statusOf, type BarItem } from './appBar'
+import { believePage, modeOf, statusOf, type BarItem } from './appBar'
 import { host } from '../host'
 import type { ClientPartRef, ClientWho, InstalledApp, LibraryItem, RunInfo } from '../host'
 import { useEngaged } from '../components/markStore'
@@ -32,7 +38,7 @@ import { isProductApp, markTarget, pageRunOf } from '../components/medallionMoti
 import { listedTitle, othersStamp, listedUpdated } from './docFreshness'
 import { PoweredByClan } from '../brand/PoweredByClan'
 import type { RunningApp } from './types'
-import { docTitle } from './docTitle'
+import { docTitle, tabTitle } from './docTitle'
 import { openDocJobs } from './openJobs'
 import '../components/chrome.css'
 import './clientReview/ClientReview.css'
@@ -43,6 +49,8 @@ interface Props {
   tool?: InstalledApp | null
   running: RunningApp
   onHome: () => void
+  /** After a document moved to the Trash from its menu: read the library again, before the page it leaves for shows. */
+  onTrashed?: () => Promise<void>
   onOpenFile: () => void
   onSave: () => void
   onKeepOffline?: () => void
@@ -58,8 +66,12 @@ interface Props {
   toolKey?: string | null
   /** Continue in › Start fresh: a new document of this app for this client. */
   onStartFresh?: () => void
+  /** Continue in lists Production only where the server serves the tool (features/production-spinoff.clan). */
+  productionTarget?: boolean
   /** The document menu's way to its tool's page for its client. */
   onToolPage?: { label: string; run: () => void } | null
+  /** Start a new document of `appId` from another of the client's (the plate's card: New Territories from…). */
+  onNewFrom?: (sourcePath: string, appId: string) => void
   /** The signed-in agency, on the bar's pill, and its page. */
   agency: string
   /** The agency's marks for the pill (palette.ts pillLogoOf). */
@@ -85,7 +97,7 @@ interface Props {
 }
 
 /** Chrome for one running app: toolbar + (collapsible) sidebar + render surface + panels. */
-export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOffline, banner, onExport, onSpinoff, saved, onOpenDocument, tool, client, account, toolKey, onStartFresh, onToolPage, agency, agencyLogo, onAgency, user, onSignOut, mark, onCopyLink, crew, library, run }: Props) {
+export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave, onKeepOffline, banner, onExport, onSpinoff, saved, onOpenDocument, tool, client, account, toolKey, onStartFresh, productionTarget, onToolPage, onNewFrom, agency, agencyLogo, onAgency, user, onSignOut, mark, onCopyLink, crew, library, run }: Props) {
   const [sidebarOpen, setSidebarOpen] = useState(false) // collapsed by default
   const { open } = running
   const docPath = open.path
@@ -135,7 +147,8 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
   }, [docPath])
   // Which view the drawer shows: Graph, By part, By time or Lineage.
   const [drawerView, setDrawerView] = useState<DrawerView>('graph')
-  const targets = useSpinoffTargets(docPath)
+  const offered = useSpinoffTargets(docPath)
+  const targets = useMemo(() => (productionTarget ? offered : offered.filter(t => t.app_id !== PRODUCTION_APP_ID)), [offered, productionTarget])
   const noun = nounOf(open.manifest.app?.app_id)
   // The tool, as its manifest names it (app.home.brand, else its name); a
   // document made before tools named themselves still finds its tool.
@@ -168,9 +181,10 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
   }, [docPath, barTitle, appId, brandName, appVersion, docVersion, noun, openJobs])
   useEffect(() => () => setFeedbackDoc(null), [])
   useEffect(() => {
-    document.title = brandName ? `Napkin Studio ${brandName} — ${barTitle}` : `${barTitle} — Napkin Studio`
+    // The tab names the tool first, then the document and its client (os-bar-portals: the tool is said in words, never by colour alone).
+    document.title = tabTitle(toolKey, brandName, barTitle, client?.name)
     return () => { document.title = 'Napkin Studio' }
-  }, [brandName, barTitle])
+  }, [toolKey, brandName, barTitle, client?.name])
   const fontUrl = tool?.home?.brand_font_url
   useEffect(() => {
     // A tool's own face loads once, from Google Fonts only (the shell's own source).
@@ -322,7 +336,9 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
   // The page says its agents are at work (the bar's working chip) before the host's run catches up:
   // the medallion follows the same signal as the chip, with the step it names (owner, 2026-11-10).
   const pageRun = pageRunOf(modeOf(barItems))
-  const mark_ = markTarget({ inDoc: product, needs, run: run?.state === 'working' || !pageRun ? run : pageRun, finished: runSeen.finished, engaged })
+  // A page that says it runs no agents is believed over the host's last-heard run (appBar.ts, `run`).
+  const { run: runNow, crew: crewNow } = believePage(barItems, run, crew)
+  const mark_ = markTarget({ inDoc: product, needs, run: runNow?.state === 'working' || !pageRun ? runNow : pageRun, finished: runSeen.finished, engaged })
   const asked = chrome.doc === docPath
   const glass = asked && chrome.mode === 'glass' && !clientOn
   const glassTint = asked ? chrome.tint : null
@@ -360,6 +376,83 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
   // What the glass covers, only while there is glass.
   const shown = glass ? insets : null
 
+  // The plate's card (os-bar-portals): this client's documents in this tool, from the library the shell already holds.
+  const docClient = open.manifest.client ?? null
+  const card = useMemo<DocBar['card']>(() => {
+    if (!docClient || !library || !toolKey || !onOpenDocument) return null
+    const mine = library.filter(i => i.client?.id === docClient.id)
+    const rowsOf = (tool: string): CardDoc[] => mine.filter(i => toolOfApp(i.app_id)?.id === tool).map(i => ({
+      path: i.path, title: docTitle(i.title, i.app_id).text, updatedAt: i.updated_at,
+      locked: !!i.state?.locked, needsYou: needsYou(i), failed: i.run?.state === 'failed', running: i.run?.state === 'working',
+    }))
+    return {
+      client: docClient.name || client?.name || 'this client',
+      current: docPath,
+      docs: rowsOf(toolKey),
+      ago: (iso: string) => ago(iso),
+      onOpen: onOpenDocument,
+      onNew: onStartFresh,
+      onAll: onToolPage?.run,
+      ...(toolKey === 'territories' && onNewFrom ? {
+        sources: { briefs: rowsOf('brief'), research: rowsOf('research') },
+        onNewFrom: (path: string) => onNewFrom(path, 'ie.napkin.territories'),
+      } : {}),
+    }
+  }, [docClient, library, toolKey, client?.name, docPath, onOpenDocument, onStartFresh, onToolPage, onNewFrom])
+
+  // What the top bar and the bottom line show of this document (features/os-bar-portals.clan): one object for both.
+  const docBar: DocBar = {
+    title: barTitle,
+    tool: brand,
+    state: appStatus ?? docStateOf(decisions.view),
+    bar: barItems,
+    onBarAction: barAction,
+    isTemplate: open.is_template,
+    trusted: open.trusted,
+    validation: open.validation,
+    onOpenFile,
+    onToggleSidebar: () => setSidebarOpen(o => !o),
+    sidebarOpen,
+    onLineage: () => { setDrawerView('lineage'); setDecisionsOpen(true) },
+    toolKey,
+    onRename: host.setTitle && !open.is_template ? (t: string) => { void host.setTitle!(t).then(() => refreshApp()).catch(e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) })) } : undefined,
+    onStartFresh,
+    onToolPage,
+    card,
+    onTrash: open.is_template || !host.trash ? undefined : () => {
+      void host.trash!.move(docPath).then(() => onTrashed?.()).then(() => (client?.onOpen ?? onHome)(), e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) }))
+    },
+    onSave,
+    onCopyLink: open.is_template ? undefined : onCopyLink,
+    locked: !!decisions.view?.lock.locked && !decisions.view.lock.reopened?.length,
+    onOpenDocument,
+    crew: crewNow,
+    onKeepOffline,
+    onExport,
+    targets,
+    onSpinoff,
+    madeFrom,
+    madeInto,
+    linked,
+    linkTargets: links.targets,
+    client: open.manifest.client ?? null,
+    onContinueOpen: links.refresh,
+    onLink: open.is_template ? undefined : links.link,
+    onUpdateLinked: decisions.view?.lock.locked || open.is_template ? undefined : links.update,
+    onUnlink: decisions.view?.lock.locked || open.is_template ? undefined : links.unlink,
+    // A locked version keeps what it was made from; the host refuses it too.
+    onUpdateFromUpstream: decisions.view?.lock.locked || open.is_template ? undefined : updateFromUpstream,
+    loading: false,
+    saved: saved ? <SaveStatus updatedAt={listedUpdated(library, docPath) ?? open.manifest.updated_at} /> : undefined,
+    editMode,
+    // A locked document with nothing reopened takes no edit: Client
+    // review stands where Edit was.
+    onToggleEdit: authored && (editMode || !reviewable) ? () => setEditMode(e => !e) : undefined,
+    onClientReview: reviewable && !open.is_template ? startReview : undefined,
+    clientAnswered: !!decisions.view?.client?.answer?.current,
+    clientMode: clientOn ? { onCancel: endReview, busy: saving !== 'no' } : undefined,
+  }
+
   return (
     <div className={glass ? 'ch-doc ch-doc-glass' : 'ch-doc'} style={{ display: 'flex', flexDirection: 'column', height: '100vh',
       ...(shown ? { ['--glass-top' as string]: shown.top + 'px', ['--glass-bottom' as string]: shown.bottom + 'px' } : {}),
@@ -383,53 +476,7 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
         decisionsOpen={decisionsOpen && !clientOn}
         user={user}
         onSignOut={onSignOut}
-        doc={{
-          title: barTitle,
-          tool: brand,
-          state: appStatus ?? docStateOf(decisions.view),
-          bar: barItems,
-          onBarAction: barAction,
-          isTemplate: open.is_template,
-          trusted: open.trusted,
-          validation: open.validation,
-          onOpenFile,
-          onToggleSidebar: () => setSidebarOpen(o => !o),
-          sidebarOpen,
-          onLineage: () => { setDrawerView('lineage'); setDecisionsOpen(true) },
-          toolKey,
-          onRename: host.setTitle && !open.is_template ? (t: string) => { void host.setTitle!(t).then(() => refreshApp()).catch(e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) })) } : undefined,
-          onStartFresh,
-          onToolPage,
-          onSave,
-          onCopyLink: open.is_template ? undefined : onCopyLink,
-          locked: !!decisions.view?.lock.locked && !decisions.view.lock.reopened?.length,
-          onOpenDocument,
-          crew,
-          onKeepOffline,
-          onExport,
-          targets,
-          onSpinoff,
-          madeFrom,
-          madeInto,
-          linked,
-          linkTargets: links.targets,
-          client: open.manifest.client ?? null,
-          onContinueOpen: links.refresh,
-          onLink: open.is_template ? undefined : links.link,
-          onUpdateLinked: decisions.view?.lock.locked || open.is_template ? undefined : links.update,
-          onUnlink: decisions.view?.lock.locked || open.is_template ? undefined : links.unlink,
-          // A locked version keeps what it was made from; the host refuses it too.
-          onUpdateFromUpstream: decisions.view?.lock.locked || open.is_template ? undefined : updateFromUpstream,
-          loading: false,
-          saved: saved ? <SaveStatus updatedAt={listedUpdated(library, docPath) ?? open.manifest.updated_at} /> : undefined,
-          editMode,
-          // A locked document with nothing reopened takes no edit: Client
-          // review stands where Edit was.
-          onToggleEdit: authored && (editMode || !reviewable) ? () => setEditMode(e => !e) : undefined,
-          onClientReview: reviewable && !open.is_template ? startReview : undefined,
-          clientAnswered: !!decisions.view?.client?.answer?.current,
-          clientMode: clientOn ? { onCancel: endReview, busy: saving !== 'no' } : undefined,
-        }}
+        doc={docBar}
       />
       {banner}
       {upError?.docPath === docPath && (
@@ -454,6 +501,7 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
           <button type="button" className="ch-link" onClick={() => links.unlink(l.documentId)}>Unlink</button>
         </div>
       ))}
+      {!open.is_template && takesBrandFiles(open.manifest.app?.app_id) && <BrandAsk docPath={docPath} client={open.manifest.client ?? null} />}
       </div>
       <div className={`ch-work ${clientOn ? 'ch-work-review' : ''}`} ref={workRef}>
         {sidebarOpen && <Sidebar manifest={open.manifest} path={open.path} onOpenDocument={onOpenDocument} />}
@@ -478,6 +526,7 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
             onEditRequest={onEditRequest}
             onChrome={onChrome}
             onBar={onBar}
+            onContinueIn={onSpinoff}
             insets={shown}
             jobs={openJobs}
             person={user}
@@ -530,9 +579,8 @@ export default function AppHost({ running, onHome, onOpenFile, onSave, onKeepOff
           />
         ) : null}
       </div>
-      <footer className="ch-footer" ref={footRef}>
-        <PoweredByClan />
-      </footer>
+      <DocLine doc={docBar} needs={needs} lineRef={footRef} powered={<PoweredByClan />}
+        onDecisions={clientOn ? undefined : () => setDecisionsOpen(o => !o)} decisionsOpen={decisionsOpen && !clientOn} />
     </div>
   )
 }
@@ -556,3 +604,4 @@ function readsWithChromeInk(hex: string): boolean {
   if (a == null || b == null) return false
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5
 }
+

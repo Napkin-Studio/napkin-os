@@ -251,6 +251,12 @@ names the commit; `aws ecs describe-services --cluster napkin-uat --services
 web`, then `describe-task-definition`, shows the image tag, which is the commit.
 The last deploy wins: UAT holds one build at a time.
 
+Deck pictures are enabled on UAT only (`deck_images = true`): the deck task reads
+`napkin-hackathon/RUNWAY_API_KEY` as `RUNWAYML_API_SECRET` and caps Runway spend
+at USD 2.00 per deck. Plan `infra/envs/uat` and review the task definition and
+execution-role secret grant; a person applies the plan, then deploys UAT. To
+roll back, plan and apply with `deck_images = false`, then deploy UAT again.
+
 ## What comes next
 
 1. **Layers schema** (migrations, run as `<db>_owner`):

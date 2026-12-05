@@ -1,46 +1,107 @@
-// What shows: signed out, Home, or the open project (features/project-home.clan).
-// Each project gets its own services (document, UI, runner), and the App is
-// keyed by the project, so nothing on screen carries over from another one.
+// What shows: signed out, or the open project (features/project-home.clan). The tool has no Home of its own (the
+// studio's library lists the projects): with none open once start-up is done, a blank one starts (owner 2026-11-18:
+// Production opens on the blank canvas and asks nothing). Each project gets its own services (document, UI, runner),
+// and the App is keyed by the project, so nothing on screen carries over from another one.
 
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { App } from './App'
 import { DogfoodGate } from './dogfood/Dogfood'
-import { ServicesContext, ShellContext } from './app/context'
+import { RouterContext, ServicesContext, ShellContext } from './app/context'
+import { routeProject, type Router } from './app/route'
 import type { Shell } from './projects/shell'
-import { Home } from './ui/Home'
-import { StudioMark } from './ui/Mark'
+import { LookProvider } from './ui/shell/look'
+import { PlaceBar } from './ui/shell/ShellBar'
+import { NO_ACCESS, signInHref, type Access, type AccessStore } from './relay/access'
 
-export function Root({ shell }: { shell: Shell }) {
+export function Root({ shell, access, router }: { shell: Shell; access: AccessStore; router: Router }) {
   const state = useSyncExternalStore(shell.subscribe, shell.get)
   const app = useSyncExternalStore(shell.deps.app.subscribe, shell.deps.app.get)
+  const why = useSyncExternalStore(access.subscribe, access.get)
   const { relay } = shell.deps
+  const route = useSyncExternalStore(router.subscribe, router.get)
+  // Reduce motion (ui-behaviour 6.6): the account menu's switch stills every loader and animation.
+  useEffect(() => {
+    if (app.motion === 'still') document.documentElement.dataset.motion = 'still'
+    else delete document.documentElement.dataset.motion
+  }, [app.motion])
+  // A project's route belongs to it being open: with none open, or in another project, it goes (the open project's
+  // App writes its own; app/useProjectRoute).
+  const open = state.view === 'project' ? state.session?.id : undefined
+  useEffect(() => {
+    const of = routeProject(route)
+    if (of && of !== open && !state.busy) router.replace({ kind: 'none' })
+  }, [route, open, state.busy, router])
+  const signedOut = relay.kind === 'http' && (why !== 'ok' || !app.me)
+  // None open after start-up (a project moved to the Trash, one that could not open): a blank one starts. Once per
+  // drop: `starting` holds until it is open, and a failure waits for Try again, so it can never loop.
+  const starting = useRef(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  useEffect(() => {
+    if (signedOut || !state.started || state.session || state.busy || state.pending || failed || starting.current) return
+    starting.current = true
+    shell.newProject().then(() => { starting.current = false }, (e) => {
+      starting.current = false
+      setFailed(e instanceof Error ? e.message : String(e))
+    })
+  }, [signedOut, state.started, state.session, state.busy, state.pending, failed, shell])
   let body
-  if (relay.kind === 'http' && !app.me) body = <SignedOut />
+  if (signedOut) body = <NoAccess why={why === 'ok' ? 'signed_out' : why} />
   else if (state.view === 'project' && state.session) {
     body = (
       <ServicesContext.Provider value={state.session.services} key={state.session.id}>
         <App initialCanvas={state.session.initialCanvas} />
       </ServicesContext.Provider>
     )
-  } else body = <Home />
+  } else body = <Opening busy={state.busy} failed={failed} onRetry={() => setFailed(null)} />
   return (
     <ShellContext.Provider value={shell}>
-      {body}
-      {/* The beta's notice, once signed in (features/production-tool-dogfood.clan). */}
-      <DogfoodGate shell={shell} />
+      <RouterContext.Provider value={router}>
+        {/* The agency's look, from who is signed in (features/production-new-ui.clan). */}
+        <LookProvider me={app.me}>
+          {body}
+          {/* The beta's notice, once signed in (features/production-tool-dogfood.clan). */}
+          <DogfoodGate shell={shell} />
+        </LookProvider>
+      </RouterContext.Provider>
     </ShellContext.Provider>
   )
 }
 
-/** GET /me said no one (401): the tool has no sign-in of its own; Napkin Studio's signs you in
- *  (features/drop-hackathon-extras.clan; wired in by features/os-sign-in). */
-function SignedOut() {
+/** No project open yet: the page is opening one (start-up, or a blank film after one left), or could not. */
+function Opening({ busy, failed, onRetry }: { busy: string | null; failed: string | null; onRetry: () => void }) {
   return (
-    <div style={{ display: 'flex', flex: 1, background: 'var(--soft)' }}>
-      <div className="card signin stack" role="status">
-        <div className="row" style={{ gap: 10 }}><StudioMark size={28} /><b style={{ fontSize: 18, letterSpacing: '-0.02em' }}>Napkin Production Tool</b></div>
-        <p style={{ margin: 0 }}>Sign in through Napkin Studio to use the Production Tool.</p>
-      </div>
+    <div className="access-view" data-access="opening">
+      <PlaceBar />
+      <main className="access-main">
+        {failed ? (
+          <section className="access-card" role="alert">
+            <span className="lbl">Production</span>
+            <h1>Could not start a film</h1>
+            <p>{failed}</p>
+            <button type="button" className="btn-rect primary" onClick={onRetry}>Try again</button>
+          </section>
+        ) : <p className="faint" role="status" aria-busy="true">{busy ?? 'Opening…'}</p>}
+      </main>
+    </div>
+  )
+}
+
+/** Why this person cannot use the tool now (relay/access.ts; UI spec 3.15), under the shell bar of the new UI.
+ *  The tool has no sign-in of its own: Napkin Studio's signs you in and comes back to this same page
+ *  (features/os-sign-in.clan). */
+function NoAccess({ why }: { why: Exclude<Access, 'ok'> }) {
+  const words = NO_ACCESS[why]
+  return (
+    <div className="access-view" data-access={why}>
+      <PlaceBar />
+      <main className="access-main">
+        <section className="access-card" role="status">
+          <span className="lbl">Production</span>
+          <h1>{words.title}</h1>
+          {words.body && <p>{words.body}</p>}
+          {why === 'signed_out' && <a className="btn-rect primary" href={signInHref(location)}>Sign in</a>}
+        </section>
+      </main>
     </div>
   )
 }

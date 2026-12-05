@@ -8,6 +8,8 @@
 // campaign's name, Brief Maker from the project name. Until then it says what
 // it is, not which app made it.
 
+import { TOOL_NAME, asToolKey } from '../frame/tools'
+
 /**
  * What a document of a known tool is called before it has a title of its own,
  * for a tool that is no longer installed. An installed tool says it itself
@@ -16,6 +18,7 @@
 const UNTITLED: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'New question',
   'ie.napkin.brief-maker': 'New brief',
+  'ie.napkin.territories': 'New territories',
 }
 
 /**
@@ -25,6 +28,7 @@ const UNTITLED: Readonly<Record<string, string>> = {
 const TOOL_NAMES: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'Research Tool',
   'ie.napkin.brief-maker': 'Brief Maker',
+  'ie.napkin.territories': 'Territories',
 }
 
 /**
@@ -48,6 +52,11 @@ export function docTitle(
 const KIND: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'Research',
   'ie.napkin.brief-maker': 'Brief',
+  'ie.napkin.territories': 'Territories',
+  // A deck or a production made from another document said only its source's name, so one client had a deck and a
+  // film both called "Copperell Refill · Territories 3" (os-bar-portals): they say what they are too.
+  'ie.napkin.deck-maker': 'Deck',
+  'ie.napkin.production': 'Production',
 }
 
 /**
@@ -60,6 +69,13 @@ export function spinoffTitle(source: string | null | undefined, sourceAppId: str
   const kind = KIND[targetAppId]
   const t = docTitle(source, sourceAppId)
   if (!kind || t.untitled) return null
-  const base = t.text.replace(/ · (Research|Brief)$/, '')
+  const base = t.text.replace(/ · (Research|Brief|Territories|Deck|Production)$/, '')
   return `${base} · ${kind}`
+}
+
+/** The browser tab's title: "Brief · Copperell Refill launch · Copperell Home"; a tool the frame does not name keeps its own name first. */
+export function tabTitle(toolKey: string | null | undefined, brandName: string | null | undefined, title: string, client?: string | null): string {
+  const t = asToolKey(toolKey)
+  const tool = t ? TOOL_NAME[t] : brandName
+  return [tool, title, client].filter(Boolean).join(' · ') || 'Napkin Studio'
 }
