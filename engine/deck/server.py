@@ -397,7 +397,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             gate_edit.check_request(r)
         except gate_edit.EditRefused as e:
             raise Refused(400, "bad_request", str(e)) from None
-    try:   # the ten-slide cap: inputs.max_slides (3 to 30) and inputs.add_slides (reserve ids), passed as --max-slides and --add-slide
+    try:   # the ten-slide target: inputs.max_slides (at least 3; above 15 held to 15) and inputs.add_slides (reserve ids), as --max-slides and --add-slide
         run_deck.assemble.check_present_ask(inp.get("max_slides"), inp.get("add_slides"))
     except run_deck.assemble.ReserveError as e:
         raise Refused(400, "bad_request", f"inputs.{e}") from None

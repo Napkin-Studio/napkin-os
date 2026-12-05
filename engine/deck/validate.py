@@ -26,9 +26,10 @@ action_title      a presented slide whose title is a label, not a full-sentence 
 repeated_line     the same sentence on two presented slides (say it once)
 copy_number       a number (10 or more) in creative copy that appears nowhere in the inputs: ad copy that
                   states a figure must take it from the brief or the research
-pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX; with spec.RESERVE, past
-                  meta.present.max_slides (spec.PRESENT_MAX unless more were asked for): an ERROR, and the reserve's slides
-                  (deck["reserve"]) are checked as backup (numbers, refs, claims), never as shown text
+pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX; with spec.RESERVE, an ERROR
+                  past meta.present.limit (spec.PRESENT_CEILING, or the buyer's or the type's lower limit), and pitch_cap (a warning,
+                  never made an error by a type) past meta.present.target (spec.PRESENT_MAX unless asked); the reserve's slides (deck["reserve"]) are checked as backup (numbers,
+                  refs, claims), never as shown text, and a mandated message whose only carrier waits there is a warning
 pitch_cap         (spec.LOOK_V3) a pitch with no stated limit presenting more than spec.PITCH_CAP slides: ADVISORY, a warning
                   that never withholds a deck (its target is spec.PITCH_TARGET). With spec.RECIPES on, the deck type's own
                   cap and target (profiles.recipe: none for a tender), on spine types too
@@ -550,15 +551,21 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             add("requirement_map", "error", None, f"{rid} ({r['text'][:60]}) is answered by no slide")
     # pitch length: the presented story is everything before the Appendix divider
     length = deck["meta"].get("length") or {}   # a spine profile records its limit, or the buyer's stated one
-    cap = deck["meta"].get("present") or {}   # the ten-slide cap (spec.RESERVE): a hard rule, an error; asking for more raises it
+    cap = deck["meta"].get("present") or {}   # the ten-slide target (spec.RESERVE): past the target a warning, past the ceiling an error
     if cap and deck["meta"].get("format", "pitch") == "pitch":
-        if len(story) > cap["max_slides"]:
-            add("pitch_length", "error", None, f"{len(story)} presented slides; this deck presents at most {cap['max_slides']} ({cap['source']}): "
-                f"ask for more slides, or move the rest to the reserve")
+        lim, aim = cap.get("limit", spec.PRESENT_CEILING), cap.get("target", spec.PRESENT_MAX)
+        if len(story) > lim:
+            add("pitch_length", "error", None, f"{len(story)} presented slides; this deck never presents more than {lim} ({cap.get('limit_source', '')}): "
+                f"move slides to the reserve")
+        elif len(story) > aim:   # pitch_cap, the advisory check: a type's strict pitch_length (a tender's error) is for its limit, not the target
+            add("pitch_cap", "warn", None, f"{len(story)} presented slides; the deck aims at {aim} ({cap.get('source', '')})"
+                + (f": {cap['why']}" if cap.get("why") else ": move a slide to the reserve, or ask for more slides"))
     elif deck["meta"].get("format", "pitch") == "pitch" and len(story) > length.get("max_slides", spec.PITCH_MAX):
         what = f"a {profile['label'].lower() if profile else 'deck'} presents at most {length['max_slides']} ({length['source']})" if length else f"an agency pitch presents at most {spec.PITCH_MAX}"
         add("pitch_length", "warn", None, f"{len(story)} presented slides; {what} (move the rest behind the Appendix divider)")
-    if profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)
+    if cap:   # the ten-slide target replaces the type's advisory cap (pitch_cap above)
+        pass
+    elif profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)
         rl = profiles.recipe(profile, deck["meta"].get("format", "pitch"))["length"]
         stated = bool(length) and length.get("source") != "profile"
         if deck["meta"].get("format", "pitch") == "pitch" and not stated and rl["cap"] is not None and len(story) > rl["cap"]:   # ADVISORY only

@@ -1155,11 +1155,11 @@ def main(argv=None):
     ap.add_argument("--format", choices=("pitch", "full"), default="pitch",
                     help="pitch (default): the presented story, then an appendix; full: every slide in story order")
     ap.add_argument("--max-slides", type=int, default=None, metavar="N",
-                    help="the ten-slide cap (spec.RESERVE): present up to N slides (3 to 30) in place of the default 10; a limit the buyer, the brief "
-                         "or a document states, and a tender's or credentials deck's own limit, still win")
+                    help="the ten-slide target (spec.RESERVE): aim at N presented slides in place of 10. A deck never presents more than 15: a larger N "
+                         "is held to 15, with a note. A limit the buyer, the brief or a document states, and a tender's or credentials deck's own limit, still win")
     ap.add_argument("--add-slide", action="append", default=[], metavar="ID",
                     help="build this slide from the reserve into the deck (an id from reserve.json, rv-<type>-<hash>; repeatable): it is checked like any "
-                         "slide and the cap rises by one for it. An id the reserve does not hold is refused")
+                         "slide and the target rises by one for it. An id the reserve does not hold, or one past the 15-slide ceiling, is refused")
     ap.add_argument("--audience", choices=("review", "client"), default="review",
                     help="client: drop agency notes and fail the gate on any agency-only text left on screen")
     ap.add_argument("--animate", choices=("auto", "click"), help="native PowerPoint animations: builds play on their own, or one per click")

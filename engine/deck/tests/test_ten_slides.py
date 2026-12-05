@@ -69,7 +69,7 @@ def test_the_switch_is_on_by_default(monkeypatch):
     assert spec.flag_on("DECK_RESERVE")
     monkeypatch.setenv("DECK_RESERVE", "0")
     assert not spec.flag_on("DECK_RESERVE")
-    assert spec.PRESENT_MAX == spec.SKETCH_MAX_SLIDES == 10
+    assert spec.PRESENT_MAX == spec.SKETCH_MAX_SLIDES == 10 and spec.PRESENT_CEILING == 15
 
 
 def test_a_pitch_presents_at_most_ten_and_holds_the_rest_as_data(monkeypatch):
@@ -84,8 +84,8 @@ def test_a_pitch_presents_at_most_ten_and_holds_the_rest_as_data(monkeypatch):
     assert len(pres) == spec.PRESENT_MAX == 10
     assert "appendix" not in _types(deck)   # no divider, no To supply divider
     assert _types(deck)[len(pres):] == [t for t in _types(deck)[len(pres):] if t in ("requirement_trace", "appendix_sources")]
-    assert deck["meta"]["present"] == {"max_slides": 10, "default": 10, "source": "at most 10 unless more are asked for",
-                                       "presented": 10, "reserved": len(deck["reserve"])}
+    assert deck["meta"]["present"] == {"target": 10, "limit": 15, "default": 10, "ceiling": 15, "source": "the deck aims at 10",
+                                       "limit_source": "a deck never presents more than 15", "presented": 10, "reserved": len(deck["reserve"])}
     held = [it["type"] for it in deck["reserve"]]
     content = lambda d: sorted(d["slides"][x]["type"] for x in d["order"] if d["slides"][x]["type"] not in ("appendix", "requirement_trace", "appendix_sources"))
     assert sorted(content(deck) + held) == content(old)   # every slide the old build held is presented or in the reserve
@@ -143,36 +143,50 @@ def test_a_full_deck_has_no_reserve(cap_on):
 
 # ---------------------------------------------------------------- asking for more
 
-def test_asking_for_more_raises_the_cap(cap_on):
-    """A request's max_slides replaces the ten; a deck that has more to present presents up to it, and it validates."""
+def test_asking_for_more_raises_the_target_never_past_fifteen(cap_on):
+    """A request's max_slides replaces the ten as the target; a deck that has more to present presents up to it, and it validates. An ask
+    past 15 is held to 15 with a note (the Lumen deck has 16 to give: 15 are presented)."""
     deck = _build(present={"max_slides": 14})
-    assert len(_presented(deck)) == 14 and deck["meta"]["present"]["max_slides"] == 14 and deck["meta"]["present"]["asked"] == 14
+    assert len(_presented(deck)) == 14 and deck["meta"]["present"]["target"] == 14 and deck["meta"]["present"]["asked"] == 14
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length"]
+    most = _build(present=assemble.check_present_ask(40))
+    assert len(_presented(most)) == 15 and most["meta"]["present"]["target"] == 15 and "never presents more than 15" in most["meta"]["present"]["note"]
     assert len(_presented(_build(present={"max_slides": 8}))) == 8   # fewer is an ask too
-    short = _build(present={"max_slides": 6})   # but the spine (cover, objective, insight, idea, team, investment...) never leaves: over, and said
-    assert len(_presented(short)) == 8 and [f for f in validate.run(short, _inp()) if f["check"] == "pitch_length" and f["level"] == "error"]
+    short = _build(present={"max_slides": 6})   # but the spine (cover, objective, insight, idea, team, investment...) never leaves:
+    F = [f for f in validate.run(short, _inp()) if f["check"] in ("pitch_length", "pitch_cap")]   # past the target, a warning that says why
+    assert len(_presented(short)) == 8 and short["meta"]["present"]["why"].startswith("8 slides cannot move")
+    assert [(f["check"], f["level"]) for f in F] == [("pitch_cap", "warn")] and "8 slides cannot move" in F[0]["message"]
 
 
 def test_a_length_in_the_persons_own_words_is_an_ask():
-    """'A 14-slide deck' in the prompt asks for 14; a limit the buyer, the brief or a document states stays a maximum; a hard type's own
-    max (a tender's 18) caps any ask; with nothing stated the cap is the default ten."""
+    """'A 14-slide deck' in the prompt sets the target at 14, '20 slides' is held to 15 with a note; a limit the buyer, the brief or a
+    document states is a lower ceiling no ask passes; a hard type's own max (a credentials deck's 14) too; nothing stated: aim at 10,
+    never past 15."""
     L = lambda n, src: {"max_slides": n, "minutes": 30, "source": src}
-    assert assemble.present_cap(L(18, "profile"))["max_slides"] == 10
-    assert assemble.present_cap(L(14, "the prompt's stated limit"))["max_slides"] == 14
-    assert assemble.present_cap(L(8, "the buyer's stated limit"))["max_slides"] == 8
-    assert assemble.present_cap(L(20, "the buyer's stated limit"))["max_slides"] == 10
-    assert assemble.present_cap(L(8, "the buyer's stated limit"), {"max_slides": 14}) == {"max_slides": 8, "default": 10, "source": "the buyer's stated limit", "asked": 14}
-    tender = profiles.load("tender_response")
-    assert assemble.present_cap(L(18, "profile"), {"max_slides": 25}, tender)["max_slides"] == 18
-    assert assemble.present_cap(L(18, "profile"), {"max_slides": 25}, profiles.load("agency_pitch"))["max_slides"] == 25
-    assert assemble.present_cap(L(10, "a sketch: built from a short prompt alone"), {"max_slides": 12})["max_slides"] == 12
+    def cap(*a):
+        p = assemble.present_cap(*a)
+        return p["target"], p["limit"]
+    assert cap(L(18, "profile")) == (10, 15)
+    assert cap(L(14, "the prompt's stated limit")) == (14, 15)
+    over = assemble.present_cap(L(20, "the prompt's stated limit"))
+    assert (over["target"], over["limit"]) == (15, 15) and over["note"] == "20 slides were asked for: a deck never presents more than 15"
+    assert cap(L(8, "the buyer's stated limit")) == (8, 8)
+    assert cap(L(20, "the buyer's stated limit")) == (10, 15)
+    assert assemble.present_cap(L(8, "the buyer's stated limit"), {"max_slides": 14}) == {
+        "target": 8, "limit": 8, "default": 10, "ceiling": 15, "source": "the buyer's stated limit", "limit_source": "the buyer's stated limit", "asked": 14}
+    assert cap(L(18, "profile"), {"max_slides": 15}, profiles.load("tender_response")) == (15, 15)   # its own 18 is past the ceiling
+    assert cap(L(14, "profile"), {"max_slides": 15}, profiles.load("credentials")) == (14, 14)
+    assert cap(L(18, "profile"), {"max_slides": 15}, profiles.load("agency_pitch")) == (15, 15)
+    assert cap(L(10, "a sketch: built from a short prompt alone"), {"max_slides": 12}) == (12, 15)
 
 
 def test_the_ask_is_checked():
-    """max_slides is a whole number from 3 to 30; add lists reserve ids. Anything else is refused before any build."""
+    """max_slides is a whole number of at least 3, held to 15 above it (the number asked is kept for the note); add lists reserve ids.
+    Anything else is refused before any build."""
     assert assemble.check_present_ask(12, ["rv-audience-ca00d001"]) == {"max_slides": 12, "add": ["rv-audience-ca00d001"]}
+    assert assemble.check_present_ask(31) == {"max_slides": 15, "held_from": 31} and assemble.check_present_ask(15) == {"max_slides": 15}
     assert assemble.check_present_ask() == {}
-    for bad in (2, 31, "12", True, 12.0):
+    for bad in (2, 0, -4, "12", True, 12.0):
         with pytest.raises(assemble.ReserveError):
             assemble.check_present_ask(bad)
     for bad in (["s03"], ["rv-Audience-1234"], "rv-audience-ca00d001", [3]):
@@ -180,15 +194,18 @@ def test_the_ask_is_checked():
             assemble.check_present_ask(None, bad)
 
 
-# ---------------------------------------------------------------- over the cap is an error
+# ---------------------------------------------------------------- past the target a warning, past the ceiling an error
 
-def test_presenting_past_the_cap_is_an_error_and_the_old_build_only_warned(cap_on):
-    """Over the cap is a pitch_length ERROR with the cap on (asking for more is the way out); the same story length was not an error before."""
+def test_past_the_target_warns_and_past_the_ceiling_is_an_error(cap_on):
+    """Past the target (10) a pitch_cap warning; past the limit in force (15, or a lower buyer's or type's limit) a pitch_length ERROR;
+    without the reserve the same story length was neither."""
     deck = _build()
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length"]
-    deck["meta"]["present"]["max_slides"] = 8
-    f = [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length"]
-    assert f and f[0]["level"] == "error" and "at most 8" in f[0]["message"] and "ask for more slides" in f[0]["message"]
+    level = lambda: [(f["check"], f["level"], f["message"]) for f in validate.run(deck, _inp()) if f["check"] in ("pitch_length", "pitch_cap")]
+    deck["meta"]["present"]["target"] = 8
+    assert [x[:2] for x in level()] == [("pitch_cap", "warn")] and "aims at 8" in level()[0][2]
+    deck["meta"]["present"].update(limit=9, limit_source="the buyer's stated limit")
+    assert [x[:2] for x in level()] == [("pitch_length", "error")] and "never presents more than 9 (the buyer's stated limit)" in level()[0][2]
     del deck["meta"]["present"]
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length" and f["level"] == "error"]
 
@@ -205,7 +222,7 @@ def test_a_slide_asked_for_is_built_into_the_deck(cap_on):
     titles = [deck["slides"][x]["title"] for x in pres]
     assert len(pres) == 11 and it["title"] in titles and titles.index(it["title"]) == it["place"]
     assert deck["slides"][pres[-1]]["type"] in ("next_step", "ask", "close", "investment")
-    assert deck["meta"]["present"]["max_slides"] == 11 and deck["meta"]["present"]["added"] == [{"id": it["id"], "type": it["type"], "title": it["title"]}]
+    assert deck["meta"]["present"]["target"] == 11 and deck["meta"]["present"]["added"] == [{"id": it["id"], "type": it["type"], "title": it["title"]}]
     assert it["id"] not in {i["id"] for i in deck["reserve"]} and len(deck["reserve"]) == len(base["reserve"]) - 1
     F = validate.run(deck, _inp())
     assert validate.summary(F)["pass"] and not [f for f in F if f["check"] == "pitch_length"]
@@ -216,17 +233,21 @@ def test_a_slide_asked_for_is_built_into_the_deck(cap_on):
     assert len(rows(deck)) >= len(rows(base)) and set(map(str, rows(base))) <= set(map(str, rows(deck)))   # the Sources list now covers the built slide too
 
 
-def test_an_id_the_reserve_does_not_hold_is_refused(cap_on):
+def test_an_id_the_reserve_does_not_hold_or_past_the_ceiling_is_refused(cap_on):
     with pytest.raises(assemble.ReserveError, match="not in this deck's reserve"):
         _build(present={"add": ["rv-audience-00000000"]})
+    full = _build(present={"max_slides": 15})   # 15 presented: no slide more, whatever is asked
+    assert len(_presented(full)) == 15 and full["reserve"]
+    with pytest.raises(assemble.ReserveError, match="never more than 15"):
+        _build(present={"max_slides": 15, "add": [full["reserve"][0]["id"]]})
 
 
 # ---------------------------------------------------------------- the types: mandatory requirements, scored criteria, investor gaps
 
 def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
-    """The cover and each mandatory requirement's only presented slide count toward the cap and never leave the story; a scored
-    criterion's only answer is brought back from behind the divider (the buyer scores the deck, not the reserve). When that leaves the
-    story over the cap, pitch_length says so (ask for more slides) rather than hide the answer."""
+    """The cover and each mandatory requirement's only presented slide count toward the target and never leave the story; a scored
+    criterion's only answer is brought back from behind the divider (the buyer scores the deck, not the reserve). When that holds the
+    story past the target, the build goes past it (never past 15), says why, and pitch_length is a warning, not an error."""
     st = _st(TYPES / "tender_response")   # a buyer-mandatory requirement only the timeline answers (a slide the trim moves first)
     st["a"]["requirements"].append({"id": "r_m1", "kind": "mandatory", "text": "Show the delivery timeline", "ref": "prompt:4", "homes": ["timeline"]})
     deck, inp = _type_build("tender_response", st=st)
@@ -238,8 +259,9 @@ def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
     assert mandatory and not {r for it in deck["reserve"] for r in it["requirements"] if r in mandatory} - shown   # never answered only in the reserve
     F = validate.run(deck, inp)
     assert not [f for f in F if f["check"] == "criteria_map"]
-    over = len(pres) > deck["meta"]["present"]["max_slides"]
-    assert bool([f for f in F if f["check"] == "pitch_length" and f["level"] == "error"]) == over
+    pr = deck["meta"]["present"]
+    assert pr["target"] == 10 and pr["limit"] == 15 and 10 < len(pres) <= 15 and pr["why"]
+    assert not [f for f in F if f["check"] == "pitch_length"] and [f["level"] for f in F if f["check"] == "pitch_cap"] == ["warn"]   # the tender's strict error is for its limit
     asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": len(pres)})
     assert validate.summary(validate.run(asked, inp2))["pass"]
 
@@ -264,8 +286,9 @@ def test_run_deck_writes_the_reserve_and_builds_a_slide_on_request(cap_on, demo_
     out = build_demo(st, tmp_path / "one", "--until", "deck")
     deck = json.loads((out / "deck.json").read_text())
     rv = json.loads((out / "reserve.json").read_text())
-    assert rv["reserve"] == deck["reserve"] and rv["present"] == deck["meta"]["present"] == {**rv["present"], "max_slides": 10}
+    assert rv["reserve"] == deck["reserve"] and rv["present"] == deck["meta"]["present"] == {**rv["present"], "target": 10, "limit": 15}
     assert len(validate.presented(deck)) == rv["present"]["presented"] and "appendix" not in [deck["slides"][x]["type"] for x in deck["order"]]
+    assert not [f for f in json.loads((out / "validation.json").read_text()) if f["check"] == "pitch_length" and f["level"] == "error"]   # 3 asked routes: 11, a warning
     pick = rv["reserve"][0]
     out2 = build_demo(st, tmp_path / "two", "--until", "deck", "--add-slide", pick["id"])
     deck2 = json.loads((out2 / "deck.json").read_text())
@@ -274,7 +297,9 @@ def test_run_deck_writes_the_reserve_and_builds_a_slide_on_request(cap_on, demo_
     with pytest.raises(SystemExit, match="not in this deck's reserve"):
         build_demo(st, tmp_path / "three", "--until", "deck", "--add-slide", "rv-idea-00000000")
     with pytest.raises(SystemExit, match="max_slides"):
-        build_demo(st, tmp_path / "four", "--until", "deck", "--max-slides", "40")
+        build_demo(st, tmp_path / "four", "--until", "deck", "--max-slides", "2")
+    out5 = build_demo(st, tmp_path / "five", "--until", "deck", "--max-slides", "40")   # held to 15, said
+    assert json.loads((out5 / "reserve.json").read_text())["present"]["note"] == "40 slides were asked for: a deck never presents more than 15"
     assert not (tmp_path / "three" / "deck.json").exists() and not (tmp_path / "four" / "deck.json").exists()
 
 
@@ -295,6 +320,6 @@ def test_the_server_passes_the_ask_and_refuses_a_bad_one(tmp_path, monkeypatch):
     assert argv[argv.index("--max-slides") + 1] == "12" and argv[argv.index("--add-slide") + 1] == "rv-audience-ca00d001"
     s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay"}, cfg), None)
     assert not {"--max-slides", "--add-slide"} & set(seen[1])
-    for bad in ({"max_slides": 99}, {"max_slides": "ten"}, {"add_slides": ["s04"]}):
+    for bad in ({"max_slides": 2}, {"max_slides": "ten"}, {"add_slides": ["s04"]}):
         with pytest.raises(srv.Refused):
             srv.validate_request({"doc": "doc", "inputs": {**INPUTS, **bad}, "mode": "replay"}, cfg)
