@@ -668,3 +668,49 @@ def test_malformed_profiles_give_errors_not_exceptions():
     bad(lambda p: p["spine"].append([1]))
     bad(lambda p: p["length"].__setitem__("max_slides", True))
     bad(lambda p: p["length"].__setitem__("min_slides", True))
+
+
+# ---------------------------------------------------------------- a hard length cap trims instead of failing
+
+def _capped(pid: str, cap: int):
+    """The type's fixture deck built with its own max_slides lowered to ``cap`` (source 'profile', so no stated limit is read)."""
+    prof = copy.deepcopy(profiles.load(pid))
+    prof["length"]["max_slides"] = cap
+    prof["length"]["respect_stated_limit"] = False   # the fixture's buyer text states 20 slides: the profile's own cap is what is tested
+    return _build(pid, prof, inp=_no_sketch(_inputs(pid)))
+
+
+def test_a_tender_over_its_own_cap_is_trimmed_behind_the_divider_not_failed():
+    """A tender's length is a hard rule (pitch_length is an error): over its profile max the assembler moves the lowest-priority presented
+    slides behind the Appendix divider, in the built order, and the deck no longer fails pitch_length."""
+    full, _ = _build("tender_response", inp=_no_sketch(_inputs("tender_response")))
+    n = len(_presented(full))
+    assert n > 6
+    deck, inp = _capped("tender_response", n - 2)
+    assert len(_presented(deck)) <= n - 2 < n
+    assert not [f for f in validate.run(deck, inp) if f["check"] == "pitch_length"]
+    assert len(deck["order"]) == len(full["order"])   # nothing dropped: the rest waits behind the divider
+    moved = [t for t in _types(deck)[len(_presented(deck)) + 1:] if t in spec.TRIM_ORDER]
+    assert moved
+    pres = _presented(deck)
+    assert [t for t in _types(full) if t in pres] == pres   # the story keeps its order
+
+
+def test_trim_never_moves_the_only_slide_that_carries_a_mandatory_requirement():
+    """A slide that is the only presented carrier of a buyer-mandatory requirement stays; the story stays over the cap rather than lose it."""
+    S = [{"type": t, "requirements": r, "blocks": []} for t, r in (("title", []), ("process", ["R1"]), ("guardrails", ["R2"]), ("timeline", ["R3"]), ("idea", []))]
+    story, backup = assemble._trim(S, list(S), [], 3, mandatory={"R1", "R2"})
+    assert [x["type"] for x in story] == ["title", "process", "guardrails", "idea"]   # over the limit rather than move a mandatory's only slide
+    assert "timeline" in [x["type"] for x in backup] and "process" not in [x["type"] for x in backup] and "guardrails" not in [x["type"] for x in backup]
+    # a mandatory requirement a second presented slide also carries does not hold a slide back
+    S2 = [{"type": t, "requirements": r, "blocks": []} for t, r in (("title", ["R1"]), ("process", ["R1"]), ("idea", []))]
+    story2, backup2 = assemble._trim(S2, list(S2), [], 2, mandatory={"R1"})
+    assert [x["type"] for x in backup2] == ["process"]
+
+
+def test_trim_never_moves_the_only_slide_that_carries_a_mandated_message():
+    """A slide whose lines are the only presented carrier of a mandated message stays."""
+    S = [{"type": "title", "blocks": []}, {"type": "execution", "blocks": [{"kind": "text", "text": "Every thank you is made here"}]},
+         {"type": "process", "blocks": [{"kind": "bullets", "items": [["a", "b"]]}]}]
+    story, backup = assemble._trim(S, list(S), [], 2, messages=[{"req": "R9", "line": "Every thank you is made here"}])
+    assert [x["type"] for x in backup] == ["process"]

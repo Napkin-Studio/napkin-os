@@ -1385,7 +1385,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
     if sketch:
         meta = {**meta, "sketch": {"label": spec.SKETCH_LABEL, "tier": inp.built_from["tier"], "max_slides": spec.SKETCH_MAX_SLIDES,
                                    "why": "built from a prompt, or a prompt and a little document text, alone: a sketch to check and extend"}}
-    cap = length["max_slides"] if limited and fmt == "pitch" else None
+    hard = (profile or {}).get("strict", {}).get("pitch_length") == "error"   # a type whose length is a hard rule (tender, credentials): its own max is a cap too
+    cap = length["max_slides"] if (limited or hard) and fmt == "pitch" else None
     deck = {"meta": {**meta, "built_at": _dt.datetime.now().isoformat(timespec="seconds"),
                      "research_doc_id": inp.research_doc_id, "coverage": inp.coverage, "built_from": inp.built_from},
             "requirements": {r["id"]: r for r in reqs}, "scoring": scoring or [], "messages": messages or [],
@@ -1422,7 +1423,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                 sl["requirements"].append(r["id"])
     if spine:   # after mapping, so a slide dropped by the profile has already passed its requirements to the others
         S = _arrange_spine(S, profile, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"},
-                           routes_asked(reqs), messages or [], scoring or [], fmt, cap, production)
+                           routes_asked(reqs), messages or [], scoring or [], fmt, cap, production,
+                           mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"})
     elif fmt == "pitch":   # after mapping, so merged slides carry both slides' requirements
         rec = profiles.recipe(profile, fmt) if profile and profiles.recipes_on() else None   # deck-types: the type's target (flag off: spec.PITCH_TARGET)
         S = _arrange_pitch(S, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"}, routes_asked(reqs), messages or [], cap,
@@ -1611,6 +1613,21 @@ def _carried(slide: dict, messages: list) -> set:
     text = spec.norm_text(" ".join(str(v) for b in slide["blocks"] for k, v in b.items() if k in ("text", "answer", "from", "to"))
                           + " " + " ".join(" ".join(map(str, b.get("lines") or [])) for b in slide["blocks"]))
     return {m["req"] for m in messages if any(p in text for p in spec.message_parts(m.get("line", "")))}
+
+
+def _carried_all(slide: dict, messages: list) -> set:
+    """Like _carried, but over every string a slide's blocks hold (bullet items, rows and tables too: where the validator reads a message line)."""
+    def strings(v):
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, dict):
+            for w in v.values():
+                yield from strings(w)
+        elif isinstance(v, (list, tuple)):
+            for w in v:
+                yield from strings(w)
+    text = spec.norm_text(" ".join(strings(slide.get("blocks") or [])))
+    return {m["req"] for m in messages if any(p and p in text for p in spec.message_parts(m.get("line", "")))}
 
 
 _FILM_TITLE = re.compile(r"(?<!\w)(?:film|films|tv|television|cinema|broadcast|bvod|video|videos|youtube|tiktok|reel|reels|\d+[- ]?(?:second|sec|s)\b)", re.I)
@@ -2167,17 +2184,25 @@ def _fill_story(S: list, story: list, backup: list, size: int | None, keep: set)
     return story, backup
 
 
-def _trim(S: list, story: list, backup: list, limit: int | None, order: tuple | None = None, keep: set | None = None) -> tuple:
+def _trim(S: list, story: list, backup: list, limit: int | None, order: tuple | None = None, keep: set | None = None, mandatory: set | None = None, messages: list | None = None) -> tuple:
     """Hold a presented story to ``limit`` slides: while it is longer, the last slide of the first type in
     spec.TRIM_ORDER that the story holds moves behind the divider (the backup keeps the built order). A story
     with nothing left to move stays over the limit, and pitch_length says so. Nothing is reworded or dropped. A slide in ``keep`` (by
-    identity: show the work's idea and first executions) never moves."""
+    identity: show the work's idea and first executions) never moves. A slide that is the only presented one carrying a
+    requirement in ``mandatory`` (ids the buyer marked mandatory), or the only one whose lines carry a mandated message in ``messages``, never moves
+    either: the requirement or message would lose its place on screen."""
     if not limit:
         return story, backup
     story, backup = list(story), list(backup)
+    def sole(x):
+        """True when ``x`` is the only presented slide carrying a mandatory requirement."""
+        others = [y for y in story if y is not x]
+        if any(r in (mandatory or ()) and not any(r in (y.get("requirements") or []) for y in others) for r in x.get("requirements") or []):
+            return True
+        return bool(messages) and bool(_carried_all(x, messages) - {m for y in others for m in _carried_all(y, messages)})
     while len(story) > limit:
         for t in order or spec.TRIM_ORDER:
-            hit = [x for x in story if x["type"] == t and not x.get("beat_kept") and id(x) not in (keep or ())]   # a beat in the person's storyline stays (deck-beat-editor)
+            hit = [x for x in story if x["type"] == t and not x.get("beat_kept") and id(x) not in (keep or ()) and not sole(x)]   # a beat in the person's storyline stays (deck-beat-editor)
             if hit:
                 story = [y for y in story if y is not hit[-1]]   # by identity: two slides can hold equal content
                 backup.append(hit[-1])
@@ -2293,7 +2318,8 @@ def _slide_rank(slide: dict, scoring: list) -> int | None:
     return _criteria_rank(slide["type"], scoring)
 
 
-def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, messages: list, scoring: list, fmt: str, limit: int | None = None, production: bool = False) -> list:
+def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, messages: list, scoring: list, fmt: str, limit: int | None = None, production: bool = False,
+                   mandatory: set | None = None) -> list:
     """Order and filter slides by a profile. Slides of a type outside ``spine`` and ``appendix`` are dropped
     (a requirement that only they answered is then reported by requirement_map, at the profile's level).
     The presented story follows the spine order (a repeated type keeps its built order); the types in
@@ -2347,9 +2373,9 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
             story, backup = show_work.agency_story(S, _work_first(S, _shown_executions(S, messages, production)), size, routes, mode=mode)
         else:
             story, backup = _trim(S, story, backup, limit, order=show_work.TRIM_ORDER,
-                                  keep=show_work.keep_set(S, _shown_executions(S, messages, production), routes))
+                                  keep=show_work.keep_set(S, _shown_executions(S, messages, production), routes), mandatory=mandatory, messages=messages)
     elif pitch:
-        story, backup = _trim(S, story, backup, limit)
+        story, backup = _trim(S, story, backup, limit, mandatory=mandatory, messages=messages)
     if not pitch or not backup:
         return story
     divider = _slide("appendix", "Appendix", [{"kind": "text", "text": "Backup for questions: everything this presentation rests on."}], status="from_source")
