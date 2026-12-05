@@ -2194,7 +2194,8 @@ var IdeationLogic = (function () {
   // ── reading the board ──────────────────────────────────────────────────
   function boardOf(data) {
     var b = isObj(data && data.board) ? data.board : {};
-    return { ideas: isObj(b.ideas) ? b.ideas : {}, themes: isObj(b.themes) ? b.themes : {}, people: isObj(b.people) ? b.people : {}, undo: arr(b.undo).filter(isObj) };
+    return { ideas: isObj(b.ideas) ? b.ideas : {}, themes: isObj(b.themes) ? b.themes : {}, people: isObj(b.people) ? b.people : {}, undo: arr(b.undo).filter(isObj),
+      dismissed: arr(b.dismissed).filter(function (x) { return typeof x === 'string'; }) };
   }
   function lookOf(data) { return isObj(data && data.board_look) ? data.board_look : {}; }
   /** Every card, oldest first (by when it was made, then its id): the order families are laid out in. */
@@ -2305,6 +2306,12 @@ var IdeationLogic = (function () {
       return JSON.stringify(d.proposed_value) === JSON.stringify(current == null ? null : current) ? null : d;
     }
     return null;
+  }
+  /** The proposals set aside: those ignored on this screen, and those on board.dismissed (ignored before a reload). */
+  function ignoredOf(data, ui) {
+    var o = assign({}, (ui && ui.ignored) || {});
+    boardOf(data).dismissed.forEach(function (id) { o[id] = 1; });
+    return o;
   }
   function agentOfDecision(d) { var m = /run_ideation@\d+\/([a-z]+)/.exec(String((d && d.agent) || '')); return m && AGENTS[m[1]] ? m[1] : 'review'; }
   /** A card a person placed: its theme was last written by a person (the chain), or, before the chain has loaded, its `placed` flag. */
@@ -2507,9 +2514,15 @@ var IdeationLogic = (function () {
         if ((m = /^board\.themes\.(th_[0-9a-f]+)\.name$/.exec(path))) return boardAct(data, ui, { a: 'name_theme', id: m[1], text: p.proposed_value, reasoning: reasoning, cites: [p.id] }, env);
         return null;
       }
-      case 'ignore_proposal':
-        // Ignoring a proposal changes nothing in the document (middleware-api §10.5); it is set aside on this screen only.
-        return e.decision ? { ui: { ignore: e.decision }, said: said('Ignored. It stays where you put it.') } : null;
+      case 'ignore_proposal': {
+        // Ignoring a proposal changes nothing it targets (middleware-api §10.5): its id goes on board.dismissed, the person's decision,
+        // so it stays ignored after a reload, as Brief's dismissed_proposals.
+        var ip = arr(ui && ui.chain).filter(function (d) { return d && d.id === e.decision && d.action === 'propose'; })[0];
+        if (!e.decision || !/^d_[A-Za-z0-9]{1,40}$/.test(e.decision)) return null;
+        var gone = arr(B.dismissed).filter(function (x) { return x !== e.decision; }).concat([e.decision]).slice(-200);
+        return { writes: [decide(data, 'ignore_proposal', [['board.dismissed', gone]], 'Ignored the ' + (ip ? AGENTS[agentOfDecision(ip)].name : 'agent') + '’s proposal; kept it as it is.', null, { cites: [e.decision] })],
+          ui: { ignore: e.decision }, said: said('Ignored. It stays where you put it.') };
+      }
       case 'add_person': {
         var name = clean(e.text, MAX.name);
         if (!name) return null;
@@ -2883,7 +2896,7 @@ var IdeationLogic = (function () {
     h += '<div class="seg" role="group" aria-label="What kind of card this is">' + KINDS.map(function (k) { return '<button type="button" data-setkind="' + k.key + '" aria-pressed="' + (kindOf(i.kind).key === k.key) + '">' + esc(k.name) + '</button>'; }).join('') + '</div>';
     if (!a) h += sec('Said by', '<div class="seg" role="group" aria-label="Who said it">' + peopleList(data).filter(function (p) { return !p.out || p.id === i.who; }).map(function (p) { return '<button type="button" data-setwho="' + attr(p.id) + '" aria-pressed="' + (i.who === p.id) + '">' + esc(p.name) + '</button>'; }).join('') + '</div>');
     // A proposal beside a card a person placed: what an agent would do instead (contract §4, Held).
-    var pr = ui.chain && ui.docId ? proposalAt(ui.chain, ui.docId, 'board.ideas.' + i.id + '.theme', i.theme, ui.ignored) : null, pt = pr ? themeOf(data, pr.proposed_value) : null;
+    var pr = ui.chain && ui.docId ? proposalAt(ui.chain, ui.docId, 'board.ideas.' + i.id + '.theme', i.theme, ignoredOf(data, ui)) : null, pt = pr ? themeOf(data, pr.proposed_value) : null;
     if (pr && pt) h += '<div class="sug" style="margin-top:6px"><span class="lbl">' + esc(AGENTS[agentOfDecision(pr)].name + ' proposes') + '</span><span>' + esc('The ' + AGENTS[agentOfDecision(pr)].name + ' would put this in ' + q(pt.name) + '. You placed it, so it stays where it is unless you accept.') + '</span>' +
       '<div class="ib-row2">' + btn('abtn', 'Accept', 'data-dark="yes" data-prop-ok="' + attr(pr.id) + '"') + btn('abtn', 'Ignore', 'data-prop-no="' + attr(pr.id) + '"') + '</div></div>';
     h += sec('Rests on', cites.map(function (c) { return srcRow(c, data); }).join('') + (!cites.length && !sugs.length ? '<p class="note">' + esc(linked(data) ? 'Nothing from the brief or the research is tied to this card yet.' : 'No brief or research is linked, so this card rests on nothing yet.') + '</p>' : '') +
@@ -2915,7 +2928,7 @@ var IdeationLogic = (function () {
   function themePane(data, ui, st, M) {
     var t = M.selTheme, mates = liveIdeas(data).filter(function (i) { return i.theme === t.id; }), unnamed = t.name === NEW_THEME, busy = busyJob(ui);
     var by = t.named_by === 'person' ? (unnamed ? 'Made by the room. Not named yet.' : 'Named by you. An agent can rewrite the line under it, never the name.') : (isObj(t.was) ? 'Redesigned by the Review agent from the cards in it.' : 'Found by the Review agent under the cards.');
-    var pr = ui.chain && ui.docId ? proposalAt(ui.chain, ui.docId, 'board.themes.' + t.id + '.name', t.name, ui.ignored) : null;
+    var pr = ui.chain && ui.docId ? proposalAt(ui.chain, ui.docId, 'board.themes.' + t.id + '.name', t.name, ignoredOf(data, ui)) : null;
     var h = '<section class="pane" data-p="theme"><span class="lbl">' + esc('Theme · ' + cardsWord(mates.length)) + '</span><p class="ib-quote" data-big="yes">' + esc(t.name) + '</p>' + (text(t.line) ? '<p class="pane-s">' + esc(t.line) + '</p>' : '') + '<p class="note">' + esc(by) + '</p>';
     if (pr && typeof pr.proposed_value === 'string') h += '<div class="sug"><span class="lbl">' + esc(AGENTS[agentOfDecision(pr)].name + ' proposes') + '</span><span>' + esc('A name for it: ' + q(pr.proposed_value) + '. The name is yours, so it changes only if you accept.') + '</span><div class="ib-row2">' + btn('abtn', 'Accept', 'data-dark="yes" data-prop-ok="' + attr(pr.id) + '"') + btn('abtn', 'Ignore', 'data-prop-no="' + attr(pr.id) + '"') + '</div></div>';
     h += arr(t.rests_on).map(function (c) { return srcRow(c, data); }).join('');

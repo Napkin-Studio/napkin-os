@@ -2707,6 +2707,16 @@
             "$ref": "#/definitions/undo_entry"
           },
           "maxItems": 20
+        },
+        "dismissed": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^d_[A-Za-z0-9]{1,40}$"
+          },
+          "uniqueItems": true,
+          "maxItems": 200,
+          "description": "Proposals a person ignored: the ids of the agents' `propose` decisions, so an ignored proposal stays ignored after a reload (Brief's dismissed_proposals). Only a person writes it."
         }
       },
       "required": [

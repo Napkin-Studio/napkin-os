@@ -197,7 +197,7 @@ def _place(path) -> str:
     head = parts[0]
     if head == "board" and len(parts) > 1:
         return {"ideas": "A card", "themes": "A theme", "people": "A person in the room", "board_look": "The board's layout",
-                "undo": "The undo list"}.get(parts[1], "The board")
+                "undo": "The undo list", "dismissed": "The ignored proposals"}.get(parts[1], "The board")
     if head in ("focus", "run", "spread", "review") and len(parts) > 1 and parts[1] in NOUN and len(parts) > 2 and isinstance(parts[2], int):
         return f"{NOUN[parts[1]].capitalize()} {parts[2] + 1}"
     if len(parts) > 1 and isinstance(parts[1], int):

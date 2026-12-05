@@ -57,6 +57,7 @@ after a prefix (a key containing letters such as "eur" or "cost" would trip the 
 | `themes{id_theme}` (≤12) | `name*` (1-60), `line` (≤240), `rests_on` (≤8), `named_by*` (`person`, `agent`), `order*` (0-11), `was` (`{name, line}`: what a redesign replaced, for undo) |
 | `people{id_person}` (≤12) | `name*` (1-40), `out` (taken out; their cards keep the name), `you` (the signed-in person) |
 | `undo` (≤20) | `{label, writes: [{path, before}]}`: undo is a new write that puts `before` back |
+| `dismissed` (≤200) | the ids of `propose` decisions a person ignored (Brief's `dismissed_proposals`): an ignored proposal stays ignored after a reload |
 
 **`board_look`** (top-level, `x-clan-appearance`: the host rolls appearance writes into one entry and reads that flag on
 top-level members only): `cards{id_idea: {x, y}}` (a card a person dragged), `zoom`, `show` (`all`, `room`), `arrange`
@@ -70,8 +71,8 @@ is a Territories `cite` (`brief:<field>`, `f_…`, `fi_…`, `x_…`) or an `id_
 **A person** (the app, `window.clan.patchData(path, value, {actor: 'human', action, rationale, pinned: true})`), one
 decision per write, on the leaf path: `add_idea`, `edit_idea`, `set_kind`, `set_who`, `set_aside`, `restore_idea`,
 `build_idea` (a card with `parents`, no model), `combine_mine`, `move_idea` (sets `theme` and `placed: true`),
-`make_theme`, `name_theme` (sets `named_by: person`), `accept_source`, `ignore_source`, `add_person`, `take_out`,
-`undo`. `board_look` is appearance: no reason needed, one rolling entry. **Adding a card never calls the middleware.**
+`make_theme`, `name_theme` (sets `named_by: person`), `accept_source`, `ignore_source`, `accept_proposal`,
+`ignore_proposal` (adds the proposal's id to `board.dismissed`, citing it), `add_person`, `take_out`, `undo`. `board_look` is appearance: no reason needed, one rolling entry. **Adding a card never calls the middleware.**
 
 **An agent** (the middleware, `run_ideation@1`): one decision per card, theme or campaign it makes, `kind: edit`,
 `agent: <handler>/<key>`, e.g. `run_ideation@1.0/core` (`core`, `feel`, `opposite`, `adjacent`, `outside`, `review`), `action` the step's verb
@@ -81,7 +82,7 @@ on), `reasoning`. A patch path no decision names is refused by the job (Brief's 
 
 **Held.** A leaf path is held when the newest decision that wrote it is a person's (`docs/contracts/middleware-api.md`
 §10.5). No agent step writes a held path. Where an agent would put a held card in another theme, or name a held theme
-differently, it records `action: propose` with `proposed_value` instead; the app offers Accept or Ignore.
+differently, it records `action: propose` with `proposed_value` instead; the app offers Accept or Ignore (Ignore is kept on `board.dismissed`).
 
 ## 5. Steps on `run_ideation@1`
 

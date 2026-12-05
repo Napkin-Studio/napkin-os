@@ -501,6 +501,17 @@ test('a proposal beside a card a person placed shows Accept and Ignore; acceptin
   eq(c[1].cites, ['d_PROP1'])
   assert.equal(c[1].reasoning.because[0].cites[0], 'd_PROP1')
   assert.doesNotMatch(L.view(d, ui0({ chain, sel: 'id_9113c50a', ignored: { d_PROP1: 1 } })), /data-prop-ok/, 'ignored here')
+  // Ignore is the person's decision on board.dismissed, citing the proposal: after a reload it stays ignored.
+  const ig = L.act(d, ui0({ chain }), { a: 'ignore_proposal', decision: 'd_PROP1' }, ENV)!
+  const ic = callsOf(ig, d).calls[0] as [string, unknown, Doc]
+  assert.equal(ic[0], 'board.dismissed')
+  eq(ic[1], ['d_PROP1'])
+  assert.equal(ic[2].action, 'ignore_proposal')
+  eq(ic[2].cites, ['d_PROP1'])
+  const reloaded = doc(FIX.themed)
+  reloaded.board.dismissed = ['d_PROP1']
+  assert.doesNotMatch(L.view(reloaded, ui0({ chain, sel: 'id_9113c50a' })), /data-prop-ok/, 'still ignored after a reload')
+  assert.equal(L.act(d, ui0({ chain }), { a: 'ignore_proposal', decision: 'not an id' }, ENV), null)
 })
 
 // ── the frame ───────────────────────────────────────────────────────────────
