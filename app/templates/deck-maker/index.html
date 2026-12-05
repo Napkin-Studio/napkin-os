@@ -110,13 +110,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 .btn.dark{border:1px solid var(--ink);background:var(--ink);color:var(--paper)}
 /* Brand Clan look row and Update look menu (Brand Clan phase 2, mocks e1, e2) */
 .bclook{position:relative}
-.bclook .row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--soft)}
+.bclook .row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:var(--r-md);background:var(--soft)}
 .bclook .row .ico{flex:none}
 .bclook .sw{display:inline-flex;gap:4px;vertical-align:middle;margin-left:4px}
 .bclook .sw i{width:14px;height:14px;border-radius:3px;border:1px solid var(--line);display:inline-block}
-.bclook .nb{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg);font-size:13px;line-height:1.5}
+.bclook .nb{margin-top:10px;padding:12px 14px;border-radius:var(--r-md);background:var(--warn-bg);color:var(--warn-fg);font-size:13px;line-height:1.5}
 .bclook .nb b{font-weight:700}
-.bclook .menu{position:absolute;z-index:30;right:0;top:56px;width:290px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(20,22,27,.18);padding:12px 0 0}
+.bclook .menu{position:absolute;z-index:30;right:0;top:56px;width:290px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:0 14px 34px rgba(20,22,27,.18);padding:12px 0 0}
 .bclook .menu h5{margin:0 20px 8px;font-size:12px;font-weight:400;color:var(--ink2)}
 .bclook .menu label{display:grid;grid-template-columns:18px 1fr;gap:2px 6px;padding:8px 20px;cursor:pointer}
 .bclook .menu label input{margin:3px 0 0;accent-color:var(--tool)}
@@ -150,31 +150,31 @@ h1.sm{font-size:34px}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin-bottom:6px}
-.inp{width:100%;height:42px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-size:15px;background:var(--card)}
+.inp{width:100%;height:42px;border:1px solid var(--line);border-radius:var(--r-md);padding:0 12px;font-size:15px;background:var(--card)}
 .inp.ta{height:auto;min-height:120px;padding:10px 12px;line-height:1.5;resize:vertical;font-family:inherit}
-.bf{font-size:13px;line-height:1.5;color:var(--ink2);background:var(--soft);border-radius:12px;padding:10px 14px}
+.bf{font-size:13px;line-height:1.5;color:var(--ink2);background:var(--soft);border-radius:var(--r-md);padding:10px 14px}
 .bf>span{display:block}
 .bf .miss{display:block;color:var(--warn-fg)}
 .q{padding:12px 0;border-top:1px solid var(--line-soft)}
 .q .qt{font-size:14px;font-weight:600;line-height:1.4}
 .q .opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .q .free{display:flex;gap:8px;margin-top:8px}
-.upnote{background:var(--warn-bg);color:var(--warn-fg);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5}
-.doc{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:12px;padding:12px}
-.doc .ico{width:36px;height:44px;border-radius:6px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10px;color:var(--tool-ink);flex-shrink:0}
-.pick{text-align:left;border-radius:14px;padding:12px 14px;border:1.5px solid var(--line);background:var(--card);flex:1}
+.upnote{background:var(--warn-bg);color:var(--warn-fg);border-radius:var(--r-md);padding:12px 14px;font-size:13px;line-height:1.5}
+.doc{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:var(--r-md);padding:12px}
+.doc .ico{width:36px;height:44px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10px;color:var(--tool-ink);flex-shrink:0}
+.pick{text-align:left;border-radius:var(--r-md);padding:12px 14px;border:1.5px solid var(--line);background:var(--card);flex:1}
 .pick[aria-pressed="true"]{border-color:var(--tool);background:var(--tool-soft)}
 .pick b{display:block;font-size:14px;font-weight:600} .pick span{display:block;font-size:12px;line-height:1.4;color:var(--ink2);margin-top:3px}
 .row{display:flex;gap:10px}
 .types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .types .pick{position:relative}
 .types .tag{display:inline-block;margin-top:6px;font-family:var(--f-mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--tool-ink)}
-.hint{margin-top:12px;font-size:13px;line-height:1.5;color:var(--ink2);background:var(--soft);border-radius:12px;padding:10px 14px}
+.hint{margin-top:12px;font-size:13px;line-height:1.5;color:var(--ink2);background:var(--soft);border-radius:var(--r-md);padding:10px 14px}
 .hint b{font-weight:600;color:var(--ink)}
 @media (max-width:640px){.types{grid-template-columns:minmax(0,1fr)}}
 /* the type picker (deck-types): five cards and 'Not sure', a radio group; each card's spine is drawn from the generated card */
 .dtypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.dtc{display:flex;flex-direction:column;gap:8px;text-align:left;min-height:44px;border-radius:14px;padding:12px 14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.dtc{display:flex;flex-direction:column;gap:8px;text-align:left;min-height:44px;border-radius:var(--r-md);padding:12px 14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 .dtc:hover{border-color:var(--ink3)}
 .dtc[aria-checked="true"]{border-color:var(--tool);background:var(--tool-soft)}
 .dtc.asking{border-color:var(--tool);border-style:dashed}
@@ -191,9 +191,9 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dtc[aria-checked="true"] .spine .ms{fill:var(--card)}
 .dtc[aria-checked="true"] .spine .g{fill:var(--tool-ink)}
 .dspine .more{font-size:11px;color:var(--ink3);flex:none}
-.dspine .qbox{flex:1;align-self:stretch;min-height:40px;display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:8px;font-family:var(--f-mono);font-size:16px;color:var(--ink3)}
+.dspine .qbox{flex:1;align-self:stretch;min-height:40px;display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:var(--r-md);font-family:var(--f-mono);font-size:16px;color:var(--ink3)}
 .lnk{border:0;background:transparent;padding:0 2px;color:var(--tool-ink);font-weight:600;text-decoration:underline;text-underline-offset:2px}
-.sheet{margin-top:12px;border:1.5px solid var(--tool);border-radius:14px;padding:12px 14px;background:var(--card)}
+.sheet{margin-top:12px;border:1.5px solid var(--tool);border-radius:var(--r-md);padding:12px 14px;background:var(--card)}
 .sheet-l{margin-top:4px;font-size:13px;line-height:1.5;color:var(--ink2)} .sheet-l b{color:var(--ink);font-weight:600}
 .tchip{display:flex !important;align-items:center;gap:8px;margin-top:4px;color:var(--ink2)}
 .tchip .chip{color:var(--ink)}
@@ -228,7 +228,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .beat.over{box-shadow:inset 0 2px 0 var(--tool)}
 .beat .tools{display:flex;gap:2px;align-items:center;flex:none;opacity:.55}
 .beat:hover .tools,.beat:focus-within .tools{opacity:1}
-.beat .ib{width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:none;color:var(--ink2);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.beat .ib{width:28px;height:28px;border-radius:var(--r-sm);border:1px solid transparent;background:none;color:var(--ink2);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .beat .ib:hover:not(:disabled){border-color:var(--line);background:var(--soft)}
 .beat .ib:disabled{opacity:.3;cursor:not-allowed}
 .beat .grip{cursor:grab;color:var(--ink3);font-size:13px;letter-spacing:-2px;padding:0 4px}
@@ -243,20 +243,20 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .trow>.beat.terr{flex:1;min-width:0;border-bottom:0}
 .trow .tools{display:flex;gap:2px;align-items:center;flex:none;padding-right:12px;opacity:.55}
 .trow:hover .tools,.trow:focus-within .tools{opacity:1}
-.trow .ib{width:28px;height:28px;border-radius:6px;border:1px solid transparent;background:none;color:var(--ink2);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.trow .ib{width:28px;height:28px;border-radius:var(--r-sm);border:1px solid transparent;background:none;color:var(--ink2);font-size:14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .trow .ib:hover:not(:disabled){border-color:var(--line);background:var(--soft)}
 .trow .ib:disabled{opacity:.3;cursor:not-allowed}
 #options-body[hidden]{display:none}
 .rtools{display:flex;align-items:center;gap:8px;margin-left:6px}
 .expw{position:relative;display:inline-block}
-.expmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:220px}
+.expmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:220px}
 .expmenu .btn{justify-content:flex-start;white-space:nowrap}
 .trow .go-route{display:flex;align-items:center;flex:none;padding-right:14px}
 .beat .bt.il{font-size:22px;font-weight:600;letter-spacing:-.01em}
 .addrow{display:flex;align-items:center;gap:10px;padding:12px 20px;color:var(--ink2);font-size:14px;cursor:pointer;width:100%;border:0;border-top:1px solid var(--line-soft);background:none;text-align:left}
 .addrow:hover:not(:disabled){background:var(--soft)}
 .addrow:disabled{color:var(--ink3);cursor:not-allowed}
-.warnbox{margin:8px 0 0;padding:10px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg);font-size:13px;line-height:1.45}
+.warnbox{margin:8px 0 0;padding:10px 12px;border-radius:var(--r-md);background:var(--warn-bg);color:var(--warn-fg);font-size:13px;line-height:1.45}
 .warnbox .row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .bcount{padding:11px 20px;font-size:13px;line-height:1.45;color:var(--ink2);border-top:1px solid var(--line-soft)}
 .bcount b{color:var(--ink)}
@@ -265,7 +265,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .bstatus{font-size:12.5px;margin-top:8px;color:var(--ink3);min-height:18px}
 .bstatus.ok{color:var(--ok-fg)} .bstatus.bad{color:var(--warn-fg)}
 .bmodal{position:fixed;inset:0;background:rgba(10,12,16,.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
-.bmodal .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:420px;color:var(--ink)}
+.bmodal .box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px;max-width:420px;color:var(--ink)}
 .bmodal h3{margin:0 0 8px;font-size:17px}
 .bmodal p{margin:0 0 14px;color:var(--ink2);font-size:14px;line-height:1.5}
 /* gate 2: each territory is a button that picks it; gate 3: the idea line, its work, what it rests on */
@@ -316,7 +316,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dkstage.nk-asking .beat{padding:9px 20px}
 .dkstage .dex .mono{white-space:nowrap}
 .dkstage.nk-asking .gacts{gap:8px!important;margin-top:14px!important}
-.dkstage.nk-asking .gacts .btn.big{height:40px;padding:0 14px!important;font-size:13px!important}
+.dkstage.nk-asking .gacts .btn.big,.dkstage.nk-asking .gacts .btn.tall{height:40px;padding:0 14px!important;font-size:13px!important}
 main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .dkstage.nk-asking .gbody{max-height:max(132px,calc(100vh - var(--barh) - var(--dk-sph,184px) * .45 - 330px));overflow:auto}
 .dkstage.nk-asking .gbody.story{max-height:max(330px,calc(100vh - var(--barh) - var(--dk-sph,184px) * .45 - 380px))}
@@ -350,7 +350,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .pill.wait{color:var(--ink2);background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
 .pill.fail{color:var(--ink);background:var(--card);box-shadow:inset 0 0 0 1.5px var(--ink)}
 .cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:16px 20px}
-.cslide{border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;background:var(--soft)}
+.cslide{border:1px solid var(--line-soft);border-radius:var(--r-md);padding:12px 14px;background:var(--soft)}
 .cslide .t{margin-top:8px;font-size:14px;font-weight:600;line-height:1.35}
 .cslide.now{border:1.5px solid var(--create);background:var(--card)}
 .cslide.pending{border-style:dashed;background:transparent;color:var(--ink2)}
@@ -371,11 +371,11 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .thumb.has-pv .n{grid-area:n}
 .thumb.has-pv>span:not(.n):not(.pv){grid-area:tx;min-width:0}
 .thumb.has-pv .t{-webkit-line-clamp:1}
-.pv{grid-area:pv;position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;border:1px solid var(--line);background:var(--card);contain:layout paint}
+.pv{grid-area:pv;position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
 .pv>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .pv img{display:block;width:100%;height:100%;object-fit:cover}
 .pv-chg{position:absolute;left:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
-.slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
+.slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
 .pslide[data-cover-look] h2,.pslide[data-cover-look] .foot{color:inherit}.pslide[data-cover-look] .kick{color:var(--cover-kick)}
 .pslide ul{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;max-width:75%}
@@ -397,32 +397,32 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .pslide .pimgs{position:absolute;right:5%;top:22%;bottom:14%;width:30%;display:flex;flex-direction:column;gap:8px;justify-content:center}
 .slide.has-pics h2,.slide.has-pics ul{max-width:52%}
 .pslide.has-pics h2{max-width:52%;font-size:clamp(24px,3.4vw,46px)}
-.pslide .pimgs img{width:100%;min-height:0;flex:1 1 0;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
-.slide .pimgs img{width:100%;min-height:0;flex:1 1 0;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.pslide .pimgs img{width:100%;min-height:0;flex:1 1 0;object-fit:cover;border-radius:var(--r-md);border:1px solid var(--line)}
+.slide .pimgs img{width:100%;min-height:0;flex:1 1 0;object-fit:cover;border-radius:var(--r-md);border:1px solid var(--line)}
 .pimgs.many{display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:6px}.pimgs.many img{flex:none;height:auto;aspect-ratio:16/9;min-height:0}
 /* deck-picture-controls: a picture on a Review slide is a button that opens its panel (Present stays plain) */
-.slide .pimgs .picbtn{display:flex;flex:1 1 0;min-height:0;padding:0;border:0;background:none;border-radius:10px;cursor:pointer}
+.slide .pimgs .picbtn{display:flex;flex:1 1 0;min-height:0;padding:0;border:0;background:none;border-radius:var(--r-md);cursor:pointer}
 .slide .pimgs .picbtn img{flex:1 1 auto;height:100%}
 .picbtn:focus-visible,.vthumb:focus-visible{outline:2px solid var(--tool);outline-offset:2px}
 .picbtn[aria-expanded="true"] img{outline:2px solid var(--tool);outline-offset:2px}
 .vers{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.vthumb{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:4px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-size:11px;color:var(--ink2)}
+.vthumb{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:4px;border-radius:var(--r-md);border:1.5px solid var(--line);background:var(--card);font-size:11px;color:var(--ink2)}
 .vthumb[aria-pressed="true"]{border-color:var(--tool);background:var(--tool-soft)}
-.vthumb img{width:84px;height:56px;object-fit:cover;border-radius:6px;display:block}
-.pic-tray{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft)}
+.vthumb img{width:84px;height:56px;object-fit:cover;border-radius:var(--r-sm);display:block}
+.pic-tray{margin-top:10px;border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--soft)}
 .pic-tray ul{margin:6px 0 8px;padding-left:16px;font-size:12px;line-height:1.5}
-.doc .thumb-img{width:64px;height:44px;border-radius:6px;object-fit:cover;border:1px solid var(--line);flex-shrink:0}
+.doc .thumb-img{width:64px;height:44px;border-radius:var(--r-sm);object-fit:cover;border:1px solid var(--line);flex-shrink:0}
 .slide ul{list-style:none;margin-top:22px;display:flex;flex-direction:column;gap:12px;max-width:62%}
 .slide li{display:flex;gap:12px;align-items:flex-start;font-size:clamp(14px,1.5vw,17px);line-height:1.45}
 .slide li .dot{margin-top:9px;background:var(--ink)}
 .slide sup{font-family:var(--f-mono);font-size:10px;color:var(--tool-ink);margin-left:3px}
 .slide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:10px;color:var(--ink3)}
-.ph{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.9em;color:var(--warn-fg);background:var(--warn-bg);border-radius:8px;padding:2px 8px}
+.ph{display:inline-flex;align-items:center;gap:8px;font-family:var(--f-mono);font-size:.9em;color:var(--warn-fg);background:var(--warn-bg);border-radius:var(--r-md);padding:2px 8px}
 .ph i{font-style:normal;font-size:10px;letter-spacing:.06em;text-transform:uppercase}
 .tabs{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px;margin-bottom:14px}
 .tabs button{flex:1;height:30px;border:0;border-radius:var(--r-sm);font-size:12px;font-weight:600;background:transparent;color:var(--ink2)}
 .tabs button[aria-selected="true"]{background:var(--ink);color:var(--paper)}
-.ev{background:var(--card);border:1px solid var(--line-soft);border-radius:12px;padding:12px;margin-bottom:10px}
+.ev{background:var(--card);border:1px solid var(--line-soft);border-radius:var(--r-md);padding:12px;margin-bottom:10px}
 .ev .id{font-family:var(--f-mono);font-size:11px;color:var(--tool-ink);margin-bottom:4px}
 .side{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--barh) + 20px)}
 /* the deck's own status (Review, Present): the Approval agent's circle and its word; Approve the deck; the appendix */
@@ -440,7 +440,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 
 /* screen 4 */
 .present{display:grid;grid-template-columns:minmax(0,760px) 210px 360px;gap:32px;padding:24px 32px 40px;max-width:1500px;margin:0 auto;align-items:start;justify-content:space-between}
-.pslide{aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
+.pslide{aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .pslide h2{margin:12px 0 0;font-size:clamp(28px,4.2vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:800;max-width:75%}
 .pslide .kick{font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
 .pslide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:10px;color:var(--ink3)}
@@ -448,20 +448,53 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .circ{width:38px;height:38px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:16px}
 .prog{flex:1;height:4px;border-radius:2px;background:var(--line-soft);position:relative}
 .prog span{position:absolute;left:0;top:0;height:4px;border-radius:2px;background:var(--tool)}
-.mini{width:210px;aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:hidden}
+.mini{width:210px;aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;overflow:hidden}
 .mini .k{font-family:var(--f-mono);font-size:7px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
 .mini .t{margin-top:6px;font-size:13px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
-.fmt{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
-.fmt .x{width:36px;height:36px;border-radius:10px;background:var(--soft-2);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10px;font-weight:500}
+.fmt{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin-bottom:10px}
+.fmt .x{width:36px;height:36px;border-radius:var(--r-md);background:var(--soft-2);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10px;font-weight:500}
 .conf{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line-soft)}
 .conf:first-of-type{border-top:0}
 .conf .what{flex:1;min-width:0;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 .conf .what small{display:block;margin-top:2px;font-size:12px;color:var(--ink3)}
 .conf.done .what{color:var(--ink2)}
 .sup .hint-line{font-size:12px;color:var(--ink3);margin-top:2px}
-.callout{margin-top:16px;background:var(--warn-bg);border-radius:12px;padding:12px 14px;font-size:12px;line-height:1.5;color:var(--warn-fg)}
+.callout{margin-top:16px;background:var(--warn-bg);border-radius:var(--r-md);padding:12px 14px;font-size:12px;line-height:1.5;color:var(--warn-fg)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
 .toast.on{opacity:1}
+/* The shared classes: what the screens used to say in inline style attributes, said once (Brief keeps a dozen inline
+   styles; the deckMaker test holds Deck to at most 25). Defined last so they win over a component's own spacing. */
+.u-strong{font-size:14px;font-weight:600}
+.u-small{font-size:12px;color:var(--ink3)}
+.u-plain{text-transform:none;letter-spacing:0}
+.u-grow{flex:1;min-width:0}
+.u-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.u-mt{margin-top:10px}
+.u-mb{margin-bottom:8px}
+.u-pad{padding:18px}
+/* one-off places, by where they sit */
+.start .lede{margin-bottom:28px}
+h1.sm + p.note{font-size:15px;max-width:600px;margin-bottom:20px}
+.q .free .inp{height:36px}
+.q.sup ul.note{margin:8px 0 0 18px}
+.q.sup .inp.ta{min-height:76px;margin-top:8px}
+label.btn{display:inline-flex;align-items:center}
+#attach{position:absolute;left:-9999px}
+#build{width:100%;margin-top:18px;height:48px}
+#build + p{margin-top:10px;text-align:center;font-size:11px;color:var(--ink3)}
+.beat > .pill{align-self:flex-start}
+.beat.terr-ed > .u-grow{display:grid;gap:10px}
+.gcard{overflow:hidden}
+.ev .id + div{font-size:13px;line-height:1.45}
+.callout[data-pic-stopped]{margin:0 0 10px}
+span[data-source]{font-size:12px;color:var(--tool-ink);background:var(--tool-soft);border-radius:999px;padding:4px 10px}
+.circ[data-pres="1"]{background:var(--ink);color:var(--paper);border:0}
+.controls > .mono{font-size:13px;padding:0 10px}
+.vers > span{display:flex;flex-direction:column;gap:2px}
+.vers .btn.sm{height:24px;font-size:11px}
+.pic-tray > div:first-child{font-size:12px;font-weight:600}
+.pic-tray img{width:100%;max-width:220px;border-radius:var(--r-md);margin:6px 0}
+label.note[for="picWords"]{display:block}
 @media (max-width:1100px){
   .start,.build,.review,.present{grid-template-columns:minmax(0,1fr);padding:20px 16px 48px}
   .rail,.side,.lcol{position:static;max-height:none}
@@ -935,7 +968,7 @@ var DeckLogic = (function () {
     },
     idea: {
       body: 'idea', title: 'Approve the idea', approve: 'Approve and continue', edit: ['idea', 'Edit the idea'], hold: 'Nothing runs until you approve',
-      lede: '', next: 'After this gate the run goes on by itself: Copy, Deck and Review, then you review the deck.', dexProposed: true
+      lede: '', next: 'After this sign-off the run goes on by itself: Copy, Deck and Review, then you review the deck.', dexProposed: true
     }
   };
   /** A gate this app has no words for: generic words, and whatever body its data carries. */
@@ -1362,7 +1395,7 @@ var DeckLogic = (function () {
    */
   function exportFailed(msg) {
     var m = String(msg || 'unknown error');
-    if (/\bno_file\b|\bno_run\b/.test(m)) return 'Export failed: the engine no longer holds this deck\u2019s files. Press Build deck on Start to make them again; nothing already paid for is paid again.';
+    if (/\bno_file\b|\bno_run\b/.test(m)) return 'Export failed: the deck builder no longer holds this deck\u2019s files. Press Build deck on Start to make them again; nothing already paid for is paid again.';
     return 'Export failed: ' + m;
   }
 
@@ -2124,7 +2157,7 @@ var DeckLogic = (function () {
   function circleSays(who) {
     var w = isObj(who) ? who : {}, a = own(AGENTS, w.agent) ? AGENTS[w.agent] : null, name = a ? a.the : 'this agent';
     var act = typeof w.activity === 'string' ? w.activity : 'waiting';
-    var doing = act === 'waiting' ? 'Nothing is running: the engine is not connected to this document yet, so I am waiting for it.'
+    var doing = act === 'waiting' ? 'Nothing is running: the deck builder is not connected to this document yet, so I am waiting for it.'
       : act === 'handoff' && own(AGENTS, w.to) ? capital(name) + ' is handing the work to ' + AGENTS[w.to].the + '.'
       : 'I am ' + (own(ACTIVITY_WORD, act) ? ACTIVITY_WORD[act].toLowerCase() : 'working') + ' right now. I can not tell you how far along, only what is in the box.';
     return [
@@ -2309,7 +2342,7 @@ var DeckLogic = (function () {
       if (i < 0) return null;
       stages[i].status = 'done'; stages[i].sub = GATE_DONE[g.id]; delete stages[i].items;
       var nx = stages[i + 1];
-      if (nx) { nx.status = 'now'; nx.sub = 'Starting'; nx.items = [{ text: 'Your approval · sent to the engine', status: 'done' }, { text: String(nx.name || 'The next step') + ' · starting', status: 'now' }]; }
+      if (nx) { nx.status = 'now'; nx.sub = 'Starting'; nx.items = [{ text: 'Your approval · sent on', status: 'done' }, { text: String(nx.name || 'The next step') + ' · starting', status: 'now' }]; }
       var feed = Object.assign({ step_total: STEP_TOTAL }, NEXT_FEED[g.id]);
       return Object.assign({}, r, { state: 'building', gate: null, stage: nx ? nx.id : r.stage, stages: stages, agent: feed });
     } catch (e) { return null; }
@@ -2674,7 +2707,7 @@ var DeckProd = (function () {
     var fetchLine = carried
       ? 'The pictures stay in Production: each one was fetched by its hash for this build, checked, and nothing was generated.'
       : f.on
-      ? (empty ? 'Fetching links was on, but no provider host is on the fetch allow-list yet, so nothing was fetched. The hosts go in engine/deck/policy/production_fetch.yaml once they are named.'
+      ? (empty ? 'Fetching links was on, but no provider host is on the fetch allow-list yet, so nothing was fetched. Your admin adds the hosts once they are named.'
         : 'Fetching links was on: only the picked pictures, only from the allowed hosts, each checked against its hash.')
       : 'Fetching links is off (opt-in): pictures came from the .clan or its export zip only.' +
         (empty ? ' Turning it on would fetch nothing yet: the host allow-list is empty until the provider hosts are named.' : '');
@@ -2716,8 +2749,8 @@ var DeckProd = (function () {
     var emptyKnown = built ? built.allow_list_empty !== false : null;
     var fetchNote = cur && cur.fetch
       ? (emptyKnown === false ? 'On: the next build fetches only the picked pictures, only from the allowed hosts, each checked against its hash.'
-        : 'On, but no provider host is on the engine\'s fetch allow-list yet, so nothing will be fetched until the hosts are named.')
-      : 'Off: pictures come from the file itself (or its export zip). Nothing is downloaded unless you turn this on, and only from hosts on the engine\'s allow-list.';
+        : 'On, but no provider host is on the fetch allow-list yet, so nothing will be fetched until the hosts are named.')
+      : 'Off: pictures come from the file itself (or its export zip). Nothing is downloaded unless you turn this on, and only from hosts on the allow-list.';
     var lookNote = (cur && cur.look ? 'On: a vision check may flag a pulled picture for you. It never places or removes one. '
       : 'Off: no vision check. It would only flag pictures, never place or remove one. ') + HAIKU_NOTE;
     return { files: names.map(function (n) { return { name: str(n, 200), inUse: !!cur && cur.name === n }; }),
@@ -2805,7 +2838,7 @@ var DeckProd = (function () {
     var c = b && b.change;
     if (!c || typeof c !== 'object' || c.applied !== false) return null;
     if (c.reason === 'already applied' || c.noop) return null;
-    return 'The engine finished, but the document did not accept what it wrote' + (c.reason ? ': ' + c.reason : '.') + ' Build it again; if it fails the same way, tell Napkin.';
+    return 'The deck builder finished, but the document did not accept what it wrote' + (c.reason ? ': ' + c.reason : '.') + ' Build it again; if it fails the same way, tell Napkin.';
   }
   function mwOn() { return MW.configured === true; }
   // UAT round 4 (a01c5e33): the one check at load could answer late or not at all, and a Build pressed meanwhile was skipped for good
@@ -2856,8 +2889,8 @@ var DeckProd = (function () {
   }
   /** The Build button's state and the line under it while the engine's presence is unknown: disabled, with the reason. */
   function mwWaitWords() {
-    if (MW.retrying) return 'Cannot reach the engine yet. Trying again in ' + Math.max(1, Math.round((MW.retryIn || 0) / 1000)) + ' s.';
-    return 'Connecting to the engine…';
+    if (MW.retrying) return 'Cannot reach the deck builder yet. Trying again in ' + Math.max(1, Math.round((MW.retryIn || 0) / 1000)) + ' s.';
+    return 'Connecting to the deck builder…';
   }
   function mwBody(res) { return (res && typeof res === 'object' && 'ok' in res && 'data' in res) ? res.data : res; }
   /** What went wrong with a reply, in words, or null when it is a good napkin.middleware/1 reply. */
@@ -2865,7 +2898,7 @@ var DeckProd = (function () {
     if (!res) return 'Empty reply from the host.';
     if (res.error) {
       var e = res.error, st = res.status && res.status !== 200 ? ' (' + res.status + ')' : '';
-      if (e && e.type === 'no_middleware') { MW.configured = false; return 'This workspace has no middleware set up, so the engine cannot be reached.'; }
+      if (e && e.type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
       return typeof e === 'string' ? e + st : (e.message || e.type || JSON.stringify(e)) + (e.type && e.message ? ' [' + e.type + st + ']' : '');
     }
     if (res.ok === false) return 'The host could not complete the call' + (res.status ? ' (status ' + res.status + ')' : '') + '. Nothing was applied.';
@@ -2890,7 +2923,7 @@ var DeckProd = (function () {
   /** Start the next segment of this document's run. Safe to call when one is already going: it says so and does nothing. */
   function startBuild() {
     if (!(window.clan && window.clan.apiProxy)) { toast('Building runs through the host.'); return; }
-    if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
+    if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
     LANDING_ERROR = null;
     JOB = { id: null, state: 'sending', delay: 900, t: 0, error: null, doc: docId() };
     window.clan.apiProxy('middleware', { task: 'build_deck', input: {} }).then(onBuildReply, buildUnreachable);
@@ -2914,7 +2947,7 @@ var DeckProd = (function () {
       j.t = setTimeout(pollBuild, j.delay);
       j.delay = Math.min(Math.round(j.delay * 1.4), 2500);
     } else {
-      if (j.state === 'failed' && j.error) toast('The engine stopped: ' + j.error);
+      if (j.state === 'failed' && j.error) toast('The deck builder stopped: ' + j.error);
       endBuild();
     }
   }
@@ -2933,18 +2966,18 @@ var DeckProd = (function () {
     var n = j.pollFails || 0;
     if (n < POLL_RETRY_MS.length) {
       j.pollFails = n + 1;
-      if (n === 0) toast('Lost touch with the engine for a moment. Checking again; the build may still be running.');
+      if (n === 0) toast('Lost touch with the deck builder for a moment. Checking again; the build may still be running.');
       clearTimeout(j.t);
       j.t = setTimeout(pollBuild, POLL_RETRY_MS[n]);
       return;
     }
     j.pollFails = 0; j.state = 'failed';
-    j.error = 'This page lost touch with the engine, so it cannot say how the build is going. The deck may still be building: reload the page to pick it up again.';
+    j.error = 'This page lost touch with the deck builder, so it cannot say how the build is going. The deck may still be building: reload the page to pick it up again.';
     render(); toast(j.error);   // the job id stays stored: a reload resumes it
   }
   function buildUnreachable(e) {
     if (!JOB) return;
-    JOB.state = 'failed'; JOB.error = 'The middleware could not be reached: ' + (e && e.message || e);
+    JOB.state = 'failed'; JOB.error = 'The deck builder could not be reached: ' + (e && e.message || e);
     endBuild(); toast(JOB.error);
   }
   function endBuild() { store(null); render(); }
@@ -3109,29 +3142,29 @@ var DeckProd = (function () {
       var cs = L.changeSheet(s.raw, ask), lab = L.cardOf(ask).label, was = L.cardOf(L.builtTypeOf(s.raw) || t.id);
       sheet = '<div class="sheet" data-change-sheet role="group" aria-label="Change the deck type"><div class="eyebrow">Change sheet</div>' +
         '<p class="sheet-l"><b>' + esc('Change to ' + lab + '?') + '</b> ' + esc(cs.line) + '</p>' +
-        '<div class="row" style="margin-top:10px"><button type="button" class="btn sm dark" data-dconfirm="' + esc(ask) + '">' + esc((cs.free ? 'Change to ' : 'Yes, write it: change to ') + lab.toLowerCase()) + '</button>' +
+        '<div class="row u-mt"><button type="button" class="btn sm dark" data-dconfirm="' + esc(ask) + '">' + esc((cs.free ? 'Change to ' : 'Yes, write it: change to ') + lab.toLowerCase()) + '</button>' +
         '<button type="button" class="btn sm" data-dcancel="1">' + esc('Keep ' + (was ? was.label.toLowerCase() : 'this type')) + '</button></div></div>';
     }
     var hints = L.typeHints(t.id, s.raw);
     var sz = L.sizeOf(s.raw, L.cardOf(shownType(t)), format);
     var pillTone = t.source === 'picked' || t.source === 'answered' ? 'ok' : 'plain';
     var pillWord = t.source === 'picked' ? 'Picked' : t.source === 'answered' ? 'Chosen' : t.source === 'inferred' ? 'Suggested' : 'Not picked yet';
-    return '<section class="card sec" id="deck-type" data-type-picker><div class="sec-h"><span class="mono eyebrow">01</span><b>What kind of deck?</b><div class="spacer"></div>' +
+    return '<section class="card sec" id="deck-type" data-type-picker><div class="sec-h"><span class="mono eyebrow">Type</span><b>What kind of deck?</b><div class="spacer"></div>' +
       '<span class="pill ' + pillTone + '">' + pillWord + '</span></div>' +
-      '<p class="note" style="margin:-6px 0 12px">Pick first: the type decides which slides there are, their order and their layouts.</p>' +
+      '<p class="note u-mb">Pick first: the type decides which slides there are, their order and their layouts.</p>' +
       '<div class="dtypes" role="radiogroup" aria-label="What kind of deck?">' + cards + '</div>' +
-      '<p class="note" style="margin-top:12px" data-type-say>' + say + '</p>' + sheet +
+      '<p class="note u-mt" data-type-say>' + say + '</p>' + sheet +
       (hints.line ? '<div class="hint" data-type-hints>' + esc(hints.line) + '</div>' : '') +
       '<div class="rule"></div>' +
-      '<div class="eyebrow dark" style="margin-bottom:8px" id="dfmt-h">How will it be used?</div>' +
+      '<div class="eyebrow dark u-mb" id="dfmt-h">How will it be used?</div>' +
       '<div class="row" role="group" aria-labelledby="dfmt-h" data-format-switch>' +
         pick('format', 'pitch', format, 'Presented on a screen', 'Short slides you talk to, then a hidden appendix') +
         pick('format', 'full', format, 'Sent to be read', 'The leave-behind, read without you') + '</div>' +
-      '<div class="eyebrow dark" style="margin:14px 0 8px" id="dsize-h">Slide size</div>' +
+      '<div class="eyebrow dark u-mt u-mb" id="dsize-h">Slide size</div>' +
       '<div class="row" role="group" aria-labelledby="dsize-h" data-size-switch>' + L.SIZES.map(function (z) {
         return '<button class="pick" data-size="' + z.id + '" aria-pressed="' + (sz.canvas === z.id) + '"><b>' + esc(z.label) + '</b><span>' + esc(z.note) + (sz.dflt === z.id ? ' (default)' : '') + '</span></button>';
       }).join('') + '</div>' +
-      (format === 'full' ? '<p class="note" style="margin-top:8px" data-format-note>Every slide in story order, more words per slide, pictures on the cover only. The pages default to A4 landscape; change it under Slide size above.</p>' : '') +
+      (format === 'full' ? '<p class="note u-mt" data-format-note>Every slide in story order, more words per slide, pictures on the cover only. The pages default to A4 landscape; change it under Slide size above.</p>' : '') +
       mkPicsSwitch(s) +
       '</section>';
   }
@@ -3141,27 +3174,27 @@ var DeckProd = (function () {
     var g = L.gapView(s.intake);
     if (!g.hasGaps && !g.questions.length) return '';
     function gapList(title, rows) {
-      return rows.length ? '<div style="margin-top:10px"><div class="eyebrow" style="margin-bottom:6px">' + esc(title) + '</div>' + rows.map(function (r) {
-        return '<div class="li" style="margin-top:6px"><span class="dot"></span><span><b style="font-weight:600">' + esc(r.name) + '</b>' + (r.why ? ' <span class="note">' + esc(r.why) + '</span>' : '') + '</span></div>';
+      return rows.length ? '<div class="u-mt"><div class="eyebrow u-mb">' + esc(title) + '</div>' + rows.map(function (r) {
+        return '<div class="li u-mt"><span class="dot"></span><span><b class="u-strong">' + esc(r.name) + '</b>' + (r.why ? ' <span class="note">' + esc(r.why) + '</span>' : '') + '</span></div>';
       }).join('') + '</div>' : '';
     }
     var qs = g.questions.map(function (q) {
       if (q.kind === 'supply') return supplyCard(q);
-      var head = '<div class="qt">' + esc(q.text) + '</div>' + (q.address ? '<div class="mono eyebrow" style="text-transform:none;letter-spacing:0;margin-top:2px">' + esc(q.address) + '</div>' : '');
+      var head = '<div class="qt">' + esc(q.text) + '</div>' + (q.address ? '<div class="mono eyebrow u-plain">' + esc(q.address) + '</div>' : '');
       if (q.state !== 'open') {
         var said = q.state === 'skipped' ? 'Skipped' : 'Answered: ' + esc(q.answer.text || ((q.options.filter(function (o) { return o.id === q.answer.option_id; })[0] || {}).label) || q.answer.option_id);
-        return '<div class="q">' + head + '<div style="margin-top:8px"><span class="pill ' + (q.state === 'skipped' ? 'plain' : 'ok') + '">' + said + '</span></div></div>';
+        return '<div class="q">' + head + '<div class="u-mt"><span class="pill ' + (q.state === 'skipped' ? 'plain' : 'ok') + '">' + said + '</span></div></div>';
       }
       return '<div class="q">' + head + '<div class="opts">' + q.options.map(function (o) {
         return '<button class="btn sm" data-qopt="' + esc(o.id) + '" data-q="' + esc(q.id) + '">' + esc(o.label) + '</button>';
       }).join('') + '<button class="btn sm" data-qskip="' + esc(q.id) + '">Skip</button></div>' +
-        (q.allow_text ? '<div class="free"><input class="inp" style="height:36px" id="qt_' + esc(q.id) + '" placeholder="Or say it in your own words" /><button class="btn sm" data-qtext="' + esc(q.id) + '">Save</button></div>' : '') + '</div>';
+        (q.allow_text ? '<div class="free"><input class="inp" id="qt_' + esc(q.id) + '" placeholder="Or say it in your own words" /><button class="btn sm" data-qtext="' + esc(q.id) + '">Save</button></div>' : '') + '</div>';
     }).join('');
-    return '<section class="card sec" id="check"><div class="sec-h"><span class="mono eyebrow">05</span><b>Check</b><div class="spacer"></div>' +
+    return '<section class="card sec" id="check"><div class="sec-h"><span class="mono eyebrow">04</span><b>Check</b><div class="spacer"></div>' +
       '<span class="pill ' + (g.hasGaps ? 'warn' : 'ok') + '">' + (g.hasGaps ? 'Gaps found' : 'No gaps') + '</span></div>' +
       '<p class="note">What the deck cannot fill from what you gave it. Answer what you can, skip the rest: Build never waits for these.</p>' +
       gapList('Brief fields nothing supports', g.brief_fields) + gapList('Slide types that would be thin', g.slide_types) +
-      (qs ? '<div style="margin-top:12px">' + qs + '</div>' : '') + strengthen(s, g) + '</section>';
+      (qs ? '<div class="u-mt">' + qs + '</div>' : '') + strengthen(s, g) + '</section>';
   }
 
   /** One supply card: the question, free text (one item per line) and Skip; once answered, the lines the person gave and a skip or answered pill. */
@@ -3169,10 +3202,10 @@ var DeckProd = (function () {
     var head = '<div class="qt">' + esc(q.text) + '</div><div class="hint-line">Only you know this. Whatever you write goes on the slide as you wrote it.</div>';
     if (q.state !== 'open') {
       var lines = L.supplyCards({ intake: { questions: [{ id: q.id, text: q.text, kind: 'supply', fills: q.fills }], answers: (function () { var a = {}; a[q.id] = q.answer; return a; })() } })[0].lines;
-      return '<div class="q sup" data-supply="' + esc(q.id) + '">' + head + '<div style="margin-top:8px"><span class="pill ' + (q.state === 'skipped' ? 'plain' : 'ok') + '">' + (q.state === 'skipped' ? 'Skipped' : 'Supplied by you') + '</span></div>' +
-        (lines.length ? '<ul class="note" style="margin:8px 0 0 18px">' + lines.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
+      return '<div class="q sup" data-supply="' + esc(q.id) + '">' + head + '<div class="u-mt"><span class="pill ' + (q.state === 'skipped' ? 'plain' : 'ok') + '">' + (q.state === 'skipped' ? 'Skipped' : 'Supplied by you') + '</span></div>' +
+        (lines.length ? '<ul class="note">' + lines.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
     }
-    return '<div class="q sup" data-supply="' + esc(q.id) + '">' + head + '<textarea class="inp ta" style="min-height:76px;margin-top:8px" id="qt_' + esc(q.id) + '" placeholder="One per line"></textarea>' +
+    return '<div class="q sup" data-supply="' + esc(q.id) + '">' + head + '<textarea class="inp ta" id="qt_' + esc(q.id) + '" placeholder="One per line"></textarea>' +
       '<div class="opts"><button class="btn sm" data-qtext="' + esc(q.id) + '">Save</button><button class="btn sm" data-qskip="' + esc(q.id) + '">Skip</button></div></div>';
   }
 
@@ -3181,9 +3214,9 @@ var DeckProd = (function () {
     var cards = L.gapView(s.intake).questions.filter(function (q) { return q.kind === 'supply'; });
     if (!cards.length) return '';
     var t = L.toSupply(s.raw);
-    return '<div class="card" style="padding:16px" id="supply"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:13px;font-weight:600">To supply</b><div class="spacer"></div>' +
+    return '<div class="card u-pad" id="supply"><div class="u-row"><b class="u-strong">To supply</b><div class="spacer"></div>' +
       '<span class="pill ' + (t.count ? 'warn' : 'ok') + '" data-to-supply>' + t.count + ' to supply</span></div>' +
-      '<p class="note" style="margin-top:4px;font-size:12px">The deck never invents these. Give them here and the slide fills when the deck is built again.</p>' + cards.map(supplyCard).join('') + '</div>';
+      '<p class="note u-mt u-small">The deck never invents these. Give them here and the slide fills when the deck is built again.</p>' + cards.map(supplyCard).join('') + '</div>';
   }
 
   /** The Confirm list: every proposal, every figure only your own words support and every slide still needing a person, each with a Verify button. Empty when the deck has none. */
@@ -3196,17 +3229,17 @@ var DeckProd = (function () {
         '<span class="what">' + esc(x.text) + '<small>' + esc(x.why) + '</small></span>' +
         (x.verified ? '' : '<button class="btn sm" data-verify="' + esc(x.ref) + '">Verify</button>') + '</div>';
     }).join('');
-    return '<div class="card" style="padding:16px" id="confirm"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:13px;font-weight:600">Confirm list</b><div class="spacer"></div>' +
+    return '<div class="card u-pad" id="confirm"><div class="u-row"><b class="u-strong">Confirm list</b><div class="spacer"></div>' +
       '<span class="pill ' + (c.open ? 'warn' : 'ok') + '" data-confirm-count>' + c.verified + ' of ' + c.total + ' verified</span></div>' +
-      '<p class="note" style="margin:4px 0 6px;font-size:12px">Only what you verify or supply counts as sourced. Verifying records your decision; it changes no slide.</p>' + rows + '</div>';
+      '<p class="note u-small u-mb">Only what you verify or supply counts as sourced. Verifying records your decision; it changes no slide.</p>' + rows + '</div>';
   }
 
   /** The Strengthen offer, shown when there are gaps. Pressing it records a request and launches nothing. */
   function strengthen(s, g) {
     if (!g.hasGaps) return '';
     var asked = s.asked && s.asked.status === 'asked';
-    return '<div class="rule"></div><div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:220px"><b style="font-size:14px;font-weight:600">Strengthen with research</b>' +
-      '<p class="note" style="margin-top:4px">The Research Tool can look for facts to fill these gaps. It only runs when you say yes, and nothing from outside your own material reaches a slide without it. A research run takes minutes and counts against your quota.</p></div>' +
+    return '<div class="rule"></div><div class="u-row"><div class="u-grow"><b class="u-strong">Strengthen with research</b>' +
+      '<p class="note u-mt">The Research Tool can look for facts to fill these gaps. It only runs when you say yes, and nothing from outside your own material reaches a slide without it. A research run takes minutes and counts against your quota.</p></div>' +
       '<button class="btn" id="strengthen"' + (asked ? ' aria-pressed="true"' : '') + '>' + (asked ? 'Asked' : 'Strengthen with research') + '</button></div>';
   }
 
@@ -3234,25 +3267,25 @@ var DeckProd = (function () {
     var an = L.agencyLookNotice(s.raw);
     if (an) kitNote += '<div class="upnote" role="status" data-agency-look-notice>' + esc(an.text) +
       (an.canUpdate && !an.requested ? ' <button class="btn sm" data-agency-update>Update to current look</button>' : (an.requested ? ' <b>Asked: the next build takes it.</b>' : '')) + '</div>';
-    return '<div class="eyebrow dark">Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three">' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">04</span><b>Research</b><div class="spacer"></div>' + (r ? attached : opt) + '</div>' +
-        (r ? '<div class="doc"><span class="ico">.clan</span><div><div style="font-size:14px;font-weight:600">' + esc(r.name) + '</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + (r.findings == null ? 'report brought in' : esc(r.findings) + ' findings · ' + esc(r.rejected) + ' rejected') + '</div></div></div>' +
-          '<p class="note" style="margin-top:10px">Rejected findings are never used on a slide.' + (r.findings == null ? ' Finding counts show once the Research Tool shares them.' : '') + '</p>' : '<p class="note">No research brought in. Start one from a Research Tool document with Spin off.</p>') + '</section>' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">04</span><b>Brief</b><div class="spacer"></div>' + (b ? attached : opt) + '</div>' +
-        (b ? '<div class="doc"><span class="ico">.clan</span><div><div style="font-size:14px;font-weight:600">' + esc(b.name) + '</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(b.fields_filled) + ' of ' + esc(b.fields_total) + ' fields · ' + esc(b.mandatories) + ' mandatories</div></div></div>' +
-          '<p class="note" style="margin-top:10px">Mandatories become requirements the deck must answer.' + (b.from === 'production' ? ' This one came with the Production project.' : '') + '</p>' : '<p class="note">No brief brought in. The deck builds from your prompt and documents.</p>') + '</section>' +
-      '<section class="card sec" data-production-card><div class="sec-h"><span class="mono eyebrow">04</span><b>Production</b><div class="spacer"></div>' + (pr ? attached : opt) + '</div>' +
-        (pr ? '<div class="doc"><span class="ico">.clan</span><div><div style="font-size:14px;font-weight:600">' + esc(pr.name) + '</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(pr.finals) + (pr.finals === 1 ? ' final' : ' finals') + ' brought in' + (pr.to_supply ? ' · ' + esc(pr.to_supply) + ' rights to supply' : '') + '</div></div></div>' +
-          '<p class="note" style="margin-top:10px">The pictures marked final go on the cover, the idea and the executions first. The pictures stay in Production and are fetched when you build.' + (pr.to_supply ? ' A picture whose rights are not stated waits as Rights to supply.' : '') + '</p>' : '<p class="note">No Production project brought in. Start one from a Production project with New deck from this project.</p>') + '</section></div>' +
+    return '<div class="eyebrow dark"><span class="mono eyebrow">03</span> Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three">' +
+      '<section class="card sec"><div class="sec-h"><b>Research</b><div class="spacer"></div>' + (r ? attached : opt) + '</div>' +
+        (r ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(r.name) + '</div><div class="mono eyebrow u-plain">' + (r.findings == null ? 'report brought in' : esc(r.findings) + ' findings · ' + esc(r.rejected) + ' rejected') + '</div></div></div>' +
+          '<p class="note u-mt">Rejected findings are never used on a slide.' + (r.findings == null ? ' Finding counts show once the Research Tool shares them.' : '') + '</p>' : '<p class="note">No research brought in. Start one from a Research Tool document with Spin off.</p>') + '</section>' +
+      '<section class="card sec"><div class="sec-h"><b>Brief</b><div class="spacer"></div>' + (b ? attached : opt) + '</div>' +
+        (b ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(b.name) + '</div><div class="mono eyebrow u-plain">' + esc(b.fields_filled) + ' of ' + esc(b.fields_total) + ' fields · ' + esc(b.mandatories) + ' mandatories</div></div></div>' +
+          '<p class="note u-mt">Mandatories become requirements the deck must answer.' + (b.from === 'production' ? ' This one came with the Production project.' : '') + '</p>' : '<p class="note">No brief brought in. The deck builds from your prompt and documents.</p>') + '</section>' +
+      '<section class="card sec" data-production-card><div class="sec-h"><b>Production</b><div class="spacer"></div>' + (pr ? attached : opt) + '</div>' +
+        (pr ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(pr.name) + '</div><div class="mono eyebrow u-plain">' + esc(pr.finals) + (pr.finals === 1 ? ' final' : ' finals') + ' brought in' + (pr.to_supply ? ' · ' + esc(pr.to_supply) + ' rights to supply' : '') + '</div></div></div>' +
+          '<p class="note u-mt">The pictures marked final go on the cover, the idea and the executions first. The pictures stay in Production and are fetched when you build.' + (pr.to_supply ? ' A picture whose rights are not stated waits as Rights to supply.' : '') + '</p>' : '<p class="note">No Production project brought in. Start one from a Production project with New deck from this project.</p>') + '</section></div>' +
       (tr ? territoriesCard(tr, attached) : '');
   }
 
   /** The Territories card: how many routes came through and which, shown only when the deck was spun off from a Territories document. */
   function territoriesCard(tr, attached) {
     var n = tr.sent, what = n + (n === 1 ? ' route' : ' routes') + ' from Territories' + (tr.by ? ', greenlit by ' + tr.by : '');
-    return '<div class="three"><section class="card sec" data-territories-card><div class="sec-h"><span class="mono eyebrow">04</span><b>Territories</b><div class="spacer"></div>' + attached + '</div>' +
-      '<div class="doc"><span class="ico">.clan</span><div><div style="font-size:14px;font-weight:600">' + esc(tr.name) + '</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(what) + '</div></div></div>' +
-      '<p class="note" style="margin-top:10px">' + esc(tr.names.join(', ')) + '. These are the territories you choose from at gate 2; the strongest by the blind judge is picked for you and you can change it.' +
+    return '<div class="three"><section class="card sec" data-territories-card><div class="sec-h"><b>Territories</b><div class="spacer"></div>' + attached + '</div>' +
+      '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(tr.name) + '</div><div class="mono eyebrow u-plain">' + esc(what) + '</div></div></div>' +
+      '<p class="note u-mt">' + esc(tr.names.join(', ')) + '. These are the territories you choose from at the second sign-off; the strongest by the blind judge is picked for you and you can change it.' +
       (tr.not_chosen ? ' ' + esc(tr.not_chosen) + (tr.not_chosen === 1 ? ' route was' : ' routes were') + ' not chosen and stay in Territories.' : '') + '</p></section></div>';
   }
 
@@ -3302,28 +3335,28 @@ var DeckProd = (function () {
       '<div class="acts"><button type="button" class="btn sm bcgo" data-bclook="apply"' + (BCL.busy ? ' disabled' : '') + '>Update look</button><button type="button" class="btn sm" data-bclook="cancel">Cancel</button></div>' +
       '<p class="ft">Same words, new colours, type and logo.</p></div>' : '';
     var row = b.held
-      ? '<div class="row"><span class="ico">.clan</span><div style="flex:1"><div style="font-size:14px;font-weight:600">' + who + esc(b.held.name) + '</div>' +
-          '<div class="mono eyebrow" style="text-transform:none;letter-spacing:0">Brand Clan · built with v' + esc(b.held.version) + ' ·' + swatches(b.held.swatches) + '</div></div>' +
+      ? '<div class="row"><span class="ico">.clan</span><div class="u-grow"><div class="u-strong">' + who + esc(b.held.name) + '</div>' +
+          '<div class="mono eyebrow u-plain">Brand Clan · built with v' + esc(b.held.version) + ' ·' + swatches(b.held.swatches) + '</div></div>' +
           '<button type="button" class="btn sm" data-bclook="open" aria-expanded="' + (BCL.open ? 'true' : 'false') + '">Update look ▾</button></div>'
-      : '<div class="row"><span class="ico">.clan</span><div style="flex:1"><div style="font-size:14px;font-weight:600">No Brand Clan yet</div>' +
+      : '<div class="row"><span class="ico">.clan</span><div class="u-grow"><div class="u-strong">No Brand Clan yet</div>' +
           '<div class="note">' + (b.client ? esc(b.client) + ' has a Brand Clan this deck can wear.' : 'A Brand Clan this deck can wear.') + '</div></div>' +
           '<button type="button" class="btn sm" data-bclook="open" aria-expanded="' + (BCL.open ? 'true' : 'false') + '">Choose a look ▾</button></div>';
     var nb = b.held && b.newer ? '<p class="nb"><b>' + esc(b.held.name) + ' has a newer version, v' + esc(b.newer) + '.</b> This deck keeps its look until you press Update look. The words stay the same.</p>' : '';
-    var wins = b.held ? '<p class="note" style="margin-top:10px">' + (b.client ? esc(b.client) + '’s' : 'The client’s') + ' look wins over your agency’s. A look never changes what a slide says.</p>' : '';
+    var wins = b.held ? '<p class="note u-mt">' + (b.client ? esc(b.client) + '’s' : 'The client’s') + ' look wins over your agency’s. A look never changes what a slide says.</p>' : '';
     return '<div class="bclook" data-brand-look>' + row + menu + nb + wins + '</div>';
   }
   function lookSection(s) {
     var lp = L.lookPanel(s.raw), rows = '', bc = brandLookRow(s);
     if (!lp.agency.shown && !lp.kits.shown && !bc) return '';
     rows += bc;
-    if (lp.agency.shown) rows += '<label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="agencyLook"' + (lp.agency.use ? ' checked' : '') + ' />' +
-      '<span><b style="font-size:14px;font-weight:600">Use my agency\'s look</b><br><span class="note">If your agency has set up a look, every new deck wears it. Untick to use the standard look for this deck only.</span></span></label>';
+    if (lp.agency.shown) rows += '<label class="u-row"><input type="checkbox" id="agencyLook"' + (lp.agency.use ? ' checked' : '') + ' />' +
+      '<span><b class="u-strong">Use my agency\'s look</b><br><span class="note">If your agency has set up a look, every new deck wears it. Untick to use the standard look for this deck only.</span></span></label>';
     if (lp.kits.shown) {
-      var line = function (k, noun) { return k ? '<div class="doc" style="margin-top:8px"><span class="ico">.clan</span><div><div style="font-size:14px;font-weight:600">' + esc(k.name) + '</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + noun + ' v' + esc(k.version) + '</div></div></div>' : ''; };
+      var line = function (k, noun) { return k ? '<div class="doc u-mt"><span class="ico">.clan</span><div><div class="u-strong">' + esc(k.name) + '</div><div class="mono eyebrow u-plain">' + noun + ' v' + esc(k.version) + '</div></div></div>' : ''; };
       rows += line(lp.kits.pack, 'Style Pack') + line(lp.kits.brand, 'Brand kit');
     }
     return '<section class="card sec" data-look-panel><div class="sec-h"><span class="mono eyebrow">Look</span><b>How it looks</b><div class="spacer"></div></div>' + rows +
-      (bc && L.brandLook(s.raw, BCL.targets || []).held ? '' : '<p class="note" style="margin-top:8px">A look never changes what a slide says.</p>') + '</section>';
+      (bc && L.brandLook(s.raw, BCL.targets || []).held ? '' : '<p class="note u-mt">A look never changes what a slide says.</p>') + '</section>';
   }
 
   /**
@@ -3357,42 +3390,42 @@ var DeckProd = (function () {
     }
     var hasText = !!String(text).trim();
     var docList = docs.length ? docs.map(function (x) {
-      return '<div class="doc" style="margin-bottom:8px"><span class="ico">DOC</span><div><div style="font-size:14px;font-weight:600">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(x.pages) + ' pages</div>' : '') + '</div></div>';
+      return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') + '</div></div>';
     }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
     return '<main class="start"><div>' +
       '<div class="eyebrow">New deck</div>' +
-      '<h1 style="margin:10px 0 6px">What are we pitching?</h1>' +
-      '<p class="lede" style="margin-bottom:28px">Tell us in a line or paste everything you have, and attach any documents. A brief or research is optional. Nothing else is used, so every line on a slide traces back to what you gave.</p>' +
+      '<h1 class="u-mt u-mb">What are we pitching?</h1>' +
+      '<p class="lede">Tell us in a line or paste everything you have, and attach any documents. A brief or research is optional. Nothing else is used, so every line on a slide traces back to what you gave.</p>' +
       '<div class="stack">' + optionsBlock(s, format) +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Your prompt</b><div class="spacer"></div>' +
+      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">01</span><b>Your prompt</b><div class="spacer"></div>' +
         '<span class="pill ' + (hasText ? 'ok' : 'plain') + '">' + (hasText ? 'Ready' : 'A line is enough') + '</span></div>' +
         '<div class="three">' + field('client', 'Client', p.client || sd.client) + field('project', 'Project', p.project || sd.project) + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div>' +
-        '<div style="margin-top:14px"><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext">' + esc(text) + '</textarea></div></section>' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">03</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
-        docList + '<div style="margin-top:10px"><label class="btn sm" style="display:inline-flex;align-items:center" for="attach">Attach files</label><input type="file" id="attach" multiple style="position:absolute;left:-9999px" aria-label="Attach documents" />' +
-        '<p class="note" style="margin-top:8px">Attaching needs the host. Files stay in this document.</p></div></section>' +
+        '<div class="u-mt"><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext">' + esc(text) + '</textarea></div></section>' +
+      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
+        docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
+        '<p class="note u-mt">Attaching needs the host. Files stay in this document.</p></div></section>' +
       upstreamCards(s) +
       checkPanel(s) + '</div></div>' +
       '<aside class="stack">' + prodSourceCard(s) +
       '<div class="frost summary"><div class="eyebrow">You will get</div><div class="t">' + esc(sum.title) + '</div><div class="note">' + esc(sum.note) + '</div><div class="rule"></div>' +
         builtLine(bf, hasText) + '<div class="rule"></div>' +
-        '<div class="li"><span class="dot"></span><span><b style="font-weight:600">Web deck</b> to present in a browser, with a presenter view</span></div>' +
-        '<div class="li"><span class="dot"></span><span><b style="font-weight:600">PowerPoint</b> with notes and the appendix hidden</span></div>' +
-        '<div class="li"><span class="dot"></span><span><b style="font-weight:600">Animated deck</b> you can present from HyperFrames</span></div>' +
+        '<div class="li"><span class="dot"></span><span><b class="u-strong">Web deck</b> to present in a browser, with a presenter view</span></div>' +
+        '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
+        '<div class="li"><span class="dot"></span><span><b class="u-strong">Animated deck</b> you can present from HyperFrames</span></div>' +
         '<div class="rule"></div><p class="note">You approve the storyline and pick a territory on the way. Then you review the finished deck.</p>' +
-        '<button class="btn go big" id="build" style="width:100%;margin-top:18px;height:48px"' + (mwKnown() ? '' : ' disabled aria-disabled="true" data-mw-wait') + '>Build deck</button>' +
-        '<p class="mono" style="margin-top:10px;text-align:center;font-size:11px;color:var(--ink3)">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds with the engine and stops at the first gate. Nothing past a gate runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the engine server.' : 'Live building needs the engine server.') + '</p></div>' +
+        '<button class="btn go big" id="build"' + (mwKnown() ? '' : ' disabled aria-disabled="true" data-mw-wait') + '>Build deck</button>' +
+        '<p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p></div>' +
       library(s) + '</aside></main>';
   }
 
   // The team-library shelf is off until ADR 0027 (the amendment to the deck input rule, ADR 0023) is approved.
   function library(s) {
     if (!s.inputs.library || !s.inputs.library.enabled) {
-      return '<div class="lib off"><div style="display:flex;align-items:center;gap:10px"><b style="font-size:14px;font-weight:600">From the team library</b><span class="pill plain">Off</span></div>' +
-        '<p class="note" style="margin-top:8px">A brand kit and pictures from your team library would be optional inputs. That changes the rule that a deck takes only the prompt, the research and the brief, so it stays off until that rule change is approved.</p></div>';
+      return '<div class="lib off"><div class="u-row"><b class="u-strong">From the team library</b><span class="pill plain">Off</span></div>' +
+        '<p class="note u-mt">A brand kit and pictures from your team library would be optional inputs. That changes the rule that a deck takes only the prompt, the research and the brief, so it stays off until that rule change is approved.</p></div>';
     }
-    return '<div class="lib"><div style="display:flex;align-items:center;gap:10px"><b style="font-size:14px;font-weight:600">From the team library</b><span class="note">optional</span></div>' +
-      '<p class="note" style="margin-top:10px">Pictures replace the "illustrative" placeholders. Font files are never taken from a PDF.</p></div>';
+    return '<div class="lib"><div class="u-row"><b class="u-strong">From the team library</b><span class="note">optional</span></div>' +
+      '<p class="note u-mt">Pictures replace the "illustrative" placeholders. Font files are never taken from a PDF.</p></div>';
   }
 
   /**
@@ -3420,14 +3453,14 @@ var DeckProd = (function () {
   // gate 2's territories, gate 3's idea) and its actions. An open gate is the agent asking: its sphere rises and the gate
   // card shows under it, on one screen (askStage).
   function gateHead(gv) {
-    return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span class="pill warn">Needs you</span><span class="eyebrow">Gate ' + esc(gv.n) + ' of ' + esc(gv.of) + '</span></div>' +
-      '<h1 class="sm" style="margin-bottom:6px">' + esc(gv.title) + '</h1>' +
-      '<p class="note" style="font-size:15px;max-width:600px;margin-bottom:20px">' + esc(gv.lede) + '</p>';
+    return '<div class="u-row u-mb"><span class="pill warn">Needs you</span><span class="eyebrow">Sign-off ' + esc(gv.n) + ' of ' + esc(gv.of) + '</span></div>' +
+      '<h1 class="sm u-mb">' + esc(gv.title) + '</h1>' +
+      '<p class="note">' + esc(gv.lede) + '</p>';
   }
 
   /** The Deck agent's note at the top of the gate card, beside its sphere (it directs the run). Notes written for gates 2 and 3 are marked as proposed. */
   function dexRow(gv) {
-    return '<div class="dex">' + L.circleSvg({ agent: 'deck', activity: 'waiting', size: 32, aria: 'hidden' }) + '<span class="mono" style="font-size:12px">Deck agent</span><span class="note">' + esc(gv.dex) + '</span>' +
+    return '<div class="dex">' + L.circleSvg({ agent: 'deck', activity: 'waiting', size: 32, aria: 'hidden' }) + '<span class="mono u-small">Deck agent</span><span class="note">' + esc(gv.dex) + '</span>' +
       (gv.dex_proposed && gv.dex ? '<span class="pill plain dexp" title="The Deck agent\'s note here is our proposed wording, not yet agreed">Proposed</span>' : '') + '</div>';
   }
 
@@ -3453,7 +3486,7 @@ var DeckProd = (function () {
     var ed = st.editing === i, busy = st.editing !== null, last = st.beats.length - 1, n = (i < 9 ? '0' : '') + (i + 1);
     var tag = b.key === null || b.words === 'yours' ? ['Your words', 'plain'] : L.own(BASES, b.basis) ? BASES[b.basis] : BASES.brief;
     var src = L.beatSource(b), carry = b.carries && b.carries[0];
-    return '<div class="beat" draggable="' + (!busy) + '" data-beat-row="' + i + '"><span class="n">' + n + '</span><div style="flex:1;min-width:0">' +
+    return '<div class="beat" draggable="' + (!busy) + '" data-beat-row="' + i + '"><span class="n">' + n + '</span><div class="u-grow">' +
       (ed ? '<div class="ined" id="beatEd" role="textbox" aria-label="Write beat ' + (i + 1) + '" data-ph="Write the beat" contenteditable="plaintext-only" spellcheck="true">' + esc(b.title) + '</div>' +
             '<div class="edbar"><button class="btn sm go" type="button" data-beat-done="' + i + '">Done</button><button class="btn sm" type="button" data-beat-cancel="' + i + '">Cancel</button>' +
             '<span class="k">⌘↵ Done · Esc Cancel</span><span class="err" id="beatErr" role="alert">' + esc(st.err || '') + '</span></div>'
@@ -3461,7 +3494,7 @@ var DeckProd = (function () {
             '<div class="src' + (b.key === null || b.words === 'yours' ? ' mine' : '') + '">' + esc(src) + '</div>') +
       (st.warn === i && carry ? '<div class="warnbox" role="alert">This beat states a mandatory: “' + esc(carry.text) + '”. Taking it out moves it to ' + esc(carry.to) + '.' +
         '<div class="row"><button class="btn sm dark" type="button" data-beat-delok="' + i + '">Take it out, move the mandatory</button><button class="btn sm" type="button" data-beat-delno="' + i + '">Keep the beat</button></div></div>' : '') +
-      '</div><span class="pill ' + tag[1] + '" style="align-self:flex-start">' + tag[0] + '</span>' +
+      '</div><span class="pill ' + tag[1] + '">' + tag[0] + '</span>' +
       '<div class="tools" role="group" aria-label="Beat ' + (i + 1) + '"><span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>' +
       '<button class="ib" type="button" data-beat-up="' + i + '" aria-label="Move beat ' + (i + 1) + ' up"' + (i === 0 || busy ? ' disabled' : '') + '>↑</button>' +
       '<button class="ib" type="button" data-beat-down="' + i + '" aria-label="Move beat ' + (i + 1) + ' down"' + (i === last || busy ? ' disabled' : '') + '>↓</button>' +
@@ -3471,7 +3504,7 @@ var DeckProd = (function () {
   /** The beats, the add row and the line about the cap, for an editable gate 1. */
   function storyBody(s, st) {
     return propRow(st) + st.beats.map(function (b, i) { return beatRow(st, b, i); }).join('') ||
-        '<div style="padding:18px 20px;color:var(--ink3);font-size:14px">No beats left. Add one, or reset to the agents’ version.</div>';
+        '<div class="u-pad note">No beats left. Add one, or reset to the agents’ version.</div>';
   }
 
   /** Under the beats, outside their scroll: add a beat, and the line about the cap. */
@@ -3489,17 +3522,17 @@ var DeckProd = (function () {
     var view_ = L.storyOf(st.base, st.beats, st.agents, false, st.prop, st.propOrig), busy = st.editing !== null;
     var why = busy ? (st.editing === 'prop' ? 'Finish the proposition you are writing (⌘↵) before you approve.' : 'Finish the beat you are writing (⌘↵) before you approve.') : !st.beats.length ? 'The storyline needs at least one beat.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
-    return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+    return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (view_.changed ? 'Approve my storyline and continue' : 'Approve and continue') + '</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-edit="beats"' + dis(!view_.changed || busy) + '>Ask the agents to rewrite around my edits</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-beat-undo="1"' + dis(!st.hist.length || busy) + '>Undo</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-beat-reset="1"' + dis(!view_.changed || busy) + '>Reset to the agents’ version</button>' +
+      '<button class="btn tall" data-edit="beats"' + dis(!view_.changed || busy) + '>Ask the agents to rewrite around my edits</button>' +
+      '<button class="btn tall" data-beat-undo="1"' + dis(!st.hist.length || busy) + '>Undo</button>' +
+      '<button class="btn tall" data-beat-reset="1"' + dis(!view_.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="storyline"', 'Ask the Deck agent to try again', busy, 'retry') +
       '<div class="why" data-beat-why>' + esc(why || (!view_.changed ? 'Ask the agents and Reset wake up once you change a beat.' : '')) + '</div></div>' +
       '<p class="bstatus' + (st.status && st.status[1] ? ' ' + st.status[1] : '') + '" role="status" aria-live="polite" data-beat-status>' + esc(st.status ? st.status[0] : '') + '</p>' +
       (st.ask === 'reset' ? '<div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="bmh"><div class="box"><h3 id="bmh">Reset to the agents’ version?</h3>' +
         '<p>Every beat goes back to how the agents wrote it: your rewording, order, added and taken-out beats are undone. Undo can bring them back.</p>' +
-        '<div style="display:flex;gap:8px"><button class="btn go" type="button" data-beat-resetok="1">Reset</button><button class="btn" type="button" data-beat-resetno="1">Keep it</button></div></div></div>' : '');
+        '<div class="u-row"><button class="btn go" type="button" data-beat-resetok="1">Reset</button><button class="btn" type="button" data-beat-resetno="1">Keep it</button></div></div></div>' : '');
   }
 
   /** Save the working storyline (run.storyline_edit); the line under the buttons says Saving…, then Saved or why not. */
@@ -3625,7 +3658,7 @@ var DeckProd = (function () {
   function resetAsk(what) {
     return '<div class="bmodal" role="dialog" aria-modal="true" aria-labelledby="gmh"><div class="box"><h3 id="gmh">Reset to the agents’ version?</h3>' +
       '<p>' + esc(what) + ' Undo can bring them back.</p>' +
-      '<div style="display:flex;gap:8px"><button class="btn go" type="button" data-g-resetok="1">Reset</button><button class="btn" type="button" data-g-resetno="1">Keep it</button></div></div></div>';
+      '<div class="u-row"><button class="btn go" type="button" data-g-resetok="1">Reset</button><button class="btn" type="button" data-g-resetno="1">Keep it</button></div></div></div>';
   }
   /** Save a gate's working copy as its run key; the line under the buttons says Saving…, then Saved or why not. */
   function saveGate(x, patch, key, what, bad) {
@@ -3642,7 +3675,7 @@ var DeckProd = (function () {
   // gate 1's proposition, beside the beats
   function propRow(st) {
     var ed = st.editing === 'prop', busy = st.editing !== null, mine = st.prop !== st.propOrig;
-    return '<div class="beat prop" data-prop-row><span class="n">P</span><div style="flex:1;min-width:0"><div class="eyebrow" style="margin-bottom:4px">The single-minded proposition</div>' +
+    return '<div class="beat prop" data-prop-row><span class="n">P</span><div class="u-grow"><div class="eyebrow u-mb">The single-minded proposition</div>' +
       (ed ? inedField('propEd', 'Write the proposition', st.prop, 'Write the proposition in one line') + edbar('data-prop-done="1"', 'data-prop-cancel="1"', st.perr)
         : '<button class="bt" type="button" data-prop-edit="1"' + (busy ? ' disabled' : '') + ' aria-label="Edit the proposition: ' + esc(st.prop || 'none yet') + '">' + esc(st.prop || 'No proposition written yet: write one') + '</button>' +
           '<div class="src' + (mine ? ' mine' : '') + '">' + (mine ? 'Your words · the proposition slide says them' : st.prop ? 'The agents’ proposition' : 'The agents wrote none') + '</div>') +
@@ -3682,7 +3715,7 @@ var DeckProd = (function () {
   function terrRow(x, t, i, gv) {
     var busy = x.editing !== null, on = t.id === gv.picked, mine = L.terrMine(t);
     if (x.editing === i) {
-      return '<div class="beat terr-ed" data-terr-row="' + i + '"><span class="n">' + esc(pad(i + 1)) + '</span><div style="flex:1;min-width:0;display:grid;gap:10px">' +
+      return '<div class="beat terr-ed" data-terr-row="' + i + '"><span class="n">' + esc(pad(i + 1)) + '</span><div class="u-grow">' +
         '<div><div class="eyebrow">Its name</div>' + inedField('terrEd_name', 'Name of route ' + (i + 1), t.name, 'Name the route') + '</div>' +
         '<div><div class="eyebrow">The thought</div>' + inedField('terrEd_thought', 'The thought of route ' + (i + 1), t.thought, t.own ? 'The thought (needed)' : 'The thought') + '</div>' +
         '<div><div class="eyebrow">Why it fits</div>' + inedField('terrEd_why', 'Why route ' + (i + 1) + ' fits', t.why, 'Why it fits (optional)') + '</div>' +
@@ -3710,12 +3743,12 @@ var DeckProd = (function () {
     var v = L.terrOf(x.base, x.items, x.agents, false), busy = x.editing !== null;
     var why = busy ? 'Finish the route you are writing (⌘↵) before you pick.' : !gv.picked ? 'Pick a territory first.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
-    return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+    return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + esc(gv.approve) + '</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-terr-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
+      '<button class="btn tall" data-terr-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
+      '<button class="btn tall" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
-      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs a live run: this deck is a replay.' : '')) + '</div></div>' + gstatus(x) +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs a live run: this deck is a recorded run.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('Every route goes back to how the agents wrote it, and your own routes are taken out.') : '');
   }
   function terrDone() {
@@ -3759,7 +3792,7 @@ var DeckProd = (function () {
   function ideaPart(x, key, label) {
     var ed = x.editing === key, busy = x.editing !== null, v = x[key], mine = v !== x.agents[key];
     var big = key === 'line';
-    return '<div class="beat' + (big ? ' iline' : '') + '"><div style="flex:1;min-width:0"><div class="eyebrow" style="margin-bottom:6px">' + esc(label) + '</div>' +
+    return '<div class="beat' + (big ? ' iline' : '') + '"><div class="u-grow"><div class="eyebrow u-mb">' + esc(label) + '</div>' +
       (ed ? inedField('ideaEd_' + key, 'Write ' + label.toLowerCase(), v, 'Write ' + label.toLowerCase()) + edbar('data-idea-done="' + key + '"', 'data-idea-cancel="' + key + '"', x.err)
         : '<button class="bt' + (big ? ' il' : '') + '" type="button" data-idea-edit="' + key + '"' + (busy ? ' disabled' : '') + ' aria-label="Edit ' + esc(label.toLowerCase()) + '">' + esc(v || (big ? '' : 'No sentence yet: write one')) + '</button>' +
           '<div class="src' + (mine ? ' mine' : '') + '">' + (mine ? 'Your words' : 'The agents’ words') + '</div>') +
@@ -3769,13 +3802,13 @@ var DeckProd = (function () {
     var v = L.ideaOf(x.base, x, x.agents, false), busy = x.editing !== null;
     var why = busy ? 'Finish the words you are writing (⌘↵) before you approve.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
-    return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+    return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (v.changed ? 'Approve my idea and continue' : esc(gv.approve)) + '</button>' +
       liveBtn('data-own-idea="1"', 'Build the work around my idea', !v.changed || busy, 'own') +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-idea-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
+      '<button class="btn tall" data-idea-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
+      '<button class="btn tall" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
-      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need a live run: this deck is a replay. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need a live run: this deck is a recorded run. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('The line and the sentence go back to how the agents wrote them.') : '');
   }
   function ideaDone() {
@@ -3812,23 +3845,23 @@ var DeckProd = (function () {
     return o;
   }
   // Owner (Sai, 2026-11-29): on a replay the asks that need the model are off, said in words; the engine refuses one that arrives anyway.
-  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs a live run: this deck is a replay.',
-    own: 'Building the work around your idea needs a live run: this deck is a replay.' };
+  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs a live run: this deck is a recorded run.',
+    own: 'Building the work around your idea needs a live run: this deck is a recorded run.' };
   function isReplay() { var s = d(); return !!(s && s.run && s.run.mode === 'replay'); }
   /** A button that needs a live run: off on a replay, with the reason as its title. */
   function liveBtn(attrs, label, off, kind) {
     var replay = isReplay();
-    return '<button class="btn big" style="padding:0 20px;font-size:14px" ' + attrs + (off || replay ? ' disabled' : '') +
+    return '<button class="btn tall" ' + attrs + (off || replay ? ' disabled' : '') +
       (replay ? ' title="' + esc(NEEDS_LIVE[kind]) + '"' : '') + '>' + esc(label) + '</button>';
   }
   var reqSeq = 0;
   function requestId() { reqSeq += 1; return 'gr_' + Date.now().toString(36) + '_' + reqSeq; }
   function retryPanel(gv) {
     if (!view.retry || view.retry !== gv.id) return '';
-    return '<div class="card" data-retry-panel style="padding:18px;margin-top:14px"><div class="eyebrow">Ask the Deck agent to try again</div>' +
-      '<p class="note">It writes this step once more, from what came before it. It needs a live run: a replay says it cannot. Your note goes with it.</p>' +
-      '<div style="margin-top:10px">' + inedField('retryNote', 'Your note for the Deck agent (optional)', '', 'Your note (optional): what to do differently') + '</div>' +
-      '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn go" type="button" data-retry-send="1">Try again</button><button class="btn" type="button" data-retry-cancel="1">Cancel</button></div></div>';
+    return '<div class="card u-pad u-mt" data-retry-panel><div class="eyebrow">Ask the Deck agent to try again</div>' +
+      '<p class="note">It writes this step once more, from what came before it. It needs a live run: a recorded run says it cannot. Your note goes with it.</p>' +
+      '<div class="u-mt">' + inedField('retryNote', 'Your note for the Deck agent (optional)', '', 'Your note (optional): what to do differently') + '</div>' +
+      '<div class="u-row u-mt"><button class="btn go" type="button" data-retry-send="1">Try again</button><button class="btn" type="button" data-retry-cancel="1">Cancel</button></div></div>';
   }
   function handledNotes(gv) {
     return (gv.handled || []).map(function (h) {
@@ -3836,9 +3869,9 @@ var DeckProd = (function () {
     }).join('');
   }
   function sendAsk(s, kind, extra, said) {
-    if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
+    if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
     var gid = s.run.gate.id, req = L.gateRequest(s.run, gid, kind, 'You', now(), extra);
-    if (!req) { toast(kind === 'own' ? 'Write the line and the sentence first.' : 'That cannot be sent at this gate.'); return; }
+    if (!req) { toast(kind === 'own' ? 'Write the line and the sentence first.' : 'That cannot be sent at this sign-off.'); return; }
     var wrote = put({ run: req }, kind + ' ' + gid, 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ': sent to the engine');
     toast(said);
     Promise.resolve(wrote).then(startBuild);
@@ -3851,16 +3884,16 @@ var DeckProd = (function () {
     if (gv.body === 'beats') {
       return (Array.isArray(gate.beats) ? gate.beats : []).filter(L.isObj).map(function (b) {
         var c = L.own(BASES, b.basis) ? BASES[b.basis] : BASES.brief;
-        return '<div class="beat"><span class="n">' + esc(b.n) + '</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.35">' + esc(b.title) + '</div><div class="mono eyebrow" style="margin-top:3px;text-transform:none;letter-spacing:0">' + esc(b.src) + '</div></div><span class="pill ' + c[1] + '">' + c[0] + '</span></div>';
+        return '<div class="beat"><span class="n">' + esc(b.n) + '</span><div class="u-grow"><div class="u-strong">' + esc(b.title) + '</div><div class="mono eyebrow u-plain">' + esc(b.src) + '</div></div><span class="pill ' + c[1] + '">' + c[0] + '</span></div>';
       }).join('') +
-        (gate.more_beats ? '<div style="padding:11px 20px;font-size:13px;color:var(--ink3)">+ ' + esc(gate.more_beats) + ' more beats, then the appendix</div>' : '');
+        (gate.more_beats ? '<div class="bcount">+ ' + esc(gate.more_beats) + ' more beats, then the appendix</div>' : '');
     }
     var tx = gv.body === 'territories' && s ? terrNow(s) : null;
     if (tx) return terrBody(tx, gv);   // deck-gate-edits: the routes the person can reword, and their own
     var ix = gv.body === 'idea' && s ? ideaNow(s) : null;
     if (ix && gv.idea) {
       return ideaPart(ix, 'line', 'The idea line') + ideaPart(ix, 'idea', 'The idea in a sentence') + gv.idea.executions.map(function (e) {
-        return '<div class="beat"><span class="n">' + esc(e.n) + '</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.35">' + esc(e.channel) + '</div>' +
+        return '<div class="beat"><span class="n">' + esc(e.n) + '</span><div class="u-grow"><div class="u-strong">' + esc(e.channel) + '</div>' +
           (e.summary ? '<div class="ex">' + esc(e.summary) + '</div>' : '') + '</div>' + (e.tag ? '<span class="pill ' + e.tone + '">' + esc(e.tag) + '</span>' : '') + '</div>';
       }).join('');
     }
@@ -3877,17 +3910,17 @@ var DeckProd = (function () {
     }
     if (gv.body === 'idea' && gv.idea) {
       var x = gv.idea;
-      return '<div class="beat iline"><div style="flex:1;min-width:0"><div class="eyebrow" style="margin-bottom:6px">The idea line</div><div class="il">' + esc(x.line) + '</div></div>' +
+      return '<div class="beat iline"><div class="u-grow"><div class="eyebrow u-mb">The idea line</div><div class="il">' + esc(x.line) + '</div></div>' +
           (x.basis ? '<span class="pill ' + x.basis_tone + '">' + esc(x.basis) + '</span>' : '') + '</div>' +
         x.executions.map(function (e) {
-          return '<div class="beat"><span class="n">' + esc(e.n) + '</span><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;line-height:1.35">' + esc(e.channel) + '</div>' +
+          return '<div class="beat"><span class="n">' + esc(e.n) + '</span><div class="u-grow"><div class="u-strong">' + esc(e.channel) + '</div>' +
             (e.summary ? '<div class="ex">' + esc(e.summary) + '</div>' : '') + '</div>' + (e.tag ? '<span class="pill ' + e.tone + '">' + esc(e.tag) + '</span>' : '') + '</div>';
         }).join('') +
         (x.rests_on.length ? '<div class="rests"><div class="eyebrow">What the idea rests on</div><div class="chips">' + x.rests_on.map(function (r) {
           return '<span class="chip ' + r.tone + '">' + esc(r.label) + '</span>';
         }).join('') + '</div></div>' : '');
     }
-    return '<div class="crow pending"><span class="note">Nothing to show for this gate yet.</span></div>';
+    return '<div class="crow pending"><span class="note">Nothing to show for this sign-off yet.</span></div>';
   }
 
   /** Approve (or Pick), Edit and Ask the Deck agent. Edit and Ask record a request; once one waits, the gate says so. */
@@ -3897,15 +3930,15 @@ var DeckProd = (function () {
     if (st) return storyActions(st) + (gv.asked.indexOf('edit') >= 0 ? '<p class="note asked" role="status" data-asked>You asked the agents to rewrite around your edits. Queued: it applies the next time the deck is built. Nothing has changed yet.</p>' : '') + more;
     var tx = gv.body === 'territories' && s ? terrNow(s) : null, ix = gv.body === 'idea' && s ? ideaNow(s) : null;
     var waits = gv.asked.length ? '<p class="note asked" role="status" data-asked>You asked ' + (gv.asked.indexOf('own') >= 0 ? 'for the work to be written around your idea' : gv.asked.indexOf('retry') >= 0 ? 'the Deck agent to try again' : 'for an edit') +
-      (mwOn() ? '. It goes to the engine with the next build.' : '. Queued: it applies the next time the deck is built. Nothing has changed yet.') + '</p>' : '';
+      (mwOn() ? '. It goes in with the next build.' : '. Queued: it applies the next time the deck is built. Nothing has changed yet.') + '</p>' : '';
     if (tx) return terrActions(tx, gv) + waits + more;
     if (ix) return ideaActions(ix, gv) + waits + more;
     var none = gv.body === 'territories' && !gv.picked;
     var asked = gv.asked.length ? '<p class="note asked" role="status" data-asked>You asked ' + (gv.asked.indexOf('edit') >= 0 && gv.asked.indexOf('retry') >= 0 ? 'for an edit and a new try'
       : gv.asked.indexOf('edit') >= 0 ? 'for an edit' : 'the Deck agent to try again') + '. Queued: it applies the next time the deck is built. Nothing has changed yet.</p>' : '';
-    return '<div class="gacts" style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn go big" id="approve"' + (none ? ' disabled' : '') + '>' + esc(gv.approve) + '</button>' +
-      '<button class="btn big" style="padding:0 20px;font-size:14px" data-edit="' + esc(gv.edit_key) + '">' + esc(gv.edit_label) + '</button><button class="btn big" style="padding:0 20px;font-size:14px" data-retry="' + esc(gv.id) + '">Ask the Deck agent to try again</button></div>' +
-      (gv.body === 'beats' ? '' : '<p class="note" style="margin-top:12px;font-size:13px">' + (none ? 'Pick a territory first. ' : '') + 'Every approve, edit or retry is recorded with who did it.</p>') + asked + more;
+    return '<div class="gacts u-row u-mt"><button class="btn go big" id="approve"' + (none ? ' disabled' : '') + '>' + esc(gv.approve) + '</button>' +
+      '<button class="btn tall" data-edit="' + esc(gv.edit_key) + '">' + esc(gv.edit_label) + '</button><button class="btn tall" data-retry="' + esc(gv.id) + '">Ask the Deck agent to try again</button></div>' +
+      (gv.body === 'beats' ? '' : '<p class="note u-mt">' + (none ? 'Pick a territory first. ' : '') + 'Every approve, edit or retry is recorded with who did it.</p>') + asked + more;
   }
 
   function build(s) {
@@ -3922,28 +3955,28 @@ var DeckProd = (function () {
     if (!gate || gv.body !== 'territories') view.terr = null;
     if (!gate || gv.body !== 'idea') view.idea = null;
     if (!gate || view.retry !== gate.id) view.retry = null;
-    if (gate) main = askStage(who, true, gateHead(gv) + '<div class="card gcard" style="overflow:hidden">' + dexRow(gv) + '<div class="gbody' + (story || terr ? ' story' : '') + '">' + gateBody(gv, gate, s) + '</div>' +
+    if (gate) main = askStage(who, true, gateHead(gv) + '<div class="card gcard">' + dexRow(gv) + '<div class="gbody' + (story || terr ? ' story' : '') + '">' + gateBody(gv, gate, s) + '</div>' +
       (story ? storyFoot(s, story) : terr ? terrFoot(terr) : '') + '</div>' + gateActions(gv, s));
     else view.story = null;   // gate 1 closed: the working copy of the beats goes with it
     // With no gate open: running (a live feed), failed, done, or waiting for an engine that is not connected.
     var rv = gate ? null : L.runView(run, s.deck), live = rv && rv.kind !== 'waiting';
     if (rv && !live) {
-      main = askStage(who, false, '<h1 class="sm" style="margin-bottom:6px">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
-        '<p class="note" style="font-size:15px;max-width:600px">' + (rv.title ? 'Next in line. This step is waiting for the engine, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
+      main = askStage(who, false, '<h1 class="sm u-mb">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
+        '<p class="note">' + (rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
         waitingCard());
     } else if (live) main = runBody(rv);
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
     var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedCard(list) : '';
-    return '<main class="build"><aside class="frost" style="padding:20px"><div class="eyebrow" style="margin-bottom:14px">How the deck gets built</div>' + stages + '</aside>' +
+    return '<main class="build"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
       '<section>' + main + '</section><aside class="stack">' + (live ? statusCard(who) :
-      (gate ? '<div class="card" style="padding:20px"><div style="display:flex;align-items:center;gap:12px">' +
-        '<div><div style="font-size:14px;font-weight:600">Waiting for you</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(gv.hold) + '</div></div></div><div class="rule"></div>' +
-        (view.story ? '<p class="note" style="margin-bottom:8px">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
-        (view.terr ? '<p class="note" style="margin-bottom:8px">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
-        (view.idea ? '<p class="note" style="margin-bottom:8px">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
+      (gate ? '<div class="card u-pad"><div class="u-row">' +
+        '<div><div class="u-strong">Waiting for you</div><div class="mono eyebrow u-plain">' + esc(gv.hold) + '</div></div></div><div class="rule"></div>' +
+        (view.story ? '<p class="note u-mb">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
+        (view.terr ? '<p class="note u-mb">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
+        (view.idea ? '<p class="note u-mb">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
         '<p class="note">' + esc(gv.next) + '</p></div>' : '')) +
-      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note" style="background:var(--soft);border-radius:18px;padding:16px 20px">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div></aside></main>';
+      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<div class="note hint">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</div></aside></main>';
   }
 
   /** The page's state with the run as it is drawn while the person's Approve is on its way to the engine (UAT golden run 2026-11-29: gate 3
@@ -3958,7 +3991,7 @@ var DeckProd = (function () {
 
   /** Checked so far: what the run has checked (a gate's checks, or run.checks), each passed or to look at. */
   function checkedCard(list) {
-    return '<div class="card" style="padding:20px"><div class="eyebrow" style="margin-bottom:12px">Checked so far</div><div class="stack" style="gap:10px">' +
+    return '<div class="card u-pad"><div class="eyebrow u-mb">Checked so far</div><div class="stack">' +
       list.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return '<div class="check"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></div>'; }).join('') + '</div></div>';
   }
 
@@ -4001,19 +4034,19 @@ var DeckProd = (function () {
   function statusCard(who) {
     var n = nameOf(who), name = n.name, role = n.role, big = L.circleSizeFor(who) !== 60;
     var tone = who.activity === 'complete' ? ' ok' : who.activity === 'error' ? ' err' : '';
-    return '<div class="card status' + (big ? ' hero' : '') + '" style="padding:20px" data-status="' + esc(who.activity) + '"><div class="srow">' + orbHtml(who, name) +
-      '<div class="stext"><div style="font-size:14px;font-weight:600">' + esc(name) + '</div>' + (role ? '<div class="note">' + esc(role) + '</div>' : '') +
+    return '<div class="card status' + (big ? ' hero' : '') + ' u-pad" data-status="' + esc(who.activity) + '"><div class="srow">' + orbHtml(who, name) +
+      '<div class="stext"><div class="u-strong">' + esc(name) + '</div>' + (role ? '<div class="note">' + esc(role) + '</div>' : '') +
       '<div class="sword' + tone + '">' + esc(who.word) + '</div>' +
-      (who.step_index ? '<div class="mono eyebrow" style="text-transform:none;letter-spacing:0;margin-top:2px">Step ' + who.step_index + ' of ' + who.step_total + '</div>' : '') +
+      (who.step_index ? '<div class="mono eyebrow u-plain">Step ' + who.step_index + ' of ' + who.step_total + '</div>' : '') +
       '</div></div>' + sayHtml(who) + '</div>';
   }
 
   /** Under the stage's sphere while the engine is not connected: a short honest prompt, no time and no progress. */
   function waitingCard() {
     var line = !mwKnown() ? mwWaitWords() + (PENDING_BUILD ? ' Your build starts as soon as it answers.' : '') : 'Not connected to this document yet';
-    return '<div class="card wait" style="padding:20px;margin-top:16px"><div style="font-size:16px;font-weight:700">Waiting for the engine</div><div class="mono eyebrow" style="text-transform:none;letter-spacing:0;margin-top:2px">' + esc(line) + '</div>' +
-      '<div class="rule"></div><p class="note">Once the engine is connected it runs to the next gate and stops there. ' + (!mwKnown() ? 'This page keeps checking by itself; nothing needs you.' : 'If it stays this way, go back to Start or reload the page to check again.') + '</p>' +
-      (mwKnown() ? '<div style="margin-top:12px"><button class="btn" data-go="start">Back to Start</button></div>' : '') + '</div>';
+    return '<div class="card wait u-pad u-mt"><div class="u-strong">Waiting for the deck builder</div><div class="mono eyebrow u-plain">' + esc(line) + '</div>' +
+      '<div class="rule"></div><p class="note">Once the deck builder is connected it runs to the next sign-off and stops there. ' + (!mwKnown() ? 'This page keeps checking by itself; nothing needs you.' : 'If it stays this way, go back to Start or reload the page to check again.') + '</p>' +
+      (mwKnown() ? '<div class="u-mt"><button class="btn" data-go="start">Back to Start</button></div>' : '') + '</div>';
   }
 
   /** One mark for a content-box row: done, now (a small turning arc), still to come, failed, or to supply. */
@@ -4034,21 +4067,21 @@ var DeckProd = (function () {
   function runBody(v) {
     var rows = v.grid
       ? '<div class="cgrid">' + v.items.map(function (x) {
-          return '<div class="cslide ' + x.status + '"><div style="display:flex;align-items:center;gap:8px"><span class="mono" style="font-size:12px;color:var(--ink3)">' + esc(x.n) + '</span><div class="spacer"></div>' +
+          return '<div class="cslide ' + x.status + '"><div class="u-row"><span class="mono u-small">' + esc(x.n) + '</span><div class="spacer"></div>' +
             '<span class="pill ' + PILL_TONE[x.status] + '">' + esc(x.pill) + '</span></div><div class="t">' + esc(x.title) + '</div></div>';
         }).join('') + '</div>'
       : v.items.map(function (x) {
-          return '<div class="crow ' + x.status + '">' + rowMark(x.status) + '<div style="flex:1;min-width:0"><div class="t">' + (x.n ? '<span class="mono n">' + esc(x.n) + '</span>' : '') + esc(x.title) + '</div>' +
-            (x.sub ? '<div class="mono eyebrow" style="margin-top:3px;text-transform:none;letter-spacing:0">' + esc(x.sub) + '</div>' : '') + '</div><span class="pill ' + PILL_TONE[x.status] + '">' + esc(x.pill) + '</span></div>';
+          return '<div class="crow ' + x.status + '">' + rowMark(x.status) + '<div class="u-grow"><div class="t">' + (x.n ? '<span class="mono n">' + esc(x.n) + '</span>' : '') + esc(x.title) + '</div>' +
+            (x.sub ? '<div class="mono eyebrow u-plain">' + esc(x.sub) + '</div>' : '') + '</div><span class="pill ' + PILL_TONE[x.status] + '">' + esc(x.pill) + '</span></div>';
         }).join('');
     var tail = v.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
-    var act = v.kind === 'done' ? '<div style="margin-top:18px"><button class="btn go big" data-go="review">Open the deck</button></div>'
-      : v.kind === 'failed' && v.costCap ? '<div style="margin-top:18px" data-cost-cap><span class="note">Nothing you approved is lost. Ask a person on your team who can approve more spend to go ahead.</span></div>'
-      : v.kind === 'failed' ? '<div style="margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn big' + (v.retryable ? '' : ' go') + '" style="padding:0 20px;font-size:14px" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
-        (v.changeType ? '<button type="button" class="btn big go" style="padding:0 20px;font-size:14px" data-dask="1">Change deck type</button>' : '') +
+    var act = v.kind === 'done' ? '<div class="u-mt"><button class="btn go big" data-go="review">Open the deck</button></div>'
+      : v.kind === 'failed' && v.costCap ? '<div class="u-mt" data-cost-cap><span class="note">Nothing you approved is lost. Ask a person on your team who can approve more spend to go ahead.</span></div>'
+      : v.kind === 'failed' ? '<div class="u-row u-mt"><button class="btn tall' + (v.retryable ? '' : ' go') + '" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
+        (v.changeType ? '<button type="button" class="btn tall go" data-dask="1">Change deck type</button>' : '') +
         '<span class="note">Nothing you approved is lost. Try again starts from the step that failed.</span></div>' : '';
-    return '<h1 class="sm" style="margin-bottom:6px">' + esc(v.title) + '</h1>' +
-      '<p class="note" style="font-size:15px;max-width:600px;margin-bottom:20px">' + esc(v.lede) + '</p>' +
+    return '<h1 class="sm u-mb">' + esc(v.title) + '</h1>' +
+      '<p class="note">' + esc(v.lede) + '</p>' +
       '<div class="card cbox' + (v.kind === 'failed' ? ' failed' : '') + '" data-run="' + esc(v.kind) + '"><div class="cbox-h eyebrow">' + esc(v.head) + '</div>' + (rows || '<div class="crow pending"><span class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</span></div>') + tail + '</div>' + act;
   }
 
@@ -4064,11 +4097,11 @@ var DeckProd = (function () {
   function deckCard(ds) {
     var ok = ds.state === 'approved';
     var foot = ok && ds.by ? 'Approved by ' + ds.by : ds.step_index ? 'Step ' + ds.step_index + ' of ' + ds.step_total : '';
-    return '<div class="card status" style="padding:16px" data-status="' + ds.activity + '" data-deck="' + ds.state + '"><div style="display:flex;align-items:center;gap:14px">' +
+    return '<div class="card status u-pad" data-status="' + ds.activity + '" data-deck="' + ds.state + '"><div class="u-row">' +
       L.circleSvg({ agent: ds.agent, activity: ds.activity, word: ds.word, size: 60, aria: 'hidden' }) +
-      '<div style="min-width:0"><div style="font-size:14px;font-weight:600">' + esc(ds.name) + '</div><div class="note">' + esc(ds.role) + '</div>' +
+      '<div class="u-grow"><div class="u-strong">' + esc(ds.name) + '</div><div class="note">' + esc(ds.role) + '</div>' +
       '<div class="sword' + (ok ? ' ok' : '') + '">' + esc(ds.word) + '</div>' +
-      (foot ? '<div class="mono eyebrow" style="text-transform:none;letter-spacing:0;margin-top:2px">' + esc(foot) + '</div>' : '') + '</div></div></div>';
+      (foot ? '<div class="mono eyebrow u-plain">' + esc(foot) + '</div>' : '') + '</div></div></div>';
   }
 
   /** The status card, then Checked so far when the run wrote it. */
@@ -4082,7 +4115,7 @@ var DeckProd = (function () {
     var parts = [];
     if (ds.to_supply) parts.push(ds.to_supply + ' to supply');
     if (ds.open) parts.push((ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified');
-    return '<p class="note" data-approve-note style="margin:0 0 12px">Still open: ' + esc(parts.join(', ')) + '. You can approve the deck now; what is open stays marked on its slide.</p>';
+    return '<p class="note u-mb" data-approve-note>Still open: ' + esc(parts.join(', ')) + '. You can approve the deck now; what is open stays marked on its slide.</p>';
   }
 
   // ── 3 · Review ────────────────────────────────────────────────────────
@@ -4242,7 +4275,7 @@ var DeckProd = (function () {
   function queuedChanges(s, slideId) {
     var q = (s.changes || []).filter(function (c) { return c && c.slide === slideId && c.status === 'waiting'; });
     if (!q.length) return '';
-    return '<p class="note" role="status" data-queued style="margin-top:10px;font-size:13px;color:var(--warn-fg)">Queued for the next build: ' +
+    return '<p class="note asked" role="status" data-queued>Queued for the next build: ' +
       q.map(function (c) { return esc(CHANGE_WORDS[c.change] || c.change); }).join(', ') + '.</p>';
   }
 
@@ -4250,7 +4283,7 @@ var DeckProd = (function () {
   function notesHtml(sl, px) {   // Present says them at 18px (the presenter reads them aloud), Review at 14px
     var nm = L.notesMoved(sl), own = L.plainNotes(sl.notes);
     var parts = (nm ? nm.sections : []).map(function (x) {
-      return '<div data-notes-heading style="margin-bottom:8px"><div style="font-size:13px;font-weight:600">' + esc(x.heading) + ':</div>' +
+      return '<div data-notes-heading class="u-mb"><div class="u-strong">' + esc(x.heading) + ':</div>' +
         x.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>';
     }).join('');
     if (own) parts += '<div style="white-space:pre-line">' + esc(own) + '</div>';
@@ -4277,7 +4310,7 @@ var DeckProd = (function () {
 
   function review(s) {
     var ids = L.presented(s.deck);
-    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm" style="margin-top:40px">No deck yet</h1><p class="lede" style="margin-top:8px">Nothing to review until the engine has written a deck. If a build is under way, follow it on Build.</p><div style="margin-top:16px"><button class="btn go big" data-go="build">See the build</button> <button class="btn big" data-go="start">Back to Start</button></div>' + (LANDING_ERROR ? '<p class="lede" style="margin-top:8px"><strong>' + esc(LANDING_ERROR) + '</strong></p>' : '') + '</main>';
+    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm u-mt">No deck yet</h1><p class="lede u-mt">Nothing to review until a deck has been built. If a build is under way, follow it on Build.</p><div class="u-mt"><button class="btn go big" data-go="build">See the build</button> <button class="btn big" data-go="start">Back to Start</button></div>' + (LANDING_ERROR ? '<p class="lede u-mt"><strong>' + esc(LANDING_ERROR) + '</strong></p>' : '') + '</main>';
     // The appendix opens in the rail when the deck names its slides (appendix_ids, or slide.appendix); a count alone stays a count.
     var ax = L.appendixOf(s.deck), ds = L.deckApproval(s.raw);
     if (!view.slide || (ids.indexOf(view.slide) < 0 && ax.ids.indexOf(view.slide) < 0)) view.slide = ids[Math.min(3, ids.length - 1)];
@@ -4299,8 +4332,8 @@ var DeckProd = (function () {
       }).join('') : '');
     var axHead = ax.selectable
       ? '<button class="appx" data-appendix="' + (view.appendix ? 'hide' : 'show') + '" aria-expanded="' + !!view.appendix + '" aria-label="' + (view.appendix ? 'Hide' : 'Show') + ' the ' + ax.count + ' appendix slides">+ ' + ax.count + ' appendix</button>'
-      : '<span class="mono eyebrow" style="text-transform:none;letter-spacing:0">+ ' + esc(ax.count) + ' appendix</span>';
-    var nav = '<nav class="frost rail" aria-label="Slides"><div style="display:flex;align-items:center;margin-bottom:10px;padding:0 4px"><span class="eyebrow">' + esc(s.inputs.format === 'full' ? 'Full' : 'Pitch') + ' · ' + ids.length + '</span><div class="spacer"></div>' + axHead + '</div>' + rail + '</nav>';
+      : '<span class="mono eyebrow u-plain">+ ' + esc(ax.count) + ' appendix</span>';
+    var nav = '<nav class="frost rail" aria-label="Slides"><div class="u-row u-mb"><span class="eyebrow">' + esc(s.inputs.format === 'full' ? 'Full' : 'Pitch') + ' · ' + ids.length + '</span><div class="spacer"></div>' + axHead + '</div>' + rail + '</nav>';
     // Once the deck is finished, the Approval agent holds it: its circle in the head with Approve the deck, its card under the rail.
     var approve = ds ? deckStat(ds) + (ds.state === 'open' ? '<button class="btn go tall" id="approve-deck" data-approve="deck">Approve the deck</button>' : '') : '';
     var tabs = [['evidence', 'Evidence'], ['checks', 'Checks'], ['who', 'History']].map(function (t) {
@@ -4309,63 +4342,63 @@ var DeckProd = (function () {
     var panel = '';
     if (view.tab === 'evidence') {
       var ev = L.evidenceFor(sl, s.evidence);
-      panel = ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div style="font-size:13px;line-height:1.45">' + esc(pe.text) + '</div></div>'; }).join('')
+      panel = ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div>' + esc(pe.text) + '</div></div>'; }).join('')
         : '<p class="note">This slide cites nothing: its lines are labelled creative, opinion or proposal.</p>';
     } else if (view.tab === 'checks') {
-      panel = '<div class="stack" style="gap:10px">' + L.checksFor(id, sl, s.validation).map(function (c) {
-        return '<div class="check" style="align-items:flex-start"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span style="font-size:13px;line-height:1.45">' + esc(c.text) + '</span></div>';
+      panel = '<div class="stack">' + L.checksFor(id, sl, s.validation).map(function (c) {
+        return '<div class="check"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></div>';
       }).join('') + '</div>';
     } else {
       var ap = s.run.approvals || {}, keys = Object.keys(ap);
-      panel = '<p class="note" style="margin-bottom:10px">What a person did to this deck, from its record.</p>' +
-        (keys.length ? keys.map(function (k) { return '<div class="check" style="margin-bottom:8px"><span class="tick ok" aria-hidden="true">✓</span><span style="font-size:13px">' + esc(ap[k].by) + ' approved the ' + esc(k) + '</span></div>'; }).join('') : '<p class="note">No gate has been approved in this document yet.</p>') +
-        '<div class="mono eyebrow" style="margin-top:10px;text-transform:none;letter-spacing:0">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div>';
+      panel = '<p class="note u-mb">What a person did to this deck, from its record.</p>' +
+        (keys.length ? keys.map(function (k) { return '<div class="check u-mb"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(ap[k].by) + ' approved the ' + esc(k) + '</span></div>'; }).join('') : '<p class="note">Nothing has been signed off in this document yet.</p>') +
+        '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div>';
     }
     var s1 = slideHtml(id, s, n, ids.length);
     return '<main class="review">' + (ds ? '<div class="lcol">' + nav + deckSide(s, ds) + '</div>' : nav) +
-      '<section><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><span class="mono" style="font-size:12px;color:var(--ink3)">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
+      '<section><div class="u-row u-mb"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (L.notesChip(sl) ? '<span class="pill plain" data-notes-chip title="Moved to the speaker notes, word for word">' + esc(L.notesChip(sl)) + '</span>' : '') +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
-      (ds ? approveNote(ds) : '') + (upChanged.length ? '<div style="margin-bottom:12px">' + changedNote() + '</div>' : '') +
-      '<div style="margin-bottom:12px">' + builtLine(builtOf(s), null, typeChip(s)) + '</div>' +
+      (ds ? approveNote(ds) : '') + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
+      '<div class="u-mb">' + builtLine(builtOf(s), null, typeChip(s)) + '</div>' +
       '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (inAx ? 'A' + n : String(n).padStart(2, '0')) + '</span></div></div>' +
-      '<div class="card" style="margin-top:14px;padding:14px 18px;border-radius:16px;box-shadow:none"><div class="eyebrow" style="margin-bottom:6px">Speaker notes</div>' + notesHtml(sl) + '</div></section>' +
-      '<aside class="side">' + picLine() + picPanel(s, id) + '<div class="frost" style="padding:16px"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s) + prodPanel(s, id) +
-      '<div class="card" style="padding:16px"><div style="font-size:13px;font-weight:600;margin-bottom:8px">Ask for a change</div><div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<div class="card u-mt u-pad"><div class="eyebrow u-mb">Speaker notes</div>' + notesHtml(sl) + '</div></section>' +
+      '<aside class="side">' + picLine() + picPanel(s, id) + '<div class="frost u-pad"><div class="tabs" role="tablist">' + tabs + '</div>' + panel + '</div>' + supplyPanel(s) + confirmPanel(s) + prodPanel(s, id) +
+      '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
         [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
-      '</div>' + queuedChanges(s, id) + '<p class="note" style="margin-top:10px;font-size:12px;color:var(--ink3)">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div></aside></main>';
+      '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div></aside></main>';
   }
 
   // ── 4 · Present and export ────────────────────────────────────────────
   function presentScreen(s) {
     var ids = L.presented(s.deck);
-    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm" style="margin-top:40px">Nothing to present yet</h1></main>';
+    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm u-mt">Nothing to present yet</h1></main>';
     var i = Math.max(0, Math.min(view.present, ids.length - 1)), sl = s.deck.slides[ids[i]], nx = s.deck.slides[ids[i + 1]];
     var agency = L.agencyShown({ prompt: { agency: s.deck.meta && s.deck.meta.agency } }), pp = slidePics(ids[i]);
     var supply = L.toSupply(s.raw).ids.length, counts = L.sourcedCounts(s.raw);
-    var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span style="font-size:12px;color:var(--tool-ink);background:var(--tool-soft);border-radius:999px;padding:4px 10px" data-source>' + esc(r) + '</span>'; }).join('');
+    var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span data-source>' + esc(r) + '</span>'; }).join('');
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
     var head = ds ? deckStat(ds) : '<span class="chip ' + ((s.validation.errors || 0) ? 'warn' : 'ok') + '">' + ((s.validation.errors || 0) ? 'Has errors' : 'Checked') + '</span>';
-    var unapproved = ds && ds.state === 'open' ? '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-6px 0 14px" data-approve-hint><span class="note" style="flex:1;min-width:160px">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
+    var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
     return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
       '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (i + 1) + ' / ' + ids.length + '</span></div></div>' +
-      '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" style="background:var(--ink);color:var(--paper);border:0" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
-      '<span class="mono" style="font-size:13px;padding:0 10px">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div></div>' +
-      '<div class="card" style="margin-top:14px;padding:18px 22px"><div class="eyebrow" style="margin-bottom:8px">Notes for this slide</div>' + notesHtml(sl, 18) +
-      (refs ? '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' + refs + '</div>' : '') + '</div></section>' +
+      '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
+      '<span class="mono">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div></div>' +
+      '<div class="card u-mt u-pad"><div class="eyebrow u-mb">Notes for this slide</div>' + notesHtml(sl, 18) +
+      (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div></section>' +
       '<aside class="stack"><div class="eyebrow">Next</div>' + (nx ? '<div class="mini"><div class="k">' + esc(nx.section) + '</div><div class="t">' + esc(nx.title) + '</div></div>' : '<div class="note">That is the last presented slide.</div>') +
-      '<div class="eyebrow" style="margin-top:6px">Appendix</div><div class="note" style="background:var(--soft);border-radius:12px;padding:12px">' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</div>' +
+      '<div class="eyebrow u-mt">Appendix</div><div class="note hint">' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</div>' +
       (ds ? deckSide(s, ds) : '') + '</aside>' +
-      '<aside class="stack">' + confirmPanel(s) + '<div class="frost" style="padding:22px"><div style="display:flex;align-items:center;gap:10px"><span style="font-weight:700;font-size:18px;letter-spacing:-.02em">Export</span><div class="spacer"></div>' + head + '</div>' +
-      '<p class="note" style="margin:4px 0 16px">Same deck, three ways, plus a PDF. A file shows here once the engine has written it.</p>' + unapproved +
+      '<aside class="stack">' + confirmPanel(s) + '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
+      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.</p>' + unapproved +
       L.exportRows(s.exports, { hostPdf: true }).map(function (r) {
-        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">' + r.name + '</div><div class="note" style="font-size:12px;overflow-wrap:anywhere">' + esc(r.note) + '</div></div>' +
-          '<button class="btn sm" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + ' style="font-weight:600"' + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + r.action + '</button></div>';
+        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.note) + '</div></div>' +
+          '<button class="btn sm u-strong" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + '' + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + r.action + '</button></div>';
       }).join('') +
       '<p class="note rep" data-report><span class="mono eyebrow">Report</span>' + esc(rep.line) + '</p>' +
       (supply ? '<div class="callout" data-to-supply>' + supply + (supply > 1 ? ' slides still hold' : ' slide still holds') + ' placeholders. They export as marked text.</div>' : '') +
-      (counts.total || counts.supplied ? '<p class="note" style="margin-top:10px;font-size:12px" data-sourced>' + counts.verified + ' of ' + counts.total + ' to confirm verified · ' + counts.supplied + ' supplied by you · ' + counts.sourced + ' counted as sourced</p>' : '') +
+      (counts.total || counts.supplied ? '<p class="note u-mt u-small" data-sourced>' + counts.verified + ' of ' + counts.total + ' to confirm verified · ' + counts.supplied + ' supplied by you · ' + counts.sourced + ' counted as sourced</p>' : '') +
       '</div></aside></main>';
   }
 
@@ -4577,36 +4610,36 @@ var DeckProd = (function () {
   function prodBadge(b) { return '<span class="chip ' + (b[0] === 'ok' ? 'ok' : b[0] === 'warn' ? 'warn' : '') + '">' + esc(b[1]) + '</span>'; }
   function prodTile(t, swapSlot, thumb) {
     var pic = thumb ? '<img class="thumb-img" alt="" src="' + esc(thumb) + '" data-prod-thumb>' : '<span class="ico">' + (swapSlot ? 'ALT' : 'PICK') + '</span>';
-    return '<div class="doc" style="margin-top:8px;align-items:flex-start" data-prod-tile="' + esc(t.key) + '">' + pic + '<div style="flex:1;min-width:0">' +
-      '<div style="font-size:13px;font-weight:600">' + esc(t.label) + '</div>' +
-      '<div class="mono eyebrow" style="text-transform:none;letter-spacing:0">' + esc(t.role) + (t.aspect ? ' · ' + esc(t.aspect) : '') + (t.status && t.status !== 'ready' ? ' · ' + esc(t.status) : '') + '</div>' +
+    return '<div class="doc u-mt" data-prod-tile="' + esc(t.key) + '">' + pic + '<div class="u-grow">' +
+      '<div class="u-strong">' + esc(t.label) + '</div>' +
+      '<div class="mono eyebrow u-plain">' + esc(t.role) + (t.aspect ? ' · ' + esc(t.aspect) : '') + (t.status && t.status !== 'ready' ? ' · ' + esc(t.status) : '') + '</div>' +
       '<div class="chips">' + prodBadge(t.reach) + prodBadge(t.rights) + '</div>' +
-      (swapSlot ? '<button class="btn sm" style="margin-top:8px" data-prod-swap="' + esc(swapSlot) + '" data-prod-key="' + esc(t.key) + '">Use this one</button>' : '') + '</div></div>';
+      (swapSlot ? '<button class="btn sm u-mt" data-prod-swap="' + esc(swapSlot) + '" data-prod-key="' + esc(t.key) + '">Use this one</button>' : '') + '</div></div>';
   }
   function prodPanel(s, slideId) {
     var pv = typeof DeckProd !== 'undefined' ? DeckProd.prodView(s.raw) : null;
     if (!pv) return '';
     var mine = DeckProd.slideSlots(pv, slideId);
     var body = mine.length ? mine.map(function (x) {
-      return '<div style="margin-top:10px" data-prod-slot="' + esc(x.id) + '"><div class="mono eyebrow" style="text-transform:none;letter-spacing:0">Slot ' + esc(x.slot) + ' · ' + esc(x.by) + '</div>' +
+      return '<div class="u-mt" data-prod-slot="' + esc(x.id) + '"><div class="mono eyebrow u-plain">Slot ' + esc(x.slot) + ' · ' + esc(x.by) + '</div>' +
         prodTile(x.chosen, null, (PICS[x.slide] || {})[x.slot]) +
-        (x.notReachable ? '<p class="note" style="margin-top:6px">Not reachable: re-save or export it in Production. The slot stays empty; nothing is generated in its place.</p>' : '') +
-        (x.note ? '<p class="note" style="margin-top:6px">' + esc(x.note) + '</p>' : '') +
-        (x.pending ? '<p class="note" style="margin-top:6px" data-prod-pending>Your swap is recorded. The next build uses it.</p>' : '') +
-        (x.candidates.length ? '<div class="eyebrow" style="margin-top:10px">Other candidates for this slot</div>' + x.candidates.map(function (c) { return prodTile(c, x.id); }).join('') : '') + '</div>';
-    }).join('') : '<p class="note" style="margin-top:8px">No Production picture was picked for this slide.</p>';
-    return '<div class="card" style="padding:16px" data-prod-panel><div style="font-size:13px;font-weight:600;margin-bottom:4px">From Production</div>' +
+        (x.notReachable ? '<p class="note u-mt">Not reachable: re-save or export it in Production. The slot stays empty; nothing is generated in its place.</p>' : '') +
+        (x.note ? '<p class="note u-mt">' + esc(x.note) + '</p>' : '') +
+        (x.pending ? '<p class="note u-mt" data-prod-pending>Your swap is recorded. The next build uses it.</p>' : '') +
+        (x.candidates.length ? '<div class="eyebrow u-mt">Other candidates for this slot</div>' + x.candidates.map(function (c) { return prodTile(c, x.id); }).join('') : '') + '</div>';
+    }).join('') : '<p class="note u-mt">No Production picture was picked for this slide.</p>';
+    return '<div class="card u-pad" data-prod-panel><div class="u-strong u-mb">From Production</div>' +
       '<p class="note">' + esc(pv.card) + '</p>' + body +
-      '<p class="note" style="margin-top:10px;font-size:12px;color:var(--ink3)" data-prod-fetch>' + esc(pv.fetchLine) + '</p>' +
-      '<p class="note" style="margin-top:6px;font-size:12px;color:var(--ink3)" data-prod-look>' + esc(pv.lookLine) + '</p></div>';
+      '<p class="note u-mt u-small" data-prod-fetch>' + esc(pv.fetchLine) + '</p>' +
+      '<p class="note u-mt u-small" data-prod-look>' + esc(pv.lookLine) + '</p></div>';
   }
   // ── deck-picture-controls: Review's picture panel (Production's ShotBooth words; no price on any button) ──
   function mkPicsSwitch(s) {
     var mp = L.makePicturesOf(s.raw);
-    return '<div class="eyebrow dark" style="margin:14px 0 8px" id="dmkpics-h">Pictures</div>' +
+    return '<div class="eyebrow dark u-mt u-mb" id="dmkpics-h">Pictures</div>' +
       '<div class="row" role="group" aria-labelledby="dmkpics-h" data-mkpics-switch><button type="button" class="btn sm" data-mkpics="' + (mp.on ? '0' : '1') + '" role="switch" aria-checked="' + mp.on + '">' +
       'Make pictures when the deck is short: ' + (mp.on ? 'On' : 'Off') + '</button></div>' +
-      '<p class="note" style="margin-top:8px" data-mkpics-note>' + (mp.on
+      '<p class="note u-mt" data-mkpics-note>' + (mp.on
         ? 'When slides are short of a picture, the deck makes draft pictures for them, within this deck’s picture limit. You can change or remove each one on Review.'
         : 'Off: when slides are short of a picture, the deck asks you first.') + '</p>';
   }
@@ -4614,55 +4647,55 @@ var DeckProd = (function () {
   function picLine() {
     var pv = PICVIEW;
     if (!pv || !pv.line) return '';
-    return '<p class="note" data-pic-line style="margin:0 0 10px;font-size:12px">' + esc(pv.line) + '</p>' +
-      (pv.stopped ? '<div class="callout" data-pic-stopped style="margin:0 0 10px">' + esc(pv.stopped) + '</div>' : '');
+    return '<p class="note u-small u-mb" data-pic-line>' + esc(pv.line) + '</p>' +
+      (pv.stopped ? '<div class="callout" data-pic-stopped>' + esc(pv.stopped) + '</div>' : '');
   }
   function picPanel(s, slideId) {
     var pic = view.pic;
     if (!pic || pic.slide !== slideId) return '';
     var ref = pic.slide + '.' + pic.slot, pv = L.picturePanel(PICVIEW, ref), busy = picBusy();
     var dis = busy ? ' disabled' : '';
-    var head = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:13px">Picture</b>' +
+    var head = '<div class="u-row u-mb"><b>Picture</b>' +
       (pv && pv.label ? '<span class="pill warn">' + esc(pv.label) + '</span>' : '') + '<div class="spacer"></div><button type="button" class="btn sm" data-picclose="1" aria-label="Close the picture panel">Close</button></div>';
-    if (!pv) return '<div class="card" style="padding:16px" data-pic-panel role="region" aria-label="Picture">' + head + '<p class="note">The engine has not said what this picture can do yet. Build the deck again to work on it.</p></div>';
-    var vers = pv.versions.length ? '<div class="eyebrow" style="margin-top:4px">Versions</div><div class="vers" role="group" aria-label="Versions">' + pv.versions.map(function (v) {
-      return '<span style="display:flex;flex-direction:column;gap:2px"><button type="button" class="vthumb" data-picact="pick" data-picver="' + v.version + '" aria-pressed="' + v.current + '"' + (v.current ? ' aria-current="true"' : '') + dis + '>' +
+    if (!pv) return '<div class="card u-pad" data-pic-panel role="region" aria-label="Picture">' + head + '<p class="note">Napkin has not said what this picture can do yet. Build the deck again to work on it.</p></div>';
+    var vers = pv.versions.length ? '<div class="eyebrow u-mt">Versions</div><div class="vers" role="group" aria-label="Versions">' + pv.versions.map(function (v) {
+      return '<span><button type="button" class="vthumb" data-picact="pick" data-picver="' + v.version + '" aria-pressed="' + v.current + '"' + (v.current ? ' aria-current="true"' : '') + dis + '>' +
         (v.thumb ? '<img src="' + esc(v.thumb) + '" alt="">' : '') + '<span>' + esc(v.label) + (v.current ? ' · on the slide' : '') + '</span></button>' +
-        (v.canDelete ? '<button type="button" class="btn sm" style="height:24px;font-size:11px" data-picact="delete" data-picver="' + v.version + '"' + dis + '>Delete v' + v.version + '</button>' : '') + '</span>';
+        (v.canDelete ? '<button type="button" class="btn sm" data-picact="delete" data-picver="' + v.version + '"' + dis + '>Delete v' + v.version + '</button>' : '') + '</span>';
     }).join('') + '</div>' : '';
-    var prop = pv.proposal ? '<div class="pic-tray" data-pic-proposal><div style="font-size:12px;font-weight:600">v' + pv.proposal.version + ' new' + (pv.proposal.words ? ': “' + esc(pv.proposal.words) + '”' : '') + '</div>' +
-      (pv.proposal.thumb ? '<img src="' + esc(pv.proposal.thumb) + '" alt="The new version" style="width:100%;max-width:220px;border-radius:8px;margin:6px 0">' : '') +
-      '<div class="row" style="gap:8px"><button type="button" class="btn sm dark" data-picact="apply" data-picver="' + pv.proposal.version + '"' + dis + '>Apply</button>' +
+    var prop = pv.proposal ? '<div class="pic-tray" data-pic-proposal><div>v' + pv.proposal.version + ' new' + (pv.proposal.words ? ': “' + esc(pv.proposal.words) + '”' : '') + '</div>' +
+      (pv.proposal.thumb ? '<img src="' + esc(pv.proposal.thumb) + '" alt="The new version">' : '') +
+      '<div class="row"><button type="button" class="btn sm dark" data-picact="apply" data-picver="' + pv.proposal.version + '"' + dis + '>Apply</button>' +
       '<button type="button" class="btn sm" data-picact="keep_both" data-picver="' + pv.proposal.version + '"' + dis + '>Keep both</button><div class="spacer"></div>' +
       '<button type="button" class="btn sm" data-picact="discard" data-picver="' + pv.proposal.version + '"' + dis + '>Discard</button></div></div>' : '';
     var mode = view.picMode === 'redraw' ? 'redraw' : 'parts';
-    var change = pv.can.change ? '<div class="eyebrow" style="margin-top:12px">Change this picture</div>' +
-      '<div class="row" role="group" aria-label="How to change it" style="gap:6px;margin-top:6px">' +
+    var change = pv.can.change ? '<div class="eyebrow u-mt">Change this picture</div>' +
+      '<div class="row u-mt" role="group" aria-label="How to change it">' +
         [['parts', 'Change parts'], ['redraw', 'Redraw picture']].map(function (m) { return '<button type="button" class="btn sm" data-picmode="' + m[0] + '" aria-pressed="' + (mode === m[0]) + '"' + dis + '>' + m[1] + '</button>'; }).join('') + '</div>' +
-      '<p class="note" style="margin-top:6px;font-size:12px">' + (mode === 'redraw' ? 'Draws the picture again from your words. Keeps the place, the light and the style.' : 'Keeps this picture and changes only what you name.') + '</p>' +
-      '<label class="note" for="picWords" style="display:block;margin-top:6px;font-size:12px">Describe the change</label>' +
+      '<p class="note u-mt u-small">' + (mode === 'redraw' ? 'Draws the picture again from your words. Keeps the place, the light and the style.' : 'Keeps this picture and changes only what you name.') + '</p>' +
+      '<label class="note u-mt u-small" for="picWords">Describe the change</label>' +
       '<input class="field" id="picWords" maxlength="1000" placeholder="' + (mode === 'redraw' ? 'Two friends at a café table by the window' : 'Make the light warmer') + '" value="' + esc(view.picWords || '') + '"' + dis + '>' +
-      '<div class="row" style="margin-top:6px"><button type="button" class="btn sm dark" data-pictray="change"' + dis + '>' + (mode === 'redraw' ? 'Redraw' : 'Send') + '</button></div>' : '';
-    var more = '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">' +
+      '<div class="row u-mt"><button type="button" class="btn sm dark" data-pictray="change"' + dis + '>' + (mode === 'redraw' ? 'Redraw' : 'Send') + '</button></div>' : '';
+    var more = '<div class="row u-row u-mt">' +
       (pv.can.tryAgain ? '<button type="button" class="btn sm" data-pictray="try_again"' + dis + '>Try again</button>' : '') +
       (pv.can.replace && pv.library.length ? '<button type="button" class="btn sm" data-picact="replace_open" aria-expanded="' + !!view.picReplace + '"' + dis + '>Replace</button>' : '') +
       (pv.can.remove ? '<button type="button" class="btn sm" data-picact="remove"' + dis + '>Remove</button>' : '') +
       (pv.can.final ? '<button type="button" class="btn sm" data-pictray="final"' + dis + '>Make final</button>' : '') + '</div>';
-    var repl = view.picReplace && pv.library.length ? '<div class="eyebrow" style="margin-top:10px">Pictures this deck holds</div><div class="vers" role="group" aria-label="Replace with">' + pv.library.map(function (l) {
+    var repl = view.picReplace && pv.library.length ? '<div class="eyebrow u-mt">Pictures this deck holds</div><div class="vers" role="group" aria-label="Replace with">' + pv.library.map(function (l) {
       return '<button type="button" class="vthumb" data-picact="replace" data-picsrc="' + esc(l.source) + '" data-pickey="' + esc(l.key) + '"' + dis + '>' + (l.thumb ? '<img src="' + esc(l.thumb) + '" alt="">' : '') + '<span>' + esc(l.label) + '</span></button>';
     }).join('') + '</div>' : '';
     var tray = '';
     if (view.picTray) {
       var t = L.pictureTray(pv, view.picTray, view.picWords, mode);
-      if (t) tray = '<div class="pic-tray" role="dialog" aria-label="' + esc(t.title) + '" data-pic-tray><b style="font-size:12px">' + esc(t.title) + '</b><ul aria-label="What goes">' +
+      if (t) tray = '<div class="pic-tray" role="dialog" aria-label="' + esc(t.title) + '" data-pic-tray><b class="u-small">' + esc(t.title) + '</b><ul aria-label="What goes">' +
         t.items.map(function (it) { return '<li><b>' + esc(it.what) + '</b>' + (it.detail ? '<span class="note"> · ' + esc(it.detail) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
-        '<div class="row" style="gap:8px;align-items:center" title="Nothing is sent until you press ' + esc(t.send) + '."><span class="mono" style="font-size:11px;color:var(--ink3);flex:1">' + esc(t.model) + '</span>' +
+        '<div class="row u-row" title="Nothing is sent until you press ' + esc(t.send) + '."><span class="mono u-small u-grow">' + esc(t.model) + '</span>' +
         '<button type="button" class="btn sm" data-pictraycancel="1">Cancel</button><button type="button" class="btn sm dark" data-picact="' + esc(view.picTray) + '"' + dis + '>' + esc(t.send) + '</button></div></div>';
     }
-    var status = busy && view.picSent ? '<p class="note" role="status" data-pic-busy style="margin-top:10px">Working on it on Runway. The deck builds again when it is back.</p>'
-      : (pv.message ? '<p class="note" role="status" data-pic-message style="margin-top:10px">' + esc(pv.message) + '</p>' : '');
+    var status = busy && view.picSent ? '<p class="note u-mt" role="status" data-pic-busy>Working on it on Runway. The deck builds again when it is back.</p>'
+      : (pv.message ? '<p class="note u-mt" role="status" data-pic-message>' + esc(pv.message) + '</p>' : '');
     var removed = pv.removed ? '<p class="note" data-pic-removed>Removed: the slide uses its text layout. Pick a version to bring a picture back.</p>' : '';
-    return '<div class="card" style="padding:16px" data-pic-panel="' + esc(ref) + '" role="region" aria-label="Picture" aria-busy="' + busy + '">' + head + removed + vers + prop + change + more + repl + tray + status + '</div>';
+    return '<div class="card u-pad" data-pic-panel="' + esc(ref) + '" role="region" aria-label="Picture" aria-busy="' + busy + '">' + head + removed + vers + prop + change + more + repl + tray + status + '</div>';
   }
   /** One click in the panel: view state, or the person's action written to review.pictures and a build asked for. */
   function picClick(s, a) {
@@ -4682,7 +4715,7 @@ var DeckProd = (function () {
     }
     if (!view.pic) return;
     if (a.picact === 'replace_open') { view.picReplace = !view.picReplace; return render(); }
-    if (picBusy()) { toast('The engine is still working on this deck.'); return; }
+    if (picBusy()) { toast('The deck builder is still working on this deck.'); return; }
     stashDraft();
     var ref = view.pic.slide + '.' + view.pic.slot;
     var pt = L.pictureActionPatch(ref, a.picact, { version: a.picver, words: view.picWords, mode: view.picMode, source: a.picsrc, key: a.pickey }, 'person', now());
@@ -4713,35 +4746,35 @@ var DeckProd = (function () {
       };
       body = '<p class="note">Using <b>' + esc(c.name) + '</b>' + (c.rows ? ': ' + c.rows + ' assets, ' + c.eligible + ' the deck could place.' : '.') +
         ' Each build picks from it by the rules; you can swap a picture on Review.</p>' +
-        '<div class="chips" style="margin-top:10px">' + sw('fetch', c.fetch, 'Fetch picked links') + sw('look', c.look, 'Vision check') + '</div>' +
-        '<p class="note" style="margin-top:8px;font-size:12px;color:var(--ink3)" data-prod-fetch-note>' + esc(sv.fetchNote) + '</p>' +
-        '<p class="note" style="margin-top:4px;font-size:12px;color:var(--ink3)">' + esc(sv.lookNote) + '</p>' +
-        '<button class="btn sm" style="margin-top:8px" data-prod-drop="1">Stop using it</button>';
+        '<div class="chips u-mt">' + sw('fetch', c.fetch, 'Fetch picked links') + sw('look', c.look, 'Vision check') + '</div>' +
+        '<p class="note u-mt u-small" data-prod-fetch-note>' + esc(sv.fetchNote) + '</p>' +
+        '<p class="note u-mt u-small">' + esc(sv.lookNote) + '</p>' +
+        '<button class="btn sm u-mt" data-prod-drop="1">Stop using it</button>';
     } else {
       body = '<p class="note">A Production .clan or export zip is attached. Use it and the deck takes its key visual, channel sizes and storyboard frames, with their rights. Nothing is downloaded.</p>';
     }
     var files = sv.files.filter(function (f) { return !f.inUse; }).map(function (f) {
-      return '<div class="doc" style="margin-top:8px"><span class="ico">' + (/\.zip$/i.test(f.name) ? 'ZIP' : 'CLAN') + '</span><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600">' + esc(f.name) + '</div></div>' +
+      return '<div class="doc u-mt"><span class="ico">' + (/\.zip$/i.test(f.name) ? 'ZIP' : 'CLAN') + '</span><div class="u-grow"><div class="u-strong">' + esc(f.name) + '</div></div>' +
         '<button class="btn sm" data-prod-use="' + esc(f.name) + '">Use for pictures</button></div>';
     }).join('');
-    return '<div class="card sec" data-prod-source><div class="sec-h"><span class="mono eyebrow">P</span><b>Production pictures</b><div class="spacer"></div>' +
+    return '<div class="card sec" data-prod-source><div class="sec-h"><b>Production pictures</b><div class="spacer"></div>' +
       '<span class="pill ' + (sv.current ? 'ok' : 'plain') + '">' + (sv.current ? 'In use' : 'Optional') + '</span></div>' + body + files + '</div>';
   }
   /** Hand the engine an attached Production file (attach_production), then record what it holds. Local: the host serves the bytes. */
   function prodUse(name) {
-    if (!(window.clan && window.clan.apiProxy) || typeof fetch !== 'function') { toast('Using a Production file needs the host and the engine.'); return; }
-    toast('Sending ' + name + ' to the deck engine…');
+    if (!(window.clan && window.clan.apiProxy) || typeof fetch !== 'function') { toast('Using a Production file needs the Napkin host and the deck builder.'); return; }
+    toast('Sending ' + name + ' to the deck builder…');
     fetch(clanScheme + '/assets/' + encodeURIComponent(name)).then(function (r) {
       if (!r || !r.ok) throw new Error('This file is no longer in the deck: attach it again.');
       return r.arrayBuffer();
     }).then(function (buf) {
-      if (buf.byteLength > DeckProd.SEND_MAX) throw new Error('The file is over ' + Math.round(DeckProd.SEND_MAX / 1e6) + ' MB, too large to send to the engine.');
+      if (buf.byteLength > DeckProd.SEND_MAX) throw new Error('The file is over ' + Math.round(DeckProd.SEND_MAX / 1e6) + ' MB, too large to send to the deck builder.');
       return window.clan.apiProxy('middleware', { task: 'attach_production', input: { name: name, data_b64: DeckProd.toBase64(new Uint8Array(buf), btoa) } });
     }).then(function (res) {
       var err = hostErr(res);
       if (err) throw new Error(err);
       var pt = DeckProd.sourcePatch(name, (mwBody(res) || {}).result, now());
-      if (!pt) throw new Error('The engine did not say it holds the file.');
+      if (!pt) throw new Error('The deck builder did not say it holds the file.');
       put(pt, 'use production file ' + name, 'inputs');
       toast('The deck will pick its pictures from ' + name + ' on the next build.');
       render();
@@ -4975,18 +5008,18 @@ var DeckProd = (function () {
       view.screen = 'build'; render();
       if (mwOn()) {
         // The inputs are in the document before the engine reads it; the engine is started once they are.
-        toast('Saved. The engine is starting: it stops at the first gate and waits for you.');
+        toast('Saved. The deck is starting: it stops at the first sign-off and waits for you.');
         Promise.resolve(saved).then(startBuild);
         return;
       }
       if (!mwKnown()) {   // asked before the engine answered (UAT round 4): it starts the moment the engine is on, never skipped
         PENDING_BUILD = true;
         Promise.resolve(saved).then(function () { if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); } });
-        toast('Saved. Connecting to the engine: the build starts as soon as it answers.');
+        toast('Saved. Connecting to the deck builder: the build starts as soon as it answers.');
         render();
         return;
       }
-      toast(s.run.stages.length ? 'Showing the recorded run. Live building needs the engine server.' : 'Saved. Live building needs the engine server.');
+      toast(s.run.stages.length ? 'Showing the recorded run. Live building needs the deck builder.' : 'Saved. Live building needs the deck builder.');
       return;
     }
     if (a.verify) {
@@ -5113,7 +5146,7 @@ var DeckProd = (function () {
       if (mwOn() || !mwKnown()) {
         // With an engine behind the document, approving writes only the person's decision. The engine's next stage is then asked for, and
         // what it reports lands as the middleware's change: the page never writes run.state, stages, gate or agent itself.
-        if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
+        if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
         var human = L.humanApproval(runNow(s.run), gv.id, 'You', now(), choice);
         if (!human) { toast('That step cannot be approved from here. Reload the page and try again.'); return; }
         view.pick = null;
@@ -5123,10 +5156,10 @@ var DeckProd = (function () {
         if (!mwKnown()) {   // UAT round 4 F37: approved before the engine answered: the decision is kept and the next step starts once it is on
           PENDING_BUILD = true;
           Promise.resolve(wrote).then(function () { if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); } });
-          toast('Approved. Connecting to the engine: the next step starts as soon as it answers.');
+          toast('Approved. Connecting to the deck builder: the next step starts as soon as it answers.');
           return;
         }
-        toast('Approved. The engine is working on the next step.');
+        toast('Approved. The deck builder is working on the next step.');
         view.starting = gv.id; STARTING_FROM = JOB;   // the Build screen shows the next step under way at once (startingRun), not the gate it just closed
         render();
         Promise.resolve(wrote).then(startBuild);
@@ -5144,7 +5177,7 @@ var DeckProd = (function () {
       // Try again now on a failed run (UAT 2026-12-01: it only said this and did nothing): with the engine on, the run starts again
       // from the failed step, as Build deck does. It acts only on this document's own job; anything else is left to Build deck on Start.
       if (s.run.state === 'failed' && mwOn() && (!JOB || ownJob(JOB))) {
-        if (JOB && BUSY_JOB[JOB.state]) { toast('The engine is still working on this step.'); return; }
+        if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
         toast('Trying again: the run starts again from this step.');
         startBuild();
         return;
@@ -5191,7 +5224,7 @@ var DeckProd = (function () {
       var err = hostErr(res);
       if (err) throw new Error(err);
       var r = (mwBody(res) || {}).result || {};
-      if (!r.data_b64) throw new Error('The engine did not hand over ' + name + '.');
+      if (!r.data_b64) throw new Error('The deck builder did not hand over ' + name + '.');
       var bin = atob(r.data_b64), bytes = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return { bytes: bytes, type: r.media_type || 'application/octet-stream' };
@@ -5199,7 +5232,7 @@ var DeckProd = (function () {
   }
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
-    if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs the Napkin host and the engine.'); return; }
+    if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs the Napkin host and the deck builder.'); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
     var base = exportBase(s);
@@ -5319,6 +5352,32 @@ var DeckProd = (function () {
       else if (m.type === 'clan:bar-action' && STEPS.some(function (st) { return st[0] === m.id; })) { view.screen = m.id; render(); }
     });
   }
+  // The agency's colours, as Brief and Research take them (shared/clan-fields' NapkinAgency): the shell answers clan:me
+  // with the agency's base and accent; they land on :root as --ag-base and --ag-acc with the ink that reads on each, and
+  // the paper tokens and the primary buttons take their tint. Only well-formed colours are taken. The bridge is injected
+  // after this script, so it is asked once the page has loaded.
+  (function agencyTint() {
+    var HEX = /^#[0-9a-f]{6}$/i;
+    function lum(h) {
+      var n = parseInt(h.slice(1), 16);
+      return [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); })
+        .reduce(function (a, v, i) { return a + v * [.2126, .7152, .0722][i]; }, 0);
+    }
+    function inkOn(h) { return lum(h) > .3 ? '#141413' : '#FFFFFF'; }
+    function apply(c) {
+      var r = document.documentElement;
+      if (!r || !r.style || !c || !HEX.test(c.base || '') || !HEX.test(c.accent || '')) return;
+      r.style.setProperty('--ag-base', c.base); r.style.setProperty('--ag-acc', c.accent);
+      r.style.setProperty('--ag-base-ink', inkOn(c.base)); r.style.setProperty('--ag-acc-ink', HEX.test(c.accentInk || '') ? c.accentInk : inkOn(c.accent));
+      // accentUse 'line': actions stay the base in both themes, the accent their outline, never a fill (as Brief)
+      if (c.accentUse === 'line') { r.setAttribute('data-agency-accent', 'line'); r.style.setProperty('--ag-act-line', c.accent); }
+      else { r.removeAttribute('data-agency-accent'); r.style.removeProperty('--ag-act-line'); }
+    }
+    function start() {
+      if (window.clan && typeof window.clan.me === 'function') window.clan.me().then(function (m) { if (m && m.agency) apply(m.agency); }, function () {});
+    }
+    if (document.readyState === 'complete') setTimeout(start, 0); else if (window.addEventListener) window.addEventListener('load', start);
+  })();
   // Every circle on the page is the one agent engine's sphere: live where the browser can draw it, its still frame where not.
   if (Roles) Roles.auto();
   render();
