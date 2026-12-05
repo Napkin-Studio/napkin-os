@@ -5278,15 +5278,19 @@ body.fresh .booth-edge{display:none}
     if(md) items.push(md);
     if(g) items.push({kind:'gate', label:g, tone:'warn'});
     if(md&&md.mode) return items;
-    if(has&&!lk) items.push({kind:'button', id:'redo', label:'Redo', title:'Write the report, the findings or the research again', menu:[
-      {id:'refresh', label:'Rewrite from the facts', title:'The report again, from the facts it has'},
-      {id:'synth', label:'Work out the findings again', title:'Ask '+theAgent('synthesis')+' again'},
-      {id:'research', label:'Research again…', title:'Choose what to look into again'},
-      {id:'extract', label:'Read the ask again', title:'Ask '+theAgent('knowledge')+' to read the ask again'}]});
-    if(has) items.push({kind:'button', id:'save', label:'Save · PDF', primary:true, title:'Save the report', menu:[
-      {id:'export', label:'PDF', title:'The report as it prints'},
-      {id:'export-html', label:'HTML file', title:'The report as one web page'},
-      {id:'save-clan', label:'Napkin file (.clan)', title:'A copy of this research'}]});
+    // The OS frame (features/os-bar-portals.clan): Redo's four choices are actions in ⋯ under "Redo"; the ways to
+    // save are exports in Share ▾ (PDF its Download PDF). The .clan copy is Share's own Download a copy (the same
+    // save the host runs for clan.requestSave), so it is not sent twice.
+    if(has&&!lk){
+      items.push({kind:'action', group:'Redo', id:'refresh', label:'Rewrite from the facts', title:'The report again, from the facts it has'});
+      items.push({kind:'action', group:'Redo', id:'synth', label:'Work out the findings again', title:'Ask '+theAgent('synthesis')+' again'});
+      items.push({kind:'action', group:'Redo', id:'research', label:'Research again…', title:'Choose what to look into again'});
+      items.push({kind:'action', group:'Redo', id:'extract', label:'Read the ask again', title:'Ask '+theAgent('knowledge')+' to read the ask again'});
+    }
+    if(has){
+      items.push({kind:'export', id:'export', label:'PDF', primary:true, title:'The report as it prints'});
+      items.push({kind:'export', id:'export-html', label:'HTML file', title:'The report as one web page'});
+    }
     return items;
   }
   // The mock's bar per step: the name alone at the ask; the name and the run's step while the agents
@@ -6006,7 +6010,7 @@ body.fresh .booth-edge{display:none}
       var by=L.who&&L.who.you?'You':(L.who&&L.who.name)||'A person';
       return h+'<p class="jb-text"><b>'+esc(jn)+' here: this report is locked.</b> '+esc(by)+' agreed to it'+(L.decision&&L.decision.timestamp?' on '+esc(fmtWhen(L.decision.timestamp)||String(L.decision.timestamp).slice(0,10)):'')+'. A change from here makes a new version.'+usedP+'</p>'
         +'<div class="jb-count"><span class="jb-done">✓ Locked</span>'
-        +'<span class="jb-hint">A brief starts from it with <b>Continue in ▾</b> in the bar above.</span>'
+        +'<span class="jb-hint">A brief starts from it with <b>Portals</b>, in the bar above.</span>'
         +'</div></div>';
     }
     if(!N) return h+'<p class="jb-text"><b>'+esc(jn)+' here: your report is ready.</b> Nothing in it needs a person to check.'+usedP+'</p><div class="jb-count">'+lockBtn+'</div></div>';

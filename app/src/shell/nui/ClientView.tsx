@@ -279,7 +279,7 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
           <div className="pp-h">Start a deck from</div>
           {sources.map(s => (
             <button key={s.path} type="button" role="menuitem" onClick={() => { pop.close(false); onOpenItem(s.path) }}>
-              {s.title || 'Untitled'}<small>{toolOfApp(s.app_id)?.id === 'brief' ? 'Brief' : 'Research'} · opens it; Continue in ▾ makes the deck</small>
+              {s.title || 'Untitled'}<small>{toolOfApp(s.app_id)?.id === 'brief' ? 'Brief' : 'Research'} · opens it; Portals makes the deck</small>
             </button>
           ))}
           <button type="button" role="menuitem" onClick={() => { pop.close(false); onNew(toolById('deck')!) }}>A blank deck<small>Start from nothing</small></button>

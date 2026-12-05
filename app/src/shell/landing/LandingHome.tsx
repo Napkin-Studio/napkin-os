@@ -196,7 +196,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         onBack={() => go({ level: 'client', client: client.id })}
         lenses={lenses}
         counts={counts}
-        note={tool.id === 'brief' && fromBrief === key ? 'Territories starts from a brief. Open one, then Continue in ▾ Territories.' : undefined}
+        note={tool.id === 'brief' && fromBrief === key ? 'Territories starts from a brief. Open one, then Portals › Territories.' : undefined}
       />
     )
   } else if (clientId && client) {

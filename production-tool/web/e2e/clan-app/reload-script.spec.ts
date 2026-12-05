@@ -20,7 +20,7 @@ at(1)('S1-12 a rename and a reload at 250 ms keeps the name, here and on the hos
   const doc = await createProject(page.request, tenant, 'Reload fast')
   await page.goto(toolUrl(doc))
   await expect(page.locator('canvas').first()).toBeVisible({ timeout: 60_000 })
-  await page.getByRole('button', { name: /^Reload fast/ }).click() // the film's ▾ menu (ui/chrome/DocMenu)
+  await page.getByTestId('doc-more').click() // ⋯, the film's menu (ui/chrome/DocMenu; os-bar-portals)
   await page.getByRole('menuitem', { name: /Rename/ }).click()
   await page.getByLabel("The project's name").fill('Edited just before reload')
   await page.getByRole('button', { name: 'Rename', exact: true }).click()

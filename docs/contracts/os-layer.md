@@ -523,8 +523,8 @@ on append-only rows, and `GET /upstream` (§8) compares them with the parent.
   pins, findings, contests, and findings rejected upstream — from
   `GET /upstream`. *Changed 2026-11-09 (owner, reversing the 2026-09-29
   default for spin-offs):* taking the newer upstream is an explicit action,
-  `POST /upstream/update` (§8.1, item 8), offered in Continue in ▾ under
-  **Made from**. It is refused on a locked document: a locked version keeps
+  `POST /upstream/update` (§8.1, item 8), offered in the bar's Portals (it
+  replaced Continue in ▾, features/os-bar-portals.clan) under **Made from**. It is refused on a locked document: a locked version keeps
   what it was made from.
 - No address is ever remapped: a carried decision on
   `<campaign>#selection.contested[ct_…]` means the same contest in the brief
@@ -1607,7 +1607,7 @@ body or reply changes meaning.
      path, how: made_from | linked, version, taken, status}], downstream:
      [{document_id, title, app_id, noun, path, how: made_into | linked_in,
      updated_at}]}`, downstream newest first. A read of the store's
-     manifests; the shell's lineage chips draw it.
+     manifests; the bar's Portals lists it (Made from, Made into).
 
 ### 8.2 Client review routes
 

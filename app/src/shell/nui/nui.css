@@ -604,8 +604,15 @@ button.side-link:hover:where(.nui, .nui *) { text-decoration-color: var(--ag-act
 .p33-pop:where(.nui, .nui *) hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 .p33-pop:where(.nui, .nui *) .mi-key { justify-self: end; font: 11px var(--font-mono, ui-monospace, monospace); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
 .p33-pop:where(.nui, .nui *) .pp-h { font: 600 10.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 4px; }
-.p33-pop:where(.nui, .nui *) .pp-me { display: flex; gap: 10px; align-items: center; padding: 10px 10px 8px; }
-.p33-pop:where(.nui, .nui *) .pp-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ag-base, #1E22AA); color: #fff; font: 700 12px var(--font-mono); flex: none; }
+.p33-pop:where(.nui, .nui *) .pp-me { display: grid; gap: 1px; padding: 10px 12px 6px; }
+.p33-pop:where(.nui, .nui *) .pp-me .pp-mono { font: 11px var(--font-mono, ui-monospace, monospace); color: var(--muted); }
+/* Theme: Light · Dark · System (the Production Tool's account menu: production-tool/web/src/ui/chrome/chrome.css .pt-seg) */
+.p33-pop:where(.nui, .nui *) .pp-theme { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 10px 8px 12px; }
+.p33-pop:where(.nui, .nui *) .pp-seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line-soft, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, var(--paper)); }
+.p33-pop:where(.nui, .nui *) .pp-seg button { all: unset; box-sizing: border-box; cursor: pointer; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--ink-soft, var(--ink)); display: inline-flex; align-items: center; }
+.p33-pop:where(.nui, .nui *) .pp-seg button:hover { color: var(--ink); }
+.p33-pop:where(.nui, .nui *) .pp-seg button[aria-checked='true'] { background: var(--card, var(--paper)); color: var(--ag-act, #515BFF); font-weight: 600; box-shadow: 0 1px 3px rgba(20, 30, 60, .10); }
+.p33-pop:where(.nui, .nui *) .pp-seg button:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outline-offset: 1px; }
 .p33-pop:where(.nui, .nui *) .pp-me b { display: block; font-size: 14px; }
 .p33-pop:where(.nui, .nui *) .pp-me small { color: var(--muted); font-size: 12px; }
 .p33-pop:where(.nui, .nui *) .pp-form { display: grid; gap: 8px; padding: 8px 10px; }

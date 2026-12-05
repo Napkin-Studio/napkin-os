@@ -15,6 +15,7 @@ import { CLAN_DB } from './model/store'
 import { clanDbFor, INDEX_KEY } from './projects/storage'
 import { UpdateBox } from './ui/UpdateBox'
 import { FallbackNotices } from './ui/FallbackNotices'
+import { FrameLine } from './ui/shell/FrameLine'
 import { SaveConflictBox } from './ui/SaveConflict'
 import { errorShown, setScreen } from './dogfood/recorder'
 
@@ -81,6 +82,8 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
         </div>}
         {panel === 'history' && <DecisionsDrawer store={clan} onClose={() => setPanel(null)} />}
       </div>
+      {/* The bottom line (features/os-bar-portals.clan): the plate, the save state, the agents, Decisions. */}
+      <FrameLine />
       {script && <Suspense fallback={<div className="se" role="status" aria-busy="true" />}><ScriptEditor key={script} scriptId={script} /></Suspense>}
       <UpdateBox />
       <FallbackNotices />

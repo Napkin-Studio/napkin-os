@@ -27,7 +27,9 @@ async function seed(page: Page): Promise<Seeded> {
 
 const trail = (page: Page) => page.getByRole('navigation', { name: 'Where you are' })
 /** The document menu on the name: its tool's own page for its client is in it (the old trail's last crumb). */
-const docMenu = async (page: Page) => { await page.getByTestId('doc-name').click(); return page.getByRole('menu', { name: 'Document' }) }
+// The plate's card holds the tool's own rows: its documents for this client, New, All <nouns> (os-bar-portals; it was the
+// document menu on the name, then ⋯).
+const toolCard = async (page: Page) => { await page.getByTestId('plate').click(); return page.getByTestId('tool-card-menu') }
 
 test('a tool for a client: its page lists that client’s documents only, and New makes one for them', async ({ page }) => {
   await page.goto('/')
@@ -61,7 +63,7 @@ test('a tool for a client: its page lists that client’s documents only, and Ne
   await expect(page.locator('iframe').first()).toBeVisible({ timeout: 30_000 })
   await expect(trail(page).getByRole('button')).toHaveCount(1)
   await expect(trail(page).getByRole('button', { name: 'Client A' })).toBeVisible()
-  await expect((await docMenu(page)).getByRole('menuitem', { name: /^Brief Maker for Client A/ })).toBeVisible()
+  await expect((await toolCard(page)).getByRole('menuitem', { name: /^All briefs for Client A/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('medallion')).toHaveCount(1) // the way home
   await expect(page.getByTestId('agency-pill')).toBeVisible()
@@ -75,8 +77,8 @@ test('a tool for a client: its page lists that client’s documents only, and Ne
   await page.getByTestId('new-doc').click()
   await expect(page.locator('iframe').first()).toBeVisible({ timeout: 30_000 })
   await expect(trail(page).getByRole('button', { name: 'Client A' })).toBeVisible() // the new document's own manifest.client
-  // The document menu goes back to the tool's page; the client's chip to the client.
-  await (await docMenu(page)).getByRole('menuitem', { name: /^Brief Maker for Client A/ }).click()
+  // The plate's card goes back to the tool's page; the client's chip to the client.
+  await (await toolCard(page)).getByRole('menuitem', { name: /^All briefs for Client A/ }).click()
   await expect(page.getByTestId('tool-page')).toBeVisible()
   await page.getByTestId('work-item').first().click()
   await expect(page.locator('iframe').first()).toBeVisible({ timeout: 30_000 })
@@ -216,13 +218,13 @@ test('a spin-off of a client’s document stays that client’s and the bar foll
   await page.reload()
   await page.getByTestId('work-item').first().click()
   await expect(page.locator('iframe').first()).toBeVisible({ timeout: 30_000 })
-  await expect((await docMenu(page)).getByRole('menuitem', { name: /^Brief Maker for Client A/ })).toBeVisible()
+  await expect((await toolCard(page)).getByRole('menuitem', { name: /^All briefs for Client A/ })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  // Continue in ▾ is in the app slot.
-  await page.getByRole('button', { name: /^Continue in/ }).click()
-  await page.getByRole('menuitem', { name: /^Deck/ }).click()
+  // Portals (it replaced Continue in ▾) is in the app slot; its Make row for Deck spins it off.
+  await page.getByTestId('portals').click()
+  await page.getByRole('menuitem', { name: /^New Deck/ }).click()
   await expect(page.locator('.tba-name.tba-deck')).toBeVisible({ timeout: 30_000 })
   await expect(trail(page).getByRole('button', { name: 'Client A' })).toBeVisible()
-  await expect((await docMenu(page)).getByRole('menuitem', { name: /^Deck Maker for Client A/ })).toBeVisible()
+  await expect((await toolCard(page)).getByRole('menuitem', { name: /^All decks for Client A/ })).toBeVisible()
 })
