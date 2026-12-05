@@ -813,7 +813,8 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
     handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: attrs, id }) } }))
   const fire = (t: string, e: Record<string, unknown>) => (handlers['win:' + t] || []).forEach(h => h(e))
   const change = (dataset: Record<string, string>, id = '') => (handlers.change || []).forEach(h => h({ target: { dataset, id } }))
-  return { app, writes, click, toastEl, doc, timers, fire, win, change }
+  const key = (k: string, target: Record<string, unknown> = {}) => (handlers.keydown || []).forEach(h => h({ key: k, target, preventDefault() {} }))
+  return { app, writes, click, toastEl, doc, timers, fire, win, change, key }
 }
 
 const hostile = '<img src=x onerror=alert(1)>'
@@ -1428,7 +1429,9 @@ const gateRun = () => ({
 const buildData = (r: unknown) => ({ inputs: { prompt: { client: 'Lumen', project: 'P', text: 'x' } }, run: r })
 // The run's stage in the middle column: the agent's sphere (its box), and under it what it asks or why it waits.
 const stageOf = (h: string) => /<section>(<div class="dkstage[^"]*" data-nk-stage[\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
-const statusCard = (h: string) => /<aside class="stack"><div class="card(?: status(?: hero)?)? u-pad"[^>]*>([\s\S]*?)<div class="rule"><\/div>/.exec(h)?.[1] ?? ''
+// The right column is the Booth (deck-booth): its own opening and head come before what the column held, which is unchanged.
+const BOOTH_OPEN = '<aside class="stack booth" id="booth" aria-label="Booth: what you picked and where it came from"><div class="booth-hd">'
+const statusCard = (h: string) => new RegExp(`${BOOTH_OPEN}[^]*?</div><div class="card(?: status(?: hero)?)? u-pad"[^>]*>([\\s\\S]*?)<div class="rule"></div>`).exec(h)?.[1] ?? ''
 
 test('gate 1 is the agent asking: its sphere rises in the stage with the gate under it, and the Deck agent\'s note has its sphere', () => {
   const h = mount(buildData(gateRun())).app.innerHTML
@@ -1456,7 +1459,8 @@ test('with no gate the stage shows the waiting sphere, down, and still says it w
   assert.ok(st.includes('>Waiting for the deck builder<') && st.includes('>Not connected to this document yet<'))
   const h = mount(buildData(next)).app.innerHTML
   assert.equal(h.includes('class="dex"'), false)
-  assert.equal(/<aside class="stack">[\s\S]*Waiting for the deck builder/.test(h), false, 'the card is not also in the right column')
+  assert.ok(h.includes(BOOTH_OPEN), 'the right column is there')
+  assert.equal(/<aside class="stack booth"[\s\S]*Waiting for the deck builder/.test(h), false, 'the card is not also in the right column')
 })
 
 test('the build screens show no percentage and no time range', () => {
@@ -1491,7 +1495,7 @@ test('the sphere\'s colours are the engine\'s: the template has no ring tokens o
 type Fx = Record<string, any>
 const fixture = (name: string) => parseYaml(readFileSync(new URL(`templates/deck-maker/example/states/${name}.yaml`, root), 'utf8')) as Fx
 const RUNNING = ['reading', 'handoff', 'storyline', 'territories', 'slow', 'idea', 'copy', 'deck', 'check']
-const rightAside = (h: string) => /<\/section><aside class="stack">([\s\S]*)<\/aside><\/main>/.exec(h)?.[1] ?? ''
+const rightAside = (h: string) => /<\/section><aside class="stack booth" id="booth"[^>]*><div class="booth-hd">[^]*?<\/div>([\s\S]*)<\/aside><\/main>/.exec(h)?.[1] ?? ''
 const box = (h: string) => /<div class="card cbox[^"]*" data-run="(\w+)">([\s\S]*?)<\/section>/.exec(h)
 
 test('runView: each fixture is the view its name says, and junk never throws', () => {
@@ -2486,13 +2490,14 @@ test('the stage asks on a change only: drawn as it was, then eased; a render tha
 
 // ── the OS bar (features/app-bar-actions.clan) ────────────────────────────────
 type Posted = { type: string; v?: number; items?: { kind: string; id?: string; label: string; current?: boolean; tone?: string | null }[] }
-function pageIn(shell: boolean) {
+function pageIn(shell: boolean, data: unknown = { inputs: { prompt: {} } }) {
   const handlers: Record<string, ((e: unknown) => void)[]> = {}
+  const docHandlers: Record<string, ((e: unknown) => void)[]> = {}
   const app = { innerHTML: '' }
   const classes: string[] = []
   const doc = {
     getElementById: (id: string) => (id === 'app' ? app : null),
-    addEventListener() {},
+    addEventListener: (t: string, f: (e: unknown) => void) => { (docHandlers[t] ||= []).push(f) },
     documentElement: { classList: { add: (c: string) => classes.push(c) } },
     title: '',
   }
@@ -2500,7 +2505,7 @@ function pageIn(shell: boolean) {
   // A copy, so the page's arrays (from the page's own realm) compare as plain ones.
   const parent = { postMessage: (m: Posted) => posted.push(JSON.parse(JSON.stringify(m))) }
   const win: Record<string, unknown> = {
-    __CLAN__: { data: { inputs: { prompt: {} } } },
+    __CLAN__: { data },
     clan: { patchData: () => Promise.resolve() },
     addEventListener: (t: string, f: (e: unknown) => void) => { (handlers[t] ||= []).push(f) },
   }
@@ -2510,7 +2515,8 @@ function pageIn(shell: boolean) {
   vm.runInContext(logicRun, ctx)
   vm.runInContext(src, ctx)
   const tell = (data: unknown, source: unknown = parent) => (handlers.message ?? []).forEach(h => h({ data, source }))
-  return { app, classes, posted, tell, parent }
+  const click = (attrs: Record<string, string>) => (docHandlers.click ?? []).forEach(h => h({ target: { closest: () => ({ dataset: attrs, id: '' }) } }))
+  return { app, classes, posted, tell, parent, click }
 }
 
 test('in the OS, Deck Maker draws no second bar, keeps its steps in its page, and asks the OS bar for its chips only', () => {
@@ -4453,4 +4459,310 @@ test('deck-thumbnails: a slide with a change waiting for the next build says so 
   const h = p.m.app.innerHTML
   assert.equal((h.match(/data-changed-since-built/g) || []).length, 1)
   assert.match(h, new RegExp(`data-pv="${ids[1]}"><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span></span></button>`))
+})
+
+// ── deck-booth (package 08): the same Booth as Brief and Research, its view following what is picked ──────────────
+// Owner decision 2026-12-05: Deck gets the Booth, adaptive: a slide, a beat, a route, a check, a line of the confirm list
+// and a held-back slide each open their own view; nothing picked is its own state. Corrib Oat Co. is an invented client.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type BoothModel = Record<string, any>
+const DB = vm.runInNewContext(`${logicRun}; typeof DeckBooth === 'undefined' ? null : DeckBooth`) as {
+  parseRef(r: unknown): { kind: string; id: string; at: number } | null
+  refFor(screen: string, r: unknown): { kind: string; id: string; at: number } | null
+  canHide(w: unknown): boolean
+  step(s: unknown, ev: unknown, w?: unknown): { open: boolean }
+  model(data: unknown, p: unknown, ctx?: unknown): BoothModel | null
+  waiting(data: unknown): number
+  MIN: number
+}
+const boothDoc = (): Fx => ({
+  inputs: { prompt: { client: 'Corrib Oat Co.', project: 'Morning Run', text: 'An oat drink for runners' } },
+  run: { state: 'done', stages: [], gate: null, approvals: {} },
+  evidence: {
+    'brief:objectives': { kind: 'brief', text: 'Grow oat drink sales in Connacht by a fifth.' },
+    f_ab12cd: { kind: 'research finding', text: 'finding: 3 in 5 club runners drink an oat drink after a run.' },
+  },
+  validation: { errors: 0, findings: { s02: [{ level: 'warn', message: 'The 3 in 5 figure rests on one source', check: 'claim_fit' }] } },
+  intake: { questions: [{ id: 'q_supply_team', text: 'Who presents, and who else is in the room?', kind: 'supply', fills: 'team' }] },
+  deck: {
+    order: ['s01', 's02', 's03'],
+    requirements: { R1: { id: 'R1', kind: 'objective', text: 'Grow oat drink sales in Connacht', ref: 'brief:objectives' } },
+    meta: { client: 'Corrib Oat Co.', confirm: [
+      { ref: 'slide:team', kind: 'slide', text: 'Who presents.', why: 'still needs a person', slide: 's03', verified: null },
+      { ref: 'brief:objectives', kind: 'figure', text: 'A fifth more sales.', why: 'the brief marks it to confirm', slide: 's02', verified: null },
+    ] },
+    slides: {
+      s01: { type: 'title', section: 'Opening', title: 'Morning Run', status: 'from_source', blocks: [{ kind: 'text', text: 'A response to the brief.', refs: ['brief:objectives'] }], notes: 'Open warm.' },
+      s02: { type: 'insight', section: 'Insight', title: 'Runners reach for oat', status: 'from_source', requirements: ['R1'],
+        blocks: [{ kind: 'bullets', text: '3 in 5 club runners drink an oat drink after a run.', refs: ['f_ab12cd'], basis: 'sourced' }, { kind: 'bullets', text: 'Morning is the moment.', basis: 'opinion' }],
+        claims: [{ text: '3 in 5 club runners drink an oat drink after a run.', refs: ['f_ab12cd'], basis: 'sourced' }, { text: 'Morning is the moment.', refs: [], basis: 'opinion' },
+          { text: 'Sales up 20% in a year.', refs: [], basis: 'sourced' }],
+        notes: 'Say it plainly.\nEvidence:\nf_ab12cd' },
+      s03: { type: 'team', section: 'Team', title: 'Who presents', status: 'needs_human', blocks: [{ kind: 'text', text: '[Presenter name]', human: true }] },
+    },
+    reserve: [{ id: 'rv-proof-1a2b3c4d', type: 'proof', title: 'Why oat, why now', held: 'over_cap', why: 'Ask for it and it is built into the deck.', refs: ['f_ab12cd', 'f_gone99'], requirements: ['R1'],
+      slide: { type: 'proof', title: 'Why oat, why now', blocks: [{ kind: 'bullets', text: 'Oat is the club runner’s pick.', refs: ['f_ab12cd'] }] } }],
+  },
+})
+const boothCol = (h: string) => /<aside class="(?:side|stack) booth" id="booth"[^>]*>([\s\S]*?)<\/aside><\/main>/.exec(h)?.[1] ?? ''
+const boothViewOf = (h: string) => /<section class="bview" data-booth-view="(\w+)"[^>]*>([\s\S]*?)<\/section>/.exec(boothCol(h))
+const BOOTH_HEAD = '<div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span><button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="true" aria-controls="booth" aria-keyshortcuts="]">Hide<svg'
+
+test('booth: a ref names what is picked and its kind picks the view; each screen shows only its own kinds', () => {
+  assert.deepEqual(plain(DB.parseRef('slide:s04')), { kind: 'slide', id: 's04', at: 0 })
+  assert.deepEqual(plain(DB.parseRef('check:s04:2')), { kind: 'check', id: 's04', at: 2 })
+  assert.deepEqual(plain(DB.parseRef('confirm:brief:objectives')), { kind: 'confirm', id: 'brief:objectives', at: 0 })
+  assert.deepEqual(plain(DB.parseRef('beat:3')), { kind: 'beat', id: '3', at: 3 })
+  for (const bad of ['', 'slide:', 'beat:x', 'check:s04', 'gate:storyline', 'slide:a\nb', null, 7, {}]) assert.equal(DB.parseRef(bad), null, String(bad))
+  assert.equal(DB.refFor('review', 'beat:1'), null, 'a beat is Build’s')
+  assert.equal(DB.refFor('build', 'slide:s01'), null, 'a slide is Review’s')
+  assert.equal(DB.refFor('start', 'slide:s01'), null, 'Start has no Booth')
+  assert.equal(DB.refFor('build', 'route:t_2')?.kind, 'route')
+})
+
+test('booth: hidden or shown follows Brief’s rules; at 1100px and below it never hides', () => {
+  const open = { open: true }, shut = { open: false }
+  assert.equal(DB.step(open, { t: 'hide' }, 1400).open, false)
+  assert.equal(DB.step(open, { t: 'toggle' }, 1400).open, false)
+  assert.equal(DB.step(shut, { t: 'toggle' }, 1400).open, true)
+  assert.equal(DB.step(shut, { t: 'pick' }, 1400).open, true, 'a pick brings it back')
+  assert.equal(DB.step(open, { t: 'shell', open: false }, 1400).open, false, 'the shell’s stored choice')
+  assert.equal(DB.step(open, { t: 'hide' }, DB.MIN - 1).open, true, 'too narrow to hide')
+  assert.equal(DB.step(open, { t: 'hide' }, null).open, false, 'an unknown width may hide')
+  assert.equal(DB.step(open, null).open, true)
+})
+
+test('booth: a slide view says what it says, its sources, the requirement it answers, its notes and what is still to confirm', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('slide:s02'))!
+  assert.equal(m.kind, 'slide')
+  assert.equal(m.eyebrow, 'Slide 02 · Insight')
+  assert.deepEqual(plain(m.says.map((x: BoothModel) => x.text)), ['3 in 5 club runners drink an oat drink after a run.', 'Morning is the moment.'])
+  assert.deepEqual(plain(m.sources), [{ where: 'A research finding', text: '3 in 5 club runners drink an oat drink after a run.' }])
+  assert.deepEqual(plain(m.requirements), ['Grow oat drink sales in Connacht'])
+  assert.equal(m.notes, 'Say it plainly.', 'the build’s evidence block is not notes')
+  assert.deepEqual(plain(m.open), [{ ref: 'brief:objectives', text: 'A fifth more sales.', kind: 'A figure to check' }])
+  const ph = DB.model(boothDoc(), DB.parseRef('slide:s03'))!
+  assert.deepEqual(plain(ph.says), [{ text: 'Presenter name', ph: true }])
+  assert.equal(DB.model(boothDoc(), DB.parseRef('slide:s99')), null, 'a slide that is gone')
+})
+
+test('booth: a check shows each figure and claim on its slide with what it traces to, or that it has no source', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('check:s02:0'))!
+  assert.equal(m.kind, 'check')
+  assert.equal(m.title, 'The 3 in 5 figure rests on one source')
+  assert.equal(m.ok, false)
+  const figs = plain(m.figures)
+  assert.deepEqual(figs.map((f: BoothModel) => [f.text, f.number, f.traced]), [
+    ['3 in 5 club runners drink an oat drink after a run.', true, true],
+    ['Sales up 20% in a year.', true, false],
+    ['Morning is the moment.', false, false],
+  ], 'figures first, each once')
+  assert.equal(figs[0].sources[0].where, 'A research finding')
+  assert.equal(DB.model(boothDoc(), DB.parseRef('check:s02:9')), null)
+})
+
+test('booth: a line of the confirm list says what only a person can give, with its supply card; a figure says what it rests on', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('confirm:slide:team'))!
+  assert.equal(m.kind, 'confirm')
+  assert.equal(m.word, 'Needs you')
+  assert.deepEqual(plain(m.needs), ['Presenter name'])
+  assert.deepEqual(plain(m.supply), ['q_supply_team'])
+  assert.match(m.ask, /never invents it/)
+  assert.equal(m.slide.id, 's03')
+  const f = DB.model(boothDoc(), DB.parseRef('confirm:brief:objectives'))!
+  assert.deepEqual(plain(f.source), { where: 'The brief, objectives', text: 'Grow oat drink sales in Connacht by a fifth.' })
+  assert.equal(f.why, 'The brief marks it to confirm')
+  const noCard = boothDoc(); noCard.intake = {}
+  assert.match(DB.model(noCard, DB.parseRef('confirm:slide:team'))!.ask, /exports as marked text/, 'no card: no card is promised')
+})
+
+test('booth: a held-back slide says why in our words, what it says, its sources and the ones it names but the deck does not spell out', () => {
+  const m = DB.model(boothDoc(), DB.parseRef('reserve:rv-proof-1a2b3c4d'))!
+  assert.equal(m.kind, 'reserve')
+  assert.equal(m.eyebrow, 'Held back · Held back for length')
+  assert.match(m.why, /keeps its sources/)
+  assert.deepEqual(plain(m.says.map((x: BoothModel) => x.text)), ['Oat is the club runner’s pick.'])
+  assert.equal(m.sources.length, 1)
+  assert.equal(m.missing, 1)
+  assert.deepEqual(plain(m.requirements), ['Grow oat drink sales in Connacht'])
+  const e = DB.model(boothDoc(), null)!
+  assert.equal(e.kind, 'empty')
+  assert.deepEqual(plain(e.reserve), [{ ref: 'reserve:rv-proof-1a2b3c4d', label: 'Why oat, why now', note: 'Held back for length' }])
+  assert.equal(DB.waiting(boothDoc()), 3, 'two lines to confirm and one placeholder to supply')
+})
+
+test('booth: a beat and a route from Build’s working copies; junk never throws', () => {
+  const st = L.storyView(storyRun())!
+  const b = DB.model({}, DB.parseRef('beat:1'), { beats: (st as { beats: unknown[] }).beats, editable: true, busy: false })!
+  assert.equal(b.eyebrow, 'Storyline · Beat 2 of 3')
+  assert.deepEqual(plain(b.tag), { label: 'From research', tone: 'ok' })
+  assert.equal(b.from, 'Cites research, requirements · 7 refs')
+  assert.deepEqual(plain(b.carries), [{ text: 'No germ-kill claim until the lab report', to: 'the guardrails slide' }])
+  assert.equal(b.editable, true)
+  const r = DB.model({}, DB.parseRef('route:t2'), { routes: [{ id: 't1', name: 'One' }, { id: 't2', name: 'Two', thought: 'A thought', why: 'It fits' }], picked: 't2', firstPick: 't2' })!
+  assert.equal(r.eyebrow, 'Routes · Route 2 of 2')
+  assert.equal(r.picked, true)
+  assert.deepEqual(plain(r.tags.map((t: BoothModel) => t.label)), ['Blind judge’s first pick'])
+  for (const junk of [null, 5, { deck: 5 }, { deck: { slides: 5, reserve: [null, 5] } }]) {
+    assert.doesNotThrow(() => DB.model(junk, DB.parseRef('slide:s01')))
+    assert.doesNotThrow(() => DB.model(junk, DB.parseRef('reserve:x')))
+    assert.doesNotThrow(() => DB.model(junk, null))
+  }
+  assert.equal(DB.model({}, DB.parseRef('beat:7'), { beats: [] }), null)
+})
+
+test('booth on Review: the column is the Booth; nothing picked says so; a rail slide opens its view over its own tools', () => {
+  const m = mount(boothDoc())
+  let h = m.app.innerHTML, col = boothCol(h)
+  assert.ok(col.startsWith(BOOTH_HEAD), 'the head Brief and Research have')
+  assert.equal(boothViewOf(h)?.[1], 'empty')
+  assert.ok(col.includes('<h3>Nothing picked yet</h3>'))
+  assert.ok(col.includes('data-sel="reserve:rv-proof-1a2b3c4d"'), 'a held-back slide to pick')
+  assert.ok(col.includes('Ask for a change') && col.includes('data-tab="evidence"'), 'the slide’s tools stay')
+  m.click({ slide: 's02' })
+  h = m.app.innerHTML; col = boothCol(h)
+  const v = boothViewOf(h)!
+  assert.equal(v[1], 'slide')
+  assert.ok(v[2].includes('<h3>Runners reach for oat</h3>') && v[2].includes('Grow oat drink sales in Connacht') && v[2].includes('Say it plainly.'))
+  assert.ok(v[2].includes('data-sel="confirm:brief:objectives"'), 'what is still to confirm opens in its turn')
+  assert.ok(col.includes('Ask for a change'), 'a slide keeps its tools under it')
+  assert.ok(v[2].includes('data-booth="whole">← The whole deck</button>'))
+})
+
+test('booth on Review: a check row, a confirm line and a held-back slide each open their own view; back is the whole deck', () => {
+  const m = mount(boothDoc())
+  m.click({ slide: 's02' })
+  m.click({ tab: 'checks' })
+  assert.ok(m.app.innerHTML.includes('<button type="button" class="check" data-sel="check:s02:0">'), 'each check is a button')
+  m.click({ sel: 'check:s02:0' })
+  let h = m.app.innerHTML, v = boothViewOf(h)!
+  assert.equal(v[1], 'check')
+  assert.ok(v[2].includes('<div class="eyebrow dark">A figure</div><p class="bv-p">Sales up 20% in a year.</p><p class="note">No source named: check it before the deck goes out.</p>'))
+  assert.ok(v[2].includes('Labelled opinion, so it carries no source.'))
+  assert.ok(v[2].includes('<div class="id">A research finding</div>'))
+  assert.equal(boothCol(h).includes('Ask for a change'), false, 'a check is its own view')
+  m.click({ booth: 'whole' })
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'empty')
+  assert.ok(m.app.innerHTML.includes('<button type="button" class="what" data-sel="confirm:slide:team">'), 'each confirm line is a button')
+  m.click({ sel: 'confirm:slide:team' })
+  h = m.app.innerHTML; v = boothViewOf(h)!
+  assert.equal(v[1], 'confirm')
+  assert.ok(v[2].includes('Presenter name') && v[2].includes('data-verify="slide:team"') && v[2].includes('data-sel="slide:s03"'))
+  assert.ok(boothCol(h).includes('data-supply="q_supply_team"'), 'the supply card is in the view, to fill there')
+  m.click({ sel: 'slide:s03' })
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'slide')
+  assert.ok(m.app.innerHTML.includes('data-slide="s03" aria-current="true"'), 'and the slide is the one on screen')
+  m.click({ sel: 'reserve:rv-proof-1a2b3c4d' })
+  v = boothViewOf(m.app.innerHTML)!
+  assert.equal(v[1], 'reserve')
+  assert.ok(v[2].includes('1 source is named here but not spelled out in this deck.'))
+  assert.equal(v[2].includes('Ask for it'), false, 'no promise the screen cannot keep')
+  m.key('Escape')
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'empty', 'Esc lets go')
+  // Present keeps its plain confirm lines: it has no Booth
+  m.click({ go: 'present' })
+  assert.equal(m.app.innerHTML.includes('id="booth"'), false)
+  assert.ok(m.app.innerHTML.includes('<span class="what">Who presents.'))
+})
+
+test('booth on Review: a tab or a picture goes back to the slide’s tools from another view', () => {
+  const m = mount(boothDoc())
+  m.click({ sel: 'reserve:rv-proof-1a2b3c4d' })
+  m.click({ tab: 'checks' })
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'slide')
+  assert.ok(boothCol(m.app.innerHTML).includes('data-sel="check:'))
+})
+
+test('booth: Hide closes the column and leaves a tab on the right edge with what waits; ] toggles; a rail slide leaves it hidden', () => {
+  const m = mount(boothDoc())
+  m.click({ booth: 'hide' })
+  let h = m.app.innerHTML
+  assert.match(h, /<main class="review booth-off">/)
+  assert.match(h, /<button type="button" class="booth-edge has" id="boothEdge" data-booth="show" aria-controls="booth" aria-expanded="false" aria-label="Open the Booth, 3 waiting for you" aria-keyshortcuts="\]">/)
+  m.click({ slide: 's01' })
+  assert.match(m.app.innerHTML, /<main class="review booth-off">/, 'a hidden Booth is a big slide: moving through the rail keeps it hidden')
+  m.click({ sel: 'confirm:slide:team' })
+  assert.match(m.app.innerHTML, /<main class="review">/, 'a pick in the Booth brings it back')
+  assert.equal(m.app.innerHTML.includes('id="boothEdge"'), false)
+  m.key(']')
+  assert.match(m.app.innerHTML, /<main class="review booth-off">/)
+  m.key(']', { closest: () => ({}), getAttribute: () => null })   // typing in a field: ] is a letter
+  assert.match(m.app.innerHTML, /<main class="review booth-off">/)
+  m.click({ booth: 'show' })
+  h = m.app.innerHTML
+  assert.match(h, /<main class="review">/)
+  assert.equal(h.includes('id="boothEdge"'), false)
+})
+
+test('booth on Build: the column is the Booth; a beat and a route open their view in place of the sign-off’s card', () => {
+  const g1 = mount(buildData(storyRun()))
+  let h = g1.app.innerHTML
+  assert.ok(h.includes(BOOTH_OPEN))
+  assert.ok(boothCol(h).includes('Press the i beside a beat'))
+  assert.ok(h.includes('data-sel="beat:1" aria-label="Beat 2 in the Booth: where it comes from"'), 'each beat has its button')
+  g1.click({ sel: 'beat:1' })
+  h = g1.app.innerHTML
+  const v = boothViewOf(h)!
+  assert.equal(v[1], 'beat')
+  assert.ok(v[2].includes('“No germ-kill claim until the lab report”') && v[2].includes('Taking this beat out moves it to the guardrails slide.'))
+  assert.ok(v[2].includes('data-beat-edit="1"') && v[2].includes('← The sign-off'))
+  assert.equal(rightAside(h).includes('>Waiting for you<'), false, 'the view, not the card')
+  g1.click({ beatEdit: '2' })
+  assert.ok(boothViewOf(g1.app.innerHTML)![2].includes('One tablet, a shake.'), 'writing a beat shows it')
+  const ro = mount(buildData(gateRun()))
+  ro.click({ sel: 'beat:0' })
+  assert.equal(boothViewOf(ro.app.innerHTML)?.[1], 'beat', 'a read-only storyline too')
+  const g2 = mount(editable('gate2', BASE2)), tid = fixture('gate2').run.gate.territories[1].id
+  g2.click({ territory: tid })
+  const r = boothViewOf(g2.app.innerHTML)!
+  assert.equal(r[1], 'route')
+  assert.ok(r[2].includes('Your pick') && r[2].includes(`data-territory-go="${tid}"`))
+  g2.click({ go: 'review' })
+  assert.equal(boothViewOf(g2.app.innerHTML)?.[1], 'empty', 'a route is never a Review view')
+  g2.click({ go: 'build' })
+  assert.equal(boothViewOf(g2.app.innerHTML)?.[1], 'route', 'and is still picked back on Build')
+})
+
+test('booth in the OS: the shell’s stored choice is heard on load and never echoed; the person’s change is said once', () => {
+  const p = pageIn(true, boothDoc())
+  const said = () => p.posted.filter(m => m.type === 'clan:booth')
+  p.tell({ type: 'clan:booth', open: false })
+  assert.match(p.app.innerHTML, /<main class="review booth-off">/)
+  assert.deepEqual(said(), [], 'what the shell said is not said back')
+  p.tell({ type: 'clan:booth', open: 'no' })
+  assert.match(p.app.innerHTML, /<main class="review booth-off">/, 'only a yes or no is heard')
+  p.tell({ type: 'clan:booth', open: true }, {})
+  assert.match(p.app.innerHTML, /<main class="review booth-off">/, 'only the frame’s parent may say it')
+  p.click({ booth: 'show' })
+  assert.deepEqual(plain(said()), [{ type: 'clan:booth', open: true }])
+  p.click({ booth: 'hide' })
+  p.click({ booth: 'hide' })
+  assert.deepEqual(plain(said()), [{ type: 'clan:booth', open: true }, { type: 'clan:booth', open: false }], 'said on a change only')
+})
+
+test('booth: its words are agency language, its controls are 44px buttons, and the keyboard stays on what was pressed', () => {
+  const internal = /\b(engines?|gates?|replays?|middleware|upstream|segments?|json|payload|schema|reserve|TBC|to confirm|lorem)\b/i
+  const views: string[] = []
+  const m = mount(boothDoc())
+  views.push(boothCol(m.app.innerHTML))
+  for (const sel of ['slide:s02', 'slide:s03', 'check:s02:0', 'confirm:slide:team', 'confirm:brief:objectives', 'reserve:rv-proof-1a2b3c4d']) { m.click({ sel }); views.push(boothViewOf(m.app.innerHTML)![0]) }
+  const g = mount(buildData(storyRun())); g.click({ sel: 'beat:1' }); views.push(boothViewOf(g.app.innerHTML)![0])
+  const raw = (JSON.stringify(boothDoc()) + JSON.stringify(storyRun())).toLowerCase()
+  for (const v of views) {
+    for (const t of v.matchAll(/>([^<]+)</g)) {
+      const said = t[1].trim()
+      if (!said || raw.includes(said.toLowerCase().replace(/^“|”$/g, ''))) continue   // the document’s own words
+      assert.equal(internal.test(said), false, `"${said}"`)
+    }
+  }
+  for (const rule of ['booth-hide', 'booth-edge', 'booth-back', 'bpick', 'check', 'what']) assert.match(css, new RegExp(`(?:^|[\\n}])(?:button\\.)?\\.?${rule}\\{[^}]*min-height:44px`), rule)
+  assert.match(css, /\.booth-edge\{[^}]*width:44px/)
+  assert.match(css, /@media \(max-width:1100px\)\{ \.booth-edge,\.booth-hide\{display:none\} \}/, 'too narrow to hide: no Hide, no tab')
+  // every control the Booth draws is a button, and pressing one keeps the keyboard on it after the page is drawn again
+  for (const v of views) assert.equal(/data-(?:sel|booth)="[^"]*"/.test(v.replace(/<button[^>]*>/g, '')), false)
+  const asked: string[] = []
+  m.doc.activeElement = { id: '', getAttribute: (k: string) => (k === 'data-sel' ? 'check:s02:0' : null) }
+  m.doc.querySelector = (q: string) => { asked.push(q); return { focus() {} } }
+  m.click({ sel: 'check:s02:0' })
+  assert.equal(asked[0], '[data-sel="check:s02:0"]')
 })
