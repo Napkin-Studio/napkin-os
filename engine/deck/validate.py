@@ -26,9 +26,10 @@ action_title      a presented slide whose title is a label, not a full-sentence 
 repeated_line     the same sentence on two presented slides (say it once)
 copy_number       a number (10 or more) in creative copy that appears nowhere in the inputs: ad copy that
                   states a figure must take it from the brief or the research
-pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX; with spec.RESERVE, past
-                  meta.present.max_slides (spec.PRESENT_MAX unless more were asked for): an ERROR, and the reserve's slides
-                  (deck["reserve"]) are checked as backup (numbers, refs, claims), never as shown text
+pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX; with spec.RESERVE, an ERROR
+                  past meta.present.limit (spec.PRESENT_CEILING, or the buyer's or the type's lower limit), and pitch_cap (a warning,
+                  never made an error by a type) past meta.present.target (spec.PRESENT_MAX unless asked); the reserve's slides (deck["reserve"]) are checked as backup (numbers,
+                  refs, claims), never as shown text, and a mandated message whose only carrier waits there is a warning
 pitch_cap         (spec.LOOK_V3) a pitch with no stated limit presenting more than spec.PITCH_CAP slides: ADVISORY, a warning
                   that never withholds a deck (its target is spec.PITCH_TARGET). With spec.RECIPES on, the deck type's own
                   cap and target (profiles.recipe: none for a tender), on spine types too
@@ -149,8 +150,10 @@ def _texts(sl, with_notes=False, internal=True, human=True):
 
 
 def presented(deck) -> list:
-    """Slide ids of the presented story: everything before the Appendix divider (or the trace)."""
-    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
+    """Slide ids of the presented story: everything before the Appendix divider (or the trace, or the needs-a-person list that pitch_ready
+    puts after the story: with the reserve there is no divider before it)."""
+    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")
+                or deck["slides"][x].get("role") == "needs_person"), len(deck["order"]))
     return deck["order"][:cut]
 
 
@@ -550,15 +553,21 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             add("requirement_map", "error", None, f"{rid} ({r['text'][:60]}) is answered by no slide")
     # pitch length: the presented story is everything before the Appendix divider
     length = deck["meta"].get("length") or {}   # a spine profile records its limit, or the buyer's stated one
-    cap = deck["meta"].get("present") or {}   # the ten-slide cap (spec.RESERVE): a hard rule, an error; asking for more raises it
+    cap = deck["meta"].get("present") or {}   # the ten-slide target (spec.RESERVE): past the target a warning, past the ceiling an error
     if cap and deck["meta"].get("format", "pitch") == "pitch":
-        if len(story) > cap["max_slides"]:
-            add("pitch_length", "error", None, f"{len(story)} presented slides; this deck presents at most {cap['max_slides']} ({cap['source']}): "
-                f"ask for more slides, or move the rest to the reserve")
+        lim, aim = cap.get("limit", spec.PRESENT_CEILING), cap.get("target", spec.PRESENT_MAX)
+        if len(story) > lim:
+            add("pitch_length", "error", None, f"{len(story)} presented slides; this deck never presents more than {lim} ({cap.get('limit_source', '')}): "
+                f"move slides to the reserve")
+        elif len(story) > aim:   # pitch_cap, the advisory check: a type's strict pitch_length (a tender's error) is for its limit, not the target
+            add("pitch_cap", "warn", None, f"{len(story)} presented slides; the deck aims at {aim} ({cap.get('source', '')})"
+                + (f": {cap['why']}" if cap.get("why") else ": move a slide to the reserve, or ask for more slides"))
     elif deck["meta"].get("format", "pitch") == "pitch" and len(story) > length.get("max_slides", spec.PITCH_MAX):
         what = f"a {profile['label'].lower() if profile else 'deck'} presents at most {length['max_slides']} ({length['source']})" if length else f"an agency pitch presents at most {spec.PITCH_MAX}"
         add("pitch_length", "warn", None, f"{len(story)} presented slides; {what} (move the rest behind the Appendix divider)")
-    if profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)
+    if cap:   # the ten-slide target replaces the type's advisory cap (pitch_cap above)
+        pass
+    elif profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)
         rl = profiles.recipe(profile, deck["meta"].get("format", "pitch"))["length"]
         stated = bool(length) and length.get("source") != "profile"
         if deck["meta"].get("format", "pitch") == "pitch" and not stated and rl["cap"] is not None and len(story) > rl["cap"]:   # ADVISORY only
@@ -617,7 +626,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         if not ln:
             add("message_carried", "error", None, f"{rid} ({r['text'][:60]}): no line of the work carries it")
         elif not any(x and x in flat for x in parts):
-            add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
+            kept = [k for k, v in held.items() if any(x and x in spec.norm_text(" ".join(str(t) for t, _ in _texts(v, internal=False))) for x in parts)]
+            if kept:   # the ten-slide target: the slide that carries it waits in the reserve (as a requirement it answers stays mapped)
+                add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is on a slide held in the reserve ({kept[0]}): ask for that slide to show it")
+            else:
+                add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
     # titles are takeaways; a sentence is said once
     seen, said_by = {}, {}
     v3 = bool(spec.LOOK_V3)   # deck-look (fix 2, Q13): a sentence is said once, the titles and the campaign line included, from four words

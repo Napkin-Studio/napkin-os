@@ -782,11 +782,16 @@ def _risks_slide(d: dict):
                   status="drafted")
 
 
-def _competition_slide(d: dict):
+def _competition_slide(d: dict, candidates: list | None = None):
     """The agency competition slide: the alternatives the client could pick instead (named in the inputs) and the plan to win each.
     Built only from stage d's ``competition.alternatives`` (``[{name, why_chosen, how_we_win, refs}]``), keeping those that cite an
-    input; the optional ``plan`` line follows. When the inputs name no alternative, a labelled placeholder asks the person."""
+    input; the optional ``plan`` line follows. When the inputs name no alternative, a labelled placeholder asks the person. A ref that
+    names one of stage b's insight ``candidates`` by its id (stage d wrote 'c1') is that candidate's own refs: an id resolves to nothing."""
     comp = d.get("competition") if isinstance(d.get("competition"), dict) else {}
+    cand = {str(c.get("id")): [r for r in c.get("refs") or [] if isinstance(r, str)] for c in candidates or [] if isinstance(c, dict) and c.get("id")}
+    if cand:
+        comp = {**comp, "alternatives": [{**a, "refs": list(dict.fromkeys(x for r in a.get("refs") or [] for x in (cand.get(r, [r]) if isinstance(r, str) else [r])))}
+                                         if isinstance(a, dict) else a for a in comp.get("alternatives") or []]}
     budget = spec.SLIDE_TYPES["competition"]["words"]
     alts = [a for a in comp.get("alternatives") or [] if isinstance(a, dict) and str(a.get("name") or "").strip() and a.get("refs")
             and str(a.get("why_chosen") or "").strip() and str(a.get("how_we_win") or "").strip()]
@@ -1186,7 +1191,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
             ps["brief_smp"] = smp
         S.append(beat(ps, "proposition"))
     S += _person_beats(person)   # the beats the person added at gate 1: their words, after the proposition until their order places them
-    S.append(_competition_slide(d))   # the alternatives the client could pick, and the plan to win (a placeholder when the inputs name none)
+    S.append(_competition_slide(d, b.get("insight_candidates")))   # the alternatives the client could pick, and the plan to win (a placeholder when the inputs name none)
 
     # 9. Territories
     for t in c.get("territories", []):
@@ -1392,9 +1397,9 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                                    "why": "built from a prompt, or a prompt and a little document text, alone: a sketch to check and extend"}}
     hard = (profile or {}).get("strict", {}).get("pitch_length") == "error"   # a type whose length is a hard rule (tender, credentials): its own max is a cap too
     cap = length["max_slides"] if (limited or hard) and fmt == "pitch" else None
-    present = present_cap(length, ask, profile) if spec.RESERVE and fmt == "pitch" else None   # owner 2026-12-05: at most 10 unless asked
+    present = present_cap(length, ask, profile) if spec.RESERVE and fmt == "pitch" else None   # owner 2026-12-05: aim at 10, never past 15
     if present is not None:
-        cap = present["max_slides"]
+        cap = present["target"]
     built = {id(x): i for i, x in enumerate(S)}   # the built order: where a reserve slide would sit in the story
     deck = {"meta": {**meta, "built_at": _dt.datetime.now().isoformat(timespec="seconds"),
                      "research_doc_id": inp.research_doc_id, "coverage": inp.coverage, "built_from": inp.built_from},
@@ -2309,14 +2314,14 @@ def _length_for(profile: dict, scoring: list, rules: list, inp=None, sketch: boo
     return out
 
 
-# ---------------------------------------------------------------- the ten-slide cap and the reserve (spec.RESERVE, owner 2026-12-05)
-#: Stated limits in the person's own words: they ask for that length, more than spec.PRESENT_MAX too.
+# ---------------------------------------------------------------- the ten-slide target and the reserve (spec.RESERVE, owner 2026-12-05)
+#: Stated limits in the person's own words: they ask for that length (a target, more or fewer than spec.PRESENT_MAX).
 _PERSON_LIMITS = ("the prompt's stated limit", "an answer's stated limit")
-#: Stated limits that are a maximum: the buyer's, the brief's, a document's. No ask passes one.
+#: Stated limits that are a maximum: the buyer's, the brief's, a document's. A lower ceiling than spec.PRESENT_CEILING; no ask passes one.
 _STATED_MAXIMA = ("the buyer's stated limit", "the brief's stated limit", "a document's stated limit")
 #: Why a slide is held in the reserve (``held``), in the words the reserve shows (``why``).
 RESERVE_WHY = {
-    "over_cap": "Held back so the deck presents at most {cap} slides. Ask for it and it is built into the deck.",
+    "over_cap": "Held back so the deck stays at about {cap} slides. Ask for it and it is built into the deck.",
     "backup": "Backup for questions: kept to hand, not presented. Ask for it and it is built into the deck.",
     "to_supply": "Waits for what only a person can give. Fill it, then ask for it and it is built into the deck.",
     "client_asks": "What only the client can give: the list to talk through. Ask for it and it is built into the deck.",
@@ -2326,18 +2331,20 @@ _ENDS = ("next_step", "ask", "close")
 
 
 class ReserveError(ValueError):
-    """A slide asked for from the reserve that this deck's reserve does not hold, or a slide count outside spec.PRESENT_ASK_BOUNDS."""
+    """A slide asked for from the reserve that this deck's reserve does not hold or has no room for, or a slide count that is not one."""
 
 
 def check_present_ask(max_slides=None, add=None) -> dict:
-    """The person's ask for the presented length, checked: ``{max_slides?, add?}``. ``max_slides`` is a whole number in
-    spec.PRESENT_ASK_BOUNDS; ``add`` lists reserve ids (``rv-<type>-<8 hex>``). Raises ReserveError otherwise."""
+    """The person's ask for the presented length, checked: ``{max_slides?, held_from?, add?}``. ``max_slides`` is a whole number of at least
+    spec.PRESENT_ASK_MIN; above spec.PRESENT_CEILING it is held to the ceiling and ``held_from`` keeps the number asked (the note says so).
+    ``add`` lists reserve ids (``rv-<type>-<8 hex>``). Raises ReserveError otherwise."""
     out = {}
     if max_slides is not None:
-        lo, hi = spec.PRESENT_ASK_BOUNDS
-        if isinstance(max_slides, bool) or not isinstance(max_slides, int) or not lo <= max_slides <= hi:
-            raise ReserveError(f"max_slides must be a whole number of slides from {lo} to {hi}")
-        out["max_slides"] = max_slides
+        if isinstance(max_slides, bool) or not isinstance(max_slides, int) or max_slides < spec.PRESENT_ASK_MIN:
+            raise ReserveError(f"max_slides must be a whole number of slides, at least {spec.PRESENT_ASK_MIN} (a deck never presents more than {spec.PRESENT_CEILING})")
+        out["max_slides"] = min(max_slides, spec.PRESENT_CEILING)
+        if max_slides > spec.PRESENT_CEILING:
+            out["held_from"] = max_slides
     if add:
         if not isinstance(add, (list, tuple)) or not all(isinstance(x, str) and _RESERVE_ID.match(x) for x in add):
             raise ReserveError("add_slides must list reserve ids (rv-<slide type>-<8 hex>, as reserve.json gives them)")
@@ -2346,21 +2353,30 @@ def check_present_ask(max_slides=None, add=None) -> dict:
 
 
 def present_cap(length: dict, ask: dict | None = None, profile: dict | None = None) -> dict:
-    """The most slides a pitch presents (owner decision 2026-12-05): spec.PRESENT_MAX for every type, unless the person asks for more or
-    fewer: a request's ``max_slides`` (check_present_ask), else a length in their own words (the prompt or an answer, read by stated_limit).
-    A limit the buyer, the brief or a document states, and the own max_slides of a type whose length is a hard rule (a tender, credentials),
-    is a maximum no ask passes. ``{max_slides, default, source, asked?}``: ``source`` says which, in words."""
-    asked = (ask or {}).get("max_slides")
+    """The presented length of a pitch (owner decision 2026-12-05, revised): ``target`` (spec.PRESENT_MAX, or a request's ``max_slides``, or a
+    length in the person's own words) and ``limit``, the ceiling no build passes (spec.PRESENT_CEILING, or a lower limit the buyer, the brief
+    or a document states, or the own max_slides of a type whose length is a hard rule). The target never passes the limit; an ask past
+    the ceiling is held to it with a ``note``. ``{target, limit, default, ceiling, source, limit_source, asked?, note?}``."""
+    asked, note = (ask or {}).get("max_slides"), None
+    if (ask or {}).get("held_from"):
+        note = f"{ask['held_from']} slides were asked for: a deck never presents more than {spec.PRESENT_CEILING}"
     if asked:
-        n, src = asked, "asked for"
+        t, src = asked, "asked for"
     elif length.get("source") in _PERSON_LIMITS:
-        n, src = min(length["max_slides"], spec.PRESENT_ASK_BOUNDS[1]), length["source"]
+        t, src = length["max_slides"], length["source"]
+        if t > spec.PRESENT_CEILING:
+            t, note = spec.PRESENT_CEILING, f"{length['max_slides']} slides were asked for: a deck never presents more than {spec.PRESENT_CEILING}"
     else:
-        n, src = spec.PRESENT_MAX, f"at most {spec.PRESENT_MAX} unless more are asked for"
+        t, src = spec.PRESENT_MAX, f"the deck aims at {spec.PRESENT_MAX}"
+    lim, lsrc = spec.PRESENT_CEILING, f"a deck never presents more than {spec.PRESENT_CEILING}"
     hard = (profile or {}).get("strict", {}).get("pitch_length") == "error"
-    if (hard or length.get("source") in _STATED_MAXIMA) and length["max_slides"] < n:
-        n, src = length["max_slides"], length["source"] if length.get("source") != "profile" else f"the {(profile or {}).get('label', 'type').lower()}'s own limit"
-    return {"max_slides": n, "default": spec.PRESENT_MAX, "source": src, **({"asked": asked} if asked else {})}
+    if (hard or length.get("source") in _STATED_MAXIMA) and length["max_slides"] < lim:
+        lim = length["max_slides"]
+        lsrc = length["source"] if length.get("source") != "profile" else f"the {(profile or {}).get('label', 'type').lower()}'s own limit"
+    if t > lim:
+        t, src = lim, lsrc
+    return {"target": t, "limit": lim, "default": spec.PRESENT_MAX, "ceiling": spec.PRESENT_CEILING, "source": src, "limit_source": lsrc,
+            **({"asked": asked} if asked else {}), **({"note": note} if note else {})}
 
 
 def reserve_id(sl: dict) -> str:
@@ -2407,17 +2423,20 @@ def _criterion_homes(story: list, pool: list, scoring: list) -> tuple:
 
 def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set | None = None, messages: list | None = None,
                  scoring: list | None = None) -> tuple:
-    """The ten-slide cap (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes the
-    presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['max_slides']``
+    """The ten-slide target (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes
+    the presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['target']``
     (_trim: never the only presented carrier of a mandatory requirement, a mandated message or a scored criterion's answer, never a beat the
-    person kept), as data. A scored criterion whose only answer sits behind the divider has that slide brought back into the story first.
-    The dividers are not kept (they hold no content). A reserve id in ``add`` (the person asked for it) is built back into the story at its
-    place, and the cap rises by one for each. Returns ``(story, reserve, present)``: each reserve item ``{id, type, title, held, why, refs,
-    requirements, place, slide}`` keeps the whole slide (its blocks carry their refs, so every number in it still traces to a source);
-    ``present`` gains ``presented``, ``reserved`` and ``added``. Raises ReserveError for an id the reserve does not hold."""
+    person kept), as data. A scored criterion whose only answer sits behind the divider has that slide brought back first, while the story
+    is under ``present['limit']``. Slides that cannot move may hold the story past the target, never past the limit by this step; ``why``
+    says so. The dividers are not kept. A reserve id in ``add`` (the person asked for it) is built back into the story at its place and the
+    target rises by one for it, never past the limit. Returns ``(story, reserve, present)``: each reserve item ``{id, type, title, held, why,
+    refs, requirements, place, slide}`` keeps the whole slide (its blocks carry their refs, so every number in it still traces to a source);
+    ``present`` gains ``presented``, ``reserved``, ``why`` and ``added``. Raises ReserveError for an id the reserve does not hold or that
+    would take the story past the limit."""
+    target, limit = present["target"], present["limit"]
     cut = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
     story, tail = list(S[:cut]), S[cut:]
-    held, supply, full = {}, False, len(story) >= present["max_slides"]   # 'over the cap' only when the story is at it
+    held, supply, full = {}, False, len(story) >= target   # 'held back for length' only when the story is at the target
     for x in tail:
         if x["type"] == "appendix":
             supply = supply or x.get("title") == spec.TO_SUPPLY_TITLE
@@ -2427,10 +2446,12 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     pool = [y for y in tail if held.get(id(y)) in ("backup", "over_cap")] + [y for y in tail if held.get(id(y)) == "to_supply"]   # content first, then a placeholder
     sole, wanted = _criterion_homes(story, pool, scoring or [])
     for x in wanted:   # a scored criterion is answered on a presented slide, never only in the reserve (the buyer scores the deck)
+        if len(story) >= limit:
+            break
         story.insert(_reserve_place(x, story, built), x)
         del held[id(x)]
         sole.add(id(x))
-    story, over = _trim(S, story, [], present["max_slides"], keep=sole, mandatory=mandatory, messages=messages)
+    story, over = _trim(S, story, [], target, keep=sole, mandatory=mandatory, messages=messages)
     for x in over:
         held[id(x)] = "over_cap"
     items, seen = [], {}
@@ -2439,19 +2460,26 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
         seen[rid] = seen.get(rid, 0) + 1
         rid = rid if seen[rid] == 1 else f"{rid}-{seen[rid]}"
         items.append({"id": rid, "type": x["type"], "title": x.get("title") or "", "held": held[id(x)],
-                      "why": RESERVE_WHY[held[id(x)]].format(cap=present["max_slides"]), "refs": slide_refs(x),
+                      "why": RESERVE_WHY[held[id(x)]].format(cap=target), "refs": slide_refs(x),
                       "requirements": list(x.get("requirements") or []), "place": _reserve_place(x, story, built), "slide": x})
     unknown = [r for r in add if r not in {it["id"] for it in items}]
     if unknown:
         raise ReserveError(f"not in this deck's reserve: {', '.join(unknown)} (reserve.json lists the ids it holds)")
+    if len(story) + len(add) > limit:
+        raise ReserveError(f"no room: the deck presents {len(story)} and never more than {limit} ({present['limit_source']}); "
+                           f"{len(add)} more asked for")
+    fixed = len(story)
     added = []
     for rid in add:
         it = next(i for i in items if i["id"] == rid)
         story.insert(_reserve_place(it["slide"], story, built), it["slide"])
         items.remove(it)
         added.append({"id": rid, "type": it["type"], "title": it["title"]})
-    present = {**present, "max_slides": present["max_slides"] + len(added), "presented": len(story), "reserved": len(items),
-               **({"added": added} if added else {})}
+    why = (f"{fixed} slides cannot move (the cover, the story's spine, the slides that alone carry a mandatory requirement, a mandated "
+           f"message or a scored criterion's answer, and the routes the brief asks for): more than the {target} the deck aims at, "
+           f"within the {limit} it never passes") if fixed > target else None
+    present = {**present, "target": min(limit, max(target, fixed) + len(added)) if added else target, "presented": len(story),
+               "reserved": len(items), **({"why": why} if why else {}), **({"added": added} if added else {})}
     return story, items, present
 
 

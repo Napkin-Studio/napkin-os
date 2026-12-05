@@ -83,13 +83,17 @@ THIN_EVIDENCE_SHARE = 0.5
 #: DECK-CRAFT-PLAN 5.1): at most SKETCH_MAX_SLIDES presented, and its cover says so. Data, not code: a prompt-only
 #: tier is always a sketch; ``prompt+documents`` is one when the documents hold under SKETCH_DOC_CHARS characters
 #: in all (about one page of text: a note, not a pack). Napkin defaults, not sourced figures.
-#: Owner decision 2026-12-05 (RESERVE): EVERY pitch presents at most PRESENT_MAX slides, the cover and each mandatory requirement's slide
-#: counted, unless the person asks for more: a request's max_slides (within PRESENT_ASK_BOUNDS) or their own words ("a 14-slide deck").
-#: A limit the buyer, the brief or a document states, and a type whose length is a hard rule, stays a maximum no ask passes. What would
-#: have been backup slides is kept as data (deck["reserve"], reserve.json) and one is built on request (assemble: add). A sketch's cap
-#: is the same number.
+#: Owner decision 2026-12-05 (RESERVE), revised the same day: a pitch AIMS at PRESENT_MAX presented slides (the cover and each mandatory
+#: requirement's slide counted) and NEVER presents more than PRESENT_CEILING, whatever is asked. When the slides that cannot move (the
+#: cover, a mandatory requirement's or a mandated message's only slide, a scored criterion's only answer, the routes the brief asks for,
+#: the story's spine) need more than the target, the build goes past it up to the ceiling and says why (meta.present). A request's
+#: max_slides (at least PRESENT_ASK_MIN; above the ceiling it is held to the ceiling, with a note) or the person's own words ("a 12-slide
+#: deck") move the target; a limit the buyer, the brief or a document states, and a type whose length is a hard rule, stays a lower
+#: ceiling. What would have been backup slides is kept as data (deck["reserve"], reserve.json) and one is built on request. A sketch's
+#: cap is the same target.
 PRESENT_MAX = 10
-PRESENT_ASK_BOUNDS = (3, 30)
+PRESENT_CEILING = 15
+PRESENT_ASK_MIN = 3
 SKETCH_MAX_SLIDES = PRESENT_MAX
 SKETCH_DOC_CHARS = 1500
 #: The fixed label a sketch's cover carries (a small fixed label like DRAFT: no input words, no invention).
@@ -604,10 +608,10 @@ SHOW_WORK = flag_on("DECK_SHOW_WORK")
 #: never Gemini) asks whether the picture shows the idea in the setting, one retry, else drop; labels are Illustrative or Mock-up only,
 #: never Flagged, and a flagged picture is never drawn. ON by default; DECK_PICTURE_PLAN=0 builds exactly as before (the suite sets it to 0).
 PICTURE_PLAN = flag_on("DECK_PICTURE_PLAN")
-#: the ten-slide cap and the reserve (owner decision 2026-12-05; PRESENT_MAX): a pitch presents at most PRESENT_MAX slides unless more are
-#: asked for, the slides past it and every backup slide are written as data (deck["reserve"]: id, type, title, refs, why) rather than
-#: built behind an Appendix divider, a slide is built from the reserve on request (run_deck --add-slide), and presenting more than the
-#: cap is a pitch_length error. ON by default; DECK_RESERVE=0 builds exactly as before (the suite sets it to 0).
+#: the ten-slide target and the reserve (owner decision 2026-12-05; PRESENT_MAX, PRESENT_CEILING): a pitch aims at PRESENT_MAX slides and
+#: never presents more than PRESENT_CEILING, the slides past the target and every backup slide are written as data (deck["reserve"]: id,
+#: type, title, refs, why) rather than built behind an Appendix divider, a slide is built from the reserve on request (run_deck
+#: --add-slide), and pitch_length is a warning past the target and an error past the ceiling. ON by default; DECK_RESERVE=0 builds exactly as before (the suite sets it to 0).
 RESERVE = flag_on("DECK_RESERVE")
 #: execution mock-ups in situ (round 4 blind judging: "the work is shown almost entirely as text"; deck/mockup.py): each presented
 #: execution is drawn as the work where it runs, picked by its channel (a poster in a street, a billboard, a phone with a social post, a
