@@ -120,7 +120,12 @@ pub async fn api_proxy(
     // Splice each attachment's cached extracted text (the `.extracted/` sidecar)
     // into the payload so the agent reads document contents, not just filenames.
     session.attach_extracted_text(&mut payload);
-    let clan_ctx = session.clan_context_for_agent();
+    let mut clan_ctx = session.clan_context_for_agent();
+    // The open document's client's model settings (features/ideation-fable-consent.clan): the host's word, never
+    // the page's, so a page cannot claim a client agreed to a model.
+    if clan_ctx.is_object() {
+        clan_ctx["client_models"] = session.client_models();
+    }
     let outgoing =
         serde_json::json!({ "request_kind": kind, "payload": payload, "clan": clan_ctx });
     let reply = proxy_call(cfg, &kind, outgoing).await;
