@@ -40,8 +40,9 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
   ask?: number
   /** "← Canvas" and ×: the library closes, the Booth with it. */
   onClose: () => void
-  /** Upload: the canvas's picture tool. */
-  onPicture: () => void
+  /** Upload: pictures onto the canvas, and a PDF or a text file as a Document node (features/claude-layer.clan item 5).
+   *  Resolves what could not be added, in words. */
+  onPicture: () => void | Promise<string[] | void>
   /** The pictures on the canvas now (Clean up keeps them). */
   onCanvas: string[]
   /** "Type @name in the script": opens the Script editor. */
@@ -51,6 +52,7 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
   const ui = useUi()
   const [tab, setTab] = useState<Tab>(firstTab ?? 'project')
   const [query, setQuery] = useState('')
+  const [uploadNote, setUploadNote] = useState<string[]>([])
   const [card, setCard] = useState<string | null>(null)
   // Opened again for a tab (Link a brief… while the library is open, even on the same tab or over a character's
   // card: UAT round 4 S2-5): that tab, the card closed.
@@ -100,8 +102,10 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
       {tab === 'library' && ctrl && <Library ctrl={ctrl} />}
       {tab === 'upload' && (
         <>
-          <div className="drop">Pick a picture to put on the canvas. On a board it takes the board's role; anywhere else you name it.</div>
-          <button type="button" className="btn-rect wide" onClick={onPicture}>Choose files…</button>
+          <div className="drop">Pick a picture, a PDF or a text file. A picture goes on the canvas (on a board it takes the board's role); a PDF or a text file becomes a Document node that Nell reads, used once you link it.</div>
+          <button type="button" className="btn-rect wide" onClick={() => { setUploadNote([]); void Promise.resolve(onPicture()).then((r) => setUploadNote(r ?? []), (e) => setUploadNote([e instanceof Error ? e.message : String(e)])) }}>Choose files…</button>
+          <p className="hint">A Word file? Save it as a PDF first.</p>
+          {uploadNote.map((n) => <p key={n} className="hint doc-refused" role="alert">{n}</p>)}
         </>
       )}
       {tab === 'napkin' && <BriefsFromNapkin env={env ?? null} />}

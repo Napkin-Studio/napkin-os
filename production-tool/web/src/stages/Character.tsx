@@ -103,6 +103,9 @@ import { resizableIn, resizePictures } from '../campaign/resizeSelection'
 import { assetRef } from '../jobs/assets'
 import { namedInput } from '../jobs/select'
 import { FrontButtons, FrontChooser } from './FrontsNeeded'
+import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
+import { boardInHand } from '../canvas/boards/inHand'
+import { addDocuments } from '../doc/documents'
 
 type Pt = { x: number; y: number }
 /** A Generate waiting for its spot (Place…): what it sends, its model's picture budget and who is marked a person. */
@@ -152,6 +155,19 @@ export function Character({ initial, active, onPictureEditor }: {
   const ctrl = useMemo(() => (canvas ? new CanvasController(canvas, services) : null), [canvas, services])
   // The e2e harness reads the canvas's elements and positions (web/e2e/README.md); never in a build.
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __canvas?: Canvas | null }).__canvas = canvas }, [canvas])
+  // The Upload tab: pictures as the Picture tool places them (on the board in hand or selected), and a PDF or a text file
+  // as a Document node (features/claude-layer.clan item 5). Resolves what could not be added, in words.
+  const onUpload = async (): Promise<string[]> => {
+    if (!canvas) return []
+    const ids = canvas.view().selectedIds
+    const target = boardInHand.get() ?? (ids.length === 1 ? ids[0] : null)
+    const files = await pickPictureFiles(UPLOAD_ACCEPT)
+    const pics = imageFiles(files)
+    if (pics.length) await placePictures(canvas, docStore, pics, undefined, target)
+    const rest = files.filter((f) => !/^image\//.test(f.type))
+    if (!rest.length) return []
+    return (await addDocuments({ doc: docStore, relay: services.relay, runner, canvas }, rest)).refused
+  }
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __ctrl?: CanvasController | null }).__ctrl = ctrl }, [ctrl])
   // Show (the tray) or Open (Decisions) on a question that waits on a canvas result: the canvas comes to the result,
   // at once, so its card mounts beside it and takes the focus (UAT round 1 IMG-1).
@@ -921,7 +937,7 @@ export function Character({ initial, active, onPictureEditor }: {
           tabs stacked on the right edge). */}
       {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief, library: panels.assets })}>
         {selBrief ? <BriefBooth briefId={selBrief} onClose={() => canvas?.select([])} />
-          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={() => chrome?.setTool('image')}
+          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={onUpload}
               onCanvas={els.map((e) => imageOf(e)?.asset).filter((x): x is string => !!x)} onScript={() => open('script', mainScript(docStore.get())?.id)} />
           : null}
       </Booth>}
