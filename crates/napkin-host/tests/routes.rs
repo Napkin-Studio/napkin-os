@@ -1161,7 +1161,7 @@ mod upstream {
 
     #[test]
     fn an_ancestor_further_up_tells_its_own_lock() {
-        // Research locked, then Brief, then Territories (or a deck) from the brief: the research is not
+        // Research locked, then Brief, then Ideation (or a deck) from the brief: the research is not
         // the direct parent, and its lock must still read as locked (acceptance A11, 2026-11-25).
         let store = Arc::new(MemStore::default());
         let research = research(&store);
@@ -1586,12 +1586,13 @@ mod upstream {
         library::install_app(store, tpl).unwrap();
     }
 
-    // Brand Clan phase 2 (d): a Territories document's engine is sent the client's Brand Clan it
-    // holds, attached on the document or carried down from the brief by spin-off; none, nothing.
+    // Brand Clan phase 2 (d): an Ideation document's engine is sent the client's Brand Clan it holds,
+    // attached on the document or carried down from the brief by spin-off; none, nothing. (Written for
+    // Territories, removed in features/territories-removal.clan.)
     #[test]
-    fn a_territories_document_is_sent_the_brand_clan_it_holds() {
+    fn an_ideation_document_is_sent_the_brand_clan_it_holds() {
         const BRAND: &str = "ie.napkin.brand";
-        const TERRITORIES: &str = "ie.napkin.territories";
+        const IDEATION: &str = "ie.napkin.ideation";
         let store = Arc::new(MemStore::default());
         install(&*store, "Brand Clan", BRAND, None);
         let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
@@ -1601,9 +1602,9 @@ mod upstream {
             r##"{"patch":{"name":"Original","kit":{"version":2},"visual":{"colours":[{"id":"c1","name":"Red","hex":"#E30613","role":"accent"}]},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
         );
 
-        // attached on the Territories document itself (the client's default, started on)
-        install_accepting(&*store, "Territories", TERRITORIES, None, &[BRAND]);
-        let id = library::create_instance(&*store, TERRITORIES, Some("Routes".into())).unwrap();
+        // attached on the Ideation document itself (the client's default, started on)
+        install_accepting(&*store, "Ideation", IDEATION, None, &[BRAND]);
+        let id = library::create_instance(&*store, IDEATION, Some("Board".into())).unwrap();
         let terr = Doc::open(&store, id);
         assert!(terr
             .session
@@ -1637,20 +1638,20 @@ mod upstream {
         brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
         install_accepting(
             &*store,
-            "Territories",
-            TERRITORIES,
+            "Ideation",
+            IDEATION,
             Some(carries(BRIEF)),
             &[BRAND],
         );
-        let terr = spin(&store, &brief, TERRITORIES);
+        let terr = spin(&store, &brief, IDEATION);
         assert_eq!(
             terr.session.clan_context_for_agent()["brand_clan"]["document_id"],
             brand.doc
         );
     }
 
-    // Ideation (docs/contracts/ideation.md) is Territories' successor: spun off a brief that holds the client's Brand
-    // Clan, its engine is sent that Brand Clan and the brief whole, as a Territories document is.
+    // Ideation (docs/contracts/ideation.md): spun off a brief that holds the client's Brand Clan, its engine is sent
+    // that Brand Clan and the brief whole.
     #[test]
     fn an_ideation_document_is_sent_the_brand_clan_and_the_brief_it_carries() {
         const BRAND: &str = "ie.napkin.brand";

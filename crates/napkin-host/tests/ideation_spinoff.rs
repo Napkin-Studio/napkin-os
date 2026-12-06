@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Continue in, Territories (feature territories-spinoff-in). The REAL packed Territories template (`examples/make_territories.rs`,
-//! run through `cargo run`) is installed in a library beside a Brief Maker and a Research Tool document, and the host's own
-//! `spinoff_targets` and `spinoff_document` do the rest: the targets offered, the source carried whole, what the host builds on top
-//! (`data.projection`), and that nothing is pre-approved.
+//! Continue in, Ideation (built for Territories as feature territories-spinoff-in; Ideation's since features/territories-removal.clan).
+//! The REAL packed Ideation template (`examples/make_ideation.rs`, run through `cargo run`) is installed in a library beside a Brief
+//! Maker and a Research Tool document, and the host's own `spinoff_targets` and `spinoff_document` do the rest: the targets offered,
+//! the source carried whole, what the host builds on top (`data.projection`), and that nothing is pre-approved.
 //!
-//! The finished spin-off (research to brief to Territories) is also the fixture the engine reader (`engine/territory/carried.py`)
-//! and the app (`app/templates/territories/index.html`) are tested against: `app/templates/territories/example/spunoff/`. The test
-//! fails when the committed fixture differs from what the host produces; `NAPKIN_UPDATE_FIXTURES=1` rewrites it.
+//! The finished spin-off (research to brief to Ideation) is also the fixture the engine reader (`engine/territory/carried.py`) is
+//! tested against: `engine/territory/tests/fixtures/spunoff/`. The test fails when the committed fixture differs from what the host
+//! produces; `NAPKIN_UPDATE_FIXTURES=1` rewrites it (then `cd engine && PYTHONPATH=. python -m territory.carried write`).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -22,7 +22,7 @@ use napkin_host::library::{install_app, spinoff_document, spinoff_targets};
 use napkin_host::{Change, DocId, HostError, HostResult, Library, PartStore, Version};
 use serde_json::{json, Value};
 
-const TERRITORIES: &str = "ie.napkin.territories";
+const IDEATION: &str = "ie.napkin.ideation";
 const BRIEF_APP: &str = "ie.napkin.brief-maker";
 const RESEARCH_APP: &str = "ie.napkin.campaign-research";
 const RESEARCH_DOC: &str = "7c1e9a42-5b3d-4f8e-9a6c-2d1f0e8b4a17";
@@ -95,15 +95,15 @@ fn root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The Territories template as the packer writes it (the packer asserts its own contract).
-fn packed_territories() -> Vec<u8> {
+/// The Ideation template as the packer writes it (the packer asserts its own contract).
+fn packed_ideation() -> Vec<u8> {
     // Once per test binary: the tests run in parallel and the packer writes its files under one directory.
     static PACKED: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
-    PACKED.get_or_init(pack_territories).clone()
+    PACKED.get_or_init(pack_ideation).clone()
 }
 
-fn pack_territories() -> Vec<u8> {
-    let out = std::env::temp_dir().join(format!("territories-pack-{}", std::process::id()));
+fn pack_ideation() -> Vec<u8> {
+    let out = std::env::temp_dir().join(format!("ideation-pack-{}", std::process::id()));
     std::fs::create_dir_all(&out).unwrap();
     let (app, ex) = (out.join("t.app.clan"), out.join("t.example.clan"));
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
@@ -115,7 +115,7 @@ fn pack_territories() -> Vec<u8> {
             "-p",
             "clan-sdk",
             "--example",
-            "make_territories",
+            "make_ideation",
             "--",
         ])
         .arg(&app)
@@ -125,7 +125,7 @@ fn pack_territories() -> Vec<u8> {
         .unwrap();
     assert!(
         run.status.success(),
-        "make_territories failed: {}",
+        "make_ideation failed: {}",
         String::from_utf8_lossy(&run.stderr)
     );
     std::fs::read(&app).unwrap()
@@ -339,7 +339,7 @@ fn ids(v: &Value, key: &str) -> Vec<String> {
 }
 
 #[test]
-fn territories_is_offered_for_a_brief_and_for_research_only_when_installed() {
+fn ideation_is_offered_for_a_brief_and_for_research_only_when_installed() {
     let store = MemStore::default();
     let names = |source: &str| -> Vec<String> {
         spinoff_targets(&store, Some(source))
@@ -351,13 +351,13 @@ fn territories_is_offered_for_a_brief_and_for_research_only_when_installed() {
         names(BRIEF_APP).is_empty(),
         "nothing installed: nothing offered"
     );
-    install_app(&store, packed_territories()).unwrap();
+    install_app(&store, packed_ideation()).unwrap();
     for source in [BRIEF_APP, RESEARCH_APP] {
         let t = spinoff_targets(&store, Some(source));
         assert_eq!(t.len(), 1, "{source}");
         assert_eq!(
             (t[0].app_id.as_str(), t[0].name.as_str()),
-            (TERRITORIES, "Territories")
+            (IDEATION, "Ideation")
         );
         assert!(
             t[0].upstream && t[0].map.is_none(),
@@ -366,7 +366,7 @@ fn territories_is_offered_for_a_brief_and_for_research_only_when_installed() {
     }
     assert!(
         names("ie.napkin.film").is_empty(),
-        "a tool Territories does not accept is not offered it"
+        "a tool Ideation does not accept is not offered it"
     );
 }
 
@@ -374,11 +374,11 @@ fn territories_is_offered_for_a_brief_and_for_research_only_when_installed() {
 fn a_target_that_is_not_installed_is_refused_by_name() {
     let store = MemStore::default();
     let source = put(&store, "research", &research());
-    let err = spinoff_document(&store, &source, TERRITORIES, None, None)
+    let err = spinoff_document(&store, &source, IDEATION, None, None)
         .expect_err("not installed is an error");
     assert!(err.message.contains("app not installed"), "{}", err.message);
     assert!(
-        err.message.contains("Territories") || err.message.contains(TERRITORIES),
+        err.message.contains("Ideation") || err.message.contains(IDEATION),
         "the refusal names the tool: {}",
         err.message
     );
@@ -387,12 +387,12 @@ fn a_target_that_is_not_installed_is_refused_by_name() {
 #[test]
 fn a_brief_and_its_research_are_carried_whole_and_nothing_is_approved() {
     let store = MemStore::default();
-    install_app(&store, packed_territories()).unwrap();
+    install_app(&store, packed_ideation()).unwrap();
     let research = research();
     let brief = brief(&research);
     let source = put(&store, "brief", &brief);
 
-    let made = spinoff_document(&store, &source, TERRITORIES, None, None).unwrap();
+    let made = spinoff_document(&store, &source, IDEATION, None, None).unwrap();
     let t = open(&store, &made);
     let data = json_of(&t, DATA);
 
@@ -478,14 +478,14 @@ fn a_brief_and_its_research_are_carried_whole_and_nothing_is_approved() {
     assert!(data.get("run").is_none(), "a spin-off carries no run state");
     let again = open(
         &store,
-        &spinoff_document(&store, &source, TERRITORIES, None, None).unwrap(),
+        &spinoff_document(&store, &source, IDEATION, None, None).unwrap(),
     );
     assert!(json_of(&again, DATA).get("run").is_none());
 
     // The fixture the engine reader and the app are tested against.
     let mut snap = data.clone();
     snap["projection"]["built_from"]["built_at"] = json!("");
-    let dir = root().join("app/templates/territories/example/spunoff");
+    let dir = root().join("engine/territory/tests/fixtures/spunoff");
     let files = [
         ("data.json", snap),
         ("facts.json", facts),
@@ -518,13 +518,13 @@ fn a_brief_and_its_research_are_carried_whole_and_nothing_is_approved() {
 #[test]
 fn a_brief_alone_or_research_alone_or_neither_all_work() {
     let store = MemStore::default();
-    install_app(&store, packed_territories()).unwrap();
+    install_app(&store, packed_ideation()).unwrap();
 
     // Research alone: held under its own id, no brief.
     let r = put(&store, "research", &research());
     let t = open(
         &store,
-        &spinoff_document(&store, &r, TERRITORIES, None, None).unwrap(),
+        &spinoff_document(&store, &r, IDEATION, None, None).unwrap(),
     );
     let up = json_of(&t, DATA)["upstream"].clone();
     assert_eq!(up.as_object().unwrap().len(), 1);
@@ -545,7 +545,7 @@ fn a_brief_alone_or_research_alone_or_neither_all_work() {
     let b = put(&store, "solo", &alone);
     let t = open(
         &store,
-        &spinoff_document(&store, &b, TERRITORIES, None, None).unwrap(),
+        &spinoff_document(&store, &b, IDEATION, None, None).unwrap(),
     );
     let data = json_of(&t, DATA);
     assert_eq!(data["upstream"].as_object().unwrap().len(), 1);
@@ -555,13 +555,13 @@ fn a_brief_alone_or_research_alone_or_neither_all_work() {
     );
 
     // Neither: a document made straight from the template starts blank and valid.
-    let id = napkin_host::library::create_instance(&store, TERRITORIES, None).unwrap();
+    let id = napkin_host::library::create_instance(&store, IDEATION, None).unwrap();
     let blank_doc = open(&store, &id);
     let data = json_of(&blank_doc, DATA);
     assert!(data.get("upstream").is_none() && data.get("run").is_none());
 }
 
-// ── Territories to Deck Maker (feature territories-spinoff-out-deck) ──────────────────────────────────────────────────────────
+// ── Ideation to Deck Maker (built for Territories, feature territories-spinoff-out-deck) ──────────────────────────────────────────────────────────
 
 const DECK: &str = "ie.napkin.deck-maker";
 
@@ -600,17 +600,14 @@ fn packed_deck() -> Vec<u8> {
         .clone()
 }
 
-/// A Territories document as the person left it at Send: the greenlight fixture's routes and worlds, two routes sent to Deck Maker,
+/// An Ideation document as the person left it at Send: the sample session's campaigns and worlds, two routes sent to Deck Maker,
 /// on top of what the spin-off from the brief carried (the brief and the research under `upstream`).
-fn sent_territories(store: &MemStore) -> (DocId, Value) {
-    install_app(store, packed_territories()).unwrap();
+fn sent_ideation(store: &MemStore) -> (DocId, Value) {
+    install_app(store, packed_ideation()).unwrap();
     let brief_id = put(store, "brief", &brief(&research()));
-    let made = spinoff_document(store, &brief_id, TERRITORIES, None, None).unwrap();
+    let made = spinoff_document(store, &brief_id, IDEATION, None, None).unwrap();
     let mut state: Value = serde_json::from_str(
-        &std::fs::read_to_string(
-            root().join("app/templates/territories/example/states/greenlight_open.json"),
-        )
-        .unwrap(),
+        &std::fs::read_to_string(root().join("app/templates/ideation/example/data.json")).unwrap(),
     )
     .unwrap();
     state["greenlit"] = json!([
@@ -634,15 +631,15 @@ fn sent_territories(store: &MemStore) -> (DocId, Value) {
 }
 
 #[test]
-fn deck_maker_takes_a_territories_document_whole_with_the_send_and_the_brief_beside_it() {
+fn deck_maker_takes_an_ideation_document_whole_with_the_send_and_the_brief_beside_it() {
     let store = MemStore::default();
     assert!(
-        spinoff_targets(&store, Some(TERRITORIES)).is_empty(),
+        spinoff_targets(&store, Some(IDEATION)).is_empty(),
         "nothing installed: nothing offered"
     );
-    let (terr_id, state) = sent_territories(&store);
+    let (terr_id, state) = sent_ideation(&store);
     install_app(&store, packed_deck()).unwrap();
-    let t = spinoff_targets(&store, Some(TERRITORIES));
+    let t = spinoff_targets(&store, Some(IDEATION));
     assert_eq!(t.len(), 1);
     assert_eq!(
         (t[0].app_id.as_str(), t[0].name.as_str()),
@@ -663,9 +660,16 @@ fn deck_maker_takes_a_territories_document_whole_with_the_send_and_the_brief_bes
         .expect("lineage.carried")
         .document_id
         .clone();
-    // the Territories document is carried whole: routes, worlds, lines, checks, pictures, the greenlit list and the send the Deck reads
+    // the Ideation document is carried whole: its board, routes, worlds, lines, checks, pictures, the greenlit list and the send the Deck reads
     let carried = &up[&terr_key];
-    for key in ["territories", "greenlit", "sends", "crew", "review"] {
+    for key in [
+        "board",
+        "territories",
+        "greenlit",
+        "sends",
+        "crew",
+        "review",
+    ] {
         assert_eq!(carried[key], state[key], "{key} did not arrive whole");
     }
     // and the brief and research it was made from sit beside it (hoisted), so the Deck can read the whole upstream

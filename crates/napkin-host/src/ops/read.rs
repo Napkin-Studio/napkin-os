@@ -585,14 +585,15 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     if let Some(p) = production {
         context["production_upstream"] = p;
     }
-    // A deck spun off from a Territories document is sent that document whole
-    // (its routes, worlds, lines, checks, pictures by link), beside the
-    // index: its sent routes are the deck's territories and the build cannot
-    // read them from the index (territories-spinoff-out-deck).
+    // A deck spun off from an Ideation board (or a Territories document made
+    // before that tool was removed) is sent that document whole (its routes,
+    // worlds, lines, checks, pictures by link), beside the index: its sent
+    // routes are the deck's territories and the build cannot read them from
+    // the index (territories-spinoff-out-deck).
     if let Some(t) = territories {
         context["territories_upstream"] = t;
     }
-    // A Territories or Ideation document reads the brief and research it was
+    // An Ideation document reads the brief and research it was
     // made from (the engine's input, and the exports): they travel whole
     // beside the index, or its run finds no brief (territories-live-walk).
     if let Some(c) = carried {
@@ -644,16 +645,13 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     context
 }
 
-/// The app id of Territories documents (`make_territories`).
-pub const TERRITORIES_APP: &str = "ie.napkin.territories";
-
-/// The app id of Ideation documents (`make_ideation`, `docs/contracts/ideation.md`): Territories' successor, which
-/// carries the brief and research it was made from, and wears the client's Brand Clan, the same way.
+/// The app id of Ideation documents (`make_ideation`, `docs/contracts/ideation.md`), which carry the brief and
+/// research they were made from, and wear the client's Brand Clan.
 pub const IDEATION_APP: &str = "ie.napkin.ideation";
 
 /// The apps whose documents are sent the brief and research they carry whole (`carried_upstream`) and the Brand
-/// Clan they hold (`brand_clan`): Territories, until it is retired, and Ideation.
-pub const CARRIES_UPSTREAM_APPS: &[&str] = &[TERRITORIES_APP, IDEATION_APP];
+/// Clan they hold (`brand_clan`): Ideation (Territories was one too until it was removed, features/territories-removal.clan).
+pub const CARRIES_UPSTREAM_APPS: &[&str] = &[IDEATION_APP];
 
 /// Whether a document of `app_id` is one of [`CARRIES_UPSTREAM_APPS`].
 fn carries_upstream(app_id: Option<&str>) -> bool {
@@ -661,8 +659,8 @@ fn carries_upstream(app_id: Option<&str>) -> bool {
 }
 
 /// `{<id>: frozen copy}` of every entry of `data.upstream` that is a brief or
-/// research (not a kit, not a Production project): what a Territories or
-/// Ideation document's engine reads. `None` when the document carries none.
+/// research (not a kit, not a Production project): what an Ideation
+/// document's engine reads. `None` when the document carries none.
 fn carried_upstream(data: &Value) -> Option<Value> {
     let up = data.get(UPSTREAM_KEY)?.as_object()?;
     let carried: serde_json::Map<String, Value> = up
@@ -823,9 +821,10 @@ fn production_upstream(data: &Value) -> Option<Value> {
     Some(json!({ "id": id, "data": whole }))
 }
 
-/// `{id, data}` of the first entry of `data.upstream` that is a Territories
-/// document (routes, the greenlit list and the crew: the contract's required
-/// members, `docs/contracts/territories.md`): the document whole, for the
+/// `{id, data}` of the first entry of `data.upstream` that is a document of
+/// Territories' shape (routes, the greenlit list and the crew: an Ideation
+/// board, `docs/contracts/ideation.md`, or a Territories document made before
+/// that tool was removed): the document whole, for the
 /// Deck's build. The brief and research it was made from sit beside it in
 /// `data.upstream` (the spin-off hoisted them), where the index lists them; they
 /// are not repeated here. `None` when the document carries no such entry.
@@ -1732,31 +1731,7 @@ mod tests {
     }
 
     #[test]
-    fn a_territories_document_gets_its_carried_brief_whole_and_others_get_none() {
-        let data = "upstream:\n  doc-brief:\n    background: Sales are flat.\n    insight: Real beats shiny.\n  doc-kit:\n    kit: {version: 1}\n    colours: [red]\nterritories: []\n";
-        let t = open(&doc(
-            "Territories",
-            app("Territories", TERRITORIES_APP, None),
-            None,
-            &[("shared/data.yaml", data.as_bytes(), None)],
-        ));
-        let ctx = clan_context_for_agent(&t);
-        // the index is all `data.upstream` holds; the brief itself rides beside it
-        assert!(ctx["data"]["upstream"]["doc-brief"]
-            .get("background")
-            .is_none());
-        assert_eq!(
-            ctx["carried_upstream"]["doc-brief"]["background"],
-            "Sales are flat."
-        );
-        assert!(ctx["carried_upstream"].get("doc-kit").is_none());
-        assert!(clan_context_for_agent(&brief())
-            .get("carried_upstream")
-            .is_none());
-    }
-
-    #[test]
-    fn an_ideation_document_gets_its_carried_brief_and_research_whole_as_territories_does() {
+    fn an_ideation_document_gets_its_carried_brief_and_research_whole_and_others_get_none() {
         let data = "upstream:\n  doc-brief:\n    background: Sales are flat.\n    insight: Real beats shiny.\n  doc-research:\n    question: Who travels by rail?\n  doc-kit:\n    kit: {version: 1}\n    colours: [red]\nterritories: []\nboard: {ideas: {}, themes: {}, people: {}}\n";
         let t = open(&doc(
             "Ideation",
@@ -1777,8 +1752,13 @@ mod tests {
             "Who travels by rail?"
         );
         assert!(ctx["carried_upstream"].get("doc-kit").is_none());
-        assert_eq!(CARRIES_UPSTREAM_APPS, &[TERRITORIES_APP, IDEATION_APP]);
-        assert!(carries_upstream(Some(IDEATION_APP)) && carries_upstream(Some(TERRITORIES_APP)));
+        assert!(clan_context_for_agent(&brief())
+            .get("carried_upstream")
+            .is_none());
+        assert_eq!(CARRIES_UPSTREAM_APPS, &[IDEATION_APP]);
+        assert!(carries_upstream(Some(IDEATION_APP)));
+        // Territories was removed (features/territories-removal.clan): its documents are in Trash, never sent anything
+        assert!(!carries_upstream(Some("ie.napkin.territories")));
         assert!(!carries_upstream(Some(DECK_MAKER_APP)) && !carries_upstream(None));
     }
 
