@@ -462,6 +462,10 @@ def test_live_decks_land_within_the_target_and_validate(name, client, project, g
     held = [f for f in F if f["check"] == "message_carried" and f["level"] == "warn"]
     assert held and all("held in the reserve (rv-" in f["message"] for f in held)
     errs = [f for f in F if f["level"] == "error"]
+    lean = [f for f in errs if f["check"] in validate.LEAN_CHECKS]   # package 33: a presented slide over its lean caps, a person's open point
+    said = {x.get("slide") for x in deck["meta"]["needs_you"] if x.get("check") == "lean_cap"}
+    assert all(f["slide"] in pres for f in lean) and {f["slide"] for f in lean} <= said, "each long slide is presented and on the needs-you list"
+    errs = [f for f in errs if f["check"] not in validate.LEAN_CHECKS]
     assert {f["message"].split(":")[0] for f in errs if f["check"] == "message_carried"} == gap and all(f["check"] == "message_carried" for f in errs)
     assert rv["present"] == pr and all(it["refs"] == assemble.slide_refs(it["slide"]) for it in rv["reserve"])
     import jsonschema

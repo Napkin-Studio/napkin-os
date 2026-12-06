@@ -520,6 +520,25 @@ def test_a_reply_that_swaps_a_word_or_a_number_is_refused_and_listed_and_the_dec
     assert any("edit refused" in s["why"] and "number" in s["why"] for s in jload(out / "repair.json")["skipped"])
 
 
+def test_a_lean_error_on_a_presented_slide_is_taken_by_the_loop_up_to_its_shorten_rung_then_listed_for_a_person(tmp_path, monkeypatch, stages_copy):
+    """Package 33 (owner decision 10): the lean caps are hard on presented slides. The idea slide's long line is a lean error the repair loop
+    acts on with its own ladder (no parallel loop): the shorten request for the slide's slot goes through the loop's paid rung (a stub here),
+    and a slide the guarded cuts cannot bring under its cap is one 'too long' line on meta.needs_you, never a failed build."""
+    (stages_copy / "e_repair_1.json").write_text("{}")   # makes the rung available; get_reply is replaced below
+    seen = capture_request(monkeypatch, lambda r: _edit(r, SHORT))
+    out = tmp_path / "o"
+    build(out, fake_qa({}), "--text-mode", "condense", "--density", "lean", stages_dir=stages_copy)
+    found = jload(out / "repair" / "round-0" / "validation.json") if (out / "repair" / "round-0").exists() else jload(out / "validation.json")
+    lean = [f for f in found if f["check"] in validate.LEAN_CHECKS and f["slide"] == S]
+    assert lean and all(f["level"] == "error" for f in lean), "a presented slide over its lean caps is an error, never a warning"
+    acts = [a for r in jload(out / "repair.json")["rounds"] for a in r["actions"] if a["slide"] == S]
+    assert acts and all(a["check"] in validate.LEAN_CHECKS for a in acts), acts
+    assert "shorten" in [a["action"] for a in acts] and any(x["slot"] == SLOT and x["slide"] == jload(out / "deck.json")["slides"][S]["title"] for r in seen for x in r)
+    deck = jload(out / "deck.json")
+    still = [x for x in deck["meta"].get("needs_you") or [] if x.get("check") == "lean_cap"]
+    assert [x["slide"] for x in still if x["slide"] == S] == [S] and still[0]["text"].startswith("Slide 8 is too long")
+
+
 def test_text_mode_preserve_and_absent_never_shorten_or_move_text(tmp_path, monkeypatch, stages_copy):
     (stages_copy / "e_repair_1.json").write_text("{}")
     seen = capture_request(monkeypatch, lambda r: [])

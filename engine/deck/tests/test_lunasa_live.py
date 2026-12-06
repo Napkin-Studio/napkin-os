@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import from_territory, gate_edit, run_state, show_work, storyline_edit
+from deck import from_territory, gate_edit, run_state, show_work, storyline_edit, validate
 
 HERE = Path(__file__).resolve().parent
 FIX = HERE / "fixtures" / "lunasa_live"
@@ -195,6 +195,13 @@ def test_the_notes_keep_their_headings_and_the_review_gets_the_chip(run, monkeyp
 
 def test_no_engine_bug_is_left_in_the_validation(run):
     errors = [f for f in run["findings"] if f["level"] == "error"]
+    # package 33 (owner decision 10): a presented slide over its lean caps is an error by design, a person's open point and never an engine
+    # bug, so long as each such slide is said once on the needs-you list
+    lean = [f for f in errors if f["check"] in validate.LEAN_CHECKS]
+    said = {x.get("slide") for x in run["deck"]["meta"].get("needs_you") or [] if x.get("check") == "lean_cap"}
+    assert {f["slide"] for f in lean} <= said, "every slide still over its lean caps is on the needs-you list"
+    assert all(f["slide"] in run["presented"] for f in lean), "only presented slides are held to the lean caps"
+    errors = [f for f in errors if f["check"] not in validate.LEAN_CHECKS]
     left = {(f["check"], f["message"].split(":")[0].split(" ")[0]) for f in errors}
     assert left <= CONTENT_ERRORS, sorted(left - CONTENT_ERRORS)
     assert not [f for f in errors if f["check"] in ("placeholder", "word_budget")], "the clean export's To supply cards and the concept page"

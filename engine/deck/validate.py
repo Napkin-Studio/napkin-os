@@ -15,6 +15,9 @@ unknown_ref       a ref that resolves to nothing in this run's inputs (a warning
                   the run has no brief: there is nothing it could resolve against)
 bare_claim        a claim with no refs and no creative/opinion/proposal basis
 word_budget       on-screen words over the slide type's budget (error past 125%)
+lean_words, paragraph, title_words
+                  (a lean deck) a presented slide over its type's lean body, block or title cap: an error (owner decision 10;
+                  ``lean_findings``); the appendix, the backup and the reserve are never held to them
 empty_slot        a block with no text, or a title missing
 placeholder       a human-only slide whose text is not a labelled placeholder
 requirement_map   a requirement no slide answers
@@ -195,6 +198,104 @@ def _block_words(sl: dict, bi: int) -> int:
     texts.extend(x for row in bl.get("rows", []) or [] for x in row)
     texts.extend(x.get("label", "") for x in (bl.get("chart") or {}).get("series", []))
     return sum(len(str(t).split()) for t in texts)
+
+
+#: The lean checks: a presented slide's on-screen words, a text block's words and the title's words against the type's lean caps
+#: (spec.lean_budget). Owner decision 10 (2026-12-05): a HARD rule on presented slides, an error that the repair loop acts on (issues:
+#: major) and, when still over at the end of the build, one 'slide N is too long' line on meta.needs_you (lean_cap.py). Slides past the
+#: presented cut (the appendix, the backup) and the reserve are never held to them.
+LEAN_CHECKS = ("lean_words", "paragraph", "title_words")
+
+
+def lean_on(deck: dict) -> bool:
+    """True when the lean caps apply to a deck: density lean, not format full, not A4 (owner decision 7)."""
+    meta = deck.get("meta") or {}
+    prefs = meta.get("preferences") or {}
+    dens, size = prefs.get("density") or {}, prefs.get("size") or {}
+    level = dens.get("level") if isinstance(dens, dict) else dens
+    canvas = size.get("canvas") if isinstance(size, dict) else size
+    return level == "lean" and meta.get("format", "pitch") != "full" and canvas != "a4"
+
+
+def _slot_of_block(sl: dict, bi: int, audience: str = "review") -> str | None:
+    """The text slot of a planned slide that draws base block ``bi`` (None for an unplanned slide, or a block no text slot draws)."""
+    slots = sl.get("slots") or {}
+    if not slots or not sl.get("layout"):
+        return None
+    from . import ledger   # noqa: PLC0415
+    shown = ledger.shown_to_base(sl, audience)
+    for name, v in slots.items():
+        if isinstance(v, dict) and v.get("kind") not in ("image", "copy") and any(0 <= x < len(shown) and shown[x] == bi for x in v.get("blocks") or []):
+            return name
+    return None
+
+
+def _longest_run(sl: dict, bi: int) -> int:
+    """The words of the longest run of prose in one block as the slide shows it: its text or answer, one list item, one half of a from/to,
+    one table cell. A block's heading is a label, not prose, and a list is its items, one by one: the ``paragraph`` check reads this (a dense
+    paragraph is one run of words; a heading over two short points is not one)."""
+    bl = sl.get("blocks", [])[bi]
+    if bl.get("kind") == "copy" or bl.get("human"):
+        return 0
+    moved = spec.moved_map(sl)
+    if bi in moved and moved[bi] is None:
+        return 0
+    runs = [bl.get(k) for k in ("text", "from", "to", "answer") if bl.get(k)]
+    runs += list(bl.get("lines", []) or [])
+    for ii, it in enumerate(bl.get("items", []) or []):
+        if ii in (moved.get(bi) or ()):
+            continue
+        if isinstance(it, dict):
+            if not it.get("human"):
+                runs.append(it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip())
+        elif isinstance(it, list):
+            runs.append(" ".join(map(str, it)))
+        else:
+            runs.append(it)
+    runs += [x for row in bl.get("rows", []) or [] for x in row]
+    return max((len(str(t).split()) for t in runs), default=0)
+
+
+def _block_chars(sl: dict, bi: int) -> int:
+    bl = sl.get("blocks", [])[bi]
+    return sum(len(str(t)) for t in [bl.get(k) for k in ("text", "title", "from", "to", "answer")] + [
+        (it.get("text") if isinstance(it, dict) else " ".join(map(str, it)) if isinstance(it, list) else it) for it in bl.get("items") or []] if t)
+
+
+def lean_findings(deck: dict, sid: str, profile: dict | None = None, audience: str = "review") -> list:
+    """The lean findings of one slide: ``lean_words`` (on-screen words over the body cap), ``title_words`` (the title over its cap) and
+    ``paragraph`` (one run of prose in a block, ``_longest_run``, over the block cap), each an ERROR. Only for a presented slide of a lean deck (``lean_on``) that is not
+    an appendix or a close; the caller checks the presented cut. A finding on a planned slide names the slot that draws the longest block
+    (or the block itself), with ``evidence`` in characters (measured, and the share of them the cap allows), so the repair loop's shorten
+    rung can take it (repair.build_request)."""
+    sl = deck["slides"][sid]
+    if not lean_on(deck) or sl["type"] in ("appendix", "close"):
+        return []
+    caps = spec.lean_budget(sl["type"], profile)
+    out = []
+
+    def add(check, msg, bi=None, n=0, cap=0):
+        f = {"check": check, "level": "error", "slide": sid, "message": msg}
+        slot = _slot_of_block(sl, bi, audience) if bi is not None else None
+        if slot:
+            ch = _block_chars(sl, bi)
+            f["slot"] = slot
+            f["evidence"] = {"measured": ch, "limit": max(1, int(ch * cap / max(n, 1))), "unit": "chars"}
+        out.append(f)
+    sizes = [(_block_words(sl, bi), bi) for bi in range(len(sl.get("blocks", [])))]
+    w = words(sl)
+    if w > caps["body"]:
+        n, bi = max(sizes) if sizes else (0, None)
+        add("lean_words", f"{w} words on screen, lean budget {caps['body']} for {sl['type']} ({w - caps['body']} over)", bi if n else None, n,
+            max(0, n - (w - caps["body"])))
+    title_words = 0 if spec.unresolved_line(sl.get("title")) else len(str(sl.get("title") or "").split())
+    if title_words > caps["title"]:
+        add("title_words", f"{title_words} title words, lean cap {caps['title']} for {sl['type']}")
+    for n, bi in sizes:
+        run = _longest_run(sl, bi)
+        if run > caps["block"]:   # the block shrinks by what its longest run is over the cap
+            add("paragraph", f"text block has {run} words in one run, lean cap {caps['block']} for {sl['type']}", bi, n, max(0, n - (run - caps["block"])))
+    return out
 
 
 def profile_of(deck: dict) -> dict | None:
@@ -455,28 +556,14 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             if not cl.get("refs") and cl.get("basis") not in ("creative", "opinion", "proposal"):
                 add("bare_claim", "error", sid, f"claim with no source and no basis: \"{cl.get('text', '')[:70]}\"")
         # budget
-        prefs_density = (deck.get("meta", {}).get("preferences") or {}).get("density") or {}
-        prefs_size = (deck.get("meta", {}).get("preferences") or {}).get("size") or {}
-        lean = (prefs_density.get("level") == "lean" and deck.get("meta", {}).get("format", "pitch") != "full"
-                and prefs_size.get("canvas") != "a4")
-        # word_budget keeps the type's own budget (and its blocker past 125%) at every density for the first UAT round:
-        # the tighter lean budget is carried by lean_words, which is minor and never gates "ready" (owner decision 6,
-        # 2026-11-29). Once the round confirms the budgets, word_budget at lean can read lean.body as the design says.
+        # word_budget keeps the type's own budget (and its blocker past 125%) at every density: the tighter lean budget is carried
+        # by the lean checks (lean_findings), a hard rule on presented slides since owner decision 10 (2026-12-05).
         budget = sl.get("budget") or spec.SLIDE_TYPES[sl["type"]]["words"]   # a written answer's budget comes from its criterion's weight
         w = words(sl)
         if w > budget and sid not in backup:
             add("word_budget", "error" if w > budget * 1.25 else "warn", sid, f"{w} words on screen, budget {budget} for {sl['type']}")
-        if lean and sid in story and sl["type"] not in ("appendix", "close"):
-            caps = spec.lean_budget(sl["type"], profile)
-            if w > caps["body"]:
-                add("lean_words", "warn", sid, f"{w} words on screen, lean budget {caps['body']} for {sl['type']} ({w - caps['body']} over)")
-            title_words = 0 if spec.unresolved_line(sl.get("title")) else len(str(sl.get("title") or "").split())
-            if title_words > caps["title"]:
-                add("title_words", "warn", sid, f"{title_words} title words, lean cap {caps['title']} for {sl['type']}")
-            for bi, bl in enumerate(sl.get("blocks", [])):
-                n = _block_words(sl, bi)
-                if n > caps["block"]:
-                    add("paragraph", "warn", sid, f"text block has {n} words, lean cap {caps['block']} for {sl['type']}")
+        if sid in story:
+            F.extend(lean_findings(deck, sid, profile, audience))
         # empty slots
         if not sl.get("title"):
             add("empty_slot", "error", sid, "no title")

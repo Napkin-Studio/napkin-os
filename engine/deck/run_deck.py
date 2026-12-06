@@ -37,6 +37,7 @@ from pathlib import Path
 from . import picture_controls as pc
 from . import assemble, export_clean, from_production, from_territory, imagegen, images, inputs, intake, look, profiles, qa_render, render_hyperframes, render_pptx, render_web, repair, spec, validate
 from . import theme as themes
+from . import lean_cap
 
 #: Stage a0 (intake) comes first: it fills the brief fields the brief does not supply.
 STAGE_FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.json", "c": "c_territories.json", "d": "d_idea.json"}
@@ -520,6 +521,20 @@ def _stamp_pinned(a, deck: dict, deck_ctx: dict | None) -> set:
     return out
 
 
+def _density_level(a, deck_ctx, size, rec: dict | None) -> tuple:
+    """``(level, the document's own level or None)``: the density the layout plan runs at (deck-types: person > size (A4: detailed) > recipe >
+    default; no notes means nowhere for a moved point to go, so nothing leaves the slide). Read before stage e too, so its copy chief is held
+    to the lean caps the plan and validate will hold the slides to (owner decision 10)."""
+    lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}
+    dl = lk.get("density")
+    dl = dl.get("level") if isinstance(dl, dict) else dl
+    dl = dl if dl in spec.DENSITY_LEVELS else None
+    level = a.density or dl or ((spec.SIZE_DENSITY_DEFAULTS.get(size) or (rec["density"]["level"] if rec else spec.DENSITY_DEFAULTS.get(a.format))) if spec.LOOK_V2 else None)
+    if a.no_notes:
+        level = "detailed"
+    return level, dl
+
+
 def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, placed: set, rep: dict, base_deck: dict, pinned: set, swaps: dict, level, tm, policy: dict, pptx):
     """The repair loop (repair.py) on the finished build: round 0 is what was just written into ``a.out``. Writes issues.json always (the loop is on), and
     when a round ran: repair.json, repair_record.json, out/repair/ (the base deck, every round's folder, round 0's files) and the report's repair section;
@@ -779,7 +794,7 @@ def _errors_to_needs(deck: dict, findings: list) -> int:
     named = " ".join(x.get("text", "") for x in (deck.get("meta") or {}).get("needs_you") or [] if x.get("kind") == "criterion")
     n = 0
     for f in findings:
-        if f.get("level") != "error" or f.get("check") in GATE_CHECKS:
+        if f.get("level") != "error" or f.get("check") in GATE_CHECKS or f.get("check") in validate.LEAN_CHECKS:   # lean: one line a slide (lean_cap)
             continue
         crit = re.search(r"'([^']+)'", str(f.get("message") or "")) if f["check"] == "criteria_map" else None
         if crit and f"\u201c{crit.group(1)}\u201d" in named:
@@ -1658,7 +1673,9 @@ def main(argv=None):
         rep["stages"]["e"] = {"source": "recorded", "produced_by": ecopy.get("produced_by"), **(ecopy.get("usage") or {})}
     elif a.live and profiles.runs(profile, "e"):
         from . import stages
-        got = _optional(a, rep, "e", lambda: stages.copy(deck, inp, profile))   # package 03: no answer after retries, slides keep their words
+        from . import less_text as _lt   # noqa: PLC0415
+        lean_e = not a.no_layout_plan and _lt.lean_applies(deck, _density_level(a, deck_ctx, size, rec)[0])   # package 33: the lean caps are the budget
+        got = _optional(a, rep, "e", lambda: stages.copy(deck, inp, profile, lean=lean_e))   # package 03: no answer after retries, slides keep their words
         ecopy = None
         if got:
             ecopy, usage = got
@@ -1840,12 +1857,7 @@ def main(argv=None):
         from . import layouts
         t = time.time()
         lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}   # the document's look: density (a person's choice) and layouts (their swaps)
-        dl = lk.get("density")
-        dl = dl.get("level") if isinstance(dl, dict) else dl
-        dl = dl if dl in spec.DENSITY_LEVELS else None
-        level = a.density or dl or ((spec.SIZE_DENSITY_DEFAULTS.get(size) or (rec["density"]["level"] if rec else spec.DENSITY_DEFAULTS.get(a.format))) if spec.LOOK_V2 else None)   # deck-types: the type's level (person > size (A4: detailed) > recipe > default)
-        if a.no_notes:   # no notes means nowhere for a moved point to go: nothing leaves the slide
-            level = "detailed"
+        level, dl = _density_level(a, deck_ctx, size, rec)
         if level:
             deck["meta"].setdefault("preferences", {})["density"] = {"level": level, "source": "person" if (a.density or dl or a.no_notes) else "default"}
         from . import less_text   # noqa: PLC0415
@@ -1882,6 +1894,10 @@ def main(argv=None):
         if layouts.unmade_planned(deck):   # slots planned for pictures nobody has paid for: back to empty (in the base deck too, so a repair round never plans them), then plan again without them (free, in code)
             imagegen.unplan(base_deck, rep.get("images") or {})
             deck, plan_issues, _pending = replan(base_deck)
+        cut = lean_cap.trim(base_deck, deck, profile, tm) if kind != "investor" else []   # package 33: still over the lean caps after stage e and the plan
+        if cut:   # whole bullets off the slide, each kept in the speaker notes; then planned again from the shortened base
+            deck, plan_issues, _pending = replan(base_deck)
+            rep["lean_cap"] = {"cut": len(cut), "slides": sorted({c["slide"] for c in cut}), "words": sum(c["words"] for c in cut)}
         rungs = (deck["meta"].get("layout_plan") or {}).get("rungs", {})
         rep["layout_plan"] = {"secs": round(time.time() - t, 3), "rungs": rungs, "variety_swaps": (deck["meta"].get("layout_plan") or {}).get("variety_swaps", 0), "skipped": ["condense"]}
         rep["stages"]["layout_plan"] = {"secs": round(time.time() - t, 3), "model": None, "usd": 0}
@@ -1906,6 +1922,7 @@ def main(argv=None):
     rep["stages"]["validate"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     if kind != "investor":   # owner decision 3: every error but an unsourced number is a needs-you item, not a reason to hold the file back
         _errors_to_needs(deck, findings)
+        lean_cap.sync_needs(deck, findings, profile)   # package 33: a slide still over its lean caps is one 'too long' line, never a failure
     (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
     if "reserve" in deck:   # the ten-slide cap: the slides held as data, beside the deck (a person asks for one by its id: --add-slide)
         (a.out / "reserve.json").write_text(json.dumps({"present": deck["meta"].get("present"), "reserve": deck["reserve"]}, indent=1, ensure_ascii=False, default=str))
@@ -1984,6 +2001,9 @@ def main(argv=None):
         print(rep["qa"])
         if loop_on:
             deck, findings, placed = _repair(a, inp, profile, deck, findings, qa, pics, placed, rep, base_deck, pinned_ids, swaps, level, tm, policy, pptx)
+            if kind != "investor" and lean_cap.sync_needs(deck, findings, profile):   # package 33: the 'too long' lines as the loop left the slides
+                (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+                _write_working_files(a.out, deck)
     # ---- end stage h ----
 
     if spec.GRAPHICS:   # deck-graphics: what the FINAL render drew (after any repair round) and, for a deck with no chart or diagram, why
