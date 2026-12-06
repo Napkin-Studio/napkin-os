@@ -44,6 +44,12 @@ test('anything else is the landing', () => {
   for (const h of hostile) assert.deepEqual(parseRoute(h), { level: 'agency' }, JSON.stringify(h))
 })
 
+test('an old link to Territories, which was removed, lands on that client\'s page (features/territories-removal.clan)', () => {
+  assert.deepEqual(parseRoute(`#tool-${ID}-territories`), { level: 'client', client: ID })
+  assert.ok(!(TOOL_IDS as readonly string[]).includes('territories'))
+  assert.deepEqual(parseRoute('#tool-cli_0A1B2C3D-territories'), { level: 'agency' })
+})
+
 test('what the route formats is always ASCII, whatever it was given', () => {
   for (const h of ['#client-Ólafsson', `#client-${ID}`, '#clients', '#tool-x']) {
     assert.match(formatRoute(parseRoute(h)), /^#[\x20-\x7e]+$/)

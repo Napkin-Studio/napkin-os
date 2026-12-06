@@ -13,7 +13,8 @@ import { TOOL_NAME, asToolKey } from '../frame/tools'
 /**
  * What a document of a known tool is called before it has a title of its own,
  * for a tool that is no longer installed. An installed tool says it itself
- * (`app.home.untitled`).
+ * (`app.home.untitled`). Territories was removed (features/territories-removal.clan):
+ * its documents are in Trash, and still say what they were there.
  */
 const UNTITLED: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'New question',
@@ -54,7 +55,6 @@ export function docTitle(
 const KIND: Readonly<Record<string, string>> = {
   'ie.napkin.campaign-research': 'Research',
   'ie.napkin.brief-maker': 'Brief',
-  'ie.napkin.territories': 'Territories',
   // A deck or a production made from another document said only its source's name, so one client had a deck and a
   // film both called "Copperell Refill · Territories 3" (os-bar-portals): they say what they are too.
   'ie.napkin.deck-maker': 'Deck',
@@ -72,7 +72,7 @@ export function spinoffTitle(source: string | null | undefined, sourceAppId: str
   const kind = KIND[targetAppId]
   const t = docTitle(source, sourceAppId)
   if (!kind || t.untitled) return null
-  const base = t.text.replace(/ · (Research|Brief|Territories|Ideation|Deck|Production)$/, '')
+  const base = t.text.replace(/ · (Research|Brief|Ideation|Deck|Production)$/, '')
   return `${base} · ${kind}`
 }
 

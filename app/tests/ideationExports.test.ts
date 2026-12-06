@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Territories exports (territories-exports): the Export window's rows and what each button does. Every file goes middleware (fetch_territories_file)
+// Ideation's exports, carried from Territories (territories-exports; Territories itself was removed, features/territories-removal.clan):
+// the Export window's rows and what each button does. Every file goes middleware (fetch_ideation_file)
 // -> host export (clan.exportDoc: Chromium prints a PDF, the shell saves it), never a blob link (the app frame has no allow-downloads); a failure
 // is said in words and the window says nothing was changed; Export waits for a greenlit route and says why; a file made before a change reads stale.
 
@@ -13,9 +14,9 @@ import vm from 'node:vm'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
-const dir = new URL('templates/territories/', root)
+const dir = new URL('templates/ideation/', root)
 const html = readFileSync(new URL('index.html', dir), 'utf8')
-const X = vm.runInNewContext(`${/<script id="territories-exports-logic">([\s\S]*?)<\/script>/.exec(html)![1]}; TerritoriesExports`, { atob: (s: string) => Buffer.from(s, 'base64').toString('binary'), TextDecoder, Uint8Array }) as any // eslint-disable-line @typescript-eslint/no-explicit-any
+const X = vm.runInNewContext(`${/<script id="ideation-exports-logic">([\s\S]*?)<\/script>/.exec(html)![1]}; IdeationExports`, { atob: (s: string) => Buffer.from(s, 'base64').toString('binary'), TextDecoder, Uint8Array }) as any // eslint-disable-line @typescript-eslint/no-explicit-any
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const doc = (): Doc => JSON.parse(readFileSync(new URL('example/data.json', dir), 'utf8'))
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64')
@@ -45,7 +46,7 @@ test('each button fetches its file by name and hands it to the host export with 
   for (const f of X.files(d) as Doc[]) {
     const h = host(), r = await X.run(d, f.key, h)
     assert.equal(r.ok, true, f.key)
-    assert.equal(h.calls[0].task, 'fetch_territories_file'); assert.equal(h.calls[0].name, f.file)
+    assert.equal(h.calls[0].task, 'fetch_ideation_file'); assert.equal(h.calls[0].name, f.file)
     assert.equal(h.calls[1].kind, f.kind, 'PDFs and the JSON both leave through exportDoc'); assert.equal(h.calls[1].filename, f.name)
     assert.ok(h.calls[1].html!.startsWith('<p>é '), 'the bytes are read as UTF-8')
     assert.ok(r.name.endsWith(f.kind === 'json' ? '.json' : '.pdf'))

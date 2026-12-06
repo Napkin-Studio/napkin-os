@@ -3149,11 +3149,11 @@ var IdeationLogic = (function () {
 </script>
 
 
-<!-- Carried from Territories, renamed (app/templates/territories/index.html): a world, its pictures, the exports and the look-ups. -->
+<!-- Carried from Territories, renamed (its page, app/templates/territories/index.html, was removed 2026-12-06): a world, its pictures, the exports and the look-ups. -->
 
 <!-- The World view (feature territories-app-world): one developed route opened as a campaign world. Pure like the block above: what the
      screen says and what each press writes, with no DOM. It reads the route's `world` block and nothing else (docs/contracts/territories.md 5.3);
-     the dials, the lead line and the animatic make no call. app/tests/territoriesWorld.test.ts runs both blocks together. -->
+     the dials, the lead line and the animatic make no call. app/tests/ideationWorld.test.ts runs both blocks together. -->
 <script id="ideation-world-logic">
 var IdeationWorld = (function () {
   'use strict';
@@ -3767,7 +3767,7 @@ var IdeationPictures = (function () {
 
 <script id="ideation-exports-logic">
 // Exports (territories-exports): what the Export window offers and how a file reaches the person. The middleware makes the files
-// (fetch_territories_file@1: the board and the one-pagers as HTML, the routes as JSON); the host's export prints the HTML to a PDF with
+// (fetch_ideation_file@1: the board and the one-pagers as HTML, the routes as JSON); the host's export prints the HTML to a PDF with
 // Chromium and delivers every file through the shell's own download, because this frame is sandboxed without allow-downloads, so no blob link
 // would save anything. Nothing here is a rule about content: the middleware's exports.py keeps those (rank only, Rights to supply).
 var IdeationExports = (function () {

@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The Territories World view (territories-app-world; stills 16 to 18): a developed route opened as a campaign world. Both pure blocks of the
-// page run together, on the contract's own fixture. What is checked: the copy follows the dials from the world block alone, a dial move makes
+// Ideation's World view, carried from Territories (territories-app-world; stills 16 to 18; Territories itself was removed,
+// features/territories-removal.clan): a developed campaign opened as a world on Greenlight. The page's pure blocks run together, on
+// Ideation's own finished fixture with nothing greenlit yet. What is checked: the copy follows the dials from the world block alone, a dial move makes
 // no call and writes nothing, the person's writes are valid against schema.json, a request waits for a yes, and no rule is broken on the page
 // (two faces, no prices, rank only).
 
@@ -15,11 +16,12 @@ import { validate, type Schema } from './schemaCheck'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
-const dir = new URL('templates/territories/', root)
+const dir = new URL('templates/ideation/', root)
 const html = readFileSync(new URL('index.html', dir), 'utf8')
-const logicSrc = /<script id="territories-logic">([\s\S]*?)<\/script>/.exec(html)?.[1]
-const worldSrc = /<script id="territories-world-logic">([\s\S]*?)<\/script>/.exec(html)?.[1]
-assert.ok(logicSrc && worldSrc, 'the template has both pure blocks')
+const layoutSrc = /<script id="ideation-layout">([\s\S]*?)<\/script>/.exec(html)?.[1]
+const logicSrc = /<script id="ideation-logic">([\s\S]*?)<\/script>/.exec(html)?.[1]
+const worldSrc = /<script id="ideation-world-logic">([\s\S]*?)<\/script>/.exec(html)?.[1]
+assert.ok(layoutSrc && logicSrc && worldSrc, 'the template has its pure blocks')
 
 const sphereDir = new URL('templates/shared/agent-sphere/', root)
 const engine = `(function (window) {\n${['finish.js', 'agent-view.js', 'extra.js', 'roles.js'].map(f => readFileSync(new URL(f, sphereDir), 'utf8')).join('\n')}\n})(globalThis);\n`
@@ -29,7 +31,7 @@ type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-expl
 type Ui = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 type Act = { writes: { patch: Doc; action: string; rationale: string }[]; toast?: string; clearDial?: string; move?: { what: string; input: Doc }; request?: { key: string; what: string; input: Doc } } | null
 type Dial = { tone: number; energy: number; register: number; brand: number }
-const both = vm.runInNewContext(`${engine}${helper}\n${logicSrc};\n${worldSrc}; ({ L: TerritoriesLogic, W: TerritoriesWorld })`) as { L: unknown; W: unknown }
+const both = vm.runInNewContext(`${engine}${helper}\n${layoutSrc};\n${logicSrc};\n${worldSrc}; ({ L: IdeationLogic, W: IdeationWorld })`) as { L: unknown; W: unknown }
 const W = both.W as {
   order(d: Doc): Doc[]
   route(d: Doc, id: string): Doc | null
@@ -63,7 +65,9 @@ const eq = (a: unknown, b: unknown, m?: string) => assert.deepEqual(JSON.parse(J
 const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, dir), 'utf8')) as Doc
 const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/\s+/g, ' ')
 const ENV = { me: { name: 'Shrey' }, now: '2026-11-23T10:00:00Z' }
-const doc = (): Doc => json('example/states/greenlight_open.json')
+/** Greenlight with nothing greenlit or sent yet: Ideation's finished board before anyone pressed Greenlight. */
+const open = (): Doc => ({ ...json('example/data.json'), greenlit: [], sends: [] })
+const doc = (): Doc => open()
 
 function deref(schema: Doc): Schema {
   const defs = schema.definitions as Doc
@@ -80,7 +84,10 @@ function deref(schema: Doc): Schema {
   }
   return walk(schema) as Schema
 }
-const schema = deref(json('schema.json'))
+// The small checker reads no patternProperties, and the board's maps are keyed by id: what the World writes is the campaigns, so they are
+// checked against the schema's own campaigns member.
+const schema = deref({ ...json('schema.json'), properties: { territories: json('schema.json').properties.territories } })
+const valid = (d: Doc) => validate({ territories: d.territories }, schema)
 const merge = (d: Doc, patch: Doc): Doc => ({ ...JSON.parse(JSON.stringify(d)), ...JSON.parse(JSON.stringify(patch)) })
 // What the middleware does with a world choice (server/napkin/territories/moves.py), applied here so the page's later screens can be read from it.
 const landed = (d: Doc, m: { input: Doc }): Doc => {
@@ -94,9 +101,11 @@ const routeOf = (d: Doc, id = 't_started') => W.route(d, id)!
 
 test('the routes walk in the gallery order, and a route that is not developed has no world', () => {
   const d = doc(), ids = W.order(d).map(t => t.id)
-  assert.equal(ids.length, 8)
-  assert.ok(!ids.includes('t_breakfast') && !ids.includes('t_anon'), 'found and killed routes have none')
-  assert.equal(W.route(d, 't_anon'), null); assert.equal(W.route(d, 'nope'), null)
+  assert.equal(ids.length, 4)
+  // a campaign still being written (found) and one set aside (killed) have none
+  const some = merge(d, { territories: d.territories.map((t: Doc) => t.id === 't_mixtape' ? { ...t, state: 'found' } : t.id === 't_sunday' ? { ...t, status: 'killed' } : t) })
+  eq(W.order(some).map(t => t.id).sort(), ['t_passenger', 't_started'])
+  assert.equal(W.route(some, 't_sunday'), null); assert.equal(W.route(d, 'nope'), null)
   eq(W.order({}), [])
 })
 
@@ -132,20 +141,20 @@ test('Keep this feel writes dial_set (valid), Back to its natural feel clears it
   const d = doc(), t = routeOf(d), ui: Ui = { dials: { [t.id]: { ...W.naturalDial(t), tone: 5, energy: 95 } } }
   const k = W.act(d, ui, { a: 'keep', id: t.id }, ENV)!
   eq(k.writes, []); assert.equal(k.clearDial, t.id); assert.equal(k.move!.input.step, 'keep_feel'); eq(k.move!.input.dial_set, { ...W.naturalDial(t), tone: 5, energy: 95 }); assert.equal(k.move!.input.by, 'Shrey')
-  const d2 = apply(d, k); eq(validate(d2, schema), [])
+  const d2 = apply(d, k); eq(valid(d2), [])
   eq(routeOf(d2).world.dial_set, { ...W.naturalDial(t), tone: 5, energy: 95 }); eq(routeOf(d2).world.dial, t.world.dial, 'the natural feel stays')
   eq(W.dialOf(routeOf(d2), {}), { ...W.naturalDial(t), tone: 5, energy: 95 })
   assert.match(W.worldBody(d2, { wmore: true }, routeOf(d2)), /lay-loud/)
   assert.match(W.act(d2, {}, { a: 'keep', id: t.id }, ENV)!.toast!, /already the feel/, 'nothing to keep when nothing moved')
   const r = W.act(d2, {}, { a: 'dreset', id: t.id }, ENV)!, d3 = apply(d2, r)
-  assert.ok(!('dial_set' in routeOf(d3).world)); eq(validate(d3, schema), []); eq(W.dialOf(routeOf(d3), {}), W.naturalDial(t))
+  assert.ok(!('dial_set' in routeOf(d3).world)); eq(valid(d3), []); eq(W.dialOf(routeOf(d3), {}), W.naturalDial(t))
   eq(W.act(d, {}, { a: 'dreset', id: t.id }, ENV)!.writes, [], 'no kept feel: the page just lets go of the moves')
 })
 
 test('the lead line overrides the dials on every touchpoint; Let the dials choose gives them back', () => {
   const d = doc(), t = routeOf(d), line = t.world.lines[1]
   const a = W.act(d, {}, { a: 'lead', id: t.id, line }, ENV)!, d2 = apply(d, a)
-  assert.equal(routeOf(d2).world.lead, line); eq(validate(d2, schema), [])
+  assert.equal(routeOf(d2).world.lead, line); eq(valid(d2), [])
   for (const tone of [5, 95]) for (const energy of [5, 95]) {
     const body = text(W.worldBody(d2, { dials: { [t.id]: { ...W.naturalDial(t), tone, energy } } }, routeOf(d2)))
     assert.ok(body.includes(line.slice(0, 18)), `the lead shows at ${tone}/${energy}`)
@@ -163,7 +172,7 @@ test('stars are kept on the route (valid), at most sixteen, and More like the st
   const d = doc(), t = routeOf(d), line = t.world.lines[0]
   assert.match(W.act(d, {}, { a: 'more', id: t.id }, ENV)!.toast!, /Star a line/, 'no star: it says what to do, makes no request')
   const d2 = apply(d, W.act(d, {}, { a: 'star', id: t.id, line }, ENV)!)
-  eq(routeOf(d2).world.starred, [line]); eq(validate(d2, schema), [])
+  eq(routeOf(d2).world.starred, [line]); eq(valid(d2), [])
   const dlg = W.dialog(`more:${t.id}`, d2)!
   assert.match(text(dlg.html), /one model call, so nothing happens until you say go/); assert.match(dlg.html, /data-w-go="more:t_started"/)
   const r = W.act(d2, {}, { a: 'more', id: t.id }, ENV)!
@@ -208,7 +217,7 @@ test('the journey is the weekend\'s six stops from the document, each drawn by o
   const odd = { ...d, journey: [{ key: 'tv', day: 'Mon', where: 'x' }, { key: 'billboard', day: 'Tue', where: 'y' }] }
   eq(W.journeyOf(odd).map(s => s.key), ['tv'], 'an unknown touchpoint is left out')
   // no per-route markup: a different route comes out of the same templates
-  for (const id of ['t_passenger', 'small'.replace('small', 't_small')]) assert.equal((W.worldBody(d, { wmore: true }, routeOf(d, id)).match(/class="jstep jmom j-/g) ?? []).length, 6)
+  for (const id of ['t_passenger', 't_sunday']) assert.equal((W.worldBody(d, { wmore: true }, routeOf(d, id)).match(/class="jstep jmom j-/g) ?? []).length, 6)
 })
 
 test('the wall shows all six touchpoints at once, and the page toggles between the two views', () => {
@@ -250,10 +259,10 @@ test('the page: a route opens from the gallery as a world, with its own palette,
   const d = doc(), ui: Ui = { world: 't_started' }, page = L.view(d, ui)
   assert.match(page, /id="wsheet"/); assert.match(page, /--t-bg:#F4B942/); assert.match(page, /data-wdock="anim">▶ Play animatic/); assert.match(page, /data-dock="export">Export…/); assert.match(page, /data-w-back/)
   assert.doesNotMatch(page, /class="rrow/); assert.doesNotMatch(page, /data-dock="compare"/)
-  assert.match(text(page), /1 of 8/); assert.match(page, /data-green="t_started"/)
+  assert.match(text(page), /1 of 4/); assert.match(page, /data-green="t_started"/)
   const gallery = L.view(d, {}); assert.match(gallery, /class="rrow/); assert.doesNotMatch(gallery, /id="wsheet"/)
   assert.doesNotMatch(L.view(d, { world: 't_anon' }), /id="wsheet"/, 'a route with no world falls back to the gallery')
-  assert.doesNotMatch(L.view(d, { world: 't_started', view: 1 }), /id="wsheet"/, 'only step 3 draws it')
+  assert.doesNotMatch(L.view(d, { world: 't_started', view: 'board' }), /id="wsheet"/, 'only Greenlight draws it')
   for (const tab of ['feel', 'lines', 'why', 'test']) assert.match(L.view(d, { world: 't_started', wtab: tab }), new RegExp(`data-wtab="${tab}" aria-pressed="true"`))
 })
 
@@ -288,7 +297,7 @@ test('the contract\'s requests have the engine\'s step names, and every write th
     const r = W.act(base, ui, { ...e, id: t.id }, ENV)!
     eq(r.writes, [], `${e.a} writes no array: it is a move`)
     assert.ok(r.move && ['set_lead', 'star_line', 'keep_feel'].includes(r.move.input.step as string) && r.move.input.territory_id === t.id && r.move.what, `${e.a} is a move`)
-    eq(validate(landed(base, r.move!), schema), [], `${e.a} lands valid`)
+    eq(valid(landed(base, r.move!)), [], `${e.a} lands valid`)
   }
   assert.equal(W.act(d, {}, { a: 'lead', id: 'nope', line }, ENV), null)
 })

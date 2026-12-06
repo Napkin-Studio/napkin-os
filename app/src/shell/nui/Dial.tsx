@@ -3,26 +3,25 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // A client's dial on the desk, as the mock draws it (buildDial, phase 33):
-// six segments (Brief, Research, Ideation, Territories, Production, Deck), each with its icon, its
+// five segments (Brief, Research, Ideation, Production, Deck), each with its icon, its
 // name and what is in it ("YOUR CALL", "1 deck", "Agents working", "Nothing
 // yet"), a rim arc for what needs you or runs, and the client's own colour in
-// the hub, which opens the client. 1 to 6 pick a quadrant, Escape closes it.
+// the hub, which opens the client. 1 to 5 pick a quadrant, Escape closes it.
 
 import { readableInk } from '../agency/palette'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { LibraryItem } from '../../host'
 import { activityOfItem, needsYou, strongest } from '../landing/model'
-import { isRetired, toolById, toolOfApp, type Tool } from '../landing/tools'
+import { toolById, toolOfApp, type Tool } from '../landing/tools'
 import { ToolPaths } from './icons'
 import type { ClientLook } from './deskData'
 import { R, arcD, f1, pol, sector, sectorBox } from './dialGeometry'
 
-/** The dial's tools, in the mock's order round from the top. Territories shows only where Ideation is not live, or the client has some. */
+/** The dial's tools, in the mock's order round from the top. */
 const QUADRANTS = [
   { id: 'brief', name: 'Brief', noun: ['brief', 'briefs'] },
   { id: 'research', name: 'Research', noun: ['question', 'questions'] },
   { id: 'ideation', name: 'Ideation', noun: ['board', 'boards'] },
-  { id: 'territories', name: 'Territories', noun: ['exploration', 'explorations'] },
   { id: 'prod', name: 'Production', noun: ['film', 'films'] },
   { id: 'deck', name: 'Deck', noun: ['deck', 'decks'] },
 ] as const
@@ -53,16 +52,14 @@ interface Props {
 
 export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenClient, onClose, focusFirst }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  // One tab stop for the six quadrants (roving): the arrows move it, and it starts on the first.
+  // One tab stop for the quadrants (roving): the arrows move it, and it starts on the first.
   const [at, setAt] = useState(0)
   const quads = useRef<(HTMLButtonElement | null)[]>([])
   // The quadrant under the pointer, or the one the keyboard is on: its fill shows it (the button above the picture takes the pointer).
   const [lit, setLit] = useState<number | null>(null)
-  // A retired tool (Territories, once Ideation is live) keeps its quadrant only where the client has its documents.
-  const QS = QUADRANTS.filter(q => !isRetired(q.id, live) || items.some(it => toolOfApp(it.app_id)?.id === q.id))
-  const n = QS.length, span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
+  const n = QUADRANTS.length, span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
   const choose = (i: number) => {
-    const t = toolById(QS[i].id)
+    const t = toolById(QUADRANTS[i].id)
     if (!t) return
     if (live.has(t.id)) onOpenTool(t)
     else onSoon(t)
@@ -73,7 +70,7 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
-      if (/^[1-9]$/.test(e.key) && Number(e.key) <= QS.length) { e.preventDefault(); pick.current(Number(e.key) - 1) }
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= QUADRANTS.length) { e.preventDefault(); pick.current(Number(e.key) - 1) }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -89,8 +86,8 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
   }, [])
 
   // Each button is just its quadrant's box, so its middle (where a click or Playwright aims) lies in its own quadrant, not on the hub.
-  const boxes = QS.map((_, i) => sectorBox(R.o0, R.o1, start + i * span, start + (i + 1) * span))
-  const parts = QS.map((q, i) => {
+  const boxes = QUADRANTS.map((_, i) => sectorBox(R.o0, R.o1, start + i * span, start + (i + 1) * span))
+  const parts = QUADRANTS.map((q, i) => {
     const mine = items.filter(it => toolOfApp(it.app_id)?.id === q.id)
     const st = areaState(mine)
     const on = live.has(q.id)
@@ -136,13 +133,13 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
         <b>{hub.big}</b><small>{hub.small}</small>
       </button>
       <svg className="dial-svg" viewBox="0 0 640 640" aria-hidden="true" focusable="false">
-        <defs>{QS.map((q, i) => (
+        <defs>{QUADRANTS.map((q, i) => (
           <clipPath key={q.id} id={`dz-clip-${q.id}`} clipPathUnits="objectBoundingBox"><path d={sector(R.o0, R.o1, start + i * span, start + (i + 1) * span, boxes[i])} /></clipPath>
         ))}</defs>
         {parts}
       </svg>
-      {/* One real button per quadrant, over the picture and cut to its shape: a name for a screen reader (and getByRole), the keys 1 to 6, the arrows. */}
-      {QS.map((q, i) => {
+      {/* One real button per quadrant, over the picture and cut to its shape: a name for a screen reader (and getByRole), the number keys, the arrows. */}
+      {QUADRANTS.map((q, i) => {
         const mine = items.filter(it => toolOfApp(it.app_id)?.id === q.id)
         const st = areaState(mine), on = live.has(q.id), c = mine.length
         // The count is what every slice says; what needs you is a small mark under it (never in its place).
