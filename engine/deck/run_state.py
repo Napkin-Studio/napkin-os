@@ -540,13 +540,24 @@ def production_payload(rep: dict) -> dict | None:
             "tie_break": {"on": bool((pk.get("tie_break") or {}).get("on"))}, "look": {"on": bool((pk.get("look") or {}).get("on"))}}
 
 
+def doc_issues(issues: list, deck: dict) -> list:
+    """The issues the document's qa.issues holds: those on a slide of the deck (presented, or behind the story) or on the deck itself.
+
+    A slide held in the reserve (the ten-slide cap: ``rv-<type>-<hash>``, never a key of deck.slides) is not presented, so its checks stay in
+    the working files (issues.json, validation.json, working_notes.md) and never reach the Review or the needs-you count; the template also
+    refuses its id (qa.issues slide is ``sNN`` or ``deck``), so writing it failed the whole document (Tessaly run, 2026-12-06: 13 reserve
+    issues, a 422). Asked for with Make this slide, it is built in under an ``sNN`` id and its issues count from that build on."""
+    slides = deck.get("slides") or {}
+    return [i for i in issues if i.get("slide") == "deck" or i.get("slide") in slides]
+
+
 def repair_payload(out: Path, deck: dict, rep: dict) -> dict:
     """``qa`` and ``repair`` for the document (template schema): the issues the checks raised, keyed by id, with the hash of the deck.json they read, and the
     rounds the repair loop ran. Present only when the loop wrote issues.json (it did not run under --no-repair or --no-qa); ``repair`` only when a round ran."""
     iss_p, qa_p = out / "issues.json", out / "qa.json"
     if not iss_p.exists() or not qa_p.exists():
         return {}
-    issues = json.loads(iss_p.read_text())
+    issues = doc_issues(json.loads(iss_p.read_text()), deck)
     qa = json.loads(qa_p.read_text())
     pres = set(app_deck(deck)["order"])
     counts = {"blocker": 0, "major": 0, "minor": 0}
