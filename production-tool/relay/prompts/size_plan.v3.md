@@ -29,8 +29,8 @@ seen and for how far away it is read, using the skill that follows these instruc
 First, read the master itself. Is it a finished design with type in it (a poster, an ad, a post with a headline set
 on it), or a picture with no words? Answer in masterCopy: designed true when it carries a headline set as type, with
 line its headline exactly as you read it (its own words, spelling and punctuation; on two lines, joined with a space),
-support any other lines of copy it carries (a subhead, a body line, an address or a call to action, each as read, in
-reading order) and legal its small print, if any. designed false for a picture with no headline (words that are only
+support the other lines of copy it carries that matter most (a subhead, a body line, a date, an address or a call to
+action, each as read, in reading order, at most six) and legal its small print, if any. designed false for a picture with no headline (words that are only
 part of the scene, like a sign in a street or a label on a pack, are not a headline); then give nothing else in it.
 When the set has no line of its own (copy has none), our type engine lays the headline you read on every size, with the
 brand's logo, so plan every size's line box for it. Never put those words in the scene.

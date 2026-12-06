@@ -1,7 +1,7 @@
 """The size planner's eval (features/art-director.clan, slice F): the same plan requests through the rules
 (PassthroughPlanner) and each recorded reply, scored by checks in code, offline.
 
-  uv run python -m eval.size_plan_eval record size_plan.v2 --model sonnet   # live, on the configured wire
+  uv run python -m eval.size_plan_eval record size_plan.v3 --model opus     # live, on the configured wire (Opus 5.5 at medium)
   uv run python -m eval.size_plan_eval score                                # replays every recording
 
 `record` calls the model on the configured wire (a paid call: only on the owner's say) and keeps each raw reply under
@@ -49,7 +49,8 @@ from providers import load_sheet  # noqa: E402
 
 CASES = HERE / "size_plan_cases.json"
 RECORDED = HERE / "recorded"
-MODELS = {"haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "sonnet": "eu.anthropic.claude-sonnet-5-5"}
+MODELS = {"haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "sonnet": "eu.anthropic.claude-sonnet-5-5",
+          "opus": sizeplan.PLAN_MODEL}
 READ_MIN = {"phone": 0.03, "arm": 0.02, "2m": 0.05, "50m": 0.12}  # the line box's least height, share of the size's
 CTA = re.compile(r"\b(call to action|shop now|buy now|learn more|find out more|book now|sign up|order now|get yours)\b", re.I)
 UNGUIDED = {"size_plan.v1"}  # prompts written before the size guide: its checks do not apply
@@ -115,7 +116,7 @@ class Keep:
         return self.raw
 
 
-def answer(case: dict, version: str, wire=None, model: str = MODELS["sonnet"]) -> dict:
+def answer(case: dict, version: str, wire=None, model: str = sizeplan.PLAN_MODEL) -> dict:
     """{"raw": the model's answer or None, "plan": what the relay keeps} or {"error": ...}."""
     models, ratios = sheet_models()
     req = request(case)
@@ -123,7 +124,7 @@ def answer(case: dict, version: str, wire=None, model: str = MODELS["sonnet"]) -
         return {"raw": None, "plan": sizeplan.PassthroughPlanner().plan(req, None, models)}
     port = Keep(ModelPort(wire, model, timeout=120.0))
     try:
-        plan = sizeplan.SizePlanner(port, prompt_version=version).plan(req, None, models, ratios)
+        plan = sizeplan.SizePlanner(port, prompt_version=version, model=model).plan(req, None, models, ratios)
     except Exception as e:  # the port refused the reply (not the schema) or the call failed
         return {"error": str(e)[:300]}
     return {"raw": port.raw, "plan": plan}
@@ -222,7 +223,7 @@ def main(argv=None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     rec = sub.add_parser("record")
     rec.add_argument("version")
-    rec.add_argument("--model", default="sonnet", choices=sorted(MODELS))
+    rec.add_argument("--model", default="opus", choices=sorted(MODELS))
     rec.add_argument("--case", action="append")
     sub.add_parser("score")
     args = ap.parse_args(argv)

@@ -104,7 +104,7 @@ def output_schema() -> dict:
             "masterCopy": {"type": "object", "properties": {
                 "designed": {"type": "boolean"},
                 "line": words,
-                "support": {"type": "array", "maxItems": SUPPORT_MAX, "items": words},
+                "support": {"type": "array", "maxItems": 40, "items": words},  # the relay keeps SUPPORT_MAX
                 "legal": {"type": "string", "maxLength": ANSWER_MAX},
             }, "required": ["designed"], "additionalProperties": False},
             "sizes": {"type": "array", "maxItems": MAX_SIZES, "items": {

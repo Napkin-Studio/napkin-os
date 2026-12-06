@@ -499,3 +499,50 @@ def test_the_skill_is_our_own_words_with_its_sources_listed_and_its_header_strip
         assert source in head
     system = sizeplan.SizePlanner(FakePort()).system
     assert "iabtechlab" not in system and "<!--" not in system and "Checklist for each size" in system
+
+
+# ── a finished poster as the master (owner, UAT 2026-12-06) ────────────────────
+POSTER = {"designed": True, "line": "  OUT OF OFFICE.\nIN BUSINESS. ", "legal": "Apply by 6 February.",
+          "support": [f"Line {i}" for i in range(9)]}
+
+
+def test_the_poster_words_are_read_only_off_a_finished_design_and_kept_short():
+    assert sizeplan.master_copy({"masterCopy": POSTER}) == {
+        "line": "OUT OF OFFICE. IN BUSINESS.", "support": [f"Line {i}" for i in range(sizeplan.SUPPORT_MAX)],
+        "legal": "Apply by 6 February."}
+    assert sizeplan.master_copy({"masterCopy": {"designed": False, "line": "A street sign"}}) is None
+    assert sizeplan.master_copy({"masterCopy": {"designed": True, "line": " "}}) is None
+    assert sizeplan.master_copy({}) is None
+    assert len(sizeplan.master_copy({"masterCopy": {"designed": True, "line": "Word. " * 80}})["line"]) <= sizeplan.COPY_MAX
+    schema = sizeplan.output_schema()
+    assert list(schema["properties"])[0] == "masterCopy"  # read before any size is planned
+
+
+def test_long_words_are_cut_at_a_sentence_not_sent_back_for_a_second_call():
+    words = "Redrawn at 4:1 on Nano Banana 2.1, which draws the shape. " * 20
+    assert sizeplan.output_schema()["properties"]["sizes"]["items"]["properties"]["words"]["maxLength"] > sizeplan.WORDS_MAX
+    out = sizeplan.fit_words(words)
+    assert len(out) <= sizeplan.WORDS_MAX and out.endswith("shape.")
+    assert sizeplan.fit_words("short.") == "short."
+
+
+def test_a_read_poster_headline_reaches_the_plan_and_its_words_may_say_the_line_is_set():
+    h = paid_harness()
+    answer = {"masterCopy": POSTER, "sizes": [{"sizeId": SIZE.format(2), "method": "regenerate", "model": "nano_banana_2.1",
+                                              "words": "The headline runs across the top in one row.",
+                                              "line": {"x": 0.1, "y": 0.1, "w": 0.8, "h": 0.2}}]}
+    h.relay.planner = sizeplan.SizePlanner(FakePort(answer))
+    token = h.as_person()
+    _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(2, 4800, 1200, rule="regenerate")], copy={}))
+    plan = job["sizePlan"]
+    assert plan["masterCopy"]["line"] == "OUT OF OFFICE. IN BUSINESS." and job["director"]["output"]["masterCopy"] is True
+    assert sizeplan.NO_LINE not in plan["sizes"][0]["words"]  # the web lays the headline read: the words are true
+    assert plan["sizes"][0]["model"] == "nano_banana_2.1"
+
+
+def test_no_picture_no_poster_words_and_the_words_are_held_to_the_truth():
+    answer = {"masterCopy": POSTER, "sizes": [{"sizeId": SIZE.format(2), "method": "regenerate", "model": "gemini_image3_pro",
+                                              "words": "The headline is set across the top."}]}
+    req = {"input": {"resize": {"masterSize": {"w": 1, "h": 1}, "sizes": [a_size(2, rule="regenerate", methods=("regenerate",))]}}}
+    out = sizeplan.SizePlanner(FakePort(answer)).plan(req, None, {"regenerate": ["gemini_image3_pro"]})
+    assert "masterCopy" not in out and sizeplan.NO_LINE in out["sizes"][0]["words"]

@@ -36,7 +36,7 @@ def test_the_rules_plan_is_valid_on_every_case_and_keeps_todays_model_choice():
 
 
 def test_a_bad_reply_fails_what_it_breaks():
-    """size_plan.v2 carries the guide: its checks apply."""
+    """The newest prompt carries the guide: its checks apply."""
     case = next(c for c in ev.load()["cases"] if c["id"] == "roadside_from_portrait")
     bad = {"sizes": [
         {"sizeId": "size_01K7C00000000000000000CS11", "method": "regenerate", "model": "gemini_image3_pro",
@@ -47,7 +47,7 @@ def test_a_bad_reply_fails_what_it_breaks():
     bad["sizes"][0]["logo"] = {"x": 0.9, "y": 0.9, "w": 0.05, "h": 0.05}
     bad["sizes"][0]["words"] = "Wren redrew it with a Shop now button."
     bad["sizes"][0]["model"] = "ideogram_4_5"  # a mask model is not one the sheet has for a redraw
-    checks = ev.score(case, ev.answer(case, "size_plan.v2", ev.Replay(json.dumps(bad))))
+    checks = ev.score(case, ev.answer(case, sizeplan.PROMPT_VERSION, ev.Replay(json.dumps(bad))))
     assert checks["valid"]
     for k in ("method_allowed", "model_valid", "boxes_in_safe", "line_reads", "no_type_in_scene", "words",
               "line_cap", "logo_min", "cta_fit"):
@@ -59,9 +59,9 @@ def test_a_plan_over_the_budget_or_claiming_a_line_it_has_not_set_is_held_to_it(
     quiet = {"sizes": [{"sizeId": s["sizeId"], "method": "regenerate", "model": "gemini_image3_pro", "words": "Redrawn wide."}
                        for s in long_case["sizes"]]}
     # The relay itself says the line is over the budget, so even a quiet reply passes the budget check.
-    assert ev.score(long_case, ev.answer(long_case, "size_plan.v2", ev.Replay(json.dumps(quiet))))["copy_budget"]
+    assert ev.score(long_case, ev.answer(long_case, sizeplan.PROMPT_VERSION, ev.Replay(json.dumps(quiet))))["copy_budget"]
     text_case = next(c for c in ev.load()["cases"] if c["id"] == "redo_asks_for_text")
     claims = {"sizes": [{"sizeId": text_case["sizes"][0]["sizeId"], "method": "regenerate", "model": "gemini_image3_pro",
                          "words": "The line is set in bold at the top."}]}
-    checks = ev.score(text_case, ev.answer(text_case, "size_plan.v2", ev.Replay(json.dumps(claims))))
+    checks = ev.score(text_case, ev.answer(text_case, sizeplan.PROMPT_VERSION, ev.Replay(json.dumps(claims))))
     assert checks["line_text"] is False and checks["honest"]  # no line text given; the relay's words say so
