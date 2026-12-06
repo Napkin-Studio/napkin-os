@@ -618,7 +618,8 @@ def test_regenerate_with_a_characters_views_tags_each_as_a_human_subject(runway,
     """Resize selected pictures (features/resize-selection.clan): the views go tagged, the body is Runway's."""
     import formats
     from provider_schemas import errors
-    prompt = formats.REGENERATE_PROMPT.format(shape="tall 9:16") + formats.REGENERATE_REFS.format(tags="@maya_side", what="character")
+    # The adapter's tagging of several pictures (the relay's redraw now sends the master alone; other ops still tag).
+    prompt = formats.REGENERATE_PROMPT.format(shape="tall 9:16") + " @maya_side shows the same character from the side."
     runway.submit(job("resize", model="gemini_image3_pro", prompt=prompt, ratio="1536:2752",
                       refs=[Ref(SHA, "master", "object"), Ref(FRAME, "maya_side", "character")], outputs=1))
     body = server.body
@@ -653,8 +654,9 @@ def test_the_make_all_sizes_bodies_match_runways_own_schemas(editor, runway, ser
 
 def _redraw(model: str, ratio: str):
     import formats
-    prompt = (formats.REGENERATE_PROMPT.format(shape="tall 2:3")
-              + formats.REGENERATE_PRODUCT.format(tag="product", thing="bottle"))
+    # Two tagged pictures, to see how each model names them (the relay's redraw sends the master alone since UAT
+    # 2026-12-06; the adapter still carries several for any op that sends them).
+    prompt = formats.REGENERATE_PROMPT.format(shape="tall 2:3") + " @product is the bottle itself, cut from @master."
     return job("resize", model=model, prompt=prompt, ratio=ratio, outputs=1,
                refs=[Ref(SHA, "master", "object"), Ref(SHB, "product", "object")])
 

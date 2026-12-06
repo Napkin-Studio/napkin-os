@@ -927,7 +927,7 @@ class Relay:
                 settings["ratio"] = ratio
             price = ((sheet.get("models") or {}).get(spec.get("model")) or {}).get("pricing") or {}
             if ratio and price.get("perRefPerImage"):  # GPT Image 2.6, Seedream 5.5: each picture sent is charged
-                settings["refs"] = Relay._regenerate_refs(inp)
+                settings["refs"] = 1  # the master alone (_resize_provider_job)
             return settings
         if op == "cutdown":  # an outpaint: Aleph 2 bills the seconds of the clip it reads (minimum on the sheet)
             clip = ((inp.get("cutdown") or {}).get("clips") or [{}])[0]
@@ -2291,22 +2291,13 @@ class Relay:
             return round(abs(math.log(w / h) - want), 6), -(w * h)
         return min(ratios, key=rank)["ratio"]
 
-    @staticmethod
-    def _regenerate_refs(inp: dict) -> int:
-        """The most pictures a redraw sends (_resize_provider_job): the master, a size already made to match, the
-        protected product cut from the master, and the named picture's other views."""
-        import formats
-        rz = inp.get("resize") or {}
-        master = (inp.get("image") or {}).get("sha256")
-        views = [r for r in inp.get("refs") or [] if (r.get("asset") or {}).get("sha256") != master]
-        product = rz.get("source") != "sketch" and bool(formats.product_boxes(rz.get("protect")))
-        return 1 + bool(rz.get("look")) + int(product) + min(len(views), formats.REGENERATE_REFS_MAX)
-
     def _resize_provider_job(self, job: dict, directed: dict, provider: str, sheet: dict) -> tuple[dict, list]:
         """The provider job for a paid size, built here from the master's clean plate (input.image), never
         with a word of the size's type. extend: the padded canvas as the picture to edit and our mask
         (white = fill); regenerate: the master as @master at the nearest ratio. (providerJob, the
-        relay's own assets it names)."""
+        relay's own assets it names). A regenerate sends the master and nothing else (owner, UAT 2026-12-06: a size
+        already made, a product crop or a character's views came back pasted into the scene); the protected product is
+        named in words and checked once when the picture lands (formats.keep_product)."""
         import formats
         from providers import ProviderJob, check_capabilities
         from providers.types import CapabilityMissing
@@ -2341,38 +2332,6 @@ class Relay:
                 shape=formats.shape_words(aw, ah))
             prompt += formats.keep_words(rz.get("protect"), rz.get("masterSize") or {})
             refs = [{"sha256": inp["image"]["sha256"], "name": "master", "role": "object"}]
-            # A named picture's other views as tagged references, so a character stays itself
-            # (features/resize-selection.clan); extend and crop send the picture only.
-            views = [r for r in inp.get("refs") or [] if (r.get("asset") or {}).get("sha256") != inp["image"]["sha256"]]
-            views = views[:formats.REGENERATE_REFS_MAX]
-            # The protected product's own pixels as a hard reference (features/pt-final-and-fit.clan).
-            product = None
-            boxes = [] if rz.get("source") == "sketch" else formats.product_boxes(rz.get("protect"))
-            if boxes:
-                try:
-                    cut = formats.product_crop(self.blobs.fetch(inp["image"]["url"]), rz["masterSize"], boxes[0])
-                    product = self._put_made(f"{self._scratch(job)}/product.png", cut, "image/png")
-                    made.append(product)
-                except Exception:
-                    log.exception("job %s: could not cut the product from the master", job["jobId"])
-            look = rz.get("look")  # another size of this ad, already made: the look to match
-            if look:
-                refs.append({"sha256": look["sha256"], "name": "sibling", "role": "object"})
-                prompt += formats.REGENERATE_LOOK
-            if product:
-                ptag = names.wire_tags([{"id": "master", "name": "master"}, *([{"id": "sibling", "name": "sibling"}] if look else []),
-                                        {"id": "product", "name": "product"}, *views])["product"]
-                refs.append({"sha256": product["sha256"], "name": ptag, "role": "object"})
-                label = " ".join(str(boxes[0].get("label") or "").replace("@", "").split())[:40]
-                prompt += formats.REGENERATE_PRODUCT.format(tag=ptag, thing=label or "product")
-            if views:
-                tags = names.wire_tags([{"id": "master", "name": "master"}, *([{"id": "sibling", "name": "sibling"}] if look else []),
-                                        *([{"id": "product", "name": "product"}] if product else []), *views])
-                human = any(r.get("role") == "character" for r in views)
-                refs += [{"sha256": r["asset"]["sha256"], "name": tags[r["id"]],
-                          "role": "character" if r.get("role") == "character" else "object"} for r in views]
-                prompt += formats.REGENERATE_REFS.format(tags=", ".join(f"@{tags[r['id']]}" for r in views),
-                                                         what="character" if human else "subject")
             prompt += formats.scene_words(rz)  # the planner's scene and product place, the no-type rule said again last
             pjob.update(prompt=prompt, refs=refs, ratio=ratio)
         try:

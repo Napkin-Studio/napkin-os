@@ -14,7 +14,9 @@ docs/production-tool/campaign-formats-tests-2026-10-16.md set them):
               softened and grained round it, our mask white there (overlap_px over the master's edge);
               Ideogram 4.5 at high fills the padding (pad_plan, padded). The prompt says the bands are empty
               space to paint, continuing the picture; never the scene.
-  regenerate  Gemini 3 Pro with the master as the tagged reference @master at the nearest of its ratios.
+  regenerate  the planner's model with the master as its only reference, tagged @master, at the nearest of the
+              model's ratios (owner, UAT 2026-12-06: a second picture, a product crop or another size, came
+              back pasted into the scene; one coherent scene is drawn, nothing repeated).
 Both results are cropped to the exact shape (finish).
 
 Every result is scaled to the preview (the delivery shape, at most previewMaxPx on its longest side,
@@ -47,12 +49,20 @@ EXTEND_PROMPT = ("The picture is surrounded by flat colour bands taken from its 
                  "sharp detail there that continues the picture seamlessly across its edges: the same horizon, ground, "
                  "light, colour, grain and perspective, with no seam, blur, border or frame. Keep the picture itself "
                  "as it is. No text, no letters, no logos.")
-REGENERATE_PROMPT = ("Recreate @master for a {shape} format: the same people, objects, place, light and colours. "
-                     "Recompose for the shape so nothing important is cut off. No text, no letters, no logos.")
+# UAT 2026-12-06: with several pictures sent, Gemini 3 Pro collaged a finished poster (its receipt pasted twice, once on
+# the laptop's screen, once small in a corner). A redraw now gets the master alone, and the words ask for one coherent
+# scene: each thing once, nothing pasted, repeated or shown on a screen, and a poster's own type and the panels that
+# carry it left out (our engine lays the type).
+ONE_SCENE = ("Draw one coherent scene in which each thing appears once: never paste, repeat or shrink a piece of "
+             "@master into it, no picture inside the picture, nothing shown on a screen, a phone or a page. Leave out "
+             "any words, logo, and the panels or boxes that carry them.")
+REGENERATE_PROMPT = ("Recreate @master as one new picture for a {shape} format: the same people, objects, place, light "
+                     "and colours. Recompose for the shape so nothing important is cut off. " + ONE_SCENE +
+                     " No text, no letters, no logos.")
 # A scamp (a Drawing, a sketch area: features/resize-selection.clan) drawn as a finished picture at the shape.
 REGENERATE_SKETCH_PROMPT = ("Turn the sketch @master into a finished, photographic picture for a {shape} format: keep its "
                             "layout, subjects and their poses. Recompose for the shape so nothing important is cut off. "
-                            "No text, no letters, no logos.")
+                            + ONE_SCENE + " No text, no letters, no logos.")
 # What the person marked as "must stay" (Make all sizes), told to a regenerate in words: what each thing is and
 # where it sits in @master. A model cannot be handed a box, so the words carry it.
 REGENERATE_KEEP = " Keep {things} fully in frame, unchanged and not cropped."
@@ -89,14 +99,14 @@ def keep_words(protect: list[dict] | None, master: dict) -> str:
 
 
 # The protected product, kept through a regenerate (features/pt-final-and-fit.clan). A model draws the picture again
-# and may lose the product (UAT 2026-11-22: a 48-sheet came back with a blank can). Two guards: the product's own pixels
-# go with the job as a hard reference (@product), and when the picture lands the relay looks for the product in it
+# and may lose the product (UAT 2026-11-22: a 48-sheet came back with a blank can). The guard, once, when the picture
+# lands (the product's own pixels no longer go with the job: UAT 2026-12-06, a second picture is pasted into the scene,
+# so the master is the only reference): the relay looks for the product in it
 # (Pillow only: a coarse search of the master's product crop over the result at a few scales) and
 #   kept      it is there as drawn (score at most PRODUCT_KEPT): nothing is changed,
 #   restored  it is there but drawn wrong (at most PRODUCT_NEAR): the master's pixels are laid back over it, scaled to
 #             where it was found, on a feathered edge,
 #   changed   it could not be found: nothing is pasted (a guess would double it) and the size is flagged.
-REGENERATE_PRODUCT = " @{tag} is the {thing} itself, cut from @master: draw it exactly as it is, with its label and every word on it."
 PRODUCT_MAX = 2
 PRODUCT_KEPT = 18.0
 PRODUCT_NEAR = 38.0
@@ -112,7 +122,7 @@ def product_boxes(protect: list[dict] | None) -> list[dict]:
 
 
 def product_crop(master_data: bytes, master_size: dict, box: dict) -> bytes:
-    """The master's pixels inside a product box, as PNG: the hard reference a regenerate is sent."""
+    """The master's pixels inside a product box, as PNG: what keep_product looks for in a regenerate's picture."""
     from PIL import Image
     img = Image.open(io.BytesIO(master_data))
     img.load()
@@ -200,10 +210,6 @@ def keep_product(result: bytes, master_data: bytes, master_size: dict, protect: 
     return buf.getvalue(), worst
 
 
-# Another size of the same ad, already made, tagged @sibling: the new picture matches its colour, light and style, so the
-# sizes of a set look like one campaign (art-director). It is for the look only: its composition is not copied.
-REGENERATE_LOOK = (" @sibling is another size of the same ad: match its colour, light, grain and style exactly, "
-                   "but compose for this shape.")
 # The size planner's scene words (features/art-director.clan, slice C): Claude writes what the picture shows at this
 # shape; the relay wraps them in its fixed rules (they go after the template, and the template's own "No text, no
 # letters, no logos." is said again last) and cuts every sentence that asks for type in the picture, as the director's
@@ -245,10 +251,6 @@ def scene_words(rz: dict) -> str:
     return out + NO_TYPE if out else ""
 
 
-# A named picture's other views (features/resize-selection.clan): the same character or object, kept itself.
-REGENERATE_REFS = " {tags} show the same {what} from other sides: keep them exactly themselves."
-# At most this many other views go with a regenerate (Gemini 3 Pro takes 14 refs, 5 of them human).
-REGENERATE_REFS_MAX = 4
 
 # The padded canvas Ideogram edits: at most this long and this many pixels (a data URI is at most 5 MB).
 EXTEND_MAX_SIDE = 3072
