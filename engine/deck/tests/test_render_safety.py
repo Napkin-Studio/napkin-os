@@ -100,3 +100,67 @@ def test_the_3x2_width_class_has_its_margin_and_narrows_at_4x3():
     from deck import theme as T
     assert ".pw530 header" in render_web.pic_css('<section class="slide pic-side pw530">') and ".pw530" not in render_web.pic_css("")
     assert ".pw530 .pics.side{zoom:" in render_web.size_css(T.CANVASES["4:3"])
+
+
+# ------------------------------------------------------------------------------------------------- words that do not fit (web mode, a person's words)
+
+STAMP = {"by": "Ana Ruiz", "at": "2026-12-06T10:00:00Z"}
+LONG = " ".join(["Our shoppers refill bottles at every station because the water tastes clean and costs nothing extra"] * 30)
+
+
+def _overfull(person: bool) -> tuple:
+    """The Lumen golden with its insight slide (s04) far over-full, planned: ``(deck, sid)``. ``person`` stamps the words as typed by a person."""
+    d = json.loads(FIX.read_text())
+    sid = "s04"
+    st = {"person": dict(STAMP)} if person else {}
+    d["slides"][sid]["blocks"] = [{"kind": "text", "text": LONG, **st},
+                                  {"kind": "bullets", "items": [{"text": LONG, **st}, {"text": LONG, **st}]}]
+    d, _issues, _pending = layouts.plan(d, prefs={"density": "detailed"})
+    return d, sid
+
+
+def test_the_web_deck_wraps_a_long_word_and_fits_down_to_a_floor_then_marks_the_slide():
+    css = render_web.theme_css(**render_web._brand_css({"client": "Lumen Water", "project": "P"}))
+    assert ".slide{overflow-wrap:anywhere}" in css and ".split>*,.body>*{min-width:0}" in css
+    ladder = re.search(r"const FIT=\[([^\]]+)\]", render_web.JS).group(1).split(",")
+    assert float(ladder[-1]) == render_web.FIT_FLOOR == min(float(x) for x in ladder) and ".45" not in ladder
+    assert "s.dataset.fit='over'" in render_web.JS and "classList.add('overfull')" in render_web.JS
+
+
+def test_a_slide_whose_words_do_not_fit_is_recorded_and_named_on_needs_you(tmp_path):
+    from deck import pitch_ready
+    d, sid = _overfull(person=False)
+    assert d["slides"][sid]["layout"]["fit"]["rung"] == "no_fit"
+    marks = []
+    render_web.render(d, Inputs(brief={}), tmp_path / "d.html", [], marks=marks)
+    assert marks == [{"slide": sid, "n": 4, "estimated": True}]
+    assert pitch_ready.sync_fit_needs(d) is False   # not a person's words, and not in web mode: the repair loop takes it
+    assert pitch_ready.sync_fit_needs(d, {m["slide"] for m in marks})
+    need = [x for x in d["meta"]["needs_you"] if x.get("check") == pitch_ready.FIT_NEEDS]
+    assert need == [{"kind": "check", "text": "The words on slide 4 do not fit; shorten them or move one to the notes.", "slide": sid,
+                     "check": "words_fit"}]
+    assert pitch_ready.sync_fit_needs(d, set()) and not any(x.get("check") == "words_fit" for x in d["meta"].get("needs_you") or [])
+
+
+def test_a_persons_words_that_overfill_a_slide_are_said_on_needs_you():
+    from deck import pitch_ready
+    d, sid = _overfull(person=True)
+    assert d["slides"][sid]["layout"]["fit"]["rung"] == "no_fit" and pitch_ready.person_words(d["slides"][sid])
+    assert all(LONG in str(b.get("text", "")) + str(b.get("items", "")) for b in d["slides"][sid]["blocks"])   # never cut
+    assert pitch_ready.sync_fit_needs(d, {sid})   # the person's line, not the generic one, for their slide
+    assert [x["text"] for x in d["meta"]["needs_you"]] == ["Your words overfill slide 4: shorten them or move one to the notes."]
+    assert not re.search(r"\bs\d\d\b|person_overfill|no_fit", d["meta"]["needs_you"][0]["text"])   # plain words, no ids
+    assert pitch_ready.sync_fit_needs(d, {sid}) is False   # said once
+
+
+def test_web_render_mode_runs_the_geometry_checks_and_lists_what_does_not_fit(tmp_path, monkeypatch):
+    from deck import pitch_ready, run_deck
+    from deck.bench import fixtures
+    monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
+    monkeypatch.setattr(pitch_ready, "no_fit", lambda deck: [deck["order"][3]])   # one slide over by the plan's estimate
+    out = fixtures.build_one("lumen_water", tmp_path / "run")
+    rep = json.loads((out / "report.json").read_text())
+    assert rep["qa"] == run_deck.NO_PPTX_CHECK and rep["qa_geometry"].startswith("QA: ") and (out / "qa.json").exists()
+    assert not (out / "deck.pdf").exists()
+    deck = json.loads((out / "deck.json").read_text())
+    assert any(x.get("check") == "words_fit" and x["text"].startswith("The words on slide 4 do not fit") for x in deck["meta"]["needs_you"])
