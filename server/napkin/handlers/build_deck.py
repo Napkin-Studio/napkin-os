@@ -129,6 +129,14 @@ def make_pictures_of(data: dict) -> bool | None:
     return v if isinstance(v, bool) else None
 
 
+def picture_cap_raise_of(run: dict) -> dict | None:
+    """deck-picture-rule (decision 14): the person's one raise of this deck's picture limit, ``run.picture_cap_raise {by, at, usd}``, written
+    when they press 'Raise the limit' on Review. Sent on every build as ``picture_cap_raise``: the engine records the first one beside the
+    deck's spend ledger and says in the report why any other (a second raise, one past $3.00) was refused. Only those three keys go."""
+    v = run.get("picture_cap_raise")
+    return {k: v[k] for k in ("by", "at", "usd") if k in v} if isinstance(v, dict) else None
+
+
 def with_production(data: dict, pu) -> dict:
     """``data`` with the carried Production project put back whole under ``upstream.<id>``. The host sends ``clan.data.upstream`` as an index
     (middleware-api.md §1) and the project beside it as ``clan.production_upstream {id, data}``; the marks and the engine read the project from
@@ -341,6 +349,9 @@ def start(req, caps, settings, jid):
     mp = make_pictures_of(data)
     if mp is not None:   # deck-picture-controls: the gap-fill switch (absent: the engine's default, on)
         body.setdefault("look", {})["make_pictures"] = mp
+    cr = picture_cap_raise_of(run)
+    if cr is not None:   # the person's one raise of the picture limit: the engine checks it (by, at, usd <= 1.00) and records it once
+        body["picture_cap_raise"] = cr
     if inputs.get("text_mode") in ("condense", "preserve"):   # the person's choice: condense lets the repair loop move points to the notes and shorten
         body["inputs"]["text_mode"] = inputs["text_mode"]
     if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures, picture actions in review.pictures, and pins): the picture step reads it, the engine takes the pins from it

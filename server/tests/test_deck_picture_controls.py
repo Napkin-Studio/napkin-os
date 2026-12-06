@@ -30,6 +30,20 @@ def test_the_switch_goes_to_the_engine_beside_the_size(deck, monkeypatch):
     assert "look" not in fake2.posts[0]   # never set: the engine's default (on)
 
 
+def test_the_raise_of_the_picture_limit_goes_to_the_engine_on_every_build(deck, monkeypatch):
+    """Decision 14: the person's one raise (run.picture_cap_raise, written by Review's Raise the limit) is the build request's
+    picture_cap_raise, those three keys only; a document without one sends none."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    data = deck_data()
+    data.setdefault("run", {})["picture_cap_raise"] = {"by": "human:ann", "at": "2026-12-06T10:00:00Z", "usd": 1.0, "name": "Ann"}
+    build(deck, Host(data=data, schema=SCHEMA))
+    assert fake.posts[0]["picture_cap_raise"] == {"by": "human:ann", "at": "2026-12-06T10:00:00Z", "usd": 1.0}
+    fake2 = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, Host(data=deck_data(), schema=SCHEMA))
+    assert "picture_cap_raise" not in fake2.posts[0]
+    assert bd.picture_cap_raise_of({"picture_cap_raise": "1.00"}) is None
+
+
 def test_the_picture_actions_travel_in_the_review(deck, monkeypatch):
     fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
     data = deck_data()
