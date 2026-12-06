@@ -88,6 +88,8 @@ RESUMED = "The model service dropped out during a step. The engine picked the de
 RESTART_RESUMED = "The deck engine restarted while this deck was building. It picked the deck up again by itself from the last finished step."
 DEADLINE = ("This step ran past its time limit, so the engine stopped waiting for it. Build the deck again: it picks up from the last "
             "finished step, and nothing already paid for is paid again.")
+#: Package 45: pictures are on for this engine (NAPKIN_DECK_IMAGES=1) but it has no Runway key, so the build makes none: the page says so.
+NO_PICTURE_KEY = "Pictures are off here: no picture key"
 #: A segment's longest life (NAPKIN_DECK_SEGMENT_MAX_S): a hung call cannot hold a deck for ever. A model request is bounded at 600 s
 #: (stages.CALL_TIMEOUT_S) with two retries; the final segment can add 600 s of picture polling. One hour covers that with room.
 SEGMENT_MAX_S = 3600.0
@@ -933,6 +935,8 @@ class Server:
             if d.gen != gen or d.expired == gen:   # let go at its deadline, or a newer segment owns the document now
                 return
             self.note_skips(d, rep)
+            if not until and self.picture_mode(req, None)[1] == "no_runway_key" and NO_PICTURE_KEY not in d.notices:
+                d.notices.append(NO_PICTURE_KEY)   # package 45: pictures on, no key: said on the page, not only in the log
             if until:
                 d.state, d.held = "gate", next(g for s, g in plan_for(req["kind"], req.get("type_stages")) if s == until)
             else:
@@ -1392,6 +1396,9 @@ class Server:
                 "cap_raised")   # cap_raised: the deck's one raise of its picture limit, in words (decision 14)
         cards = {k: {kk: vv for kk, vv in c.items() if kk in keep} for k, c in (plan.get("cards") or {}).items() if (k == "subjects" or c.get("jobs"))}
         spent = max([c.get("spent_usd", 0) for c in (plan.get("cards") or {}).values()] or [0])
+        from visuals import jobs as vjobs   # noqa: PLC0415
+        # package 45: the gap fill leaves no card, so the cards alone said $0; the deck's ledger counts stage g, the pictures and failures
+        spent = max(spent, vjobs.spent_usd(vjobs.load_manifest(d.root / "images"), vjobs.Ledger(self.s.data / "ledger.jsonl", d.name)))
         return {"state": "card" if cards else "idle", "cards": cards, "spent_usd": spent, "cap_usd": plan.get("cap_usd")}
 
     def guard_live(self, d: Doc, req: dict, lost: float = 0.0):
@@ -1498,7 +1505,8 @@ class Server:
         cards = sorted((im.get("cards") or {}).keys())
         outcome = "made" if made else "planned" if cards else "skipped" if mode in ("off", "none") else "none"
         held = im.get("held") if im else pics.get("held")
-        runlog.event("pictures", outcome=outcome, mode=im.get("mode") or mode, why=why, made=made, cards=cards or None,
+        runlog.event("pictures", outcome=outcome, mode=im.get("mode") or mode, why=why, said=NO_PICTURE_KEY if why == "no_runway_key" else None,
+                     made=made, cards=cards or None,
                      wanted=pics.get("wanted"), short=pics.get("short"), held=len(held) if isinstance(held, list) else None,
                      refused=len(im.get("refusals") or []) or None, failed=len(im.get("failed") or []) or None,
                      unknown=len(im.get("unknown") or []) or None, spent_usd=im.get("spent_usd", pics.get("spent_usd")),
