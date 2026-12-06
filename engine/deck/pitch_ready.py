@@ -12,7 +12,8 @@ and what this module does about it (all plain code, no model, no network):
 * a placeholder cover ("Brief N: Brief N", a "Response deck" label): ``cover`` names the client and the project or campaign from the
   brief, adds the agency when known and the month and year, and prints no placeholder.
 * a DRAFT banner on every slide: the renderers draw a small footer tag (``DRAFT_TAG``) instead; ``needs_person`` puts the full list of what
-  needs a person in the cover's speaker notes and an appendix slide.
+  needs a person in the cover's speaker notes and an appendix slide, or, under the ten-slide target (``reserve_rule``), in
+  ``meta.needs_you`` with no slide at all (a blind judge marked the list, the trace's 'NOT MAPPED' rows and the engine's source line down).
 * empty picture frames: picture slots on the cover, the idea and the work carry prompts drawn from the chosen territory
   (``territory_subject``, lint-checked; imagegen uses it before its code templates) and the work slide draws no empty card meanwhile.
 * internal reference codes (prompt:43, brief:insight, req:R4, ic_feeling, T1, candidate B) leaking onto slides: ``scrub_deck`` takes them
@@ -188,6 +189,12 @@ def refresh_sources(deck: dict, inp) -> None:
             sl["notes"] = (str(sl.get("notes") or "") + "\n" + "\n".join(R.describe(r) + f" {inp.sources.get(inp.facts[r]['sources'][0], {}).get('uri', '')}"
                                                                             for r in new)).strip()
     src = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "appendix_sources"), None)
+    if src is None and keys and reserve_rule(deck):   # the reserve rule builds Sources only for footnotes: the first footnote brings the page
+        from .assemble import _slide   # noqa: PLC0415
+        src = _slide("appendix_sources", "Sources", [], status="from_source")
+        n = 1 + max((int(x[1:]) for x in deck["order"] if re.fullmatch(r"s\d+", x)), default=0)
+        deck["slides"][f"s{n:02d}"] = src
+        deck["order"].append(f"s{n:02d}")
     if src is not None:
         src["blocks"] = [{"kind": "table", "rows": [["#", "Source"]] + [[f"[{i}]", labels[k]] for i, k in enumerate(keys, 1)], "small": True,
                           "basis": "meta"}]
@@ -247,6 +254,76 @@ def clear_confirmed(deck: dict, inp) -> int:
         for cl in s.get("claims") or []:
             fix(cl, "text", cl.get("refs"))
     return n
+
+
+# ---------------------------------------------------------------------------------------------------------- supply wording off the slides
+
+#: A bracket that says a figure waits for someone ('(client to supply the figure)', '(figure to confirm; the client can send it)',
+#: '(source to confirm)', '(TBC)'): stage b and d write them, and only '(to confirm)' beside a verified figure was taken off (clear_confirmed).
+_SUPPLY_WORDS = r"(?:to supply|to be supplied|to confirm|to be confirmed|can send (?:it|the figure|the number)|TBC|TBD)"
+_SUPPLY_PAREN = re.compile(rf"\s*\(([^()]{{0,80}}?\b{_SUPPLY_WORDS}\b[^()]{{0,80}}?)\)", re.I)
+_SUPPLY_TAIL = re.compile(rf"\s*[,;:–—-]\s*((?:the )?(?:client|figure|source|number)?\s*{_SUPPLY_WORDS}(?: the figure)?)\s*(?=[.;!?]?\s*$)", re.I)
+_SHOWN_KEYS = ("text", "title", "answer", "caption", "quote", "from", "to", "kicker")
+
+
+def strip_supply_text(text) -> tuple:
+    """``(text without its supply wording, [what the brackets said])``: the sentence and its number stay, word for word."""
+    if not isinstance(text, str) or not _SUPPLY_WORDS_RE.search(text):
+        return text, []
+    said = [m.group(1).strip() for m in _SUPPLY_PAREN.finditer(text)]
+    out = _SUPPLY_PAREN.sub("", text)
+    m = _SUPPLY_TAIL.search(out)
+    if m:
+        said.append(m.group(1).strip())
+        out = out[:m.start()] + out[m.end():]
+    out = re.sub(r"\s+([.,;:!?])", r"\1", out).strip()
+    return (out, said) if said and out.strip(" .,;:") else (text, [])
+
+
+_SUPPLY_WORDS_RE = re.compile(rf"\b{_SUPPLY_WORDS}\b", re.I)
+
+
+def strip_supply(deck: dict) -> list:
+    """No 'client to supply' or 'to confirm' wording on a slide (the product rule: uncertainty is shown in the app, not in text people read):
+    the bracket or trailing clause comes off every shown text, the sentence keeps its number and its refs, and each figure on a presented
+    slide goes on meta.needs_you ('Figure to check: ...', said once per sentence). Blocks a person fills (``human``) are left to the
+    placeholder rule. The reserve's slides are cleaned too (built in later, they read the same). Returns the needs-you lines added."""
+    pres = set(presented(deck))
+    lines = []
+
+    def walk(node, sid, title):
+        if isinstance(node, list):
+            for x in node:
+                walk(x, sid, title)
+            return
+        if not isinstance(node, dict) or node.get("human"):
+            return
+        for k in _SHOWN_KEYS:
+            t, said = strip_supply_text(node.get(k))
+            if said:
+                node[k] = t
+                if sid in pres:
+                    kind = "figure_check" if numbers_in(t) else "check"
+                    line = (f"Figure to check: {t.rstrip('.')} ({'; '.join(said)})" if kind == "figure_check"
+                            else f"To check with the client: {t.rstrip('.')} ({'; '.join(said)})")
+                    if add_needs(deck, kind, line, sid, on=title):
+                        lines.append(line)
+        if isinstance(node.get("lines"), list):
+            node["lines"] = [strip_supply_text(x)[0] for x in node["lines"]]
+        if isinstance(node.get("rows"), list):
+            node["rows"] = [[strip_supply_text(c)[0] for c in r] if isinstance(r, list) else r for r in node["rows"]]
+        for k in ("items", "blocks", "cards", "columns"):
+            if isinstance(node.get(k), list):
+                walk(node[k], sid, title)
+    slides = [(sid, deck["slides"][sid]) for sid in deck["order"]] + [(None, it["slide"]) for it in deck.get("reserve") or []
+                                                                      if isinstance(it, dict) and isinstance(it.get("slide"), dict)]
+    for sid, s in slides:
+        for k in ("title", "label"):
+            t, said = strip_supply_text(s.get(k))
+            if said:
+                s[k] = t
+        walk(s.get("blocks") or [], sid, str(s.get("title") or ""))
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------------------- uncited market claims
@@ -535,14 +612,44 @@ def _what(texts) -> str:
     return " ".join(t.split()).strip(" .")[:110]
 
 
+def reserve_rule(deck: dict) -> bool:
+    """True for a deck built under the ten-slide target (spec.RESERVE: assemble.hold_reserve wrote ``meta.present``). Its tail is data, not
+    slides: what needs a person goes to ``meta.needs_you`` (the Deck page lists it) and no appendix slide is built for it."""
+    return isinstance((deck.get("meta") or {}).get("present"), dict)
+
+
+#: What a needs-you item is about (meta.needs_you[].kind): the cover's to-do, a slide a person writes or supplies, a figure taken off a
+#: slide, a requirement no presented slide answers, a slide held back until it is filled, a brief message no work carries, a figure the
+#: client must check or send, a scored criterion with no answer yet, an open point the clean export took off a slide, and a check the
+#: build could not pass on its own.
+NEEDS_KINDS = ("cover", "slide", "figure_removed", "requirement", "held", "message_unplaced", "figure_check", "criterion", "open_point", "check")
+
+
+def add_needs(deck: dict, kind: str, text: str, slide: str | None = None, top: bool = False, **extra) -> bool:
+    """One item on ``meta.needs_you`` (``{kind, text, slide?, ...}``), said once (by its text). ``top`` puts it first (an unanswered scored
+    criterion of a tender, owner decision 3). Returns True when it was added."""
+    text = " ".join(str(text or "").split())
+    if not text:
+        return False
+    lst = deck.setdefault("meta", {}).setdefault("needs_you", [])
+    if any(isinstance(x, dict) and x.get("text") == text for x in lst):
+        return False
+    item = {"kind": kind if kind in NEEDS_KINDS else "check", "text": text, **({"slide": slide} if slide else {}), **extra}
+    lst.insert(0, item) if top else lst.append(item)
+    return True
+
+
 def needs_person(deck: dict, extra: list | None = None) -> list:
     """What still needs a person, slide by slide (``[text]``): every slide marked needs_human and every human placeholder on a slide, plus
     the cover's notes to-do and every slide the figure guard took a figure off (meta.figures_removed), then ``extra`` (lines that belong to no
-    one slide, list_lines). The list goes in the cover's speaker notes (whole) and an appendix slide (the first NEEDS_PERSON_MAX; the rest
-    in its notes); each such slide's notes say what it needs."""
+    one slide, list_lines). Each such slide's notes say what it needs. Under the reserve rule (reserve_rule) every line goes to
+    ``meta.needs_you`` with the slides held back until they are filled, and no slide is built; otherwise the list goes in the cover's speaker
+    notes (whole) and an appendix slide (the first NEEDS_PERSON_MAX; the rest in its notes)."""
     from . import figures   # noqa: PLC0415
-    items = []
+    items, kinds = [], {}
     cut = {x.get("slide") for x in (deck.get("meta") or {}).get("figures_removed") or []}
+    data = reserve_rule(deck)
+    pres = set(presented(deck)) if data else set()
     for sid in deck["order"]:
         s = deck["slides"][sid]
         if s.get("role") == "needs_person":
@@ -551,17 +658,31 @@ def needs_person(deck: dict, extra: list | None = None) -> list:
         hum += [i.get("text") for b in s.get("blocks") or [] for i in b.get("items") or [] if isinstance(i, dict) and i.get("human")]
         if s["type"] == "title" and "To confirm before this is shown" in str(s.get("notes") or ""):
             items.append("Cover: who presents, and the date")
+            kinds[items[-1]] = ("cover", sid)
             continue
+        if data and sid not in pres:
+            continue   # the trace and the sources behind the story: nothing there for a person to write
         if sid in cut and not (s.get("status") == "needs_human" or hum):   # the figure guard (deck/figures.py) took a figure off this slide
             items.append(f"{s['title']}: {figures.NEEDS}")
+            kinds[items[-1]] = ("figure_removed", sid)
             continue
         if s.get("status") == "needs_human" or hum:
             what = _what(hum) or "a person writes or supplies this slide"
             items.append(f"{s['title']}: {what}")
+            kinds[items[-1]] = ("slide", sid)
             line = f"Needs a person: {what}."
             if line not in str(s.get("notes") or ""):
                 s["notes"] = "\n\n".join(x for x in [str(s.get("notes") or "").strip(), line] if x)
     items = list(dict.fromkeys(items + [str(x) for x in extra or [] if str(x).strip()]))
+    if data:   # the reserve rule: the list is data (meta.needs_you), never a slide in the client's file
+        for it in items:
+            k, sid = kinds.get(it, ("check", None))
+            add_needs(deck, k, it, sid)
+        for it in deck.get("reserve") or []:   # a slide held back until a person fills it says what it waits for
+            if isinstance(it, dict) and it.get("held") == "to_supply" and not any(x.get("reserve") == it["id"] for x in deck["meta"].get("needs_you") or []):
+                add_needs(deck, "held", f"{it.get('title') or it.get('type')}: held back until it is filled; then ask for it to be built in",
+                          reserve=it["id"])
+        return items
     if not items:
         return []
     cov = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "title"), None)
@@ -587,14 +708,19 @@ def list_removed_figures(deck: dict) -> list:
     from . import figures   # noqa: PLC0415
     cut = list(dict.fromkeys(x.get("slide") for x in (deck.get("meta") or {}).get("figures_removed") or []))
     lines = [f"{deck['slides'][sid]['title']}: {figures.NEEDS}" for sid in cut if sid in deck["slides"]]
+    if reserve_rule(deck):   # the reserve rule: data, never a slide
+        return [ln for sid, ln in zip([s for s in cut if s in deck["slides"]], lines) if add_needs(deck, "figure_removed", ln, sid)]
     if not any(deck["slides"][x].get("role") == "needs_person" for x in deck["order"]):
         return [x for x in needs_person(deck) if x in lines]
     return list_lines(deck, lines)
 
 
-def list_lines(deck: dict, lines: list) -> list:
+def list_lines(deck: dict, lines: list, kind: str = "check") -> list:
     """Put ``lines`` on the needs-a-person list after needs_person built it: onto its appendix slide (past NEEDS_PERSON_MAX, into that slide's
-    notes) and the cover's notes. With no list yet, needs_person builds one with them. Returns the lines added."""
+    notes) and the cover's notes. With no list yet, needs_person builds one with them. Under the reserve rule each line goes to
+    ``meta.needs_you`` (``kind``) and no slide is built. Returns the lines added."""
+    if reserve_rule(deck):
+        return [x for x in lines if add_needs(deck, kind, x)]
     page = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x].get("role") == "needs_person"), None)
     if page is None:
         return [x for x in needs_person(deck, lines) if x in lines]
@@ -611,9 +737,13 @@ def list_lines(deck: dict, lines: list) -> list:
     return new
 
 
-def draft_tag(deck: dict) -> str:
-    """The footer tag of a deck that still needs a person ('' when nothing does)."""
-    return DRAFT_TAG if any(s.get("status") == "needs_human" for s in deck["slides"].values()) else ""
+def draft_tag(deck: dict, clean: bool = False) -> str:
+    """The footer tag of a deck whose presented story still needs a person ('' when nothing presented does: a slide held behind the story
+    or in the reserve is data, not the deck shown). The tag is for the review render only: a clean export (``clean``) or a client file
+    never carries it (what needs a person is on meta.needs_you)."""
+    if clean or (deck.get("meta") or {}).get("audience") == "client":
+        return ""
+    return DRAFT_TAG if any((deck["slides"].get(sid) or {}).get("status") == "needs_human" for sid in presented(deck)) else ""
 
 
 # ---------------------------------------------------------------------------------------------------------- picture subjects
@@ -705,8 +835,9 @@ def apply(deck: dict, inp, st: dict, *, client: str = "", project: str = "", age
     rec["evidence"] = attach_evidence(deck, inp)
     if rec["to_confirm_cleared"] and not rec["evidence"]:
         refresh_sources(deck, inp)   # a figure the evidence verified now cites it
+    rec["supply"] = strip_supply(deck)   # after clear_confirmed: a figure a source verifies already lost its bracket and gained its ref
     rec["cover"] = cover(deck, st, client, project, agency, brief_meta, ((st.get("a0") or {}).get("names") or {}))
-    rec["needs_person"] = len(needs_person(deck))
+    rec["needs_person"] = len(needs_person(deck, rec["supply"]))
     rec["codes"] += scrub_deck(deck)   # the lines added above carry no code, but a moved claim might
     deck["meta"]["pitch_ready"] = rec
     return rec

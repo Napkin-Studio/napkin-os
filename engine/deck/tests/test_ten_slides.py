@@ -145,17 +145,22 @@ def test_a_full_deck_has_no_reserve(cap_on):
 
 def test_asking_for_more_raises_the_target_never_past_fifteen(cap_on):
     """A request's max_slides replaces the ten as the target; a deck that has more to present presents up to it, and it validates. An ask
-    past 15 is held to 15 with a note (the Lumen deck has 16 to give: 15 are presented)."""
-    deck = _build(present={"max_slides": 14})
-    assert len(_presented(deck)) == 14 and deck["meta"]["present"]["target"] == 14 and deck["meta"]["present"]["asked"] == 14
+    past 15 is held to 15 with a note. The Lumen deck has 16 slides, 3 of them only 'to supply' cards (package 4: those wait in the reserve),
+    so it has 13 to give: asked for 12 it presents 12, asked for 14 or 40 it presents all 13."""
+    deck = _build(present={"max_slides": 12})
+    assert len(_presented(deck)) == 12 and deck["meta"]["present"]["target"] == 12 and deck["meta"]["present"]["asked"] == 12
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length"]
+    more = _build(present={"max_slides": 14})
+    assert len(_presented(more)) == 13 and more["meta"]["present"]["target"] == 14
+    assert sorted(it["held"] for it in more["reserve"] if it["held"] == "to_supply") == ["to_supply"] * 3
     most = _build(present=assemble.check_present_ask(40))
-    assert len(_presented(most)) == 15 and most["meta"]["present"]["target"] == 15 and "never presents more than 15" in most["meta"]["present"]["note"]
+    assert len(_presented(most)) == 13 and most["meta"]["present"]["target"] == 15 and "never presents more than 15" in most["meta"]["present"]["note"]
     assert len(_presented(_build(present={"max_slides": 8}))) == 8   # fewer is an ask too
-    short = _build(present={"max_slides": 6})   # but the spine (cover, objective, insight, idea, team, investment...) never leaves:
-    F = [f for f in validate.run(short, _inp()) if f["check"] in ("pitch_length", "pitch_cap")]   # past the target, a warning that says why
-    assert len(_presented(short)) == 8 and short["meta"]["present"]["why"].startswith("8 slides cannot move")
-    assert [(f["check"], f["level"]) for f in F] == [("pitch_cap", "warn")] and "8 slides cannot move" in F[0]["message"]
+    short = _build(present={"max_slides": 6})   # but the spine (cover, objective, insight, idea...) never leaves; a placeholder-only
+    F = [f for f in validate.run(short, _inp()) if f["check"] in ("pitch_length", "pitch_cap")]   # spine slide waits in the reserve (package 4):
+    assert len(_presented(short)) == 7 and short["meta"]["present"]["why"].startswith("7 slides cannot move")   # past the target, a warning that says why
+    assert [(f["check"], f["level"]) for f in F] == [("pitch_cap", "warn")] and "7 slides cannot move" in F[0]["message"]
+    assert not [x for x in _presented(short) if assemble._unfilled(short["slides"][x])]
 
 
 def test_a_length_in_the_persons_own_words_is_an_ask():
@@ -236,10 +241,12 @@ def test_a_slide_asked_for_is_built_into_the_deck(cap_on):
 def test_an_id_the_reserve_does_not_hold_or_past_the_ceiling_is_refused(cap_on):
     with pytest.raises(assemble.ReserveError, match="not in this deck's reserve"):
         _build(present={"add": ["rv-audience-00000000"]})
-    full = _build(present={"max_slides": 15})   # 15 presented: no slide more, whatever is asked
-    assert len(_presented(full)) == 15 and full["reserve"]
+    full = _build(present={"max_slides": 15})   # 13 presented (all it has to give) and 3 waiting to be filled: 16 is past the ceiling
+    blanks = [it["id"] for it in full["reserve"] if it["held"] == "to_supply"]
+    assert len(_presented(full)) == 13 and len(blanks) == 3
+    assert len(_presented(_build(present={"max_slides": 15, "add": blanks[:2]}))) == 15   # a person may ask for a placeholder: it is built in
     with pytest.raises(assemble.ReserveError, match="never more than 15"):
-        _build(present={"max_slides": 15, "add": [full["reserve"][0]["id"]]})
+        _build(present={"max_slides": 15, "add": blanks})
 
 
 # ---------------------------------------------------------------- the types: mandatory requirements, scored criteria, investor gaps
@@ -258,12 +265,18 @@ def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
     shown = {r for x in pres for r in x.get("requirements", [])}
     assert mandatory and not {r for it in deck["reserve"] for r in it["requirements"] if r in mandatory} - shown   # never answered only in the reserve
     F = validate.run(deck, inp)
-    assert not [f for f in F if f["check"] == "criteria_map"]
+    team = next(it for it in deck["reserve"] if it["type"] == "team")   # the fixture's team slide is only 'to supply' cards: it waits (package 4)
+    assert team["held"] == "to_supply" and "team" not in [x["type"] for x in pres]
+    assert [f["message"].split("'")[1] for f in F if f["check"] == "criteria_map"] == ["Team and personnel"]   # every other criterion is presented
+    top = deck["meta"]["needs_you"][0]   # owner decision 3: the deck is not held back; the unanswered criterion is the top line of what needs you
+    assert top["kind"] == "criterion" and "Team and personnel" in top["text"] and "supply the team" in top["text"] and top["reserve"] == team["id"]
     pr = deck["meta"]["present"]
     assert pr["target"] == 10 and pr["limit"] == 15 and 10 < len(pres) <= 15 and pr["why"]
     assert not [f for f in F if f["check"] == "pitch_length"] and [f["level"] for f in F if f["check"] == "pitch_cap"] == ["warn"]   # the tender's strict error is for its limit
     asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": len(pres)})
-    assert validate.summary(validate.run(asked, inp2))["pass"]
+    assert {f["check"] for f in validate.run(asked, inp2) if f["level"] == "error"} == {"criteria_map"}   # only the criterion that waits for a person
+    filled, inp3 = _type_build("tender_response", st=st, present={"max_slides": len(pres) + 1, "add": [team["id"]]})
+    assert validate.summary(validate.run(filled, inp3))["pass"]   # asked for, the team slide is built in and every criterion is answered
 
 
 def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
@@ -278,14 +291,16 @@ def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
 # ---------------------------------------------------------------- one presented cut in every output
 
 def _reserve_deck():
-    """The Lumen pitch with the cap: ten presented, then (no Appendix divider) the needs-a-person list, the trace and the sources."""
+    """The Lumen pitch with the cap and the coverage table asked for: ten presented, then (no Appendix divider) the coverage table and the
+    sources. The needs-a-person list is data (meta.needs_you), never a slide."""
     from deck import pitch_ready
-    deck = _build()
+    deck = _build(present={"add": [assemble.COVERAGE_ID]})
     pitch_ready.needs_person(deck, ["Who presents, and the date"])
     pres = validate.presented(deck)
     behind = [deck["slides"][x] for x in deck["order"][len(pres):]]
     assert len(pres) == deck["meta"]["present"]["presented"] == 10 and "appendix" not in _types(deck)
-    assert behind and behind[0].get("role") == "needs_person" and {"requirement_trace", "appendix_sources"} <= {x["type"] for x in behind}
+    assert behind and behind[0]["type"] == "requirement_trace" and {"requirement_trace", "appendix_sources"} == {x["type"] for x in behind}
+    assert "needs_person" not in [x.get("role") for x in deck["slides"].values()]
     return deck, pres
 
 
@@ -324,13 +339,13 @@ def test_the_export_scrub_and_the_app_read_the_same_cut(cap_on):
     story and the slides behind it are its appendix ids."""
     from deck import export_clean, run_state
     deck, pres = _reserve_deck()
-    need = next(x for x in deck["order"] if deck["slides"][x].get("role") == "needs_person")
+    need = deck["order"][len(pres)]   # the first slide behind the cut (the coverage table)
     deck["slides"][need]["blocks"].append({"kind": "text", "text": "To confirm: the venue for the launch", "human": True})
     export_clean.scrub(deck)
     assert any(b.get("human") for b in deck["slides"][need]["blocks"])
-    moved = [i["text"] for x in deck["order"] if deck["slides"][x]["title"].startswith(export_clean.OPEN_TITLE)
-             for b in deck["slides"][x]["blocks"] for i in b.get("items") or []]
+    moved = [x["text"] for x in deck["meta"].get("needs_you") or [] if x["kind"] == "open_point"]
     assert not [t for t in moved if "venue for the launch" in t]   # the card stayed: it was not moved to the open items as a presented one
+    assert not [x for x in deck["order"] if deck["slides"][x]["title"].startswith(export_clean.OPEN_TITLE)]   # the reserve rule: open points are data, no slide
     ad = run_state.app_deck(deck)
     assert ad["order"] == pres and ad["appendix_ids"] == deck["order"][len(pres):]
 
@@ -394,6 +409,7 @@ def test_the_server_passes_the_ask_and_refuses_a_bad_one(tmp_path, monkeypatch):
     assert argv[argv.index("--max-slides") + 1] == "12" and argv[argv.index("--add-slide") + 1] == "rv-audience-ca00d001"
     s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay"}, cfg), None)
     assert not {"--max-slides", "--add-slide"} & set(seen[1])
+    assert not srv.run_deck.web_render() and all("--clean-export" in a for a in seen)   # package 6: every download is a clean export, locally too
     for bad in ({"max_slides": 2}, {"max_slides": "ten"}, {"add_slides": ["s04"]}):
         with pytest.raises(srv.Refused):
             srv.validate_request({"doc": "doc", "inputs": {**INPUTS, **bad}, "mode": "replay"}, cfg)
@@ -432,12 +448,15 @@ def test_live_decks_land_within_the_target_and_validate(name, client, project, g
     before, was counted as presented), message_carried for lines whose only slide the build moved to the reserve, and unknown_ref on a
     reserve slide citing an insight candidate's id ('c1'). Now: the story is at most the target and the list is not counted; a message
     held in the reserve is a warning naming the slide; every reserve ref resolves. The one error left is a stage d gap: a message line
-    (r20) that no slide, presented or held, carries."""
+    (r20) that no slide, presented or held, carries. The needs-a-person list and the requirement coverage are data (meta.needs_you,
+    coverage.json), never slides behind the story."""
     deck, F, rv = _replay_live(name, client, project, tmp_path)
     pres = validate.presented(deck)
     pr = deck["meta"]["present"]
     assert len(pres) == pr["presented"] <= pr["target"] == 10 and pr["limit"] == 15
-    assert "needs_person" in [deck["slides"][x].get("role") for x in deck["order"]]   # the list is still built, after the story
+    assert "needs_person" not in [deck["slides"][x].get("role") for x in deck["order"]]   # the list is data, never a slide (package 2)
+    assert deck["meta"]["needs_you"] and {x["kind"] for x in deck["meta"]["needs_you"]} >= {"cover"}
+    assert "requirement_trace" not in [deck["slides"][x]["type"] for x in deck["order"]]   # the coverage is data: not a tender, not asked for
     assert not [f for f in F if f["check"] in ("pitch_length", "pitch_cap")]
     assert not [f for f in F if f["check"] == "unknown_ref" and f["level"] == "error"]   # ('brief:<field>' with no brief object stays a warning, as before)
     held = [f for f in F if f["check"] == "message_carried" and f["level"] == "warn"]
@@ -450,3 +469,183 @@ def test_live_decks_land_within_the_target_and_validate(name, client, project, g
     bad = {**deck, "reserve": [{**rv["reserve"][0], "held": "lost"}]}
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, json.loads((HERE.parent / "deck.schema.json").read_text()))
+
+
+# ---------------------------------------------------------------- package 2: the tail is data, not slides (clean client file)
+
+def test_under_the_reserve_the_needs_list_and_the_trace_are_data_not_slides(cap_on):
+    """A blind judge marked decks down for a 'What still needs a person' slide and trace rows reading 'NOT MAPPED'. Under the reserve rule
+    neither is built: every line goes to meta.needs_you (the cover's to-do, the extra lines, each slide held until it is filled, each
+    requirement no presented slide answers) and the coverage is meta.requirement_coverage; nothing honest is lost."""
+    from deck import pitch_ready
+    deck = _build()
+    deck["slides"][deck["order"][0]]["notes"] = "To confirm before this is shown: who presents, and the date."
+    got = pitch_ready.needs_person(deck, ["Who presents, and the date"])
+    assert got and "needs_person" not in [deck["slides"][x].get("role") for x in deck["order"]]
+    assert [deck["slides"][x]["type"] for x in deck["order"][len(_presented(deck)):]] == ["appendix_sources"]   # no trace, no list
+    assert "NOT MAPPED" not in json.dumps(deck) and pitch_ready.NEEDS_PERSON_TITLE not in json.dumps(deck["slides"])
+    need = deck["meta"]["needs_you"]
+    texts = [x["text"] for x in need]
+    assert "Cover: who presents, and the date" in texts and "Who presents, and the date" in texts
+    assert all(set(x) >= {"kind", "text"} and x["kind"] in pitch_ready.NEEDS_KINDS for x in need) and len(texts) == len(set(texts))
+    held = [it for it in deck["reserve"] if it["held"] == "to_supply"]
+    assert held and all(any(x.get("reserve") == it["id"] and x["kind"] == "held" for x in need) for it in held)
+    cov = deck["meta"]["requirement_coverage"]
+    assert cov["table_id"] == assemble.COVERAGE_ID and cov["table"] is False
+    assert {r["id"] for r in cov["rows"]} == set(deck["requirements"])
+    pres = set(_presented(deck))
+    for r in cov["rows"]:
+        on = [sid for sid in pres if r["id"] in deck["slides"][sid]["requirements"]]
+        assert (r["status"] == "answered") == bool(on) or r["status"] == "rule"
+        if r["status"] in ("unanswered", "held"):
+            assert [x for x in need if x["kind"] == "requirement" and x.get("req") == r["id"]]
+    assert any(r["status"] in ("unanswered", "held") for r in cov["rows"])
+    before = json.dumps(deck["meta"]["needs_you"])
+    pitch_ready.needs_person(deck, ["Who presents, and the date"])
+    assert json.dumps(deck["meta"]["needs_you"]) == before   # a second pass adds nothing twice
+    import jsonschema
+    jsonschema.validate(deck, json.loads((HERE.parent / "deck.schema.json").read_text()))
+
+
+def test_a_tender_builds_one_coverage_table_of_what_the_story_answers(cap_on):
+    """The tender exception: its coverage table is built, listing ONLY the requirements a presented slide answers (every row names its
+    slides); the unanswered ones are on meta.needs_you, never printed as unmapped."""
+    deck, _ = _type_build("tender_response")
+    trace = [deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "requirement_trace"]
+    assert trace and trace[0]["title"] == assemble.COVERAGE_TITLE and deck["meta"]["requirement_coverage"]["table"] is True
+    rows = [r for sl in trace for r in sl["blocks"][0]["rows"][1:]]
+    answered = {r["text"] for r in deck["meta"]["requirement_coverage"]["rows"] if r["status"] in ("answered", "rule")}
+    assert rows and all(r[1].strip() for r in rows) and {r[0] for r in rows} <= answered
+    opened = [r for r in deck["meta"]["requirement_coverage"]["rows"] if r["status"] in ("unanswered", "held")]
+    assert all(r["text"] not in {x[0] for x in rows} for r in opened)
+    assert all([x for x in deck["meta"].get("needs_you") or [] if x.get("req") == r["id"]] for r in opened)
+
+
+def test_any_deck_builds_the_coverage_table_when_asked(cap_on):
+    """--add-slide with the table's id (meta.requirement_coverage.table_id) builds the coverage table; the id passes the ask's check and
+    is never refused as an id the reserve does not hold."""
+    assert assemble.check_present_ask(add=[assemble.COVERAGE_ID]) == {"add": [assemble.COVERAGE_ID]}
+    deck = _build(present={"add": [assemble.COVERAGE_ID]})
+    assert "requirement_trace" in _types(deck) and deck["meta"]["requirement_coverage"]["table"] is True
+    assert len(_presented(deck)) == 10   # the table is behind the story: it never takes a presented slot
+
+
+def test_the_sources_page_names_the_clients_brief_and_needs_a_footnote(cap_on):
+    """The Sources line of a brief ref reads 'The client's brief' (never the tool or 'engine run'); under the reserve rule a Sources page
+    is built only when a presented slide carries a footnote, and the first footnote added later brings it."""
+    from deck import pitch_ready
+    from deck.refs import BRIEF_SOURCE, Resolver
+    inp = _inp()
+    assert Resolver(inp, []).source_key("brief:audience")[1] == BRIEF_SOURCE == "The client's brief"
+    deck = _build()
+    src = [deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "appendix_sources"]
+    assert src and "engine run" not in json.dumps(src)
+    bare = _build()
+    for sid in bare["order"]:   # no presented slide cites anything
+        for b in bare["slides"][sid]["blocks"]:
+            b.pop("refs", None)
+            for it in b.get("items") or []:
+                if isinstance(it, dict):
+                    it.pop("refs", None)
+        bare["slides"][sid]["claims"] = []
+    from deck.refs import Resolver as R_
+    assert assemble._sources_slides(bare, R_(inp, list(bare["requirements"].values()))) == []
+    bare["order"] = [x for x in bare["order"] if bare["slides"][x]["type"] != "appendix_sources"]
+    sid = _presented(bare)[2]
+    bare["slides"][sid]["blocks"].append({"kind": "small", "text": "Water use is up", "refs": ["brief:audience"], "basis": "sourced"})
+    pitch_ready.refresh_sources(bare, inp)
+    page = [bare["slides"][x] for x in bare["order"] if bare["slides"][x]["type"] == "appendix_sources"]
+    assert len(page) == 1 and page[0]["blocks"][0]["rows"][1] == ["[1]", BRIEF_SOURCE] and bare["slides"][sid]["footnotes"] == [1]
+
+
+def test_run_deck_writes_the_coverage_and_the_working_notes(cap_on, demo_stages, build_demo, tmp_path):
+    """coverage.json (meta.requirement_coverage with its counts) and working_notes.md (every needs-you item and every requirement no
+    presented slide answers) are written beside deck.json under the reserve rule, and removed by a build without it."""
+    import shutil
+    st = tmp_path / "st"
+    shutil.copytree(demo_stages, st)
+    out = build_demo(st, tmp_path / "one", "--until", "deck")
+    deck = json.loads((out / "deck.json").read_text())
+    cov = json.loads((out / "coverage.json").read_text())
+    assert cov["rows"] == deck["meta"]["requirement_coverage"]["rows"] and cov["open"] == sum(1 for r in cov["rows"] if r["status"] in ("unanswered", "held"))
+    notes = (out / "working_notes.md").read_text()
+    assert all(x["text"] in notes for x in deck["meta"].get("needs_you") or [] if x["kind"] != "requirement")   # those: as coverage rows below
+    assert all(r["text"] in notes for r in cov["rows"] if r["status"] in ("unanswered", "held")) and cov["open"]
+    spec.RESERVE = False
+    try:
+        build_demo(st, out, "--until", "deck")
+    finally:
+        spec.RESERVE = True
+    assert not (out / "coverage.json").exists() and not (out / "working_notes.md").exists()
+
+
+# ---------------------------------------------------------------- package 4: a placeholder-only slide waits in the reserve
+
+def test_a_slide_of_only_to_supply_cards_waits_in_the_reserve_and_says_what_it_needs(cap_on):
+    """A blind judge counted nine dashed 'TO SUPPLY' boxes and a note to self as a headline. A slide that is only placeholder cards never
+    goes in the presented story: it is held as to_supply (with its whole slide, so it can be asked for once filled), its room goes to
+    content held for length, and meta.needs_you says what it needs; a written criterion answer that waits names its criterion first."""
+    from deck import pitch_ready
+    deck = _build()
+    pres = [deck["slides"][x] for x in _presented(deck)]
+    assert len(pres) == 10 and not [x for x in pres if assemble._unfilled(x)]
+    waiting = [it for it in deck["reserve"] if it["held"] == "to_supply"]
+    assert waiting and all(assemble._unfilled(it["slide"]) for it in waiting)
+    pitch_ready.needs_person(deck)
+    assert all(any(x.get("reserve") == it["id"] for x in deck["meta"]["needs_you"]) for it in waiting)
+    st = _st(TYPES / "tender_response")
+    deck2, _ = _type_build("tender_response", st=st)
+    slide = assemble._slide("criterion_answer", "Our case studies need writing before this can be shown.",
+                            [{"kind": "bullets", "items": [{"text": spec.PLACEHOLDER_PREFIX + " Supply two transport campaigns with measured results. "
+                                                                    "To confirm: which.", "human": True}]}], status="needs_human")
+    slide["criterion"] = deck2["scoring"][0]["criterion"]
+    S = [{"type": "title", "title": "T", "blocks": [], "status": "drafted", "requirements": []}, slide]
+    story, items, _ = assemble.hold_reserve(S, {"target": 10, "limit": 15}, [], {id(x): i for i, x in enumerate(S)}, scoring=deck2["scoring"][:1])
+    assert story == S[:1] and [(it["held"], it["type"]) for it in items] == [("to_supply", "criterion_answer")]
+    d = {"meta": {"present": {}}, "order": ["s01"], "slides": {"s01": S[0]}, "reserve": items, "scoring": deck2["scoring"][:1]}
+    assemble._criteria_needs(d)
+    assert d["meta"]["needs_you"][0]["kind"] == "criterion" and "supply two transport campaigns" in d["meta"]["needs_you"][0]["text"]
+
+
+# ---------------------------------------------------------------- package 5: the closing slide asks the first two things itself
+
+def test_the_close_carries_the_first_two_client_asks_and_no_stale_appendix_note(cap_on, monkeypatch):
+    """Under the reserve the client-asks list is data, so the close said only 'answer the questions the brief leaves open' and its note
+    cited an appendix list that no longer exists (a judge: 'a vague answer-the-questions close'). Now the close carries the first two
+    asks (the rest wait with the list), keeps a stated date as its own row, and its note says where the decision date is asked."""
+    from deck import finish
+    monkeypatch.setattr(spec, "FINISH", True)
+    deck = _build()
+    close = next(deck["slides"][x] for x in _presented(deck) if deck["slides"][x]["type"] == "next_step")
+    asks = next(it for it in deck["reserve"] if it["held"] == "client_asks")["slide"]["blocks"][0]["items"]
+    rows = next(b for b in close["blocks"] if b["kind"] == "bullets")
+    texts = [i["text"] for i in rows["items"]]
+    said = {t for x in _presented(deck) if deck["slides"][x] is not close for t, _ in validate._texts(deck["slides"][x])}
+    folded = [t for t in texts if t in {i["text"] for i in asks}]
+    assert folded and len(folded) <= assemble.CLOSE_ASKS and not [t for t in folded if any(t in x for x in said)]   # never one a slide already says
+    assert folded == [i["text"] for i in asks if i["text"] in folded]   # in the list's order
+    assert validate.words(close) <= spec.lean_budget("next_step")["body"]   # within the lean budget (owner decision 10)
+    assert not [t for t in texts if assemble._GENERIC_ASK.match(t)]
+    assert "appendix list" not in close["notes"]
+    assert finish.DECISION_ASK in close["notes"] or "asked on this slide" in close["notes"] or any(t.startswith("A decision by") for t in texts)
+    assert not [f for f in validate.run(deck, _inp()) if f["slide"] == deck["order"][deck["order"].index(next(x for x in deck["order"] if deck["slides"][x] is close))]
+                and f["level"] == "error"]
+    monkeypatch.setattr(spec, "RESERVE", False)   # without the reserve the list is an appendix slide: the close is as it was
+    old = _build()
+    oc = next(old["slides"][x] for x in old["order"] if old["slides"][x]["type"] == "next_step")
+    assert "appendix list" in oc["notes"] and not [i for b in oc["blocks"] for i in b.get("items") or [] if i.get("text") in {a["text"] for a in asks}]
+
+
+def test_fold_asks_keeps_a_stated_date_and_says_it_once():
+    story = [{"type": "next_step", "title": "Agree", "blocks": finish_blocks("2 March"), "notes": ""},
+             {"type": "questions", "title": "Q", "blocks": [{"kind": "bullets", "items": [{"text": "The brief contradicts itself. Is the budget 380k or 450k?"}]}]}]
+    assert assemble.fold_asks(story, ["Is the budget 380k or 450k?", "Does Biscuit stay?", "Who decides?", "A third?"], "2 March")
+    items = [i["text"] for i in story[0]["blocks"][1]["items"]]
+    assert items == ["Does Biscuit stay?", "Who decides?", "A decision by 2 March."] and story[0]["notes"] == ""   # said once, two at most
+    long = [{"type": "next_step", "title": "Agree", "blocks": finish_blocks(None), "notes": ""}]
+    assert not assemble.fold_asks(long, [" ".join(["word"] * 40) + "?"], None)   # an ask past the lean budget is not folded
+
+
+def finish_blocks(date):
+    from deck import finish
+    return finish.close_blocks("You do the love", date, True)

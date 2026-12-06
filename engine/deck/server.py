@@ -1231,8 +1231,8 @@ class Server:
             d.root.mkdir(parents=True, exist_ok=True)
             bcf.write_text(json.dumps(req["brand_upstream"], ensure_ascii=False, sort_keys=True))
             argv += ["--brand-upstream", str(bcf)]
-        if run_deck.web_render():   # the cloud's exports carry no internal banner, bracket or open 'to confirm'
-            argv.append("--clean-export")
+        argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
+        # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
         pu = req.get("production_upstream")
         if pu and req["kind"] != "investor" and not (prod and prod.get("sha256")):   # spun off from Production: finals first, pictures by link (an attached file wins)
             d.root.mkdir(parents=True, exist_ok=True)

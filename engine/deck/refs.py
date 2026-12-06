@@ -156,6 +156,11 @@ def prompt_from_brief(inp) -> bool:
     return not str(getattr(inp, "prompt_text", "") or "").strip() and bool(getattr(inp, "brief_source", None))
 
 
+#: The Sources line of a ref to the brief's fields: the client's brief, in the room's words (each field's provenance stays in the speaker
+#: notes' Evidence lines). It used to name the tool and 'engine run', which a blind judge read as a working draft (2026-12-05).
+BRIEF_SOURCE = "The client's brief"
+
+
 class Resolver:
     """Look up any ref against one run's Inputs."""
 
@@ -237,7 +242,7 @@ class Resolver:
             name = self.inp.docs.get(dk, {}).get("name", dk)
             return ("doc:" + dk, f"Client document: {name}", None)
         if k == "brief":
-            return ("brief", "Brief maker brief (engine run), with each field's provenance", None)
+            return ("brief", BRIEF_SOURCE, None)
         if k == "req":
             return ("req", "Requirement list read from the client's tender documents", None)
         if k == "prompt":
