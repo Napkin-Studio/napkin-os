@@ -488,6 +488,15 @@ def _check_slide(slide, W: int, H: int, validated_leak: bool) -> list:
             _add(out, "text_overflow", "error", f"'{sh.name}' text is about {est:.1f} in tall in a {hi:.1f} in frame: \"{_clip(txt, 24)}\"")
         elif est > hi * 1.3 and est - hi > 0.2:
             _add(out, "text_overflow", "warn", f"'{sh.name}' text is about {est:.1f} in tall in a {hi:.1f} in frame: \"{_clip(txt, 24)}\"")
+        # package 49: text set inside a frame, panel, mock-up or picture (a filled shape or picture drawn under it, holding its top) never
+        # runs out of that box: estimated past the box's foot by more than the estimate's own one-line margin
+        box = _holder(x, y, w, fills, pics, H)
+        if box is not None:
+            line_in = max((_para_size(p) for p in tf.paragraphs), default=18.0) * 1.25 / 72
+            t0 = top_in + ((hi - est) / 2 if tf.vertical_anchor == 3 else (hi - est) if tf.vertical_anchor == 4 else 0)
+            past = (t0 + est) - (box[1] + box[3]) / EMU_IN
+            if past > line_in + 0.05 or t0 < box[1] / EMU_IN - line_in - 0.05:
+                _add(out, "mock_text_overflow", "warn", f"'{sh.name}' text runs out of the frame it sits in (about {max(past, 0):.1f} in past its foot): \"{_clip(txt, 24)}\"")
         # a display line broken inside a word (finish fixes: the hero '20,000' set as '20,00' over '0')
         if spec.FINISH:
             wb = _word_break(tf, wi)
@@ -541,6 +550,21 @@ def _check_slide(slide, W: int, H: int, validated_leak: bool) -> list:
                 else:
                     _add(out, "text_overlap", "warn", f"text of '{a[0]}' and '{b[0]}' overlaps: \"{_clip(a[5], 20)}\" / \"{_clip(b[5], 20)}\"")
     return out
+
+
+def _holder(x, y, w, fills, pics, H):
+    """Package 49: the smallest filled shape or picture drawn before a text box that holds the box's top edge across its width (a copy
+    frame, a panel, a mock-up's screen), as ``(x, y, w, h)`` in EMU; None when the text sits on the slide itself. A shape as tall as the
+    slide (a background or a bleed) holds nothing: the slide's own overflow check reads that text."""
+    tol = 9144 * 5   # 0.05 in
+    best = None
+    for b in [f[:4] for f in fills] + list(pics):
+        bx, by, bw, bh = b
+        if bh >= H * 0.9 or not (bx - tol <= x and x + w <= bx + bw + tol and by - tol <= y < by + bh):
+            continue
+        if best is None or bw * bh < best[2] * best[3]:
+            best = b
+    return best
 
 
 #: A frame's text spills out of its box (text_collision) when its estimated height is over SPILL_RATIO times the box and SPILL_IN inches

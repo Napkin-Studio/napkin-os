@@ -437,6 +437,7 @@ class Renderer:
             self._icons_on = graphics.icons_on(deck)
         self.icons_drawn = {}       # slide id -> {"layout", "ids"}: the icons really drawn, in item order (the web draws exactly these)
         self._exec_title = None     # deck-graphics: the execution title whose picture this slide shows (frames), else None
+        self.bleed_pt = {}          # package 49: slide id -> [title pt, lead pt] a bleed's words were set at (the web sets the same)
         self.mockups = {}           # spec.MOCKUPS: slide id -> {kind, pictures, typographic}: the executions drawn as mock-ups
         self._frame_blocked = None  # deck-graphics: a frame refused for contrast on the picture in hand (its shape is then checked plain)
         self.protect = {}           # deck-slide-size: asset id -> a Production picture's protect boxes ({x0, y0, x1, y1} fractions), read at 4:3 and A4
@@ -4312,6 +4313,7 @@ class Renderer:
         hp, hh, lp, lh, total = fit
         if sl is None:
             return
+        self.bleed_pt[self._sid] = [hp[0]["size"] if hp else None, lp[0]["size"] if lp else None]
         self._bleed = True
         self._own_picture(sl, "picture", 0, 0, BW, BH, label=False)
         geo = images.scrim_geometry(tz["zone"], (bx, by, bw, bh))
@@ -5197,8 +5199,17 @@ class Renderer:
         fx, fw = 6.7, 6.03
         m = self._mark(sl)
         self.box(sl, fx, y, fw, Y_END - y, t.ink)
-        lines = "\n\n".join(cp["lines"])
-        self.text(sl, fx + 0.4, y + 0.35, fw - 0.8, Y_END - y - 1.6, lines, size=18 if len(lines) < 220 else 15, font=t.head, color=t.on_dark)
+        # package 49: the copy takes the largest size its frame holds (18 pt down to 12), every line kept; under 12 pt it is drawn at 12
+        # and said (mock_text_overflow), never run silently out of the frame
+        bh = Y_END - y - 1.6
+        make = lambda sz_: [self.para(ln, sz_, t.on_dark, t.head, after=sz_) for ln in cp["lines"]]   # noqa: E731
+        try:
+            size = self.fit(make, fw - 0.8, bh, 18, 12)
+        except NoFit:
+            size = 12
+            self.picture_findings.append({"check": "mock_text_overflow", "level": "warn", "slide": self._sid or s.get("id"), "slot": "copy",
+                                          "message": "the copy does not fit its frame at 12 pt: shorten it"})
+        self.ptext(sl, fx + 0.4, y + 0.35, fw - 0.8, bh, make(size))
         self._build(sl, m)
         m = self._mark(sl)
         self.text(sl, fx + 0.4, Y_END - 1.1, fw - 0.8, 0.8, cp["answer"], size=15, bold=True, color=t.accent_on_dark)
@@ -5289,6 +5300,8 @@ def render(deck, inp, out: Path, master: Path | None = None, findings: list | No
         icons.update(r.icons_drawn)
         for sid, lid in r.fell_to.items():   # the web draws the layout the pptx fell to (B2, B3), not the plan's
             icons.setdefault(sid, {"layout": lid, "ids": []})["fell_to"] = lid
+        for sid, pts in r.bleed_pt.items():   # package 49: the web sets a bleed's words at the pptx's sizes, at its top (slide 7 sat lower)
+            icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["bleed_pt"] = pts
         for sid, m in r.mockups.items():   # spec.MOCKUPS: the web draws the same scene in the same box, only where the pptx drew one
             icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["mockup_box"] = m["box"]
     return out
