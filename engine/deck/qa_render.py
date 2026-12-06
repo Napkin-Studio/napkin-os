@@ -64,7 +64,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import spec
-from .theme import LOOK_BODY, LOOK_HEAD, Scale, fit_wf, is_figure
+from .theme import LOOK_BODY, LOOK_HEAD, Scale, char_units, fit_wf, is_figure
 
 EMU_IN = 914400
 MARGIN_IN = 0.5
@@ -186,9 +186,9 @@ def _est_size(tf, width_in: float):
         k = glyph_k(name, bold, text)
         per_line = max(int(avail_pt / (sz * k)), 1)
         lines, cur = 1, 0
-        widest = max(widest, min(len(text) * sz * k, avail_pt))
+        widest = max(widest, min(char_units(text, k) * sz * k, avail_pt))
         for w in text.split():
-            n = len(w)
+            n = char_units(w, k)   # a wide (CJK) character counts about 1 em; Latin: len(w)
             if cur and cur + 1 + n > per_line:
                 lines, cur = lines + 1, n
             else:
@@ -586,7 +586,7 @@ def _word_break(tf, width_in: float) -> str:
         bold = any(r.font.bold for r in p.runs)
         name = next((r.font.name for r in p.runs if r.font.name), "") or ""
         for w in re.split(r"[\s/\u2010-\u2014-]+", text):   # a line may break after a hyphen or a slash: those are not broken words
-            if w and len(w) * sz * glyph_k(name, bold, w) > avail_pt * 1.02:
+            if w and char_units(w, glyph_k(name, bold, w)) * sz * glyph_k(name, bold, w) > avail_pt * 1.02:
                 return w
     return ""
 
@@ -724,10 +724,11 @@ def _line_count(tf, width_in: float) -> int:
         sz = _para_size(p)
         bold = any(r.font.bold for r in p.runs)
         name = next((r.font.name for r in p.runs if r.font.name), "") or ""
-        per_line = max(int(avail_pt / (sz * glyph_k(name, bold))), 1)
+        k = glyph_k(name, bold)
+        per_line = max(int(avail_pt / (sz * k)), 1)
         lines, cur = 1, 0
         for w in text.split():
-            n = len(w)
+            n = char_units(w, k)
             if cur and cur + 1 + n > per_line:
                 lines, cur = lines + 1, n
             else:

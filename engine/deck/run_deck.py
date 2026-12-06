@@ -37,6 +37,7 @@ from pathlib import Path
 from . import picture_controls as pc
 from . import assemble, export_clean, from_production, from_territory, imagegen, images, inputs, intake, look, profiles, qa_render, render_hyperframes, render_pptx, render_web, repair, spec, validate
 from . import theme as themes
+from . import issues as issues_mod
 from . import lean_cap
 from . import runlog
 
@@ -279,7 +280,11 @@ def web_render() -> bool:
 
 
 #: What report.qa says when the PowerPoint was not drawn and looked at (web render mode).
-NO_PPTX_CHECK = "The PowerPoint was not visually checked here (no LibreOffice in this environment): the web deck and the PDF fit their text in the browser."
+NO_PPTX_CHECK = ("The PowerPoint was not visually checked here (no LibreOffice in this environment): its geometry was checked by estimate, and "
+                 "the web deck and the PDF fit their text in the browser down to a floor; a slide whose words still do not fit is on What needs you.")
+#: The geometry checks (qa_render, on the pptx with no PDF) whose findings say a slide's words do not fit; in web render mode no repair loop
+#: takes them, so each such slide is one line on meta.needs_you (pitch_ready.sync_fit_needs).
+WEB_FIT_CHECKS = ("text_overflow", "word_break")
 
 
 def to_pdf(pptx, outdir, timeout: int = 180):
@@ -2162,9 +2167,11 @@ def main(argv=None):
         (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     rep["stages"]["render_pptx"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
 
+    over: set = set()   # web render mode: the slides whose words do not fit (no repair loop takes them there)
     t = time.time()
+    marks = []   # the slides the web deck's fit() is expected to mark over-full (the plan's no_fit: an estimate)
     render_web.render(deck, inp, a.out / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan, icons=icons,
-                      clean=a.clean_export)
+                      clean=a.clean_export, marks=marks)
     if a.hyperframes:
         render_hyperframes.render(deck, inp, a.out / "hyperframes", findings, builds=a.builds, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan)
     rep["stages"]["render_web"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
@@ -2182,6 +2189,13 @@ def main(argv=None):
         rep["stages"]["render_pdf_png"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     else:
         rep["qa"] = NO_PPTX_CHECK
+        over = {m["slide"] for m in marks}
+        if not a.no_qa:   # the geometry checks need no PDF: text_overflow, word_break and min_font by estimate on the pptx (pixels skipped)
+            t = time.time()
+            qa = qa_render.run(pptx, None, a.out, findings, client=a.audience == "client" or a.clean_export)
+            rep["qa_geometry"] = _qa_line(qa["summary"], len(deck["order"]))
+            rep["stages"]["qa_render"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
+            over |= {issues_mod.slide_id_of(n, deck) for n, fs in qa["slides"].items() if any(f.get("check") in WEB_FIT_CHECKS for f in fs)}
 
     # ---- stage h: rendered-slide QA (qa_render.py). It never blocks the build: a finding is only reported. ----
     if not a.no_qa and not web_only:
@@ -2198,6 +2212,10 @@ def main(argv=None):
                 (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
                 _write_working_files(a.out, deck, findings)
     # ---- end stage h ----
+    from . import pitch_ready   # noqa: PLC0415
+    if pitch_ready.sync_fit_needs(deck, over):   # a person's words that overfill a slide (never cut), and in web mode every slide that does not fit
+        (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+        _write_working_files(a.out, deck, findings)
 
     if spec.GRAPHICS:   # deck-graphics: what the FINAL render drew (after any repair round) and, for a deck with no chart or diagram, why
         from . import graphics   # noqa: PLC0415

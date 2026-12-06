@@ -87,6 +87,19 @@ def ratio(aspect: str) -> float:
     return int(w) / int(h)
 
 
+def by_aspect(table: dict, aspect):
+    """``table[aspect]``, or the entry whose aspect key is nearest by log ratio (ties: the table's order): a lookup keyed by aspect is
+    total, so a slot at any spec.IMAGE_ASPECTS entry (3:2 at 4:3 and A4, 1:1) never raises KeyError. An aspect that is no ``w:h`` name
+    takes the table's first entry."""
+    if aspect in table:
+        return table[aspect]
+    try:
+        r = ratio(aspect)
+    except (AttributeError, ValueError, ZeroDivisionError):
+        return next(iter(table.values()))
+    return table[min(table, key=lambda k: abs(math.log(ratio(k) / r)))]
+
+
 #: deck-slide-size: the slot whose picture is drawn at the full slide width (the bleed: full_bleed_statement, cover_bleed), by slide type.
 #: Its words sit on the picture, so at 4:3 and A4 its slot takes the IMAGE_ASPECTS entry nearest the box it fills.
 CANVAS_WIDE_TYPES = ("title", "idea", "real_question")

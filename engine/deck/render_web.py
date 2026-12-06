@@ -426,7 +426,15 @@ def data_uri(aid: str, path: Path) -> str:
 
 
 #: Side picture widths in px on the 1920 by 1080 stage, by aspect (tall pictures are given a height): the web twin of render_pptx.SIDE.
-PIC_SIDE = {"16:9": 560, "4:3": 500, "4:5": 460, "9:16": 360}
+#: Every spec.IMAGE_ASPECTS entry has its width (3:2 between 4:3 and 16:9, 1:1 at the 4:5 width); images.by_aspect keeps any other total.
+PIC_SIDE = {"16:9": 560, "3:2": 530, "4:3": 500, "1:1": 460, "4:5": 460, "9:16": 360}
+#: The text margin beside a side picture whose width class is not in PIC_CSS (added only when a slide uses it, so no older deck changes bytes).
+PIC_SIDE_EXTRA = {530: ".pw530 header,.pw530 .body{margin-right:600px}"}
+
+
+def pic_css(slides_html: str) -> str:
+    """PIC_CSS, and the margin rule of each extra side width (PIC_SIDE_EXTRA) a slide in ``slides_html`` uses."""
+    return PIC_CSS + "".join(css + "\n" for w, css in PIC_SIDE_EXTRA.items() if f" pw{w}" in slides_html)
 
 
 def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: str, deck: dict | None = None) -> tuple:
@@ -454,8 +462,7 @@ def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: s
             return got_framed
     slot, im = got[0]
     a = im["aspect"]
-    w = PIC_SIDE[a]
-    ar = images.ratio(a)
+    w = images.by_aspect(PIC_SIDE, a)
     style = f"width:{w}px;aspect-ratio:{a.replace(':', '/')}"
     return f'<div class="pics side">{fig(slot, im, style)}</div>', f"pic-side pw{w}"
 
@@ -1059,6 +1066,7 @@ h1.title{font:700 calc(var(--s)*60px)/1.12 var(--head);letter-spacing:-.01em;max
 .body{flex:1;min-height:0;overflow:hidden;padding-bottom:12px}
 .col{display:flex;flex-direction:column;gap:calc(var(--s)*26px);min-width:0}
 .split{display:grid;gap:80px;align-items:start}
+.slide{overflow-wrap:anywhere}.split>*,.body>*{min-width:0}
 .split.chart{grid-template-columns:1.25fr 1fr}.split.side{grid-template-columns:1.55fr 1fr}.split.exec{grid-template-columns:.95fr 1fr;height:100%}
 .split.exec>.col:last-child{height:100%}
 footer{display:flex;gap:40px;align-items:center;height:72px;font:400 18px/1 var(--body);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
@@ -1211,10 +1219,12 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 if(qs.has('audience'))document.body.classList.add('audience');
 function scale(box,el){const r=box.getBoundingClientRect(),k=Math.min(r.width/1920,r.height/1080);
   el.style.transform=box===view?`translate(-50%,-50%) scale(${k})`:`scale(${r.width/1920})`;}
+const FIT=[1.16,1.08,1,.93,.86,.8,.74,.7];   // the type scale's ladder; .7 is the floor (render_web.FIT_FLOOR): under it a slide is marked, not shrunk
 function fit(s){const b=s.querySelector('.body');if(!b)return;const was=s.style.visibility;s.style.visibility='hidden';s.style.opacity='0';
   const inside=()=>{const r=b.getBoundingClientRect(),pb=parseFloat(getComputedStyle(b).paddingBottom)||0;   // content never above the body, nor below its padding (a frame's ground is reserved there)
     return [...b.children].every(c=>{const q=c.getBoundingClientRect();return q.top>=r.top-2&&q.bottom<=r.bottom-pb+2;});};
-  for(const k of [1.16,1.08,1,.93,.86,.8,.74,.68,.62,.56,.5,.45]){s.style.setProperty('--s',k);if(b.scrollHeight<=b.clientHeight+2&&b.scrollWidth<=b.clientWidth+2&&inside())break;}
+  let ok=false;for(const k of FIT){s.style.setProperty('--s',k);if(b.scrollHeight<=b.clientHeight+2&&b.scrollWidth<=b.clientWidth+2&&inside()){ok=true;break;}}
+  if(ok){s.removeAttribute('data-fit');s.classList.remove('overfull');}else{s.dataset.fit='over';s.classList.add('overfull');}   // never under the floor, never clipped silently: the slide is marked [data-fit=over] for a print host to collect
   mocks(s);s.style.visibility=was;s.style.opacity='';}
 function mocks(s){ // package 49: a mock-up's copy never runs out of its phone or poster: smaller to 24 px, then plain copy (never clipped)
   s.querySelectorAll('.phone .screen,.poster').forEach(sc=>{const ps=[...sc.querySelectorAll('p:not(.answer)')];const over=()=>sc.scrollHeight>sc.clientHeight+2;
@@ -1436,11 +1446,25 @@ def _brand_css(meta: dict) -> dict:
     return {k: v for k, v in (("head", b.get("head")), ("body", b.get("body")), ("colors", b.get("colors"))) if v}
 
 
+#: The web fit()'s floor (the JS FIT ladder's last rung): a slide whose words do not fit at it is marked ``data-fit="over"`` in the browser
+#: (measured there), never shrunk further and never clipped silently.
+FIT_FLOOR = 0.7
+
+
+def fit_marks(deck: dict) -> list:
+    """The slides whose words do not fit by the build's own pure-Python estimate (the layout plan's no_fit rung, pitch_ready.no_fit):
+    ``[{slide, n, estimated: True}]``. The browser measures the same in fit() and marks the slide; no Chromium runs here."""
+    return [{"slide": sid, "n": deck["order"].index(sid) + 1, "estimated": True} for sid in pitch_ready.no_fit(deck)]
+
+
 @numfmt.keeps_person_words
 def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | None = None, placed: set | None = None, look: bool = True,
-           icons: dict | None = None, clean: bool = False) -> Path:
+           icons: dict | None = None, clean: bool = False, marks: list | None = None) -> Path:
     """Write the deck as one self-contained HTML file at ``out`` (pictures, when given, inline as data URIs). ``icons``: the icons the
-    pptx drew (deck-graphics), drawn here as inline SVG at the same items; None or empty draws none and changes nothing."""
+    pptx drew (deck-graphics), drawn here as inline SVG at the same items; None or empty draws none and changes nothing. ``marks``, when
+    given, is extended with ``fit_marks``: the slides the browser is expected to mark as over-full (an estimate)."""
+    if marks is not None:
+        marks.extend(fit_marks(deck))
     views = slide_views(deck, inp, findings, Path(out).parent, pictures, placed=placed, icons=icons, clean=clean)
     m = deck["meta"]
     shown = set(pitch_ready.presented(deck))   # the one presented cut (validate.presented): the first slide past it opens the part for questions
@@ -1454,7 +1478,7 @@ def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{_a(m["client"])}: {_a(m["project"])}</title>
 <meta name="generator" content="Napkin Deck Maker (render_web)"><link rel="icon" href="data:,">
-<style>{theme_css(**_brand_css(m), look=look)}{PIC_CSS if any(v["cls"] for v in views) else ""}{graphics_css(slides)}{size_css(cv)}</style></head>
+<style>{theme_css(**_brand_css(m), look=look)}{pic_css(slides) if any(v["cls"] for v in views) else ""}{graphics_css(slides)}{size_css(cv)}</style></head>
 <body><div id="app"><div id="view"><div id="bar"></div><div id="stage">
 {slides}
 </div><div id="ov"></div>

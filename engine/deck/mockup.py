@@ -156,14 +156,16 @@ def _k(font: str, bold: bool, text: str) -> float:
 def wrap(text: str, w: float, size: float, font: str = "", bold: bool = False) -> list | None:
     """``text`` greedily wrapped to ``w`` inches at ``size`` pt (a little narrower than the QA's own count, so the QA's estimate holds),
     or None when one word is wider than the line."""
-    per = int(max(w - 0.06, 0.1) * 72 * 0.93 / (size * _k(font, bold, text)))
+    k = _k(font, bold, text)
+    per = int(max(w - 0.06, 0.1) * 72 * 0.93 / (size * k))
     if per < 1:
         return None
+    from .theme import char_units   # noqa: PLC0415  a wide (CJK) character counts about 1 em; Latin: len()
     lines, cur = [], ""
     for word in str(text).split():
-        if len(word) > per:
+        if char_units(word, k) > per:
             return None
-        if cur and len(cur) + 1 + len(word) > per:
+        if cur and char_units(cur, k) + 1 + char_units(word, k) > per:
             lines.append(cur)
             cur = word
         else:

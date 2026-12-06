@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import spec, validate
 from . import theme as themes
-from .render_web import CSS_LAYOUT, LOOK_CSS, PIC_CSS, _e, graphics_css, size_css, slide_views, theme_css
+from .render_web import CSS_LAYOUT, LOOK_CSS, _e, pic_css, graphics_css, size_css, slide_views, theme_css
 
 INTRO = 0.35     # s before the first reveal of a slide
 SETTLE = 1.3     # s for the last reveal of a step to finish (bars and counters are the longest)
@@ -105,7 +105,7 @@ def render(deck, inp, out: Path, findings: list | None = None, builds: bool = Fa
     cv = themes.canvas_of(deck)   # deck-slide-size: the composition at the deck's size (16:9: 1920 x 1080, unchanged)
     W, H = cv.px
     hf = HF_CSS if cv.identity else HF_CSS.replace("width:1920px;height:1080px", f"width:{W}px;height:{H}px")
-    css = theme_css(CSS_LAYOUT + (LOOK_CSS if (spec.LOOK_V2 and look) else "") + hf + (PIC_CSS if pictures else "") + graphics_css(scenes),
+    css = theme_css(CSS_LAYOUT + (LOOK_CSS if (spec.LOOK_V2 and look) else "") + hf + (pic_css(scenes) if pictures else "") + graphics_css(scenes),
                     head="serif", body="system-ui, sans-serif")   # deck-graphics: frames, icons, charts and diagrams carry their own styles here too
     if not cv.identity:
         css += size_css(cv)
