@@ -206,7 +206,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .lib.off{border-style:dashed;background:transparent}
 
 /* screen 2 */
-.build{max-width:1400px;margin:0 auto;padding:24px 32px 64px;display:grid;grid-template-columns:300px minmax(0,1fr) 320px;gap:32px;align-items:start}
+.build{max-width:1400px;margin:0 auto;padding:24px 32px 64px;display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:32px;align-items:start}
 .stage{display:flex;gap:12px;align-items:flex-start;padding:9px 0}
 .ring{width:20px;height:20px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border:1.5px solid var(--line);background:var(--card);color:var(--ink3)}
 .ring.done{border-color:var(--ok-fg);background:var(--ok-fg);color:var(--on-fill)}
@@ -320,15 +320,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .dkstage.nk-asking .gbody{max-height:max(132px,calc(100vh - var(--barh) - var(--dk-sph,184px) * .45 - 330px));overflow:auto}
 .dkstage.nk-asking .gbody.story{max-height:max(330px,calc(100vh - var(--barh) - var(--dk-sph,184px) * .45 - 380px))}
-/* the status card's circle: 60px in a row, enlarged in place (the page script animates the change) while an agent works or the run waits */
-.status .srow{display:flex;align-items:center;gap:14px}
-.status .slot{display:block;position:relative;flex:none;width:60px;height:60px}
-.status.hero .srow{flex-direction:column;text-align:center;gap:12px;padding-top:4px}
-.status.hero .slot{width:130px;height:130px}
-.status .orbb{appearance:none;display:block;border:0;background:none;padding:0;margin:0;border-radius:999px;line-height:0;cursor:pointer}
-.status .say{margin:10px auto 0;min-height:40px;max-width:260px;text-align:center;font-size:13px;line-height:1.5;color:var(--ink3)}
-.status .say.on{color:var(--ink)}
-/* the running Build screen: the status card says who and how, the content box what is being done */
+/* Present's status card says who and how in words; the running Build screen's content box says what is being done */
 .status .sword{margin-top:3px;font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--warn-fg)}
 .status .sword.ok{color:var(--ok-fg)} .status .sword.err{color:var(--ink)}
 .cbox{overflow:hidden}
@@ -517,12 +509,14 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .booth-sw button:hover{color:var(--nd-ink)}
 .booth-sw button[aria-pressed="true"]{background:var(--ag-act);color:var(--ag-act-ink)}
 .booth-sw .sw-ct{flex:none;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 10px/16px var(--font-ui);text-align:center}
-/* the agent's line (role=status): edge to edge, the top of the body; right under the head on Build, under the switch on Review */
-.booth>.side-agent{margin:-4px -18px 0;padding:10px 18px;border-top:1px solid var(--nd-line);border-bottom:1px solid var(--nd-line)}
-.booth>.booth-hd+.side-agent{margin-top:-16px;border-top:0}
-.booth>.side-agent .u-row{flex-wrap:nowrap}
-.booth>.side-agent .dk-st{flex:none;text-align:right}
-.booth>.side-agent .dk-st .sword{margin-top:0}
+/* booth-agent (package 31): the working agent is Brief's and Research's job block (NapkinRoles.sideSet draws and styles it), the
+   panel's own top section, edge to edge at the same 18px bleed: right under the head on Build, under the switch on Review (a little
+   air there, never pulled under the switch). Hidden while no agent works. Only its sphere is let through the page's rules. */
+.booth>.side-agent{--side-bleed:18px;margin-top:-16px}
+.booth>.booth-sw+.side-agent{margin-top:-4px}
+.booth>.side-agent .nk-ag{display:inline-block!important}
+/* the Booth is 340px on Build as on Review: inside its border that keeps the shared block in its row layout (sphere beside the words, as
+   in Brief's 420px Booth); below 320px the engine stacks them, which a 320px column did */
 .bbody{display:flex;flex-direction:column;gap:14px;min-width:0}
 .bbody>*+*{border-top:1px solid var(--line-soft);padding-top:14px}
 .bbody>.card,.bbody>.frost,.bbody>.bview{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
@@ -3105,12 +3099,19 @@ var DeckBooth = (function () {
 
   /** Whether the Booth may hide at window width w (an unknown width may). */
   function canHide(w) { return !(typeof w === 'number' && w < MIN); }
-  /** The next open state for an event {t: 'hide'|'show'|'toggle'|'pick'|'shell', open?} at window width w (Brief's boothStep). */
+  /** How long a hidden Booth waits before it comes in on something new that waits for you (Brief's BOOTH_ASK_MS). */
+  var ASK_MS = 1000;
+  /**
+   * The next state for an event {t: 'hide'|'show'|'toggle'|'pick'|'shell'|'ask'|'arrive', open?, n?} at window width w (Brief's
+   * boothStep): { open, ask (what waits for you), later (ms until a hidden Booth comes in on it: an 'arrive'; 0 for none) }.
+   * booth-agent: a sign-off waiting for you is said as Brief says an agent waiting: its count, and a hidden Booth comes in on it.
+   */
   function step(s, ev, w) {
-    var n = { open: !!(s && s.open) };
+    var ask = s && s.ask > 0 ? s.ask | 0 : 0, n = { open: !!(s && s.open), ask: ask, later: 0 };
     if (!isObj(ev)) return n;
-    if (ev.t === 'shell') { n.open = ev.open !== false; return n; }
-    if (ev.t === 'show' || ev.t === 'pick') { n.open = true; return n; }
+    if (ev.t === 'ask') { n.ask = Math.max(0, ev.n | 0); if (!n.open && n.ask > ask && canHide(w)) n.later = ASK_MS; return n; }
+    if (ev.t === 'shell') { n.open = ev.open !== false; if (!n.open && ask > 0 && canHide(w)) n.later = ASK_MS; return n; }   // hidden on load with something waiting: it comes in
+    if (ev.t === 'show' || ev.t === 'pick' || (ev.t === 'arrive' && ask > 0)) { n.open = true; return n; }
     if (!canHide(w)) return n;
     if (ev.t === 'hide') n.open = false;
     else if (ev.t === 'toggle') n.open = !n.open;
@@ -3286,7 +3287,7 @@ var DeckBooth = (function () {
     try { return L.confirmList(data).open + L.toSupply(data).count; } catch (e) { return 0; }
   }
 
-  return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN };
+  return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS };
 })();
 </script>
 
@@ -4475,9 +4476,10 @@ var DeckBooth = (function () {
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
     var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedFold(list) : '';
-    // one-booth: the Booth is one panel. Its agent line says who works ('Writing', 'Building ...') or that the run waits for you;
+    // one-booth: the Booth is one panel. booth-agent: its top is Brief's job block, shown only while an agent works (boothJob); a
+    // sign-off waiting for you is said as Brief says it, by the Booth's Needs you and its count (boothWaiting), never an agent card.
     // booth-plain: its body is Brief's side tab, plain (buildWhole): where the build is, what needs you, the one main button, folds.
-    var agent = live ? statusCard(who) : gate ? '<div class="side-agent" role="status" data-status="human"><div class="u-strong">Waiting for you</div><div class="mono eyebrow u-plain">' + esc(gv.hold) + '</div></div>' : '';
+    var agent = sideHtml(sideJob = boothJob('build', run, rv, who));
     return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
       '<section>' + main + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
   }
@@ -4518,7 +4520,7 @@ var DeckBooth = (function () {
       var ap = /<button class="btn go big" id="approve"( disabled)?>([^<]*)<\/button>/.exec(acts) || [], wy = /<div class="why" data-(?:beat|g)-why>([^<]+)<\/div>/.exec(acts), off = !!ap[1];
       chip = ['Needs you', 'warn']; right = 'Sign-off ' + gv.n + ' of ' + gv.of;
       button = '<button type="button" class="bmain" data-booth-main data-gate-approve="1"' + (off ? ' disabled' : '') + '>' + (ap[2] || esc(gv.approve)) + '</button>';
-      why = off ? (wy ? wy[1] : esc(gv.body === 'territories' ? 'Pick a territory first.' : 'Finish the sign-off first.')) : esc(gv.next);
+      why = off ? (wy ? wy[1] : esc(gv.body === 'territories' ? 'Pick a territory first.' : 'Finish the sign-off first.')) : esc(gv.hold + '. ' + gv.next);   // booth-agent: the hold words the old agent card said
       if (open.length) first = '<button type="button" class="bfirst" data-booth-go="signoff">Go to the sign-off</button>';
       hint = gv.body === 'beats' ? (view.story ? 'Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. ' : '') + 'Press the i beside a beat to see here where it comes from and any mandatory it carries.'
         : gv.body === 'territories' ? (view.terr ? 'Change a route’s words with ✎, or bring your own route. ' : '') + 'Pick a route and it opens here, with its thought and why it fits.'
@@ -4529,7 +4531,7 @@ var DeckBooth = (function () {
     } else if (rv && rv.kind === 'failed') {
       chip = ['Stopped', 'warn']; button = review(false); why = 'The build stopped before the deck was ready. Try again from the step that stopped.';
     } else if (rv && rv.kind === 'running') {
-      chip = ['Working', 'plain']; button = review(false); why = 'The agents stop at the next sign-off, or when the deck is ready.'; hint = HINT;
+      chip = ['Working', 'plain']; button = review(false); why = 'The agents stop at the next sign-off, or when the deck is ready.'; hint = 'Press the agent at the top to see what it is working on.';   // booth-agent: no circle to press while it works
     } else {
       chip = ['Waiting', 'plain']; button = review(false); why = 'Nothing runs until the deck builder is connected to this document.'; hint = HINT;
     }
@@ -4564,16 +4566,6 @@ var DeckBooth = (function () {
 
   var HINT = 'Press the circle to ask what is happening.';
 
-  /**
-   * The circle in a status card. At 60px it is just the circle (the card says the name and the word, so it is hidden from
-   * screen readers). Enlarged (circleSizeFor) it is a real button that says the agent and the state once, and pressing it
-   * (data-orb) shows a few honest lines under it.
-   */
-  function orbHtml(who, name) {
-    var size = L.circleSizeFor(who), svg = L.circleSvg({ agent: who.agent, to: who.to, activity: who.activity, word: who.word, size: size, aria: 'hidden', progress: stepsDone(who) });
-    if (size === 60) return '<span class="slot">' + svg + '</span>';
-    return '<span class="slot big"><button type="button" class="orbb" data-orb aria-label="' + esc(name + ', ' + who.word + '. Press to ask what is happening.') + '">' + svg + '</button></span>';
-  }
   function nameOf(who) {
     var A = L.AGENTS, a = A[who.agent], b = who.handoff ? A[who.to] : null;
     return { name: a ? a.name + (b ? ' → ' + b.name : '') : 'Agent', role: a ? a.role + (b ? ' → ' + b.role : '') : '' };
@@ -4595,17 +4587,42 @@ var DeckBooth = (function () {
       L.circleSvg({ agent: who.agent, to: who.to, activity: who.activity, word: who.word, size: 'fill', aria: 'hidden', progress: stepsDone(who) }) + '</button></div>' +
       '<p class="say" data-say aria-live="polite">' + HINT + '</p><div class="dkask' + (change ? ' enter' : '') + '">' + inner + '</div></div>';
   }
-  function sayHtml(who) { return L.circleSizeFor(who) === 60 ? '' : '<p class="say" data-say aria-live="polite">' + HINT + '</p>'; }
-
-  /** The Booth's agent line while an agent works (one-booth: Research's side-agent): the circle (60px, or enlarged in place while it works), who (a hand-off names both), their role, the state word, the step. */
-  function statusCard(who) {
-    var n = nameOf(who), name = n.name, role = n.role, big = L.circleSizeFor(who) !== 60;
-    var tone = who.activity === 'complete' ? ' ok' : who.activity === 'error' ? ' err' : '';
-    return '<div class="side-agent status' + (big ? ' hero' : '') + '" role="status" data-status="' + esc(who.activity) + '"><div class="srow">' + orbHtml(who, name) +
-      '<div class="stext"><div class="u-strong">' + esc(name) + '</div>' + (role ? '<div class="note">' + esc(role) + '</div>' : '') +
-      '<div class="sword' + tone + '">' + esc(who.word) + '</div>' +
-      (who.step_index ? '<div class="mono eyebrow u-plain">Step ' + who.step_index + ' of ' + who.step_total + '</div>' : '') +
-      '</div></div>' + sayHtml(who) + '</div>';
+  // ── booth-agent (package 31): the working agent in the Booth, exactly as Brief's side tab and Research's inspector show it ──
+  // One block, <div class="side-agent" id="sideAgent">, at the top of the Booth, drawn by the shared engine (NapkinRoles.side /
+  // sideSet): the sphere in its well with the steps done on its ring, '<ROLE> AGENT', what it is doing, 'step n of N', the working
+  // hairline. It is there only while an agent works: hidden at a sign-off (the Booth's Needs you says that, boothWaiting), on a
+  // failure, when the deck is done and while nothing runs. The roles are the page's own agent keys (AGENT_KEYS), all of them roles
+  // the engine knows. The page is drawn again on every change: render() puts the block it drew last back in place and hands it the
+  // job (sideAgent), so the live sphere is not rebuilt each time and the block folds in and out as Brief's does.
+  var sideJob = null;   // the job the screen being drawn shows, for sideAgent once the page is drawn
+  /** The job the Booth shows: { role, doing, title, status, progress, key, onGo }, or null when no agent is working. */
+  function boothJob(scr, run, rv, who) {
+    if (!rv || rv.kind !== 'running' || !who || !who.agent) return null;
+    var feed = L.isObj(run && run.agent) ? run.agent : null, n = nameOf(who), A = L.AGENTS;
+    var low = function (t) { t = String(t || ''); return t.charAt(0).toLowerCase() + t.slice(1); };
+    var doing = who.handoff && A[who.to] ? 'handing the work to ' + A[who.to].the : low(rv.title || 'working');
+    var status = who.step_index ? 'step ' + who.step_index + ' of ' + who.step_total : feed && feed.waiting === true ? low(who.word) : 'working';
+    if (feed && feed.slow === true && feed.waiting !== true) status += ' · taking longer than usual';
+    return { role: who.agent, doing: doing, title: n.name + (n.role ? ' · ' + n.role : ''), status: status, progress: who.step_index ? Math.round(stepsDone(who) * 1000) / 1000 : undefined,
+      key: who.agent + '|' + rv.stage, onGo: scr === 'review' ? function () { view.screen = 'build'; render(); } : boothToWork };
+  }
+  /** The block as the page draws it: Brief's markup, empty and hidden with no job. Pressing it goes to the work (onGo). */
+  function sideHtml(job) {
+    var open = '<div class="side-agent" id="sideAgent" role="status" aria-live="polite"';
+    if (!job) return open + ' hidden></div>';
+    return open + '>' + (Roles && Roles.side ? Roles.side(job.role, { doing: job.doing, title: job.title, status: job.status, progress: job.progress, go: !!job.onGo })
+      : '<span><b>' + esc((L.AGENTS[job.role] || { name: 'An agent' }).name) + '</b> · ' + esc(job.doing) + '</span>') + '</div>';
+  }
+  /** Once the page is drawn: the block drawn last goes back in place of the new one and gets the job, as Brief's sideAgent does. */
+  function sideAgent(kept) {
+    var el = typeof document.getElementById === 'function' ? document.getElementById('sideAgent') : null;
+    if (!el) return;
+    if (kept && kept !== el && el.parentNode && typeof el.replaceWith === 'function') { el.replaceWith(kept); el = kept; }
+    if (Roles && Roles.sideSet) Roles.sideSet(el, sideJob);
+  }
+  /** Build's job block, pressed: the content box of what is being done into view. */
+  function boothToWork() {
+    try { var b = document.querySelector('main.build .cbox'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* nothing to scroll */ }
   }
 
   /** Under the stage's sphere while the engine is not connected: a short honest prompt, no time and no progress. */
@@ -5034,7 +5051,7 @@ var DeckBooth = (function () {
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
       stage + notesStrip(sl, id, real) + '</section>' +
-      boothAside(approvalLine(ds || approvalWaits()), sw, panel, REVIEW_TAB[tab]) + '</main>';
+      boothAside(sideHtml(sideJob = boothJob('review', s.run, L.runView(s.run, s.deck), L.agentState(s.run))), sw, panel, REVIEW_TAB[tab]) + '</main>';   // booth-agent: an agent at work on this deck (a build under way), else hidden
   }
 
   /** booth-plain: Review's Booth with nothing picked: the deck's state, what needs you (each opens in the Booth), Approve the deck with its reason, folds. */
@@ -5055,19 +5072,13 @@ var DeckBooth = (function () {
       picLine(),
       bHint('Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
   }
-  /** Review's agent line before the deck is finished: the Approval agent is there and waits (its line was missing until the run was done). */
-  function approvalWaits() {
-    var a = L.AGENTS.approval || { name: 'Approval agent', role: '' };
-    return { state: 'waiting', agent: 'approval', name: a.name, role: a.role, activity: 'waiting', word: 'Waiting', by: '', step_index: null, step_total: null };
-  }
-
   // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
   // The right column is the Booth, ONE panel as Research's inspector is (one-booth): its head (Booth, Hide), on Review a view
   // switch, the agent's line, then one body showing what is picked (with a way back) and the view's own content. Picking selects
   // the view it belongs to. Hidden, the column closes and a tab on the right edge brings it back; ] does both, Esc lets go of
   // what is picked. Hidden or shown is the shell's to remember, per person and tool (clan:booth): this frame is sandboxed and its
   // storage throws.
-  var DB = DeckBooth, BOOTH = { open: true };
+  var DB = DeckBooth, BOOTH = { open: true, ask: 0, t: 0 };   // ask: what waits for you (booth-agent, Brief's BOOTH.ask); t: the timer that brings a hidden Booth in
   // Review's views, in the switch's order, and the view each kind of pick opens in (a held-back slide is a slide).
   var REVIEW_TABS = [['slide', 'Slide'], ['evidence', 'Evidence'], ['checks', 'Checks'], ['confirm', 'Needs you'], ['who', 'History']];
   var REVIEW_TAB = {}; REVIEW_TABS.forEach(function (t) { REVIEW_TAB[t[0]] = t[1]; });
@@ -5165,30 +5176,36 @@ var DeckBooth = (function () {
     var ctx = boothCtx(s), m = boothSel('build', s, ctx);
     return boothAside(agent, '', m ? boothView(m, s, 'build') : whole, m ? 'What you picked' : 'Where the build is');
   }
-  /** Review's agent line in the Booth: the Approval agent, its role, its word, then the step or who approved. The line says the name, so its circle is hidden from screen readers. */
-  function approvalLine(ds) {
-    var ok = ds.state === 'approved';
-    var foot = ok && ds.by ? 'Approved by ' + ds.by : ds.step_index ? 'Step ' + ds.step_index + ' of ' + ds.step_total : ds.state === 'waiting' ? 'Once the deck is built' : '';
-    return '<div class="side-agent status" role="status" data-status="' + ds.activity + '" data-deck="' + ds.state + '"><div class="u-row">' +
-      L.circleSvg({ agent: ds.agent, activity: ds.activity, word: ds.word, size: 32, aria: 'hidden' }) +
-      '<div class="u-grow"><div class="u-strong">' + esc(ds.name) + '</div><div class="note">' + esc(ds.role) + '</div></div>' +
-      '<div class="dk-st"><div class="sword' + (ok ? ' ok' : '') + '">' + esc(ds.word) + '</div>' + (foot ? '<div class="mono eyebrow u-plain">' + esc(foot) + '</div>' : '') + '</div></div></div>';
-  }
   /** The tab on the window's right edge while the Booth is hidden, with what waits in it (Review: the confirm list and what to supply). */
   function boothEdge(scr, s, body) {
     if (BOOTH.open || body.indexOf('id="booth"') < 0) return '';
-    var k = scr === 'review' ? DB.waiting(s.raw) : 0;
+    var k = scr === 'review' ? DB.waiting(s.raw) : BOOTH.ask;   // booth-agent: on Build, the sign-off waiting for you
     return '<button type="button" class="booth-edge' + (k ? ' has' : '') + '" id="boothEdge" data-booth="show" aria-controls="booth" aria-expanded="false" aria-label="Open the Booth' + (k ? ', ' + k + ' waiting for you' : '') + '" aria-keyshortcuts="]">' +
       '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"/></svg><span class="booth-lb">Booth</span><span class="booth-ct">' + (k || '') + '</span></button>';
   }
   /** Open or close it for an event (DeckBooth.step); the person's own change is said to the shell. True when it changed. */
   function boothSet(ev) {
-    var was = BOOTH.open;
-    BOOTH.open = DB.step(BOOTH, ev, typeof window.innerWidth === 'number' ? window.innerWidth : null).open;
+    var was = BOOTH.open, n = DB.step(BOOTH, ev, typeof window.innerWidth === 'number' ? window.innerWidth : null);
+    BOOTH.open = n.open; BOOTH.ask = n.ask;
+    if (n.later) { clearTimeout(BOOTH.t); BOOTH.t = setTimeout(function () { if (boothSet({ t: 'arrive' })) render(); }, n.later); }
+    if (BOOTH.open || !BOOTH.ask) clearTimeout(BOOTH.t);
     if (was === BOOTH.open) return false;
     if (ev.t !== 'shell' && inShell) { try { window.parent.postMessage({ type: 'clan:booth', open: BOOTH.open }, '*'); } catch (x) { /* the shell keeps the last it heard */ } }
     return true;
   }
+  /**
+   * booth-agent: what waits for you in the Booth, as Brief's boothWaiting counts it. On Build, an open sign-off: what its checks left
+   * open, else 1 (the sign-off itself). 0 anywhere else: Review's edge tab keeps its own count (DeckBooth.waiting), and a Booth the
+   * person hid on Review stays hidden, since a hidden Booth there is the big slide they asked for.
+   */
+  function boothWaiting(s, scr) {
+    var g = scr === 'build' && s && s.run ? s.run.gate : null;
+    if (!L.isObj(g) || (view.starting && view.starting === g.id)) return 0;   // Approve pressed: on its way, nothing waits any more
+    var open = (Array.isArray(g.checks) ? g.checks : Array.isArray(s.run.checks) ? s.run.checks : []).filter(function (c) { return L.isObj(c) && !c.ok; }).length;
+    return open || 1;
+  }
+  /** Say what waits (Brief's boothAsk): a new count is kept for the edge tab, and a hidden Booth comes in on more waiting. */
+  function boothAsk(n) { if ((n | 0) !== BOOTH.ask) boothSet({ t: 'ask', n: n }); }
   /**
    * Pick something for the Booth; `open` brings a hidden Booth back on it (a slide picked in the rail does not: a hidden Booth is a big slide).
    * On Review a pick selects the view it belongs to (one-booth); `keepView` (stepping through the slides with the arrow keys) leaves the view as it is.
@@ -5273,51 +5290,16 @@ var DeckBooth = (function () {
 
   // ── render and events ─────────────────────────────────────────────────
 
-  // ── the status circle, enlarged in place ──
-  // Every state change draws the page again, so the card's size before it is remembered and the change is played from there: the
-  // circle scales from where it was (it never travels), the card's height follows, the text fades in. 300 ms, ease-out. With
-  // reduced motion there is no size animation: the new size is instant, with a cross-fade.
-  var GROW_MS = 300, GROW_EASE = 'cubic-bezier(.2,.8,.2,1)', pressed = { at: [], i: -1 };
+  // ── the stage's circle, pressed ──
+  // booth-agent: the Booth's own enlarged status circle (and its 300 ms growth) went with the agent card; the working agent there is
+  // the job block, whose fold in and out is the shared engine's (none under reduced motion). The stage's sphere still answers a press.
+  var pressed = { at: [], i: -1 };
   function reducedMotion() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
-  function statusEls() {
-    var app = document.getElementById('app');
-    if (!app || typeof app.querySelector !== 'function') return null;
-    var card = app.querySelector('main.build .side-agent.status'), circle = card && card.querySelector('.nk-ag');
-    if (!circle) return null;
-    return { card: card, circle: circle, size: +circle.getAttribute('data-nk-size') || 0 };
-  }
-  function cardBefore() {
-    try {
-      var e = statusEls(); if (!e) return null;
-      var r = e.circle.getBoundingClientRect();
-      return { size: e.size, h: e.card.offsetHeight, x: r.left, y: r.top, w: r.width };
-    } catch (x) { return null; }
-  }
-  function growCard(b) {
-    try {
-      var e = statusEls();
-      if (!b || !e || !b.size || !e.size || b.size === e.size || typeof e.card.animate !== 'function') return;
-      pressed = { at: [], i: -1 };
-      var text = e.card.querySelector('.stext');
-      if (reducedMotion()) { // instant size, cross-fade
-        e.card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
-        return;
-      }
-      var r = e.circle.getBoundingClientRect(), h1 = e.card.offsetHeight, k = r.width ? b.w / r.width : 1;
-      e.card.style.overflow = 'hidden';
-      var anim = e.card.animate([{ height: b.h + 'px' }, { height: h1 + 'px' }], { duration: GROW_MS, easing: GROW_EASE });
-      anim.onfinish = anim.oncancel = function () { e.card.style.overflow = ''; };
-      e.circle.style.transformOrigin = '0 0';
-      var c = e.circle.animate([{ transform: 'translate(' + (b.x - r.left) + 'px,' + (b.y - r.top) + 'px) scale(' + k + ')' }, { transform: 'none' }], { duration: GROW_MS, easing: GROW_EASE });
-      c.onfinish = c.oncancel = function () { e.circle.style.transformOrigin = ''; };
-      if (text) text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 80, easing: 'ease-out', fill: 'backwards' });
-    } catch (x) { /* no animation: the new size simply stands */ }
-  }
 
-  /** Pressing the enlarged circle: one honest line in turn (who it is, what it does, that it grows and shrinks); pressing too fast gets the shrug. */
+  /** Pressing the stage's circle: one honest line in turn (who it is, what it does, that it grows and shrinks); pressing too fast gets the shrug. */
   function pressOrb() {
     var app = document.getElementById('app');
-    var host = app && typeof app.querySelector === 'function' ? app.querySelector('main.build [data-nk-stage]') || app.querySelector('main.build .card.status') : null;
+    var host = app && typeof app.querySelector === 'function' ? app.querySelector('main.build [data-nk-stage]') : null;
     var circle = host && host.querySelector('.nk-ag');
     if (!circle) return;
     var who = L.agentState(d().run), lines = L.circleSays(who), now = Date.now();
@@ -5350,14 +5332,16 @@ var DeckBooth = (function () {
     stashDraft();
     stashBeat();
     stashFields();
-    var before = cardBefore();
     askWant = null;
+    sideJob = null;
+    boothAsk(boothWaiting(s, scr));   // booth-agent: what waits for you in the Booth, as Brief counts it (the edge tab's count; a hidden Booth comes in)
+    var kept = typeof document.getElementById === 'function' ? document.getElementById('sideAgent') : null;   // the job block drawn last
     var body = scr === 'start' ? start(s) : scr === 'build' ? build(s) : scr === 'review' ? review(s) : presentScreen(s);
     var app = document.getElementById('app');
     app.innerHTML = bar(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden
     sendBar(s, scr);
     askAgain(app); // the stage's sphere rises to ask, or comes back down, only when that changed
-    growCard(before); // the status card's circle grows or shrinks in place when the state changes its size
+    sideAgent(kept); // the Booth's working agent: the block drawn last, put back and given the job (NapkinRoles.sideSet)
     document.title = 'Deck Maker';
     restoreDrafts(s);
     restoreBeat();
