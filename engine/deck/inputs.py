@@ -16,9 +16,12 @@ can report that nothing was dropped (Sai's rule: never drop input).
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import hashlib
 import json
 import re
+import threading
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -371,18 +374,148 @@ def load_brief_clan(clan: Path) -> tuple[dict, dict, list, dict]:
     return brief_from_data(yaml.safe_load(z.read("shared/data.yaml")) or {}, chain or [])
 
 
-def _pdf_pages(path: Path) -> tuple[str, int] | None:
+#: Review A: the most characters of one attached document the deck reads (server.DOC_TEXT_MAX is this number), and of all of them
+#: together; past them the rest is left out and the person is told (doc_note). Before, a long PDF went into every prompt whole.
+DOC_TEXT_MAX = 120_000
+DOCS_TEXT_MAX = 300_000
+#: Seconds pdfinfo may take on a file, and pdftotext on one page: a damaged PDF never hangs a build.
+PDF_INFO_TIMEOUT_S = 30
+PDF_PAGE_TIMEOUT_S = 30
+
+
+def _pdf_pages(path: Path, max_chars: int | None = DOC_TEXT_MAX) -> tuple[str, int] | None:
     """A PDF page by page with pdftotext, each page opened with its [pN] locator, or None when
-    pdftotext is not installed. Returns (text, page count)."""
+    pdftotext is not installed (or pdfinfo does not answer in time). Returns (text, page count). Pages past ``max_chars`` of text are
+    not extracted: they would be cut (doc_cap) anyway. A page pdftotext does not finish in time reads as empty."""
     import subprocess
     try:
-        info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True).stdout
+        info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=PDF_INFO_TIMEOUT_S).stdout
         pages = int(next((l.split()[-1] for l in info.splitlines() if l.startswith("Pages:")), "0"))
-        text = "\n".join(f"[p{n}]\n" + subprocess.run(["pdftotext", "-layout", "-f", str(n), "-l", str(n), str(path), "-"], capture_output=True, text=True).stdout
-                         for n in range(1, pages + 1))
-    except FileNotFoundError:
+        parts, size = [], 0
+        for n in range(1, pages + 1):
+            try:
+                page = subprocess.run(["pdftotext", "-layout", "-f", str(n), "-l", str(n), str(path), "-"], capture_output=True, text=True,
+                                      timeout=PDF_PAGE_TIMEOUT_S).stdout
+            except subprocess.TimeoutExpired:
+                page = ""
+            parts.append(f"[p{n}]\n" + page)
+            size += len(parts[-1]) + 1
+            if max_chars and size > max_chars:
+                break
+        text = "\n".join(parts)
+    except (FileNotFoundError, subprocess.TimeoutExpired, ValueError):
         return None
     return text, pages
+
+
+# ── reading the attached documents for one segment: once per file, inside the cap, an unreadable one left out ──────────────────────
+#: What the server sets around run_deck.main on the segment's thread (``reading``): where read texts are kept, the cap's check and
+#: spend for a paid page read, and the notes the person reads. Unset (a command-line run): no cache, no cap, notes only on the doc.
+_RUN = threading.local()
+
+
+@contextlib.contextmanager
+def reading(cache: Path | None = None, check=None, spend=None, transcribe=None):
+    """For the block, on this thread: ``cache`` a folder where each attached file's read text is kept by its content hash (a scan is read
+    by the model once per document, not on every run_deck.main of a straight-through build); ``check()`` is asked before each paid page
+    read (it raises to stop: the cost cap, a stop); ``spend(usd, what)`` gets each one's cost (the cap and the spend ledger);
+    ``transcribe`` replaces the page reader (tests). Yields the list of notes ({key, name, kind, ...}) the reads leave for the person."""
+    prev = {k: getattr(_RUN, k, None) for k in ("cache", "check", "spend", "transcribe", "notes")}
+    notes: list = []
+    _RUN.cache, _RUN.check, _RUN.spend, _RUN.transcribe, _RUN.notes = cache, check, spend, transcribe, notes
+    try:
+        yield notes
+    finally:
+        for k, v in prev.items():
+            setattr(_RUN, k, v)
+
+
+def doc_note(kind: str, name: str, pages: int | None = None, of: int | None = None, chars: int | None = None) -> str:
+    """The person's one line about an attached file the deck did not read whole: ``cut`` (only the first pages or characters were read),
+    ``skipped`` (it could not be read and was left out) or ``over`` (the documents before it filled what the deck reads)."""
+    if kind == "skipped":
+        return f"{name} could not be read and was left out."
+    if kind == "over":
+        return f"{name} was left out: the documents before it already fill what the deck reads at once."
+    if pages:
+        return f"Only the first {pages} of {of} pages of {name} were read." if of and of > pages else f"Only the first {pages} pages of {name} were read."
+    return f"Only the first {chars:,} characters of {name} were read."
+
+
+def doc_cap(d: dict, limit: int) -> dict | None:
+    """Cut one read document to ``limit`` characters, at the start of a page where it has pages (whole pages only, unless the first page
+    alone is longer). Changes ``d`` (text, chars, note, cut) and returns the note's parts, or None when nothing was cut."""
+    text = d.get("text") or ""
+    if len(text) <= limit:
+        return None
+    marks = [m.start() for m in re.finditer(r"(?m)^\[p\d+\]$", text)]
+    at = max((i for i in marks if 0 < i <= limit), default=None)
+    if at is not None:
+        kept = text[:at].rstrip()
+        parts = {"kind": "cut", "pages": sum(1 for i in marks if i < at), "of": d.get("pages") or len(marks)}
+    else:
+        kept = text[:limit]
+        parts = {"kind": "cut", "chars": limit}
+    d.update(text=kept, chars=len(kept), cut=True, note=doc_note(name=d.get("name") or "the document", **parts))
+    return parts
+
+
+def _note(key: str, name: str, **parts) -> None:
+    notes = getattr(_RUN, "notes", None)
+    if notes is not None:
+        notes.append({"key": key, "name": name, **parts})
+
+
+def _paid_check() -> None:
+    check = getattr(_RUN, "check", None)
+    if check:
+        check()
+
+
+def _transcriber():
+    return getattr(_RUN, "transcribe", None) or claude_transcribe
+
+
+def read_doc(key: str, path: Path) -> dict | None:
+    """One attached document, read once per document: from the cache (by the file's content hash) when it was read before, else read
+    (load_doc) and kept. An unreadable file is None, with a ``skipped`` note (it is cached too, so a scan nobody can read is not paid for
+    again on every segment). A stop raised by the cap or a person goes on up."""
+    path = Path(path).expanduser()
+    cache = getattr(_RUN, "cache", None)
+    entry = None
+    if cache:
+        try:
+            h = hashlib.sha256(path.read_bytes()).hexdigest()
+            entry = Path(cache) / f"{h}.json"
+            got = json.loads(entry.read_text()) if entry.exists() else None
+        except (OSError, ValueError):
+            got = None
+        if isinstance(got, dict) and (isinstance(got.get("text"), str) or got.get("unreadable")):
+            if got.get("unreadable"):
+                _note(key, path.name, kind="skipped")
+                return None
+            return {**got, "name": path.name}
+    try:
+        d = load_doc(path)
+    except ValueError as e:   # no readable text: a scan nobody could read, an empty file. Left out and said, never a failed build
+        print(f"[!] {path.name}: left out ({e})", file=__import__("sys").stderr)
+        _keep(entry, {"unreadable": True})
+        _note(key, path.name, kind="skipped")
+        return None
+    _keep(entry, d)
+    return d
+
+
+def _keep(entry: Path | None, rec: dict) -> None:
+    if entry is None:
+        return
+    try:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        tmp = entry.with_suffix(f".{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(rec, ensure_ascii=False))
+        tmp.replace(entry)
+    except OSError:
+        pass
 
 
 #: Most pages of a scanned PDF that Claude transcribes (a longer scan is cut here and the note says so).
@@ -403,14 +536,23 @@ def claude_transcribe(png: bytes, label: str = "page") -> str:
     except Exception as e:   # noqa: BLE001
         print(f"[i] {label}: Claude could not read the page: {type(e).__name__}", file=__import__("sys").stderr)
         return ""
+    spend = getattr(_RUN, "spend", None)
+    if spend:   # review A: a page read is a paid call: it counts in the deck's cap and its spend ledger
+        try:
+            import price_table   # noqa: PLC0415 (engine/price_table.py)
+            u = getattr(msg, "usage", None)
+            spend(price_table.usd(HAIKU_ALIAS, getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0), "transcribe")
+        except (ImportError, AttributeError, TypeError, ValueError):
+            pass
     return "".join(b.text for b in msg.content if getattr(b, "type", None) == "text").strip()
 
 
 def scan_text(path: Path, transcribe=None) -> tuple[str, int]:
     """The text of a scanned PDF (or a picture) read page by page by Claude: ``[pN]`` per page, and the page count."""
     import io   # noqa: PLC0415
-    transcribe = transcribe or claude_transcribe
+    transcribe = transcribe or _transcriber()
     if path.suffix.lower() != ".pdf":
+        _paid_check()
         return "[p1]\n" + transcribe(path.read_bytes(), path.name), 1
     import pypdfium2 as pdfium   # noqa: PLC0415 (ships with pdfplumber)
     doc = pdfium.PdfDocument(str(path))
@@ -420,6 +562,7 @@ def scan_text(path: Path, transcribe=None) -> tuple[str, int]:
         for i in range(min(n, SCAN_PAGES_MAX)):
             buf = io.BytesIO()
             doc[i].render(scale=150 / 72).to_pil().save(buf, format="PNG")
+            _paid_check()   # each page is a paid call: the cap (or a stop) is asked first
             parts.append(f"[p{i + 1}]\n" + transcribe(buf.getvalue(), f"{path.name} p{i + 1}"))
     finally:
         doc.close()
@@ -454,6 +597,8 @@ def load_doc(path: Path) -> dict:
                 if len(re.sub(r"\[p\d+\]|\s", "", got_text)) > len(re.sub(r"\[p\d+\]|\s", "", text)):
                     text, pages = got_text, got_pages
                     out["transcribed"] = "Claude read the scanned pages"
+                    if got_pages > SCAN_PAGES_MAX:   # the scan was read as far as SCAN_PAGES_MAX: the person is told (load)
+                        out["scan_read"] = SCAN_PAGES_MAX
         out["pages"] = pages
     elif suffix == ".pptx":   # package 61: a PowerPoint slide by slide, each slide opened with its [pN] locator (cite it as doc:<key>#pN)
         text, pages = pptx_text(path)
@@ -688,10 +833,25 @@ def load(brief: Path | None, research: Path | None = None, doc_facts: Path | Non
         inp.facts, inp.findings, inp.sources, inp.docs = r["facts"], r["findings"], r["sources"], r["docs"]
         inp.rejected_pins, inp.research_doc_id, inp.research_title = r["rejected_pins"], r["doc_id"], r["title"]
         cov.update(_research_coverage(inp, r["chain_len"]))
+    left = DOCS_TEXT_MAX
     for key, path in docs or []:
         if key in inp.docs:
             raise ValueError(f"document key {key!r} is used twice: each document needs its own key")
-        inp.docs[key] = load_doc(path)
+        d = read_doc(key, path)   # once per document (cached by content), an unreadable file left out with a note, never a failed build
+        if d is None:
+            continue
+        name = d.get("name") or Path(path).name
+        if left <= 0:   # the documents before it fill what the deck reads at once
+            _note(key, name, kind="over")
+            continue
+        if d.get("scan_read"):
+            d["note"] = doc_note("cut", name, pages=d["scan_read"], of=d.get("pages"))
+            _note(key, name, kind="cut", pages=d["scan_read"], of=d.get("pages"))
+        cut = doc_cap(d, min(DOC_TEXT_MAX, left))
+        if cut:
+            _note(key, name, **cut)
+        left -= d.get("chars") or len(d.get("text") or "")
+        inp.docs[key] = d
     if docs:
         cov["docs"] = {k: d["chars"] for k, d in inp.docs.items()}
     if doc_facts and Path(doc_facts).exists():

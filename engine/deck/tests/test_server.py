@@ -217,7 +217,8 @@ def test_live_stops_at_the_cap_before_it_spends_more(tmp_path):
         time.sleep(0.05)
     with pytest.raises(srv.Refused) as e:
         s.run({"doc": "d", "inputs": INPUTS, "mode": "live", "approvals": {"storyline": {"decision": "approve"}}, "render": False})
-    assert e.value.status == 402 and e.value.kind == "cost_cap" and "NAPKIN_DECK_MAX_USD" in e.value.message
+    assert e.value.status == 402 and e.value.kind == "cost_cap" and e.value.message == srv.COST_CAP
+    assert "NAPKIN_DECK_MAX_USD" not in e.value.message, "the person reads plain words, never the setting's name"
 
 
 def test_the_cap_adds_what_each_call_cost_and_refuses_the_next():

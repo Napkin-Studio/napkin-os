@@ -26,7 +26,7 @@ from pathlib import Path
 from .refs import NUM, numbers_in
 from .storyline_edit import EditRefused, clean_title, who
 
-__all__ = ["LEDGER", "EditRefused", "act", "check_request", "entries", "guard", "view"]
+__all__ = ["LEDGER", "EditRefused", "act", "check_request", "directions_in", "entries", "figures_in", "guard", "view"]
 
 LEDGER = "line_rewrites.json"
 #: The longest line the page sends to be written again, and the longest note with it.
@@ -46,6 +46,66 @@ SYSTEM = (
     "3. Follow the note wherever it does not break rule 1 or 2.\n"
     "4. One line, about as long as the old one or shorter; plain words a client reads; no placeholder words.\n"
     "Return one JSON object only: {\"line\": \"<the new line>\"}.")
+
+
+_CUR_BEFORE = re.compile(r"(US\$|[£$€¥]|\b(?:GBP|USD|EUR)\s?)\s?$")
+_SCALE = re.compile(r"\s?(thousand|million|billion|trillion)\b|(k|m|mn|bn|b|tn)\b", re.I)
+_UNIT = re.compile(r"\s?(?:(%)|(per\s?cent|percent|pct)\b|(percentage\s+points?|points?|pts?|pp)\b|(x|times)\b)", re.I)
+_CUR_AFTER = re.compile(r"\s?(pounds?|sterling|dollars?|euros?|GBP|USD|EUR)\b", re.I)
+_CURRENCY = {"£": "GBP", "$": "USD", "us$": "USD", "€": "EUR", "¥": "JPY", "gbp": "GBP", "usd": "USD", "eur": "EUR", "pound": "GBP",
+             "pounds": "GBP", "sterling": "GBP", "dollar": "USD", "dollars": "USD", "euro": "EUR", "euros": "EUR"}
+_SCALES = {"thousand": "k", "k": "k", "million": "m", "m": "m", "mn": "m", "billion": "bn", "b": "bn", "bn": "bn", "trillion": "tn", "tn": "tn"}
+_UP = frozenset("grew grow grows growing growth rose rise rises rising risen increase increased increases increasing gain gained gains "
+                "climb climbed climbs jump jumped jumps surge surged soar soared boost boosted higher".split())
+_DOWN = frozenset("fell fall falls falling fallen drop dropped drops dropping decline declined declines declining decrease decreased decreases "
+                  "decreasing lost loss losses shrank shrink shrinks shrunk slump slumped dip dipped dips plunge plunged lower".split())
+
+
+def figures_in(text: str) -> list[tuple]:
+    """Each figure of a text with what it counts, in order, repeats kept: ``(as written, (currency, value, scale, unit))``.
+
+    ``£1.2m`` is ('GBP', 1.2, 'm', ''), ``2 million people`` (None, 2.0, 'm', ''), ``10%`` and ``10 per cent`` (None, 10.0, '', '%'),
+    ``10 points`` (None, 10.0, '', 'pt'), ``3x`` (None, 3.0, '', 'x'); ``1,200`` and ``1200`` are the same figure."""
+    text = str(text or "")
+    out = []
+    for m in NUM.finditer(text):
+        try:
+            val = float(m.group(0).replace(",", ""))
+        except ValueError:
+            continue
+        start, end = m.start(), m.end()
+        cur = None
+        c = _CUR_BEFORE.search(text[max(0, start - 5):start])
+        if c:
+            cur = _CURRENCY.get(c.group(1).strip().lower())
+            start -= len(c.group(0))
+        if start > 0 and text[start - 1] in "-\u2212" and (start < 2 or not text[start - 2].isalnum()):
+            val, start = -val, start - 1
+        scale = ""
+        sc = _SCALE.match(text, end)
+        if sc:
+            scale, end = _SCALES[(sc.group(1) or sc.group(2)).lower()], sc.end()
+        unit = ""
+        u = _UNIT.match(text, end)
+        if u:
+            unit, end = ("%" if (u.group(1) or u.group(2)) else "pt" if u.group(3) else "x"), u.end()
+        ca = _CUR_AFTER.match(text, end)
+        if ca and cur is None:
+            cur, end = _CURRENCY.get(ca.group(1).lower()), ca.end()
+        out.append((text[start:end].strip(), (cur, val, scale, unit)))
+    return out
+
+
+def directions_in(text: str) -> set:
+    """``{'up', 'down'}``: which way the text says its figures went (grew, rose, fell, dropped; ``up``/``down`` next to a figure)."""
+    words = re.findall(r"[a-z]+|\d", str(text or "").lower())
+    got = set()
+    for i, w in enumerate(words):
+        if w in _UP or (w == "up" and any(x.isdigit() for x in words[max(0, i - 2):i + 3])):
+            got.add("up")
+        if w in _DOWN or (w == "down" and any(x.isdigit() for x in words[max(0, i - 2):i + 3])):
+            got.add("down")
+    return got
 
 
 def _tokens(text: str) -> list[str]:
@@ -104,6 +164,40 @@ def guard(before: str, after) -> str:
     added = [t for t in _tokens(line) if float(t.replace(",", "")) not in old]
     if added:
         raise EditRefused(f"the new words added {_say(added)}, which the line's sources do not give, so the line stays as it is")
+    # the same numbers, each with what it counts: its currency, scale (m, bn, million) and unit (%, points, x), as often as before
+    fo, fn = figures_in(before), figures_in(line)
+    left = [k for _, k in fn]
+    lost = []
+    for shown, k in fo:
+        if k in left:
+            left.remove(k)
+        else:
+            lost.append((shown, k))
+    extra = [(shown, k) for shown, k in fn if k in left and not left.remove(k)]
+    changed = []
+    for shown, k in lost:
+        twin = next((x for x in extra if x[1][1] == k[1]), None)
+        if twin:
+            extra.remove(twin)
+            changed.append(f"{shown} to {twin[0]}")
+    if changed:
+        raise EditRefused(f"the new words changed {_say(changed)}, so the line stays as it is: writing a line again keeps every figure as written,"
+                          " with its currency, scale and unit")
+    if lost:
+        raise EditRefused(f"the new words gave {_say([x[0] for x in lost])} fewer times than the line does, so the line stays as it is")
+    if extra:
+        raise EditRefused(f"the new words gave {_say([x[0] for x in extra])} more times than the line does, so the line stays as it is")
+    if fo:
+        was, now = directions_in(before), directions_in(line)
+        say = {"up": "went up", "down": "went down"}
+        if now - was and was - now:
+            raise EditRefused(f"the new words say the figures {' and '.join(say[x] for x in sorted(now - was))} where the line says they "
+                              f"{' and '.join(say[x] for x in sorted(was - now))}, so the line stays as it is")
+        if now - was:
+            raise EditRefused(f"the new words say the figures {' and '.join(say[x] for x in sorted(now - was))}, which the line does not say, "
+                              "so the line stays as it is")
+        if was - now:
+            raise EditRefused(f"the new words no longer say the figures {' and '.join(say[x] for x in sorted(was - now))}, so the line stays as it is")
     return line
 
 

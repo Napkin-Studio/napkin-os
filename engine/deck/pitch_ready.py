@@ -715,6 +715,54 @@ def list_removed_figures(deck: dict) -> list:
     return list_lines(deck, lines)
 
 
+#: meta.needs_you ``check`` tags of the fit lines: Needs-you items only (no validate check id, so no contract that enumerates check ids
+#: changes), replaced on every sync_fit_needs.
+FIT_NEEDS, PERSON_NEEDS = "words_fit", "person_overfill"
+
+
+def person_words(s: dict) -> bool:
+    """True when a person typed words on the slide (slide_edit's ``person`` stamp: ``title_person``, a block's or an item's ``person``)."""
+    if s.get("title_person"):
+        return True
+    for b in s.get("blocks") or []:
+        if not isinstance(b, dict):
+            continue
+        if b.get("person"):
+            return True
+        if any(isinstance(it, dict) and it.get("person") for it in (b.get("items") or [])):
+            return True
+    return False
+
+
+def no_fit(deck: dict) -> list:
+    """The presented slides the layout plan's fit ladder ended at its no_fit rung (layouts.plan: ``layout.fit.rung``): the words do not
+    fit by its estimate, even with every point that may move in the notes. An estimate (render_pptx's probe), not a measure."""
+    return [sid for sid in presented(deck) if (((deck["slides"].get(sid) or {}).get("layout") or {}).get("fit") or {}).get("rung") == "no_fit"]
+
+
+def sync_fit_needs(deck: dict, over=()) -> bool:
+    """Make ``meta.needs_you``'s fit lines this deck's: drop the earlier ones, then one per presented slide, in plain words. A slide a
+    person's typed words overfill (``person_words`` and the plan's ``no_fit``; their words are never cut) says so; any other slide in
+    ``over`` (the slides whose words do not fit: in web render mode, no_fit and the geometry checks, which no repair loop takes there)
+    asks for a shorter text. Returns True when the list changed."""
+    meta = deck.setdefault("meta", {})
+    before = list(meta.get("needs_you") or [])
+    kept = [x for x in before if not (isinstance(x, dict) and x.get("check") in (FIT_NEEDS, PERSON_NEEDS))]
+    if kept or "needs_you" in meta:
+        meta["needs_you"] = kept
+    full, over = set(no_fit(deck)), set(over or ())
+    order = deck["order"]
+    for sid in presented(deck):
+        n = order.index(sid) + 1
+        if sid in full and person_words(deck["slides"][sid]):
+            add_needs(deck, "check", f"Your words overfill slide {n}: shorten them or move one to the notes.", sid, check=PERSON_NEEDS)
+        elif sid in over:
+            add_needs(deck, "check", f"The words on slide {n} do not fit; shorten them or move one to the notes.", sid, check=FIT_NEEDS)
+    if not meta.get("needs_you") and not before:
+        meta.pop("needs_you", None)
+    return meta.get("needs_you", []) != before
+
+
 def list_lines(deck: dict, lines: list, kind: str = "check") -> list:
     """Put ``lines`` on the needs-a-person list after needs_person built it: onto its appendix slide (past NEEDS_PERSON_MAX, into that slide's
     notes) and the cover's notes. With no list yet, needs_person builds one with them. Under the reserve rule each line goes to

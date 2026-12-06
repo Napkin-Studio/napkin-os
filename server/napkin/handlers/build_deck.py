@@ -374,7 +374,7 @@ def start(req, caps, settings, jid):
     prompt = inputs.get("prompt") if isinstance(inputs.get("prompt"), dict) else {}
     docs = documents_of(inputs, req.clan)
     if not str(prompt.get("text") or "").strip() and not docs:   # package 60: a readable document alone builds a polished deck of it
-        raise bad("give the deck something to build from: inputs.prompt.text is empty and no readable document is attached")
+        raise bad("give the deck something to build from: write what the deck is for, or attach a document it can read")
     port = eng.port_for(settings)
     if port is None:
         raise TaskError(503, "engine_unavailable", "no deck engine is configured for this middleware (NAPKIN_DECK_ENGINE_URL)")

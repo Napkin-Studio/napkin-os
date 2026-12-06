@@ -150,6 +150,36 @@ class Middleware:
                              change, job.caps,
                              job.hits if job.state == "done" else [])
 
+    def cancel_deck(self, scope, doc, clan) -> dict:
+        """cancel_deck (middleware-api.md §12): stop this document's Deck build without knowing its job id. Each unfinished build_deck
+        job of the document is cancelled (it asks the engine to stop and goes on reading it until the segment has stopped); with none
+        (the middleware restarted, or the page lost the job) the engine is asked directly. The reply is the job's, as cancel_job's is,
+        or a finished short job carrying the engine's run as it stands. Writes nothing itself."""
+        from .deck import engine as eng
+        running = self.jobs.unfinished(scope, doc, ("build_deck",))
+        for job in running:
+            if job.cancel():
+                log.info("%s %s cancelled (cancel_deck)", job.task, job.id)
+        if running:
+            return self.brief_envelope(running[0], running[0].reply_change(clan))
+        port = eng.port_for(self.settings)
+        if port is None:
+            raise TaskError(503, "engine_unavailable", "no deck engine is configured for this middleware (NAPKIN_DECK_ENGINE_URL)")
+        try:
+            view = port.cancel(doc)
+        except eng.EngineError as e:
+            if e.status == 404:   # no run of this document on the engine: nothing to stop
+                view = None
+            else:
+                raise TaskError(e.status if 400 <= e.status < 500 else 502, e.etype, e.message) from e
+        state = (view or {}).get("state")
+        summary = {"building": "Stopping: the step under way finishes first, then the build stops. What was written is kept.",
+                   None: "Nothing is building on this document."}.get(state, "Nothing is building on this document.")
+        caps = self.caps("cancel_deck@1.0")
+        job = {"id": self.jobs.new_id(), "state": "done", "progress": {"done": 1, "total": 1}, "started_at": iso(), "finished_at": iso(), "error": None}
+        result = {"summary": summary, "engine": {"state": state, "mode": (view or {}).get("mode"), "notices": list((view or {}).get("notices") or [])}}
+        return self.envelope("cancel_deck", "cancel_deck@1.0", job, result, None, caps)
+
     # -- dispatch -----------------------------------------------------------
     def handle(self, body) -> dict:
         if not isinstance(body, dict):
@@ -174,6 +204,8 @@ class Middleware:
             raise bad("clan.id is required: a change is computed for one document")
         doc = clan["id"]
         scope = self.settings.scope
+        if task == "cancel_deck":
+            return self.cancel_deck(scope, doc, clan)
         if task in ("job_status", "cancel_job"):
             job = self.jobs.get(inp.get("job_id"), scope, doc)
             if task == "cancel_job":
@@ -234,8 +266,10 @@ class Middleware:
             jid = self.jobs.new_id()
             caps.bind_job(jid)
             job = mod.start(req, caps, self.settings, jid)  # validates: a 400 or 503 before a 409
-            if self.jobs.unfinished(scope, doc, ("build_deck",)):
-                raise TaskError(409, "job_state", "a build_deck job on this document is still running; one segment of a run at a time")
+            running = self.jobs.unfinished(scope, doc, ("build_deck",))
+            if running:   # error.job_id: the running job, so a page that lost it (a new tab, a reload) attaches with job_status
+                raise TaskError(409, "job_state", "a build_deck job on this document is still running; one segment of a run at a time",
+                                {"job_id": running[0].id})
             self.jobs.add(job)
             job.start()
             first = {**job.view(), "state": "queued", "progress": {"done": 0, "total": 1}, "stage": "build", "finished_at": None, "error": None}
@@ -329,8 +363,8 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
     app = FastAPI(title="napkin-middleware", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.mw = mw
 
-    def err(status, etype, message):
-        return JSONResponse({"error": {"type": etype, "message": message}}, status_code=status)
+    def err(status, etype, message, extra=None):
+        return JSONResponse({"error": {**(extra or {}), "type": etype, "message": message}}, status_code=status)
 
     @app.get("/healthz")
     def healthz():
@@ -358,7 +392,7 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
             out = await anyio.to_thread.run_sync(mw.handle, body)
         except TaskError as e:
             log.info("%s %s %s", e.status, task, e.etype)
-            return err(e.status, e.etype, e.message)
+            return err(e.status, e.etype, e.message, getattr(e, "extra", None))
         except Exception as e:
             log.error("500 %s %s: %s", task, type(e).__name__, e, exc_info=True)
             return err(500, "internal", "the middleware failed to handle this task")

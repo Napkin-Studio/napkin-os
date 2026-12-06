@@ -258,7 +258,8 @@ def test_cost_cap_is_reported_as_not_retryable(rig, fault, stage):
     v = r.go()
     assert v["state"] in ("failed", "refused"), f"the run ended {v['state']}"   # refused: the cap was already spent when Build was pressed
     assert v["error"]["retryable"] is False, v["error"]
-    assert "cap" in v["error"]["message"].lower()
+    assert "spending limit" in v["error"]["message"].lower() and "NAPKIN_DECK" not in v["error"]["message"]
+    assert v["error"].get("kind") == "cost_cap" or v["state"] == "refused"
     assert set(BEFORE[stage]) - {"fit.json", "e_copy.json"} <= r.stage_files() or stage == "red_team", "written stages were dropped"
     assert STAGE_FILE[stage] not in r.stage_files()
     assert not r.has_deck() or stage == "red_team"
