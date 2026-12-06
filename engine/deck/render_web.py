@@ -50,6 +50,41 @@ def _e(t) -> str:
     return _STRIKE.sub(r"<s>\1</s>", html.escape(numfmt.format_text(str(t)), quote=True)).replace("~~", "")   # money as people write it, at render time only
 
 
+def _pa(part) -> str:
+    """Package 64: the ``data-part`` attribute of a part the person can pick on the slide ('' for none): ``s04.title``, ``s04.b2`` (block 2 of
+    the slide's blocks in deck.json), ``s04.b2.i3`` (item 3 of that block, a table's row 3), ``s04.picture`` (a picture's slot). The ids come
+    from deck.json's slide ids and block and item positions, never from the markup, so a rebuild keeps them."""
+    return f' data-part="{_a(part)}"' if part else ""
+
+
+def _bp(b) -> str | None:
+    """The part id of a shown block (``_tagged``), or None (a line the renderer adds, such as the illustrative quote's label)."""
+    return b.get("_part") if isinstance(b, dict) else None
+
+
+def _ip(b, n: int) -> str | None:
+    """The part id of the ``n``-th item (or row) a shown block still shows, or None."""
+    ps = b.get("_iparts") if isinstance(b, dict) else None
+    return ps[n] if ps and 0 <= n < len(ps) else None
+
+
+def _tagged(sid: str, s: dict, audience: str) -> list:
+    """``spec.shown_blocks`` with each block's part id (``_part``) and its shown items' ids (``_iparts``): the positions in deck.json, so an
+    item the plan moved to the notes leaves a gap rather than renumbering the rest. The slide in deck.json is not changed."""
+    moved = spec.moved_map(s, audience)
+    out = spec._shown({**s, "blocks": [{**b, "_part": f"{sid}.b{bi}"} for bi, b in enumerate(s["blocks"])]}, audience, moved)
+    for b in out:
+        if not b.get("_part"):
+            continue
+        bi = int(b["_part"].rsplit(".b", 1)[1])
+        src = s["blocks"][bi]
+        seq = src.get("items") if isinstance(src.get("items"), list) else src.get("rows") if isinstance(src.get("rows"), list) else None
+        if seq is not None:
+            gone = moved.get(bi) or set() if isinstance(src.get("items"), list) else set()
+            b["_iparts"] = [f"{b['_part']}.i{k}" for k in range(len(seq)) if k not in gone]
+    return out
+
+
 def chart_rows(series: list, inp) -> list:
     """(label, display value, bar width 0-100, number, suffix) per bar, values from fact refs."""
     rows = []
@@ -144,8 +179,9 @@ def mock_overflow(s: dict) -> str | None:
 class _Slide:
     """Builds one slide's markup, handing out reveal delays (ms) and build steps (one per block)."""
 
-    def __init__(self, inp):
+    def __init__(self, inp, sid: str | None = None):
         self.inp, self.t, self.f = inp, 0, 0
+        self.sid = sid       # package 64: the slide's id, for the title's data-part
         self.last = {0: 0}   # build step -> latest reveal delay in it (ms)
         self.icons = None    # deck-graphics: the ids of the icons the pptx drew on this slide, in item order (None: none)
 
@@ -156,14 +192,19 @@ class _Slide:
         from . import graphics   # noqa: PLC0415
         return graphics.icon_svg(self.icons[i], size_in)
 
-    def rv(self, cls, inner, tag="div", gap=140, attrs=""):
-        """One revealing element: delay from the running clock, build step from the current block."""
+    def tp(self) -> str | None:
+        """The title's part id (``s04.title``), or None on a probe."""
+        return f"{self.sid}.title" if self.sid else None
+
+    def rv(self, cls, inner, tag="div", gap=140, attrs="", part=None):
+        """One revealing element: delay from the running clock, build step from the current block (``part``: its data-part, package 64)."""
+        attrs += _pa(part)
         d = self.t
         self.t += gap
         self.last[self.f] = max(self.last.get(self.f, 0), d)
         return f'<{tag} class="rv {cls}" style="--d:{d}ms" data-d="{d}" data-f="{self.f}"{attrs}>{inner}</{tag}>'
 
-    def words(self, text, cls, tag="p", gap=38):
+    def words(self, text, cls, tag="p", gap=38, part=None):
         """Text revealed word by word (big statements and dark-slide titles)."""
         out = []
         for w in str(text).split():
@@ -171,7 +212,7 @@ class _Slide:
             self.last[self.f] = max(self.last.get(self.f, 0), self.t)
             self.t += gap
         self.t += 120
-        return f'<{tag} class="ws {cls}" data-f="{self.f}">{" ".join(out)}</{tag}>'
+        return f'<{tag} class="ws {cls}" data-f="{self.f}"{_pa(part)}>{" ".join(out)}</{tag}>'
 
     def blocks(self, blocks):
         """Markup for a list of blocks, each its own build step."""
@@ -184,39 +225,40 @@ class _Slide:
             return ""
         self.f += 1
         hum = (" human" if b.get("human") else "") + (" internal" if b.get("internal") else "")
+        p = _bp(b)
         if k == "statement":
-            return self.words(t, "b-statement" + hum)
+            return self.words(t, "b-statement" + hum, part=p)
         if k == "quote":
-            return self.rv("b-quote" + hum, _e(t), "blockquote", 200)
+            return self.rv("b-quote" + hum, _e(t), "blockquote", 200, part=p)
         if k in ("text", "small", "callout"):
-            return self.rv(f"b-{k}{hum}", _e(t), "div" if k == "callout" else "p")
+            return self.rv(f"b-{k}{hum}", _e(t), "div" if k == "callout" else "p", part=p)
         if k == "card":
-            return self.rv("b-card" + hum, f'<div class="cap">{_e(b.get("title", ""))}</div><p>{_e(t)}</p>')
+            return self.rv("b-card" + hum, f'<div class="cap">{_e(b.get("title", ""))}</div><p>{_e(t)}</p>', part=p)
         if k == "bullets":
             head = self.rv("b-cap", _e(b["title"]), "p", 100) if b.get("title") else ""
             items = "".join(
-                self.rv("human" if isinstance(i, dict) and i.get("human") else "", _e(i["text"] if isinstance(i, dict) else i), "li", 90)
-                for i in b["items"])
-            return f'<div class="b-bullets{hum}">{head}<ul>{items}</ul></div>'
+                self.rv("human" if isinstance(i, dict) and i.get("human") else "", _e(i["text"] if isinstance(i, dict) else i), "li", 90, part=_ip(b, n))
+                for n, i in enumerate(b["items"]))
+            return f'<div class="b-bullets{hum}"{_pa(p)}>{head}<ul>{items}</ul></div>'
         if k == "table":
             rows = b["rows"]
-            head = self.rv("", "".join(f"<th>{_e(c)}</th>" for c in rows[0]), "tr", 80)
-            body = "".join(self.rv("", "".join(f"<td>{self._row_icon(n, len(rows) - 1) if j == 0 else ''}{_e(c)}</td>" for j, c in enumerate(r)), "tr", 55)
+            head = self.rv("", "".join(f"<th>{_e(c)}</th>" for c in rows[0]), "tr", 80, part=_ip(b, 0))
+            body = "".join(self.rv("", "".join(f"<td>{self._row_icon(n, len(rows) - 1) if j == 0 else ''}{_e(c)}</td>" for j, c in enumerate(r)), "tr", 55, part=_ip(b, n + 1))
                            for n, r in enumerate(rows[1:]))
-            return f'<table class="b-table{" small" if b.get("small") else ""}{hum}"><thead>{head}</thead><tbody>{body}</tbody></table>'
+            return f'<table class="b-table{" small" if b.get("small") else ""}{hum}"{_pa(p)}><thead>{head}</thead><tbody>{body}</tbody></table>'
         if k == "kv":
-            return '<dl class="b-kv">' + "".join(
-                self.rv("", f"<dt>{_e(key)}</dt><dd>{_e(val)}</dd>", gap=120) for key, val in b["items"]) + "</dl>"
+            return f'<dl class="b-kv"{_pa(p)}>' + "".join(
+                self.rv("", f"<dt>{_e(key)}</dt><dd>{_e(val)}</dd>", gap=120, part=_ip(b, n)) for n, (key, val) in enumerate(b["items"])) + "</dl>"
         if k == "fromto":
             a = self.rv("ft from", f'<div class="cap">From</div><p>{_e(b["from"])}</p>', gap=260)
             arrow = self.rv("ft-arrow", '<svg viewBox="0 0 80 40" aria-hidden="true"><path d="M4 20H70M54 6l16 14-16 14"/></svg>', gap=260)
             z = self.rv("ft to", f'<div class="cap">To</div><p>{_e(b["to"])}</p>')
-            return f'<div class="b-fromto{hum}">{a}{arrow}{z}</div>'
+            return f'<div class="b-fromto{hum}"{_pa(p)}>{a}{arrow}{z}</div>'
         if k == "steps":
             cells = "".join(
-                self.rv("step", f'<div class="no">{i + 1:02d}</div><div class="lab">{_e(lab)}</div><p>{_e(" ".join(map(str, val)))}</p>', gap=120)
+                self.rv("step", f'<div class="no">{i + 1:02d}</div><div class="lab">{_e(lab)}</div><p>{_e(" ".join(map(str, val)))}</p>', gap=120, part=_ip(b, i))
                 for i, (lab, *val) in enumerate(b["items"]))
-            return f'<div class="b-steps" style="--n:{len(b["items"])}">{cells}</div>'
+            return f'<div class="b-steps" style="--n:{len(b["items"])}"{_pa(p)}>{cells}</div>'
         if k == "chart":
             ch = b["chart"]
             cap = self.rv("b-cap", _e(ch["title"]), "p", 100) if ch.get("title") else ""
@@ -230,16 +272,17 @@ class _Slide:
                 self.rv("bar", f'<span class="lab">{_e(lab)}</span><span class="track"><i style="width:{w:.1f}%"></i></span>'
                                f'<b class="val"{"" if n is None else f" data-v={n:g} data-sfx={sfx!r}"}>{_e(shown)}</b>', gap=110)
                 for lab, shown, w, n, sfx in chart_rows(ch["series"], self.inp))
-            return f'<div class="b-chart">{cap}{bars}</div>'
+            return f'<div class="b-chart"{_pa(p)}>{cap}{bars}</div>'
         if k == "stats":
-            cells = "".join(self.rv("stat", f'<b class="big">{_e(x.get("value", ""))}</b><span>{_e(x.get("label", ""))}</span>', gap=220) for x in b["items"])
-            return f'<div class="b-stats" style="--n:{max(1, len(b["items"]))}">{cells}</div>'
+            cells = "".join(self.rv("stat", f'<b class="big">{_e(x.get("value", ""))}</b><span>{_e(x.get("label", ""))}</span>', gap=220, part=_ip(b, n))
+                            for n, x in enumerate(b["items"]))
+            return f'<div class="b-stats" style="--n:{max(1, len(b["items"]))}"{_pa(p)}>{cells}</div>'
         if k == "sketch":
             lines = "".join(f"<p>{_e(x)}</p>" for x in t.split("  ->  "))
-            return self.rv("frame sketch", f'{lines}<div class="note">Illustrative, not final</div>', gap=200)
+            return self.rv("frame sketch", f'{lines}<div class="note">Illustrative, not final</div>', gap=200, part=p)
         if k == "copy":
             return self.mock(b)
-        return self.rv("b-text" + hum, _e(t), "p") if t else ""
+        return self.rv("b-text" + hum, _e(t), "p", part=p) if t else ""
 
 
     def _row_icon(self, i: int, n: int) -> str:
@@ -251,11 +294,12 @@ class _Slide:
     def mock(self, b):
         """The copy in the frame of its channel (b["frame"]: phone, search, audio, poster)."""
         fr, lines, ans = b.get("frame"), b["lines"], b["answer"]
+        pa = _pa(_bp(b))   # package 64: the copy block is one part
         note = '<div class="mock-note">Illustrative, not final</div>'
         px = phone_px(lines, ans) if fr == "phone" else None
         if fr == "phone" and px is not None:   # package 49: at the largest size that fits the screen, else plain copy below (never spilled)
             body = "".join(self.rv("", _e(x), "p", 220).replace('style="--d:', f'style="font-size:{px}px;--d:', 1) for x in lines) + self.rv("answer", _e(ans), "p")
-            return f'<div class="mock-wrap"><div class="phone"><div class="notch"></div><div class="screen">{body}</div></div>{note}</div>'
+            return f'<div class="mock-wrap"{pa}><div class="phone"><div class="notch"></div><div class="screen">{body}</div></div>{note}</div>'
         if fr == "search":
             q = next((x.split(":", 1)[1].strip(" '\"") for x in lines if x.lower().startswith("query:")), "")
             ad = [x for x in lines if not x.lower().startswith("query:")]
@@ -265,19 +309,19 @@ class _Slide:
             bar = self.rv("q", '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>' + _e(q), gap=260)
             card = self.rv("ad", '<span class="sp">Sponsored</span>' + "".join(f'<p class="{"h" if i == 0 and heads else "d"}">{_e(x)}</p>' for i, x in enumerate(ad))
                            + f'<p class="lp">{_e(ans)}</p>', gap=200)
-            return f'<div class="mock-wrap"><div class="serp">{bar}{card}</div>{note}</div>'
+            return f'<div class="mock-wrap"{pa}><div class="serp">{bar}{card}</div>{note}</div>'
         if fr == "audio":
             secs = next((int(w) for w in str(ans).split() if w.isdigit()), None)
             bars = "".join(f'<i style="height:{h}%"></i>' for h in "30 73 73 41 32 46 58 30 76 87 50 46 45 34 30 65 84 53 56 73 49 30 43 65 49 58 88 67 32 42 35 40 52 85 73 34 66 54 31 38 66 66 35 79".split())
             head = self.rv("wave", bars, gap=200) + self.rv("time", f"<span>0:00</span><span>{f'0:{secs:02d}' if secs else ''}</span>", gap=160)
             body = "".join(self.rv("", _e(x), "p", 200) for x in lines)
-            return f'<div class="mock-wrap"><div class="audio">{head}<div class="script">{body}</div>{self.rv("answer", _e(ans), "p")}</div>{note}</div>'
+            return f'<div class="mock-wrap"{pa}><div class="audio">{head}<div class="script">{body}</div>{self.rv("answer", _e(ans), "p")}</div>{note}</div>'
         if fr == "poster" and poster_fits(lines):   # the lines set at the largest size that fits the poster (UAT round 4: 64 px ran out of the frame)
             px = poster_px(lines)
             body = "".join(self.rv("line", _e(x), "p", 260).replace('style="--d:', f'style="font-size:{px}px;--d:', 1) for x in lines) + self.rv("answer", _e(ans), "p")
-            return f'<div class="mock-wrap"><div class="poster">{body}</div>{note}</div>'
+            return f'<div class="mock-wrap"{pa}><div class="poster">{body}</div>{note}</div>'
         body = "".join(self.rv("", _e(x), "p", 160) for x in lines)
-        return f'<div class="frame copy">{body}{self.rv("answer", _e(ans), "p")}</div>'
+        return f'<div class="frame copy"{pa}>{body}{self.rv("answer", _e(ans), "p")}</div>'
 
 
 def _mockup(im: dict | None = None, label: str = "") -> str:
@@ -364,7 +408,7 @@ def _mock_markup(sid: str, s: dict, b: "_Slide", deck: dict, blocks: list, drawn
     rest = [x for x in blocks if x["kind"] != "copy"] + mockup.left_blocks(sc, copy)
     href = lambda slot: src(pics[slot]["asset"], pictures[pics[slot]["asset"]]) if slot in pics else ""   # noqa: E731
     px = mockup.PX
-    scene = (f'<div class="mock-scene" style="position:absolute;left:{box[0] * px:.0f}px;top:{box[1] * px:.0f}px;width:{box[2] * px:.0f}px">'
+    scene = (f'<div class="mock-scene"{_pa(_bp(cp))} style="position:absolute;left:{box[0] * px:.0f}px;top:{box[1] * px:.0f}px;width:{box[2] * px:.0f}px">'
              f'{mockup.svg(sc, href)}<div class="f-pills"><span class="mockup">{_e(spec.MOCKUP_LABEL)}</span></div></div>')
     body = f'<div class="body col mock-left" style="max-width:{lw * px:.0f}px">{b.blocks(rest)}</div>'
     return body, scene, "mock-ex"
@@ -393,7 +437,7 @@ def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: s
         tag = ""
         if im.get("status") != "approved" and not images.is_panel(im):   # a designed panel is not a picture: no label
             tag = f'<figcaption class="plabel{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + images.flag_suffix(im))}</figcaption>'
-        return (f'<figure class="pic{" flagged" if flagged else ""}" data-slot="{_a(slot)}" style="{style}">'
+        return (f'<figure class="pic{" flagged" if flagged else ""}" data-slot="{_a(slot)}"{_pa(f"{sid}.{slot}")} style="{style}">'
                 f'<img src="{_a(src(im["asset"], pictures[im["asset"]]))}" alt="{_a(im.get("alt") or "An illustrative picture")}"{pos}>{tag}</figure>')
 
     if s["type"] == "territory":
@@ -426,7 +470,7 @@ def _body(s, b: _Slide, blocks: list, pictured: bool = False) -> str:
         copy = {**pick("copy"), "frame": None if (s.get("ooh") or s.get("strip")) else frame_for(s["title"])}   # a slide with its own frames (out of home, a strip) sets its copy as plain text: a poster or phone beside them took the frames' ground
         # a picture prompt is never drawn on the slide: it is the maker's brief and stays in the slide's visual (UAT round 4 slide 9)
         if (s.get("ooh") or s.get("strip")) and copy.get("lines"):   # lines beside frames (an allergen line) are one quiet footnote under them, not a dark panel; the answer stays in the notes
-            left += b.rv("sb-foot", _e(" \u00b7 ".join(str(x).strip() for x in copy["lines"] if str(x).strip())), "p", 100)
+            left += b.rv("sb-foot", _e(" \u00b7 ".join(str(x).strip() for x in copy["lines"] if str(x).strip())), "p", 100, part=_bp(copy))
             copy = {**copy, "lines": [], "answer": ""}
         if not copy.get("lines") and not copy.get("answer"):   # nothing of the copy is left to show (its lines are the strip's captions, its answer is in the notes): no empty panel
             return f'<div class="body col">{left}</div>'
@@ -455,8 +499,8 @@ def _graphics_body(s, b: "_Slide", bl: list, lid: str, deck: dict | None = None)
     from . import graphics, layouts   # noqa: PLC0415
     from .refs import Resolver   # noqa: PLC0415
     t = s["title"]
-    title = b.rv("title", _e(t), "h1", 220)
-    notes = "".join(b.rv("g-note", _e(str(x.get("text", "")).strip()), "p", 100) for x in bl
+    title = b.rv("title", _e(t), "h1", 220, part=b.tp())
+    notes = "".join(b.rv("g-note", _e(str(x.get("text", "")).strip()), "p", 100, part=_bp(x)) for x in bl
                     if x["kind"] in ("text", "small", "statement") and str(x.get("text", "")).strip())
     icon = lambda i, n, sz: b.icon(i, n, sz) if b.icons else ""   # noqa: E731
     if lid in ("chart", "chart_full"):
@@ -471,28 +515,31 @@ def _graphics_body(s, b: "_Slide", bl: list, lid: str, deck: dict | None = None)
         th = get_theme(_D, ((deck or {}).get("meta") or {}).get("brand") or {})   # the deck's own theme, as the pptx; chart_marks checks 3:1
         cols = graphics.chart_marks(got["form"], got["points"], ch["chart"].get("hero"), th)
         b.f += 1
-        svg = b.rv("", graphics.chart_svg(got["form"], got["points"], cols, src, ch["chart"].get("title") or t), "div", 300)
-        side = "".join(b.rv("g-cm", _e(str(x.get("text") or "")), "p", 120) for x in bl if x["kind"] in ("text", "small", "statement", "callout") and str(x.get("text") or "").strip())
-        side += "".join(b.rv("g-cm", _e(layouts._item_text(i)), "p", 100) for x in bl if x["kind"] == "bullets" for i in x["items"] if layouts._item_text(i).strip())
+        svg = b.rv("", graphics.chart_svg(got["form"], got["points"], cols, src, ch["chart"].get("title") or t), "div", 300, part=_bp(ch))
+        side = "".join(b.rv("g-cm", _e(str(x.get("text") or "")), "p", 120, part=_bp(x)) for x in bl if x["kind"] in ("text", "small", "statement", "callout") and str(x.get("text") or "").strip())
+        side += "".join(b.rv("g-cm", _e(layouts._item_text(i)), "p", 100, part=_ip(x, n)) for x in bl if x["kind"] == "bullets"
+                        for n, i in enumerate(x["items"]) if layouts._item_text(i).strip())
         return f'<div class="body v3 g-chartsl{" full" if lid == "chart_full" else ""}">{title}<div class="g-cols"><div>{svg}</div><div class="g-side">{side}</div></div></div>'
     items = graphics.steps_of(bl)
+    stb = next((x for x in bl if x.get("kind") == "steps"), None)   # the one steps block steps_of read: its items are the diagram's cells
+    sp = lambda i: _pa(_ip(stb, i))   # noqa: E731
     if lid == "process_chevrons" and items:
         b.f += 1
-        cells = "".join(f'<div class="g-step">{icon(i, len(items), graphics.ICON_STEP_IN)}<div class="g-chev{" first" if i == 0 else ""}">{_e(it[0])}</div>'
+        cells = "".join(f'<div class="g-step"{sp(i)}>{icon(i, len(items), graphics.ICON_STEP_IN)}<div class="g-chev{" first" if i == 0 else ""}">{_e(it[0])}</div>'
                         f'<p>{_e(" ".join(c for c in it[1:] if c))}</p></div>' for i, it in enumerate(items))
-        return f'<div class="body v3 g-diag">{title}<div class="g-proc" style="--n:{len(items)}">{b.rv("g-in", cells, "div", 300)}</div>{notes}</div>'
+        return f'<div class="body v3 g-diag">{title}<div class="g-proc" style="--n:{len(items)}">{b.rv("g-in", cells, "div", 300, part=_bp(stb))}</div>{notes}</div>'
     if lid == "timeline_strip" and items and layouts.timed_3_8(s, bl):
         j = 1 if all(len(it) > 1 and graphics.is_time(it[1]) for it in items) else 0
         b.f += 1
-        cells = "".join(f'<div class="g-ph"><b>{_e(" ".join(c for k, c in enumerate(it) if k != j and c))}</b><i class="g-node{" first" if i == 0 else ""}"></i>'
+        cells = "".join(f'<div class="g-ph"{sp(i)}><b>{_e(" ".join(c for k, c in enumerate(it) if k != j and c))}</b><i class="g-node{" first" if i == 0 else ""}"></i>'
                         f'<span>{_e(it[j])}</span></div>' for i, it in enumerate(items))
-        return f'<div class="body v3 g-diag">{title}<div class="g-tl" style="--n:{len(items)}">{b.rv("g-in", cells, "div", 300)}</div>{notes}</div>'
+        return f'<div class="body v3 g-diag">{title}<div class="g-tl" style="--n:{len(items)}">{b.rv("g-in", cells, "div", 300, part=_bp(stb))}</div>{notes}</div>'
     if lid == "journey_row" and items:
         b.f += 1
-        cells = "".join(f'<div class="g-stage"><div class="g-pill">{_e(it[0])}</div>{icon(i, len(items), graphics.ICON_STEP_IN)}'
+        cells = "".join(f'<div class="g-stage"{sp(i)}><div class="g-pill">{_e(it[0])}</div>{icon(i, len(items), graphics.ICON_STEP_IN)}'
                         f'<div class="kick">{_e(it[2] if len(it) > 2 else "")}</div><p>{_e(" ".join(c for c in [it[1]] + it[3:] if c))}</p></div>'
                         for i, it in enumerate(items))
-        return f'<div class="body v3 g-diag">{title}<div class="g-jr" style="--n:{len(items)}">{b.rv("g-in", cells, "div", 300)}</div>{notes}</div>'
+        return f'<div class="body v3 g-diag">{title}<div class="g-jr" style="--n:{len(items)}">{b.rv("g-in", cells, "div", 300, part=_bp(stb))}</div>{notes}</div>'
     if lid == "matrix_2x2":
         tb = next((x for x in bl if x["kind"] == "table" and graphics.matrix_ok(x)), None)
         if tb is None:
@@ -503,15 +550,16 @@ def _graphics_body(s, b: "_Slide", bl: list, lid: str, deck: dict | None = None)
         grid = (f'<div class="g-q lh">{q("lh")}</div><div class="g-q hh">{q("hh")}</div><div class="g-q ll">{q("ll")}</div><div class="g-q hl">{q("hl")}</div>'
                 f'<span class="g-ax xl">{_e(m["x"]["low"])}</span><span class="g-ax xh">{_e(m["x"]["high"])} · {_e(m["x"]["label"])}</span>'
                 f'<span class="g-ax yh">{_e(m["y"]["high"])} · {_e(m["y"]["label"])}</span><span class="g-ax yl">{_e(m["y"]["low"])}</span>')
-        return f'<div class="body v3 g-diag">{title}<div class="g-mx-wrap">{b.rv("g-mx", grid, "div", 300)}<div class="g-side">{notes}</div></div></div>'
+        return f'<div class="body v3 g-diag">{title}<div class="g-mx-wrap">{b.rv("g-mx", grid, "div", 300, part=_bp(tb))}<div class="g-side">{notes}</div></div></div>'
     if lid == "grid_points":
         pts = layouts.statement_points(bl) or []
         if not pts:
             return ""
+        pps = _point_parts(bl)
         cells = ""
         for i, x in enumerate(pts):
             b.f += 1
-            cells += b.rv("g-gp", icon(i, len(pts), graphics.ICON_POINT_IN) + f'<b>{_e(x["heading"])}</b><p>{_e(x["text"])}</p>', "div", 140)
+            cells += b.rv("g-gp", icon(i, len(pts), graphics.ICON_POINT_IN) + f'<b>{_e(x["heading"])}</b><p>{_e(x["text"])}</p>', "div", 140, part=pps[i])
         return f'<div class="body v3 g-diag">{title}<div class="g-grid{" two" if len(pts) == 4 else ""}">{cells}</div></div>'
     return ""
 
@@ -580,8 +628,31 @@ def _caps(text) -> str:
     return " caps" if (layouts.caps_ok(t) and len(t) <= 32 and len(t.split()) <= 5) else ""   # the pptx also asks for two lines at most
 
 
-def _kick(b: "_Slide", text, cls="") -> str:
-    return b.rv("kick" + (" " + cls if cls else ""), _e(text), "div", 60) if str(text).strip() else ""
+def _kick(b: "_Slide", text, cls="", part=None) -> str:
+    return b.rv("kick" + (" " + cls if cls else ""), _e(text), "div", 60, part=part) if str(text).strip() else ""
+
+
+def _point_parts(bl: list) -> list:
+    """The part id of each point ``layouts.statement_points`` reads from ``bl``, in its order (the same walk: an item per bullets or kv
+    row, a block per other text block, the illustrative quote's label a caption, not a point). Padded with None, so it never runs short."""
+    from . import layouts
+    out, italic = [], False
+    for x in bl:
+        k = x["kind"]
+        if k not in layouts.POINT_KINDS:
+            break
+        if k == "small" and x.get("basis") == "meta" and x.get("text") == spec.ILLUSTRATIVE_QUOTE and out and italic:
+            continue
+        if k == "bullets":
+            got = [_ip(x, n) for n, i in enumerate(x.get("items") or []) if layouts._item_text(i).strip()]
+        elif k == "kv":
+            got = [_ip(x, n) for n, i in enumerate(x.get("items") or []) if str(i[1]).strip()]
+        else:
+            got = [_bp(x)] if str(x.get("text", "")).strip() else []
+        if got:
+            out += got
+            italic = k == "quote"
+    return out + [None] * len(bl) * 8
 
 
 def _v3_points(bl: list) -> list:
@@ -595,10 +666,11 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
     from .render_pptx import _FIG, _item_text, _objective_facts
     t = s["title"]
     text = lambda x: str(x.get("text", "")).strip()
-    hero = b.rv("title hero" + _caps(t), _e(t), "h1", 220)   # the title first: it is the first thing revealed
+    hero = b.rv("title hero" + _caps(t), _e(t), "h1", 220, part=b.tp())   # the title first: it is the first thing revealed
     if lid == "statement_points":
         title = hero.replace("title hero" + _caps(t), "title", 1)
         pts = _v3_points(bl)
+        pps = _point_parts(bl)
         facts = _objective_facts([p[1] for p in pts]) if s["type"] == "objective" else None
         fig = ""
         if facts:
@@ -612,14 +684,14 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
         for i, (h, x, it, cap) in enumerate(pts):
             b.f += 1
             inner = (b.icon(i, len(pts), 0.5) if b.icons else "") + (_kick(b, h) if h else "") + b.rv("pt-t" + (" it" if it else ""), _e(x), "p", 120) + (f'<p class="capn">{_e(cap)}</p>' if cap else "")
-            rows += f'<div class="pt">{inner}</div>'
+            rows += f'<div class="pt"{_pa(pps[i])}>{inner}</div>'
         return (f'<div class="body v3 v3sp"><div class="sp-l">{title}{fig}</div>'
                 f'<div class="sp-r">{rows}</div></div>')
     if lid == "reframe":
-        line = "".join(b.rv("lead", _e(text(x)), "p", 160) for x in bl if x["kind"] in ("statement", "text") and text(x))
-        notes = [(k, v) for x in bl if x["kind"] == "kv" for k, v in x["items"]] + [("", text(x)) for x in bl if x["kind"] == "small" and text(x)]
+        line = "".join(b.rv("lead", _e(text(x)), "p", 160, part=_bp(x)) for x in bl if x["kind"] in ("statement", "text") and text(x))
+        notes = [(k, v, _ip(x, n)) for x in bl if x["kind"] == "kv" for n, (k, v) in enumerate(x["items"])] + [("", text(x), _bp(x)) for x in bl if x["kind"] == "small" and text(x)]
         b.f += 1
-        row = "".join(f'<div class="note">{_kick(b, k)}{b.rv("", _e(v), "p", 120)}</div>' for k, v in notes)
+        row = "".join(f'<div class="note"{_pa(pp)}>{_kick(b, k)}{b.rv("", _e(v), "p", 120)}</div>' for k, v, pp in notes)
         if not notes and less_text.row_moved(deck, s):   # deck-less-text: the notes row went to the notes: close up as the pptx does
             return (f'<div class="body v3 v3rf rf-open" style="display:grid;grid-template-columns:7fr 5fr;gap:48px;align-items:center">'   # inline: no new CSS bytes
                     f'<div>{hero}</div><div style="border-left:1.5px solid var(--ink);padding-left:36px">{line}</div></div>')
@@ -627,16 +699,16 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
                 + (f'<div class="row n{len(notes)}">{row}</div>' if notes else "") + "</div>")
     if lid == "shift_line":
         ft = next(x for x in bl if x["kind"] == "fromto")
-        sup = "".join(b.rv("sup", _e(text(x)), "p", 100) for x in bl if x["kind"] in ("text", "small") and text(x))
+        sup = "".join(b.rv("sup", _e(text(x)), "p", 100, part=_bp(x)) for x in bl if x["kind"] in ("text", "small") and text(x))
         b.f += 1
         stops = b.rv("stops", '<i class="dot from"></i><i class="bar"></i><i class="dot to"></i>', "div", 260)
-        cols = (f'<div class="cols"><div>{_kick(b, "From", "mute")}{b.rv("val from" + _caps(ft["from"]), _e(ft["from"]), "p", 160)}{sup}</div>'
-                f'<div>{_kick(b, "To")}{b.rv("val" + _caps(ft["to"]), _e(ft["to"]), "p", 160)}</div></div>')
+        cols = (f'<div class="cols"><div>{_kick(b, "From", "mute")}{b.rv("val from" + _caps(ft["from"]), _e(ft["from"]), "p", 160, part=_bp(ft))}{sup}</div>'
+                f'<div>{_kick(b, "To")}{b.rv("val" + _caps(ft["to"]), _e(ft["to"]), "p", 160, part=_bp(ft))}</div></div>')
         rtb = ""
         for x in bl:
             if x["kind"] == "bullets":
                 b.f += 1
-                rtb += _kick(b, x.get("title") or "") + "".join(b.rv("", _e(_item_text(i)), "p", 90) for i in x["items"] if _item_text(i).strip())
+                rtb += _kick(b, x.get("title") or "", part=_bp(x)) + "".join(b.rv("", _e(_item_text(i)), "p", 90, part=_ip(x, n)) for n, i in enumerate(x["items"]) if _item_text(i).strip())
         return (f'<div class="body v3 v3sl">{hero}{stops}{cols}'
                 + (f'<div class="rtb">{rtb}</div>' if rtb else "") + "</div>")
     if lid == "picture_column":
@@ -645,26 +717,26 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
             if x["kind"] == "fromto":
                 for lab, key, cls in (("From", "from", "lead from"), ("To", "to", "lead")):
                     if str(x.get(key) or "").strip():
-                        out += _kick(b, lab, "mute" if key == "from" else "") + b.rv(cls, _e(str(x[key]).strip()), "p", 140)
+                        out += _kick(b, lab, "mute" if key == "from" else "") + b.rv(cls, _e(str(x[key]).strip()), "p", 140, part=_bp(x))
         for x in bl:
             k = x["kind"]
             if k in ("statement", "text") and text(x):
                 b.f += 1
-                out += b.rv("lead", _e(text(x)), "p", 140)
+                out += b.rv("lead", _e(text(x)), "p", 140, part=_bp(x))
             elif k == "copy":
                 b.f += 1
-                out += "".join(b.rv("copyline", _e(c), "p", 140) for c in x.get("lines") or []) + _kick(b, x.get("answer") or "")
+                out += "".join(b.rv("copyline", _e(c), "p", 140, part=_bp(x)) for c in x.get("lines") or []) + _kick(b, x.get("answer") or "")
         pts = []
         for x in bl:
             if x["kind"] == "kv":
-                pts += [(k, v) for k, v in x["items"]]
+                pts += [(k, v, _ip(x, n)) for n, (k, v) in enumerate(x["items"])]
             elif x["kind"] == "bullets":
-                pts += [((x.get("title") or "") if n == 0 else "", _item_text(i)) for n, i in enumerate(x["items"])]
+                pts += [((x.get("title") or "") if n == 0 else "", _item_text(i), _ip(x, n)) for n, i in enumerate(x["items"])]
             elif x["kind"] in ("small", "callout") and text(x):
-                pts.append(("", text(x)))
-        for k, v in pts:
+                pts.append(("", text(x), _bp(x)))
+        for k, v, pp in pts:
             b.f += 1
-            out += f'<div class="pt">{_kick(b, k)}{b.rv("", _e(v), "p", 120)}</div>'
+            out += f'<div class="pt"{_pa(pp)}>{_kick(b, k)}{b.rv("", _e(v), "p", 120)}</div>'
         grid = ""
         if spec.GRAPHICS:   # deck-graphics: a two-column table's rows at the column's foot, as the pptx draws them (and its icons)
             from .graphics import ICON_ROW_IN
@@ -676,8 +748,8 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
                 cells = f'<div class="pc-gr pc-gh">{_kick(b, rows[0][0])}{_kick(b, rows[0][1])}</div>'
                 for n, r in enumerate(rows[1:]):
                     ic = b.icon(n, len(rows) - 1, ICON_ROW_IN) if b.icons else ""
-                    cells += f'<div class="pc-gr">{b.rv("pc-k", ic + _e(r[0]), "div", 90)}{b.rv("", _e(r[1]), "p", 90)}</div>'
-                grid += f'<div class="pc-grid">{cells}</div>'
+                    cells += f'<div class="pc-gr"{_pa(_ip(x, n + 1))}>{b.rv("pc-k", ic + _e(r[0]), "div", 90)}{b.rv("", _e(r[1]), "p", 90)}</div>'
+                grid += f'<div class="pc-grid"{_pa(_bp(x))}>{cells}</div>'
         out += grid
         return f'<div class="body v3 v3pc{" nopts" if not (pts or grid) else ""}">{out}</div>'
     if spec.GRAPHICS and lid in GRAPHICS_WEB:
@@ -688,13 +760,13 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
         x, y, w, h = images.zone_box(tz["zone"], blk, BW, BH)
         v = tz["zone"].split("_")[0]
         pos = f"left:{round(x * PX_IN)}px;width:{round(w * PX_IN)}px;" + (f"bottom:{round((BH - y - h) * PX_IN)}px" if v == "bottom" else f"top:{round(y * PX_IN)}px" if v == "top" else f"top:{round(y * PX_IN)}px;height:{round(h * PX_IN)}px;justify-content:center")
-        lead = "".join(b.rv("lead", _e(text(x_)), "p", 160) for x_ in bl if text(x_))
+        lead = "".join(b.rv("lead", _e(text(x_)), "p", 160, part=_bp(x_)) for x_ in bl if text(x_))
         kick = _kick(b, _kicker(deck["meta"])) if lid == "cover_bleed" else ""
         hpt, lpt = (list(bleed_pt or []) + [None, None])[:2]   # package 49: the pptx's own sizes, the title at the zone's top as the pptx sets it
         sz = (f";--hpx:{round(hpt * 2)}px;--hmt:0px;--hmb:50px" if hpt else "") + (f";--lpx:{round(lpt * 2)}px" if lpt else "")
         return f'<div class="body v3 v3bl" style="{pos};color:#{tz["text"]};--fg:#{tz["text"]}{sz}">{kick}{hero}{lead}</div>'
     if lid == "cover_image":
-        lead = "".join(b.rv("lead" + (" small" if x["kind"] == "small" else ""), _e(text(x)), "p", 160) for x in bl if text(x))
+        lead = "".join(b.rv("lead" + (" small" if x["kind"] == "small" else ""), _e(text(x)), "p", 160, part=_bp(x)) for x in bl if text(x))
         return f'<div class="body v3 v3cv">{_kick(b, _kicker(deck["meta"]))}{hero}{lead}</div>'
     if lid == "close":
         import re as _re
@@ -704,17 +776,18 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
                 mm = _re.match(r"^([^:]{2,40}):\s*(.+)$", text(x))
                 if stat is None and mm and _FIG.search(mm.group(2)):
                     b.f += 1
-                    stat = _kick(b, mm.group(1)) + b.rv("fig-v sm", _e(mm.group(2)), "b", 200)
+                    stat = _kick(b, mm.group(1)) + b.rv("fig-v sm", _e(mm.group(2)), "b", 200, part=_bp(x))
                 else:
-                    lead += b.rv("lead", _e(text(x)), "p", 140)
+                    lead += b.rv("lead", _e(text(x)), "p", 140, part=_bp(x))
             elif x["kind"] in ("bullets", "kv", "card"):
                 items = x.get("items") or [{"text": text(x), "human": x.get("human")}]
+                ipart = (lambda n, _x=x: _ip(_x, n)) if x.get("items") else (lambda n, _x=x: _bp(_x))   # a card is one part, a list's rows are each one
                 for n, i in enumerate(items):
                     b.f += 1
                     hum = isinstance(i, dict) and i.get("human")
                     words = f"{i[0]}: {i[1]}" if isinstance(i, (list, tuple)) else _item_text(i)
                     head = _kick(b, x.get("title") or "") if n == 0 and x.get("title") else ""
-                    rows += f'<div class="row{" todo" if hum else ""}">{head}{_kick(b, "To supply") if hum else ""}{b.rv("", _e(words), "p", 100)}</div>'
+                    rows += f'<div class="row{" todo" if hum else ""}"{_pa(ipart(n))}>{head}{_kick(b, "To supply") if hum else ""}{b.rv("", _e(words), "p", 100)}</div>'
         return (f'<div class="body v3 v3cl">{hero}'
                 f'<div class="grid"><div class="l">{stat or ""}{lead}</div><div class="r">{rows}</div></div></div>')
     return ""
@@ -804,7 +877,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
     for n, sid in enumerate(deck["order"], 1):
         s = deck["slides"][sid]
         pic_html, pic_cls = picture_markup(sid, s, drawn, pictures or {}, src, plabel, deck=deck) if drawn else ("", "")
-        b = _Slide(inp)
+        b = _Slide(inp, sid)
         if icons and sid in icons:   # deck-graphics: exactly the icons the pptx drew (render_pptx's ``icons``)
             b.icons = list(icons[sid]["ids"])
         v3 = bool(spec.LOOK_V3)
@@ -817,7 +890,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             kick = f'<div class="band">{_e(lab)}</div>' if lab else '<div class="band empty"></div>'
         lay = s.get("layout") or {}
         planned = bool(lay.get("blocks_sha") and lay["blocks_sha"] == blocks_sha(s, audience))
-        _sb = less_text.shown(s, shown_blocks(s, audience), audience)   # deck-less-text: an answer in the notes is off the work
+        _sb = less_text.shown(s, _tagged(sid, s, audience), audience)   # deck-less-text: an answer in the notes is off the work (package 64: each block knows its part id)
         v3lid = lay["id"] if (v3 and planned and lay.get("id") in _web_ids()) else None
         fell = ((icons or {}).get(sid) or {}).get("fell_to")
         if v3 and fell:   # the pptx drew another picture layout than the plan's (B2, B3): the web draws the same one, so the picture is kept
@@ -832,7 +905,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         mock = (_mock_markup(sid, s, b, deck, _sb, drawn, pictures or {}, src, (icons or {}).get(sid, {}).get("mockup_box"),
                              icons is not None) if spec.MOCKUPS else None)
         if mock:   # spec.MOCKUPS: the execution as the work in situ, the same scene the pptx paints (deck/mockup.py)
-            title = b.rv("title", _e(s["title"]), "h1", 220)
+            title = b.rv("title", _e(s["title"]), "h1", 220, part=b.tp())
             body, pic_html, pic_cls = mock
         elif v3lid:   # deck-look: the layout places its own title; the band stays in the header (none on the cover and the close)
             if v3lid in ("cover_image", "close"):
@@ -853,7 +926,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
                 pic_html = _re.sub(r' style="width:\d+px;aspect-ratio:[\d/]+"', "", pic_html.replace('<div class="pics side">', f'<div class="pics col {side}">', 1), count=1)
                 pic_cls = f"pic-col pic-col-{side}"
         else:
-            title = b.words(s["title"], "title", "h1") if dark else b.rv("title", _e(s["title"]), "h1", 220)
+            title = b.words(s["title"], "title", "h1", part=b.tp()) if dark else b.rv("title", _e(s["title"]), "h1", 220, part=b.tp())
             body = _body(s, b, _sb, bool(pic_html))
         foot = "" if (v3 and s["type"] != "title") else f'<span>{_e(s["section"])}</span>'   # the band carries the section
         if s.get("footnotes"):
