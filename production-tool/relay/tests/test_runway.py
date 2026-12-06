@@ -239,7 +239,7 @@ def test_tag_syntax_comes_from_the_sheet(server):
     job("stitch"),
     job(refs=[Ref(SHA, f"char_{i}", "character") for i in range(6)]),
     job(refs=[Ref(SHA, f"obj_{i:02d}", "object") for i in range(10)]),
-    job(prompt="x" * 5501),
+    job(prompt="x" * 45001),  # Gemini 3 Pro takes 45,000 (its schema, 2026-12-06)
     job("clip", refs=[], first_frame=SHA, ratio="1280:720", prompt="x" * 1001),
     job("clip", first_frame=SHA, ratio="1280:720", duration_s=4),  # no first frame together with refs
 ])
@@ -457,9 +457,12 @@ def test_a_prompt_over_the_limit_by_one_emoji_is_refused_by_us_not_runway(runway
 
 
 def test_the_prompt_limit_is_the_models_own(runway, server):
-    runway.submit(job(prompt="@hero " + "x" * 5000))  # Gemini 3 Pro takes 5500
-    with pytest.raises(CapabilityMissing, match="at most 5500"):
-        runway.submit(job(prompt="@hero " + "x" * 5500))
+    runway.submit(job(prompt="@hero " + "x" * 44000))  # Gemini 3 Pro takes 45,000 (its schema, 2026-12-06)
+    with pytest.raises(CapabilityMissing, match="at most 45000"):
+        runway.submit(job(prompt="@hero " + "x" * 45000))
+    with pytest.raises(CapabilityMissing, match="at most 4000"):  # Seedream 5.5's own limit
+        runway.submit(job("resize", model="seedream5.5", ratio="1248:1872", refs=[Ref(SHA, "master", "object")],
+                          prompt="@master " + "x" * 4000, outputs=1))
 
 
 def test_name_and_sheet():
@@ -644,6 +647,58 @@ def test_the_make_all_sizes_bodies_match_runways_own_schemas(editor, runway, ser
     assert server.body["scaleFactor"] == 8
     for req in server.requests:
         assert not errors("runway", f"POST {req.url.path}", json.loads(req.content)), req.url.path
+
+
+# ── The stronger redraw models Claude may pick for a size (features/art-director.clan, owner 2026-12-06) ──
+
+def _redraw(model: str, ratio: str):
+    import formats
+    prompt = (formats.REGENERATE_PROMPT.format(shape="tall 2:3")
+              + formats.REGENERATE_PRODUCT.format(tag="product", thing="bottle"))
+    return job("resize", model=model, prompt=prompt, ratio=ratio, outputs=1,
+               refs=[Ref(SHA, "master", "object"), Ref(SHB, "product", "object")])
+
+
+def test_gpt_image_names_its_pictures_by_order_and_takes_no_subject(runway, server):
+    """GPT Image 2.6: tags are not sent to the model, pictures are read by their order (its schema), and an item takes
+    uri and tag only. The prompt says "the first image", never "@master"."""
+    from provider_schemas import errors
+    runway.submit(_redraw("gpt_image_2_6_sunburst", "1280:1920"))
+    body = server.body
+    assert body["model"] == "gpt_image_2_6_sunburst" and body["ratio"] == "1280:1920" and body["outputCount"] == 1
+    assert body["referenceImages"] == [{"uri": URL[SHA], "tag": "master"}, {"uri": URL[SHB], "tag": "product"}]
+    assert "@" not in body["promptText"] and "the first image" in body["promptText"] and "the second image" in body["promptText"]
+    assert "quality" not in body and "background" not in body and "outputFormat" not in body  # Runway's defaults: high, auto, png
+    assert not errors("runway", "POST /v1/text_to_image", body)
+
+
+def test_seedream_names_its_pictures_as_figures_and_sends_the_uri_alone(runway, server):
+    """Seedream 5.5: "Reference by upload order (Figure 1, Figure 2, ...)"; its items take uri only (a tag is a 400)."""
+    from provider_schemas import errors
+    runway.submit(_redraw("seedream5.5", "1248:1872"))
+    body = server.body
+    assert body["model"] == "seedream5.5" and body["referenceImages"] == [{"uri": URL[SHA]}, {"uri": URL[SHB]}]
+    assert "@" not in body["promptText"] and "Figure 1" in body["promptText"] and "Figure 2" in body["promptText"]
+    assert not errors("runway", "POST /v1/text_to_image", body)
+
+
+@pytest.mark.parametrize("ratio", ["2064:512", "4128:1024", "5856:704"])
+def test_nano_banana_keeps_tags_without_subject_at_4_1_and_8_1(runway, server, ratio):
+    from provider_schemas import errors
+    runway.submit(_redraw("nano_banana_2.1", ratio))
+    body = server.body
+    assert body["model"] == "nano_banana_2.1" and body["ratio"] == ratio
+    assert body["referenceImages"] == [{"uri": URL[SHA], "tag": "master"}, {"uri": URL[SHB], "tag": "product"}]
+    assert "@master" in body["promptText"] and "@product" in body["promptText"]
+    assert not errors("runway", "POST /v1/text_to_image", body)
+
+
+def test_a_redraw_models_ref_limit_is_its_own(runway, server):
+    many = [Ref("sha256:" + f"{i:x}" * 64 if i < 16 else SHA, f"view_{i:02d}", "object") for i in range(11)]
+    with pytest.raises(CapabilityMissing):  # Seedream 5.5 takes at most 10
+        runway.submit(job("resize", model="seedream5.5", ratio="1248:1872", refs=many, prompt="a redraw", outputs=1))
+    runway.submit(job("resize", model="gpt_image_2_6_sunburst", ratio="1280:1920", refs=many, prompt="a redraw", outputs=1))
+    assert len(server.body["referenceImages"]) == 11  # GPT Image takes 16
 
 
 # ── Pictures outside a model's shape range (UAT 2026-11-21, F5: WAN 3 refused a 0.534 character picture) ──

@@ -48,7 +48,22 @@ def tier_by_pixels(ratio: str, video: bool = False) -> str:
     mp = w * h / 1e6
     if video:
         return "360p" if mp < 0.3 else "480p" if mp < 0.6 else "720p" if mp < 1.5 else "1080p" if mp < 4 else "4K"
-    return "512" if mp < 0.5 else "1K" if mp < 2 else "2K" if mp < 8 else "4K"
+    # 1.5K (Seedream 5.5's 1536:1536, about 2.4 MP) and a 4K from 7.5 MP (its 3264:2448 is 7.99 MP) added 2026-12-06.
+    return "512" if mp < 0.5 else "1K" if mp < 2 else "1.5K" if mp < 3 else "2K" if mp < 7.5 else "4K"
+
+
+# GPT Image 2.5 and 2.6 price by their own named sizes, not by pixels (1920:1920 is their 1K): pricing.md's GPT Image 2.5
+# tables list each tier's sizes by aspect column ("2.6 ... at the same resolutions as GPT Image 2.5"). Copied here by
+# hand from that page (2026-12-06), so the sheet is held to the page, not to itself.
+GPT_SIZES = {
+    "1K": {"1:1": ["1920:1920"], "4:5": ["1536:1920", "1920:1536"], "3:4": ["1440:1920", "1920:1440"],
+           "2:3": ["1280:1920", "1920:1280"], "9:16": ["1088:1920", "1920:1088"], "21:9": ["2048:880"]},
+    "2K": {"1:1": ["2560:2560"], "4:5": ["2048:2560", "2560:2048"], "3:4": ["1920:2560", "2560:1920"],
+           "2:3": ["1712:2560", "2560:1712"], "9:16": ["1440:2560", "2560:1440"], "21:9": ["2912:1248"]},
+    "4K": {"1:1": ["2880:2880"], "4:5": ["2560:3200", "3200:2560"], "3:4": ["2448:3264", "3264:2448"],
+           "2:3": ["2336:3504", "3504:2336"], "9:16": ["2160:3840", "3840:2160"], "21:9": ["3840:1648"]},
+}
+GPT_TIER = {r: (tier, aspect) for tier, cols in GPT_SIZES.items() for aspect, rs in cols.items() for r in rs}
 
 
 def _min_max(p: dict) -> tuple:
@@ -184,7 +199,11 @@ def problems(sheet: dict) -> list[str]:
                 out.append(f"{name}: ratios {ours} != the snapshot's {p.get('ratio', {}).get('enum')}")
             for r in m["ratios"]:
                 video = m["endpoint"] in ("POST /v1/image_to_video", "POST /v1/text_to_video")
-                if "tier" in r and r["tier"] != tier_by_pixels(r["ratio"], video):
+                if "byTierQualityAspect" in m.get("pricing", {}):  # GPT Image: the page's named sizes
+                    want = GPT_TIER.get(r["ratio"])
+                    if (r.get("tier"), r.get("aspect")) != (want or (None, None)):
+                        out.append(f"{name}: {r['ratio']} is {want} on the price page, not {(r.get('tier'), r.get('aspect'))}")
+                elif "tier" in r and r["tier"] != tier_by_pixels(r["ratio"], video):
                     out.append(f"{name}: {r['ratio']} is tier {tier_by_pixels(r['ratio'], video)}, not {r['tier']}")
         if "durationsS" in m and m["durationsS"] != p.get("duration", {}).get("enum"):
             out.append(f"{name}: durations {m['durationsS']} != {p.get('duration', {}).get('enum')}")
@@ -201,6 +220,19 @@ def problems(sheet: dict) -> list[str]:
                 n = next((v for w, v in NUMBER_WORDS.items() if f"up to {w} of those images can pass `subject: \"human\"`" in said), None)
                 if n != m["refs"]["maxCharacter"]:
                     out.append(f"{name}: refs.maxCharacter {m['refs']['maxCharacter']} != the description's {n}")
+        # How each picture is addressed (features/art-director.clan, 2026-12-06): the item fields the request takes, and
+        # a model that reads pictures by order (no tag field, or "Tags are not sent to the model") never by @tag.
+        if m.get("endpoint") == "POST /v1/text_to_image" and "referenceImages" in p:
+            item = (p["referenceImages"].get("items") or {}).get("properties") or {}
+            theirs_fields = sorted(k for k in item if k != "uri")
+            if sorted(m.get("refFields", ["tag", "subject"])) != theirs_fields:
+                out.append(f"{name}: refFields {m.get('refFields', ['tag', 'subject'])} != the schema's item fields {theirs_fields}")
+            by_order = "tag" not in item or "Tags are not sent to the model" in (item.get("tag") or {}).get("description", "")
+            for op, spec in sheet["ops"].items():
+                for s in spec.get("alternates", []):
+                    # (ideogram names no picture at all: its own builder sends the uri alone, the first picture edited)
+                    if s["model"] == name and s.get("tagSyntax", sheet["tagSyntax"]) == "at_tag" and by_order and not m.get("preciseEdit"):
+                        out.append(f"ops.{op}: {name} reads its pictures by order but is sent @tags")
         if "outputs" in m:
             oc = p.get("outputCount") or {}
             theirs = oc.get("enum") or list(range(oc.get("minimum", 1), oc.get("maximum", 0) + 1))
@@ -275,7 +307,13 @@ def test_the_facts_the_design_relies_on():
     assert m["aleph2"]["keyframes"] == {"max": 5, "range": "whole_seconds_end_exclusive"}
     assert m["veo3.1"]["audioDefault"] is True and m["veo3.1"]["durationsS"] == [4, 6, 8]
     assert {k: m[k]["promptMax"] for k in ("gemini_image3_pro", "veo3.1", "aleph2", "ideogram_4_5")} == \
-        {"gemini_image3_pro": 5500, "veo3.1": 1000, "aleph2": 1000, "ideogram_4_5": 10000}
+        {"gemini_image3_pro": 45000, "veo3.1": 1000, "aleph2": 1000, "ideogram_4_5": 10000}
+    # The redraw models Claude may pick (features/art-director.clan, 2026-12-06), each naming its pictures its own way.
+    alts = {a["model"]: a for a in load_sheet("runway")["ops"]["resize"]["alternates"]}
+    assert {k: alts[k].get("tagSyntax") for k in ("gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1")} == \
+        {"gpt_image_2_6_sunburst": "order_image", "seedream5.5": "order_figure", "nano_banana_2.1": None}
+    assert {k: m[k]["refs"]["max"] for k in ("gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1")} == \
+        {"gpt_image_2_6_sunburst": 16, "seedream5.5": 10, "nano_banana_2.1": 14}
     assert m["magnific_precision_upscaler_v2"]["scaleFactors"] == [2, 4, 8, 16]
 
 
@@ -309,6 +347,10 @@ def _mutated(change) -> dict:
     (lambda s: s["ops"]["clip"]["alternates"][3]["video"].__setitem__("refsWithoutFrame", True), "refsWithoutFrame"),
     (lambda s: s["ops"]["clip"]["alternates"][5].__setitem__("maxS", 20), "lengths"),
     (lambda s: s["models"]["wan3"]["ratios"][6].__setitem__("tier", "1080p"), "tier"),
+    # the redraw models (features/art-director.clan, 2026-12-06)
+    (lambda s: s["models"]["seedream5.5"].__setitem__("refFields", ["tag"]), "refFields"),
+    (lambda s: s["models"]["gpt_image_2_6_sunburst"]["ratios"][0].__setitem__("aspect", "1:1"), "price page"),
+    (lambda s: s["ops"]["resize"]["alternates"][2].pop("tagSyntax"), "by order"),
 ])
 def test_a_sheet_that_disagrees_with_runway_is_refused(change, says):
     found = problems(_mutated(change))

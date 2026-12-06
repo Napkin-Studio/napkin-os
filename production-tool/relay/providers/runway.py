@@ -1,6 +1,7 @@
 """Runway adapter, over raw httpx (docs/production-tool/providers.md, capabilities/runway.json).
 
-Images go to text_to_image (gemini_image3_pro, gemini_image3.1_flash), clips to image_to_video
+Images go to text_to_image (gemini_image3_pro, gemini_image3.1_flash; for a size's redraw also gpt_image_2_6_sunburst,
+seedream5.5 and nano_banana_2.1, each naming its pictures its own way), clips to image_to_video
 (veo3.1 and the alternates: Kling, Hailuo, Omni Flash, WAN, Seedance) or text_to_video, and clip edits to
 video_to_video (aleph2, Kling O3, Omni Flash 1.1, Seedance 2.5), upscales to image_upscale (magnific).
 Each clip model's request is built from its catalogue facts (models[m]: audioParam, negativePrompt,
@@ -144,7 +145,9 @@ ALTERNATES = {"generate": {"gemini_image3.1_flash"}, "view": {"gemini_image3.1_f
               "clip_edit": {"klingO3_pro", "klingO3_standard", "gemini_omni_flash_1.1", "seedance2_5"},
               "region_edit": {"gemini_image3_pro"},  # the box-drawn edit, before ideogram_4_5 took masks
               # Make all sizes' regenerate (features/campaign-formats.clan); Flash for 4:1 and 8:1 (art-director, slice D)
-              "resize": {"gemini_image3_pro", "gemini_image3.1_flash"}}
+              "resize": {"gemini_image3_pro", "gemini_image3.1_flash",
+                         # every size redrawn on the model Claude picks for it (owner, 2026-12-06)
+                         "gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1"}}
 
 
 class RunwayProvider:
@@ -403,16 +406,25 @@ class RunwayProvider:
             raise CapabilityMissing("Runway returns exactly 1 or 4 images")
         if not job.ratio:
             raise ProviderError("invalid_input", f"{job.op} needs a ratio", False)
+        model = self._model(job)
         body = {
-            "model": self._model(job),
-            "promptText": self._tagged([r.name for r in refs], prompt, refs=job.refs),
+            "model": model,
+            # The model's own way of naming its pictures (its effective sheet's tagSyntax): @tag on Gemini, "the first
+            # image" on GPT Image, "Figure 1" on Seedream (features/art-director.clan, 2026-12-06).
+            "promptText": self._tagged([r.name for r in refs], prompt,
+                                       effective_sheet(self._sheet, job.op, job.model)["tagSyntax"], job.refs),
             "ratio": job.ratio,
             "outputCount": job.outputs or 1,
         }
         if refs:
+            # Each picture carries only the fields its model's request takes (catalogue refFields; absent: tag and
+            # subject, Gemini's). Seedream's items take the uri alone: a tag there is a 400.
+            fields = self._catalogue(model).get("refFields", ["tag", "subject"])
             body["referenceImages"] = [
-                {"uri": uris.get(r.sha256) or self._assets(r.sha256).url, "tag": r.name,
-                 "subject": "human" if r.role == "character" else "object"} for r in refs]
+                {"uri": uris.get(r.sha256) or self._assets(r.sha256).url,
+                 **({"tag": r.name} if "tag" in fields else {}),
+                 **({"subject": "human" if r.role == "character" else "object"} if "subject" in fields else {})}
+                for r in refs]
         return "/v1/text_to_image", body
 
     def _catalogue(self, model: str) -> dict:

@@ -78,7 +78,16 @@ def credits(sheet: dict, model: str, settings: dict | None = None) -> float | in
     price = spec["pricing"]
     unit = price["unit"]
     if unit == "image":
-        if "byQuality" in price:
+        if "byTierQualityAspect" in price:  # GPT Image 2.6: tier, then quality, then the ratio's aspect column
+            tier = tier_of(spec, settings)
+            aspect = next((r.get("aspect") for r in spec.get("ratios") or [] if r["ratio"] == settings.get("ratio")), None)
+            q = settings.get("quality") or (price.get("defaultQuality") or {}).get(
+                "withRefs" if int(settings.get("refs") or 0) else "otherwise")
+            try:
+                each = price["byTierQualityAspect"][tier][q][aspect]
+            except (KeyError, TypeError):
+                raise PriceError(f"{model}: no price for {tier!r} {q!r} {aspect!r} (ratio {settings.get('ratio')!r})") from None
+        elif "byQuality" in price:
             each = price["byQuality"][_quality(spec, price, settings)]
         elif "byResolution" in price:
             tier = tier_of(spec, settings)
@@ -95,6 +104,8 @@ def credits(sheet: dict, model: str, settings: dict | None = None) -> float | in
             out_px = settings["inputPx"] * settings.get("scaleFactor", 2)
             if out_px > price["overPx"]:
                 each = price["overPxCredits"]
+        # A reference picture charged on every image made (GPT Image 2.6: 1; Seedream 5.5: 0.8, rounded up below).
+        each += price.get("perRefPerImage", 0) * int(settings.get("refs") or 0)
         total = each * int(settings.get("outputs") or 1)
     elif unit == "second":
         # An edit's output is as long as its input; a generated clip is as long as asked.
