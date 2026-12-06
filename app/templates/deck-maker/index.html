@@ -377,7 +377,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .thumb .st{flex:none;font-size:10px;font-weight:600;line-height:1.2}
 .thumb .sec{min-width:0;padding:0;font-family:var(--f-mono);font-size:9px;line-height:1.2;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
-/* deck-thumbnails: the engine's own slide, small, over the number and the words; the text card stays when there is none */
+/* deck-thumbnails: the engine's own slide, small, over the number and the words; with none, its sketch (deck-rail-previews), never text alone */
 .thumb.has-pv{align-items:center}
 .thumb.has-pv>span{width:min(100%,128px)}
 .thumb.has-pv .th-l{display:block;white-space:nowrap;text-overflow:ellipsis}
@@ -385,6 +385,10 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .pv{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
 .pv>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .pv img{display:block;width:100%;height:100%;object-fit:cover}
+/* deck-rail-previews (package 32): with no render to cut, every rail item still shows its slide small: a sketch drawn from the slide's
+   data, in the same box as the real thumbnail (128px, 16:9), so the real one replaces it without the rail moving. One quiet line says so. */
+.pv.drawn svg{display:block;width:100%;height:100%}
+.rail-note{margin:0 4px 4px;font-size:10px;line-height:1.25;color:var(--ink3)}
 .pv-chg{position:absolute;left:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
 .slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
@@ -2681,6 +2685,133 @@ var DeckLogic = (function () {
     if (/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(p)) return { kind: 'png', src: p };
     return { kind: 'text', src: '' };
   }
+  /**
+   * deck-rail-previews (package 32): when the built deck.html cannot be had (no render service, a failed fetch, no shadow roots), the rail
+   * still shows every slide small, as PowerPoint, Keynote and Pitch do, drawn here from the slide's own data: a 16:9 sketch in the deck's
+   * look (paper, the ink title block, the accent bar, grey bars for its lines, a box for a picture, a stat, a chart or a table), on the
+   * dark ground for the slides render_web draws dark (dark_types: the cover, the idea, the next step, the appendix, the close). It holds no
+   * words: the rail button carries the number and the title. The real thumbnail takes the same box when the render comes.
+   */
+  var MINI_DARK = { title: 1, idea: 1, next_step: 1, appendix: 1, close: 1 };
+  var MINI_LAYOUT = { cover: 'cover', cover_image: 'cover', close: 'cover', section: 'statement', big_statement: 'statement', full_bleed_statement: 'statement',
+    quote_full: 'statement', emphasis_bar: 'statement', objective_panel: 'statement', big_number: 'stats', kpi_row: 'stats', chart: 'chart', chart_full: 'chart',
+    native_table: 'table', cards: 'cards', cards_split: 'cards', comparison: 'compare', comparison_grid: 'cards', role_grid: 'cards', risk_cards: 'cards',
+    text_columns: 'cards', quote_cards: 'cards', placeholder_card: 'cards', placeholder_split: 'compare', timeline_rows: 'timeline', timeline_strip: 'timeline',
+    execution_stack: 'timeline', people_cards: 'people', image_grid: 'gallery', frames_strip: 'gallery' };
+  var MINI_PIC_LAYOUT = { cover_image: 1, image_left: 1, image_text: 1, execution_visual: 1, territory: 1, territory_wide: 1 };
+  var MINI_BLOCK = { table: 'table', chart: 'chart', stats: 'stats', kv: 'stats', steps: 'timeline', fromto: 'compare' };
+  var MINI_TYPE = { title: 'cover', close: 'cover', idea: 'statement', real_question: 'statement', next_step: 'statement', appendix: 'statement',
+    proposition: 'statement', why_now: 'statement', problem: 'statement', objective: 'statement', chart: 'chart', traction: 'chart', financials: 'chart',
+    market: 'chart', measurement: 'stats', investment: 'stats', measurement_plan: 'table', scoring: 'table', requirement_trace: 'table',
+    timeline: 'timeline', process: 'timeline', execution: 'timeline', gtm: 'timeline', team: 'people', founders: 'people', credentials: 'people',
+    channel_roles: 'cards', risks: 'cards', guardrails: 'cards', concept: 'cards', innovation: 'cards', business_model: 'cards',
+    competition: 'compare', territory_choice: 'compare', conflicts: 'compare' };
+  /** The deck's colours for the sketch, from deck.meta.theme.colors (as coverLook reads them), else render_pptx's THEME. Each a #rrggbb. */
+  function miniLook(deck) {
+    var c = isObj(deck) && isObj(deck.meta) && isObj(deck.meta.theme) && isObj(deck.meta.theme.colors) ? deck.meta.theme.colors : {};
+    var hex = function (keys, d) {
+      for (var i = 0; i < keys.length; i++) { var v = c[keys[i]]; if (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v)) return '#' + v.replace('#', '').toUpperCase(); }
+      return '#' + d;
+    };
+    return { ink: hex(['ink'], '1B2430'), paper: hex(['paper'], 'FFFFFF'), accent: hex(['accent'], 'E8A33D'), muted: hex(['muted'], '5B6773'),
+      tint: hex(['tint'], 'EEF1F4'), on: hex(['on_dark', 'dark_text'], 'F5F3EE') };
+  }
+  /**
+   * What the sketch of one slide draws: { form, dark, pic, title, lines }. form is cover, statement, list, table, chart, stats, cards,
+   * compare, timeline, people or gallery: the slide's layout first (deck.slides.sNN.layout.id), then a block that decides its shape (a table,
+   * a chart, stats, steps, a from-to), then its type, else a list. pic: a picture slot (a slot of kind image, a picture layout). title is the
+   * title's length and lines the lengths of its first five lines of words (they size the bars, never print). Never throws.
+   */
+  function miniForm(slide) {
+    var x = isObj(slide) ? slide : {}, type = String(x.type || ''), blocks = Array.isArray(x.blocks) ? x.blocks : [];
+    var lay = isObj(x.layout) && typeof x.layout.id === 'string' ? x.layout.id : '', form = '';
+    if (type === 'title' || type === 'close') form = 'cover';
+    if (!form && own(MINI_LAYOUT, lay)) form = MINI_LAYOUT[lay];
+    for (var i = 0; !form && i < blocks.length; i++) if (isObj(blocks[i]) && own(MINI_BLOCK, blocks[i].kind)) form = MINI_BLOCK[blocks[i].kind];
+    if (!form && own(MINI_TYPE, type)) form = MINI_TYPE[type];
+    var slots = isObj(x.slots) ? x.slots : {};
+    var pic = own(MINI_PIC_LAYOUT, lay) || blocks.some(function (b) { return isObj(b) && b.kind === 'sketch'; }) ||
+      Object.keys(slots).some(function (k) { return isObj(slots[k]) && slots[k].kind === 'image'; });
+    var lines = [];
+    blocks.forEach(function (b) { blockLines(b).forEach(function (t) { if (lines.length < 5) lines.push(t.length); }); });
+    return { form: form || 'list', dark: own(MINI_DARK, type), pic: !!pic, title: String(x.title || x.section || '').length, lines: lines };
+  }
+  /** The sketch itself: one inline <svg> 160 by 90 (16:9), hidden from screen readers, shapes only (no text node). look: miniLook(deck). */
+  function miniSlide(slide, look) {
+    var f = miniForm(slide), k = isObj(look) && look.ink ? look : miniLook(null), d = f.dark;
+    var fg = d ? k.on : k.ink, grey = d ? k.on : k.muted, box = d ? '#2A3644' : k.tint;   // #2A3644: render_web's box on a dark slide
+    var w = function (n, lo, hi) { return Math.round(Math.max(lo, Math.min(hi, n))); };
+    var q = function (v) { return Math.round(v * 10) / 10; };   // one decimal: the sketch is 128px wide
+    var r = function (x, y, ww, h, fill, op) {
+      return '<rect x="' + q(x) + '" y="' + q(y) + '" width="' + q(ww) + '" height="' + q(h) + '" rx="' + q(Math.min(1.5, h / 2)) + '" fill="' + fill + '"' + (op ? ' opacity="' + op + '"' : '') + '/>';
+    };
+    var dot = function (cx, cy, rr, fill, op) { return '<circle cx="' + q(cx) + '" cy="' + q(cy) + '" r="' + q(rr) + '" fill="' + fill + '"' + (op ? ' opacity="' + op + '"' : '') + '/>'; };
+    var right = f.pic ? 86 : 148, o = ['<rect width="160" height="90" fill="' + (d ? k.ink : k.paper) + '"/>'];
+    var picBox = function (x, y, ww, h) {
+      return r(x, y, ww, h, box) + dot(x + ww * 0.28, y + h * 0.3, Math.max(2, h * 0.09), grey, 0.45) +
+        '<path d="M' + q(x) + ' ' + q(y + h) + 'L' + q(x + ww * 0.38) + ' ' + q(y + h * 0.52) + 'L' + q(x + ww * 0.6) + ' ' + q(y + h * 0.76) + 'L' + q(x + ww * 0.78) + ' ' + q(y + h * 0.6) +
+        'L' + q(x + ww) + ' ' + q(y + h) + 'Z" fill="' + grey + '" opacity="0.35"/>';
+    };
+    var long = f.title > 44, top = long ? 36 : 30, len = function (i, dflt) { return i < f.lines.length ? f.lines[i] : dflt; };
+    if (f.form === 'cover' || (d && f.form === 'statement')) {
+      // the cover and the dark statement: the accent bar, then the title large, then one quiet line
+      var y0 = f.form === 'cover' ? 42 : 30;
+      o.push(r(12, y0, 16, 2.5, k.accent), r(12, y0 + 7, w(f.title * 2.6, 52, f.pic ? 70 : 118), 8, fg));
+      if (f.title > 24) o.push(r(12, y0 + 18, w(f.title * 1.2, 34, f.pic ? 60 : 84), 8, fg));
+      o.push(r(12, y0 + (f.title > 24 ? 32 : 21), 40, 2.5, grey, 0.5));
+    } else {
+      // every other slide: the kicker in the accent, the title block in ink (two lines for a long title)
+      o.push(r(12, 9, 14, 2, k.accent), r(12, 15, w(f.title * 2, 36, right - 12), 6, fg));
+      if (long) o.push(r(12, 24, w(f.title * 0.9, 30, (right - 12) * 0.7), 6, fg));
+      var bw = right - 12, i, n;
+      if (f.form === 'statement') {
+        o.push(r(12, top + 2, w(len(0, 40) * 2.2, 60, bw), 7, fg, 0.85), r(12, top + 13, w(len(1, 30) * 1.4, 40, bw * 0.7), 7, fg, 0.85), r(12, top + 28, 44, 2.5, grey, 0.45));
+      } else if (f.form === 'table') {
+        o.push(r(12, top + 2, bw, 6, fg, 0.85));
+        for (i = 0; i < 4; i++) {
+          var ty = top + 12 + i * 9;
+          o.push(r(14, ty, bw * 0.28, 2.5, grey, 0.5), r(14 + bw * 0.36, ty, bw * 0.24, 2.5, grey, 0.5), r(14 + bw * 0.68, ty, bw * 0.22, 2.5, grey, 0.5), r(12, ty + 5, bw, 0.6, grey, 0.25));
+        }
+      } else if (f.form === 'chart') {
+        var hs = [12, 20, 16, 28, 36], gap = (bw - 8) / hs.length;
+        o.push(r(14, 79, bw - 4, 0.8, grey, 0.5));
+        for (i = 0; i < hs.length; i++) {
+          var bh = hs[i] * (79 - top - 4) / 40, last = i === hs.length - 1;   // the last bar in the accent, as the deck's charts mark the point
+          o.push(r(18 + i * gap, 79 - bh, gap * 0.55, bh, last ? k.accent : fg, last ? null : 0.7));
+        }
+      } else if (f.form === 'stats' || f.form === 'cards' || f.form === 'compare' || f.form === 'people' || f.form === 'gallery') {
+        n = f.form === 'compare' ? 2 : f.form === 'people' ? 4 : 3;
+        var cw = (bw - 6 * (n - 1)) / n, ch = 80 - top - 2;
+        for (i = 0; i < n; i++) {
+          var cx = Math.round(12 + i * (cw + 6)), cy = top + 2, cww = Math.round(cw);
+          if (f.form === 'gallery') o.push(picBox(cx, cy, cww, ch));
+          else if (f.form === 'people') o.push(dot(cx + cww / 2, cy + 9, 7, box), r(cx + cww * 0.15, cy + 21, cww * 0.7, 2.5, fg, 0.8), r(cx + cww * 0.25, cy + 27, cww * 0.5, 2, grey, 0.45));
+          else {
+            o.push(r(cx, cy, cww, ch, box));
+            if (f.form === 'stats') o.push(r(cx + 5, cy + 7, cww * 0.55, 9, k.accent), r(cx + 5, cy + 21, cww * 0.7, 2.5, grey, 0.5), r(cx + 5, cy + 27, cww * 0.5, 2.5, grey, 0.5));
+            else o.push(r(cx + 5, cy + 6, cww * 0.6, 3, fg, 0.85), r(cx + 5, cy + 14, cww * 0.75, 2.5, grey, 0.5), r(cx + 5, cy + 20, cww * 0.6, 2.5, grey, 0.5), r(cx + 5, cy + 26, cww * 0.68, 2.5, grey, 0.5));
+          }
+        }
+      } else if (f.form === 'timeline') {
+        var mid = top + 14, step = (bw - 16) / 3;
+        o.push(r(14, mid - 0.4, bw - 4, 0.8, grey, 0.6));
+        for (i = 0; i < 4; i++) {
+          var px = Math.round(20 + i * step);
+          o.push(dot(px, mid, 2.6, i === 0 ? k.accent : fg), r(px - 9, mid + 8, 18, 2.5, grey, 0.5), r(px - 7, mid + 14, 14, 2.5, grey, 0.4));
+        }
+      } else {
+        // a list: one dot and one grey bar per line of words (two at least, five at most), each as long as its line
+        n = Math.max(2, Math.min(5, f.lines.length || 3));
+        for (i = 0; i < n; i++) {
+          var ly = top + 3 + i * 9;
+          if (ly > 80) break;
+          o.push(dot(15, ly + 1.25, 1.4, fg, 0.75), r(19, ly, w(len(i, 50) * 0.9, 28, bw - 9), 2.5, grey, 0.45));
+        }
+      }
+    }
+    if (f.pic && f.form !== 'gallery') o.push(picBox(94, d || f.form === 'cover' ? 12 : 15, 54, d || f.form === 'cover' ? 66 : 64));
+    return '<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">' + o.join('') + '</svg>';
+  }
   /** The slides with an edit waiting for the next build (a change asked for and not built yet): the drawn render does not show it. */
   function changedSinceBuilt(changes) {
     var out = {};
@@ -2788,7 +2919,7 @@ var DeckLogic = (function () {
 
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -4610,14 +4741,22 @@ var DeckBooth = (function () {
     var key = picsKey(s);
     if (key === PICS_KEY) return;
     PICS_KEY = key;
+    if (RENDER !== 'fail') RENDER = 'wait';   // deck-rail-previews: after a failure the rail's line stays while it asks again (no flicker)
     try {
       fetchDeckFile('deck.html').then(function (f) {
         var html = new TextDecoder('utf-8').decode(f.bytes);
         PICS = L.picturesFromHtml(html);
         COVER_LOGO = L.coverLogoFromHtml(html);
-        setThumbs(L.thumbsFromHtml(html));   // deck-thumbnails: the same fetch, parsed once per built deck (the key above)
-        if (Object.keys(PICS).length || COVER_LOGO || THUMBS) render();
-      }).catch(function () { PICS_KEY = null; /* the engine holds no deck.html yet: no pictures to draw; the next render asks again */ });
+        var t = L.thumbsFromHtml(html), was = RENDER;
+        setThumbs(t);   // deck-thumbnails: the same fetch, parsed once per built deck (the key above)
+        RENDER = t ? 'ok' : 'fail';   // a deck.html with no slide in it draws nothing: the rail says so
+        if (Object.keys(PICS).length || COVER_LOGO || THUMBS || was !== RENDER) render();
+      }).catch(function () {
+        PICS_KEY = null;   // the engine holds no deck.html yet: no pictures to draw; the next render asks again
+        // deck-rail-previews: say it once, quietly, at the top of the rail (no console noise). Drawn again only on the change, so the
+        // render's own ask (PICS_KEY is null) fails into 'fail' and stops: one more ask, never a loop.
+        if (RENDER !== 'fail') { RENDER = 'fail'; render(); }
+      });
       // deck-picture-controls: the picture panel's versions, thumbnails and the spend line (an engine without it leaves the panel out)
       fetchDeckFile('pictures.json').then(function (f) {
         try { PICVIEW = JSON.parse(new TextDecoder('utf-8').decode(f.bytes)); } catch (e) { PICVIEW = null; }
@@ -4640,13 +4779,30 @@ var DeckBooth = (function () {
   function thumbOk() {
     return !!THUMBS && typeof Element === 'function' && !!Element.prototype && typeof Element.prototype.attachShadow === 'function' && typeof document.createElement === 'function';
   }
-  /** The small slide in a rail button: the engine's slide box (mounted later), or its picture, or nothing (the text card stays). */
-  function railPreview(sid, chg) {
+  /**
+   * The small slide in a rail button: the engine's slide box (mounted later), or its picture, or (deck-rail-previews, package 32) the sketch
+   * drawn from the slide's own data (L.miniSlide) in the same box, so the real one takes its place without the rail moving.
+   */
+  function railPreview(sid, chg, x, look) {
     var k = L.railThumb(sid, thumbOk() ? THUMBS : null, PNGS);
-    if (k.kind === 'text') return '';
+    var cs = chg[sid] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '';
+    if (k.kind === 'text') {
+      var mf = L.miniForm(x);
+      return '<span class="pv drawn" data-drawn="' + esc(sid) + '" data-form="' + mf.form + '" data-tone="' + (mf.dark ? 'dark' : 'light') + '" title="' + esc((x && (x.title || x.section)) || '') + '">' +
+        L.miniSlide(x, look) + cs + '</span>';
+    }
     var t = THUMBS, ar = t && (t.w !== 1920 || t.h !== 1080) ? ' style="aspect-ratio:' + t.w + '/' + t.h + '"' : '';
-    return '<span class="pv" data-pv="' + esc(sid) + '"' + ar + '>' + (k.kind === 'png' ? '<img src="' + esc(k.src) + '" alt="">' : '') +
-      (chg[sid] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</span>';
+    return '<span class="pv" data-pv="' + esc(sid) + '"' + ar + '>' + (k.kind === 'png' ? '<img src="' + esc(k.src) + '" alt="">' : '') + cs + '</span>';
+  }
+  /**
+   * deck-rail-previews: what the page knows of the rendered deck: 'wait' (asked, or not asked yet), 'ok', 'fail' (the fetch failed, or the
+   * deck.html held no slide); 'off' when the deck builder is not set up here. The rail says so in one quiet line when it draws no real slide.
+   */
+  var RENDER = 'wait';
+  function railNote(ids) {
+    var st = !mwKnown() ? 'wait' : mwOn() && window.clan && window.clan.apiProxy ? RENDER : 'off', t = thumbOk() ? THUMBS : null;   // unknown yet: no flash
+    if (st === 'wait' || ids.some(function (sid) { return L.railThumb(sid, t, PNGS).kind !== 'text'; })) return '';
+    return '<p class="rail-note" data-rail-note>Sketched previews: the finished slides can’t be shown here.</p>';
   }
   function thumbSheet() {
     if (THUMB_SHEET_OF === THUMBS) return THUMB_SHEET;
@@ -4809,8 +4965,9 @@ var DeckBooth = (function () {
     var st = L.STATUS[L.statusOf(sl)];
     var agency = L.agencyShown({ prompt: { agency: s.deck.meta && s.deck.meta.agency } });
     var chg = L.changedSinceBuilt(s.changes);   // deck-thumbnails: a slide whose edits wait for the next build says so on its thumbnail
+    var look = L.miniLook(s.deck);   // deck-rail-previews: the deck's colours, once, for every sketched slide
     var thumb = function (sid, label, name, sub) {
-      var x = s.deck.slides[sid], t = L.STATUS[L.statusOf(x)], pv = railPreview(sid, chg);
+      var x = s.deck.slides[sid], t = L.STATUS[L.statusOf(x)], pv = railPreview(sid, chg, x, look);
       // one-booth: the preview on top, the number and the title on one line, then one small line: the status, then the section
       return '<button class="thumb' + (pv ? ' has-pv' : '') + '" data-slide="' + sid + '"' + (sid === id ? ' aria-current="true"' : '') + '>' + pv +
         '<span class="th-l"><span class="n">' + label + '</span><span class="t">' + esc(name) + '</span></span>' +
@@ -4825,7 +4982,7 @@ var DeckBooth = (function () {
     var axHead = ax.selectable
       ? '<button class="appx" data-appendix="' + (view.appendix ? 'hide' : 'show') + '" aria-expanded="' + !!view.appendix + '" aria-label="' + (view.appendix ? 'Hide' : 'Show') + ' the ' + ax.count + ' appendix slides">+ ' + ax.count + ' appendix</button>'
       : '<span class="mono eyebrow u-plain">+ ' + esc(ax.count) + ' appendix</span>';
-    var nav = '<nav class="frost rail" aria-label="Slides"><div class="u-row u-mb"><span class="eyebrow">' + esc(s.inputs.format === 'full' ? 'Full' : 'Pitch') + ' · ' + ids.length + '</span><div class="spacer"></div>' + axHead + '</div>' + rail + '</nav>';
+    var nav = '<nav class="frost rail" aria-label="Slides"><div class="u-row u-mb"><span class="eyebrow">' + esc(s.inputs.format === 'full' ? 'Full' : 'Pitch') + ' · ' + ids.length + '</span><div class="spacer"></div>' + axHead + '</div>' + railNote(ids) + rail + '</nav>';
     // Once the deck is finished, the Approval agent holds it: its circle in the head with Approve the deck, its line in the Booth.
     var approve = ds ? deckStat(ds) + (ds.state === 'open' ? '<button class="btn go tall" id="approve-deck" data-approve="deck">Approve the deck</button>' : '') : '';
     // one-booth: the Booth is one panel, as Research's: its head, the view switch, the agent's line, then one body. The body shows
