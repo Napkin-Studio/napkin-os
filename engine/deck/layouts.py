@@ -1288,6 +1288,8 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             shown = spec.shown_blocks(sl_, aud)
             res = probe({**sl_, "blocks": shown}, lid, cap=sc_cap, stamped=pt.get(lid)) if lid != "flow" else None
         alts_fit: list = []
+        paid = bool(ready.get(sid)) and _paid_picture(s)   # package 49: a picture made (or about to be made) for money is drawn, or never made
+        moved0 = list(moved)
         # deck-slide-size (review 4): a slide that holds its layout at 16:9 overflows here only because of the size: every finding on it is
         # the free ladder's, never a paid shorten (no hook call, no pending entry), and repair reads fit.by_size
         size_only = size != themes.SIZE_DEFAULT and fits_169({**sl_, "blocks": shown}, lid, sc_cap, pt.get(lid))
@@ -1299,7 +1301,9 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                 rule_text = pick(base, aud, lib, frozenset())   # a picture layout that does not fit gives way to what the rules choose without the picture
                 made = any(isinstance(v, dict) and (v.get("image") or {}).get("status") in ("made", "flagged") and ((v.get("image") or {}).get("from") or {}).get("kind") in ("production", "brand")
                            for v in (s.get("slots") or {}).values())   # a finished picture from Production (or the Brand Clan's own) is never given up for the rules' pick without one
-                cands = ([rule_text] if rule_text != lid and rule_text in lib and image_slots(lib[lid]) and not made else []) + _alternatives(lib, lid, base, aud, ready.get(sid, frozenset()), f.get("avoid", []))
+                # package 49: a made picture is not given up for the rule pick while a picture layout or the notes rung can hold it (the
+                # rule pick comes back at no_fit, below, said plainly)
+                cands = ([rule_text] if rule_text != lid and rule_text in lib and image_slots(lib[lid]) and not made and not paid else []) + _alternatives(lib, lid, base, aud, ready.get(sid, frozenset()), f.get("avoid", []))
                 if made:   # UAT round 4 F27: a cover holding the Final key visual switched to 'cards' (no picture slot) when its title ran long
                     cands = [a for a in cands if a in lib and image_slots(lib[a])]
                     if s["type"] in TEXT_FIRST_TYPES and rule_text != lid and rule_text in lib and image_slots(lib[lid]):
@@ -1314,7 +1318,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             if switched:
                 lid, res = switched[0], switched[1]
                 rung, scale, chosen_by, why_ = "switched", res["scale"], "fit_ladder", f"fit ladder: {ids[sid]} too full"
-            elif stop and not exempt and not size_only:
+            elif stop and not exempt and not size_only and not paid:   # package 49: a paid picture's slide takes the free rungs first
                 rung = "no_fit"   # slice 5 shortens first; the rungs not yet run are listed in pending (never for an overflow only the size made)
             else:
                 # notes rung: movable points, last first, until it fits (density detailed, preserve, a pinned slide and notes deny skip it).
@@ -1395,6 +1399,20 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                             break
                 if not done:
                     rung = "no_fit"
+        if rung == "no_fit" and paid and not made and lid in lib and image_slots(lib[lid]) and not (sid in swaps and by[sid] == "person"):
+            # package 49: no picture layout holds the words, even with points in the notes: the rule pick without the picture takes the slide
+            # (as before), and it is said (the image step asks the plan before it pays, so this is a picture made in an earlier build)
+            rt = pick(base, aud, lib, frozenset())
+            if rt in lib and rt != lid:
+                moved = list(moved0)
+                sl_ = _with_moved(base, moved) if moved else base
+                shown = spec.shown_blocks(sl_, aud)
+                rr = probe({**sl_, "blocks": shown}, rt, cap=sc_cap, stamped=pt.get(rt))
+                if rr["ok"]:
+                    rung, scale, relaxed, chosen_by = "switched", rr["scale"], bool(rr["relaxed"]), "fit_ladder"
+                why_ = f"fit ladder: the words do not fit beside the picture ({ids[sid]}), {NO_ROOM_WHY}; set without it"
+                issues.append(_issue(sid, "picture", "image_missing", NO_ROOM_WORDS.format(lid=rt)))
+                lid = rt
         if rung == "no_fit" and s["type"] in TEXT_FIRST_TYPES and lid in lib and image_slots(lib[lid]) and not (sid in swaps and by[sid] == "person"):
             rt = pick(base, aud, lib, frozenset())   # deck-more-pictures: a proposition nothing holds with its picture keeps its own layout (as before)
             if rt in lib and rt != lid:
@@ -1561,6 +1579,36 @@ def _bind(lib, lid, sl_, aud):
 def _draws_image(lay: dict) -> bool:
     """True when the layout has a picture slot."""
     return any(sl.get("kind") == "image" for sl in (lay.get("slots") or {}).values())
+
+
+#: Package 49: what a person reads when a slide cannot show the picture made for it.
+NO_ROOM_WORDS = "the picture is not drawn: the words do not fit beside it on any picture layout, even with points in the notes, so the slide is set as {lid}"
+NO_ROOM_WHY = "even with points in the notes"   # the layout's why line names it, so undrawn() can say the same
+
+
+def undrawn(deck: dict, audience: str = "review") -> dict:
+    """Package 49: the pictures a render would draw (images.drawn) whose slide's planned layout has no box for them, ``{'<slide>.<slot>': why}``,
+    so pictures.json and the picture line never call such a picture made and leave it there. Empty for an unplanned deck."""
+    lib = load()
+    out = {}
+    for (sid, slot) in images.drawn(deck, audience):
+        lay = (deck["slides"][sid].get("layout") or {})
+        if not lay.get("id"):
+            continue
+        if lay["id"] in lib and slot in dict(image_slots(lib[lay["id"]])):
+            continue
+        why = (NO_ROOM_WORDS.format(lid=lay["id"]) if NO_ROOM_WHY in str(lay.get("why") or "")
+               else f"the picture is not drawn: the slide is set as {lay['id']}, which has no place for it ({lay.get('why') or 'the plan'})")
+        out[f"{sid}.{slot}"] = why[0].upper() + why[1:]
+    return out
+
+
+def _paid_picture(s: dict) -> bool:
+    """Package 49: the slide holds a picture made for money on this deck (from generated: made or approved), or one the image step is about to
+    pay for (planned). The fit ladder keeps it like a Production picture: it tries the picture layouts and the notes rung before it gives the
+    picture up for the rule pick without one. (Before, a switch to the rule pick came first: a paid execution picture was never drawn.)"""
+    return any(isinstance(v, dict) and v.get("kind") == "image" and (v.get("image") or {}).get("status") in ("made", "approved", "planned")
+               and ((v.get("image") or {}).get("from") or {}).get("kind") == "generated" for v in (s.get("slots") or {}).values())
 
 
 #: deck-more-pictures: slide types whose own text layout comes before a picture that does not fit beside the words (a proposition's
