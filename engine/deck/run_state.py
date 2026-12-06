@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import assemble
+from . import assemble, validate
 
 #: The Build screen's rows: id, name, the line under it while it waits. The ids are the app's own (STAGE_AGENT).
 DISPLAY = [
@@ -438,8 +438,11 @@ def notes_moved(sl: dict) -> dict | None:
     return {"words": n, "sections": sections, "off": off}
 
 
-def validation_summary(findings: list[dict]) -> dict:
-    """The validation the app reads: counts, and the findings by slide."""
+def validation_summary(findings: list[dict], deck: dict | None = None) -> dict:
+    """The validation the app reads: counts, and the findings by slide. With ``deck``, a finding on a slide held in the reserve is not
+    counted (it stays in validation.json as data), so the headline counts cover the slides that are presented."""
+    held = validate.reserve_slides(deck) if deck else {}
+    findings = [f for f in findings if f.get("slide") not in held]
     by_slide: dict = {}
     for f in findings:
         if f.get("slide"):
@@ -517,7 +520,7 @@ def payload(out: Path, rep: dict, inp, live: bool) -> dict:
                  for x in ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_creation_tokens", "tokens_in", "tokens_out"))
     report = {"seconds": rep.get("wall_secs"), "tokens": tokens, "cost_usd": rep.get("usd_total") if live else 0,   # a replay spends nothing
               "engine_usd_total": rep.get("usd_total"), "usd_basis": rep.get("usd_basis"), "qa": rep.get("qa"), "mode": "live" if live else "replay"}
-    out_p = {"deck": app_deck(deck), "validation": validation_summary(findings), "evidence": evidence_for(deck, inp) if inp is not None else {},
+    out_p = {"deck": app_deck(deck), "validation": validation_summary(findings, deck), "evidence": evidence_for(deck, inp) if inp is not None else {},
              "report": report, "exports": exports_for(out), "done": done_line(deck, rep)}
     out_p.update(repair_payload(out, deck, rep))
     pv = production_payload(rep)
