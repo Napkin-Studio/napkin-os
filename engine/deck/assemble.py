@@ -1451,7 +1451,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         want_table = coverage_table_by_default(profile) or COVERAGE_ID in (ask.get("add") or [])   # the coverage table: a tender's, or asked for
         S, deck["reserve"], present = hold_reserve(S, present, [x for x in ask.get("add") or [] if x != COVERAGE_ID], built,
                                                    mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
-                                                   scoring=scoring or [])
+                                                   scoring=scoring or [], asked=ask.get("asked") or [])
         deck["meta"]["present"] = present
     # deck-gate-edits: the person's proposition (gate 1) and idea line (gate 3) are their words too, wherever a slide's title says them
     mine = {str(t).strip() for t in persons_lines if str(t).strip()}
@@ -2436,10 +2436,12 @@ class ReserveError(ValueError):
     """A slide asked for from the reserve that this deck's reserve does not hold or has no room for, or a slide count that is not one."""
 
 
-def check_present_ask(max_slides=None, add=None) -> dict:
-    """The person's ask for the presented length, checked: ``{max_slides?, held_from?, add?}``. ``max_slides`` is a whole number of at least
-    spec.PRESENT_ASK_MIN; above spec.PRESENT_CEILING it is held to the ceiling and ``held_from`` keeps the number asked (the note says so).
-    ``add`` lists reserve ids (``rv-<type>-<8 hex>``). Raises ReserveError otherwise."""
+def check_present_ask(max_slides=None, add=None, asked=None) -> dict:
+    """The person's ask for the presented length, checked: ``{max_slides?, held_from?, add?, asked?}``. ``max_slides`` is a whole number of at
+    least spec.PRESENT_ASK_MIN; above spec.PRESENT_CEILING it is held to the ceiling and ``held_from`` keeps the number asked (the note says so).
+    ``add`` lists reserve ids (``rv-<type>-<8 hex>``). ``asked`` lists the person's recorded asks from the Deck page's 'Make this slide'
+    (the document's run.add_slides): ``{id, by: human:<id>, at}`` each, at most spec.PRESENT_CEILING, the first ask for an id kept.
+    Raises ReserveError otherwise."""
     out = {}
     if max_slides is not None:
         if isinstance(max_slides, bool) or not isinstance(max_slides, int) or max_slides < spec.PRESENT_ASK_MIN:
@@ -2451,6 +2453,19 @@ def check_present_ask(max_slides=None, add=None) -> dict:
         if not isinstance(add, (list, tuple)) or not all(isinstance(x, str) and _RESERVE_ID.match(x) for x in add):
             raise ReserveError("add_slides must list reserve ids (rv-<slide type>-<8 hex>, as reserve.json gives them)")
         out["add"] = list(dict.fromkeys(add))
+    if asked:
+        if not isinstance(asked, (list, tuple)) or len(asked) > spec.PRESENT_CEILING:
+            raise ReserveError(f"add_slides must list at most {spec.PRESENT_CEILING} asks {{id, by, at}} (a deck never presents more)")
+        seen = {}
+        for q in asked:
+            if not (isinstance(q, dict) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"])):
+                raise ReserveError("add_slides: each ask names a reserve id (rv-<slide type>-<8 hex>, as reserve.json gives them)")
+            if not (isinstance(q.get("by"), str) and re.fullmatch(r"human:\S{1,120}", q["by"])):
+                raise ReserveError("add_slides: each ask names the person who asked, human:<id>")
+            if not (isinstance(q.get("at"), str) and q["at"].strip() and len(q["at"]) <= 64):
+                raise ReserveError("add_slides: each ask says when it was asked")
+            seen.setdefault(q["id"], {"id": q["id"], "by": q["by"], "at": q["at"]})
+        out["asked"] = list(seen.values())
     return out
 
 
@@ -2524,7 +2539,7 @@ def _criterion_homes(story: list, pool: list, scoring: list) -> tuple:
 
 
 def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set | None = None, messages: list | None = None,
-                 scoring: list | None = None) -> tuple:
+                 scoring: list | None = None, asked: list | None = None) -> tuple:
     """The ten-slide target (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes
     the presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['target']``
     (_trim: never the only presented carrier of a mandatory requirement, a mandated message or a scored criterion's answer, never a beat the
@@ -2534,7 +2549,10 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     target rises by one for it, never past the limit. Returns ``(story, reserve, present)``: each reserve item ``{id, type, title, held, why,
     refs, requirements, place, slide}`` keeps the whole slide (its blocks carry their refs, so every number in it still traces to a source);
     ``present`` gains ``presented``, ``reserved``, ``why`` and ``added``. Raises ReserveError for an id the reserve does not hold or that
-    would take the story past the limit."""
+    would take the story past the limit. ``asked`` are the person's recorded asks from the Deck page ({id, by, at}, check_present_ask): each
+    is built in the same way after ``add`` (its ``added`` entry keeps by and at), but an ask this build cannot honour never stops the build:
+    one past the limit, or one the reserve no longer holds (the deck was built again and the slide changed), is in ``present['refused']``
+    ({id, by, at, title?, why}) and the deck is built without it."""
     target, limit = present["target"], present["limit"]
     cut = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
     story, tail = list(S[:cut]), S[cut:]
@@ -2589,12 +2607,37 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
         story.insert(_reserve_place(it["slide"], story, built), it["slide"])
         items.remove(it)
         added.append({"id": rid, "type": it["type"], "title": it["title"]})
+    refused = []
+    for q in asked or []:   # package 40: 'Make this slide' on the Deck page, recorded in the document; the 15 ceiling is never passed
+        if q["id"] in add:
+            continue
+        it = next((i for i in items if i["id"] == q["id"]), None)
+        if it is None:
+            refused.append({**q, "why": NOT_HELD_WHY})
+        elif len(story) >= limit:
+            refused.append({**q, "title": it["title"], "why": at_limit_why(limit, present.get("limit_source"))})
+        else:
+            story.insert(_reserve_place(it["slide"], story, built), it["slide"])
+            items.remove(it)
+            added.append({"id": q["id"], "type": it["type"], "title": it["title"], "by": q["by"], "at": q["at"]})
     why = (f"{fixed} slides cannot move (the cover, the story's spine, the slides that alone carry a mandatory requirement, a mandated "
            f"message or a scored criterion's answer, and the routes the brief asks for): more than the {target} the deck aims at, "
            f"within the {limit} it never passes") if fixed > target else None
     present = {**present, "target": min(limit, max(target, fixed) + len(added)) if added else target, "presented": len(story),
-               "reserved": len(items), **({"why": why} if why else {}), **({"added": added} if added else {})}
+               "reserved": len(items), **({"why": why} if why else {}), **({"added": added} if added else {}),
+               **({"refused": refused} if refused else {})}
     return story, items, present
+
+
+#: Why an ask from the Deck page was not built: the reserve no longer holds that slide.
+NOT_HELD_WHY = "No longer held back: the deck was built again and this slide changed. Pick it again from Held back if you still want it."
+
+
+def at_limit_why(limit: int, source: str | None = None) -> str:
+    """Why an ask from the Deck page was not built: the presented story is at its limit (spec.PRESENT_CEILING, or a lower one the buyer,
+    the brief or a document states, named)."""
+    lower = limit < spec.PRESENT_CEILING and source and not str(source).startswith("a deck never")
+    return f"The deck is at its {limit}-slide limit" + (f" ({source})" if lower else "")
 
 
 def _criteria_rank(slide_type: str, scoring: list) -> int | None:

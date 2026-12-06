@@ -1286,6 +1286,10 @@ def main(argv=None):
     ap.add_argument("--add-slide", action="append", default=[], metavar="ID",
                     help="build this slide from the reserve into the deck (an id from reserve.json, rv-<type>-<hash>; repeatable): it is checked like any "
                          "slide and the target rises by one for it. An id the reserve does not hold, or one past the 15-slide ceiling, is refused")
+    ap.add_argument("--slide-asks", type=Path, metavar="FILE",
+                    help="the person's recorded 'Make this slide' asks from the Deck page (JSON [{id, by: human:<id>, at}], the document's run.add_slides): "
+                         "each is built in like --add-slide, but one past the 15-slide ceiling, or one the reserve no longer holds, is listed in "
+                         "meta.present.refused with why and the deck is built without it")
     ap.add_argument("--audience", choices=("review", "client"), default="review",
                     help="client: drop agency notes and fail the gate on any agency-only text left on screen")
     ap.add_argument("--animate", choices=("auto", "click"), help="native PowerPoint animations: builds play on their own, or one per click")
@@ -1650,11 +1654,12 @@ def main(argv=None):
         extra["production"] = True
         _doc = (prod_up[1] if prod_up else getattr(picker_src, "doc", None)) or {}
         extra["working_title"] = str(((_doc.get("project") or {}) if isinstance(_doc, dict) else {}).get("title") or "")   # the name Start prefilled: not a cover title
-    if a.max_slides is not None or a.add_slide:   # the ten-slide cap: the person asks for more slides, or for slides from the reserve
+    if a.max_slides is not None or a.add_slide or a.slide_asks:   # the ten-slide cap: the person asks for more slides, or for slides from the reserve
         try:
-            extra["present"] = assemble.check_present_ask(a.max_slides, a.add_slide)
-        except assemble.ReserveError as e:
-            raise SystemExit(f"refused: {e}") from None
+            asked = json.loads(a.slide_asks.read_text()) if a.slide_asks else None   # package 40: 'Make this slide', as the document records it
+            extra["present"] = assemble.check_present_ask(a.max_slides, a.add_slide, asked)
+        except (OSError, ValueError) as e:   # assemble.ReserveError is a ValueError, as is a file that is not JSON
+            raise SystemExit(f"refused: {'--slide-asks: ' if not isinstance(e, assemble.ReserveError) else ''}{e}") from None
 
     def build(f):
         try:
