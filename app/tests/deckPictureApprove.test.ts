@@ -144,7 +144,7 @@ test('Review: the Booth\'s slide view has Pictures on this slide, a row per pict
   const h = m.app.innerHTML, b = booth(h)
   // package 58: the controls are in the Booth, in the selected slide's view, and nowhere on or under the big slide
   assert.ok(b.includes('<h4>Pictures on this slide</h4><div class="bpics" data-picframes="s02">'), 'the block is in the Booth')
-  assert.ok(b.indexOf('Pictures on this slide') > b.indexOf('What it says') && b.indexOf('Pictures on this slide') < b.indexOf('Its sources'))
+  assert.ok(b.indexOf('Pictures on this slide') > b.indexOf('What it says') && b.indexOf('Pictures on this slide') < b.indexOf('Built from'))   // package 65: the slide's sources are its Built from
   const stageCol = h.slice(0, h.indexOf('id="booth"'))
   assert.equal(/data-picframe|data-picapprove|data-picframes|rstage-wrap|picdock|picframes/.test(stageCol), false, 'no picture control on or under the big slide')
   const one = frameOf(h, 's02.picture'), two = frameOf(h, 's02.picture_2')

@@ -581,9 +581,6 @@ main.review{--dk-head:84px}
    foot says the section and the number, as the render's foot does; a hyphenated word in its title never breaks at the hyphen. */
 .slide .foot,.pslide .foot{text-transform:uppercase;letter-spacing:.08em}
 .nobr{white-space:nowrap}
-/* package 51: Evidence under the big slide shows its sources whole; only a long list scrolls, inside its own box. */
-.sstrip[data-strip="evidence"] .notes-body{max-height:70vh;overflow-y:auto;overscroll-behavior:contain}
-.sstrip[data-strip="evidence"] .ev:last-of-type{margin-bottom:0}
 /* package 51: the Booth's head stays in view while its body scrolls. */
 .booth>.booth-hd{position:sticky;top:0;z-index:3;background:var(--nd-paper)}
 body:has(.present.full) #toast{z-index:2147483001}
@@ -709,6 +706,24 @@ body:has(.present.full) #toast{z-index:2147483001}
 .bview .bv-fig:first-of-type{border-top:0;padding-top:0}
 .bview .bv-acts{display:flex;gap:8px;flex-wrap:wrap}
 .bview .bv-acts .btn{min-height:44px}
+/* package 65: a statement or figure of the big slide in the Booth, laid out as Brief's part view (its crumb, the state chips, Edit the one
+   primary, Write it again with a note, Built from, Why this says it, History). The Booth keeps its one width: nothing here widens it. */
+.pcrumb{display:flex;align-items:center;gap:6px;min-width:0;font:12px var(--font-mono);color:var(--nd-muted)}
+.pback,.plink{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;font:600 12.5px var(--font-ui);color:var(--nd-ink);white-space:nowrap;text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
+.pback:hover,.plink:hover{text-decoration-color:currentColor}
+.pback:focus-visible,.plink:focus-visible{outline:2px solid var(--ag-base);outline-offset:2px}
+.pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 12.5px var(--font-ui);color:var(--nd-ink)}
+.bview .ptext{font-size:15px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.pkeys{align-self:center;font:11px var(--font-mono);color:var(--nd-muted)}
+.prw,.pfix{display:grid;gap:8px;padding:10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-paper)}
+.prw label{font:600 12px var(--font-ui);color:var(--nd-ink)}
+.prw textarea{width:100%;box-sizing:border-box;min-height:48px;padding:6px 8px;border:1px solid var(--nd-line);border-radius:6px;background:var(--card);color:var(--ink);font:400 13px/1.45 var(--font-ui);resize:vertical}
+.prw textarea:focus{outline:2px solid var(--ag-base);outline-offset:0}
+.prw .btn,.pfix .btn{min-height:44px}
+.psrc{display:grid;gap:6px;max-height:40vh;overflow:auto}
+.psrc .bpick{margin-top:0}
+.phist{display:grid;gap:4px;font-size:13px;line-height:1.45}
+.phist .note{margin:0}
 .bpick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:44px;padding:8px 10px;text-align:left;border:1px solid var(--line-soft);border-radius:var(--r-md);background:var(--card);color:var(--ink);margin-top:8px}
 .bpick:hover{border-color:var(--ink3)}
 .bpick b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
@@ -3958,16 +3973,30 @@ var DeckBooth = (function () {
   function str(v) { return v == null ? '' : String(v); }
   function arr(v) { return Array.isArray(v) ? v : []; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  var KINDS = { build: { beat: 1, route: 1 }, review: { slide: 1, check: 1, confirm: 1, reserve: 1 } };
+  var KINDS = { build: { beat: 1, route: 1 }, review: { slide: 1, check: 1, confirm: 1, reserve: 1, part: 1 } };
   var MIN = 1101;   // at 1100px and below nothing hides, as in Brief
 
-  /** A ref as { kind, id, at }: 'slide:s04', 'check:s04:1', 'confirm:<ref>', 'reserve:<id>', 'beat:2', 'route:<id>'. Null for anything else. */
+  /**
+   * A ref as { kind, id, at }: 'slide:s04', 'check:s04:1', 'confirm:<ref>', 'reserve:<id>', 'beat:2', 'route:<id>', and (package 65) 'part:s04.b2',
+   * a statement or figure of the big slide by its render_web data-part id, with its slide ({ kind: 'part', id: 's04.b2', slide: 's04' }). Null for anything else.
+   */
   function parseRef(ref) {
-    var m = /^(slide|check|confirm|reserve|beat|route):([^\u0000-\u001f]{1,240})$/.exec(str(ref));
+    var m = /^(slide|check|confirm|reserve|beat|route|part):([^\u0000-\u001f]{1,240})$/.exec(str(ref));
     if (!m) return null;
     if (m[1] === 'check') { var c = /^(.+):(\d{1,3})$/.exec(m[2]); return c ? { kind: 'check', id: c[1], at: Number(c[2]) } : null; }
     if (m[1] === 'beat') return /^\d{1,3}$/.test(m[2]) ? { kind: 'beat', id: m[2], at: Number(m[2]) } : null;
+    if (m[1] === 'part') { var pp = parsePart(m[2]); return pp ? { kind: 'part', id: pp.id, at: 0, slide: pp.slide } : null; }
     return { kind: m[1], id: m[2], at: 0 };
+  }
+  // package 65 (editable slides): a part's id as render_web writes it on the big slide (data-part): the headline 's04.title', a block
+  // 's04.b2', an item of a block 's04.b2.i3', counted from 0 as the copy stage counts its fields (assemble.copy_fields). A picture keeps its
+  // slot name ('s04.picture') and is the picture editor's, not a text part.
+  var PART = /^(s\d{2,3})\.(?:(title)|b(\d{1,3})(?:\.i(\d{1,3}))?)$/;
+  /** A text part's id as { id, slide, kind: 'title'|'block'|'item', b, i }; null for anything else (a picture slot, junk). */
+  function parsePart(id) {
+    var m = PART.exec(str(id));
+    if (!m) return null;
+    return { id: str(id), slide: m[1], kind: m[2] ? 'title' : m[4] != null ? 'item' : 'block', b: m[3] != null ? Number(m[3]) : -1, i: m[4] != null ? Number(m[4]) : -1 };
   }
   /** The ref a screen shows, parsed: Build shows beats and routes; Review slides, checks, confirm lines and held-back slides. Null otherwise. */
   function refFor(screen, ref) { var p = parseRef(ref); return p && KINDS[screen] && KINDS[screen][p.kind] ? p : null; }
@@ -4133,6 +4162,165 @@ var DeckBooth = (function () {
     return { kind: 'route', id: t.id, eyebrow: 'Routes · Route ' + (i + 1) + ' of ' + routes.length, title: str(t.name), thought: str(t.thought), why: str(t.why),
       tags: tags, picked: t.id === ctx.picked, canGo: !ctx.busy };
   }
+  // ── package 65: a statement or figure of the big slide, its view in the Booth, and the person's edits (review.edits) ──
+  // review.edits is an append-only log the engine applies in order (latest wins): { id, part, op: words|rewrite|slide_again|undo, before,
+  // after, base_sha, note, by, at }. An undo entry names the entry it undoes (undoes) and puts back that entry's before as its own after.
+  // A words entry may carry refs: the sources the person attached to the line (Attach a source).
+  var OPS = { words: 1, rewrite: 1, slide_again: 1, undo: 1 };
+  var LINE_MAX = 600;
+  var BLOCK_LABEL = { chart: 'Chart', table: 'Table', quote: 'Quote', stat: 'Figure', kpi: 'Figure' };
+  function cleanLine(t) { return str(t).replace(/\s+/g, ' ').trim(); }
+  var FIG = /(?:^|[^\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/g;   // the engine's refs.NUM: 1,200 and 4.5 are one figure each
+  /** The figures written in a text, as the engine reads them (numbers, commas taken out), each once, in order. */
+  function figuresIn(t) {
+    var out = [], m, s = str(t);
+    FIG.lastIndex = 0;
+    while ((m = FIG.exec(s))) { var v = String(Number(m[1].replace(/,/g, ''))); if (out.indexOf(v) < 0) out.push(v); }
+    return out;
+  }
+  function itemText(it) { return isObj(it) ? str(it.text) : Array.isArray(it) ? (L.blockLines({ items: [it] })[0] || '') : str(it); }
+  /** What a part says in the built deck and what it rests on: { kind, label, text, refs, basis, chart }; null when the slide has no such part. */
+  function builtPart(slide, pid) {
+    var p = parsePart(pid);
+    if (!p || !isObj(slide)) return null;
+    if (p.kind === 'title') {
+      var t = str(slide.title), tr = [];
+      arr(slide.claims).filter(isObj).forEach(function (c) { if (cleanLine(c.text) === cleanLine(t)) tr = tr.concat(arr(c.refs)); });
+      return { kind: 'title', label: 'Headline', text: t, refs: tr, basis: '', chart: false };
+    }
+    var b = arr(slide.blocks)[p.b];
+    if (!isObj(b) || L.isPlaceholder(b)) return null;
+    if (p.kind === 'item') {
+      var it = arr(b.items)[p.i];
+      if (it == null || (isObj(it) && it.human === true)) return null;
+      return { kind: 'item', label: 'Point ' + (p.i + 1), text: itemText(it), refs: arr(isObj(it) && Array.isArray(it.refs) ? it.refs : b.refs), basis: str((isObj(it) && it.basis) || b.basis), chart: false };
+    }
+    // a chart, a table or a list is not one line: it is read here, its own lines (items) are written one by one
+    var list = arr(b.items).length > 0 || arr(b.rows).length > 0 || arr(b.lines).length > 0;
+    return { kind: 'block', label: BLOCK_LABEL[b.kind] || (list ? 'List' : 'Line'), text: str(b.text).trim() ? str(b.text) : L.blockLines(b).join('\n'), refs: arr(b.refs), basis: str(b.basis), chart: b.kind === 'chart' || b.kind === 'table' || list };
+  }
+  /** The edits in the document (review.edits) that are well formed, in order. */
+  function editsOf(data) {
+    var rv = isObj(data) && isObj(data.review) ? data.review : {};
+    return arr(rv.edits).filter(function (e) { return isObj(e) && typeof e.id === 'string' && typeof e.part === 'string' && OPS[e.op]; });
+  }
+  /** One part's entries, oldest first; what it says now (null: as built) and the refs the person attached to it. */
+  function partNow(data, pid) {
+    var list = editsOf(data).filter(function (e) { return e.part === pid; }), byId = {}, text = null, refs = [];
+    list.forEach(function (e) {
+      byId[e.id] = e;
+      if (e.op === 'undo') { var u = byId[str(e.undoes)]; text = typeof e.after === 'string' ? e.after : u ? str(u.before) : text; }
+      else if (e.op === 'words' || e.op === 'rewrite') text = str(e.after);
+      arr(e.refs).forEach(function (r) { if (typeof r === 'string' && refs.indexOf(r) < 0) refs.push(r); });
+    });
+    return { list: list, text: text, refs: refs, last: list.length ? list[list.length - 1] : null };
+  }
+  /** The built deck's hash the page edits against (base_sha); '' when the deck does not say it (the engine then cannot refuse a stale edit). */
+  function deckSha(data) {
+    var dk = isObj(data) && isObj(data.deck) ? data.deck : {}, m = isObj(dk.meta) ? dk.meta : {};
+    return str(m.sha256 || m.base_sha || dk.base_sha || '');
+  }
+  /**
+   * The patch that appends one entry to review.edits: { review: { edits: [...the document's, entry] } }. o: { before, after, note, refs, undoes }.
+   * Null for a part that is not a text part, words that are empty, too long or unchanged (with no source attached), or an undo naming nothing.
+   */
+  function editPatch(data, pid, op, o, by, at, id) {
+    o = isObj(o) ? o : {};
+    if (!parsePart(pid) || !OPS[op] || !/^[A-Za-z0-9_.:-]{1,80}$/.test(str(id))) return null;
+    var refs = arr(o.refs).filter(function (r) { return typeof r === 'string' && r.length > 0 && r.length <= 200; });
+    var e = { id: str(id), part: pid, op: op, before: str(o.before), after: cleanLine(o.after), base_sha: deckSha(data), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
+    if (!e.after || e.after.length > LINE_MAX) return null;
+    if (op === 'words' && e.after === cleanLine(e.before) && !refs.length) return null;
+    if (op === 'undo') { if (!o.undoes) return null; e.undoes = str(o.undoes); }
+    if (refs.length) e.refs = refs;
+    var rv = isObj(data) && isObj(data.review) ? data.review : {};
+    return { review: { edits: arr(rv.edits).concat([e]) } };
+  }
+  /** Undo the part's newest entry: an undo entry that puts back what that entry replaced. Null when the part has no entry. */
+  function undoPatch(data, pid, built, by, at, id) {
+    var now = partNow(data, pid), last = now.last;
+    if (!last) return null;
+    return editPatch(data, pid, 'undo', { before: now.text != null ? now.text : str(built), after: str(last.before), undoes: last.id }, by, at, id);
+  }
+  /** The asks to write a line again (review.rewrites), and what the engine did with each (run.human.rewrites). */
+  function rewritesOf(data) {
+    var rv = isObj(data) && isObj(data.review) ? data.review : {};
+    return arr(rv.rewrites).filter(function (r) { return isObj(r) && typeof r.id === 'string' && typeof r.part === 'string'; });
+  }
+  function rewriteDone(data) {
+    var run = isObj(data) && isObj(data.run) ? data.run : {}, h = isObj(run.human) && isObj(run.human.rewrites) ? run.human.rewrites : {};
+    return h;
+  }
+  /** The newest ask for a part and where it stands: { id, status: waiting|done|refused, message, note }; null when none was made. */
+  function rewriteOf(data, pid) {
+    var mine = rewritesOf(data).filter(function (r) { return r.part === pid; }), r = mine[mine.length - 1];
+    if (!r) return null;
+    var h = isObj(rewriteDone(data)[r.id]) ? rewriteDone(data)[r.id] : null;
+    return { id: r.id, status: h && (h.status === 'done' || h.status === 'refused') ? h.status : 'waiting', message: h ? str(h.message) : '', note: str(r.note) };
+  }
+  /** The patch that asks for a part to be written again (one ask at a time for a part); null while one waits, or for a part the deck lacks. */
+  function rewritePatch(data, pid, note, by, at, id) {
+    var p = parsePart(pid), dk = deckOf(data), sl = p ? dk.slides[p.slide] : null, bp = builtPart(sl, pid);
+    var w = rewriteOf(data, pid);
+    if (!bp || bp.chart || (w && w.status === 'waiting') || !/^[A-Za-z0-9_.:-]{1,80}$/.test(str(id))) return null;
+    var now = partNow(data, pid), text = cleanLine(now.text != null ? now.text : bp.text);
+    if (!text || text.length > LINE_MAX) return null;
+    var ask = { id: str(id), part: pid, before: text, refs: bp.refs.concat(now.refs).filter(function (r, i, a) { return typeof r === 'string' && a.indexOf(r) === i; }),
+      slide: cleanLine(sl.title), base_sha: deckSha(data), by: str(by), at: str(at) };
+    if (cleanLine(note)) ask.note = cleanLine(note).slice(0, 600);
+    var rv = isObj(data.review) ? data.review : {};
+    return { review: { rewrites: arr(rv.rewrites).concat([ask]) } };
+  }
+  /** The lines the engine wrote again that the document's review.edits does not hold yet, as rewrite entries for the page to append. */
+  function rewritesToRecord(data) {
+    var have = {}, done = rewriteDone(data), out = [];
+    editsOf(data).forEach(function (e) { have[e.id] = true; });
+    rewritesOf(data).forEach(function (r) {
+      var h = done[r.id];
+      if (have[r.id] || !isObj(h) || h.status !== 'done' || !cleanLine(h.after)) return;
+      out.push({ id: r.id, part: r.part, op: 'rewrite', before: str(r.before), after: cleanLine(h.after), base_sha: str(r.base_sha), note: str(r.note), by: 'agent:deck', at: str(r.at) });
+    });
+    return out;
+  }
+  /** The slides whose words a person changed since the deck was built (a part that says other than the built deck): the rail and the stage say so. */
+  function editedSlides(data) {
+    var dk = deckOf(data), out = {}, seen = {};
+    editsOf(data).forEach(function (e) {
+      if (seen[e.part]) return;
+      seen[e.part] = true;
+      var p = parsePart(e.part), bp = p ? builtPart(dk.slides[p.slide], e.part) : null, now = partNow(data, e.part);
+      if (bp && ((now.text != null && cleanLine(now.text) !== cleanLine(bp.text)) || now.refs.length)) out[p.slide] = true;
+    });
+    return out;
+  }
+  var WHO = { 'agent:deck': 'The Deck agent' };
+  function whoSays(by) { by = str(by); return WHO[by] || (/^human:/.test(by) ? 'You' : by || 'You'); }
+  var DID = { words: 'Changed the words', rewrite: 'Written again', undo: 'Undone', slide_again: 'Slide made again' };
+  /** The part's view: what it says (the person's words at once), Built from (its own sources and the figures on it), Why, History. */
+  function partModel(data, deck, p) {
+    var sl = deck.slides[p.slide], bp = builtPart(sl, p.id);
+    if (!bp) return null;
+    var now = partNow(data, p.id), text = now.text != null ? now.text : bp.text, refs = bp.refs.concat(now.refs.filter(function (r) { return bp.refs.indexOf(r) < 0; }));
+    var src = sources(refs, data.evidence), mine = figuresIn(text), built = figuresIn(bp.text);
+    // the figures on this line: the slide's claims and figures that share a number with it (the line itself is the Built from above them)
+    var figs = figuresOn(sl, data.evidence).filter(function (f) { return f.number && cleanLine(f.text) !== cleanLine(text) && cleanLine(f.text) !== cleanLine(bp.text) && figuresIn(f.text).some(function (v) { return mine.indexOf(v) >= 0; }); });
+    var verified = isObj(data.intake) && isObj(data.intake.verified) && isObj(data.intake.verified[p.id]);
+    var typed = mine.filter(function (v) { return built.indexOf(v) < 0; });   // figures the person typed: the deck's own sources never gave them
+    var unsourced = typed.length && !now.refs.length && !verified ? typed : [];
+    var n = L.presented(isObj(deck.raw.slides) ? deck.raw : { order: [], slides: {} }).indexOf(p.slide), ax = L.appendixOf(deck.raw).ids.indexOf(p.slide);
+    var where = n >= 0 ? 'Slide ' + (n + 1) : ax >= 0 ? 'Appendix A' + (ax + 1) : 'The slide';
+    var hist = now.list.slice().reverse().map(function (e, i) {
+      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: i === 0 };
+    });
+    var basis = BASIS[bp.basis] ? BASIS[bp.basis][0] : bp.basis === 'sourced' || src.list.length ? 'From its sources' : '';
+    return { kind: 'part', id: p.id, slide: { id: p.slide, label: where, title: str(sl.title || sl.section) }, eyebrow: '', title: text, label: bp.label,
+      text: text, built: bp.text, changed: now.text != null && cleanLine(now.text) !== cleanLine(bp.text), canEdit: !bp.chart, chart: bp.chart,
+      sources: src.list, missing: src.missing, figures: figs, unsourced: unsourced, verified: verified,
+      why: { basis: basis, requirements: requirementsOf(deck, sl.requirements) }, history: hist, rewrite: rewriteOf(data, p.id),
+      evidence: Object.keys(isObj(data.evidence) ? data.evidence : {}).filter(function (r) { return isObj(data.evidence[r]) && refs.indexOf(r) < 0; }).slice(0, 40)
+        .map(function (r) { var pe = L.plainEvidence(r, data.evidence[r]); return { ref: r, where: pe.where, text: pe.text }; }) };
+  }
+
   /** Nothing picked on Review: what the Booth says, and the held-back slides to pick from. */
   function emptyModel(deck) {
     return { kind: 'empty', title: 'Nothing picked yet',
@@ -4152,6 +4340,7 @@ var DeckBooth = (function () {
       if (p.kind === 'check') return checkModel(x, deck, p);
       if (p.kind === 'confirm') return confirmModel(x, deck, p.id);
       if (p.kind === 'reserve') return reserveModel(x, deck, p.id);
+      if (p.kind === 'part') return partModel(x, deck, p);
       if (p.kind === 'beat') return beatModel(c, p);
       if (p.kind === 'route') return routeModel(c, p);
     } catch (e) { /* junk in the document: the whole view */ }
@@ -4162,7 +4351,9 @@ var DeckBooth = (function () {
     try { return L.needsYou(data).total; } catch (e) { return 0; }
   }
 
-  return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS };
+  return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS,
+    parsePart: parsePart, builtPart: builtPart, partNow: partNow, editPatch: editPatch, undoPatch: undoPatch, rewritePatch: rewritePatch, rewriteOf: rewriteOf,
+    rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf };
 })();
 </script>
 
@@ -4380,7 +4571,7 @@ var DeckBooth = (function () {
     return Object.assign({}, run, { stages: Array.isArray(run.stages) ? run.stages : [], approvals: obj(run.approvals) ? run.approvals : {} });
   }
   function d() {
-    var x = data();
+    var x = withPending(data());   // package 65: the person's edits show at once, before the host hands the document back with them
     return {
       inputs: Object.assign({ prompt: {}, kind: 'agency', format: 'pitch', library: { enabled: false } }, x.inputs || {}),
       raw: x, upstream: x.upstream || {}, intake: x.intake || {}, asked: x.research_request || null,
@@ -5774,20 +5965,12 @@ var DeckBooth = (function () {
       (pics ? '<div class="spics" role="group" aria-label="Pictures on this slide" data-pics>' + pics + '</div>' : '') + '</div>' +
       (open ? '<div class="notes-body" id="rnotes" role="region" aria-label="Speaker notes">' + notesHtml(sl) + '</div>' : '') + '</div>';
   }
-  // package 42 (owner, 2026-12-06): the slide's own panel under the big slide. Its evidence and its checks were views of the Booth; they
-  // are thin lines here, under Notes, each shut by default and remembered in view as Notes is. Why this slide opens Evidence.
+  // package 42 (owner, 2026-12-06): the slide's own panel under the big slide: its checks, a thin line under Notes, shut by default and
+  // remembered in view as Notes is. Package 65: the Evidence line is gone; what a slide and each of its lines rest on is the Booth's Built from.
   function slideStrip(key, label, sum, open, body) {
     return '<div class="notes sstrip' + (open ? ' open' : '') + '" data-strip="' + key + '"><div class="notes-row"><button type="button" class="notes-t" data-act="' + key + '" aria-expanded="' + open + '"' + (open ? ' aria-controls="r' + key + '"' : '') + '>' + CHEV + esc(label) + '</button>' +
       '<span class="notes-sum">' + (open ? '' : esc(sum)) + '</span></div>' +
       (open ? '<div class="notes-body" id="r' + key + '" role="region" aria-label="' + esc(label) + '">' + body + '</div>' : '') + '</div>';
-  }
-  /** Evidence: what the slide cites, each source in plain words, and what in the brief it answers. */
-  function evidenceStrip(s, sl) {
-    var ev = L.evidenceFor(sl, s.evidence);
-    var body = '<div data-slide-evidence>' + (ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div>' + esc(pe.text) + '</div></div>'; }).join('')
-      : '<p class="note">This slide cites nothing: its lines are labelled creative, opinion or proposal.</p>') +
-      '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div></div>';
-    return slideStrip('evidence', 'Evidence', ev.length ? (ev.length === 1 ? '1 source' : ev.length + ' sources') : 'Cites nothing: its lines are labelled creative, opinion or proposal.', !!view.evOpen, body);
   }
   /** Checks: what the build checked on this slide, each opening in the Booth with what it rests on. */
   function checksStrip(s, id, sl) {
@@ -5991,13 +6174,298 @@ var DeckBooth = (function () {
     thumbFonts();
     if (STAGE.sid !== sid || STAGE.of !== THUMBS || !STAGE.host) {
       if (STAGE.host && STAGE.host.parentNode) STAGE.host.parentNode.removeChild(STAGE.host);
+      if (PEDIT) endPartEdit();   // package 65: another slide (or a new build) on the stage: the words being written went with the old one
       STAGE = { sid: sid, of: THUMBS, host: slideHost(sid) };
     }
     if (STAGE.host.parentNode !== box) box.appendChild(STAGE.host);
     fitStage();
+    paintParts();   // package 65: the parts take clicks on Review (not in Full screen) and show the person's words
+    var sr = STAGE.host.shadowRoot;
+    if (PEDIT && !(sr && sr.activeElement === PEDIT.el)) focusEdit();   // the host moved with the page drawn again: the keyboard goes back to the line
     if (typeof ResizeObserver === 'function') { try { STAGE_RO = new ResizeObserver(fitStage); STAGE_RO.observe(box); } catch (e) { STAGE_RO = null; } }
   }
   if (window.addEventListener) window.addEventListener('resize', function () { try { fitStage(); } catch (e) { /* the scale stays */ } });
+
+  // ── package 65 (editable slides): the big slide's statements and figures, picked, written by hand, written again ──
+  // Review's stage (data-parts; Full screen's stays inert) takes clicks: a part (render_web's data-part) opens its view in the Booth, the
+  // slide around the parts opens the slide's view; a click elsewhere goes back one step, as Esc does. Edit (or a double-click) writes the
+  // part in place on the slide, as a beat is written: Done or Enter saves, a click elsewhere saves, Esc puts back what was there. Every save
+  // appends a words entry to review.edits; the slide shows the person's words at once (Changed since built) and the deck takes them at its
+  // next build. Owner (2026-12-06): no keep-lock, no ask-first: every change is logged and done as told, and History can undo it.
+  var PEDIT = null, PENDING = { edits: [], rewrites: [] }, RW_SENT = {}, ME = '', editSeq = 0;
+  var RW_LIVE = 'Writing a line again needs a live run: this deck is a recorded run.';
+  // :host raises these over the shared sheet's .slide{pointer-events:none!important} (an adopted sheet comes after a <style> in the cascade)
+  var PART_CSS = ':host .slide,:host [data-part]{pointer-events:auto!important}[data-part]{cursor:pointer;border-radius:6px;transition:box-shadow .12s}' +
+    '[data-part]:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--ag-base,#515BFF) 45%,transparent)}' +
+    '[data-part][data-psel]{box-shadow:0 0 0 6px var(--ag-base,#515BFF)}' +
+    '[data-part][contenteditable]{cursor:text;outline:none;box-shadow:0 0 0 6px var(--ag-base,#515BFF);caret-color:currentColor}' +
+    '@media (prefers-reduced-motion:reduce){[data-part]{transition:none}}';
+  /** The document as the page reads it, with the edits and asks this page wrote that the host has not handed back yet (so they show at once). */
+  function withPending(x) {
+    x = L.isObj(x) ? x : {};
+    var rv = L.isObj(x.review) ? x.review : {}, any = false;
+    ['edits', 'rewrites'].forEach(function (k) {
+      var have = {};
+      (Array.isArray(rv[k]) ? rv[k] : []).forEach(function (e) { if (e && e.id) have[e.id] = true; });
+      PENDING[k] = PENDING[k].filter(function (e) { return !have[e.id]; });   // the document holds it now
+      if (PENDING[k].length) any = true;
+    });
+    if (!any) return x;
+    var add = {};
+    ['edits', 'rewrites'].forEach(function (k) { add[k] = (Array.isArray(rv[k]) ? rv[k] : []).concat(PENDING[k]); });
+    return Object.assign({}, x, { review: Object.assign({}, rv, add) });
+  }
+  function editId(kind) { editSeq += 1; return (kind || 'ed') + '_' + Date.now().toString(36) + '_' + editSeq; }
+  /** The person, as an edit records them: human:<id> (the shell's clan:me, asked once), human:you until it answers. */
+  function meNow() { return 'human:' + (ME || 'you'); }
+  function askMe() {
+    if (ME || !(window.clan && typeof window.clan.me === 'function')) return;
+    try {
+      Promise.resolve(window.clan.me()).then(function (m) {
+        var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
+        if (id) ME = id;
+      }, function () { /* human:you */ });
+    } catch (e) { /* human:you */ }
+  }
+  function stageRoot() { return STAGE.host ? STAGE.host.shadowRoot : null; }
+  function partsOn() { var b = stageBox(); return !view.full && !!(b && typeof b.getAttribute === 'function' && b.getAttribute('data-parts') != null); }
+  function partEl(pid) {
+    var r = stageRoot();
+    if (!r || typeof r.querySelector !== 'function' || !DB.parsePart(pid)) return null;
+    try { return r.querySelector('[data-part="' + pid + '"]'); } catch (e) { return null; }
+  }
+  /** A part a person can write in place: words only (inline marks at most), no other part, chart, picture or list inside it. */
+  var INLINE = /^(B|I|EM|STRONG|SPAN|BR|SUP|SUB|SMALL|MARK|U|S|ABBR)$/;
+  function textLeaf(el) {
+    if (!el) return false;
+    try { if (typeof el.querySelector === 'function' && el.querySelector('[data-part],svg,img,table,ul,ol,figure,canvas')) return false; } catch (e) { return false; }
+    return Array.prototype.every.call(el.children || [], function (c) { return INLINE.test(String(c.tagName || '').toUpperCase()); });
+  }
+  function elText(el) { return DB.cleanLine(el ? (typeof el.innerText === 'string' ? el.innerText : el.textContent) : ''); }
+  /** The stage's parts: clickable on Review (the host is no longer inert there), the picked one marked, each showing the person's words. */
+  function paintParts() {
+    var h = STAGE.host, on = partsOn();
+    if (!h) return;
+    try { h.inert = !on; } catch (e) { /* older browsers */ }
+    if (h.style) h.style.pointerEvents = on ? 'auto' : '';
+    var r = stageRoot();
+    if (!r || typeof r.querySelectorAll !== 'function') return;
+    try {   // the parts' own rules, on Review only: the shared sheet keeps every slide (the rail's too) from taking a click
+      var st = typeof r.querySelector === 'function' ? r.querySelector('style[data-parts-css]') : null;
+      if (on && !st) { st = document.createElement('style'); st.setAttribute('data-parts-css', ''); st.textContent = PART_CSS; r.appendChild(st); }
+      else if (!on && st && st.parentNode) st.parentNode.removeChild(st);
+    } catch (e) { /* the parts still open on a click; they are not outlined */ }
+    var raw = d().raw, sel = DB.parseRef(view.sel);
+    Array.prototype.forEach.call(r.querySelectorAll('[data-part]'), function (el) {
+      var pid = el.getAttribute('data-part');
+      if (on && sel && sel.kind === 'part' && sel.id === pid) el.setAttribute('data-psel', ''); else el.removeAttribute('data-psel');
+      if ((PEDIT && PEDIT.el === el) || !DB.parsePart(pid) || !textLeaf(el)) return;
+      var now = DB.partNow(raw, pid), built = el.getAttribute('data-built');
+      if (now.text != null) { if (built == null) el.setAttribute('data-built', el.textContent); if (el.textContent !== now.text) el.textContent = now.text; }
+      else if (built != null) { el.textContent = built; el.removeAttribute('data-built'); }
+    });
+  }
+  function eventPath(e) { return e && typeof e.composedPath === 'function' ? e.composedPath() || [] : []; }
+  /** What a key or a click really landed on: inside the big slide's shadow root the event's target is the host, the path's first node is the part. */
+  function realTarget(e) { var p = eventPath(e); return p[0] || (e && e.target) || null; }
+  function onStage(e) { var p = eventPath(e); return STAGE.host && p.indexOf(STAGE.host) >= 0 ? p : null; }
+  function partIn(path) {
+    for (var i = 0; i < path.length && path[i] !== STAGE.host; i++) {
+      var x = path[i];
+      if (x && typeof x.getAttribute === 'function' && x.getAttribute('data-part') != null) return x;
+    }
+    return null;
+  }
+  /** A click on Review's big slide: true when it was the stage's (a part picked, the slide picked, or a click in the words being written). */
+  function stageClick(e) {
+    var p = onStage(e);
+    if (!p || !partsOn()) return false;
+    if (PEDIT && p.indexOf(PEDIT.el) >= 0) return true;   // a click inside the words being written moves the caret
+    if (PEDIT && !commitPartEdit()) return true;
+    var el = partIn(p), pid = el ? String(el.getAttribute('data-part')) : '', sid = STAGE.sid;
+    if (pid && DB.parsePart(pid)) boothSelect('part:' + pid, true);
+    else boothSelect('slide:' + sid, true);   // the slide around its parts (or a picture: its controls are in the slide's view)
+    askMe();
+    render();
+    return true;
+  }
+  /** A click on nothing in particular while a part is picked: back one step, to its slide (a click in the Booth, the rail or a field is not). */
+  function offClick(t0) {
+    if (view.full || screenOf(d()) !== 'review') return;
+    var p = DB.refFor('review', view.sel);
+    if (!p || p.kind !== 'part') return;
+    if (t0 && typeof t0.closest === 'function' && t0.closest('#booth,#boothEdge,nav.rail,.notes,.rhead,.rtools,input,textarea,select,label,a,summary,[contenteditable],dialog,[role="dialog"],.toast')) return;
+    view.sel = 'slide:' + p.slide;
+    render();
+  }
+  function startPartEdit(pid) {
+    if (PEDIT && PEDIT.part === pid) { focusEdit(); return; }
+    if (PEDIT && !commitPartEdit()) return;
+    var p = DB.parsePart(pid), s = d();
+    if (!p) return;
+    if (view.slide !== p.slide) { view.slide = p.slide; render(); }
+    var bp = DB.builtPart((s.deck.slides || {})[p.slide], pid), el = partEl(pid);
+    if (!el || !bp || bp.chart || !textLeaf(el)) { toast('This part cannot be written by hand on the slide. Write it again, with a note, instead.'); return; }
+    if (el.getAttribute('data-built') == null) el.setAttribute('data-built', el.textContent);   // the built words, to put back on an undo
+    PEDIT = { part: pid, el: el, before: elText(el), html: el.innerHTML, label: bp.label };
+    try { el.setAttribute('contenteditable', 'plaintext-only'); if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true'; } catch (e) { /* the attribute stays */ }
+    el.setAttribute('role', 'textbox'); el.setAttribute('aria-label', 'Write the ' + bp.label.toLowerCase()); el.setAttribute('spellcheck', 'true');
+    if (typeof el.addEventListener === 'function') el.addEventListener('paste', partPaste);
+    view.sel = 'part:' + pid; view.prw = null;
+    askMe();
+    render();
+    focusEdit();
+  }
+  function partPaste(e) {   // a line stays one line, as plain text
+    var t = e && e.clipboardData && e.clipboardData.getData('text/plain');
+    if (t == null) return;
+    e.preventDefault();
+    try { document.execCommand('insertText', false, t.replace(/\s*\n\s*/g, ' ')); } catch (x) { /* nothing pasted */ }
+  }
+  function focusEdit() {
+    var el = PEDIT && PEDIT.el;
+    if (!el || typeof el.focus !== 'function') return;
+    try {
+      el.focus({ preventScroll: true });
+      var r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+      var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+    } catch (e) { /* no selection API: the caret is where the browser puts it */ }
+  }
+  function endPartEdit() {
+    var E = PEDIT;
+    PEDIT = null;
+    if (!E || !E.el) return;
+    ['contenteditable', 'role', 'aria-label', 'spellcheck'].forEach(function (k) { try { E.el.removeAttribute(k); } catch (e) { /* gone */ } });
+    if (typeof E.el.removeEventListener === 'function') E.el.removeEventListener('paste', partPaste);
+  }
+  /** Done (or Enter, or a click elsewhere): the words as written go in as one words entry. False while the line is empty: it stays open. */
+  function commitPartEdit() {
+    var E = PEDIT;
+    if (!E) return true;
+    var after = elText(E.el);
+    if (!after) { toast('A line needs words. Write some, or press Esc to put back what was there.'); focusEdit(); return false; }
+    if (after.length > 600) { toast('Keep a line under 600 characters.'); focusEdit(); return false; }
+    endPartEdit();
+    var pp = after === DB.cleanLine(E.before) ? null : DB.editPatch(d().raw, E.part, 'words', { before: E.before, after: after }, meNow(), now(), editId('ed'));
+    if (pp) {
+      PENDING.edits.push(pp.review.edits[pp.review.edits.length - 1]);
+      put(pp, 'edit ' + E.part, E.label + ': the person’s own words on the slide');
+      toast('Saved. The slide shows your words now; the deck takes them when it is built again.');
+    }
+    render();
+    return true;
+  }
+  function cancelPartEdit() {
+    var E = PEDIT;
+    if (!E) return;
+    endPartEdit();
+    try { E.el.innerHTML = E.html; } catch (e) { E.el.textContent = E.before; }
+    render();
+  }
+  // The words being written on the slide: Enter is Done (a line is one line), Esc is Cancel. Read through the event's path: the target is the host.
+  document.addEventListener('keydown', function (e) {
+    if (!PEDIT || realTarget(e) !== PEDIT.el) return;
+    if (e.key === 'Escape') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); cancelPartEdit(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); commitPartEdit(); }
+  });
+  // A double-click on a part writes it in place, as Edit does.
+  document.addEventListener('dblclick', function (e) {
+    var p = onStage(e), el = p && partsOn() ? partIn(p) : null, pid = el ? String(el.getAttribute('data-part')) : '';
+    if (pid && DB.parsePart(pid)) startPartEdit(pid);
+  });
+  /** The lines the Deck agent wrote again that the document does not hold yet: appended to review.edits once, as rewrite entries. */
+  function recordRewrites(s) {
+    var add = DB.rewritesToRecord(s.raw).filter(function (e) { return !RW_SENT[e.id]; });
+    if (!add.length) return;
+    var rv = L.isObj(s.raw.review) ? s.raw.review : {};
+    add.forEach(function (e) { RW_SENT[e.id] = true; PENDING.edits.push(e); });
+    put({ review: { edits: (Array.isArray(rv.edits) ? rv.edits : []).concat(add) } }, 'record line written again', add.length === 1 ? add[0].part : add.length + ' lines');
+  }
+  /** One part's view in the Booth (DeckBooth.model), as Brief's part view: crumb, chips, Edit, Write it again, Built from, Why, History. */
+  function partView(m, s) {
+    var E = PEDIT && PEDIT.part === m.id ? PEDIT : null, rw = m.rewrite, live = !isReplay(), busy = !!(JOB && BUSY_JOB[JOB.state]);
+    var crumb = '<div class="pcrumb"><button type="button" class="pback" data-booth="whole" title="Back to the whole deck. Esc goes back one step.">← Deck</button><span aria-hidden="true">›</span>' +
+      '<button type="button" class="plink" data-sel="slide:' + esc(m.slide.id) + '" title="' + esc(m.slide.title) + '">' + esc(m.slide.label) + '</button><span aria-hidden="true">›</span>' +
+      '<span class="pname">' + esc(m.label) + (E ? ' · editing' : '') + '</span></div>';
+    var last = m.history[0], chips = bpills((m.changed ? [['Changed since built', 'warn']] : []).concat(last && last.did === 'Written again' ? [['Written again', 'plain']] : m.changed ? [['Your words', 'plain']] : []));
+    var acts = E
+      ? '<div class="bv-acts"><button type="button" class="btn go" data-part-done="1">Done</button><button type="button" class="btn" data-part-cancel="1">Cancel</button><span class="pkeys">↵ Done · Esc Cancel</span></div>'
+      : '<div class="bv-acts">' + (m.canEdit ? '<button type="button" class="btn go" data-part-edit="' + esc(m.id) + '" title="Write it here, on the slide (or double-click it)">Edit</button>' : '') +
+        (m.chart ? '' : '<button type="button" class="btn" data-part-rw="' + esc(m.id) + '" aria-expanded="' + (view.prw === m.id) + '"' + (live ? '' : ' disabled title="' + esc(RW_LIVE) + '"') + '>Write it again…</button>') + '</div>' +
+        (m.chart ? bnote(m.label === 'List' ? 'Its lines are written one at a time: click one on the slide.' : 'It is drawn from its figures, so it is read here and not written by hand.') : '');
+    var rwOpen = !E && live && view.prw === m.id && !m.chart;
+    var rwPanel = rwOpen ? '<div class="prw" data-part-rw-panel><label for="rwNote">Anything for the Deck agent? <span class="note">optional</span></label>' +
+      '<textarea id="rwNote" rows="2" maxlength="600" placeholder="For example: fewer words, warmer">' + esc(view.prwNote || '') + '</textarea>' +
+      '<div class="u-row"><button type="button" class="btn go" data-part-rwgo="' + esc(m.id) + '"' + (busy || (rw && rw.status === 'waiting') ? ' disabled' : '') + '>Write it again</button><button type="button" class="btn" data-part-rwx="1">Cancel</button></div>' +
+      '<p class="note">Only this line is written again. It keeps every figure and every source the line has.</p></div>' : '';
+    var rwLine = rw ? '<p class="note" role="status" data-part-rw-status="' + rw.status + '">' + (rw.status === 'waiting' ? 'Writing it again…' : rw.status === 'done' ? 'Written again by the Deck agent. History can undo it.' : 'Not written again: ' + esc(rw.message) + '.') + '</p>' : '';
+    var fix = m.unsourced.length ? '<div class="pfix" data-part-unsourced><p class="note"><b>' + esc(m.unsourced.join(', ')) + '</b> ' + (m.unsourced.length === 1 ? 'has' : 'have') + ' no source yet, so ' + (m.unsourced.length === 1 ? 'it shows' : 'they show') + ' in Needs you. Attach one of the deck’s sources, or vouch for it yourself.</p>' +
+      '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (m.evidence.length ? '' : ' disabled title="This deck holds no source to attach"') + '>Attach a source</button>' +
+      '<button type="button" class="btn sm" data-part-vouch="' + esc(m.id) + '">I vouch for it</button></div>' +
+      (view.psrc === m.id ? '<div class="psrc" role="group" aria-label="The deck’s sources">' + m.evidence.map(function (x) { return '<button type="button" class="bpick" data-part-ref="' + esc(x.ref) + '"><b>' + esc(x.where) + '</b><span>' + esc(x.text) + '</span></button>'; }).join('') + '</div>' : '') + '</div>'
+      : m.verified ? bnote('You vouched for the figures on this line.') : '';
+    var built = '<div data-part-built-from>' + bsources(m.sources, m.missing, 'This line cites nothing: it is labelled creative, opinion or proposal.') +
+      (m.figures.length ? '<div class="u-mt"><div class="eyebrow dark">Figures on it</div>' + m.figures.map(function (f) {
+        return '<div class="bv-fig"><p class="bv-p">' + esc(f.text) + '</p>' + (f.traced ? bsources(f.sources, f.missing) : bnote(f.basis && f.basis !== 'sourced' ? 'Labelled ' + f.basis + ', so it carries no source.' : 'No source named: check it before the deck goes out.')) + '</div>';
+      }).join('') + '</div>' : '') + '</div>';
+    var why = bFold('data-part-why', 'Why this says it', '', bnote(m.why.basis ? m.why.basis + '.' : 'The deck builder wrote it for this slide.') +
+      (m.why.requirements.length ? bnote('What it answers in the brief:') + blist(m.why.requirements.map(esc)) : bnote('No requirement of the brief rests on this line alone.')));
+    var hist = bFold('data-part-history', 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
+      return '<div class="check"><span class="tick ok" aria-hidden="true">✓</span><span><b>' + esc(r.who) + '</b> · ' + esc(r.did) + (r.note ? ' <span class="note">(“' + esc(r.note) + '”)</span>' : '') +
+        '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span></span></div>' +
+        (r.undo && !E ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">Undo</button></div>' : '');
+    }).join('') : bnote('Nothing changed on this line yet.')) + '</div>');
+    return '<section class="bview" data-booth-view="part" data-part-view="' + esc(m.id) + '" aria-label="What you picked">' + crumb + chips +
+      '<p class="ptext" data-part-text>' + esc(m.text) + '</p>' + acts + rwPanel + rwLine + fix + bsec('Built from', built) + why + hist + '</section>';
+  }
+  /** The part view's buttons. True when the click was one of them. */
+  function partClick(s, a) {
+    if (a.partDone) { commitPartEdit(); return true; }
+    if (a.partCancel) { cancelPartEdit(); return true; }
+    if (a.partEdit) { startPartEdit(a.partEdit); return true; }
+    var p = DB.parsePart(a.partRw || a.partRwgo || a.partSrc || a.partVouch || a.partUndo || (DB.parseRef(view.sel) || {}).id);
+    if (a.partRwx) { view.prw = null; view.prwNote = ''; render(); return true; }
+    if (!p) return !!(a.partRw || a.partRwgo || a.partSrc || a.partVouch || a.partUndo || a.partRef);
+    if (a.partRw) { view.prw = view.prw === p.id ? null : p.id; view.psrc = null; render(); boothFocus('#rwNote'); return true; }
+    if (a.partSrc) { view.psrc = view.psrc === p.id ? null : p.id; render(); return true; }
+    if (a.partVouch) {
+      var vp = L.verifyPatch(p.id, now());
+      if (vp) { put(vp, 'vouch for ' + p.id, 'the person stands behind the figures they wrote on this line'); toast('Recorded: you vouch for it. It stays marked as yours, not as sourced.'); }
+      return true;
+    }
+    var bp = DB.builtPart((s.deck.slides || {})[p.slide], p.id), cur = DB.partNow(s.raw, p.id);
+    if (!bp) return true;
+    if (a.partRef) {
+      var text = cur.text != null ? cur.text : bp.text, rp = DB.editPatch(s.raw, p.id, 'words', { before: text, after: text, refs: [a.partRef] }, meNow(), now(), editId('ed'));
+      if (rp) { PENDING.edits.push(rp.review.edits[rp.review.edits.length - 1]); put(rp, 'attach a source to ' + p.id, 'a source from the deck’s evidence for the line'); toast('Source attached. The deck counts it when it is built again.'); }
+      view.psrc = null; render();
+      return true;
+    }
+    if (a.partUndo) {
+      var up = DB.undoPatch(s.raw, p.id, bp.text, meNow(), now(), editId('ed'));
+      if (!up) return true;
+      PENDING.edits.push(up.review.edits[up.review.edits.length - 1]);
+      put(up, 'undo on ' + p.id, 'puts back what the line said before');
+      toast('Undone. The slide shows the words it had before.');
+      render();
+      return true;
+    }
+    if (a.partRwgo) {
+      if (isReplay()) { toast(RW_LIVE); return true; }
+      if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this deck.'); return true; }
+      var ne = document.getElementById('rwNote'), note = ne ? String(ne.value || '') : String(view.prwNote || '');
+      var wp = DB.rewritePatch(s.raw, p.id, note, meNow(), now(), editId('rw'));
+      if (!wp) { toast('This line is already being written again.'); return true; }
+      PENDING.rewrites.push(wp.review.rewrites[wp.review.rewrites.length - 1]);
+      view.prw = null; view.prwNote = '';
+      var wrote = put(wp, 'write a line again: ' + p.id, note.trim() ? 'with the person’s note' : 'no note');
+      if (mwOn()) { toast('Asked. The Deck agent writes this line again, keeping its figures and sources.'); Promise.resolve(wrote).then(startBuild); }
+      else toast('Asked. The line is written again when the deck builder next builds this deck.');
+      render();
+      return true;
+    }
+    return false;
+  }
   function slidePics(id, clickable) {
     var m = PICS[id];
     return m ? Object.keys(m).map(function (k) {
@@ -6056,6 +6524,8 @@ var DeckBooth = (function () {
     if (inAx) view.appendix = true;
     var st = L.STATUS[L.statusOf(sl)];
     var chg = L.changedSinceBuilt(s.changes);   // deck-thumbnails: a slide whose edits wait for the next build says so on its thumbnail
+    var hand = DB.editedSlides(s.raw);   // package 65: and a slide whose words the person changed by hand or had written again
+    Object.keys(hand).forEach(function (k) { chg[k] = true; });
     var look = L.miniLook(s.deck);   // deck-rail-previews: the deck's colours, once, for every sketched slide
     var pics = L.pictureApprovals(s.raw);   // package 53: a slide with a picture not approved yet says Draft on its thumbnail
     var thumb = function (sid, label, name, sub) {
@@ -6090,7 +6560,7 @@ var DeckBooth = (function () {
     var draftChip = picDraftOn(L.pictureApprovals(s.raw), id) ? '<span class="pv-draft" data-pic-draft title="A picture on this slide is not approved yet: it stays out of the client file. Approve it in the Booth.">Draft picture</span>' : '';
     var s1 = real ? null : slideHtml(id, s, n, ids.length);
     var stage = real
-      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
+      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" data-parts role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
           (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
       : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + draftChip + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
@@ -6098,7 +6568,7 @@ var DeckBooth = (function () {
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
-      stage + notesStrip(sl, id, real) + evidenceStrip(s, sl) + checksStrip(s, id, sl) + '<div class="pfolds">' + downloadsFold(s) + '</div></section>' +   // package 59: the downloads Present held
+      stage + notesStrip(sl, id, real) + checksStrip(s, id, sl) + '<div class="pfolds">' + downloadsFold(s) + '</div></section>' +   // package 59: the downloads Present held
       boothAside(sideHtml(sideJob = boothJob('review', s.run, L.runView(s.run, s.deck), L.agentState(s.run))), panel, bm ? 'What you picked' : 'The whole deck') + '</main>';   // booth-agent: an agent at work on this deck (a build under way), else hidden
   }
 
@@ -6187,16 +6657,15 @@ var DeckBooth = (function () {
   function bpick(ref, label, note) { return '<button type="button" class="bpick" data-sel="' + esc(ref) + '"><b>' + esc(label) + '</b>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</button>'; }
   function bpills(list) { return list.length ? '<div class="u-row">' + list.map(function (p) { return '<span class="pill ' + p[1] + '">' + esc(p[0]) + '</span>'; }).join('') + '</div>' : ''; }
   var NO_CITE = 'It cites nothing: its lines are labelled creative, opinion or proposal.';
-  /** package 51: on Review the slide's sources are listed once, in Evidence under the big slide; the Booth says how many and opens it. */
-  function sourcesPointer(m) {
-    var n = m.sources.length + (m.missing || 0);
-    if (!n) return bnote(NO_CITE);
-    return '<p class="note" data-sources-under>' + (n === 1 ? '1 source' : n + ' sources') + ', listed under the slide in Evidence.</p>' +
-      '<div class="bv-acts"><button type="button" class="btn sm" data-act="why">Show the sources</button></div>';
+  /** Package 65: on Review a slide's sources are its Built from, in the Booth (the Evidence line under the slide is gone); each line's own
+   *  sources open with the line, picked on the big slide. */
+  function builtFrom(m) {
+    return '<div data-built-from>' + bsources(m.sources, m.missing, NO_CITE) + (m.sources.length || m.missing ? bnote('Click a statement or figure on the slide for what that line rests on.') : '') + '</div>';
   }
   /** One view, drawn from DeckBooth.model. */
   function boothView(m, s, scr) {
     var body = '';
+    if (m.kind === 'part') return partView(m, s);   // package 65: its own crumb is the way back
     if (m.kind === 'empty') {
       body = bnote(m.lede) + (m.reserve.length ? bsec('Held back · ' + m.reserve.length, bnote('Kept beside the deck with their sources, not presented.') + heldLimit(s) +
         m.reserve.map(function (x) { return heldRow(s, x.ref, x.label, x.note); }).join('')) : '');
@@ -6204,7 +6673,7 @@ var DeckBooth = (function () {
       body = bpills([[m.status.label, m.status.tone]].concat(m.moved ? [[m.moved, 'plain']] : [])) +
         bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
         (scr === 'review' ? bsec('Pictures on this slide', picBlock(s, m.id)) : '') +
-        bsec('Its sources', scr === 'review' ? sourcesPointer(m) : bsources(m.sources, m.missing, NO_CITE)) +
+        (scr === 'review' ? bsec('Built from', builtFrom(m)) : bsec('Its sources', bsources(m.sources, m.missing, NO_CITE))) +
         bsec('What it answers in the brief', blist(m.requirements.map(esc)) || bnote('No requirement of the brief rests on this slide alone.')) +
         bsec('Speaker notes', m.notes ? '<p class="bv-p">' + esc(m.notes) + '</p>' : bnote('No notes for this slide.')) +
         bsec('On the confirm list', m.open.map(function (x) { return bpick('confirm:' + x.ref, x.text, x.kind); }).join(''));
@@ -6318,11 +6787,15 @@ var DeckBooth = (function () {
   document.addEventListener('keydown', function (e) {
     var k = e && e.key;
     if ((k !== ']' && k !== 'Escape') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-    var t = e.target, scr = screenOf(d());
+    var t = realTarget(e), scr = screenOf(d());   // package 65: the words being written on the big slide are in its shadow root
     if (view.full) return;   // package 59: in Full screen Esc only leaves it (Review comes back with the Booth's pick as it was)
     if (scr !== 'build' && scr !== 'review') return;
     if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open]')))) return;
-    if (k === 'Escape') { if (view.sel && DB.refFor(scr, view.sel)) { e.preventDefault(); view.sel = null; render(); } return; }
+    if (k === 'Escape') {   // back one step: a part to its slide (package 65), anything else to the whole view
+      var bp = view.sel && DB.refFor(scr, view.sel);
+      if (bp) { e.preventDefault(); view.sel = bp.kind === 'part' ? 'slide:' + bp.slide : null; render(); }
+      return;
+    }
     var ae = document.activeElement, inBooth = !!(ae && typeof ae.closest === 'function' && ae.closest('#booth')), onEdge = !!(ae && ae.id === 'boothEdge');
     e.preventDefault();
     if (!boothSet({ t: 'toggle' })) return;
@@ -6501,6 +6974,7 @@ var DeckBooth = (function () {
     }
     loadUpstream(s);
     if (scr === 'review') loadPictures(s);
+    if (scr === 'review') recordRewrites(s);   // package 65: a line the Deck agent wrote again goes into review.edits once
     if (full) fitPresentText();
     if (scr === 'review' && !full) fitSlideText();
     if (scr === 'review' && !full) { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
@@ -6921,9 +7395,13 @@ var DeckBooth = (function () {
   });
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('button'); if (!t) return;
+    if (stageClick(e)) return;   // package 65: a statement, a figure or the slide itself, picked on Review's big slide
+    var t0 = realTarget(e), t = t0 && typeof t0.closest === 'function' ? t0.closest('button') : null;
+    if (PEDIT && !(t && t.dataset && (t.dataset.partDone || t.dataset.partCancel || t.dataset.partEdit)) && !commitPartEdit()) return;   // a click elsewhere saves the words
+    if (!t) { offClick(t0); return; }
     var s = d(), a = t.dataset;
     if (a.orb !== undefined) return pressOrb();
+    if ((a.partDone || a.partCancel || a.partEdit || a.partRw || a.partRwgo || a.partRwx || a.partSrc || a.partVouch || a.partRef || a.partUndo) && partClick(s, a)) return;   // package 65: the part view
     if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
     if (a.boothGo === 'signoff') return boothToSignoff();   // booth-plain: Go to the sign-off, from Build's Needs you
     if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno ||
@@ -7371,9 +7849,10 @@ var DeckBooth = (function () {
     if (a.act === 'pfold' && a.pfold === 'files') { view.presFold = view.presFold || {}; view.presFold[a.pfold] = !view.presFold[a.pfold]; return render(); }   // present-hero: Before you present, Downloads
     if (a.act === 'fullscreen') return presentFull(true);   // present-hero: only the slide (package 59: Review's big slide)
     if (a.act === 'fullexit') return presentFull(false);
-    if (a.act === 'evidence') { view.evOpen = !view.evOpen; return render(); }   // package 42: the slide's own panel, Evidence
     if (a.act === 'checks') { view.checksOpen = !view.checksOpen; return render(); }   // and Checks
-    if (a.act === 'why') { view.evOpen = true; render(); boothFocus('[data-act="evidence"]'); return; }   // Why this slide: the slide's Evidence, opened
+    if (a.act === 'why') {   // Why this slide (package 65): the slide's view in the Booth, at its Built from (a hidden Booth comes back: Built from is there)
+      boothSelect('slide:' + view.slide, true); render(); boothFocus('[data-built-from]'); return;
+    }
     if (a.export) {
       view.exportMenu = false;
       exportDeck(a.export, s);
@@ -7454,6 +7933,7 @@ var DeckBooth = (function () {
     var id = e && e.target && e.target.id;
     if (id === 'ptext' || id === 'client' || id === 'project') syncChips();   // package 39: the chips follow the line as it is typed
     if (id === 'ptext') syncBuild();   // package 60: and so does Build
+    if (id === 'rwNote') view.prwNote = e.target.value;   // package 65: the note for Write it again, kept across a redraw
   });
 
   /** Package 58: a plain-text file's words, from the bytes already read (UTF-8), or '' when it is not text or cannot be decoded here. */
@@ -7563,7 +8043,7 @@ var DeckBooth = (function () {
   document.addEventListener('keydown', function (e) {
     var k = e && e.key;
     if ((k !== 'ArrowLeft' && k !== 'ArrowRight') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    var s = d(), t = e.target;
+    var s = d(), t = realTarget(e);   // package 65: typing on the big slide is inside its shadow root, where e.target is the host
     if (screenOf(s) !== 'review' || !view.slide || view.full) return;   // package 59: Full screen steps its own way (presentStep)
     if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open],[role="radiogroup"],[role="menu"]')))) return;
     var ax = L.appendixOf(s.deck), next = L.slideStep(L.presented(s.deck).concat(ax.selectable && view.appendix ? ax.ids : []), view.slide, k === 'ArrowRight' ? 1 : -1);
