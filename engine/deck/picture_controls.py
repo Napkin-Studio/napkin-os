@@ -667,6 +667,17 @@ def wanted(deck: dict, pictures: str = "creative_cover", only=None) -> list:
     return out
 
 
+#: Package 49: the reason an empty picture slot carries when its slide has no room for a picture (imagegen.hold_no_room). The deck schema has
+#: no field for it, so the reason's opening words are the mark: such a slot is never planned or paid for, and the line names it.
+NO_ROOM = "No room for a picture on this slide"
+NO_ROOM_REASON = NO_ROOM + ": the words fill it beside any picture, even with points in the notes, so it is set as {lid} and no picture was made or paid for"
+
+
+def no_room(im: dict | None) -> bool:
+    """True for an empty slot held back because its slide cannot show a picture (package 49)."""
+    return bool(im) and im.get("status") == "empty" and not im.get("removed") and str(im.get("reason") or "").startswith(NO_ROOM)
+
+
 def _shown(deck: dict, im: dict | None) -> bool:
     return bool(im and im.get("asset") and im.get("status") in ("made", "flagged", "approved") and im["asset"] in (deck.get("assets") or {}))
 
@@ -702,13 +713,17 @@ def check(deck: dict, pictures: str = "creative_cover", only=None) -> dict:
             if x[2] == y[2] and order.get(y[1], -9) - order.get(x[1], -9) == 1 and x[0] not in rep and y[0] not in rep:
                 rep.add(max(x[0], y[0], key=lambda r: rank[r]))
     repeats = [r[0] for r in rows if r[0] in rep]
-    short = [r[0] for r in rows if not r[2] or r[0] in rep]
+    roomless = [r[0] for r in rows if not r[2] and no_room(_image(deck, r[1], r[0].split(".")[1]))]   # package 49: said apart, never refilled
+    short = [r[0] for r in rows if (not r[2] or r[0] in rep) and r[0] not in roomless]
     by_source = {}
     for ref, sid, ident, t in rows:
         if ident and ref not in rep:
             k = ((_image(deck, sid, ref.split(".")[1]) or {}).get("from") or {}).get("kind") or "upload"
             by_source[k] = by_source.get(k, 0) + 1
-    return {"wanted": len(want), "distinct": len({r[2] for r in rows if r[2]}), "repeats": repeats, "short": short, "by_source": by_source}
+    out = {"wanted": len(want), "distinct": len({r[2] for r in rows if r[2]}), "repeats": repeats, "short": short, "by_source": by_source}
+    if roomless:
+        out["no_room"] = roomless
+    return out
 
 
 def release_repeats(deck: dict, refs: list, store: Store, slot_keys: dict) -> dict:
@@ -770,6 +785,9 @@ def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True) -
         parts.append(f"{money} spent")
     if src.get("panel"):   # package 47: a slot no picture could fill holds a designed panel, said as one
         parts.append(f"{src['panel']} replaced by a designed panel")
+    roomless = len(chk.get("no_room") or [])
+    if roomless:   # package 49: a slide that cannot show a picture gets none made, and the line says so
+        parts.append(f"{roomless} left without one: no room beside the words, so none was made")
     gap = len(chk.get("short") or [])
     if gap:
         parts.append(f"{gap} still without a picture" + ("" if auto else " (making pictures is off)"))
@@ -825,7 +843,7 @@ def pictures_view(deck: dict, store: Store, refs: dict, lib: dict, chk: dict, *,
         slots[ref] = {"slide": sid, "slot": slot, "type": spec.picture_of(deck["slides"][sid])[0], "holds": holds,
                       "removed": bool((entry or {}).get("removed") or (im or {}).get("removed")), "current": int(cur["version"]) if cur else None,
                       "thumb": None if cur or not holds else (thumb(lib[im["asset"]]["path"]) if im.get("asset") in lib else None),
-                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel else None),
+                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel or no_room(im) else None),
                       "label": spec.CHECK_PICTURE if (im or {}).get("status") == "flagged" else (spec.PICTURE_LABEL if (im or {}).get("from", {}).get("kind") == "generated" and (im or {}).get("status") != "approved" else None)}
     lib_rows = []
     for aid, g in lib.items():

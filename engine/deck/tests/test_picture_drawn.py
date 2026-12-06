@@ -11,10 +11,12 @@ Run from engine/: ``PYTHONPATH=. python3 -m pytest deck/tests/test_picture_drawn
 from __future__ import annotations
 
 import copy
+import json
 
 import pytest
 
-from deck import layouts, spec
+from deck import imagegen, images, layouts, picture_controls as pc, run_deck, spec
+from deck.tests.test_images_gen import fake_subjects, go, hermetic, stages, wire   # noqa: F401  (fixtures)
 
 COPY = ["After a long shift, or another short night, here's what to say tomorrow:",
         "\"I've had a few rough nights.",
@@ -96,3 +98,81 @@ def test_a_supplied_picture_keeps_todays_ladder():
     planned, _, _ = layouts.plan(copy.deepcopy(d), prefs={"density": "lean"})
     assert not _draws(planned)
 
+
+# ------------------------------------------------------------------------------------------------ the image step asks before it pays
+
+def _empty(d, sid="s09"):
+    d["slides"][sid]["slots"]["picture"] = {"kind": "image", "image": {"kind": "photo", "status": "empty", "aspect": "9:16", "basis": "creative"}}
+    return d
+
+
+def _two():
+    """Two execution slides with empty picture slots: one with room for a picture (its line on why can go to the notes), one whose copy
+    fills it whatever moves."""
+    roomy, full = _empty(_deck()), _empty(_deck(lines=COPY + [f"Line {w} of a long legal block that the copy must carry in full, word for word, "
+                                                                 "on every post." for w in ("two", "three", "four", "five", "six", "seven", "eight")]))
+    roomy["slides"]["s10"] = full["slides"]["s09"]
+    roomy["order"].append("s10")
+    return roomy
+
+
+def test_the_image_step_holds_back_a_slot_its_slide_cannot_show():
+    d = _two()
+    held = imagegen.hold_no_room(d, [], "all", lambda x: layouts.plan(x, prefs={"density": "lean"})[0])
+    assert [(h["slide"], h["slot"]) for h in held] == [("s10", "picture")], held
+    im = d["slides"]["s10"]["slots"]["picture"]["image"]
+    assert im["status"] == "empty" and pc.no_room(im) and im["reason"].startswith(pc.NO_ROOM)
+    assert not pc.no_room(d["slides"]["s09"]["slots"]["picture"]["image"])
+    assert [c["sid"] for c in imagegen.candidate_slots(d)] == ["s09"]   # the card, stage g and the gap fill never see s10
+
+
+def test_the_line_says_a_slot_had_no_room_and_never_counts_it_short():
+    d = _two()
+    imagegen.hold_no_room(d, [], "all", lambda x: layouts.plan(x, prefs={"density": "lean"})[0])
+    chk = pc.check(d, "creative_cover")
+    assert chk["no_room"] == ["s10.picture"] and "s10.picture" not in chk["short"] and chk["short"] == ["s09.picture"]
+    line = pc.line(chk, 0.37, 2.0, True)
+    assert "1 left without one: no room beside the words, so none was made" in line, line
+
+
+def test_a_made_picture_its_slide_cannot_show_is_named_not_drawn():
+    long = COPY + [f"Line {w} of a long legal block that the copy must carry in full, word for word, on every post." for w in
+                   ("two", "three", "four", "five", "six", "seven", "eight")]
+    planned, _, _ = layouts.plan(_deck(lines=long), prefs={"density": "lean"})
+    got = layouts.undrawn(planned)
+    assert list(got) == ["s09.picture"] and got["s09.picture"].startswith("The picture is not drawn") and "even with points in the notes" in got["s09.picture"]
+    drawn, _, _ = layouts.plan(_deck(), prefs={"density": "lean"})
+    assert layouts.undrawn(drawn) == {}
+
+
+def test_the_gap_fill_pays_for_no_picture_the_plan_says_its_slide_cannot_show(monkeypatch, stages, tmp_path):
+    """End to end on the demo with the FakeRunway: the build's own plan, told one slide has no room, makes no picture for it, and the
+    deck, the line and pictures.json say why."""
+    rec = []
+    fake = wire(monkeypatch, subjects=fake_subjects(rec))
+    real, picked = run_deck._room_plan, {}
+
+    def room_plan(*a, **k):
+        fn = real(*a, **k)
+
+        def plan(d):
+            out = fn(d)
+            sid = next(s for s in out["order"] if ((out["slides"][s].get("slots") or {}).get("picture") or {}).get("image", {}).get("status") == "planned")
+            picked["sid"] = sid
+            out["slides"][sid]["layout"]["id"] = "flow"   # as when the words leave no room beside the picture
+            return out
+        return plan
+    monkeypatch.setattr(run_deck, "_room_plan", room_plan)
+    out = tmp_path / "o"
+    d, _ = go(stages, out, "--images", "auto")
+    sid = picked["sid"]
+    key = images.anchor_key(images.anchors(d)[sid], "picture")
+    asked = {s["key"] for s in rec[0]["slots"]}
+    assert key not in asked and asked and len(fake.posts) == len(asked), "no stage g card and no picture for the held slot"
+    im = d["slides"][sid]["slots"]["picture"]["image"]
+    assert im["status"] == "empty" and im["reason"].startswith(pc.NO_ROOM)
+    rep = json.loads((out / "report.json").read_text())["pictures"]
+    assert "no room beside the words, so none was made" in rep["line"] and f"{sid}.picture" not in rep["short"]
+    assert any(h["slide"] == sid and h["message"].startswith(pc.NO_ROOM) for h in rep["held"])
+    view = json.loads((out / pc.VIEW).read_text())
+    assert view["slots"][f"{sid}.picture"]["message"].startswith(pc.NO_ROOM)

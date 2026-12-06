@@ -125,11 +125,40 @@ def candidate_slots(deck: dict, territories=None, generate: str = "all") -> list
             im = v.get("image") if isinstance(v, dict) and v.get("kind") == "image" else None
             if not im or im.get("status") != "empty" or im.get("removed") or not name.startswith("picture") or im.get("kind") in ("frame", "screenshot", "logo"):
                 continue   # removed: a person took the picture off (deck-picture-controls); the gap fill never refills it
+            if pc.no_room(im):
+                continue   # package 49: the slide has no room for a picture (hold_no_room): never planned, carded or paid for
             if (im.get("from") or {}).get("kind") in ("upload", "territory_frame", "brand", "production"):   # production: a rights-pending pull leaves the plan too
                 continue
             aspect = images.slot_aspect(im["aspect"], spec.picture_of(s)[0], name, cv)   # deck-slide-size: the bleed at 4:3 / A4 is made 3:2; 16:9 as declared
             out.append({"sid": sid, "slot": name, "aspect": aspect, "anchor": anc[sid], "key": anchor_key(anc[sid], name), "kind": im.get("kind") or "photo"})
     return out
+
+
+def hold_no_room(deck: dict, territories, generate: str, plan_fn) -> list:
+    """Package 49: before anything is planned, carded or paid for, the layout plan (free, in code) is asked where each empty picture slot would
+    go if its picture were made. A slot whose slide the plan sets without a picture (the words leave no room beside one, even with points in
+    the notes) keeps its empty slot with pc.NO_ROOM as its reason, so candidate_slots never offers it and the picture line says why.
+    ``plan_fn(deck) -> planned deck`` is the build's own layout plan. Returns ``[{slide, slot, message}]``."""
+    import copy   # noqa: PLC0415
+    from . import layouts   # noqa: PLC0415
+    # a territory's mood picture keeps its own hold (TERRITORY_PICTURE_DRAWN: the plan lists it as held, with its reason)
+    cands = [c for c in candidate_slots(deck, territories, generate) if deck["slides"][c["sid"]]["type"] != "territory"]
+    if not cands:
+        return []
+    trial = copy.deepcopy(deck)
+    for c in cands:   # as the image step would leave them: planned, from generated (layouts.picture_source)
+        trial["slides"][c["sid"]]["slots"][c["slot"]]["image"].update(status="planned", **{"from": {"kind": "generated"}})
+    planned = plan_fn(trial)
+    lib = layouts.load()
+    held = []
+    for c in cands:
+        lid = ((planned["slides"].get(c["sid"]) or {}).get("layout") or {}).get("id") or "flow"
+        if lid in lib and c["slot"] in dict(layouts.image_slots(lib[lid])):
+            continue
+        why = pc.NO_ROOM_REASON.format(lid=lid)
+        deck["slides"][c["sid"]]["slots"][c["slot"]]["image"]["reason"] = why[:images.REASON_MAX]
+        held.append({"slide": c["sid"], "slot": c["slot"], "message": why})
+    return held
 
 
 # ---------------------------------------------------------------------------------------------------------- the stage g request
