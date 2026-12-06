@@ -14,6 +14,9 @@ NAME, TASK, VERSION, KIND, CAPABILITY_MAJOR = "fetch_deck_file", "fetch_deck_fil
 #: The files the app may ask for, and their media types.
 FILES = {"deck.html": "text/html; charset=utf-8",
          "deck.pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+         # package 54: the client copy, written only when a picture is held back from the client (approved pictures only)
+         "client_deck.html": "text/html; charset=utf-8",
+         "client_deck.pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
          "pictures.json": "application/json",   # deck-picture-controls: what Review's picture panel reads (versions, thumbnails, the spend line)
          # The working files beside the deck under the ten-slide target, never in the client's file: Review and Present's Export list them
          "coverage.json": "application/json",   # every requirement against the presented story
