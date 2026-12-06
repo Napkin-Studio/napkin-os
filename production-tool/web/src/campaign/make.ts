@@ -239,7 +239,9 @@ export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _b
   const set = d.format_sets[setId]
   const size = d.sizes[sizeId]
   if (!set || !size || size.media !== 'image' || !['crop', 'layout', 'extend', 'regenerate', 'relayout'].includes(size.method)) return null
-  if (size.method === 'relayout') return sendRelayout(deps, set, size)
+  // A relaid size is composed again from the layers, unless it was edited by hand and only its type changed: then, as for
+  // any method, its type is drawn again on the edited plate.
+  if (size.method === 'relayout' && !(opts.retype && size.edited && size.plate)) return sendRelayout(deps, set, size)
   // A size edited by hand (slice B) is always drawn again on its edited plate, whatever its method: a crop made again
   // from the master would wipe the edit.
   const retype = !!opts.retype && !!size.plate && (PAID.has(size.method) || !!size.edited)

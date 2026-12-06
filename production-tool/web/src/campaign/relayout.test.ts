@@ -191,6 +191,12 @@ describe('Update sizes on a layered master', () => {
     await changeMethod({ ...(deps as object), canvas: {} } as never, ID(1), 'relayout', 'human:p_a')
     expect(store.get().sizes[ID(1)]!.method_by).toBeUndefined()
   })
+  it('Edit type on a relaid size edited by hand draws the type again on its edited plate, never re-lays it', async () => {
+    const { sent, deps } = harness([size(1, { ...BILL, method: 'relayout', plate: sha('7'), edited: { frame: 'frame_x', at: 'x' }, placed: { stack_id: STACK, layers: {} } })])
+    await sendSize(deps, SET.id, ID(1), undefined, { retype: true })
+    expect(sent.at(-1)!.input.resize).toMatchObject({ method: 'crop' })
+    expect(sent.at(-1)!.input.resize?.stack).toBeUndefined()
+  })
   it('without the master\'s stack a relayout plan changes nothing', async () => {
     const { store, deps } = harness([size(1, { ...BILL, job_id: 'job_P' })], false)
     await landSizePlan(deps, planJob('job_P', [{ sizeId: ID(1), method: 'relayout', words: 'Re-laid.', relayout: PLANNED }]), { setId: SET.id })
@@ -304,4 +310,3 @@ describe('the mock relay\'s plan of a layered master', () => {
   })
 })
 
-void sendSize
