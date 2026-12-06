@@ -135,16 +135,17 @@ function mount(data: Fx, opts: { me?: unknown } = {}) {
   const click = (attrs: Record<string, string>) => handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: attrs, id: '' }) } }))
   return { app, writes, click, toastEl }
 }
-const frames = (h: string) => /<div class="picframes"[\s\S]*?<\/div><\/div><\/div><\/div>(?=<div class="notes|<\/div>)/.exec(h)?.[0] ?? ''
-const frameOf = (h: string, ref: string) => new RegExp(`<div class="picframe" data-picframe="${ref.replace('.', '\\.')}"[\\s\\S]*?</div></div></div>`).exec(h)?.[0] ?? ''
+const frames = (h: string) => /<div class="picdock"[\s\S]*?<\/div><\/div><\/div><\/div>(?=<div class="notes|<\/div>)/.exec(h)?.[0] ?? ''
+const frameOf = (h: string, ref: string) => new RegExp(`<div class="picframe(?: docked)?" data-picframe="${ref.replace('.', '\\.')}"[\\s\\S]*?</div></div></div>`).exec(h)?.[0] ?? ''
 const booth = (h: string) => /<section class="bbody" aria-label="[^"]*">([\s\S]*?)<\/section><\/aside><\/main>/.exec(h)?.[1] ?? ''
 
 test('Review: every picture of the slide on screen has its frame in place, with its state and Approve, Try again, Change, Replace, Remove', () => {
   const m = mount(doc())
   m.click({ slide: 's02' })
   const h = m.app.innerHTML
-  assert.ok(h.includes('<div class="rstage-wrap" data-picframes-on>'), 'the frames sit over the big slide')
-  assert.ok(frames(h).startsWith('<div class="picframes" data-picframes="s02">'))
+  // package 57: this stub draws the sketch (no real slide to measure), so the frames are docked under the slide, never over it
+  assert.equal(h.includes('rstage-wrap') || h.includes('class="picframes"'), false, 'no overlay on the sketched slide')
+  assert.ok(frames(h).startsWith('<div class="picdock" data-picdock="s02"'))
   const one = frameOf(h, 's02.picture'), two = frameOf(h, 's02.picture_2')
   assert.ok(one.includes('data-pic-state="approved"') && one.includes('<p class="pf-state" data-pf-state>Approved by ann · 5 Dec 2026</p>'), one)
   assert.equal(one.includes('data-picapprove='), false, 'approved: no Approve')
@@ -244,4 +245,97 @@ test('the rail and Present mark a slide whose picture is not approved yet; the d
   assert.ok(p.includes('<p class="note u-small" data-pic-held>Pictures: 2 of 4 approved. 2 pictures are held back from the client file until approved. Approve each on its slide in Review.</p>'))
   m.click({ pres: '1' }); m.click({ pres: '1' })
   assert.equal(m.app.innerHTML.includes('class="note pdraft"'), false, 'slide 3: its picture is approved')
+})
+
+// ── package 57: a picture with no measured figure is docked under the big slide, never left over its words ──
+test('the sketched big slide docks every picture frame in a strip under it, one labelled row per picture, with the same controls', () => {
+  const m = mount(doc())
+  m.click({ slide: 's01' })
+  let h = m.app.innerHTML
+  const slideAt = h.indexOf('id="rslide"'), dockAt = h.indexOf('<div class="picdock" data-picdock="s01"'), notesAt = h.indexOf('<div class="notes')
+  assert.ok(slideAt > 0 && dockAt > slideAt, 'the dock comes after the slide')
+  assert.ok(notesAt < 0 || dockAt < notesAt, 'and before the notes strip')
+  assert.equal(h.slice(slideAt, dockAt).includes('picframe'), false, 'no frame inside or over the slide itself')
+  const cover = frameOf(h, 's01.picture')
+  assert.ok(cover.includes('class="picframe docked"') && cover.includes('<p class="pf-place" data-pf-place>Picture 1 · Cover</p>'), cover)
+  assert.ok(cover.includes('Draft: not in the client file yet') && cover.includes('data-picapprove="s01.picture"'))
+  for (const act of ['try_again', 'change', 'replace', 'remove']) assert.ok(cover.includes(`data-picframe-act="${act}" data-picref="s01.picture"`), act)
+  m.click({ slide: 's02' })
+  h = m.app.innerHTML
+  assert.ok(frameOf(h, 's02.picture').includes('>Picture 1 · Slide 02</p>'))
+  assert.ok(frameOf(h, 's02.picture_2').includes('>Picture 2 · Slide 02</p>'))
+  assert.equal((h.match(/class="picframe docked"/g) || []).length, 2, 'one row per picture on the slide')
+  assert.ok(h.includes('data-picapprove-all="s02"'), 'the slide\'s Approve all sits in the dock too')
+  assert.ok(h.indexOf('data-picapprove-all="s02"') > h.indexOf('<div class="picdock" data-picdock="s02"'))
+})
+
+// placeFrames is a closure inside the page; run its source on a small tree (a column holding the stage wrap and the dock) with a measured figure
+// for one picture and none for the other: the measured one sits on its figure, the other moves into the dock.
+type N = Fx
+function node(over: Fx = {}): N {
+  const n: N = { parentNode: null, children: [] as N[], style: {}, hidden: false, tag: 'div', ...over, cls: new Set<string>(over.cls || []), attrs: over.attrs || {} }
+  n.classList = { add: (c: string) => n.cls.add(c), remove: (c: string) => n.cls.delete(c), contains: (c: string) => n.cls.has(c) }
+  n.getAttribute = (k: string) => (k in n.attrs ? n.attrs[k] : null)
+  n.appendChild = (c: N) => { c.parentNode?.children.splice(c.parentNode.children.indexOf(c), 1); c.parentNode = n; n.children.push(c); return c }
+  n.insertBefore = (c: N, ref: N | null) => { c.parentNode?.children.splice(c.parentNode.children.indexOf(c), 1); c.parentNode = n; n.children.splice(ref ? n.children.indexOf(ref) : n.children.length, 0, c); return c }
+  const found = (sel: string): N[] => {
+    const [, tag, cls, at, av] = /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(sel)!
+    const hit = (x: N) => (!tag || x.tag === tag) && cls.split('.').filter(Boolean).every(c => x.cls.has(c)) && (!at || (at in x.attrs && (av === undefined || x.attrs[at] === av)))
+    const out: N[] = []
+    const walk = (x: N) => { for (const c of x.children) { if (hit(c)) out.push(c); walk(c) } }
+    walk(n)
+    return out
+  }
+  Object.defineProperty(n, 'firstChild', { get: () => n.children[0] ?? null })
+  n.querySelector = (s: string) => found(s)[0] ?? null
+  n.querySelectorAll = found
+  return n
+}
+function dockPage(figures: Record<string, { left: number; top: number; width: number; height: number } | null>, host = true) {
+  const box = node({ clientWidth: 960, clientHeight: 540, cls: ['rstage'] })
+  const mk = (slot: string) => node({ cls: ['picframe'], attrs: { 'data-slot': slot, 'data-picframe': `s02.${slot}` } })
+  const f1 = mk('picture'), f2 = mk('picture_2'), all = node({ tag: 'button', cls: ['pf-all'] })
+  const over = node({ cls: ['picframes'] }), wrap = node({ cls: ['rstage-wrap'] }), dock = node({ cls: ['picdock'], attrs: { 'data-picdock': 's02' } }), col = node()
+  dock.hidden = true
+  over.appendChild(all); over.appendChild(f1); over.appendChild(f2); wrap.appendChild(box); wrap.appendChild(over); col.appendChild(wrap); col.appendChild(dock)
+  const STAGE: Fx = { host: null }
+  if (host) {
+    const root = { querySelector: (s: string) => { const k = /data-slot="([^"]+)"/.exec(s)![1]; const r = figures[k]; return r ? { getBoundingClientRect: () => ({ ...r }) } : null } }
+    const h = node({ shadowRoot: root, getBoundingClientRect: () => ({ left: 100, top: 50, width: 960, height: 540 }) })
+    box.appendChild(h); STAGE.host = h
+  }
+  const src = /  function placeFrames\(\) \{[\s\S]*?\n  \}\n/.exec(html)![0]
+  const ctx = vm.createContext({ stageBox: () => box, STAGE, THUMBS: { w: 1920, h: 1080 } })
+  const placeFrames = vm.runInContext(`${src}; placeFrames`, ctx) as () => void
+  return { f1, f2, all, over, dock, placeFrames }
+}
+
+test('placeFrames keeps a measured picture\'s frame on its figure and docks the one with no figure under the slide', () => {
+  const figs: Record<string, { left: number; top: number; width: number; height: number } | null> = { picture: { left: 196, top: 104, width: 480, height: 270 }, picture_2: null }
+  const p = dockPage(figs)
+  p.placeFrames()
+  assert.ok(p.f1.cls.has('placed') && !p.f1.cls.has('docked') && p.f1.parentNode === p.over, 'measured: on its picture')
+  assert.deepEqual([p.f1.style.left, p.f1.style.top, p.f1.style.width, p.f1.style.height], ['10%', '10%', '50%', '50%'])
+  assert.ok(p.f2.cls.has('docked') && !p.f2.cls.has('placed') && p.f2.parentNode === p.dock, 'no figure: docked, not floating over the slide')
+  assert.equal(p.dock.hidden, false, 'the dock shows')
+  assert.equal(p.all.parentNode, p.over, 'a frame is still over the slide: Approve all stays with it')
+  // its figure appears on the next measure: the frame goes back onto its picture
+  figs.picture_2 = { left: 100, top: 50, width: 96, height: 54 }
+  p.placeFrames()
+  assert.ok(p.f2.cls.has('placed') && !p.f2.cls.has('docked') && p.f2.parentNode === p.over)
+  assert.equal(p.dock.hidden, true, 'an empty dock is hidden')
+})
+
+test('placeFrames with no drawn slide (no measure at all) docks every frame and Approve all with them', () => {
+  const p = dockPage({}, false)
+  p.placeFrames()
+  assert.ok([p.f1, p.f2].every(f => f.cls.has('docked') && !f.cls.has('placed') && f.parentNode === p.dock), 'every frame is in the dock')
+  assert.equal(p.all.parentNode, p.dock, 'Approve all moved to the dock')
+  assert.equal(p.dock.children[0], p.all, 'first in it')
+  assert.equal(p.over.children.length, 0, 'nothing is left over the slide')
+  assert.equal(p.dock.hidden, false)
+  // a figure with no size is no measure either
+  const q = dockPage({ picture: { left: 0, top: 0, width: 0, height: 0 }, picture_2: null })
+  q.placeFrames()
+  assert.ok(q.f1.parentNode === q.dock && q.f2.parentNode === q.dock)
 })

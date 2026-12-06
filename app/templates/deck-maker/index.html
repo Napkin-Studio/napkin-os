@@ -484,6 +484,16 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .picframe[data-pic-state="approved"] .pf-state,.picframe[data-pic-state="asked"] .pf-state{color:var(--ok-fg)}
 .pf-acts{display:flex;flex-wrap:wrap;gap:4px}
 .pf-all{pointer-events:auto}
+/* package 57: a picture the slide cannot show a place for (the sketched slide, or no measured figure) is docked in a strip under the big slide,
+   one row per picture with its place; never over the slide's words. */
+.picdock{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:8px}
+.picdock[hidden]{display:none}
+.picdock .pf-all{align-self:flex-start}
+.pf-place{display:none;margin:0;font-size:12px;font-weight:600;line-height:1.35;color:var(--ink2)}
+.picframe.docked{position:static;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:none;width:auto;height:auto;padding:0;border:0;pointer-events:auto}
+.picframe.docked .pf-place{display:block;flex:none;min-width:130px}
+.picframe.docked .pf-card{flex:1;min-width:0;max-width:none;box-shadow:none}
+.picframe.docked .pf-state{margin:0 0 6px}
 .pv-draft{position:absolute;right:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
 .pdraft{display:flex;align-items:center;gap:8px;margin:0}
 .notes{border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper)}
@@ -5826,7 +5836,7 @@ var DeckBooth = (function () {
   function mountStage() {
     if (STAGE_RO) { try { STAGE_RO.disconnect(); } catch (e) { /* gone */ } STAGE_RO = null; }
     var box = stageBox(), sid = box && typeof box.getAttribute === 'function' ? box.getAttribute('data-stage') : '';
-    if (!sid || !thumbOk() || !L.own(THUMBS.slides, sid)) return;
+    if (!sid || !thumbOk() || !L.own(THUMBS.slides, sid)) { if (sid) { try { placeFrames(); } catch (e) { /* the frames stay listed */ } } return; }   // package 57: nothing drawn, so the frames dock
     thumbFonts();
     if (STAGE.sid !== sid || STAGE.of !== THUMBS || !STAGE.host) {
       if (STAGE.host && STAGE.host.parentNode) STAGE.host.parentNode.removeChild(STAGE.host);
@@ -5930,8 +5940,12 @@ var DeckBooth = (function () {
           (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
       : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
-    var frames = picFrames(s, id);   // package 53: each picture approved in place, its frame over the slide (placeFrames puts it on the picture)
-    if (frames) stage = '<div class="rstage-wrap" data-picframes-on>' + stage + frames + '</div>';
+    // package 53: each picture approved in place, its frame over the slide (placeFrames puts it on the picture). Package 57: the sketched slide
+    // has no figure to put it on, so its frames are docked in a strip under the slide; with a real slide, an empty dock waits under it for a
+    // frame placeFrames cannot measure.
+    var frames = picFrames(s, id, !real);
+    if (frames && real) stage = '<div class="rstage-wrap" data-picframes-on>' + stage + frames + '</div><div class="picdock" data-picdock="' + esc(id) + '" role="group" aria-label="Pictures on this slide" hidden></div>';
+    else if (frames) stage += frames;
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
@@ -6589,16 +6603,25 @@ var DeckBooth = (function () {
     var pa = L.pictureApprovals(s.raw);
     return pa.total ? '<p class="note u-small" data-pic-approval>' + esc(pa.line + '.' + (pa.heldLine ? ' ' + pa.heldLine : '')) + '</p>' : '';
   }
-  function picFrames(s, sid) {
+  /** A picture's place in words, for its docked row: 'Picture 1 · Cover' (the slot's number, then the cover or the slide). */
+  function picPlace(s, it, at) {
+    var sl = s && s.raw && s.raw.deck && s.raw.deck.slides && s.raw.deck.slides[it.slide], m = /^picture_([0-9]+)$/.exec(String(it.slot));
+    var n = it.slot === 'picture' ? 1 : m ? Number(m[1]) : at + 1;
+    return 'Picture ' + n + ' · ' + (sl && (sl.type === 'title' || sl.type === 'cover') ? 'Cover' : it.where);
+  }
+  /** `docked`: no real slide to measure (the sketch fallback), so the frames are one static strip under the big slide; placeFrames
+   * also docks a frame into it later when its figure cannot be measured. Else the frames sit over the slide on their pictures. */
+  function picFrames(s, sid, docked) {
     var pa = L.pictureApprovals(s.raw), list = pa.bySlide[sid] || [];
     if (!list.length) return '';
     var busy = picBusy(), waiting = list.filter(function (it) { return it.state === 'draft' || it.state === 'not_taken'; });
     var shown = list.filter(function (it) { return it.state !== 'panel'; });
     var btn = function (attrs, label, on, why) { return '<button type="button" class="btn sm" ' + attrs + (on && !busy ? '' : ' disabled') + (why ? ' title="' + esc(why) + '"' : '') + '>' + label + '</button>'; };
-    var frame = function (it) {
+    var frame = function (it, at) {
       var pv = L.picturePanel(PICVIEW, it.ref), panel = it.state === 'panel', ref = ' data-picref="' + esc(it.ref) + '"';
       var noPanel = panel ? 'A designed panel is not a picture to make again' : '';
-      return '<div class="picframe" data-picframe="' + esc(it.ref) + '" data-slot="' + esc(it.slot) + '" data-pic-state="' + it.state + '" role="group" aria-label="' + esc((panel ? 'Designed panel' : 'Picture') + ' on ' + it.where) + '">' +
+      return '<div class="picframe' + (docked ? ' docked' : '') + '" data-picframe="' + esc(it.ref) + '" data-slot="' + esc(it.slot) + '" data-pic-state="' + it.state + '" role="group" aria-label="' + esc((panel ? 'Designed panel' : 'Picture') + ' on ' + it.where) + '">' +
+        '<p class="pf-place" data-pf-place>' + esc(picPlace(s, it, at)) + '</p>' +
         '<div class="pf-card"><p class="pf-state" data-pf-state>' + esc(it.line) + '</p><div class="pf-acts">' +
         (it.state === 'draft' || it.state === 'not_taken' ? '<button type="button" class="btn sm dark" data-picapprove="' + esc(it.ref) + '"' + (busy ? ' disabled' : '') + '>Approve</button>' : '') +
         btn('data-picframe-act="try_again"' + ref, 'Try again', !panel && !!(pv && pv.can.tryAgain), noPanel) +
@@ -6607,6 +6630,7 @@ var DeckBooth = (function () {
         btn('data-picframe-act="remove"' + ref, 'Remove', pv ? pv.can.remove : true, '') + '</div></div></div>';
     };
     var all = shown.length > 1 && waiting.length ? '<button type="button" class="btn sm dark pf-all" data-picapprove-all="' + esc(sid) + '"' + (busy ? ' disabled' : '') + '>Approve all pictures on this slide</button>' : '';
+    if (docked) return '<div class="picdock" data-picdock="' + esc(sid) + '" role="group" aria-label="Pictures on this slide">' + all + list.map(frame).join('') + '</div>';
     return '<div class="picframes" data-picframes="' + esc(sid) + '">' + all + list.map(frame).join('') + '</div>';
   }
   /** Approve one picture, or the pictures still waiting on the slide on screen: the person's recorded yes; the deck builds again. */
@@ -6640,21 +6664,38 @@ var DeckBooth = (function () {
     if (a.picframeAct === 'replace') view.picReplace = true;
     return render();
   }
-  /** After the slide is drawn: each frame on its picture (the engine's figure for that slot), as a share of the stage; else the frames stay listed in the corner. */
+  /** After the slide is drawn: each frame on its picture (the engine's figure for that slot), as a share of the stage. A frame with no
+   * measured figure (package 57: no real slide drawn, or none for that slot) is docked in the strip under the slide, never left over it. */
   function placeFrames() {
-    var box = stageBox(), wrap = box && box.parentNode, root = STAGE.host && STAGE.host.shadowRoot;
-    if (!box || !wrap || typeof wrap.querySelectorAll !== 'function' || !root || !THUMBS) return;
+    var box = stageBox(), wrap = box && box.parentNode, col = wrap && wrap.parentNode;
+    if (!box || !wrap || !col || typeof col.querySelectorAll !== 'function') return;
+    var over = wrap.querySelector('.picframes'), dock = col.querySelector('.picdock[data-picdock]');
+    var live = STAGE.host && STAGE.host.parentNode === box && STAGE.host.shadowRoot, root = live || null;
     var bw = box.clientWidth || 0, bh = box.clientHeight || 0;
-    if (!bw || !bh) return;
-    [].slice.call(wrap.querySelectorAll('.picframe[data-slot]')).forEach(function (f) {
-      var fig = root.querySelector('figure[data-slot="' + f.getAttribute('data-slot') + '"]');
-      if (!fig || typeof fig.getBoundingClientRect !== 'function') { f.classList.remove('placed'); return; }
-      var r = fig.getBoundingClientRect(), b = STAGE.host.getBoundingClientRect();   // the host is scaled: both in screen pixels
-      if (!r.width || !r.height) { f.classList.remove('placed'); return; }
+    if (root && THUMBS && (!bw || !bh)) return;   // not laid out yet: the resize that follows places them
+    var b = root && THUMBS && typeof STAGE.host.getBoundingClientRect === 'function' ? STAGE.host.getBoundingClientRect() : null;   // the host is scaled: both in screen pixels
+    var dockIt = function (f) {
+      f.classList.remove('placed');
+      ['left', 'top', 'width', 'height'].forEach(function (k) { f.style[k] = ''; });
+      if (!dock) return;
+      f.classList.add('docked');
+      if (f.parentNode !== dock) dock.appendChild(f);
+    };
+    [].slice.call(col.querySelectorAll('.picframe[data-slot]')).forEach(function (f) {
+      var fig = b ? root.querySelector('figure[data-slot="' + f.getAttribute('data-slot') + '"]') : null;
+      var r = fig && typeof fig.getBoundingClientRect === 'function' ? fig.getBoundingClientRect() : null;
+      if (!r || !r.width || !r.height) return dockIt(f);
       f.style.left = ((r.left - b.left) / bw * 100) + '%'; f.style.top = ((r.top - b.top) / bh * 100) + '%';
       f.style.width = (r.width / bw * 100) + '%'; f.style.height = (r.height / bh * 100) + '%';
-      f.classList.add('placed');
+      f.classList.remove('docked'); f.classList.add('placed');
+      if (over && f.parentNode !== over) over.appendChild(f);
     });
+    if (over && dock) {   // the slide's Approve all follows its frames: in the dock when every frame is there, else over the slide
+      var all = col.querySelector('.pf-all'), left = over.querySelector('.picframe');
+      if (all && !left && all.parentNode !== dock) dock.insertBefore(all, dock.firstChild);
+      else if (all && left && all.parentNode !== over) over.insertBefore(all, over.firstChild);
+    }
+    if (dock) dock.hidden = !dock.querySelector('.picframe');
   }
 
   function prodSwap(s, a) {
