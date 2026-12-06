@@ -111,6 +111,9 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
   exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown }): { key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string }[]
   needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
+  NEEDS_TOP: number
+  needRank(item: unknown): number
+  needsTop(data: unknown, n?: number): { total: number; shown: number; more: number; line: string; top: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[]; rest: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
   keptOut(data: unknown): boolean
   coverageFile(data: unknown): string
   workingNotes(data: unknown): string
@@ -5567,12 +5570,15 @@ test('needsGroups: the engine\'s list grouped by kind in a fixed order, counted,
 test('Review: the Booth\'s Needs you is grouped with its count, each group opens in the Needs you view; an older deck keeps its lines', () => {
   const m = mount(keptData())
   const h = m.app.innerHTML
+  // package 41: the groups in rank order (a number without a source first, then the missing required parts), seven items: no fold
   assert.ok(h.includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 7</div><ul>' +
+    '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="figures"><span>Figures to check · 1</span></button></li>' +
     '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="criteria"><span>Criteria with no answer yet · 1</span></button></li>' +
-    '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="cover"><span>Cover · 1</span></button></li>'))
-  assert.ok(h.indexOf('data-need-open="checks"') < h.indexOf('data-need-open="requirements"'))
+    '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="cover"><span>Cover · 1</span></button></li>'), h)
+  assert.ok(h.indexOf('data-need-open="requirements"') < h.indexOf('data-need-open="held"') && h.indexOf('data-need-open="held"') < h.indexOf('data-need-open="checks"'))
+  assert.equal(h.includes('data-need-more'), false, 'seven items: no More fold, no shown line')
   assert.match(h, /data-tab="confirm" data-sw aria-pressed="false" aria-label="Needs you, 7 waiting for you">Needs you<span class="sw-ct" aria-hidden="true">7<\/span>/)
-  assert.ok(h.includes('<button type="button" class="bfirst" data-sel="slide:s01">Go to the first one</button>'), 'the first item with a slide')
+  assert.ok(h.includes('<button type="button" class="bfirst" data-sel="slide:s02">Go to the first one</button>'), 'the first item: the top-ranked one, the figure to check')
   assert.equal(/TBC|To confirm/.test(boothBody(h)), false)
   // an older deck: the confirm list and To supply, line by line, as before
   const old = mount(runData()).app.innerHTML
@@ -5584,24 +5590,31 @@ test('Review\'s Needs you view: groups in order with counts and one line each, t
   const m = mount(keptData())
   let h = needsYou(m)
   assert.ok(h.includes('data-needs-list') && h.includes('None of it is in the client’s file'))
-  const order = ['criteria', 'cover', 'figures', 'held', 'checks', 'requirements'].map(k => h.indexOf('data-need-group="' + k + '"'))
-  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'criteria first, requirements last')
+  const order = ['figures', 'criteria', 'cover', 'requirements', 'held', 'checks'].map(k => h.indexOf('data-need-group="' + k + '"'))
+  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'package 41: rank order, a figure first, an unknown kind (a check) last')
+  assert.equal(h.includes('data-needs-more'), false, 'seven items: no More fold')
   assert.ok(h.includes('<button type="button" class="ng-h" data-need-fold="criteria" aria-expanded="true" aria-controls="need-criteria"><b>Criteria with no answer yet</b><span class="ng-ct">1</span></button>'))
   assert.ok(h.includes('The buyer scores these and no presented slide answers them yet.'))
   assert.ok(h.includes('<button type="button" class="nit" data-sel="slide:s02"><span>12,000 members</span><small>Slide 02</small></button>'))
+  // package 41: a requirement in the top eight is open (it matters most); the person shuts it, and opens it again (shut-until-opened lives in the More fold)
+  assert.ok(h.includes('data-need-fold="requirements" aria-expanded="true"') && h.includes('<li><span>Name the media partner</span></li>'))
+  assert.ok(h.includes('data-sel="reserve:rv-team-1"><span>Show the loyalty uplift</span><small>Held back</small>'))
+  m.click({ needFold: 'requirements' })
+  h = m.app.innerHTML
   assert.ok(h.includes('<button type="button" class="ng-h" data-need-fold="requirements" aria-expanded="false" aria-controls="need-requirements"><b>Requirements without a slide</b><span class="ng-ct">2</span></button></section>'),
     'shut: its name and count, no items')
   assert.equal(h.includes('Name the media partner'), false)
   m.click({ needFold: 'requirements' })
   h = m.app.innerHTML
   assert.ok(h.includes('data-need-fold="requirements" aria-expanded="true"') && h.includes('<li><span>Name the media partner</span></li>'))
-  assert.ok(h.includes('data-sel="reserve:rv-team-1"><span>Show the loyalty uplift</span><small>Held back</small>'))
   m.click({ needFold: 'criteria' })
   assert.ok(m.app.innerHTML.includes('data-need-fold="criteria" aria-expanded="false"') && !m.app.innerHTML.includes('Value for money'))
   assert.ok(m.app.innerHTML.includes('Confirm list') && m.app.innerHTML.includes('data-supply="'), 'the cards and the confirm list stay under the list')
   assert.equal(m.writes.length, 0, 'opening and shutting writes nothing')
   // from the Booth's group line: the view, that group open
   const b = mount(keptData())
+  b.click({ needFold: 'requirements' })
+  assert.ok(needsYou(b).includes('data-need-fold="requirements" aria-expanded="false"'))
   b.click({ tab: 'confirm', needOpen: 'requirements' })
   assert.ok(b.app.innerHTML.includes('data-need-fold="requirements" aria-expanded="true"') && b.app.innerHTML.includes('Name the media partner'))
   b.click({ needFold: 'constructor' })
@@ -5834,6 +5847,141 @@ test('Review: the slide built in from Held back is in the rail with its preview,
   assert.ok(/data-slide="s04"[\s\S]*?<span class="sec">Added at your request<\/span>/.test(rail))
   assert.ok(rail.indexOf('data-slide="s04"') < rail.indexOf('data-slide="s03"'), 'in its place in the story, before the close')
   assert.equal(boothBody(h).includes('data-make-slide="' + CASE + '"'), false, 'no longer held back')
+})
+
+// ── package 41 (owner decision 18): a finished deck's needs-you list shows the eight that matter most; the rest fold under More (n) ──
+// The rank: a number without a source, a missing required part, a held slide or message, a check, a lean line, anything else; slide order within.
+const rankedNeeds = [
+  { kind: 'check', text: 'Close: the next step reads as a list', slide: 's03', check: 'role_words' },
+  { kind: 'check', text: 'Slide 3 is too long: a 40-word body', slide: 's03', check: 'lean_cap' },
+  { kind: 'open_point', text: 'The launch date moves with the retailer' },
+  { kind: 'figure_check', text: 'Figure to check: 40% uplift', slide: 's03' },
+  { kind: 'figure_removed', text: 'Insight: a figure was taken off this slide', slide: 's01' },
+  { kind: 'requirement', text: 'Not answered on a presented slide: Show the timeline', req: 'R2' },
+  { kind: 'held', text: 'Team: held back until it is filled; then ask for it to be built in', reserve: TEAM },
+  { kind: 'slide', text: 'Team: the people who would work on this', slide: 's02' },
+  { kind: 'check', text: 'Insight: a number has no source', slide: 's01', check: 'numbers_trace' },
+  { kind: 'criterion', text: 'Criterion “Credentials” has no answer yet' },
+  { kind: 'message_unplaced', text: 'The brief asks for “Made for every season”' },
+  { kind: 'cover', text: 'Cover: who presents, and the date', slide: 's01' },
+  { kind: 'check', text: 'Insight: the headline is 14 words', slide: 's01', check: 'title_words' },
+]
+const textsOf = (gs: { key: string; items: { text: string }[] }[]) => gs.map(g => [g.key, g.items.map(x => x.text)])
+
+test('needRank: a number without a source 1, a missing required part 2, held 3, a check 4, a lean line 5, anything else 6', () => {
+  const r = (x: unknown) => L.needRank(x)
+  for (const k of ['figure_removed', 'figure_check']) assert.equal(r({ kind: k }), 1, k)
+  for (const c of ['numbers_trace', 'numbers_uncited', 'unverified_fig', 'copy_number']) assert.equal(r({ kind: 'check', check: c }), 1, c)
+  for (const k of ['criterion', 'requirement', 'slide', 'cover']) assert.equal(r({ kind: k }), 2, k)
+  for (const c of ['criteria_map', 'requirement_map', 'placeholder', 'empty_slot']) assert.equal(r({ kind: 'check', check: c }), 2, c)
+  for (const k of ['held', 'message_unplaced']) assert.equal(r({ kind: k }), 3, k)
+  assert.equal(r({ kind: 'check', check: 'message_carried' }), 3)
+  for (const c of [undefined, 'role_words', 'banned_phrase', 'image_missing']) assert.equal(r({ kind: 'check', check: c }), 4, String(c))
+  for (const c of ['lean_cap', 'lean_words', 'paragraph', 'title_words', 'word_budget', 'pitch_length']) assert.equal(r({ kind: 'check', check: c }), 5, c)
+  for (const x of [{ kind: 'open_point' }, { kind: 'slide_long' }, { kind: 'figure_removed ' }, {}, null, 'junk']) assert.equal(r(x), 6, JSON.stringify(x))
+  assert.equal(r({ kind: 'held', check: 'lean_cap' }), 3, 'a check name only ranks a check')
+})
+
+test('needsTop: the eight that matter most, in rank then slide order, grouped; the rest under More; nothing dropped and the count is the whole list', () => {
+  const d = heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds)
+  const t = L.needsTop(d)!
+  assert.deepEqual(plain([t.total, t.shown, t.more, t.line]), [13, 8, 5, '8 shown, 5 more'])
+  assert.equal(L.NEEDS_TOP, 8)
+  assert.deepEqual(plain(textsOf(t.top)), [
+    ['figures', ['Insight: a figure was taken off this slide', '40% uplift']],   // rank 1, slide 01 before slide 03
+    ['checks', ['Insight: a number has no source']],                             // rank 1 too: a number check
+    ['criteria', ['Criterion “Credentials” has no answer yet']],                 // rank 2, in the groups' own order
+    ['cover', ['Cover: who presents, and the date']],
+    ['slides', ['Team: the people who would work on this']],
+    ['requirements', ['Show the timeline']],
+    ['held', ['Team: held back until it is filled; then ask for it to be built in']],   // rank 3
+  ])
+  assert.deepEqual(plain(textsOf(t.rest)), [
+    ['messages', ['The brief asks for “Made for every season”']],                // rank 3, past the eight
+    ['checks', ['Close: the next step reads as a list', 'Insight: the headline is 14 words', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
+    ['open', ['The launch date moves with the retailer']],                       // anything else last
+  ])
+  assert.equal(t.top.every(g => !g.shut), true, 'a group in the top eight is open, the requirements too')
+  // nothing dropped: every item of needsGroups is in one part, once
+  const all = L.needsGroups(d)!
+  const flat = (gs: { items: { text: string }[] }[]) => gs.flatMap(g => g.items.map(x => x.text))
+  assert.equal(all.total, 13)
+  assert.deepEqual(plain(flat(t.top).concat(flat(t.rest)).sort()), plain(flat(all.groups).sort()))
+  assert.deepEqual(plain(L.needsTop(d)), plain(t), 'deterministic')
+  // the fold keeps a requirement shut until opened
+  const rq = L.needsTop(d, 2)!
+  assert.deepEqual(plain(rq.rest.filter(g => g.key === 'requirements').map(g => g.shut)), [true])
+  assert.equal(rq.line, '2 shown, 11 more')
+})
+
+test('needsTop: a list of eight or fewer has no fold; an older deck has no list', () => {
+  const t = L.needsTop(keptData())!
+  assert.deepEqual(plain([t.total, t.shown, t.more, t.line, t.rest]), [7, 7, 0, '', []])
+  const eight = L.needsTop(heldData({ presented: 3, limit: 15 }, {}, rankedNeeds.slice(0, 8)))!
+  assert.deepEqual(plain([eight.total, eight.shown, eight.more, eight.line]), [8, 8, 0, ''])
+  assert.deepEqual(plain(L.needsTop(keptData({}, { needs_you: [] }))), { total: 0, shown: 0, more: 0, line: '', top: [], rest: [] })
+  assert.equal(L.needsTop(runData()), null)
+  assert.equal(L.needsTop({}), null)
+})
+
+test('Review: Needs you shows the top eight, the rest under More (n) shut until opened; the Booth says 8 shown, n more and the full count', () => {
+  const m = mount(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds))
+  const bh = m.app.innerHTML
+  assert.ok(bh.includes('<div class="bneeds-h">Needs you · 13</div>'), 'the count is the whole list')
+  assert.match(bh, /aria-label="Needs you, 13 waiting for you">Needs you<span class="sw-ct" aria-hidden="true">13<\/span>/)
+  assert.ok(bh.includes('<li><button type="button" class="bn-it" data-tab="confirm" data-need-more="open" data-needs-shown><span>8 shown, 5 more</span></button></li></ul></div>'), bh)
+  assert.ok(bh.includes('data-need-open="held"') && !bh.includes('data-need-open="messages"') && !bh.includes('data-need-open="open"'), 'the group lines are the top eight\'s')
+  assert.ok(bh.includes('data-need-open="checks"><span>Checks to look at · 1</span>'), 'counted within the top eight')
+  let h = needsYou(m)
+  assert.ok(h.includes('<div class="nmore" data-needs-more><p class="note u-small" data-needs-shown>8 shown, 5 more</p>' +
+    '<button type="button" class="ng-h" data-need-more="toggle" aria-expanded="false" aria-controls="need-more"><b>More (5)</b></button></div>'), h)
+  assert.equal(h.includes('The launch date moves with the retailer'), false, 'shut: the rest is not drawn')
+  assert.ok(h.indexOf('data-need-group="figures"') < h.indexOf('data-need-group="criteria"') && h.indexOf('data-need-group="held"') < h.indexOf('data-needs-more'))
+  m.click({ needMore: 'toggle' })
+  h = m.app.innerHTML
+  const fold = /<div id="need-more">([\s\S]*?)<\/div><\/div><\/div>/.exec(h)?.[1] ?? ''
+  assert.ok(fold.includes('data-need-group="messages"') && fold.includes('data-need-fold="more:open"') && fold.includes('<li><span>The launch date moves with the retailer</span></li>'), fold)
+  assert.ok(h.includes('data-need-more="toggle" aria-expanded="true"'))
+  assert.ok(h.includes('aria-controls="need-more-checks"') && h.includes('aria-controls="need-checks"'), 'a group in both parts has its own id in each')
+  // a group in the fold shuts and opens on its own: the top eight's checks stay open
+  m.click({ needFold: 'more:checks' })
+  h = m.app.innerHTML
+  assert.ok(h.includes('data-need-fold="more:checks" aria-expanded="false"') && h.includes('data-need-fold="checks" aria-expanded="true"'))
+  assert.equal(h.includes('Insight: the headline is 14 words'), false)
+  assert.ok(h.includes('Insight: a number has no source'))
+  m.click({ needMore: 'toggle' })
+  assert.equal(m.app.innerHTML.includes('The launch date moves with the retailer'), false, 'shut again')
+  assert.equal(m.writes.length, 0, 'opening and shutting writes nothing')
+  // from the Booth's line: the view, with More open
+  const b = mount(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds))
+  b.click({ tab: 'confirm', needMore: 'open' })
+  assert.ok(b.app.innerHTML.includes('data-need-more="toggle" aria-expanded="true"') && b.app.innerHTML.includes('The launch date moves with the retailer'))
+  // eight or fewer: no fold, no line
+  const few = mount(keptData())
+  assert.equal(needsYou(few).includes('data-needs-more') || few.app.innerHTML.includes('data-need-more'), false)
+})
+
+test('Review: Make this slide works on a held line folded under More', async () => {
+  const figs = Array.from({ length: 9 }, (_, i) => ({ kind: 'figure_check', text: `Figure to check: ${i + 2} stores in the north`, slide: ['s01', 's02', 's03'][i % 3] }))
+  const needs = [{ kind: 'held', text: 'Team: held back until it is filled; then ask for it to be built in', reserve: TEAM }, ...figs]
+  const m = mount(heldData({ presented: 10, target: 10, limit: 15 }, {}, needs), undefined, {}, { me: { actor: 'human:ann', id: 'ann', name: 'Ann' } })
+  let h = needsYou(m)
+  assert.ok(h.includes('<b>More (2)</b>'), 'nine figures outrank the held slide: it is folded')
+  assert.equal(/<ul class="nlist">[\s\S]*data-make-slide="rv-team-0f0f0f0f"/.test(/<div class="needs" data-needs-list>[\s\S]*?<div class="nmore"/.exec(h)![0]), false, 'not in the top eight')
+  m.click({ needMore: 'toggle' })
+  h = m.app.innerHTML
+  const fold = /<div id="need-more">[\s\S]*?<\/div><\/div><\/div>/.exec(h)![0]
+  assert.ok(/data-sel="reserve:rv-team-0f0f0f0f"><span>Team: held back until it is filled; then ask for it to be built in<\/span><small>Held back<\/small><\/button><button type="button" class="btn sm" data-make-slide="rv-team-0f0f0f0f">Make this slide<\/button><\/li>/.test(fold), fold)
+  m.click({ makeSlide: TEAM })
+  await new Promise(r => setTimeout(r, 0))
+  const w = m.writes.find(x => x.action === 'make slide from held back')
+  assert.ok(w, 'pressed in the fold: the ask is written')
+  assert.deepEqual(plain((w!.obj as { run: { add_slides: { id: string; by: string }[] } }).run.add_slides.map(q => [q.id, q.by])), [[TEAM, 'human:ann']])
+  // at the limit, the folded button is off too
+  const full = mount(heldData({ presented: 15, target: 15, limit: 15 }, {}, needs))
+  needsYou(full)
+  full.click({ needMore: 'toggle' })
+  assert.ok(full.app.innerHTML.includes('data-make-slide="' + TEAM + '" disabled>Make this slide</button>'))
 })
 
 test('no pictures: said plainly when the deck has places for pictures and none was drawn, and only then', () => {
