@@ -2150,15 +2150,23 @@ class Relay:
         """The size planner (sizeplan.py; features/art-director.clan, slice C): up to 6 sizes of a set planned from the
         master, the formats, the brief and the brand. Claude, or the rules when the agency has Claude off, the kill switch
         flags.artDirectorPlan is false, the relay has no model, or the call fails (said so, with what Claude spent kept).
-        No provider, no spend on a maker, nothing counted: Claude's cost is booked on the job."""
+        No provider, no spend on a maker, nothing counted: Claude's cost is booked on the job.
+        The planner is the one the set asked for (input.resize.planner, else config director.sizePlanner, else Opus;
+        decision A, 2026-12-06): an allow-list, refused before any call; a Fable call that fails is made again on Opus,
+        else the rules, and the plan says so."""
         saved = self._save(job, state="submitting", _queue="r")
         if saved is None:
             return self._reload(job)
         claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
         on = cfg.get("flags", {}).get("artDirectorPlan", True)
+        director_cfg = cfg.get("director") or {}
+        try:
+            route = sizeplan.planner_route((saved["_req"]["input"].get("resize") or {}).get("planner"), director_cfg)
+        except sizeplan.UnknownPlanner as e:
+            return self._fail(saved, "invalid_input", f"The sizes could not be planned: {e}.", paid=False, refund=True)
         planner = self.planner if claude and on else sizeplan.PassthroughPlanner()
         if hasattr(planner, "use_config"):  # director.sizePlanModel / sizePlanEffort, else Opus 5.5 at medium
-            planner.use_config(cfg.get("director") or {})
+            planner.use_config(director_cfg)
         allow = self._policy(saved.get("_tenant"))["allow"]
         models, ratios = self._resize_models(cfg, allow)
         req = {**saved["_req"], "jobId": saved["jobId"]}
@@ -2173,36 +2181,47 @@ class Relay:
         if notes and isinstance(planner, sizeplan.PassthroughPlanner):
             note = ("Your words were not used: planning with Claude is off for your agency." if not claude
                     else "Your words were not used: the size planner is switched off.")
+        said = {"asked": route["planner"]}
         try:
             if isinstance(planner, sizeplan.PassthroughPlanner):
                 out = dict(planner.plan(req, fetch, models, note, ratios))
             else:
-                out = dict(planner.plan(req, fetch, models, ratios))
+                out = dict(planner.plan(req, fetch, models, ratios, route=route, director=director_cfg))
         except Exception as e:
             log.exception("size plan of %s failed", saved["jobId"])
             if planner is self.planner and not isinstance(planner, sizeplan.PassthroughPlanner):
-                # What Claude spent before failing is still on the job (as the cut plan's, F21).
-                self._agent_spend(saved, getattr(e, "usage", None), getattr(planner, "model", None))
-                fell = f"The planner could not answer ({type(e).__name__}), so this size is made by the house rules."
-                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell if notes else None, ratios))
+                # What Claude spent before failing is still on the job (as the cut plan's, F21): each call at its model.
+                for usage, model in getattr(e, "spend", None) or [(getattr(e, "usage", None), getattr(e, "model", None) or route["model"])]:
+                    self._agent_spend(saved, usage, model)
+                fell = getattr(e, "planner_note", None) or f"The planner could not answer ({type(e).__name__}), so this size is made by the house rules."
+                # Never to the rules silently when the person chose Fable (decision A): each size's words say so.
+                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell if notes or route["planner"] == "fable" else None, ratios))
                 out["rationale"] = fell
+                said["note"] = fell[:300]
                 planner = sizeplan.PassthroughPlanner()
             else:
                 return self._fail(saved, "internal", f"The sizes could not be planned ({type(e).__name__}).",
                                   retryable=True, paid=False, refund=True)
         latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
         usage = out.pop("_usage", None)
-        self._agent_spend(saved, usage, getattr(planner, "model", None))
-        jobtrace.trace("director", saved["jobId"], op="resize", step="plan", model=getattr(planner, "model", "unknown"),
+        spend = out.pop("_spend", None)
+        model = out.pop("_model", None) or getattr(planner, "model", "unknown")
+        said.update(out.pop("_planner", None) or {})
+        if spend is not None:
+            for u, m in spend:
+                self._agent_spend(saved, u, m)
+        else:
+            self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="resize", step="plan", model=model,
                        promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage)
         rationale = out.pop("rationale", "") or ""
-        plan = {"by": getattr(planner, "by", "rules"), "sizes": out["sizes"],
+        plan = {"by": getattr(planner, "by", "rules"), "sizes": out["sizes"], "planner": said,
                 # the master's own words, read off the picture (a finished poster): the web lays them when the set has none
                 **({"masterCopy": out["masterCopy"]} if out.get("masterCopy") else {})}
         errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/sizePlan", plan)
         if errors:
             return self._fail(saved, "internal", f"The size plan did not match its schema: {errors[0]}", paid=False, refund=True)
-        block = {"model": getattr(planner, "model", "unknown"), "promptVersion": getattr(planner, "prompt_version", sizeplan.PROMPT_VERSION),
+        block = {"model": model, "promptVersion": getattr(planner, "prompt_version", sizeplan.PROMPT_VERSION),
                  "output": {"sizes": len(plan["sizes"]), "by": plan["by"], **({"masterCopy": True} if plan.get("masterCopy") else {})},
                  "rationale": rationale[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", sizePlan=plan, director=block, outputs=[], kind="generated", paid=False)
@@ -2328,8 +2347,8 @@ class Relay:
             made = [plate, ours]
         else:  # regenerate
             ratio = self._resize_ratio(sheet, model, inp)
-            prompt = (formats.REGENERATE_SKETCH_PROMPT if rz.get("source") == "sketch" else formats.REGENERATE_PROMPT).format(
-                shape=formats.shape_words(aw, ah))
+            # The model's own wrapping when its card has one (image-model-guide.json; decision C), else the house's.
+            prompt = formats.regenerate_prompt(model, formats.shape_words(aw, ah), sketch=rz.get("source") == "sketch")
             prompt += formats.keep_words(rz.get("protect"), rz.get("masterSize") or {})
             refs = [{"sha256": inp["image"]["sha256"], "name": "master", "role": "object"}]
             prompt += formats.scene_words(rz)  # the planner's scene and product place, the no-type rule said again last

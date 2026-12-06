@@ -143,3 +143,18 @@ def test_make_sends_the_master_alone_within_the_cap_and_puts_the_pictures_in_the
         assert [r.name for r in job.refs] == ["master"] and formats.ONE_SCENE in job.prompt
     assert any("skipped" in x or "cap" in x for x in lines)
     assert (tmp_path / "out" / "contact-sheet.html").read_text().count("<image ") == 2
+
+
+def test_planner_fable_uses_the_relays_mapping_and_the_project_header(tmp_path):
+    """--planner fable (features/art-director.clan, decision A): the relay's own mapping, Fable on the global route with
+    the Bedrock project header; opus (the default) sends none."""
+    code, lines, port = run(tmp_path, "--formats", "uk-48-sheet", "--planner", "fable")
+    assert code == 0
+    kw = port.calls[0]["kw"]
+    assert kw["model"] == "global.anthropic.claude-fable-5-2" and kw["effort"] == "medium"
+    assert kw["headers"] == {"X-Amzn-Bedrock-ProjectIdentifier": "proj_eu6ovs7konpcx6hbbxir"}
+    assert "global.anthropic.claude-fable-5-2" in lines[0]
+    code, _, port = run(tmp_path, "--formats", "uk-48-sheet")
+    assert port.calls[0]["kw"]["model"] == "eu.anthropic.claude-opus-5-5" and "headers" not in port.calls[0]["kw"]
+    with pytest.raises(SystemExit):
+        tryit.parser().parse_args(["--master", "m.png", "--planner", "gpt"])

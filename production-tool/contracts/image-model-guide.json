@@ -1,0 +1,82 @@
+{
+  "version": "2026-12-06.seed",
+  "sources": [
+    "Runway API reference and guides/models.md (Runway's public documentation, 2026-10 snapshot in contracts/capabilities/runway.json): the models, the shapes and tiers each draws, the prompt limits and how each names its reference pictures (tagSyntax).",
+    "Our own live checks of 2026-12-06 (features/art-director.clan, build log): Gemini 3 Pro, Gemini 3.1 Flash and Ideogram 4.5 on a real master with a product, and the owner's UAT the same day.",
+    "Seed only: the per-model research (inputs, reference addressing, prompting dialect, failure modes) fills these cards when it lands (features/art-director.clan, open questions)."
+  ],
+  "models": {
+    "gemini_image3_pro": {
+      "label": "Gemini 3 Pro",
+      "kind": "redraw",
+      "about": "Seen live: kept the product and its label clean. Its widest shapes are about 2.3:1 (3168:1344) and 1:2.3, so a wider or taller size is drawn at that and cropped (a 4:1 loses about 41%, an 8:1 about 71%).",
+      "seenLive": true,
+      "inputs": "A prompt of up to 5,500 characters and up to 14 reference pictures (at most 9 objects, 5 characters); draws shapes from about 1:2.3 to 2.3:1 at 1K and 2K.",
+      "references": { "syntax": "at_tag", "master": "@master", "note": "Reads each picture by its @tag; the master is the only picture a redraw sends." },
+      "dialect": "Plain, concrete sentences about what is in the frame and where: the subject, the product, the light. It follows a short scene well; it does not need keywords or weights.",
+      "strengths": ["Keeps a product and its label as drawn in the master (seen live)."],
+      "failures": ["With several pictures sent it collaged a finished poster (UAT 2026-12-06): the redraw now sends the master alone."],
+      "sources": ["Live check 2026-12-06; Runway guides/models.md."]
+    },
+    "nano_banana_2.1": {
+      "label": "Nano Banana 2.1",
+      "kind": "redraw",
+      "about": "Google's newer image model, with thinking; draws 4:1 and 8:1 (and 1:4, 1:8) at their own shape, so nothing is lost to a crop there. Not yet seen live by us: how faithfully it keeps a product is unknown.",
+      "seenLive": false,
+      "inputs": "A prompt of up to 45,000 characters and up to 14 reference pictures; draws shapes from 1:8 to 8:1 at 1K and 2K.",
+      "references": { "syntax": "at_tag", "master": "@master", "note": "Reads each picture by its @tag." },
+      "dialect": "Plain, concrete sentences, as for Gemini 3 Pro; it reasons about the layout before drawing, so say where things stand across a very wide or tall frame.",
+      "strengths": ["Draws very wide and very tall shapes at their own shape."],
+      "failures": ["Not yet seen live by us."],
+      "sources": ["Runway guides/models.md (2026-12-06 sheet rows)."]
+    },
+    "gemini_image3.1_flash": {
+      "label": "Gemini 3.1 Flash",
+      "kind": "redraw",
+      "about": "Draws 4:1 and 8:1 at their own shape, but in our live checks it broke the product twice (a floating, ghostly bottle; invented label text). Fair for a master with no product or label to keep.",
+      "seenLive": true,
+      "inputs": "A prompt of up to 5,500 characters and up to 14 reference pictures; draws shapes from 1:4 to 8:1.",
+      "references": { "syntax": "at_tag", "master": "@master" },
+      "dialect": "Short, plain sentences; keep the product's description to what it must look like.",
+      "strengths": ["Fast; draws 4:1 and 8:1 at their own shape."],
+      "failures": ["Broke a product twice in our live checks: a floating, ghostly bottle; invented label text."],
+      "sources": ["Live check 2026-12-06; Runway guides/models.md."]
+    },
+    "gpt_image_2_6_sunburst": {
+      "label": "GPT Image 2.6",
+      "kind": "redraw",
+      "about": "OpenAI's image model: reference-guided redraws up to 4K, shapes from 9:16 to 21:9 (about 2.3:1). Not yet seen live by us.",
+      "seenLive": false,
+      "inputs": "A prompt of up to 32,000 characters and up to 16 reference pictures; shapes from 9:16 to 21:9 at 1K, 2K and 4K.",
+      "references": { "syntax": "order_image", "master": "the first image", "note": "Tags are not sent to it: it reads its pictures by their order, so the master is the first image." },
+      "dialect": "Say the change and what must not change, one instruction at a time; it follows long, precise instructions.",
+      "strengths": ["Long, precise instructions; high resolution."],
+      "failures": ["Not yet seen live by us."],
+      "sources": ["Runway API reference (gpt_image_2_6_sunburst schema)."]
+    },
+    "seedream5.5": {
+      "label": "Seedream 5.5",
+      "kind": "redraw",
+      "about": "ByteDance's image model: reference redraws at 1K to 2K, shapes up to about 2.3:1 and 1:2.3. Not yet seen live by us.",
+      "seenLive": false,
+      "inputs": "A prompt of up to 4,000 characters and up to 10 reference pictures; shapes up to about 2.3:1 and 1:2.3 at 1K to 2K.",
+      "references": { "syntax": "order_figure", "master": "Figure 1", "note": "Reads its pictures as Figure 1, Figure 2, in the order sent." },
+      "dialect": "Concise scene words; keep under its 4,000-character limit with the fixed wording round them.",
+      "strengths": ["Several references at once."],
+      "failures": ["Not yet seen live by us."],
+      "sources": ["Runway API reference (seedream5.5 schema)."]
+    },
+    "ideogram_4_5": {
+      "label": "Ideogram 4.5",
+      "kind": "mask",
+      "about": "A mask model: keeps the master pixel for pixel and draws new picture round it (extend). Not a redraw.",
+      "seenLive": true,
+      "inputs": "A prompt of up to 10,000 characters, the picture to edit and a mask; keeps the picture's own size.",
+      "references": { "syntax": "at_tag", "master": "the image", "note": "Edits the padded master itself; the relay names it the image." },
+      "dialect": "Say what continues past the edges (the ground, the sky, the light), never what is in the master.",
+      "strengths": ["Keeps the master exactly."],
+      "failures": ["A hard seam at a wide extend (UAT rounds 1 to 5): the relay grows it in steps and blends the edge."],
+      "sources": ["Live checks, UAT rounds 1 to 5; Runway API reference."]
+    }
+  }
+}

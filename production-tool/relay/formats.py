@@ -63,6 +63,20 @@ REGENERATE_PROMPT = ("Recreate @master as one new picture for a {shape} format: 
 REGENERATE_SKETCH_PROMPT = ("Turn the sketch @master into a finished, photographic picture for a {shape} format: keep its "
                             "layout, subjects and their poses. Recompose for the shape so nothing important is cut off. "
                             + ONE_SCENE + " No text, no letters, no logos.")
+
+
+def regenerate_prompt(model: str | None, shape: str, sketch: bool = False) -> str:
+    """The fixed wording of a redraw for `shape`: the model's own when its card in contracts/image-model-guide.json has
+    one (wrap.regenerate, a template with {shape} and @master; features/art-director.clan, decision C), else
+    REGENERATE_PROMPT (or the sketch's). The provider then names @master in the model's own way (its tagSyntax)."""
+    if not sketch and model:
+        import sizeplan
+        own = ((((sizeplan.model_guide().get("models") or {}).get(model) or {}).get("wrap") or {}).get("regenerate"))
+        if own and "@master" in own and "{shape}" in own:
+            return own.replace("{shape}", shape)
+    return (REGENERATE_SKETCH_PROMPT if sketch else REGENERATE_PROMPT).format(shape=shape)
+
+
 # What the person marked as "must stay" (Make all sizes), told to a regenerate in words: what each thing is and
 # where it sits in @master. A model cannot be handed a box, so the words carry it.
 REGENERATE_KEEP = " Keep {things} fully in frame, unchanged and not cropped."

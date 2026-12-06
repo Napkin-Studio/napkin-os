@@ -44,7 +44,8 @@ const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
   clip_edit: ['donts', 'tone'],
   clip_patch: ['donts', 'tone'],
   cutdown: ['mandatories', 'donts', 'proposition', 'format', 'tone'],
-  resize: ['mandatories', 'donts', 'proposition'],
+  // The size planner reads the whole spine (features/art-director.clan, decision B, 2026-12-06).
+  resize: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
 }
 
 /** The part of a spine an op's director reads (its parts only; the relay cuts them to its budget). */

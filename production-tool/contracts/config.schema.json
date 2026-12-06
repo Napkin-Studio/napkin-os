@@ -26,6 +26,9 @@
         "shotListModel": { "type": "string" },
         "sizePlanModel": { "type": "string", "description": "The size planner's Claude model (features/art-director.clan). Absent: eu.anthropic.claude-opus-5-5 (relay sizeplan.py PLAN_MODEL). Added 2026-12-06 (additive)." },
         "sizePlanEffort": { "enum": ["low", "medium", "high", "xhigh", "max"], "description": "The size planner's effort. Absent: medium (relay sizeplan.py PLAN_EFFORT). Added 2026-12-06 (additive)." },
+        "sizePlanner": { "enum": ["opus", "fable"], "description": "The agency's default size planner for a set whose person has not chosen one (features/art-director.clan, decision A). Absent: opus (Claude Opus 5.5, EU route). fable runs on Bedrock's global route: the web still warns before a set uses it. Added 2026-12-06 (additive)." },
+        "fableModel": { "type": "string", "pattern": "^global\\.anthropic\\.[a-z0-9.-]+$", "description": "The Bedrock id of the Fable planner. Fable on Bedrock is offered on the global cross-region profile only. Absent: global.anthropic.claude-fable-5-2 (relay sizeplan.py FABLE_MODEL). Added 2026-12-06 (additive)." },
+        "fableProject": { "type": "string", "pattern": "^proj_[a-z0-9]{6,64}$", "description": "The Bedrock project every Fable request names (header X-Amzn-Bedrock-ProjectIdentifier): Bedrock refuses Fable without it (400: data retention mode 'default' is not available for this model). An identifier, not a secret. Absent: the relay's default (sizeplan.py FABLE_PROJECT). Added 2026-12-06 (additive)." },
         "prices": {
           "type": "object",
           "description": "USD per million tokens by Claude model id (matched by the id's tail), for the agents' cost on each job (relay agent_cost.py, pt-film-r2 F21). Absent: the relay's list prices.",

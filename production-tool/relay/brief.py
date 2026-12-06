@@ -39,7 +39,9 @@ BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
     "clip_edit": (200, ("donts", "|", "tone")),
     "clip_patch": (160, ("donts", "|", "tone")),
     "cutdown": (600, ("mandatories", "donts", "proposition", "|", "format", "tone")),
-    "resize": (300, ("mandatories", "donts", "proposition")),
+    # The size planner reads the whole spine (owner 2026-12-06, decision B): the most a spine holds (common.schema.json
+    # briefSpine) fits, once per plan call of two sizes.
+    "resize": (3200, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "insight", "format")),
 }
 LISTS = ("mandatories", "donts")
 MIN_CUT = 40  # a text part is cut at a word only when at least this much room is left

@@ -1312,6 +1312,25 @@
               "maxLength": 600,
               "description": "step plan only, one size: the person's words from Redo with words. Read by the planner only, which rewrites that size's plan; never sent to the image model."
             },
+            "planner": {
+              "enum": ["opus", "fable"],
+              "description": "step plan only: the planner the person chose for the set (features/art-director.clan, owner 2026-12-06, decision A). opus: Claude Opus 5.5 on Bedrock's EU route; fable: Claude Fable 5.2 on Bedrock's global route (the master, the brief and the linked context may be processed outside the EU; the web warns before it takes effect). The relay maps it to a model through config.json director (an allow-list: any other value is refused before a call); a Fable call that fails falls back to Opus with a plain note in the plan. Absent: config director.sizePlanner, else opus. Added 2026-12-06 (additive)."
+            },
+            "pictures": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "step plan only: the reference pictures linked to the set (or to its master), for the planner to look at besides the master (features/art-director.clan, decision B): a mood, a place, the product's true form, the brand's look. Downscaled by the relay (sizeplan.PICTURE_PX) and labelled with their role and name. For the planner's understanding only: the image model still gets the master as its only reference. Added 2026-12-06 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+                  "role": { "$ref": "common.schema.json#/$defs/refRole" },
+                  "label": { "type": "string", "maxLength": 80 }
+                },
+                "required": ["asset", "role"],
+                "additionalProperties": false
+              }
+            },
             "scene": {
               "type": "string",
               "maxLength": 600,
@@ -1750,6 +1769,17 @@
           "description": "resize step plan only (features/art-director.clan, slice C): one plan per size asked for. method is one the size can run; model one the agency's sheet has for that method (absent for crop and layout); scene the words the image model gets for extend and regenerate; boxes inside the size's safe area; words the plan in plain words, shown in the Booth. by: claude, or rules. Added 2026-12-05 (additive).",
           "properties": {
             "by": { "enum": ["claude", "rules"] },
+            "planner": {
+              "type": "object",
+              "description": "Which planner answered (features/art-director.clan, decision A): asked, the person's choice (input.resize.planner, else the config default); used, the one whose plan this is (absent with by rules); note, said when they differ (a Fable call that failed and fell back to Opus, or to the rules). Added 2026-12-06 (additive).",
+              "properties": {
+                "asked": { "enum": ["opus", "fable"] },
+                "used": { "enum": ["opus", "fable"] },
+                "note": { "type": "string", "maxLength": 300 }
+              },
+              "required": ["asked"],
+              "additionalProperties": false
+            },
             "masterCopy": {
               "type": "object",
               "description": "The master's own words as the planner read them off the picture, present only when the master is a finished design with a headline set as type (owner, UAT 2026-12-06: a poster's type was dropped). The web writes line (and legal) as the set's copy only when the set has none yet, never over the person's words, so our type engine lays the poster's headline on every size; the image model never gets them. Added 2026-12-06 (additive).",

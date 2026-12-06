@@ -15,13 +15,17 @@ What costs money:
 - Plans only (the default) make one Claude call per chunk: a few cents each at Opus 5.5 medium. --wire bedrock (the
   default) bills the napkin AWS account through the `napkin` profile (log in first: aws sso login --profile napkin), the
   relay's own wire; --wire local runs on your own Claude Code login through scripts/model-local. No picture is made.
+  --planner fable runs Claude Fable 5.2 (list price $8 in, $40 out a million tokens, twice Opus 5.5's) on Bedrock's
+  global route: the master may be processed outside the EU, and the napkin role needs Fable and the project allowed.
 - --make also draws every planned redraw on Runway through the relay's own provider job path (Relay._resize_provider_job:
   the master as the only reference, the fixed wrapping round the planner's scene), crops it to the size and puts it in
   the contact sheet. That is paid image spend, refused unless --max-usd is given; a job that would pass the cap is
   skipped, never sent. The key comes from RUNWAY_API_KEY (or RUNWAYML_API_SECRET), else ~/.config/napkin/runway.key.
 
 Options: --formats takes format ids, pack ids or plan ids from contracts/format-packs.json (a pack or plan's films are
-left out); --model and --effort override the planner's (sizeplan.PLAN_MODEL, PLAN_EFFORT); --chunk the sizes per call
+left out); --planner opus|fable picks the planner as the Art Director does (sizeplan.planner_route: Opus 5.5 on the EU
+route, or Fable 5.2 on the global route with the X-Amzn-Bedrock-ProjectIdentifier header Bedrock needs for it); --model
+and --effort override the planner's; --chunk the sizes per call
 (sizeplan.MAX_SIZES); --copy-line the set's own line (none by default, as a set made from a finished poster has none).
 """
 
@@ -60,8 +64,11 @@ def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Run the size planner on a master picture (plans only unless --make).")
     ap.add_argument("--master", required=True, type=Path, help="the master picture (png or jpg)")
     ap.add_argument("--formats", nargs="+", default=DEFAULT_FORMATS, help="format ids, or a pack or plan id")
-    ap.add_argument("--model", default=sizeplan.PLAN_MODEL, help=f"the planner's model (default {sizeplan.PLAN_MODEL})")
-    ap.add_argument("--effort", default=sizeplan.PLAN_EFFORT, choices=sizeplan.EFFORTS)
+    ap.add_argument("--planner", choices=sizeplan.PLANNERS, default="opus",
+                    help=f"the planner, as a person picks it in the Art Director (opus: {sizeplan.PLAN_MODEL}; fable: "
+                         f"{sizeplan.FABLE_MODEL} on the global route, with the Bedrock project header)")
+    ap.add_argument("--model", default=None, help="the planner's model (default: the --planner's)")
+    ap.add_argument("--effort", default=None, choices=sizeplan.EFFORTS, help="the planner's effort (default: the --planner's)")
     ap.add_argument("--chunk", type=int, default=sizeplan.MAX_SIZES, help="sizes per plan call")
     ap.add_argument("--max-tokens", type=int, default=sizeplan.PLAN_MAX_TOKENS)
     ap.add_argument("--copy-line", default=None, help="the set's own line (default: none)")
@@ -173,10 +180,18 @@ def sheet_models() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
 
 
 # ── planning ─────────────────────────────────────────────────────────────────
+def route_of(args) -> dict:
+    """The planner call as the relay makes it for --planner (sizeplan.planner_route: the model, the effort and, for
+    Fable, the Bedrock project header), with --model and --effort over it."""
+    route = sizeplan.planner_route(args.planner)
+    return {**route, "model": args.model or route["model"], "effort": args.effort or route["effort"]}
+
+
 def plan_all(port, master: bytes, mw: int, mh: int, sizes: list[dict], args, clock: Callable[[], float] = time.monotonic) -> list[dict]:
     """One plan call per chunk; each run: {sizes, plan, seconds, latencyMs, usage, error?}."""
     models, ratios = sheet_models()
-    planner = sizeplan.SizePlanner(port, model=args.model, effort=args.effort, max_tokens=args.max_tokens)
+    route = route_of(args)
+    planner = sizeplan.SizePlanner(port, model=route["model"], effort=route["effort"], max_tokens=args.max_tokens)
     copy = {"line": args.copy_line} if args.copy_line else None
 
     def one(i_chunk: tuple[int, list[dict]]) -> dict:
@@ -185,7 +200,7 @@ def plan_all(port, master: bytes, mw: int, mh: int, sizes: list[dict], args, clo
             "step": "plan", "masterSize": {"w": mw, "h": mh}, "sizes": chunk, **({"copy": copy} if copy else {})}}}
         t0 = clock()
         try:
-            plan = planner.plan(req, lambda _url: master, models, ratios)
+            plan = planner.plan(req, lambda _url: master, models, ratios, route=route)
         except Exception as e:  # said, never hidden: the relay would fall back to the rules here
             return {"sizes": chunk, "plan": None, "seconds": round(clock() - t0, 1), "error": f"{type(e).__name__}: {str(e)[:300]}"}
         return {"sizes": chunk, "plan": plan, "seconds": round(clock() - t0, 1), "latencyMs": plan.get("_latencyMs"),
@@ -404,6 +419,8 @@ def main(argv: Optional[list[str]] = None, port_factory: Callable[[str], object]
     if args.chunk < 1:
         out("size_plan_try: --chunk must be at least 1.")
         return 2
+    route = route_of(args)
+    args.model, args.effort = route["model"], route["effort"]
     master, mw, mh = master_info(args.master)
     sizes = [plan_size(row, i) for i, row in enumerate(resolve_formats(args.formats))]
     out(f"Planning {len(sizes)} sizes of {args.master.name} ({mw}x{mh}) on {args.model} at {args.effort}, "
