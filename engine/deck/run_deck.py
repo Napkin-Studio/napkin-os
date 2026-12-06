@@ -810,9 +810,10 @@ def _errors_to_needs(deck: dict, findings: list) -> int:
 COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"
 
 
-def working_notes(deck: dict) -> str:
+def working_notes(deck: dict, findings: list | None = None) -> str:
     """working_notes.md: the agency's own page beside the deck (never sent): every item on meta.needs_you and every requirement no presented
-    slide answers, in plain words."""
+    slide answers, in plain words; and what the checks found on slides held in the reserve (``findings``: validation.json), which the
+    document never carries (run_state.doc_issues): a person reads them here before asking for one of those slides."""
     m = deck.get("meta") or {}
     cov = (m.get("requirement_coverage") or {}).get("rows") or []
     need = [x for x in m.get("needs_you") or [] if isinstance(x, dict) and not (cov and x.get("kind") == "requirement")]   # those are listed below
@@ -833,10 +834,16 @@ def working_notes(deck: dict) -> str:
         lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
                       + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else
                          f"Ask for the coverage table ({(m.get('requirement_coverage') or {}).get('table_id')}) to build it."), ""]
+    held = {it["id"]: it for it in deck.get("reserve") or [] if isinstance(it, dict) and it.get("id")}
+    on_held = [f for f in findings or [] if isinstance(f, dict) and f.get("slide") in held]
+    if on_held:
+        lines += [f"## Checks on slides held in the reserve ({len(on_held)})", "",
+                  "Not in the presented deck, so not on the Review: fix these when you ask for the slide.", ""]
+        lines += [f"- {held[f['slide']].get('title') or f['slide']} ({f['slide']}): {f.get('message') or f.get('check')}" for f in on_held] + [""]
     return "\n".join(lines)
 
 
-def _write_working_files(out: Path, deck: dict) -> None:
+def _write_working_files(out: Path, deck: dict, findings: list | None = None) -> None:
     """coverage.json and working_notes.md beside deck.json under the reserve rule (pitch_ready.reserve_rule); an earlier build's are removed
     otherwise, so they are always this deck's."""
     m = deck.get("meta") or {}
@@ -845,7 +852,7 @@ def _write_working_files(out: Path, deck: dict) -> None:
         rows = cov.get("rows") or []
         (out / COVERAGE_FILE).write_text(json.dumps({**cov, "answered": sum(1 for r in rows if r["status"] == "answered"),
                                                      "open": sum(1 for r in rows if r["status"] in ("unanswered", "held"))}, indent=1, ensure_ascii=False))
-        (out / NOTES_FILE).write_text(working_notes(deck))
+        (out / NOTES_FILE).write_text(working_notes(deck, findings))
         return
     for fn in (COVERAGE_FILE, NOTES_FILE):
         (out / fn).unlink(missing_ok=True)
@@ -1967,7 +1974,7 @@ def main(argv=None):
         (a.out / "reserve.json").write_text(json.dumps({"present": deck["meta"].get("present"), "reserve": deck["reserve"]}, indent=1, ensure_ascii=False, default=str))
     elif (a.out / "reserve.json").exists():   # a full deck, or the cap off: an earlier build's reserve is not this deck's
         (a.out / "reserve.json").unlink()
-    _write_working_files(a.out, deck)   # the reserve rule: the requirement coverage and the needs-you list as files, never slides
+    _write_working_files(a.out, deck, findings)   # the reserve rule: the requirement coverage and the needs-you list as files, never slides
     (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     if spec.SHOW_WORK and kind != "investor" and (st.get("d") or {}).get("campaign_line"):   # the concept pack beside the deck (deck/concept_pack.py)
         from . import concept_pack   # noqa: PLC0415
@@ -2042,7 +2049,7 @@ def main(argv=None):
             deck, findings, placed = _repair(a, inp, profile, deck, findings, qa, pics, placed, rep, base_deck, pinned_ids, swaps, level, tm, policy, pptx)
             if kind != "investor" and lean_cap.sync_needs(deck, findings, profile):   # package 33: the 'too long' lines as the loop left the slides
                 (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
-                _write_working_files(a.out, deck)
+                _write_working_files(a.out, deck, findings)
     # ---- end stage h ----
 
     if spec.GRAPHICS:   # deck-graphics: what the FINAL render drew (after any repair round) and, for a deck with no chart or diagram, why
