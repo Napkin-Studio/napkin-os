@@ -1055,7 +1055,7 @@
          "picture_lowres",
          "text_on_image_contrast",
          "q_no_hole",
-"mock_text_overflow",
+         "mock_text_overflow",
          "layout_repeat",
          "title_drift",
          "line_length",
