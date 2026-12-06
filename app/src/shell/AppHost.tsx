@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { PRODUCTION_APP_ID, toolOfApp } from './landing/tools'
 import { needsYou } from './landing/model'
 import { ago } from './nui/deskData'
@@ -13,6 +13,8 @@ import { useLinks, useMadeFrom, useSpinoffTargets, useWakeTick } from '../compon
 import { linksOf } from '../components/barMenus'
 import Sidebar from '../components/Sidebar'
 import AppRuntime from './AppRuntime'
+import { FrameGate } from './frameGate'
+import { LogoSpinnerVeil } from '../brand/LogoSpinner'
 import { DecisionsDrawer, type DrawerView } from './nui/DecisionsDrawer'
 import { openInApp, setBeforeOpen } from './appExport'
 import { refOfAddress } from './decisions/words'
@@ -109,9 +111,19 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   const setEditMode = useCallback((v: boolean | ((was: boolean) => boolean)) => {
     setEdit(e => setEditFor(e, docPath, v))
   }, [docPath])
+  // Whether this open's page has come in (frameGate.ts, features/doc-open-speed.clan): until it
+  // has, the side reads below wait and the loading sign stays over the frame. Only the first
+  // load of each open counts, so a reload inside the document neither waits nor shows the sign.
+  const [gate] = useState(() => new FrameGate())
+  const hasPage = open.has_human_view
+  useEffect(() => { gate.track(docPath, hasPage) }, [gate, docPath, hasPage])
+  useEffect(() => () => gate.dispose(), [gate])
+  const pageIn = useSyncExternalStore(gate.subscribe, () => gate.isReady(docPath), () => false)
+  const frameReady = !hasPage || pageIn
+  const onFrameLoaded = useCallback(() => gate.loaded(docPath), [gate, docPath])
   // The host's view of the document, read once: the panel renders it, and
   // the bar and client review read the lock and the client's answers from it.
-  const decisions = useDecisions(docPath)
+  const decisions = useDecisions(docPath, frameReady)
   // The needs-your-call count, from the one selector the drawer lists from,
   // less what this person set aside (it still blocks the lock).
   const aside = useSetAside(docPath)
@@ -147,7 +159,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   }, [docPath])
   // Which view the drawer shows: Graph, By part, By time or Lineage.
   const [drawerView, setDrawerView] = useState<DrawerView>('graph')
-  const offered = useSpinoffTargets(docPath)
+  const offered = useSpinoffTargets(docPath, frameReady)
   const targets = useMemo(() => (productionTarget ? offered : offered.filter(t => t.app_id !== PRODUCTION_APP_ID)), [offered, productionTarget])
   const noun = nounOf(open.manifest.app?.app_id)
   // The tool, as its manifest names it (app.home.brand, else its name); a
@@ -259,7 +271,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   const [upError, setUpError] = useState<{ docPath: string; message: string } | null>(null)
   const onUpError = useCallback((message: string) => setUpError({ docPath, message }), [docPath])
   const onUpTaken = useCallback(() => { setUpError(null); changed() }, [changed])
-  const { madeFrom, update: updateFromUpstream, upstream } = useMadeFrom(docPath, onUpTaken, onUpError, stamp)
+  const { madeFrom, update: updateFromUpstream, upstream } = useMadeFrom(docPath, onUpTaken, onUpError, stamp, frameReady)
 
   // Links (os-layer §5.7): link an existing document, take a linked one's
   // newer version, let go of one. A refusal (a locked document) is said where
@@ -267,7 +279,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   const [linkError, setLinkError] = useState<{ docPath: string; message: string } | null>(null)
   const onLinkError = useCallback((message: string) => setLinkError({ docPath, message }), [docPath])
   const onLinked = useCallback(() => { setLinkError(null); changed() }, [changed])
-  const links = useLinks(docPath, onLinked, onLinkError, stamp)
+  const links = useLinks(docPath, onLinked, onLinkError, stamp, frameReady)
   const { linked, madeInto } = linksOf(links.related)
   const changedLinks = linked.filter(l => l.dir === 'in' && l.changed)
 
@@ -530,6 +542,8 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
             insets={shown}
             jobs={openJobs}
             person={user}
+            held={!frameReady}
+            onLoaded={onFrameLoaded}
           />
         </main>
         {clientOn ? (
@@ -581,6 +595,9 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
       </div>
       <DocLine doc={docBar} needs={needs} lineRef={footRef} powered={<PoweredByClan />}
         onDecisions={clientOn ? undefined : () => setDecisionsOpen(o => !o)} decisionsOpen={decisionsOpen && !clientOn} />
+      {/* Over the frame until its page has loaded: it takes over from the shell's own "Opening…" on the same
+          clock (lateShow.ts), so a quick open shows nothing and a slow one never blinks to plain paper. */}
+      {!frameReady && <LogoSpinnerVeil label={`Opening ${barTitle}…`} />}
     </div>
   )
 }
