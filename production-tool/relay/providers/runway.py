@@ -150,6 +150,10 @@ ALTERNATES = {"generate": {"gemini_image3.1_flash"}, "view": {"gemini_image3.1_f
                          "gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1"}}
 
 
+# References an Ideogram 4.5 masked edit takes besides the image it edits (unmasked: four).
+IDEOGRAM_MASKED_REFS = 3
+
+
 class RunwayProvider:
     name = "runway"
 
@@ -244,7 +248,9 @@ class RunwayProvider:
         self._check(job, prompt)
         if job.outputs not in (None, 1, 4):
             raise CapabilityMissing("Runway returns exactly 1 or 4 images")
-        others = [r for r in job.refs if r is not current][:4]
+        # Ideogram 4.5 takes the image and up to four references, but with a mask at most three besides the image
+        # (Ideogram's masked-edit reference; features/art-director.clan, model research 2026-12-06).
+        others = [r for r in job.refs if r is not current][:IDEOGRAM_MASKED_REFS if (job.mask or job.region) else 4]
         body = {"model": self._model(job), "promptText": prompt,
                 "referenceImages": [{"uri": self._assets(r.sha256).url} for r in [current, *others]],
                 "outputCount": job.outputs or 1}

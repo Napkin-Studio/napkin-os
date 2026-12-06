@@ -140,7 +140,7 @@ def test_make_sends_the_master_alone_within_the_cap_and_puts_the_pictures_in_the
     assert code == 0
     assert len(sent) == 2  # the third would pass the cap
     for job in sent:
-        assert [r.name for r in job.refs] == ["master"] and formats.ONE_SCENE in job.prompt
+        assert [r.name for r in job.refs] == ["master"] and "each thing appears" in job.prompt.lower()
     assert any("skipped" in x or "cap" in x for x in lines)
     assert (tmp_path / "out" / "contact-sheet.html").read_text().count("<image ") == 2
 

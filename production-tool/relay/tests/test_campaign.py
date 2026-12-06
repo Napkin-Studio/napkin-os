@@ -137,7 +137,9 @@ def test_extend_sends_the_padded_canvas_and_a_mask_to_ideogram_at_high_never_the
     (sent,) = runway.submits
     assert job["provider"] == "runway" and job["model"] == "ideogram_4_5" and job["crew"] == "wren"
     assert job["cost"]["reserved"] == pytest.approx(0.75)  # Ideogram 4.5 at high: 25 credits a step, 3 steps
-    assert sent["prompt"] == formats.EXTEND_PROMPT and LINE not in json.dumps(sent)
+    # Ideogram's own words (its card): what the new area holds, never "no text", which can bring it in.
+    assert sent["prompt"] == formats.extend_prompt("ideogram_4_5") and LINE not in json.dumps(sent)
+    assert "no text" not in sent["prompt"].lower()
     assert [r["role"] for r in sent["refs"]] == ["current"] and sent["mask"] and "ratio" not in sent
     plan = formats.pad_plan(320, 180, 4, 5, [{"x": 40, "y": 30, "w": 40, "h": 120}], formats.safe_fracs(inp["safeArea"], inp["delivery"]))
     steps = formats.step_plans(plan)
@@ -220,8 +222,11 @@ def test_regenerate_sends_the_master_alone_and_asks_for_one_coherent_scene():
     (sent,) = h.providers["runway"].submits
     assert sent["refs"] == [{"sha256": sent["refs"][0]["sha256"], "name": "master", "role": "object"}]
     assert "@sibling" not in sent["prompt"]
-    assert formats.ONE_SCENE in sent["prompt"] and "nothing shown on a screen" in sent["prompt"]
-    assert "No text, no letters, no logos." in sent["prompt"]
+    # In Gemini 3 Pro's own words (its card, image-model-guide.json; model research 2026-12-06): the master named as
+    # "@master (the first image)", one scene with each thing once, and what is there instead of "no text".
+    assert sent["prompt"].startswith(formats.regenerate_prompt(sent["model"], "tall 9:16"))
+    assert "@master (the first image)" in sent["prompt"] and "each thing appears once" in sent["prompt"]
+    assert "never as a picture, a screen or a pasted copy" in sent["prompt"] and "No text" not in sent["prompt"]
 
 
 def test_keep_words_is_empty_with_nothing_marked_and_says_other_as_the_marked_area():

@@ -519,6 +519,10 @@ print("✓ format-guide.json names only formats of the packs")
 # card's reference syntax is the sheet's own for that model (the provider rewrites @master to it).
 model_guide = json.loads((HERE / "image-model-guide.json").read_text())
 for mid, card in model_guide["models"].items():
+    if card.get("routed") is False:  # a card kept for later: never offered, so on no sheet yet
+        if any(mid in (sh.get("models") or {}) for sh in sheets.values()):
+            fail(f"✗ image-model-guide.json: {mid} is on a sheet, so its card is routed")
+        continue
     homes = [(p, sh) for p, sh in sheets.items() if mid in (sh.get("models") or {})]
     if not homes:
         fail(f"✗ image-model-guide.json: {mid} is not a model of any capability sheet")

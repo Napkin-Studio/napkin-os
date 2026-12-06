@@ -298,10 +298,10 @@ def test_a_planned_regenerate_sends_its_scene_inside_the_fixed_rules():
     h.post_job(token, op="resize", expect=200, **inp)
     (sent,) = h.providers["runway"].submits
     p = sent["prompt"]
-    assert p.startswith(formats.REGENERATE_PROMPT.split("{")[0]) and "The road runs far right." in p
-    assert "Big words" not in p and p.endswith("No text, no letters, no logos.")
+    # The model's own wording round the scene (its card in image-model-guide.json; decision C).
+    assert p.startswith(formats.regenerate_prompt(sent["model"], formats.shape_words(4, 1))) and "The road runs far right." in p
+    assert "Big words" not in p and p.endswith(formats.no_type(sent["model"]))
     assert "Place the product in the right of the picture, about 50% of its height." in p
-    assert json.dumps(sent).count("No text, no letters, no logos.") == 2
 
 
 # ── models per shape (slice D) ─────────────────────────────────────────────────

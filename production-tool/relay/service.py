@@ -2342,7 +2342,7 @@ class Relay:
             plate = self._put_made(f"{scratch}/canvas-{step + 1}.jpg", canvas, "image/jpeg")
             ours = self._put_made(f"{scratch}/mask-{step + 1}.png", mask, "image/png")
             # The size planner's scene words, wrapped in the fixed rules (features/art-director.clan, slice C).
-            pjob.update(prompt=formats.EXTEND_PROMPT + formats.scene_words(rz), refs=[{"sha256": plate["sha256"], "name": "current", "role": "current"}],
+            pjob.update(prompt=formats.extend_prompt(model) + formats.scene_words(rz, model), refs=[{"sha256": plate["sha256"], "name": "current", "role": "current"}],
                         mask=ours["sha256"])
             made = [plate, ours]
         else:  # regenerate
@@ -2351,7 +2351,7 @@ class Relay:
             prompt = formats.regenerate_prompt(model, formats.shape_words(aw, ah), sketch=rz.get("source") == "sketch")
             prompt += formats.keep_words(rz.get("protect"), rz.get("masterSize") or {})
             refs = [{"sha256": inp["image"]["sha256"], "name": "master", "role": "object"}]
-            prompt += formats.scene_words(rz)  # the planner's scene and product place, the no-type rule said again last
+            prompt += formats.scene_words(rz, model)  # the planner's scene and product place, the no-type rule again last
             pjob.update(prompt=prompt, refs=refs, ratio=ratio)
         try:
             check_capabilities(sheet, ProviderJob.from_director("resize", pjob))

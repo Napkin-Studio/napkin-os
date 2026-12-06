@@ -546,6 +546,16 @@ def test_ideogram_names_no_reference_by_tag(editor, server):
     assert len(server.body["referenceImages"]) == 2 and "tag" not in server.body["referenceImages"][1]
 
 
+def test_a_masked_ideogram_edit_sends_at_most_three_references_besides_the_image(editor, server):
+    """Ideogram 4.5 takes up to three references with a mask, four without (model research 2026-12-06)."""
+    refs = [Ref(FRAME, "current", "current"), *[Ref(SHA, f"ref_{i}", "prop") for i in range(4)]]
+    editor.submit(job("region_edit", model="ideogram_4_5", prompt="add a glass", ratio=None, refs=refs, mask=MASK,
+                      region={"x": 0, "y": 0, "w": 0.5, "h": 1}))
+    assert len(server.body["referenceImages"]) == 4 and "maskUri" in server.body
+    editor.submit(job("region_edit", model="ideogram_4_5", prompt="warmer light", ratio=None, refs=refs))
+    assert len(server.body["referenceImages"]) == 5 and server.body["preciseEdit"] is True
+
+
 def test_upscale_sends_the_image_and_its_scale_to_magnific(runway, server):
     """Upscale (3.12, providers.md fact 7): image_upscale, 2x or 4x."""
     runway.submit(job("upscale", model="magnific_precision_upscaler_v2", prompt="upscale", ratio=None,

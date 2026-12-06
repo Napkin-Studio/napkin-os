@@ -282,9 +282,32 @@ def test_the_model_notes_come_from_the_guide():
     assert "broke the product" in sizeplan.MODEL_NOTES["gemini_image3.1_flash"]
 
 
+def test_each_model_is_wrapped_in_its_own_words():
+    """The model research of 2026-12-06, in the cards: Gemini and Nano Banana name the master "@master (the first
+    image)" (tags may not reach the model) and say what is there, not "no text"; GPT Image gets a spec with
+    Constraints and plain negatives; Seedream plain sentences; Ideogram's extend says what the new area holds."""
+    shape = formats.shape_words(4800, 1200)
+    for m in ("gemini_image3_pro", "nano_banana_2.1", "gemini_image3.1_flash"):
+        p = formats.regenerate_prompt(m, shape)
+        assert "@master (the first image)" in p and shape in p and "no text" not in p.lower(), m
+        assert "unlettered" in formats.no_type(m)
+    gpt = formats.regenerate_prompt("gpt_image_2_6_sunburst", shape)
+    assert gpt.startswith("Scene: @master") and "Constraints:" in gpt and "No extra text" in gpt
+    assert "Figure" not in formats.regenerate_prompt("seedream5.5", shape) and "Do not add any words" in formats.regenerate_prompt("seedream5.5", shape)
+    ext = formats.extend_prompt("ideogram_4_5")
+    assert "no text" not in ext.lower() and formats.no_type("ideogram_4_5") == ""
+    assert formats.scene_words({"method": "extend", "scene": "Sky continues left."}, "ideogram_4_5") == " In the new space: Sky continues left."
+    # A model with no card keeps the house's words.
+    assert formats.regenerate_prompt("muse_image", shape) == formats.REGENERATE_PROMPT.format(shape=shape)
+    assert formats.extend_prompt(None) == formats.EXTEND_PROMPT and formats.no_type("muse_image") == formats.NO_TYPE
+    # The provider then names the master in the model's own way.
+    from providers.tags import rewrite_tags
+    assert rewrite_tags(gpt, ["master"], "order_image").startswith("Scene: the first image drawn again")
+    assert "Figure 1" in rewrite_tags(formats.regenerate_prompt("seedream5.5", shape), ["master"], "order_figure")
+
+
 def test_a_card_may_wrap_its_models_redraw(monkeypatch):
     shape = formats.shape_words(1920, 480)
-    assert formats.regenerate_prompt("gemini_image3_pro", shape) == formats.REGENERATE_PROMPT.format(shape=shape)
     guide = {"version": "t", "models": {"seedream5.5": {"label": "Seedream 5.5", "kind": "redraw", "about": "x",
              "references": {"syntax": "order_figure", "master": "Figure 1"},
              "wrap": {"regenerate": "Redraw @master for a {shape} format as one scene. No text."}}}}
@@ -297,3 +320,36 @@ def test_a_card_may_wrap_its_models_redraw(monkeypatch):
 def test_the_relay_bundles_the_guide():
     workflow = (REPO / ".github" / "workflows" / "deploy-production-tool.yml").read_text()
     assert 'cp production-tool/contracts/image-model-guide.json "$build/pkg/contracts/"' in workflow
+
+
+# ── the sheet against the research (2026-12-06) ─────────────────────────────────────────────────────────────────────
+
+def test_seedream_4k_is_never_offered_and_gpt_shapes_are_read_from_the_ratio_not_the_price_column():
+    """Seedream 5.5 lists 4K sizes with no published price: the planner is offered its 1K-2K shapes only. GPT Image's
+    aspect field is the price page's column (a landscape 1920:1088 is priced in the 9:16 column), never the shape: the
+    planner reads the shape from the ratio itself."""
+    from providers.types import load_sheet
+
+    sheet = load_sheet("runway")
+    seedream = sizeplan.sheet_ratios(sheet, "seedream5.5")
+    tiers = {r["ratio"]: r.get("tier") for r in sheet["models"]["seedream5.5"]["ratios"]}
+    assert seedream and all(tiers[r] in ("1K", "1.5K", "2K") for r in seedream)
+    assert any(t == "4K" for t in tiers.values())  # still on the sheet (Runway's schema), never offered
+    wide = sizeplan.fit(sizeplan.sheet_ratios(sheet, "gpt_image_2_6_sunburst"), {"width": 1920, "height": 1080})
+    assert wide["ratio"] in ("1920:1088", "2560:1440") and wide["cropped"] < 0.02
+    tall = sizeplan.fit(sizeplan.sheet_ratios(sheet, "gpt_image_2_6_sunburst"), {"width": 1080, "height": 1920})
+    assert tall["ratio"] in ("1088:1920", "1440:2560")
+
+
+def test_ideogram_reads_its_pictures_by_order_on_the_resize_sheet_and_in_its_card():
+    from providers.types import load_sheet
+    from providers.types import effective_sheet
+
+    sheet = load_sheet("runway")
+    assert effective_sheet(sheet, "resize", "ideogram_4_5")["tagSyntax"] == "order_image"
+    assert effective_sheet(sheet, "resize", "gemini_image3_pro")["tagSyntax"] == "at_tag"
+    assert sizeplan.card_for("ideogram_4_5")["references"] == {
+        "syntax": "order_image", "master": "the first image",
+        "note": "No tags: the first picture is the one edited; any other is named by its place."}
+    assert sizeplan.card_for("seedream5.5_layers")["kind"] == "layers"  # kept for later, never offered: on no sheet
+    assert "seedream5.5_layers" not in json.dumps(sheet)

@@ -65,16 +65,36 @@ REGENERATE_SKETCH_PROMPT = ("Turn the sketch @master into a finished, photograph
                             + ONE_SCENE + " No text, no letters, no logos.")
 
 
+def _wrap(model: str | None) -> dict:
+    """A model's own wording from its card in contracts/image-model-guide.json (features/art-director.clan, decision C;
+    the model research of 2026-12-06): how it names the master, and how it is told about type, in its own way."""
+    if not model:
+        return {}
+    import sizeplan
+    return (((sizeplan.model_guide().get("models") or {}).get(model) or {}).get("wrap")) or {}
+
+
 def regenerate_prompt(model: str | None, shape: str, sketch: bool = False) -> str:
-    """The fixed wording of a redraw for `shape`: the model's own when its card in contracts/image-model-guide.json has
-    one (wrap.regenerate, a template with {shape} and @master; features/art-director.clan, decision C), else
-    REGENERATE_PROMPT (or the sketch's). The provider then names @master in the model's own way (its tagSyntax)."""
-    if not sketch and model:
-        import sizeplan
-        own = ((((sizeplan.model_guide().get("models") or {}).get(model) or {}).get("wrap") or {}).get("regenerate"))
-        if own and "@master" in own and "{shape}" in own:
-            return own.replace("{shape}", shape)
+    """The fixed wording of a redraw for `shape`: the model's own when its card has one (wrap.regenerate, a template with
+    {shape} and @master: "@master (the first image)" for Gemini, whose tags may not reach the model; a spec with
+    Constraints for GPT Image; plain sentences for Seedream), else REGENERATE_PROMPT (or the sketch's). The provider then
+    names @master in the model's own way (its tagSyntax: "the first image", "Figure 1")."""
+    own = _wrap(model).get("regenerate") if not sketch else None
+    if own and "@master" in own and "{shape}" in own:
+        return own.replace("{shape}", shape)
     return (REGENERATE_SKETCH_PROMPT if sketch else REGENERATE_PROMPT).format(shape=shape)
+
+
+def extend_prompt(model: str | None) -> str:
+    """The fixed wording of an extend: the mask model's own when its card has one (Ideogram: say what the new area holds,
+    never "no text", which can bring it in), else EXTEND_PROMPT."""
+    return _wrap(model).get("extend") or EXTEND_PROMPT
+
+
+def no_type(model: str | None) -> str:
+    """The closing sentence after the planner's scene: the model's own (wrap.noType; empty means none), else NO_TYPE."""
+    own = _wrap(model).get("noType")
+    return NO_TYPE if own is None else own
 
 
 # What the person marked as "must stay" (Make all sizes), told to a regenerate in words: what each thing is and
@@ -253,16 +273,16 @@ def scene_clause(scene: object) -> str:
     return out
 
 
-def scene_words(rz: dict) -> str:
+def scene_words(rz: dict, model: str | None = None) -> str:
     """What a paid size adds to its fixed template from the planner: its scene words, where the product goes, and the
-    no-type rule again last. Empty with no plan."""
+    no-type rule again last, in `model`'s own words when its card has them (no_type). Empty with no plan."""
     method = rz.get("method")
     scene = scene_clause(rz.get("scene"))
     out = (SCENE_EXTEND if method == "extend" else SCENE_REGENERATE).format(scene=scene) if scene else ""
     p = rz.get("product") if method == "regenerate" else None
     if isinstance(p, dict) and p.get("anchor") in PLACE_WORDS and isinstance(p.get("scale"), (int, float)):
         out += PRODUCT_PLACE.format(where=PLACE_WORDS[p["anchor"]], pct=round(min(1.0, max(0.05, float(p["scale"]))) * 100))
-    return out + NO_TYPE if out else ""
+    return out + no_type(model) if out else ""
 
 
 

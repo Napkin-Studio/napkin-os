@@ -478,6 +478,7 @@
       "defaults": {"outputs": 1, "quality": "high"},
       "seed": false,
       "mask": "png_black_edit",
+      "tagSyntax": "order_image",
       "label": "Ideogram 4.5",
       "note": "Extends the master at high: fills round the clean plate",
       "alternates": [

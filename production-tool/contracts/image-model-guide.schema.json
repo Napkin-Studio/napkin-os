@@ -27,7 +27,8 @@
       "type": "object",
       "properties": {
         "label": { "type": "string", "minLength": 1, "maxLength": 60 },
-        "kind": { "enum": ["redraw", "mask"], "description": "redraw: draws a new picture from the master (regenerate); mask: keeps the master pixel for pixel and fills round it (extend)." },
+        "kind": { "enum": ["redraw", "mask", "layers"], "description": "redraw: draws a new picture from the master (regenerate); mask: keeps the master pixel for pixel and fills round it (extend); layers: splits a picture into a base and transparent layers (not a way to make a size)." },
+        "routed": { "type": "boolean", "description": "false: a card kept for later, for a model no capability sheet routes yet (never offered to the planner). Absent: true, and the model must be on a sheet." },
         "about": { "$ref": "#/$defs/words", "description": "What we know of it, in one short paragraph: offered with the model for every size (sizeplan MODEL_NOTES)." },
         "seenLive": { "type": "boolean", "description": "Whether we have seen it on a real master in our own live checks." },
         "inputs": { "$ref": "#/$defs/words", "description": "What a request takes: the prompt's length, how many reference pictures, the shapes and tiers it draws." },
@@ -49,7 +50,9 @@
           "type": "object",
           "description": "The relay's fixed wording round the planner's scene for this model, when it differs from formats.py's (a template with {shape} and @master). Absent: formats.py's own.",
           "properties": {
-            "regenerate": { "type": "string", "minLength": 20, "maxLength": 1200, "pattern": "@master[\\s\\S]*\\{shape\\}|\\{shape\\}[\\s\\S]*@master" }
+            "regenerate": { "type": "string", "minLength": 20, "maxLength": 1200, "pattern": "@master[\\s\\S]*\\{shape\\}|\\{shape\\}[\\s\\S]*@master", "description": "A redraw's fixed wording, with {shape} and @master (the provider names @master in the model's own way)." },
+            "extend": { "type": "string", "minLength": 20, "maxLength": 1200, "description": "A mask model's extend wording (formats.EXTEND_PROMPT otherwise)." },
+            "noType": { "type": "string", "maxLength": 300, "description": "The closing sentence after the planner's scene (formats.NO_TYPE otherwise). A model that may draw what it is told not to is told what is there instead; empty: no closing sentence." }
           },
           "additionalProperties": false
         },

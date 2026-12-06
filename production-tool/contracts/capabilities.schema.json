@@ -657,7 +657,7 @@
               },
               "aspect": {
                 "enum": ["1:1", "4:5", "3:4", "2:3", "9:16", "21:9"],
-                "description": "The aspect column the provider prices this ratio by (GPT Image 2.5 and 2.6: 4:5 and 5:4 share a column). Read by pricing byTierQualityAspect. Added 2026-12-06 (additive, features/art-director.clan)."
+                "description": "The aspect column the provider prices this ratio by (GPT Image 2.5 and 2.6: a portrait size and its landscape twin share a column, so 1920:1088, which draws 16:9, is priced in the 9:16 column). A price column only, never the shape: the shape is the ratio itself. Read by pricing byTierQualityAspect. Added 2026-12-06 (additive, features/art-director.clan)."
               }
             },
             "required": [
