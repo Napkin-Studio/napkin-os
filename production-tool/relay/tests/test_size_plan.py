@@ -266,7 +266,7 @@ def test_the_planner_schema_is_one_the_port_accepts():
     schema = sizeplan.output_schema()
     assert schema["required"] == ["sizes"] and schema["additionalProperties"] is False
     item = schema["properties"]["sizes"]["items"]
-    assert item["required"] == ["sizeId", "method", "words"] and set(item["properties"]["method"]["enum"]) == {"crop", "layout", "extend", "regenerate"}
+    assert item["required"] == ["sizeId", "method", "words"] and set(item["properties"]["method"]["enum"]) == {"crop", "layout", "extend", "regenerate", "relayout"}
 
 
 def test_the_prompt_is_our_own_words_with_its_sources_listed():

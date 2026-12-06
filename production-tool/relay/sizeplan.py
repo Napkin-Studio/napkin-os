@@ -35,6 +35,15 @@ B. The planner sees what is linked to the set: the brief's whole spine (brief.py
 C. Each image model allowed in the job comes with its card from contracts/image-model-guide.json (modelGuide, only the
    job's models), and the playbook (model_playbook.v1) is part of the system prompt, so Claude writes the scene in the
    chosen model's own way; formats.regenerate_prompt may wrap a model's redraw in its own words.
+
+Owner, 2026-12-06 (Q3, features/delayering.clan phase 2c): when the master has been split into layers, the request carries
+its stack (input.resize.stack) and a size may list relayout. Claude decides per size whether it is re-laid from the
+layers or redrawn, saying why in its words (size_plan.v5). For a relayout it places each layer in 0-1 of the size; the
+relay keeps each layer's own shape (fitted, centred, in the box), turns the boxes into the size's delivery pixels (the
+space Size.placed uses), keeps the background's method to one the agency can run (cover, else a redraw or an extend of
+the background layer alone, on a model of the sheet's) and adds to Claude's flags every lettering layer the rule finds
+under the guide's least cap height (relayout.small_text), saying so in the words. With Claude off or failing, the rules
+re-lay every size that lists relayout: the stack fitted whole, the background covering (layercompose's rule).
 """
 
 from __future__ import annotations
@@ -50,11 +59,12 @@ import brief as briefs
 import job_context
 import model_cards
 import pictures as linked_pictures
+import relayout
 import sizeguide
 
 log = logging.getLogger("relay.sizeplan")
 
-PROMPT_VERSION = "size_plan.v4"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
+PROMPT_VERSION = "size_plan.v5"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
 PURPOSE = "size_plan"
 PROMPTS = Path(__file__).parent / "prompts"
 SKILL_VERSION = "size_skill.v1"  # the craft skill the planner applies to every size (features/art-director.clan, 2026-12-06)
@@ -151,7 +161,11 @@ METHOD_WORDS = {
     "layout": "The master sits in a panel on the brand colour, with the type beside it.",
     "extend": "The master is kept exactly and new picture is drawn round its edges to fill the shape.",
     "regenerate": "The scene is drawn again at this shape from the master, so nothing important is cut off.",
+    "relayout": "Re-laid from the master's layers: each kept exactly and fitted whole in the size, on the master's background "
+                "scaled to cover it.",
 }
+BACKGROUNDS = ("cover", "regenerate", "extend")
+SMALL_SAID = "The {name} is too small to read on this size; set it as type or hide it."
 
 
 def output_schema() -> dict:
@@ -173,7 +187,7 @@ def output_schema() -> dict:
                 "type": "object",
                 "properties": {
                     "sizeId": {"type": "string"},
-                    "method": {"enum": ["crop", "layout", "extend", "regenerate"]},
+                    "method": {"enum": ["crop", "layout", "extend", "regenerate", "relayout"]},
                     "model": {"type": "string", "maxLength": 120},
                     "scene": {"type": "string", "maxLength": ANSWER_MAX},
                     "line": box,
@@ -183,6 +197,16 @@ def output_schema() -> dict:
                                 "required": ["anchor", "scale"], "additionalProperties": False},
                     "words": {"type": "string", "maxLength": ANSWER_MAX},
                     "lineText": {"type": "string", "maxLength": LINE_TEXT_MAX},
+                    # method relayout (size_plan.v5): where each layer goes in 0-1 of the size, the background, the lettering too small
+                    "relayout": {"type": "object", "properties": {
+                        "layers": {"type": "array", "maxItems": 25, "items": {"type": "object", "properties": {
+                            "layer": {"type": "string", "maxLength": 40},
+                            **{k: {"type": "number", "minimum": -1, "maximum": 2} for k in "xywh"},
+                            "hidden": {"type": "boolean"}}, "required": ["layer"], "additionalProperties": False}},
+                        "background": {"type": "object", "properties": {"method": {"enum": list(BACKGROUNDS)}, "scene": words},
+                                       "required": ["method"], "additionalProperties": False},
+                        "small": {"type": "array", "maxItems": 24, "items": {"type": "string", "maxLength": 40}},
+                    }, "required": ["layers", "background"], "additionalProperties": False},
                 },
                 "required": ["sizeId", "method", "words"],
                 "additionalProperties": False}},
@@ -237,18 +261,98 @@ def fit(model_ratios: list[str], delivery: dict) -> dict | None:
 
 
 def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None, ratios: dict[str, list[str]] | None = None,
-               has_line: bool = True) -> dict:
+               has_line: bool = True, stack: dict | None = None) -> dict:
     """The rules for one size: the rule's method (regenerate for a new size), the house layout (no boxes), and for a paid
     method the sheet's first model for it: Gemini 3 Pro for a redraw (owner, 2026-12-06: quality first, never a model
     picked by its ratios alone; Claude picks per size when it plans). `ratios` is kept for the callers' shape."""
-    method = size["rule"] if size["rule"] in size["methods"] else size["methods"][0]
+    method = rule_method(size, stack)
     out = {"sizeId": size["sizeId"], "method": method,
            "words": f"{METHOD_WORDS.get(method, 'Made by the house rules for this shape.')} "
                     f"{'The line and the logo are set' if has_line else 'The logo is set'} by the house layout for this "
                     f"shape.{'' if has_line else ' ' + NO_LINE}{(' ' + note) if note else ''}"[:WORDS_MAX]}
     if method in PAID and models.get(method):
         out["model"] = models[method][0]
+    if method == "relayout":  # the stack fitted whole, the background covering (layercompose's rule)
+        out["relayout"], said = settle_relayout(size, None, stack, models, out["words"])
+        if said:
+            out["words"] = f"{fit_words(out['words'], WORDS_MAX - len(' '.join(said)) - 1)} {' '.join(said)}"
     return out
+
+
+def rule_method(size: dict, stack: dict | None) -> str:
+    """The rule's method for a size: its own, else the first it can run; relayout only with a stack to lay out."""
+    can = [m for m in size["methods"] if m != "relayout" or stack]
+    if size["rule"] in can:
+        return size["rule"]
+    return can[0] if can else "crop"
+
+
+def _fitted(layer_box: dict, x: float, y: float, w: float, h: float) -> dict:
+    """The layer's own shape, as large as fits in the box (x, y, w, h), centred: a layer is never stretched."""
+    k = min(w / layer_box["w"], h / layer_box["h"])
+    fw, fh = layer_box["w"] * k, layer_box["h"] * k
+    return {"x": round(x + (w - fw) / 2, 2), "y": round(y + (h - fh) / 2, 2), "w": round(fw, 2), "h": round(fh, 2)}
+
+
+def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models: dict[str, list[str]], words: str,
+                    ) -> tuple[dict, list[str]]:
+    """Claude's relayout of one size made safe (or the rule's, with no answer): each placed layer is one of the stack's,
+    never the background, fitted in its box at its own shape and turned into the size's delivery pixels, its middle kept
+    on the size; the background's method one the agency can run (extend only where it reaches the shape); the lettering
+    too small here, Claude's and the rule's (relayout.small_text). Returns (relayoutPlan, sentences to add to the words)."""
+    W, H = int(size["delivery"]["width"]), int(size["delivery"]["height"])
+    by_id = {x["id"]: x for x in relayout.layers_of(stack or {})}
+    placed: dict = {}
+    for item in ((answer or {}).get("layers") or [])[:25]:
+        if not isinstance(item, dict):
+            continue
+        layer = by_id.get(item.get("layer"))
+        if not layer or layer["kind"] == "background" or layer["id"] in placed:
+            continue
+        if item.get("hidden") is True:
+            placed[layer["id"]] = {"hidden": True}
+            continue
+        try:
+            x, y, w, h = (float(item[k]) for k in "xywh")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if w < 0.005 or h < 0.005 or layer["box"]["w"] <= 0 or layer["box"]["h"] <= 0:
+            continue
+        box = _fitted(layer["box"], x * W, y * H, w * W, h * H)
+        cx = min(max(box["x"] + box["w"] / 2, 0), W)
+        cy = min(max(box["y"] + box["h"] / 2, 0), H)
+        box["x"], box["y"] = round(cx - box["w"] / 2, 2), round(cy - box["h"] / 2, 2)
+        placed[layer["id"]] = {"box": box}
+    bg = (answer or {}).get("background") or {}
+    method = bg.get("method") if bg.get("method") in BACKGROUNDS else "cover"
+    sw, sh = int((stack or {}).get("w") or 1), int((stack or {}).get("h") or 1)
+    if method == "extend" and (not models.get("extend") or not _extend_reaches(sw, sh, W, H)):
+        method = "regenerate"
+    if method in PAID and not models.get(method):
+        method = "cover"
+    background: dict = {"method": method}
+    if method != "cover":
+        import formats
+        scene = formats.scene_clause(bg.get("scene"))
+        if scene:
+            background["scene"] = scene[:SCENE_MAX]
+    cap_min = (sizeguide.for_size(size) or {}).get("lineCapMin", 0)
+    shown = {k: v for k, v in by_id.items() if v["kind"] == "text" and v["visible"] and not (placed.get(k) or {}).get("hidden")}
+    small = [x for x in dict.fromkeys((answer or {}).get("small") or []) if x in shown]
+    if stack:
+        small += [x for x in relayout.small_text(stack, {"layers": placed}, {"w": W, "h": H}, cap_min) if x not in small]
+    out: dict = {"layers": placed, "background": background}
+    said: list[str] = []
+    if small:
+        out["small"] = small[:24]
+        if "too small" not in (words or "").lower():
+            said.append(SMALL_SAID.format(name=by_id[small[0]]["name"].lower() if len(small) == 1 else "lettering"))
+    return out, said
+
+
+def _extend_reaches(mw: int, mh: int, aw: int, ah: int) -> bool:
+    import formats
+    return formats.extend_fits(mw, mh, aw, ah)
 
 
 # A plan's words that say a line is set: never true when the size has no line to set (UAT 2026-12-06: "Add text ... in
@@ -344,7 +448,7 @@ def master_copy(answer: dict) -> dict | None:
 
 
 def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios: dict[str, list[str]] | None = None,
-           copy: dict | None = None, notes: dict | None = None) -> list[dict]:
+           copy: dict | None = None, notes: dict | None = None, stack: dict | None = None) -> list[dict]:
     """The planner's answer made safe for every size asked for, in their order: one the answer left out gets the rules.
     A redraw keeps the model Claude picked when the sheet has it for the method (no ratio rule moves it). `notes`: the
     person's words on one size ({sizeId, words}), the only size that may get its own line text."""
@@ -356,11 +460,13 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
     for size in sizes:
         a = given.get(size["sizeId"])
         if not a or not str(a.get("words") or "").strip():
-            out.append(rules_plan(size, models, ratios=ratios, has_line=set_line))
+            out.append(rules_plan(size, models, ratios=ratios, has_line=set_line, stack=stack))
             continue
-        method = a.get("method") if a.get("method") in size["methods"] else rules_plan(size, models)["method"]
+        method = a.get("method") if a.get("method") in size["methods"] else rule_method(size, stack)
+        if method == "relayout" and not stack:
+            method = rule_method(size, None)  # nothing to lay out: the rule's other method
         if method in PAID and not models.get(method) and method != size["rule"]:
-            method = rules_plan(size, models)["method"]  # a paid method the agency has no model for: the rule's
+            method = rule_method(size, stack)  # a paid method the agency has no model for: the rule's
         asked = (notes or {}).get("words") if (notes or {}).get("sizeId") == size["sizeId"] else None
         text = line_text(a.get("lineText"), asked)
         words = honest_words(fit_words(a["words"]), set_line or bool(text))
@@ -376,6 +482,16 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
             scene = formats.scene_clause(a.get("scene"))
             if scene:
                 plan["scene"] = scene[:SCENE_MAX]
+        if method == "relayout":
+            plan["relayout"], said_small = settle_relayout(size, a.get("relayout") if isinstance(a.get("relayout"), dict) else None,
+                                                           stack, models, plan["words"])
+            bg = plan["relayout"]["background"]["method"]
+            if bg in PAID:  # the background's redraw runs on Claude's pick when the sheet has it for that method
+                allowed = models.get(bg) or []
+                plan["model"] = a["model"] if a.get("model") in allowed else allowed[0]
+            if said_small:
+                extra = " ".join(said_small)
+                plan["words"] = f"{fit_words(plan['words'], WORDS_MAX - len(extra) - 1)} {extra}"
         boxes = {k: b for k in ("line", "logo") if (b := clamp_box(a.get(k), size.get("safe")))}
         # The size's guide (sizeguide.py): boxes grown to what reads at its distance; what cannot be met is said.
         boxes, said = guide_notes(size, sizeguide.for_size(size), boxes,
@@ -387,7 +503,7 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
         if boxes:
             plan["boxes"] = boxes
         p = a.get("product")
-        if isinstance(p, dict) and p.get("anchor") in ANCHORS and isinstance(p.get("scale"), (int, float)):
+        if method != "relayout" and isinstance(p, dict) and p.get("anchor") in ANCHORS and isinstance(p.get("scale"), (int, float)):
             plan["product"] = {"anchor": p["anchor"], "scale": round(min(1.0, max(0.05, float(p["scale"]))), 3)}
         out.append(plan)
     return out
@@ -419,7 +535,7 @@ class PassthroughPlanner:
         line = ((rz.get("copy") or {}).get("line") or "").strip()
         out = []
         for s in rz["sizes"]:
-            plan = rules_plan(s, models or {}, note, ratios, bool(line))
+            plan = rules_plan(s, models or {}, note, ratios, bool(line), rz.get("stack"))
             _, said = guide_notes(s, sizeguide.for_size(s), {}, line)  # a line over this size's budget is said
             if said:
                 extra = " ".join(said)
@@ -496,12 +612,14 @@ class SizePlanner:
                                    for b in rz.get("protect") or [] if b.get("w") and b.get("h")]},
             "sizes": [{**{k: v for k, v in s.items() if k != "rule"}, "rule": s["rule"],
                        "models": {m: [model_offer(x, (ratios or {}).get(x, []), s["delivery"]) for x in models.get(m, [])]
-                                  for m in s["methods"] if m in PAID},
+                                  for m in _offered(s, rz.get("stack"))},
                        # only this job's sizes' entries (the guide stays small enough for the call)
                        **({"guide": g} if (g := sizeguide.for_size(s)) else {})} for s in rz["sizes"]],
         }
         if pictures:
             payload["pictures"] = pictures
+        if rz.get("stack"):  # the master's layers (size_plan.v5; features/delayering.clan): Claude may re-lay a size from them
+            payload["layers"] = layers_payload(rz["stack"])
         # The cards of the models this job may pick (decision C), once each: never the whole guide.
         offered = [x for s in payload["sizes"] for opts in s["models"].values() for x in (o["model"] for o in opts)]
         guide = {m: c for m in dict.fromkeys(offered) if (c := card_for(m))}
@@ -578,7 +696,7 @@ class SizePlanner:
         has_master = (payload["master"].get("picture") == 1)
         read = master_copy(answer) if has_master else None  # read off the picture, never guessed from the words alone
         sizes = settle(rz["sizes"], {**answer, "masterCopy": answer.get("masterCopy") if has_master else None},
-                       models, ratios, rz.get("copy"), notes)
+                       models, ratios, rz.get("copy"), notes, rz.get("stack"))
         if note:
             for p in sizes:
                 p["words"] = f"{fit_words(p['words'], WORDS_MAX - len(note) - 1)} {note}"
@@ -592,6 +710,33 @@ class SizePlanner:
                 "_spend": spend,
                 "_latencyMs": round((self.clock() - t0) * 1000),
                 "_usage": total}
+
+
+def _offered(size: dict, stack: dict | None) -> list[str]:
+    """The paid methods a size is offered models for: its own, and for a relayout the background's redraw and extend."""
+    own = [m for m in size["methods"] if m in PAID]
+    return own + [m for m in PAID if stack and "relayout" in size["methods"] and m not in own]
+
+
+def layers_payload(stack: dict) -> list[dict]:
+    """The master's layers as Claude reads them, bottom first: id, name, kind, box in 0-1 of the master, and for lettering
+    its words and estimated cap height (a share of the master's height). Never a layer's pixels."""
+    w, h = float(stack.get("w") or 1), float(stack.get("h") or 1)
+    out = []
+    for x in sorted(stack.get("layers") or [], key=lambda x: (x.get("rank") or "", x.get("id") or "")):
+        b = x["box"]
+        item = {"layer": x["id"], "name": x.get("name") or x["kind"], "kind": x["kind"],
+                "box": {"x": round(b["x"] / w, 3), "y": round(b["y"] / h, 3), "w": round(b["w"] / w, 3), "h": round(b["h"] / h, 3)}}
+        if x["kind"] == "text":
+            if x.get("words"):
+                item["words"] = str(x["words"])[:400]
+            item["cap"] = round(relayout.lettering_cap(b["w"], b["h"], x.get("words")) / h, 4)
+        if x.get("as_type"):
+            item["asType"] = True
+        if x.get("visible") is False:
+            item["off"] = True
+        out.append(item)
+    return out
 
 
 def make(director) -> PassthroughPlanner | SizePlanner:
