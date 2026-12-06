@@ -635,6 +635,11 @@ body:has(.present.full) #toast{z-index:2147483001}
 .bupd-h{margin:0;font-weight:600;color:var(--nd-ink)}
 .bupd.bad .bupd-h{color:var(--warn-fg)}
 .bupd .note{margin:0}
+/* the same Update the files as one line at the foot of a part's or a slide's view: it stays in sight while the view scrolls */
+.bbody>.bupd-foot{position:sticky;bottom:-18px;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0 -18px -18px;padding:10px 18px 12px;background:var(--nd-paper);border-top:1px solid var(--nd-line);font-size:12.5px}
+.bupd-foot .note{margin:0}
+.bupd-foot.bad .note{color:var(--warn-fg)}
+.bupd-foot .btn{min-height:44px}
 .bneeds ul{list-style:none;display:grid;gap:0}
 .bneeds>ul>li{display:flex;align-items:baseline;gap:8px;min-width:0;overflow-wrap:anywhere;color:var(--nd-ink-soft)}
 .bneeds>ul>li>span:first-child{padding:3px 0}
@@ -7050,7 +7055,7 @@ var DeckSources = (function () {
     if (pp) {
       PENDING.edits.push(pp.review.edits[pp.review.edits.length - 1]);
       put(pp, 'edit ' + E.part, E.label + ': the person’s own words on the slide');
-      toast('Saved. The slide shows your words now. To put them in the downloads, go back to the whole deck and press Update the files.');
+      toast('Saved. The slide shows your words now.');   // Update the files is at the foot of this view (updateFoot): no trip back to the whole deck
     }
     render();
     return true;
@@ -7264,6 +7269,7 @@ var DeckSources = (function () {
     var bm = boothSel('review', s, null);
     var picPart = picPartSync(id);   // package 66: a clicked picture is the Booth's view, with the same controls the slide's tools had
     var panel = picPart ? picturePartView(s, id, ids) : bm ? (bm.kind === 'slide' ? slideView(s, bm.id) + slideTools(s, id) : boothView(bm, s, 'review')) : reviewWhole(s, ds, ids);   // package 67: a slide is its own view
+    if (!picPart && bm && (bm.kind === 'slide' || bm.kind === 'part')) panel += updateFoot(s);   // the whole deck's Update the files, one line at the foot
     // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
     // section for this slide in it, the text slide Review always drew. Over it one toolbar and one thin line; under it the notes strip.
     var sv = L.stageView(id, thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), real = sv.kind === 'real', num = inAx ? 'A' + n : String(n).padStart(2, '0');
@@ -7322,11 +7328,30 @@ var DeckSources = (function () {
   // progress; a failed one keeps every change and says so, with Try again. No price on the button. ──
   var UPD_OFF = 'Updating the files needs the deck builder, and this workspace is not connected to it.';
   function changesWord(n) { return n === 1 ? '1 change of yours is' : n + ' changes of yours are'; }
-  function updateRow(s) {
-    var u = DeckSlide.unbuilt(s.raw), n = u.total;
+  /** Where Update the files stands: { n (changes not in the files), busy (a build under way), failed (the last one stopped) }. */
+  function updState(s) {
+    var n = DeckSlide.unbuilt(s.raw).total, busy = !!view.updSending || !!(JOB && BUSY_JOB[JOB.state]) || s.run.state === 'building';
+    return { n: n, busy: busy, failed: !busy && ((JOB && JOB.state === 'failed') || s.run.state === 'failed') };
+  }
+  function changesShort(n) { return n === 1 ? '1 change' : n + ' changes'; }
+  /**
+   * The same count and the same action as the whole-deck row, as one line at the foot of a part's or a slide's view (UX review, item 4):
+   * a person working on one line never has to go back to the whole deck to put it in the downloads.
+   */
+  function updateFoot(s) {
+    var u = updState(s), n = u.n;
     if (!n) return '';
-    var busy = !!view.updSending || !!(JOB && BUSY_JOB[JOB.state]) || s.run.state === 'building';
-    var failed = !busy && ((JOB && JOB.state === 'failed') || s.run.state === 'failed');
+    if (u.busy) return '<div class="bupd-foot" data-update-files-foot="running" role="status" aria-live="polite"><span class="note">Putting your ' + (n === 1 ? 'change' : n + ' changes') + ' into the files…</span></div>';
+    if (u.failed) return '<div class="bupd-foot bad" data-update-files-foot="failed" role="alert"><span class="note">The files could not be updated; your ' + (n === 1 ? 'change is' : 'changes are') + ' kept</span>' +
+      '<span aria-hidden="true">·</span><button type="button" class="btn sm go" data-update-files-go="1">Try again</button></div>';
+    var off = MW.configured === false;
+    return '<div class="bupd-foot" data-update-files-foot="ready"><span class="note">' + changesShort(n) + ' not in the downloads yet</span><span aria-hidden="true">·</span>' +
+      '<button type="button" class="btn sm go" data-update-files-go="1"' + (off ? ' disabled title="' + esc(UPD_OFF) + '"' : '') + '>Update the files</button></div>';
+  }
+  function updateRow(s) {
+    var u0 = updState(s), n = u0.n;
+    if (!n) return '';
+    var busy = u0.busy, failed = u0.failed;
     if (busy) {
       var ds = L.deckStatus(s.run);
       return '<div class="bupd" data-update-files="running" role="status" aria-live="polite"><p class="bupd-h">Putting your ' + (n === 1 ? 'change' : n + ' changes') + ' into the files…</p>' +
@@ -7672,7 +7697,7 @@ var DeckSources = (function () {
         said = 'Layout changed. The deck builds again to draw it.';
       } else if (k === 'notes-save') {
         p = SL.notesPatch(data(), sid, text, by, at); act = 'speaker notes ' + sid; why = 'written by hand';
-        said = 'Saved. To put your notes in the downloads, go back to the whole deck and press Update the files.';
+        said = 'Saved. Your notes go into the downloads when you update the files.';   // the foot of the slide view has the button
         view.notesEd = null; view.notesDraft = null;
         if (!p) return render();   // nothing changed: the editor closes
       } else if (k === 'notes-undo') {
@@ -7806,9 +7831,13 @@ var DeckSources = (function () {
     var head = ds ? '<span class="dstat" data-deck="' + ds.state + '"><span class="dword' + (ds.state === 'approved' ? ' ok' : '') + '">' + esc(ds.word) + '</span></span>' : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
     var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-approve="deck">Approve the deck</button></div>' : '';
     var nReady = exRows.filter(function (r) { return r.ready; }).length;
+    // UX review item 4: the files say themselves that they lag the slides, with the same count and the same action as the Booth's row
+    var up = updState(s), upd = !up.n ? '' : up.busy ? '<div class="u-row u-mb" data-update-files-dl="running" role="status"><span class="note u-grow">Putting your ' + (up.n === 1 ? 'change' : up.n + ' changes') + ' into the files…</span></div>'
+      : '<div class="u-row u-mb" data-update-files-dl="' + (up.failed ? 'failed' : 'ready') + '"><span class="note u-grow">' + changesShort(up.n) + ' not in these files yet.</span><button type="button" class="btn tall" data-update-files-go="1"' +
+        (MW.configured === false ? ' disabled title="' + esc(UPD_OFF) + '"' : '') + '>' + (up.failed ? 'Try again' : 'Update the files') + '</button></div>';
     var heldLine = pa.heldLine ? '<p class="note u-small" data-pic-held>' + esc(pa.line + '. ' + pa.heldLine) + ' Approve each on its slide in Review.</p>' : '';
-    return presentFold('files', 'Downloads', nReady + ' of ' + exRows.length + ' ready', '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
-      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved + (ccopy.on ? '<p class="note u-small" data-client-copy>' + esc(ccopy.line) + (pa.held ? ' Approve each on its slide in Review.' : '') + '</p>' : heldLine) +
+    return presentFold('files', 'Downloads', nReady + ' of ' + exRows.length + ' ready' + (up.n ? ' · ' + changesShort(up.n) + ' not in them yet' : ''), '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
+      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + upd + unapproved + (ccopy.on ? '<p class="note u-small" data-client-copy>' + esc(ccopy.line) + (pa.held ? ' Approve each on its slide in Review.' : '') + '</p>' : heldLine) +
       exRows.map(function (r) {
         return '<div class="fmt" data-fmt="' + r.key + '"' + (r.copy ? ' data-copy="' + r.copy + '"' : '') + '><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + esc(r.name) + '</div><div class="note u-small">' + esc(r.ready ? r.note : r.why || r.note) + '</div>' +
           (r.copyNote && r.ready ? '<div class="note u-small" data-copy-note>' + esc(r.copyNote) + '</div>' : '') +

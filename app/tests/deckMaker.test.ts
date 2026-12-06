@@ -7551,6 +7551,8 @@ test('UX review 1-2: after Undo the line reads as built (no chips, no rewrite li
   t.p.m.click({ partEdit: 's04.b0' }); t.el.textContent = 'Second words.'; t.p.m.click({ partDone: '1' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<span class="note">Saved. The slide shows your words.</span><button type="button" class="btn sm" data-part-undo="s04.b0">Undo</button>'))
+  assert.match(boothCol(t.h()), /<\/section><div class="bupd-foot" data-update-files-foot="ready"><span class="note">\d+ changes not in the downloads yet<\/span><span aria-hidden="true">·<\/span><button type="button" class="btn sm go" data-update-files-go="1"[^>]*>Update the files<\/button><\/div>/, 'item 4: the part view’s foot carries Update the files')
+  assert.equal(t.p.m.toastEl.textContent, 'Saved. The slide shows your words now.', 'no trip back to the whole deck')
   t.p.m.click({ partUndo: 's04.b0' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<p class="ptext" data-part-text>First words.</p>') && v[2].includes('<span class="pill plain">Not in the files yet</span><span class="pill plain">Your words</span>'))
