@@ -644,7 +644,7 @@ def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, p
             elif name == "deck.pdf":
                 (out / name).unlink(missing_ok=True)
         deck, findings, placed = final["deck"], final["findings"], (final.get("placed") or placed)
-        rep["validation"] = validate.summary(findings)
+        rep["validation"] = validate.summary(findings, deck)
         render_web.render(deck, inp, out / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan,
                           icons=final.get("icons"), clean=a.clean_export)
         if a.hyperframes:
@@ -1998,7 +1998,7 @@ def main(argv=None):
     for x in plan_issues:   # the six slot and layout names, warn (slot_missing on a required slot: error)
         findings.append({k: v for k, v in (("check", x["check"]), ("level", x["level"]), ("slide", x["slide"]), ("slot", x.get("slot")),
                                            ("message", x["message"]), ("evidence", x.get("evidence"))) if v is not None})
-    rep["validation"] = validate.summary(findings)
+    rep["validation"] = validate.summary(findings, deck)
     ws = validate.weight_share_report(deck)   # the buyer's weights against the words spent on each criterion: record only
     if ws["rows"]:
         rep["weight_share"] = ws
@@ -2053,7 +2053,7 @@ def main(argv=None):
         for f in pic_findings:
             f["slide_no"] = deck["order"].index(f["slide"]) + 1
         findings.extend(pic_findings)
-        rep["validation"] = validate.summary(findings)
+        rep["validation"] = validate.summary(findings, deck)
         (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     rep["stages"]["render_pptx"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
 

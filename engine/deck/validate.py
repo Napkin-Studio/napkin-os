@@ -899,8 +899,13 @@ def _images(sl: dict, sid: str, deck: dict, audience: str, add) -> None:
         add("image_rights", "warn", sid, "the territory run was not checked against this deck's brief (give --brief to from_territory)")
 
 
-def summary(F: list) -> dict:
-    """Counts by check and level, and whether the gate passes (no errors)."""
+def summary(F: list, deck: dict | None = None) -> dict:
+    """Counts by check and level, and whether the gate passes (no errors).
+
+    With ``deck``, the counts cover what is presented: a finding on a slide held in the reserve (never shown) stays in ``F`` (validation.json,
+    the needs-you list and the report keep it as data) but is not in the headline counts, so a deck never says 'N errors' for slides nobody sees."""
+    held = reserve_slides(deck) if deck else {}
+    F = [f for f in F if f.get("slide") not in held]
     out = {"errors": sum(f["level"] == "error" for f in F), "warnings": sum(f["level"] == "warn" for f in F), "by_check": {}}
     for f in F:
         out["by_check"].setdefault(f["check"], {"error": 0, "warn": 0})[f["level"]] += 1

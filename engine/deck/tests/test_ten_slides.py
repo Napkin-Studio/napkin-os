@@ -653,3 +653,22 @@ def test_fold_asks_keeps_a_stated_date_and_says_it_once():
 def finish_blocks(date):
     from deck import finish
     return finish.close_blocks("You do the love", date, True)
+
+
+def test_the_headline_counts_cover_presented_slides_only(cap_on):
+    """A finding on a reserve slide stays in the findings (data) but is not in the summary, the app's validation or the done line."""
+    from deck import run_state
+    deck = _build()
+    inp = _inp()
+    it = deck["reserve"][0]
+    it["slide"]["blocks"].append({"kind": "text", "text": "Sales rose 4817 percent", "basis": "sourced", "refs": []})
+    F = validate.run(deck, inp)
+    held = [f for f in F if f["slide"] == it["id"] and f["level"] == "error"]
+    assert held   # the reserve slide's own errors exist as data
+    shown = [f for f in F if f["slide"] != it["id"]]
+    assert validate.summary(F, deck)["errors"] == sum(f["level"] == "error" for f in shown)
+    assert validate.summary(F)["errors"] == len(held) + sum(f["level"] == "error" for f in shown)   # no deck: every finding, as before
+    app = run_state.validation_summary(F, deck)
+    assert app["errors"] == sum(f["level"] == "error" for f in shown) and it["id"] not in app["findings"]
+    assert run_state.validation_summary(F)["errors"] == app["errors"] + len(held)
+    assert f"found {app['errors']} error" in run_state.done_line(deck, {"validation": validate.summary(F, deck)})["summary"]
