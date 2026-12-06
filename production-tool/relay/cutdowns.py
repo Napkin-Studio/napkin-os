@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 import brief as briefs
+import job_context
 
 MIN_WINDOW_S = 1.0    # no shot shorter than this in a cutdown
 SHOT_S = 2.5          # the passthrough keeps about one shot for each 2.5 s
@@ -43,7 +44,7 @@ MAX_CUT_SIDE = 1920   # a cutdown is rendered at its delivery size, at most this
 ALEPH_RATIOS = ("16:9", "4:3", "3:2", "1:1", "2:3", "3:4", "9:16", "21:9")
 OUTPAINT_PROMPT = ("Continue the scene beyond its edges; keep everything inside exactly as it is. "
                    "Match its light, colour, grain and motion. No text, no letters, no logos.")
-PROMPT_VERSION = "cutter.v2"  # cutter.v1 stays bundled: ModelCutter(port, prompt_version="cutter.v1") rolls back (v2: the brief)
+PROMPT_VERSION = "cutter.v3"  # cutter.v1 and v2 stay bundled: ModelCutter(port, prompt_version="cutter.v2") rolls back (v2: the brief; v3: the beats' timing, the supers and the brand rules, features/claude-layer.clan)
 PURPOSE = "cutdown"
 PROMPTS = Path(__file__).parent / "prompts"
 MAX_STILLS = 36       # pictures Claude sees for one plan, at most (the model port's own MAX_IMAGES, 20, caps it again)
@@ -53,6 +54,13 @@ MAX_STILLS = 36       # pictures Claude sees for one plan, at most (the model po
 CUT_PLAN_S = 45.0
 ROOM_S = 52.0
 STILL_PX = 384        # each still's longer side for the plan: enough to place a subject, fewer tokens to read (R4-F4)
+# The plan on Opus at medium (features/claude-layer.clan, item 15): it thinks, and the thinking counts against MAX_TOKENS.
+PLAN_MAX_TOKENS = 10000
+PLAN_EFFORT = "medium"  # absent config.director.efforts.cutdown (owner 2026-12-06: medium for every step)
+# A spoken beat's length by the band's rule (writer.rough_seconds): 2.5 words a second, never under MIN_LINE_S.
+LINE_KINDS = ("line", "vo")
+WORDS_PER_S = 2.5
+MIN_LINE_S = 0.5
 CENTRE = {"x": 0.35, "y": 0.15, "w": 0.30, "h": 0.70}  # the passthrough's subject, in 0-1 of the frame
 
 
@@ -204,6 +212,10 @@ def settle_lengths(shots: list[dict], answers: list[dict], lengths: list[float],
             keep.add(pick["shotId"])
             added.add(pick["shotId"])
             windows, over = fit_windows(shots, keep, length)
+        # Never cut inside a spoken line (features/claude-layer.clan, item 6): a window that would is held to the line's
+        # end where the take has it; otherwise its reason says so.
+        windows, held, added_s = hold_lines(shots, windows)
+        over = _r(over + added_s)
         win = {w["shotId"]: w for w in windows}
         beats = []
         for s in shots:
@@ -213,6 +225,9 @@ def settle_lengths(shots: list[dict], answers: list[dict], lengths: list[float],
             w = win.get(s["shotId"])
             why = ("Kept to fill the length." if s["shotId"] in added and w
                    else (b or {}).get("why") or ("Dropped to fit the length." if not w else "Kept."))
+            if w and held.get(s["shotId"]):
+                note = held[s["shotId"]]
+                why = f"{why[:max(0, 299 - len(note))].rstrip()} {note}".strip()
             beats.append({"shotId": s["shotId"], "keep": bool(w), "why": why[:300],
                           "inS": w["inS"] if w else _r(float(s.get("inS") or 0)),
                           "outS": w["outS"] if w else _r(float(s["outS"]))})
@@ -226,6 +241,44 @@ def settle_lengths(shots: list[dict], answers: list[dict], lengths: list[float],
             entry["why"] = why[:400]
         out.append(entry)
     return out
+
+
+def line_span(beat: dict) -> tuple[float, float]:
+    """A spoken beat's span in shot time: from its at_s for as long as its words take at WORDS_PER_S (writer's rule)."""
+    start = float(beat.get("at_s") or 0)
+    return start, start + max(MIN_LINE_S, len(str(beat.get("text") or "").split()) / WORDS_PER_S)
+
+
+def hold_lines(shots: list[dict], windows: list[dict]) -> tuple[list[dict], dict[str, str], float]:
+    """The windows with none ending inside a spoken line or VO (a `line` or `vo` beat, in shot time from the shot's
+    inS): such a window is held to the line's end when the take has it (its handles), and its shot's reason says so;
+    when the take ends first, the window stays and the reason says it cuts into a line. Returns the windows, a note
+    per shot, and the seconds the holds added."""
+    by_id = {s["shotId"]: s for s in shots}
+    out, notes, added = [], {}, 0.0
+    for w in windows:
+        s = by_id.get(w["shotId"]) or {}
+        ins = float(s.get("inS") or 0)
+        take_end = float(s.get("takeS") or s.get("outS") or w["outS"])
+        out_s = float(w["outS"])
+        note = None
+        for b in sorted((b for b in s.get("beats") or [] if b.get("kind") in LINE_KINDS), key=lambda b: float(b.get("at_s") or 0)):
+            a, z = (ins + t for t in line_span(b))
+            if not (a < out_s - FRAME_S and z > out_s + FRAME_S):
+                continue
+            words = " ".join(str(b.get("text") or "").split())
+            said = f"\u201c{words[:60]}{'…' if len(words) > 60 else ''}\u201d"
+            if z <= take_end + 1e-6:
+                added += z - out_s
+                out_s = z
+                note = f"Held to the end of the line {said}."
+            else:
+                note = f"Cuts into a line: {said} runs past the end of the take."
+                break
+        out.append({**w, "outS": _r(out_s)} if out_s != float(w["outS"]) else w)
+        if note:
+            notes[w["shotId"]] = note
+    return out, notes, _r(added)
 
 
 # ── crops ───────────────────────────────────────────────────────────────────
@@ -343,7 +396,7 @@ class PassthroughCutter:
     prompt_version = PROMPT_VERSION
     sees_images = False
 
-    def plan(self, req: dict, fetch=None) -> dict:
+    def plan(self, req: dict, fetch=None, **_) -> dict:
         cut = req["input"]["cutdown"]
         shots = _shots_of(cut)
         answers = []
@@ -363,17 +416,23 @@ class ModelCutter:
     prompt_version = PROMPT_VERSION
     sees_images = True
 
-    def __init__(self, port, prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION):
+    def __init__(self, port, prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION, model=None):
+        """`model`: the id to ask, read at each plan (make() passes the director's per-click model, Opus); None: the
+        port's own route (the tests)."""
         self.port = port
+        self._model = model
         self.prompt_version = prompt_version
         self.system = (prompt_dir / f"{prompt_version}.md").read_text()
         self.schema = output_schema()
 
     @property
     def model(self) -> str:
+        if self._model:
+            return self._model()
         return getattr(self.port, "vision_model", None) or getattr(self.port, "model", "unknown")
 
-    def plan(self, req: dict, fetch=None) -> dict:
+    def plan(self, req: dict, fetch=None, *, effort: str | None = None) -> dict:
+        """`effort`: config.director.efforts.cutdown, else PLAN_EFFORT."""
         from cards import downscale
         from director.model import Usage
 
@@ -401,6 +460,13 @@ class ModelCutter:
             payload_shots.append({**{k: v for k, v in s.items() if k != "stills"}, "pictures": seen})
         payload = {"shots": payload_shots, "lengths": cut["lengths"],
                    "aspects": [f"{a['w']}:{a['h']}" for a in cut.get("aspects") or []]}
+        # The film's on-screen words and when they show, in master time (each shot keeps its own timed beats).
+        if cut.get("supers"):
+            payload["supers"] = cut["supers"]
+        # The brand's rules and imagery, cut to the cutdown budget (job_context.py).
+        ctx = job_context.for_op("cutdown", {"context": req["input"]["context"]} if req["input"].get("context") else {})
+        if ctx.get("context"):
+            payload["context"] = ctx["context"]
         # A linked brief, cut to the cutdown's budget (features/brief-node.clan): its mandatories first.
         briefed = briefs.for_op("cutdown", {"brief": req["input"].get("brief")} if req["input"].get("brief") else {})
         if briefed.get("brief"):
@@ -409,11 +475,13 @@ class ModelCutter:
         usage = Usage()
         port = plan_port(self.port, ROOM_S - (t0 - started))
         try:
-            # Effort low, as a frame's: the plan is a choice of beats and boxes, not writing (live R4-F4: the call
-            # timed out on the client at 20 s twice; CloudWatch APITimeoutError at ~41 s).
+            # One try of up to CUT_PLAN_S (live R4-F4: the call timed out on the client at 20 s twice). On the per-click
+            # model (Opus) at medium unless config says otherwise (features/claude-layer.clan, item 15).
+            model = self._model() if self._model else None
             answer = port.call(PURPOSE, self.system, payload, self.schema, usage=usage,
                                attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
-                               max_tokens=4000, effort="low")
+                               max_tokens=PLAN_MAX_TOKENS, effort=effort or PLAN_EFFORT,
+                               **({"model": model} if model else {}))
         except Exception as e:
             # What Dex spent before it failed is still Claude's cost on this job (F21; R4-F4 had none).
             e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
@@ -485,7 +553,7 @@ def make(director) -> PassthroughCutter | ModelCutter:
     """Dex's cutter on the director's model port, or the passthrough when the relay has no model."""
     inner = getattr(director, "director", director)
     port = getattr(inner, "port", None)
-    return PassthroughCutter() if port is None else ModelCutter(port)
+    return PassthroughCutter() if port is None else ModelCutter(port, model=lambda: inner.per_click_model)
 
 
 # ── type layers for a film ──────────────────────────────────────────────────
