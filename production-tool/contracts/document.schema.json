@@ -895,6 +895,15 @@
           "type": "string",
           "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$",
           "description": "The Video whose own shot list this is (decided 2026-10-15): set when the shots were planned straight from the script into that Video. With implicit it needs no renders link; shown as a node, deleting the node puts the shots back in the Video (implicit again) instead of deleting them."
+        },
+        "continuity": {
+          "$ref": "common.schema.json#/$defs/continuity",
+          "description": "The continuity sheet from the shot list that planned these shots (features/claude-layer.clan): frames and clips read it as Look lines. Added 2026-12-06 (additive)."
+        },
+        "continuity_job": {
+          "type": "string",
+          "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$",
+          "description": "The shot_list job the sheet came from."
         }
       },
       "required": [

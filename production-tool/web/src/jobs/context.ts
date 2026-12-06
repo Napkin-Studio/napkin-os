@@ -23,25 +23,32 @@ type Doc = ProductionDocument
 
 /** The ops whose director reads input.context: the relay cuts it for exactly these (relay/job_context.py BUDGET; a
  *  relay test compares the lists). A view (the same character turned) reads none. */
-export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'resize']
+export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'write', 'cutdown', 'resize']
 
 /** Per op: the characters of context its director reads in all, and the kinds it keeps, in order: the relay's
  *  job_context.BUDGET, mirrored (a relay test compares them, op for op). The size planner reads the most (owner
- *  2026-12-06, features/art-director.clan decision B): the brand, then the notes and documents linked to the set. */
+ *  2026-12-06, features/art-director.clan decision B): the brand, then the notes and documents linked to the set. Picture
+ *  ops read the brand's imagery and palette before its tone; writing ops keep the tone first (features/claude-layer.clan).
+ *  edit_plan is not an op: the edit planner (a region_edit with input.editPlan) reads it. */
 export const CONTEXT_BUDGET: Record<string, readonly [number, readonly JobContext['kind'][]]> = {
-  generate: [600, ['brand_rule', 'palette', 'typography', 'document']],
-  frame: [600, ['brand_rule', 'palette', 'typography', 'document']],
-  frame_edit: [300, ['brand_rule', 'palette', 'typography']],
-  region_edit: [300, ['brand_rule', 'palette', 'typography']],
-  clip: [300, ['brand_rule', 'palette']],
-  clip_edit: [240, ['brand_rule', 'palette']],
-  clip_patch: [160, ['brand_rule']],
-  shot_list: [900, ['brand_rule', 'document']],
-  resize: [2400, ['brand_rule', 'palette', 'typography', 'note', 'document']],
+  generate: [600, ['imagery', 'palette', 'brand_rule', 'typography', 'document']],
+  frame: [600, ['imagery', 'palette', 'brand_rule', 'typography', 'document']],
+  frame_edit: [400, ['note', 'imagery', 'palette', 'brand_rule', 'typography']],
+  region_edit: [400, ['note', 'imagery', 'palette', 'brand_rule', 'typography']],
+  clip: [300, ['imagery', 'brand_rule', 'palette']],
+  clip_edit: [240, ['imagery', 'brand_rule', 'palette']],
+  clip_patch: [160, ['imagery', 'brand_rule']],
+  shot_list: [900, ['brand_rule', 'imagery', 'document']],
+  write: [900, ['brand_rule', 'imagery', 'document']],
+  cutdown: [400, ['brand_rule', 'imagery']],
+  edit_plan: [1600, ['note', 'imagery', 'palette', 'brand_rule', 'typography', 'document']],
+  resize: [2400, ['imagery', 'brand_rule', 'palette', 'typography', 'note', 'document']],
 }
 
-/** resize reads context only on the size planner's step (features/art-director.clan, slice C): a size made reads none. */
-const readsContext = (op: Op, input: Pick<JobInput, 'resize'>) => CONTEXT_OPS.includes(op) && (op !== 'resize' || input.resize?.step === 'plan')
+/** resize reads context only on the size planner's step (features/art-director.clan, slice C): a size made reads none.
+ *  A cutdown likewise only on its plan step (features/claude-layer.clan). */
+const readsContext = (op: Op, input: Pick<JobInput, 'resize' | 'cutdown'>) =>
+  CONTEXT_OPS.includes(op) && (op !== 'resize' || input.resize?.step === 'plan') && (op !== 'cutdown' || input.cutdown?.step === 'plan')
 
 /** At most this many items (the contract allows 16), each text at most TEXT_MAX, all of them at most TOTAL_MAX. */
 export const ITEMS_MAX = 16
@@ -66,7 +73,7 @@ export function brandWords(r: NamedRef): { kind: JobContext['kind']; text: strin
   return undefined
 }
 
-const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note' }
+const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note' }
 
 // ── Which brand a job reads (UAT round 3 R3-2: every brand ref went on every op, and "use only these colours" turned
 // a midday photo into a navy night with a flat coral sun) ──────────────────────────────────────────────────────────

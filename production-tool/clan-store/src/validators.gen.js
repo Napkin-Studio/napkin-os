@@ -288,7 +288,7 @@ var require_equal = __commonJS({
 
 // validators.js
 var validateDocument = validate20;
-var schema31 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://napkin.ie/production-tool/contracts/document.schema.json", "title": "Production Tool document (CLAN shared/data.yaml), contract 3", "description": "The source of truth for one project; the canvas, the editors and today's panels render it. snake_case. Every entity list is a map keyed by the entity's id (its `id` repeats the key), so a patch can name one leaf of one entity and two people never rewrite each other's work (contracts/collab.md). Every entity carries v and field_v. Order is rank, never position. Live text (shot action and direction, beat, scene and note words) lives in Yjs fragments, and checkpoint() alone writes its flat copies here. Bytes are never inline. A v2 document is refused, never read (features/contract-v3.clan).", "type": "object", "properties": { "contract_version": { "$ref": "common.schema.json#/$defs/contractVersion" }, "app": { "const": "production-tool" }, "project": { "type": "object", "description": "Who the project belongs to.", "properties": { "id": { "type": "string", "pattern": "^proj_[0-9A-HJKMNP-TV-Z]{26}$" }, "tenant_id": { "$ref": "common.schema.json#/$defs/tenantId" }, "client_id": { "type": "string", "maxLength": 64, "description": "The client (library shelf) the project is for." }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "created_by": { "$ref": "common.schema.json#/$defs/personRef" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "tenant_id", "title", "created_by", "created_at"], "additionalProperties": false }, "upstream": { "type": "object", "description": "What this project was spun off from (os-layer \xA75.2): data.upstream.<document_id>, written by the host and read-only (a patch under it is refused, napkin-host ops/edit.rs).", "additionalProperties": { "type": "object" } }, "projection": { "type": "object", "description": "HOST-WRITTEN, READ-ONLY (os-layer \xA75): the host's scalar projection of shared/facts.yaml, shared/findings.yaml and shared/sources.yaml, rebuilt after every change to a member. A spun-off project carries it (napkin-host library::with_projection); Production neither reads nor writes it, and keeps it on save. Not patched." }, "boards": { "type": "object", "propertyNames": { "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/board" }, "maxProperties": 64 }, "sketches": { "type": "object", "propertyNames": { "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/sketch" }, "maxProperties": 300 }, "scripts": { "type": "object", "propertyNames": { "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/script" }, "maxProperties": 16 }, "scenes": { "type": "object", "propertyNames": { "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/scene" }, "maxProperties": 300 }, "storyboards": { "type": "object", "propertyNames": { "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/storyboard" }, "maxProperties": 16 }, "shots": { "type": "object", "propertyNames": { "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/shot" }, "maxProperties": 300 }, "beats": { "type": "object", "propertyNames": { "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/beat" }, "maxProperties": 2400 }, "frames": { "type": "object", "propertyNames": { "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/frame" }, "maxProperties": 2e3 }, "videos": { "type": "object", "propertyNames": { "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/video" }, "maxProperties": 32 }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/generation" }, "maxProperties": 2e3 }, "renders": { "type": "object", "propertyNames": { "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/render" }, "maxProperties": 200 }, "reviews": { "type": "object", "propertyNames": { "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/review" }, "maxProperties": 1e3 }, "links": { "type": "object", "propertyNames": { "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/link" }, "maxProperties": 2e3 }, "keys": { "type": "object", "propertyNames": { "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/key" }, "maxProperties": 300 }, "refs": { "type": "object", "propertyNames": { "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/ref" }, "maxProperties": 1e3 }, "documents": { "type": "object", "propertyNames": { "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/document" }, "maxProperties": 64 }, "brand_clans": { "type": "object", "description": "Brand Clan nodes (Brand Clan phase 2, DESIGN 4a, owner 2026-11-23): each a frozen, read-only copy of one of the client's Brand Clans at the version taken. Placed for the client's default (not linked), or picked by a person; a second beside it compares two looks. Linked into a Script, Storyboard, Video or Format set (role brand), it carries downstream and the nearest link up the canvas wins for each step. Optional: a document made before it has none. Until Production is a CLAN app (Stage 2/3) the copy lives here, as a Brief node's does.", "propertyNames": { "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/brand_clan" }, "maxProperties": 8 }, "briefs": { "type": "object", "description": "Brief nodes (features/brief-node.clan, owner 2026-11-17): each a frozen, read-only copy of a Brief Maker brief's spine, made only by linking a brief or spinning one off into Production, never typed here. Several per canvas (a main film and a cut-down for another market). Optional: a document made before it has none.", "propertyNames": { "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/brief" }, "maxProperties": 16 }, "finals": { "type": "object", "description": "The pictures a person marked final (features/prod-assets-route.clan, owner 2026-11-19): what the Deck Maker and later exports take as finished work. Each names the exact picture by hash; its bytes stay out of the document (the relay's GET /assets/{sha256} serves them). Optional: a document made before it has none.", "propertyNames": { "pattern": "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/final" }, "maxProperties": 500 }, "texts": { "type": "object", "description": "Texts written on the canvas (features/canvas-text.clan, 2026-10-16): each holds its words and the canvas element it is, so a node a text is linked into reads its words without the canvas. Optional: a document made before it has none.", "propertyNames": { "pattern": "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/text" }, "maxProperties": 1e3 }, "format_sets": { "type": "object", "propertyNames": { "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/format_set" }, "maxProperties": 64 }, "sizes": { "type": "object", "propertyNames": { "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/size" }, "maxProperties": 1e3 }, "checks": { "type": "object", "propertyNames": { "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/check" }, "maxProperties": 2e3 }, "asks": { "type": "object", "propertyNames": { "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/ask" }, "maxProperties": 500 }, "suggestions": { "type": "object", "propertyNames": { "pattern": "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/suggestion" }, "maxProperties": 500 }, "spin_ins": { "type": "object", "propertyNames": { "pattern": "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/spin_in" }, "maxProperties": 32 }, "jobs": { "type": "object", "propertyNames": { "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/job" }, "maxProperties": 3e3 }, "stale": { "type": "object", "propertyNames": { "pattern": "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/stale" }, "maxProperties": 2e3 }, "exports": { "type": "object", "propertyNames": { "pattern": "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/export" }, "maxProperties": 200 }, "assets": { "type": "object", "description": "Files, keyed by their sha256.", "propertyNames": { "$ref": "common.schema.json#/$defs/sha256" }, "additionalProperties": { "$ref": "#/$defs/asset" }, "maxProperties": 5e3 } }, "required": ["contract_version", "app", "project", "assets", "boards", "sketches", "scripts", "scenes", "storyboards", "shots", "beats", "frames", "videos", "generations", "renders", "reviews", "links", "keys", "refs", "documents", "format_sets", "sizes", "checks", "asks", "suggestions", "spin_ins", "jobs", "stale", "exports"], "additionalProperties": false, "$defs": { "v": { "type": "integer", "minimum": 1, "description": "The entity's version: every applied patch batch that touches it adds one (PatchBus)." }, "field_v": { "type": "object", "description": "For each leaf written since the entity was created, the entity version that wrote it, keyed by the leaf's path inside the entity with '/' between parts (camera/size, edl/edl_X/pick/current). A set whose base_version is older than its leaf's field_v is a conflict.", "propertyNames": { "pattern": "^[a-z_0-9]+(/[A-Za-z_0-9]+)*$", "maxLength": 128 }, "additionalProperties": { "type": "integer", "minimum": 1 }, "maxProperties": 256 }, "prose": { "type": "object", "description": "A live-text fragment as ProseMirror JSON (clan-store/src/text/extensions.ts), at most 64 KB serialised. hydrate() rebuilds the fragment from it on another device. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text).", "properties": { "type": { "const": "doc" }, "content": { "type": "array", "maxItems": 400, "items": { "type": "object" } } }, "required": ["type"], "additionalProperties": false }, "textProblem": { "type": "object", "description": "Set by checkpoint() when live text overflows its flat field: the field keeps its last valid value, and job starts for the entity refuse with these words.", "properties": { "field": { "type": "string", "maxLength": 40 }, "length": { "type": "integer", "minimum": 0 }, "limit": { "type": "integer", "minimum": 1 }, "message": { "type": "string", "maxLength": 200 } }, "required": ["field", "length", "limit", "message"], "additionalProperties": false }, "pick": { "type": "object", "description": "Which version is current, and which are kept beside it (Keep both: ui-behaviour 3.20). A restore is a new pick decision.", "properties": { "current": { "$ref": "common.schema.json#/$defs/id" }, "alternates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" }, "maxItems": 8, "uniqueItems": true } }, "required": ["current"], "additionalProperties": false }, "libraryCopy": { "type": "object", "description": "Set when this came from, or was published to, the team library: the version this project holds. A copy, never a live link.", "properties": { "shelf": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "ver": { "type": "integer", "minimum": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["shelf", "key", "ver", "by", "at"], "additionalProperties": false }, "target": { "type": "object", "properties": { "kind": { "enum": ["ref", "frame", "generation", "render", "video", "shot", "scene", "beat", "script", "storyboard", "size", "format_set", "sketch", "document", "board", "key", "brief"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "handsOff": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/crewId" }, "maxItems": 7, "uniqueItems": true, "description": "Crew who leave this alone: a person pressed Keep mine on their suggestion, so later jobs of theirs skip it." }, "window": { "type": "object", "description": "A note's time window in whole seconds (ui-behaviour 3.13): default [floor(t)-1, ceil(t)+1], clamped, at least 2 s, never across a cut. noteWindow() in clan-store/src/time.ts and relay/time_rules.py (examples/windows.json). The time basis follows the note's target: take time for a note on a generation (target.kind generation, written from the take player), shot time otherwise; clan-store noteToTakeWindow maps either onto the generation (features/clip-moment-edit.clan).", "properties": { "from_s": { "type": "integer", "minimum": 0 }, "to_s": { "type": "integer", "minimum": 1 } }, "required": ["from_s", "to_s"], "additionalProperties": false }, "asset": { "type": "object", "description": "One file the project uses, keyed by its hash. Bytes are never inline.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["image", "video", "audio", "document", "font", "vector"] }, "mime": { "$ref": "common.schema.json#/$defs/mime" }, "bytes": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 }, "duration_s": { "type": "number", "minimum": 0 }, "pages": { "type": "integer", "minimum": 1 }, "origin": { "enum": ["uploaded", "drawn", "generated", "mock", "edited", "extracted"] }, "rights": { "enum": ["generated", "own", "licensed", "unknown"], "description": "Whether the agency may show it to a client (features/prod-assets-route.clan, 2026-11-19): generated (a provider made it for the agency: Runway's outputs land with it), own (the agency's: a drawing, or a person said so), licensed (a person said it is licensed), unknown (an upload until a person says; the Deck treats it as rights to supply). Absent: not stated (made before it, an edit, a mock); readers infer from origin." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "locations": { "type": "array", "items": { "type": "string", "pattern": "^(idb|s3|https)://" }, "maxItems": 8, "description": "Never written, ignored on read (features/production-in-library.clan): the bytes are found by sha256 alone, in this browser, then at the session's media base, then by the relay's by-hash route. Old documents may still carry it." }, "thumb": { "type": "string", "pattern": "^data:image/webp;base64,", "maxLength": 5500 } }, "required": ["sha256", "kind", "mime", "origin"], "additionalProperties": false }, "board": { "type": "object", "description": "An art board: an Excalidraw frame with a purpose (ui-behaviour 3.2).", "properties": { "id": { "type": "string", "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 80, "minLength": 1 }, "purpose": { "enum": ["script", "character", "location", "reference", "product", "storyboard", "video", "sketches", "brand", "formats", "none"] }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "name_prefix": { "$ref": "common.schema.json#/$defs/key" }, "source": { "type": "object", "description": "A Brand board made from a brand book: the Document it reads.", "properties": { "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["document_id"], "additionalProperties": false }, "library": { "$ref": "#/$defs/libraryCopy" } }, "required": ["id", "v", "field_v", "title", "purpose", "rank"], "additionalProperties": false }, "sketch": { "type": "object", "description": "A ratio-locked sketch area (ui-behaviour 3.7). Its strokes stay on the canvas.", "properties": { "id": { "type": "string", "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "format": { "$ref": "common.schema.json#/$defs/formatRef" }, "board_id": { "type": "string", "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "drawn_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "aspect", "drawn_by"], "additionalProperties": false }, "script": { "type": "object", "description": "A script. Its text lives in its scenes, shots and beats; its order in their ranks.", "properties": { "id": { "type": "string", "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 } }, "required": ["id", "v", "field_v", "title", "target_s"], "additionalProperties": false }, "scene": { "type": "object", "description": "A scene of a script. Its fragment (scenes/<id>) holds only script text no shot owns yet.", "properties": { "id": { "type": "string", "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "script_id": { "type": "string", "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "heading": { "type": "string", "maxLength": 200 }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 2e4, "description": "The scene's unplanned text, flat. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" } }, "required": ["id", "v", "field_v", "script_id", "rank", "heading"], "additionalProperties": false }, "storyboard": { "type": "object", "description": "A storyboard: shots in rank order. A script drives it through a link.", "properties": { "id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "implicit": { "type": "boolean", "description": "Planned straight from a script for a Video (ui-behaviour 3.5): owned by the Video, with no canvas node until it is shown. Its shots are that Video's timeline, shown and edited in the Video editor. Make a storyboard from these shots clears it and puts the node on the canvas." }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The Video whose own shot list this is (decided 2026-10-15): set when the shots were planned straight from the script into that Video. With implicit it needs no renders link; shown as a node, deleting the node puts the shots back in the Video (implicit again) instead of deleting them." } }, "required": ["id", "v", "field_v", "title", "ratio", "target_s"], "additionalProperties": false }, "shot": { "type": "object", "description": "One shot of a storyboard. Camera, duration, rank and status are single-value fields; action, direction and the refs come from its live text (shots/<id>).", "properties": { "id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "storyboard_id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "kind": { "enum": ["shot", "end_card"], "description": "end_card: the last clip, edited like any shot (Graphic \xB7 Static)." }, "scene_id": { "type": "string", "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1 }, "camera": { "$ref": "common.schema.json#/$defs/camera" }, "status": { "enum": ["planned", "needs_review", "locked"], "description": "Gates today's Video stage." }, "pick": { "$ref": "#/$defs/pick" }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "action": { "type": "string", "maxLength": 600, "description": "What happens. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "direction": { "type": "string", "maxLength": 4e3, "description": "Performance direction. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "refs": { "type": "array", "items": { "anyOf": [{ "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, { "type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }] }, "maxItems": 14, "uniqueItems": true, "description": "What the shot's text mentions, by id: a ref (one look, @maya_laughing) or a key (the whole character, @maya: its front and up to 3 other views). Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "text_problem": { "$ref": "#/$defs/textProblem" }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "direction_condensed": { "type": "object", "description": "Dex's condensed direction for models that read 1,000 characters (Veo 3.1). Written only by Dex's job; read-only to people.", "properties": { "text": { "type": "string", "maxLength": 1e3 }, "from_hash": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["text", "from_hash", "job_id"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "storyboard_id", "rank", "kind", "duration_s", "camera", "status"], "additionalProperties": false }, "beat": { "type": "object", "description": "A timed row inside a shot (ui-behaviour 3.10): a moment, a line, VO, music, a sound or a camera change. Its words live in beats/<id>.", "properties": { "id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "speaker": { "type": "string", "maxLength": 60 }, "parenthetical": { "type": "string", "maxLength": 80 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A line tied to a moment: moving either writes both in one batch." }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 500, "description": "The beat's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" } }, "required": ["id", "v", "field_v", "shot_id", "rank", "at_s", "kind"], "additionalProperties": false }, "frame": { "type": "object", "description": "A still version: a storyboard frame (shot_id), a frame made from a sketch area (sketch_id), a size of a format set (size_id), or a version of a picture on the canvas (node; features/edit-canvas-pictures.clan).", "properties": { "id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "sketch_id": { "type": "string", "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "size_id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId", "description": "The canvas picture (its pic or gen node id) this is a version of. v1 is kind original: the picture as it was before its first edit." }, "picked_at": { "type": "string", "format": "date-time", "description": "A canvas picture's version: when it was made or picked. The picture shows its version with the latest picked_at (ties: the higher version)." }, "version": { "type": "integer", "minimum": 1 }, "parent_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["generated", "mock", "edited", "original"], "description": "original: v1 of a canvas picture (node), the picture as it was on the canvas; no crew made it." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "model": { "type": "string", "maxLength": 120 }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "edits": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string", "maxLength": 40, "minLength": 1 }, "params": { "type": "object" } }, "required": ["op"], "additionalProperties": false }, "maxItems": 64, "description": "The image editor's non-destructive op list that made an edited frame." }, "cropped_to": { "type": "object", "description": "The model's output was not exactly the ratio, so it was centre-cropped ('1344\xD7756 \xB7 cropped to 16:9').", "properties": { "from": { "$ref": "common.schema.json#/$defs/aspect" }, "to": { "$ref": "common.schema.json#/$defs/aspect" } }, "required": ["from", "to"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "version", "kind", "asset"], "additionalProperties": false, "not": { "anyOf": [{ "required": ["shot_id", "sketch_id"] }, { "required": ["shot_id", "size_id"] }, { "required": ["sketch_id", "size_id"] }, { "required": ["node", "shot_id"] }, { "required": ["node", "sketch_id"] }, { "required": ["node", "size_id"] }] }, "allOf": [{ "if": { "properties": { "kind": { "const": "original" } }, "required": ["kind"] }, "then": { "required": ["node"], "not": { "required": ["crew"] } }, "else": { "required": ["crew"] } }, { "if": { "required": ["picked_at"] }, "then": { "required": ["node"] } }] }, "generation": { "type": "object", "description": "One generation (a take): everything Make produced, uploaded or rendered, each once (features/make-and-edit.clan). A regeneration is a new generation beside its parent, never an overwrite: parent_id and delta say what changed. A box made together is one generation whose segments say where each shot is in it. The full request stays on the relay with its job (held server-side); the document keeps its summary (inputs). Never deleted to make room. No price is kept here: costs are in History (jobs).", "properties": { "id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["clip", "together", "change", "patch", "feel", "combine", "extend", "upload", "render"], "description": "clip: one shot made (op clip). together: a box of shots made as one video (clip mode take or take_refs). change: a new take from a parent with its delta (camera, words), made whole again. patch: a parent with a moment made again (clip_patch), same length. feel: a parent restyled whole (clip_edit). combine: clips and pictures made into one (P4). extend: a parent made longer (P3). upload: footage a person brought. render: an ad render (P2: renders stay in renders until the Bin moves them)." }, "parent_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The generation it was made from (change, patch, feel, extend)." }, "delta": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/generationDelta" }, "description": "What changed from the parent, the parent's request otherwise kept. Empty or absent on a first take." }, "label": { "type": "string", "maxLength": 120, "description": "The one-line change label a take shows ('Camera: handheld (shot 3)', 'Shirt red 0:00-0:02'). Absent: the web derives it from kind and delta ('First take')." }, "inputs": { "type": "object", "description": "A summary of what the request carried, for the Keeps line and lineage; the request itself is on the relay (Job._req). Fields absent when unknown (a migrated take keeps only its model, quality, size and length).", "properties": { "frames": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "role": { "enum": ["start", "end", "still"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["role", "asset"], "additionalProperties": false } }, "refs": { "type": "array", "maxItems": 14, "items": { "type": "object", "properties": { "name": { "$ref": "common.schema.json#/$defs/refName" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "role": { "$ref": "common.schema.json#/$defs/refRole" } }, "required": ["asset"], "additionalProperties": false } }, "words": { "type": "string", "maxLength": 4e3 }, "camera": { "type": "object", "description": "Each shot's camera as sent, by shot id.", "propertyNames": { "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/camera" }, "maxProperties": 100 }, "model": { "type": "string", "maxLength": 120 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality" }, "size": { "type": "string", "pattern": "^[0-9]+(p|K)$" }, "length_s": { "type": "number", "minimum": 0, "maximum": 600 }, "sources": { "type": "array", "maxItems": 8, "description": "combine: the clips used, each with its window.", "items": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["asset"], "additionalProperties": false } } }, "additionalProperties": false }, "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The box (video.runs) it was made for: one box, one generation at a time. Absent: not in a box." }, "shot_ids": { "type": "array", "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "description": "The shots it shows, in order. Empty: footage not tied to a shot (combine, upload)." }, "segments": { "type": "array", "maxItems": 100, "description": "Where each shot is in it (a box made together): in_s and out_s in its own time. by: prompt (the planned cut times), detected (the relay's take_cuts), human (a person moved it). Absent or empty: one shot, the whole of it.", "items": { "type": "object", "properties": { "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "by": { "enum": ["prompt", "detected", "human"] } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "patched": { "type": "array", "maxItems": 16, "description": "The stretches made again by Fix this moment (a patch and the patches before it), in its own time: in_s, out_s, the clip_patch job and the generation that job made.", "items": { "type": "object", "properties": { "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["in_s", "out_s", "job_id"], "additionalProperties": false } }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "duration_s": { "type": "number", "minimum": 0, "maximum": 600 }, "state": { "enum": ["making", "ready", "failed"], "description": "making: its job runs (the Bin shows a placeholder). ready: asset is there. failed: nothing was made (kept so the stack shows what was tried)." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "mock": { "const": true, "description": "A mock take: labelled everywhere, never final." }, "end": { "type": "object", "description": "The frame the generation was made to land on (features/connected-video.clan): next_storyboard, the next shot's storyboard frame (frame_id), sent as the clip's last frame on a continue join; none, no last frame. An end-framed take is retimed whole into its slot (stitch fit speed), never cut from its head. Absent: none.", "properties": { "kind": { "enum": ["next_storyboard", "none"] }, "frame_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0, "description": "Where in it it reached that frame (the job's landS): the clip is used up to and including the frame at at_s, retimed into its slot, and what the model made after it is left out." }, "score": { "type": "number", "minimum": -1, "maximum": 1, "description": "How closely that frame matches the one given (the job's landScore, SSIM)." } }, "required": ["kind"], "additionalProperties": false }, "created_at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef", "description": "Who asked for it." } }, "required": ["id", "v", "field_v", "kind", "shot_ids", "state", "created_at", "by"], "allOf": [{ "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] }, "then": { "required": ["asset", "duration_s"] } }, { "if": { "properties": { "kind": { "enum": ["change", "patch", "feel", "extend"] } }, "required": ["kind"] }, "then": { "required": ["parent_id"] } }], "additionalProperties": false }, "video": { "type": "object", "description": "A video: its timeline (the cut, the Edit room), its boxes (runs, the Make room) and its ad renders (features/make-and-edit.clan).", "properties": { "id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality", "description": "The project's default quality for this video's clips (features/clip-quality.clan); a send may pick another. Absent: standard." }, "pick": { "$ref": "#/$defs/pick" }, "timeline": { "type": "object", "description": "The cut (the Edit room): items keyed by id, each a clip on V1 or V2 or a text. Written item by item (timeline/<item>, timeline/<item>/<field>; contracts/collab.md \xA77). It replaced edl (features/make-and-edit.clan): clips point at generations, never at shots.", "propertyNames": { "pattern": "^item_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/timelineItem" }, "maxProperties": 300 }, "end_card": { "$ref": "#/$defs/endCard" }, "join": { "enum": ["film", "shots"], "description": "How shots join (features/connected-video.clan, behind flags.connectedVideo): film (As one film: Make clips plans runs of takes and landing frames) or shots (Shot by shot: each clip alone, as before). Absent: film where the flag is on." }, "runs": { "type": "object", "description": "The boxes (runs) the planner made: one box is one generation at a time (its generations name it as box_id) (features/connected-video.clan): the shots made together and how. shot_ids: the run's shots in order. mode: take (one generation of them all), take_refs (one generation from references, no frame), frames (a clip per shot, landing on the next frame on continue joins) or alone. model: the clip model it runs on. state: planned, running, done or failed. job_id: the take's job (take and take_refs). planned_by: crew (Dex's plan) or human (a person's join change re-planned it).", "propertyNames": { "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "object", "properties": { "shot_ids": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "mode": { "enum": ["take", "take_refs", "frames", "alone"] }, "model": { "type": "string", "maxLength": 120 }, "state": { "enum": ["planned", "running", "done", "failed"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "planned_by": { "enum": ["crew", "human"] } }, "required": ["shot_ids", "mode", "model", "state", "planned_by"], "additionalProperties": false }, "maxProperties": 100 } }, "required": ["id", "v", "field_v", "title", "ratio", "timeline"], "additionalProperties": false }, "render": { "type": "object", "description": "An ad render of a video: a version Edie made.", "properties": { "id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "version": { "type": "integer", "minimum": 1 }, "parent_id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["id", "v", "field_v", "video_id", "version", "asset", "job_id"], "additionalProperties": false }, "review": { "type": "object", "description": "A note on a frame, generation, render, ref or video; with a region it is a box, with at_s it has a window. Its words live in reviews/<id>.", "properties": { "id": { "type": "string", "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["frame", "generation", "render", "ref", "video"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "render_id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0 }, "window": { "$ref": "#/$defs/window" }, "region": { "$ref": "common.schema.json#/$defs/region" }, "still": { "$ref": "common.schema.json#/$defs/sha256" }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "by": { "$ref": "common.schema.json#/$defs/actorRef" }, "state": { "enum": ["open", "resolved"] }, "resolved_by_job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "fixed_in_render": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 1e3, "description": "The note's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "target", "by", "state", "created_at"], "additionalProperties": false, "dependentRequired": { "at_s": ["window"], "window": ["at_s"] } }, "link": { "type": "object", "description": "A link between two nodes (ui-behaviour 3.4): the only record of drives, renders, inputs, brand and master. Allowed by common linkRule.", "properties": { "id": { "type": "string", "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "from": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "to": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "role": { "$ref": "common.schema.json#/$defs/linkRole" }, "label": { "type": "string", "maxLength": 80 } }, "required": ["id", "v", "field_v", "from", "to", "role"], "additionalProperties": false }, "key": { "type": "object", "description": "A solid reference key: one character, place or object. Its refs are its variants.", "properties": { "id": { "type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "role": { "$ref": "common.schema.json#/$defs/refRole" }, "library": { "$ref": "#/$defs/libraryCopy" } }, "required": ["id", "v", "field_v", "key", "role"], "additionalProperties": false }, "ref": { "type": "object", "description": "A named reference: key_variant and what it holds for its role (refRoleTable payload: image, swatches, font, rule or document).", "properties": { "id": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "variant": { "$ref": "common.schema.json#/$defs/variant" }, "role": { "$ref": "common.schema.json#/$defs/refRole" }, "label": { "type": "string", "maxLength": 60 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "swatches": { "type": "array", "items": { "type": "object", "properties": { "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "name": { "type": "string", "maxLength": 40 } }, "required": ["hex"], "additionalProperties": false }, "maxItems": 24 }, "font": { "type": "object", "properties": { "family": { "type": "string", "maxLength": 80, "minLength": 1 }, "use": { "type": "string", "maxLength": 80 }, "file": { "$ref": "common.schema.json#/$defs/sha256" } }, "required": ["family"], "additionalProperties": false }, "rule": { "type": "object", "properties": { "kind": { "enum": ["do", "dont", "tone"] }, "text": { "type": "string", "maxLength": 500, "minLength": 1 }, "page": { "type": "integer", "minimum": 1 } }, "required": ["kind", "text"], "additionalProperties": false }, "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId" }, "library": { "$ref": "#/$defs/libraryCopy" }, "named_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "key", "variant", "role"], "additionalProperties": false }, "document": { "type": "object", "description": "A Document node: a file Nell reads, used as context once linked (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "file_name": { "type": "string", "maxLength": 200, "minLength": 1 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "pages": { "type": "integer", "minimum": 0 }, "excerpt": { "type": "string", "maxLength": 2e3 }, "read": { "type": "object", "properties": { "state": { "enum": ["unread", "reading", "read", "failed"] }, "pages_read": { "type": "integer", "minimum": 0 } }, "required": ["state", "pages_read"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "file_name", "asset", "pages", "read"], "additionalProperties": false }, "brand_clan": { "type": "object", "description": "A Brand Clan node: one of the client's Brand Clans (ie.napkin.brand), its published Brand Bible frozen at the version taken (docs/contracts/brand-clan.md section 8 shapes). Read-only here: the client window edits it. A newer published version shows 'Brand Clan updated \xB7 Update'; taking it is the person's decision, never automatic.", "properties": { "id": { "type": "string", "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": `The Brand Clan's name as the client window shows it ("Zero").` }, "client": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 128 }, "name": { "type": "string", "maxLength": 200 } }, "required": ["id"], "additionalProperties": false }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The Brand Clan's OS document id." }, "path": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Its library path: what GET /api/t/{tenant}/brand-clans/{path} reads." }, "app_id": { "const": "ie.napkin.brand" }, "version": { "type": "integer", "minimum": 1, "description": "kit.version as taken." }, "at": { "type": "string", "format": "date-time" }, "how": { "enum": ["default", "pick"], "description": "Placed for the client's default, or picked by a person." }, "kept": { "type": "integer", "minimum": 1, "description": "A newer version the person chose not to take." } }, "required": ["document_id", "path", "app_id", "version", "at", "how"], "additionalProperties": false }, "bible": { "type": "object", "description": "The published Brand Bible as taken: visual (logos, colours, typography), voice (tone, rules), imagery (style, bans). Asset names point into the Brand Clan document.", "properties": { "visual": { "type": "object" }, "voice": { "type": "object" }, "imagery": { "type": "object" } }, "additionalProperties": false }, "logo": { "type": "object", "description": "The Brand Clan's logo as a project picture (assets[sha256]), copied from the Brand Clan when the node is placed, swapped or updated (owner 2026-11-24). The end card and the sizes use it when the node is linked and the project has no Brand board logo; a Brand board logo still wins.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["sha256", "w", "h"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "source", "bible"], "additionalProperties": false }, "brief": { "type": "object", "description": "A Brief node (features/brief-node.clan): a Brief Maker brief's spine, frozen at the version taken. Read-only here: Open in Brief Maker to change it. When the brief changes there, the node says 'Brief changed: update?'; taking the newer version is the person's decision (one decision entry), never automatic. Linked into a Script, Storyboard, Video or Format set (role brief), the spine is in that node's scope and goes with its jobs; a brief linked into a Script carries on to the Storyboard and Video it drives unless they have one linked of their own.", "properties": { "id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 200, "minLength": 1, "description": "The brief's title when it was taken." }, "source": { "type": "object", "description": "Where it was taken from, as the OS's links keep it (clan_sdk Attached: document id, data hash, how many times taken).", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1, "description": "The brief's OS document id (its library path, doc-\u2026): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)." }, "app_id": { "enum": ["ie.napkin.brief-maker", "ie.napkin.territories"] }, "data_sha256": { "$ref": "common.schema.json#/$defs/sha256", "description": "sha256 of the brief's shared/data.yaml as taken: a brief whose data hashes otherwise has changed." }, "taken": { "type": "integer", "minimum": 1, "description": "Production's own copy counter: 1 when linked, one more on each update taken. Not the brief's version (see version)." }, "version": { "type": "integer", "minimum": 1, "description": "The brief's version as Brief Maker says it ('v2'): its approvals count, at least 1, as of the copy taken (napkin-web GET /d/{doc}/data, version)." }, "at": { "type": "string", "format": "date-time", "description": "When it was linked or last updated." }, "how": { "enum": ["link", "spinoff"], "description": "Linked from an existing brief, or spun off from Brief Maker into Production." }, "kept": { "$ref": "common.schema.json#/$defs/sha256", "description": "A newer version the person chose not to take (Keep this version): no notice again until the brief changes once more." } }, "required": ["document_id", "app_id", "data_sha256", "taken", "version", "at", "how"], "additionalProperties": false }, "spine": { "$ref": "common.schema.json#/$defs/briefSpine" }, "route": { "type": "object", "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 128 }, "version": { "type": "integer", "minimum": 1, "description": "The Territories document's version when the route was sent: its approvals at the Greenlight gate, at least 1." }, "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "thought": { "type": "string", "maxLength": 600 }, "why": { "type": "string", "maxLength": 600 }, "words": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "palette": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } }, "not": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } }, "pictures": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "caption": { "type": "string", "maxLength": 120 }, "rights": { "enum": ["generated", "own", "licensed"], "description": "As the document stated; absent reads 'Rights to supply'." }, "final": { "type": "boolean" } }, "required": ["sha256"], "additionalProperties": false } }, "mockups": { "type": "integer", "minimum": 0 }, "gaps": { "type": "integer", "minimum": 0 } }, "required": ["id", "name", "thought"], "additionalProperties": false }, "carries": { "type": "object", "description": "What a Territories node carries from before it: the brief (title and version) and the research it was made from. The brief's spine is the node's spine.", "properties": { "brief": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "v": { "type": "integer", "minimum": 1 } }, "required": ["title", "v"], "additionalProperties": false }, "research": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 } }, "required": ["title"], "additionalProperties": false } }, "additionalProperties": false }, "confidential": { "type": "array", "items": { "enum": ["insight", "proposition", "audience", "tone", "feel", "mandatories", "donts", "format"] }, "uniqueItems": true, "description": "Spine parts made from brief parts marked Confidential (owner 2026-11-13): shown in full to the agency and the client, never sent to Napkin's own records (run logs, layers, evals, training)." } }, "required": ["id", "v", "field_v", "title", "source", "spine"], "additionalProperties": false }, "final": { "type": "object", "description": "One picture a person marked final: the Final toggle on the version open in the image editor (a frame, or a canvas picture with no versions yet) or on a still size in Make all sizes. asset is the exact picture marked; a size or a picture keeps one final (marking another replaces it), and unmarking removes it. It stands until unmarked, even when what it was of is remade or removed. Added 2026-11-19 (features/prod-assets-route.clan, additive).", "properties": { "id": { "type": "string", "pattern": "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "of": { "type": "object", "description": "What it is a final of. frame: a frame version (frames[id]: a storyboard frame or a canvas picture's version). size: a size of a format set (sizes[id]). picture: a picture on the canvas with no versions yet (its canvas node's id, as format_sets[].master kind picture).", "properties": { "kind": { "enum": ["frame", "size", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$" } }, "required": ["kind", "id"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "frame" } } }, "then": { "properties": { "id": { "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" } } } }, { "if": { "properties": { "kind": { "const": "size" } } }, "then": { "properties": { "id": { "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" } } } }] }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The picture marked final: a key of assets. For a size, its delivery-size file when one was made for its picture (full.asset), else its picture." }, "version": { "type": "integer", "minimum": 1, "description": "The version shown when it was marked (a frame's version, 'v3'); 1 for a picture with no versions." }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A size's format set." }, "format": { "$ref": "common.schema.json#/$defs/formatRef", "description": "A size's format, copied when it was marked." }, "channel": { "$ref": "common.schema.json#/$defs/formatChannel", "description": "A size's lane on the Campaign board (format-packs.json), copied when it was marked." }, "at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "of", "asset", "at", "by"], "additionalProperties": false }, "text": { "type": "object", "description": "A text on the canvas (the Text tool's). Its words follow the canvas: an edit there rewrites them; a delete takes it out with its links. Linked into a node (role note), its words are that node's input words.", "properties": { "id": { "type": "string", "pattern": "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "node": { "$ref": "common.schema.json#/$defs/sceneId", "description": "The canvas element that is this text." }, "words": { "type": "string", "maxLength": 4e3, "description": "What it says, as typed (lines joined by newlines)." } }, "required": ["id", "v", "field_v", "node", "words"], "additionalProperties": false }, "format_set": { "type": "object", "description": "A Format set: a master adapted to every format of a pack or a campaign plan (ui-behaviour 3.19; features/campaign-formats.clan). It shows on the canvas as a Campaign board. Its sizes are their own entities.", "properties": { "id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "master": { "type": "object", "properties": { "kind": { "enum": ["frame", "ref", "render", "video", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$", "description": "The entity's id, or for a picture the canvas node's id (common id or sceneId)." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["kind", "id"], "additionalProperties": false, "description": "What every size is made from. picture: a picture on the canvas (its id is the canvas node's id). asset, w and h: the master's picture when the set was made (a video's: its render); protect and crop boxes are in these pixels, and a size made from another asset is out of date." }, "pack": { "type": "object", "properties": { "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "pack_version": { "type": "string", "maxLength": 40, "minLength": 1 }, "client_id": { "type": "string", "maxLength": 64 } }, "required": ["pack_id", "pack_version"], "additionalProperties": false }, "plan": { "type": "object", "description": "What was asked for in Make all sizes: one pack (kind pack, its pack id) or a campaign plan (kind plan, format-packs.json plans), with the film lengths asked for (30 \u2192 15 and 6 by default).", "properties": { "kind": { "enum": ["pack", "plan"] }, "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "lengths_s": { "type": "array", "maxItems": 8, "items": { "type": "integer", "minimum": 1, "maximum": 600 } } }, "required": ["kind", "id"], "additionalProperties": false }, "protect": { "type": "object", "description": "What must stay in every size, asked once per master (Wren: 'What must stay in every size?'). boxes: a still master's, in its pixels. generations: a film's, per generation (keyed by its id), in its pixels. keep_middle: the person chose no box; crops keep the middle. Changing it puts the crop sizes out of date, nothing else.", "properties": { "boxes": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } } }, "keep_middle": { "type": "boolean" } }, "additionalProperties": false }, "copy": { "type": "object", "description": "The words every size lays out as type layers (Edit type): the brand line, legal and the supers. Drawn by the relay and stitch, never sent to a model. A size's own words are in its layers.", "properties": { "line": { "type": "string", "maxLength": 200 }, "legal": { "type": "string", "maxLength": 600 }, "supers": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } }, "additionalProperties": false }, "planner": { "enum": ["opus", "fable"], "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)." }, "reframes": { "type": "object", "description": "A film's shots made again for a shape (phase 6), keyed <generation id>@<w>x<h> (the size's shape): Aleph 2's outpaint of the generation (new edges, at the nearest of its ratios; 4:5 at 3:4), or Remake for vertical (the shot made again at the shape on a model that carries its characters). Each is its own paid job; every size of that shape that keeps the shot uses it. Added 2026-10-16 (additive).", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, "maxProperties": 200, "additionalProperties": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "method": { "enum": ["outpaint", "remake"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "model": { "type": "string", "maxLength": 64 }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The clip it made, once landed." }, "size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The clip's pixels." } }, "required": ["generation_id", "shot_id", "aspect", "method", "job_id"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "master", "pack"], "additionalProperties": false }, "size": { "type": "object", "description": "One size of a format set: the format's values copied at creation, how it is made and where it stands (features/campaign-formats.clan). A tile on the Campaign board.", "properties": { "id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "format": { "$ref": "common.schema.json#/$defs/formatRef" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "delivery": { "$ref": "common.schema.json#/$defs/deliveryPx" }, "bleed_mm": { "type": "number", "minimum": 0, "maximum": 50 }, "safe_area": { "$ref": "common.schema.json#/$defs/safeArea" }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "media": { "enum": ["image", "video"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "status": { "enum": ["making", "ready", "look", "stale"], "description": "making: its job runs. ready. look: Jude flagged it (needs a look). stale: what it was made from changed (Update sizes). Absent: not made yet (its method waits for a later build)." }, "locked": { "type": "boolean", "description": "Locked: Update sizes, Redo and a new master never change it." }, "from_asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The master's asset it was made from: when the master's is another, the size is out of date ('Master changed \xB7 N out of date')." }, "crop": { "$ref": "common.schema.json#/$defs/pxBox", "description": "The part of the master it shows, in the master's pixels: the subject-aware crop, or the person's (Adjust crop)." }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop set it, so Update sizes keeps it." }, "plate": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)." }, "plan": { "type": "object", "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).", "properties": { "words": { "type": "string", "maxLength": 600 }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "model": { "type": "string", "maxLength": 120 }, "scene": { "type": "string", "maxLength": 600 }, "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" }, "product": { "$ref": "common.schema.json#/$defs/productPlace" }, "notes": { "type": "string", "maxLength": 600 }, "by": { "enum": ["claude", "rules"] }, "at": { "type": "string", "format": "date-time" } }, "required": ["words", "method", "by", "at"], "additionalProperties": false }, "edited": { "type": "object", "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).", "properties": { "frame": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["frame", "at"], "additionalProperties": false }, "render": { "type": "object", "description": "Facts measured when the size's picture landed, read by Jude's checks: drawn is how many type layers the relay drew on it (a logo it could not read is not drawn); look is how far its colour and tone are from the master's, 0 (the same) to 1, measured for extend and regenerate. Added 2026-11-03 (art-director, additive).", "properties": { "drawn": { "type": "integer", "minimum": 0 }, "look": { "type": "number", "minimum": 0, "maximum": 1 }, "product": { "enum": ["kept", "restored", "changed"], "description": "A regenerate with a protected product: kept (it came back as drawn), restored (the master's pixels were laid back over it) or changed (the relay could not find it: the size is flagged). Added 2026-11-23 (pt-final-and-fit, additive)." } }, "additionalProperties": false }, "full": { "type": "object", "description": "The delivery-size file Export at full size made (Magnific's upscale of the plate, the type drawn again at full size), kept so a second export spends nothing. Out of date when the plate or the type changed since (from differs from plate). Added 2026-10-16 (phase 4, additive).", "properties": { "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's asset (the typed preview) it was made for." }, "scale": { "enum": [4, 8], "description": "Magnific's scale; absent when the plate was only scaled (Magnific cannot take a side under 300 px)." } }, "required": ["from"], "additionalProperties": false }, "layers": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/typeLayerKind" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/typeLayerOverride" }, "description": "This size's changes to the type layers (Edit type), by layer." }, "length_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600, "description": "A film size's length (a cutdown: 15, 6)." }, "edl": { "type": "array", "maxItems": 100, "description": "A cutdown's edit: windows of the master's V1 clips in cut order (each a generation's in/out), each with its crop for a re-aspect (features/make-and-edit.clan: size.edl reads V1).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 }, "crop": { "$ref": "common.schema.json#/$defs/pxBox" }, "crop_keys": { "type": "array", "minItems": 2, "maxItems": 3, "description": "A slow pan (phase 6): the crop at points through the window (at 0: in, 1: out), in the generation's pixels. Wins over crop. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "at": { "type": "number", "minimum": 0, "maximum": 1 }, "box": { "$ref": "common.schema.json#/$defs/pxBox" } }, "required": ["at", "box"], "additionalProperties": false } }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop on the clip tile set it (a still box). Added 2026-10-16 (additive)." }, "take_size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The generation's pixels, which crop and crop_keys are in. Added 2026-10-16 (additive)." }, "end_card": { "type": "boolean" } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "beats": { "type": "array", "maxItems": 100, "description": "A cutdown's beat plan (Dex, phase 5), shown before it renders: every shot of the master in cut order, kept or dropped, with his reason. Keep or drop on the plan changes the edl. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "keep": { "type": "boolean" }, "why": { "type": "string", "maxLength": 300 }, "by": { "enum": ["dex", "person"], "description": "person: kept or dropped by a person against Dex's plan." } }, "required": ["shot_id", "keep"], "additionalProperties": false } }, "checks": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/formatCheckCode" }, "description": "Jude's per-format checks, by check; they never block. Ignore is recorded on the check.", "additionalProperties": { "type": "object", "properties": { "result": { "enum": ["pass", "flag", "unverified"] }, "note": { "type": "string", "minLength": 1, "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["result", "note"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "set_id", "rank", "format", "aspect", "delivery", "method", "media"], "additionalProperties": false }, "check": { "type": "object", "description": "Jude's check of a result against the shot, the brand rules or a linked brief's mandatories and don'ts. Brand rules and brief flags never block; Ignore is recorded here.", "properties": { "id": { "type": "string", "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "crew": { "const": "jude" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "result": { "enum": ["pass", "flag"] }, "reason_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" }, "rule_ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "brief_id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A flag against a linked brief (features/brief-node.clan): reason_code brief_mandatory or brief_dont, the note naming the line. It never blocks or asks: it shows in Decisions and as an amber mark on its target." }, "note": { "type": "string", "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "target", "crew", "result", "reason_code", "note"], "additionalProperties": false }, "ask": { "type": "object", "description": "An agent's question on a node (ui-behaviour 3.17). Its key is question.id; a job's ask copies Job.question (minted by the relay), and the relay decides which answer won. kind is question.kind.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "question": { "$ref": "common.schema.json#/$defs/question" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "state": { "enum": ["open", "answered", "withdrawn"] }, "answers": { "type": "array", "items": { "type": "object", "description": "Every answer in order: the first settled it; a later one is a Change.", "properties": { "option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "text": { "type": "string", "maxLength": 1e3, "minLength": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false, "oneOf": [{ "required": ["option_id"], "not": { "required": ["text"] } }, { "required": ["text"], "not": { "required": ["option_id"] } }] }, "maxItems": 16 } }, "required": ["id", "v", "field_v", "question", "node", "crew", "state", "answers"], "additionalProperties": false }, "suggestion": { "type": "object", "description": "Skye's proposed words on a scene, shot or beat, shown inline until Keep or Keep mine (ui-behaviour 3.10). Nothing changes until Keep.", "properties": { "id": { "type": "string", "pattern": "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["scene", "shot", "beat"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "crew": { "const": "skye" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "for": { "$ref": "common.schema.json#/$defs/personRef" }, "base_hash": { "$ref": "common.schema.json#/$defs/sha256", "description": "The hash of the target's prose the suggestion was written against: a different hash makes it stale." }, "mode": { "enum": ["revise", "draft"], "description": "How the draft is meant to land: `draft` is a whole-block insertion (Keep / Discard, no word-diff); `revise` is a rewrite shown as a word-diff (Keep / Keep mine). Absent reads as `revise`." }, "proposed": { "type": "object", "properties": { "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 2e4 }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1, "description": "A shot's new length, applied on Keep in the same step (features/script-editor.clan)." }, "new_beats": { "type": "array", "maxItems": 6, "description": "Beats Keep adds to the target shot in the same step.", "items": { "type": "object", "properties": { "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "speaker": { "type": "string", "maxLength": 60 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" } }, "required": ["kind", "at_s", "prose"], "additionalProperties": false } } }, "required": ["prose", "text"], "additionalProperties": false }, "note": { "type": "string", "maxLength": 200 }, "state": { "enum": ["open", "kept", "dropped", "stale"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "target", "crew", "job_id", "for", "base_hash", "proposed", "note", "state"], "additionalProperties": false }, "spin_in": { "type": "object", "description": "A spin-in from Brief Maker or Research waiting on Bring in (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1 }, "app": { "type": "string", "maxLength": 64, "minLength": 1 }, "title": { "type": "string", "maxLength": 200 } }, "required": ["document_id", "app"], "additionalProperties": false }, "plan": { "type": "array", "items": { "type": "object", "properties": { "kind": { "enum": ["script", "ref", "document", "brand"] }, "title": { "type": "string", "maxLength": 200, "minLength": 1 }, "note": { "type": "string", "maxLength": 300 } }, "required": ["kind", "title"], "additionalProperties": false }, "maxItems": 32 }, "state": { "enum": ["waiting", "brought_in", "dismissed"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "source", "plan", "state"], "additionalProperties": false }, "job": { "type": "object", "description": "One job, written at submit and patched as it moves; mirrors the relay ledger.", "properties": { "id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "op": { "$ref": "common.schema.json#/$defs/op" }, "state": { "$ref": "common.schema.json#/$defs/jobState" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "purpose": { "type": "string", "maxLength": 200, "description": "What the job is for, in the app's words (it was ProjectUi.jobCtx)." }, "started_by": { "$ref": "common.schema.json#/$defs/personRef" }, "tenant_id": { "$ref": "common.schema.json#/$defs/tenantId" }, "nonce": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "inputs": { "type": "array", "items": { "type": "object", "description": "One thing a job used (the send tray's rows): what it was, which link brought it, what it was used as, and whether it was ticked.", "properties": { "kind": { "enum": ["ref", "sketch", "text", "note", "ink", "document", "brand", "frame", "generation", "render", "board", "group", "brief"] }, "ref": { "$ref": "common.schema.json#/$defs/id" }, "link_id": { "type": "string", "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "used_as": { "type": "string", "maxLength": 80, "minLength": 1 }, "included": { "type": "boolean" }, "confirmed": { "type": "boolean" }, "text": { "type": "string", "maxLength": 1e3 } }, "required": ["kind", "used_as", "included"], "additionalProperties": false }, "maxItems": 32 }, "region": { "$ref": "common.schema.json#/$defs/region" }, "text": { "type": "string", "maxLength": 1e3 }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "ask_id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "parent_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" }, "maxItems": 32 }, "input_hashes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 32 }, "outputs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 16 }, "director": { "$ref": "director.schema.json#/$defs/agentBlock" }, "cost": { "$ref": "common.schema.json#/$defs/cost" }, "error": { "$ref": "common.schema.json#/$defs/error" }, "stopped_by": { "$ref": "common.schema.json#/$defs/personRef" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "model": { "type": "string", "maxLength": 120 }, "remote_id": { "type": "string", "maxLength": 200 }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "op", "state", "node", "started_by", "tenant_id", "nonce", "crew", "parent_ids", "input_hashes", "created_at"], "additionalProperties": false }, "stale": { "type": "object", "description": "Something out of date because what it was made from changed.", "properties": { "id": { "type": "string", "pattern": "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "caused_by": { "$ref": "#/$defs/target" }, "reason": { "type": "string", "maxLength": 200 }, "marked_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "target", "caused_by", "reason"], "additionalProperties": false }, "export": { "type": "object", "description": "A download that was made.", "properties": { "id": { "type": "string", "pattern": "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["ad_mp4", "bundle_zip", "media_zip", "clan_bundle", "script_pdf", "script_fountain", "storyboard_pdf", "sizes_zip"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "kind", "asset", "created_at"], "additionalProperties": false }, "transitionIn": { "type": "object", "description": "The join into this clip from the one before on its track (features/make-and-edit.clan): cut, dissolve, or a dip through black or white, over s seconds. The overlap comes from the outgoing clip's out-handle (its footage after source.out_s; its last frame is held when it has none), so the clips keep their places and the film its length. Absent: a cut.", "properties": { "kind": { "enum": ["cut", "dissolve", "dip_black", "dip_white"] }, "s": { "type": "number", "minimum": 0, "maximum": 2 } }, "required": ["kind"], "additionalProperties": false }, "generationDelta": { "type": "object", "description": "One thing a generation changed from its parent's request (features/make-and-edit.clan): the field, what it was and what it became, and the shot of the box it applies to. The relay fills `from` from the parent's held request (Job.remake.delta), so it is what was really sent.", "properties": { "field": { "enum": ["camera.size", "camera.angle", "camera.movement", "camera.movement_speed", "camera.lens_mm", "words", "refs", "start_frame", "end_frame", "moment", "feel", "length", "model", "quality", "sources"] }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "description": "The parent's value (absent: it had none)." }, "to": { "description": "The new value. moment: {in_s, out_s, window: {from_s, to_s}, note, region?} in the parent's time; feel: {words?, strength?}." } }, "required": ["field", "to"], "additionalProperties": false }, "timelineItem": { "type": "object", "description": "One clip or text on the timeline (features/make-and-edit.clan). V1 is the main track and magnetic: its clips abut in start_s order (a gap is black) and never overlap; V2 plays over V1 (P3); text lies over both. A clip shows source.in_s to source.out_s of a generation (or an asset) at speed, then holds its last frame for hold_s: it lasts (out_s - in_s) / speed + hold_s. follows names the slot it stands for, so a new take of that box or shot swaps into the same place keeping start, trims, fades and transition. A text item shows words in its style from from_s to to_s (ad time).", "properties": { "track": { "enum": ["V1", "V2", "text"] }, "start_s": { "type": "number", "minimum": 0, "maximum": 600 }, "source": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "Footage that is not a generation (rare: a render placed back on the timeline)." }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["in_s", "out_s"], "oneOf": [{ "required": ["generation_id"] }, { "required": ["asset"] }], "additionalProperties": false }, "follows": { "type": "object", "properties": { "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "additionalProperties": false }, "fade_in_s": { "type": "number", "minimum": 0, "maximum": 10, "description": "From black (a clip) or from clear (text)." }, "fade_out_s": { "type": "number", "minimum": 0, "maximum": 10 }, "transition_in": { "$ref": "#/$defs/transitionIn" }, "speed": { "type": "number", "minimum": 0.75, "maximum": 1.33, "description": "How fast the source plays (Fit the speed). Absent: 1." }, "hold_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "Its last frame held this long after out_s (Hold the last frame). Absent: none." }, "opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "V2 only. Absent: 1." }, "words": { "type": "string", "minLength": 1, "maxLength": 300 }, "style": { "enum": ["caption", "title", "super"], "description": "caption: bottom band; title: centred; super: lower third." }, "from_s": { "type": "number", "minimum": 0, "maximum": 600 }, "to_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600 } }, "required": ["track"], "allOf": [{ "if": { "properties": { "track": { "const": "text" } }, "required": ["track"] }, "then": { "required": ["words", "style", "from_s", "to_s"], "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["source"] }, { "required": ["follows"] }, { "required": ["transition_in"] }, { "required": ["speed"] }, { "required": ["hold_s"] }, { "required": ["opacity"] }] } }, "else": { "required": ["start_s", "source"], "not": { "anyOf": [{ "required": ["words"] }, { "required": ["style"] }, { "required": ["from_s"] }, { "required": ["to_s"] }] } } }, { "if": { "properties": { "track": { "const": "V1" } }, "required": ["track"] }, "then": { "not": { "required": ["opacity"] } } }], "additionalProperties": false }, "endCard": { "type": "object", "description": "The person's own end card (features/make-and-edit.clan): drawn by the relay (no model) as the locked last piece of V1, s seconds after the last clip, then the studio's roll-up card. headline and line are its words, cta a short call to action (only that), legal its small legal line, bg its colour, logo_asset the Brand board's logo. Absent: no card of the person's; the roll-up still ends the ad.", "properties": { "headline": { "type": "string", "maxLength": 120 }, "line": { "type": "string", "minLength": 1, "maxLength": 200 }, "cta": { "type": "string", "maxLength": 80 }, "legal": { "type": "string", "maxLength": 200, "description": "The card's legal line, small at the bottom, its own key apart from cta (2026-11-23). Prefilled from the linked Brief's legal mandatory when the card is made; the person's words after. Empty: the person cleared it, none is drawn." }, "bg": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }, "logo_asset": { "$ref": "common.schema.json#/$defs/sha256" }, "s": { "type": "number", "minimum": 0.5, "maximum": 10 }, "transition_in": { "$ref": "#/$defs/transitionIn" } }, "required": ["line", "bg", "s"], "additionalProperties": false } } };
+var schema31 = { "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://napkin.ie/production-tool/contracts/document.schema.json", "title": "Production Tool document (CLAN shared/data.yaml), contract 3", "description": "The source of truth for one project; the canvas, the editors and today's panels render it. snake_case. Every entity list is a map keyed by the entity's id (its `id` repeats the key), so a patch can name one leaf of one entity and two people never rewrite each other's work (contracts/collab.md). Every entity carries v and field_v. Order is rank, never position. Live text (shot action and direction, beat, scene and note words) lives in Yjs fragments, and checkpoint() alone writes its flat copies here. Bytes are never inline. A v2 document is refused, never read (features/contract-v3.clan).", "type": "object", "properties": { "contract_version": { "$ref": "common.schema.json#/$defs/contractVersion" }, "app": { "const": "production-tool" }, "project": { "type": "object", "description": "Who the project belongs to.", "properties": { "id": { "type": "string", "pattern": "^proj_[0-9A-HJKMNP-TV-Z]{26}$" }, "tenant_id": { "$ref": "common.schema.json#/$defs/tenantId" }, "client_id": { "type": "string", "maxLength": 64, "description": "The client (library shelf) the project is for." }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "created_by": { "$ref": "common.schema.json#/$defs/personRef" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "tenant_id", "title", "created_by", "created_at"], "additionalProperties": false }, "upstream": { "type": "object", "description": "What this project was spun off from (os-layer \xA75.2): data.upstream.<document_id>, written by the host and read-only (a patch under it is refused, napkin-host ops/edit.rs).", "additionalProperties": { "type": "object" } }, "projection": { "type": "object", "description": "HOST-WRITTEN, READ-ONLY (os-layer \xA75): the host's scalar projection of shared/facts.yaml, shared/findings.yaml and shared/sources.yaml, rebuilt after every change to a member. A spun-off project carries it (napkin-host library::with_projection); Production neither reads nor writes it, and keeps it on save. Not patched." }, "boards": { "type": "object", "propertyNames": { "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/board" }, "maxProperties": 64 }, "sketches": { "type": "object", "propertyNames": { "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/sketch" }, "maxProperties": 300 }, "scripts": { "type": "object", "propertyNames": { "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/script" }, "maxProperties": 16 }, "scenes": { "type": "object", "propertyNames": { "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/scene" }, "maxProperties": 300 }, "storyboards": { "type": "object", "propertyNames": { "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/storyboard" }, "maxProperties": 16 }, "shots": { "type": "object", "propertyNames": { "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/shot" }, "maxProperties": 300 }, "beats": { "type": "object", "propertyNames": { "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/beat" }, "maxProperties": 2400 }, "frames": { "type": "object", "propertyNames": { "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/frame" }, "maxProperties": 2e3 }, "videos": { "type": "object", "propertyNames": { "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/video" }, "maxProperties": 32 }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/generation" }, "maxProperties": 2e3 }, "renders": { "type": "object", "propertyNames": { "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/render" }, "maxProperties": 200 }, "reviews": { "type": "object", "propertyNames": { "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/review" }, "maxProperties": 1e3 }, "links": { "type": "object", "propertyNames": { "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/link" }, "maxProperties": 2e3 }, "keys": { "type": "object", "propertyNames": { "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/key" }, "maxProperties": 300 }, "refs": { "type": "object", "propertyNames": { "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/ref" }, "maxProperties": 1e3 }, "documents": { "type": "object", "propertyNames": { "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/document" }, "maxProperties": 64 }, "brand_clans": { "type": "object", "description": "Brand Clan nodes (Brand Clan phase 2, DESIGN 4a, owner 2026-11-23): each a frozen, read-only copy of one of the client's Brand Clans at the version taken. Placed for the client's default (not linked), or picked by a person; a second beside it compares two looks. Linked into a Script, Storyboard, Video or Format set (role brand), it carries downstream and the nearest link up the canvas wins for each step. Optional: a document made before it has none. Until Production is a CLAN app (Stage 2/3) the copy lives here, as a Brief node's does.", "propertyNames": { "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/brand_clan" }, "maxProperties": 8 }, "briefs": { "type": "object", "description": "Brief nodes (features/brief-node.clan, owner 2026-11-17): each a frozen, read-only copy of a Brief Maker brief's spine, made only by linking a brief or spinning one off into Production, never typed here. Several per canvas (a main film and a cut-down for another market). Optional: a document made before it has none.", "propertyNames": { "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/brief" }, "maxProperties": 16 }, "finals": { "type": "object", "description": "The pictures a person marked final (features/prod-assets-route.clan, owner 2026-11-19): what the Deck Maker and later exports take as finished work. Each names the exact picture by hash; its bytes stay out of the document (the relay's GET /assets/{sha256} serves them). Optional: a document made before it has none.", "propertyNames": { "pattern": "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/final" }, "maxProperties": 500 }, "texts": { "type": "object", "description": "Texts written on the canvas (features/canvas-text.clan, 2026-10-16): each holds its words and the canvas element it is, so a node a text is linked into reads its words without the canvas. Optional: a document made before it has none.", "propertyNames": { "pattern": "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/text" }, "maxProperties": 1e3 }, "format_sets": { "type": "object", "propertyNames": { "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/format_set" }, "maxProperties": 64 }, "sizes": { "type": "object", "propertyNames": { "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/size" }, "maxProperties": 1e3 }, "checks": { "type": "object", "propertyNames": { "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/check" }, "maxProperties": 2e3 }, "asks": { "type": "object", "propertyNames": { "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/ask" }, "maxProperties": 500 }, "suggestions": { "type": "object", "propertyNames": { "pattern": "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/suggestion" }, "maxProperties": 500 }, "spin_ins": { "type": "object", "propertyNames": { "pattern": "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/spin_in" }, "maxProperties": 32 }, "jobs": { "type": "object", "propertyNames": { "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/job" }, "maxProperties": 3e3 }, "stale": { "type": "object", "propertyNames": { "pattern": "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/stale" }, "maxProperties": 2e3 }, "exports": { "type": "object", "propertyNames": { "pattern": "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/export" }, "maxProperties": 200 }, "assets": { "type": "object", "description": "Files, keyed by their sha256.", "propertyNames": { "$ref": "common.schema.json#/$defs/sha256" }, "additionalProperties": { "$ref": "#/$defs/asset" }, "maxProperties": 5e3 } }, "required": ["contract_version", "app", "project", "assets", "boards", "sketches", "scripts", "scenes", "storyboards", "shots", "beats", "frames", "videos", "generations", "renders", "reviews", "links", "keys", "refs", "documents", "format_sets", "sizes", "checks", "asks", "suggestions", "spin_ins", "jobs", "stale", "exports"], "additionalProperties": false, "$defs": { "v": { "type": "integer", "minimum": 1, "description": "The entity's version: every applied patch batch that touches it adds one (PatchBus)." }, "field_v": { "type": "object", "description": "For each leaf written since the entity was created, the entity version that wrote it, keyed by the leaf's path inside the entity with '/' between parts (camera/size, edl/edl_X/pick/current). A set whose base_version is older than its leaf's field_v is a conflict.", "propertyNames": { "pattern": "^[a-z_0-9]+(/[A-Za-z_0-9]+)*$", "maxLength": 128 }, "additionalProperties": { "type": "integer", "minimum": 1 }, "maxProperties": 256 }, "prose": { "type": "object", "description": "A live-text fragment as ProseMirror JSON (clan-store/src/text/extensions.ts), at most 64 KB serialised. hydrate() rebuilds the fragment from it on another device. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text).", "properties": { "type": { "const": "doc" }, "content": { "type": "array", "maxItems": 400, "items": { "type": "object" } } }, "required": ["type"], "additionalProperties": false }, "textProblem": { "type": "object", "description": "Set by checkpoint() when live text overflows its flat field: the field keeps its last valid value, and job starts for the entity refuse with these words.", "properties": { "field": { "type": "string", "maxLength": 40 }, "length": { "type": "integer", "minimum": 0 }, "limit": { "type": "integer", "minimum": 1 }, "message": { "type": "string", "maxLength": 200 } }, "required": ["field", "length", "limit", "message"], "additionalProperties": false }, "pick": { "type": "object", "description": "Which version is current, and which are kept beside it (Keep both: ui-behaviour 3.20). A restore is a new pick decision.", "properties": { "current": { "$ref": "common.schema.json#/$defs/id" }, "alternates": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" }, "maxItems": 8, "uniqueItems": true } }, "required": ["current"], "additionalProperties": false }, "libraryCopy": { "type": "object", "description": "Set when this came from, or was published to, the team library: the version this project holds. A copy, never a live link.", "properties": { "shelf": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "ver": { "type": "integer", "minimum": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["shelf", "key", "ver", "by", "at"], "additionalProperties": false }, "target": { "type": "object", "properties": { "kind": { "enum": ["ref", "frame", "generation", "render", "video", "shot", "scene", "beat", "script", "storyboard", "size", "format_set", "sketch", "document", "board", "key", "brief"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "handsOff": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/crewId" }, "maxItems": 7, "uniqueItems": true, "description": "Crew who leave this alone: a person pressed Keep mine on their suggestion, so later jobs of theirs skip it." }, "window": { "type": "object", "description": "A note's time window in whole seconds (ui-behaviour 3.13): default [floor(t)-1, ceil(t)+1], clamped, at least 2 s, never across a cut. noteWindow() in clan-store/src/time.ts and relay/time_rules.py (examples/windows.json). The time basis follows the note's target: take time for a note on a generation (target.kind generation, written from the take player), shot time otherwise; clan-store noteToTakeWindow maps either onto the generation (features/clip-moment-edit.clan).", "properties": { "from_s": { "type": "integer", "minimum": 0 }, "to_s": { "type": "integer", "minimum": 1 } }, "required": ["from_s", "to_s"], "additionalProperties": false }, "asset": { "type": "object", "description": "One file the project uses, keyed by its hash. Bytes are never inline.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["image", "video", "audio", "document", "font", "vector"] }, "mime": { "$ref": "common.schema.json#/$defs/mime" }, "bytes": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 }, "duration_s": { "type": "number", "minimum": 0 }, "pages": { "type": "integer", "minimum": 1 }, "origin": { "enum": ["uploaded", "drawn", "generated", "mock", "edited", "extracted"] }, "rights": { "enum": ["generated", "own", "licensed", "unknown"], "description": "Whether the agency may show it to a client (features/prod-assets-route.clan, 2026-11-19): generated (a provider made it for the agency: Runway's outputs land with it), own (the agency's: a drawing, or a person said so), licensed (a person said it is licensed), unknown (an upload until a person says; the Deck treats it as rights to supply). Absent: not stated (made before it, an edit, a mock); readers infer from origin." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "locations": { "type": "array", "items": { "type": "string", "pattern": "^(idb|s3|https)://" }, "maxItems": 8, "description": "Never written, ignored on read (features/production-in-library.clan): the bytes are found by sha256 alone, in this browser, then at the session's media base, then by the relay's by-hash route. Old documents may still carry it." }, "thumb": { "type": "string", "pattern": "^data:image/webp;base64,", "maxLength": 5500 } }, "required": ["sha256", "kind", "mime", "origin"], "additionalProperties": false }, "board": { "type": "object", "description": "An art board: an Excalidraw frame with a purpose (ui-behaviour 3.2).", "properties": { "id": { "type": "string", "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 80, "minLength": 1 }, "purpose": { "enum": ["script", "character", "location", "reference", "product", "storyboard", "video", "sketches", "brand", "formats", "none"] }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "name_prefix": { "$ref": "common.schema.json#/$defs/key" }, "source": { "type": "object", "description": "A Brand board made from a brand book: the Document it reads.", "properties": { "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["document_id"], "additionalProperties": false }, "library": { "$ref": "#/$defs/libraryCopy" } }, "required": ["id", "v", "field_v", "title", "purpose", "rank"], "additionalProperties": false }, "sketch": { "type": "object", "description": "A ratio-locked sketch area (ui-behaviour 3.7). Its strokes stay on the canvas.", "properties": { "id": { "type": "string", "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "format": { "$ref": "common.schema.json#/$defs/formatRef" }, "board_id": { "type": "string", "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "drawn_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "aspect", "drawn_by"], "additionalProperties": false }, "script": { "type": "object", "description": "A script. Its text lives in its scenes, shots and beats; its order in their ranks.", "properties": { "id": { "type": "string", "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 } }, "required": ["id", "v", "field_v", "title", "target_s"], "additionalProperties": false }, "scene": { "type": "object", "description": "A scene of a script. Its fragment (scenes/<id>) holds only script text no shot owns yet.", "properties": { "id": { "type": "string", "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "script_id": { "type": "string", "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "heading": { "type": "string", "maxLength": 200 }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 2e4, "description": "The scene's unplanned text, flat. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" } }, "required": ["id", "v", "field_v", "script_id", "rank", "heading"], "additionalProperties": false }, "storyboard": { "type": "object", "description": "A storyboard: shots in rank order. A script drives it through a link.", "properties": { "id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "implicit": { "type": "boolean", "description": "Planned straight from a script for a Video (ui-behaviour 3.5): owned by the Video, with no canvas node until it is shown. Its shots are that Video's timeline, shown and edited in the Video editor. Make a storyboard from these shots clears it and puts the node on the canvas." }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The Video whose own shot list this is (decided 2026-10-15): set when the shots were planned straight from the script into that Video. With implicit it needs no renders link; shown as a node, deleting the node puts the shots back in the Video (implicit again) instead of deleting them." }, "continuity": { "$ref": "common.schema.json#/$defs/continuity", "description": "The continuity sheet from the shot list that planned these shots (features/claude-layer.clan): frames and clips read it as Look lines. Added 2026-12-06 (additive)." }, "continuity_job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The shot_list job the sheet came from." } }, "required": ["id", "v", "field_v", "title", "ratio", "target_s"], "additionalProperties": false }, "shot": { "type": "object", "description": "One shot of a storyboard. Camera, duration, rank and status are single-value fields; action, direction and the refs come from its live text (shots/<id>).", "properties": { "id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "storyboard_id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "kind": { "enum": ["shot", "end_card"], "description": "end_card: the last clip, edited like any shot (Graphic \xB7 Static)." }, "scene_id": { "type": "string", "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1 }, "camera": { "$ref": "common.schema.json#/$defs/camera" }, "status": { "enum": ["planned", "needs_review", "locked"], "description": "Gates today's Video stage." }, "pick": { "$ref": "#/$defs/pick" }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "action": { "type": "string", "maxLength": 600, "description": "What happens. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "direction": { "type": "string", "maxLength": 4e3, "description": "Performance direction. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "refs": { "type": "array", "items": { "anyOf": [{ "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, { "type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }] }, "maxItems": 14, "uniqueItems": true, "description": "What the shot's text mentions, by id: a ref (one look, @maya_laughing) or a key (the whole character, @maya: its front and up to 3 other views). Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "text_problem": { "$ref": "#/$defs/textProblem" }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "direction_condensed": { "type": "object", "description": "Dex's condensed direction for models that read 1,000 characters (Veo 3.1). Written only by Dex's job; read-only to people.", "properties": { "text": { "type": "string", "maxLength": 1e3 }, "from_hash": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["text", "from_hash", "job_id"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "storyboard_id", "rank", "kind", "duration_s", "camera", "status"], "additionalProperties": false }, "beat": { "type": "object", "description": "A timed row inside a shot (ui-behaviour 3.10): a moment, a line, VO, music, a sound or a camera change. Its words live in beats/<id>.", "properties": { "id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "speaker": { "type": "string", "maxLength": 60 }, "parenthetical": { "type": "string", "maxLength": 80 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A line tied to a moment: moving either writes both in one batch." }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 500, "description": "The beat's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" } }, "required": ["id", "v", "field_v", "shot_id", "rank", "at_s", "kind"], "additionalProperties": false }, "frame": { "type": "object", "description": "A still version: a storyboard frame (shot_id), a frame made from a sketch area (sketch_id), a size of a format set (size_id), or a version of a picture on the canvas (node; features/edit-canvas-pictures.clan).", "properties": { "id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "sketch_id": { "type": "string", "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "size_id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId", "description": "The canvas picture (its pic or gen node id) this is a version of. v1 is kind original: the picture as it was before its first edit." }, "picked_at": { "type": "string", "format": "date-time", "description": "A canvas picture's version: when it was made or picked. The picture shows its version with the latest picked_at (ties: the higher version)." }, "version": { "type": "integer", "minimum": 1 }, "parent_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["generated", "mock", "edited", "original"], "description": "original: v1 of a canvas picture (node), the picture as it was on the canvas; no crew made it." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "model": { "type": "string", "maxLength": 120 }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "edits": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string", "maxLength": 40, "minLength": 1 }, "params": { "type": "object" } }, "required": ["op"], "additionalProperties": false }, "maxItems": 64, "description": "The image editor's non-destructive op list that made an edited frame." }, "cropped_to": { "type": "object", "description": "The model's output was not exactly the ratio, so it was centre-cropped ('1344\xD7756 \xB7 cropped to 16:9').", "properties": { "from": { "$ref": "common.schema.json#/$defs/aspect" }, "to": { "$ref": "common.schema.json#/$defs/aspect" } }, "required": ["from", "to"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "version", "kind", "asset"], "additionalProperties": false, "not": { "anyOf": [{ "required": ["shot_id", "sketch_id"] }, { "required": ["shot_id", "size_id"] }, { "required": ["sketch_id", "size_id"] }, { "required": ["node", "shot_id"] }, { "required": ["node", "sketch_id"] }, { "required": ["node", "size_id"] }] }, "allOf": [{ "if": { "properties": { "kind": { "const": "original" } }, "required": ["kind"] }, "then": { "required": ["node"], "not": { "required": ["crew"] } }, "else": { "required": ["crew"] } }, { "if": { "required": ["picked_at"] }, "then": { "required": ["node"] } }] }, "generation": { "type": "object", "description": "One generation (a take): everything Make produced, uploaded or rendered, each once (features/make-and-edit.clan). A regeneration is a new generation beside its parent, never an overwrite: parent_id and delta say what changed. A box made together is one generation whose segments say where each shot is in it. The full request stays on the relay with its job (held server-side); the document keeps its summary (inputs). Never deleted to make room. No price is kept here: costs are in History (jobs).", "properties": { "id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["clip", "together", "change", "patch", "feel", "combine", "extend", "upload", "render"], "description": "clip: one shot made (op clip). together: a box of shots made as one video (clip mode take or take_refs). change: a new take from a parent with its delta (camera, words), made whole again. patch: a parent with a moment made again (clip_patch), same length. feel: a parent restyled whole (clip_edit). combine: clips and pictures made into one (P4). extend: a parent made longer (P3). upload: footage a person brought. render: an ad render (P2: renders stay in renders until the Bin moves them)." }, "parent_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The generation it was made from (change, patch, feel, extend)." }, "delta": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/generationDelta" }, "description": "What changed from the parent, the parent's request otherwise kept. Empty or absent on a first take." }, "label": { "type": "string", "maxLength": 120, "description": "The one-line change label a take shows ('Camera: handheld (shot 3)', 'Shirt red 0:00-0:02'). Absent: the web derives it from kind and delta ('First take')." }, "inputs": { "type": "object", "description": "A summary of what the request carried, for the Keeps line and lineage; the request itself is on the relay (Job._req). Fields absent when unknown (a migrated take keeps only its model, quality, size and length).", "properties": { "frames": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "role": { "enum": ["start", "end", "still"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["role", "asset"], "additionalProperties": false } }, "refs": { "type": "array", "maxItems": 14, "items": { "type": "object", "properties": { "name": { "$ref": "common.schema.json#/$defs/refName" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "role": { "$ref": "common.schema.json#/$defs/refRole" } }, "required": ["asset"], "additionalProperties": false } }, "words": { "type": "string", "maxLength": 4e3 }, "camera": { "type": "object", "description": "Each shot's camera as sent, by shot id.", "propertyNames": { "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/camera" }, "maxProperties": 100 }, "model": { "type": "string", "maxLength": 120 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality" }, "size": { "type": "string", "pattern": "^[0-9]+(p|K)$" }, "length_s": { "type": "number", "minimum": 0, "maximum": 600 }, "sources": { "type": "array", "maxItems": 8, "description": "combine: the clips used, each with its window.", "items": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["asset"], "additionalProperties": false } } }, "additionalProperties": false }, "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The box (video.runs) it was made for: one box, one generation at a time. Absent: not in a box." }, "shot_ids": { "type": "array", "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "description": "The shots it shows, in order. Empty: footage not tied to a shot (combine, upload)." }, "segments": { "type": "array", "maxItems": 100, "description": "Where each shot is in it (a box made together): in_s and out_s in its own time. by: prompt (the planned cut times), detected (the relay's take_cuts), human (a person moved it). Absent or empty: one shot, the whole of it.", "items": { "type": "object", "properties": { "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "by": { "enum": ["prompt", "detected", "human"] } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "patched": { "type": "array", "maxItems": 16, "description": "The stretches made again by Fix this moment (a patch and the patches before it), in its own time: in_s, out_s, the clip_patch job and the generation that job made.", "items": { "type": "object", "properties": { "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["in_s", "out_s", "job_id"], "additionalProperties": false } }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "duration_s": { "type": "number", "minimum": 0, "maximum": 600 }, "state": { "enum": ["making", "ready", "failed"], "description": "making: its job runs (the Bin shows a placeholder). ready: asset is there. failed: nothing was made (kept so the stack shows what was tried)." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "mock": { "const": true, "description": "A mock take: labelled everywhere, never final." }, "end": { "type": "object", "description": "The frame the generation was made to land on (features/connected-video.clan): next_storyboard, the next shot's storyboard frame (frame_id), sent as the clip's last frame on a continue join; none, no last frame. An end-framed take is retimed whole into its slot (stitch fit speed), never cut from its head. Absent: none.", "properties": { "kind": { "enum": ["next_storyboard", "none"] }, "frame_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0, "description": "Where in it it reached that frame (the job's landS): the clip is used up to and including the frame at at_s, retimed into its slot, and what the model made after it is left out." }, "score": { "type": "number", "minimum": -1, "maximum": 1, "description": "How closely that frame matches the one given (the job's landScore, SSIM)." } }, "required": ["kind"], "additionalProperties": false }, "created_at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef", "description": "Who asked for it." } }, "required": ["id", "v", "field_v", "kind", "shot_ids", "state", "created_at", "by"], "allOf": [{ "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] }, "then": { "required": ["asset", "duration_s"] } }, { "if": { "properties": { "kind": { "enum": ["change", "patch", "feel", "extend"] } }, "required": ["kind"] }, "then": { "required": ["parent_id"] } }], "additionalProperties": false }, "video": { "type": "object", "description": "A video: its timeline (the cut, the Edit room), its boxes (runs, the Make room) and its ad renders (features/make-and-edit.clan).", "properties": { "id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality", "description": "The project's default quality for this video's clips (features/clip-quality.clan); a send may pick another. Absent: standard." }, "pick": { "$ref": "#/$defs/pick" }, "timeline": { "type": "object", "description": "The cut (the Edit room): items keyed by id, each a clip on V1 or V2 or a text. Written item by item (timeline/<item>, timeline/<item>/<field>; contracts/collab.md \xA77). It replaced edl (features/make-and-edit.clan): clips point at generations, never at shots.", "propertyNames": { "pattern": "^item_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/timelineItem" }, "maxProperties": 300 }, "end_card": { "$ref": "#/$defs/endCard" }, "join": { "enum": ["film", "shots"], "description": "How shots join (features/connected-video.clan, behind flags.connectedVideo): film (As one film: Make clips plans runs of takes and landing frames) or shots (Shot by shot: each clip alone, as before). Absent: film where the flag is on." }, "runs": { "type": "object", "description": "The boxes (runs) the planner made: one box is one generation at a time (its generations name it as box_id) (features/connected-video.clan): the shots made together and how. shot_ids: the run's shots in order. mode: take (one generation of them all), take_refs (one generation from references, no frame), frames (a clip per shot, landing on the next frame on continue joins) or alone. model: the clip model it runs on. state: planned, running, done or failed. job_id: the take's job (take and take_refs). planned_by: crew (Dex's plan) or human (a person's join change re-planned it).", "propertyNames": { "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "object", "properties": { "shot_ids": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "mode": { "enum": ["take", "take_refs", "frames", "alone"] }, "model": { "type": "string", "maxLength": 120 }, "state": { "enum": ["planned", "running", "done", "failed"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "planned_by": { "enum": ["crew", "human"] } }, "required": ["shot_ids", "mode", "model", "state", "planned_by"], "additionalProperties": false }, "maxProperties": 100 } }, "required": ["id", "v", "field_v", "title", "ratio", "timeline"], "additionalProperties": false }, "render": { "type": "object", "description": "An ad render of a video: a version Edie made.", "properties": { "id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "version": { "type": "integer", "minimum": 1 }, "parent_id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["id", "v", "field_v", "video_id", "version", "asset", "job_id"], "additionalProperties": false }, "review": { "type": "object", "description": "A note on a frame, generation, render, ref or video; with a region it is a box, with at_s it has a window. Its words live in reviews/<id>.", "properties": { "id": { "type": "string", "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["frame", "generation", "render", "ref", "video"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "render_id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0 }, "window": { "$ref": "#/$defs/window" }, "region": { "$ref": "common.schema.json#/$defs/region" }, "still": { "$ref": "common.schema.json#/$defs/sha256" }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "by": { "$ref": "common.schema.json#/$defs/actorRef" }, "state": { "enum": ["open", "resolved"] }, "resolved_by_job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "fixed_in_render": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 1e3, "description": "The note's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "target", "by", "state", "created_at"], "additionalProperties": false, "dependentRequired": { "at_s": ["window"], "window": ["at_s"] } }, "link": { "type": "object", "description": "A link between two nodes (ui-behaviour 3.4): the only record of drives, renders, inputs, brand and master. Allowed by common linkRule.", "properties": { "id": { "type": "string", "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "from": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "to": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "role": { "$ref": "common.schema.json#/$defs/linkRole" }, "label": { "type": "string", "maxLength": 80 } }, "required": ["id", "v", "field_v", "from", "to", "role"], "additionalProperties": false }, "key": { "type": "object", "description": "A solid reference key: one character, place or object. Its refs are its variants.", "properties": { "id": { "type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "role": { "$ref": "common.schema.json#/$defs/refRole" }, "library": { "$ref": "#/$defs/libraryCopy" } }, "required": ["id", "v", "field_v", "key", "role"], "additionalProperties": false }, "ref": { "type": "object", "description": "A named reference: key_variant and what it holds for its role (refRoleTable payload: image, swatches, font, rule or document).", "properties": { "id": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "variant": { "$ref": "common.schema.json#/$defs/variant" }, "role": { "$ref": "common.schema.json#/$defs/refRole" }, "label": { "type": "string", "maxLength": 60 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "swatches": { "type": "array", "items": { "type": "object", "properties": { "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "name": { "type": "string", "maxLength": 40 } }, "required": ["hex"], "additionalProperties": false }, "maxItems": 24 }, "font": { "type": "object", "properties": { "family": { "type": "string", "maxLength": 80, "minLength": 1 }, "use": { "type": "string", "maxLength": 80 }, "file": { "$ref": "common.schema.json#/$defs/sha256" } }, "required": ["family"], "additionalProperties": false }, "rule": { "type": "object", "properties": { "kind": { "enum": ["do", "dont", "tone"] }, "text": { "type": "string", "maxLength": 500, "minLength": 1 }, "page": { "type": "integer", "minimum": 1 } }, "required": ["kind", "text"], "additionalProperties": false }, "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId" }, "library": { "$ref": "#/$defs/libraryCopy" }, "named_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "key", "variant", "role"], "additionalProperties": false }, "document": { "type": "object", "description": "A Document node: a file Nell reads, used as context once linked (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "file_name": { "type": "string", "maxLength": 200, "minLength": 1 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "pages": { "type": "integer", "minimum": 0 }, "excerpt": { "type": "string", "maxLength": 2e3 }, "read": { "type": "object", "properties": { "state": { "enum": ["unread", "reading", "read", "failed"] }, "pages_read": { "type": "integer", "minimum": 0 } }, "required": ["state", "pages_read"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "file_name", "asset", "pages", "read"], "additionalProperties": false }, "brand_clan": { "type": "object", "description": "A Brand Clan node: one of the client's Brand Clans (ie.napkin.brand), its published Brand Bible frozen at the version taken (docs/contracts/brand-clan.md section 8 shapes). Read-only here: the client window edits it. A newer published version shows 'Brand Clan updated \xB7 Update'; taking it is the person's decision, never automatic.", "properties": { "id": { "type": "string", "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": `The Brand Clan's name as the client window shows it ("Zero").` }, "client": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 128 }, "name": { "type": "string", "maxLength": 200 } }, "required": ["id"], "additionalProperties": false }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The Brand Clan's OS document id." }, "path": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Its library path: what GET /api/t/{tenant}/brand-clans/{path} reads." }, "app_id": { "const": "ie.napkin.brand" }, "version": { "type": "integer", "minimum": 1, "description": "kit.version as taken." }, "at": { "type": "string", "format": "date-time" }, "how": { "enum": ["default", "pick"], "description": "Placed for the client's default, or picked by a person." }, "kept": { "type": "integer", "minimum": 1, "description": "A newer version the person chose not to take." } }, "required": ["document_id", "path", "app_id", "version", "at", "how"], "additionalProperties": false }, "bible": { "type": "object", "description": "The published Brand Bible as taken: visual (logos, colours, typography), voice (tone, rules), imagery (style, bans). Asset names point into the Brand Clan document.", "properties": { "visual": { "type": "object" }, "voice": { "type": "object" }, "imagery": { "type": "object" } }, "additionalProperties": false }, "logo": { "type": "object", "description": "The Brand Clan's logo as a project picture (assets[sha256]), copied from the Brand Clan when the node is placed, swapped or updated (owner 2026-11-24). The end card and the sizes use it when the node is linked and the project has no Brand board logo; a Brand board logo still wins.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["sha256", "w", "h"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "source", "bible"], "additionalProperties": false }, "brief": { "type": "object", "description": "A Brief node (features/brief-node.clan): a Brief Maker brief's spine, frozen at the version taken. Read-only here: Open in Brief Maker to change it. When the brief changes there, the node says 'Brief changed: update?'; taking the newer version is the person's decision (one decision entry), never automatic. Linked into a Script, Storyboard, Video or Format set (role brief), the spine is in that node's scope and goes with its jobs; a brief linked into a Script carries on to the Storyboard and Video it drives unless they have one linked of their own.", "properties": { "id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 200, "minLength": 1, "description": "The brief's title when it was taken." }, "source": { "type": "object", "description": "Where it was taken from, as the OS's links keep it (clan_sdk Attached: document id, data hash, how many times taken).", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1, "description": "The brief's OS document id (its library path, doc-\u2026): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)." }, "app_id": { "enum": ["ie.napkin.brief-maker", "ie.napkin.territories"] }, "data_sha256": { "$ref": "common.schema.json#/$defs/sha256", "description": "sha256 of the brief's shared/data.yaml as taken: a brief whose data hashes otherwise has changed." }, "taken": { "type": "integer", "minimum": 1, "description": "Production's own copy counter: 1 when linked, one more on each update taken. Not the brief's version (see version)." }, "version": { "type": "integer", "minimum": 1, "description": "The brief's version as Brief Maker says it ('v2'): its approvals count, at least 1, as of the copy taken (napkin-web GET /d/{doc}/data, version)." }, "at": { "type": "string", "format": "date-time", "description": "When it was linked or last updated." }, "how": { "enum": ["link", "spinoff"], "description": "Linked from an existing brief, or spun off from Brief Maker into Production." }, "kept": { "$ref": "common.schema.json#/$defs/sha256", "description": "A newer version the person chose not to take (Keep this version): no notice again until the brief changes once more." } }, "required": ["document_id", "app_id", "data_sha256", "taken", "version", "at", "how"], "additionalProperties": false }, "spine": { "$ref": "common.schema.json#/$defs/briefSpine" }, "route": { "type": "object", "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 128 }, "version": { "type": "integer", "minimum": 1, "description": "The Territories document's version when the route was sent: its approvals at the Greenlight gate, at least 1." }, "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "thought": { "type": "string", "maxLength": 600 }, "why": { "type": "string", "maxLength": 600 }, "words": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "palette": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } }, "not": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } }, "pictures": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "caption": { "type": "string", "maxLength": 120 }, "rights": { "enum": ["generated", "own", "licensed"], "description": "As the document stated; absent reads 'Rights to supply'." }, "final": { "type": "boolean" } }, "required": ["sha256"], "additionalProperties": false } }, "mockups": { "type": "integer", "minimum": 0 }, "gaps": { "type": "integer", "minimum": 0 } }, "required": ["id", "name", "thought"], "additionalProperties": false }, "carries": { "type": "object", "description": "What a Territories node carries from before it: the brief (title and version) and the research it was made from. The brief's spine is the node's spine.", "properties": { "brief": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "v": { "type": "integer", "minimum": 1 } }, "required": ["title", "v"], "additionalProperties": false }, "research": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 } }, "required": ["title"], "additionalProperties": false } }, "additionalProperties": false }, "confidential": { "type": "array", "items": { "enum": ["insight", "proposition", "audience", "tone", "feel", "mandatories", "donts", "format"] }, "uniqueItems": true, "description": "Spine parts made from brief parts marked Confidential (owner 2026-11-13): shown in full to the agency and the client, never sent to Napkin's own records (run logs, layers, evals, training)." } }, "required": ["id", "v", "field_v", "title", "source", "spine"], "additionalProperties": false }, "final": { "type": "object", "description": "One picture a person marked final: the Final toggle on the version open in the image editor (a frame, or a canvas picture with no versions yet) or on a still size in Make all sizes. asset is the exact picture marked; a size or a picture keeps one final (marking another replaces it), and unmarking removes it. It stands until unmarked, even when what it was of is remade or removed. Added 2026-11-19 (features/prod-assets-route.clan, additive).", "properties": { "id": { "type": "string", "pattern": "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "of": { "type": "object", "description": "What it is a final of. frame: a frame version (frames[id]: a storyboard frame or a canvas picture's version). size: a size of a format set (sizes[id]). picture: a picture on the canvas with no versions yet (its canvas node's id, as format_sets[].master kind picture).", "properties": { "kind": { "enum": ["frame", "size", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$" } }, "required": ["kind", "id"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "frame" } } }, "then": { "properties": { "id": { "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" } } } }, { "if": { "properties": { "kind": { "const": "size" } } }, "then": { "properties": { "id": { "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" } } } }] }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The picture marked final: a key of assets. For a size, its delivery-size file when one was made for its picture (full.asset), else its picture." }, "version": { "type": "integer", "minimum": 1, "description": "The version shown when it was marked (a frame's version, 'v3'); 1 for a picture with no versions." }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A size's format set." }, "format": { "$ref": "common.schema.json#/$defs/formatRef", "description": "A size's format, copied when it was marked." }, "channel": { "$ref": "common.schema.json#/$defs/formatChannel", "description": "A size's lane on the Campaign board (format-packs.json), copied when it was marked." }, "at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "of", "asset", "at", "by"], "additionalProperties": false }, "text": { "type": "object", "description": "A text on the canvas (the Text tool's). Its words follow the canvas: an edit there rewrites them; a delete takes it out with its links. Linked into a node (role note), its words are that node's input words.", "properties": { "id": { "type": "string", "pattern": "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "node": { "$ref": "common.schema.json#/$defs/sceneId", "description": "The canvas element that is this text." }, "words": { "type": "string", "maxLength": 4e3, "description": "What it says, as typed (lines joined by newlines)." } }, "required": ["id", "v", "field_v", "node", "words"], "additionalProperties": false }, "format_set": { "type": "object", "description": "A Format set: a master adapted to every format of a pack or a campaign plan (ui-behaviour 3.19; features/campaign-formats.clan). It shows on the canvas as a Campaign board. Its sizes are their own entities.", "properties": { "id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "master": { "type": "object", "properties": { "kind": { "enum": ["frame", "ref", "render", "video", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$", "description": "The entity's id, or for a picture the canvas node's id (common id or sceneId)." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["kind", "id"], "additionalProperties": false, "description": "What every size is made from. picture: a picture on the canvas (its id is the canvas node's id). asset, w and h: the master's picture when the set was made (a video's: its render); protect and crop boxes are in these pixels, and a size made from another asset is out of date." }, "pack": { "type": "object", "properties": { "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "pack_version": { "type": "string", "maxLength": 40, "minLength": 1 }, "client_id": { "type": "string", "maxLength": 64 } }, "required": ["pack_id", "pack_version"], "additionalProperties": false }, "plan": { "type": "object", "description": "What was asked for in Make all sizes: one pack (kind pack, its pack id) or a campaign plan (kind plan, format-packs.json plans), with the film lengths asked for (30 \u2192 15 and 6 by default).", "properties": { "kind": { "enum": ["pack", "plan"] }, "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "lengths_s": { "type": "array", "maxItems": 8, "items": { "type": "integer", "minimum": 1, "maximum": 600 } } }, "required": ["kind", "id"], "additionalProperties": false }, "protect": { "type": "object", "description": "What must stay in every size, asked once per master (Wren: 'What must stay in every size?'). boxes: a still master's, in its pixels. generations: a film's, per generation (keyed by its id), in its pixels. keep_middle: the person chose no box; crops keep the middle. Changing it puts the crop sizes out of date, nothing else.", "properties": { "boxes": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } } }, "keep_middle": { "type": "boolean" } }, "additionalProperties": false }, "copy": { "type": "object", "description": "The words every size lays out as type layers (Edit type): the brand line, legal and the supers. Drawn by the relay and stitch, never sent to a model. A size's own words are in its layers.", "properties": { "line": { "type": "string", "maxLength": 200 }, "legal": { "type": "string", "maxLength": 600 }, "supers": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } }, "additionalProperties": false }, "planner": { "enum": ["opus", "fable"], "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)." }, "reframes": { "type": "object", "description": "A film's shots made again for a shape (phase 6), keyed <generation id>@<w>x<h> (the size's shape): Aleph 2's outpaint of the generation (new edges, at the nearest of its ratios; 4:5 at 3:4), or Remake for vertical (the shot made again at the shape on a model that carries its characters). Each is its own paid job; every size of that shape that keeps the shot uses it. Added 2026-10-16 (additive).", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, "maxProperties": 200, "additionalProperties": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "method": { "enum": ["outpaint", "remake"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "model": { "type": "string", "maxLength": 64 }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The clip it made, once landed." }, "size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The clip's pixels." } }, "required": ["generation_id", "shot_id", "aspect", "method", "job_id"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "master", "pack"], "additionalProperties": false }, "size": { "type": "object", "description": "One size of a format set: the format's values copied at creation, how it is made and where it stands (features/campaign-formats.clan). A tile on the Campaign board.", "properties": { "id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "format": { "$ref": "common.schema.json#/$defs/formatRef" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "delivery": { "$ref": "common.schema.json#/$defs/deliveryPx" }, "bleed_mm": { "type": "number", "minimum": 0, "maximum": 50 }, "safe_area": { "$ref": "common.schema.json#/$defs/safeArea" }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "media": { "enum": ["image", "video"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "status": { "enum": ["making", "ready", "look", "stale"], "description": "making: its job runs. ready. look: Jude flagged it (needs a look). stale: what it was made from changed (Update sizes). Absent: not made yet (its method waits for a later build)." }, "locked": { "type": "boolean", "description": "Locked: Update sizes, Redo and a new master never change it." }, "from_asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The master's asset it was made from: when the master's is another, the size is out of date ('Master changed \xB7 N out of date')." }, "crop": { "$ref": "common.schema.json#/$defs/pxBox", "description": "The part of the master it shows, in the master's pixels: the subject-aware crop, or the person's (Adjust crop)." }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop set it, so Update sizes keeps it." }, "plate": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)." }, "plan": { "type": "object", "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).", "properties": { "words": { "type": "string", "maxLength": 600 }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "model": { "type": "string", "maxLength": 120 }, "scene": { "type": "string", "maxLength": 600 }, "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" }, "product": { "$ref": "common.schema.json#/$defs/productPlace" }, "notes": { "type": "string", "maxLength": 600 }, "by": { "enum": ["claude", "rules"] }, "at": { "type": "string", "format": "date-time" } }, "required": ["words", "method", "by", "at"], "additionalProperties": false }, "edited": { "type": "object", "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).", "properties": { "frame": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["frame", "at"], "additionalProperties": false }, "render": { "type": "object", "description": "Facts measured when the size's picture landed, read by Jude's checks: drawn is how many type layers the relay drew on it (a logo it could not read is not drawn); look is how far its colour and tone are from the master's, 0 (the same) to 1, measured for extend and regenerate. Added 2026-11-03 (art-director, additive).", "properties": { "drawn": { "type": "integer", "minimum": 0 }, "look": { "type": "number", "minimum": 0, "maximum": 1 }, "product": { "enum": ["kept", "restored", "changed"], "description": "A regenerate with a protected product: kept (it came back as drawn), restored (the master's pixels were laid back over it) or changed (the relay could not find it: the size is flagged). Added 2026-11-23 (pt-final-and-fit, additive)." } }, "additionalProperties": false }, "full": { "type": "object", "description": "The delivery-size file Export at full size made (Magnific's upscale of the plate, the type drawn again at full size), kept so a second export spends nothing. Out of date when the plate or the type changed since (from differs from plate). Added 2026-10-16 (phase 4, additive).", "properties": { "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's asset (the typed preview) it was made for." }, "scale": { "enum": [4, 8], "description": "Magnific's scale; absent when the plate was only scaled (Magnific cannot take a side under 300 px)." } }, "required": ["from"], "additionalProperties": false }, "layers": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/typeLayerKind" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/typeLayerOverride" }, "description": "This size's changes to the type layers (Edit type), by layer." }, "length_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600, "description": "A film size's length (a cutdown: 15, 6)." }, "edl": { "type": "array", "maxItems": 100, "description": "A cutdown's edit: windows of the master's V1 clips in cut order (each a generation's in/out), each with its crop for a re-aspect (features/make-and-edit.clan: size.edl reads V1).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 }, "crop": { "$ref": "common.schema.json#/$defs/pxBox" }, "crop_keys": { "type": "array", "minItems": 2, "maxItems": 3, "description": "A slow pan (phase 6): the crop at points through the window (at 0: in, 1: out), in the generation's pixels. Wins over crop. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "at": { "type": "number", "minimum": 0, "maximum": 1 }, "box": { "$ref": "common.schema.json#/$defs/pxBox" } }, "required": ["at", "box"], "additionalProperties": false } }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop on the clip tile set it (a still box). Added 2026-10-16 (additive)." }, "take_size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The generation's pixels, which crop and crop_keys are in. Added 2026-10-16 (additive)." }, "end_card": { "type": "boolean" } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "beats": { "type": "array", "maxItems": 100, "description": "A cutdown's beat plan (Dex, phase 5), shown before it renders: every shot of the master in cut order, kept or dropped, with his reason. Keep or drop on the plan changes the edl. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "keep": { "type": "boolean" }, "why": { "type": "string", "maxLength": 300 }, "by": { "enum": ["dex", "person"], "description": "person: kept or dropped by a person against Dex's plan." } }, "required": ["shot_id", "keep"], "additionalProperties": false } }, "checks": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/formatCheckCode" }, "description": "Jude's per-format checks, by check; they never block. Ignore is recorded on the check.", "additionalProperties": { "type": "object", "properties": { "result": { "enum": ["pass", "flag", "unverified"] }, "note": { "type": "string", "minLength": 1, "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["result", "note"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "set_id", "rank", "format", "aspect", "delivery", "method", "media"], "additionalProperties": false }, "check": { "type": "object", "description": "Jude's check of a result against the shot, the brand rules or a linked brief's mandatories and don'ts. Brand rules and brief flags never block; Ignore is recorded here.", "properties": { "id": { "type": "string", "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "crew": { "const": "jude" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "result": { "enum": ["pass", "flag"] }, "reason_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" }, "rule_ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "brief_id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A flag against a linked brief (features/brief-node.clan): reason_code brief_mandatory or brief_dont, the note naming the line. It never blocks or asks: it shows in Decisions and as an amber mark on its target." }, "note": { "type": "string", "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "target", "crew", "result", "reason_code", "note"], "additionalProperties": false }, "ask": { "type": "object", "description": "An agent's question on a node (ui-behaviour 3.17). Its key is question.id; a job's ask copies Job.question (minted by the relay), and the relay decides which answer won. kind is question.kind.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "question": { "$ref": "common.schema.json#/$defs/question" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "state": { "enum": ["open", "answered", "withdrawn"] }, "answers": { "type": "array", "items": { "type": "object", "description": "Every answer in order: the first settled it; a later one is a Change.", "properties": { "option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "text": { "type": "string", "maxLength": 1e3, "minLength": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false, "oneOf": [{ "required": ["option_id"], "not": { "required": ["text"] } }, { "required": ["text"], "not": { "required": ["option_id"] } }] }, "maxItems": 16 } }, "required": ["id", "v", "field_v", "question", "node", "crew", "state", "answers"], "additionalProperties": false }, "suggestion": { "type": "object", "description": "Skye's proposed words on a scene, shot or beat, shown inline until Keep or Keep mine (ui-behaviour 3.10). Nothing changes until Keep.", "properties": { "id": { "type": "string", "pattern": "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["scene", "shot", "beat"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "crew": { "const": "skye" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "for": { "$ref": "common.schema.json#/$defs/personRef" }, "base_hash": { "$ref": "common.schema.json#/$defs/sha256", "description": "The hash of the target's prose the suggestion was written against: a different hash makes it stale." }, "mode": { "enum": ["revise", "draft"], "description": "How the draft is meant to land: `draft` is a whole-block insertion (Keep / Discard, no word-diff); `revise` is a rewrite shown as a word-diff (Keep / Keep mine). Absent reads as `revise`." }, "proposed": { "type": "object", "properties": { "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 2e4 }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1, "description": "A shot's new length, applied on Keep in the same step (features/script-editor.clan)." }, "new_beats": { "type": "array", "maxItems": 6, "description": "Beats Keep adds to the target shot in the same step.", "items": { "type": "object", "properties": { "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "speaker": { "type": "string", "maxLength": 60 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" } }, "required": ["kind", "at_s", "prose"], "additionalProperties": false } } }, "required": ["prose", "text"], "additionalProperties": false }, "note": { "type": "string", "maxLength": 200 }, "state": { "enum": ["open", "kept", "dropped", "stale"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "target", "crew", "job_id", "for", "base_hash", "proposed", "note", "state"], "additionalProperties": false }, "spin_in": { "type": "object", "description": "A spin-in from Brief Maker or Research waiting on Bring in (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1 }, "app": { "type": "string", "maxLength": 64, "minLength": 1 }, "title": { "type": "string", "maxLength": 200 } }, "required": ["document_id", "app"], "additionalProperties": false }, "plan": { "type": "array", "items": { "type": "object", "properties": { "kind": { "enum": ["script", "ref", "document", "brand"] }, "title": { "type": "string", "maxLength": 200, "minLength": 1 }, "note": { "type": "string", "maxLength": 300 } }, "required": ["kind", "title"], "additionalProperties": false }, "maxItems": 32 }, "state": { "enum": ["waiting", "brought_in", "dismissed"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "source", "plan", "state"], "additionalProperties": false }, "job": { "type": "object", "description": "One job, written at submit and patched as it moves; mirrors the relay ledger.", "properties": { "id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "op": { "$ref": "common.schema.json#/$defs/op" }, "state": { "$ref": "common.schema.json#/$defs/jobState" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "purpose": { "type": "string", "maxLength": 200, "description": "What the job is for, in the app's words (it was ProjectUi.jobCtx)." }, "started_by": { "$ref": "common.schema.json#/$defs/personRef" }, "tenant_id": { "$ref": "common.schema.json#/$defs/tenantId" }, "nonce": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "inputs": { "type": "array", "items": { "type": "object", "description": "One thing a job used (the send tray's rows): what it was, which link brought it, what it was used as, and whether it was ticked.", "properties": { "kind": { "enum": ["ref", "sketch", "text", "note", "ink", "document", "brand", "frame", "generation", "render", "board", "group", "brief"] }, "ref": { "$ref": "common.schema.json#/$defs/id" }, "link_id": { "type": "string", "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "used_as": { "type": "string", "maxLength": 80, "minLength": 1 }, "included": { "type": "boolean" }, "confirmed": { "type": "boolean" }, "text": { "type": "string", "maxLength": 1e3 } }, "required": ["kind", "used_as", "included"], "additionalProperties": false }, "maxItems": 32 }, "region": { "$ref": "common.schema.json#/$defs/region" }, "text": { "type": "string", "maxLength": 1e3 }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "ask_id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "parent_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" }, "maxItems": 32 }, "input_hashes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 32 }, "outputs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 16 }, "director": { "$ref": "director.schema.json#/$defs/agentBlock" }, "cost": { "$ref": "common.schema.json#/$defs/cost" }, "error": { "$ref": "common.schema.json#/$defs/error" }, "stopped_by": { "$ref": "common.schema.json#/$defs/personRef" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "model": { "type": "string", "maxLength": 120 }, "remote_id": { "type": "string", "maxLength": 200 }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "op", "state", "node", "started_by", "tenant_id", "nonce", "crew", "parent_ids", "input_hashes", "created_at"], "additionalProperties": false }, "stale": { "type": "object", "description": "Something out of date because what it was made from changed.", "properties": { "id": { "type": "string", "pattern": "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "caused_by": { "$ref": "#/$defs/target" }, "reason": { "type": "string", "maxLength": 200 }, "marked_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "target", "caused_by", "reason"], "additionalProperties": false }, "export": { "type": "object", "description": "A download that was made.", "properties": { "id": { "type": "string", "pattern": "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["ad_mp4", "bundle_zip", "media_zip", "clan_bundle", "script_pdf", "script_fountain", "storyboard_pdf", "sizes_zip"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "kind", "asset", "created_at"], "additionalProperties": false }, "transitionIn": { "type": "object", "description": "The join into this clip from the one before on its track (features/make-and-edit.clan): cut, dissolve, or a dip through black or white, over s seconds. The overlap comes from the outgoing clip's out-handle (its footage after source.out_s; its last frame is held when it has none), so the clips keep their places and the film its length. Absent: a cut.", "properties": { "kind": { "enum": ["cut", "dissolve", "dip_black", "dip_white"] }, "s": { "type": "number", "minimum": 0, "maximum": 2 } }, "required": ["kind"], "additionalProperties": false }, "generationDelta": { "type": "object", "description": "One thing a generation changed from its parent's request (features/make-and-edit.clan): the field, what it was and what it became, and the shot of the box it applies to. The relay fills `from` from the parent's held request (Job.remake.delta), so it is what was really sent.", "properties": { "field": { "enum": ["camera.size", "camera.angle", "camera.movement", "camera.movement_speed", "camera.lens_mm", "words", "refs", "start_frame", "end_frame", "moment", "feel", "length", "model", "quality", "sources"] }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "description": "The parent's value (absent: it had none)." }, "to": { "description": "The new value. moment: {in_s, out_s, window: {from_s, to_s}, note, region?} in the parent's time; feel: {words?, strength?}." } }, "required": ["field", "to"], "additionalProperties": false }, "timelineItem": { "type": "object", "description": "One clip or text on the timeline (features/make-and-edit.clan). V1 is the main track and magnetic: its clips abut in start_s order (a gap is black) and never overlap; V2 plays over V1 (P3); text lies over both. A clip shows source.in_s to source.out_s of a generation (or an asset) at speed, then holds its last frame for hold_s: it lasts (out_s - in_s) / speed + hold_s. follows names the slot it stands for, so a new take of that box or shot swaps into the same place keeping start, trims, fades and transition. A text item shows words in its style from from_s to to_s (ad time).", "properties": { "track": { "enum": ["V1", "V2", "text"] }, "start_s": { "type": "number", "minimum": 0, "maximum": 600 }, "source": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "Footage that is not a generation (rare: a render placed back on the timeline)." }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["in_s", "out_s"], "oneOf": [{ "required": ["generation_id"] }, { "required": ["asset"] }], "additionalProperties": false }, "follows": { "type": "object", "properties": { "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "additionalProperties": false }, "fade_in_s": { "type": "number", "minimum": 0, "maximum": 10, "description": "From black (a clip) or from clear (text)." }, "fade_out_s": { "type": "number", "minimum": 0, "maximum": 10 }, "transition_in": { "$ref": "#/$defs/transitionIn" }, "speed": { "type": "number", "minimum": 0.75, "maximum": 1.33, "description": "How fast the source plays (Fit the speed). Absent: 1." }, "hold_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "Its last frame held this long after out_s (Hold the last frame). Absent: none." }, "opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "V2 only. Absent: 1." }, "words": { "type": "string", "minLength": 1, "maxLength": 300 }, "style": { "enum": ["caption", "title", "super"], "description": "caption: bottom band; title: centred; super: lower third." }, "from_s": { "type": "number", "minimum": 0, "maximum": 600 }, "to_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600 } }, "required": ["track"], "allOf": [{ "if": { "properties": { "track": { "const": "text" } }, "required": ["track"] }, "then": { "required": ["words", "style", "from_s", "to_s"], "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["source"] }, { "required": ["follows"] }, { "required": ["transition_in"] }, { "required": ["speed"] }, { "required": ["hold_s"] }, { "required": ["opacity"] }] } }, "else": { "required": ["start_s", "source"], "not": { "anyOf": [{ "required": ["words"] }, { "required": ["style"] }, { "required": ["from_s"] }, { "required": ["to_s"] }] } } }, { "if": { "properties": { "track": { "const": "V1" } }, "required": ["track"] }, "then": { "not": { "required": ["opacity"] } } }], "additionalProperties": false }, "endCard": { "type": "object", "description": "The person's own end card (features/make-and-edit.clan): drawn by the relay (no model) as the locked last piece of V1, s seconds after the last clip, then the studio's roll-up card. headline and line are its words, cta a short call to action (only that), legal its small legal line, bg its colour, logo_asset the Brand board's logo. Absent: no card of the person's; the roll-up still ends the ad.", "properties": { "headline": { "type": "string", "maxLength": 120 }, "line": { "type": "string", "minLength": 1, "maxLength": 200 }, "cta": { "type": "string", "maxLength": 80 }, "legal": { "type": "string", "maxLength": 200, "description": "The card's legal line, small at the bottom, its own key apart from cta (2026-11-23). Prefilled from the linked Brief's legal mandatory when the card is made; the person's words after. Empty: the person cleared it, none is drawn." }, "bg": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }, "logo_asset": { "$ref": "common.schema.json#/$defs/sha256" }, "s": { "type": "number", "minimum": 0.5, "maximum": 10 }, "transition_in": { "$ref": "#/$defs/transitionIn" } }, "required": ["line", "bg", "s"], "additionalProperties": false } } };
 var func1 = Object.prototype.hasOwnProperty;
 var func2 = require_ucs2length().default;
 var pattern4 = new RegExp("^proj_[0-9A-HJKMNP-TV-Z]{26}$", "u");
@@ -299,31 +299,31 @@ var pattern16 = new RegExp("^sketch_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern23 = new RegExp("^script_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern26 = new RegExp("^scene_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern32 = new RegExp("^storyboard_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern36 = new RegExp("^shot_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern48 = new RegExp("^beat_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern54 = new RegExp("^frame_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern37 = new RegExp("^shot_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern49 = new RegExp("^beat_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern55 = new RegExp("^frame_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern35 = new RegExp("^video_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern69 = new RegExp("^gen_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern101 = new RegExp("^render_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern108 = new RegExp("^rev_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern118 = new RegExp("^link_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern45 = new RegExp("^key_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern44 = new RegExp("^ref_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern70 = new RegExp("^gen_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern102 = new RegExp("^render_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern109 = new RegExp("^rev_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern119 = new RegExp("^link_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern46 = new RegExp("^key_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern45 = new RegExp("^ref_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern12 = new RegExp("^doc_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern141 = new RegExp("^bclan_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern145 = new RegExp("^brief_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern152 = new RegExp("^final_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern161 = new RegExp("^text_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern159 = new RegExp("^fset_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern59 = new RegExp("^size_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern196 = new RegExp("^check_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern205 = new RegExp("^q_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern218 = new RegExp("^sug_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern227 = new RegExp("^spin_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern47 = new RegExp("^job_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern260 = new RegExp("^stale_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern263 = new RegExp("^exp_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern46 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
+var pattern142 = new RegExp("^bclan_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern146 = new RegExp("^brief_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern153 = new RegExp("^final_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern162 = new RegExp("^text_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern160 = new RegExp("^fset_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern60 = new RegExp("^size_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern197 = new RegExp("^check_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern206 = new RegExp("^q_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern219 = new RegExp("^sug_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern228 = new RegExp("^spin_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern36 = new RegExp("^job_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern261 = new RegExp("^stale_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern264 = new RegExp("^exp_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern47 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
 var formats0 = require_formats().fullFormats["date-time"];
 var schema36 = { "type": "object", "description": "An art board: an Excalidraw frame with a purpose (ui-behaviour 3.2).", "properties": { "id": { "type": "string", "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 80, "minLength": 1 }, "purpose": { "enum": ["script", "character", "location", "reference", "product", "storyboard", "video", "sketches", "brand", "formats", "none"] }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "name_prefix": { "$ref": "common.schema.json#/$defs/key" }, "source": { "type": "object", "description": "A Brand board made from a brand book: the Document it reads.", "properties": { "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["document_id"], "additionalProperties": false }, "library": { "$ref": "#/$defs/libraryCopy" } }, "required": ["id", "v", "field_v", "title", "purpose", "rank"], "additionalProperties": false };
 var pattern9 = new RegExp("^[a-z_0-9]+(/[A-Za-z_0-9]+)*$", "u");
@@ -2214,6 +2214,7 @@ function validate32(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate32.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
+var schema65 = { "type": "object", "description": "A storyboard: shots in rank order. A script drives it through a link.", "properties": { "id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "implicit": { "type": "boolean", "description": "Planned straight from a script for a Video (ui-behaviour 3.5): owned by the Video, with no canvas node until it is shown. Its shots are that Video's timeline, shown and edited in the Video editor. Make a storyboard from these shots clears it and puts the node on the canvas." }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The Video whose own shot list this is (decided 2026-10-15): set when the shots were planned straight from the script into that Video. With implicit it needs no renders link; shown as a node, deleting the node puts the shots back in the Video (implicit again) instead of deleting them." }, "continuity": { "$ref": "common.schema.json#/$defs/continuity", "description": "The continuity sheet from the shot list that planned these shots (features/claude-layer.clan): frames and clips read it as Look lines. Added 2026-12-06 (additive)." }, "continuity_job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The shot_list job the sheet came from." } }, "required": ["id", "v", "field_v", "title", "ratio", "target_s"], "additionalProperties": false };
 function validate38(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -2280,7 +2281,7 @@ function validate38(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!(key0 === "id" || key0 === "v" || key0 === "field_v" || key0 === "title" || key0 === "ratio" || key0 === "target_s" || key0 === "implicit" || key0 === "video_id")) {
+      if (!func1.call(schema65.properties, key0)) {
         const err6 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err6];
@@ -2521,12 +2522,342 @@ function validate38(data, { instancePath = "", parentData, parentDataProperty, r
         errors++;
       }
     }
+    if (data.continuity !== void 0) {
+      let data9 = data.continuity;
+      if (data9 && typeof data9 == "object" && !Array.isArray(data9)) {
+        for (const key3 in data9) {
+          if (!(key3 === "people" || key3 === "places")) {
+            const err28 = { instancePath: instancePath + "/continuity", schemaPath: "common.schema.json#/$defs/continuity/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key3 }, message: "must NOT have additional properties" };
+            if (vErrors === null) {
+              vErrors = [err28];
+            } else {
+              vErrors.push(err28);
+            }
+            errors++;
+          }
+        }
+        if (data9.people !== void 0) {
+          let data10 = data9.people;
+          if (Array.isArray(data10)) {
+            if (data10.length > 8) {
+              const err29 = { instancePath: instancePath + "/continuity/people", schemaPath: "common.schema.json#/$defs/continuity/properties/people/maxItems", keyword: "maxItems", params: { limit: 8 }, message: "must NOT have more than 8 items" };
+              if (vErrors === null) {
+                vErrors = [err29];
+              } else {
+                vErrors.push(err29);
+              }
+              errors++;
+            }
+            const len0 = data10.length;
+            for (let i0 = 0; i0 < len0; i0++) {
+              let data11 = data10[i0];
+              if (data11 && typeof data11 == "object" && !Array.isArray(data11)) {
+                if (data11.name === void 0) {
+                  const err30 = { instancePath: instancePath + "/continuity/people/" + i0, schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property 'name'" };
+                  if (vErrors === null) {
+                    vErrors = [err30];
+                  } else {
+                    vErrors.push(err30);
+                  }
+                  errors++;
+                }
+                for (const key4 in data11) {
+                  if (!(key4 === "name" || key4 === "look" || key4 === "wardrobe" || key4 === "props")) {
+                    const err31 = { instancePath: instancePath + "/continuity/people/" + i0, schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key4 }, message: "must NOT have additional properties" };
+                    if (vErrors === null) {
+                      vErrors = [err31];
+                    } else {
+                      vErrors.push(err31);
+                    }
+                    errors++;
+                  }
+                }
+                if (data11.name !== void 0) {
+                  let data12 = data11.name;
+                  if (typeof data12 === "string") {
+                    if (func2(data12) > 60) {
+                      const err32 = { instancePath: instancePath + "/continuity/people/" + i0 + "/name", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/name/maxLength", keyword: "maxLength", params: { limit: 60 }, message: "must NOT have more than 60 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err32];
+                      } else {
+                        vErrors.push(err32);
+                      }
+                      errors++;
+                    }
+                    if (func2(data12) < 1) {
+                      const err33 = { instancePath: instancePath + "/continuity/people/" + i0 + "/name", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/name/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err33];
+                      } else {
+                        vErrors.push(err33);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err34 = { instancePath: instancePath + "/continuity/people/" + i0 + "/name", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err34];
+                    } else {
+                      vErrors.push(err34);
+                    }
+                    errors++;
+                  }
+                }
+                if (data11.look !== void 0) {
+                  let data13 = data11.look;
+                  if (typeof data13 === "string") {
+                    if (func2(data13) > 300) {
+                      const err35 = { instancePath: instancePath + "/continuity/people/" + i0 + "/look", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/look/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err35];
+                      } else {
+                        vErrors.push(err35);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err36 = { instancePath: instancePath + "/continuity/people/" + i0 + "/look", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/look/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err36];
+                    } else {
+                      vErrors.push(err36);
+                    }
+                    errors++;
+                  }
+                }
+                if (data11.wardrobe !== void 0) {
+                  let data14 = data11.wardrobe;
+                  if (typeof data14 === "string") {
+                    if (func2(data14) > 300) {
+                      const err37 = { instancePath: instancePath + "/continuity/people/" + i0 + "/wardrobe", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/wardrobe/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err37];
+                      } else {
+                        vErrors.push(err37);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err38 = { instancePath: instancePath + "/continuity/people/" + i0 + "/wardrobe", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/wardrobe/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err38];
+                    } else {
+                      vErrors.push(err38);
+                    }
+                    errors++;
+                  }
+                }
+                if (data11.props !== void 0) {
+                  let data15 = data11.props;
+                  if (typeof data15 === "string") {
+                    if (func2(data15) > 200) {
+                      const err39 = { instancePath: instancePath + "/continuity/people/" + i0 + "/props", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/props/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err39];
+                      } else {
+                        vErrors.push(err39);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err40 = { instancePath: instancePath + "/continuity/people/" + i0 + "/props", schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/properties/props/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err40];
+                    } else {
+                      vErrors.push(err40);
+                    }
+                    errors++;
+                  }
+                }
+              } else {
+                const err41 = { instancePath: instancePath + "/continuity/people/" + i0, schemaPath: "common.schema.json#/$defs/continuity/properties/people/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                  vErrors = [err41];
+                } else {
+                  vErrors.push(err41);
+                }
+                errors++;
+              }
+            }
+          } else {
+            const err42 = { instancePath: instancePath + "/continuity/people", schemaPath: "common.schema.json#/$defs/continuity/properties/people/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+            if (vErrors === null) {
+              vErrors = [err42];
+            } else {
+              vErrors.push(err42);
+            }
+            errors++;
+          }
+        }
+        if (data9.places !== void 0) {
+          let data16 = data9.places;
+          if (Array.isArray(data16)) {
+            if (data16.length > 8) {
+              const err43 = { instancePath: instancePath + "/continuity/places", schemaPath: "common.schema.json#/$defs/continuity/properties/places/maxItems", keyword: "maxItems", params: { limit: 8 }, message: "must NOT have more than 8 items" };
+              if (vErrors === null) {
+                vErrors = [err43];
+              } else {
+                vErrors.push(err43);
+              }
+              errors++;
+            }
+            const len1 = data16.length;
+            for (let i1 = 0; i1 < len1; i1++) {
+              let data17 = data16[i1];
+              if (data17 && typeof data17 == "object" && !Array.isArray(data17)) {
+                if (data17.name === void 0) {
+                  const err44 = { instancePath: instancePath + "/continuity/places/" + i1, schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property 'name'" };
+                  if (vErrors === null) {
+                    vErrors = [err44];
+                  } else {
+                    vErrors.push(err44);
+                  }
+                  errors++;
+                }
+                for (const key5 in data17) {
+                  if (!(key5 === "name" || key5 === "look" || key5 === "light")) {
+                    const err45 = { instancePath: instancePath + "/continuity/places/" + i1, schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
+                    if (vErrors === null) {
+                      vErrors = [err45];
+                    } else {
+                      vErrors.push(err45);
+                    }
+                    errors++;
+                  }
+                }
+                if (data17.name !== void 0) {
+                  let data18 = data17.name;
+                  if (typeof data18 === "string") {
+                    if (func2(data18) > 60) {
+                      const err46 = { instancePath: instancePath + "/continuity/places/" + i1 + "/name", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/name/maxLength", keyword: "maxLength", params: { limit: 60 }, message: "must NOT have more than 60 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err46];
+                      } else {
+                        vErrors.push(err46);
+                      }
+                      errors++;
+                    }
+                    if (func2(data18) < 1) {
+                      const err47 = { instancePath: instancePath + "/continuity/places/" + i1 + "/name", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/name/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err47];
+                      } else {
+                        vErrors.push(err47);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err48 = { instancePath: instancePath + "/continuity/places/" + i1 + "/name", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err48];
+                    } else {
+                      vErrors.push(err48);
+                    }
+                    errors++;
+                  }
+                }
+                if (data17.look !== void 0) {
+                  let data19 = data17.look;
+                  if (typeof data19 === "string") {
+                    if (func2(data19) > 300) {
+                      const err49 = { instancePath: instancePath + "/continuity/places/" + i1 + "/look", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/look/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err49];
+                      } else {
+                        vErrors.push(err49);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err50 = { instancePath: instancePath + "/continuity/places/" + i1 + "/look", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/look/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err50];
+                    } else {
+                      vErrors.push(err50);
+                    }
+                    errors++;
+                  }
+                }
+                if (data17.light !== void 0) {
+                  let data20 = data17.light;
+                  if (typeof data20 === "string") {
+                    if (func2(data20) > 200) {
+                      const err51 = { instancePath: instancePath + "/continuity/places/" + i1 + "/light", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/light/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+                      if (vErrors === null) {
+                        vErrors = [err51];
+                      } else {
+                        vErrors.push(err51);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err52 = { instancePath: instancePath + "/continuity/places/" + i1 + "/light", schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/properties/light/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                    if (vErrors === null) {
+                      vErrors = [err52];
+                    } else {
+                      vErrors.push(err52);
+                    }
+                    errors++;
+                  }
+                }
+              } else {
+                const err53 = { instancePath: instancePath + "/continuity/places/" + i1, schemaPath: "common.schema.json#/$defs/continuity/properties/places/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                  vErrors = [err53];
+                } else {
+                  vErrors.push(err53);
+                }
+                errors++;
+              }
+            }
+          } else {
+            const err54 = { instancePath: instancePath + "/continuity/places", schemaPath: "common.schema.json#/$defs/continuity/properties/places/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+            if (vErrors === null) {
+              vErrors = [err54];
+            } else {
+              vErrors.push(err54);
+            }
+            errors++;
+          }
+        }
+      } else {
+        const err55 = { instancePath: instancePath + "/continuity", schemaPath: "common.schema.json#/$defs/continuity/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        if (vErrors === null) {
+          vErrors = [err55];
+        } else {
+          vErrors.push(err55);
+        }
+        errors++;
+      }
+    }
+    if (data.continuity_job !== void 0) {
+      let data21 = data.continuity_job;
+      if (typeof data21 === "string") {
+        if (!pattern36.test(data21)) {
+          const err56 = { instancePath: instancePath + "/continuity_job", schemaPath: "#/properties/continuity_job/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
+          if (vErrors === null) {
+            vErrors = [err56];
+          } else {
+            vErrors.push(err56);
+          }
+          errors++;
+        }
+      } else {
+        const err57 = { instancePath: instancePath + "/continuity_job", schemaPath: "#/properties/continuity_job/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+        if (vErrors === null) {
+          vErrors = [err57];
+        } else {
+          vErrors.push(err57);
+        }
+        errors++;
+      }
+    }
   } else {
-    const err28 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err58 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err28];
+      vErrors = [err58];
     } else {
-      vErrors.push(err28);
+      vErrors.push(err58);
     }
     errors++;
   }
@@ -2534,11 +2865,11 @@ function validate38(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate38.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema69 = { "type": "object", "description": "One shot of a storyboard. Camera, duration, rank and status are single-value fields; action, direction and the refs come from its live text (shots/<id>).", "properties": { "id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "storyboard_id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "kind": { "enum": ["shot", "end_card"], "description": "end_card: the last clip, edited like any shot (Graphic \xB7 Static)." }, "scene_id": { "type": "string", "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1 }, "camera": { "$ref": "common.schema.json#/$defs/camera" }, "status": { "enum": ["planned", "needs_review", "locked"], "description": "Gates today's Video stage." }, "pick": { "$ref": "#/$defs/pick" }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "action": { "type": "string", "maxLength": 600, "description": "What happens. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "direction": { "type": "string", "maxLength": 4e3, "description": "Performance direction. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "refs": { "type": "array", "items": { "anyOf": [{ "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, { "type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }] }, "maxItems": 14, "uniqueItems": true, "description": "What the shot's text mentions, by id: a ref (one look, @maya_laughing) or a key (the whole character, @maya: its front and up to 3 other views). Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "text_problem": { "$ref": "#/$defs/textProblem" }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "direction_condensed": { "type": "object", "description": "Dex's condensed direction for models that read 1,000 characters (Veo 3.1). Written only by Dex's job; read-only to people.", "properties": { "text": { "type": "string", "maxLength": 1e3 }, "from_hash": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["text", "from_hash", "job_id"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "storyboard_id", "rank", "kind", "duration_s", "camera", "status"], "additionalProperties": false };
-var schema74 = { "enum": ["extreme_wide", "wide", "medium_wide", "medium", "medium_close", "close", "extreme_close", "insert", "over_shoulder", "two_shot", "graphic"], "description": "graphic: a shot with no camera, such as the end card ('Graphic \xB7 Static')." };
-var schema75 = { "enum": ["eye_level", "high_angle", "low_angle", "overhead", "aerial", "dutch", "pov"] };
-var schema76 = { "enum": ["static", "pan", "tilt", "push_in", "pull_out", "track", "orbit", "handheld", "crane_up", "crane_down", "drone"] };
-var schema77 = { "enum": ["slow", "normal", "fast"] };
+var schema70 = { "type": "object", "description": "One shot of a storyboard. Camera, duration, rank and status are single-value fields; action, direction and the refs come from its live text (shots/<id>).", "properties": { "id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "storyboard_id": { "type": "string", "pattern": "^storyboard_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "kind": { "enum": ["shot", "end_card"], "description": "end_card: the last clip, edited like any shot (Graphic \xB7 Static)." }, "scene_id": { "type": "string", "pattern": "^scene_[0-9A-HJKMNP-TV-Z]{26}$" }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1 }, "camera": { "$ref": "common.schema.json#/$defs/camera" }, "status": { "enum": ["planned", "needs_review", "locked"], "description": "Gates today's Video stage." }, "pick": { "$ref": "#/$defs/pick" }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "action": { "type": "string", "maxLength": 600, "description": "What happens. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "direction": { "type": "string", "maxLength": 4e3, "description": "Performance direction. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "refs": { "type": "array", "items": { "anyOf": [{ "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, { "type": "string", "pattern": "^key_[0-9A-HJKMNP-TV-Z]{26}$" }] }, "maxItems": 14, "uniqueItems": true, "description": "What the shot's text mentions, by id: a ref (one look, @maya_laughing) or a key (the whole character, @maya: its front and up to 3 other views). Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "text_problem": { "$ref": "#/$defs/textProblem" }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "direction_condensed": { "type": "object", "description": "Dex's condensed direction for models that read 1,000 characters (Veo 3.1). Written only by Dex's job; read-only to people.", "properties": { "text": { "type": "string", "maxLength": 1e3 }, "from_hash": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["text", "from_hash", "job_id"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "storyboard_id", "rank", "kind", "duration_s", "camera", "status"], "additionalProperties": false };
+var schema75 = { "enum": ["extreme_wide", "wide", "medium_wide", "medium", "medium_close", "close", "extreme_close", "insert", "over_shoulder", "two_shot", "graphic"], "description": "graphic: a shot with no camera, such as the end card ('Graphic \xB7 Static')." };
+var schema76 = { "enum": ["eye_level", "high_angle", "low_angle", "overhead", "aerial", "dutch", "pov"] };
+var schema77 = { "enum": ["static", "pan", "tilt", "push_in", "pull_out", "track", "orbit", "handheld", "crane_up", "crane_down", "drone"] };
+var schema78 = { "enum": ["slow", "normal", "fast"] };
 function validate41(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -2573,7 +2904,7 @@ function validate41(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.size !== void 0) {
       let data0 = data.size;
       if (!(data0 === "extreme_wide" || data0 === "wide" || data0 === "medium_wide" || data0 === "medium" || data0 === "medium_close" || data0 === "close" || data0 === "extreme_close" || data0 === "insert" || data0 === "over_shoulder" || data0 === "two_shot" || data0 === "graphic")) {
-        const err2 = { instancePath: instancePath + "/size", schemaPath: "#/$defs/cameraSize/enum", keyword: "enum", params: { allowedValues: schema74.enum }, message: "must be equal to one of the allowed values" };
+        const err2 = { instancePath: instancePath + "/size", schemaPath: "#/$defs/cameraSize/enum", keyword: "enum", params: { allowedValues: schema75.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err2];
         } else {
@@ -2585,7 +2916,7 @@ function validate41(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.angle !== void 0) {
       let data1 = data.angle;
       if (!(data1 === "eye_level" || data1 === "high_angle" || data1 === "low_angle" || data1 === "overhead" || data1 === "aerial" || data1 === "dutch" || data1 === "pov")) {
-        const err3 = { instancePath: instancePath + "/angle", schemaPath: "#/$defs/cameraAngle/enum", keyword: "enum", params: { allowedValues: schema75.enum }, message: "must be equal to one of the allowed values" };
+        const err3 = { instancePath: instancePath + "/angle", schemaPath: "#/$defs/cameraAngle/enum", keyword: "enum", params: { allowedValues: schema76.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err3];
         } else {
@@ -2597,7 +2928,7 @@ function validate41(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.movement !== void 0) {
       let data2 = data.movement;
       if (!(data2 === "static" || data2 === "pan" || data2 === "tilt" || data2 === "push_in" || data2 === "pull_out" || data2 === "track" || data2 === "orbit" || data2 === "handheld" || data2 === "crane_up" || data2 === "crane_down" || data2 === "drone")) {
-        const err4 = { instancePath: instancePath + "/movement", schemaPath: "#/$defs/cameraMovement/enum", keyword: "enum", params: { allowedValues: schema76.enum }, message: "must be equal to one of the allowed values" };
+        const err4 = { instancePath: instancePath + "/movement", schemaPath: "#/$defs/cameraMovement/enum", keyword: "enum", params: { allowedValues: schema77.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err4];
         } else {
@@ -2609,7 +2940,7 @@ function validate41(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.movement_speed !== void 0) {
       let data3 = data.movement_speed;
       if (!(data3 === "slow" || data3 === "normal" || data3 === "fast")) {
-        const err5 = { instancePath: instancePath + "/movement_speed", schemaPath: "#/$defs/movementSpeed/enum", keyword: "enum", params: { allowedValues: schema77.enum }, message: "must be equal to one of the allowed values" };
+        const err5 = { instancePath: instancePath + "/movement_speed", schemaPath: "#/$defs/movementSpeed/enum", keyword: "enum", params: { allowedValues: schema78.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err5];
         } else {
@@ -2674,7 +3005,7 @@ function validate41(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate41.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var pattern42 = new RegExp("^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern43 = new RegExp("^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 function validate43(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -2709,7 +3040,7 @@ function validate43(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.current !== void 0) {
       let data0 = data.current;
       if (typeof data0 === "string") {
-        if (!pattern42.test(data0)) {
+        if (!pattern43.test(data0)) {
           const err2 = { instancePath: instancePath + "/current", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err2];
@@ -2744,7 +3075,7 @@ function validate43(data, { instancePath = "", parentData, parentDataProperty, r
         for (let i0 = 0; i0 < len0; i0++) {
           let data2 = data1[i0];
           if (typeof data2 === "string") {
-            if (!pattern42.test(data2)) {
+            if (!pattern43.test(data2)) {
               const err5 = { instancePath: instancePath + "/alternates/" + i0, schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err5];
@@ -2897,7 +3228,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema69.properties, key0)) {
+      if (!func1.call(schema70.properties, key0)) {
         const err9 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err9];
@@ -2910,7 +3241,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern36.test(data0)) {
+        if (!pattern37.test(data0)) {
           const err10 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err10];
@@ -3077,7 +3408,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.kind !== void 0) {
       let data6 = data.kind;
       if (!(data6 === "shot" || data6 === "end_card")) {
-        const err25 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema69.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err25 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema70.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err25];
         } else {
@@ -3158,7 +3489,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.status !== void 0) {
       let data10 = data.status;
       if (!(data10 === "planned" || data10 === "needs_review" || data10 === "locked")) {
-        const err32 = { instancePath: instancePath + "/status", schemaPath: "#/properties/status/enum", keyword: "enum", params: { allowedValues: schema69.properties.status.enum }, message: "must be equal to one of the allowed values" };
+        const err32 = { instancePath: instancePath + "/status", schemaPath: "#/properties/status/enum", keyword: "enum", params: { allowedValues: schema70.properties.status.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err32];
         } else {
@@ -3321,7 +3652,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
           let valid12 = false;
           const _errs45 = errors;
           if (typeof data20 === "string") {
-            if (!pattern44.test(data20)) {
+            if (!pattern45.test(data20)) {
               const err45 = { instancePath: instancePath + "/refs/" + i1, schemaPath: "#/properties/refs/items/anyOf/0/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err45];
@@ -3343,7 +3674,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
           valid12 = valid12 || _valid0;
           const _errs47 = errors;
           if (typeof data20 === "string") {
-            if (!pattern45.test(data20)) {
+            if (!pattern46.test(data20)) {
               const err47 = { instancePath: instancePath + "/refs/" + i1, schemaPath: "#/properties/refs/items/anyOf/1/pattern", keyword: "pattern", params: { pattern: "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^key_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err47];
@@ -3632,7 +3963,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
         if (data27.from_hash !== void 0) {
           let data29 = data27.from_hash;
           if (typeof data29 === "string") {
-            if (!pattern46.test(data29)) {
+            if (!pattern47.test(data29)) {
               const err72 = { instancePath: instancePath + "/direction_condensed/from_hash", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err72];
@@ -3654,7 +3985,7 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
         if (data27.job_id !== void 0) {
           let data30 = data27.job_id;
           if (typeof data30 === "string") {
-            if (!pattern47.test(data30)) {
+            if (!pattern36.test(data30)) {
               const err74 = { instancePath: instancePath + "/direction_condensed/job_id", schemaPath: "#/properties/direction_condensed/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err74];
@@ -3696,8 +4027,8 @@ function validate40(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate40.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema84 = { "type": "object", "description": "A timed row inside a shot (ui-behaviour 3.10): a moment, a line, VO, music, a sound or a camera change. Its words live in beats/<id>.", "properties": { "id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "speaker": { "type": "string", "maxLength": 60 }, "parenthetical": { "type": "string", "maxLength": 80 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A line tied to a moment: moving either writes both in one batch." }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 500, "description": "The beat's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" } }, "required": ["id", "v", "field_v", "shot_id", "rank", "at_s", "kind"], "additionalProperties": false };
-var schema88 = { "enum": ["moment", "line", "vo", "music", "sound", "camera"], "description": "moment: something that happens at a time in the shot. line: spoken on screen (speaker, parenthetical, tied to a moment or not). vo, music, sound: the audio rows. camera: a change of camera inside the shot." };
+var schema85 = { "type": "object", "description": "A timed row inside a shot (ui-behaviour 3.10): a moment, a line, VO, music, a sound or a camera change. Its words live in beats/<id>.", "properties": { "id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "speaker": { "type": "string", "maxLength": 60 }, "parenthetical": { "type": "string", "maxLength": 80 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A line tied to a moment: moving either writes both in one batch." }, "hands_off": { "$ref": "#/$defs/handsOff" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 500, "description": "The beat's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" } }, "required": ["id", "v", "field_v", "shot_id", "rank", "at_s", "kind"], "additionalProperties": false };
+var schema89 = { "enum": ["moment", "line", "vo", "music", "sound", "camera"], "description": "moment: something that happens at a time in the shot. line: spoken on screen (speaker, parenthetical, tied to a moment or not). vo, music, sound: the audio rows. camera: a change of camera inside the shot." };
 function validate48(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -3773,7 +4104,7 @@ function validate48(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema84.properties, key0)) {
+      if (!func1.call(schema85.properties, key0)) {
         const err7 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err7];
@@ -3786,7 +4117,7 @@ function validate48(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern48.test(data0)) {
+        if (!pattern49.test(data0)) {
           const err8 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^beat_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err8];
@@ -3909,7 +4240,7 @@ function validate48(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.shot_id !== void 0) {
       let data4 = data.shot_id;
       if (typeof data4 === "string") {
-        if (!pattern36.test(data4)) {
+        if (!pattern37.test(data4)) {
           const err19 = { instancePath: instancePath + "/shot_id", schemaPath: "#/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err19];
@@ -3994,7 +4325,7 @@ function validate48(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.kind !== void 0) {
       let data7 = data.kind;
       if (!(data7 === "moment" || data7 === "line" || data7 === "vo" || data7 === "music" || data7 === "sound" || data7 === "camera")) {
-        const err27 = { instancePath: instancePath + "/kind", schemaPath: "common.schema.json#/$defs/beatKind/enum", keyword: "enum", params: { allowedValues: schema88.enum }, message: "must be equal to one of the allowed values" };
+        const err27 = { instancePath: instancePath + "/kind", schemaPath: "common.schema.json#/$defs/beatKind/enum", keyword: "enum", params: { allowedValues: schema89.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err27];
         } else {
@@ -4050,7 +4381,7 @@ function validate48(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.moment_id !== void 0) {
       let data10 = data.moment_id;
       if (typeof data10 === "string") {
-        if (!pattern48.test(data10)) {
+        if (!pattern49.test(data10)) {
           const err32 = { instancePath: instancePath + "/moment_id", schemaPath: "#/properties/moment_id/pattern", keyword: "pattern", params: { pattern: "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^beat_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err32];
@@ -4195,9 +4526,9 @@ function validate48(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate48.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema90 = { "type": "object", "description": "A still version: a storyboard frame (shot_id), a frame made from a sketch area (sketch_id), a size of a format set (size_id), or a version of a picture on the canvas (node; features/edit-canvas-pictures.clan).", "properties": { "id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "sketch_id": { "type": "string", "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "size_id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId", "description": "The canvas picture (its pic or gen node id) this is a version of. v1 is kind original: the picture as it was before its first edit." }, "picked_at": { "type": "string", "format": "date-time", "description": "A canvas picture's version: when it was made or picked. The picture shows its version with the latest picked_at (ties: the higher version)." }, "version": { "type": "integer", "minimum": 1 }, "parent_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["generated", "mock", "edited", "original"], "description": "original: v1 of a canvas picture (node), the picture as it was on the canvas; no crew made it." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "model": { "type": "string", "maxLength": 120 }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "edits": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string", "maxLength": 40, "minLength": 1 }, "params": { "type": "object" } }, "required": ["op"], "additionalProperties": false }, "maxItems": 64, "description": "The image editor's non-destructive op list that made an edited frame." }, "cropped_to": { "type": "object", "description": "The model's output was not exactly the ratio, so it was centre-cropped ('1344\xD7756 \xB7 cropped to 16:9').", "properties": { "from": { "$ref": "common.schema.json#/$defs/aspect" }, "to": { "$ref": "common.schema.json#/$defs/aspect" } }, "required": ["from", "to"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "version", "kind", "asset"], "additionalProperties": false, "not": { "anyOf": [{ "required": ["shot_id", "sketch_id"] }, { "required": ["shot_id", "size_id"] }, { "required": ["sketch_id", "size_id"] }, { "required": ["node", "shot_id"] }, { "required": ["node", "sketch_id"] }, { "required": ["node", "size_id"] }] }, "allOf": [{ "if": { "properties": { "kind": { "const": "original" } }, "required": ["kind"] }, "then": { "required": ["node"], "not": { "required": ["crew"] } }, "else": { "required": ["crew"] } }, { "if": { "required": ["picked_at"] }, "then": { "required": ["node"] } }] };
-var pattern60 = new RegExp("^[A-Za-z0-9_-]{6,64}$", "u");
-var pattern64 = new RegExp("^[a-z][a-z0-9_-]{1,31}$", "u");
+var schema91 = { "type": "object", "description": "A still version: a storyboard frame (shot_id), a frame made from a sketch area (sketch_id), a size of a format set (size_id), or a version of a picture on the canvas (node; features/edit-canvas-pictures.clan).", "properties": { "id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "sketch_id": { "type": "string", "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$" }, "size_id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId", "description": "The canvas picture (its pic or gen node id) this is a version of. v1 is kind original: the picture as it was before its first edit." }, "picked_at": { "type": "string", "format": "date-time", "description": "A canvas picture's version: when it was made or picked. The picture shows its version with the latest picked_at (ties: the higher version)." }, "version": { "type": "integer", "minimum": 1 }, "parent_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["generated", "mock", "edited", "original"], "description": "original: v1 of a canvas picture (node), the picture as it was on the canvas; no crew made it." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "model": { "type": "string", "maxLength": 120 }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "edits": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string", "maxLength": 40, "minLength": 1 }, "params": { "type": "object" } }, "required": ["op"], "additionalProperties": false }, "maxItems": 64, "description": "The image editor's non-destructive op list that made an edited frame." }, "cropped_to": { "type": "object", "description": "The model's output was not exactly the ratio, so it was centre-cropped ('1344\xD7756 \xB7 cropped to 16:9').", "properties": { "from": { "$ref": "common.schema.json#/$defs/aspect" }, "to": { "$ref": "common.schema.json#/$defs/aspect" } }, "required": ["from", "to"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "version", "kind", "asset"], "additionalProperties": false, "not": { "anyOf": [{ "required": ["shot_id", "sketch_id"] }, { "required": ["shot_id", "size_id"] }, { "required": ["sketch_id", "size_id"] }, { "required": ["node", "shot_id"] }, { "required": ["node", "sketch_id"] }, { "required": ["node", "size_id"] }] }, "allOf": [{ "if": { "properties": { "kind": { "const": "original" } }, "required": ["kind"] }, "then": { "required": ["node"], "not": { "required": ["crew"] } }, "else": { "required": ["crew"] } }, { "if": { "required": ["picked_at"] }, "then": { "required": ["node"] } }] };
+var pattern61 = new RegExp("^[A-Za-z0-9_-]{6,64}$", "u");
+var pattern65 = new RegExp("^[a-z][a-z0-9_-]{1,31}$", "u");
 function validate52(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -4556,7 +4887,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema90.properties, key0)) {
+      if (!func1.call(schema91.properties, key0)) {
         const err24 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err24];
@@ -4569,7 +4900,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data1 = data.id;
       if (typeof data1 === "string") {
-        if (!pattern54.test(data1)) {
+        if (!pattern55.test(data1)) {
           const err25 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^frame_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err25];
@@ -4692,7 +5023,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.shot_id !== void 0) {
       let data5 = data.shot_id;
       if (typeof data5 === "string") {
-        if (!pattern36.test(data5)) {
+        if (!pattern37.test(data5)) {
           const err36 = { instancePath: instancePath + "/shot_id", schemaPath: "#/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err36];
@@ -4736,7 +5067,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.size_id !== void 0) {
       let data7 = data.size_id;
       if (typeof data7 === "string") {
-        if (!pattern59.test(data7)) {
+        if (!pattern60.test(data7)) {
           const err40 = { instancePath: instancePath + "/size_id", schemaPath: "#/properties/size_id/pattern", keyword: "pattern", params: { pattern: "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^size_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err40];
@@ -4758,7 +5089,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.node !== void 0) {
       let data8 = data.node;
       if (typeof data8 === "string") {
-        if (!pattern60.test(data8)) {
+        if (!pattern61.test(data8)) {
           const err42 = { instancePath: instancePath + "/node", schemaPath: "common.schema.json#/$defs/sceneId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
           if (vErrors === null) {
             vErrors = [err42];
@@ -4825,7 +5156,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.parent_id !== void 0) {
       let data11 = data.parent_id;
       if (typeof data11 === "string") {
-        if (!pattern54.test(data11)) {
+        if (!pattern55.test(data11)) {
           const err48 = { instancePath: instancePath + "/parent_id", schemaPath: "#/properties/parent_id/pattern", keyword: "pattern", params: { pattern: "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^frame_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err48];
@@ -4847,7 +5178,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.kind !== void 0) {
       let data12 = data.kind;
       if (!(data12 === "generated" || data12 === "mock" || data12 === "edited" || data12 === "original")) {
-        const err50 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema90.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err50 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema91.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err50];
         } else {
@@ -4859,7 +5190,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data13 = data.asset;
       if (typeof data13 === "string") {
-        if (!pattern46.test(data13)) {
+        if (!pattern47.test(data13)) {
           const err51 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err51];
@@ -4881,7 +5212,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.job_id !== void 0) {
       let data14 = data.job_id;
       if (typeof data14 === "string") {
-        if (!pattern47.test(data14)) {
+        if (!pattern36.test(data14)) {
           const err53 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err53];
@@ -4937,7 +5268,7 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.provider !== void 0) {
       let data17 = data.provider;
       if (typeof data17 === "string") {
-        if (!pattern64.test(data17)) {
+        if (!pattern65.test(data17)) {
           const err58 = { instancePath: instancePath + "/provider", schemaPath: "common.schema.json#/$defs/madeBy/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_-]{1,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_-]{1,31}$"' };
           if (vErrors === null) {
             vErrors = [err58];
@@ -5322,12 +5653,12 @@ function validate52(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate52.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema99 = { "type": "object", "description": "A video: its timeline (the cut, the Edit room), its boxes (runs, the Make room) and its ad renders (features/make-and-edit.clan).", "properties": { "id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality", "description": "The project's default quality for this video's clips (features/clip-quality.clan); a send may pick another. Absent: standard." }, "pick": { "$ref": "#/$defs/pick" }, "timeline": { "type": "object", "description": "The cut (the Edit room): items keyed by id, each a clip on V1 or V2 or a text. Written item by item (timeline/<item>, timeline/<item>/<field>; contracts/collab.md \xA77). It replaced edl (features/make-and-edit.clan): clips point at generations, never at shots.", "propertyNames": { "pattern": "^item_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/timelineItem" }, "maxProperties": 300 }, "end_card": { "$ref": "#/$defs/endCard" }, "join": { "enum": ["film", "shots"], "description": "How shots join (features/connected-video.clan, behind flags.connectedVideo): film (As one film: Make clips plans runs of takes and landing frames) or shots (Shot by shot: each clip alone, as before). Absent: film where the flag is on." }, "runs": { "type": "object", "description": "The boxes (runs) the planner made: one box is one generation at a time (its generations name it as box_id) (features/connected-video.clan): the shots made together and how. shot_ids: the run's shots in order. mode: take (one generation of them all), take_refs (one generation from references, no frame), frames (a clip per shot, landing on the next frame on continue joins) or alone. model: the clip model it runs on. state: planned, running, done or failed. job_id: the take's job (take and take_refs). planned_by: crew (Dex's plan) or human (a person's join change re-planned it).", "propertyNames": { "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "object", "properties": { "shot_ids": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "mode": { "enum": ["take", "take_refs", "frames", "alone"] }, "model": { "type": "string", "maxLength": 120 }, "state": { "enum": ["planned", "running", "done", "failed"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "planned_by": { "enum": ["crew", "human"] } }, "required": ["shot_ids", "mode", "model", "state", "planned_by"], "additionalProperties": false }, "maxProperties": 100 } }, "required": ["id", "v", "field_v", "title", "ratio", "timeline"], "additionalProperties": false };
-var schema103 = { "enum": ["draft", "standard", "final"], "description": "A clip's quality (features/clip-quality.clan): draft is the cheapest size the model makes, standard 720p (the size before quality existed), final the best it makes up to 1080p. The size each means per model is the capability sheet's ops[op].quality." };
-var pattern68 = new RegExp("^item_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern71 = new RegExp("^run_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var schema104 = { "type": "object", "description": "One clip or text on the timeline (features/make-and-edit.clan). V1 is the main track and magnetic: its clips abut in start_s order (a gap is black) and never overlap; V2 plays over V1 (P3); text lies over both. A clip shows source.in_s to source.out_s of a generation (or an asset) at speed, then holds its last frame for hold_s: it lasts (out_s - in_s) / speed + hold_s. follows names the slot it stands for, so a new take of that box or shot swaps into the same place keeping start, trims, fades and transition. A text item shows words in its style from from_s to to_s (ad time).", "properties": { "track": { "enum": ["V1", "V2", "text"] }, "start_s": { "type": "number", "minimum": 0, "maximum": 600 }, "source": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "Footage that is not a generation (rare: a render placed back on the timeline)." }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["in_s", "out_s"], "oneOf": [{ "required": ["generation_id"] }, { "required": ["asset"] }], "additionalProperties": false }, "follows": { "type": "object", "properties": { "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "additionalProperties": false }, "fade_in_s": { "type": "number", "minimum": 0, "maximum": 10, "description": "From black (a clip) or from clear (text)." }, "fade_out_s": { "type": "number", "minimum": 0, "maximum": 10 }, "transition_in": { "$ref": "#/$defs/transitionIn" }, "speed": { "type": "number", "minimum": 0.75, "maximum": 1.33, "description": "How fast the source plays (Fit the speed). Absent: 1." }, "hold_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "Its last frame held this long after out_s (Hold the last frame). Absent: none." }, "opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "V2 only. Absent: 1." }, "words": { "type": "string", "minLength": 1, "maxLength": 300 }, "style": { "enum": ["caption", "title", "super"], "description": "caption: bottom band; title: centred; super: lower third." }, "from_s": { "type": "number", "minimum": 0, "maximum": 600 }, "to_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600 } }, "required": ["track"], "allOf": [{ "if": { "properties": { "track": { "const": "text" } }, "required": ["track"] }, "then": { "required": ["words", "style", "from_s", "to_s"], "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["source"] }, { "required": ["follows"] }, { "required": ["transition_in"] }, { "required": ["speed"] }, { "required": ["hold_s"] }, { "required": ["opacity"] }] } }, "else": { "required": ["start_s", "source"], "not": { "anyOf": [{ "required": ["words"] }, { "required": ["style"] }, { "required": ["from_s"] }, { "required": ["to_s"] }] } } }, { "if": { "properties": { "track": { "const": "V1" } }, "required": ["track"] }, "then": { "not": { "required": ["opacity"] } } }], "additionalProperties": false };
-var schema106 = { "type": "object", "description": "The join into this clip from the one before on its track (features/make-and-edit.clan): cut, dissolve, or a dip through black or white, over s seconds. The overlap comes from the outgoing clip's out-handle (its footage after source.out_s; its last frame is held when it has none), so the clips keep their places and the film its length. Absent: a cut.", "properties": { "kind": { "enum": ["cut", "dissolve", "dip_black", "dip_white"] }, "s": { "type": "number", "minimum": 0, "maximum": 2 } }, "required": ["kind"], "additionalProperties": false };
+var schema100 = { "type": "object", "description": "A video: its timeline (the cut, the Edit room), its boxes (runs, the Make room) and its ad renders (features/make-and-edit.clan).", "properties": { "id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "ratio": { "$ref": "common.schema.json#/$defs/ratio" }, "target_s": { "type": "integer", "minimum": 1, "maximum": 600 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality", "description": "The project's default quality for this video's clips (features/clip-quality.clan); a send may pick another. Absent: standard." }, "pick": { "$ref": "#/$defs/pick" }, "timeline": { "type": "object", "description": "The cut (the Edit room): items keyed by id, each a clip on V1 or V2 or a text. Written item by item (timeline/<item>, timeline/<item>/<field>; contracts/collab.md \xA77). It replaced edl (features/make-and-edit.clan): clips point at generations, never at shots.", "propertyNames": { "pattern": "^item_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "#/$defs/timelineItem" }, "maxProperties": 300 }, "end_card": { "$ref": "#/$defs/endCard" }, "join": { "enum": ["film", "shots"], "description": "How shots join (features/connected-video.clan, behind flags.connectedVideo): film (As one film: Make clips plans runs of takes and landing frames) or shots (Shot by shot: each clip alone, as before). Absent: film where the flag is on." }, "runs": { "type": "object", "description": "The boxes (runs) the planner made: one box is one generation at a time (its generations name it as box_id) (features/connected-video.clan): the shots made together and how. shot_ids: the run's shots in order. mode: take (one generation of them all), take_refs (one generation from references, no frame), frames (a clip per shot, landing on the next frame on continue joins) or alone. model: the clip model it runs on. state: planned, running, done or failed. job_id: the take's job (take and take_refs). planned_by: crew (Dex's plan) or human (a person's join change re-planned it).", "propertyNames": { "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "object", "properties": { "shot_ids": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "mode": { "enum": ["take", "take_refs", "frames", "alone"] }, "model": { "type": "string", "maxLength": 120 }, "state": { "enum": ["planned", "running", "done", "failed"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "planned_by": { "enum": ["crew", "human"] } }, "required": ["shot_ids", "mode", "model", "state", "planned_by"], "additionalProperties": false }, "maxProperties": 100 } }, "required": ["id", "v", "field_v", "title", "ratio", "timeline"], "additionalProperties": false };
+var schema104 = { "enum": ["draft", "standard", "final"], "description": "A clip's quality (features/clip-quality.clan): draft is the cheapest size the model makes, standard 720p (the size before quality existed), final the best it makes up to 1080p. The size each means per model is the capability sheet's ops[op].quality." };
+var pattern69 = new RegExp("^item_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern72 = new RegExp("^run_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var schema105 = { "type": "object", "description": "One clip or text on the timeline (features/make-and-edit.clan). V1 is the main track and magnetic: its clips abut in start_s order (a gap is black) and never overlap; V2 plays over V1 (P3); text lies over both. A clip shows source.in_s to source.out_s of a generation (or an asset) at speed, then holds its last frame for hold_s: it lasts (out_s - in_s) / speed + hold_s. follows names the slot it stands for, so a new take of that box or shot swaps into the same place keeping start, trims, fades and transition. A text item shows words in its style from from_s to to_s (ad time).", "properties": { "track": { "enum": ["V1", "V2", "text"] }, "start_s": { "type": "number", "minimum": 0, "maximum": 600 }, "source": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "Footage that is not a generation (rare: a render placed back on the timeline)." }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["in_s", "out_s"], "oneOf": [{ "required": ["generation_id"] }, { "required": ["asset"] }], "additionalProperties": false }, "follows": { "type": "object", "properties": { "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "additionalProperties": false }, "fade_in_s": { "type": "number", "minimum": 0, "maximum": 10, "description": "From black (a clip) or from clear (text)." }, "fade_out_s": { "type": "number", "minimum": 0, "maximum": 10 }, "transition_in": { "$ref": "#/$defs/transitionIn" }, "speed": { "type": "number", "minimum": 0.75, "maximum": 1.33, "description": "How fast the source plays (Fit the speed). Absent: 1." }, "hold_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "Its last frame held this long after out_s (Hold the last frame). Absent: none." }, "opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "V2 only. Absent: 1." }, "words": { "type": "string", "minLength": 1, "maxLength": 300 }, "style": { "enum": ["caption", "title", "super"], "description": "caption: bottom band; title: centred; super: lower third." }, "from_s": { "type": "number", "minimum": 0, "maximum": 600 }, "to_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600 } }, "required": ["track"], "allOf": [{ "if": { "properties": { "track": { "const": "text" } }, "required": ["track"] }, "then": { "required": ["words", "style", "from_s", "to_s"], "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["source"] }, { "required": ["follows"] }, { "required": ["transition_in"] }, { "required": ["speed"] }, { "required": ["hold_s"] }, { "required": ["opacity"] }] } }, "else": { "required": ["start_s", "source"], "not": { "anyOf": [{ "required": ["words"] }, { "required": ["style"] }, { "required": ["from_s"] }, { "required": ["to_s"] }] } } }, { "if": { "properties": { "track": { "const": "V1" } }, "required": ["track"] }, "then": { "not": { "required": ["opacity"] } } }], "additionalProperties": false };
+var schema107 = { "type": "object", "description": "The join into this clip from the one before on its track (features/make-and-edit.clan): cut, dissolve, or a dip through black or white, over s seconds. The overlap comes from the outgoing clip's out-handle (its footage after source.out_s; its last frame is held when it has none), so the clips keep their places and the film its length. Absent: a cut.", "properties": { "kind": { "enum": ["cut", "dissolve", "dip_black", "dip_white"] }, "s": { "type": "number", "minimum": 0, "maximum": 2 } }, "required": ["kind"], "additionalProperties": false };
 function validate56(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -5794,7 +6125,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema104.properties, key0)) {
+      if (!func1.call(schema105.properties, key0)) {
         const err30 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err30];
@@ -5807,7 +6138,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.track !== void 0) {
       let data2 = data.track;
       if (!(data2 === "V1" || data2 === "V2" || data2 === "text")) {
-        const err31 = { instancePath: instancePath + "/track", schemaPath: "#/properties/track/enum", keyword: "enum", params: { allowedValues: schema104.properties.track.enum }, message: "must be equal to one of the allowed values" };
+        const err31 = { instancePath: instancePath + "/track", schemaPath: "#/properties/track/enum", keyword: "enum", params: { allowedValues: schema105.properties.track.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err31];
         } else {
@@ -5942,7 +6273,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.generation_id !== void 0) {
           let data5 = data4.generation_id;
           if (typeof data5 === "string") {
-            if (!pattern69.test(data5)) {
+            if (!pattern70.test(data5)) {
               const err41 = { instancePath: instancePath + "/source/generation_id", schemaPath: "#/properties/source/properties/generation_id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err41];
@@ -5964,7 +6295,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.asset !== void 0) {
           let data6 = data4.asset;
           if (typeof data6 === "string") {
-            if (!pattern46.test(data6)) {
+            if (!pattern47.test(data6)) {
               const err43 = { instancePath: instancePath + "/source/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err43];
@@ -6054,7 +6385,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
         if (data9.box_id !== void 0) {
           let data10 = data9.box_id;
           if (typeof data10 === "string") {
-            if (!pattern71.test(data10)) {
+            if (!pattern72.test(data10)) {
               const err51 = { instancePath: instancePath + "/follows/box_id", schemaPath: "#/properties/follows/properties/box_id/pattern", keyword: "pattern", params: { pattern: "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^run_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err51];
@@ -6076,7 +6407,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
         if (data9.shot_id !== void 0) {
           let data11 = data9.shot_id;
           if (typeof data11 === "string") {
-            if (!pattern36.test(data11)) {
+            if (!pattern37.test(data11)) {
               const err53 = { instancePath: instancePath + "/follows/shot_id", schemaPath: "#/properties/follows/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err53];
@@ -6193,7 +6524,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
         if (data14.kind !== void 0) {
           let data15 = data14.kind;
           if (!(data15 === "cut" || data15 === "dissolve" || data15 === "dip_black" || data15 === "dip_white")) {
-            const err64 = { instancePath: instancePath + "/transition_in/kind", schemaPath: "#/$defs/transitionIn/properties/kind/enum", keyword: "enum", params: { allowedValues: schema106.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err64 = { instancePath: instancePath + "/transition_in/kind", schemaPath: "#/$defs/transitionIn/properties/kind/enum", keyword: "enum", params: { allowedValues: schema107.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err64];
             } else {
@@ -6370,7 +6701,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.style !== void 0) {
       let data21 = data.style;
       if (!(data21 === "caption" || data21 === "title" || data21 === "super")) {
-        const err81 = { instancePath: instancePath + "/style", schemaPath: "#/properties/style/enum", keyword: "enum", params: { allowedValues: schema104.properties.style.enum }, message: "must be equal to one of the allowed values" };
+        const err81 = { instancePath: instancePath + "/style", schemaPath: "#/properties/style/enum", keyword: "enum", params: { allowedValues: schema105.properties.style.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err81];
         } else {
@@ -6454,7 +6785,7 @@ function validate56(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate56.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var pattern73 = new RegExp("^#[0-9A-Fa-f]{6}$", "u");
+var pattern74 = new RegExp("^#[0-9A-Fa-f]{6}$", "u");
 function validate58(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -6604,7 +6935,7 @@ function validate58(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.bg !== void 0) {
       let data4 = data.bg;
       if (typeof data4 === "string") {
-        if (!pattern73.test(data4)) {
+        if (!pattern74.test(data4)) {
           const err13 = { instancePath: instancePath + "/bg", schemaPath: "#/properties/bg/pattern", keyword: "pattern", params: { pattern: "^#[0-9A-Fa-f]{6}$" }, message: 'must match pattern "^#[0-9A-Fa-f]{6}$"' };
           if (vErrors === null) {
             vErrors = [err13];
@@ -6626,7 +6957,7 @@ function validate58(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.logo_asset !== void 0) {
       let data5 = data.logo_asset;
       if (typeof data5 === "string") {
-        if (!pattern46.test(data5)) {
+        if (!pattern47.test(data5)) {
           const err15 = { instancePath: instancePath + "/logo_asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err15];
@@ -6702,7 +7033,7 @@ function validate58(data, { instancePath = "", parentData, parentDataProperty, r
         if (data7.kind !== void 0) {
           let data8 = data7.kind;
           if (!(data8 === "cut" || data8 === "dissolve" || data8 === "dip_black" || data8 === "dip_white")) {
-            const err22 = { instancePath: instancePath + "/transition_in/kind", schemaPath: "#/$defs/transitionIn/properties/kind/enum", keyword: "enum", params: { allowedValues: schema106.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err22 = { instancePath: instancePath + "/transition_in/kind", schemaPath: "#/$defs/transitionIn/properties/kind/enum", keyword: "enum", params: { allowedValues: schema107.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err22];
             } else {
@@ -6831,7 +7162,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema99.properties, key0)) {
+      if (!func1.call(schema100.properties, key0)) {
         const err6 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err6];
@@ -7042,7 +7373,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.quality !== void 0) {
       let data7 = data.quality;
       if (!(data7 === "draft" || data7 === "standard" || data7 === "final")) {
-        const err25 = { instancePath: instancePath + "/quality", schemaPath: "common.schema.json#/$defs/clipQuality/enum", keyword: "enum", params: { allowedValues: schema103.enum }, message: "must be equal to one of the allowed values" };
+        const err25 = { instancePath: instancePath + "/quality", schemaPath: "common.schema.json#/$defs/clipQuality/enum", keyword: "enum", params: { allowedValues: schema104.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err25];
         } else {
@@ -7072,7 +7403,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key3 in data9) {
           const _errs25 = errors;
           if (typeof key3 === "string") {
-            if (!pattern68.test(key3)) {
+            if (!pattern69.test(key3)) {
               const err27 = { instancePath: instancePath + "/timeline", schemaPath: "#/properties/timeline/propertyNames/pattern", keyword: "pattern", params: { pattern: "^item_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^item_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key3 };
               if (vErrors === null) {
                 vErrors = [err27];
@@ -7118,7 +7449,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.join !== void 0) {
       let data12 = data.join;
       if (!(data12 === "film" || data12 === "shots")) {
-        const err30 = { instancePath: instancePath + "/join", schemaPath: "#/properties/join/enum", keyword: "enum", params: { allowedValues: schema99.properties.join.enum }, message: "must be equal to one of the allowed values" };
+        const err30 = { instancePath: instancePath + "/join", schemaPath: "#/properties/join/enum", keyword: "enum", params: { allowedValues: schema100.properties.join.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err30];
         } else {
@@ -7142,7 +7473,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key5 in data13) {
           const _errs32 = errors;
           if (typeof key5 === "string") {
-            if (!pattern71.test(key5)) {
+            if (!pattern72.test(key5)) {
               const err32 = { instancePath: instancePath + "/runs", schemaPath: "#/properties/runs/propertyNames/pattern", keyword: "pattern", params: { pattern: "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^run_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key5 };
               if (vErrors === null) {
                 vErrors = [err32];
@@ -7247,7 +7578,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
                 for (let i0 = 0; i0 < len0; i0++) {
                   let data16 = data15[i0];
                   if (typeof data16 === "string") {
-                    if (!pattern36.test(data16)) {
+                    if (!pattern37.test(data16)) {
                       const err42 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/shot_ids/" + i0, schemaPath: "#/properties/runs/additionalProperties/properties/shot_ids/items/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
                       if (vErrors === null) {
                         vErrors = [err42];
@@ -7279,7 +7610,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
             if (data14.mode !== void 0) {
               let data17 = data14.mode;
               if (!(data17 === "take" || data17 === "take_refs" || data17 === "frames" || data17 === "alone")) {
-                const err45 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/mode", schemaPath: "#/properties/runs/additionalProperties/properties/mode/enum", keyword: "enum", params: { allowedValues: schema99.properties.runs.additionalProperties.properties.mode.enum }, message: "must be equal to one of the allowed values" };
+                const err45 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/mode", schemaPath: "#/properties/runs/additionalProperties/properties/mode/enum", keyword: "enum", params: { allowedValues: schema100.properties.runs.additionalProperties.properties.mode.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err45];
                 } else {
@@ -7313,7 +7644,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
             if (data14.state !== void 0) {
               let data19 = data14.state;
               if (!(data19 === "planned" || data19 === "running" || data19 === "done" || data19 === "failed")) {
-                const err48 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/state", schemaPath: "#/properties/runs/additionalProperties/properties/state/enum", keyword: "enum", params: { allowedValues: schema99.properties.runs.additionalProperties.properties.state.enum }, message: "must be equal to one of the allowed values" };
+                const err48 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/state", schemaPath: "#/properties/runs/additionalProperties/properties/state/enum", keyword: "enum", params: { allowedValues: schema100.properties.runs.additionalProperties.properties.state.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err48];
                 } else {
@@ -7325,7 +7656,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
             if (data14.job_id !== void 0) {
               let data20 = data14.job_id;
               if (typeof data20 === "string") {
-                if (!pattern47.test(data20)) {
+                if (!pattern36.test(data20)) {
                   const err49 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/job_id", schemaPath: "#/properties/runs/additionalProperties/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err49];
@@ -7347,7 +7678,7 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
             if (data14.planned_by !== void 0) {
               let data21 = data14.planned_by;
               if (!(data21 === "crew" || data21 === "human")) {
-                const err51 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/planned_by", schemaPath: "#/properties/runs/additionalProperties/properties/planned_by/enum", keyword: "enum", params: { allowedValues: schema99.properties.runs.additionalProperties.properties.planned_by.enum }, message: "must be equal to one of the allowed values" };
+                const err51 = { instancePath: instancePath + "/runs/" + key6.replace(/~/g, "~0").replace(/\//g, "~1") + "/planned_by", schemaPath: "#/properties/runs/additionalProperties/properties/planned_by/enum", keyword: "enum", params: { allowedValues: schema100.properties.runs.additionalProperties.properties.planned_by.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err51];
                 } else {
@@ -7389,11 +7720,11 @@ function validate54(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate54.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema110 = { "type": "object", "description": "One generation (a take): everything Make produced, uploaded or rendered, each once (features/make-and-edit.clan). A regeneration is a new generation beside its parent, never an overwrite: parent_id and delta say what changed. A box made together is one generation whose segments say where each shot is in it. The full request stays on the relay with its job (held server-side); the document keeps its summary (inputs). Never deleted to make room. No price is kept here: costs are in History (jobs).", "properties": { "id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["clip", "together", "change", "patch", "feel", "combine", "extend", "upload", "render"], "description": "clip: one shot made (op clip). together: a box of shots made as one video (clip mode take or take_refs). change: a new take from a parent with its delta (camera, words), made whole again. patch: a parent with a moment made again (clip_patch), same length. feel: a parent restyled whole (clip_edit). combine: clips and pictures made into one (P4). extend: a parent made longer (P3). upload: footage a person brought. render: an ad render (P2: renders stay in renders until the Bin moves them)." }, "parent_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The generation it was made from (change, patch, feel, extend)." }, "delta": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/generationDelta" }, "description": "What changed from the parent, the parent's request otherwise kept. Empty or absent on a first take." }, "label": { "type": "string", "maxLength": 120, "description": "The one-line change label a take shows ('Camera: handheld (shot 3)', 'Shirt red 0:00-0:02'). Absent: the web derives it from kind and delta ('First take')." }, "inputs": { "type": "object", "description": "A summary of what the request carried, for the Keeps line and lineage; the request itself is on the relay (Job._req). Fields absent when unknown (a migrated take keeps only its model, quality, size and length).", "properties": { "frames": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "role": { "enum": ["start", "end", "still"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["role", "asset"], "additionalProperties": false } }, "refs": { "type": "array", "maxItems": 14, "items": { "type": "object", "properties": { "name": { "$ref": "common.schema.json#/$defs/refName" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "role": { "$ref": "common.schema.json#/$defs/refRole" } }, "required": ["asset"], "additionalProperties": false } }, "words": { "type": "string", "maxLength": 4e3 }, "camera": { "type": "object", "description": "Each shot's camera as sent, by shot id.", "propertyNames": { "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/camera" }, "maxProperties": 100 }, "model": { "type": "string", "maxLength": 120 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality" }, "size": { "type": "string", "pattern": "^[0-9]+(p|K)$" }, "length_s": { "type": "number", "minimum": 0, "maximum": 600 }, "sources": { "type": "array", "maxItems": 8, "description": "combine: the clips used, each with its window.", "items": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["asset"], "additionalProperties": false } } }, "additionalProperties": false }, "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The box (video.runs) it was made for: one box, one generation at a time. Absent: not in a box." }, "shot_ids": { "type": "array", "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "description": "The shots it shows, in order. Empty: footage not tied to a shot (combine, upload)." }, "segments": { "type": "array", "maxItems": 100, "description": "Where each shot is in it (a box made together): in_s and out_s in its own time. by: prompt (the planned cut times), detected (the relay's take_cuts), human (a person moved it). Absent or empty: one shot, the whole of it.", "items": { "type": "object", "properties": { "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "by": { "enum": ["prompt", "detected", "human"] } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "patched": { "type": "array", "maxItems": 16, "description": "The stretches made again by Fix this moment (a patch and the patches before it), in its own time: in_s, out_s, the clip_patch job and the generation that job made.", "items": { "type": "object", "properties": { "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["in_s", "out_s", "job_id"], "additionalProperties": false } }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "duration_s": { "type": "number", "minimum": 0, "maximum": 600 }, "state": { "enum": ["making", "ready", "failed"], "description": "making: its job runs (the Bin shows a placeholder). ready: asset is there. failed: nothing was made (kept so the stack shows what was tried)." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "mock": { "const": true, "description": "A mock take: labelled everywhere, never final." }, "end": { "type": "object", "description": "The frame the generation was made to land on (features/connected-video.clan): next_storyboard, the next shot's storyboard frame (frame_id), sent as the clip's last frame on a continue join; none, no last frame. An end-framed take is retimed whole into its slot (stitch fit speed), never cut from its head. Absent: none.", "properties": { "kind": { "enum": ["next_storyboard", "none"] }, "frame_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0, "description": "Where in it it reached that frame (the job's landS): the clip is used up to and including the frame at at_s, retimed into its slot, and what the model made after it is left out." }, "score": { "type": "number", "minimum": -1, "maximum": 1, "description": "How closely that frame matches the one given (the job's landScore, SSIM)." } }, "required": ["kind"], "additionalProperties": false }, "created_at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef", "description": "Who asked for it." } }, "required": ["id", "v", "field_v", "kind", "shot_ids", "state", "created_at", "by"], "allOf": [{ "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] }, "then": { "required": ["asset", "duration_s"] } }, { "if": { "properties": { "kind": { "enum": ["change", "patch", "feel", "extend"] } }, "required": ["kind"] }, "then": { "required": ["parent_id"] } }], "additionalProperties": false };
-var schema113 = { "type": "object", "description": "One thing a generation changed from its parent's request (features/make-and-edit.clan): the field, what it was and what it became, and the shot of the box it applies to. The relay fills `from` from the parent's held request (Job.remake.delta), so it is what was really sent.", "properties": { "field": { "enum": ["camera.size", "camera.angle", "camera.movement", "camera.movement_speed", "camera.lens_mm", "words", "refs", "start_frame", "end_frame", "moment", "feel", "length", "model", "quality", "sources"] }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "description": "The parent's value (absent: it had none)." }, "to": { "description": "The new value. moment: {in_s, out_s, window: {from_s, to_s}, note, region?} in the parent's time; feel: {words?, strength?}." } }, "required": ["field", "to"], "additionalProperties": false };
-var schema117 = { "enum": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other"], "description": "What a reference is for (ui-behaviour 3.6). An open set in meaning: a ref may add its own label. What Dex takes from each role is refRoleTable." };
-var pattern85 = new RegExp("^[a-z][a-z0-9]{1,23}_[a-z0-9][a-z0-9-]{0,31}$", "u");
-var pattern88 = new RegExp("^[0-9]+(p|K)$", "u");
+var schema111 = { "type": "object", "description": "One generation (a take): everything Make produced, uploaded or rendered, each once (features/make-and-edit.clan). A regeneration is a new generation beside its parent, never an overwrite: parent_id and delta say what changed. A box made together is one generation whose segments say where each shot is in it. The full request stays on the relay with its job (held server-side); the document keeps its summary (inputs). Never deleted to make room. No price is kept here: costs are in History (jobs).", "properties": { "id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["clip", "together", "change", "patch", "feel", "combine", "extend", "upload", "render"], "description": "clip: one shot made (op clip). together: a box of shots made as one video (clip mode take or take_refs). change: a new take from a parent with its delta (camera, words), made whole again. patch: a parent with a moment made again (clip_patch), same length. feel: a parent restyled whole (clip_edit). combine: clips and pictures made into one (P4). extend: a parent made longer (P3). upload: footage a person brought. render: an ad render (P2: renders stay in renders until the Bin moves them)." }, "parent_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The generation it was made from (change, patch, feel, extend)." }, "delta": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/generationDelta" }, "description": "What changed from the parent, the parent's request otherwise kept. Empty or absent on a first take." }, "label": { "type": "string", "maxLength": 120, "description": "The one-line change label a take shows ('Camera: handheld (shot 3)', 'Shirt red 0:00-0:02'). Absent: the web derives it from kind and delta ('First take')." }, "inputs": { "type": "object", "description": "A summary of what the request carried, for the Keeps line and lineage; the request itself is on the relay (Job._req). Fields absent when unknown (a migrated take keeps only its model, quality, size and length).", "properties": { "frames": { "type": "array", "maxItems": 16, "items": { "type": "object", "properties": { "role": { "enum": ["start", "end", "still"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["role", "asset"], "additionalProperties": false } }, "refs": { "type": "array", "maxItems": 14, "items": { "type": "object", "properties": { "name": { "$ref": "common.schema.json#/$defs/refName" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "role": { "$ref": "common.schema.json#/$defs/refRole" } }, "required": ["asset"], "additionalProperties": false } }, "words": { "type": "string", "maxLength": 4e3 }, "camera": { "type": "object", "description": "Each shot's camera as sent, by shot id.", "propertyNames": { "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/camera" }, "maxProperties": 100 }, "model": { "type": "string", "maxLength": 120 }, "quality": { "$ref": "common.schema.json#/$defs/clipQuality" }, "size": { "type": "string", "pattern": "^[0-9]+(p|K)$" }, "length_s": { "type": "number", "minimum": 0, "maximum": 600 }, "sources": { "type": "array", "maxItems": 8, "description": "combine: the clips used, each with its window.", "items": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["asset"], "additionalProperties": false } } }, "additionalProperties": false }, "box_id": { "type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The box (video.runs) it was made for: one box, one generation at a time. Absent: not in a box." }, "shot_ids": { "type": "array", "maxItems": 100, "items": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "description": "The shots it shows, in order. Empty: footage not tied to a shot (combine, upload)." }, "segments": { "type": "array", "maxItems": 100, "description": "Where each shot is in it (a box made together): in_s and out_s in its own time. by: prompt (the planned cut times), detected (the relay's take_cuts), human (a person moved it). Absent or empty: one shot, the whole of it.", "items": { "type": "object", "properties": { "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "by": { "enum": ["prompt", "detected", "human"] } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "patched": { "type": "array", "maxItems": 16, "description": "The stretches made again by Fix this moment (a patch and the patches before it), in its own time: in_s, out_s, the clip_patch job and the generation that job made.", "items": { "type": "object", "properties": { "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "minimum": 0 }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["in_s", "out_s", "job_id"], "additionalProperties": false } }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "duration_s": { "type": "number", "minimum": 0, "maximum": 600 }, "state": { "enum": ["making", "ready", "failed"], "description": "making: its job runs (the Bin shows a placeholder). ready: asset is there. failed: nothing was made (kept so the stack shows what was tried)." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "mock": { "const": true, "description": "A mock take: labelled everywhere, never final." }, "end": { "type": "object", "description": "The frame the generation was made to land on (features/connected-video.clan): next_storyboard, the next shot's storyboard frame (frame_id), sent as the clip's last frame on a continue join; none, no last frame. An end-framed take is retimed whole into its slot (stitch fit speed), never cut from its head. Absent: none.", "properties": { "kind": { "enum": ["next_storyboard", "none"] }, "frame_id": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0, "description": "Where in it it reached that frame (the job's landS): the clip is used up to and including the frame at at_s, retimed into its slot, and what the model made after it is left out." }, "score": { "type": "number", "minimum": -1, "maximum": 1, "description": "How closely that frame matches the one given (the job's landScore, SSIM)." } }, "required": ["kind"], "additionalProperties": false }, "created_at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef", "description": "Who asked for it." } }, "required": ["id", "v", "field_v", "kind", "shot_ids", "state", "created_at", "by"], "allOf": [{ "if": { "properties": { "state": { "const": "ready" } }, "required": ["state"] }, "then": { "required": ["asset", "duration_s"] } }, { "if": { "properties": { "kind": { "enum": ["change", "patch", "feel", "extend"] } }, "required": ["kind"] }, "then": { "required": ["parent_id"] } }], "additionalProperties": false };
+var schema114 = { "type": "object", "description": "One thing a generation changed from its parent's request (features/make-and-edit.clan): the field, what it was and what it became, and the shot of the box it applies to. The relay fills `from` from the parent's held request (Job.remake.delta), so it is what was really sent.", "properties": { "field": { "enum": ["camera.size", "camera.angle", "camera.movement", "camera.movement_speed", "camera.lens_mm", "words", "refs", "start_frame", "end_frame", "moment", "feel", "length", "model", "quality", "sources"] }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "description": "The parent's value (absent: it had none)." }, "to": { "description": "The new value. moment: {in_s, out_s, window: {from_s, to_s}, note, region?} in the parent's time; feel: {words?, strength?}." } }, "required": ["field", "to"], "additionalProperties": false };
+var schema118 = { "enum": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other"], "description": "What a reference is for (ui-behaviour 3.6). An open set in meaning: a ref may add its own label. What Dex takes from each role is refRoleTable." };
+var pattern86 = new RegExp("^[a-z][a-z0-9]{1,23}_[a-z0-9][a-z0-9-]{0,31}$", "u");
+var pattern89 = new RegExp("^[0-9]+(p|K)$", "u");
 function validate61(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -7610,7 +7941,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema110.properties, key0)) {
+      if (!func1.call(schema111.properties, key0)) {
         const err17 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err17];
@@ -7623,7 +7954,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data2 = data.id;
       if (typeof data2 === "string") {
-        if (!pattern69.test(data2)) {
+        if (!pattern70.test(data2)) {
           const err18 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err18];
@@ -7746,7 +8077,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.kind !== void 0) {
       let data6 = data.kind;
       if (!(data6 === "clip" || data6 === "together" || data6 === "change" || data6 === "patch" || data6 === "feel" || data6 === "combine" || data6 === "extend" || data6 === "upload" || data6 === "render")) {
-        const err29 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema110.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err29 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema111.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err29];
         } else {
@@ -7758,7 +8089,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.parent_id !== void 0) {
       let data7 = data.parent_id;
       if (typeof data7 === "string") {
-        if (!pattern69.test(data7)) {
+        if (!pattern70.test(data7)) {
           const err30 = { instancePath: instancePath + "/parent_id", schemaPath: "#/properties/parent_id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err30];
@@ -7825,7 +8156,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             if (data9.field !== void 0) {
               let data10 = data9.field;
               if (!(data10 === "camera.size" || data10 === "camera.angle" || data10 === "camera.movement" || data10 === "camera.movement_speed" || data10 === "camera.lens_mm" || data10 === "words" || data10 === "refs" || data10 === "start_frame" || data10 === "end_frame" || data10 === "moment" || data10 === "feel" || data10 === "length" || data10 === "model" || data10 === "quality" || data10 === "sources")) {
-                const err36 = { instancePath: instancePath + "/delta/" + i0 + "/field", schemaPath: "#/$defs/generationDelta/properties/field/enum", keyword: "enum", params: { allowedValues: schema113.properties.field.enum }, message: "must be equal to one of the allowed values" };
+                const err36 = { instancePath: instancePath + "/delta/" + i0 + "/field", schemaPath: "#/$defs/generationDelta/properties/field/enum", keyword: "enum", params: { allowedValues: schema114.properties.field.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err36];
                 } else {
@@ -7837,7 +8168,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             if (data9.shot_id !== void 0) {
               let data11 = data9.shot_id;
               if (typeof data11 === "string") {
-                if (!pattern36.test(data11)) {
+                if (!pattern37.test(data11)) {
                   const err37 = { instancePath: instancePath + "/delta/" + i0 + "/shot_id", schemaPath: "#/$defs/generationDelta/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err37];
@@ -7902,7 +8233,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
       let data13 = data.inputs;
       if (data13 && typeof data13 == "object" && !Array.isArray(data13)) {
         for (const key4 in data13) {
-          if (!func1.call(schema110.properties.inputs.properties, key4)) {
+          if (!func1.call(schema111.properties.inputs.properties, key4)) {
             const err43 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key4 }, message: "must NOT have additional properties" };
             if (vErrors === null) {
               vErrors = [err43];
@@ -7960,7 +8291,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data15.role !== void 0) {
                   let data16 = data15.role;
                   if (!(data16 === "start" || data16 === "end" || data16 === "still")) {
-                    const err48 = { instancePath: instancePath + "/inputs/frames/" + i1 + "/role", schemaPath: "#/properties/inputs/properties/frames/items/properties/role/enum", keyword: "enum", params: { allowedValues: schema110.properties.inputs.properties.frames.items.properties.role.enum }, message: "must be equal to one of the allowed values" };
+                    const err48 = { instancePath: instancePath + "/inputs/frames/" + i1 + "/role", schemaPath: "#/properties/inputs/properties/frames/items/properties/role/enum", keyword: "enum", params: { allowedValues: schema111.properties.inputs.properties.frames.items.properties.role.enum }, message: "must be equal to one of the allowed values" };
                     if (vErrors === null) {
                       vErrors = [err48];
                     } else {
@@ -7972,7 +8303,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data15.asset !== void 0) {
                   let data17 = data15.asset;
                   if (typeof data17 === "string") {
-                    if (!pattern46.test(data17)) {
+                    if (!pattern47.test(data17)) {
                       const err49 = { instancePath: instancePath + "/inputs/frames/" + i1 + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
                       if (vErrors === null) {
                         vErrors = [err49];
@@ -7994,7 +8325,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data15.shot_id !== void 0) {
                   let data18 = data15.shot_id;
                   if (typeof data18 === "string") {
-                    if (!pattern36.test(data18)) {
+                    if (!pattern37.test(data18)) {
                       const err51 = { instancePath: instancePath + "/inputs/frames/" + i1 + "/shot_id", schemaPath: "#/properties/inputs/properties/frames/items/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
                       if (vErrors === null) {
                         vErrors = [err51];
@@ -8072,7 +8403,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data20.name !== void 0) {
                   let data21 = data20.name;
                   if (typeof data21 === "string") {
-                    if (!pattern85.test(data21)) {
+                    if (!pattern86.test(data21)) {
                       const err58 = { instancePath: instancePath + "/inputs/refs/" + i2 + "/name", schemaPath: "common.schema.json#/$defs/refName/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9]{1,23}_[a-z0-9][a-z0-9-]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9]{1,23}_[a-z0-9][a-z0-9-]{0,31}$"' };
                       if (vErrors === null) {
                         vErrors = [err58];
@@ -8094,7 +8425,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data20.asset !== void 0) {
                   let data22 = data20.asset;
                   if (typeof data22 === "string") {
-                    if (!pattern46.test(data22)) {
+                    if (!pattern47.test(data22)) {
                       const err60 = { instancePath: instancePath + "/inputs/refs/" + i2 + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
                       if (vErrors === null) {
                         vErrors = [err60];
@@ -8116,7 +8447,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data20.role !== void 0) {
                   let data23 = data20.role;
                   if (!(data23 === "character" || data23 === "location" || data23 === "lighting" || data23 === "composition" || data23 === "product" || data23 === "style" || data23 === "wardrobe" || data23 === "pose" || data23 === "prop" || data23 === "texture" || data23 === "colour" || data23 === "layout" || data23 === "logo" || data23 === "palette" || data23 === "typography" || data23 === "brand_rule" || data23 === "document" || data23 === "other")) {
-                    const err62 = { instancePath: instancePath + "/inputs/refs/" + i2 + "/role", schemaPath: "common.schema.json#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema117.enum }, message: "must be equal to one of the allowed values" };
+                    const err62 = { instancePath: instancePath + "/inputs/refs/" + i2 + "/role", schemaPath: "common.schema.json#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema118.enum }, message: "must be equal to one of the allowed values" };
                     if (vErrors === null) {
                       vErrors = [err62];
                     } else {
@@ -8182,7 +8513,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             for (const key7 in data25) {
               const _errs69 = errors;
               if (typeof key7 === "string") {
-                if (!pattern36.test(key7)) {
+                if (!pattern37.test(key7)) {
                   const err68 = { instancePath: instancePath + "/inputs/camera", schemaPath: "#/properties/inputs/properties/camera/propertyNames/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key7 };
                   if (vErrors === null) {
                     vErrors = [err68];
@@ -8244,7 +8575,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
         if (data13.quality !== void 0) {
           let data28 = data13.quality;
           if (!(data28 === "draft" || data28 === "standard" || data28 === "final")) {
-            const err73 = { instancePath: instancePath + "/inputs/quality", schemaPath: "common.schema.json#/$defs/clipQuality/enum", keyword: "enum", params: { allowedValues: schema103.enum }, message: "must be equal to one of the allowed values" };
+            const err73 = { instancePath: instancePath + "/inputs/quality", schemaPath: "common.schema.json#/$defs/clipQuality/enum", keyword: "enum", params: { allowedValues: schema104.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err73];
             } else {
@@ -8256,7 +8587,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
         if (data13.size !== void 0) {
           let data29 = data13.size;
           if (typeof data29 === "string") {
-            if (!pattern88.test(data29)) {
+            if (!pattern89.test(data29)) {
               const err74 = { instancePath: instancePath + "/inputs/size", schemaPath: "#/properties/inputs/properties/size/pattern", keyword: "pattern", params: { pattern: "^[0-9]+(p|K)$" }, message: 'must match pattern "^[0-9]+(p|K)$"' };
               if (vErrors === null) {
                 vErrors = [err74];
@@ -8345,7 +8676,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data32.generation_id !== void 0) {
                   let data33 = data32.generation_id;
                   if (typeof data33 === "string") {
-                    if (!pattern69.test(data33)) {
+                    if (!pattern70.test(data33)) {
                       const err82 = { instancePath: instancePath + "/inputs/sources/" + i3 + "/generation_id", schemaPath: "#/properties/inputs/properties/sources/items/properties/generation_id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
                       if (vErrors === null) {
                         vErrors = [err82];
@@ -8367,7 +8698,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data32.asset !== void 0) {
                   let data34 = data32.asset;
                   if (typeof data34 === "string") {
-                    if (!pattern46.test(data34)) {
+                    if (!pattern47.test(data34)) {
                       const err84 = { instancePath: instancePath + "/inputs/sources/" + i3 + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
                       if (vErrors === null) {
                         vErrors = [err84];
@@ -8463,7 +8794,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.box_id !== void 0) {
       let data37 = data.box_id;
       if (typeof data37 === "string") {
-        if (!pattern71.test(data37)) {
+        if (!pattern72.test(data37)) {
           const err93 = { instancePath: instancePath + "/box_id", schemaPath: "#/properties/box_id/pattern", keyword: "pattern", params: { pattern: "^run_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^run_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err93];
@@ -8498,7 +8829,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
         for (let i4 = 0; i4 < len4; i4++) {
           let data39 = data38[i4];
           if (typeof data39 === "string") {
-            if (!pattern36.test(data39)) {
+            if (!pattern37.test(data39)) {
               const err96 = { instancePath: instancePath + "/shot_ids/" + i4, schemaPath: "#/properties/shot_ids/items/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err96];
@@ -8584,7 +8915,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             if (data41.shot_id !== void 0) {
               let data42 = data41.shot_id;
               if (typeof data42 === "string") {
-                if (!pattern36.test(data42)) {
+                if (!pattern37.test(data42)) {
                   const err104 = { instancePath: instancePath + "/segments/" + i5 + "/shot_id", schemaPath: "#/properties/segments/items/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err104];
@@ -8650,7 +8981,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             if (data41.by !== void 0) {
               let data45 = data41.by;
               if (!(data45 === "prompt" || data45 === "detected" || data45 === "human")) {
-                const err110 = { instancePath: instancePath + "/segments/" + i5 + "/by", schemaPath: "#/properties/segments/items/properties/by/enum", keyword: "enum", params: { allowedValues: schema110.properties.segments.items.properties.by.enum }, message: "must be equal to one of the allowed values" };
+                const err110 = { instancePath: instancePath + "/segments/" + i5 + "/by", schemaPath: "#/properties/segments/items/properties/by/enum", keyword: "enum", params: { allowedValues: schema111.properties.segments.items.properties.by.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err110];
                 } else {
@@ -8780,7 +9111,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             if (data47.job_id !== void 0) {
               let data50 = data47.job_id;
               if (typeof data50 === "string") {
-                if (!pattern47.test(data50)) {
+                if (!pattern36.test(data50)) {
                   const err122 = { instancePath: instancePath + "/patched/" + i6 + "/job_id", schemaPath: "#/properties/patched/items/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err122];
@@ -8802,7 +9133,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
             if (data47.generation_id !== void 0) {
               let data51 = data47.generation_id;
               if (typeof data51 === "string") {
-                if (!pattern69.test(data51)) {
+                if (!pattern70.test(data51)) {
                   const err124 = { instancePath: instancePath + "/patched/" + i6 + "/generation_id", schemaPath: "#/properties/patched/items/properties/generation_id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err124];
@@ -8844,7 +9175,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data52 = data.asset;
       if (typeof data52 === "string") {
-        if (!pattern46.test(data52)) {
+        if (!pattern47.test(data52)) {
           const err128 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err128];
@@ -8897,7 +9228,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.state !== void 0) {
       let data54 = data.state;
       if (!(data54 === "making" || data54 === "ready" || data54 === "failed")) {
-        const err133 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema110.properties.state.enum }, message: "must be equal to one of the allowed values" };
+        const err133 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema111.properties.state.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err133];
         } else {
@@ -8909,7 +9240,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.job_id !== void 0) {
       let data55 = data.job_id;
       if (typeof data55 === "string") {
-        if (!pattern47.test(data55)) {
+        if (!pattern36.test(data55)) {
           const err134 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err134];
@@ -8931,7 +9262,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.provider !== void 0) {
       let data56 = data.provider;
       if (typeof data56 === "string") {
-        if (!pattern64.test(data56)) {
+        if (!pattern65.test(data56)) {
           const err136 = { instancePath: instancePath + "/provider", schemaPath: "common.schema.json#/$defs/madeBy/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_-]{1,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_-]{1,31}$"' };
           if (vErrors === null) {
             vErrors = [err136];
@@ -8999,7 +9330,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
         if (data59.kind !== void 0) {
           let data60 = data59.kind;
           if (!(data60 === "next_storyboard" || data60 === "none")) {
-            const err142 = { instancePath: instancePath + "/end/kind", schemaPath: "#/properties/end/properties/kind/enum", keyword: "enum", params: { allowedValues: schema110.properties.end.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err142 = { instancePath: instancePath + "/end/kind", schemaPath: "#/properties/end/properties/kind/enum", keyword: "enum", params: { allowedValues: schema111.properties.end.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err142];
             } else {
@@ -9011,7 +9342,7 @@ function validate61(data, { instancePath = "", parentData, parentDataProperty, r
         if (data59.frame_id !== void 0) {
           let data61 = data59.frame_id;
           if (typeof data61 === "string") {
-            if (!pattern54.test(data61)) {
+            if (!pattern55.test(data61)) {
               const err143 = { instancePath: instancePath + "/end/frame_id", schemaPath: "#/properties/end/properties/frame_id/pattern", keyword: "pattern", params: { pattern: "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^frame_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err143];
@@ -9238,7 +9569,7 @@ function validate64(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern101.test(data0)) {
+        if (!pattern102.test(data0)) {
           const err8 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^render_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err8];
@@ -9406,7 +9737,7 @@ function validate64(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.parent_id !== void 0) {
       let data6 = data.parent_id;
       if (typeof data6 === "string") {
-        if (!pattern101.test(data6)) {
+        if (!pattern102.test(data6)) {
           const err23 = { instancePath: instancePath + "/parent_id", schemaPath: "#/properties/parent_id/pattern", keyword: "pattern", params: { pattern: "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^render_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err23];
@@ -9428,7 +9759,7 @@ function validate64(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data7 = data.asset;
       if (typeof data7 === "string") {
-        if (!pattern46.test(data7)) {
+        if (!pattern47.test(data7)) {
           const err25 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err25];
@@ -9450,7 +9781,7 @@ function validate64(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.job_id !== void 0) {
       let data8 = data.job_id;
       if (typeof data8 === "string") {
-        if (!pattern47.test(data8)) {
+        if (!pattern36.test(data8)) {
           const err27 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err27];
@@ -9482,7 +9813,7 @@ function validate64(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate64.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema128 = { "type": "object", "description": "A note on a frame, generation, render, ref or video; with a region it is a box, with at_s it has a window. Its words live in reviews/<id>.", "properties": { "id": { "type": "string", "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["frame", "generation", "render", "ref", "video"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "render_id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0 }, "window": { "$ref": "#/$defs/window" }, "region": { "$ref": "common.schema.json#/$defs/region" }, "still": { "$ref": "common.schema.json#/$defs/sha256" }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "by": { "$ref": "common.schema.json#/$defs/actorRef" }, "state": { "enum": ["open", "resolved"] }, "resolved_by_job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "fixed_in_render": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 1e3, "description": "The note's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "target", "by", "state", "created_at"], "additionalProperties": false, "dependentRequired": { "at_s": ["window"], "window": ["at_s"] } };
+var schema129 = { "type": "object", "description": "A note on a frame, generation, render, ref or video; with a region it is a box, with at_s it has a window. Its words live in reviews/<id>.", "properties": { "id": { "type": "string", "pattern": "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["frame", "generation", "render", "ref", "video"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "video_id": { "type": "string", "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$" }, "render_id": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "at_s": { "type": "number", "minimum": 0 }, "window": { "$ref": "#/$defs/window" }, "region": { "$ref": "common.schema.json#/$defs/region" }, "still": { "$ref": "common.schema.json#/$defs/sha256" }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "by": { "$ref": "common.schema.json#/$defs/actorRef" }, "state": { "enum": ["open", "resolved"] }, "resolved_by_job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "fixed_in_render": { "type": "string", "pattern": "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 1e3, "description": "The note's words. Written only by checkpoint() from the entity's live-text fragment (contracts/collab.md); a patch to it is refused (owned_by_text)." }, "last_writer": { "$ref": "common.schema.json#/$defs/actorRef" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "target", "by", "state", "created_at"], "additionalProperties": false, "dependentRequired": { "at_s": ["window"], "window": ["at_s"] } };
 function validate66(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -9558,7 +9889,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema128.properties, key0)) {
+      if (!func1.call(schema129.properties, key0)) {
         const err7 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err7];
@@ -9571,7 +9902,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern108.test(data0)) {
+        if (!pattern109.test(data0)) {
           const err8 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^rev_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err8];
@@ -9726,7 +10057,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.kind !== void 0) {
           let data5 = data4.kind;
           if (!(data5 === "frame" || data5 === "generation" || data5 === "render" || data5 === "ref" || data5 === "video")) {
-            const err22 = { instancePath: instancePath + "/target/kind", schemaPath: "#/properties/target/properties/kind/enum", keyword: "enum", params: { allowedValues: schema128.properties.target.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err22 = { instancePath: instancePath + "/target/kind", schemaPath: "#/properties/target/properties/kind/enum", keyword: "enum", params: { allowedValues: schema129.properties.target.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err22];
             } else {
@@ -9738,7 +10069,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.id !== void 0) {
           let data6 = data4.id;
           if (typeof data6 === "string") {
-            if (!pattern42.test(data6)) {
+            if (!pattern43.test(data6)) {
               const err23 = { instancePath: instancePath + "/target/id", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err23];
@@ -9792,7 +10123,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.render_id !== void 0) {
       let data8 = data.render_id;
       if (typeof data8 === "string") {
-        if (!pattern101.test(data8)) {
+        if (!pattern102.test(data8)) {
           const err28 = { instancePath: instancePath + "/render_id", schemaPath: "#/properties/render_id/pattern", keyword: "pattern", params: { pattern: "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^render_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err28];
@@ -9814,7 +10145,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.shot_id !== void 0) {
       let data9 = data.shot_id;
       if (typeof data9 === "string") {
-        if (!pattern36.test(data9)) {
+        if (!pattern37.test(data9)) {
           const err30 = { instancePath: instancePath + "/shot_id", schemaPath: "#/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err30];
@@ -10130,7 +10461,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.still !== void 0) {
       let data19 = data.still;
       if (typeof data19 === "string") {
-        if (!pattern46.test(data19)) {
+        if (!pattern47.test(data19)) {
           const err60 = { instancePath: instancePath + "/still", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err60];
@@ -10203,7 +10534,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.state !== void 0) {
       let data23 = data.state;
       if (!(data23 === "open" || data23 === "resolved")) {
-        const err66 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema128.properties.state.enum }, message: "must be equal to one of the allowed values" };
+        const err66 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema129.properties.state.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err66];
         } else {
@@ -10215,7 +10546,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.resolved_by_job !== void 0) {
       let data24 = data.resolved_by_job;
       if (typeof data24 === "string") {
-        if (!pattern47.test(data24)) {
+        if (!pattern36.test(data24)) {
           const err67 = { instancePath: instancePath + "/resolved_by_job", schemaPath: "#/properties/resolved_by_job/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err67];
@@ -10237,7 +10568,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.fixed_in_render !== void 0) {
       let data25 = data.fixed_in_render;
       if (typeof data25 === "string") {
-        if (!pattern101.test(data25)) {
+        if (!pattern102.test(data25)) {
           const err69 = { instancePath: instancePath + "/fixed_in_render", schemaPath: "#/properties/fixed_in_render/pattern", keyword: "pattern", params: { pattern: "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^render_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err69];
@@ -10430,7 +10761,7 @@ function validate66(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate66.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema142 = { "enum": ["board", "group", "note", "ink", "script", "storyboard", "video", "ref", "key", "frame", "render", "sketch", "document", "format_set", "shot", "text", "brief", "brand_clan"], "description": "What a link joins. group, note and ink are canvas things: their id is a sceneId. Every other kind is a document entity: its id is the entity's id. key (2026-10-15, owner): a solid key (keys[id]), the whole character or thing; every named ref with that key, each of its views, is in a node's scope through the one link. text (2026-10-16, owner): a text written on the canvas (texts[id], which holds its words and its canvas element); linked into a node, its words are that node's input words. brief (2026-11-17, owner; features/brief-node.clan): a Brief node (briefs[id]), a frozen, read-only copy of a Brief Maker brief's spine; linked into a node, the spine goes with every job from it." };
+var schema143 = { "enum": ["board", "group", "note", "ink", "script", "storyboard", "video", "ref", "key", "frame", "render", "sketch", "document", "format_set", "shot", "text", "brief", "brand_clan"], "description": "What a link joins. group, note and ink are canvas things: their id is a sceneId. Every other kind is a document entity: its id is the entity's id. key (2026-10-15, owner): a solid key (keys[id]), the whole character or thing; every named ref with that key, each of its views, is in a node's scope through the one link. text (2026-10-16, owner): a text written on the canvas (texts[id], which holds its words and its canvas element); linked into a node, its words are that node's input words. brief (2026-11-17, owner; features/brief-node.clan): a Brief node (briefs[id]), a frozen, read-only copy of a Brief Maker brief's spine; linked into a node, the spine goes with every job from it." };
 function validate71(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -10474,7 +10805,7 @@ function validate71(data, { instancePath = "", parentData, parentDataProperty, r
       if (data.id !== void 0) {
         let data1 = data.id;
         if (typeof data1 === "string") {
-          if (!pattern60.test(data1)) {
+          if (!pattern61.test(data1)) {
             const err1 = { instancePath: instancePath + "/id", schemaPath: "#/$defs/sceneId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
             if (vErrors === null) {
               vErrors = [err1];
@@ -10508,7 +10839,7 @@ function validate71(data, { instancePath = "", parentData, parentDataProperty, r
       if (data.id !== void 0) {
         let data2 = data.id;
         if (typeof data2 === "string") {
-          if (!pattern42.test(data2)) {
+          if (!pattern43.test(data2)) {
             const err3 = { instancePath: instancePath + "/id", schemaPath: "#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
             if (vErrors === null) {
               vErrors = [err3];
@@ -10580,7 +10911,7 @@ function validate71(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.kind !== void 0) {
       let data3 = data.kind;
       if (!(data3 === "board" || data3 === "group" || data3 === "note" || data3 === "ink" || data3 === "script" || data3 === "storyboard" || data3 === "video" || data3 === "ref" || data3 === "key" || data3 === "frame" || data3 === "render" || data3 === "sketch" || data3 === "document" || data3 === "format_set" || data3 === "shot" || data3 === "text" || data3 === "brief" || data3 === "brand_clan")) {
-        const err9 = { instancePath: instancePath + "/kind", schemaPath: "#/$defs/linkEndpointKind/enum", keyword: "enum", params: { allowedValues: schema142.enum }, message: "must be equal to one of the allowed values" };
+        const err9 = { instancePath: instancePath + "/kind", schemaPath: "#/$defs/linkEndpointKind/enum", keyword: "enum", params: { allowedValues: schema143.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err9];
         } else {
@@ -10613,7 +10944,7 @@ function validate71(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate71.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema143 = { "anyOf": [{ "enum": ["drives", "renders", "input", "note", "context", "brand", "master", "frame", "made_from", "note_on_shot", "brief"] }, { "$ref": "#/$defs/refRole" }], "description": "A link's label (ui-behaviour 3.4). A reference's link carries its role (character, lighting, \u2026); 'layout' is both a ref role and a shot's layout guide." };
+var schema144 = { "anyOf": [{ "enum": ["drives", "renders", "input", "note", "context", "brand", "master", "frame", "made_from", "note_on_shot", "brief"] }, { "$ref": "#/$defs/refRole" }], "description": "A link's label (ui-behaviour 3.4). A reference's link carries its role (character, lighting, \u2026); 'layout' is both a ref role and a shot's layout guide." };
 function validate74(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -10628,7 +10959,7 @@ function validate74(data, { instancePath = "", parentData, parentDataProperty, r
   let valid0 = false;
   const _errs1 = errors;
   if (!(data === "drives" || data === "renders" || data === "input" || data === "note" || data === "context" || data === "brand" || data === "master" || data === "frame" || data === "made_from" || data === "note_on_shot" || data === "brief")) {
-    const err0 = { instancePath, schemaPath: "#/anyOf/0/enum", keyword: "enum", params: { allowedValues: schema143.anyOf[0].enum }, message: "must be equal to one of the allowed values" };
+    const err0 = { instancePath, schemaPath: "#/anyOf/0/enum", keyword: "enum", params: { allowedValues: schema144.anyOf[0].enum }, message: "must be equal to one of the allowed values" };
     if (vErrors === null) {
       vErrors = [err0];
     } else {
@@ -10640,7 +10971,7 @@ function validate74(data, { instancePath = "", parentData, parentDataProperty, r
   valid0 = valid0 || _valid0;
   const _errs2 = errors;
   if (!(data === "character" || data === "location" || data === "lighting" || data === "composition" || data === "product" || data === "style" || data === "wardrobe" || data === "pose" || data === "prop" || data === "texture" || data === "colour" || data === "layout" || data === "logo" || data === "palette" || data === "typography" || data === "brand_rule" || data === "document" || data === "other")) {
-    const err1 = { instancePath, schemaPath: "#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema117.enum }, message: "must be equal to one of the allowed values" };
+    const err1 = { instancePath, schemaPath: "#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema118.enum }, message: "must be equal to one of the allowed values" };
     if (vErrors === null) {
       vErrors = [err1];
     } else {
@@ -10751,7 +11082,7 @@ function validate70(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern118.test(data0)) {
+        if (!pattern119.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^link_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -10994,7 +11325,7 @@ function validate77(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern45.test(data0)) {
+        if (!pattern46.test(data0)) {
           const err6 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^key_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err6];
@@ -11139,7 +11470,7 @@ function validate77(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.role !== void 0) {
       let data5 = data.role;
       if (!(data5 === "character" || data5 === "location" || data5 === "lighting" || data5 === "composition" || data5 === "product" || data5 === "style" || data5 === "wardrobe" || data5 === "pose" || data5 === "prop" || data5 === "texture" || data5 === "colour" || data5 === "layout" || data5 === "logo" || data5 === "palette" || data5 === "typography" || data5 === "brand_rule" || data5 === "document" || data5 === "other")) {
-        const err19 = { instancePath: instancePath + "/role", schemaPath: "common.schema.json#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema117.enum }, message: "must be equal to one of the allowed values" };
+        const err19 = { instancePath: instancePath + "/role", schemaPath: "common.schema.json#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema118.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err19];
         } else {
@@ -11167,9 +11498,9 @@ function validate77(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate77.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema150 = { "type": "object", "description": "A named reference: key_variant and what it holds for its role (refRoleTable payload: image, swatches, font, rule or document).", "properties": { "id": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "variant": { "$ref": "common.schema.json#/$defs/variant" }, "role": { "$ref": "common.schema.json#/$defs/refRole" }, "label": { "type": "string", "maxLength": 60 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "swatches": { "type": "array", "items": { "type": "object", "properties": { "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "name": { "type": "string", "maxLength": 40 } }, "required": ["hex"], "additionalProperties": false }, "maxItems": 24 }, "font": { "type": "object", "properties": { "family": { "type": "string", "maxLength": 80, "minLength": 1 }, "use": { "type": "string", "maxLength": 80 }, "file": { "$ref": "common.schema.json#/$defs/sha256" } }, "required": ["family"], "additionalProperties": false }, "rule": { "type": "object", "properties": { "kind": { "enum": ["do", "dont", "tone"] }, "text": { "type": "string", "maxLength": 500, "minLength": 1 }, "page": { "type": "integer", "minimum": 1 } }, "required": ["kind", "text"], "additionalProperties": false }, "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId" }, "library": { "$ref": "#/$defs/libraryCopy" }, "named_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "key", "variant", "role"], "additionalProperties": false };
-var pattern131 = new RegExp("^[a-z0-9][a-z0-9-]{0,31}$", "u");
-var pattern133 = new RegExp("^#[0-9a-fA-F]{6}$", "u");
+var schema151 = { "type": "object", "description": "A named reference: key_variant and what it holds for its role (refRoleTable payload: image, swatches, font, rule or document).", "properties": { "id": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "key": { "$ref": "common.schema.json#/$defs/key" }, "variant": { "$ref": "common.schema.json#/$defs/variant" }, "role": { "$ref": "common.schema.json#/$defs/refRole" }, "label": { "type": "string", "maxLength": 60 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "swatches": { "type": "array", "items": { "type": "object", "properties": { "hex": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "name": { "type": "string", "maxLength": 40 } }, "required": ["hex"], "additionalProperties": false }, "maxItems": 24 }, "font": { "type": "object", "properties": { "family": { "type": "string", "maxLength": 80, "minLength": 1 }, "use": { "type": "string", "maxLength": 80 }, "file": { "$ref": "common.schema.json#/$defs/sha256" } }, "required": ["family"], "additionalProperties": false }, "rule": { "type": "object", "properties": { "kind": { "enum": ["do", "dont", "tone"] }, "text": { "type": "string", "maxLength": 500, "minLength": 1 }, "page": { "type": "integer", "minimum": 1 } }, "required": ["kind", "text"], "additionalProperties": false }, "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "node": { "$ref": "common.schema.json#/$defs/sceneId" }, "library": { "$ref": "#/$defs/libraryCopy" }, "named_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "key", "variant", "role"], "additionalProperties": false };
+var pattern132 = new RegExp("^[a-z0-9][a-z0-9-]{0,31}$", "u");
+var pattern134 = new RegExp("^#[0-9a-fA-F]{6}$", "u");
 function validate80(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -11236,7 +11567,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema150.properties, key0)) {
+      if (!func1.call(schema151.properties, key0)) {
         const err6 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err6];
@@ -11249,7 +11580,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern44.test(data0)) {
+        if (!pattern45.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -11394,7 +11725,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.variant !== void 0) {
       let data5 = data.variant;
       if (typeof data5 === "string") {
-        if (!pattern131.test(data5)) {
+        if (!pattern132.test(data5)) {
           const err20 = { instancePath: instancePath + "/variant", schemaPath: "common.schema.json#/$defs/variant/pattern", keyword: "pattern", params: { pattern: "^[a-z0-9][a-z0-9-]{0,31}$" }, message: 'must match pattern "^[a-z0-9][a-z0-9-]{0,31}$"' };
           if (vErrors === null) {
             vErrors = [err20];
@@ -11416,7 +11747,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.role !== void 0) {
       let data6 = data.role;
       if (!(data6 === "character" || data6 === "location" || data6 === "lighting" || data6 === "composition" || data6 === "product" || data6 === "style" || data6 === "wardrobe" || data6 === "pose" || data6 === "prop" || data6 === "texture" || data6 === "colour" || data6 === "layout" || data6 === "logo" || data6 === "palette" || data6 === "typography" || data6 === "brand_rule" || data6 === "document" || data6 === "other")) {
-        const err22 = { instancePath: instancePath + "/role", schemaPath: "common.schema.json#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema117.enum }, message: "must be equal to one of the allowed values" };
+        const err22 = { instancePath: instancePath + "/role", schemaPath: "common.schema.json#/$defs/refRole/enum", keyword: "enum", params: { allowedValues: schema118.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err22];
         } else {
@@ -11450,7 +11781,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data8 = data.asset;
       if (typeof data8 === "string") {
-        if (!pattern46.test(data8)) {
+        if (!pattern47.test(data8)) {
           const err25 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err25];
@@ -11508,7 +11839,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
             if (data10.hex !== void 0) {
               let data11 = data10.hex;
               if (typeof data11 === "string") {
-                if (!pattern133.test(data11)) {
+                if (!pattern134.test(data11)) {
                   const err30 = { instancePath: instancePath + "/swatches/" + i0 + "/hex", schemaPath: "#/properties/swatches/items/properties/hex/pattern", keyword: "pattern", params: { pattern: "^#[0-9a-fA-F]{6}$" }, message: 'must match pattern "^#[0-9a-fA-F]{6}$"' };
                   if (vErrors === null) {
                     vErrors = [err30];
@@ -11648,7 +11979,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
         if (data13.file !== void 0) {
           let data16 = data13.file;
           if (typeof data16 === "string") {
-            if (!pattern46.test(data16)) {
+            if (!pattern47.test(data16)) {
               const err43 = { instancePath: instancePath + "/font/file", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err43];
@@ -11712,7 +12043,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
         if (data17.kind !== void 0) {
           let data18 = data17.kind;
           if (!(data18 === "do" || data18 === "dont" || data18 === "tone")) {
-            const err49 = { instancePath: instancePath + "/rule/kind", schemaPath: "#/properties/rule/properties/kind/enum", keyword: "enum", params: { allowedValues: schema150.properties.rule.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err49 = { instancePath: instancePath + "/rule/kind", schemaPath: "#/properties/rule/properties/kind/enum", keyword: "enum", params: { allowedValues: schema151.properties.rule.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err49];
             } else {
@@ -11810,7 +12141,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.node !== void 0) {
       let data22 = data.node;
       if (typeof data22 === "string") {
-        if (!pattern60.test(data22)) {
+        if (!pattern61.test(data22)) {
           const err58 = { instancePath: instancePath + "/node", schemaPath: "common.schema.json#/$defs/sceneId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
           if (vErrors === null) {
             vErrors = [err58];
@@ -11870,7 +12201,7 @@ function validate80(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate80.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema159 = { "type": "object", "description": "A Document node: a file Nell reads, used as context once linked (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "file_name": { "type": "string", "maxLength": 200, "minLength": 1 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "pages": { "type": "integer", "minimum": 0 }, "excerpt": { "type": "string", "maxLength": 2e3 }, "read": { "type": "object", "properties": { "state": { "enum": ["unread", "reading", "read", "failed"] }, "pages_read": { "type": "integer", "minimum": 0 } }, "required": ["state", "pages_read"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "file_name", "asset", "pages", "read"], "additionalProperties": false };
+var schema160 = { "type": "object", "description": "A Document node: a file Nell reads, used as context once linked (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 120, "minLength": 1 }, "file_name": { "type": "string", "maxLength": 200, "minLength": 1 }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "pages": { "type": "integer", "minimum": 0 }, "excerpt": { "type": "string", "maxLength": 2e3 }, "read": { "type": "object", "properties": { "state": { "enum": ["unread", "reading", "read", "failed"] }, "pages_read": { "type": "integer", "minimum": 0 } }, "required": ["state", "pages_read"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "file_name", "asset", "pages", "read"], "additionalProperties": false };
 function validate83(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -11955,7 +12286,7 @@ function validate83(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema159.properties, key0)) {
+      if (!func1.call(schema160.properties, key0)) {
         const err8 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err8];
@@ -12153,7 +12484,7 @@ function validate83(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data6 = data.asset;
       if (typeof data6 === "string") {
-        if (!pattern46.test(data6)) {
+        if (!pattern47.test(data6)) {
           const err26 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err26];
@@ -12252,7 +12583,7 @@ function validate83(data, { instancePath = "", parentData, parentDataProperty, r
         if (data9.state !== void 0) {
           let data10 = data9.state;
           if (!(data10 === "unread" || data10 === "reading" || data10 === "read" || data10 === "failed")) {
-            const err35 = { instancePath: instancePath + "/read/state", schemaPath: "#/properties/read/properties/state/enum", keyword: "enum", params: { allowedValues: schema159.properties.read.properties.state.enum }, message: "must be equal to one of the allowed values" };
+            const err35 = { instancePath: instancePath + "/read/state", schemaPath: "#/properties/read/properties/state/enum", keyword: "enum", params: { allowedValues: schema160.properties.read.properties.state.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err35];
             } else {
@@ -12307,7 +12638,7 @@ function validate83(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate83.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema163 = { "type": "object", "description": "A Brand Clan node: one of the client's Brand Clans (ie.napkin.brand), its published Brand Bible frozen at the version taken (docs/contracts/brand-clan.md section 8 shapes). Read-only here: the client window edits it. A newer published version shows 'Brand Clan updated \xB7 Update'; taking it is the person's decision, never automatic.", "properties": { "id": { "type": "string", "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": `The Brand Clan's name as the client window shows it ("Zero").` }, "client": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 128 }, "name": { "type": "string", "maxLength": 200 } }, "required": ["id"], "additionalProperties": false }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The Brand Clan's OS document id." }, "path": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Its library path: what GET /api/t/{tenant}/brand-clans/{path} reads." }, "app_id": { "const": "ie.napkin.brand" }, "version": { "type": "integer", "minimum": 1, "description": "kit.version as taken." }, "at": { "type": "string", "format": "date-time" }, "how": { "enum": ["default", "pick"], "description": "Placed for the client's default, or picked by a person." }, "kept": { "type": "integer", "minimum": 1, "description": "A newer version the person chose not to take." } }, "required": ["document_id", "path", "app_id", "version", "at", "how"], "additionalProperties": false }, "bible": { "type": "object", "description": "The published Brand Bible as taken: visual (logos, colours, typography), voice (tone, rules), imagery (style, bans). Asset names point into the Brand Clan document.", "properties": { "visual": { "type": "object" }, "voice": { "type": "object" }, "imagery": { "type": "object" } }, "additionalProperties": false }, "logo": { "type": "object", "description": "The Brand Clan's logo as a project picture (assets[sha256]), copied from the Brand Clan when the node is placed, swapped or updated (owner 2026-11-24). The end card and the sizes use it when the node is linked and the project has no Brand board logo; a Brand board logo still wins.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["sha256", "w", "h"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "source", "bible"], "additionalProperties": false };
+var schema164 = { "type": "object", "description": "A Brand Clan node: one of the client's Brand Clans (ie.napkin.brand), its published Brand Bible frozen at the version taken (docs/contracts/brand-clan.md section 8 shapes). Read-only here: the client window edits it. A newer published version shows 'Brand Clan updated \xB7 Update'; taking it is the person's decision, never automatic.", "properties": { "id": { "type": "string", "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": `The Brand Clan's name as the client window shows it ("Zero").` }, "client": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 128 }, "name": { "type": "string", "maxLength": 200 } }, "required": ["id"], "additionalProperties": false }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The Brand Clan's OS document id." }, "path": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Its library path: what GET /api/t/{tenant}/brand-clans/{path} reads." }, "app_id": { "const": "ie.napkin.brand" }, "version": { "type": "integer", "minimum": 1, "description": "kit.version as taken." }, "at": { "type": "string", "format": "date-time" }, "how": { "enum": ["default", "pick"], "description": "Placed for the client's default, or picked by a person." }, "kept": { "type": "integer", "minimum": 1, "description": "A newer version the person chose not to take." } }, "required": ["document_id", "path", "app_id", "version", "at", "how"], "additionalProperties": false }, "bible": { "type": "object", "description": "The published Brand Bible as taken: visual (logos, colours, typography), voice (tone, rules), imagery (style, bans). Asset names point into the Brand Clan document.", "properties": { "visual": { "type": "object" }, "voice": { "type": "object" }, "imagery": { "type": "object" } }, "additionalProperties": false }, "logo": { "type": "object", "description": "The Brand Clan's logo as a project picture (assets[sha256]), copied from the Brand Clan when the node is placed, swapped or updated (owner 2026-11-24). The end card and the sizes use it when the node is linked and the project has no Brand board logo; a Brand board logo still wins.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["sha256", "w", "h"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "title", "source", "bible"], "additionalProperties": false };
 function validate85(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -12387,7 +12718,7 @@ function validate85(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern141.test(data0)) {
+        if (!pattern142.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^bclan_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -12804,7 +13135,7 @@ function validate85(data, { instancePath = "", parentData, parentDataProperty, r
         if (data8.how !== void 0) {
           let data14 = data8.how;
           if (!(data14 === "default" || data14 === "pick")) {
-            const err46 = { instancePath: instancePath + "/source/how", schemaPath: "#/properties/source/properties/how/enum", keyword: "enum", params: { allowedValues: schema163.properties.source.properties.how.enum }, message: "must be equal to one of the allowed values" };
+            const err46 = { instancePath: instancePath + "/source/how", schemaPath: "#/properties/source/properties/how/enum", keyword: "enum", params: { allowedValues: schema164.properties.source.properties.how.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err46];
             } else {
@@ -12950,7 +13281,7 @@ function validate85(data, { instancePath = "", parentData, parentDataProperty, r
         if (data20.sha256 !== void 0) {
           let data21 = data20.sha256;
           if (typeof data21 === "string") {
-            if (!pattern46.test(data21)) {
+            if (!pattern47.test(data21)) {
               const err59 = { instancePath: instancePath + "/logo/sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err59];
@@ -13038,7 +13369,7 @@ function validate85(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate85.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema167 = { "type": "object", "description": "A Brief node (features/brief-node.clan): a Brief Maker brief's spine, frozen at the version taken. Read-only here: Open in Brief Maker to change it. When the brief changes there, the node says 'Brief changed: update?'; taking the newer version is the person's decision (one decision entry), never automatic. Linked into a Script, Storyboard, Video or Format set (role brief), the spine is in that node's scope and goes with its jobs; a brief linked into a Script carries on to the Storyboard and Video it drives unless they have one linked of their own.", "properties": { "id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 200, "minLength": 1, "description": "The brief's title when it was taken." }, "source": { "type": "object", "description": "Where it was taken from, as the OS's links keep it (clan_sdk Attached: document id, data hash, how many times taken).", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1, "description": "The brief's OS document id (its library path, doc-\u2026): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)." }, "app_id": { "enum": ["ie.napkin.brief-maker", "ie.napkin.territories"] }, "data_sha256": { "$ref": "common.schema.json#/$defs/sha256", "description": "sha256 of the brief's shared/data.yaml as taken: a brief whose data hashes otherwise has changed." }, "taken": { "type": "integer", "minimum": 1, "description": "Production's own copy counter: 1 when linked, one more on each update taken. Not the brief's version (see version)." }, "version": { "type": "integer", "minimum": 1, "description": "The brief's version as Brief Maker says it ('v2'): its approvals count, at least 1, as of the copy taken (napkin-web GET /d/{doc}/data, version)." }, "at": { "type": "string", "format": "date-time", "description": "When it was linked or last updated." }, "how": { "enum": ["link", "spinoff"], "description": "Linked from an existing brief, or spun off from Brief Maker into Production." }, "kept": { "$ref": "common.schema.json#/$defs/sha256", "description": "A newer version the person chose not to take (Keep this version): no notice again until the brief changes once more." } }, "required": ["document_id", "app_id", "data_sha256", "taken", "version", "at", "how"], "additionalProperties": false }, "spine": { "$ref": "common.schema.json#/$defs/briefSpine" }, "route": { "type": "object", "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 128 }, "version": { "type": "integer", "minimum": 1, "description": "The Territories document's version when the route was sent: its approvals at the Greenlight gate, at least 1." }, "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "thought": { "type": "string", "maxLength": 600 }, "why": { "type": "string", "maxLength": 600 }, "words": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "palette": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } }, "not": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } }, "pictures": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "caption": { "type": "string", "maxLength": 120 }, "rights": { "enum": ["generated", "own", "licensed"], "description": "As the document stated; absent reads 'Rights to supply'." }, "final": { "type": "boolean" } }, "required": ["sha256"], "additionalProperties": false } }, "mockups": { "type": "integer", "minimum": 0 }, "gaps": { "type": "integer", "minimum": 0 } }, "required": ["id", "name", "thought"], "additionalProperties": false }, "carries": { "type": "object", "description": "What a Territories node carries from before it: the brief (title and version) and the research it was made from. The brief's spine is the node's spine.", "properties": { "brief": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "v": { "type": "integer", "minimum": 1 } }, "required": ["title", "v"], "additionalProperties": false }, "research": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 } }, "required": ["title"], "additionalProperties": false } }, "additionalProperties": false }, "confidential": { "type": "array", "items": { "enum": ["insight", "proposition", "audience", "tone", "feel", "mandatories", "donts", "format"] }, "uniqueItems": true, "description": "Spine parts made from brief parts marked Confidential (owner 2026-11-13): shown in full to the agency and the client, never sent to Napkin's own records (run logs, layers, evals, training)." } }, "required": ["id", "v", "field_v", "title", "source", "spine"], "additionalProperties": false };
+var schema168 = { "type": "object", "description": "A Brief node (features/brief-node.clan): a Brief Maker brief's spine, frozen at the version taken. Read-only here: Open in Brief Maker to change it. When the brief changes there, the node says 'Brief changed: update?'; taking the newer version is the person's decision (one decision entry), never automatic. Linked into a Script, Storyboard, Video or Format set (role brief), the spine is in that node's scope and goes with its jobs; a brief linked into a Script carries on to the Storyboard and Video it drives unless they have one linked of their own.", "properties": { "id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 200, "minLength": 1, "description": "The brief's title when it was taken." }, "source": { "type": "object", "description": "Where it was taken from, as the OS's links keep it (clan_sdk Attached: document id, data hash, how many times taken).", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1, "description": "The brief's OS document id (its library path, doc-\u2026): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)." }, "app_id": { "enum": ["ie.napkin.brief-maker", "ie.napkin.territories"] }, "data_sha256": { "$ref": "common.schema.json#/$defs/sha256", "description": "sha256 of the brief's shared/data.yaml as taken: a brief whose data hashes otherwise has changed." }, "taken": { "type": "integer", "minimum": 1, "description": "Production's own copy counter: 1 when linked, one more on each update taken. Not the brief's version (see version)." }, "version": { "type": "integer", "minimum": 1, "description": "The brief's version as Brief Maker says it ('v2'): its approvals count, at least 1, as of the copy taken (napkin-web GET /d/{doc}/data, version)." }, "at": { "type": "string", "format": "date-time", "description": "When it was linked or last updated." }, "how": { "enum": ["link", "spinoff"], "description": "Linked from an existing brief, or spun off from Brief Maker into Production." }, "kept": { "$ref": "common.schema.json#/$defs/sha256", "description": "A newer version the person chose not to take (Keep this version): no notice again until the brief changes once more." } }, "required": ["document_id", "app_id", "data_sha256", "taken", "version", "at", "how"], "additionalProperties": false }, "spine": { "$ref": "common.schema.json#/$defs/briefSpine" }, "route": { "type": "object", "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.", "properties": { "id": { "type": "string", "minLength": 1, "maxLength": 128 }, "version": { "type": "integer", "minimum": 1, "description": "The Territories document's version when the route was sent: its approvals at the Greenlight gate, at least 1." }, "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "thought": { "type": "string", "maxLength": 600 }, "why": { "type": "string", "maxLength": 600 }, "words": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } }, "palette": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } }, "not": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } }, "pictures": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "caption": { "type": "string", "maxLength": 120 }, "rights": { "enum": ["generated", "own", "licensed"], "description": "As the document stated; absent reads 'Rights to supply'." }, "final": { "type": "boolean" } }, "required": ["sha256"], "additionalProperties": false } }, "mockups": { "type": "integer", "minimum": 0 }, "gaps": { "type": "integer", "minimum": 0 } }, "required": ["id", "name", "thought"], "additionalProperties": false }, "carries": { "type": "object", "description": "What a Territories node carries from before it: the brief (title and version) and the research it was made from. The brief's spine is the node's spine.", "properties": { "brief": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "v": { "type": "integer", "minimum": 1 } }, "required": ["title", "v"], "additionalProperties": false }, "research": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 } }, "required": ["title"], "additionalProperties": false } }, "additionalProperties": false }, "confidential": { "type": "array", "items": { "enum": ["insight", "proposition", "audience", "tone", "feel", "mandatories", "donts", "format"] }, "uniqueItems": true, "description": "Spine parts made from brief parts marked Confidential (owner 2026-11-13): shown in full to the agency and the client, never sent to Napkin's own records (run logs, layers, evals, training)." } }, "required": ["id", "v", "field_v", "title", "source", "spine"], "additionalProperties": false };
 function validate87(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -13105,7 +13436,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema167.properties, key0)) {
+      if (!func1.call(schema168.properties, key0)) {
         const err6 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err6];
@@ -13118,7 +13449,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern145.test(data0)) {
+        if (!pattern146.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^brief_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -13380,7 +13711,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
         if (data5.app_id !== void 0) {
           let data7 = data5.app_id;
           if (!(data7 === "ie.napkin.brief-maker" || data7 === "ie.napkin.territories")) {
-            const err32 = { instancePath: instancePath + "/source/app_id", schemaPath: "#/properties/source/properties/app_id/enum", keyword: "enum", params: { allowedValues: schema167.properties.source.properties.app_id.enum }, message: "must be equal to one of the allowed values" };
+            const err32 = { instancePath: instancePath + "/source/app_id", schemaPath: "#/properties/source/properties/app_id/enum", keyword: "enum", params: { allowedValues: schema168.properties.source.properties.app_id.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err32];
             } else {
@@ -13392,7 +13723,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
         if (data5.data_sha256 !== void 0) {
           let data8 = data5.data_sha256;
           if (typeof data8 === "string") {
-            if (!pattern46.test(data8)) {
+            if (!pattern47.test(data8)) {
               const err33 = { instancePath: instancePath + "/source/data_sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err33];
@@ -13482,7 +13813,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
         if (data5.how !== void 0) {
           let data12 = data5.how;
           if (!(data12 === "link" || data12 === "spinoff")) {
-            const err41 = { instancePath: instancePath + "/source/how", schemaPath: "#/properties/source/properties/how/enum", keyword: "enum", params: { allowedValues: schema167.properties.source.properties.how.enum }, message: "must be equal to one of the allowed values" };
+            const err41 = { instancePath: instancePath + "/source/how", schemaPath: "#/properties/source/properties/how/enum", keyword: "enum", params: { allowedValues: schema168.properties.source.properties.how.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err41];
             } else {
@@ -13494,7 +13825,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
         if (data5.kept !== void 0) {
           let data13 = data5.kept;
           if (typeof data13 === "string") {
-            if (!pattern46.test(data13)) {
+            if (!pattern47.test(data13)) {
               const err42 = { instancePath: instancePath + "/source/kept", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err42];
@@ -13818,7 +14149,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
           errors++;
         }
         for (const key5 in data25) {
-          if (!func1.call(schema167.properties.route.properties, key5)) {
+          if (!func1.call(schema168.properties.route.properties, key5)) {
             const err72 = { instancePath: instancePath + "/route", schemaPath: "#/properties/route/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
             if (vErrors === null) {
               vErrors = [err72];
@@ -14018,7 +14349,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
             for (let i3 = 0; i3 < len3; i3++) {
               let data34 = data33[i3];
               if (typeof data34 === "string") {
-                if (!pattern133.test(data34)) {
+                if (!pattern134.test(data34)) {
                   const err90 = { instancePath: instancePath + "/route/palette/" + i3, schemaPath: "#/properties/route/properties/palette/items/pattern", keyword: "pattern", params: { pattern: "^#[0-9a-fA-F]{6}$" }, message: 'must match pattern "^#[0-9a-fA-F]{6}$"' };
                   if (vErrors === null) {
                     vErrors = [err90];
@@ -14131,7 +14462,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data38.sha256 !== void 0) {
                   let data39 = data38.sha256;
                   if (typeof data39 === "string") {
-                    if (!pattern46.test(data39)) {
+                    if (!pattern47.test(data39)) {
                       const err100 = { instancePath: instancePath + "/route/pictures/" + i5 + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
                       if (vErrors === null) {
                         vErrors = [err100];
@@ -14175,7 +14506,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data38.rights !== void 0) {
                   let data41 = data38.rights;
                   if (!(data41 === "generated" || data41 === "own" || data41 === "licensed")) {
-                    const err104 = { instancePath: instancePath + "/route/pictures/" + i5 + "/rights", schemaPath: "#/properties/route/properties/pictures/items/properties/rights/enum", keyword: "enum", params: { allowedValues: schema167.properties.route.properties.pictures.items.properties.rights.enum }, message: "must be equal to one of the allowed values" };
+                    const err104 = { instancePath: instancePath + "/route/pictures/" + i5 + "/rights", schemaPath: "#/properties/route/properties/pictures/items/properties/rights/enum", keyword: "enum", params: { allowedValues: schema168.properties.route.properties.pictures.items.properties.rights.enum }, message: "must be equal to one of the allowed values" };
                     if (vErrors === null) {
                       vErrors = [err104];
                     } else {
@@ -14444,7 +14775,7 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
         for (let i6 = 0; i6 < len6; i6++) {
           let data52 = data51[i6];
           if (!(data52 === "insight" || data52 === "proposition" || data52 === "audience" || data52 === "tone" || data52 === "feel" || data52 === "mandatories" || data52 === "donts" || data52 === "format")) {
-            const err128 = { instancePath: instancePath + "/confidential/" + i6, schemaPath: "#/properties/confidential/items/enum", keyword: "enum", params: { allowedValues: schema167.properties.confidential.items.enum }, message: "must be equal to one of the allowed values" };
+            const err128 = { instancePath: instancePath + "/confidential/" + i6, schemaPath: "#/properties/confidential/items/enum", keyword: "enum", params: { allowedValues: schema168.properties.confidential.items.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err128];
             } else {
@@ -14494,8 +14825,8 @@ function validate87(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate87.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema174 = { "type": "object", "description": "One picture a person marked final: the Final toggle on the version open in the image editor (a frame, or a canvas picture with no versions yet) or on a still size in Make all sizes. asset is the exact picture marked; a size or a picture keeps one final (marking another replaces it), and unmarking removes it. It stands until unmarked, even when what it was of is remade or removed. Added 2026-11-19 (features/prod-assets-route.clan, additive).", "properties": { "id": { "type": "string", "pattern": "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "of": { "type": "object", "description": "What it is a final of. frame: a frame version (frames[id]: a storyboard frame or a canvas picture's version). size: a size of a format set (sizes[id]). picture: a picture on the canvas with no versions yet (its canvas node's id, as format_sets[].master kind picture).", "properties": { "kind": { "enum": ["frame", "size", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$" } }, "required": ["kind", "id"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "frame" } } }, "then": { "properties": { "id": { "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" } } } }, { "if": { "properties": { "kind": { "const": "size" } } }, "then": { "properties": { "id": { "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" } } } }] }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The picture marked final: a key of assets. For a size, its delivery-size file when one was made for its picture (full.asset), else its picture." }, "version": { "type": "integer", "minimum": 1, "description": "The version shown when it was marked (a frame's version, 'v3'); 1 for a picture with no versions." }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A size's format set." }, "format": { "$ref": "common.schema.json#/$defs/formatRef", "description": "A size's format, copied when it was marked." }, "channel": { "$ref": "common.schema.json#/$defs/formatChannel", "description": "A size's lane on the Campaign board (format-packs.json), copied when it was marked." }, "at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "of", "asset", "at", "by"], "additionalProperties": false };
-var schema178 = { "enum": ["film", "social", "ooh", "print", "display"], "description": "The Campaign board's lanes (features/campaign-formats.clan): film (TV and online video), social, out of home, print, display. A format without one is placed by its kind: video \u2192 film, image \u2192 social, and ooh, print and display as themselves." };
+var schema175 = { "type": "object", "description": "One picture a person marked final: the Final toggle on the version open in the image editor (a frame, or a canvas picture with no versions yet) or on a still size in Make all sizes. asset is the exact picture marked; a size or a picture keeps one final (marking another replaces it), and unmarking removes it. It stands until unmarked, even when what it was of is remade or removed. Added 2026-11-19 (features/prod-assets-route.clan, additive).", "properties": { "id": { "type": "string", "pattern": "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "of": { "type": "object", "description": "What it is a final of. frame: a frame version (frames[id]: a storyboard frame or a canvas picture's version). size: a size of a format set (sizes[id]). picture: a picture on the canvas with no versions yet (its canvas node's id, as format_sets[].master kind picture).", "properties": { "kind": { "enum": ["frame", "size", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$" } }, "required": ["kind", "id"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "frame" } } }, "then": { "properties": { "id": { "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" } } } }, { "if": { "properties": { "kind": { "const": "size" } } }, "then": { "properties": { "id": { "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" } } } }] }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The picture marked final: a key of assets. For a size, its delivery-size file when one was made for its picture (full.asset), else its picture." }, "version": { "type": "integer", "minimum": 1, "description": "The version shown when it was marked (a frame's version, 'v3'); 1 for a picture with no versions." }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A size's format set." }, "format": { "$ref": "common.schema.json#/$defs/formatRef", "description": "A size's format, copied when it was marked." }, "channel": { "$ref": "common.schema.json#/$defs/formatChannel", "description": "A size's lane on the Campaign board (format-packs.json), copied when it was marked." }, "at": { "type": "string", "format": "date-time" }, "by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "of", "asset", "at", "by"], "additionalProperties": false };
+var schema179 = { "enum": ["film", "social", "ooh", "print", "display"], "description": "The Campaign board's lanes (features/campaign-formats.clan): film (TV and online video), social, out of home, print, display. A format without one is placed by its kind: video \u2192 film, image \u2192 social, and ooh, print and display as themselves." };
 function validate89(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -14571,7 +14902,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema174.properties, key0)) {
+      if (!func1.call(schema175.properties, key0)) {
         const err7 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err7];
@@ -14584,7 +14915,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern152.test(data0)) {
+        if (!pattern153.test(data0)) {
           const err8 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^final_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err8];
@@ -14737,7 +15068,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
           if (data4.id !== void 0) {
             let data6 = data4.id;
             if (typeof data6 === "string") {
-              if (!pattern54.test(data6)) {
+              if (!pattern55.test(data6)) {
                 const err20 = { instancePath: instancePath + "/of/id", schemaPath: "#/properties/of/allOf/0/then/properties/id/pattern", keyword: "pattern", params: { pattern: "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^frame_[0-9A-HJKMNP-TV-Z]{26}$"' };
                 if (vErrors === null) {
                   vErrors = [err20];
@@ -14797,7 +15128,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
           if (data4.id !== void 0) {
             let data8 = data4.id;
             if (typeof data8 === "string") {
-              if (!pattern59.test(data8)) {
+              if (!pattern60.test(data8)) {
                 const err23 = { instancePath: instancePath + "/of/id", schemaPath: "#/properties/of/allOf/1/then/properties/id/pattern", keyword: "pattern", params: { pattern: "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^size_[0-9A-HJKMNP-TV-Z]{26}$"' };
                 if (vErrors === null) {
                   vErrors = [err23];
@@ -14867,7 +15198,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.kind !== void 0) {
           let data9 = data4.kind;
           if (!(data9 === "frame" || data9 === "size" || data9 === "picture")) {
-            const err28 = { instancePath: instancePath + "/of/kind", schemaPath: "#/properties/of/properties/kind/enum", keyword: "enum", params: { allowedValues: schema174.properties.of.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err28 = { instancePath: instancePath + "/of/kind", schemaPath: "#/properties/of/properties/kind/enum", keyword: "enum", params: { allowedValues: schema175.properties.of.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err28];
             } else {
@@ -14879,7 +15210,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.id !== void 0) {
           let data10 = data4.id;
           if (typeof data10 === "string") {
-            if (!pattern60.test(data10)) {
+            if (!pattern61.test(data10)) {
               const err29 = { instancePath: instancePath + "/of/id", schemaPath: "#/properties/of/properties/id/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
               if (vErrors === null) {
                 vErrors = [err29];
@@ -14911,7 +15242,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data11 = data.asset;
       if (typeof data11 === "string") {
-        if (!pattern46.test(data11)) {
+        if (!pattern47.test(data11)) {
           const err32 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err32];
@@ -14956,7 +15287,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.set_id !== void 0) {
       let data13 = data.set_id;
       if (typeof data13 === "string") {
-        if (!pattern159.test(data13)) {
+        if (!pattern160.test(data13)) {
           const err36 = { instancePath: instancePath + "/set_id", schemaPath: "#/properties/set_id/pattern", keyword: "pattern", params: { pattern: "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^fset_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err36];
@@ -14984,7 +15315,7 @@ function validate89(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.channel !== void 0) {
       let data15 = data.channel;
       if (!(data15 === "film" || data15 === "social" || data15 === "ooh" || data15 === "print" || data15 === "display")) {
-        const err38 = { instancePath: instancePath + "/channel", schemaPath: "common.schema.json#/$defs/formatChannel/enum", keyword: "enum", params: { allowedValues: schema178.enum }, message: "must be equal to one of the allowed values" };
+        const err38 = { instancePath: instancePath + "/channel", schemaPath: "common.schema.json#/$defs/formatChannel/enum", keyword: "enum", params: { allowedValues: schema179.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err38];
         } else {
@@ -15120,7 +15451,7 @@ function validate92(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern161.test(data0)) {
+        if (!pattern162.test(data0)) {
           const err6 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^text_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err6];
@@ -15243,7 +15574,7 @@ function validate92(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.node !== void 0) {
       let data4 = data.node;
       if (typeof data4 === "string") {
-        if (!pattern60.test(data4)) {
+        if (!pattern61.test(data4)) {
           const err17 = { instancePath: instancePath + "/node", schemaPath: "common.schema.json#/$defs/sceneId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
           if (vErrors === null) {
             vErrors = [err17];
@@ -15297,9 +15628,9 @@ function validate92(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate92.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema184 = { "type": "object", "description": "A Format set: a master adapted to every format of a pack or a campaign plan (ui-behaviour 3.19; features/campaign-formats.clan). It shows on the canvas as a Campaign board. Its sizes are their own entities.", "properties": { "id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "master": { "type": "object", "properties": { "kind": { "enum": ["frame", "ref", "render", "video", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$", "description": "The entity's id, or for a picture the canvas node's id (common id or sceneId)." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["kind", "id"], "additionalProperties": false, "description": "What every size is made from. picture: a picture on the canvas (its id is the canvas node's id). asset, w and h: the master's picture when the set was made (a video's: its render); protect and crop boxes are in these pixels, and a size made from another asset is out of date." }, "pack": { "type": "object", "properties": { "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "pack_version": { "type": "string", "maxLength": 40, "minLength": 1 }, "client_id": { "type": "string", "maxLength": 64 } }, "required": ["pack_id", "pack_version"], "additionalProperties": false }, "plan": { "type": "object", "description": "What was asked for in Make all sizes: one pack (kind pack, its pack id) or a campaign plan (kind plan, format-packs.json plans), with the film lengths asked for (30 \u2192 15 and 6 by default).", "properties": { "kind": { "enum": ["pack", "plan"] }, "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "lengths_s": { "type": "array", "maxItems": 8, "items": { "type": "integer", "minimum": 1, "maximum": 600 } } }, "required": ["kind", "id"], "additionalProperties": false }, "protect": { "type": "object", "description": "What must stay in every size, asked once per master (Wren: 'What must stay in every size?'). boxes: a still master's, in its pixels. generations: a film's, per generation (keyed by its id), in its pixels. keep_middle: the person chose no box; crops keep the middle. Changing it puts the crop sizes out of date, nothing else.", "properties": { "boxes": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } } }, "keep_middle": { "type": "boolean" } }, "additionalProperties": false }, "copy": { "type": "object", "description": "The words every size lays out as type layers (Edit type): the brand line, legal and the supers. Drawn by the relay and stitch, never sent to a model. A size's own words are in its layers.", "properties": { "line": { "type": "string", "maxLength": 200 }, "legal": { "type": "string", "maxLength": 600 }, "supers": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } }, "additionalProperties": false }, "planner": { "enum": ["opus", "fable"], "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)." }, "reframes": { "type": "object", "description": "A film's shots made again for a shape (phase 6), keyed <generation id>@<w>x<h> (the size's shape): Aleph 2's outpaint of the generation (new edges, at the nearest of its ratios; 4:5 at 3:4), or Remake for vertical (the shot made again at the shape on a model that carries its characters). Each is its own paid job; every size of that shape that keeps the shot uses it. Added 2026-10-16 (additive).", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, "maxProperties": 200, "additionalProperties": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "method": { "enum": ["outpaint", "remake"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "model": { "type": "string", "maxLength": 64 }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The clip it made, once landed." }, "size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The clip's pixels." } }, "required": ["generation_id", "shot_id", "aspect", "method", "job_id"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "master", "pack"], "additionalProperties": false };
-var schema188 = { "type": "object", "description": "What must stay in every size (Wren's ask 'What must stay in every size?'): a subject or a product, as a box in the master's pixels. The logo and the words are never boxes: they are type layers from the Brand board.", "properties": { "role": { "enum": ["subject", "product", "other"] }, "label": { "type": "string", "minLength": 1, "maxLength": 40 }, "x": { "type": "number", "minimum": 0 }, "y": { "type": "number", "minimum": 0 }, "w": { "type": "number", "exclusiveMinimum": 0 }, "h": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["role", "x", "y", "w", "h"], "additionalProperties": false };
-var pattern173 = new RegExp("^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$", "u");
+var schema185 = { "type": "object", "description": "A Format set: a master adapted to every format of a pack or a campaign plan (ui-behaviour 3.19; features/campaign-formats.clan). It shows on the canvas as a Campaign board. Its sizes are their own entities.", "properties": { "id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "master": { "type": "object", "properties": { "kind": { "enum": ["frame", "ref", "render", "video", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$", "description": "The entity's id, or for a picture the canvas node's id (common id or sceneId)." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }, "required": ["kind", "id"], "additionalProperties": false, "description": "What every size is made from. picture: a picture on the canvas (its id is the canvas node's id). asset, w and h: the master's picture when the set was made (a video's: its render); protect and crop boxes are in these pixels, and a size made from another asset is out of date." }, "pack": { "type": "object", "properties": { "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "pack_version": { "type": "string", "maxLength": 40, "minLength": 1 }, "client_id": { "type": "string", "maxLength": 64 } }, "required": ["pack_id", "pack_version"], "additionalProperties": false }, "plan": { "type": "object", "description": "What was asked for in Make all sizes: one pack (kind pack, its pack id) or a campaign plan (kind plan, format-packs.json plans), with the film lengths asked for (30 \u2192 15 and 6 by default).", "properties": { "kind": { "enum": ["pack", "plan"] }, "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "lengths_s": { "type": "array", "maxItems": 8, "items": { "type": "integer", "minimum": 1, "maximum": 600 } } }, "required": ["kind", "id"], "additionalProperties": false }, "protect": { "type": "object", "description": "What must stay in every size, asked once per master (Wren: 'What must stay in every size?'). boxes: a still master's, in its pixels. generations: a film's, per generation (keyed by its id), in its pixels. keep_middle: the person chose no box; crops keep the middle. Changing it puts the crop sizes out of date, nothing else.", "properties": { "boxes": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } } }, "keep_middle": { "type": "boolean" } }, "additionalProperties": false }, "copy": { "type": "object", "description": "The words every size lays out as type layers (Edit type): the brand line, legal and the supers. Drawn by the relay and stitch, never sent to a model. A size's own words are in its layers.", "properties": { "line": { "type": "string", "maxLength": 200 }, "legal": { "type": "string", "maxLength": 600 }, "supers": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } }, "additionalProperties": false }, "planner": { "enum": ["opus", "fable"], "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)." }, "reframes": { "type": "object", "description": "A film's shots made again for a shape (phase 6), keyed <generation id>@<w>x<h> (the size's shape): Aleph 2's outpaint of the generation (new edges, at the nearest of its ratios; 4:5 at 3:4), or Remake for vertical (the shot made again at the shape on a model that carries its characters). Each is its own paid job; every size of that shape that keeps the shot uses it. Added 2026-10-16 (additive).", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, "maxProperties": 200, "additionalProperties": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "method": { "enum": ["outpaint", "remake"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "model": { "type": "string", "maxLength": 64 }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The clip it made, once landed." }, "size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The clip's pixels." } }, "required": ["generation_id", "shot_id", "aspect", "method", "job_id"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "master", "pack"], "additionalProperties": false };
+var schema189 = { "type": "object", "description": "What must stay in every size (Wren's ask 'What must stay in every size?'): a subject or a product, as a box in the master's pixels. The logo and the words are never boxes: they are type layers from the Brand board.", "properties": { "role": { "enum": ["subject", "product", "other"] }, "label": { "type": "string", "minLength": 1, "maxLength": 40 }, "x": { "type": "number", "minimum": 0 }, "y": { "type": "number", "minimum": 0 }, "w": { "type": "number", "exclusiveMinimum": 0 }, "h": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["role", "x", "y", "w", "h"], "additionalProperties": false };
+var pattern174 = new RegExp("^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$", "u");
 function validate94(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -15357,7 +15688,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema184.properties, key0)) {
+      if (!func1.call(schema185.properties, key0)) {
         const err5 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err5];
@@ -15370,7 +15701,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern159.test(data0)) {
+        if (!pattern160.test(data0)) {
           const err6 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^fset_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err6];
@@ -15525,7 +15856,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.kind !== void 0) {
           let data5 = data4.kind;
           if (!(data5 === "frame" || data5 === "ref" || data5 === "render" || data5 === "video" || data5 === "picture")) {
-            const err20 = { instancePath: instancePath + "/master/kind", schemaPath: "#/properties/master/properties/kind/enum", keyword: "enum", params: { allowedValues: schema184.properties.master.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err20 = { instancePath: instancePath + "/master/kind", schemaPath: "#/properties/master/properties/kind/enum", keyword: "enum", params: { allowedValues: schema185.properties.master.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err20];
             } else {
@@ -15537,7 +15868,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.id !== void 0) {
           let data6 = data4.id;
           if (typeof data6 === "string") {
-            if (!pattern60.test(data6)) {
+            if (!pattern61.test(data6)) {
               const err21 = { instancePath: instancePath + "/master/id", schemaPath: "#/properties/master/properties/id/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
               if (vErrors === null) {
                 vErrors = [err21];
@@ -15559,7 +15890,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
         if (data4.asset !== void 0) {
           let data7 = data4.asset;
           if (typeof data7 === "string") {
-            if (!pattern46.test(data7)) {
+            if (!pattern47.test(data7)) {
               const err23 = { instancePath: instancePath + "/master/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err23];
@@ -15786,7 +16117,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
         if (data14.kind !== void 0) {
           let data15 = data14.kind;
           if (!(data15 === "pack" || data15 === "plan")) {
-            const err44 = { instancePath: instancePath + "/plan/kind", schemaPath: "#/properties/plan/properties/kind/enum", keyword: "enum", params: { allowedValues: schema184.properties.plan.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err44 = { instancePath: instancePath + "/plan/kind", schemaPath: "#/properties/plan/properties/kind/enum", keyword: "enum", params: { allowedValues: schema185.properties.plan.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err44];
             } else {
@@ -15971,7 +16302,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
                 if (data21.role !== void 0) {
                   let data22 = data21.role;
                   if (!(data22 === "subject" || data22 === "product" || data22 === "other")) {
-                    const err61 = { instancePath: instancePath + "/protect/boxes/" + i1 + "/role", schemaPath: "common.schema.json#/$defs/protectBox/properties/role/enum", keyword: "enum", params: { allowedValues: schema188.properties.role.enum }, message: "must be equal to one of the allowed values" };
+                    const err61 = { instancePath: instancePath + "/protect/boxes/" + i1 + "/role", schemaPath: "common.schema.json#/$defs/protectBox/properties/role/enum", keyword: "enum", params: { allowedValues: schema189.properties.role.enum }, message: "must be equal to one of the allowed values" };
                     if (vErrors === null) {
                       vErrors = [err61];
                     } else {
@@ -16125,7 +16456,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
             for (const key8 in data28) {
               const _errs68 = errors;
               if (typeof key8 === "string") {
-                if (!pattern69.test(key8)) {
+                if (!pattern70.test(key8)) {
                   const err75 = { instancePath: instancePath + "/protect/generations", schemaPath: "#/properties/protect/properties/generations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key8 };
                   if (vErrors === null) {
                     vErrors = [err75];
@@ -16221,7 +16552,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
                     if (data30.role !== void 0) {
                       let data31 = data30.role;
                       if (!(data31 === "subject" || data31 === "product" || data31 === "other")) {
-                        const err84 = { instancePath: instancePath + "/protect/generations/" + key9.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i2 + "/role", schemaPath: "common.schema.json#/$defs/protectBox/properties/role/enum", keyword: "enum", params: { allowedValues: schema188.properties.role.enum }, message: "must be equal to one of the allowed values" };
+                        const err84 = { instancePath: instancePath + "/protect/generations/" + key9.replace(/~/g, "~0").replace(/\//g, "~1") + "/" + i2 + "/role", schemaPath: "common.schema.json#/$defs/protectBox/properties/role/enum", keyword: "enum", params: { allowedValues: schema189.properties.role.enum }, message: "must be equal to one of the allowed values" };
                         if (vErrors === null) {
                           vErrors = [err84];
                         } else {
@@ -16525,7 +16856,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.planner !== void 0) {
       let data43 = data.planner;
       if (!(data43 === "opus" || data43 === "fable")) {
-        const err112 = { instancePath: instancePath + "/planner", schemaPath: "#/properties/planner/enum", keyword: "enum", params: { allowedValues: schema184.properties.planner.enum }, message: "must be equal to one of the allowed values" };
+        const err112 = { instancePath: instancePath + "/planner", schemaPath: "#/properties/planner/enum", keyword: "enum", params: { allowedValues: schema185.properties.planner.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err112];
         } else {
@@ -16549,7 +16880,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key12 in data44) {
           const _errs103 = errors;
           if (typeof key12 === "string") {
-            if (!pattern173.test(key12)) {
+            if (!pattern174.test(key12)) {
               const err114 = { instancePath: instancePath + "/reframes", schemaPath: "#/properties/reframes/propertyNames/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$"', propertyName: key12 };
               if (vErrors === null) {
                 vErrors = [err114];
@@ -16632,7 +16963,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
             if (data45.generation_id !== void 0) {
               let data46 = data45.generation_id;
               if (typeof data46 === "string") {
-                if (!pattern69.test(data46)) {
+                if (!pattern70.test(data46)) {
                   const err122 = { instancePath: instancePath + "/reframes/" + key13.replace(/~/g, "~0").replace(/\//g, "~1") + "/generation_id", schemaPath: "#/properties/reframes/additionalProperties/properties/generation_id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err122];
@@ -16654,7 +16985,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
             if (data45.shot_id !== void 0) {
               let data47 = data45.shot_id;
               if (typeof data47 === "string") {
-                if (!pattern36.test(data47)) {
+                if (!pattern37.test(data47)) {
                   const err124 = { instancePath: instancePath + "/reframes/" + key13.replace(/~/g, "~0").replace(/\//g, "~1") + "/shot_id", schemaPath: "#/properties/reframes/additionalProperties/properties/shot_id/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err124];
@@ -16782,7 +17113,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
             if (data45.method !== void 0) {
               let data51 = data45.method;
               if (!(data51 === "outpaint" || data51 === "remake")) {
-                const err136 = { instancePath: instancePath + "/reframes/" + key13.replace(/~/g, "~0").replace(/\//g, "~1") + "/method", schemaPath: "#/properties/reframes/additionalProperties/properties/method/enum", keyword: "enum", params: { allowedValues: schema184.properties.reframes.additionalProperties.properties.method.enum }, message: "must be equal to one of the allowed values" };
+                const err136 = { instancePath: instancePath + "/reframes/" + key13.replace(/~/g, "~0").replace(/\//g, "~1") + "/method", schemaPath: "#/properties/reframes/additionalProperties/properties/method/enum", keyword: "enum", params: { allowedValues: schema185.properties.reframes.additionalProperties.properties.method.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err136];
                 } else {
@@ -16794,7 +17125,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
             if (data45.job_id !== void 0) {
               let data52 = data45.job_id;
               if (typeof data52 === "string") {
-                if (!pattern47.test(data52)) {
+                if (!pattern36.test(data52)) {
                   const err137 = { instancePath: instancePath + "/reframes/" + key13.replace(/~/g, "~0").replace(/\//g, "~1") + "/job_id", schemaPath: "#/properties/reframes/additionalProperties/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err137];
@@ -16838,7 +17169,7 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
             if (data45.asset !== void 0) {
               let data54 = data45.asset;
               if (typeof data54 === "string") {
-                if (!pattern46.test(data54)) {
+                if (!pattern47.test(data54)) {
                   const err141 = { instancePath: instancePath + "/reframes/" + key13.replace(/~/g, "~0").replace(/\//g, "~1") + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
                   if (vErrors === null) {
                     vErrors = [err141];
@@ -16996,12 +17327,12 @@ function validate94(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate94.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema193 = { "type": "object", "description": "One size of a format set: the format's values copied at creation, how it is made and where it stands (features/campaign-formats.clan). A tile on the Campaign board.", "properties": { "id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "format": { "$ref": "common.schema.json#/$defs/formatRef" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "delivery": { "$ref": "common.schema.json#/$defs/deliveryPx" }, "bleed_mm": { "type": "number", "minimum": 0, "maximum": 50 }, "safe_area": { "$ref": "common.schema.json#/$defs/safeArea" }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "media": { "enum": ["image", "video"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "status": { "enum": ["making", "ready", "look", "stale"], "description": "making: its job runs. ready. look: Jude flagged it (needs a look). stale: what it was made from changed (Update sizes). Absent: not made yet (its method waits for a later build)." }, "locked": { "type": "boolean", "description": "Locked: Update sizes, Redo and a new master never change it." }, "from_asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The master's asset it was made from: when the master's is another, the size is out of date ('Master changed \xB7 N out of date')." }, "crop": { "$ref": "common.schema.json#/$defs/pxBox", "description": "The part of the master it shows, in the master's pixels: the subject-aware crop, or the person's (Adjust crop)." }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop set it, so Update sizes keeps it." }, "plate": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)." }, "plan": { "type": "object", "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).", "properties": { "words": { "type": "string", "maxLength": 600 }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "model": { "type": "string", "maxLength": 120 }, "scene": { "type": "string", "maxLength": 600 }, "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" }, "product": { "$ref": "common.schema.json#/$defs/productPlace" }, "notes": { "type": "string", "maxLength": 600 }, "by": { "enum": ["claude", "rules"] }, "at": { "type": "string", "format": "date-time" } }, "required": ["words", "method", "by", "at"], "additionalProperties": false }, "edited": { "type": "object", "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).", "properties": { "frame": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["frame", "at"], "additionalProperties": false }, "render": { "type": "object", "description": "Facts measured when the size's picture landed, read by Jude's checks: drawn is how many type layers the relay drew on it (a logo it could not read is not drawn); look is how far its colour and tone are from the master's, 0 (the same) to 1, measured for extend and regenerate. Added 2026-11-03 (art-director, additive).", "properties": { "drawn": { "type": "integer", "minimum": 0 }, "look": { "type": "number", "minimum": 0, "maximum": 1 }, "product": { "enum": ["kept", "restored", "changed"], "description": "A regenerate with a protected product: kept (it came back as drawn), restored (the master's pixels were laid back over it) or changed (the relay could not find it: the size is flagged). Added 2026-11-23 (pt-final-and-fit, additive)." } }, "additionalProperties": false }, "full": { "type": "object", "description": "The delivery-size file Export at full size made (Magnific's upscale of the plate, the type drawn again at full size), kept so a second export spends nothing. Out of date when the plate or the type changed since (from differs from plate). Added 2026-10-16 (phase 4, additive).", "properties": { "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's asset (the typed preview) it was made for." }, "scale": { "enum": [4, 8], "description": "Magnific's scale; absent when the plate was only scaled (Magnific cannot take a side under 300 px)." } }, "required": ["from"], "additionalProperties": false }, "layers": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/typeLayerKind" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/typeLayerOverride" }, "description": "This size's changes to the type layers (Edit type), by layer." }, "length_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600, "description": "A film size's length (a cutdown: 15, 6)." }, "edl": { "type": "array", "maxItems": 100, "description": "A cutdown's edit: windows of the master's V1 clips in cut order (each a generation's in/out), each with its crop for a re-aspect (features/make-and-edit.clan: size.edl reads V1).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 }, "crop": { "$ref": "common.schema.json#/$defs/pxBox" }, "crop_keys": { "type": "array", "minItems": 2, "maxItems": 3, "description": "A slow pan (phase 6): the crop at points through the window (at 0: in, 1: out), in the generation's pixels. Wins over crop. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "at": { "type": "number", "minimum": 0, "maximum": 1 }, "box": { "$ref": "common.schema.json#/$defs/pxBox" } }, "required": ["at", "box"], "additionalProperties": false } }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop on the clip tile set it (a still box). Added 2026-10-16 (additive)." }, "take_size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The generation's pixels, which crop and crop_keys are in. Added 2026-10-16 (additive)." }, "end_card": { "type": "boolean" } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "beats": { "type": "array", "maxItems": 100, "description": "A cutdown's beat plan (Dex, phase 5), shown before it renders: every shot of the master in cut order, kept or dropped, with his reason. Keep or drop on the plan changes the edl. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "keep": { "type": "boolean" }, "why": { "type": "string", "maxLength": 300 }, "by": { "enum": ["dex", "person"], "description": "person: kept or dropped by a person against Dex's plan." } }, "required": ["shot_id", "keep"], "additionalProperties": false } }, "checks": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/formatCheckCode" }, "description": "Jude's per-format checks, by check; they never block. Ignore is recorded on the check.", "additionalProperties": { "type": "object", "properties": { "result": { "enum": ["pass", "flag", "unverified"] }, "note": { "type": "string", "minLength": 1, "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["result", "note"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "set_id", "rank", "format", "aspect", "delivery", "method", "media"], "additionalProperties": false };
-var schema199 = { "description": "format-packs.json safe_area: insets from each edge, or a centred live box.", "oneOf": [{ "type": "object", "properties": { "type": { "const": "insets" }, "top": { "type": "number", "minimum": 0 }, "right": { "type": "number", "minimum": 0 }, "bottom": { "type": "number", "minimum": 0 }, "left": { "type": "number", "minimum": 0 }, "unit": { "enum": ["%", "px", "mm"] } }, "required": ["type", "top", "right", "bottom", "left", "unit"], "additionalProperties": false }, { "type": "object", "properties": { "type": { "const": "box" }, "width": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 }, "unit": { "enum": ["%", "px", "mm"] }, "basis": { "const": "full_size" }, "anchor": { "const": "centre" } }, "required": ["type", "width", "height", "unit", "basis", "anchor"], "additionalProperties": false }] };
-var schema200 = { "enum": ["crop", "extend", "nearest", "reframe", "regenerate", "layout", "reedit"], "description": "How a size is made from its master (features/campaign-formats.clan, a method per format). crop: a subject-aware crop on the relay, free. extend: an Ideogram 4.5 mask on the padded clean plate. nearest: the model's nearest ratio, then a crop. regenerate: Gemini 3 Pro with the master and the named references at the nearest ratio, then a crop. layout: a crop and the type layers on a brand colour field (banners), free. reedit: a cutdown, windows of the same takes (stitch), free on the provider. reframe: a clip cropped per shot, outpainted by Aleph 2 only where the crop would cut a protected box." };
-var schema209 = { "type": "object", "description": "Where the size planner puts the product on a size (features/art-director.clan): the part of the size it sits in and the share of the size's height it fills.", "properties": { "anchor": { "enum": ["top-left", "top", "top-right", "left", "centre", "right", "bottom-left", "bottom", "bottom-right"] }, "scale": { "type": "number", "minimum": 0.05, "maximum": 1 } }, "required": ["anchor", "scale"], "additionalProperties": false };
-var schema213 = { "enum": ["line", "logo", "supers", "legal", "captions"], "description": "The type laid out on every size from the Brand board and the format's safe area (features/campaign-formats.clan): the brand line, the logo, supers (on-screen words) and legal. captions (a film's spoken lines, burnt in for sound off; on by default on the social shapes 9:16, 4:5 and 1:1, CF9; added 2026-10-16, additive): one layer per line, timed by fromS and toS. Rendered by the relay (stills) and stitch (video); never sent to a model." };
-var schema221 = { "enum": ["subject_safe", "logo_safe", "clear_space", "type_size", "ooh_words", "line_present", "end_card", "sound_off", "brand_first_3s", "logo_present", "look_match"], "description": "Jude's per-format checks (features/campaign-formats.clan); they never block. subject_safe: every protected box inside the safe area. logo_safe: the logo inside the safe area. clear_space: the logo's clear space is free of type. type_size: type at least the format's minimum size. ooh_words: an out-of-home line is 7 words or fewer. line_present: the brand line is on the size. end_card: a film ends on its end card. sound_off: social video carries supers or captions. brand_first_3s: social video shows the brand in its first 3 s. logo_present: the Brand board has a logo and it is drawn on the size (added 2026-11-03, additive). look_match: the size's colour and tone are close to the master's (added 2026-11-03, additive). A check's result is pass, flag, or unverified (Jude cannot measure it, e.g. what must stay in a regenerated picture)." };
+var schema194 = { "type": "object", "description": "One size of a format set: the format's values copied at creation, how it is made and where it stands (features/campaign-formats.clan). A tile on the Campaign board.", "properties": { "id": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "set_id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "format": { "$ref": "common.schema.json#/$defs/formatRef" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "delivery": { "$ref": "common.schema.json#/$defs/deliveryPx" }, "bleed_mm": { "type": "number", "minimum": 0, "maximum": 50 }, "safe_area": { "$ref": "common.schema.json#/$defs/safeArea" }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "media": { "enum": ["image", "video"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "status": { "enum": ["making", "ready", "look", "stale"], "description": "making: its job runs. ready. look: Jude flagged it (needs a look). stale: what it was made from changed (Update sizes). Absent: not made yet (its method waits for a later build)." }, "locked": { "type": "boolean", "description": "Locked: Update sizes, Redo and a new master never change it." }, "from_asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The master's asset it was made from: when the master's is another, the size is out of date ('Master changed \xB7 N out of date')." }, "crop": { "$ref": "common.schema.json#/$defs/pxBox", "description": "The part of the master it shows, in the master's pixels: the subject-aware crop, or the person's (Adjust crop)." }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop set it, so Update sizes keeps it." }, "plate": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)." }, "plan": { "type": "object", "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).", "properties": { "words": { "type": "string", "maxLength": 600 }, "method": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "model": { "type": "string", "maxLength": 120 }, "scene": { "type": "string", "maxLength": 600 }, "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" }, "product": { "$ref": "common.schema.json#/$defs/productPlace" }, "notes": { "type": "string", "maxLength": 600 }, "by": { "enum": ["claude", "rules"] }, "at": { "type": "string", "format": "date-time" } }, "required": ["words", "method", "by", "at"], "additionalProperties": false }, "edited": { "type": "object", "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).", "properties": { "frame": { "type": "string", "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["frame", "at"], "additionalProperties": false }, "render": { "type": "object", "description": "Facts measured when the size's picture landed, read by Jude's checks: drawn is how many type layers the relay drew on it (a logo it could not read is not drawn); look is how far its colour and tone are from the master's, 0 (the same) to 1, measured for extend and regenerate. Added 2026-11-03 (art-director, additive).", "properties": { "drawn": { "type": "integer", "minimum": 0 }, "look": { "type": "number", "minimum": 0, "maximum": 1 }, "product": { "enum": ["kept", "restored", "changed"], "description": "A regenerate with a protected product: kept (it came back as drawn), restored (the master's pixels were laid back over it) or changed (the relay could not find it: the size is flagged). Added 2026-11-23 (pt-final-and-fit, additive)." } }, "additionalProperties": false }, "full": { "type": "object", "description": "The delivery-size file Export at full size made (Magnific's upscale of the plate, the type drawn again at full size), kept so a second export spends nothing. Out of date when the plate or the type changed since (from differs from plate). Added 2026-10-16 (phase 4, additive).", "properties": { "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "from": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's asset (the typed preview) it was made for." }, "scale": { "enum": [4, 8], "description": "Magnific's scale; absent when the plate was only scaled (Magnific cannot take a side under 300 px)." } }, "required": ["from"], "additionalProperties": false }, "layers": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/typeLayerKind" }, "additionalProperties": { "$ref": "common.schema.json#/$defs/typeLayerOverride" }, "description": "This size's changes to the type layers (Edit type), by layer." }, "length_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600, "description": "A film size's length (a cutdown: 15, 6)." }, "edl": { "type": "array", "maxItems": 100, "description": "A cutdown's edit: windows of the master's V1 clips in cut order (each a generation's in/out), each with its crop for a re-aspect (features/make-and-edit.clan: size.edl reads V1).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 }, "crop": { "$ref": "common.schema.json#/$defs/pxBox" }, "crop_keys": { "type": "array", "minItems": 2, "maxItems": 3, "description": "A slow pan (phase 6): the crop at points through the window (at 0: in, 1: out), in the generation's pixels. Wins over crop. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "at": { "type": "number", "minimum": 0, "maximum": 1 }, "box": { "$ref": "common.schema.json#/$defs/pxBox" } }, "required": ["at", "box"], "additionalProperties": false } }, "crop_by": { "enum": ["rule", "person"], "description": "person: Adjust crop on the clip tile set it (a still box). Added 2026-10-16 (additive)." }, "take_size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The generation's pixels, which crop and crop_keys are in. Added 2026-10-16 (additive)." }, "end_card": { "type": "boolean" } }, "required": ["shot_id", "in_s", "out_s"], "additionalProperties": false } }, "beats": { "type": "array", "maxItems": 100, "description": "A cutdown's beat plan (Dex, phase 5), shown before it renders: every shot of the master in cut order, kept or dropped, with his reason. Keep or drop on the plan changes the edl. Added 2026-10-16 (additive).", "items": { "type": "object", "properties": { "shot_id": { "$ref": "common.schema.json#/$defs/id" }, "keep": { "type": "boolean" }, "why": { "type": "string", "maxLength": 300 }, "by": { "enum": ["dex", "person"], "description": "person: kept or dropped by a person against Dex's plan." } }, "required": ["shot_id", "keep"], "additionalProperties": false } }, "checks": { "type": "object", "propertyNames": { "$ref": "common.schema.json#/$defs/formatCheckCode" }, "description": "Jude's per-format checks, by check; they never block. Ignore is recorded on the check.", "additionalProperties": { "type": "object", "properties": { "result": { "enum": ["pass", "flag", "unverified"] }, "note": { "type": "string", "minLength": 1, "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["result", "note"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "set_id", "rank", "format", "aspect", "delivery", "method", "media"], "additionalProperties": false };
+var schema200 = { "description": "format-packs.json safe_area: insets from each edge, or a centred live box.", "oneOf": [{ "type": "object", "properties": { "type": { "const": "insets" }, "top": { "type": "number", "minimum": 0 }, "right": { "type": "number", "minimum": 0 }, "bottom": { "type": "number", "minimum": 0 }, "left": { "type": "number", "minimum": 0 }, "unit": { "enum": ["%", "px", "mm"] } }, "required": ["type", "top", "right", "bottom", "left", "unit"], "additionalProperties": false }, { "type": "object", "properties": { "type": { "const": "box" }, "width": { "type": "number", "exclusiveMinimum": 0 }, "height": { "type": "number", "exclusiveMinimum": 0 }, "unit": { "enum": ["%", "px", "mm"] }, "basis": { "const": "full_size" }, "anchor": { "const": "centre" } }, "required": ["type", "width", "height", "unit", "basis", "anchor"], "additionalProperties": false }] };
+var schema201 = { "enum": ["crop", "extend", "nearest", "reframe", "regenerate", "layout", "reedit"], "description": "How a size is made from its master (features/campaign-formats.clan, a method per format). crop: a subject-aware crop on the relay, free. extend: an Ideogram 4.5 mask on the padded clean plate. nearest: the model's nearest ratio, then a crop. regenerate: Gemini 3 Pro with the master and the named references at the nearest ratio, then a crop. layout: a crop and the type layers on a brand colour field (banners), free. reedit: a cutdown, windows of the same takes (stitch), free on the provider. reframe: a clip cropped per shot, outpainted by Aleph 2 only where the crop would cut a protected box." };
+var schema210 = { "type": "object", "description": "Where the size planner puts the product on a size (features/art-director.clan): the part of the size it sits in and the share of the size's height it fills.", "properties": { "anchor": { "enum": ["top-left", "top", "top-right", "left", "centre", "right", "bottom-left", "bottom", "bottom-right"] }, "scale": { "type": "number", "minimum": 0.05, "maximum": 1 } }, "required": ["anchor", "scale"], "additionalProperties": false };
+var schema214 = { "enum": ["line", "logo", "supers", "legal", "captions"], "description": "The type laid out on every size from the Brand board and the format's safe area (features/campaign-formats.clan): the brand line, the logo, supers (on-screen words) and legal. captions (a film's spoken lines, burnt in for sound off; on by default on the social shapes 9:16, 4:5 and 1:1, CF9; added 2026-10-16, additive): one layer per line, timed by fromS and toS. Rendered by the relay (stills) and stitch (video); never sent to a model." };
+var schema222 = { "enum": ["subject_safe", "logo_safe", "clear_space", "type_size", "ooh_words", "line_present", "end_card", "sound_off", "brand_first_3s", "logo_present", "look_match"], "description": "Jude's per-format checks (features/campaign-formats.clan); they never block. subject_safe: every protected box inside the safe area. logo_safe: the logo inside the safe area. clear_space: the logo's clear space is free of type. type_size: type at least the format's minimum size. ooh_words: an out-of-home line is 7 words or fewer. line_present: the brand line is on the size. end_card: a film ends on its end card. sound_off: social video carries supers or captions. brand_first_3s: social video shows the brand in its first 3 s. logo_present: the Brand board has a logo and it is drawn on the size (added 2026-11-03, additive). look_match: the size's colour and tone are close to the master's (added 2026-11-03, additive). A check's result is pass, flag, or unverified (Jude cannot measure it, e.g. what must stay in a regenerated picture)." };
 function validate98(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -17790,7 +18121,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema193.properties, key0)) {
+      if (!func1.call(schema194.properties, key0)) {
         const err10 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err10];
@@ -17803,7 +18134,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern59.test(data0)) {
+        if (!pattern60.test(data0)) {
           const err11 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^size_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err11];
@@ -17926,7 +18257,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.set_id !== void 0) {
       let data4 = data.set_id;
       if (typeof data4 === "string") {
-        if (!pattern159.test(data4)) {
+        if (!pattern160.test(data4)) {
           const err22 = { instancePath: instancePath + "/set_id", schemaPath: "#/properties/set_id/pattern", keyword: "pattern", params: { pattern: "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^fset_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err22];
@@ -18372,7 +18703,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data14.unit !== void 0) {
           let data20 = data14.unit;
           if (!(data20 === "%" || data20 === "px" || data20 === "mm")) {
-            const err63 = { instancePath: instancePath + "/safe_area/unit", schemaPath: "common.schema.json#/$defs/safeArea/oneOf/0/properties/unit/enum", keyword: "enum", params: { allowedValues: schema199.oneOf[0].properties.unit.enum }, message: "must be equal to one of the allowed values" };
+            const err63 = { instancePath: instancePath + "/safe_area/unit", schemaPath: "common.schema.json#/$defs/safeArea/oneOf/0/properties/unit/enum", keyword: "enum", params: { allowedValues: schema200.oneOf[0].properties.unit.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err63];
             } else {
@@ -18521,7 +18852,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data14.unit !== void 0) {
           let data24 = data14.unit;
           if (!(data24 === "%" || data24 === "px" || data24 === "mm")) {
-            const err77 = { instancePath: instancePath + "/safe_area/unit", schemaPath: "common.schema.json#/$defs/safeArea/oneOf/1/properties/unit/enum", keyword: "enum", params: { allowedValues: schema199.oneOf[1].properties.unit.enum }, message: "must be equal to one of the allowed values" };
+            const err77 = { instancePath: instancePath + "/safe_area/unit", schemaPath: "common.schema.json#/$defs/safeArea/oneOf/1/properties/unit/enum", keyword: "enum", params: { allowedValues: schema200.oneOf[1].properties.unit.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err77];
             } else {
@@ -18596,7 +18927,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.method !== void 0) {
       let data27 = data.method;
       if (!(data27 === "crop" || data27 === "extend" || data27 === "nearest" || data27 === "reframe" || data27 === "regenerate" || data27 === "layout" || data27 === "reedit")) {
-        const err82 = { instancePath: instancePath + "/method", schemaPath: "common.schema.json#/$defs/sizeMethod/enum", keyword: "enum", params: { allowedValues: schema200.enum }, message: "must be equal to one of the allowed values" };
+        const err82 = { instancePath: instancePath + "/method", schemaPath: "common.schema.json#/$defs/sizeMethod/enum", keyword: "enum", params: { allowedValues: schema201.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err82];
         } else {
@@ -18608,7 +18939,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.media !== void 0) {
       let data28 = data.media;
       if (!(data28 === "image" || data28 === "video")) {
-        const err83 = { instancePath: instancePath + "/media", schemaPath: "#/properties/media/enum", keyword: "enum", params: { allowedValues: schema193.properties.media.enum }, message: "must be equal to one of the allowed values" };
+        const err83 = { instancePath: instancePath + "/media", schemaPath: "#/properties/media/enum", keyword: "enum", params: { allowedValues: schema194.properties.media.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err83];
         } else {
@@ -18620,7 +18951,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.asset !== void 0) {
       let data29 = data.asset;
       if (typeof data29 === "string") {
-        if (!pattern46.test(data29)) {
+        if (!pattern47.test(data29)) {
           const err84 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err84];
@@ -18642,7 +18973,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.job_id !== void 0) {
       let data30 = data.job_id;
       if (typeof data30 === "string") {
-        if (!pattern47.test(data30)) {
+        if (!pattern36.test(data30)) {
           const err86 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err86];
@@ -18664,7 +18995,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.status !== void 0) {
       let data31 = data.status;
       if (!(data31 === "making" || data31 === "ready" || data31 === "look" || data31 === "stale")) {
-        const err88 = { instancePath: instancePath + "/status", schemaPath: "#/properties/status/enum", keyword: "enum", params: { allowedValues: schema193.properties.status.enum }, message: "must be equal to one of the allowed values" };
+        const err88 = { instancePath: instancePath + "/status", schemaPath: "#/properties/status/enum", keyword: "enum", params: { allowedValues: schema194.properties.status.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err88];
         } else {
@@ -18687,7 +19018,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.from_asset !== void 0) {
       let data33 = data.from_asset;
       if (typeof data33 === "string") {
-        if (!pattern46.test(data33)) {
+        if (!pattern47.test(data33)) {
           const err90 = { instancePath: instancePath + "/from_asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err90];
@@ -18857,7 +19188,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.crop_by !== void 0) {
       let data39 = data.crop_by;
       if (!(data39 === "rule" || data39 === "person")) {
-        const err106 = { instancePath: instancePath + "/crop_by", schemaPath: "#/properties/crop_by/enum", keyword: "enum", params: { allowedValues: schema193.properties.crop_by.enum }, message: "must be equal to one of the allowed values" };
+        const err106 = { instancePath: instancePath + "/crop_by", schemaPath: "#/properties/crop_by/enum", keyword: "enum", params: { allowedValues: schema194.properties.crop_by.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err106];
         } else {
@@ -18869,7 +19200,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
     if (data.plate !== void 0) {
       let data40 = data.plate;
       if (typeof data40 === "string") {
-        if (!pattern46.test(data40)) {
+        if (!pattern47.test(data40)) {
           const err107 = { instancePath: instancePath + "/plate", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err107];
@@ -18928,7 +19259,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
           errors++;
         }
         for (const key8 in data41) {
-          if (!func1.call(schema193.properties.plan.properties, key8)) {
+          if (!func1.call(schema194.properties.plan.properties, key8)) {
             const err113 = { instancePath: instancePath + "/plan", schemaPath: "#/properties/plan/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key8 }, message: "must NOT have additional properties" };
             if (vErrors === null) {
               vErrors = [err113];
@@ -18963,7 +19294,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data41.method !== void 0) {
           let data43 = data41.method;
           if (!(data43 === "crop" || data43 === "extend" || data43 === "nearest" || data43 === "reframe" || data43 === "regenerate" || data43 === "layout" || data43 === "reedit")) {
-            const err116 = { instancePath: instancePath + "/plan/method", schemaPath: "common.schema.json#/$defs/sizeMethod/enum", keyword: "enum", params: { allowedValues: schema200.enum }, message: "must be equal to one of the allowed values" };
+            const err116 = { instancePath: instancePath + "/plan/method", schemaPath: "common.schema.json#/$defs/sizeMethod/enum", keyword: "enum", params: { allowedValues: schema201.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err116];
             } else {
@@ -19057,7 +19388,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data47.anchor !== void 0) {
               let data48 = data47.anchor;
               if (!(data48 === "top-left" || data48 === "top" || data48 === "top-right" || data48 === "left" || data48 === "centre" || data48 === "right" || data48 === "bottom-left" || data48 === "bottom" || data48 === "bottom-right")) {
-                const err124 = { instancePath: instancePath + "/plan/product/anchor", schemaPath: "common.schema.json#/$defs/productPlace/properties/anchor/enum", keyword: "enum", params: { allowedValues: schema209.properties.anchor.enum }, message: "must be equal to one of the allowed values" };
+                const err124 = { instancePath: instancePath + "/plan/product/anchor", schemaPath: "common.schema.json#/$defs/productPlace/properties/anchor/enum", keyword: "enum", params: { allowedValues: schema210.properties.anchor.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err124];
                 } else {
@@ -19132,7 +19463,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data41.by !== void 0) {
           let data51 = data41.by;
           if (!(data51 === "claude" || data51 === "rules")) {
-            const err131 = { instancePath: instancePath + "/plan/by", schemaPath: "#/properties/plan/properties/by/enum", keyword: "enum", params: { allowedValues: schema193.properties.plan.properties.by.enum }, message: "must be equal to one of the allowed values" };
+            const err131 = { instancePath: instancePath + "/plan/by", schemaPath: "#/properties/plan/properties/by/enum", keyword: "enum", params: { allowedValues: schema194.properties.plan.properties.by.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err131];
             } else {
@@ -19208,7 +19539,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data53.frame !== void 0) {
           let data54 = data53.frame;
           if (typeof data54 === "string") {
-            if (!pattern54.test(data54)) {
+            if (!pattern55.test(data54)) {
               const err138 = { instancePath: instancePath + "/edited/frame", schemaPath: "#/properties/edited/properties/frame/pattern", keyword: "pattern", params: { pattern: "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^frame_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err138];
@@ -19352,7 +19683,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data57.product !== void 0) {
           let data60 = data57.product;
           if (!(data60 === "kept" || data60 === "restored" || data60 === "changed")) {
-            const err151 = { instancePath: instancePath + "/render/product", schemaPath: "#/properties/render/properties/product/enum", keyword: "enum", params: { allowedValues: schema193.properties.render.properties.product.enum }, message: "must be equal to one of the allowed values" };
+            const err151 = { instancePath: instancePath + "/render/product", schemaPath: "#/properties/render/properties/product/enum", keyword: "enum", params: { allowedValues: schema194.properties.render.properties.product.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err151];
             } else {
@@ -19397,7 +19728,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data61.asset !== void 0) {
           let data62 = data61.asset;
           if (typeof data62 === "string") {
-            if (!pattern46.test(data62)) {
+            if (!pattern47.test(data62)) {
               const err155 = { instancePath: instancePath + "/full/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err155];
@@ -19419,7 +19750,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data61.job_id !== void 0) {
           let data63 = data61.job_id;
           if (typeof data63 === "string") {
-            if (!pattern47.test(data63)) {
+            if (!pattern36.test(data63)) {
               const err157 = { instancePath: instancePath + "/full/job_id", schemaPath: "#/properties/full/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err157];
@@ -19441,7 +19772,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data61.from !== void 0) {
           let data64 = data61.from;
           if (typeof data64 === "string") {
-            if (!pattern46.test(data64)) {
+            if (!pattern47.test(data64)) {
               const err159 = { instancePath: instancePath + "/full/from", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err159];
@@ -19463,7 +19794,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         if (data61.scale !== void 0) {
           let data65 = data61.scale;
           if (!(data65 === 4 || data65 === 8)) {
-            const err161 = { instancePath: instancePath + "/full/scale", schemaPath: "#/properties/full/properties/scale/enum", keyword: "enum", params: { allowedValues: schema193.properties.full.properties.scale.enum }, message: "must be equal to one of the allowed values" };
+            const err161 = { instancePath: instancePath + "/full/scale", schemaPath: "#/properties/full/properties/scale/enum", keyword: "enum", params: { allowedValues: schema194.properties.full.properties.scale.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err161];
             } else {
@@ -19488,7 +19819,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key13 in data66) {
           const _errs151 = errors;
           if (!(key13 === "line" || key13 === "logo" || key13 === "supers" || key13 === "legal" || key13 === "captions")) {
-            const err163 = { instancePath: instancePath + "/layers", schemaPath: "common.schema.json#/$defs/typeLayerKind/enum", keyword: "enum", params: { allowedValues: schema213.enum }, message: "must be equal to one of the allowed values", propertyName: key13 };
+            const err163 = { instancePath: instancePath + "/layers", schemaPath: "common.schema.json#/$defs/typeLayerKind/enum", keyword: "enum", params: { allowedValues: schema214.enum }, message: "must be equal to one of the allowed values", propertyName: key13 };
             if (vErrors === null) {
               vErrors = [err163];
             } else {
@@ -19598,7 +19929,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
               errors++;
             }
             for (const key15 in data70) {
-              if (!func1.call(schema193.properties.edl.items.properties, key15)) {
+              if (!func1.call(schema194.properties.edl.items.properties, key15)) {
                 const err173 = { instancePath: instancePath + "/edl/" + i0, schemaPath: "#/properties/edl/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key15 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
                   vErrors = [err173];
@@ -19611,7 +19942,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data70.shot_id !== void 0) {
               let data71 = data70.shot_id;
               if (typeof data71 === "string") {
-                if (!pattern42.test(data71)) {
+                if (!pattern43.test(data71)) {
                   const err174 = { instancePath: instancePath + "/edl/" + i0 + "/shot_id", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err174];
@@ -19633,7 +19964,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data70.generation_id !== void 0) {
               let data72 = data70.generation_id;
               if (typeof data72 === "string") {
-                if (!pattern69.test(data72)) {
+                if (!pattern70.test(data72)) {
                   const err176 = { instancePath: instancePath + "/edl/" + i0 + "/generation_id", schemaPath: "#/properties/edl/items/properties/generation_id/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err176];
@@ -20100,7 +20431,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data70.crop_by !== void 0) {
               let data88 = data70.crop_by;
               if (!(data88 === "rule" || data88 === "person")) {
-                const err220 = { instancePath: instancePath + "/edl/" + i0 + "/crop_by", schemaPath: "#/properties/edl/items/properties/crop_by/enum", keyword: "enum", params: { allowedValues: schema193.properties.edl.items.properties.crop_by.enum }, message: "must be equal to one of the allowed values" };
+                const err220 = { instancePath: instancePath + "/edl/" + i0 + "/crop_by", schemaPath: "#/properties/edl/items/properties/crop_by/enum", keyword: "enum", params: { allowedValues: schema194.properties.edl.items.properties.crop_by.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err220];
                 } else {
@@ -20294,7 +20625,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data94.shot_id !== void 0) {
               let data95 = data94.shot_id;
               if (typeof data95 === "string") {
-                if (!pattern42.test(data95)) {
+                if (!pattern43.test(data95)) {
                   const err238 = { instancePath: instancePath + "/beats/" + i2 + "/shot_id", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err238];
@@ -20349,7 +20680,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data94.by !== void 0) {
               let data98 = data94.by;
               if (!(data98 === "dex" || data98 === "person")) {
-                const err243 = { instancePath: instancePath + "/beats/" + i2 + "/by", schemaPath: "#/properties/beats/items/properties/by/enum", keyword: "enum", params: { allowedValues: schema193.properties.beats.items.properties.by.enum }, message: "must be equal to one of the allowed values" };
+                const err243 = { instancePath: instancePath + "/beats/" + i2 + "/by", schemaPath: "#/properties/beats/items/properties/by/enum", keyword: "enum", params: { allowedValues: schema194.properties.beats.items.properties.by.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err243];
                 } else {
@@ -20384,7 +20715,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key21 in data99) {
           const _errs228 = errors;
           if (!(key21 === "subject_safe" || key21 === "logo_safe" || key21 === "clear_space" || key21 === "type_size" || key21 === "ooh_words" || key21 === "line_present" || key21 === "end_card" || key21 === "sound_off" || key21 === "brand_first_3s" || key21 === "logo_present" || key21 === "look_match")) {
-            const err246 = { instancePath: instancePath + "/checks", schemaPath: "common.schema.json#/$defs/formatCheckCode/enum", keyword: "enum", params: { allowedValues: schema221.enum }, message: "must be equal to one of the allowed values", propertyName: key21 };
+            const err246 = { instancePath: instancePath + "/checks", schemaPath: "common.schema.json#/$defs/formatCheckCode/enum", keyword: "enum", params: { allowedValues: schema222.enum }, message: "must be equal to one of the allowed values", propertyName: key21 };
             if (vErrors === null) {
               vErrors = [err246];
             } else {
@@ -20438,7 +20769,7 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
             if (data100.result !== void 0) {
               let data101 = data100.result;
               if (!(data101 === "pass" || data101 === "flag" || data101 === "unverified")) {
-                const err251 = { instancePath: instancePath + "/checks/" + key22.replace(/~/g, "~0").replace(/\//g, "~1") + "/result", schemaPath: "#/properties/checks/additionalProperties/properties/result/enum", keyword: "enum", params: { allowedValues: schema193.properties.checks.additionalProperties.properties.result.enum }, message: "must be equal to one of the allowed values" };
+                const err251 = { instancePath: instancePath + "/checks/" + key22.replace(/~/g, "~0").replace(/\//g, "~1") + "/result", schemaPath: "#/properties/checks/additionalProperties/properties/result/enum", keyword: "enum", params: { allowedValues: schema194.properties.checks.additionalProperties.properties.result.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err251];
                 } else {
@@ -20597,9 +20928,9 @@ function validate96(data, { instancePath = "", parentData, parentDataProperty, r
   return errors === 0;
 }
 validate96.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema223 = { "type": "object", "description": "Jude's check of a result against the shot, the brand rules or a linked brief's mandatories and don'ts. Brand rules and brief flags never block; Ignore is recorded here.", "properties": { "id": { "type": "string", "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "crew": { "const": "jude" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "result": { "enum": ["pass", "flag"] }, "reason_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" }, "rule_ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "brief_id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A flag against a linked brief (features/brief-node.clan): reason_code brief_mandatory or brief_dont, the note naming the line. It never blocks or asks: it shows in Decisions and as an amber mark on its target." }, "note": { "type": "string", "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "target", "crew", "result", "reason_code", "note"], "additionalProperties": false };
-var pattern201 = new RegExp("^[a-z][a-z0-9_]{1,63}$", "u");
-var schema226 = { "type": "object", "properties": { "kind": { "enum": ["ref", "frame", "generation", "render", "video", "shot", "scene", "beat", "script", "storyboard", "size", "format_set", "sketch", "document", "board", "key", "brief"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false };
+var schema224 = { "type": "object", "description": "Jude's check of a result against the shot, the brand rules or a linked brief's mandatories and don'ts. Brand rules and brief flags never block; Ignore is recorded here.", "properties": { "id": { "type": "string", "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "crew": { "const": "jude" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "result": { "enum": ["pass", "flag"] }, "reason_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" }, "rule_ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "brief_id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A flag against a linked brief (features/brief-node.clan): reason_code brief_mandatory or brief_dont, the note naming the line. It never blocks or asks: it shows in Decisions and as an amber mark on its target." }, "note": { "type": "string", "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "target", "crew", "result", "reason_code", "note"], "additionalProperties": false };
+var pattern202 = new RegExp("^[a-z][a-z0-9_]{1,63}$", "u");
+var schema227 = { "type": "object", "properties": { "kind": { "enum": ["ref", "frame", "generation", "render", "video", "shot", "scene", "beat", "script", "storyboard", "size", "format_set", "sketch", "document", "board", "key", "brief"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false };
 function validate104(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -20643,7 +20974,7 @@ function validate104(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.kind !== void 0) {
       let data0 = data.kind;
       if (!(data0 === "ref" || data0 === "frame" || data0 === "generation" || data0 === "render" || data0 === "video" || data0 === "shot" || data0 === "scene" || data0 === "beat" || data0 === "script" || data0 === "storyboard" || data0 === "size" || data0 === "format_set" || data0 === "sketch" || data0 === "document" || data0 === "board" || data0 === "key" || data0 === "brief")) {
-        const err3 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema226.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err3 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema227.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err3];
         } else {
@@ -20655,7 +20986,7 @@ function validate104(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data1 = data.id;
       if (typeof data1 === "string") {
-        if (!pattern42.test(data1)) {
+        if (!pattern43.test(data1)) {
           const err4 = { instancePath: instancePath + "/id", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err4];
@@ -20771,7 +21102,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema223.properties, key0)) {
+      if (!func1.call(schema224.properties, key0)) {
         const err8 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err8];
@@ -20784,7 +21115,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern196.test(data0)) {
+        if (!pattern197.test(data0)) {
           const err9 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^check_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err9];
@@ -20924,7 +21255,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.job_id !== void 0) {
       let data6 = data.job_id;
       if (typeof data6 === "string") {
-        if (!pattern47.test(data6)) {
+        if (!pattern36.test(data6)) {
           const err21 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err21];
@@ -20946,7 +21277,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.result !== void 0) {
       let data7 = data.result;
       if (!(data7 === "pass" || data7 === "flag")) {
-        const err23 = { instancePath: instancePath + "/result", schemaPath: "#/properties/result/enum", keyword: "enum", params: { allowedValues: schema223.properties.result.enum }, message: "must be equal to one of the allowed values" };
+        const err23 = { instancePath: instancePath + "/result", schemaPath: "#/properties/result/enum", keyword: "enum", params: { allowedValues: schema224.properties.result.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err23];
         } else {
@@ -20958,7 +21289,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.reason_code !== void 0) {
       let data8 = data.reason_code;
       if (typeof data8 === "string") {
-        if (!pattern201.test(data8)) {
+        if (!pattern202.test(data8)) {
           const err24 = { instancePath: instancePath + "/reason_code", schemaPath: "#/properties/reason_code/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{1,63}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{1,63}$"' };
           if (vErrors === null) {
             vErrors = [err24];
@@ -20980,7 +21311,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.rule_ref !== void 0) {
       let data9 = data.rule_ref;
       if (typeof data9 === "string") {
-        if (!pattern44.test(data9)) {
+        if (!pattern45.test(data9)) {
           const err26 = { instancePath: instancePath + "/rule_ref", schemaPath: "#/properties/rule_ref/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err26];
@@ -21002,7 +21333,7 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.brief_id !== void 0) {
       let data10 = data.brief_id;
       if (typeof data10 === "string") {
-        if (!pattern145.test(data10)) {
+        if (!pattern146.test(data10)) {
           const err28 = { instancePath: instancePath + "/brief_id", schemaPath: "#/properties/brief_id/pattern", keyword: "pattern", params: { pattern: "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^brief_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err28];
@@ -21142,12 +21473,12 @@ function validate103(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate103.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema229 = { "type": "object", "description": "An agent's question on a node (ui-behaviour 3.17). Its key is question.id; a job's ask copies Job.question (minted by the relay), and the relay decides which answer won. kind is question.kind.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "question": { "$ref": "common.schema.json#/$defs/question" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "state": { "enum": ["open", "answered", "withdrawn"] }, "answers": { "type": "array", "items": { "type": "object", "description": "Every answer in order: the first settled it; a later one is a Change.", "properties": { "option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "text": { "type": "string", "maxLength": 1e3, "minLength": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false, "oneOf": [{ "required": ["option_id"], "not": { "required": ["text"] } }, { "required": ["text"], "not": { "required": ["option_id"] } }] }, "maxItems": 16 } }, "required": ["id", "v", "field_v", "question", "node", "crew", "state", "answers"], "additionalProperties": false };
-var pattern209 = new RegExp("^[a-z][a-z0-9_]{0,31}$", "u");
-var schema232 = { "type": "object", "description": "What an agent asks instead of guessing (ui-behaviour 3.17), the Research tool's question with three additions: kind, recommended_option_id and per-option detail and cost. block: no option proceeds until one is done. nudge: at least one proceeds; one may be recommended. ambiguity: the words could mean two things; nothing is recommended. recast: a change to a frame would swap who is in the picture, which an edit cannot do; options redraw and edit, redraw recommended (features/frame-edit-or-redraw.clan). A job's question id is minted by the relay.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["block", "nudge", "ambiguity", "recast"] }, "text": { "type": "string", "minLength": 1, "maxLength": 200 }, "why": { "type": "string", "maxLength": 300 }, "options": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/questionOption" } }, "allow_text": { "type": "boolean" }, "recommended_option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "address": { "$ref": "#/$defs/address", "description": "The field the answer settles, when it settles one." } }, "required": ["id", "kind", "text", "options", "allow_text"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "ambiguity" } } }, "then": { "not": { "required": ["recommended_option_id"] } } }, { "if": { "properties": { "options": { "maxItems": 0 } } }, "then": { "properties": { "allow_text": { "const": true } } } }, { "if": { "properties": { "options": { "contains": { "not": { "required": ["value"] } } } } }, "then": { "properties": { "allow_text": { "const": true } } } }] };
-var pattern214 = new RegExp("^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$", "u");
-var schema233 = { "type": "object", "description": "One button under a question (the Research tool's question_option, app/templates/campaign-research/schema.json). With a value it proceeds with that value; without one it is the escape that opens the text box, and the answer is sent as text. detail and cost are said under the label ('6 shots \xB7 about $1.20 for frames').", "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "label": { "type": "string", "minLength": 1, "maxLength": 80 }, "value": { "anyOf": [{ "$ref": "#/$defs/routeValue" }, { "type": ["string", "number", "boolean"] }, { "type": "object", "not": { "required": ["route"] } }, { "type": "array" }] }, "detail": { "type": "string", "maxLength": 120 }, "cost": { "type": "object", "properties": { "estimate": { "type": "number", "minimum": 0 }, "currency": { "const": "USD" } }, "required": ["estimate", "currency"], "additionalProperties": false } }, "required": ["id", "label"], "additionalProperties": false };
-var pattern210 = new RegExp("^[a-z][a-z0-9_]{1,40}$", "u");
+var schema230 = { "type": "object", "description": "An agent's question on a node (ui-behaviour 3.17). Its key is question.id; a job's ask copies Job.question (minted by the relay), and the relay decides which answer won. kind is question.kind.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "question": { "$ref": "common.schema.json#/$defs/question" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "state": { "enum": ["open", "answered", "withdrawn"] }, "answers": { "type": "array", "items": { "type": "object", "description": "Every answer in order: the first settled it; a later one is a Change.", "properties": { "option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "text": { "type": "string", "maxLength": 1e3, "minLength": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false, "oneOf": [{ "required": ["option_id"], "not": { "required": ["text"] } }, { "required": ["text"], "not": { "required": ["option_id"] } }] }, "maxItems": 16 } }, "required": ["id", "v", "field_v", "question", "node", "crew", "state", "answers"], "additionalProperties": false };
+var pattern210 = new RegExp("^[a-z][a-z0-9_]{0,31}$", "u");
+var schema233 = { "type": "object", "description": "What an agent asks instead of guessing (ui-behaviour 3.17), the Research tool's question with three additions: kind, recommended_option_id and per-option detail and cost. block: no option proceeds until one is done. nudge: at least one proceeds; one may be recommended. ambiguity: the words could mean two things; nothing is recommended. recast: a change to a frame would swap who is in the picture, which an edit cannot do; options redraw and edit, redraw recommended (features/frame-edit-or-redraw.clan). A job's question id is minted by the relay.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["block", "nudge", "ambiguity", "recast"] }, "text": { "type": "string", "minLength": 1, "maxLength": 200 }, "why": { "type": "string", "maxLength": 300 }, "options": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/questionOption" } }, "allow_text": { "type": "boolean" }, "recommended_option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "address": { "$ref": "#/$defs/address", "description": "The field the answer settles, when it settles one." } }, "required": ["id", "kind", "text", "options", "allow_text"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "ambiguity" } } }, "then": { "not": { "required": ["recommended_option_id"] } } }, { "if": { "properties": { "options": { "maxItems": 0 } } }, "then": { "properties": { "allow_text": { "const": true } } } }, { "if": { "properties": { "options": { "contains": { "not": { "required": ["value"] } } } } }, "then": { "properties": { "allow_text": { "const": true } } } }] };
+var pattern215 = new RegExp("^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$", "u");
+var schema234 = { "type": "object", "description": "One button under a question (the Research tool's question_option, app/templates/campaign-research/schema.json). With a value it proceeds with that value; without one it is the escape that opens the text box, and the answer is sent as text. detail and cost are said under the label ('6 shots \xB7 about $1.20 for frames').", "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "label": { "type": "string", "minLength": 1, "maxLength": 80 }, "value": { "anyOf": [{ "$ref": "#/$defs/routeValue" }, { "type": ["string", "number", "boolean"] }, { "type": "object", "not": { "required": ["route"] } }, { "type": "array" }] }, "detail": { "type": "string", "maxLength": 120 }, "cost": { "type": "object", "properties": { "estimate": { "type": "number", "minimum": 0 }, "currency": { "const": "USD" } }, "required": ["estimate", "currency"], "additionalProperties": false } }, "required": ["id", "label"], "additionalProperties": false };
+var pattern211 = new RegExp("^[a-z][a-z0-9_]{1,40}$", "u");
 function validate111(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -21191,7 +21522,7 @@ function validate111(data, { instancePath = "", parentData, parentDataProperty, 
       if (data.id !== void 0) {
         let data1 = data.id;
         if (typeof data1 === "string") {
-          if (!pattern60.test(data1)) {
+          if (!pattern61.test(data1)) {
             const err1 = { instancePath: instancePath + "/id", schemaPath: "#/$defs/sceneId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{6,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{6,64}$"' };
             if (vErrors === null) {
               vErrors = [err1];
@@ -21225,7 +21556,7 @@ function validate111(data, { instancePath = "", parentData, parentDataProperty, 
       if (data.id !== void 0) {
         let data2 = data.id;
         if (typeof data2 === "string") {
-          if (!pattern42.test(data2)) {
+          if (!pattern43.test(data2)) {
             const err3 = { instancePath: instancePath + "/id", schemaPath: "#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
             if (vErrors === null) {
               vErrors = [err3];
@@ -21297,7 +21628,7 @@ function validate111(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.kind !== void 0) {
       let data3 = data.kind;
       if (!(data3 === "board" || data3 === "group" || data3 === "note" || data3 === "ink" || data3 === "script" || data3 === "storyboard" || data3 === "video" || data3 === "ref" || data3 === "key" || data3 === "frame" || data3 === "render" || data3 === "sketch" || data3 === "document" || data3 === "format_set" || data3 === "shot" || data3 === "text" || data3 === "brief" || data3 === "brand_clan")) {
-        const err9 = { instancePath: instancePath + "/kind", schemaPath: "#/$defs/linkEndpointKind/enum", keyword: "enum", params: { allowedValues: schema142.enum }, message: "must be equal to one of the allowed values" };
+        const err9 = { instancePath: instancePath + "/kind", schemaPath: "#/$defs/linkEndpointKind/enum", keyword: "enum", params: { allowedValues: schema143.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err9];
         } else {
@@ -21364,7 +21695,7 @@ function validate110(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.route !== void 0) {
       let data0 = data.route;
       if (typeof data0 === "string") {
-        if (!pattern210.test(data0)) {
+        if (!pattern211.test(data0)) {
           const err2 = { instancePath: instancePath + "/route", schemaPath: "#/properties/route/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{1,40}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{1,40}$"' };
           if (vErrors === null) {
             vErrors = [err2];
@@ -21445,7 +21776,7 @@ function validate109(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern209.test(data0)) {
+        if (!pattern210.test(data0)) {
           const err3 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{0,31}$"' };
           if (vErrors === null) {
             vErrors = [err3];
@@ -21508,7 +21839,7 @@ function validate109(data, { instancePath = "", parentData, parentDataProperty, 
       valid1 = valid1 || _valid0;
       const _errs9 = errors;
       if (typeof data2 !== "string" && !(typeof data2 == "number") && typeof data2 !== "boolean") {
-        const err8 = { instancePath: instancePath + "/value", schemaPath: "#/properties/value/anyOf/1/type", keyword: "type", params: { type: schema233.properties.value.anyOf[1].type }, message: "must be string,number,boolean" };
+        const err8 = { instancePath: instancePath + "/value", schemaPath: "#/properties/value/anyOf/1/type", keyword: "type", params: { type: schema234.properties.value.anyOf[1].type }, message: "must be string,number,boolean" };
         if (vErrors === null) {
           vErrors = [err8];
         } else {
@@ -22030,7 +22361,7 @@ function validate108(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data6 = data.id;
       if (typeof data6 === "string") {
-        if (!pattern205.test(data6)) {
+        if (!pattern206.test(data6)) {
           const err18 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err18];
@@ -22052,7 +22383,7 @@ function validate108(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.kind !== void 0) {
       let data7 = data.kind;
       if (!(data7 === "block" || data7 === "nudge" || data7 === "ambiguity" || data7 === "recast")) {
-        const err20 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema232.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err20 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema233.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err20];
         } else {
@@ -22157,7 +22488,7 @@ function validate108(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.recommended_option_id !== void 0) {
       let data13 = data.recommended_option_id;
       if (typeof data13 === "string") {
-        if (!pattern209.test(data13)) {
+        if (!pattern210.test(data13)) {
           const err29 = { instancePath: instancePath + "/recommended_option_id", schemaPath: "#/properties/recommended_option_id/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{0,31}$"' };
           if (vErrors === null) {
             vErrors = [err29];
@@ -22188,7 +22519,7 @@ function validate108(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        if (!pattern214.test(data14)) {
+        if (!pattern215.test(data14)) {
           const err32 = { instancePath: instancePath + "/address", schemaPath: "#/$defs/address/pattern", keyword: "pattern", params: { pattern: "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$" }, message: 'must match pattern "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$"' };
           if (vErrors === null) {
             vErrors = [err32];
@@ -22304,7 +22635,7 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema229.properties, key0)) {
+      if (!func1.call(schema230.properties, key0)) {
         const err8 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err8];
@@ -22317,7 +22648,7 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern205.test(data0)) {
+        if (!pattern206.test(data0)) {
           const err9 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err9];
@@ -22452,7 +22783,7 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.job_id !== void 0) {
       let data6 = data.job_id;
       if (typeof data6 === "string") {
-        if (!pattern47.test(data6)) {
+        if (!pattern36.test(data6)) {
           const err20 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err20];
@@ -22486,7 +22817,7 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.state !== void 0) {
       let data8 = data.state;
       if (!(data8 === "open" || data8 === "answered" || data8 === "withdrawn")) {
-        const err23 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema229.properties.state.enum }, message: "must be equal to one of the allowed values" };
+        const err23 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema230.properties.state.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err23];
         } else {
@@ -22669,7 +23000,7 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
             if (data10.option_id !== void 0) {
               let data11 = data10.option_id;
               if (typeof data11 === "string") {
-                if (!pattern209.test(data11)) {
+                if (!pattern210.test(data11)) {
                   const err35 = { instancePath: instancePath + "/answers/" + i0 + "/option_id", schemaPath: "#/properties/answers/items/properties/option_id/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{0,31}$"' };
                   if (vErrors === null) {
                     vErrors = [err35];
@@ -22796,7 +23127,7 @@ function validate107(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate107.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema242 = { "type": "object", "description": "Skye's proposed words on a scene, shot or beat, shown inline until Keep or Keep mine (ui-behaviour 3.10). Nothing changes until Keep.", "properties": { "id": { "type": "string", "pattern": "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["scene", "shot", "beat"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "crew": { "const": "skye" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "for": { "$ref": "common.schema.json#/$defs/personRef" }, "base_hash": { "$ref": "common.schema.json#/$defs/sha256", "description": "The hash of the target's prose the suggestion was written against: a different hash makes it stale." }, "mode": { "enum": ["revise", "draft"], "description": "How the draft is meant to land: `draft` is a whole-block insertion (Keep / Discard, no word-diff); `revise` is a rewrite shown as a word-diff (Keep / Keep mine). Absent reads as `revise`." }, "proposed": { "type": "object", "properties": { "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 2e4 }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1, "description": "A shot's new length, applied on Keep in the same step (features/script-editor.clan)." }, "new_beats": { "type": "array", "maxItems": 6, "description": "Beats Keep adds to the target shot in the same step.", "items": { "type": "object", "properties": { "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "speaker": { "type": "string", "maxLength": 60 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" } }, "required": ["kind", "at_s", "prose"], "additionalProperties": false } } }, "required": ["prose", "text"], "additionalProperties": false }, "note": { "type": "string", "maxLength": 200 }, "state": { "enum": ["open", "kept", "dropped", "stale"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "target", "crew", "job_id", "for", "base_hash", "proposed", "note", "state"], "additionalProperties": false };
+var schema243 = { "type": "object", "description": "Skye's proposed words on a scene, shot or beat, shown inline until Keep or Keep mine (ui-behaviour 3.10). Nothing changes until Keep.", "properties": { "id": { "type": "string", "pattern": "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "type": "object", "properties": { "kind": { "enum": ["scene", "shot", "beat"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false }, "crew": { "const": "skye" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "for": { "$ref": "common.schema.json#/$defs/personRef" }, "base_hash": { "$ref": "common.schema.json#/$defs/sha256", "description": "The hash of the target's prose the suggestion was written against: a different hash makes it stale." }, "mode": { "enum": ["revise", "draft"], "description": "How the draft is meant to land: `draft` is a whole-block insertion (Keep / Discard, no word-diff); `revise` is a rewrite shown as a word-diff (Keep / Keep mine). Absent reads as `revise`." }, "proposed": { "type": "object", "properties": { "prose": { "$ref": "#/$defs/prose" }, "text": { "type": "string", "maxLength": 2e4 }, "duration_s": { "type": "number", "minimum": 0.5, "maximum": 30, "multipleOf": 0.1, "description": "A shot's new length, applied on Keep in the same step (features/script-editor.clan)." }, "new_beats": { "type": "array", "maxItems": 6, "description": "Beats Keep adds to the target shot in the same step.", "items": { "type": "object", "properties": { "kind": { "$ref": "common.schema.json#/$defs/beatKind" }, "at_s": { "type": "number", "minimum": 0, "maximum": 30, "multipleOf": 0.5 }, "speaker": { "type": "string", "maxLength": 60 }, "moment_id": { "type": "string", "pattern": "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, "prose": { "$ref": "#/$defs/prose" } }, "required": ["kind", "at_s", "prose"], "additionalProperties": false } } }, "required": ["prose", "text"], "additionalProperties": false }, "note": { "type": "string", "maxLength": 200 }, "state": { "enum": ["open", "kept", "dropped", "stale"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "target", "crew", "job_id", "for", "base_hash", "proposed", "note", "state"], "additionalProperties": false };
 function validate118(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -22908,7 +23239,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema242.properties, key0)) {
+      if (!func1.call(schema243.properties, key0)) {
         const err11 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err11];
@@ -22921,7 +23252,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern218.test(data0)) {
+        if (!pattern219.test(data0)) {
           const err12 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^sug_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err12];
@@ -23076,7 +23407,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
         if (data4.kind !== void 0) {
           let data5 = data4.kind;
           if (!(data5 === "scene" || data5 === "shot" || data5 === "beat")) {
-            const err26 = { instancePath: instancePath + "/target/kind", schemaPath: "#/properties/target/properties/kind/enum", keyword: "enum", params: { allowedValues: schema242.properties.target.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+            const err26 = { instancePath: instancePath + "/target/kind", schemaPath: "#/properties/target/properties/kind/enum", keyword: "enum", params: { allowedValues: schema243.properties.target.properties.kind.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err26];
             } else {
@@ -23088,7 +23419,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
         if (data4.id !== void 0) {
           let data6 = data4.id;
           if (typeof data6 === "string") {
-            if (!pattern42.test(data6)) {
+            if (!pattern43.test(data6)) {
               const err27 = { instancePath: instancePath + "/target/id", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err27];
@@ -23131,7 +23462,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.job_id !== void 0) {
       let data8 = data.job_id;
       if (typeof data8 === "string") {
-        if (!pattern47.test(data8)) {
+        if (!pattern36.test(data8)) {
           const err31 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err31];
@@ -23175,7 +23506,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.base_hash !== void 0) {
       let data10 = data.base_hash;
       if (typeof data10 === "string") {
-        if (!pattern46.test(data10)) {
+        if (!pattern47.test(data10)) {
           const err35 = { instancePath: instancePath + "/base_hash", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err35];
@@ -23197,7 +23528,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.mode !== void 0) {
       let data11 = data.mode;
       if (!(data11 === "revise" || data11 === "draft")) {
-        const err37 = { instancePath: instancePath + "/mode", schemaPath: "#/properties/mode/enum", keyword: "enum", params: { allowedValues: schema242.properties.mode.enum }, message: "must be equal to one of the allowed values" };
+        const err37 = { instancePath: instancePath + "/mode", schemaPath: "#/properties/mode/enum", keyword: "enum", params: { allowedValues: schema243.properties.mode.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err37];
         } else {
@@ -23437,7 +23768,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
                 if (data20.kind !== void 0) {
                   let data21 = data20.kind;
                   if (!(data21 === "moment" || data21 === "line" || data21 === "vo" || data21 === "music" || data21 === "sound" || data21 === "camera")) {
-                    const err59 = { instancePath: instancePath + "/proposed/new_beats/" + i1 + "/kind", schemaPath: "common.schema.json#/$defs/beatKind/enum", keyword: "enum", params: { allowedValues: schema88.enum }, message: "must be equal to one of the allowed values" };
+                    const err59 = { instancePath: instancePath + "/proposed/new_beats/" + i1 + "/kind", schemaPath: "common.schema.json#/$defs/beatKind/enum", keyword: "enum", params: { allowedValues: schema89.enum }, message: "must be equal to one of the allowed values" };
                     if (vErrors === null) {
                       vErrors = [err59];
                     } else {
@@ -23512,7 +23843,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
                 if (data20.moment_id !== void 0) {
                   let data24 = data20.moment_id;
                   if (typeof data24 === "string") {
-                    if (!pattern48.test(data24)) {
+                    if (!pattern49.test(data24)) {
                       const err66 = { instancePath: instancePath + "/proposed/new_beats/" + i1 + "/moment_id", schemaPath: "#/properties/proposed/properties/new_beats/items/properties/moment_id/pattern", keyword: "pattern", params: { pattern: "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^beat_[0-9A-HJKMNP-TV-Z]{26}$"' };
                       if (vErrors === null) {
                         vErrors = [err66];
@@ -23665,7 +23996,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.state !== void 0) {
       let data30 = data.state;
       if (!(data30 === "open" || data30 === "kept" || data30 === "dropped" || data30 === "stale")) {
-        const err80 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema242.properties.state.enum }, message: "must be equal to one of the allowed values" };
+        const err80 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema243.properties.state.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err80];
         } else {
@@ -23709,7 +24040,7 @@ function validate118(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate118.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema252 = { "type": "object", "description": "A spin-in from Brief Maker or Research waiting on Bring in (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1 }, "app": { "type": "string", "maxLength": 64, "minLength": 1 }, "title": { "type": "string", "maxLength": 200 } }, "required": ["document_id", "app"], "additionalProperties": false }, "plan": { "type": "array", "items": { "type": "object", "properties": { "kind": { "enum": ["script", "ref", "document", "brand"] }, "title": { "type": "string", "maxLength": 200, "minLength": 1 }, "note": { "type": "string", "maxLength": 300 } }, "required": ["kind", "title"], "additionalProperties": false }, "maxItems": 32 }, "state": { "enum": ["waiting", "brought_in", "dismissed"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "source", "plan", "state"], "additionalProperties": false };
+var schema253 = { "type": "object", "description": "A spin-in from Brief Maker or Research waiting on Bring in (ui-behaviour 3.18).", "properties": { "id": { "type": "string", "pattern": "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "source": { "type": "object", "properties": { "document_id": { "type": "string", "maxLength": 128, "minLength": 1 }, "app": { "type": "string", "maxLength": 64, "minLength": 1 }, "title": { "type": "string", "maxLength": 200 } }, "required": ["document_id", "app"], "additionalProperties": false }, "plan": { "type": "array", "items": { "type": "object", "properties": { "kind": { "enum": ["script", "ref", "document", "brand"] }, "title": { "type": "string", "maxLength": 200, "minLength": 1 }, "note": { "type": "string", "maxLength": 300 } }, "required": ["kind", "title"], "additionalProperties": false }, "maxItems": 32 }, "state": { "enum": ["waiting", "brought_in", "dismissed"] }, "decided_by": { "$ref": "common.schema.json#/$defs/personRef" } }, "required": ["id", "v", "field_v", "source", "plan", "state"], "additionalProperties": false };
 function validate120(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -23789,7 +24120,7 @@ function validate120(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern227.test(data0)) {
+        if (!pattern228.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^spin_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -24083,7 +24414,7 @@ function validate120(data, { instancePath = "", parentData, parentDataProperty, 
             if (data9.kind !== void 0) {
               let data10 = data9.kind;
               if (!(data10 === "script" || data10 === "ref" || data10 === "document" || data10 === "brand")) {
-                const err34 = { instancePath: instancePath + "/plan/" + i0 + "/kind", schemaPath: "#/properties/plan/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema252.properties.plan.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+                const err34 = { instancePath: instancePath + "/plan/" + i0 + "/kind", schemaPath: "#/properties/plan/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema253.properties.plan.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err34];
                 } else {
@@ -24168,7 +24499,7 @@ function validate120(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.state !== void 0) {
       let data13 = data.state;
       if (!(data13 === "waiting" || data13 === "brought_in" || data13 === "dismissed")) {
-        const err42 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema252.properties.state.enum }, message: "must be equal to one of the allowed values" };
+        const err42 = { instancePath: instancePath + "/state", schemaPath: "#/properties/state/enum", keyword: "enum", params: { allowedValues: schema253.properties.state.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err42];
         } else {
@@ -24212,13 +24543,13 @@ function validate120(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate120.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema256 = { "type": "object", "description": "One job, written at submit and patched as it moves; mirrors the relay ledger.", "properties": { "id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "op": { "$ref": "common.schema.json#/$defs/op" }, "state": { "$ref": "common.schema.json#/$defs/jobState" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "purpose": { "type": "string", "maxLength": 200, "description": "What the job is for, in the app's words (it was ProjectUi.jobCtx)." }, "started_by": { "$ref": "common.schema.json#/$defs/personRef" }, "tenant_id": { "$ref": "common.schema.json#/$defs/tenantId" }, "nonce": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "inputs": { "type": "array", "items": { "type": "object", "description": "One thing a job used (the send tray's rows): what it was, which link brought it, what it was used as, and whether it was ticked.", "properties": { "kind": { "enum": ["ref", "sketch", "text", "note", "ink", "document", "brand", "frame", "generation", "render", "board", "group", "brief"] }, "ref": { "$ref": "common.schema.json#/$defs/id" }, "link_id": { "type": "string", "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "used_as": { "type": "string", "maxLength": 80, "minLength": 1 }, "included": { "type": "boolean" }, "confirmed": { "type": "boolean" }, "text": { "type": "string", "maxLength": 1e3 } }, "required": ["kind", "used_as", "included"], "additionalProperties": false }, "maxItems": 32 }, "region": { "$ref": "common.schema.json#/$defs/region" }, "text": { "type": "string", "maxLength": 1e3 }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "ask_id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "parent_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" }, "maxItems": 32 }, "input_hashes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 32 }, "outputs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 16 }, "director": { "$ref": "director.schema.json#/$defs/agentBlock" }, "cost": { "$ref": "common.schema.json#/$defs/cost" }, "error": { "$ref": "common.schema.json#/$defs/error" }, "stopped_by": { "$ref": "common.schema.json#/$defs/personRef" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "model": { "type": "string", "maxLength": 120 }, "remote_id": { "type": "string", "maxLength": 200 }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "op", "state", "node", "started_by", "tenant_id", "nonce", "crew", "parent_ids", "input_hashes", "created_at"], "additionalProperties": false };
-var schema259 = { "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale"], "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. Ops with no builder yet answer 422 capability_missing." };
-var schema260 = { "enum": ["queued", "submitting", "submitted", "fetching", "validating", "needs_input", "completed", "failed", "cancelled", "uncertain"], "description": "needs_input: an agent asked (Job.question) and the job waits, uncharged and never timing out into a guess, until someone answers or stops it. uncertain: the provider may have accepted the job with no id recorded; reconciled by querying, never by paying again." };
-var schema305 = { "type": "object", "properties": { "code": { "enum": ["invalid_input", "unauthorised", "blocked", "flag_off", "quota_exhausted", "spend_stop", "limit_reached", "not_allowed", "queue_full", "capability_missing", "moderated", "provider_failed", "provider_unavailable", "timeout", "uncertain", "conflict", "internal"] }, "message": { "type": "string", "description": "One line a person can read in the node." }, "retryable": { "type": "boolean" }, "retryAfterS": { "type": "integer", "minimum": 0 }, "providerCode": { "type": "string", "description": "The provider's own code, for logs." } }, "required": ["code", "message", "retryable"], "additionalProperties": false };
-var pattern236 = new RegExp("^[A-Za-z0-9_-]{8,64}$", "u");
-var schema302 = { "type": "object", "description": "Logged with every job and written into the CLAN entry, so a job can be re-run against a newer prompt and diffed.", "properties": { "model": { "type": "string" }, "promptVersion": { "type": "string", "pattern": "^(director|skye|cutter|size_plan)\\.v[0-9]+(\\.[0-9]+)?$", "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive)." }, "output": { "type": "object" }, "rationale": { "type": "string" }, "latencyMs": { "type": "integer" }, "usage": { "type": "object", "description": "The director call's token counts, as the model reported them (features/pt-canvas-r4.clan; before, only the relay's log line had them). Absent on the passthrough and when the model reported none. Added 2026-11-21 (additive).", "properties": { "inputTokens": { "type": "integer", "minimum": 0 }, "outputTokens": { "type": "integer", "minimum": 0 }, "cacheReadTokens": { "type": "integer", "minimum": 0 }, "cacheWriteTokens": { "type": "integer", "minimum": 0 } }, "additionalProperties": false }, "input": { "type": "object", "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)." }, "cards": { "type": "array", "maxItems": 14, "description": "The character cards the director was given (features/character-cards.clan): for each ref it was told about, what one vision call saw in the picture. Absent when no ref had a card.", "items": { "type": "object", "properties": { "tag": { "type": "string", "description": "The ref's wire tag in this job (relay/names.py)." }, "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["character", "object", "setting", "style", "other"] }, "card": { "type": "string", "maxLength": 800, "description": "2-4 short factual lines: who or what, shape, colours, clothing or markings, style, pose or view." } }, "required": ["tag", "sha256", "kind", "card"], "additionalProperties": false } } }, "required": ["model", "promptVersion", "output", "rationale"], "additionalProperties": false };
-var pattern256 = new RegExp("^(director|skye|cutter|size_plan)\\.v[0-9]+(\\.[0-9]+)?$", "u");
+var schema257 = { "type": "object", "description": "One job, written at submit and patched as it moves; mirrors the relay ledger.", "properties": { "id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "op": { "$ref": "common.schema.json#/$defs/op" }, "state": { "$ref": "common.schema.json#/$defs/jobState" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "purpose": { "type": "string", "maxLength": 200, "description": "What the job is for, in the app's words (it was ProjectUi.jobCtx)." }, "started_by": { "$ref": "common.schema.json#/$defs/personRef" }, "tenant_id": { "$ref": "common.schema.json#/$defs/tenantId" }, "nonce": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "inputs": { "type": "array", "items": { "type": "object", "description": "One thing a job used (the send tray's rows): what it was, which link brought it, what it was used as, and whether it was ticked.", "properties": { "kind": { "enum": ["ref", "sketch", "text", "note", "ink", "document", "brand", "frame", "generation", "render", "board", "group", "brief"] }, "ref": { "$ref": "common.schema.json#/$defs/id" }, "link_id": { "type": "string", "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, "used_as": { "type": "string", "maxLength": 80, "minLength": 1 }, "included": { "type": "boolean" }, "confirmed": { "type": "boolean" }, "text": { "type": "string", "maxLength": 1e3 } }, "required": ["kind", "used_as", "included"], "additionalProperties": false }, "maxItems": 32 }, "region": { "$ref": "common.schema.json#/$defs/region" }, "text": { "type": "string", "maxLength": 1e3 }, "chips": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 8 }, "ask_id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "parent_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/id" }, "maxItems": 32 }, "input_hashes": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 32 }, "outputs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/sha256" }, "maxItems": 16 }, "director": { "$ref": "director.schema.json#/$defs/agentBlock" }, "cost": { "$ref": "common.schema.json#/$defs/cost" }, "error": { "$ref": "common.schema.json#/$defs/error" }, "stopped_by": { "$ref": "common.schema.json#/$defs/personRef" }, "provider": { "$ref": "common.schema.json#/$defs/madeBy" }, "model": { "type": "string", "maxLength": 120 }, "remote_id": { "type": "string", "maxLength": 200 }, "created_at": { "type": "string", "format": "date-time" }, "updated_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "op", "state", "node", "started_by", "tenant_id", "nonce", "crew", "parent_ids", "input_hashes", "created_at"], "additionalProperties": false };
+var schema260 = { "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read"], "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan). Ops with no builder yet answer 422 capability_missing." };
+var schema261 = { "enum": ["queued", "submitting", "submitted", "fetching", "validating", "needs_input", "completed", "failed", "cancelled", "uncertain"], "description": "needs_input: an agent asked (Job.question) and the job waits, uncharged and never timing out into a guess, until someone answers or stops it. uncertain: the provider may have accepted the job with no id recorded; reconciled by querying, never by paying again." };
+var schema307 = { "type": "object", "properties": { "code": { "enum": ["invalid_input", "unauthorised", "blocked", "flag_off", "quota_exhausted", "spend_stop", "limit_reached", "not_allowed", "queue_full", "capability_missing", "moderated", "provider_failed", "provider_unavailable", "timeout", "uncertain", "conflict", "internal"] }, "message": { "type": "string", "description": "One line a person can read in the node." }, "retryable": { "type": "boolean" }, "retryAfterS": { "type": "integer", "minimum": 0 }, "providerCode": { "type": "string", "description": "The provider's own code, for logs." } }, "required": ["code", "message", "retryable"], "additionalProperties": false };
+var pattern237 = new RegExp("^[A-Za-z0-9_-]{8,64}$", "u");
+var schema304 = { "type": "object", "description": "Logged with every job and written into the CLAN entry, so a job can be re-run against a newer prompt and diffed.", "properties": { "model": { "type": "string" }, "promptVersion": { "type": "string", "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read)\\.v[0-9]+(\\.[0-9]+)?$", "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive)." }, "output": { "type": "object" }, "rationale": { "type": "string" }, "latencyMs": { "type": "integer" }, "usage": { "type": "object", "description": "The director call's token counts, as the model reported them (features/pt-canvas-r4.clan; before, only the relay's log line had them). Absent on the passthrough and when the model reported none. Added 2026-11-21 (additive).", "properties": { "inputTokens": { "type": "integer", "minimum": 0 }, "outputTokens": { "type": "integer", "minimum": 0 }, "cacheReadTokens": { "type": "integer", "minimum": 0 }, "cacheWriteTokens": { "type": "integer", "minimum": 0 } }, "additionalProperties": false }, "input": { "type": "object", "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)." }, "cards": { "type": "array", "maxItems": 14, "description": "The character cards the director was given (features/character-cards.clan): for each ref it was told about, what one vision call saw in the picture. Absent when no ref had a card.", "items": { "type": "object", "properties": { "tag": { "type": "string", "description": "The ref's wire tag in this job (relay/names.py)." }, "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["character", "object", "setting", "style", "other"] }, "card": { "type": "string", "maxLength": 800, "description": "2-4 short factual lines: who or what, shape, colours, clothing or markings, style, pose or view." } }, "required": ["tag", "sha256", "kind", "card"], "additionalProperties": false } } }, "required": ["model", "promptVersion", "output", "rationale"], "additionalProperties": false };
+var pattern257 = new RegExp("^(director|skye|cutter|size_plan|edit_plan|doc_read)\\.v[0-9]+(\\.[0-9]+)?$", "u");
 function validate142(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -24291,8 +24622,8 @@ function validate142(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.promptVersion !== void 0) {
       let data1 = data.promptVersion;
       if (typeof data1 === "string") {
-        if (!pattern256.test(data1)) {
-          const err6 = { instancePath: instancePath + "/promptVersion", schemaPath: "#/properties/promptVersion/pattern", keyword: "pattern", params: { pattern: "^(director|skye|cutter|size_plan)\\.v[0-9]+(\\.[0-9]+)?$" }, message: 'must match pattern "^(director|skye|cutter|size_plan)\\.v[0-9]+(\\.[0-9]+)?$"' };
+        if (!pattern257.test(data1)) {
+          const err6 = { instancePath: instancePath + "/promptVersion", schemaPath: "#/properties/promptVersion/pattern", keyword: "pattern", params: { pattern: "^(director|skye|cutter|size_plan|edit_plan|doc_read)\\.v[0-9]+(\\.[0-9]+)?$" }, message: 'must match pattern "^(director|skye|cutter|size_plan|edit_plan|doc_read)\\.v[0-9]+(\\.[0-9]+)?$"' };
           if (vErrors === null) {
             vErrors = [err6];
           } else {
@@ -24550,7 +24881,7 @@ function validate142(data, { instancePath = "", parentData, parentDataProperty, 
             if (data12.sha256 !== void 0) {
               let data14 = data12.sha256;
               if (typeof data14 === "string") {
-                if (!pattern46.test(data14)) {
+                if (!pattern47.test(data14)) {
                   const err29 = { instancePath: instancePath + "/cards/" + i0 + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
                   if (vErrors === null) {
                     vErrors = [err29];
@@ -24572,7 +24903,7 @@ function validate142(data, { instancePath = "", parentData, parentDataProperty, 
             if (data12.kind !== void 0) {
               let data15 = data12.kind;
               if (!(data15 === "character" || data15 === "object" || data15 === "setting" || data15 === "style" || data15 === "other")) {
-                const err31 = { instancePath: instancePath + "/cards/" + i0 + "/kind", schemaPath: "#/properties/cards/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema302.properties.cards.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+                const err31 = { instancePath: instancePath + "/cards/" + i0 + "/kind", schemaPath: "#/properties/cards/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema304.properties.cards.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err31];
                 } else {
@@ -24765,7 +25096,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema256.properties, key0)) {
+      if (!func1.call(schema257.properties, key0)) {
         const err13 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err13];
@@ -24778,7 +25109,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern47.test(data0)) {
+        if (!pattern36.test(data0)) {
           const err14 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err14];
@@ -24900,8 +25231,8 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
     }
     if (data.op !== void 0) {
       let data4 = data.op;
-      if (!(data4 === "generate" || data4 === "view" || data4 === "shot_list" || data4 === "frame" || data4 === "region_edit" || data4 === "clip" || data4 === "clip_edit" || data4 === "stitch" || data4 === "frame_edit" || data4 === "clip_patch" || data4 === "cutout" || data4 === "write" || data4 === "resize" || data4 === "cutdown" || data4 === "upscale")) {
-        const err25 = { instancePath: instancePath + "/op", schemaPath: "common.schema.json#/$defs/op/enum", keyword: "enum", params: { allowedValues: schema259.enum }, message: "must be equal to one of the allowed values" };
+      if (!(data4 === "generate" || data4 === "view" || data4 === "shot_list" || data4 === "frame" || data4 === "region_edit" || data4 === "clip" || data4 === "clip_edit" || data4 === "stitch" || data4 === "frame_edit" || data4 === "clip_patch" || data4 === "cutout" || data4 === "write" || data4 === "resize" || data4 === "cutdown" || data4 === "upscale" || data4 === "read")) {
+        const err25 = { instancePath: instancePath + "/op", schemaPath: "common.schema.json#/$defs/op/enum", keyword: "enum", params: { allowedValues: schema260.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err25];
         } else {
@@ -24913,7 +25244,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.state !== void 0) {
       let data5 = data.state;
       if (!(data5 === "queued" || data5 === "submitting" || data5 === "submitted" || data5 === "fetching" || data5 === "validating" || data5 === "needs_input" || data5 === "completed" || data5 === "failed" || data5 === "cancelled" || data5 === "uncertain")) {
-        const err26 = { instancePath: instancePath + "/state", schemaPath: "common.schema.json#/$defs/jobState/enum", keyword: "enum", params: { allowedValues: schema260.enum }, message: "must be equal to one of the allowed values" };
+        const err26 = { instancePath: instancePath + "/state", schemaPath: "common.schema.json#/$defs/jobState/enum", keyword: "enum", params: { allowedValues: schema261.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err26];
         } else {
@@ -24997,7 +25328,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.nonce !== void 0) {
       let data10 = data.nonce;
       if (typeof data10 === "string") {
-        if (!pattern236.test(data10)) {
+        if (!pattern237.test(data10)) {
           const err33 = { instancePath: instancePath + "/nonce", schemaPath: "#/properties/nonce/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{8,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{8,64}$"' };
           if (vErrors === null) {
             vErrors = [err33];
@@ -25085,7 +25416,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
             if (data13.kind !== void 0) {
               let data14 = data13.kind;
               if (!(data14 === "ref" || data14 === "sketch" || data14 === "text" || data14 === "note" || data14 === "ink" || data14 === "document" || data14 === "brand" || data14 === "frame" || data14 === "generation" || data14 === "render" || data14 === "board" || data14 === "group" || data14 === "brief")) {
-                const err41 = { instancePath: instancePath + "/inputs/" + i0 + "/kind", schemaPath: "#/properties/inputs/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema256.properties.inputs.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+                const err41 = { instancePath: instancePath + "/inputs/" + i0 + "/kind", schemaPath: "#/properties/inputs/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema257.properties.inputs.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
                 if (vErrors === null) {
                   vErrors = [err41];
                 } else {
@@ -25097,7 +25428,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
             if (data13.ref !== void 0) {
               let data15 = data13.ref;
               if (typeof data15 === "string") {
-                if (!pattern42.test(data15)) {
+                if (!pattern43.test(data15)) {
                   const err42 = { instancePath: instancePath + "/inputs/" + i0 + "/ref", schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err42];
@@ -25119,7 +25450,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
             if (data13.link_id !== void 0) {
               let data16 = data13.link_id;
               if (typeof data16 === "string") {
-                if (!pattern118.test(data16)) {
+                if (!pattern119.test(data16)) {
                   const err44 = { instancePath: instancePath + "/inputs/" + i0 + "/link_id", schemaPath: "#/properties/inputs/items/properties/link_id/pattern", keyword: "pattern", params: { pattern: "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^link_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
                     vErrors = [err44];
@@ -25487,7 +25818,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.ask_id !== void 0) {
       let data29 = data.ask_id;
       if (typeof data29 === "string") {
-        if (!pattern205.test(data29)) {
+        if (!pattern206.test(data29)) {
           const err79 = { instancePath: instancePath + "/ask_id", schemaPath: "#/properties/ask_id/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err79];
@@ -25522,7 +25853,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
         for (let i2 = 0; i2 < len2; i2++) {
           let data31 = data30[i2];
           if (typeof data31 === "string") {
-            if (!pattern42.test(data31)) {
+            if (!pattern43.test(data31)) {
               const err82 = { instancePath: instancePath + "/parent_ids/" + i2, schemaPath: "common.schema.json#/$defs/id/pattern", keyword: "pattern", params: { pattern: "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^[a-z]+_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
                 vErrors = [err82];
@@ -25567,7 +25898,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
         for (let i3 = 0; i3 < len3; i3++) {
           let data33 = data32[i3];
           if (typeof data33 === "string") {
-            if (!pattern46.test(data33)) {
+            if (!pattern47.test(data33)) {
               const err86 = { instancePath: instancePath + "/input_hashes/" + i3, schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err86];
@@ -25612,7 +25943,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
         for (let i4 = 0; i4 < len4; i4++) {
           let data35 = data34[i4];
           if (typeof data35 === "string") {
-            if (!pattern46.test(data35)) {
+            if (!pattern47.test(data35)) {
               const err90 = { instancePath: instancePath + "/outputs/" + i4, schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
               if (vErrors === null) {
                 vErrors = [err90];
@@ -25843,7 +26174,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
         if (data44.code !== void 0) {
           let data45 = data44.code;
           if (!(data45 === "invalid_input" || data45 === "unauthorised" || data45 === "blocked" || data45 === "flag_off" || data45 === "quota_exhausted" || data45 === "spend_stop" || data45 === "limit_reached" || data45 === "not_allowed" || data45 === "queue_full" || data45 === "capability_missing" || data45 === "moderated" || data45 === "provider_failed" || data45 === "provider_unavailable" || data45 === "timeout" || data45 === "uncertain" || data45 === "conflict" || data45 === "internal")) {
-            const err111 = { instancePath: instancePath + "/error/code", schemaPath: "common.schema.json#/$defs/error/properties/code/enum", keyword: "enum", params: { allowedValues: schema305.properties.code.enum }, message: "must be equal to one of the allowed values" };
+            const err111 = { instancePath: instancePath + "/error/code", schemaPath: "common.schema.json#/$defs/error/properties/code/enum", keyword: "enum", params: { allowedValues: schema307.properties.code.enum }, message: "must be equal to one of the allowed values" };
             if (vErrors === null) {
               vErrors = [err111];
             } else {
@@ -25943,7 +26274,7 @@ function validate122(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.provider !== void 0) {
       let data51 = data.provider;
       if (typeof data51 === "string") {
-        if (!pattern64.test(data51)) {
+        if (!pattern65.test(data51)) {
           const err120 = { instancePath: instancePath + "/provider", schemaPath: "common.schema.json#/$defs/madeBy/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_-]{1,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_-]{1,31}$"' };
           if (vErrors === null) {
             vErrors = [err120];
@@ -26142,7 +26473,7 @@ function validate145(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern260.test(data0)) {
+        if (!pattern261.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^stale_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -26331,7 +26662,7 @@ function validate145(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate145.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema311 = { "type": "object", "description": "A download that was made.", "properties": { "id": { "type": "string", "pattern": "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["ad_mp4", "bundle_zip", "media_zip", "clan_bundle", "script_pdf", "script_fountain", "storyboard_pdf", "sizes_zip"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "kind", "asset", "created_at"], "additionalProperties": false };
+var schema313 = { "type": "object", "description": "A download that was made.", "properties": { "id": { "type": "string", "pattern": "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "kind": { "enum": ["ad_mp4", "bundle_zip", "media_zip", "clan_bundle", "script_pdf", "script_fountain", "storyboard_pdf", "sizes_zip"] }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "created_at": { "type": "string", "format": "date-time" } }, "required": ["id", "v", "field_v", "kind", "asset", "created_at"], "additionalProperties": false };
 function validate149(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -26411,7 +26742,7 @@ function validate149(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern263.test(data0)) {
+        if (!pattern264.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^exp_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -26534,7 +26865,7 @@ function validate149(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.kind !== void 0) {
       let data4 = data.kind;
       if (!(data4 === "ad_mp4" || data4 === "bundle_zip" || data4 === "media_zip" || data4 === "clan_bundle" || data4 === "script_pdf" || data4 === "script_fountain" || data4 === "storyboard_pdf" || data4 === "sizes_zip")) {
-        const err18 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema311.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err18 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema313.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err18];
         } else {
@@ -26546,7 +26877,7 @@ function validate149(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.asset !== void 0) {
       let data5 = data.asset;
       if (typeof data5 === "string") {
-        if (!pattern46.test(data5)) {
+        if (!pattern47.test(data5)) {
           const err19 = { instancePath: instancePath + "/asset", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err19];
@@ -26568,7 +26899,7 @@ function validate149(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.job_id !== void 0) {
       let data6 = data.job_id;
       if (typeof data6 === "string") {
-        if (!pattern47.test(data6)) {
+        if (!pattern36.test(data6)) {
           const err21 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err21];
@@ -26622,10 +26953,10 @@ function validate149(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate149.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
-var schema316 = { "type": "object", "description": "One file the project uses, keyed by its hash. Bytes are never inline.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["image", "video", "audio", "document", "font", "vector"] }, "mime": { "$ref": "common.schema.json#/$defs/mime" }, "bytes": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 }, "duration_s": { "type": "number", "minimum": 0 }, "pages": { "type": "integer", "minimum": 1 }, "origin": { "enum": ["uploaded", "drawn", "generated", "mock", "edited", "extracted"] }, "rights": { "enum": ["generated", "own", "licensed", "unknown"], "description": "Whether the agency may show it to a client (features/prod-assets-route.clan, 2026-11-19): generated (a provider made it for the agency: Runway's outputs land with it), own (the agency's: a drawing, or a person said so), licensed (a person said it is licensed), unknown (an upload until a person says; the Deck treats it as rights to supply). Absent: not stated (made before it, an edit, a mock); readers infer from origin." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "locations": { "type": "array", "items": { "type": "string", "pattern": "^(idb|s3|https)://" }, "maxItems": 8, "description": "Never written, ignored on read (features/production-in-library.clan): the bytes are found by sha256 alone, in this browser, then at the session's media base, then by the relay's by-hash route. Old documents may still carry it." }, "thumb": { "type": "string", "pattern": "^data:image/webp;base64,", "maxLength": 5500 } }, "required": ["sha256", "kind", "mime", "origin"], "additionalProperties": false };
-var schema318 = { "enum": ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "video/mp4", "audio/mpeg", "audio/wav", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "font/woff2", "font/ttf", "font/otf", "text/plain", "application/zip"], "description": "The kinds of file the tool keeps: pictures (SVG for logos), clips, audio, brand books (PDF), documents (DOCX), fonts, Fountain or plain text, and zips." };
-var pattern271 = new RegExp("^(idb|s3|https)://", "u");
-var pattern272 = new RegExp("^data:image/webp;base64,", "u");
+var schema318 = { "type": "object", "description": "One file the project uses, keyed by its hash. Bytes are never inline.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["image", "video", "audio", "document", "font", "vector"] }, "mime": { "$ref": "common.schema.json#/$defs/mime" }, "bytes": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 }, "duration_s": { "type": "number", "minimum": 0 }, "pages": { "type": "integer", "minimum": 1 }, "origin": { "enum": ["uploaded", "drawn", "generated", "mock", "edited", "extracted"] }, "rights": { "enum": ["generated", "own", "licensed", "unknown"], "description": "Whether the agency may show it to a client (features/prod-assets-route.clan, 2026-11-19): generated (a provider made it for the agency: Runway's outputs land with it), own (the agency's: a drawing, or a person said so), licensed (a person said it is licensed), unknown (an upload until a person says; the Deck treats it as rights to supply). Absent: not stated (made before it, an edit, a mock); readers infer from origin." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "locations": { "type": "array", "items": { "type": "string", "pattern": "^(idb|s3|https)://" }, "maxItems": 8, "description": "Never written, ignored on read (features/production-in-library.clan): the bytes are found by sha256 alone, in this browser, then at the session's media base, then by the relay's by-hash route. Old documents may still carry it." }, "thumb": { "type": "string", "pattern": "^data:image/webp;base64,", "maxLength": 5500 } }, "required": ["sha256", "kind", "mime", "origin"], "additionalProperties": false };
+var schema320 = { "enum": ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "video/mp4", "audio/mpeg", "audio/wav", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "font/woff2", "font/ttf", "font/otf", "text/plain", "application/zip"], "description": "The kinds of file the tool keeps: pictures (SVG for logos), clips, audio, brand books (PDF), documents (DOCX), fonts, Fountain or plain text, and zips." };
+var pattern272 = new RegExp("^(idb|s3|https)://", "u");
+var pattern273 = new RegExp("^data:image/webp;base64,", "u");
 function validate151(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -26674,7 +27005,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
       errors++;
     }
     for (const key0 in data) {
-      if (!func1.call(schema316.properties, key0)) {
+      if (!func1.call(schema318.properties, key0)) {
         const err4 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err4];
@@ -26687,7 +27018,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.sha256 !== void 0) {
       let data0 = data.sha256;
       if (typeof data0 === "string") {
-        if (!pattern46.test(data0)) {
+        if (!pattern47.test(data0)) {
           const err5 = { instancePath: instancePath + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
           if (vErrors === null) {
             vErrors = [err5];
@@ -26709,7 +27040,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.kind !== void 0) {
       let data1 = data.kind;
       if (!(data1 === "image" || data1 === "video" || data1 === "audio" || data1 === "document" || data1 === "font" || data1 === "vector")) {
-        const err7 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema316.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        const err7 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema318.properties.kind.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err7];
         } else {
@@ -26721,7 +27052,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.mime !== void 0) {
       let data2 = data.mime;
       if (!(data2 === "image/png" || data2 === "image/jpeg" || data2 === "image/webp" || data2 === "image/svg+xml" || data2 === "video/mp4" || data2 === "audio/mpeg" || data2 === "audio/wav" || data2 === "application/pdf" || data2 === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || data2 === "font/woff2" || data2 === "font/ttf" || data2 === "font/otf" || data2 === "text/plain" || data2 === "application/zip")) {
-        const err8 = { instancePath: instancePath + "/mime", schemaPath: "common.schema.json#/$defs/mime/enum", keyword: "enum", params: { allowedValues: schema318.enum }, message: "must be equal to one of the allowed values" };
+        const err8 = { instancePath: instancePath + "/mime", schemaPath: "common.schema.json#/$defs/mime/enum", keyword: "enum", params: { allowedValues: schema320.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err8];
         } else {
@@ -26847,7 +27178,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.origin !== void 0) {
       let data8 = data.origin;
       if (!(data8 === "uploaded" || data8 === "drawn" || data8 === "generated" || data8 === "mock" || data8 === "edited" || data8 === "extracted")) {
-        const err19 = { instancePath: instancePath + "/origin", schemaPath: "#/properties/origin/enum", keyword: "enum", params: { allowedValues: schema316.properties.origin.enum }, message: "must be equal to one of the allowed values" };
+        const err19 = { instancePath: instancePath + "/origin", schemaPath: "#/properties/origin/enum", keyword: "enum", params: { allowedValues: schema318.properties.origin.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err19];
         } else {
@@ -26859,7 +27190,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.rights !== void 0) {
       let data9 = data.rights;
       if (!(data9 === "generated" || data9 === "own" || data9 === "licensed" || data9 === "unknown")) {
-        const err20 = { instancePath: instancePath + "/rights", schemaPath: "#/properties/rights/enum", keyword: "enum", params: { allowedValues: schema316.properties.rights.enum }, message: "must be equal to one of the allowed values" };
+        const err20 = { instancePath: instancePath + "/rights", schemaPath: "#/properties/rights/enum", keyword: "enum", params: { allowedValues: schema318.properties.rights.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err20];
         } else {
@@ -26871,7 +27202,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.job_id !== void 0) {
       let data10 = data.job_id;
       if (typeof data10 === "string") {
-        if (!pattern47.test(data10)) {
+        if (!pattern36.test(data10)) {
           const err21 = { instancePath: instancePath + "/job_id", schemaPath: "#/properties/job_id/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err21];
@@ -26906,7 +27237,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
         for (let i0 = 0; i0 < len0; i0++) {
           let data12 = data11[i0];
           if (typeof data12 === "string") {
-            if (!pattern271.test(data12)) {
+            if (!pattern272.test(data12)) {
               const err24 = { instancePath: instancePath + "/locations/" + i0, schemaPath: "#/properties/locations/items/pattern", keyword: "pattern", params: { pattern: "^(idb|s3|https)://" }, message: 'must match pattern "^(idb|s3|https)://"' };
               if (vErrors === null) {
                 vErrors = [err24];
@@ -26947,7 +27278,7 @@ function validate151(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        if (!pattern272.test(data13)) {
+        if (!pattern273.test(data13)) {
           const err28 = { instancePath: instancePath + "/thumb", schemaPath: "#/properties/thumb/pattern", keyword: "pattern", params: { pattern: "^data:image/webp;base64," }, message: 'must match pattern "^data:image/webp;base64,"' };
           if (vErrors === null) {
             vErrors = [err28];
@@ -27807,7 +28138,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key13 in data22) {
           const _errs56 = errors;
           if (typeof key13 === "string") {
-            if (!pattern36.test(key13)) {
+            if (!pattern37.test(key13)) {
               const err76 = { instancePath: instancePath + "/shots", schemaPath: "#/properties/shots/propertyNames/pattern", keyword: "pattern", params: { pattern: "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^shot_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key13 };
               if (vErrors === null) {
                 vErrors = [err76];
@@ -27859,7 +28190,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key15 in data24) {
           const _errs61 = errors;
           if (typeof key15 === "string") {
-            if (!pattern48.test(key15)) {
+            if (!pattern49.test(key15)) {
               const err80 = { instancePath: instancePath + "/beats", schemaPath: "#/properties/beats/propertyNames/pattern", keyword: "pattern", params: { pattern: "^beat_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^beat_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key15 };
               if (vErrors === null) {
                 vErrors = [err80];
@@ -27911,7 +28242,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key17 in data26) {
           const _errs66 = errors;
           if (typeof key17 === "string") {
-            if (!pattern54.test(key17)) {
+            if (!pattern55.test(key17)) {
               const err84 = { instancePath: instancePath + "/frames", schemaPath: "#/properties/frames/propertyNames/pattern", keyword: "pattern", params: { pattern: "^frame_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^frame_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key17 };
               if (vErrors === null) {
                 vErrors = [err84];
@@ -28015,7 +28346,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key21 in data30) {
           const _errs76 = errors;
           if (typeof key21 === "string") {
-            if (!pattern69.test(key21)) {
+            if (!pattern70.test(key21)) {
               const err92 = { instancePath: instancePath + "/generations", schemaPath: "#/properties/generations/propertyNames/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key21 };
               if (vErrors === null) {
                 vErrors = [err92];
@@ -28067,7 +28398,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key23 in data32) {
           const _errs81 = errors;
           if (typeof key23 === "string") {
-            if (!pattern101.test(key23)) {
+            if (!pattern102.test(key23)) {
               const err96 = { instancePath: instancePath + "/renders", schemaPath: "#/properties/renders/propertyNames/pattern", keyword: "pattern", params: { pattern: "^render_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^render_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key23 };
               if (vErrors === null) {
                 vErrors = [err96];
@@ -28119,7 +28450,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key25 in data34) {
           const _errs86 = errors;
           if (typeof key25 === "string") {
-            if (!pattern108.test(key25)) {
+            if (!pattern109.test(key25)) {
               const err100 = { instancePath: instancePath + "/reviews", schemaPath: "#/properties/reviews/propertyNames/pattern", keyword: "pattern", params: { pattern: "^rev_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^rev_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key25 };
               if (vErrors === null) {
                 vErrors = [err100];
@@ -28171,7 +28502,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key27 in data36) {
           const _errs91 = errors;
           if (typeof key27 === "string") {
-            if (!pattern118.test(key27)) {
+            if (!pattern119.test(key27)) {
               const err104 = { instancePath: instancePath + "/links", schemaPath: "#/properties/links/propertyNames/pattern", keyword: "pattern", params: { pattern: "^link_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^link_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key27 };
               if (vErrors === null) {
                 vErrors = [err104];
@@ -28223,7 +28554,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key29 in data38) {
           const _errs96 = errors;
           if (typeof key29 === "string") {
-            if (!pattern45.test(key29)) {
+            if (!pattern46.test(key29)) {
               const err108 = { instancePath: instancePath + "/keys", schemaPath: "#/properties/keys/propertyNames/pattern", keyword: "pattern", params: { pattern: "^key_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^key_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key29 };
               if (vErrors === null) {
                 vErrors = [err108];
@@ -28275,7 +28606,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key31 in data40) {
           const _errs101 = errors;
           if (typeof key31 === "string") {
-            if (!pattern44.test(key31)) {
+            if (!pattern45.test(key31)) {
               const err112 = { instancePath: instancePath + "/refs", schemaPath: "#/properties/refs/propertyNames/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key31 };
               if (vErrors === null) {
                 vErrors = [err112];
@@ -28379,7 +28710,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key35 in data44) {
           const _errs111 = errors;
           if (typeof key35 === "string") {
-            if (!pattern141.test(key35)) {
+            if (!pattern142.test(key35)) {
               const err120 = { instancePath: instancePath + "/brand_clans", schemaPath: "#/properties/brand_clans/propertyNames/pattern", keyword: "pattern", params: { pattern: "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^bclan_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key35 };
               if (vErrors === null) {
                 vErrors = [err120];
@@ -28431,7 +28762,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key37 in data46) {
           const _errs116 = errors;
           if (typeof key37 === "string") {
-            if (!pattern145.test(key37)) {
+            if (!pattern146.test(key37)) {
               const err124 = { instancePath: instancePath + "/briefs", schemaPath: "#/properties/briefs/propertyNames/pattern", keyword: "pattern", params: { pattern: "^brief_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^brief_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key37 };
               if (vErrors === null) {
                 vErrors = [err124];
@@ -28483,7 +28814,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key39 in data48) {
           const _errs121 = errors;
           if (typeof key39 === "string") {
-            if (!pattern152.test(key39)) {
+            if (!pattern153.test(key39)) {
               const err128 = { instancePath: instancePath + "/finals", schemaPath: "#/properties/finals/propertyNames/pattern", keyword: "pattern", params: { pattern: "^final_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^final_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key39 };
               if (vErrors === null) {
                 vErrors = [err128];
@@ -28535,7 +28866,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key41 in data50) {
           const _errs126 = errors;
           if (typeof key41 === "string") {
-            if (!pattern161.test(key41)) {
+            if (!pattern162.test(key41)) {
               const err132 = { instancePath: instancePath + "/texts", schemaPath: "#/properties/texts/propertyNames/pattern", keyword: "pattern", params: { pattern: "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^text_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key41 };
               if (vErrors === null) {
                 vErrors = [err132];
@@ -28587,7 +28918,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key43 in data52) {
           const _errs131 = errors;
           if (typeof key43 === "string") {
-            if (!pattern159.test(key43)) {
+            if (!pattern160.test(key43)) {
               const err136 = { instancePath: instancePath + "/format_sets", schemaPath: "#/properties/format_sets/propertyNames/pattern", keyword: "pattern", params: { pattern: "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^fset_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key43 };
               if (vErrors === null) {
                 vErrors = [err136];
@@ -28639,7 +28970,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key45 in data54) {
           const _errs136 = errors;
           if (typeof key45 === "string") {
-            if (!pattern59.test(key45)) {
+            if (!pattern60.test(key45)) {
               const err140 = { instancePath: instancePath + "/sizes", schemaPath: "#/properties/sizes/propertyNames/pattern", keyword: "pattern", params: { pattern: "^size_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^size_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key45 };
               if (vErrors === null) {
                 vErrors = [err140];
@@ -28691,7 +29022,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key47 in data56) {
           const _errs141 = errors;
           if (typeof key47 === "string") {
-            if (!pattern196.test(key47)) {
+            if (!pattern197.test(key47)) {
               const err144 = { instancePath: instancePath + "/checks", schemaPath: "#/properties/checks/propertyNames/pattern", keyword: "pattern", params: { pattern: "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^check_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key47 };
               if (vErrors === null) {
                 vErrors = [err144];
@@ -28743,7 +29074,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key49 in data58) {
           const _errs146 = errors;
           if (typeof key49 === "string") {
-            if (!pattern205.test(key49)) {
+            if (!pattern206.test(key49)) {
               const err148 = { instancePath: instancePath + "/asks", schemaPath: "#/properties/asks/propertyNames/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key49 };
               if (vErrors === null) {
                 vErrors = [err148];
@@ -28795,7 +29126,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key51 in data60) {
           const _errs151 = errors;
           if (typeof key51 === "string") {
-            if (!pattern218.test(key51)) {
+            if (!pattern219.test(key51)) {
               const err152 = { instancePath: instancePath + "/suggestions", schemaPath: "#/properties/suggestions/propertyNames/pattern", keyword: "pattern", params: { pattern: "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^sug_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key51 };
               if (vErrors === null) {
                 vErrors = [err152];
@@ -28847,7 +29178,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key53 in data62) {
           const _errs156 = errors;
           if (typeof key53 === "string") {
-            if (!pattern227.test(key53)) {
+            if (!pattern228.test(key53)) {
               const err156 = { instancePath: instancePath + "/spin_ins", schemaPath: "#/properties/spin_ins/propertyNames/pattern", keyword: "pattern", params: { pattern: "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^spin_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key53 };
               if (vErrors === null) {
                 vErrors = [err156];
@@ -28899,7 +29230,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key55 in data64) {
           const _errs161 = errors;
           if (typeof key55 === "string") {
-            if (!pattern47.test(key55)) {
+            if (!pattern36.test(key55)) {
               const err160 = { instancePath: instancePath + "/jobs", schemaPath: "#/properties/jobs/propertyNames/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key55 };
               if (vErrors === null) {
                 vErrors = [err160];
@@ -28951,7 +29282,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key57 in data66) {
           const _errs166 = errors;
           if (typeof key57 === "string") {
-            if (!pattern260.test(key57)) {
+            if (!pattern261.test(key57)) {
               const err164 = { instancePath: instancePath + "/stale", schemaPath: "#/properties/stale/propertyNames/pattern", keyword: "pattern", params: { pattern: "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^stale_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key57 };
               if (vErrors === null) {
                 vErrors = [err164];
@@ -29003,7 +29334,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key59 in data68) {
           const _errs171 = errors;
           if (typeof key59 === "string") {
-            if (!pattern263.test(key59)) {
+            if (!pattern264.test(key59)) {
               const err168 = { instancePath: instancePath + "/exports", schemaPath: "#/properties/exports/propertyNames/pattern", keyword: "pattern", params: { pattern: "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^exp_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key59 };
               if (vErrors === null) {
                 vErrors = [err168];
@@ -29055,7 +29386,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key61 in data70) {
           const _errs176 = errors;
           if (typeof key61 === "string") {
-            if (!pattern46.test(key61)) {
+            if (!pattern47.test(key61)) {
               const err172 = { instancePath: instancePath + "/assets", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"', propertyName: key61 };
               if (vErrors === null) {
                 vErrors = [err172];
@@ -29114,9 +29445,9 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
 }
 validate20.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var validatePatchBatch = validate154;
-var schema321 = { "type": "object", "properties": { "op": { "enum": ["create", "set", "delete"] }, "entity": { "$ref": "#/$defs/entity" }, "id": { "type": "string", "minLength": 1, "maxLength": 80 }, "path": { "$ref": "#/$defs/path" }, "value": { "description": "create: the whole entity (its id, v and field_v are filled by the bus). set: the leaf's new value; null removes an optional leaf." }, "base_version": { "type": "integer", "minimum": 0, "description": "The entity's v the writer saw (0 for a create). A set conflicts when its leaf's field_v is newer." } }, "required": ["op", "entity", "id", "base_version"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "op": { "const": "create" } } }, "then": { "required": ["value"], "not": { "required": ["path"] } } }, { "if": { "properties": { "op": { "const": "set" } } }, "then": { "required": ["path", "value"] } }, { "if": { "properties": { "op": { "const": "delete" } } }, "then": { "not": { "anyOf": [{ "required": ["path"] }, { "required": ["value"] }] } } }] };
-var schema322 = { "enum": ["project", "assets", "boards", "sketches", "scripts", "scenes", "storyboards", "shots", "beats", "frames", "videos", "generations", "renders", "reviews", "links", "keys", "refs", "documents", "texts", "briefs", "brand_clans", "finals", "format_sets", "sizes", "checks", "asks", "suggestions", "spin_ins", "jobs", "stale", "exports"], "description": "A map of document.schema.json (project: the root object, its id is project.id). upstream is never patched." };
-var pattern273 = new RegExp("^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$", "u");
+var schema323 = { "type": "object", "properties": { "op": { "enum": ["create", "set", "delete"] }, "entity": { "$ref": "#/$defs/entity" }, "id": { "type": "string", "minLength": 1, "maxLength": 80 }, "path": { "$ref": "#/$defs/path" }, "value": { "description": "create: the whole entity (its id, v and field_v are filled by the bus). set: the leaf's new value; null removes an optional leaf." }, "base_version": { "type": "integer", "minimum": 0, "description": "The entity's v the writer saw (0 for a create). A set conflicts when its leaf's field_v is newer." } }, "required": ["op", "entity", "id", "base_version"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "op": { "const": "create" } } }, "then": { "required": ["value"], "not": { "required": ["path"] } } }, { "if": { "properties": { "op": { "const": "set" } } }, "then": { "required": ["path", "value"] } }, { "if": { "properties": { "op": { "const": "delete" } } }, "then": { "not": { "anyOf": [{ "required": ["path"] }, { "required": ["value"] }] } } }] };
+var schema324 = { "enum": ["project", "assets", "boards", "sketches", "scripts", "scenes", "storyboards", "shots", "beats", "frames", "videos", "generations", "renders", "reviews", "links", "keys", "refs", "documents", "texts", "briefs", "brand_clans", "finals", "format_sets", "sizes", "checks", "asks", "suggestions", "spin_ins", "jobs", "stale", "exports"], "description": "A map of document.schema.json (project: the root object, its id is project.id). upstream is never patched." };
+var pattern274 = new RegExp("^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$", "u");
 function validate155(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -29430,7 +29761,7 @@ function validate155(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.op !== void 0) {
       let data3 = data.op;
       if (!(data3 === "create" || data3 === "set" || data3 === "delete")) {
-        const err20 = { instancePath: instancePath + "/op", schemaPath: "#/properties/op/enum", keyword: "enum", params: { allowedValues: schema321.properties.op.enum }, message: "must be equal to one of the allowed values" };
+        const err20 = { instancePath: instancePath + "/op", schemaPath: "#/properties/op/enum", keyword: "enum", params: { allowedValues: schema323.properties.op.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err20];
         } else {
@@ -29442,7 +29773,7 @@ function validate155(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.entity !== void 0) {
       let data4 = data.entity;
       if (!(data4 === "project" || data4 === "assets" || data4 === "boards" || data4 === "sketches" || data4 === "scripts" || data4 === "scenes" || data4 === "storyboards" || data4 === "shots" || data4 === "beats" || data4 === "frames" || data4 === "videos" || data4 === "generations" || data4 === "renders" || data4 === "reviews" || data4 === "links" || data4 === "keys" || data4 === "refs" || data4 === "documents" || data4 === "texts" || data4 === "briefs" || data4 === "brand_clans" || data4 === "finals" || data4 === "format_sets" || data4 === "sizes" || data4 === "checks" || data4 === "asks" || data4 === "suggestions" || data4 === "spin_ins" || data4 === "jobs" || data4 === "stale" || data4 === "exports")) {
-        const err21 = { instancePath: instancePath + "/entity", schemaPath: "#/$defs/entity/enum", keyword: "enum", params: { allowedValues: schema322.enum }, message: "must be equal to one of the allowed values" };
+        const err21 = { instancePath: instancePath + "/entity", schemaPath: "#/$defs/entity/enum", keyword: "enum", params: { allowedValues: schema324.enum }, message: "must be equal to one of the allowed values" };
         if (vErrors === null) {
           vErrors = [err21];
         } else {
@@ -29494,7 +29825,7 @@ function validate155(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        if (!pattern273.test(data6)) {
+        if (!pattern274.test(data6)) {
           const err26 = { instancePath: instancePath + "/path", schemaPath: "#/$defs/path/pattern", keyword: "pattern", params: { pattern: "^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$" }, message: 'must match pattern "^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$"' };
           if (vErrors === null) {
             vErrors = [err26];
@@ -29617,7 +29948,7 @@ function validate158(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate158.evaluated = { "dynamicProps": false, "dynamicItems": false };
-var pattern276 = new RegExp("^d_[0-9A-Za-z]{10,40}$", "u");
+var pattern277 = new RegExp("^d_[0-9A-Za-z]{10,40}$", "u");
 function validate157(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -29748,7 +30079,7 @@ function validate157(data, { instancePath = "", parentData, parentDataProperty, 
               }
               errors++;
             }
-            if (!pattern214.test(data5)) {
+            if (!pattern215.test(data5)) {
               const err10 = { instancePath: instancePath + "/cites/" + i0, schemaPath: "common.schema.json#/$defs/address/pattern", keyword: "pattern", params: { pattern: "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$" }, message: 'must match pattern "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$"' };
               if (vErrors === null) {
                 vErrors = [err10];
@@ -29770,7 +30101,7 @@ function validate157(data, { instancePath = "", parentData, parentDataProperty, 
           valid3 = valid3 || _valid0;
           const _errs16 = errors;
           if (typeof data5 === "string") {
-            if (!pattern276.test(data5)) {
+            if (!pattern277.test(data5)) {
               const err12 = { instancePath: instancePath + "/cites/" + i0, schemaPath: "common.schema.json#/$defs/decisionId/pattern", keyword: "pattern", params: { pattern: "^d_[0-9A-Za-z]{10,40}$" }, message: 'must match pattern "^d_[0-9A-Za-z]{10,40}$"' };
               if (vErrors === null) {
                 vErrors = [err12];

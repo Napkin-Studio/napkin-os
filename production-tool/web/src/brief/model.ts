@@ -36,7 +36,7 @@ export const BRIEF_OPS: readonly Op[] = ['write', 'shot_list', 'generate', 'fram
 const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
   write: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
   shot_list: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'format', 'insight'],
-  generate: ['donts', 'tone', 'feel'],
+  generate: ['donts', 'mandatories', 'tone', 'feel'],
   frame: ['donts', 'tone', 'feel', 'audience', 'mandatories'],
   frame_edit: ['donts', 'tone', 'feel'],
   region_edit: ['donts'],
@@ -44,6 +44,8 @@ const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
   clip_edit: ['donts', 'tone'],
   clip_patch: ['donts', 'tone'],
   cutdown: ['mandatories', 'donts', 'proposition', 'format', 'tone'],
+  // The edit planner (not an op: a region_edit with input.editPlan; features/claude-layer.clan).
+  edit_plan: ['donts', 'mandatories'],
   // The size planner reads the whole spine (features/art-director.clan, decision B, 2026-12-06).
   resize: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
 }

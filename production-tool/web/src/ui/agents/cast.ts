@@ -77,6 +77,7 @@ export const MAKER_OF: Readonly<Record<DocJob['op'], CastKey>> = {
   generate: 'wren', view: 'wren', frame: 'wren', clip: 'wren', resize: 'wren', cutdown: 'wren',
   region_edit: 'rhea', cutout: 'rhea', upscale: 'rhea',
   clip_edit: 'edie', clip_patch: 'edie', stitch: 'edie',
+  read: 'ellis', // Nell reads a document (features/claude-layer.clan)
 }
 
 /** The loader's department for a job (ui-behaviour 6.3): it follows the work, not the agent. */

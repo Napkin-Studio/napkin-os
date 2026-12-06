@@ -41,10 +41,12 @@ describe('input.context', () => {
   })
 
   it('a view and the ops with no director read none; an input that has context is left as it was', () => {
-    for (const op of ['view', 'upscale', 'resize', 'cutdown', 'stitch', 'write'] as const) {
+    // resize and cutdown read context on their plan step only; write reads it since features/claude-layer.clan.
+    for (const op of ['view', 'upscale', 'resize', 'cutdown', 'stitch'] as const) {
       const input: JobInput = { text: 'x' }
       expect(withContext(ex, op, S15, input).input).toBe(input)
     }
+    expect(withContext(ex, 'write', S15, { text: 'x' }).input.context?.length).toBeGreaterThan(0)
     const given: JobInput = { context: [{ kind: 'note', text: 'mine' }] }
     expect(withContext(ex, 'frame', S15, given).input).toBe(given)
     expect(CONTEXT_OPS).not.toContain('view')

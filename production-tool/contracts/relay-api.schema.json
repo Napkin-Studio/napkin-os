@@ -154,7 +154,7 @@
     },
     "JobRequest": {
       "type": "object",
-      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan).",
+      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan).",
       "properties": {
         "contractVersion": {
           "$ref": "common.schema.json#/$defs/contractVersion"
@@ -231,6 +231,10 @@
         "node": {
           "$ref": "common.schema.json#/$defs/linkEndpoint",
           "description": "The node the job runs for: dedupe is keyed by (node, op, input hashes) while it runs."
+        },
+        "autoModel": {
+          "type": "boolean",
+          "description": "Auto (features/claude-layer.clan): Dex picks this job's model among the agency's allowed models that can make it (generate, frame, region_edit, and a clip with no mode or mode frames). Ignored when modelChoice is given (the person's pick wins), when the agency has Claude off, when config flags.autoModel is false, or when fewer than two models could make it."
         }
       },
       "required": [
@@ -727,6 +731,57 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "document"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "editPlan"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "planned"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "region_edit"
+              }
+            }
+          }
         }
       ]
     },
@@ -1084,7 +1139,7 @@
         "context": {
           "type": "array",
           "maxItems": 16,
-          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; linked notes go in text and the brief in brief, never here. The relay cuts it to each op's kinds and budget before Dex reads it (relay/job_context.py; a view reads none) and keeps it out of the dogfood record.",
+          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; linked notes go in text and the brief in brief, never here. The relay cuts it to each op's kinds and budget before Dex reads it (relay/job_context.py; a view reads none) and keeps it out of the dogfood record. imagery: a brand's imagery bans and imagery style (a Brand Clan's bible.imagery), kept apart from its voice so picture ops read them first.",
           "items": {
             "type": "object",
             "properties": {
@@ -1094,7 +1149,8 @@
                   "document",
                   "brand_rule",
                   "palette",
-                  "typography"
+                  "typography",
+                  "imagery"
                 ]
               },
               "title": {
@@ -1411,6 +1467,44 @@
                   "endCard": {
                     "type": "boolean"
                   },
+                  "beats": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "description": "plan: the shot's timed beats in shot time (spoken lines, VO, music, sound), so a cut never lands mid-line.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "line",
+                            "vo",
+                            "music",
+                            "sound",
+                            "moment"
+                          ]
+                        },
+                        "at_s": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 30
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "speaker": {
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "at_s",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "stills": {
                     "type": "array",
                     "maxItems": 3,
@@ -1423,6 +1517,42 @@
                   "shotId",
                   "inS",
                   "outS"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "supers": {
+              "type": "array",
+              "maxItems": 16,
+              "description": "plan: the film's on-screen words and when they show, in master film time.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "fromS": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "toS": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "role": {
+                    "enum": [
+                      "line",
+                      "legal",
+                      "super",
+                      "end_line"
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "fromS",
+                  "toS"
                 ],
                 "additionalProperties": false
               }
@@ -1595,6 +1725,97 @@
                 }
               }
             }
+          ],
+          "additionalProperties": false
+        },
+        "planned": {
+          "type": "object",
+          "description": "region_edit: one step of an edit plan (Job.editPlan). Its words are the plan's, so it runs on the passthrough director.",
+          "properties": {
+            "planJobId": {
+              "$ref": "common.schema.json#/$defs/id"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": [
+            "planJobId",
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        "editPlan": {
+          "type": "object",
+          "description": "region_edit, step plan: two or more masks with their words, planned in one call (relay editplan.py). Free on the provider; Claude's spend is the job's agentUsd.",
+          "properties": {
+            "step": {
+              "const": "plan"
+            },
+            "masks": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8
+                  },
+                  "mask": {
+                    "$ref": "common.schema.json#/$defs/assetRef"
+                  },
+                  "region": {
+                    "$ref": "common.schema.json#/$defs/region"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "remove": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "n",
+                  "mask",
+                  "region"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "step",
+            "masks"
+          ],
+          "additionalProperties": false
+        },
+        "document": {
+          "type": "object",
+          "description": "read: the file Nell reads (application/pdf or text/plain).",
+          "properties": {
+            "asset": {
+              "$ref": "common.schema.json#/$defs/assetRef"
+            },
+            "fileName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "asset",
+            "fileName"
           ],
           "additionalProperties": false
         }
@@ -2162,6 +2383,117 @@
           "type": "boolean",
           "description": "frame_edit and region_edit: the picture came back the same as the one sent (almost no pixel moved), so the client offers no Apply. The provider still charged for it (features/frame-edit-or-redraw.clan)."
         },
+        "autoModel": {
+          "type": "boolean",
+          "description": "The job ran on Auto: model is the one Dex picked."
+        },
+        "continuity": {
+          "$ref": "common.schema.json#/$defs/continuity",
+          "description": "shot_list: the continuity sheet the plan came with."
+        },
+        "editPlan": {
+          "type": "object",
+          "description": "region_edit with input.editPlan: the plan (features/claude-layer.clan). one_pass carries model and prompt; steps carries steps. by: claude, or rules when Claude was off or the call failed.",
+          "properties": {
+            "mode": {
+              "enum": [
+                "one_pass",
+                "steps"
+              ]
+            },
+            "by": {
+              "enum": [
+                "claude",
+                "rules"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "prompt": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "steps": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "masks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8
+                    }
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "refs": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 60
+                    }
+                  },
+                  "remove": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "n",
+                  "masks",
+                  "model",
+                  "prompt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "words": {
+              "type": "string",
+              "maxLength": 600
+            }
+          },
+          "required": [
+            "mode",
+            "by",
+            "words"
+          ],
+          "additionalProperties": false
+        },
+        "excerpt": {
+          "type": "object",
+          "description": "read: what Nell kept of the document.",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "pages": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "text",
+            "pages"
+          ],
+          "additionalProperties": false
+        },
         "remake": {
           "type": "object",
           "description": "A remake (JobRequest.remakeWith, features/make-and-edit.clan): its parent and what changed, each from filled from the parent's held request. window and atS: a moment's stretch as snapped (whole seconds of the parent's time, at least 2 s). The landing writes the generation's parent_id and delta from it. No price is here: costs stay in cost, shown only in History.",
@@ -2633,7 +2965,8 @@
                 "properties": {
                   "name": { "type": "string", "maxLength": 60 },
                   "role": { "$ref": "common.schema.json#/$defs/refRole" },
-                  "label": { "type": "string", "maxLength": 120 }
+                  "label": { "type": "string", "maxLength": 120 },
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef", "description": "The ref's front picture, sent only for the refs the item's words name (at most 14): its card goes to Skye, and on a draft or a Tell Skye ask the first four characters' pictures too." }
                 },
                 "required": ["name", "role"],
                 "additionalProperties": false

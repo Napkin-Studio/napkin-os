@@ -211,7 +211,7 @@ export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read'] as const
 export type Op = (typeof OPS)[number]
 
 export type QuotaClass = 'image' | 'video' | 'render' | 'text'
@@ -454,6 +454,9 @@ export interface Flags {
   connectedVideo: boolean
   /** The size planner (features/art-director.clan; default on, false is the kill switch: the rules plan). */
   artDirectorPlan?: boolean
+  /** Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan;
+   *  default on, false is the kill switch: the routed default). */
+  autoModel?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -465,6 +468,10 @@ export interface ClipPatchSettings {
   crossfadeS?: number
   seamMin?: number
 }
+
+/** How hard a Claude step thinks (config.schema director.efforts; features/claude-layer.clan). */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export type EffortStep = 'generate' | 'view' | 'frame' | 'frame_edit' | 'region_edit' | 'clip' | 'clip_edit' | 'clip_patch' | 'shot_list' | 'write' | 'cutdown' | 'edit_plan' | 'read'
 
 /** config.json as uploaded: routing, director and flags optional (config.schema.json). */
 export type ConfigFile = Omit<Config, 'routing' | 'flags' | 'allow'> & {
@@ -486,6 +493,10 @@ export interface Config {
      *  project (features/art-director.clan, decision A). Absent: opus; the relay's own. */
     sizePlanner?: SizePlanner; fableModel?: string; fableProject?: string
     prices?: Record<string, { inputPerMTok: number; outputPerMTok: number }>
+    /** How hard each Claude step thinks (features/claude-layer.clan); absent: medium for every step. */
+    efforts?: Partial<Record<EffortStep, Effort>>
+    /** The picture cards' model (relay cards.py); absent: Sonnet 5.5. */
+    cardModel?: string
   }
   quotas: { image: number; video: number; render: number }
   inFlightPerParticipant: number
@@ -610,7 +621,17 @@ export interface Scene extends EntityBase {
   text?: string
   last_writer?: ActorRef
 }
-export interface Storyboard extends EntityBase { title: string; ratio: Ratio; target_s: number; implicit?: boolean; video_id?: Id }
+export interface Storyboard extends EntityBase {
+  title: string; ratio: Ratio; target_s: number; implicit?: boolean; video_id?: Id
+  /** The continuity sheet from the shot list that planned these shots, and that job (features/claude-layer.clan). */
+  continuity?: Continuity
+  continuity_job?: Id
+}
+/** common.schema.json continuity: per person what they look like, wear and carry; per place its look and light. */
+export interface Continuity {
+  people?: { name: string; look?: string; wardrobe?: string; props?: string }[]
+  places?: { name: string; look?: string; light?: string }[]
+}
 export type ShotStatus = 'planned' | 'needs_review' | 'locked'
 export interface Shot extends EntityBase {
   storyboard_id: Id
@@ -1187,7 +1208,9 @@ export interface JobShot {
   beats?: PlannedBeat[]
 }
 
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'palette' | 'typography'; title?: string; text: string }
+/** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
+ *  ops read them first. */
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography'; title?: string; text: string }
 
 export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */
@@ -1250,7 +1273,29 @@ export interface JobInput {
   cutdown?: CutdownInput
   /** stitch in timeline mode: the video's timeline as one compiled plan (never with clips). */
   timeline?: TimelinePlan
+  /** region_edit: one step of an edit plan (Job.editPlan), run on the passthrough director (features/claude-layer.clan). */
+  planned?: { planJobId: Id; step: number }
+  /** region_edit, step plan: two to eight masks with their words, planned in one free call. */
+  editPlan?: EditPlanRequest
+  /** read: the file Nell reads (application/pdf or text/plain). */
+  document?: { asset: AssetRef; fileName: string; title?: string }
 }
+
+/** relay-api JobInput.editPlan (features/claude-layer.clan). */
+export interface EditPlanRequest { step: 'plan'; masks: { n: number; mask: AssetRef; region: Region; text?: string; remove?: true }[] }
+/** relay-api Job.editPlan: one pass on a whole-picture model, or ordered masked steps. */
+export interface EditPlan {
+  mode: 'one_pass' | 'steps'
+  by: 'claude' | 'rules'
+  /** one_pass: the whole-picture model and its prompt. */
+  model?: string
+  prompt?: string
+  /** steps: each with its masks (by n), model, prompt and the refs it sends (by name). */
+  steps?: { n: number; masks: number[]; model: string; prompt: string; refs?: string[]; remove?: true }[]
+  words: string
+}
+/** relay-api Job.excerpt: what Nell kept of a document. */
+export interface DocumentExcerpt { text: string; pages: number }
 
 /** How far away a format is read (format-packs read_at; features/art-director.clan slice F). */
 export type ReadAt = 'phone' | 'arm' | '2m' | '50m'
@@ -1319,7 +1364,12 @@ export interface ResizeInput {
 export interface CutdownShot {
   shotId: Id; takeId?: Id; words?: string; spoken?: string; inS: number; outS: number; takeS?: number
   takeSize?: Aspect; endCard?: boolean; stills?: AssetRef[]
+  /** plan: the shot's timed beats in shot time, so a cut never lands mid-line (features/claude-layer.clan). */
+  beats?: CutdownBeat[]
 }
+export interface CutdownBeat { kind: 'line' | 'vo' | 'music' | 'sound' | 'moment'; at_s: number; text: string; speaker?: string }
+/** plan: the film's on-screen words and when they show, in master film time. */
+export interface CutdownSuper { text: string; fromS: number; toS: number; role?: 'line' | 'legal' | 'super' | 'end_line' }
 export type AlephRatio = '16:9' | '4:3' | '3:2' | '1:1' | '2:3' | '3:4' | '9:16' | '21:9'
 export interface CutdownClip { asset: AssetRef; inS: number; outS: number; takeSize?: Aspect; crop?: PxBox; cropKeys?: CropKey[]; outpaint?: boolean; endCard?: boolean }
 /** relay-api cutdown: plan (Dex's beats and crops, free), render (stitch, free; the default), outpaint (Aleph 2, paid). */
@@ -1327,6 +1377,7 @@ export interface CutdownInput {
   step?: 'plan' | 'render' | 'outpaint'
   lengthS?: number
   shots?: CutdownShot[]
+  supers?: CutdownSuper[]
   lengths?: number[]
   aspects?: Aspect[]
   targetRatio?: AlephRatio
@@ -1365,7 +1416,8 @@ export interface WriteInput {
   name?: string
   /** A person pressed it on a target Skye was asked to leave alone. */
   explicit?: boolean
-  context: { script_title?: string; target_s?: number; scene_heading?: string; neighbours: string; refs: { name: string; role: RefRole; label?: string }[] }
+  /** refs[].asset: the front picture, only for refs the item's words name (features/claude-layer.clan). */
+  context: { script_title?: string; target_s?: number; scene_heading?: string; neighbours: string; refs: { name: string; role: RefRole; label?: string; asset?: AssetRef }[] }
 }
 /** The mode a write runs in: explicit, else draft for the draft intent and revise for the rest. */
 export function writeMode(w: { intent: WriteInput['intent']; mode?: WriteInput['mode'] }): WriteMode {
@@ -1401,6 +1453,8 @@ export interface JobRequest {
   promoteFrom?: Id
   /** clip, clip_patch, clip_edit: a new take from a parent with one thing changed (Change this…, features/make-and-edit.clan). input is {}. */
   remakeWith?: RemakeWith
+  /** Auto (features/claude-layer.clan): Dex picks the model; ignored with modelChoice (the person's pick wins). */
+  autoModel?: boolean
 }
 
 /** relay-api RemakeDelta: one change to the parent's held request. */
@@ -1493,6 +1547,14 @@ export interface Job {
   handoff?: { op: 'clip' } | { op: 'frame_edit'; mode: 'redraw' }
   /** frame_edit and region_edit: the picture came back the same as the one sent, so no Apply is offered. */
   unchanged?: boolean
+  /** The job ran on Auto: model is the one Dex picked (features/claude-layer.clan). */
+  autoModel?: boolean
+  /** shot_list: the continuity sheet the plan came with. */
+  continuity?: Continuity
+  /** region_edit with input.editPlan: the plan. */
+  editPlan?: EditPlan
+  /** read: what Nell kept of the document. */
+  excerpt?: DocumentExcerpt
   createdAt: string
   updatedAt: string
 }
