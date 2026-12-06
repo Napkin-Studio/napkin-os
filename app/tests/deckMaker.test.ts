@@ -6096,11 +6096,11 @@ test('Review: the Booth\'s Needs you holds the engine\'s list itself, grouped, w
   const m = mount(keptData())
   const h = m.app.innerHTML, b = boothBody(h)
   // package 42: no view switch to open first: the groups are in the Booth's one Needs you block, under its count
-  assert.ok(b.includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 7</div><div class="needs" data-needs-list>'), b)
+  assert.ok(b.includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 6</div><div class="needs" data-needs-list>'), b)
   const order = ['figures', 'criteria', 'cover', 'requirements', 'held', 'checks'].map(k => b.indexOf('data-need-group="' + k + '"'))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'package 41: rank order, a figure first, an unknown kind (a check) last')
-  assert.equal(h.includes('data-need-more'), false, 'seven items: no More fold, no shown line')
-  assert.ok(h.includes('0 errors · 7 need you') && DB.waiting(keptData()) === 7, 'the bar and the edge tab say the same count')
+  assert.equal(h.includes('data-need-more'), false, 'six actionable items: no More fold, no shown line')
+  assert.ok(h.includes('0 errors · 6 need you') && DB.waiting(keptData()) === 6, 'the bar and the edge tab say the same count')
   assert.ok(h.includes('<button type="button" class="bfirst" data-sel="slide:s02">Go to the first one</button>'), 'the first item: the top-ranked one, the figure to check')
   assert.equal(/TBC|To confirm/.test(b), false)
   // an older deck: the confirm list's open lines and the slides to supply, line by line; s02 is the team line already, so it is listed once
@@ -6160,10 +6160,14 @@ test('Review\'s Needs you: groups in order with counts and one line each, the re
   assert.ok(h.includes('<button type="button" class="nit" data-sel="slide:s02"><span>12,000 members</span><small>Slide 02</small></button>'))
   // package 41: a requirement in the top eight is open (it matters most); the person shuts it, and opens it again (shut-until-opened lives in the More fold)
   assert.ok(h.includes('data-need-fold="requirements" aria-expanded="true"') && h.includes('<li><span>Name the media partner</span></li>'))
-  assert.ok(h.includes('data-sel="reserve:rv-team-1"><span>Show the loyalty uplift</span><small>Held back</small>'))
+  // package 63: the requirement held back by design is not in the headline; it is its own shut 'Held back · 1' group, still listed
+  assert.ok(h.includes('<b>Held back · 1</b></button>') && !h.includes('Show the loyalty uplift'), 'shut until opened')
+  m.click({ needFold: 'heldreq' })
+  assert.ok(m.app.innerHTML.includes('data-sel="reserve:rv-team-1"><span>Show the loyalty uplift</span><small>Held back</small>'), 'opened: nothing dropped')
+  m.click({ needFold: 'heldreq' })
   m.click({ needFold: 'requirements' })
   h = m.app.innerHTML
-  assert.ok(h.includes('<button type="button" class="ng-h" data-need-fold="requirements" aria-expanded="false" aria-controls="need-requirements"><b>Requirements without a slide</b><span class="ng-ct">2</span></button></section>'),
+  assert.ok(h.includes('<button type="button" class="ng-h" data-need-fold="requirements" aria-expanded="false" aria-controls="need-requirements"><b>Requirements without a slide</b><span class="ng-ct">1</span></button></section>'),
     'shut: its name and count, no items')
   assert.equal(h.includes('Name the media partner'), false)
   m.click({ needFold: 'requirements' })
@@ -6473,10 +6477,11 @@ test('needsTop: the eight that matter most, in rank then slide order, grouped; t
 
 test('needsTop: a list of eight or fewer has no fold; an older deck has no list', () => {
   const t = L.needsTop(keptData())!
-  assert.deepEqual(plain([t.total, t.shown, t.more, t.line, t.rest]), [7, 7, 0, '', []])
+  assert.deepEqual(plain([t.total, t.shown, t.more, t.line, t.rest]), [6, 6, 0, '', []])
+  assert.equal(L.needsTop(keptData())!.held, 1, 'the held-back requirement is counted apart, not in total')
   const eight = L.needsTop(heldData({ presented: 3, limit: 15 }, {}, rankedNeeds.slice(0, 8)))!
   assert.deepEqual(plain([eight.total, eight.shown, eight.more, eight.line]), [8, 8, 0, ''])
-  assert.deepEqual(plain(L.needsTop(keptData({}, { needs_you: [] }))), { total: 0, shown: 0, more: 0, line: '', top: [], rest: [] })
+  assert.deepEqual(plain(L.needsTop(keptData({}, { needs_you: [] }))), { total: 0, shown: 0, more: 0, line: '', top: [], rest: [], held: 0, heldGroup: null })
   assert.equal(L.needsTop(runData()), null)
   assert.equal(L.needsTop({}), null)
 })
@@ -6953,4 +6958,18 @@ test('package 54: the client copy downloads its own files, named as the client c
   m.fire('clan:export', { detail: { kind: 'pdf' }, preventDefault: () => {} })
   await new Promise(r => setTimeout(r, 20))
   assert.equal(p.calls[4].input.name, 'client_deck.html', 'a file saved from the bar is the client copy')
+})
+
+test('package 63: counts read 1 error / 2 errors, and the headline counts only what can be acted on', () => {
+  assert.deepEqual(['error'].map(w => [L.plural(0, w), L.plural(1, w), L.plural(2, w)])[0], ['0 errors', '1 error', '2 errors'])
+  assert.equal(L.plural(1, 'territory', 'territories'), '1 territory')
+  assert.equal(L.plural(3, 'territory', 'territories'), '3 territories')
+  const one = keptData({}, {})
+  const bar = (d: unknown, n: number) => mount(Object.assign({}, d as Fx, { validation: { errors: n } })).app.innerHTML
+  assert.ok(bar(one, 1).includes('1 error · 6 need you') && !bar(one, 1).includes('1 errors'), 'singular in the status bar')
+  assert.ok(bar(one, 2).includes('2 errors · 6 need you'))
+  const t = L.needsTop(keptData())!
+  assert.equal(t.total + t.held, L.needsGroups(keptData())!.total, 'nothing dropped: actionable plus held back is the whole list')
+  assert.deepEqual(plain(t.heldGroup!.items.map(x => x.text)), ['Show the loyalty uplift'])
+  assert.equal(t.top.concat(t.rest).some(g => g.items.some(x => x.text === 'Show the loyalty uplift' && g.key === 'requirements')), false)
 })

@@ -327,6 +327,15 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
 WAITING_SUB = "Waiting for another deck to finish · starts automatically"
 
 
+def scans_sub(summary: dict) -> str:
+    """The detail under 'Read image-only pages', true to what the run read: no documents, none needing image reading, or some read."""
+    n = len(summary.get("docs") or [])
+    if not n:
+        return "No documents attached"
+    word = f"{n} document" + ("" if n == 1 else "s")
+    return f"Read from your {word}" if summary.get("scanned_pages") else f"No scanned pages in {word}"
+
+
 def run_object(*, state: str, stages: Path, summary: dict | None = None, current: str | None = None, held: str | None = None,
                cost: float | None = None, error: dict | None = None, validation: dict | None = None, written: list[str] | None = None,
                slow: bool = False, done: dict | None = None, waiting: bool = False) -> dict:
@@ -358,8 +367,8 @@ def run_object(*, state: str, stages: Path, summary: dict | None = None, current
                 items = items_for(rid, stages, summary, current, validation, written or [])
                 if items:
                     row["items"] = items
-        if rid == "scans" and row["status"] in ("done", "now") and not (summary or {}).get("docs"):
-            row["sub"] = "No documents attached"
+        if rid == "scans" and row["status"] in ("done", "now") and isinstance(summary, dict) and "docs" in summary:
+            row["sub"] = scans_sub(summary)
         rows.append(row)
     agent = None
     if state == "building":

@@ -1333,8 +1333,8 @@ var DeckLogic = (function () {
     var card = cardOf(known ? known.id : (inputs.kind === 'investor' ? 'investor_seed' : DEFAULT_TYPE)) || {};
     var size = inputs.format === 'full'
       ? 'Every slide in story order'
-      : (card.target != null && card.cap != null ? 'About ' + card.target + ' slides, usually at most ' + card.cap + ', then a hidden appendix'
-        : 'At most ' + (card.max || 18) + ' slides, then a hidden appendix');
+      : (card.target != null && card.cap != null ? 'About ' + plural(card.target, 'slide') + ', usually at most ' + card.cap + ', then a hidden appendix'
+        : 'At most ' + plural(card.max || 18, 'slide') + ', then a hidden appendix');
     var n = presented(deck).length;
     return {
       title: kind + (inputs.prompt.client ? ' for ' + inputs.prompt.client : ''), // no client yet: the line says only what kind of deck, never '[Client]'
@@ -1560,7 +1560,7 @@ var DeckLogic = (function () {
   /** A card's caption: 'about 10 slides · 16:9 · pictures: many'; a type with no target says 'up to <max> slides'. The size is the one for the format. */
   function typeCaption(card, format, on) {
     if (!isObj(card)) return '';
-    var len = card.target != null ? 'about ' + card.target + ' slides' : 'up to ' + card.max + ' slides';
+    var len = card.target != null ? 'about ' + plural(card.target, 'slide') : 'up to ' + plural(card.max, 'slide');
     return len + ' · ' + sizeShort(defaultSize(card, format, on)) + ' · pictures: ' + card.pictures;
   }
 
@@ -1627,7 +1627,7 @@ var DeckLogic = (function () {
     var n = presented(data && data.deck).length;
     var line = needs.length
       ? 'Needs new writing: ' + needs.map(function (st) { return STAGE_WORDS[st] || st; }).join(', ') + '. Pictures kept.'
-      : 'Re-arranges ' + (n ? n + ' slides' : 'the slides') + ' as ' + t.looks + '. No new writing. Pictures kept.';
+      : 'Re-arranges ' + (n ? plural(n, 'slide') : 'the slides') + ' as ' + t.looks + '. No new writing. Pictures kept.';
     return { free: !needs.length, needs: needs, line: line, from: builtTypeOf(data), to: typeId };
   }
 
@@ -2418,7 +2418,7 @@ var DeckLogic = (function () {
       said[sk] = true;
       // slide order: a presented slide by its number, then a slide behind the story, then a held-back slide, then the rest as written
       var pos = at >= 0 ? at : sid ? pres.length + Math.max(0, order.indexOf(sid)) : rv ? pres.length + order.length + heldAt[rv] : Infinity;
-      es.push({ key: byKind[kind], rank: needRank(x), pos: pos, idx: idx, item: item });
+      es.push({ key: byKind[kind], rank: needRank(x), pos: pos, idx: idx, item: item, heldReq: kind === 'requirement' && !!rv });   // package 63: a requirement held back by design
     });
     picNeeds(data).forEach(function (n, k) {   // package 53: each picture still waiting for a yes, which opens its slide to approve it in place
       es.push({ key: 'pictures', rank: NEED_RANK_KIND.picture, pos: pres.indexOf(n.slide), idx: meta.needs_you.length + k, item: n.item });
@@ -2461,9 +2461,11 @@ var DeckLogic = (function () {
    * Null when the deck has no list. Never throws.
    */
   function needsTop(data, n) {
-    var es = needEntries(data);
-    if (!es) return null;
+    var all = needEntries(data);
+    if (!all) return null;
     var cap = typeof n === 'number' && n > 0 ? Math.floor(n) : NEEDS_TOP;
+    // package 63: requirements held back by design are not things to act on before sending: counted and listed apart, never in the headline
+    var es = all.filter(function (e) { return !e.heldReq; }), hv = all.filter(function (e) { return e.heldReq; });
     es = es.slice().sort(function (a, b) { return a.rank - b.rank || (a.pos === b.pos ? 0 : a.pos < b.pos ? -1 : 1) || a.idx - b.idx; });
     var part = function (xs, open) {
       var best = {};
@@ -2474,8 +2476,10 @@ var DeckLogic = (function () {
       return groupNeeds(xs, order).groups;
     };
     var top = es.slice(0, cap), rest = es.slice(cap);
+    var heldGroup = hv.length ? groupNeeds(hv, NEED_GROUPS).groups[0] : null;
+    if (heldGroup) { heldGroup.key = 'heldreq'; heldGroup.label = 'Held back · ' + hv.length; heldGroup.nocount = true; heldGroup.shut = true; heldGroup.say = 'In the brief, but the slide that answers each is held back by design. Listed so nothing is lost; none of it blocks sending.'; }
     return { total: es.length, shown: top.length, more: rest.length, line: rest.length ? top.length + ' shown, ' + rest.length + ' more' : '',
-      top: part(top, true), rest: part(rest, false) };
+      top: part(top, true), rest: part(rest, false), held: hv.length, heldGroup: heldGroup };
   }
 
   // ── needs-you, one count (package 42, real-browser check 2026-12-06): the Booth said 'Needs you · 4', the bar '2 to supply', and one slide
@@ -2495,7 +2499,7 @@ var DeckLogic = (function () {
       if (ng) {
         var sup = 0;
         ng.top.concat(ng.rest).forEach(function (g) { if (g.key === 'slides') sup += g.count; });
-        return { total: ng.total, supply: sup, top: ng, rows: null };
+        return { total: ng.total, supply: sup, held: ng.held, top: ng, rows: null };
       }
       var deck = data && isObj(data.deck) && isObj(data.deck.slides) ? data.deck : { order: [], slides: {} };
       var c = confirmList(data), t = toSupply(data), kinds = { proposal: 'Proposal', figure: 'Figure', slide: 'Slide' };
@@ -2517,6 +2521,8 @@ var DeckLogic = (function () {
   }
   /** '3 need you', '1 needs you': the one count as the bar and the line over the slide say it. */
   function needsWord(n) { n = n | 0; return n + (n === 1 ? ' needs you' : ' need you'); }
+  /** '1 error', '2 errors': a count with its word, singular only for exactly one. */
+  function plural(n, one, many) { n = Number(n) || 0; return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
   // ── the deck's state and step (package 42): the Booth said 'Building' and the bar 'Working · step 3/6' while Build listed 8 steps and
   // waited at a sign-off. Both now read deckStatus, which counts the steps Build draws (run.stages). ──
@@ -3787,7 +3793,7 @@ var DeckLogic = (function () {
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, deckStatus: deckStatus,
-    NEED_GROUPS: NEED_GROUPS, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
+    NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
@@ -4415,7 +4421,7 @@ var DeckBooth = (function () {
       out.push({ text: ds.key === 'building' && ds.step ? 'Building · step ' + ds.step + '/' + ds.of : ds.word, tone: tone, cls: 'chip' + (tone ? ' ' + tone : ''), title: ds.line, status: ds.key });
     }
     if (s.run.state === 'done' || scr === 'review') {
-      out.push({ text: (v.errors || 0) + ' errors · ' + L.needsWord(L.needsYou(s.raw).total), tone: (v.errors || 0) ? 'warn' : 'ok', cls: 'chip ' + ((v.errors || 0) ? 'warn' : 'ok'), title: '' });
+      out.push({ text: L.plural(v.errors || 0, 'error') + ' · ' + L.needsWord(L.needsYou(s.raw).total), tone: (v.errors || 0) ? 'warn' : 'ok', cls: 'chip ' + ((v.errors || 0) ? 'warn' : 'ok'), title: '' });
     }
     return out;
   }
@@ -5498,8 +5504,8 @@ var DeckBooth = (function () {
    * the first eight and the rest under More (n). Each line opens in the Booth.
    */
   function bNeedsAll(ny, s) {
-    if (!ny.total) return '';
-    var head = '<div class="bneeds-h">Needs you · ' + ny.total + '</div>' + (s && L.pictureApprovals(s.raw).held ? picApprovalLine(s) : '');   // package 53: pictures still to approve
+    if (!ny.total && !ny.held) return '';
+    var head = (ny.total ? '<div class="bneeds-h">Needs you · ' + ny.total + '</div>' : '') + (s && L.pictureApprovals(s.raw).held ? picApprovalLine(s) : '');   // package 53: pictures still to approve
     if (ny.top) return '<div class="bneeds" data-needs data-needs-groups>' + head + needsPanel(ny.top, s) + '</div>';
     var top = ny.rows.slice(0, L.NEEDS_TOP), rest = ny.rows.slice(L.NEEDS_TOP), more = !!view.needMore;
     var li = function (r) { return '<li><button type="button" class="bn-it" data-sel="' + esc(r.ref) + '"><span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '') + '</button></li>'; };
@@ -5515,22 +5521,24 @@ var DeckBooth = (function () {
    */
   // needs-panel (packages 34, 41): `ng` is L.needsTop: the top eight grouped, then the rest grouped under More (n), shut until opened
   function needsPanel(ng, s) {
-    if (!ng.total) return '<p class="note" data-needs-list>Nothing on this deck needs you. Every open point is settled.</p>';
-    var group = function (g, inMore) {
+    var group;
+    group = function (g, inMore) {
       var on = needOpen(g, inMore), id = 'need-' + (inMore ? 'more-' : '') + g.key;
       return '<section class="ngroup" data-need-group="' + esc(g.key) + '"><button type="button" class="ng-h" data-need-fold="' + esc((inMore ? 'more:' : '') + g.key) + '" aria-expanded="' + on + '" aria-controls="' + id + '">' +
-        '<b>' + esc(g.label) + '</b><span class="ng-ct">' + g.count + '</span></button>' +
+        '<b>' + esc(g.label) + '</b>' + (g.nocount ? '' : '<span class="ng-ct">' + g.count + '</span>') + '</button>' +
         (on ? '<div id="' + id + '"><p class="note u-small">' + esc(g.say) + '</p><ul class="nlist">' + g.items.map(function (x) {
           return '<li>' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.text) + '</span>' + (x.where ? '<small>' + esc(x.where) + '</small>' : '') + '</button>'
             : '<span>' + esc(x.text) + '</span>') + (s && g.key === 'held' && /^reserve:/.test(x.ref) ? makeSlideAct(s, x.ref.slice(8), true) : '') + '</li>';   // package 40
         }).join('') + '</ul></div>' : '') + '</section>';
     };
+    var heldPart = ng.heldGroup ? group(ng.heldGroup, false) : '';
+    if (!ng.total) return '<p class="note" data-needs-list>Nothing on this deck needs you. Every open point is settled.</p>' + heldPart;
     var more = !!view.needMore;
     return '<div class="needs" data-needs-list><p class="note u-small">What the deck still needs from you before it is sent. None of it is in the client’s file: it is in the working notes.</p>' +
       ng.top.map(function (g) { return group(g, false); }).join('') +
       (ng.more ? '<div class="nmore" data-needs-more><p class="note u-small" data-needs-shown>' + esc(ng.line) + '</p>' +
         '<button type="button" class="ng-h" data-need-more="toggle" aria-expanded="' + more + '" aria-controls="need-more"><b>More (' + ng.more + ')</b></button>' +
-        (more ? '<div id="need-more">' + ng.rest.map(function (g) { return group(g, true); }).join('') + '</div>' : '') + '</div>' : '') + '</div>';
+        (more ? '<div id="need-more">' + ng.rest.map(function (g) { return group(g, true); }).join('') + '</div>' : '') + '</div>' : '') + heldPart + '</div>';
   }
   /** Decision 11: no pictures drawn in a deck with places for them, said plainly; the switch on Start named when it is off. */
   function noPicsLine(s) {
@@ -7135,9 +7143,9 @@ var DeckBooth = (function () {
     }
     if (a.needFold) {   // package 34: a group of the Needs you view opened or shut, kept as the page is drawn again
       var fk = String(a.needFold), inMore = fk.indexOf('more:') === 0, nk = inMore ? fk.slice(5) : fk;   // package 41: 'more:<key>' is a group in the More fold
-      var nf = L.NEED_GROUPS.filter(function (g) { return g.key === nk; })[0];
+      var nf = nk === 'heldreq' && !inMore ? { key: 'heldreq', shut: true } : L.NEED_GROUPS.filter(function (g) { return g.key === nk; })[0];   // package 63: the Held back group starts shut
       if (!nf) return;
-      view.needOpen = view.needOpen || {}; view.needOpen[fk] = !needOpen(inMore ? nf : { key: nf.key }, inMore);   // the top eight's groups start open
+      view.needOpen = view.needOpen || {}; view.needOpen[fk] = !needOpen(inMore ? nf : { key: nf.key, shut: nk === 'heldreq' }, inMore);   // the top eight's groups start open
       return render();
     }
     if (a.needMore === 'toggle') { view.needMore = !view.needMore; return render(); }   // package 41: the More (n) fold opened or shut
