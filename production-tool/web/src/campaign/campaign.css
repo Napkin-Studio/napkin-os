@@ -323,3 +323,10 @@
 .ad-planwords { margin: 0; line-height: 1.45; color: var(--ink); }
 .ad-plan .faint { margin: 4px 0 0; }
 .ad-asked { font-style: italic; }
+
+/* The Art Director guard (ArtDirectorBoundary): what went wrong, and the way back. */
+.ad-failed { align-items: center; justify-content: center; }
+.ad-failbox { max-width: 520px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.5; }
+.ad-failbox > b { font-size: 16px; }
+.ad-failbox p { margin: 0; }
+.ad-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--danger); font-size: 12.5px; word-break: break-word; }

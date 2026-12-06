@@ -17,6 +17,7 @@ import { oldBoardOf, setElements, tagOf } from './artDirector'
 import { ArtDirectorCard } from './ArtDirectorCard'
 import { cardSize } from './card'
 import { ArtDirectorScreen } from './ArtDirectorScreen'
+import { ArtDirectorBoundary } from './ArtDirectorBoundary'
 import './campaign.css'
 
 export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
@@ -121,13 +122,17 @@ export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick
       {/* One at a time: the screen, or a size of it in the image editor (slice B; the screen's keys and Escape would
           fight the editor's). Back from the editor opens the screen again on the size you were on. */}
       {openSet && !(editing && doc.sizes?.[editing]?.set_id === openSet.id) && (
-        <ArtDirectorScreen key={openSet.id} set={openSet} canvas={canvas} title={masterLabel(doc, openSet.master)} startAt={campaignSheet.focus() ?? undefined}
-          onClose={() => campaignSheet.closeDirector()} />
+        <ArtDirectorBoundary key={`b-${openSet.id}`} what="screen" report={(e) => services.relay.log(e)} onBack={() => campaignSheet.closeDirector()}>
+          <ArtDirectorScreen key={openSet.id} set={openSet} canvas={canvas} title={masterLabel(doc, openSet.master)} startAt={campaignSheet.focus() ?? undefined}
+            onClose={() => campaignSheet.closeDirector()} />
+        </ArtDirectorBoundary>
       )}
       {openSet && editing && doc.sizes?.[editing]?.set_id === openSet.id && createPortal(
         <div className="ad-editor" onPointerDown={(e) => e.stopPropagation()}>
+          <ArtDirectorBoundary what="image editor" report={(e) => services.relay.log(e)} onBack={() => campaignSheet.editSize(null)}>
           <ImageEditor key="size-editor" target={{ kind: 'size', sizeId: editing }} onBack={() => campaignSheet.editSize(null)}
             onTarget={(t) => { if (t.kind === 'size') campaignSheet.editSize(t.sizeId) }} onCanvas={() => campaignSheet.closeDirector()} />
+          </ArtDirectorBoundary>
         </div>,
         document.body,
       )}
