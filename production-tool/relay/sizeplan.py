@@ -51,6 +51,9 @@ ROOM_S = 52.0
 MASTER_PX = 768       # the master's longer side as Claude sees it: enough to place a subject and a product
 WORDS_MAX = 600
 SCENE_MAX = 600
+# What the model may answer is looser than what the relay keeps (an answer over a limit is a whole second call, about as
+# long as the first, on Opus at medium): the relay cuts words at a sentence within WORDS_MAX (fit_words).
+ANSWER_MAX = 1200
 LINE_TEXT_MAX = 120   # a size's own line (Redo with words asked for words on it): the type engine lays it
 COPY_MAX = 200        # the master's own headline and each supporting line as read (document format_set.copy.line)
 SUPPORT_MAX = 6
@@ -93,7 +96,7 @@ def output_schema() -> dict:
     """What the model answers: one plan per size it was given."""
     box = {"type": "object", "properties": {k: {"type": "number", "minimum": 0, "maximum": 1} for k in "xywh"},
            "required": list("xywh"), "additionalProperties": False}
-    words = {"type": "string", "maxLength": COPY_MAX}
+    words = {"type": "string", "maxLength": ANSWER_MAX}
     return {
         "type": "object",
         "properties": {
@@ -102,7 +105,7 @@ def output_schema() -> dict:
                 "designed": {"type": "boolean"},
                 "line": words,
                 "support": {"type": "array", "maxItems": SUPPORT_MAX, "items": words},
-                "legal": {"type": "string", "maxLength": LEGAL_MAX},
+                "legal": {"type": "string", "maxLength": ANSWER_MAX},
             }, "required": ["designed"], "additionalProperties": False},
             "sizes": {"type": "array", "maxItems": MAX_SIZES, "items": {
                 "type": "object",
@@ -110,13 +113,13 @@ def output_schema() -> dict:
                     "sizeId": {"type": "string"},
                     "method": {"enum": ["crop", "layout", "extend", "regenerate"]},
                     "model": {"type": "string", "maxLength": 120},
-                    "scene": {"type": "string", "maxLength": SCENE_MAX},
+                    "scene": {"type": "string", "maxLength": ANSWER_MAX},
                     "line": box,
                     "logo": box,
                     "product": {"type": "object", "properties": {"anchor": {"enum": list(ANCHORS)},
                                                                  "scale": {"type": "number", "minimum": 0.05, "maximum": 1}},
                                 "required": ["anchor", "scale"], "additionalProperties": False},
-                    "words": {"type": "string", "maxLength": WORDS_MAX},
+                    "words": {"type": "string", "maxLength": ANSWER_MAX},
                     "lineText": {"type": "string", "maxLength": LINE_TEXT_MAX},
                 },
                 "required": ["sizeId", "method", "words"],
@@ -193,11 +196,27 @@ _SAYS_LINE = re.compile(r"\b(line|headline|text|words?|copy|tagline|slogan)\b[^.
 NO_LINE = "No line is set on this size: the set has no line yet (add one under Words on every size, or ask for the words here)."
 
 
+_SENTENCE_END = re.compile(r"[.!?](?=\s|$)")
+
+
+def fit_words(text: str, limit: int = WORDS_MAX) -> str:
+    """`text` on one line, at most `limit` characters, cut after its last whole sentence that fits (else at a word)."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    head = text[:limit + 1]
+    ends = [m.end() for m in _SENTENCE_END.finditer(head) if m.end() <= limit]
+    if ends and ends[-1] >= limit // 3:
+        return head[:ends[-1]]
+    cut = head[:limit - 1].rsplit(" ", 1)[0].rstrip(",;: ")
+    return cut + "…"
+
+
 def honest_words(words: str, has_line: bool) -> str:
     """The plan's words, with a correction when they say a line is set on a size that has none."""
     if has_line or NO_LINE in words or not _SAYS_LINE.search(words):
         return words
-    return f"{words.rstrip()} {NO_LINE}"[:WORDS_MAX]
+    return f"{fit_words(words, WORDS_MAX - len(NO_LINE) - 1)} {NO_LINE}"
 
 
 def line_text(value, notes: str | None) -> str | None:
@@ -240,7 +259,7 @@ def guide_notes(size: dict, entry: dict | None, boxes: dict, line: str | None) -
 
 
 def _one_line(value, limit: int) -> str:
-    return " ".join(str(value).replace("@", "").split()).strip(" \"'“”‘’")[:limit] if isinstance(value, str) else ""
+    return fit_words(" ".join(value.replace("@", "").split()).strip(" \"'“”‘’"), limit) if isinstance(value, str) else ""
 
 
 def master_copy(answer: dict) -> dict | None:
@@ -282,7 +301,7 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
             method = rules_plan(size, models)["method"]  # a paid method the agency has no model for: the rule's
         asked = (notes or {}).get("words") if (notes or {}).get("sizeId") == size["sizeId"] else None
         text = line_text(a.get("lineText"), asked)
-        words = honest_words(" ".join(str(a["words"]).split())[:WORDS_MAX], set_line or bool(text))
+        words = honest_words(fit_words(a["words"]), set_line or bool(text))
         plan: dict = {"sizeId": size["sizeId"], "method": method, "words": words}
         if text:
             plan["lineText"] = text
@@ -301,7 +320,8 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
                                   text or (copy or {}).get("line") or (master_copy(answer) or {}).get("line"))
         said = [s for s in said if s not in plan["words"]]
         if said:
-            plan["words"] = f"{plan['words']} {' '.join(said)}"[:WORDS_MAX]
+            extra = " ".join(said)
+            plan["words"] = f"{fit_words(plan['words'], WORDS_MAX - len(extra) - 1)} {extra}"
         if boxes:
             plan["boxes"] = boxes
         p = a.get("product")
@@ -340,7 +360,8 @@ class PassthroughPlanner:
             plan = rules_plan(s, models or {}, note, ratios, bool(line))
             _, said = guide_notes(s, sizeguide.for_size(s), {}, line)  # a line over this size's budget is said
             if said:
-                plan["words"] = f"{plan['words']} {' '.join(said)}"[:WORDS_MAX]
+                extra = " ".join(said)
+                plan["words"] = f"{fit_words(plan['words'], WORDS_MAX - len(extra) - 1)} {extra}"
             out.append(plan)
         return {"sizes": out,
                 "rationale": "rules: no model; each size made by the house rules for its shape."}

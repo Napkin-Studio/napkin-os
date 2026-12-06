@@ -100,8 +100,8 @@ on this size ("add 'Throw it like you mean it' in bold"), give those words as li
 line box where they asked for them. Our type engine sets them as this size's line in the brand's type (the line is
 set bold). Never put those words in the scene. Without such notes, give no lineText.
 
-words: the plan for that size in one short paragraph a designer would read in the side panel. Say what you did and,
-briefly, how the size's guide shaped it, for example "Redrawn at 4:1 on Nano Banana 2.1, which draws the shape, so
+words: the plan for that size in one short paragraph a designer would read in the side panel, at most 70 words. Say
+what you did and, briefly, how the size's guide shaped it, for example "Redrawn at 4:1 on Nano Banana 2.1, which draws the shape, so
 nothing is cropped (it is new to us); the runner left and the can on the right fifth. Five words, cap 12% of the height
 for 50 m; logo bottom right." Say only what this plan does: never say a line is set when copy has no line, you read no
 headline in masterCopy and you give no lineText, and never promise a change the plan does not make. When a rule of the
