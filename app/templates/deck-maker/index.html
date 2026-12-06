@@ -6567,16 +6567,23 @@ var DeckBooth = (function () {
     if (a.picact === 'replace_open') { view.picReplace = !view.picReplace; return render(); }
     if (picBusy()) { toast('The deck builder is still working on this deck.'); return; }
     stashDraft();
-    var ref = view.pic.slide + '.' + view.pic.slot;
-    var pt = L.pictureActionPatch(ref, a.picact, { version: a.picver, words: view.picWords, mode: view.picMode, source: a.picsrc, key: a.pickey }, 'person', now());
-    if (!pt) { toast(a.picact === 'change' ? 'Say what to change.' : 'That cannot be done to this picture.'); return render(); }
-    put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
-    view.picTray = null; view.picReplace = false; view.picSent = a.picact;
-    if (a.picact === 'change') view.picWords = '';
-    PICS_KEY = null;
-    toast({ try_again: 'Sent. A new picture is on its way.', change: 'Sent. The changed picture comes back to apply or discard.', final: 'Sent. The final picture is on its way.' }[a.picact] || 'Done. The deck builds again with it.');
-    startBuild();
-    return render();
+    var ref = view.pic.slide + '.' + view.pic.slot, picAt = now();
+    var picOpts = { version: a.picver, words: view.picWords, mode: view.picMode, source: a.picsrc, key: a.pickey };
+    // package 56: the action is the signed-in person's (human:<id>), as an approval is; the engine runs a paid one only for a person
+    var sendWith = function (m) {
+      var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
+      var pt = L.pictureActionPatch(ref, a.picact, picOpts, 'human:' + (id || 'you'), picAt);
+      if (!pt) { toast(a.picact === 'change' ? 'Say what to change.' : 'That cannot be done to this picture.'); return render(); }
+      put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
+      view.picTray = null; view.picReplace = false; view.picSent = a.picact;
+      if (a.picact === 'change') view.picWords = '';
+      PICS_KEY = null;
+      toast({ try_again: 'Sent. A new picture is on its way.', change: 'Sent. The changed picture comes back to apply or discard.', final: 'Sent. The final picture is on its way.' }[a.picact] || 'Done. The deck builds again with it.');
+      startBuild();
+      return render();
+    };
+    if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(sendWith, function () { sendWith(null); });
+    else return sendWith(null);
   }
 
   // ── package 53 (owner, 2026-12-06): each picture is approved in place, on Review's big slide where it is used ──

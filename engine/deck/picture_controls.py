@@ -395,6 +395,10 @@ def pending(review: dict | None, refs: dict, store: Store) -> list:
         if not (str(a.get("by") or "").strip() and str(a.get("at") or "").strip()):
             store.messages[ref] = "A picture action needs who asked and when"
             continue
+        by = a.get("by")
+        if act in PAID and not (isinstance(by, str) and by.startswith("human:") and len(by) > 6):   # package 56: only a person spends, as a raise
+            store.messages[ref] = "A picture that costs money is made only when a signed-in person asks for it: nothing was sent"
+            continue
         a = {**a, "action": act}
         aid = action_id(ref, a)
         if store.done(aid):

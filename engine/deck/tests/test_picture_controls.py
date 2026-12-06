@@ -262,7 +262,7 @@ def test_an_action_is_applied_once_and_a_strange_one_is_refused_in_words(tmp_pat
     assert "not a picture action" in st.messages["s05.picture"] and "who asked" in st.messages["s06.picture"]
     st.mark(got[0]["id"])
     assert pc.pending(review, refs, st) == []
-    assert pc.pending({"pictures": {"s04.picture": {"action": "regenerate", "by": "p", "at": "t2"}}}, refs, st)[0]["action"] == "try_again"
+    assert pc.pending({"pictures": {"s04.picture": {"action": "regenerate", "by": "human:p", "at": "t2"}}}, refs, st)[0]["action"] == "try_again"
 
 
 # ------------------------------------------------------------------------------------------------ the gap fill, end to end
@@ -321,7 +321,7 @@ def test_review_actions_keep_versions_across_rebuilds(monkeypatch, stages, tmp_p
     sent = len(fake.posts)
 
     # Change this picture: Production's frame_edit (the picture as @current, the words), back as a proposal; the slide keeps v1
-    d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "r1", {ref: {"action": "change", "words": "Make the light warmer", "mode": "parts", "by": "person", "at": "t1"}}))
+    d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "r1", {ref: {"action": "change", "words": "Make the light warmer", "mode": "parts", "by": "human:person", "at": "t1"}}))
     body = fake.posts[-1]
     assert len(fake.posts) == sent + 1 and body["model"] == "gemini_image3_pro" and "@current" in body["promptText"]
     assert "No logos, no brand names, no readable signage or text" in body["promptText"]   # the rails go with every change
@@ -343,7 +343,7 @@ def test_review_actions_keep_versions_across_rebuilds(monkeypatch, stages, tmp_p
     assert d["slides"][sid]["slots"][slot]["image"]["asset"] == v2 and len(fake.posts) == n
 
     # Make final: Production's upscale on the picture the person likes, applied at once
-    d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "r3", {ref: {"action": "final", "by": "person", "at": "t3"}}))
+    d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "r3", {ref: {"action": "final", "by": "human:person", "at": "t3"}}))
     assert fake.posts[-1].get("scaleFactor") == 2 and fake.posts[-1]["model"] == "magnific_precision_upscaler_v2"
     im = d["slides"][sid]["slots"][slot]["image"]
     assert im["versions"][-1]["edits"] == [{"op": "upscale", "params": {"scale": 2}}] and im["asset"] == im["versions"][-1]["asset"]
@@ -370,7 +370,7 @@ def test_try_again_and_replace(monkeypatch, stages, tmp_path):
     assert len(made) >= 2
     (ref, im), (other, oim) = made[0], made[1]
     n = len(fake.posts)
-    d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "t1", {ref: {"action": "try_again", "by": "person", "at": "t1"}}))
+    d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "t1", {ref: {"action": "try_again", "by": "human:person", "at": "t1"}}))
     assert len(fake.posts) == n + 1 and fake.posts[-1]["promptText"] == im["prompt"]   # the same brief
     assert _view(out)["slots"][ref]["proposal"] == 2
     d, _ = go(stages, out, "--images", "auto", "--review", _review(tmp_path, "t2", {other: {"action": "replace", "source": "generated", "key": im["asset"], "by": "person", "at": "t2"}}))
@@ -385,7 +385,7 @@ def test_a_paid_action_stops_at_the_cap_whatever_the_switch(monkeypatch, stages,
     d, _ = go(stages, out, "--images", "auto", cap=0.3)   # stage g and one Pro picture: $0.25 of $0.30
     ref = next(iter(_made(d)))
     n = len(fake.posts)
-    go(stages, out, "--images", "plan", "--review", _review(tmp_path, "c", {ref: {"action": "change", "words": "Make the light warmer", "by": "person", "at": "t"}}), cap=0.3)
+    go(stages, out, "--images", "plan", "--review", _review(tmp_path, "c", {ref: {"action": "change", "words": "Make the light warmer", "by": "human:person", "at": "t"}}), cap=0.3)
     assert len(fake.posts) == n and _view(out)["slots"][ref]["message"].startswith("Not made: this deck's pictures have reached their cap")
 
 
