@@ -485,7 +485,8 @@ test('the only inputs are the client and project chips, the agency field, the op
   assert.match(html, /<div class="ined" id="beatEd" role="textbox"[^>]*contenteditable="plaintext-only"/)
   assert.match(html, /function inedField\(id, label, text, ph\) \{\n\s+return '<div class="ined" id="' \+ id \+ '" role="textbox"[^\n]*contenteditable="plaintext-only"/)
   const ids = [...html.matchAll(/inedField\('(\w+)'/g)].map(m => m[1])
-  assert.deepEqual([...new Set(ids)].sort(), ['ideaEd_', 'propEd', 'retryNote', 'terrEd_name', 'terrEd_thought', 'terrEd_why'])
+  // package 67: the slide view's note for Make this slide again and its speaker notes are written in place the same way
+  assert.deepEqual([...new Set(ids)].sort(), ['ideaEd_', 'propEd', 'retryNote', 'slAgainNote', 'slNotesEd', 'terrEd_name', 'terrEd_thought', 'terrEd_why'])
 })
 
 test('the team-library shelf is off unless the document turns it on', () => {
@@ -5440,8 +5441,9 @@ test('booth on Review: one panel, head, the agent line, one body, no view switch
   assert.ok(v[2].includes('<h3>Runners reach for oat</h3>') && v[2].includes('Grow oat drink sales in Connacht') && v[2].includes('Say it plainly.'))
   assert.ok(v[2].includes('data-sel="confirm:brief:objectives"'), 'what is still to confirm opens in its turn')
   assert.ok(col.includes('Ask for a change') && col.indexOf('Ask for a change') > col.indexOf('data-booth-view="slide"'), 'a slide keeps its tools under it')
-  assert.ok(v[2].includes('data-booth="whole">← The whole deck</button>'))
-  assert.equal(col.includes('data-held') || col.includes('data-needs') || col.includes('data-history'), false, 'one thing at a time: the whole deck’s sections wait behind ← The whole deck')
+  // package 67: the slide view's crumb, as Brief's part view: ← Deck › Slide 02
+  assert.ok(v[2].startsWith('<div class="sv-crumb"><button type="button" class="booth-back" data-booth="whole" title="Back to the whole deck (Esc)">← Deck</button><span aria-hidden="true">›</span><span class="sv-name">Slide 02</span></div>'))
+  assert.equal(col.includes('data-held') || col.includes('data-needs') || col.includes('data-history'), false, 'one thing at a time: the whole deck’s sections wait behind ← Deck')
 })
 
 // package 42: the slide's own panel under the big slide: Notes, Evidence, Checks, each a thin line shut by default
@@ -5455,16 +5457,19 @@ test('package 42: Evidence and Checks are thin lines under the big slide; Why th
   assert.ok(col.includes('<button type="button" class="notes-t" data-act="evidence" aria-expanded="false">'), 'shut by default')
   assert.ok(col.includes('<span class="notes-sum">1 source</span>'), 'shut, it says how many sources')
   assert.ok(col.includes('<button type="button" class="notes-t" data-act="checks" aria-expanded="false">') && /<span class="notes-sum">\d+ of \d+ passed<\/span>/.test(col))
-  // Why this slide opens Evidence, under the slide, and the keyboard goes to it; the Booth is left as it was
+  // package 67: Why this slide opens the slide view in the Booth, the keyboard on Why this slide, with what it answers and Built from
   const asked: string[] = []
   m.doc.querySelector = (q: string) => { asked.push(q); return { focus() {} } }
+  m.click({ booth: 'whole' })
   m.click({ act: 'why' })
   h = m.app.innerHTML
-  assert.ok(h.includes('<button type="button" class="notes-t" data-act="evidence" aria-expanded="true" aria-controls="revidence">'))
-  assert.match(h, /<div class="notes-body" id="revidence" role="region" aria-label="Evidence"><div data-slide-evidence><div class="ev"><div class="id">A research finding<\/div>/)
-  assert.ok(h.includes('<div class="mono eyebrow u-plain u-mt">Answers R1</div>'), 'what in the brief it answers')
-  assert.ok(asked.includes('[data-act="evidence"]'))
-  assert.equal(boothViewOf(h)?.[1], 'slide', 'the Booth still shows the slide')
+  assert.equal(boothViewOf(h)?.[1], 'slide', 'the Booth shows the slide view')
+  assert.ok(boothViewOf(h)![2].includes('<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4><ul class="bv-list"><li><span class="dot"></span><span>Grow oat drink sales in Connacht</span></li></ul>'), 'what in the brief it answers')
+  assert.match(boothViewOf(h)![2], /<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from<\/h4><div class="ev"><div class="id">A research finding<\/div>/)
+  assert.ok(asked.includes('#svWhy'))
+  assert.ok(h.includes('<button type="button" class="notes-t" data-act="evidence" aria-expanded="false">'), 'Evidence under the slide is left shut')
+  m.click({ act: 'evidence' })
+  assert.ok(m.app.innerHTML.includes('data-act="evidence" aria-expanded="true"'), 'Evidence still opens by its own line')
   m.click({ act: 'evidence' })
   assert.ok(m.app.innerHTML.includes('data-act="evidence" aria-expanded="false"'), 'and shuts again')
   // Checks: each check a button that opens it in the Booth
@@ -5564,11 +5569,12 @@ test('booth: Hide closes the column and leaves a tab on the right edge with what
   h = m.app.innerHTML
   assert.match(h, /<main class="review">/)
   assert.equal(h.includes('id="boothEdge"'), false)
-  // package 42: Why this slide opens the slide's own Evidence under the big slide, so a hidden Booth stays hidden: the big slide is what was asked for
+  // package 67: Why this slide opens the slide view in the Booth, so a hidden Booth comes back for it, on the slide on screen
   m.click({ booth: 'hide' })
   m.click({ act: 'why' })
-  assert.match(m.app.innerHTML, /<main class="review booth-off">/)
-  assert.ok(m.app.innerHTML.includes('data-act="evidence" aria-expanded="true"'))
+  assert.match(m.app.innerHTML, /<main class="review">/)
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'slide')
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<span class="sv-name">Slide 01</span>'))
 })
 
 // booth-agent (package 31): a sign-off waiting for you is said the way Brief says an agent waiting (boothWaiting, boothAsk): the count
@@ -6828,22 +6834,20 @@ test('package 51: the sketch’s foot band says the section and the number, as t
   assert.match(css, /\.slide \.foot,\.pslide \.foot\{text-transform:uppercase;letter-spacing:\.08em\}/)
 })
 
-test('package 51: Review lists a slide’s sources once, in Evidence under the slide, whole; the Booth says how many and opens them', () => {
+test('package 67 (was 51): the slide view lists the whole slide’s sources once, in Built from, with its figures; Evidence under the slide stays shut', () => {
   const m = mount(boothDoc())
   m.click({ slide: 's02' })
-  let h = m.app.innerHTML
+  const h = m.app.innerHTML
   const v = boothViewOf(h)!
   assert.equal(v[1], 'slide')
-  assert.equal(/class="ev"/.test(boothCol(h)), false, 'no source card in the Booth')
-  assert.ok(v[2].includes('<h4>Its sources</h4><p class="note" data-sources-under>1 source, listed under the slide in Evidence.</p><div class="bv-acts"><button type="button" class="btn sm" data-act="why">Show the sources</button></div>'))
-  m.doc.querySelector = () => ({ focus() {} })
-  m.click({ act: 'why' })
-  h = m.app.innerHTML
-  assert.equal((h.match(/<div class="ev"><div class="id">A research finding<\/div>/g) || []).length, 1, 'the source shows once, under the slide')
-  assert.ok(/<div class="notes-body" id="revidence"[^>]*><div data-slide-evidence><div class="ev">/.test(h))
+  assert.equal((boothCol(h).match(/<div class="ev"><div class="id">A research finding<\/div>/g) || []).length, 1, 'each source once, in the Booth')
+  assert.ok(v[2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><div class="ev"><div class="id">A research finding</div><div>3 in 5 club runners drink an oat drink after a run.</div></div>' +
+    '<p class="note" data-built-figures>2 figures on this slide; 1 with no source: “Sales up 20% in a year.”. Check it before the deck goes out.</p></div>'), v[2])
+  assert.equal(/<div class="notes-body" id="revidence"/.test(h), false, 'nothing opened under the slide')
+  assert.equal(v[2].includes('data-sources-under'), false, 'no pointer elsewhere: the sources are here')
   // a slide that cites nothing says so, plainly, in the Booth
   m.click({ slide: 's03' })
-  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h4>Its sources</h4><p class="note">It cites nothing: its lines are labelled creative, opinion or proposal.</p>'))
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h4>Built from</h4><p class="note">It cites nothing: its lines are labelled creative, opinion or proposal.</p></div>'))
   // the Evidence box shows its cards whole; only a long list scrolls inside it
   assert.match(css, /\.sstrip\[data-strip="evidence"\] \.notes-body\{max-height:70vh;overflow-y:auto;overscroll-behavior:contain\}/)
   assert.ok(css.indexOf('.sstrip[data-strip="evidence"] .notes-body{') > css.indexOf('.notes-body{border-top'), 'after the notes’ own cap, so it wins')
