@@ -352,6 +352,7 @@ export default function AppRuntime({
       ref={iframeRef}
       {...(host.frameLoad === 'srcdoc' ? { srcDoc } : { src: iframeSrc })}
       className="ch-frame"
+      allow="fullscreen"   // the Deck's Present Full screen needs the frame to be allowed to go full screen (package 46)
       style={{ width: '100%', flex: 1, border: 'none', background: 'var(--paper)' }}
       // A source link opens as a normal tab (owner, 2026-11-11: publisher pages need their cookies and
       // storage, PDFs and decks must download). The frame itself stays sandboxed: no same-origin, no forms.
