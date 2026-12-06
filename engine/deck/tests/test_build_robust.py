@@ -179,3 +179,123 @@ def test_a_refusal_leaves_the_run_the_page_shows_as_it_was(tmp_path, monkeypatch
         r.s.run({"doc": "doc1", "inputs": new, "approvals": {}, "mode": "live", "render": False})
     assert (r.doc.folder, r.doc.pay is not None, list(r.doc.notices), r.doc.state) == before
     assert r.s.view(r.doc)["state"] == "done" and "payload" in r.s.view(r.doc)
+
+
+# ---- attached documents: caps, a name that keeps its suffix, a scan read once, an unreadable file left out ------------------------------
+
+from deck import inputs   # noqa: E402
+from deck.tests.test_scanned_documents import _scan_pdf   # noqa: E402
+
+
+def test_a_long_file_name_keeps_its_suffix_and_fits_in_bytes():
+    long_pdf = "Q" * 124 + ".pdf"
+    got = srv.doc_file_name(long_pdf, own=True)
+    assert got.endswith(".pdf") and got == long_pdf, "a 128-character name fits: nothing is cut"
+    huge = "Plan " * 80 + ".pdf"
+    got = srv.doc_file_name(huge, own=True)
+    assert got.endswith(".pdf") and len(got.encode()) <= srv.NAME_BYTES_MAX
+    assert srv.doc_file_name(huge).endswith(".pdf.txt"), "words of a PDF are written as text, the PDF suffix kept before .txt"
+    irish = "Achoimre_ar_an_bhfeachtas_Éire_" * 12 + ".docx"
+    got = srv.doc_file_name(irish, own=True)
+    assert got.endswith(".docx") and len(got.encode("utf-8")) <= srv.NAME_BYTES_MAX
+    got.encode("utf-8").decode("utf-8")   # never half a character
+    cjk = "企画書" * 100 + ".pptx"
+    got = srv.doc_file_name(cjk, own=True)
+    assert got.endswith(".pptx") and len(got.encode()) <= srv.NAME_BYTES_MAX and got[:-5].strip("企画書") == ""
+    assert srv.doc_file_name("../../etc/passwd") == "passwd.txt"
+    assert srv.doc_file_name("Plan v1.2 final", own=False) == "Plan v1.2 final.txt"
+
+
+def test_a_long_document_is_cut_at_a_page_and_the_person_is_told():
+    text = "\n".join(f"[p{n}]\n" + "x" * 999 for n in range(1, 301))
+    d = {"name": "plan.pdf", "text": text, "chars": len(text), "pages": 300}
+    parts = inputs.doc_cap(d, inputs.DOC_TEXT_MAX)
+    assert parts["kind"] == "cut" and parts["of"] == 300 and 100 <= parts["pages"] < 121
+    assert len(d["text"]) <= inputs.DOC_TEXT_MAX and d["text"].rstrip().endswith("x")
+    assert d["note"] == f"Only the first {parts['pages']} of 300 pages of plan.pdf were read."
+    flat = {"name": "notes.txt", "text": "y" * 130_000}
+    assert inputs.doc_cap(flat, inputs.DOC_TEXT_MAX) == {"kind": "cut", "chars": inputs.DOC_TEXT_MAX}
+    assert flat["note"] == "Only the first 120,000 characters of notes.txt were read."
+
+
+def test_all_documents_together_are_capped_and_the_prompt_never_carries_more(tmp_path):
+    paths = []
+    for i in range(4):
+        p = tmp_path / f"doc{i}.txt"
+        p.write_text(("Fernley sells iced tea in Cork. " * 4000)[:110_000])
+        paths.append((f"d{i}", p))
+    with inputs.reading() as notes:
+        inp = inputs.load(None, docs=paths)
+    total = sum(d["chars"] for d in inp.docs.values())
+    assert total <= inputs.DOCS_TEXT_MAX and "d3" not in inp.docs
+    assert {"key": "d2", "name": "doc2.txt", "kind": "cut", "chars": inputs.DOCS_TEXT_MAX - 220_000} in notes
+    assert {"key": "d3", "name": "doc3.txt", "kind": "over"} in notes
+    from deck import stages
+    inp.docs["d0"]["text"] = "z" * 500_000   # any other way in: the prompt's own guard
+    assert len(stages._docs_block(inp)) < inputs.DOCS_TEXT_MAX + 1000
+
+
+def test_a_scan_is_read_once_per_document_and_its_reads_ask_the_cap(tmp_path):
+    seen = []
+
+    def fake(png, label="page"):
+        seen.append(label)
+        return f"Budget 900,000 euro ({label})"
+    pdf = _scan_pdf(tmp_path, 2)
+    for _ in range(3):   # a straight-through build calls run_deck.main up to four times
+        with inputs.reading(cache=tmp_path / "doc_text", transcribe=fake):
+            inp = inputs.load(None, docs=[("scan", pdf)])
+    assert "900,000" in inp.docs["scan"]["text"] and len(seen) == 2, "the scan was read once"
+
+    def capped():
+        raise srv.Refused(402, "cost_cap", srv.COST_CAP)
+    (tmp_path / "x").mkdir()
+    fresh = _scan_pdf(tmp_path / "x", 1)   # another file: not in the cache, so its page read asks the cap
+    with pytest.raises(srv.Refused), inputs.reading(cache=tmp_path / "other", check=capped, transcribe=fake):
+        inputs.load(None, docs=[("scan", fresh)])
+
+
+def test_a_page_read_by_claude_is_counted_in_the_spend(tmp_path, monkeypatch):
+    import types
+    import brief_llm
+    msg = types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text="Client: Harrowgate")],
+                                usage=types.SimpleNamespace(input_tokens=1500, output_tokens=200))
+    client = types.SimpleNamespace(messages=types.SimpleNamespace(create=lambda **k: msg))
+    monkeypatch.setattr(brief_llm, "_anthropic_client", lambda: client)
+    spent = []
+    with inputs.reading(spend=lambda usd, what: spent.append((usd, what))):
+        assert inputs.claude_transcribe(b"png", "p1") == "Client: Harrowgate"
+    assert len(spent) == 1 and spent[0][1] == "transcribe" and spent[0][0] > 0
+
+
+def test_an_unreadable_scan_is_left_out_with_a_note_not_a_failed_load(tmp_path):
+    good = tmp_path / "brief.txt"
+    good.write_text("Fernley wants a spring campaign in Cork.")
+    with inputs.reading(cache=tmp_path / "doc_text", transcribe=lambda png, label="page": "") as notes:
+        inp = inputs.load(None, docs=[("scan", _scan_pdf(tmp_path, 1)), ("brief", good)])
+    assert list(inp.docs) == ["brief"] and {"key": "scan", "name": "scan.pdf", "kind": "skipped"} in notes
+    kept = [json.loads(p.read_text()) for p in (tmp_path / "doc_text").glob("*.json")]
+    assert {"unreadable": True} in kept, "a scan nobody could read is not paid for again on the next segment"
+
+
+def test_the_build_says_which_files_were_cut_or_left_out_by_their_own_names(tmp_path, monkeypatch):
+    import base64
+    r = Rig(tmp_path, monkeypatch)
+    monkeypatch.setattr(inputs, "claude_transcribe", lambda png, label="page": "")
+    from PIL import Image
+    import io
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 40), "white").save(buf, "PNG")
+    long_txt = ("Fernley's spring plan for Cork and Galway. " * 4000).encode()
+    docs = [{"name": "Spring plan (final).txt", "data": base64.b64encode(long_txt).decode()},
+            {"name": "whiteboard photo.png", "data": base64.b64encode(buf.getvalue()).decode()}]
+    r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": {}, "mode": "live", "render": False, "documents": docs})
+    v = _settle(r.s)
+    assert v["state"] == "gate", (v.get("error"), v["notices"])
+    rows = {x["name"]: x for x in v["run"]["documents"]}
+    assert rows["Spring plan (final).txt"]["read"] is True
+    assert rows["Spring plan (final).txt"]["note"] == "Only the first 120,000 characters of Spring plan (final).txt were read."
+    assert rows["whiteboard photo.png"]["read"] is False and rows["whiteboard photo.png"]["why"] == "it could not be read"
+    assert "whiteboard photo.png could not be read and was left out." in v["notices"]
+    assert "Only the first 120,000 characters of Spring plan (final).txt were read." in v["notices"]
+    assert list((r.doc.root / "doc_text").glob("*.json")), "the read texts are kept beside the run folders"

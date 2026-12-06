@@ -561,12 +561,14 @@ def brand_upstream(body: dict) -> dict | None:
 
 
 #: Package 58: the most characters of one attached document's text a request carries, and how many documents (the page keeps no more).
-DOC_TEXT_MAX = 120_000
+DOC_TEXT_MAX = inputs_mod.DOC_TEXT_MAX   # 120_000: the same number the deck's reading cuts each document at (review A)
 DOC_MAX = 20
 #: Package 61: the most base64 characters of one attached file's bytes (the host sends at most 10 MB a file).
 DOC_DATA_MAX = (10 * 1024 * 1024 + 2) // 3 * 4
 #: Suffixes run_deck reads as something other than plain text (a PDF page by page, Word, pictures): a document whose words arrive as text
 #: under one of these names is written with ``.txt`` added, so the reader takes it as the text it is.
+#: The most UTF-8 bytes of an attached document's file name on disk (suffix included; the file system's own limit is 255).
+NAME_BYTES_MAX = 200
 _NOT_TEXT = frozenset({".pdf", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".key", ".pages", ".numbers", ".eml",
                        ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"})
 
@@ -617,18 +619,27 @@ def doc_file_name(name: str, own: bool = False) -> str:
     (``built_from`` shows it as it is). For words (``own`` false), ``.txt`` is added when the name says PDF, Word or a picture (the words are
     text) or has no suffix; the file's own bytes (``own``) keep its name and suffix, so it is read as what it is."""
     base = re.split(r"[\\/]", str(name))[-1].strip()
-    base = re.sub(r"[^\w .()+&,'-]", "_", base).strip(" .")[:120] or "document"
-    if not own and (Path(base).suffix.lower() in _NOT_TEXT or not Path(base).suffix):
-        base += ".txt"
-    return base
+    base = re.sub(r"[^\w .()+&,'-]", "_", base).strip(" .") or "document"
+    suffix = Path(base).suffix
+    if not re.fullmatch(r"\.\w{1,10}", suffix):   # 'Plan v1.2 final' has no suffix: the whole name is the stem
+        suffix = ""
+    stem = base[: len(base) - len(suffix)] if suffix else base
+    if not own and (suffix.lower() in _NOT_TEXT or not suffix):
+        suffix += ".txt"
+    # A long name is shortened in its stem, never its suffix (a PDF cut to 'report.p' was read as text), and by UTF-8 bytes: a file
+    # system's limit is 255 bytes, and a non-ASCII name has more bytes than characters.
+    room = NAME_BYTES_MAX - len(suffix.encode())
+    stem = stem.encode()[:room].decode("utf-8", errors="ignore").rstrip(" .") or "document"
+    return stem + suffix
 
 
-def doc_args(root: Path, docs: list, report: list | None = None) -> list:
+def doc_args(root: Path, docs: list, report: list | None = None, names: dict | None = None) -> list:
     """``--doc KEY=PATH`` for each attached document the deck can read, written under ``root/documents/<n>/`` (one folder each, so two
     names that clean to the same never overwrite each other). The key is short and stable: the citation reads ``doc:<key>#p1``.
     Package 61: a file's own bytes are written as they came and opened first (inputs.check_doc, no model call); one the deck cannot read
     (password-protected, damaged, an old format) gets no --doc. ``report`` gets one ``{name, read, why?, note?}`` per document, in order,
-    the host's skipped ones included: what the Documents list shows, never a silent drop and never a read that did not happen."""
+    the host's skipped ones included: what the Documents list shows, never a silent drop and never a read that did not happen. ``names``
+    gets ``{key: the person's file name}``, so what the reading says of a key (cut, left out) is said with the name they know."""
     import base64
     argv, keys = [], set()
     report = report if report is not None else []
@@ -655,6 +666,8 @@ def doc_args(root: Path, docs: list, report: list | None = None) -> list:
         while key in keys:
             key, n = f"{stem}_{n}", n + 1
         keys.add(key)
+        if names is not None:
+            names[key] = x["name"]
         argv += ["--doc", f"{key}={f}"]
         report.append({"name": x["name"], "read": True, **({"note": x["why"]} if x.get("why") else {})})
     return argv
@@ -1621,7 +1634,8 @@ class Server:
             bcf.write_text(json.dumps(req["brand_upstream"], ensure_ascii=False, sort_keys=True))
             argv += ["--brand-upstream", str(bcf)]
         read: list = []
-        argv += doc_args(d.root, req.get("documents") or [], read)   # packages 58, 61: each attached file the deck can read is a source (doc:<key>#pN)
+        names: dict = {}
+        argv += doc_args(d.root, req.get("documents") or [], read, names)   # packages 58, 61: each attached file the deck can read is a source (doc:<key>#pN)
         with self.lock:
             d.documents = read   # run.documents: which attached files the deck read, and why not for each it could not
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
@@ -1655,8 +1669,9 @@ class Server:
         err = io.StringIO()
         restore = self.guard_live(d, req, d.lost) if req["mode"] == "live" else None
         unnote = self.with_notes(gate_edit.take_notes(d.stages)) if req["mode"] == "live" else None   # deck-gate-edits: a retry's note, an own idea
+        notes: list = []
         try:
-            with capture() as err, prod_picker.use_relay(req.get("production_assets")):
+            with capture() as err, prod_picker.use_relay(req.get("production_assets")), self.reading(d, req) as notes:
                 return run_deck.main(argv)
         except SystemExit as e:
             raise Refused(400, "engine_refused", (err.getvalue().strip().splitlines() or [str(e.code)])[-1]) from e
@@ -1666,6 +1681,7 @@ class Server:
             log_engine_tail(d.name, err.getvalue())
             raise
         finally:
+            self.note_reading(d, notes, names)
             cap = d.cap
             if cap is not None and cap.over and req["mode"] == "live":
                 with self.lock:
@@ -1675,6 +1691,43 @@ class Server:
                 unnote()
             if restore:
                 restore()
+
+    def reading(self, d: Doc, req: dict):
+        """Review A: how run_deck reads the attached documents on this segment: each file's text kept by its content hash under
+        ``<data>/<doc>/doc_text`` (read once per document, a scan not paid for again on every run_deck.main), and a paid page read asking the
+        cap first and counted in it (live) or in the document's spend ledger (a replay has no cap, but the read was paid)."""
+        def check():
+            if d.cap is not None:
+                d.cap.check()
+
+        def spend(usd, what):
+            if d.cap is not None:
+                d.cap.add(usd, what)
+            else:
+                rs.ledger_add(d.root, usd, what)
+        return inputs_mod.reading(cache=d.root / "doc_text", check=check, spend=spend)
+
+    def note_reading(self, d: Doc, notes: list, names: dict) -> None:
+        """What the reading said of each attached file (cut, left out), in the person's words with the file's own name: on its line in
+        run.documents and once in the notices."""
+        if not notes:
+            return
+        with self.lock:
+            rows = {x.get("name"): x for x in d.documents if isinstance(x, dict)}
+            for n in notes:
+                name = names.get(n.get("key")) or n.get("name") or "a document"
+                parts = {k: n[k] for k in ("pages", "of", "chars") if n.get(k)}
+                line = inputs_mod.doc_note(n.get("kind") or "cut", name, **parts)
+                row = rows.get(name)
+                if row is not None:
+                    if n.get("kind") in ("skipped", "over"):
+                        row.update(read=False, why=("it could not be read" if n["kind"] == "skipped"
+                                                    else "the documents before it already fill what the deck reads at once"))
+                        row.pop("note", None)
+                    else:
+                        row["note"] = line
+                if line not in d.notices:
+                    d.notices.append(line)
 
     @staticmethod
     def with_notes(notes: dict):

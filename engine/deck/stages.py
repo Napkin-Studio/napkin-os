@@ -288,6 +288,20 @@ def cover_names(parts: list, text: str) -> dict:
     return out
 
 
+def _docs_block(inp) -> str:
+    """The attached documents as the prompt carries them, each at most inputs.DOC_TEXT_MAX characters and all of them at most
+    inputs.DOCS_TEXT_MAX (inputs.load cuts them first and tells the person; this is the prompt's own guard for any other way in)."""
+    from .inputs import DOC_TEXT_MAX, DOCS_TEXT_MAX   # noqa: PLC0415
+    out, left = [], DOCS_TEXT_MAX
+    for k, d in (inp.docs or {}).items():
+        if left <= 0:
+            break
+        text = str(d.get("text") or "")[: min(DOC_TEXT_MAX, left)]
+        left -= len(text)
+        out.append(f"<document key=\"{k}\" name=\"{d['name']}\">\n{text}\n</document>")
+    return "\n".join(out)
+
+
 def given_text(inp) -> str:
     """What the person gave as the brief when no brief tool ran: the prompt and every attached document's text."""
     return "\n\n".join([inp.prompt_text or ""] + [d.get("text") or "" for d in (inp.docs or {}).values()]).strip()
@@ -777,7 +791,7 @@ def criterion_answer(inp, st, criterion: dict, budget: int, profile: dict | None
             f"<requirements>{json.dumps((st.get('a') or {}).get('requirements', []), ensure_ascii=False)}</requirements>\n"
             f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<idea>{json.dumps(st.get('d'), ensure_ascii=False)}</idea>\n"
             f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}\n"
-            + "\n".join(f"<document key=\"{k}\" name=\"{d['name']}\">\n{d['text']}\n</document>" for k, d in inp.docs.items()))
+            + _docs_block(inp))
     obj, u = _call("d_criterion", user, _sysmsg("tender_answer.md", "d", profile))
     obj.update(stage="d_criterion", criterion=str(criterion.get("criterion") or ""), word_budget=int(budget), produced_by=f"live {MODELS['d_criterion']}")
     return obj, u
@@ -920,7 +934,7 @@ def investor(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     """Stage i: an investor (seed) deck's story in one call, from the brief, its research pins and the
     company's documents (page-marked so slides can cite doc:<key>#pN)."""
     brief = {k: v["value"] for k, v in inp.brief.items() if v["value"]}
-    docs = "\n".join(f"<document key=\"{k}\" name=\"{d['name']}\">\n{d['text']}\n</document>" for k, d in inp.docs.items())
+    docs = _docs_block(inp)
     user = (f"<brief>\n{json.dumps(brief, ensure_ascii=False)}\n</brief>\n<how_to_win>\n{json.dumps(inp.how_to_win, ensure_ascii=False)}\n</how_to_win>\n"
             f"<open_questions>\n{json.dumps([q['question'] for q in inp.open_questions], ensure_ascii=False)}\n</open_questions>\n"
             f"<research>\n{_facts_block(inp)}\n</research>{_prompt_block(inp)}\n{docs}")
