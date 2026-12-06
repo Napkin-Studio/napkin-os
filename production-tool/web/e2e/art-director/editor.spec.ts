@@ -126,7 +126,9 @@ test('a size planned, opened in the image editor, edited, and back on the screen
 
   // Redo with words: to the planner for this size only (the mock echoes the words in the plan).
   await screen.getByRole('textbox', { name: 'Tell it what to change on this size…' }).fill('the line at the top')
-  await screen.getByRole('button', { name: 'Redo', exact: true }).first().click()
+  // The Redo beside the words box (every size is a redraw now, so a look check may carry its own Redo above it).
+  await screen.locator('.bsec', { has: page.getByRole('textbox', { name: 'Tell it what to change on this size…' }) })
+    .getByRole('button', { name: 'Redo', exact: true }).first().click()
   const tray = page.getByRole('dialog').filter({ hasText: 'Redo with your words' })
   if (await tray.count()) await tray.getByRole('button', { name: /Send|Make|Redo/ }).last().click()
   await expect.poll(async () => (await sizes(page)).find((s) => s.id === first.id)?.plan?.notes, { timeout: 30_000 }).toBe('the line at the top')
