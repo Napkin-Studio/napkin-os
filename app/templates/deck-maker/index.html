@@ -433,7 +433,7 @@ main.build{--dk-head:140px}
    data, in the same box as the real thumbnail (128px, 16:9), so the real one replaces it without the rail moving. One quiet line says so. */
 .pv.drawn svg{display:block;width:100%;height:100%}
 .rail-note{margin:0 4px 4px;font-size:10px;line-height:1.25;color:var(--ink3)}
-.pv-chg{position:absolute;left:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
+.pv-chg{position:absolute;left:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--paper);color:var(--ink2);border:1px solid var(--nd-line,var(--soft-2))}
 .slide{aspect-ratio:16/9;width:100%;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
 .slide[data-cover-look] h2,.slide[data-cover-look] .foot{color:inherit}.slide[data-cover-look] .kick{color:var(--cover-kick)}
 .pslide[data-cover-look] h2,.pslide[data-cover-look] .foot{color:inherit}.pslide[data-cover-look] .kick{color:var(--cover-kick)}
@@ -732,6 +732,10 @@ body:has(.present.full) #toast{z-index:2147483001}
 .pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 12.5px var(--font-ui);color:var(--nd-ink)}
 .bview .ptext{font-size:15px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
 .pkeys{align-self:center;font:11px var(--font-mono);color:var(--nd-muted)}
+/* the line under the words right after a change: what the newest entry did, with its Undo in sight (History holds the rest) */
+.pstat{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.pstat .note{flex:1;min-width:0}
+.pstat .btn{min-height:44px}
 .prw,.pfix{display:grid;gap:8px;padding:10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-paper)}
 .prw label{font:600 12px var(--font-ui);color:var(--nd-ink)}
 .prw textarea{width:100%;box-sizing:border-box;min-height:48px;padding:6px 8px;border:1px solid var(--nd-line);border-radius:6px;background:var(--card);color:var(--ink);font:400 13px/1.45 var(--font-ui);resize:vertical}
@@ -4400,14 +4404,23 @@ var DeckBooth = (function () {
     });
     return out;
   }
+  /**
+   * Whether a part says other than the built deck (the files): its words now against the built words, and a source attached that the
+   * built part does not cite. Read from the text, never from whether an entry exists: an undo back to the built words is as built.
+   */
+  function partDiff(data, pid, bp) {
+    var now = partNow(data, pid), changed = now.text != null && cleanLine(now.text) !== cleanLine(bp.text);
+    var added = now.refs.filter(function (r) { return bp.refs.indexOf(r) < 0; });
+    return { now: now, changed: changed, added: added, unbuilt: changed || added.length > 0 };
+  }
   /** The slides whose words a person changed since the deck was built (a part that says other than the built deck): the rail and the stage say so. */
   function editedSlides(data) {
     var dk = deckOf(data), out = {}, seen = {};
     editsOf(data).forEach(function (e) {
       if (seen[e.part]) return;
       seen[e.part] = true;
-      var p = parsePart(e.part), bp = p ? builtPart(dk.slides[p.slide], e.part) : null, now = partNow(data, e.part);
-      if (bp && ((now.text != null && cleanLine(now.text) !== cleanLine(bp.text)) || now.refs.length)) out[p.slide] = true;
+      var p = parsePart(e.part), bp = p ? builtPart(dk.slides[p.slide], e.part) : null;
+      if (bp && partDiff(data, e.part, bp).unbuilt) out[p.slide] = true;
     });
     return out;
   }
@@ -4428,14 +4441,19 @@ var DeckBooth = (function () {
     // sources, not vouched) is held in Needs you, as the engine's numbers check holds it (validate.numbers_trace)
     var nums = DeckSources.figures(data, p.id, text);
     var unsourced = typed.filter(function (v) { return nums.some(function (r) { return r.figure === v && r.state === 'none'; }); });
-    var n = L.presented(isObj(deck.raw.slides) ? deck.raw : { order: [], slides: {} }).indexOf(p.slide), ax = L.appendixOf(deck.raw).ids.indexOf(p.slide);
-    var where = n >= 0 ? 'Slide ' + (n + 1) : ax >= 0 ? 'Appendix A' + (ax + 1) : 'The slide';
+    var where = slideLabel(deck, p.slide);   // 'Slide 04', as the rail, the stage's head and the slide view say it
+    if (where === 'A slide') where = 'The slide';
     var hist = now.list.slice().reverse().map(function (e, i) {
-      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: i === 0 };
+      // the newest entry is the one Undo takes back; when it is itself an undo, taking it back puts the change back (Redo)
+      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: i === 0, redo: i === 0 && e.op === 'undo' };
     });
+    // what the newest entry did, for the line under the words (and its Undo): words, a source attached, written again, an undo
+    var diff = partDiff(data, p.id, bp), last = now.last;
+    var lastDid = !last ? '' : last.op === 'undo' ? 'undo' : last.op === 'rewrite' ? 'rewrite'
+      : last.op === 'words' && arr(last.refs).length && cleanLine(last.after) === cleanLine(last.before) ? 'source' : last.op === 'words' ? 'words' : '';
     var basis = BASIS[bp.basis] ? BASIS[bp.basis][0] : bp.basis === 'sourced' || src.list.length ? 'From its sources' : '';
     return { kind: 'part', id: p.id, slide: { id: p.slide, label: where, title: str(sl.title || sl.section) }, eyebrow: '', title: text, label: bp.label,
-      text: text, built: bp.text, changed: now.text != null && cleanLine(now.text) !== cleanLine(bp.text), canEdit: !bp.chart, chart: bp.chart,
+      text: text, built: bp.text, changed: diff.changed, unbuilt: diff.unbuilt, lastDid: lastDid, basis: str(bp.basis), canEdit: !bp.chart, chart: bp.chart,
       sources: src.list, missing: src.missing, figures: figs, unsourced: unsourced, verified: verified,
       why: { basis: basis, requirements: requirementsOf(deck, sl.requirements) }, history: hist, rewrite: rewriteOf(data, p.id),
       // package 68: the line's sources as cards (DeckSources), its figures each with what backs it, and what Attach a source offers
@@ -4475,7 +4493,7 @@ var DeckBooth = (function () {
 
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS,
     parsePart: parsePart, builtPart: builtPart, partNow: partNow, editPatch: editPatch, undoPatch: undoPatch, rewritePatch: rewritePatch, rewriteOf: rewriteOf,
-    rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf,
+    rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, partDiff: partDiff, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf,
     sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha };
 })();
 
@@ -6695,7 +6713,7 @@ var DeckSources = (function () {
    */
   function railPreview(sid, chg, x, look, draft) {
     var k = L.railThumb(sid, thumbOk() ? THUMBS : null, PNGS);
-    var cs = (chg[sid] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') +
+    var cs = (chg[sid] ? chgChip() : '') +
       (draft ? '<span class="pv-draft" data-pic-draft title="A picture on this slide is not approved yet: it stays out of the client file">Draft picture</span>' : '');   // package 53
     if (k.kind === 'text') {
       var mf = L.miniForm(x), tt = THUMBS, dar = tt && (tt.w !== 1920 || tt.h !== 1080) ? ' style="aspect-ratio:' + tt.w + '/' + tt.h + '"' : '';   // the slide's own shape, as the real thumbnail
@@ -7070,7 +7088,8 @@ var DeckSources = (function () {
     var crumb = '<div class="pcrumb"><button type="button" class="pback" data-booth="whole" title="Back to the whole deck. Esc goes back one step.">← Deck</button><span aria-hidden="true">›</span>' +
       '<button type="button" class="plink" data-sel="slide:' + esc(m.slide.id) + '" title="' + esc(m.slide.title) + '">' + esc(m.slide.label) + '</button><span aria-hidden="true">›</span>' +
       '<span class="pname">' + esc(m.label) + (E ? ' · editing' : '') + '</span></div>';
-    var last = m.history[0], chips = bpills((m.changed ? [['Changed since built', 'warn']] : []).concat(last && last.did === 'Written again' ? [['Written again', 'plain']] : m.changed ? [['Your words', 'plain']] : []));
+    // the chips read the words now against the built words (DeckBooth.partDiff), never whether an entry exists: an undo back is as built
+    var chips = bpills((m.unbuilt ? [[NOT_IN_FILES, 'plain']] : []).concat(m.changed ? [[m.lastDid === 'rewrite' ? 'Written again' : 'Your words', 'plain']] : []));
     var acts = E
       ? '<div class="bv-acts"><button type="button" class="btn go" data-part-done="1">Done</button><button type="button" class="btn" data-part-cancel="1">Cancel</button><span class="pkeys">↵ Done · Esc Cancel</span></div>'
       : '<div class="bv-acts">' + (m.canEdit ? '<button type="button" class="btn go" data-part-edit="' + esc(m.id) + '" title="Write it here, on the slide (or double-click it)">Edit</button>' : '') +
@@ -7081,7 +7100,13 @@ var DeckSources = (function () {
       '<textarea id="rwNote" rows="2" maxlength="600" placeholder="For example: fewer words, warmer">' + esc(view.prwNote || '') + '</textarea>' +
       '<div class="u-row"><button type="button" class="btn go" data-part-rwgo="' + esc(m.id) + '"' + (busy || (rw && rw.status === 'waiting') ? ' disabled' : '') + '>Write it again</button><button type="button" class="btn" data-part-rwx="1">Cancel</button></div>' +
       '<p class="note">Only this line is written again. It keeps every figure and every source the line has.</p></div>' : '';
-    var rwLine = rw ? '<p class="note" role="status" data-part-rw-status="' + rw.status + '">' + (rw.status === 'waiting' ? 'Writing it again…' : rw.status === 'done' ? 'Written again by the Deck agent. History can undo it.' : 'Not written again: ' + esc(rw.message) + '.') + '</p>' : '';
+    // an ask under way or refused says so; a done one is the newest entry's line below (and only while it is the newest)
+    var rwLine = rw && rw.status !== 'done' ? '<p class="note" role="status" data-part-rw-status="' + rw.status + '">' + (rw.status === 'waiting' ? 'Writing it again…' : 'Not written again: ' + esc(rw.message) + '.') + '</p>' : '';
+    var did = m.lastDid, top = m.history[0];
+    var said = did === 'rewrite' ? 'Written again by the Deck agent.' : did === 'source' ? 'Source attached.' : did === 'words' ? 'Saved. The slide shows your words.'
+      : did === 'undo' ? (m.unbuilt ? 'Undone. It says what it said before.' : 'Back as built.') : '';
+    var stLine = said ? '<div class="pstat" role="status" data-part-status="' + did + '"><span class="note">' + said + '</span>' +
+      (top && top.undo && !E ? '<button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (top.redo ? 'Redo' : 'Undo') + '</button>' : '') + '</div>' : '';
     var one = m.unsourced.length === 1, nAttach = m.attach.reduce(function (n, g) { return n + g.items.length; }, 0);
     var attachBtn = '<button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (nAttach ? '' : ' disabled title="This deck holds no other source yet: bring in a brief or research, or attach a document, on Start"') + '>Attach a source</button>';
     var fix = m.unsourced.length ? '<div class="pfix" data-part-unsourced><p class="note"><b>' + esc(m.unsourced.join(', ')) + '</b> ' + (one ? 'was' : 'were') + ' typed by hand and nothing in this deck’s sources says ' + (one ? 'it' : 'them') + ', so ' + (one ? 'it stays' : 'they stay') + ' in Needs you. A figure goes to the client only with its source: attach the source that states ' + (one ? 'it' : 'them') + ', or vouch for ' + (one ? 'it' : 'them') + ' yourself.</p>' +
@@ -7090,13 +7115,14 @@ var DeckSources = (function () {
     var built = '<div data-part-built-from>' + partBuiltFrom(m, attachBtn) + '</div>';
     var why = bFold('data-part-why', 'Why this says it', '', bnote(m.why.basis ? m.why.basis + '.' : 'The deck builder wrote it for this slide.') +
       (m.why.requirements.length ? bnote('What it answers in the brief:') + blist(m.why.requirements.map(esc)) : bnote('No requirement of the brief rests on this line alone.')));
-    var hist = bFold('data-part-history', 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
+    // History is open while it holds anything, so Undo is in sight (it is also on the line under the words, right after a change)
+    var hist = bFold('data-part-history' + (m.history.length ? ' open' : ''), 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
       return '<div class="check"><span class="tick ok" aria-hidden="true">✓</span><span><b>' + esc(r.who) + '</b> · ' + esc(r.did) + (r.note ? ' <span class="note">(“' + esc(r.note) + '”)</span>' : '') +
         '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span></span></div>' +
-        (r.undo && !E ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">Undo</button></div>' : '');
+        (r.undo && !E ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (r.redo ? 'Redo' : 'Undo') + '</button></div>' : '');
     }).join('') : bnote('Nothing changed on this line yet.')) + '</div>');
     return '<section class="bview" data-booth-view="part" data-part-view="' + esc(m.id) + '" aria-label="What you picked">' + crumb + chips +
-      '<p class="ptext" data-part-text>' + esc(m.text) + '</p>' + acts + rwPanel + rwLine + fix + bsec('Built from', built) + why + hist + '</section>';
+      '<p class="ptext" data-part-text>' + esc(m.text) + '</p>' + acts + rwPanel + rwLine + stLine + fix + bsec('Built from', built) + why + hist + '</section>';
   }
   /** The part view's buttons. True when the click was one of them. */
   function partClick(s, a) {
@@ -7126,9 +7152,11 @@ var DeckSources = (function () {
     if (a.partUndo) {
       var up = DB.undoPatch(s.raw, p.id, bp.text, meNow(), now(), editId('ed'));
       if (!up) return true;
+      var redo = !!(cur.last && cur.last.op === 'undo');
       PENDING.edits.push(up.review.edits[up.review.edits.length - 1]);
-      put(up, 'undo on ' + p.id, 'puts back what the line said before');
-      toast('Undone. The slide shows the words it had before.');
+      put(up, (redo ? 'redo on ' : 'undo on ') + p.id, redo ? 'puts the change back' : 'puts back what the line said before');
+      var after = DB.model(d().raw, { kind: 'part', id: p.id, slide: p.slide });   // what the line says now, read against the built words
+      toast(redo ? 'Redone. The change is back on the slide.' : after && !after.unbuilt ? 'Back as built.' : 'Undone. The slide shows the words it had before.');
       render();
       return true;
     }
@@ -7244,7 +7272,7 @@ var DeckSources = (function () {
     var s1 = real ? null : slideHtml(id, s, n, ids.length);
     var stage = real
       ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" data-parts role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
-          (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
+          (chg[id] ? chgChip() : '') + '</div>'
       : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + draftChip + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
     return '<main class="review' + boothOff() + '">' + nav +
@@ -7379,6 +7407,9 @@ var DeckSources = (function () {
   function bpick(ref, label, note) { return '<button type="button" class="bpick" data-sel="' + esc(ref) + '"><b>' + esc(label) + '</b>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</button>'; }
   function bpills(list) { return list.length ? '<div class="u-row">' + list.map(function (p) { return '<span class="pill ' + p[1] + '">' + esc(p[0]) + '</span>'; }).join('') + '</div>' : ''; }
   var NO_CITE = 'It cites nothing: its lines are labelled creative, opinion or proposal.';
+  // A slide or a line whose words differ from the built deck: neutral grey (amber is for problems and Assumed), in the same words everywhere.
+  var NOT_IN_FILES = 'Not in the files yet';
+  function chgChip() { return '<span class="pv-chg" data-changed-since-built title="The slide shows your change. The downloads get it when you update the files.">Not in the files yet</span>'; }
   var LINE_HINT = 'Click a statement or figure on the slide for what that line rests on.';   // package 65: each line's own sources open with the line
   /** One view, drawn from DeckBooth.model. */
   function boothView(m, s, scr) {
@@ -8279,7 +8310,7 @@ var DeckSources = (function () {
   /** The Booth's view of one picture: its state, Approve, the controls (picPanel) and the one spend line. */
   function picturePartView(s, id, ids) {
     var pic = view.pic, ref = pic.slide + '.' + pic.slot, sl = s.deck && s.deck.slides && s.deck.slides[id] || {};
-    var at = (ids || []).indexOf(id), where = at >= 0 ? 'Slide ' + (at + 1) : 'Appendix slide';
+    var at = (ids || []).indexOf(id), where = at >= 0 ? 'Slide ' + String(at + 1).padStart(2, '0') : 'Appendix slide';   // 'Slide 04', as everywhere else
     var pa = L.pictureApprovals(s.raw), it = (pa.bySlide[id] || []).filter(function (x) { return x.ref === ref; })[0] || null, busy = picBusy();
     var name = it ? picPlace(s, it, (pa.bySlide[id] || []).indexOf(it), (pa.bySlide[id] || []).length) : 'Picture';
     var crumb = '<div class="pcrumb"><button type="button" class="pback" data-picback="1" title="Back to the whole deck (Esc)">← Deck</button><span aria-hidden="true">›</span>' + (at >= 0 || L.own(s.deck && s.deck.slides || {}, id) ? '<button type="button" class="plink" data-sel="slide:' + esc(id) + '" title="Back to the slide (Esc)">' + esc(where) + '</button>' : '<span>' + esc(where) + '</span>') + '<span aria-hidden="true">›</span><span class="pname">' + esc(name) + '</span></div>';
