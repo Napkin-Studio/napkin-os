@@ -630,6 +630,11 @@ body:has(.present.full) #toast{z-index:2147483001}
 .bst-t{flex:none;font:400 11px var(--font-mono);color:var(--nd-muted);text-align:right}
 .bneeds{padding:2px 0 2px 12px;border-left:2px solid var(--nd-warn);font-size:13px;line-height:1.5}
 .bneeds-h{font-weight:600;color:var(--warn-fg);margin-bottom:2px}
+.bupd{display:grid;gap:6px;padding:2px 0 2px 12px;border-left:2px solid var(--ag-act,var(--create));font-size:13px;line-height:1.5}
+.bupd.bad{border-left-color:var(--nd-warn)}
+.bupd-h{margin:0;font-weight:600;color:var(--nd-ink)}
+.bupd.bad .bupd-h{color:var(--warn-fg)}
+.bupd .note{margin:0}
 .bneeds ul{list-style:none;display:grid;gap:0}
 .bneeds>ul>li{display:flex;align-items:baseline;gap:8px;min-width:0;overflow-wrap:anywhere;color:var(--nd-ink-soft)}
 .bneeds>ul>li>span:first-child{padding:3px 0}
@@ -4629,9 +4634,29 @@ var DeckSlide = (function () {
     return rows.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }).map(function (r) { return { text: r.text, when: r.when }; });
   }
 
+  // ── Update the files: the person's changes the files in Downloads do not hold yet ──
+  /**
+   * The person's changes on built slides newer than the last build: each entry of review.edits (a line, a note, an undo, Make this slide
+   * again), review.rewrites (Write it again) and review.appendix (a move) whose id the build that made the files did not take in. The engine
+   * stamps those ids on deck.meta.built_review (engine/deck/server.py built_review); a deck built before it has no stamp, so every change
+   * counts until it is built again. A line written again is one change (its ask and its recorded entry share an id).
+   * Returns { total, edits, rewrites, appendix, stamped }. Never throws.
+   */
+  function unbuilt(data) {
+    var b = deckOf(data).meta.built_review, done = {}, seen = {}, n = { edits: 0, rewrites: 0, appendix: 0 };
+    if (isObj(b)) ['edits', 'rewrites', 'appendix'].forEach(function (k) { arr(b[k]).forEach(function (id) { done[str(id)] = true; }); });
+    var count = function (k, list) {
+      list.forEach(function (e) { var id = str(e.id); if (!id || seen[id]) return; seen[id] = true; if (!done[id]) n[k]++; });
+    };
+    count('edits', editsOf(data));
+    count('rewrites', arr(reviewOf(data).rewrites).filter(isObj));
+    count('appendix', movesOf(data));
+    return { total: n.edits + n.rewrites + n.appendix, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, stamped: isObj(b) };
+  }
+
   return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
     notesNow: notesNow, notesPatch: notesPatch, undoNotesPatch: undoNotesPatch, builtFrom: builtFrom, whyOf: whyOf, layoutOf: layoutOf, layoutPatch: layoutPatch,
-    history: history, NOTE_MAX: NOTE_MAX };
+    history: history, unbuilt: unbuilt, NOTE_MAX: NOTE_MAX };
 })();
 </script>
 
@@ -4644,7 +4669,17 @@ var DeckSlide = (function () {
   // ── host contract (same as the other apps) ────────────────────────────
   function data() { return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 3200); }
+  function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); t._drawn = DRAWN; clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 3200); }
+  /**
+   * A toast belongs to where it was said: moving to another place (another screen, slide, Booth view or picture) takes away one said before
+   * the last drawing, so 'Saved…' on a line does not sit over the picture view. One said by the action that moves (drawn since) stays.
+   */
+  var DRAWN = 0, PLACE = null;
+  function toastLeaves(place) {
+    var t = document.getElementById('toast');
+    if (PLACE !== null && place !== PLACE && t && typeof t._drawn === 'number' && t._drawn < DRAWN) { t.classList.remove('on'); clearTimeout(t._t); }
+    PLACE = place; DRAWN += 1;
+  }
   /**
    * What the host handed back with a reply (reply.clan.data): only its `upstream` snapshot, which is all an attach update changes. The page's
    * copy has no revision to compare, so taking the whole document would let an older reply wipe an edit saved while the update was in flight.
@@ -4655,8 +4690,11 @@ var DeckSlide = (function () {
   }
   function put(obj, action, rationale) {
     if (!window.clan || !window.clan.patchData) { toast('No host bridge: changes are not being saved.'); return Promise.resolve(); }
-    return window.clan.patchData(obj, { actor: 'human', action: action, rationale: rationale || '', pinned: false });
+    var w = window.clan.patchData(obj, { actor: 'human', action: action, rationale: rationale || '', pinned: false });
+    LAST_PUT = Promise.resolve(w).catch(function () { /* a refused write says so itself */ });   // Update the files starts after it
+    return w;
   }
+  var LAST_PUT = null;
 
   // View state only. Anything the document should keep is written with put().
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
@@ -6283,7 +6321,9 @@ var DeckSlide = (function () {
   var PICS = {}, PICS_KEY = null, COVER_LOGO = '', PICVIEW = null;
   function picsKey(s) {
     var a = s.raw && s.raw.deck && s.raw.deck.assets, p = s.raw && s.raw.production && s.raw.production.picks;
-    return Object.keys(a || {}).sort().join(',') + '|' + (Array.isArray(p) ? p.map(function (x) { return x && x.key; }).join(',') : '') + '|' + ((s.run && s.run.state) || '');
+    var meta = s.raw && s.raw.deck && s.raw.deck.meta || {};   // Update the files: a build that lands while the page saw no 'building' still draws its own deck.html
+    return Object.keys(a || {}).sort().join(',') + '|' + (Array.isArray(p) ? p.map(function (x) { return x && x.key; }).join(',') : '') + '|' + ((s.run && s.run.state) || '') +
+      '|' + String(meta.built_at || '') + '|' + JSON.stringify(meta.built_review || null);
   }
   /** Fetch the built deck.html once per built deck and keep its pictures; the preview and the picker draw them. Any failure leaves letters and text. */
   function loadPictures(s) {
@@ -6469,8 +6509,8 @@ var DeckSlide = (function () {
   // Review's stage (data-parts; Full screen's stays inert) takes clicks: a part (render_web's data-part) opens its view in the Booth, the
   // slide around the parts opens the slide's view; a click elsewhere goes back one step, as Esc does. Edit (or a double-click) writes the
   // part in place on the slide, as a beat is written: Done or Enter saves, a click elsewhere saves, Esc puts back what was there. Every save
-  // appends a words entry to review.edits; the slide shows the person's words at once (Changed since built) and the deck takes them at its
-  // next build. Owner (2026-12-06): no keep-lock, no ask-first: every change is logged and done as told, and History can undo it.
+  // appends a words entry to review.edits; the slide shows the person's words at once (Changed since built) and Update the files, in the
+  // whole-deck Booth, puts them in the downloads (updateRow). Owner (2026-12-06): no keep-lock, no ask-first: every change is logged and done as told, and History can undo it.
   var PEDIT = null, PENDING = { edits: [], rewrites: [] }, RW_SENT = {}, ME = '', editSeq = 0;
   var RW_LIVE = 'Writing a line again needs a live run: this deck is a recorded run.';
   // :host raises these over the shared sheet's .slide{pointer-events:none!important} (an adopted sheet comes after a <style> in the cascade)
@@ -6672,7 +6712,7 @@ var DeckSlide = (function () {
     if (pp) {
       PENDING.edits.push(pp.review.edits[pp.review.edits.length - 1]);
       put(pp, 'edit ' + E.part, E.label + ': the person’s own words on the slide');
-      toast('Saved. The slide shows your words now; the deck takes them when it is built again.');
+      toast('Saved. The slide shows your words now. To put them in the downloads, go back to the whole deck and press Update the files.');
     }
     render();
     return true;
@@ -6918,7 +6958,7 @@ var DeckSlide = (function () {
     var first = ny.total && firstRef ? '<button type="button" class="bfirst" data-sel="' + esc(firstRef) + '">Go to the first one</button>' : '';
     var checks = ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '';
     var held = DB.model(s.raw, null), cards = L.gapView(s.intake).questions.filter(function (q) { return q.kind === 'supply'; }), c = L.confirmList(s.raw);
-    return bPlain([bState([st.word, st.tone], ids.length === 1 ? '1 slide' : ids.length + ' slides'), bNeedsAll(ny, s), bAct(button, esc(why), first), checks,
+    return bPlain([bState([st.word, st.tone], ids.length === 1 ? '1 slide' : ids.length + ' slides'), updateRow(s), bNeedsAll(ny, s), bAct(button, esc(why), first), checks,
       cards.length ? bFold('data-supply-fold' + (ny.supply ? ' open' : ''), 'To supply', ny.supply + ' to supply',
         bnote('The deck never invents these. Give them here and the slide fills when the deck is built again.') + cards.map(supplyCard).join('')) : '',
       c.total ? bFold('data-confirm-fold', 'To verify', c.verified + ' of ' + c.total + ' verified', confirmPanel(s, true, true)) : '',
@@ -6926,6 +6966,45 @@ var DeckSlide = (function () {
         held.reserve.map(function (x) { return heldRow(s, x.ref, x.label, x.note); }).join('')) : '',
       picLine(), L.pictureApprovals(s.raw).held && ny.total ? '' : picApprovalLine(s), picLimitLine(s), noPicsLine(s), historyFold(s),   // package 53: once all are approved, the line still says so
       bHint('Pick a slide in the rail, a check under the slide, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
+  }
+  // ── Update the files (owner, 2026-12-06): a hand edit shows on the slide at once, but the PowerPoint, the web deck and the client copy are
+  // the last build's. Only while the person has changes newer than that build (DeckSlide.unbuilt), the whole-deck Booth says how many with
+  // ONE button that builds the deck again through the usual run (build_deck): every paid step is reused, the sign-offs and picture
+  // approvals stand, and only the steps after the edits run (apply them, fit, check, draw the files). While a build runs the row shows its
+  // progress; a failed one keeps every change and says so, with Try again. No price on the button. ──
+  var UPD_OFF = 'Updating the files needs the deck builder, and this workspace is not connected to it.';
+  function changesWord(n) { return n === 1 ? '1 change of yours is' : n + ' changes of yours are'; }
+  function updateRow(s) {
+    var u = DeckSlide.unbuilt(s.raw), n = u.total;
+    if (!n) return '';
+    var busy = !!view.updSending || !!(JOB && BUSY_JOB[JOB.state]) || s.run.state === 'building';
+    var failed = !busy && ((JOB && JOB.state === 'failed') || s.run.state === 'failed');
+    if (busy) {
+      var ds = L.deckStatus(s.run);
+      return '<div class="bupd" data-update-files="running" role="status" aria-live="polite"><p class="bupd-h">Putting your ' + (n === 1 ? 'change' : n + ' changes') + ' into the files…</p>' +
+        '<p class="note">' + esc(ds.key === 'building' && ds.step ? 'Step ' + ds.step + ' of ' + ds.of + '. ' : '') + 'The deck stays here while it builds; the downloads change when it is done.</p></div>';
+    }
+    if (failed) {
+      var why = (JOB && JOB.state === 'failed' && JOB.error) || (s.run.error && s.run.error.message) || '';
+      return '<div class="bupd bad" data-update-files="failed" role="alert"><p class="bupd-h">The files could not be updated</p>' +
+        '<p class="note">Your ' + (n === 1 ? 'change is' : n + ' changes are') + ' kept: the slides show ' + (n === 1 ? 'it' : 'them') + ' and nothing was lost. The downloads still hold the last build.</p>' +
+        (why ? '<p class="note u-small" data-update-why>What stopped it: ' + esc(String(why).slice(0, 300)) + '</p>' : '') +
+        '<div class="bv-acts"><button type="button" class="btn go" data-update-files-go="1">Try again</button></div></div>';
+    }
+    var off = MW.configured === false;
+    return '<div class="bupd" data-update-files="ready"><p class="bupd-h">' + changesWord(n) + ' not in the downloads yet</p>' +
+      '<p class="note">The slides show ' + (n === 1 ? 'it' : 'them') + '. The PowerPoint, the web deck and the client copy still hold the last build.</p>' +
+      '<div class="bv-acts"><button type="button" class="btn go" data-update-files-go="1"' + (off ? ' disabled title="' + esc(UPD_OFF) + '"' : '') + '>Update the files</button></div></div>';
+  }
+  /** Update the files, pressed (or Try again): the deck builds again through the usual run, once every change this page wrote has reached the document. */
+  function updateFiles() {
+    if (view.updSending || (JOB && BUSY_JOB[JOB.state])) { toast('The deck builder is still working on this deck.'); return; }
+    if (!mwOn()) { toast(UPD_OFF); return; }
+    if (PEDIT && !commitPartEdit()) return;   // the words being written go in first
+    view.updSending = true; view.screen = 'review';   // the person stays on the deck; the row and the Booth's agent show the build
+    toast('Updating the files with your changes. The deck stays here while it builds.');
+    render();
+    Promise.resolve(LAST_PUT).then(function () { view.updSending = false; startBuild(); render(); });
   }
   /** History, a short fold at the foot of the Booth: what a person, and the deck builder at a sign-off it passed itself (package 39), decided on this deck. */
   function historyFold(s) {
@@ -7138,7 +7217,7 @@ var DeckSlide = (function () {
         said = 'Layout changed. The deck builds again to draw it.';
       } else if (k === 'notes-save') {
         p = SL.notesPatch(data(), sid, text, by, at); act = 'speaker notes ' + sid; why = 'written by hand';
-        said = 'Saved. Your notes go into the speaker notes when the deck builds again.';
+        said = 'Saved. To put your notes in the downloads, go back to the whole deck and press Update the files.';
         view.notesEd = null; view.notesDraft = null;
         if (!p) return render();   // nothing changed: the editor closes
       } else if (k === 'notes-undo') {
@@ -7392,6 +7471,7 @@ var DeckSlide = (function () {
     // The build finished while the person watched Build: Review opens by itself, once per build, on the same page (package 59).
     if (s.run.state !== 'done') view.autoOpened = false;
     else { if (scr === 'build' && !view.autoOpened) { view.screen = 'review'; scr = 'review'; } view.autoOpened = true; }
+    toastLeaves([scr, view.slide, view.sel, view.picPart && view.pic ? view.pic.slide + '.' + view.pic.slot : '', view.full ? 'full' : ''].join('|'));
     var ae = document.activeElement, focusId = ae && ae.id && /^(qt_|ptext$|client$|project$|agency$)/.test(ae.id) ? ae.id : '';
     var selS = focusId ? ae.selectionStart : null, selE = focusId ? ae.selectionEnd : null;
     var focusSel = focusId ? '' : focusAgain(ae);
@@ -7898,6 +7978,7 @@ var DeckSlide = (function () {
     if ((a.partDone || a.partCancel || a.partEdit || a.partRw || a.partRwgo || a.partRwx || a.partSrc || a.partVouch || a.partRef || a.partUndo) && partClick(s, a)) return;   // package 65: the part view
     if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
     if (a.boothGo === 'signoff') return boothToSignoff();   // booth-plain: Go to the sign-off, from Build's Needs you
+    if (a.updateFilesGo) return updateFiles();   // Update the files (or Try again), in the whole-deck Booth
     if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno ||
         a.propEdit || a.propDone || a.propCancel)) {
       var st = view.story;   // gate 1's storyline (deck-beat-editor): each change is saved as the person's run.storyline_edit
