@@ -237,3 +237,9 @@
 /* A size's type and safe area over its plate (features/art-director.clan, slice B): seen, never painted or applied. */
 .ie-sizeover { position: absolute; inset: 0; pointer-events: none; }
 .ie-sizeover .ie-tl { outline: 1px dashed rgba(255, 255, 255, 0.7); outline-offset: 1px; }
+
+/* Make N changes (features/claude-layer.clan item 11): a mask's own words, a plan's waiting steps and its note. */
+.ie-mwords { font-size: 11.5px; }
+.ie-wait { margin-left: 6px; font: 600 10.5px var(--f-mono); text-transform: uppercase; letter-spacing: 0.04em; }
+.ie-jobrow.ie-plan-note { flex-basis: 100%; padding: 0 4px 3px 6px; font-size: 12px; color: var(--ink2); }
+.ie-plan-hint { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.4; }
