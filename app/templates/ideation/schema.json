@@ -2597,6 +2597,15 @@
         },
         "speaker": {
           "$ref": "#/definitions/id_person"
+        },
+        "size": {
+          "type": "string",
+          "enum": [
+            "s",
+            "m",
+            "l"
+          ],
+          "description": "The cards' size on the board of cards: small, medium (the default) or large, to read a card without opening it (round two)."
         }
       },
       "description": "How the board looks, not what it says: no reason needed, one rolling entry (x-clan-appearance)."

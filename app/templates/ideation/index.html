@@ -924,18 +924,18 @@ body{padding-bottom:0;overflow:hidden}
 .node[data-kind="research"]{background:var(--card);border-color:var(--line-strong);color:var(--ink)}
 .node[data-kind="research"] .lbl,.node[data-kind="research"] .node-m{color:var(--muted)}
 /* The research node is 70px: its title on one line, or its facts line is cut (the live walk, 2026-12-05). */
-.node[data-kind="research"] .node-p{-webkit-line-clamp:1}
+.node[data-kind="research"] .node-p,.node[data-kind="brief"] .node-p{-webkit-line-clamp:1}
 .node[data-linked="no"]{background:transparent;border:1.5px dashed var(--muted);box-shadow:none;color:var(--ink)}
 .node[data-linked="no"] .lbl,.node[data-linked="no"] .node-m{color:var(--muted)}
 .node[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ag-act),var(--shadow-card)}
 
 /* an insight: found by an agent from the brief and the research, and it says which facts */
-.ib-ins{position:absolute;left:var(--x);top:var(--y);width:200px;height:86px;z-index:2;display:flex;flex-direction:column;gap:3px;padding:7px 10px;text-align:left;border:1px solid var(--te);border-radius:6px;background:color-mix(in srgb,var(--te) 7%,var(--card));box-shadow:var(--shadow-card);color:var(--ink)}
+.ib-ins{position:absolute;left:var(--x);top:var(--y);width:var(--w,200px);height:var(--h,86px);z-index:2;display:flex;flex-direction:column;gap:3px;padding:7px 10px;text-align:left;border:1px solid var(--te);border-radius:6px;background:color-mix(in srgb,var(--te) 7%,var(--card));box-shadow:var(--shadow-card);color:var(--ink)}
 .ib-ins .lbl{color:color-mix(in oklab,var(--te) 78%,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib-ins-t{font:400 12.5px/1.26 var(--font-serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ib-ins .chips{margin-top:auto;flex-wrap:wrap;max-height:18px;overflow:hidden}
 .ib-ins[aria-pressed="true"],.ib-ins[data-lit="yes"]{box-shadow:0 0 0 2px var(--ag-act),var(--shadow-card)}
-.ib-hint{position:absolute;left:var(--x);top:var(--y);width:200px;min-height:86px;padding:9px 11px;border:1.5px dashed var(--muted);border-radius:6px;font-size:13px;line-height:1.35;color:var(--muted)}
+.ib-hint{position:absolute;left:var(--x);top:var(--y);width:260px;min-height:64px;padding:9px 11px;border:1.5px dashed var(--muted);border-radius:6px;font-size:13px;line-height:1.35;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .ib-chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border:1px solid var(--chip-line);border-radius:4px;background:var(--paper);font:800 9.5px var(--font-ui);letter-spacing:.04em;color:var(--ink-soft);white-space:nowrap}
 .ib-chip[data-sug="yes"]{border-style:dashed;border-color:var(--ink-soft);background:transparent}
@@ -946,6 +946,18 @@ body{padding-bottom:0;overflow:hidden}
 .ib-src-k .clf-cite{max-width:180px;overflow:hidden;text-overflow:ellipsis}
 
 /* the lines: a build stays joined to what it was built on, in the maker's colour; dashed to the insight a selected card came from */
+/* the board of cards scrolls inside its view (round two); the scene keeps its scale and the sizer gives the scroll its extent */
+.view[data-scroll="yes"]{overflow:auto;overscroll-behavior:contain}
+.view[data-scroll="yes"] .scene{--px:0px;--py:0px}
+.sizer{position:relative}
+/* "From the room": the room's own cards, a group without an insight */
+.ib-ghead{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:26px;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:0 2px;border-bottom:1px solid var(--line-strong);font:800 10.5px var(--font-ui);letter-spacing:.06em;color:var(--muted)}
+.ib-ghead .lbl{color:var(--ink)}
+/* card sizes (board_look.size): readable without opening the card */
+.scene[data-size="m"] .card-t{font-size:15px;-webkit-line-clamp:3}
+.scene[data-size="l"] .card-t{font-size:16.5px;line-height:1.32;-webkit-line-clamp:4}
+.scene[data-size="m"] .ib-ins-t{font-size:13.5px;-webkit-line-clamp:3}
+.scene[data-size="l"] .ib-ins-t{font-size:14.5px;-webkit-line-clamp:4}
 .wire{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:0;z-index:1;border-top:1.5px solid color-mix(in srgb,var(--ac) 62%,var(--line));transform-origin:0 0;transform:rotate(var(--a));pointer-events:none}
 .wire[data-hot="yes"]{border-top:2.5px solid var(--ag-act)}
 .wire[data-dash="yes"]{border-top-style:dashed}
@@ -1045,6 +1057,10 @@ body{padding-bottom:0;overflow:hidden}
 .ib-edge span{writing-mode:vertical-rl;font:800 10.5px var(--font-ui);letter-spacing:.1em;text-transform:uppercase}
 .ib-status{flex:none;margin:12px 18px 0;padding:10px 12px;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .ib-status[data-tone="bad"]{border-color:var(--alert)}
+/* the agent at work (NapkinRoles.side, as Brief and Research): the Booth's top, edge to edge, then Stop */
+.ib-work{flex:none;margin:0 0 4px}
+.ib-work .side-agent{--side-bleed:18px}
+.ib-work .ib-row2{margin:8px 18px 0}
 .ib-sphere{flex:none;position:relative;width:22px;height:22px;border-radius:50%;background:var(--ac,var(--te-fill))}
 .ib-sphere::after{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid rgba(255,255,255,.8)}
 .ib-status[data-on="work"] .ib-sphere::after{border-top-color:transparent;animation:nk-spin 1.1s linear infinite}
@@ -1091,13 +1107,8 @@ body{padding-bottom:0;overflow:hidden}
 .crew-r[data-on="yes"] i{animation:nk-pulse 1.1s ease-out infinite}
 /* the client's model for ideas (features/ideation-fable-consent.clan): a switch, its words beside it */
 .ib-model{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.ib-model .who{font:600 13px var(--font-ui);margin:0 0 6px}
-.ib-switch{display:grid;grid-template-columns:34px minmax(0,1fr);gap:9px;align-items:start;width:100%;padding:0;border:0;background:none;text-align:left;font:600 13px/1.3 var(--font-ui);color:var(--ink)}
-.ib-switch::before{content:"";box-sizing:border-box;width:32px;height:18px;border-radius:9px;border:1.5px solid var(--line-strong);background:radial-gradient(circle at 8px 50%,var(--muted) 5px,transparent 5.5px),var(--paper);transition:background .15s,border-color .15s}
-.ib-switch[aria-checked="true"]::before{border-color:var(--ag-act);background:radial-gradient(circle at 22px 50%,var(--ag-act-ink) 5px,transparent 5.5px),var(--ag-act)}
-.ib-switch:focus-visible{outline:2px solid var(--ag-act);outline-offset:3px;border-radius:6px}
-.ib-switch:disabled{opacity:.55}
-@media (prefers-reduced-motion:reduce){.ib-switch::before{transition:none}}
+.ib-model .who{font:800 10.5px var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 7px}
+.ib-model .seg{margin-bottom:6px}
 .ib-src{display:grid;gap:3px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:13.5px;line-height:1.38}
 .ib-src-k{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ib-src .clf{font-size:13.5px}
@@ -1156,6 +1167,69 @@ var IdeationLayout = (function () {
   var FLOOR_STEPS = 16;
   /** The largest a presented board grows to (Present: the board alone, for a room's screen). */
   var PRESENT_MAX = 1.5;
+  /* The board of cards (round two, owner 2026-12-06): every insight is a green card heading a group of the cards that grew from it, the
+     room's own cards a group of their own; groups fill the board left to right and wrap, and the board scrolls instead of shrinking. Cards
+     come in three sizes, so one can be read without opening it. */
+  var SIZES = { s: { w: 164, h: 78, head: 86 }, m: { w: 208, h: 104, head: 104 }, l: { w: 260, h: 150, head: 128 } };
+  var COL_GAP = 24, ROW_GAP = 14, GROUP_GAP = 26, STRIP_H = 64, ROOM_HEAD = 26, INDENT = 12;
+  var GROUP_TOP = TOP + STRIP_H + 18;
+  function sizeOf(k) { return SIZES[k] || SIZES.m; }
+  /* The brief and the research: a slim strip across the top of the board. */
+  function nodesOf(W) { var w = Math.max(220, Math.min(340, Math.floor((W - 48) / 2))); return [{ id: 'brief', x: 16, y: TOP, w: w, h: STRIP_H }, { id: 'research', x: 32 + w, y: TOP, w: w, h: STRIP_H }]; }
+
+  /**
+   * The groups of the board of cards, packed into columns: each group goes in the column that ends highest, so the board fills across before
+   * it grows down. groups: [{id, head (height above its cards), items}] in order. Returns {cols, at: {groupId: {x, y, h}}, cards:
+   * {id: {x, y, depth}}, joins, H}.
+   */
+  /** One group's cards, one beneath another: each card, then what was built on it (depth first), so a build sits right under its card. */
+  function stackTree(items) {
+    var here = {}, kids = {}, roots = [], pos = {}, joins = [], row = 0, seen = {};
+    items.forEach(function (i) { here[i.id] = true; });
+    items.forEach(function (i) { if (i.parent && here[i.parent] && i.parent !== i.id) (kids[i.parent] = kids[i.parent] || []).push(i); else roots.push(i); });
+    function lay(i) {
+      if (seen[i.id]) return; seen[i.id] = true;
+      pos[i.id] = { col: 0, row: row }; row += 1;
+      var ks = (kids[i.id] || []).filter(function (k) { return !seen[k.id]; });
+      if (ks.length) joins.push({ parent: i.id, style: 'under', rows: ks.map(function (k) { return [k.id]; }) });
+      ks.forEach(lay);
+    }
+    roots.forEach(lay);
+    items.forEach(function (i) { if (!seen[i.id]) lay(i); });
+    return { pos: pos, joins: joins, rows: row };
+  }
+
+  /** The largest zoom, at most 100% and at least 30%, at which the whole board of cards fits a vw by vh screen (laid out for that zoom). */
+  function fitZoom(groups, vw, vh, z, dock) {
+    for (var k = 0; k <= 70; k += 1) {
+      var f = 1 - k * 0.01, p = packGroups(groups, vw / f, z);
+      if ((p.H + dock / f + 16) * f <= vh) return f;
+    }
+    return 0.3;
+  }
+
+  function packGroups(groups, W, z) {
+    var cols = Math.max(1, Math.floor((W - 32 + COL_GAP) / (z.w + COL_GAP))), heights = [], at = {}, cards = {}, joins = [];
+    /* The columns share the width: what is left over widens them a little (up to a third), so the board has no empty strip on its right. */
+    var cw = Math.max(z.w, Math.min(Math.round(z.w * 4 / 3), Math.floor((W - 32 - (cols - 1) * COL_GAP) / cols)));
+    for (var c = 0; c < cols; c += 1) heights.push(0);
+    groups.forEach(function (g) {
+      var tree = stackTree(g.items), byId = {}, depth = {};
+      g.items.forEach(function (i) { byId[i.id] = i; });
+      var depthOf = function (id) { if (depth[id] != null) return depth[id]; var i = byId[id], d = 0, seen = {}; while (i && i.parent && byId[i.parent] && !seen[i.id]) { seen[i.id] = 1; d += 1; i = byId[i.parent]; } depth[id] = d; return d; };
+      var h = g.head + (g.items.length ? 10 + tree.rows * (z.h + ROW_GAP) - ROW_GAP : 0), col = 0;
+      for (var k = 1; k < cols; k += 1) if (heights[k] < heights[col]) col = k;
+      var x = 16 + col * (cw + COL_GAP), y = GROUP_TOP + heights[col];
+      at[g.id] = { x: x, y: y, w: cw, h: h };
+      g.items.forEach(function (i) {
+        var p = tree.pos[i.id] || { row: 0 }, d = Math.min(1, depthOf(i.id));
+        cards[i.id] = { x: x + d * INDENT, y: y + g.head + 10 + p.row * (z.h + ROW_GAP), depth: d };
+      });
+      joins = joins.concat(tree.joins);
+      heights[col] += h + GROUP_GAP;
+    });
+    return { cols: cols, cw: cw, at: at, cards: cards, joins: joins, H: GROUP_TOP + Math.max.apply(null, heights.concat([0])) };
+  }
 
   /** How n rows share a height: the usual card while it fits, then closer with no chips, then one line each. */
   function share(n, room, pitch0, h0, mode0) {
@@ -1327,15 +1401,31 @@ var IdeationLayout = (function () {
     var maxLane = lanes.reduce(function (m, t) { return Math.max(m, inLane(t).length); }, 0);
     var trayH = unfiled.length > 0 ? TRAY_H : TRAY_EMPTY;
     var s0 = 1, W = vw, H = vh, dock = DOCK, tree = { pos: {}, joins: [], rows: 0 }, laneW = 200, laneRoom = 300, nl = Math.max(1, lanes.length);
+    var z = sizeOf(o.size), insIds = Array.isArray(o.insights) ? o.insights.slice() : [], pack = null, groups = [], fitAt = 0;
+    if (board) {
+      /* The groups: the room's own cards first (when there are any), then one per insight, each with the cards whose first card grew from it. */
+      var home = {}, room = [];
+      insIds.forEach(function (id) { home[id] = []; });
+      items.forEach(function (i) { if (i.group && home[i.group]) home[i.group].push(i); else room.push(i); });
+      if (room.length || !insIds.length) groups.push({ id: '#room', head: ROOM_HEAD, items: room });
+      insIds.forEach(function (id) { groups.push({ id: id, head: z.head, items: home[id] }); });
+    }
     // Present (the board alone, for the room): no typing bar to keep room for, and the board may grow to half as big again when it fits.
     var top = o.present ? PRESENT_MAX : 1, steps = Math.round((top - (1 - FLOOR_STEPS * 0.025)) / 0.025), dock0 = o.present ? 12 : DOCK;
     for (var k = 0; k <= steps; k += 1) {
       s0 = top - k * 0.025; W = vw / s0; H = vh / s0; dock = dock0 / s0;
       if (board) {
-        var cols = Math.max(2, Math.floor((W - IDEAS_X - 16 + (PITCH_X - CARD_W)) / PITCH_X));
-        tree = arrangeTree(items, cols);
-        var leftBottom = nIns ? INS.y + nIns * INS.dy : INS.y + INS.h + 8;
-        if (TOP + tree.rows * PITCH_Y <= H - dock && leftBottom <= H - 6) break;
+        /* Never shrunk to fit: the board scrolls. Only Present grows it, while it still fits the screen. */
+        pack = packGroups(groups, W, z);
+        if (!o.present || pack.H + dock <= H || s0 <= 1) {
+          if (!o.present) {
+            /* Laid out for the width it has at this zoom, so zooming out shows more columns, not an empty strip; Fit all is the largest zoom
+               (at most 100%) at which the whole board fits the screen. */
+            var zf = o.fit ? fitZoom(groups, vw, vh, z, dock0) : (o.zoom > 0 ? o.zoom : 1);
+            s0 = 1; W = vw / zf; H = vh / zf; dock = dock0 / zf; pack = packGroups(groups, W, z); fitAt = zf;
+          }
+          break;
+        }
       } else {
         laneW = Math.floor((W - 32 - (nl - 1) * 10) / nl);
         laneRoom = H - dock - trayH - 10 - LANE_TOP - headH - 8;
@@ -1343,7 +1433,8 @@ var IdeationLayout = (function () {
         if (laneW >= 190 && (maxLane * 56 <= laneRoom || s0 <= 0.8)) break;
       }
     }
-    var scale = Math.max(0.25, Math.min(3, s0 * (o.zoom > 0 ? o.zoom : 1)));
+    var scale = Math.max(0.25, Math.min(3, board && fitAt ? fitAt : s0 * (o.zoom > 0 ? o.zoom : 1)));
+    if (board) { H = Math.max(H, pack.H + dock + 16); tree = { pos: {}, joins: pack.joins, rows: 0 }; }
     var laneX = function (li) { return 16 + li * (laneW + 10); };
     var laneBottom = H - dock - trayH - 10, laneH = Math.max(120, laneBottom - LANE_TOP), trayY = H - dock - trayH;
     var perTray = Math.max(1, Math.floor((W - 32 - 24 + 8) / 180));
@@ -1351,9 +1442,10 @@ var IdeationLayout = (function () {
     items.forEach(function (it) {
       if (board) {
         var m = moved[it.id];
-        if (m) { P[it.id] = { x: Math.max(0, Math.min(m.x, W - CARD_W)), y: Math.max(0, Math.min(m.y, H - CARD_H)), w: CARD_W, h: CARD_H, mode: 'card' }; return; }
-        var p = tree.pos[it.id] || { col: 0, row: 0 };
-        P[it.id] = { x: IDEAS_X + p.col * PITCH_X, y: TOP + p.row * PITCH_Y, w: CARD_W, h: CARD_H, mode: 'card' };
+        var p = pack.cards[it.id] || { x: 16, y: GROUP_TOP, depth: 0 }, mw = pack.cw - p.depth * INDENT;
+        /* A card someone dragged keeps the width it has in its group (a build is a little narrower), so where it was dropped stays clear. */
+        if (m) { P[it.id] = { x: Math.max(0, Math.min(m.x, W - mw)), y: Math.max(0, Math.min(m.y, H - z.h)), w: mw, h: z.h, mode: 'card' }; return; }
+        P[it.id] = { x: p.x, y: p.y, w: mw, h: z.h, mode: 'card' };
         return;
       }
       var li = it.theme ? lanes.indexOf(it.theme) : -1;
@@ -1375,7 +1467,9 @@ var IdeationLayout = (function () {
     function wire(ax, ay, bx, by, colour, hot, dash) { var l = lineTo(ax, ay, bx, by); l.hot = hot ? 'yes' : 'no'; l.dash = dash ? 'yes' : 'no'; l.colour = colour; wires.push(l); }
     function wiresOf(pts, colour, hot) { polyline(pts).forEach(function (l) { l.hot = hot ? 'yes' : 'no'; l.dash = 'no'; l.colour = colour; wires.push(l); }); }
     /* The fixed boxes of the left column: the brief, the research and the insights (a dropped card keeps clear of them, a line goes round). */
-    var fixed = !board ? [] : NODES.map(function (n) { return { x: n.x, y: n.y, w: n.w, h: n.h }; }).concat(Array.apply(null, Array(nIns)).map(function (_, k) { return { x: LEFT_X, y: INS.y + k * INS.dy, w: LEFT_W, h: INS.h }; }));
+    var nodes = board ? nodesOf(W) : [], heads = {};
+    if (board) groups.forEach(function (g) { var a = pack.at[g.id]; heads[g.id] = { x: a.x, y: a.y, w: a.w, h: g.head }; });
+    var fixed = !board ? [] : nodes.map(function (n) { return { x: n.x, y: n.y, w: n.w, h: n.h }; }).concat(Object.keys(heads).filter(function (k) { return k !== '#room'; }).map(function (k) { return heads[k]; }));
     var E = board && Object.keys(moved).length ? engine() : null, env = null;
     if (E) {
       var boxes = {};
@@ -1420,14 +1514,10 @@ var IdeationLayout = (function () {
         });
       });
     }
-    /* And from a selected card to the insight it came from. */
+    /* A card sits under the insight it grew from, so no line is drawn to it. */
     var link = null;
-    if (board && nIns && picked.length === 1 && o.from >= 0 && P[picked[0]]) {
-      var sp = P[picked[0]];
-      link = lineTo(LEFT_X + LEFT_W, INS.y + o.from * INS.dy + INS.h / 2, sp.x, sp.y + sp.h / 2);
-    }
     return {
-      scale: scale, W: W, H: H, cards: P, wires: wires, link: link, laneW: laneW, dock: dock, fixed: fixed,
+      scale: scale, W: W, H: H, cards: P, wires: wires, link: link, laneW: laneW, dock: dock, fixed: fixed, nodes: nodes, heads: heads, size: z, cols: pack ? pack.cols : 0,
       lanes: board ? [] : lanes.map(function (t, li) { return { id: t, x: laneX(li), y: LANE_TOP, w: laneW, h: Math.round(laneH) }; }),
       tray: { y: trayY, w: W - 32, h: trayH }, laneBottom: laneBottom,
       /** Which lane a point on the board is over (null: none). */
@@ -1449,7 +1539,7 @@ var IdeationLayout = (function () {
     return out;
   }
 
-  return { CARD_W: CARD_W, CARD_H: CARD_H, PITCH_X: PITCH_X, PITCH_Y: PITCH_Y, LEFT_X: LEFT_X, LEFT_W: LEFT_W, IDEAS_X: IDEAS_X, TOP: TOP, INS: INS,
+  return { CARD_W: CARD_W, CARD_H: CARD_H, PITCH_X: PITCH_X, PITCH_Y: PITCH_Y, LEFT_X: LEFT_X, LEFT_W: LEFT_W, IDEAS_X: IDEAS_X, TOP: TOP, INS: INS, SIZES: SIZES, sizeOf: sizeOf,
     LANE_TOP: LANE_TOP, DOCK: DOCK, GAP: GAP, NODES: NODES, share: share, arrangeTree: arrangeTree, lineTo: lineTo, plan: plan, overlaps: overlaps, drop: drop,
     engine: function () { return !!engine(); } };
 })();
@@ -2431,12 +2521,14 @@ var IdeationLogic = (function () {
     var m = ui && ui.models;
     if (!isObj(m) || !isObj(m.fable)) return '';
     var on = m.fable.on !== false, name = isObj(m.client) && m.client.name ? m.client.name : '';
-    var who = '<p class="who">Ideas written by ' + (on ? 'Claude Fable 5.2' : 'Claude Opus 5.5') + '</p>';
-    if (!name) return '<div class="ib-model">' + who + '<p class="note">This board has no client, so it uses Fable 5.2.</p></div>';
+    var who = '<p class="who">Ideas written by</p>';
+    if (!name) return '<div class="ib-model">' + who + '<div class="seg" role="group" aria-label="Model for this board’s ideas"><button type="button" aria-pressed="true" disabled>Claude Fable 5.2</button></div><p class="note">This board has no client, so it uses Fable 5.2.</p></div>';
     var when = typeof m.fable.at === 'string' && m.fable.at ? new Date(m.fable.at) : null;
-    var set = when && !isNaN(when) ? ' ' + (on ? 'Turned on' : 'Turned off') + ' ' + when.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' }) + '.' : '';
-    return '<div class="ib-model">' + who + '<button type="button" class="ib-switch" role="switch" aria-checked="' + on + '" data-fable' + (ui.modelsBusy ? ' disabled' : '') + '>' +
-      esc(name + ' agrees to Claude Fable 5.2') + '</button><p class="note">' + esc('AWS may keep prompts and answers for up to 30 days for review. This applies to all of ' + name + '’s boards; off, Opus 5.5 writes the ideas.' + set) + '</p></div>';
+    var set = when && !isNaN(when) ? ' Changed ' + when.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' }) + '.' : '';
+    var dis = ui.modelsBusy ? ' disabled' : '';
+    return '<div class="ib-model">' + who + '<div class="seg" role="group" aria-label="' + attr('Model for ' + name + '’s ideas') + '">' +
+      '<button type="button" data-fable="on" aria-pressed="' + on + '"' + dis + '>Claude Fable 5.2</button><button type="button" data-fable="off" aria-pressed="' + !on + '"' + dis + '>Claude Opus 5.5</button></div>' +
+      '<p class="note">' + esc('Fable only with ' + name + '’s agreement: AWS may keep prompts and answers for up to 30 days for review. This applies to all of ' + name + '’s boards.' + set) + '</p></div>';
   }
   /** A picture's asset name on the board: flat (the host refuses a name with a "/": "invalid asset name"), unique by time, the file's own name
    *  kept readable: "board-mbx3k2-platform-4.png". */
@@ -2735,8 +2827,10 @@ var IdeationLogic = (function () {
     Object.keys(lc).forEach(function (k) { if (isObj(lc[k]) && typeof lc[k].x === 'number') moved[k] = lc[k]; });
     Object.keys(ui.moved || {}).forEach(function (k) { moved[k] = ui.moved[k]; });
     var L = typeof IdeationLayout !== 'undefined' ? IdeationLayout : null;
-    var items = vis.map(function (i) { var ps = parentsOf(i); return { id: i.id, parent: ps[0] || null, also: ps.slice(1), batch: i.batch || null, theme: i.theme || null, colour: i.by === 'agent' ? colourOf(i) : 'var(--ink)' }; });
-    var plan = L ? L.plan({ mode: arrange, vw: ui.vw, vh: ui.vh, zoom: +lookOf(data).zoom || 1, present: !!ui.present && st.at !== 'greenlight', items: items, insights: ins.length, lanes: lanes, moved: arrange === 'cards' ? moved : {},
+    /* A card's group on the board of cards: the insight its first card grew from (a build stays with what it was built on). */
+    var rootFrom = function (i) { var seen = {}, c = i; while (c && !seen[c.id]) { seen[c.id] = 1; var ps0 = parentsOf(c); if (!ps0.length || !byId[ps0[0]]) break; c = byId[ps0[0]]; } return c && c.from ? c.from : null; };
+    var items = vis.map(function (i) { var ps = parentsOf(i); return { id: i.id, parent: ps[0] || null, also: ps.slice(1), batch: i.batch || null, theme: i.theme || null, group: rootFrom(i), colour: i.by === 'agent' ? colourOf(i) : 'var(--ink)' }; });
+    var plan = L ? L.plan({ mode: arrange, vw: ui.vw, vh: ui.vh, zoom: +lookOf(data).zoom || 1, present: !!ui.present && st.at !== 'greenlight', fit: !!ui.fitNow, items: items, insights: ins.map(function (s) { return s.id; }), size: lookOf(data).size || 'm', lanes: lanes, moved: arrange === 'cards' ? moved : {},
       picked: picked.map(function (i) { return i.id; }), from: picked.length === 1 && selIdea.from ? insNo(data, selIdea.from) - 1 : -1 }) : null;
     var pane = st.at === 'greenlight' ? (ui.world ? 'world' : 'green') : picked.length > 1 ? 'cards' : selIdea ? 'card' : (selIns || selNode) ? 'source' : selTheme && st.at === 'board' ? 'theme' : selRoute ? 'campaign' : 'board';
     return { arrange: arrange, vis: vis, byId: byId, themes: themes, ins: ins, selIdea: selIdea, picked: picked, selIns: selIns, selNode: selNode, selTheme: selTheme, selRoute: selRoute, routes: routes, lanes: lanes, plan: plan, pane: pane, moved: moved };
@@ -2746,7 +2840,10 @@ var IdeationLogic = (function () {
   function slimRow(data, ui, st, M) {
     var undo = boardOf(data).undo, last = undo[undo.length - 1], z = +lookOf(data).zoom || 1, i = STEPS.map(function (s) { return s[0]; }).indexOf(st.at);
     var reach = { board: true, campaigns: st.camp, greenlight: st.green };
-    var back = st.at === 'campaigns' ? '<button type="button" class="backlink" data-step="board">← Board</button>' : st.at === 'greenlight' && st.camp ? '<button type="button" class="backlink" data-step="campaigns">← Campaigns</button>' : '';
+    // Back goes where the person came from: a campaign's own page is opened from Greenlight, so its back closes the page (round two, owner
+    // 2026-12-06: "takes me back to the board instead of Greenlight, from where I actually came").
+    var back = st.at === 'greenlight' && ui.world ? '<button type="button" class="backlink" data-w-back>← Greenlight</button>'
+      : st.at === 'campaigns' ? '<button type="button" class="backlink" data-step="board">← Board</button>' : st.at === 'greenlight' && st.camp ? '<button type="button" class="backlink" data-step="campaigns">← Campaigns</button>' : '';
     var steps = '<ol class="steps" aria-label="Steps">' + STEPS.map(function (s, k) {
       var stt = k === i ? 'now' : k < i || (k === 0 && st.camp) || (k === 1 && st.dev) ? 'done' : 'todo';
       return '<li><button type="button" data-step="' + s[0] + '" data-st="' + stt + '"' + (k === i ? ' aria-current="step"' : '') + (reach[s[0]] ? '' : ' disabled title="Opens when the step before it is done"') + '><i>' + (k + 1) + '</i>' + s[1] + '</button></li>';
@@ -2755,7 +2852,9 @@ var IdeationLogic = (function () {
     var tools = st.at === 'greenlight' ? '' : '<div class="btools"><button type="button" class="undo" data-present aria-pressed="' + (!!ui.present) + '" title="The board alone, large, for the room">' + (ui.present ? 'Exit present' : 'Present') + '</button>' +
       '<button type="button" class="undo" data-act="undo"' + (last && !busyJob(ui) ? ' title="' + attr('Undo: ' + text(last.label)) + '"' : ' disabled title="Nothing to undo yet"') + '>' + esc(last ? 'Undo: ' + text(last.label) : 'Undo') + '</button>' +
       '<button type="button" class="undo" data-tidy title="Put every card you dragged back in its own place"' + (Object.keys(M.moved).length || z !== 1 || ui.panX || ui.panY ? '' : ' disabled') + '>Tidy</button>' +
-      '<div class="zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><span>' + Math.round((M.plan ? M.plan.scale : 1) * 100) + '%</span><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="fit">Fit all</button></div></div>';
+      '<div class="zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><span>' + Math.round((M.plan ? M.plan.scale : 1) * 100) + '%</span><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="fit">Fit all</button></div>' +
+      (M.arrange === 'cards' ? '<div class="zoom sizes" role="group" aria-label="Card size">' + [['s', 'S', 'Small cards'], ['m', 'M', 'Medium cards'], ['l', 'L', 'Large cards: read them without opening']].map(function (s) {
+        return '<button type="button" data-size="' + s[0] + '" aria-pressed="' + ((lookOf(data).size || 'm') === s[0]) + '" title="' + s[2] + '">' + s[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
     return '<div class="ib-bar">' + back + steps + arr2 + '<span class="sp"></span>' + tools + '</div>';
   }
 
@@ -2786,6 +2885,8 @@ var IdeationLogic = (function () {
     return out;
   }
 
+  /** A box's place on the board as the CSS variables every board piece reads. */
+  function boxCss(b) { b = b || { x: 0, y: 0, w: 0, h: 0 }; return '--x:' + Math.round(b.x) + 'px;--y:' + Math.round(b.y) + 'px;--w:' + Math.round(b.w) + 'px;--h:' + Math.round(b.h) + 'px'; }
   function boardHtml(data, ui, st, M) {
     var P = M.plan, link = linked(data), sn = seen(data), up = upstreamOf(data), L = IdeationLayout, out = '';
     var scene = '--s:' + P.scale.toFixed(4) + ';--px:' + (ui.panX || 0) + 'px;--py:' + (ui.panY || 0) + 'px;--sw:' + Math.round(P.W) + 'px;--sh:' + Math.round(P.H) + 'px';
@@ -2793,13 +2894,15 @@ var IdeationLogic = (function () {
       var smp = up.brief ? (up.brief.fields.filter(function (f) { return f.key === 'smp'; })[0] || up.brief.fields[0] || {}).text : '';
       var bMeta = sn.brief ? plural(sn.brief.filled, 'field') + ' of ' + sn.brief.total + (ui.upEntries ? (versionOf(ui, sn.brief.id) ? ' · locked ' + versionOf(ui, sn.brief.id) : lockedOf(ui, sn.brief.id) ? ' · locked' : ' · not locked yet') : '') : 'No brief linked';
       var rMeta = sn.research ? [sn.research.pins != null ? plural(sn.research.pins, 'fact') : '', sn.research.findings != null ? plural(sn.research.findings, 'finding') : ''].filter(Boolean).join(', ') || 'Brought in' : 'No research linked';
-      out += '<button type="button" class="node" data-kind="brief" data-sel="brief" data-linked="' + (sn.brief ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'brief') + '" style="--x:16px;--y:16px;--w:200px;--h:84px"><span class="lbl">The brief</span><span class="node-p">' + esc(sn.brief ? unconfirmed(smp).text || sn.brief.title || 'The brief' : 'No brief linked') + '</span><span class="node-m">' + esc(sn.brief ? bMeta : 'Select to see how to link one') + '</span></button>';
-      out += '<button type="button" class="node" data-kind="research" data-sel="research" data-linked="' + (sn.research ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'research') + '" style="--x:16px;--y:108px;--w:200px;--h:70px"><span class="lbl">Research</span><span class="node-p">' + esc(sn.research ? (sn.research.title || 'The research') : 'No research linked') + '</span><span class="node-m">' + esc(rMeta) + '</span></button>';
-      if (!M.ins.length) out += '<div class="ib-hint" style="--x:16px;--y:186px">' + esc(link ? 'Insights land here once they are found.' : 'Nothing is linked, so there are no insights yet.') + '</div>';
+      out += '<button type="button" class="node" data-kind="brief" data-sel="brief" data-linked="' + (sn.brief ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'brief') + '" style="' + boxCss(P.nodes[0]) + '"><span class="lbl">The brief</span><span class="node-p">' + esc(sn.brief ? unconfirmed(smp).text || sn.brief.title || 'The brief' : 'No brief linked') + '</span><span class="node-m">' + esc(sn.brief ? bMeta : 'Select to see how to link one') + '</span></button>';
+      out += '<button type="button" class="node" data-kind="research" data-sel="research" data-linked="' + (sn.research ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'research') + '" style="' + boxCss(P.nodes[1]) + '"><span class="lbl">Research</span><span class="node-p">' + esc(sn.research ? (sn.research.title || 'The research') : 'No research linked') + '</span><span class="node-m">' + esc(rMeta) + '</span></button>';
+      var rh = P.heads['#room'];
+      if (rh) out += '<div class="ib-ghead" style="--x:' + rh.x + 'px;--y:' + rh.y + 'px;--w:' + rh.w + 'px"><span class="lbl">From the room</span><span>' + M.vis.filter(function (i) { return !i.from && !(i.parents || []).length; }).length + '</span></div>';
+      if (!M.ins.length) out += '<div class="ib-hint" style="--x:' + (P.nodes[1].x + P.nodes[1].w + 16) + 'px;--y:' + P.nodes[1].y + 'px">' + esc(link ? 'Insights land on the board once they are found, each with the cards that grow from it.' : 'Nothing is linked, so there are no insights yet.') + '</div>';
       out += wiresHtml(P);
       M.ins.forEach(function (s, k) {
         var ev = arr(s.evidence), lit = M.picked.some(function (i) { return i.from === s.id; });
-        out += '<button type="button" class="ib-ins" data-sel="' + attr(s.id) + '" data-lit="' + (lit ? 'yes' : 'no') + '" aria-pressed="' + (ui.sel === s.id) + '" style="--x:' + L.LEFT_X + 'px;--y:' + (L.INS.y + k * L.INS.dy) + 'px"><span class="lbl">' + esc('Insight ' + (k + 1) + ' · ' + (KIND_WORDS[s.kind] || 'Insight')) + '</span><span class="ib-ins-t">' + esc(s.text) + '</span><span class="chips">' + ev.slice(0, 2).map(function (c) { return chip(c, data); }).join('') + '</span></button>';
+        out += '<button type="button" class="ib-ins" data-sel="' + attr(s.id) + '" data-lit="' + (lit ? 'yes' : 'no') + '" aria-pressed="' + (ui.sel === s.id) + '" style="' + boxCss(P.heads[s.id]) + '"><span class="lbl">' + esc('Insight ' + (k + 1) + ' · ' + (KIND_WORDS[s.kind] || 'Insight')) + '</span><span class="ib-ins-t">' + esc(s.text) + '</span><span class="chips">' + ev.slice(0, 2).map(function (c) { return chip(c, data); }).join('') + '</span></button>';
       });
     } else {
       var smp2 = up.brief ? unconfirmed((up.brief.fields.filter(function (f) { return f.key === 'smp'; })[0] || {}).text || '').text : '';
@@ -2829,7 +2932,10 @@ var IdeationLogic = (function () {
         (M.arrange === 'themes' && all && !busyJob(ui) ? '<button type="button" class="bd-go" data-act="file">' + esc(all === 1 ? 'Group this one' : 'Group these ' + all) + '</button>' : '') + '</div></div>';
     }
     M.vis.forEach(function (i) { out += cardHtml(data, ui, M, i); });
-    return '<section class="boardcol" aria-label="The board"><div class="stage"><div class="view" id="ibView"><div class="scene" id="ibScene" style="' + scene + '">' + out + '</div></div>' +
+    // The board of cards scrolls (round two): the sizer is the scaled board's own size, so the view's scroll bars, the wheel and a trackpad
+    // reach every card; the lanes keep panning as before.
+    var scroll = M.arrange === 'cards', sizer = scroll ? '<div class="sizer" style="width:' + Math.ceil(P.W * P.scale) + 'px;height:' + Math.ceil(P.H * P.scale) + 'px">' : '';
+    return '<section class="boardcol" aria-label="The board"><div class="stage"><div class="view" id="ibView" data-scroll="' + (scroll ? 'yes' : 'no') + '">' + sizer + '<div class="scene" id="ibScene" data-size="' + attr(P.size === L.SIZES.s ? 's' : P.size === L.SIZES.l ? 'l' : 'm') + '" style="' + scene + '">' + out + '</div>' + (scroll ? '</div>' : '') + '</div>' +
       typingBar(data, ui) + (ui.present ? '<button type="button" class="undo ib-unpresent" data-present aria-pressed="true">Exit present</button>' : '') + '</div></section>';
   }
 
@@ -2851,9 +2957,13 @@ var IdeationLogic = (function () {
   function statusHtml(data, ui) {
     var j = ui.job, busy = busyJob(ui);
     if (busy) {
-      var a = AGENTS[j.agent] ? j.agent : 'review', pr = j.progress && j.progress.total > 0 ? ' (' + Math.min(j.progress.done, j.progress.total) + ' of ' + j.progress.total + ')' : '';
-      var line = (WORK[j.stage] || WORK[j.step] || 'Working.') + (j.reading ? ' Working from ' + j.reading + '.' : '') + pr;
-      return '<div class="ib-status" data-on="work" style="--ac:' + AGENTS[a].colour + '" aria-live="polite"><span class="ib-sphere" aria-hidden="true"></span><b>' + esc(AGENTS[a].name) + '</b><p>' + esc(line) + '</p>' +
+      // The agent at work as Brief and Research show theirs (NapkinRoles.side, the Booth's top): its sphere, its role, what it is doing and
+      // how far it is. The five idea agents are the Idea role and keep their own names in the line; the Review agent is Review.
+      var a = AGENTS[j.agent] ? j.agent : 'review', tot = j.progress && j.progress.total > 0 ? j.progress.total : 0;
+      var what = (WORK[j.stage] || WORK[j.step] || 'Working.').replace(/\.$/, '');
+      var doing = (a === 'review' ? '' : AGENTS[a].name + ': ') + what + (j.reading && what.indexOf(j.reading) === -1 ? ', from ' + j.reading : '');
+      var status = j.stopping ? 'stopping' : tot ? Math.min(j.progress.done, tot) + ' of ' + tot : 'working';
+      return '<div class="ib-work" aria-live="polite">' + agentBlock(a === 'review' ? 'review' : 'idea', doing, status, true) +
         (j.id ? '<div class="ib-row2"><button type="button" class="mini" data-act="stop"' + (j.stopping ? ' disabled' : '') + '>' + (j.stopping ? 'Stopping…' : 'Stop') + '</button></div>' : '') + '</div>';
     }
     if (j && (j.state === 'failed' || j.state === 'cancelled') && !j.seen) {
@@ -2874,8 +2984,10 @@ var IdeationLogic = (function () {
     var w = stepWords(data, ui, st, M.arrange), live = liveIdeas(data), people = peopleList(data), sp = speakerOf(data);
     var nA = live.filter(function (i) { return i.by === 'agent'; }).length, nR = live.length - nA, look = lookOf(data), busy = busyJob(ui);
     var tallyK = KINDS.map(function (k) { return { k: k, n: live.filter(function (i) { return kindOf(i.kind).key === k.key; }).length }; }).filter(function (x) { return x.n; }).map(function (x) { return x.n + ' ' + (x.n === 1 ? x.k.name.toLowerCase() : x.k.plural); }).join(' · ');
-    var h = '<section class="pane" data-p="board"><h2 class="pane-h">' + esc(w.name) + '</h2><p class="pane-s">' + esc(w.line) + '</p>' +
-      (w.label ? '<button type="button" class="ib-primary" data-act="' + attr(w.act) + '"' + (w.off || !w.act ? ' disabled' : '') + '>' + esc(w.label) + '</button>' : '') + (w.effect ? '<p class="effect">' + esc(w.effect) + '</p>' : '');
+    // While an agent works, the step waits: its words and its one button come back when the work is done (round two: "Nobody has read it
+    // for insights yet" stood under the agent reading it).
+    var h = '<section class="pane" data-p="board"><h2 class="pane-h">' + esc(w.name) + '</h2><p class="pane-s">' + esc(busy ? 'The agents are working. Keep adding cards: nothing you do waits for them.' : w.line) + '</p>' +
+      (w.label && !busy ? '<button type="button" class="ib-primary" data-act="' + attr(w.act) + '"' + (w.off || !w.act ? ' disabled' : '') + '>' + esc(w.label) + '</button>' : '') + (w.effect && !busy ? '<p class="effect">' + esc(w.effect) + '</p>' : '');
     if (!linked(data) && st.at === 'board') h += sec('A brief, later', '<p class="note">Portals › Made from › Link a brief…, in the top bar, links a brief or research to this board. Its insights land here, and an agent can suggest what the room’s cards rest on.</p>');
     if (w.need && !busy) h += sec('Needs you', '<div class="ib-need">' + esc(w.need) + '</div>');
     if (st.at === 'board' && themeList(data).length) h += sec('Thin areas', '<div class="ib-row2">' + btn('abtn', 'Find where the board is thin', 'data-act="thin"', busy) + '</div><p class="note">An agent reads the themes and every card, names up to three directions few cards go, and writes one or two ideas in each, before you build the campaigns. They count like any card.</p>');
@@ -3348,7 +3460,7 @@ var IdeationWorld = (function () {
     return '<aside class="booth-col' + (open ? '' : ' booth-off') + '" id="stab" aria-label="Booth"><div class="booth"><div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span>' +
       '<button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="stab" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>' +
       '<div class="booth-body">' + L.agentBlock('strategy', 'This route as a campaign across one weekend. Move a dial and the words move with it.', 'a developed route', false) + L.actSlot() +
-      '<div class="navrow"><button type="button" class="linkbtn" data-w-back>← All routes</button><span class="spacer"></span><button type="button" class="btn-rect sq" data-w-nav="-1" aria-label="Previous route"' + (i > 0 ? '' : ' disabled') + '>←</button>' +
+      '<div class="navrow"><button type="button" class="linkbtn" data-w-back>← Greenlight</button><span class="spacer"></span><button type="button" class="btn-rect sq" data-w-nav="-1" aria-label="Previous route"' + (i > 0 ? '' : ' disabled') + '>←</button>' +
       '<span class="meta">' + (i + 1) + ' of ' + all.length + '</span><button type="button" class="btn-rect sq" data-w-nav="1" aria-label="Next route"' + (i < all.length - 1 ? '' : ' disabled') + '>→</button></div>' +
       (gl ? '<p class="runnote' + (ui.req && ui.req.state === 'failed' ? ' bad' : '') + '" role="status">' + esc(gl) + '</p>' : '') +
       '<div class="ptabs" role="group" aria-label="Panel">' + TABS.map(function (x) { return '<button type="button" data-wtab="' + x[0] + '" aria-pressed="' + (tab === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
@@ -4316,8 +4428,15 @@ var IdeationLookups = (function () {
     lastHtml = html;
     // Keep what a person is typing (a redraw replaces the box) and where the Booth and Greenlight were scrolled.
     var act = document.activeElement, keepId = act && act.hasAttribute && act.hasAttribute('data-keep') ? act.id : '', pos = keepId ? [act.selectionStart, act.selectionEnd] : null;
-    var bo = $('ibBooth'), by = bo ? bo.scrollTop : 0, gl = app.querySelector('.glcol'), gy = gl ? gl.scrollTop : 0;
+    var bo = $('ibBooth'), by = bo ? bo.scrollTop : 0, gl = app.querySelector('.glcol'), gy = gl ? gl.scrollTop : 0, bv = $('ibView'), bs = bv ? [bv.scrollLeft, bv.scrollTop] : null;
     app.innerHTML = html;
+    var nv = $('ibView');
+    if (nv && nv.getAttribute('data-scroll') === 'yes') {
+      if (ui.zoomAt) {
+        nv.scrollLeft = 0; nv.scrollTop = ui.zoomAt.corner ? 0 : Math.max(0, ui.zoomAt.ry * nv.scrollHeight - nv.clientHeight / 2);
+        ui.zoomAt = null;
+      } else if (bs) { nv.scrollLeft = bs[0]; nv.scrollTop = bs[1]; }
+    }
     if (keepId && $(keepId)) { var f = $(keepId); f.focus({ preventScroll: true }); try { f.setSelectionRange(pos[0], pos[1]); } catch (x) { /* not a text box */ } }
     if ($('ibBooth')) $('ibBooth').scrollTop = by;
     if (app.querySelector('.glcol')) app.querySelector('.glcol').scrollTop = gy;
@@ -4582,12 +4701,22 @@ var IdeationLookups = (function () {
     if ((b = t.closest('[data-step]'))) { if (b.disabled) return; ui.view = b.getAttribute('data-step'); ui.world = null; choose(null); return; }
     if ((b = t.closest('[data-arrange]'))) { setLook('arrange', b.getAttribute('data-arrange')); ui.sel = null; ui.more = []; return; }
     if ((b = t.closest('[data-present]'))) { ui.present = !ui.present; render(); return; }
-    if ((b = t.closest('[data-tidy]'))) { ui.moved = {}; ui.panX = 0; ui.panY = 0; setLook('cards', null); setLook('zoom', 1); render(); return; }
+    if ((b = t.closest('[data-tidy]'))) { ui.moved = {}; ui.panX = 0; ui.panY = 0; ui.zoomAt = { x: 0, y: 0, corner: true }; setLook('cards', null); setLook('zoom', 1); render(); return; }
     if ((b = t.closest('[data-zoom]'))) {
-      var z = +L.lookOf(data()).zoom || 1, how = b.getAttribute('data-zoom');
-      if (how === 'fit') { ui.panX = 0; ui.panY = 0; setLook('zoom', 1); render(); return; }
+      var z = +L.lookOf(data()).zoom || 1, how = b.getAttribute('data-zoom'), vv = $('ibView'), Mz = L.boardModel(data(), ui, L.stepState(data(), ui)), Pz = Mz.plan;
+      // Zoom keeps the middle of the view where it was; Fit all makes the whole board fit (round two: zoom scaled from the corner, and Fit
+      // all only put it back to 100%).
+      // The board of cards is laid out for the width it has at each zoom, so the place kept is how far down the board the view's middle was.
+      if (vv && Pz && vv.getAttribute('data-scroll') === 'yes' && vv.scrollHeight > 0) ui.zoomAt = { ry: (vv.scrollTop + vv.clientHeight / 2) / vv.scrollHeight };
+      if (how === 'fit') {
+        ui.panX = 0; ui.panY = 0; ui.zoomAt = { corner: true };
+        var fz = 1;
+        if (Mz.arrange === 'cards') { ui.fitNow = true; fz = L.boardModel(data(), ui, L.stepState(data(), ui)).plan.scale; ui.fitNow = false; }
+        setLook('zoom', Math.max(0.3, Math.round(fz * 100) / 100)); render(); return;
+      }
       setLook('zoom', Math.round(Math.max(0.5, Math.min(2.5, how === 'in' ? z * 1.2 : z / 1.2)) * 100) / 100); return;
     }
+    if ((b = t.closest('[data-size]'))) { setLook('size', b.getAttribute('data-size')); return; }
     if ((b = t.closest('[data-speaker]'))) { var sid = b.getAttribute('data-speaker'); setLook('speaker', speaker() === sid ? null : sid); return; }
     if ((b = t.closest('[data-plus]'))) { choose(null); var nf = $('ibName'); if (nf) nf.focus(); return; }
     if ((b = t.closest('[data-kindmenu]'))) { ui.kindOpen = !ui.kindOpen; render(); return; }
@@ -4601,7 +4730,7 @@ var IdeationLookups = (function () {
     if ((b = t.closest('[data-prop-no]'))) { run({ a: 'ignore_proposal', decision: b.getAttribute('data-prop-no') }); return; }
     if ((b = t.closest('[data-out]'))) { run({ a: 'take_out', id: b.getAttribute('data-out') }); return; }
     if ((b = t.closest('[data-restore]'))) { run({ a: 'restore', id: b.getAttribute('data-restore') }); return; }
-    if ((b = t.closest('[data-fable]'))) { if (!b.disabled) setFable(b.getAttribute('aria-checked') !== 'true'); return; }
+    if ((b = t.closest('[data-fable]'))) { if (!b.disabled && b.getAttribute('aria-pressed') !== 'true') setFable(b.getAttribute('data-fable') === 'on'); return; }
     if ((b = t.closest('[data-show]'))) { setLook('show', b.getAttribute('data-show')); ui.sel = null; ui.more = []; ui.multi = false; return; }
     if ((b = t.closest('[data-edit]'))) { ui.editing = ui.editing ? null : b.getAttribute('data-edit'); ui.edit = null; render(); var ef = $('ibEdit'); if (ef) ef.focus(); return; }
     if ((b = t.closest('[data-new-lane]'))) { toast('Drag a card here to start a theme of your own, or select cards and make a theme of them.'); return; }
@@ -4679,7 +4808,8 @@ var IdeationLookups = (function () {
       drag = { id: id, sx: ev.clientX, sy: ev.clientY, ox: p.x, oy: p.y, scale: M.plan.scale, plan: M.plan, arrange: M.arrange, st: st, moved: false, el: cb.parentNode };
       return;
     }
-    if (view && !t.closest('button')) pan = { sx: ev.clientX, sy: ev.clientY, ox: ui.panX, oy: ui.panY };
+    if (view && !t.closest('button')) pan = view.getAttribute('data-scroll') === 'yes'
+      ? { sx: ev.clientX, sy: ev.clientY, sl: view.scrollLeft, st: view.scrollTop, el: view } : { sx: ev.clientX, sy: ev.clientY, ox: ui.panX, oy: ui.panY };
   });
   document.addEventListener('pointermove', function (ev) {
     if (drag) {
@@ -4696,7 +4826,8 @@ var IdeationLookups = (function () {
       } else liveLines(drag);
       return;
     }
-    if (pan) { ui.panX = pan.ox + (ev.clientX - pan.sx); ui.panY = pan.oy + (ev.clientY - pan.sy); var sc = $('ibScene'); if (sc) { sc.style.setProperty('--px', ui.panX + 'px'); sc.style.setProperty('--py', ui.panY + 'px'); } }
+    if (pan && pan.el) { pan.el.scrollLeft = pan.sl - (ev.clientX - pan.sx); pan.el.scrollTop = pan.st - (ev.clientY - pan.sy); }
+    else if (pan) { ui.panX = pan.ox + (ev.clientX - pan.sx); ui.panY = pan.oy + (ev.clientY - pan.sy); var sc = $('ibScene'); if (sc) { sc.style.setProperty('--px', ui.panX + 'px'); sc.style.setProperty('--py', ui.panY + 'px'); } }
   });
   /* While a card is dragged its lines follow it: once a frame, the plan with the card where it is now, and only the lines redrawn. */
   var lineFrame = 0;

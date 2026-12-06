@@ -65,7 +65,7 @@ after a prefix (a key containing letters such as "eur" or "cost" would trip the 
 
 **`board_look`** (top-level, `x-clan-appearance`: the host rolls appearance writes into one entry and reads that flag on
 top-level members only): `cards{id_idea: {x, y}}` (a card a person dragged), `zoom`, `show` (`all`, `room`), `arrange`
-(`cards`, `themes`), `speaker` (an `id_person`).
+(`cards`, `themes`), `speaker` (an `id_person`), `size` (`s`, `m`, `l`: the cards' size on the board of cards, default `m`).
 
 Ids: `id_idea` `^id_[0-9a-f]{6,12}$`, `id_theme` `^th_[0-9a-f]{6,12}$`, `id_person` `^pp_[0-9a-f]{6,12}$`. A board cite
 is a Territories `cite` (`brief:<field>`, `f_…`, `fi_…`, `x_…`) or an `id_insight`.
