@@ -141,3 +141,13 @@ def test_the_carried_document_is_valid_but_for_the_members_the_engine_writes_fir
     full["upstream"] = copy.deepcopy(DATA["upstream"])
     full["projection"] = copy.deepcopy(DATA["projection"])
     contract.validate(full)
+
+
+def test_a_part_marked_internal_only_never_reaches_the_engine_input():
+    secret = "ZZ-INTERNAL-PRICE-FLOOR"
+    doc = {"upstream": {"b1": {"insight": secret, "audience": "Adults 25 to 40.", "single_minded_proposition": "Lumen starts the day.",
+                               "internal_fields": ["insight"]}}}
+    seen = json.dumps([carried.read(doc), carried.engine_input(doc)])
+    assert secret not in seen and "Adults 25 to 40." in seen
+    plain = {"upstream": {"b1": {"insight": "kept", "audience": "x"}}}
+    assert "kept" in json.dumps(carried.engine_input(plain))

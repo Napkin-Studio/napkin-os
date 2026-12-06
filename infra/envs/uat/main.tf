@@ -313,7 +313,8 @@ module "services" {
     NAPKIN_DEV_ORG      = "org/sandbox"
     NAPKIN_MODEL_ROUTES = "/srv/napkin/server/model-routes.json"
     # As the local stack runs it (napkin-os-wt/stack/start-integrate.sh)
-    NAPKIN_BRIEF_JUDGE        = "jev"
+    # Decided 2026-12-04 by blind tests; a person applies Terraform.
+    NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
     }, var.territory_images ? {
     # Territories' pictures (features/territories-pictures-frames): Runway, from the middleware process, for the

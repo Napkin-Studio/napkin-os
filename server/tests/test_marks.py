@@ -1,6 +1,7 @@
 """server/napkin/marks.py: which of Napkin's own sinks a part is kept out of (clan-extract.md section 5.2), and the
 repository guard that no reader treats Confidential or a legacy model:false as "do not send to a model"."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -91,3 +92,42 @@ def test_the_guard_catches_a_reader_that_treats_model_false_as_no_model(tmp_path
     found = guard.static_findings()
     assert any("sneaky.py:3" in f for f in found), found
     assert any("said.py:1" in f for f in found), found
+
+
+# ---- Internal only (internal_fields): never reaches a deck, the engine, a route page or a hand-off ------------------------------------
+
+INTERNAL_TEXT = "ZZ-INTERNAL-PRICE-FLOOR"
+INTERNAL_BRIEF = {"insight": INTERNAL_TEXT, "audience": "Adults 25 to 40.", "objectives": {"commercial": INTERNAL_TEXT + " c", "behavioural": "Try it."},
+                  "mandatories": ["Keep the logo", INTERNAL_TEXT + " m"], "single_minded_proposition": "Lumen starts the day.",
+                  "internal_fields": ["insight", "objectives.commercial", "mandatories[1]"], "confidential_fields": ["audience"]}
+
+
+def test_without_internal_drops_the_parts_and_leaves_the_rest():
+    from napkin.marks import without_internal, without_internal_upstream
+    out = without_internal(INTERNAL_BRIEF)
+    assert INTERNAL_TEXT not in json.dumps(out)
+    assert out["audience"] == "Adults 25 to 40." and out["confidential_fields"] == ["audience"]
+    assert out["objectives"] == {"behavioural": "Try it."} and out["mandatories"] == ["Keep the logo"]
+    assert INTERNAL_BRIEF["insight"] == INTERNAL_TEXT                      # the document itself is untouched
+    nested = without_internal_upstream({"upstream": {"b": {"upstream": {"c": INTERNAL_BRIEF}}}})
+    assert INTERNAL_TEXT not in json.dumps(nested)
+
+
+def test_a_document_without_internal_fields_is_unchanged():
+    from napkin.marks import without_internal, without_internal_upstream
+    d = {"insight": "x", "upstream": {"b": {"insight": "y"}}}
+    assert without_internal(d) is d and without_internal_upstream(d) == d
+
+
+def test_internal_text_does_not_reach_the_deck_territories_or_route_page():
+    from napkin.doc import ctx_data_carried
+    from napkin.handlers.build_deck import marks_of
+    from napkin.territories import exports as ex
+    clan = {"data": {"upstream": {}}, "carried_upstream": {"brief-1": INTERNAL_BRIEF}}
+    data = ctx_data_carried(clan)
+    assert INTERNAL_TEXT not in json.dumps(data) and "Adults 25 to 40." in json.dumps(data)
+    assert INTERNAL_TEXT not in json.dumps(marks_of(data, []))
+    brief, _p, _f, _t = ex._upstream({"upstream": {"brief-1": INTERNAL_BRIEF}})
+    assert INTERNAL_TEXT not in json.dumps(brief)
+    lines = ex.source_lines({"evidence": ["brief:insight", "brief:audience"]}, {"upstream": {"brief-1": INTERNAL_BRIEF}})
+    assert INTERNAL_TEXT not in json.dumps(lines) and [x["label"] for x in lines] == ["Brief: Audience"]
