@@ -595,3 +595,40 @@ def test_thin_areas_writes_cards_as_the_thin_directions_agents(srv):
     assert c["push"] == "thin" and c["theme"] == th and "placed" not in c
     assert_every_write_named(host)
     valid(host)
+
+
+# ---------------------------------------------------------------- Fable per client (features/ideation-fable-consent.clan)
+
+
+class ClientHost(IdeaHost):
+    def __init__(self, data, models):
+        super().__init__(data)
+        self.models = models
+
+    def clan(self):
+        c = super().clan()
+        if self.models is not None:
+            c["client_models"] = self.models
+        return c
+
+
+@pytest.mark.parametrize("models,want", [({"fable": False}, ("claude-opus-5-5", None)), ({"fable": True}, ("claude-fable-5-2", "napkin-fable")),
+                                         (None, ("claude-fable-5-2", "napkin-fable"))])
+def test_the_hosts_client_setting_picks_the_idea_model(srv, monkeypatch, models, want):
+    import territory.llm as tl
+    monkeypatch.setattr(tl, "IDEA_MODEL", "claude-fable-5-2")
+    monkeypatch.setattr(tl, "FABLE_PROJECT", "napkin-fable")
+    host = ClientHost(state("ideas"), models)
+    card = next(iter(host.data["board"]["ideas"]))
+    replies = step(srv, host, "push_idea", card=card, kind="opposite")
+    assert replies[-1]["job"]["state"] == "done", replies[-1]
+    assert (srv.model_calls.idea_model, srv.model_calls.idea_project) == want
+
+
+def test_the_page_cannot_choose_the_idea_model(srv, monkeypatch):
+    import territory.llm as tl
+    monkeypatch.setattr(tl, "IDEA_MODEL", "claude-fable-5-2")
+    host = ClientHost(state("ideas"), {"fable": False})
+    card = next(iter(host.data["board"]["ideas"]))
+    step(srv, host, "push_idea", card=card, kind="opposite", client_models={"fable": True}, fable=True)
+    assert srv.model_calls.idea_model == "claude-opus-5-5", "the input is not where the setting comes from"
