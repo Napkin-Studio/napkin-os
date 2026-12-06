@@ -46,7 +46,7 @@ def test_write_is_skyes_internal_job_on_the_text_quota_with_no_spend(h):
     assert draft["base_hash"] == BASE  # echoed: a draft lands after a reload, and goes stale on Keep if the text moved
     assert draft["lines"][0]["text"] == "@maya_front walks the waterline."
     assert draft["note"] == "I tightened it."
-    assert job["director"]["promptVersion"] == "skye.v8"
+    assert job["director"]["promptVersion"] == "skye.v9"
 
 
 def test_a_draft_writes_from_the_instruction_not_the_items_words(h):
@@ -145,7 +145,7 @@ def test_the_model_writer_asks_sonnet_with_skye_v3_and_the_relay_owns_target_and
     [asked] = port.asked
     # No model of her own: the port's route (writer.make hands her the director's, below).
     assert asked["purpose"] == "writer" and asked["model"] is None
-    assert asked["system"].startswith("# Skye · scripts (skye.v8)")
+    assert asked["system"].startswith("# Skye · scripts (skye.v9)")
     assert asked["payload"]["input"]["write"]["context"]["refs"] == [{"name": "maya_front", "role": "character"}]
     assert [d["target"] for d in out["writes"]] == [target]
     assert out["writes"][0]["base_hash"] == BASE
@@ -210,24 +210,48 @@ def test_rough_seconds_is_the_bands_rule():
     assert rough_seconds(lines) == 9.1
 
 
-def test_a_page_draft_far_over_its_length_is_asked_once_to_fit():
-    """A draft for a 15 s scene that runs about 30 s goes back once with too_long; the second answer stands."""
+def test_a_page_draft_far_over_its_length_makes_one_call_and_its_note_says_so():
+    """features/claude-layer.clan, item 16: a draft for a 15 s scene that runs about 30 s is never asked again. The length
+    rule went up front (write.lengthRule); her words stand and the note says how long it runs and what fits it."""
     long = [{"type": "action", "text": f"Beat {i}: the dad does one more slow thing at the stove while the frost melts."} for i in range(8)]
     short = [{"type": "action", "text": "Frost on the window."}, {"type": "action", "text": "Dad stirs the oats."},
              {"type": "action", "text": "She yawns. He yawns."}, {"type": "action", "text": "The red pack in the sun."}]
-    port = FakePort([{"writes": [{"lines": long, "note": "n"}], "rationale": "r1"}, {"writes": [{"lines": short, "note": "n2"}], "rationale": "r2"}])
+    port = FakePort([{"writes": [{"lines": long, "note": "I drafted it."}], "rationale": "r1"}])
     inp = write_input()
     inp["write"] = {**inp["write"], "intent": "draft", "mode": "draft", "target": {"kind": "scene", "id": inp["write"]["target"]["id"]},
                     "lines": [], "instruction": "a dad makes oats", "context": {**inp["write"]["context"], "target_s": 15}}
     out = ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
-    assert len(port.asked) == 2
-    assert port.asked[1]["payload"]["input"]["write"]["too_long"] == {"about_s": rough_seconds(long), "target_s": 15}
-    assert [x["text"] for x in out["writes"][0]["lines"]] == [x["text"] for x in short]
-    assert out["rationale"].startswith("relay: the first draft ran about")
-    # One that fits is never asked again.
+    assert len(port.asked) == 1
+    assert port.asked[0]["payload"]["input"]["write"]["lengthRule"] == {"target_s": 15, "action_words_max": 84, "dialogue_words_max": 37}
+    assert "too_long" not in port.asked[0]["payload"]["input"]["write"]
+    assert [x["text"] for x in out["writes"][0]["lines"]] == [x["text"] for x in long]
+    about = rough_seconds(long)
+    assert out["writes"][0]["note"] == f"I drafted it. This runs about {about:g} s for 15 s. Tighten or Make it 15 s will fit it."
+    assert out["rationale"].startswith(f"relay: the draft runs about {about:g} s for 15 s")
+    # One that fits gets no note, and a shot ask has no length rule.
     port2 = FakePort({"writes": [{"lines": short, "note": "n"}], "rationale": "r"})
-    ModelWriter(port2, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
-    assert len(port2.asked) == 1
+    out2 = ModelWriter(port2, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
+    assert len(port2.asked) == 1 and out2["writes"][0]["note"] == "n"
+    port3 = FakePort({"writes": [{"lines": short, "note": "n"}], "rationale": "r"})
+    ModelWriter(port3, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": write_input()})
+    assert "lengthRule" not in port3.asked[0]["payload"]["input"]["write"]
+
+
+def test_the_length_rule_is_the_bands_rule_as_numbers():
+    from writer import length_rule
+
+    scene = {"kind": "scene", "id": new_id("scene")}
+    assert length_rule({"intent": "fit_seconds", "seconds": 10, "target": scene}) == {"target_s": 10, "action_words_max": 60, "dialogue_words_max": 25}
+    assert length_rule({"intent": "draft", "target": scene, "context": {"target_s": 30}}) == {"target_s": 30, "action_words_max": 180, "dialogue_words_max": 75}
+    assert length_rule({"intent": "tighten", "target": scene, "context": {"target_s": 30}}) is None
+    assert length_rule({"intent": "fit_seconds", "seconds": 2, "target": {"kind": "shot", "id": new_id("shot")}}) is None
+
+
+def test_a_long_note_never_pushes_the_relays_words_past_200_characters():
+    from writer import long_note, with_note
+
+    d = with_note({"note": "x" * 200}, long_note({"about_s": 22.5, "target_s": 15}))
+    assert len(d["note"]) <= 200 and d["note"].endswith("Tighten or Make it 15 s will fit it.")
 
 
 def test_settle_keeps_new_beats_inside_the_length():
@@ -237,14 +261,14 @@ def test_settle_keeps_new_beats_inside_the_length():
 
 
 def test_the_prompt_file_is_versioned_and_says_no_chat():
-    for v in ("skye.v7", "skye.v8"):
+    for v in ("skye.v7", "skye.v8", "skye.v9"):
         text = (Path(__file__).parent.parent / "prompts" / f"{v}.md").read_text()
         assert "You never chat" in text and "No prices, no costs" in text
 
 
 def test_the_prompt_keeps_a_bare_key():
     """Owner 2026-10-15: @samurai stays @samurai (since skye.v2)."""
-    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v9.md").read_text()
     assert "stays `@samurai`" in text and "never turn it into one of its views" in text
 
 
@@ -332,21 +356,14 @@ def drafted(target: dict) -> dict:
                         "note": "I drafted the scene from your line."}], "rationale": "From the line."}
 
 
-def test_a_one_option_nudge_goes_ahead_and_skye_drafts():
+def test_a_one_option_nudge_makes_one_call_and_reaches_the_person():
+    """features/claude-layer.clan, item 16: no re-ask. skye.v9 says never to ask one; if one still comes, the person's
+    one press answers it through the answer path (a person's action, not a loop)."""
     inp = write_input("draft", text="A samurai cleans the house for you.")
     port = FakePort([DRAFT_IT, drafted(inp["write"]["target"])])
     out = ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
-    assert "question" not in out and [d["lines"][0]["text"] for d in out["writes"]] == ["A samurai sweeps the hall."]
-    # Asked again once, with the one option as the person's answer.
-    assert len(port.asked) == 2
-    assert port.asked[1]["payload"]["input"]["answer"] == {"questionId": "q_00000000000000000000000000", "optionId": "draft", "label": "Draft it"}
-    assert out["rationale"].startswith("relay: went ahead on a one-option nudge (Draft the scene as written?)")
-
-
-def test_a_one_option_nudge_asked_again_is_dropped_and_never_reaches_the_person():
-    inp = write_input("draft", text="A samurai cleans the house for you.")
-    out = ModelWriter(FakePort([DRAFT_IT, DRAFT_IT]), contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
-    assert out["writes"] == [] and "question" not in out
+    assert len(port.asked) == 1
+    assert out["writes"] == [] and out["question"]["text"] == "Draft the scene as written?"
 
 
 def test_a_real_choice_or_a_missing_fact_still_reaches_the_person():
@@ -367,12 +384,13 @@ def test_an_answered_question_is_never_answered_again_by_the_relay():
 
 
 def test_the_prompt_says_never_ask_to_do_what_was_pressed():
-    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v9.md").read_text()
     assert "no question with one option" in text  # since skye.v3
+    assert "Never ask a question with one option; do what was pressed." in text  # skye.v9: no relay re-ask behind it
 
 
 def test_the_prompt_teaches_the_instruction_field_and_a_real_short_draft():
-    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v9.md").read_text()
     # The real draft reads the brief (instruction), never echoes it, and writes a slugline + action (since skye.v4).
     assert "input.write.instruction" in text and "never copy it back verbatim" in text
     assert "slugline" in text and "real short screenplay" in text
@@ -388,24 +406,24 @@ def test_the_passthrough_draft_is_a_short_screenplay_from_the_brief_not_an_echo(
     assert len(lines) >= 2 and lines[1]["text"] != "a man putting in work at the gym"  # not a verbatim echo
 
 
-def test_the_relay_drafts_through_a_one_option_nudge_with_no_needs_input(h):
-    """Through the relay: the job completes with Skye's draft; it never waits on a question that offers no choice."""
+def test_a_one_option_nudge_waits_for_the_person_through_the_relay(h):
+    """Through the relay: one call, and the job waits in needs_input; the person's press answers it."""
     class Writer(ModelWriter):
-        def write(self, req):
+        def write(self, req, **kw):
             self.port = FakePort([DRAFT_IT, drafted(req["input"]["write"]["target"])])
-            return super().write(req)
+            return super().write(req, **kw)
 
     h.relay.writer = Writer(FakePort({}), contracts_dir())
     token = h.as_person()
     _, job = post_write(h, token, intent="draft", text="A samurai cleans the house for you.")
-    assert job["state"] == "completed" and job.get("question") is None
-    assert job["writes"][0]["lines"][0]["text"] == "A samurai sweeps the hall."
+    assert job["state"] == "needs_input" and job["question"]["text"] == "Draft the scene as written?"
+    assert h.relay.writer.port.asked and len(h.relay.writer.port.asked) == 1
 
 
 def test_the_prompt_reads_the_brief_cut_to_the_write_budget():
     """features/brief-node.clan: Skye drafts for the linked brief's audience and tone, keeps its mandatories
     and never writes what a don't rules out (since skye.v5); she reads its spine cut to the write op's budget."""
-    text = (Path(__file__).parent.parent / "prompts" / "skye.v8.md").read_text()
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v9.md").read_text()
     assert "input.brief" in text and "never write what a don't rules out" in text
     port = FakePort({"writes": [{"lines": [{"kind": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
     inp = write_input()
@@ -433,8 +451,8 @@ def test_skyes_claude_calls_are_priced_on_the_job_and_in_the_ledger(h):
         model = "eu.anthropic.claude-sonnet-5-5"
         prompt_version = getattr(inner, "prompt_version", "skye.v7")
 
-        def write(self, req):
-            out = dict(inner.write(req))
+        def write(self, req, **kw):
+            out = dict(inner.write(req, **kw))
             out["_usage"] = {"input_tokens": 20_000, "output_tokens": 1_000}
             return out
 
@@ -487,32 +505,23 @@ def test_r5_a_shot_ask_not_about_length_keeps_the_shots_length():
     assert settle(fit, {"writes": [draft(target, "x.", 1.5)]})["writes"][0]["duration_s"] == 1.5
 
 
-def test_r5_a_spoken_line_written_into_the_action_is_asked_again_without_it():
+def test_r5_a_spoken_line_written_into_the_action_is_taken_out_with_one_call():
+    """features/claude-layer.clan, item 16: no redo ask. The deterministic strip runs at once and the note says so."""
     target, inp = r5_ask()
     first = draft(target, '@maya crouches to the kettle and whispers like a hostage negotiator: "Easy now. Nobody wakes up."', 4)
-    second = draft(target, "@maya crouches to the kettle and pats it like a hostage negotiator calming a bomb.")
-    port = FakePort([{"writes": [first], "rationale": "a"}, {"writes": [second], "rationale": "b"}])
+    port = FakePort([{"writes": [first], "rationale": "a"}])
     out = ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
-    assert len(port.asked) == 2
-    redo = port.asked[1]["payload"]["input"]["write"]["redo"]
-    assert "quotes" in redo and "rule 12" in redo
-    # The first ask saw shot 5's own line under its own header, not under shot 4.
+    assert len(port.asked) == 1
+    assert "redo" not in port.asked[0]["payload"]["input"]["write"]
+    # The ask saw shot 5's own line under its own header, not under shot 4.
     seen = port.asked[0]["payload"]["input"]["write"]["context"]["neighbours"]
     assert seen.index("line MAYA") > seen.index("Shot 5 (this shot")
-    assert out["writes"][0]["lines"] == second["lines"]
+    assert out["writes"][0]["lines"] == [{"type": "action", "text": "@maya crouches to the kettle and whispers like a hostage negotiator."}]
+    assert out["writes"][0]["note"] == "I made Maya funnier. Took the quoted line out of the action: a spoken line is a beat."
     assert "duration_s" not in out["writes"][0]
-    assert out["rationale"].startswith("relay: the first draft wrote")
-    # The prompt says the rule the redo names.
-    assert "12. A shot's own beats." in ModelWriter(port, contracts_dir()).system
-
-
-def test_r5_speech_still_in_the_second_answer_is_taken_out_of_the_action():
-    target, inp = r5_ask()
-    again = draft(target, '@maya whispers to the kettle: "Shh, good lad."')
-    port = FakePort([{"writes": [again], "rationale": "a"}, {"writes": [again], "rationale": "b"}])
-    out = ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
-    assert out["writes"][0]["lines"] == [{"type": "action", "text": "@maya whispers to the kettle."}]
     assert "took the quoted speech out" in out["rationale"]
+    # The prompt still says the rule.
+    assert "12. A shot's own beats." in ModelWriter(port, contracts_dir()).system
 
 
 def test_r5_an_ask_for_a_line_may_write_one_and_a_quote_already_there_stays():
@@ -535,3 +544,169 @@ def test_v8_is_v7_plus_rule_12_and_the_redo_field_and_v7_still_loads():
     rule12 = v8[v8.index("\n\n12. "):v8.index("\n\nAnswer with the JSON only")]
     redo = v8[v8.index("- `input.write.redo`"):v8.index("- `input.write.too_long`")]
     assert v8.replace(rule12, "").replace(redo, "").replace("(skye.v8)", "(skye.v7)") == v7
+
+
+# ── features/claude-layer.clan, item 7: Skye sees the cast, the brand and the notes ──────────────────────────
+
+def _png(colour=(200, 40, 40)) -> bytes:
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (900, 600), colour).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _asset(n: int) -> dict:
+    return {"sha256": "sha256:" + f"{n:x}".rjust(64, "0"), "url": f"https://cdn.example/in/{n}.png", "mime": "image/png"}
+
+
+class FakeCards:
+    """The relay's Cards.attach(): a card for each ref with a picture."""
+
+    def __init__(self):
+        self.seen = []
+
+    def attach(self, refs, job_id=""):
+        from cards import Attached
+        self.seen.append([r["name"] for r in refs if r.get("asset")])
+        return Attached(refs=[{**r, "card": f"{r['name']}: red coat, short dark hair."} if r.get("asset") else dict(r) for r in refs])
+
+
+def cast_input(intent="draft", n=6) -> dict:
+    inp = write_input(intent, text="@maya and her friends walk the pier.", instruction="A walk on the pier." if intent in ("draft", "instruct") else None)
+    if inp["write"].get("instruction") is None:
+        inp["write"].pop("instruction")
+    refs = [{"name": f"cast{i}", "role": "character", "asset": _asset(i)} for i in range(n)]
+    refs.append({"name": "pier", "role": "location", "label": "the pier at dusk", "asset": _asset(99)})
+    refs.append({"name": "nobody", "role": "character"})
+    inp["write"]["context"]["refs"] = refs
+    return inp
+
+
+def test_cards_reach_skye_and_no_url_or_hash_does():
+    port = FakePort({"writes": [{"lines": [{"type": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
+    cards = FakeCards()
+    out = ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": cast_input("tighten")},
+                                                  cards=cards)
+    [asked] = port.asked
+    refs = asked["payload"]["input"]["write"]["context"]["refs"]
+    assert cards.seen == [[*(f"cast{i}" for i in range(6)), "pier"]]
+    assert refs[-2] == {"name": "pier", "role": "location", "label": "the pier at dusk", "card": "pier: red coat, short dark hair."}
+    assert refs[-1] == {"name": "nobody", "role": "character"}
+    assert "cdn.example" not in json.dumps(asked["payload"]) and '"asset"' not in json.dumps(asked["payload"])
+    assert out["rationale"].startswith("relay: Skye saw 7 cards.")
+
+
+def test_four_cast_pictures_on_a_draft_and_on_an_instruct_none_on_a_tighten():
+    class Port(FakePort):
+        def call(self, purpose, system, payload, schema, **kw):
+            self.kw = kw
+            return super().call(purpose, system, payload, schema, **kw)
+
+    fetched = []
+
+    def fetch(url):
+        fetched.append(url)
+        return _png()
+
+    for intent, want in (("draft", 4), ("instruct", 4), ("tighten", 0), ("rephrase", 0)):
+        fetched.clear()
+        port = Port({"writes": [{"lines": [{"type": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
+        ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": cast_input(intent)}, fetch=fetch)
+        payload = port.asked[0]["payload"]["input"]
+        images = port.kw.get("images") or []
+        assert len(images) == want, intent
+        if want:
+            assert payload["pictures"] == [{"picture": i + 1, "role": "character", "label": f"cast{i}"} for i in range(4)]
+            assert port.kw["vision"] is True
+            assert fetched == [f"https://cdn.example/in/{i}.png" for i in range(4)]  # characters only, the first four
+        else:
+            assert "pictures" not in payload and fetched == []
+
+
+def test_a_picture_that_does_not_load_is_left_out_and_the_draft_goes_on():
+    def fetch(url):
+        if url.endswith("/1.png"):
+            raise OSError("gone")
+        return _png()
+
+    port = FakePort({"writes": [{"lines": [{"type": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
+    ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": cast_input("draft", n=2)}, fetch=fetch)
+    assert port.asked[0]["payload"]["input"]["pictures"] == [{"picture": 1, "role": "character", "label": "cast0"}]
+
+
+def test_a_card_that_fails_never_fails_the_write():
+    class Broken:
+        def attach(self, refs, job_id=""):
+            raise RuntimeError("down")
+
+    port = FakePort({"writes": [{"lines": [{"type": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
+    out = ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": cast_input("tighten")}, cards=Broken())
+    assert out["writes"] and all("card" not in r for r in port.asked[0]["payload"]["input"]["write"]["context"]["refs"])
+
+
+def test_the_context_is_cut_to_the_write_budget_tone_first():
+    import job_context
+
+    port = FakePort({"writes": [{"lines": [{"type": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
+    inp = write_input()
+    inp["text"] = "Keep Maya quiet; she never speaks."
+    inp["context"] = [{"kind": "palette", "title": "Palette", "text": "#ff0000"},
+                      {"kind": "document", "title": "Brief.pdf", "text": "D" * 3000},
+                      {"kind": "imagery", "title": "Imagery", "text": "Never show alcohol."},
+                      {"kind": "brand_rule", "title": "Tone", "text": "Warm, dry, never shouty."}]
+    ModelWriter(port, contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": inp})
+    sent = port.asked[0]["payload"]["input"]
+    assert sent["text"] == "Keep Maya quiet; she never speaks."
+    assert [c["kind"] for c in sent["context"]] == ["brand_rule", "imagery", "document"]  # no palette: a writer draws nothing
+    assert sum(len(c.get("title", "")) + len(c["text"]) for c in sent["context"]) <= job_context.BUDGET["write"][0]
+
+
+def test_one_call_on_one_try_with_room_for_opus_thinking_and_the_callers_effort():
+    seen = []
+
+    class Port(FakePort):
+        timeout = 20.0
+
+        def call(self, purpose, system, payload, schema, **kw):
+            seen.append({**kw, "seconds": self.timeout})
+            return super().call(purpose, system, payload, schema, **kw)
+
+    port = Port({"writes": [{"lines": [{"type": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
+    w = ModelWriter(port, contracts_dir())
+    w.write({"op": "write", "jobId": new_id("job"), "input": write_input()}, effort="low")
+    assert seen[-1]["max_tokens"] == 10000 and seen[-1]["effort"] == "low"
+    assert 44 <= seen[-1]["seconds"] <= 45  # one try of up to 45 s (cutdowns.plan_port), inside the Lambda's room
+    w.write({"op": "write", "jobId": new_id("job"), "input": write_input()})
+    assert seen[-1]["effort"] == "medium" and len(seen) == 2
+    assert port.timeout == 20.0  # the shared port is untouched: the long try is on a copy
+
+
+def test_a_failed_call_carries_what_it_spent():
+    import pytest
+
+    class Port:
+        def call(self, purpose, system, payload, schema, *, usage, **_):
+            usage.add(1200, 30)
+            raise TimeoutError("slow")
+
+    with pytest.raises(TimeoutError) as e:
+        ModelWriter(Port(), contracts_dir()).write({"op": "write", "jobId": new_id("job"), "input": write_input()})
+    assert e.value.usage == {"input_tokens": 1200, "output_tokens": 30}
+
+
+def test_v9_teaches_the_cards_pictures_notes_brand_and_the_length_rule():
+    text = (Path(__file__).parent.parent / "prompts" / "skye.v9.md").read_text()
+    assert text.startswith("# Skye · scripts (skye.v9)")
+    for needle in ("`card`", "input.pictures", "input.text", "input.context", "input.write.lengthRule", "13. The cast as they look.",
+                   "never contradict a card", "14. The notes and the brand.", "`imagery` bans hold", "action_words_max",
+                   "dialogue_words_max", "12. A shot's own beats."):
+        assert needle in text, needle
+    # What the relay no longer sends is no longer taught.
+    assert "input.write.redo" not in text and "input.write.too_long" not in text
+
+
+def test_the_passthrough_takes_the_same_call_as_the_model():
+    out = PassthroughWriter().write({"input": cast_input("tighten")}, fetch=lambda u: b"", cards=FakeCards(), effort="low")
+    assert out["writes"]

@@ -215,7 +215,8 @@ def test_the_prompts_carry_the_brief_section():
     d, _ = make(prompt_version="director.v18")
     for op in ("shot_list", "frame", "clip"):
         assert "input.brief" in d.system_for(op).split("## The brief")[1]
-    assert "cutter.v2" == cutdowns.PROMPT_VERSION and (PROMPTS / "cutter.v1.md").exists()
+    assert "cutter.v3" == cutdowns.PROMPT_VERSION and (PROMPTS / "cutter.v1.md").exists() and (PROMPTS / "cutter.v2.md").exists()
+    assert "briefFlags" in (PROMPTS / "cutter.v3.md").read_text()
 
 
 # ── the offline eval: one line, three briefs ─────────────────────────────────
