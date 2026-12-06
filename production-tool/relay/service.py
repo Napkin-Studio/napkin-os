@@ -2324,10 +2324,11 @@ class Relay:
             self._use_director_config(self.director)
             claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
             # Skye sees the cast: the named refs' cards and, on a draft, their pictures (features/claude-layer.clan, item 7).
-            out = dict(call_with(self.writer.write, {**req, "jobId": saved["jobId"]}, fetch=self._fetch_ours,
-                                 cards=self.cards if claude else None, effort=self._effort("write")))
+            out = dict(self.writer.write({**req, "jobId": saved["jobId"]}, fetch=self._fetch_ours,
+                                         cards=self.cards if claude else None, effort=self._effort("write")))
         except Exception as e:
             log.exception("writer failed")
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(self.writer, "model", None))  # what the call spent
             return self._fail(saved, "internal", f"Skye could not write this ({type(e).__name__}).", paid=False, refund=True)
         latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
         usage = out.pop("_usage", None)
@@ -2401,7 +2402,7 @@ class Relay:
                 raise ValueError("not one of ours")
             return self.blobs.fetch(url)
         try:
-            out = dict(call_with(cutter.plan, {**saved["_req"], "jobId": saved["jobId"]}, fetch, effort=self._effort("cutdown")))
+            out = dict(cutter.plan({**saved["_req"], "jobId": saved["jobId"]}, fetch, effort=self._effort("cutdown")))
         except Exception as e:
             log.exception("cutdown plan of %s failed", saved["jobId"])
             if cutter is self.cutter and not isinstance(cutter, cutdowns.PassthroughCutter):
@@ -2465,7 +2466,7 @@ class Relay:
         self._use_director_config(self.director)
         start = self.clock()
         try:
-            out = dict(call_with(reader.read, {**req, "jobId": saved["jobId"]}, self._fetch_ours, effort=self._effort("read")))
+            out = dict(reader.read({**req, "jobId": saved["jobId"]}, self._fetch_ours, effort=self._effort("read")))
         except docread.Unreadable as e:
             self._agent_spend(saved, getattr(e, "usage", None), getattr(reader, "model", None))
             return self._fail(saved, "invalid_input", str(e), paid=False, refund=True)
@@ -2521,7 +2522,7 @@ class Relay:
         req = {**saved["_req"], "jobId": saved["jobId"]}
         start = self.clock()
         try:
-            out = dict(call_with(planner.plan, req, self._fetch_ours, models=models, effort=self._effort("edit_plan")))
+            out = dict(planner.plan(req, self._fetch_ours, models=models, effort=self._effort("edit_plan")))
         except Exception as e:
             log.exception("edit plan of %s failed", saved["jobId"])
             if isinstance(planner, editplan.PassthroughEditPlanner):
