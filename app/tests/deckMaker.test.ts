@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { parseYaml } from './deckMakerYaml'
+import { validate as validateSchema, type Schema } from './schemaCheck'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
@@ -7235,6 +7236,8 @@ test('package 65: Write it again asks the Deck agent with a note; the answer lan
   assert.equal(w.action, 'write a line again: s04.b0')
   const [ask] = (w.obj.review as { rewrites: Record<string, unknown>[] }).rewrites
   assert.deepEqual({ ...ask, id: '', at: '' }, { id: '', part: 's04.b0', before: t.built, refs: ['brief:single_minded_proposition'], slide: "Tuesday's tea, but you tried.", base_sha: '', by: 'human:you', at: '', note: 'warmer, fewer words' })
+  assert.deepEqual(validateSchema({ rewrites: [ask] }, schema.properties.review as Schema), [], 'the ask is what the document’s schema takes (review.rewrites)')
+  assert.notDeepEqual(validateSchema({ rewrites: [{ ...ask, part: 's04.picture' }] }, schema.properties.review as Schema), [], 'a picture is not a line to write again')
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<p class="note" role="status" data-part-rw-status="waiting">Writing it again…</p>'))
   // the engine's answer arrives with the document: the line goes into review.edits once, as a rewrite entry, and shows at once
