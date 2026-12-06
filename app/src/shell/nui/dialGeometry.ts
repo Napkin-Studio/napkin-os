@@ -30,8 +30,8 @@ export function arcD(r: number, a0: number, a1: number): string {
   return `M${f1(x0)} ${f1(y0)}A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${f1(x1)} ${f1(y1)}`
 }
 
-/** Where each quadrant's button sits, in the 640-unit picture (five quadrants, the first centred at the top). */
-export const dialBoxes = (): Box[] => {
-  const span = (2 * Math.PI) / 5, start = -Math.PI / 2 - span / 2
-  return [0, 1, 2, 3, 4].map(i => sectorBox(R.o0, R.o1, start + i * span, start + (i + 1) * span))
+/** Where each of `n` quadrants' buttons sits, in the 640-unit picture (the first centred at the top; the dial has six). */
+export const dialBoxes = (n = 6): Box[] => {
+  const span = (2 * Math.PI) / n, start = -Math.PI / 2 - span / 2
+  return Array.from({ length: n }, (_, i) => sectorBox(R.o0, R.o1, start + i * span, start + (i + 1) * span))
 }

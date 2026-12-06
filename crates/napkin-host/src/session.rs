@@ -446,6 +446,25 @@ impl Session {
         }
     }
 
+    /// The open document's client: its registry record, when the document names a client the registry knows.
+    pub fn open_client(&self) -> Option<crate::clients::ClientRecord> {
+        let id = self
+            .view
+            .lock()
+            .unwrap()
+            .open
+            .as_ref()
+            .and_then(|d| d.clan().manifest().client.as_ref().map(|c| c.id.clone()))?;
+        crate::clients::get(&*self.store, &id).ok()
+    }
+
+    /// The open document's client's model settings, as the middleware reads them (`clan.client_models`,
+    /// features/ideation-fable-consent.clan): `{"fable": bool}`. A document with no client, or one the registry
+    /// does not know, reads as on: the default (owner, 2026-12-06).
+    pub fn client_models(&self) -> Value {
+        serde_json::json!({ "fable": self.open_client().map_or(true, |c| c.fable_on()) })
+    }
+
     /// The provenance bundle an agent reads; `null` with nothing open.
     pub fn clan_context_for_agent(&self) -> Value {
         self.view

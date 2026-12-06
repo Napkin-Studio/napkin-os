@@ -1649,6 +1649,49 @@ mod upstream {
         );
     }
 
+    // Ideation (docs/contracts/ideation.md) is Territories' successor: spun off a brief that holds the client's Brand
+    // Clan, its engine is sent that Brand Clan and the brief whole, as a Territories document is.
+    #[test]
+    fn an_ideation_document_is_sent_the_brand_clan_and_the_brief_it_carries() {
+        const BRAND: &str = "ie.napkin.brand";
+        const IDEATION: &str = "ie.napkin.ideation";
+        let store = Arc::new(MemStore::default());
+        install(&*store, "Brand Clan", BRAND, None);
+        let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
+        let brand = Doc::open(&store, id);
+        brand.post(
+            "/patch-data",
+            r##"{"patch":{"name":"Original","kit":{"version":2},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
+        );
+        install_accepting(&*store, "Brief Maker", BRIEF, None, &[BRAND]);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"background":"Sales are flat."},"agent":"human"}"#,
+        );
+        brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
+        install_accepting(
+            &*store,
+            "Ideation",
+            IDEATION,
+            Some(carries(BRIEF)),
+            &[BRAND],
+        );
+        let board = spin(&store, &brief, IDEATION);
+        let ctx = board.session.clan_context_for_agent();
+        assert_eq!(ctx["brand_clan"]["document_id"], brand.doc, "{ctx}");
+        assert_eq!(ctx["brand_clan"]["data"]["imagery"]["bans"][0], "mascots");
+        assert_eq!(
+            ctx["carried_upstream"][&brief.doc]["background"], "Sales are flat.",
+            "{ctx}"
+        );
+        assert!(
+            ctx["carried_upstream"].get(&brand.doc).is_none(),
+            "a kit stays out of carried_upstream"
+        );
+    }
+
     fn post_err(d: &Doc, path: &str, body: &str) -> (u16, String) {
         let resp = d.call(d.session.ctx(), path, body);
         (
@@ -1813,6 +1856,50 @@ mod upstream {
             "renamed in the registry: {t}"
         );
         assert!(by(&research.doc)["client"].is_null(), "{targets}");
+    }
+
+    // A client's models (features/ideation-fable-consent.clan): read and set from a document of that client, kept on
+    // the client's record with who and when, and sent to the middleware with every request as the host's word.
+    #[test]
+    fn a_clients_fable_setting_is_read_and_set_from_its_document_and_reaches_the_middleware_context(
+    ) {
+        use napkin_host::clients;
+        let store = Arc::new(MemStore::default());
+        install_linking_brief(&*store);
+        let ctx = Ctx::local();
+        let acme = clients::create_client(&*store, &ctx, "Acme", None).unwrap();
+        let id =
+            library::create_instance_for(&*store, BRIEF, Some("Spring brief".into()), Some(&acme))
+                .unwrap();
+        let brief = Doc::open(&store, id);
+
+        let read = brief.get("/client-models");
+        assert_eq!(read["client"]["id"], acme.id.as_str(), "{read}");
+        assert_eq!(
+            read["fable"],
+            json!({ "on": true }),
+            "on until someone turns it off: {read}"
+        );
+        assert_eq!(brief.session.client_models(), json!({ "fable": true }));
+
+        let set = brief.post("/client-models", r#"{"fable":false}"#);
+        assert_eq!(set["fable"]["on"], false, "{set}");
+        assert_eq!(set["fable"]["by"], "human:local");
+        assert!(set["fable"]["at"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(
+            !clients::get(&*store, &acme.id).unwrap().fable_on(),
+            "kept on the client's record"
+        );
+        assert_eq!(
+            brief.session.client_models(),
+            json!({ "fable": false }),
+            "the middleware reads it"
+        );
+
+        let other = library::create_instance(&*store, BRIEF, Some("No client".into())).unwrap();
+        let none = Doc::open(&store, other).get("/client-models");
+        assert!(none["client"].is_null(), "{none}");
+        assert_eq!(none["fable"]["on"], true);
     }
 
     #[test]

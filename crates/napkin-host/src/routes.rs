@@ -528,6 +528,44 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             )
         }),
 
+        // The open document's client's model settings (features/ideation-fable-consent.clan): read them, or, with
+        // `{"fable": bool}` from a person, set them on the client's record (who and when are recorded there). They
+        // cover every document of that client, so they live in the registry, never in this document.
+        "/client-models" => {
+            let body = req.body_json();
+            let Some(client) = session.open_client() else {
+                return HostResponse::json(
+                    200,
+                    &serde_json::json!({ "client": null, "fable": { "on": true } }),
+                );
+            };
+            let rec = match body.get("fable").and_then(|v| v.as_bool()) {
+                None => client,
+                Some(_) if !ctx.actor.is_human() => {
+                    return HostResponse::error(403, "only a person sets a client's models")
+                }
+                Some(on) => {
+                    let patch = crate::clients::ClientPatch {
+                        fable: Some(on),
+                        ..Default::default()
+                    };
+                    match crate::clients::update_client(&**session.store(), ctx, &client.id, patch)
+                    {
+                        Ok(r) => r,
+                        Err(e) => return e.into(),
+                    }
+                }
+            };
+            let fable = match &rec.fable {
+                Some(f) => serde_json::json!({ "on": f.on, "by": f.by, "at": f.at }),
+                None => serde_json::json!({ "on": true }),
+            };
+            HostResponse::json(
+                200,
+                &serde_json::json!({ "client": { "id": rec.id, "name": rec.name }, "fable": fable }),
+            )
+        }
+
         // What changed upstream since this document was spun off — a read,
         // for any actor, locked or not (Contract 4 §8.1, item 6).
         "/upstream" => match session.upstream_as(ctx) {

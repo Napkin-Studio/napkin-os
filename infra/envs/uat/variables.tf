@@ -193,3 +193,9 @@ variable "runway_secret_name" {
   type        = string
   default     = "napkin-hackathon/RUNWAY_API_KEY"
 }
+
+variable "ideation_fable_project" {
+  description = "The Bedrock project Ideation's Fable calls name (modules/services ideation_fable_project): napkin-fable in eu-west-1, aws_review retention, made by the owner 2026-12-06 (aws bedrock create-project). Empty: Fable calls fall back to Opus 5.5."
+  type        = string
+  default     = "proj_eu6ovs7konpcx6hbbxir"
+}

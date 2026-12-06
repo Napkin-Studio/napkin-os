@@ -355,7 +355,7 @@ def requests_of(run: dict) -> list:
 
 def start(req, caps, settings, jid):
     """Validate now (a 400 before any job, a 503 with no engine); build the job (the caller starts it)."""
-    data = with_brief(with_territories(with_production(ctx_data(req.clan), (req.clan or {}).get("production_upstream")), (req.clan or {}).get("territories_upstream")), (req.clan or {}).get("brief_upstream"))
+    data = marks.without_internal_upstream(with_brief(with_territories(with_production(ctx_data(req.clan), (req.clan or {}).get("production_upstream")), (req.clan or {}).get("territories_upstream")), (req.clan or {}).get("brief_upstream")))   # Internal only parts never reach the engine
     inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
     prompt = inputs.get("prompt") if isinstance(inputs.get("prompt"), dict) else {}
     docs = documents_of(inputs, req.clan)

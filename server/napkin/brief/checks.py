@@ -75,7 +75,7 @@ def item_rule(key: str) -> str:
     return next((c["test"].rstrip(".") for c in f.get("rubric", []) if c["id"] == "max_items"), "")
 
 
-def facts(whole: dict) -> dict:
+def facts(whole: dict, verbatim=()) -> dict:
     """What code measured, per part the Review agent judges or that has a limit."""
     out = {}
     for k, e in whole.items():
@@ -83,13 +83,23 @@ def facts(whole: dict) -> dict:
         if not t:
             continue
         f = {}
-        own = e.get("basis") == "client"  # the client's own words are written out, not cut to a limit
-        cap = None if own else max_items(k)
+        own = e.get("basis") == "client"
+        cap = max_items(k)
         if cap and isinstance(e.get("value"), list):
-            f["items"], f["max_items"] = len([x for x in e["value"] if text_of(x)]), cap
-        lim = None if own else limit(k)
+            countable = [x for x in e["value"] if text_of(x) and not (k == "mandatories" and any(
+                _norm_copy(span) in _norm_copy(text_of(x)) for span in verbatim))]
+            f["items"], f["max_items"] = len(countable), cap
+        lim = limit(k)
         if lim:
-            f["words"], f["limit"] = len(t.split()), lim
+            words = len(t.split())
+            if k == "mandatories":
+                normalized = _norm_copy(t)
+                for span in verbatim:
+                    occurrence = _norm_copy(span)
+                    if occurrence and occurrence in normalized:
+                        words -= len(occurrence.split())
+                        normalized = normalized.replace(occurrence, "", 1)
+            f["words"], f["limit"] = max(0, words), lim
         if k in ONE_SENTENCE:
             f["sentences"] = len(_sentences(t))
         if k == "single_minded_proposition":
@@ -102,9 +112,210 @@ def facts(whole: dict) -> dict:
             asks = asked_in(t)
             if asks:
                 f["asks"] = asks[:2]
+        if k in ("mandatories", "budget_and_scope"):
+            tender = tender_lines(t)
+            if tender:
+                f["tender_terms"] = len(tender)
+        if k != "open_questions":
+            ph = placeholder_in(t)
+            if ph:
+                f["placeholder"] = ph
+            voice = model_voice(t)
+            if voice:
+                f["model_voice"] = voice
         if f:
             out[k] = f
     return out
+
+
+_VERBATIM_CUE = re.compile(r"\b(?:representative\s+example|warning|must\s+read|word\s+for\s+word|verbatim|must\s+run)\b", re.I)
+_TENDER = re.compile(r"\b(?:insurance|indemnity|GDPR|data\s+processing\s+agreement|freedom\s+of\s+information|FOI|payment\s+terms?|invoices?|conflict\s+declarations?|tender\s+submission|procurement)\b", re.I)
+_CREATIVE_INSTRUCTION = re.compile(r"\b(?:show|say|include|feature|use|avoid|must\s+appear|must\s+not|do\s+not|never|carry|display|promote|mention|collect|capture|request|obtain|secure|record|ask)\b", re.I)
+
+
+def tender_lines(text: str) -> list[str]:
+    """Tender/procurement lines with no instruction for the creative work."""
+    return [line.strip() for line in re.split(r"(?<=[.!?;])\s+|\n+", text or "")
+            if _TENDER.search(line) and not _CREATIVE_INSTRUCTION.search(line)]
+
+
+def verbatim_required(text: str) -> list[str]:
+    """Client copy explicitly presented as fixed wording, in its original spelling and punctuation."""
+    found = []
+    for line in (text or "").splitlines():
+        if not _VERBATIM_CUE.search(line):
+            continue
+        quoted = [m.group(1).strip() for m in _QUOTED.finditer(line)]
+        if quoted:
+            found.extend(q for q in quoted if len(q.split()) >= 2)
+            continue
+        m = re.search(r"(?i)(?:representative\s+example|warning|must\s+read|word\s+for\s+word|must\s+run|verbatim)\s*(?::|[-—])?\s*(.+)", line)
+        if m:
+            val = m.group(1).strip().strip('"“”\'‘’ ')
+            if len(val.split()) >= 2:
+                found.append(val)
+    return list(dict.fromkeys(found))
+
+
+def _norm_copy(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def verbatim_held(whole: dict, capture: str) -> list[str]:
+    """Restore any required client wording in Mandatories; return spans restored for word-limit accounting."""
+    required = verbatim_required(capture)
+    if not required:
+        return []
+    entry = whole.setdefault("mandatories", {"value": [], "basis": "client"})
+    value = entry.get("value")
+    items = list(value) if isinstance(value, list) else ([value] if isinstance(value, str) and value.strip() else [])
+    normalized = [_norm_copy(text_of(x)) for x in items]
+    for span in required:
+        norm = _norm_copy(span)
+        if norm in " ".join(normalized):
+            continue
+        items.append(f'Client wording: “{span}”')
+        normalized.append(_norm_copy(items[-1]))
+    entry["value"] = items
+    entry["basis"] = "client"
+    return required
+
+
+def remove_tender_terms(whole: dict) -> bool:
+    """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work."""
+    changed = False
+    for key in ("mandatories", "budget_and_scope"):
+        entry = whole.get(key) or {}
+        value = entry.get("value")
+        if isinstance(value, list):
+            kept = [x for x in value if not (_TENDER.search(text_of(x)) and not _CREATIVE_INSTRUCTION.search(text_of(x)))]
+            changed |= len(kept) != len(value)
+            entry["value"] = kept
+        elif isinstance(value, str):
+            pieces = re.split(r"(?<=[.!?])\s+|\n+", value)
+            kept = [x for x in pieces if not (_TENDER.search(x) and not _CREATIVE_INSTRUCTION.search(x))]
+            changed |= len(kept) != len(pieces)
+            entry["value"] = " ".join(kept)
+    return changed
+
+
+# Placeholder wording inside a part (Sai, 2026-12-03: "no text saying to be decided": a part is a finished proposal; the
+# assumption mark at its start is a flag the sheet draws as a tag, never words in the sentence). The leading mark itself is
+# not counted: _spoken takes it off first.
+_PLACEHOLDER = re.compile(
+    r"(?i)(?:\b(?:to be (?:confirmed|decided|agreed|finali[sz]ed|advised|supplied)|to confirm(?=\s*(?:[:;.,)]|$))|(?-i:[A-Z][a-z]+)\s+to confirm\b|\(\s*to confirm\b|"
+    r"t\.?b\.?[cda]\b\.?|not yet (?:known|decided|agreed|set)|pending (?:client|confirmation)|"
+    r"awaiting (?:the\s+)?(?:client|confirmation|sign[\s-]?off)|we (?:still )?need to confirm|"
+    r"(?:client|customer|brand)\s+will\s+(?:advise|provide|supply|set)|"
+    r"to confirm once|to be set once\b|"
+    r"(?:client|customer|brand|team)\s+to\s+(?:supply|provide|confirm|set|advise)|"
+    r"to supply(?=\s*(?:[:;.,)]|once\b|$))|"
+    r"(?:targets?|figures?|dates?|budgets?|splits?|numbers?)\s+to\s+confirm|"
+    r"is for the (?:client|brand) to (?:set|decide|confirm))\b|"
+    r"\[[^\]]{0,40}(?:confirm|tbc|tbd|tba|insert|placeholder|blocker|important|client name|brand name|project name)[^\]]{0,40}\])")
+_PLACEHOLDER_FIGURE = re.compile(r"(?<![A-Za-z])(?:XX+%?|[£$€]X+)(?![A-Za-z])")  # a figure left as XX%, £X
+
+
+def placeholder_in(text: str) -> str | None:
+    """The first placeholder phrase in a part's spoken words, or None."""
+    m = _PLACEHOLDER.search(text or "") or _PLACEHOLDER_FIGURE.search(text or "")
+    return m.group(0) if m else None
+
+
+_VOICE = re.compile(r"(?i)\b(?:we infer that|we propose\b|this brief is written to)\b")
+
+
+def model_voice(text: str) -> str | None:
+    """The first phrase where the writer talks about writing the brief."""
+    m = _VOICE.search(text or "")
+    return m.group(0) if m else None
+
+
+def scrub_placeholders(whole: dict, label=lambda k: k) -> tuple[dict, list[str], list[str]]:
+    """Remove a trailing placeholder clause or parenthetical, preserving the stored assumption mark.
+
+    Return changed part values, questions for the client and part keys that still need a planner's attention.
+    """
+    changed, questions, left = {}, [], []
+    for k, entry in whole.items():
+        if k == "open_questions" or not isinstance(entry, dict):
+            continue
+        value = entry.get("value")
+        values = value if isinstance(value, list) else [value]
+        output, cuts = [], []
+        for item in values:
+            if not isinstance(item, str):
+                output.append(item)
+                continue
+            original = item
+            mark = _LEAD_MARK.match(item)
+            head = item[:mark.end()] if mark else ""
+            body = item[len(head):]
+            hit = _PLACEHOLDER.search(body) or _PLACEHOLDER_FIGURE.search(body)
+            first_hit = hit
+            for _ in range(6):  # an item may carry several placeholders; each pass removes one
+                hit = _PLACEHOLDER.search(body) or _PLACEHOLDER_FIGURE.search(body)
+                if not hit:
+                    break
+                before = body
+                # Find the matched pair that actually encloses this hit. A
+                # preceding clause's '(' must not pair with a later clause's ')'.
+                stack, enclosing = [], None
+                for pos, char in enumerate(body):
+                    if char == "(":
+                        stack.append(pos)
+                    elif char == ")" and stack:
+                        opening = stack.pop()
+                        if opening < hit.start() < pos and hit.end() <= pos + 1:
+                            enclosing = (opening, pos)
+                if enclosing:
+                    opening, closing = enclosing
+                    cuts.append(body[opening + 1:closing].strip())
+                    body = (body[:opening].rstrip() + body[closing + 1:]).strip()
+                else:
+                    separators = list(re.finditer(r"[;,—–]\s*|\s+-\s+", body[:hit.start()]))
+                    tail = body[hit.end():]
+                    if separators and body[:separators[-1].start()].strip() and not re.search(r"[;.!?]", tail):
+                        start = separators[-1].start()
+                        cuts.append(body[separators[-1].end():].strip(" .;,-—–"))
+                        body = body[:start].rstrip(" ,;—–-") + "."
+                    else:
+                        # drop the whole ';' / sentence clause that holds the phrase, if other clauses remain
+                        bounds = [0] + [m.end() for m in re.finditer(r"[;.!?]\s+", body)] + [len(body)]
+                        for lo, hi in zip(bounds, bounds[1:]):
+                            if lo <= hit.start() < hi:
+                                clause = body[lo:hi]
+                                rest = (body[:lo] + body[hi:]).strip()
+                                if rest:
+                                    cuts.append(clause.strip(" .;,-—–"))
+                                    body = rest
+                                break
+                        if body == before:
+                            # a single clause: take out only the phrase, keep the sentence readable
+                            cuts.append(body.strip(" .;,-—–"))
+                            body = (body[:hit.start()].rstrip(" ,;—–-") + " " + body[hit.end():].lstrip(" ,;—–-")).strip()
+                            if not body:
+                                body = before
+                                break
+                if not re.search(r"[.!?]$", body) and re.search(r"[;,\s]$", body):
+                    body = body.rstrip(" ,;") + "."
+                body = re.sub(r"\s+([.,;:])", r"\1", body)
+                if body == before:
+                    break
+            hit = first_hit
+            item = head + body
+            output.append(item)
+            if item == original and hit:
+                left.append(k)
+                # This is not safe to edit automatically. Keep the mark and
+                # give the planner a concrete follow-up as well as surfacing it.
+                questions.append(f"{label(k)}: resolve the placeholder '{hit.group(0)}' with the client?")
+        if cuts:
+            changed[k] = output if isinstance(value, list) else output[0]
+            questions.extend(f"{label(k)}: {cut[:1].upper() + cut[1:]}?" for cut in cuts if cut)
+        if any(isinstance(x, str) and placeholder_in(_LEAD_MARK.sub("", x)) for x in output):
+            left.append(k)
+    return changed, questions, list(dict.fromkeys(left))
 
 
 # the parts that state what is known: a question to the client there belongs in the open questions alone (acceptance run A6,
@@ -160,10 +371,10 @@ def invented_person(text: str) -> str:
     return ""
 
 
-def revisions(whole: dict) -> list[dict]:
+def revisions(whole: dict, verbatim=()) -> list[dict]:
     """The parts code sends back, each with the instruction: only what it can measure."""
     out = []
-    for k, f in facts(whole).items():
+    for k, f in facts(whole, verbatim=verbatim).items():
         why = []
         if f.get("limit") and f["words"] > f["limit"] * MARGIN:
             why.append(f"it is {f['words']} words and the limit is {f['limit']}: cut it to at most {f['limit']} words, keeping what matters most")
@@ -178,6 +389,11 @@ def revisions(whole: dict) -> list[dict]:
         if f.get("asks"):
             why.append(f"it asks the client a question ('{f['asks'][0]}'): a question goes only in the open questions, so say "
                        "what is known here and leave the ask to the open questions")
+        if f.get("placeholder"):
+            why.append(f"it says '{f['placeholder']}': write your best complete proposal plainly, with no 'to confirm', "
+                       "'TBC', 'TBD', 'to be decided' or placeholder; what only the client can answer stays in the open questions")
+        if f.get("model_voice"):
+            why.append(f"it says '{f['model_voice']}': say it as the brief, not as the writer")
         if f.get("invented_person"):
             why.append(f"it invents a named person ('{f['invented_person']}') the brief never gives: describe the group from the brief's "
                        "data instead, with no name, age, city or habits the brief does not state")

@@ -63,12 +63,33 @@ test('Territories cannot start empty: New Territories from… picks one of the c
     onNewFrom: p => { started.push(p) },
   }))
   assert.equal(c.newLabel, 'New Territories from…')
+  assert.equal(c.pickLabel, 'New Territories from…')
   assert.equal(c.onNew, null, 'never an empty one')
   assert.deepEqual(c.picker?.briefs.map(r => r.path), ['b2', 'b1'])
   c.picker!.research[0].open()
   assert.deepEqual(started, ['r1'], 'picking a source starts from it')
   assert.equal(c.listTitle, 'Territories for Copperell Home')
   assert.equal(c.allLabel, 'All Territories for Copperell Home')
+})
+
+test('Ideation starts empty or from a source: New Ideation for the client, and New from a brief or research… beside it', () => {
+  const started: string[] = []
+  let fresh = 0
+  const c = toolCardOf(input({
+    tool: 'ideation', current: 'i1', docs: [d('i1', '2026-11-26')], onNew: () => { fresh++ },
+    sources: { briefs: [d('b1', '2026-11-25')], research: [d('r1', '2026-11-24')] },
+    onNewFrom: p => { started.push(p) },
+  }))
+  assert.equal(c.name, 'Ideation')
+  assert.equal(c.newLabel, 'New Ideation for Copperell Home')
+  c.onNew!()
+  assert.equal(fresh, 1, 'an empty board')
+  assert.equal(c.pickLabel, 'New from a brief or research…')
+  c.picker!.briefs[0].open()
+  assert.deepEqual(started, ['b1'], 'or one made from a source')
+  assert.equal(c.listTitle, 'Ideation for Copperell Home')
+  assert.equal(c.allLabel, 'All boards for Copperell Home')
+  assert.equal(HOW_IT_WORKS.ideation.steps.map(s => s[0]).join(' '), 'Capture Push Group Build')
 })
 
 test('every tool has a card line and a short How it works: a lead, four steps, and where the work goes next', () => {

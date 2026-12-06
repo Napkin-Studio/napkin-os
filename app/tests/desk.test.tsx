@@ -251,36 +251,61 @@ test('the client page: since, the name, a line naming the work, Needs you, work 
   assert.match(html, /aria-label="New deck for Client A"/)
   assert.equal(count(html, /data-testid="work-item"/g), 5, 'each document in its group, the one that needs you also on top')
   // no wheel: each group's heading is its tool's door, one tab stop for them, named with its count
-  assert.match(html, /aria-label="Brief Maker for Client A, 2 open, needs you \(1 of 5\)"/)
+  assert.match(html, /aria-label="Brief Maker for Client A, 2 open, needs you \(1 of 6\)"/)
   assert.match(html, /data-testid="tool-brief"[^>]*tabindex="0"|tabindex="0"[^>]*data-testid="tool-brief"/)
   assert.match(html, /data-testid="tool-deck"[^>]*tabindex="-1"|tabindex="-1"[^>]*data-testid="tool-deck"/)
   assert.match(html, /role="group" aria-label="Tools for Client A"/)
-  assert.match(html, /aria-label="Research Tool for Client A, none open, start one \(2 of 5\)"/)
+  assert.match(html, /aria-label="Research Tool for Client A, none open, start one \(2 of 6\)"/)
   assert.match(html, /class="cp-st ">Draft</)
 })
 
-test('the client page lists Brief, Research, Territories, Production, Deck; Territories documents have their own section', () => {
+test('the client page lists Brief, Research, Ideation, Territories, Production, Deck; Territories documents have their own section', () => {
   const a = client(0)
   const html = page([
     item(a, BRIEF, { title: 'B' }), item(a, DECK, { title: 'D' }),
     item(a, 'ie.napkin.territories', { title: 'Routes one' }), item(a, 'ie.napkin.territories', { title: 'Routes two' }),
   ], { live: LIVE_T })
   const ids = [...html.matchAll(/data-testid="group-(\w+)"/g)].map(m => m[1])
-  assert.deepEqual(ids, ['brief', 'research', 'territories', 'prod', 'deck'], 'Production is on: its section shows, between Territories and Decks')
+  assert.deepEqual(ids, ['brief', 'research', 'territories', 'prod', 'deck'], 'Production is on: its section shows, between Territories and Decks; Ideation is not installed, so no section')
   assert.doesNotMatch(html, /data-testid="group-other"/, 'Territories documents are not Other')
   assert.match(html, /data-testid="group-territories".*?Routes one.*?Routes two.*?data-testid="group-deck"/s)
   assert.match(html, /data-testid="tool-territories"[^>]*>.*?Territories<small>2<\/small>/s)
-  assert.match(html, /aria-label="Territories for Client A, 2 open \(3 of 5\)"/)
+  assert.match(html, /aria-label="Territories for Client A, 2 open \(4 of 6\)"/)
 })
 
 test('Territories with none: the group says Start from a brief, and its + starts from a brief, not an empty one', () => {
   const html = page([], { live: LIVE_T })
   assert.match(html, /data-testid="group-territories".*?Start from a brief\./s)
   assert.match(html, /data-testid="new-territories"[^>]*title="Start from a brief"/)
-  assert.match(html, /aria-label="Territories for Client A, none open, start one \(3 of 5\)"/)
+  assert.match(html, /aria-label="Territories for Client A, none open, start one \(4 of 6\)"/)
   // its + says an exploration, not "a exploration" (acceptance A34)
   assert.match(html, /data-testid="new-territories"[^>]*aria-label="Start an exploration for Client A from a brief"/)
   assert.doesNotMatch(html, /\ba [aeiou]\w+ for Client A/i)
+})
+
+test('Ideation: its section shows when installed, after Research; with none it says Nothing here yet and its + makes a new board; Territories retires', () => {
+  const a = client(0)
+  const live = new Set([...LIVE_T, 'ideation'])
+  const none = page([], { live })
+  const ids = [...none.matchAll(/data-testid="group-(\w+)"/g)].map(m => m[1])
+  assert.deepEqual(ids, ['brief', 'research', 'ideation', 'prod'], 'Ideation replaced Territories: no Territories section where the client has none')
+  assert.match(none, /data-testid="group-ideation".*?Nothing here yet\./s, 'a board may start empty: never "Start from a brief"')
+  assert.match(none, /data-testid="new-ideation"[^>]*title="New board"/)
+  assert.match(none, /data-testid="new-ideation"[^>]*aria-label="New board for Client A"/)
+  assert.match(none, /aria-label="Ideation for Client A, none open, start one \(3 of 6\)"/)
+  const two = page([item(a, 'ie.napkin.ideation', { title: 'Rail ideas' }), item(a, 'ie.napkin.ideation', { title: 'Summer ideas' })], { live })
+  assert.match(two, /data-testid="group-ideation".*?Rail ideas.*?Summer ideas.*?data-testid="group-prod"/s)
+  // A client with Territories documents still sees them, in their own section, and opens them; nothing new starts there.
+  const old = page([item(a, 'ie.napkin.territories', { title: 'Routes one' })], { live })
+  assert.match(old, /data-testid="group-territories".*?Routes one/s)
+  assert.doesNotMatch(old, /data-testid="new-territories"/, 'no + on a retired tool')
+  assert.match(old, /data-testid="new-ideation"/)
+  assert.match(two, /data-testid="tool-ideation"[^>]*>.*?Ideation<small>2<\/small>/s)
+  assert.doesNotMatch(two, /data-testid="group-other"/, 'Ideation boards are not Other')
+  // not installed, but a board is here (made before its app was removed): its section still lists it, Soon
+  const soon = page([item(a, 'ie.napkin.ideation', { title: 'Old board' })], { live: LIVE })
+  assert.match(soon, /data-testid="group-ideation".*?Old board/s)
+  assert.match(soon, /data-testid="new-ideation"[^>]*aria-label="Ideation is coming soon"/)
 })
 
 test('a new client: No work yet, Briefs and Research each say Nothing here yet', () => {

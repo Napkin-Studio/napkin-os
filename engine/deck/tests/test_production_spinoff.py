@@ -734,3 +734,15 @@ def test_a_deck_carrying_a_library_project_reads_it_whole_and_every_final_reache
     assert res["picker"]["source"]["name"] == f"doc:{lib_id}"
     got = [p["from"] for p in res["picker"]["picks"]]
     assert len(got) >= len(FINALS) and set(got) == {"relay"} and not res["picker"]["not_reachable"]   # nothing is held back or not reachable
+
+
+def test_a_part_marked_internal_only_never_reaches_the_deck_brief():
+    from deck import inputs
+    secret = "ZZ-INTERNAL-PRICE-FLOOR"
+    data = {"insight": secret, "audience": "Adults 25 to 40.", "mandatories": ["Keep the logo", secret + " m"],
+            "internal_fields": ["insight", "mandatories[1]"], "confidential_fields": ["audience"]}
+    fields, htw, oq, cov = inputs.brief_from_data(data)
+    assert secret not in json.dumps([fields, htw, oq, cov])
+    assert fields["audience"]["value"] == "Adults 25 to 40." and fields["insight"]["value"] is None
+    f2, *_ = inputs.brief_from_data({"insight": "kept"})
+    assert f2["insight"]["value"] == "kept"

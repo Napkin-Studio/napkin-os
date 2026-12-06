@@ -126,6 +126,11 @@ pub async fn api_proxy(
     if kind == middleware::REQUEST_KIND {
         session.attach_deck_documents(&payload, &mut clan_ctx);
     }
+    // The open document's client's model settings (features/ideation-fable-consent.clan): the host's word, never
+    // the page's, so a page cannot claim a client agreed to a model.
+    if clan_ctx.is_object() {
+        clan_ctx["client_models"] = session.client_models();
+    }
     let outgoing =
         serde_json::json!({ "request_kind": kind, "payload": payload, "clan": clan_ctx });
     let reply = proxy_call(cfg, &kind, outgoing).await;

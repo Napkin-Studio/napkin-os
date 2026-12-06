@@ -405,9 +405,10 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
       onOpen: onOpenDocument,
       onNew: onStartFresh,
       onAll: onToolPage?.run,
-      ...(toolKey === 'territories' && onNewFrom ? {
+      // Ideation's picker (New from a brief or research…). Territories, which Ideation replaced, offers no New: its card lists, nothing more.
+      ...(toolKey === 'ideation' && onNewFrom ? {
         sources: { briefs: rowsOf('brief'), research: rowsOf('research') },
-        onNewFrom: (path: string) => onNewFrom(path, 'ie.napkin.territories'),
+        onNewFrom: (path: string) => onNewFrom(path, 'ie.napkin.ideation'),
       } : {}),
     }
   }, [docClient, library, toolKey, client?.name, docPath, onOpenDocument, onStartFresh, onToolPage, onNewFrom])

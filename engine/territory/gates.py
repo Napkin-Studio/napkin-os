@@ -22,6 +22,12 @@ Rules in force:
 * A held gate makes no model call: only ``drive`` runs stages, and it runs one only when ``next_step`` says so.
 
 The names are the contract's (docs/contracts/territories.md section 5). Enums come from schema.json through ``contract``.
+
+Board mode (Ideation, docs/contracts/ideation.md §2-3): a document with a ``board`` has the gates ``campaigns`` and ``greenlight`` and the stages
+board, campaigns, develop, greenlight, send. Pressing Build the campaigns is the ``campaigns`` approval; it needs a theme with live cards and its
+inputs are the insights and the sources in play (never the board, so a card typed later does not void it). Campaigns are built by the
+middleware's ``build_campaigns`` step (``engine/territory/board.py``), not by ``drive``: ``drive`` runs only develop and send. Develop is done
+when no live route is still a thought. Everything else (greenlight, asks, reviews, sends) is Territories' rule unchanged.
 """
 from __future__ import annotations
 
@@ -38,8 +44,39 @@ STAGES = (("pick", "Pick"), ("explore", "Explore"), ("develop", "Develop"), ("gr
 GATE_AGENT = {"pick": "strategy", "greenlight": "approval"}
 GATE_DEX = {"pick": "Tick the insights the crew should explore.", "greenlight": "Greenlight the routes worth making."}
 GATE_N = {"pick": 1, "greenlight": 2}
+#: Board mode (Ideation): the pair of gates and the stages.
+BOARD_GATES = ("campaigns", "greenlight")
+BOARD_STAGES = (("board", "Board"), ("campaigns", "Campaigns"), ("develop", "Develop"), ("greenlight", "Greenlight"), ("send", "Send"))
+GATE_AGENT["campaigns"] = "review"
+GATE_DEX["campaigns"] = "Build one campaign for each theme."
+GATE_N["campaigns"] = 1
 #: Person-only touches that do not change what was approved.
 VOLATILE = ("vote", "rank")
+
+
+def is_board(doc) -> bool:
+    return isinstance(doc, dict) and "board" in doc
+
+
+def gates_of(doc) -> tuple:
+    """The gate ids of this document: Territories' pick and greenlight, or a board's campaigns and greenlight."""
+    return BOARD_GATES if is_board(doc) else GATES
+
+
+def stages_of(doc) -> tuple:
+    return BOARD_STAGES if is_board(doc) else STAGES
+
+
+def first_stage(doc) -> str:
+    return stages_of(doc)[0][0]
+
+
+def themes_with_cards(doc: dict) -> list[str]:
+    """A board's theme ids that hold at least one live card, in the themes' order."""
+    b = doc.get("board") if isinstance(doc.get("board"), dict) else {}
+    themes = {k: v for k, v in (b.get("themes") or {}).items() if isinstance(v, dict)}
+    used = {c.get("theme") for c in (b.get("ideas") or {}).values() if isinstance(c, dict) and c.get("state", "live") == "live"}
+    return [k for k in sorted(themes, key=lambda k: (themes[k].get("order", 99), k)) if k in used]
 
 
 def now() -> str:
@@ -83,6 +120,8 @@ def inputs_hash(doc: dict, gate: str) -> str:
             "sources": sorted(s["id"] for s in (doc.get("focus") or {}).get("sources") or [] if s.get("in_play"))}
     if gate == "pick":
         return _digest(pick)
+    if gate == "campaigns":      # the insights and the sources in play: never the board (a card typed later does not void the build)
+        return _digest({"campaigns": sorted((i["id"], i.get("text", "")) for i in _insights(doc)), "sources": pick["sources"]})
     routes = [{k: v for k, v in t.items() if k not in VOLATILE} for t in sorted(_live(doc), key=lambda t: t["id"])]
     green = sorted(({"id": g["territory_id"], "rests": sorted(g.get("rests_on_derived") or []), "res": g.get("derived_resolution"),
                      "note": g.get("note") or ""} for g in doc.get("greenlit") or []), key=lambda g: g["id"])
@@ -155,6 +194,10 @@ def sensitive_state(doc: dict) -> dict:
 def blockers(doc: dict, gate: str, *, findings=None) -> list[dict]:
     """``run.gate.blocked_by`` entries (kind, ids, text) for ``gate`` as the document stands. Empty means nothing holds it."""
     out: list[dict] = []
+    if gate == "campaigns":
+        if not themes_with_cards(doc):
+            out.append({"kind": "nothing_picked", "text": "Put some cards in a theme first: a campaign is built from a theme's cards."})
+        return out
     if gate == "pick":
         if not _ticked(doc):
             out.append({"kind": "nothing_picked", "text": "Tick at least one insight for the crew to explore."})
@@ -254,6 +297,11 @@ def sync_asks(doc: dict, *, findings=None) -> dict:
 def stage_outputs(doc: dict) -> dict:
     """Which stage outputs already exist in the document: the engine moves on from what is there, not from what a flag says."""
     ts = doc.get("territories") or []
+    if is_board(doc):
+        live = [t for t in ts if t.get("status") == "live"]
+        return {"board": bool(themes_with_cards(doc)), "campaigns": any((t.get("origin") or {}).get("kind") == "board" for t in ts),
+                "develop": bool(live) and not any(t.get("state") == "found" for t in live),
+                "greenlight": bool(doc.get("greenlit")), "send": bool(doc.get("sends"))}
     return {"pick": bool(_insights(doc)), "explore": bool(doc.get("expeditions")) and bool(ts),
             "develop": any(t.get("state") == "developed" for t in ts),
             "greenlight": bool(doc.get("greenlit")), "send": bool(doc.get("sends"))}
@@ -280,6 +328,9 @@ def evaluate(doc: dict, *, findings=None) -> dict:
 
 
 def _checks(doc: dict, gate: str, blocked: list[dict]) -> list[dict]:
+    if gate == "campaigns":
+        n = len(themes_with_cards(doc))
+        return [{"ok": n > 0, "text": f"{n} theme{'s' if n != 1 else ''} with cards"}]
     if gate == "pick":
         n = len(_ticked(doc))
         return [{"ok": n > 0, "text": f"{n} insight{'s' if n != 1 else ''} ticked"}]
@@ -287,8 +338,8 @@ def _checks(doc: dict, gate: str, blocked: list[dict]) -> list[dict]:
            [{"ok": False, "text": b["text"][:200]} for b in blocked][:7]
 
 
-def _after(stage: str) -> str | None:
-    ids = [s for s, _ in STAGES]
+def _after(stage: str, doc: dict | None = None) -> str | None:
+    ids = [s for s, _ in stages_of(doc)]
     return ids[ids.index(stage) + 1] if stage != ids[-1] else None
 
 
@@ -301,6 +352,9 @@ def next_step(doc: dict, *, findings=None) -> dict:
 
     def step(do, words, stage=None, gate=None):
         return {"do": do, "stage": stage, "gate": gate, "words": words}
+
+    if is_board(doc):
+        return _board_next(doc, run, st, out, step, findings)
 
     if st == "done":
         return step("idle", "This run is finished.")
@@ -355,25 +409,72 @@ def next_step(doc: dict, *, findings=None) -> dict:
     return step("open_gate", "The routes are ready. Waiting for you to greenlight.", gate="greenlight")
 
 
+def _board_next(doc: dict, run: dict, st, out: dict, step, findings) -> dict:
+    """``next_step`` for a board (Ideation). Campaigns are never built here (the ``build_campaigns`` step builds them, the press being the
+    approval); develop runs once the campaigns approval holds and a live route is still a thought; then the greenlight, as Territories."""
+    if st == "done":
+        return step("idle", "This run is finished.")
+    if st == "failed":
+        err = run.get("error") or {}
+        retry = any(r.get("kind") == "retry" for r in run.get("gate_requests") or [])
+        if retry and err.get("retryable", True) and err.get("stage") in ("develop", "send"):
+            return step("run", "Trying that step again.", stage=err.get("stage"))
+        return step("failed", (err.get("message") or "The run stopped.") + (" Try again to continue." if err.get("retryable", True) else ""))
+    ca = approval_state(doc, "campaigns")
+    if st == "gate" and (run.get("gate") or {}).get("id") not in BOARD_GATES:
+        return step("hold", "The run is waiting at a step this tool does not know. Nothing was run.")
+    if st == "gate" and (run.get("gate") or {}).get("id") == "campaigns" or st in ("draft", None):
+        if not out["campaigns"]:
+            if not out["board"]:
+                return step("hold", "Put some cards in a theme first: a campaign is built from a theme's cards.")
+            return step("open_gate", "The themes are ready. Build the campaigns when you are.", gate="campaigns")
+        if not ca["valid"]:
+            return step("open_gate", "Build the campaigns when you are.", gate="campaigns")
+    if not out["campaigns"]:
+        return step("open_gate", "Build the campaigns when you are.", gate="campaigns")
+    if not out["develop"]:
+        if not ca["valid"]:
+            return step("open_gate", "The campaigns need building again before they are developed.", gate="campaigns")
+        return step("run", "Developing the campaigns.", stage="develop")
+    if st == "gate" and (run.get("gate") or {}).get("id") == "greenlight":
+        bl = blockers(doc, "greenlight", findings=findings)
+        a = approval_state(doc, "greenlight")
+        if not (doc.get("greenlit") or []) and a["valid"] and str((_approval(doc, "greenlight") or {}).get("note") or "").strip():
+            bl = [b for b in bl if b["kind"] != "nothing_picked"]
+        if bl:
+            return step("hold", " ".join(b["text"] for b in bl), gate="greenlight")
+        if not a["valid"]:
+            return step("hold", ("Waiting for you to approve. " if not a["given"] else "") + (a["words"] if a["given"] else
+                        "Check the choices, then approve to let the run go on."), gate="greenlight")
+        if not (doc.get("greenlit") or []):
+            return step("finish", "Nothing was greenlit, so nothing is sent. The reason is on record.", gate="greenlight")
+        if out["send"]:
+            return step("finish", "Everything greenlit has been sent.", gate="greenlight")
+        return step("run", "Approved. The run goes on to send.", stage="send", gate="greenlight")
+    return step("open_gate", "The campaigns are ready. Waiting for you to greenlight.", gate="greenlight")
+
+
 # ---------------------------------------------------------------- the engine's moves
 
 
 def _stages(doc: dict, current: str, failed: bool = False) -> list[dict]:
-    ids = [s for s, _ in STAGES]
+    order = stages_of(doc)
+    ids = [s for s, _ in order]
     i = ids.index(current)
     return [{"id": s, "name": n, "status": ("failed" if failed else "now") if k == i else "done" if k < i else "next"}
-            for k, (s, n) in enumerate(STAGES)]
+            for k, (s, n) in enumerate(order)]
 
 
 def open_gate(doc: dict, gate: str, *, findings=None) -> dict:
     """Put ``gate`` in front of the person, or refresh it after an edit. ``blocked_by`` and ``checks`` always match the document, so the
     contract's rule (a blocked gate says so) holds; ``asks`` are brought up to date."""
-    if gate not in GATES:
+    if gate not in gates_of(doc):
         raise ValueError(f"unknown gate {gate!r}")
     doc = sync_asks(doc, findings=findings) if gate == "greenlight" else copy.deepcopy(doc)
     run = doc.setdefault("run", {"state": "gate"})
     bl = blockers(doc, gate, findings=findings)
-    run.update(state="gate", stage=gate, stages=_stages(doc, gate), agent={"key": GATE_AGENT[gate], "activity": "human"},
+    stage = "board" if gate == "campaigns" else gate        # a board's campaigns gate stands at the end of the board stage
+    run.update(state="gate", stage=stage, stages=_stages(doc, stage), agent={"key": GATE_AGENT[gate], "activity": "human"},
                gate={"id": gate, "n": GATE_N[gate], "of": 2, "agent": GATE_AGENT[gate], "dex": GATE_DEX[gate],
                      "checks": _checks(doc, gate, bl), "blocked_by": bl})
     run.pop("error", None)

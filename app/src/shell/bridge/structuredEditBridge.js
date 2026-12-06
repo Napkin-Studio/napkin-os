@@ -78,6 +78,10 @@
     };
     // A person's structured reasoning, in the spec's shape; the host checks it.
     if (opts.reasoning) body.reasoning = opts.reasoning;
+    // What the write changed, as addresses on this document (`<doc>#board.ideas.<id>.theme`), and what it rests on: the host takes
+    // both (/patch-data), so a person's decision names the leaf it set and an agent step can tell which paths that person holds.
+    if (Array.isArray(opts.targets) && opts.targets.length) body.targets = opts.targets;
+    if (Array.isArray(opts.cites) && opts.cites.length) body.cites = opts.cites;
     return fetch(clanScheme + '/patch-data', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); })
       .then(function(res) {

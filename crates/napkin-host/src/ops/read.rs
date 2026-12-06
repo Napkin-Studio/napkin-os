@@ -546,9 +546,8 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     let raw_data = yaml_to_json("shared/data.yaml");
     let production = production_upstream(&raw_data);
     let territories = territories_upstream(&raw_data);
-    let carried = (doc.app_id() == Some(TERRITORIES_APP))
-        .then(|| carried_upstream(&raw_data))
-        .flatten();
+    let carries = carries_upstream(doc.app_id());
+    let carried = carries.then(|| carried_upstream(&raw_data)).flatten();
     let deck = m.app.as_ref().is_some_and(|a| a.app_id == DECK_MAKER_APP);
     let brief = if deck {
         brief_upstream(&raw_data)
@@ -560,9 +559,7 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     } else {
         None
     };
-    let brand_clan_ctx = (doc.app_id() == Some(TERRITORIES_APP))
-        .then(|| brand_clan(clan, &raw_data))
-        .flatten();
+    let brand_clan_ctx = carries.then(|| brand_clan(clan, &raw_data)).flatten();
     let mut context = serde_json::json!({
         "document_type": m.document_type,
         "app": m.app.as_ref().map(|a| serde_json::json!({ "name": a.name, "app_id": a.app_id, "version": a.version })),
@@ -595,9 +592,9 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     if let Some(t) = territories {
         context["territories_upstream"] = t;
     }
-    // A Territories document reads the brief and research it was made from
-    // (the engine's input, and the exports): they travel whole beside the
-    // index, or its run finds no brief (territories-live-walk).
+    // A Territories or Ideation document reads the brief and research it was
+    // made from (the engine's input, and the exports): they travel whole
+    // beside the index, or its run finds no brief (territories-live-walk).
     if let Some(c) = carried {
         context["carried_upstream"] = c;
     }
@@ -650,9 +647,22 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
 /// The app id of Territories documents (`make_territories`).
 pub const TERRITORIES_APP: &str = "ie.napkin.territories";
 
+/// The app id of Ideation documents (`make_ideation`, `docs/contracts/ideation.md`): Territories' successor, which
+/// carries the brief and research it was made from, and wears the client's Brand Clan, the same way.
+pub const IDEATION_APP: &str = "ie.napkin.ideation";
+
+/// The apps whose documents are sent the brief and research they carry whole (`carried_upstream`) and the Brand
+/// Clan they hold (`brand_clan`): Territories, until it is retired, and Ideation.
+pub const CARRIES_UPSTREAM_APPS: &[&str] = &[TERRITORIES_APP, IDEATION_APP];
+
+/// Whether a document of `app_id` is one of [`CARRIES_UPSTREAM_APPS`].
+fn carries_upstream(app_id: Option<&str>) -> bool {
+    app_id.is_some_and(|id| CARRIES_UPSTREAM_APPS.contains(&id))
+}
+
 /// `{<id>: frozen copy}` of every entry of `data.upstream` that is a brief or
-/// research (not a kit, not a Production project): what a Territories
-/// document's engine reads. `None` when the document carries none.
+/// research (not a kit, not a Production project): what a Territories or
+/// Ideation document's engine reads. `None` when the document carries none.
 fn carried_upstream(data: &Value) -> Option<Value> {
     let up = data.get(UPSTREAM_KEY)?.as_object()?;
     let carried: serde_json::Map<String, Value> = up
@@ -1884,6 +1894,33 @@ mod tests {
         assert!(clan_context_for_agent(&brief())
             .get("carried_upstream")
             .is_none());
+    }
+
+    #[test]
+    fn an_ideation_document_gets_its_carried_brief_and_research_whole_as_territories_does() {
+        let data = "upstream:\n  doc-brief:\n    background: Sales are flat.\n    insight: Real beats shiny.\n  doc-research:\n    question: Who travels by rail?\n  doc-kit:\n    kit: {version: 1}\n    colours: [red]\nterritories: []\nboard: {ideas: {}, themes: {}, people: {}}\n";
+        let t = open(&doc(
+            "Ideation",
+            app("Ideation", IDEATION_APP, None),
+            None,
+            &[("shared/data.yaml", data.as_bytes(), None)],
+        ));
+        let ctx = clan_context_for_agent(&t);
+        assert!(ctx["data"]["upstream"]["doc-brief"]
+            .get("background")
+            .is_none());
+        assert_eq!(
+            ctx["carried_upstream"]["doc-brief"]["background"],
+            "Sales are flat."
+        );
+        assert_eq!(
+            ctx["carried_upstream"]["doc-research"]["question"],
+            "Who travels by rail?"
+        );
+        assert!(ctx["carried_upstream"].get("doc-kit").is_none());
+        assert_eq!(CARRIES_UPSTREAM_APPS, &[TERRITORIES_APP, IDEATION_APP]);
+        assert!(carries_upstream(Some(IDEATION_APP)) && carries_upstream(Some(TERRITORIES_APP)));
+        assert!(!carries_upstream(Some(DECK_MAKER_APP)) && !carries_upstream(None));
     }
 
     #[test]

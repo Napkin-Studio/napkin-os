@@ -827,7 +827,7 @@ test('a part the Judge failed can be kept with a reason, empty or not', () => {
   const here = fn(BM, 'overrideHere')
   assert.match(here, /var ks=keys&&keys\.length\?keys:\[f\.key\]/)
   assert.match(here, /hostPost\('\/verdict',\{target:left\.shift\(\), polarity:'good', rationale:why\}\)/)
-  assert.match(here, /if\(!why\)/, 'a reason is needed')
+  assert.match(here, /ta\.value\.trim\(\)\|\|KEEP_REASON/, 'an empty reason falls back to the standard one')
   assert.doesNotMatch(here, /type="submit"/, 'an app frame has no allow-forms: Save acts on its click')
   // The drawer offers the override on a path whatever its value.
   const vb = fn(CLF, 'verdictBlock')
@@ -865,7 +865,7 @@ test('a check across parts shows its card on a part it still waits on', () => {
   const home = f.crossNoteHtml(f.crossVerdictsOf('mandatories')[0], FIELDS[1])
   assert.match(home, /The Review agent found a problem across budget &#38; scope, mandatories and open questions/)
   assert.match(home, /<fix d_x>/)
-  assert.match(home, /data-keys="mandatories open_questions">Keep them as they are, and say why/)
+  assert.match(home, /data-keys="mandatories open_questions">Keep them as they are</)
   const other = f.crossNoteHtml(f.crossVerdictsOf('open_questions')[0], FIELDS[2])
   assert.match(other, /see <a href="#" class="act-goto" data-k="mandatories">Mandatories<\/a>/)
   // Nothing answered yet: the first part it names carries it, as before.
@@ -932,7 +932,7 @@ test('a note on a brief can be fixed by the crew, and the worker shows in the si
     esc: (s: string) => String(s), docLocked: () => locked, noMiddleware: () => false,
     window: { clan: { apiProxy: () => Promise.resolve() } },
     fig: (k: string, o: { walking?: boolean }) => `<svg data-agent="${k}"${o.walking ? ' data-walking="true"' : ''}></svg>`,
-    setStatus: (h: string) => { said.push(h) }, renderStructured: () => {}, pollJob: () => {},
+    setStatus: (h: string) => { said.push(h) }, renderStructured: () => {}, pollJob: () => {}, startClock: () => {}, withClient: (i: unknown) => i,
     runJob: (j: J, input: unknown) => { runs.push({ j, input }) },
     setTimeout: () => 0, clearTimeout: () => {},
   }
@@ -1011,7 +1011,7 @@ function provEnv(data: Record<string, unknown>, decisions: unknown[] = []) {
     citesOf(ds: unknown[]): string[]
     keptPin(pn: unknown): boolean
   }
-  return lift<F>(BM, ['srcLine', 'keptPin', 'wrongPin', 'sourcesHtml', 'citesOf', 'isVerdict', 'isProposal', 'acceptOf', 'claimDecision'], {
+  return lift<F>(BM, ['srcLine', 'keptPin', 'wrongPin', 'safeUrl', 'sourcesHtml', 'citesOf', 'isVerdict', 'isProposal', 'acceptOf', 'claimDecision'], {
     get, arr, esc, short, passage, captureItem, citationOf, citeLabel,
     hasReasoning: (d: { reasoning?: { decided?: string } }) => !!(d && d.reasoning && d.reasoning.decided),
     CHAIN: { state: 'ok', decisions },
@@ -1413,7 +1413,7 @@ test('the brief maker’s proposal is answered by the write that cites it', () =
 test('the brief’s export cites its sources: one number a publisher, links only for open web sources', () => {
   type Cit = { marks: Record<string, number[]>; notes: { n: number; name: string; items: { text: string; uri: string | null }[] }[] }
   type F = { exportCitations(parts: unknown[], env: unknown): Cit; exportMarkHtml(n?: number[]): string; exportSourcesHtml(c: Cit | null): string }
-  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'exportSourcesHtml'], { arr, esc })
+  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'safeUrl', 'exportSourcesHtml'], { arr, esc })
   const think = 'https://www.thinkbusiness.ie/articles/ballymaloe-foods-new-generation'
   const env = {
     sources: {
@@ -1472,7 +1472,7 @@ test('the brief’s export cites its sources: one number a publisher, links only
 test('a library precedent in the export is named, never quoted and never linked (feature award-in-brief-maker)', () => {
   type Cit = { marks: Record<string, number[]>; notes: { n: number; name: string; items: { text: string; uri: string | null }[] }[] }
   type F = { exportCitations(parts: unknown[], env: unknown): Cit; exportSourcesHtml(c: Cit | null): string }
-  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'exportSourcesHtml'], { arr, esc })
+  const f = lift<F>(BM, ['exportClient', 'exportSource', 'exportNotes', 'exportCitations', 'exportMarkHtml', 'exportSourcesList', 'safeUrl', 'exportSourcesHtml'], { arr, esc })
   const insight = 'RECONSTRUCTED: music preference changes with the time of day, not just stable taste.'
   const award = 'https://www.oneclub.org/awards/theoneshow/-award/53387/daylist/'
   const env = {
@@ -1532,7 +1532,7 @@ type Grid = {
   gridContentSheets(): number
   gridCss(): string
 }
-const grid = (GRID_MEDIA_ROW = false) => lift<Grid>(BM, ['exportMarkHtml', 'exportSourcesList', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridGaps', 'gridHeld', 'gridGrounded', 'gridHollow', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss'], { arr, esc, GRID_MEDIA_ROW })
+const grid = (GRID_MEDIA_ROW = false) => lift<Grid>(BM, ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridGaps', 'gridHeld', 'gridGrounded', 'gridHollow', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss'], { arr, esc, GRID_MEDIA_ROW })
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ')
 const hasVal = (v: unknown) => v != null && (Array.isArray(v) ? v.length > 0 : String(v).trim() !== '')
 const notes = [{ n: 1, name: 'ThinkBusiness', items: [{ text: 'A title · 2024', uri: 'https://example.com/a' }] }]
@@ -1614,7 +1614,7 @@ test('switched on, every box at its limit is two content sheets, nothing named a
   // over its limit a new box steps down like the others, and a part that rests on an assumption carries the tag
   const over = g.gridBody(ctxOf({ ...v, media_roles: ['To confirm: ' + words(4 * 20)], measurement: [words(120)] }))
   assert.deepEqual(over.warnings.map(w => [w.key, w.step]).sort(), [['measurement', 3], ['media_roles', 2]])
-  assert.equal((over.html.match(/class="tc"/g) || []).length, 1, 'the list box carries the to-confirm tag from its first item')
+  assert.equal((over.html.match(/class="tc"/g) || []).length, 0, 'no assumption tag on a list box either')
   assert.doesNotMatch(over.html, /To confirm:/)
   // a brief that has neither part prints the missing box and the gate names them
   const bare = g.gridBody(ctxOf({}))
@@ -1752,7 +1752,7 @@ test('the grid names a part that ran over its box, drops an appendix with nothin
   const vals = { single_minded_proposition: words(30), audience: '<script>alert(1)</script>', background: words(120) }
   const out = g.gridBody(ctxOf(vals))
   assert.equal(out.sheets, 3, 'the appendix is always there, and says so when it has nothing to list')
-  assert.match(out.html, /No outside sources were cited\. Every claim rests on the client’s brief and on proposals marked to confirm\./)
+  assert.match(out.html, /No outside sources were cited\. Every claim rests on the client’s brief\.<\/p>/)
   assert.match(out.html, /<p>No open questions: the brief holds what it needs\.<\/p>/)
   assert.deepEqual(out.warnings.map(w => [w.key, w.step]).sort(), [['background', 3], ['single_minded_proposition', 2]])
   assert.match(out.html, /class="box dark fit2"/, 'the single thought steps down inside its own box')
@@ -1788,14 +1788,16 @@ test('a brief leaves with nothing empty: the gate names every empty part, the he
   assert.equal(g.gridHollow(at(rooted)), false)
   assert.equal(g.gridHollow(at({ ...rooted, audience: 'To confirm: A.' })), true, 'two grounded parts are not enough')
   assert.equal(g.gridHollow(at({ goal: 'make me a brief' })), true)
-  // The header: a value, a suggestion marked as one, or a prompt for what only a person knows. Never a blank.
+  // The header: a value, or the row is left out. Never a placeholder such as "[client lead, to confirm]" (Sai, 2026-12-03).
   const info = g.gridHeaderInfo({ client: 'Ballymaloe Relish, an Irish family relish brand.', project: 'Better With Ballymaloe', version: '1.2', date: '29 October 2026',
     me: 'Sai', today: new Date(2026, 9, 29) })
-  assert.deepEqual(info.map(p => p[0]), ['Client', 'Project', 'Version', 'Date', 'Reference', 'Prepared by', 'Agency lead', 'Client lead'])
-  assert.equal(info.find(p => p[0] === 'Reference')?.[1], 'BAL-261029 (suggested)')
-  assert.deepEqual([info[5][1], info[6][1], info[7][1]], ['Sai', 'Sai', '[client lead, to confirm]'])
+  assert.deepEqual(info.map(p => p[0]), ['Client', 'Project', 'Version', 'Date', 'Reference', 'Prepared by', 'Agency lead'])
+  assert.equal(info.find(p => p[0] === 'Reference')?.[1], 'BAL-261029')
+  assert.deepEqual([info[5][1], info[6][1]], ['Sai', 'Sai'])
+  assert.ok(info.every(p => !/to confirm|\[/i.test(String(p[1]))), 'no placeholder in the header')
   const blank = g.gridHeaderInfo({ date: '29 October 2026', today: new Date(2026, 9, 29) })
-  assert.ok(blank.every(p => String(p[1]).trim() !== ''), 'even a brief with no client, project or signed-in person has no empty cell')
+  assert.ok(blank.every(p => String(p[1]).trim() !== ''), 'a row with nothing to say is left out, so no cell is empty')
+  assert.deepEqual(blank.map(p => p[0]).filter(k => k === 'Client' || k === 'Project'), [], 'no client or project: no placeholder row')
   assert.equal(blank.find(p => p[0] === 'Prepared by')?.[1], 'Napkin Studio')
   // The export: the grid asks the Brief agent for what is missing and stops, saying so, if it is still missing; the plain export never waits.
   const ex = fn(BM, 'exportOnce')
@@ -1885,7 +1887,8 @@ test('the page rule: a brief is two content sheets however long its parts run, a
 })
 
 test('an export never prints a clipped sheet: it is measured, the Brief agent tightens the long parts once, and otherwise it stops', () => {
-  assert.match(fn(BM, 'gridOverflow'), /createElement\('iframe'\)/)
+  assert.match(fn(BM, 'gridOverflow'), /attachShadow/, 'measured in this page, in a shadow tree: a frame in a sandboxed app cannot be read')
+assert.doesNotMatch(fn(BM, 'gridOverflow'), /iframe|contentDocument/)
   assert.match(fn(BM, 'gridOverflow'), /rows\[rows\.length-1\]\.getBoundingClientRect\(\)\.bottom>ft\.getBoundingClientRect\(\)\.top/)
   assert.match(fn(BM, 'buildGridExportHTML'), /return measureGrid\(doc\)\.then\(function\(bad\)\{ LAST_GRID_OVERFLOW=bad; return doc; \}\)/)
   const run = fn(BM, 'runExport')
@@ -1894,7 +1897,7 @@ test('an export never prints a clipped sheet: it is measured, the Brief agent ti
   assert.match(run, /!retried&&long\.length/)
   assert.match(run, /Not exported: sheet '\+LAST_GRID_OVERFLOW\[0\]\+' is too full\./)
   // the guard returns before exportDoc is called
-  assert.ok(run.indexOf('Not exported: sheet') < run.indexOf('window.clan.exportDoc'))
+  assert.ok(run.indexOf('Not exported: sheet') < run.indexOf('exportWithWatchdog'))
 })
 
 // The real render: every box at its limit, drawn in headless Chrome, and the room left above each footer. Off unless
@@ -1950,6 +1953,7 @@ test('the export tries the tight step once, writes with it, and fails only if th
       return Promise.resolve(tight ? '<tight/>' : '<plain/>')
     },
     fillParts: (keys: string[]) => { filled.push(keys); return Promise.resolve() },
+    exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
     window: { clan: { exportDoc: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) } } },
   }
   const run = lift<{ runExport(kind: string, style?: string, retried?: boolean, tight?: number[]): Promise<unknown> }>(BM, ['runExport'], env)
@@ -1978,14 +1982,15 @@ test('the export tries the tight step once, writes with it, and fails only if th
 // tight, so a step that did nothing to the document leaves it over.
 test('the real overflow decision: a sheet with no part over its limit is redrawn tight, and one that still overflows goes to the Brief agent, then stops naming the sheet', async () => {
   const g = grid()
-  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
+  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
   const setup = (vals: Record<string, unknown>, alwaysOver: boolean) => {
     const toasts: string[] = [], exported: string[] = [], renders: string[] = [], filled: string[][] = []
     const env = {
-      arr, esc, GRID_MEDIA_ROW: false, hasVal, toast: (m: string) => toasts.push(m), listWords: listJoin, WRITER_: 'The Brief agent',
+      arr, esc, EXPORT_CSP: '', GRID_MEDIA_ROW: false, hasVal, toast: (m: string) => toasts.push(m), listWords: listJoin, WRITER_: 'The Brief agent',
       inlineLogos: () => Promise.resolve([]), confList: () => [],
       LAST_GRID_WARNINGS: [] as unknown[], LAST_GRID_OVERFLOW: [] as number[], docLocked: () => false, noMiddleware: () => false,
       get: (k: string) => vals[k], CHAIN: { state: 'ok' }, chainForExport: () => Promise.resolve(), exportCitations: () => ({ marks: {}, notes: [] }), exportParts: () => [],
+      exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
       workingTitle: () => 'Better With Ballymaloe', window: { __CLAN__: { manifest: { version: '1.2' }, me: { name: 'Sai' } },
         clan: { exportDoc: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) } } },
       FIELDS: Object.keys(vals).map(key => ({ key, label: key })),
@@ -2028,47 +2033,41 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
   assert.equal(c.renders[1], 'plain', 'the first redraw after the Brief agent is the plain one, then the step')
 })
 
-test('a sheet that cannot be measured is never exported: one retry with a longer wait, then the plain buttons are offered', async () => {
+test('a grid that cannot be measured still exports, with a note; a sheet that cannot be laid out is not printed', async () => {
   assert.match(fn(BM, 'gridOverflow'), /setTimeout\(function\(\)\{ end\(null\); \},wait\)/)
   assert.match(fn(BM, 'measureGrid'), /gridOverflow\(doc,4000\)[\s\S]*gridOverflow\(doc,8000\)/)
   assert.match(fn(BM, 'buildGridExportHTML'), /return measureGrid\(doc\)/)
-  const run = fn(BM, 'runExport')
-  assert.ok(run.indexOf('LAST_GRID_OVERFLOW===null') < run.indexOf('LAST_GRID_OVERFLOW.length'), 'null is read before the length')
-  assert.match(run, /Try again, or use Plain PDF or Plain HTML/)
-  // run it: a frame that never loads must not reach exportDoc, and the wait doubles once
+  // run it: a page that cannot measure reports an empty list, never null
   const waits: number[] = []
   const timers: Array<() => void> = []
   const doc = { createElement: () => ({ setAttribute() {}, style: {} }), body: { appendChild() {}, removeChild() {} } }
   const g = lift<{ gridOverflow: (d: string, w: number) => Promise<unknown>; measureGrid: (d: string) => Promise<unknown> }>(
     BM, ['gridOverflow', 'measureGrid'],
-    { document: doc, setTimeout: (cb: () => void, ms: number) => { waits.push(ms); timers.push(cb) } })
-  const p = g.measureGrid('<html>')
-  timers[0]()
-  await new Promise(r => setImmediate(r))
-  timers[1]()
-  assert.equal(await p, null)
-  assert.deepEqual(waits, [4000, 8000])
+    { document: doc, setTimeout: (cb: () => void, ms: number) => { waits.push(ms); timers.push(cb) }, GRID_UNCHECKED: false })
+  assert.deepEqual(await g.measureGrid('<html>'), [], 'no shadow tree to measure in: an empty list and the unchecked flag')
+  assert.deepEqual(waits, [])
   let printed = 0, said = ''
   const env = {
-    LAST_GRID_OVERFLOW: null, LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m },
+    LAST_GRID_OVERFLOW: [], GRID_UNCHECKED: true, LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m },
     buildExportHTML: () => Promise.resolve('<html>'), listWords: (a: string[]) => a.join(', '), gridLongest: () => [],
     docLocked: () => false, noMiddleware: () => false, WRITER: 'the Brief agent', WRITER_: 'The Brief agent', fillParts: () => Promise.resolve(), gridLimit: () => 0,
-    get: () => 'x', window: { clan: { exportDoc: () => { printed++; return Promise.resolve({ ok: true }) } } },
+    get: () => 'x', exportWithWatchdog: () => { printed++; return Promise.resolve({ ok: true }) }, exportFailed: () => {},
+    window: { clan: { exportDoc: () => { printed++; return Promise.resolve({ ok: true }) } } },
   }
   const r = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['runExport'], env)
   await r.runExport('pdf', 'grid')
-  assert.equal(printed, 0, 'an unmeasured grid never reaches print')
-  assert.match(said, /^Not exported: .*Plain PDF or Plain HTML/)
+  assert.equal(printed, 1, 'an unchecked grid is still exported: it used to stop here and never download')
+  assert.match(said, /^Exported without the fit check/)
   await r.runExport('pdf', 'plain')
-  assert.equal(printed, 1, 'the plain export is unaffected')
+  assert.equal(printed, 2, 'the plain export is unaffected')
   // The sheet (Save · PDF): a sheet that could not be laid out on its pages comes back null and is not printed.
   said = ''
   const s2 = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['runExport'], { ...env, buildExportHTML: () => Promise.resolve(null) })
   await s2.runExport('pdf')
-  assert.equal(printed, 1, 'an unmeasured sheet never reaches print')
+  assert.equal(printed, 2, 'an unmeasured sheet never reaches print')
   assert.match(said, /^Not exported: this browser could not lay the sheet out/)
   await r.runExport('pdf')
-  assert.equal(printed, 2, 'a measured sheet prints, with no grid overflow rule')
+  assert.equal(printed, 3, 'a measured sheet prints, with no grid overflow rule')
 })
 
 test('a part the Review agent rejected is exported as to confirm, and the export says it was written, not approved', async () => {
@@ -2093,7 +2092,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
   // what prints: the sheet draws the mark as the box's corner tag, and the sentence reads clean
   const g = grid()
   const out = g.gridBody(ctxOf({ audience: data.audience, insight: data.insight }))
-  assert.equal((out.html.match(/<span class="tc">to confirm<\/span>/g) || []).length, 1, 'only the rejected part carries the tag')
+  assert.equal((out.html.match(/class="tc"|assumption/gi) || []).length, 0, 'no assumption tag on the sheet: the Booth shows it')
   assert.match(out.html, /People skip dinner\./)
   assert.doesNotMatch(out.html, /To confirm: People/)
   // the toast names it
@@ -2104,7 +2103,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
   let said = ''
   const run = lift<{ runExport(k: string, s: string, r?: boolean, t?: number[], rej?: string[]): Promise<unknown> }>(BM, ['runExport'], {
     LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m }, buildExportHTML: () => Promise.resolve('<html>'),
-    get: () => 'x', notApprovedWords: words, window: { clan: { exportDoc: () => Promise.resolve({ ok: true }) } },
+    get: () => 'x', notApprovedWords: words, exportWithWatchdog: () => Promise.resolve({ ok: true }), exportFailed: () => {}, GRID_UNCHECKED: false, window: { clan: { exportDoc: () => Promise.resolve({ ok: true }) } },
   })
   await run.runExport('pdf', 'grid', false, undefined, ['The insight'])
   assert.equal(said, 'Written, not approved by the Review agent: the insight.')
@@ -2131,17 +2130,17 @@ test('the grid prints on A4 sheets that break cleanly, and stays among the OS ba
   assert.match(fn(BM, 'runExport'), /buildExportHTML\(style, tight\)/)
   // Save · PDF and its other ways to save are the OS bar's (the side tab design): one ACTIONS entry each.
   const A = obj(BM, 'ACTIONS')
-  assert.match(A, /pdf:function\(\)\{ doExport\('pdf'\); \}/, 'Save · PDF, in the OS bar, is the sheet')
+  assert.match(A, /pdf:function\(\)\{ doExport\('pdf'\); \}/, 'Brief PDF, in the OS bar, is the sheet')
   assert.match(A, /client:function\(\)\{ doExport\('pdf','client'\); \}/)
   assert.match(A, /html:function\(\)\{ doExport\('html'\); \}/, 'Save · HTML is the sheet')
   assert.match(A, /gridPdf:function\(\)\{ doExport\('pdf','grid'\); \}/, 'the grid template is still a PDF')
   assert.match(A, /gridHtml:function\(\)\{ doExport\('html','grid'\); \}/)
   assert.match(A, /plainHtml:function\(\)\{ doExport\('html','plain'\); \}/)
   assert.match(A, /plainPdf:function\(\)\{ doExport\('pdf','plain'\); \}/)
-  assert.match(fn(BM, 'barItems'), /id:'pdf'[\s\S]*id:'client'[\s\S]*id:'html'[\s\S]*id:'gridPdf'[\s\S]*id:'gridHtml'[\s\S]*id:'plainPdf'[\s\S]*id:'plainHtml'/)
+  assert.match(fn(BM, 'barItems'), /id:'pdf'[\s\S]*id:'client'[\s\S]*id:'gridPdf'[\s\S]*id:'plainPdf'[\s\S]*id:'html'/)
   // The grid's fit rules apply to the grid only; the sheet flows onto as many pages as it needs.
   const run = fn(BM, 'runExport')
-  assert.match(run, /style==='grid'&&LAST_GRID_OVERFLOW===null/)
+  assert.doesNotMatch(run, /LAST_GRID_OVERFLOW===null/, 'an unchecked grid no longer stops the export')
   assert.match(run, /style==='grid'&&LAST_GRID_OVERFLOW\.length/)
   assert.match(fn(BM, 'exportOnce'), /style==='client'&&!docLocked\(\)/, 'the client copy is of a locked brief')
 })
@@ -2156,9 +2155,8 @@ test('a part the draft marks "To confirm:" prints a corner tag, not the words in
   assert.equal(g.gridFlag('Easy. To confirm: later'), false, 'only a leading mark counts')
   const ctx = (v: Record<string, unknown>) => ({ get: (k: string) => v[k], hasVal, cit: { marks: {}, notes: [] }, info: [], project: 'P', client: 'C', version: '1' })
   const marked = g.gridBody(ctx({ insight: 'To confirm: Tension here.', background: 'Plain fact.' })).html
-  assert.match(marked, /class="tc">to confirm</)
+  assert.doesNotMatch(marked, /class="tc"|assumption/i, 'no assumption tag in the grid export')
   assert.doesNotMatch(marked, /To confirm: Tension/)
-  assert.equal((marked.match(/class="tc"/g) || []).length, 1, 'one tag, only on the marked box')
 })
 
 // ── the shared fields snippet: the source card (OS-layer contract §8.3) ─────
@@ -2558,7 +2556,7 @@ test('the brief’s state pill says Draft, Ready to lock, Locked or Reopened; wh
 test('each OS bar button runs the same handler as its side-tab control; the document commands are the bar’s alone', () => {
   const ACTIONS = obj(BM, 'ACTIONS')
   const actionIds = [...ACTIONS.matchAll(/^\s*(\w+):/gm)].map(m => m[1])
-  assert.deepEqual(actionIds.sort(), ['client', 'gridHtml', 'gridPdf', 'html', 'lock', 'pdf', 'plainHtml', 'plainPdf', 'redraft', 'reopen', 'unlock'])
+  assert.deepEqual(actionIds.sort(), ['client', 'export', 'gridHtml', 'gridPdf', 'html', 'lock', 'pdf', 'plainHtml', 'plainPdf', 'redraft', 'reopen', 'unlock'])
   // Every control in the side tab that names an action has one, and is bound through the table.
   // Save · PDF, its other ways to save and Draft it again are not in the tab any more (the side tab design).
   const tab = BM.slice(BM.indexOf('<aside class="stab"'), BM.indexOf('</aside>'))
@@ -2569,20 +2567,24 @@ test('each OS bar button runs the same handler as its side-tab control; the docu
   assert.match(BM, /if\(m\.type==='clan:bar-action'\)\{ if\(phase==='doc'&&ACTIONS\.hasOwnProperty\(m\.id\)\) ACTIONS\[m\.id\]\(\); return; \}/)
   assert.match(BM, /if\(m\.type==='clan:bar\?'\)\{ sendBar\(true\); return; \}/)
   // The bar's list: only ids the table has, at most ten buttons, labels the bar takes.
-  type BarI = { kind: string; id?: string; label: string; disabled?: boolean }
+  type BarI = { kind: string; id?: string; label: string; disabled?: boolean; menu?: Array<{ id: string; label: string }> }
   const items = (o: { phase?: string; A?: boolean; L?: boolean; reopened?: string[]; armed?: boolean }) => lift<{ barItems(): BarI[] }>(BM, ['barItems'], {
     phase: o.phase ?? 'doc', DRAFT: o.phase === 'proc' ? { stage: 'context', state: 'running' } : null, STAGES: ['extract', 'context', 'draft', 'judge'], PLAN: [1, 2, 3, 4], draftLive: () => o.phase === 'proc', approveLocked: () => !!o.A, docLocked: () => !!(o.A || o.L), lockState: () => ({ reopened: o.reopened ?? [] }), arr,
     REDRAFT_ARMED: o.armed ? 1 : null,
   }).barItems()
   assert.deepEqual(items({ phase: 'intake' }), [{ kind: 'mode', mode: 'ask' }, { kind: 'status', label: 'Draft', tone: null, locked: false }, { kind: 'run', working: false }], 'before there is a brief: the name alone (mode ask), no buttons, and the state is Draft (never the host’s guess)')
   assert.deepEqual(items({ phase: 'proc' }), [{ kind: 'mode', mode: 'working', label: 'Working · Step 2/4' }, { kind: 'status', label: 'Draft', tone: null, locked: false }, { kind: 'run', working: true }], 'the crew at work: the run’s step for the bar, still a draft')
-  const SAVES = ['client', 'html', 'gridPdf', 'gridHtml', 'plainPdf', 'plainHtml']
+  // The five exports (features/brief-lost-drafts, WP06), Brief PDF first, each an `export` for Share ▾ (os-bar-portals).
+  const SAVES = ['client', 'gridPdf', 'plainPdf', 'html']
   const draft = items({})
+  const locked0 = () => items({ L: true })
   // No lock and no status item: Lock and the state pill are the side tab's brief view (no duplicates).
   assert.deepEqual(draft.map(i => i.id ?? i.kind), ['run', 'pdf', 'redraft', ...SAVES])
   assert.deepEqual(draft[0], { kind: 'run', working: false }, 'the sheet is on screen and no agents run: the page says so, so the bar drops a stale working chip')
   assert.ok(!draft.some(i => i.kind === 'status' || i.id === 'lock'), 'the bar repeats neither the lock nor the state')
+  assert.deepEqual(draft.filter(i => i.kind === 'export').map(i => i.label), ['Brief PDF', 'Client copy PDF · lock first', 'Two-page grid PDF', 'Text-only PDF', 'Web page (HTML)'], 'the five exports, in agency words')
   assert.equal(draft.find(i => i.id === 'client')!.disabled, true, 'the client copy waits for the lock')
+  assert.equal(locked0().find(i => i.id === 'client')!.label, 'Client copy PDF', 'the client copy waits for the lock')
   assert.equal(items({ armed: true }).find(i => i.id === 'redraft')!.label, 'Click again to redraft')
   const locked = items({ A: true })
   assert.deepEqual(locked.map(i => i.id ?? i.kind), ['run', 'pdf', 'unlock', ...SAVES], 'a locked brief offers Unlock (POST /unapprove), not a redraft; Reopen a part… is the side tab’s (#reopenBtn), so the bar no longer repeats it (os-bar-portals)')
@@ -2590,7 +2592,7 @@ test('each OS bar button runs the same handler as its side-tab control; the docu
   assert.match(fn(BM, 'unlockClick'), /hostPost\('\/unapprove',\{rationale:/, 'Unlock calls /unapprove as Lock calls /approve')
   assert.match(fn(BM, 'lockClick'), /unlockClick\(\)/, 'a lock pressed while locked still unlocks')
   assert.match(BM, /id="reopenBtn"[^>]*data-act="reopen"[^>]*>Reopen a part…<\/button>/, 'Reopen a part… keeps its home in the side tab, on the same handler')
-  // Where each goes in the OS frame: the ways to save into Share ▾ (export; Save · PDF its Download PDF, the client
+  // Where each goes in the OS frame: the ways to save into Share ▾ (export; Brief PDF its Download PDF, the client
   // copy its Send the client copy), Draft it again and Unlock into ⋯ (action; os-bar-portals).
   assert.deepEqual(draft.filter(i => i.kind === 'export').map(i => i.id), ['pdf', ...SAVES])
   assert.deepEqual(draft.filter(i => i.kind === 'action').map(i => i.id), ['redraft'])
@@ -2690,10 +2692,10 @@ test('nothing the brief did before is gone: every control is still on the page',
   // Share ▾'s and the commands ⋯'s (os-bar-portals). Reopen a part… is the side tab's (#reopenBtn, checked above), on the
   // same handler. A copy and a new brief are the shell's own (Share › Download a copy, Portals › New brief for this client).
   const bar = fn(BM, 'barItems')
-  for (const id of ['pdf', 'redraft', 'client', 'html', 'gridPdf', 'gridHtml', 'plainPdf', 'plainHtml', 'unlock']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
+  for (const id of ['pdf', 'redraft', 'client', 'html', 'gridPdf', 'plainPdf', 'unlock']) assert.match(bar, new RegExp(`id:'${id}'`), `${id} is in the OS bar`)
   assert.match(BM, /id="reopenBtn"[^>]*data-act="reopen"/, 'Reopen a part… is the side tab’s, on ACTIONS.reopen')
   assert.match(fn(BM, 'redraftClick'), /if\(!REDRAFT_ARMED\)\{[\s\S]*draftNow\('', true\);/, 'Draft it again still takes two clicks')
-  assert.match(BM, /See each part as it is written/)
+  assert.match(BM, /Parts written/)
   // Per-part: the way into why stays on the part; edit, write again and keep as is (locked_fields)
   // are the Selected part panel's, as the mock (no hover icons on the part).
   const row = fn(BM, 'fieldRow')
@@ -2717,7 +2719,7 @@ test('nothing the brief did before is gone: every control is still on the page',
 test('the selected part shows the OS part view, compact; a selected line only where it sits', () => {
   const src = fn(BM, 'renderProv')
   assert.match(src, /F\.partView\(f\.key, b, \{panel:true, compact:true, name:headOf\(f\), sheet:sheet, seen:seen, also:also\}\)/)
-  assert.match(src, /sheet=valToText\(get\(f\.key\), f\.type\)/, 'the sheet’s words, so Built from does not quote them back')
+  assert.match(src, /sheet=valToText\(shown\(get\(f\.key\)\), f\.type\)/, 'the sheet’s words, so Built from does not quote them back')
   assert.match(src, /hb\.textContent='History · '\+n\+' ›'/, 'History · n ›, counted from the record')
   assert.match(src, /data-sig/, 'drawn once per part and version, so picking a line does not redraw it')
   assert.match(src, /goPart\(c\.getAttribute\('data-clf-part'\)\)/, 'an Also used in chip selects that part')
@@ -2770,9 +2772,18 @@ test('a part marked Confidential is hatched and tagged in the agency copy, and t
   assert.doesNotMatch(BM, /layoutWithout|left out of the client copy|leaves the part out/)
   // The toggle says what it means (the split mark, 2026-11-29): kept out of Napkin's own RAG, layers, training
   // and evals; models may still read it; the client still sees it.
-  assert.match(fn(BM, 'confBtn'), /kept out of Napkin RAG, knowledge layers, training and evals; models may still read it\. The client still sees it\./)
-  assert.match(fn(BM, 'toggleConf'), /models may still read it\. The client copy still shows it\./)
-  assert.match(fn(BM, 'barItems'), /id:'client', label:'Client copy · PDF', client:true, disabled:!L, title:L\?'The locked sheet, every part in it, for the client'/)
+  const PLAIN = 'Napkin will not learn from this part or reuse it\\. The agents can still read it to write this brief\\.'
+  assert.match(fn(BM, 'confBtn'), new RegExp('Mark confidential: ' + PLAIN + ' The client copy will still show it\\.'))
+  assert.match(fn(BM, 'confBtn'), new RegExp('Confidential: ' + PLAIN + ' The client copy still shows it\\. Click to unmark it\\.'))
+  assert.match(fn(BM, 'toggleConf'), new RegExp(PLAIN + ' The client copy still shows it\\.'))
+  assert.match(BM, new RegExp('class="conftag" title="Confidential: ' + PLAIN + ' The client copy still shows it\\."'))
+  // No engineering words in any user-facing Confidential text (code comments may keep them)
+  for (const name of ['confBtn', 'toggleConf']) {
+    const strs = (fn(BM, name).match(/'[^'\n]*'/g) || []).join(' ')
+    assert.doesNotMatch(strs, /\b(RAG|knowledge layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i, name)
+  }
+  assert.doesNotMatch(BM.match(/class="conftag" title="[^"]*"/)![0], /\b(RAG|layers?|evals?|Bedrock|Runway|Qdrant|embeddings?)\b/i)
+  assert.match(fn(BM, 'barItems'), /id:'client', label:L\?'Client copy PDF':'Client copy PDF · lock first', client:true, disabled:!L, title:L\?'The locked sheet, every part not marked Internal only, for the client'/)
   const g = grid()
   const out = g.gridBody({ ...ctxOf({ budget_and_scope: 'Secret money.' }), conf: ['budget_and_scope'] }).html
   assert.match(out, /class="box conf"><div class="lab"><b>06<\/b>Budget and scope<span class="cf">Confidential<\/span>/)
@@ -2872,7 +2883,7 @@ test('the screen and the PDF are one sheet: one builder, one measure, guides whe
   // Documents stay paper: the sheet keeps the light stock in a dark room, as it prints.
   assert.match(BM, /\.sheet\.a4\{color-scheme:light;\s*--paper:#FBF7EE;/)
   // The last page ends the document: no blank page after it.
-  assert.match(BM, /\.sheet\.a4\.page:last-child\{break-after:auto;page-break-after:auto\}/)
+  assert.match(BM, /\.sheet\.a4\.page \+ \.sheet\.a4\.page\{break-before:page;page-break-before:always\}/)
   // Place on page is one row that never folds, so nothing has to remember it open (owner, 2026-11-11).
   assert.doesNotMatch(fn(BM, 'renderSelPart'), /<details class="sp-l"|OPEN_WHY\['spl:'/)
 })
@@ -3002,31 +3013,31 @@ test('brief: a file the agents cannot read is added, and the person is told so',
 // only the host's can_lock was read. Lock waits on everything Needs you lists, and says how many.
 test('brief: Lock waits until Needs you is empty, open questions included', () => {
   const els: Record<string, Record<string, unknown>> = {}
-  const el = (id: string) => els[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} } }
+  const el = (id: string) => els[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} }, querySelector: () => null }
   const run = (rows: unknown[], canLock = true) => {
     const env = { $: el, arr, lockState: () => ({ can_lock: canLock, reopened: [] }), approveLocked: () => false, get: () => false,
       draftLive: () => false, needsRows: () => rows, renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false,
-      lockListHtml: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }
-    lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'renderLockBtn'], env).renderLockBtn()
+      lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }
+    lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'nextRow', 'renderLockBtn'], env).renderLockBtn()
     return { disabled: el('lockBtn').disabled, why: el('lockWhy').textContent }
   }
-  const q = { code: 'open_question', tag: '6 open questions' }
-  assert.deepEqual(run([q]), { disabled: true, why: 'To lock the brief, answer or accept the flagged item above.' }, 'the host may lock, an open question is left: Lock waits')
+  const q = { code: 'open_question', tag: '6 open questions', ref: 'x' }
+  assert.deepEqual(run([q]), { disabled: true, why: '1 review note to accept, then lock.' }, 'the host may lock, an open question is left: Lock waits')
   assert.deepEqual(run([]), { disabled: false, why: '' }, 'nothing left: Lock is on')
   assert.equal(run([], false).disabled, true, 'the host says not yet: Lock waits')
   // Lock the brief "Settle 6 first" never said what settling meant (owner, 2026-11-23): it says what to do, and offers the first one.
   const rows6 = Array.from({ length: 6 }, () => q)
   run(rows6)
-  assert.equal(el('lockWhy').textContent, 'To lock the brief, answer or accept each of the 6 flagged items above.')
+  assert.equal(el('lockWhy').textContent, '6 review notes to accept, then lock.')
   assert.equal(el('lockFirst').hidden, false, 'a way to the first flagged item shows while Lock waits on items')
   run([])
   assert.equal(el('lockFirst').hidden, true, 'nothing flagged: no jump')
   // Round 11: before the host's lock list has loaded, what blocks the lock is unknown, so Lock waits.
   const els2: Record<string, Record<string, unknown>> = {}
-  const el2 = (id: string) => els2[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} } }
-  lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'renderLockBtn'], { $: el2, arr, lockState: () => null, approveLocked: () => false, get: () => false,
+  const el2 = (id: string) => els2[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} }, querySelector: () => null }
+  lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'nextRow', 'renderLockBtn'], { $: el2, arr, lockState: () => null, approveLocked: () => false, get: () => false,
     draftLive: () => false, needsRows: () => [], renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false,
-    lockListHtml: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }).renderLockBtn()
+    lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }).renderLockBtn()
   assert.equal(el2('lockBtn').disabled, true, 'the lock list not loaded yet: Lock waits')
 })
 
@@ -3533,8 +3544,8 @@ test('a new version re-reads the brief’s lock view with its chain, so the lock
 test('the lock carries no count badge of its own: Decisions holds the one count, the lock says why in words', () => {
   for (const src of [BM, RT]) assert.doesNotMatch(src, /class="n"/, 'no badge on a lock button')
   const w = lift<{ lockWhy(n: number): string }>(BM, ['lockWhy'], {})
-  assert.equal(w.lockWhy(2), 'To lock the brief, answer or accept each of the 2 flagged items above.')
-  assert.equal(w.lockWhy(1), 'To lock the brief, answer or accept the flagged item above.')
+  assert.equal(w.lockWhy(2), '2 review notes to accept, then lock.')
+  assert.equal(w.lockWhy(1), '1 review note to accept, then lock.')
   assert.doesNotMatch(w.lockWhy(6), /settle/i, 'no jargon: it says what to do')
   assert.doesNotMatch(fn(BM, 'renderLockBtn'), /need you|lb\.innerHTML/)
 })
@@ -3641,7 +3652,7 @@ test('a header row shows its whole text, never truncated (owner, 2026-11-10); th
   assert.equal((BM.match(/k-cell[^{}]*\{[^}]*line-clamp/g) || []).length, 0, 'no clamp on a header row')
   assert.doesNotMatch(BM, /k-cell[^{}]*\{[^}]*text-overflow:ellipsis/, 'no ellipsis on a header row')
   // The whole text sits on the sheet; the row's tooltip keeps it too.
-  assert.match(fn(BM, 'fieldRow'), /isMeta\(f\.key\)\?' title="'\+esc\(String\(v\)\)/)
+  assert.match(fn(BM, 'fieldRow'), /isMeta\(f\.key\)\?' title="'\+esc\(String\(dv\)\)/)
   // The sheet shows the whole text, so the panel never repeats it (owner, 2026-11-11).
   assert.doesNotMatch(fn(BM, 'renderSelPart'), /sp-full/)
   // Print draws the same ruled rows from the same parts (kindOf), with every word and no Version row.
@@ -3743,10 +3754,14 @@ test('the panel’s Show as and Tone save through saveLayout with a decision tha
   // The sheet on screen draws the stored kind and tone.
   assert.match(fn(BM, 'fieldRow'), /kd=kindOf\(f, lk\.as\)/)
   assert.match(fn(BM, 'fieldRow'), /row\.className='row k-'\+kd\+toneClass\(lk\.tone\)/)
+  assert.match(fn(BM, 'fieldRow'), /shown\(v\)/, 'the stored assumption prefix is removed from visible words')
+  assert.match(fn(BM, 'fieldRow'), /as="block" keep/, 'the shared snippet leaves the page’s clean words in place')
+  assert.doesNotMatch(fn(BM, 'fieldRow'), /asmTag|asm-confirm|Assumption/, 'the page carries no assumption tag: the Booth shows it')
+  assert.match(fn(BM, 'asmBooth'), /Confirmed with the client/, 'the Booth has the explicit confirmation action')
 })
 
 type SC = { sheetCells(cells: Cell[], ctx: object, rows: number[] | null): string }
-const sheetCellsOf = () => lift<SC>(BM, ['sheetCells', 'kindOf', 'toneClass', 'sentencesOf', 'boxGaps', 'exportMarkHtml'],
+const sheetCellsOf = () => lift<SC>(BM, ['sheetCells', 'kindOf', 'toneClass', 'sentencesOf', 'boxGaps', 'exportMarkHtml', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText'],
   { AS_KINDS: AS, GRID_COLS: 12, arr, esc, hasVal: (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length), isMeta: (k: string) => ['client', 'project_name', 'budget_and_scope'].includes(k), headOf: (f: FieldDef) => f.label })
 
 test('print draws every kind and tone: prose, bullets, callout, statement, field; tint and inverse; Confidential kept', () => {
@@ -3789,6 +3804,69 @@ test('print draws every kind and tone: prose, bullets, callout, statement, field
   assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-tint\{background-color:color-mix\(in srgb,var\(--brief-accent\) 9%,var\(--b-bg\)\)!important/)
   assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-inverse\{background-color:var\(--b-text\)!important/)
   assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-inverse > \*\{--b-text:var\(--b-bg\)/)
+})
+
+test('assumption marks and open question notes are display-only in agency and client sheets', () => {
+  const cells: Cell[] = [{ key: 'insight', row: 1, col: 1, w: 12, as: 'text' } as Cell,
+    { key: 'open_questions', row: 2, col: 1, w: 12, as: 'list' } as Cell]
+  const vals = { insight: 'To confirm: One clear proposition.', open_questions: ['[blocker] Confirm the launch date? — Left open: client to decide', '[important] What is the approved budget? — Answer: €100k'] }
+  const ctx = { get: (k: string) => vals[k as keyof typeof vals], fieldOf: fdef, conf: [], cells, look: {} }
+  const print = sheetCellsOf()
+  const agency = print.sheetCells(cells, { ...ctx, copy: 'agency' }, null)
+  assert.doesNotMatch(agency, /Assumption/i, 'the agency sheet carries no assumption tag either')
+  assert.match(agency, /One clear proposition\./)
+  assert.doesNotMatch(agency, /To confirm:/)
+  assert.doesNotMatch(agency, /blocker|important/i, 'the stored priority prefix is dropped in every export')
+  const client = print.sheetCells(cells, { ...ctx, copy: 'client' }, null)
+  assert.doesNotMatch(client, /Assumption|To confirm:|blocker|important|Left open:|Answer:/i)
+  assert.match(client, /Confirm the launch date\?/, 'open question remains without its internal reason')
+  assert.doesNotMatch(client, /approved budget/, 'answered question is omitted')
+  assert.equal(vals.insight, 'To confirm: One clear proposition.', 'rendering does not alter shared stored data')
+})
+
+test('assumption confirmation waits for the host patch to be recorded', async () => {
+  type Confirm = { confirmAssumption(f: FieldDef): Promise<boolean> }
+  let recorded = false
+  const notices: string[] = []
+  const f = lift<Confirm>(BM, ['confirmAssumption', 'shown'], {
+    window: { clan: {}, __CLAN__: { me: { name: 'Tia' } } },
+    get: () => 'To confirm: A clear proposition.', shown: (v: string) => v.replace(/^To confirm:\s*/i, ''),
+    patch: async (_key: string, value: string) => { assert.equal(value, 'A clear proposition.'); if (recorded) return { ok: true }; return { ok: false } },
+    isLocked: () => false, toast: (s: string) => notices.push(s),
+  })
+  const field = { key: 'insight' } as FieldDef
+  assert.equal(await f.confirmAssumption(field), false)
+  assert.deepEqual(notices, ['Could not confirm this assumption.'])
+  recorded = true
+  assert.equal(await f.confirmAssumption(field), true)
+  assert.equal(notices[1], 'Confirmed with the client.')
+})
+
+test('plain export and client copy use clean words while stored assumption marks survive', () => {
+  const vals = { insight: 'To confirm: One clear proposition.', open_questions: ['[blocker] Confirm the date? — Left open: waiting for client'] }
+  const f = lift<{ exportField(field: FieldDef, nums: number[]): string; copyVal(key: string, value: unknown, copy: string): unknown }>(BM,
+    ['exportField', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qText', 'arr', 'isConf', 'isInternal', 'internalList', 'exportMarkHtml', 'esc', 'hasVal'],
+    { get: (k: string) => vals[k as keyof typeof vals],
+    qText: (v: string) => v.replace(/^\s*\[(blocker|important)\]\s*/i, ''), arr,
+    isConf: () => false, confList: () => [], exportMarkHtml: () => '', esc, hasVal: (v: unknown) => v != null && v !== '' })
+  const html = f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'Strategy' } as FieldDef, [])
+  assert.doesNotMatch(html, /Assumption/i, 'the plain export carries no assumption tag')
+  assert.match(html, /One clear proposition\./)
+  assert.doesNotMatch(html, /To confirm:/)
+  assert.deepEqual(f.copyVal('open_questions', vals.open_questions, 'client'), ['Confirm the date?'])
+  assert.equal(vals.insight, 'To confirm: One clear proposition.')
+  assert.match(fn(BM, 'buildExportHTML'), /style==='plain'\?buildPlainExportHTML\(\)/)
+  assert.match(fn(BM, 'runExport'), /buildExportHTML\(style, tight\)/)
+})
+
+test('an inverse part under Tab headings keeps its tab readable: paper with ink words, not paper on paper', () => {
+  // Inside an inverse part --b-text is paper, and the tab is drawn on --b-text: it must take the ink the part kept.
+  assert.match(BM, /\.sheet\.a4 \.pgrid > \.row\.tone-inverse\{[^}]*--inv-ink:var\(--b-text\)\}/)
+  assert.match(BM, /\.sheet\.a4\.head-tab \.pgrid > \.row\.tone-inverse \.lab > span:first-child\{background:var\(--b-bg\);color:var\(--inv-ink\)!important;opacity:1\}/)
+  // It comes after the tab and the inverse label rules, so it is the one that holds.
+  const at = (s: string) => BM.indexOf(s)
+  assert.ok(at('.sheet.a4.head-tab .pgrid > .row.tone-inverse .lab') > at('.sheet.a4.head-tab .pgrid > .row .lab > span:first-child{background:var(--b-text)'))
+  assert.ok(at('.sheet.a4.head-tab .pgrid > .row.tone-inverse .lab') > at('.sheet.a4 .pgrid > .row.tone-inverse .lab > span:first-child,'))
 })
 
 test('Boxed is a ruled form: cells stretch to their row, neighbours share one 1px line, the frame closes on every row', () => {
@@ -4764,17 +4842,22 @@ test('answers go out as answer_question; a refusal after the wait ran out is not
 })
 
 test('the questions card has Skip on each question and Skip, just draft for all', () => {
-  const html = lift<{ askHtml(qs: unknown[], name: string): string }>(BM, ['askHtml'], { esc, WRITER: 'the Brief agent' }).askHtml([
+  const html = lift<{ askHtml(qs: unknown[], name: string): string }>(BM, ['askNeeds', 'askHtml'], { esc, arr, WRITER: 'the Brief agent' }).askHtml([
     { id: 'q_budget', text: 'What is the budget?', why: 'Scope depends on it', skippable: true },
     { id: 'q_client', text: 'Which client <b>?', skippable: false }], 'The Strategy agent')
-  // the agent-stage card: signed by the agent of the stage asking (role names, never a persona)
-  assert.match(html, /^<span class="aq-k">The Strategy agent asks<\/span><span class="aq-q" id="bq-intake">A few quick questions before the plan<\/span>/)
-  assert.match(html, /What you skip, the Brief agent proposes and marks for you to confirm\./)
+  // the agent-stage card: signed by the agent of the stage asking (role names, never a persona). A question that cannot
+  // be skipped is a thin ask's (WP02, the owner's D8, 4 Dec 2026): the card says it needs more, and has no Skip-all.
+  assert.match(html, /^<span class="aq-k">The Strategy agent asks<\/span><span class="aq-q" id="bq-intake">I need a little more to write a brief<\/span>/)
+  const intake = lift<{ askHtml(qs: unknown[], name: string): string }>(BM, ['askNeeds', 'askHtml'], { esc, arr, WRITER: 'the Brief agent' }).askHtml([
+    { id: 'q_budget', text: 'What is the budget?', why: 'Scope depends on it', skippable: true }], 'The Strategy agent')
+  assert.match(intake, /^<span class="aq-k">The Strategy agent asks<\/span><span class="aq-q" id="bq-intake">A few quick questions before the plan<\/span>/)
+  assert.match(intake, /What you skip, the Brief agent proposes and marks for you to confirm\./)
+  assert.match(intake, /<button type="button" class="sp-btn" id="askSkipAll">Skip, just draft<\/button><button type="button" class="sp-btn aq-send" id="askSend">Send answers<\/button>/)
   assert.match(html, /<div class="aq-item" data-q="q_budget"><label class="aq-l" for="ask_q_budget">What is the budget\?<\/label><span class="aq-why">Scope depends on it<\/span><textarea id="ask_q_budget" rows="2"><\/textarea><button type="button" class="aq-skip" data-skip="q_budget">Skip this one<\/button><\/div>/)
   // a question that is not skippable has no Skip; text is escaped
   assert.match(html, /<div class="aq-item" data-q="q_client"><label class="aq-l" for="ask_q_client">Which client &#60;b&#62;\?<\/label><textarea id="ask_q_client" rows="2"><\/textarea><\/div>/)
   assert.equal(html.split('data-skip=').length - 1, 1)
-  assert.match(html, /<button type="button" class="sp-btn" id="askSkipAll">Skip, just draft<\/button><button type="button" class="sp-btn aq-send" id="askSend">Send answers<\/button>/)
+  assert.match(html, /<div class="aq-acts"><button type="button" class="sp-btn" id="askWait">Wait for me<\/button><button type="button" class="sp-btn aq-send" id="askSend">Send answers<\/button><\/div>$/)
   assert.doesNotMatch(html, /\b(Ellis|Dara|Jude|Sam|Dex)\b/)
 })
 
@@ -4793,8 +4876,8 @@ test('the card is drawn once per set of questions, so typed text survives a poll
   }
   const sent: Record<string, string | null>[] = []
   const ids: string[] = []
-  const f = lift<{ renderAsk(j: Record<string, unknown>): boolean }>(BM, ['askHtml', 'renderAsk'], {
-    esc, WRITER: 'the Brief agent', ROLES: { forStage: (_a: string, s: string) => (s === 'context' ? 'strategy' : ''), The: () => 'The Strategy agent' },
+  const f = lift<{ renderAsk(j: Record<string, unknown>): boolean }>(BM, ['askNeeds', 'askHtml', 'renderAsk', 'typedAnswers'], {
+    esc, arr, tickAsk: () => {}, extendJob: () => {}, WRITER: 'the Brief agent', ROLES: { forStage: (_a: string, s: string) => (s === 'context' ? 'strategy' : ''), The: () => 'The Strategy agent' },
     $: (id: string) => { ids.push(id); return box }, answerJob: (_: unknown, a: Record<string, string | null>) => { sent.push(a) },
   })
   const qs = [{ id: 'q_budget', text: 'Budget?', skippable: true }]
@@ -4835,7 +4918,7 @@ test('only the new draft asks for intake', () => {
   type J = { task: string }
   const runs: { j: J; input: Record<string, unknown> }[] = []
   const f = lift<{ startDraft(p: string, a: unknown[], id?: string): void }>(BM, ['startDraft'], {
-    DRAFT: null, forceIntake: false, reduce: true, renderProc: () => {}, setPhase: () => {}, render: () => {}, arr,
+    DRAFT: null, forceIntake: false, reduce: true, renderProc: () => {}, setPhase: () => {}, render: () => {}, arr, startClock: () => {}, withClient: (i: unknown) => i,
     window: { scrollTo: () => {} }, setTimeout: () => 0, pollJob: () => {},
     runJob: (j: J, input: Record<string, unknown>) => { runs.push({ j, input }) },
   })
@@ -5010,7 +5093,7 @@ test('Brief Maker: a draft lost to a restart stops with "We had to stop", the wo
     INTERRUPTED: INTERRUPTED_WORDS, MW: { configured: true }, NO_MW: '', MW_API: 'napkin.middleware/1',
     mwBody: (r: { data?: unknown }) => r.data, endJob: (j: Record<string, unknown>) => ended.push(j),
   }
-  const f = lift<{ onJobReply(j: Record<string, unknown>, r: unknown): void }>(BM, ['onJobReply', 'hostErr', 'interrupted'], env)
+  const f = lift<{ onJobReply(j: Record<string, unknown>, r: unknown): void }>(BM, ['onJobReply', 'hostErr', 'interrupted', 'conflicting'], { ...env, ALREADY: 'x' })
   const running = { task: 'draft_brief', id: 'job_1', state: 'running', stage: 'draft' }
   f.onJobReply(running, UNKNOWN_JOB)
   assert.equal(running.state, 'failed')
@@ -5294,7 +5377,7 @@ function redraftPage(o: { locked?: string[] } = {}) {
     ROLES: { sideSet: (el: { hidden: boolean; innerHTML: string }, job: { role: string; doing: string; status: string } | null) => { el.hidden = !job; el.innerHTML = job ? `${job.role} · ${job.doing} · ${job.status}` : '' } },
     esc, renderProc: () => { phases.push('renderProc') }, setPhase: (p: string) => { phases.push(p) }, render: () => { rendered++ },
     renderLinkNote: () => {}, renderLock: () => {}, linkRunEnded: () => {}, toast: (m: string) => { toasts.push(m) },
-    pollJob: () => {},
+    pollJob: () => {}, startClock: () => {}, withClient: (i: unknown) => i,
     window: { scrollTo: () => {} }, setTimeout: () => 0,
     runJob: (j: J, input: Record<string, unknown>) => { j.state = 'sending'; runs.push({ j, input }) },
     boothAsk: () => {}, boothWaiting: () => 0,
@@ -5357,7 +5440,7 @@ test('the sweep is the mock’s aw-sheen in the app’s accent, and still with r
   assert.match(BM, /@media \(prefers-reduced-motion: reduce\)\{#fields \.row\.working\{animation:none;background-image:none\}\}/, 'no sweep, the dim stays')
   assert.match(fn(BM, 'renderStructured'), /markSweep\(\);/, 'a redraw keeps the sweep on the parts still in hand')
   assert.match(BM, /<div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden><\/div>\s*<div class="side-stop" id="sideStop" hidden><\/div>/)
-  assert.match(fn(BM, 'resumeJob'), /startDraft\('', \[\], id, st!=='needs_input'&&phase==='doc'&&hasContent\(\)\)/, 'a reopened redraft comes back in place')
+  assert.match(fn(BM, 'resumeJob'), /startDraft\('', \[\], id, st!=='needs_input'&&phase==='doc'&&\(typeof red==='boolean'\?red:hasContent\(\)\)\)/, 'a reopened redraft comes back in place; a first draft, by the job\u2019s own word, back to the Agents screen')
 })
 
 // ── feedback by pointing at it (features/feedback-point.clan) ───────────────
@@ -5782,4 +5865,90 @@ test('Brief Maker: an attachment carries its own file name as label; the stored 
   assert.equal(got[0].name, 'document-1795538546841-0.txt', 'the stored name: the host reads the file by it')
   assert.equal(got[0].label, 'copperell-brand-notes.txt')
   assert.equal('label' in got[1], false, 'a label that is the name adds nothing')
+})
+
+test('Booth shows the assumption for an assumed part; clean parts show nothing', () => {
+  const data: Record<string, unknown> = { insight: 'To confirm: One clear proposition.', background: 'Plain fact.', open_questions: ['To confirm: x?'] }
+  const env = { get: (k: string) => data[k], hasVal: (v: unknown) => v != null && v !== '', esc }
+  const b = lift<{ asmBooth(f: FieldDef): string; chipsHtml(f: FieldDef): string }>(BM, ['asmBooth', 'gridFlag', 'assumed'], { ...env })
+  const html = b.asmBooth({ key: 'insight' } as FieldDef)
+  assert.match(html, /Assumed by the Brief agent/)
+  assert.match(html, /data-asm="insight"[^>]*>Confirmed with the client</)
+  assert.doesNotMatch(html, /To confirm/)
+  assert.equal(b.asmBooth({ key: 'background' } as FieldDef), '')
+  assert.equal(b.asmBooth({ key: 'open_questions' } as FieldDef), '')
+  assert.match(fn(BM, 'chipsHtml'), /sp-chip-c warn">Assumption</, 'the Booth chip row names it, as Research’s panel chips do')
+  assert.match(fn(BM, 'renderSelPart'), /id="spAsm">'\+asmBooth\(f\)/)
+})
+
+test('Internal only: the client copy omits the part, the agency copy keeps it and Confidential is unchanged', () => {
+  const cells: Cell[] = [{ key: 'insight', row: 1, col: 1, w: 12, as: 'text' } as Cell, { key: 'background', row: 2, col: 1, w: 12, as: 'text' } as Cell,
+    { key: 'barrier', row: 3, col: 1, w: 12, as: 'text' } as Cell]
+  const vals = { insight: 'Secret margin worry.', background: 'Sales fell.', barrier: 'Price.' }
+  const ctx = { get: (k: string) => vals[k as keyof typeof vals], fieldOf: fdef, conf: [] as string[], cells, look: {}, internal: ['insight'] }
+  const print = sheetCellsOf()
+  const client = print.sheetCells(cells, { ...ctx, copy: 'client' }, null)
+  assert.doesNotMatch(client, /Secret margin worry|<span>Insight<\/span>/, 'its words never reach the client copy')
+  assert.match(client, /Sales fell\./)
+  const agency = print.sheetCells(cells, { ...ctx, copy: 'agency' }, null)
+  assert.match(agency, /Secret margin worry\./)
+  assert.match(agency, /Internal only/)
+  // Confidential still shows to the client, untagged.
+  const conf = print.sheetCells(cells, { ...ctx, internal: [], conf: [], copy: 'client' }, null)
+  assert.match(conf, /Secret margin worry\./)
+  assert.doesNotMatch(conf, /Internal only|conftag/)
+  // sheetCtx leaves the part out of the items, the cells and so the citations the client copy prints.
+  assert.match(fn(BM, 'sheetCtx'), /hid\.indexOf\(it\.key\)===-1/)
+  assert.match(fn(BM, 'sheetCtx'), /conf:copy==='client'\?\[\]:confList\(\)/, 'Confidential keeps its meaning')
+  // The mark is its own additive list; the older documents stay valid.
+  assert.match(fn(BM, 'toggleInternal'), /patch\('internal_fields'/)
+  assert.match(fn(BM, 'toggleConf'), /patch\('confidential_fields'/)
+  const schema = JSON.parse(page('brief-maker/schema.json'))
+  assert.equal(schema.properties.internal_fields.type, 'array')
+  assert.ok(!(schema.required || []).includes('internal_fields'))
+  assert.match(fn(BM, 'intBtn'), /Internal only \(hidden from the client copy\)/)
+})
+
+test('the client copy, built end to end, holds nothing of an Internal only part: words, sources, derived footer', async () => {
+  const vals: Record<string, unknown> = { client: 'Acme', objectives: { commercial: 'Grow Acme Gin sales' }, 'objectives.commercial': 'Grow Acme Gin sales', insight: 'Hidden margin worry.', background: 'Sales fell.',
+    internal_fields: ['insight', 'objectives.commercial', 'client'], open_questions: ['To confirm: Is the date fixed?'] }
+  const cells: Cell[] = [{ key: 'insight', row: 1, col: 1, w: 12, as: 'text' } as Cell, { key: 'background', row: 2, col: 1, w: 12, as: 'text' } as Cell,
+    { key: 'open_questions', row: 3, col: 1, w: 12, as: 'list' } as Cell]
+  let askedKeys: string[] = []
+  const env = {
+    get: (k: string) => vals[k], arr, esc, hasVal: (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length), fieldOf: fdef, headOf: (f: FieldDef) => f.label,
+    isMeta: () => false, AS_KINDS: AS, GRID_COLS: 12, CHAIN: { state: 'ok' }, IDENT: {}, fieldStyle: () => '', pageCss: () => '', shortName: (x: unknown) => String(x || ''),
+    layoutItems: () => cells.map(c => ({ key: c.key })), layoutPack: (items: { key: string }[]) => cells.filter(c => items.some(i => i.key === c.key)),
+    layoutData: () => ({}), clientName: () => 'Acme', agencyName: () => 'Agency', docVersion: () => '1', fmtDay: () => '', lastWhen: () => 0, standInTiles: () => [],
+    gridClientName: (c: string) => c, inlineLogos: () => Promise.resolve([]), inlineBoards: () => Promise.resolve([]), chainForExport: () => Promise.resolve(),
+    exportParts: (keys: string[]) => { askedKeys = keys; return keys },
+    exportCitations: (keys: string[]) => ({ marks: {}, notes: keys.map(k => ({ name: k, items: [{ text: 'source of ' + k }] })) }),
+    gridChunks: (n: unknown[]) => [n], sheetMeasure: () => Promise.resolve([]), sheetPaginate: () => [], LAST_SHEET_PAGES: null,
+    sheetDoc: (ctx: { foot: string; cells: Cell[]; sources: unknown }) => ctx.foot + '|' + print.sheetCells(ctx.cells, ctx, null) + '|' + JSON.stringify(ctx.sources),
+    sheetCells: (...a: unknown[]) => (print.sheetCells as (...x: unknown[]) => string)(...a),
+    isInternal: (k: string) => (vals.internal_fields as string[]).includes(k), internalList: () => (vals.internal_fields as string[]).filter(k => k !== 'client'),
+    confList: () => [], derivedTitle: () => 'Gin campaign', workingTitle: () => 'Gin campaign', copyVal: undefined as unknown,
+  }
+  const print = sheetCellsOf()
+  const b = lift<{ buildSheetExportHTML(c: string): Promise<string> }>(BM, ['buildSheetExportHTML', 'sheetCtx', 'copyVal', 'shown', 'qText', 'qPrio'], { ...env, copyVal: undefined, hasVal: env.hasVal })
+  const client = await b.buildSheetExportHTML('client')
+  assert.doesNotMatch(client, /Hidden margin worry|source of insight|Gin campaign|Internal only/)
+  assert.ok(!askedKeys.includes('insight'))
+  assert.match(client, /Sales fell\./)
+  assert.match(client, /Is the date fixed\?/)
+  assert.doesNotMatch(client, /To confirm/, 'a question’s stored mark never prints')
+  const agency = await b.buildSheetExportHTML('agency')
+  assert.match(agency, /Hidden margin worry\./)
+  assert.match(agency, /Internal only/)
+})
+
+test('the Booth note escapes the part key, and the plain export tags an Internal only part', () => {
+  const data: Record<string, unknown> = { 'x"><img onerror=1>': 'To confirm: A.' }
+  const b = lift<{ asmBooth(f: FieldDef): string }>(BM, ['asmBooth', 'gridFlag', 'assumed'], { get: (k: string) => data[k], hasVal: (v: unknown) => !!v, esc })
+  assert.doesNotMatch(b.asmBooth({ key: 'x"><img onerror=1>' } as FieldDef), /<img/)
+  const f = lift<{ exportField(field: FieldDef, nums: number[]): string }>(BM, ['exportField', 'copyVal', 'gridFlag', 'shown', 'assumed', 'qText', 'exportMarkHtml'],
+    { get: () => 'Words.', qText: (v: string) => v, arr, isConf: () => false, isInternal: () => true, exportMarkHtml: () => '', esc, hasVal: (v: unknown) => !!v })
+  assert.match(f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'S' } as FieldDef, []), /Insight <span class="cf">Internal only<\/span>/)
+  assert.doesNotMatch(fn(BM, 'intBtn'), /undefined/)
+  assert.match(fn(BM, 'intBtn'), /f\.key==='client'\|\|f\.key==='project_name'/)
 })

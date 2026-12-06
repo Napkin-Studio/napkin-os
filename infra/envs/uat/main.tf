@@ -304,7 +304,8 @@ module "services" {
   deck_images_max_usd = var.deck_images_max_usd
   deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
-  territory_enabled = var.territory_enabled
+  territory_enabled      = var.territory_enabled
+  ideation_fable_project = var.ideation_fable_project
   middleware_env = merge({
     NAPKIN_RESEARCH_WEB = "tavily" # Tavily, Nova grounding when it fails (server/napkin/websearch.py)
     # Until the middleware takes its scope from the signed-in person's agency,
@@ -312,7 +313,8 @@ module "services" {
     NAPKIN_DEV_ORG      = "org/sandbox"
     NAPKIN_MODEL_ROUTES = "/srv/napkin/server/model-routes.json"
     # As the local stack runs it (napkin-os-wt/stack/start-integrate.sh)
-    NAPKIN_BRIEF_JUDGE        = "jev"
+    # Decided 2026-12-04 by blind tests; a person applies Terraform.
+    NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
     }, var.territory_images ? {
     # Territories' pictures (features/territories-pictures-frames): Runway, from the middleware process, for the

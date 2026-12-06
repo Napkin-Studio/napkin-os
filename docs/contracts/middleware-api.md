@@ -38,7 +38,8 @@ name the stand-in, its port, or branch on which implementation answered.
             "schema": {}, "data": {}, "facts": [], "findings": [], "pipeline": {},
             "decision_chain": {}, "context": "...", "lineage": {},
             "upstream_payload"?: {}, "upstream_skipped"?: [], "upstream_ask"?: {},
-            "workspace_client"?: { "id": "cli_…", "name": "..." } }
+            "workspace_client"?: { "id": "cli_…", "name": "..." },
+            "client_models": { "fable": true } }
 }
 ```
 
@@ -78,7 +79,12 @@ name the stand-in, its port, or branch on which implementation answered.
   brief (objectives, audience, mandatories, budget, timing; the spine `briefs` only when the project carries no brief) from it (no picture bytes: those are
   fetched from the relay by hash with the assets pass), puts it back under `data.upstream.<id>` for the Confidential marks, and sends it
   to the engine as `production_upstream`. Absent when the document carries no Production project.
-- **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`), the frozen copies of
+- **`client_models`** (2026-12-06, features/ideation-fable-consent): the open document's client's model settings, from the host's
+  client registry, on every request: `fable` is whether that client's Ideation ideas may be written by Claude Fable 5.2 (absent on the
+  record: `true`; a document with no client: `true`). The host's word: a handler reads it here, never from `payload.input`.
+- **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`) or, since
+  features/ideation-board (2026-12-05), an Ideation document (`ie.napkin.ideation`; `CARRIES_UPSTREAM_APPS` in `ops/read.rs`, which also
+  sends both the Brand Clan they hold as `brand_clan`), the frozen copies of
   `data.upstream` that are a brief or research, whole, `{<document id>: copy}`, beside the index above (a kit and a Production project are
   left out). `run_territories` reads the brief from them (`doc.ctx_data_carried` puts them back under `data.upstream`), because from the
   index alone the engine finds no brief and asks for a category and a market. The index still lists them. Absent when the document
@@ -1050,7 +1056,13 @@ never asked, and an answered question is never asked again.
 - `answer_question` with `{ job_id, questions_id, answers: { <question id>: text |
   null } }`. A `null`, a missing id and `answers: {}` each skip a question; the
   job runs again at once. It is `409 job_state` unless the job is `needs_input`.
-- **The wait is bounded** (`settings.brief_intake_wait`, 90 seconds; 0 turns
+- **The wait has a clock** (additive, WP07). While `needs_input`, the job also carries
+  `job.questions_left_s` (seconds left on the wait) and `job.questions_can_extend`.
+  `answer_question` with `{ job_id, questions_id, extend: true }` adds one wait (to a
+  ceiling of three) and leaves the questions open. `draft_brief` input may carry
+  `client` (the desk's client name): intake does not ask which client it is for.
+  A `draft_brief` job's reply carries `job.redraft` (true for a draft in place).
+- **The wait is bounded** (`settings.brief_intake_wait`, 600 seconds; 0 turns
   intake off). When it runs out the job goes on exactly as if every question
   were skipped, and says so; `cancel_job` ends the wait at once
   (`cancelled`, from `needs_input` as from `running`). The 60-minute stage
@@ -1073,7 +1085,7 @@ never asked, and an answered question is never asked again.
   the person's time is not counted as the model's.
 
 **The planned engine** (*added 2026-10-19*, brief-fact-provenance). The
-default flow (`NAPKIN_BRIEF_FLOW=planned`) runs `extract → context → draft →
+flow runs `extract → context → draft →
 judge`: the Strategy agent plans the brief and runs the research it lacks, the Brief agent drafts every
 part at once, and the Review agent (or jev's check loop) has the parts that need it
 rewritten. Capture stays RAG-free and research-free as above. What changes is
@@ -1695,84 +1707,12 @@ decision is refused for citing a marked id (*changed 2026-11-29*: a marked id
 may be cited like any other); every `fi_` cite resolves in
 `clan.findings` and is not rejected.
 
-### 10.14 Drafting through the brief engine
+### 10.14 Drafting through the brief engine (removed)
 
-*Added 2026-09-30* (owner: Sai's engine is the brief generator; we adapt to
-it and never change it). With `NAPKIN_BRIEF_ENGINE_URL` set, `draft_brief`
-is drafted by the engine's agent server (`engine/agent-server/server.py`),
-and the job turns its answer into the §10 change. Unset, nothing here
-applies. `regenerate_field` is unchanged either way. The adapter is
-`server/napkin/brief/engine.py`.
-
-1. **The request.** One `POST <url>/`, waiting at most 900 s:
-   `{request_kind: "agent", payload: {task: "draft_brief", input, attachments:
-   [{name, extracted_text}], upstream?}, clan: {data: {project_name?,
-   client?}}}`. `input` is the prompt's text (`""` when there is none). Each
-   other readable material is an attachment. A picture is transcribed
-   first (Contract 5 §1.6), and one that cannot be read is recorded unread
-   and not sent. *Changed 2026-09-30:* every material is the client's, so
-   `input` is the brief the engine captures: the prompt's text, then each
-   readable material's text under a plain heading of ours (`--- From the
-   client: <name> ---`), never the engine's `===== ATTACHMENT` header, whose
-   text it treats as supporting context, never as fact. Only a picture's
-   vision transcription goes in `attachments`. `loops37: true` is sent (the
-   engine's own switch for Loops 3–7: insight, SMP, reasons to believe);
-   `NAPKIN_BRIEF_ENGINE_LOOPS37=0` leaves it to the engine host's
-   `BRIEF_LOOPS37`. Confidential marks do not withhold `project_name` or `client` from inference; sink exclusions apply only at their respective Napkin destinations. `upstream` is `clan.upstream_payload` (the extract's
-   `upstream` printer, clan-extract.md §1.1, §11.2), narrowed to `brand`,
-   `category`, `competitors`, `facts` and `decisions`, and left out when it
-   is empty. Nothing else in the document is sent: the materials go whole
-   (they are the brief; a material mark is not read here yet, §10.13 item 6).
-2. **The reply** is mapped by the §10.3–§10.5 rules. Omitted, not blank. A
-   locked field is `kept`. A value equal to what the document holds is not
-   written, nor proposed (`map_brief` echoes the names sent). Otherwise a
-   field a person holds is proposed. Each written field (per
-   leaf) gets one `edit`, action `draft`, `agent draft_brief@1.x/drafter`
-   (the Brief agent), flatten `drafted_by: "brief-engine"`. Its cites are the `mat_` ids
-   the engine read and, for every `fact_ref` on that leaf, the fact id when
-   `clan.facts` holds it, or the research finding by its own id.
-   The refs themselves ride as flatten `fact_refs`. A ref the document holds
-   neither way is not cited, and the run decision says so. `certainty` is
-   `medium`, or `low` with `attention` for a draft the engine's rationale
-   names under "DRAFTS TO REVIEW".
-3. **Attention items.** `open_questions` is written whole (action
-   `questions`), and its `attention` lists them. Each `fact_conflicts` entry
-   is an `edit`, action `flag_conflict`, targeting `#facts[<id>]` (or the
-   finding), whose `attention` asks a person to settle which is current. The
-   engine picks no winner, and neither does the middleware.
-4. **The run decision** (action `draft_run`, targeting the materials)
-   records `material_read`, `unread`, `abstained`, the engine's `rationale`
-   as a point, `research_facts` and `research_decisions` when the reply
-   carries them (under `meta`), and the engine's `context` as
-   `engine_context`. Its `attention` names a degraded run, a non-Claude
-   answer, a capture without the model, research rows the engine skipped,
-   and values in a shape the field cannot hold.
-5. **No Judge.** The engine checks its own drafts, so the `judge` stage does
-   nothing: no verdicts, no `review`. The stages stay `extract | draft |
-   judge` for the view. The engine is called from `extract`, which reports
-   `job.stage: draft` and each field `drafting`/`drafter` while it waits.
-   `result.engine` is `{state: waiting | running | used | skipped,
-   reason?}` (display only).
-6. **Never a halt.** Any of these makes the job run the middleware's own
-   `extract → draft → judge`, exactly as without the setting: a timeout, an
-   unreachable engine, a non-2xx, a body that is not a JSON object or
-   carries `error`, a reply with no brief field, or a reply that cannot be
-   mapped. The reason (`result.engine.reason`) never carries request or
-   reply content. It is added to the capture decision's `attention` (or,
-   when the fallback's own capture does not finish either, to that stage's
-   gap decision, whose action is also `capture`, §10.11) and to
-   `result.summary`; the job still ends `done` with `result.gaps` (no stage
-   halts the brief, §8.4), unless nothing came of it at all (§10.9). A readable reply that is thin is not a failure:
-   what it has lands, and the rest is `absent` and named in `abstained`.
-   The engine call runs inside the `extract` stage, so that stage's time
-   limit (60 minutes) covers the engine's 900 s plus the fallback capture.
-7. **Rewrites are cleaned; the engine's draft is not** (*added
-   2026-10-19*, brief-fact-provenance). When the engine's draft is checked
-   and parts are rewritten (`EngineCheckedBriefJob`), each rewrite reads
-   `provenance.evidence` (the same facts the planned engine's Brief agent sees,
-   upstream headline cites included) and passes through `clean_parts`
-   (§10.3), so it carries `claims` (§10.7) and a derived basis. The engine's
-   own draft keeps item 2's cites and is not cleaned.
+*Removed 2026-12-04* (owner decision D2). `draft_brief` is never drafted by an external brief engine: the
+`NAPKIN_BRIEF_ENGINE_URL` and `NAPKIN_BRIEF_ENGINE_LOOPS37` settings, the adapter and the engine-checked job are gone.
+The middleware's own planned job (§10.1-§10.13) is the only drafter. Earlier text that cites this section describes
+the removed path.
 
 ---
 
@@ -1849,7 +1789,7 @@ contract, because client material is confidential.
 - **`provenance`**, one note per clean (§10.3):
 
   ```yaml
-  stage: draft | revise | check | fix | engine_checked
+  stage: draft | revise | check | fix
   parts:
     background:
       basis_said: client          # what the model labelled it
@@ -2046,6 +1986,39 @@ is the only state (a run's stage, gates and answers live in `data.run`), so a st
   `502 file_failed` (words, never a trace) when it could not be made, `413` over 24 MB. The PDF of a board is the exports feature's to register.
 - **Not yet.** `look_up@1` (territories-lookups), the picture steps, a poll that survives a restart of the middleware (an in-memory job store, as
   everywhere here: the next step resumes from the document and the store).
+
+### 13a. Ideation: `run_ideation`, `fetch_ideation_file`
+
+*Added 2026-12-04* (`features/ideation-board.clan`). The contract is `docs/contracts/ideation.md` (§4 who writes what, §5 the steps, §6 the job
+status); this section says only how the middleware carries it. Ideation runs in this process as Territories does
+(`server/napkin/handlers/run_ideation.py`, `server/napkin/ideation/`), on the same per-document store, spend, lock and cancel, and the same
+envelope, errors and `409 job_state` (one step of a document at a time, across `run_territories` and `run_ideation`).
+
+- **One task, many steps.** `run_ideation@1` takes `input.step` (required). Board steps (long), each calling `engine/territory/board.py`:
+  `insights` (the Territories insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
+  `kind`, `instruction?`), `combine_ideas` (`cards[]`, `instruction?`), `suggest_sources`, `find_themes`, `file_ideas`, `redesign_theme` (`theme`),
+  `build_campaigns` (`by`: the press is the `campaigns` approval, recorded in `run.approvals` as any approval is; one campaign per theme with cards,
+  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes` and the quick
+  moves (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`,
+  `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) are §13's, on the members Ideation keeps. A board's gates are `campaigns` and
+  `greenlight` (`engine/territory/gates.py`, board mode).
+- **Decisions.** One `edit` decision per card, theme, campaign, developed route or insight, by `run_ideation@1.x/<agent key>` (`core`, `feel`,
+  `opposite`, `adjacent`, `outside`, `review`; `insights` for an insight, `engine` for the run's own state and the Territories machinery), with the
+  engine record's `action`, `targets` (`<doc>#board.ideas.<id>`, a leaf, a theme, `territories[<id>]`), `cites` and reasoning. No decision covers a
+  step as a whole. A patch path no decision names makes the job fail (`internal`, words) with nothing written. The ledger is §13's.
+- **Held paths and proposals.** Before `suggest_sources`, `find_themes`, `file_ideas` and `redesign_theme`, the job reads the board's held leaf paths
+  from `clan.decision_chain` with `server/napkin/held.py` (§10.5's rule on dotted paths: a target names its path, a parent of it, or something under
+  it; with no targets, `fields_changed` and the `action` as §10.5 says; a leaf a person's write only surrounded and left empty is not held). A held
+  path is never patched: the change carries an `edit` decision with `action: propose`, `targets: [<doc>#<path>]` and `proposed_value`, and
+  `result.proposals` lists `{path, value, decision, agent}`.
+- **Leaf paths in the change.** The patch writes `board.ideas.<id>` whole for a new card and leaf paths for a change, and the read-set names the
+  same paths, so a card a person types while a step runs is neither lost nor contested.
+- **Job status** adds `job.agent` (the key at work, null when finished), `job.reading` (≤ 60 characters: the card, "the 6 insights", the theme)
+  and, while several agents work at once, `job.agents: [{key, state}]`; `progress` counts the five agents for `seed_ideas`.
+- **`fetch_ideation_file@1`** is `fetch_territories_file@1` on an Ideation document (the same registered files, the same errors).
+- **Not yet.** A person's `patchData` records only the top-level key it wrote (`fields_changed: [board]`); until the frame's bridge sends the leaf
+  path as `targets`, a person's write holds every filled board path, and an agent proposes where it would otherwise write.
+
 ## 14. Brand Clan: `brand_identify`, `brand_build`
 
 *Added 2026-11-23* (`features/brand-clan.clan`, lane B; the Brand Clan itself is `docs/contracts/brand-clan.md`, section 7 is what these write against). Two tasks, both per agency
