@@ -567,6 +567,28 @@ def _stamp_pinned(a, deck: dict, deck_ctx: dict | None) -> set:
     return out
 
 
+def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
+    """Package 64: the person's changes on built slides (``review.edits``, read as ``_stamp_pinned`` reads the review) applied to the deck in
+    place by slide_edit, before the plan, the lean cut, the repair loop and validate, so every check reads the person's words. An entry that
+    could not be applied is one line on meta.needs_you, never a failed build; ``rep['slide_edits']`` says what was done."""
+    from . import slide_edit   # noqa: PLC0415
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    review = {}
+    if a.review and a.review.exists():
+        raw = json.loads(a.review.read_text())
+        review = raw.get("review", raw) if isinstance(raw, dict) else {}
+    elif (deck_ctx or {}).get("review"):
+        review = deck_ctx["review"]
+    edits = review.get("edits") if isinstance(review, dict) else None
+    if not edits:
+        return {"applied": [], "skipped": []}
+    got = slide_edit.apply(deck, edits)
+    for sid, text in slide_edit.needs_lines(deck, got):
+        add_needs(deck, "check", text, sid, check="slide_edit")
+    rep["slide_edits"] = {"applied": len(got["applied"]), "skipped": got["skipped"]}
+    return got
+
+
 def _density_level(a, deck_ctx, size, rec: dict | None) -> tuple:
     """``(level, the document's own level or None)``: the density the layout plan runs at (deck-types: person > size (A4: detailed) > recipe >
     default; no notes means nowhere for a moved point to go, so nothing leaves the slide). Read before stage e too, so its copy chief is held
@@ -2003,6 +2025,7 @@ def main(argv=None):
         if asked_tm in spec.TEXT_MODES:   # the person's choice (or the document's): condense lets the loop move points to the notes and shorten; absent: the loop does neither (a paid shorten needs the explicit choice) while the plan's density still moves points to the notes unless preserve
             tm = asked_tm
             deck["meta"].setdefault("preferences", {})["text_mode"] = {"mode": tm, "source": "person" if a.text_mode else "default"}
+        _apply_slide_edits(a, deck, deck_ctx, rep)   # package 64: the person's words on built slides, before the plan, lean_cap, repair and validate
         pinned_ids = _stamp_pinned(a, deck, deck_ctx)
         loop_on = not a.no_repair and not a.no_qa and a.until is None and not web_render()
         policy = repair.load_policy(profile, a.repair_policy) if loop_on else None
@@ -2042,6 +2065,7 @@ def main(argv=None):
                 pc.write_view(a.out, pview)
     else:   # no plan: a slot still planned for a picture nobody paid for goes back to empty here too, so deck.json holds no prompt or subject for it
         from . import layouts
+        _apply_slide_edits(a, deck, deck_ctx, rep)   # package 64: validate reads the person's words with no plan too
         if layouts.unmade_planned(deck):
             imagegen.unplan(deck, rep.get("images") or {})
     t = time.time()

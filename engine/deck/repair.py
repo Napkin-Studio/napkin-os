@@ -175,8 +175,8 @@ def eligible_fields(s: dict, bi: int, moved_items: frozenset = frozenset()) -> l
     ``stages.JUDGED`` a block or item with refs is an evidence carrier and stays on screen (it never reaches a request). These rules are
     code here, not words in the prompt."""
     b = s["blocks"][bi]
-    if b["kind"] not in ("text", "small", "callout", "card", "bullets", "kv") or b.get("human") or b.get("internal") or b.get("basis") == "sourced":
-        return []
+    if b["kind"] not in ("text", "small", "callout", "card", "bullets", "kv") or b.get("human") or b.get("internal") or b.get("basis") == "sourced" or b.get("person"):
+        return []   # a person's own words (slide_edit's ``person`` stamp) stay as written
     if b.get("refs"):
         return []
     out = []
@@ -185,7 +185,7 @@ def eligible_fields(s: dict, bi: int, moved_items: frozenset = frozenset()) -> l
             if ii in moved_items:
                 continue
             if isinstance(it, dict):
-                if it.get("human") or it.get("refs") or it.get("basis") == "sourced" or not str(it.get("text", "")).strip():
+                if it.get("human") or it.get("person") or it.get("refs") or it.get("basis") == "sourced" or not str(it.get("text", "")).strip():
                     continue
                 out.append((f"{bi}.{ii}", str(it["text"]), False))
             elif isinstance(it, list) and len(it) == 2 and b["kind"] == "kv":

@@ -935,7 +935,7 @@ def _aside_moves(s: dict, audience: str) -> list:
         return []
     out = []
     for bi, b in enumerate(s["blocks"]):
-        if not less_text.is_aside(b) or b.get("internal") or b.get("human") or b.get("evidence") or b["kind"] in ("statement", "copy", "table", "chart"):
+        if not less_text.is_aside(b) or b.get("internal") or b.get("human") or b.get("evidence") or b.get("person") or b["kind"] in ("statement", "copy", "table", "chart"):
             continue
         lines = less_text._block_lines(b)
         if not lines:
@@ -950,8 +950,8 @@ def _aside_moves(s: dict, audience: str) -> list:
 
 def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, aside_first: bool = False) -> list:
     """The points of a slide that may move to the notes, in the order they move (last first): ``[(block, item, text, refs)]``.
-    Never: the title; statements, quotes, table rows, steps, stats, fromto, copy and charts; a human item; an internal block; a
-    point holding a figure; the slide's last sourced point; anything on an exempt type or a slide that is not presented; for a
+    Never: the title; statements, quotes, table rows, steps, stats, fromto, copy and charts; a human item; a person's own words (``person``,
+    slide_edit: they stay as written, and a slide they overfill ends at the no_fit rung); an internal block; a point holding a figure; the slide's last sourced point; anything on an exempt type or a slide that is not presented; for a
     client, a text matching ``spec.INTERNAL_PATTERNS``. ``aside_first`` (density lean, deck-less-text on): the slide's aside blocks
     move first, whole (``_aside_moves``), then today's points of the other blocks."""
     if cat_exempt or s["type"] in NEVER_MOVE_TYPES or s.get("pinned"):
@@ -964,14 +964,14 @@ def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, asi
     cands = []
     first_lead = next((i for i, b in enumerate(s["blocks"]) if b["kind"] in ("text", "statement", "quote", "callout")), None)
     for bi, b in enumerate(s["blocks"]):
-        if b.get("internal") or b.get("human") or b.get("evidence"):   # pitch-ready: a sourced figure the slide carries stays on it
+        if b.get("internal") or b.get("human") or b.get("evidence") or b.get("person"):   # pitch-ready: a sourced figure the slide carries stays on it; a person's words too (slide_edit)
             continue
         k = b["kind"]
         if k in ("bullets", "kv"):
             for ii, it in enumerate(b.get("items") or []):
                 if ii == 0:
                     continue   # the first point of a list stays: a list never empties
-                if isinstance(it, dict) and it.get("human"):
+                if isinstance(it, dict) and (it.get("human") or it.get("person")):
                     continue
                 cands.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
         elif (k == "card" and not b.get("title") and not b.get("heading")) or (k in ("text", "small") and first_lead is not None and bi > first_lead):
@@ -1024,12 +1024,12 @@ def _last_resort(deck: dict, sid: str, s: dict, audience: str) -> list:
     rich = []
     lead = next((i for i, b in enumerate(s["blocks"]) if str(b.get("text") or "").strip() or b.get("items") or b.get("lines") or b.get("rows")), 0)
     for bi, b in enumerate(s["blocks"]):
-        if b.get("internal") or b.get("human") or b.get("evidence") or bi == lead:
+        if b.get("internal") or b.get("human") or b.get("evidence") or b.get("person") or bi == lead:
             continue
         k = b["kind"]
         if k in ("bullets", "kv"):
             for ii, it in enumerate(b.get("items") or []):
-                if ii == 0 or (isinstance(it, dict) and it.get("human")):
+                if ii == 0 or (isinstance(it, dict) and (it.get("human") or it.get("person"))):
                     continue
                 rich.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
         elif k in ("text", "small", "card", "sketch", "callout") and str(b.get("text") or "").strip() and not (k == "card" and (b.get("title") or b.get("heading"))):
@@ -1044,7 +1044,7 @@ def _cover_held(s: dict, audience: str, prefs: dict) -> list:
     if audience == "client" or prefs.get("notes") is False or s.get("pinned"):
         return []
     return [_moved_rec((bi, None, str(b["text"]).strip(), b.get("refs") or [])) for bi, b in enumerate(s["blocks"])
-            if b["kind"] in ("text", "small") and not b.get("internal") and spec.unresolved_line(b.get("text"))]
+            if b["kind"] in ("text", "small") and not b.get("internal") and not b.get("person") and spec.unresolved_line(b.get("text"))]
 
 
 def _with_moved(s: dict, moved: list) -> dict:

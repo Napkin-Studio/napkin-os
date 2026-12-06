@@ -53,10 +53,10 @@ def carriers(deck: dict) -> list:
 
 def protected(item, block: dict, keep: list) -> bool:
     """True when a bullet may not be cut: it holds a number, it (or its list) cites a source or is marked sourced, it is a placeholder or
-    an agency note, or it carries one of ``keep`` (carriers)."""
-    if block.get("refs") or block.get("basis") == "sourced" or block.get("human") or block.get("internal") or block.get("evidence"):
+    an agency note, a person's own words (``person``, slide_edit), or it carries one of ``keep`` (carriers)."""
+    if block.get("refs") or block.get("basis") == "sourced" or block.get("human") or block.get("internal") or block.get("evidence") or block.get("person"):
         return True
-    if isinstance(item, dict) and (item.get("refs") or item.get("basis") == "sourced" or item.get("human") or item.get("internal")):
+    if isinstance(item, dict) and (item.get("refs") or item.get("basis") == "sourced" or item.get("human") or item.get("internal") or item.get("person")):
         return True
     text = _item_text(item)
     if numbers_in(text):
