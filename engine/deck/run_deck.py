@@ -550,7 +550,15 @@ def _room_plan(a, deck: dict, deck_ctx, size, profile: dict, rec: dict | None):
     tm = asked if asked in spec.TEXT_MODES else tm
     lt_level = level if less_text.lean_applies(deck, level) else None
     prefs = {"density": level, "text_mode": tm, "notes": not a.no_notes, **_recipe_prefs(profile, a.format, lt_level), **_lean_prefs(profile)}
-    return lambda d: layouts.plan(d, prefs=prefs, swaps={k: v for k, v in swaps.items() if k in d["slides"]})[0]
+
+    def plan_fn(d):   # the trial copy as the plan will see it: a clean export's planning lines in the notes, lean's split lines
+        if a.clean_export and profile.get("kind") != "investor":
+            export_clean.scrub(d)
+        if lt_level:
+            less_text.split_insight(d, lt_level)
+            less_text.split_routes(d, lt_level)
+        return layouts.plan(d, prefs=prefs, swaps={k: v for k, v in swaps.items() if k in d["slides"]})[0]
+    return plan_fn
 
 
 def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, placed: set, rep: dict, base_deck: dict, pinned: set, swaps: dict, level, tm, policy: dict, pptx):

@@ -176,3 +176,19 @@ def test_the_gap_fill_pays_for_no_picture_the_plan_says_its_slide_cannot_show(mo
     assert any(h["slide"] == sid and h["message"].startswith(pc.NO_ROOM) for h in rep["held"])
     view = json.loads((out / pc.VIEW).read_text())
     assert view["slots"][f"{sid}.picture"]["message"].startswith(pc.NO_ROOM)
+
+
+def test_the_room_check_sees_the_slide_as_the_plan_will_after_a_clean_export():
+    """The recorded Tessaly build was a clean export: its 'Role:' line goes to the notes before the plan, which is what leaves room for the
+    picture. The room check asked the plan before that and held a picture the slide could show."""
+    import argparse
+    from deck import profiles
+    d = _empty(_deck())
+    d["slides"]["s09"]["blocks"].insert(0, {"kind": "text", "text": "Role: Reach occasional sleepers on age-gated feeds in the late, quiet hours, "
+                                                                    "hand them the one sentence to say, and point them to the counter."})
+    a = argparse.Namespace(density="lean", layout=[], text_mode=None, no_notes=False, format="pitch", clean_export=True)
+    prof = profiles.load("agency_pitch")
+    held = imagegen.hold_no_room(copy.deepcopy(d), [], "all", run_deck._room_plan(a, d, None, "16:9", prof, None))
+    assert held == [], held
+    a.clean_export = False   # without the export the Role line stays on the slide and there is no room: held, said
+    assert [h["slide"] for h in imagegen.hold_no_room(copy.deepcopy(d), [], "all", run_deck._room_plan(a, d, None, "16:9", prof, None))] == ["s09"]
