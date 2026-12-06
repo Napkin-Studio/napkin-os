@@ -84,9 +84,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 
 /* bar */
 :root{--barh:48px}
-/* In the OS the chips are in its bar (clan:bar) and the steps stand alone at the top (.shell-steps), same height. */
-.shell-steps{position:sticky;top:0;z-index:10;height:48px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 20px;background:var(--frost);
-  -webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line-soft)}
+/* On its own the page keeps a bar for the client, the project and the chips; in the OS those are in its bar (clan:bar), and nothing of
+   ours is drawn above the page: nothing at the top is sticky, so what sticks under it starts at the top. */
+:root.in-shell{--barh:0px}
 .bar{position:sticky;top:0;z-index:10;height:48px;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--frost);
   -webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line-soft)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
@@ -97,18 +97,48 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 .chip{font-family:var(--f-mono);font-size:11px;color:var(--ink2);background:var(--soft-2);border-radius:999px;padding:4px 10px;white-space:nowrap}
 .chip.ok{color:var(--ok-fg);background:var(--ok-bg)}
 .chip.warn{color:var(--warn-fg);background:var(--warn-bg)}
-/* package 59: the deck's three steps as Brief's .flow and Research's .rt-steps draw theirs (Ask, Agents, Deck): a progress line, not
-   buttons; sized to sit in the 48px bar, so each label sits beside its number. The one way between the screens is .flow-go beside it. */
+/* package 62 (owner, 2026-12-06: 'place it how the other tools place it'): the tool's own head, as Brief draws it (its .ahead, the mock's
+   .app-head) and Research its .rt-head: where you are (CLIENT · PROJECT), the tool's name, what it does, and on the right the three
+   steps (Ask, Agents, Deck), at the top of the page and inside its width. Full on Ask, compact while the agents work and over the deck
+   (Brief and Research draw none over theirs; the deck's way back and third step need a place). Brief's values, on the same --nd tokens;
+   the name in Deck's own face, as Brief's is in its serif and Research's in its mono. */
+.ahead-wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.ahead-wrap[data-at="build"]{max-width:1400px;padding:0 32px}
+.ahead-wrap[data-at="review"]{max-width:none;padding:0 20px}
+.ahead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px;padding:30px 0 22px;border-bottom:1px solid var(--nd-line);color:var(--nd-ink);font-family:var(--font-ui)}
+.ahead-eye{font:600 11.5px/1.55 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--nd-ink);margin-bottom:10px;min-height:17.8px}
+.ahead-eye::before{content:"";display:inline-block;width:18px;height:2px;background:var(--tool);vertical-align:middle;margin-right:8px}
+.ahead-title{font-family:var(--font-ui);font-size:clamp(34px,4.2vw,50px);font-weight:700;letter-spacing:-.03em;line-height:.96;color:var(--nd-ink);margin:0 0 8px}
+.ahead-title .pdot{display:inline-block;width:.17em;height:.17em;border-radius:50%;background:var(--tool);margin-left:.04em;vertical-align:baseline}
+.ahead-sub{font-size:14.5px;line-height:1.5;color:var(--nd-ink-soft);max-width:62ch;margin:0}
+.ahead-right{display:flex;align-items:center;gap:22px}
+.ahead.compact{padding:14px 0 12px;align-items:center}
+.ahead.compact .ahead-title{font-size:30px;margin-bottom:0}
+.ahead.compact .ahead-eye{margin-bottom:4px}
+/* the three steps: Brief's .flow (Research's .rt-steps are the same size), a progress line and not a control (package 59), so each
+   step is a span where Brief's is a button: the number in a 34px ring, its name under it, a 28px rule between */
 .flow{list-style:none;display:flex;align-items:center;gap:0;margin:0;padding:0}
 .flow > li{display:flex;align-items:center;position:relative}
-.flow > li + li::before{content:"";width:20px;height:1px;background:var(--line);margin:0 6px}
-.flow .fl-st{display:flex;align-items:center;gap:6px;color:var(--ink3);font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
-.flow i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--paper);color:var(--ink2);font:700 11px var(--f-mono)}
-.flow .fl-st.on{color:var(--ink)}
+.flow > li + li::before{content:"";width:28px;height:1px;background:var(--nd-line-strong);margin:0 4px 18px}
+.flow .fl-st{display:grid;justify-items:center;gap:6px;color:var(--nd-muted);font:600 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.flow i{font-style:normal;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--nd-line-strong);background:var(--nd-paper);color:var(--nd-ink-soft);font:700 12px var(--font-mono)}
+.flow .fl-st.on{color:var(--nd-ink)}
 .flow .fl-st.on i{background:var(--ag-act);border-color:var(--ag-act);color:var(--ag-act-ink)}
-.flow .fl-st.done i{background:var(--ink);border-color:var(--ink);color:var(--paper)}
-.flow .fl-st.done{opacity:.6}
-.flow-go{flex:none}
+.flow .fl-st.done i{background:var(--nd-ink);border-color:var(--nd-ink);color:var(--nd-paper)}
+.flow .fl-st:not(.on){opacity:.45}
+/* the one way between the screens (.flow-go) is Brief's quiet link (.side-link), where the other tools put theirs: under the working
+   agents in Brief's run bar ('← Back to the ask'), over the ask as Research's 'Back to where it stopped →', and beside Review's steps */
+.side-link{all:unset;box-sizing:border-box;cursor:pointer;font:600 13px var(--font-ui);color:var(--nd-ink);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ag-base) 55%,transparent);text-underline-offset:3px}
+:root[data-color-scheme="dark"] .side-link{text-decoration-color:color-mix(in srgb,var(--nd-ink) 45%,transparent)}
+@media (prefers-color-scheme:dark){ :root:not([data-color-scheme="light"]) .side-link{text-decoration-color:color-mix(in srgb,var(--nd-ink) 45%,transparent)} }
+.side-link:focus-visible{outline:2px solid var(--ag-act);outline-offset:2px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px;padding:12px 16px;border:1px solid var(--nd-line);border-radius:12px;background:var(--nd-paper);font-size:13px}
+.runbar .sp{flex:1 1 0%}
+.unback{margin:0 0 12px}
+/* What are we pitching?: Brief's question over its sheet (.isec), in Deck's face */
+.isec{font-family:var(--font-ui);font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.15;color:var(--nd-ink);margin:0 0 10px}
+@media (max-width:760px){ .ahead{grid-template-columns:1fr} .ahead-right{justify-content:space-between} }
+@media (max-width:1100px){ .ahead-wrap,.ahead-wrap[data-at]{padding:0 16px} }   /* in line with the page under it, at 16px there */
 /* buttons: Brief's treatment (its .sp-btn and .go): a paper card with a hairline, square-ish; the one primary in the agency's colour */
 .btn{height:32px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--paper);font-size:13px;font-weight:600;color:var(--ink);box-shadow:none}
 .btn:hover:not(:disabled){border-color:var(--ink3)}
@@ -150,8 +180,8 @@ h1.sm{font-size:34px}
 .rule{height:1px;background:var(--line-soft);margin:16px 0}
 .dot{margin-top:7px;width:6px;height:6px;border-radius:999px;background:var(--tool);flex-shrink:0}
 
-/* screen 1 */
-.start{max-width:1280px;margin:0 auto;padding:40px 40px 64px;display:grid;grid-template-columns:minmax(0,780px) 380px;gap:40px;justify-content:space-between;align-items:start}
+/* screen 1: Brief's start width and padding (its .app.p-start, 1180 and 24px), its sheet 28px under the head */
+.start{max-width:1180px;margin:0 auto;padding:28px 24px 48px;display:grid;grid-template-columns:minmax(0,780px) 380px;gap:40px;justify-content:space-between;align-items:start}
 .stack{display:flex;flex-direction:column;gap:14px}
 .sec{padding:20px 22px}
 .sec-h{display:flex;align-items:center;gap:10px;margin-bottom:14px}
@@ -224,7 +254,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .lib.off{border-style:dashed;background:transparent}
 
 /* screen 2 */
-.build{max-width:1400px;margin:0 auto;padding:24px 32px 64px;display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:32px;align-items:start}
+.build{max-width:1400px;margin:0 auto;padding:14px 32px 64px;display:grid;grid-template-columns:300px minmax(0,1fr) 340px;gap:32px;align-items:start}
 .stage{display:flex;gap:12px;align-items:flex-start;padding:9px 0}
 .ring{width:20px;height:20px;border-radius:999px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;border:1.5px solid var(--line);background:var(--card);color:var(--ink3)}
 .ring.done{border-color:var(--ok-fg);background:var(--ok-fg);color:var(--on-fill)}
@@ -338,8 +368,10 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dkstage.nk-asking .gacts{gap:8px!important;margin-top:14px!important}
 .dkstage.nk-asking .gacts .btn.big,.dkstage.nk-asking .gacts .btn.tall{height:40px;padding:0 14px!important;font-size:13px!important}
 main.build:has(.dkstage.nk-asking){padding-bottom:16px}
-.dkstage.nk-asking .gbody{max-height:max(132px,calc(100vh - var(--barh) - var(--dk-sph,184px) * .45 - 330px));overflow:auto}
-.dkstage.nk-asking .gbody.story{max-height:max(330px,calc(100vh - var(--barh) - var(--dk-sph,184px) * .45 - 380px))}
+/* package 62: the compact head over Build (84px) and the run bar under the stage (56px) are on the page now, so the open sign-off leaves them room */
+main.build{--dk-head:140px}
+.dkstage.nk-asking .gbody{max-height:max(132px,calc(100vh - var(--barh) - var(--dk-head,0px) - var(--dk-sph,184px) * .45 - 330px));overflow:auto}
+.dkstage.nk-asking .gbody.story{max-height:max(330px,calc(100vh - var(--barh) - var(--dk-head,0px) - var(--dk-sph,184px) * .45 - 380px))}
 /* Present's status card says who and how in words; the running Build screen's content box says what is being done */
 .status .sword{margin-top:3px;font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--warn-fg)}
 .status .sword.ok{color:var(--ok-fg)} .status .sword.err{color:var(--ink)}
@@ -462,7 +494,9 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 /* deck-big-slide: Review is slide rail | big slide | Booth, as PowerPoint, Slides and Keynote lay out their editors. The slide column holds
    one toolbar, one thin About this deck line, the slide at the largest size the column and the window's height allow, and a one-line
    notes strip; everything in it takes the slide's width. --ar is the deck's own shape (its stage, from deck.html); 16:9 otherwise. */
-.stagecol{--ar:1.7778;--stage-w:min(100%,max(420px,calc((100vh - var(--barh) - 184px) * var(--ar))));display:flex;flex-direction:column;gap:8px;min-width:0}
+/* package 62: the compact head over Review (84px) is on the page, so the big slide leaves it room under the window's height */
+main.review{--dk-head:84px}
+.stagecol{--ar:1.7778;--stage-w:min(100%,max(420px,calc((100vh - var(--barh) - var(--dk-head,0px) - 184px) * var(--ar))));display:flex;flex-direction:column;gap:8px;min-width:0}
 .stagecol>*{width:var(--stage-w);margin-left:auto;margin-right:auto}
 .stagecol>.u-mb{margin-bottom:0}
 .rhead{gap:8px}
@@ -574,7 +608,7 @@ body:has(.present.full) #toast{z-index:2147483001}
    slide's evidence and checks are thin lines under the big slide. */
 .booth{padding:0 18px 18px;gap:16px;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-paper);color:var(--nd-ink)}
 .booth>*{flex-shrink:0;min-width:0}
-.booth>.booth-hd{margin:0 -18px;padding:4px 10px 4px 18px}
+.booth>.booth-hd{margin:0 -18px;padding:2px 10px 2px 18px}   /* package 62: 48px, as Brief's and Research's head (9 + 30 + 9) */
 /* booth-agent (package 31): the working agent is Brief's and Research's job block (NapkinRoles.sideSet draws and styles it), the
    panel's own top section, edge to edge at the same 18px bleed: right under the head on Build and Review, as in Brief. Hidden while no
    agent works. Only its sphere is let through the page's rules. */
@@ -643,14 +677,23 @@ body:has(.present.full) #toast{z-index:2147483001}
 .booth-hd{display:flex;align-items:center;gap:8px;padding:0 0 8px 4px;border-bottom:1px solid var(--nd-line)}
 .booth-hd .booth-nm{font:500 10.5px var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--nd-muted)}
 .booth-hd .booth-sp{flex:1}
-.booth-hide{box-sizing:border-box;min-height:44px;padding:0 12px 0 14px;border-radius:999px;border:1px solid var(--nd-line);display:inline-flex;align-items:center;gap:6px;color:var(--nd-ink-soft);flex:none;font:500 12px var(--font-ui);background:var(--nd-paper)}
-.booth-hide svg,.booth-edge svg{flex:none;width:14px;height:14px}
-.booth-hide:hover{background:color-mix(in srgb,var(--ag-base) 8%,var(--nd-paper));color:var(--nd-ink);border-color:color-mix(in srgb,var(--ag-base) 30%,var(--nd-line))}
+/* package 62: Hide and the edge tab are drawn as Brief's and Research's: Hide a 30px pill (padding 0 10px 0 12px), the tab 9px-rounded with
+   their hairline shadow and a 16px arrow. Deck keeps its 44px targets: the pill is drawn inside Hide's 44px box, and the tab is 44px,
+   the width theirs opens to under the pointer. */
+.booth-hide{position:relative;isolation:isolate;box-sizing:border-box;min-height:44px;padding:0 10px 0 12px;border:0;border-radius:999px;display:inline-flex;align-items:center;gap:6px;color:var(--nd-ink-soft);flex:none;font:500 12px var(--font-ui);background:transparent}
+.booth-hide::before{content:"";position:absolute;inset:7px 0;z-index:-1;border:1px solid var(--nd-line);border-radius:999px;background:var(--nd-paper)}
+.booth-hide svg{flex:none;width:14px;height:14px}
+.booth-hide:hover{color:var(--nd-ink)}
+.booth-hide:hover::before{background:color-mix(in srgb,var(--ag-base) 8%,var(--nd-paper));border-color:color-mix(in srgb,var(--ag-base) 30%,var(--nd-line))}
+.booth-hide:focus-visible{outline:2px solid var(--ag-base)}
 .booth-edge{box-sizing:border-box;cursor:pointer;position:fixed;right:var(--clan-right,0px);top:calc(var(--clan-top,0px) + 56px);z-index:40;width:44px;min-height:44px;padding:14px 0 16px;
-  display:flex;flex-direction:column;align-items:center;gap:10px;border:1px solid var(--nd-line);border-right:0;border-radius:var(--r-md) 0 0 var(--r-md);background:var(--nd-paper);color:var(--nd-ink-soft);box-shadow:var(--shadow-card)}
+  display:flex;flex-direction:column;align-items:center;gap:10px;border:1px solid var(--nd-line);border-right:0;border-radius:9px 0 0 9px;background:var(--nd-paper);color:var(--nd-ink-soft);
+  box-shadow:-1px 0 0 color-mix(in srgb,var(--ag-base) 18%,transparent)}
+.booth-edge svg{flex:none;width:16px;height:16px}
 .booth-edge:hover{color:var(--nd-ink);border-color:color-mix(in srgb,var(--ag-base) 25%,var(--nd-line))}
+.booth-edge:focus-visible{outline:2px solid var(--ag-base);outline-offset:2px}
 .booth-edge .booth-lb{writing-mode:vertical-rl;transform:rotate(180deg);font:600 12px var(--font-mono);letter-spacing:.2em;text-transform:uppercase}
-.booth-edge .booth-ct{position:absolute;left:-7px;top:-7px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 9.5px/15px var(--font-ui);text-align:center;border:1.5px solid var(--nd-desk);display:none}
+.booth-edge .booth-ct{position:absolute;left:-7px;top:-7px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 9.5px/15px var(--font-ui);text-align:center;border:1.5px solid var(--nd-desk);display:none;box-sizing:border-box}
 .booth-edge.has .booth-ct{display:block}
 .booth-back{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--paper);font-size:12px;font-weight:600;color:var(--ink)}
 .booth-back:hover{border-color:var(--ink3)}
@@ -701,8 +744,13 @@ h1.sm + p.note{font-size:15px;max-width:600px;margin-bottom:20px}
 .q.sup .inp.ta{min-height:76px;margin-top:8px}
 label.btn{display:inline-flex;align-items:center}
 #attach{position:absolute;left:-9999px}
-#build{width:100%;margin-top:18px;height:48px}
-#build + p{margin-top:10px;text-align:center;font-size:11px;color:var(--ink3)}
+/* package 62: Build deck where Brief has Write the brief: at the foot of what you give, on the right, its line on the left (Brief's .cfoot and
+   its .paperc .go: 44px, 4px corners, 15px); why it cannot build yet under it */
+.cfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--nd-line)}
+.cfoot>.mono{flex:1 1 240px;min-width:0;font-size:11px;color:var(--ink3)}
+#build{flex:none;height:44px;min-height:44px;padding:0 24px;border-radius:var(--r-sm);font-size:15px}
+.cfoot>#build_gate{flex-basis:100%}
+#build_gate:empty{display:none}
 .beat > .pill{align-self:flex-start}
 .beat.terr-ed > .u-grow{display:grid;gap:10px}
 .gcard{overflow:hidden}
@@ -4354,7 +4402,7 @@ var DeckBooth = (function () {
   // Present is no longer a screen: it is Full screen on Review (presentFull).
   var FLOW = [['start', 'Ask'], ['build', 'Agents'], ['review', 'Deck']];
   var SCREENS = FLOW.map(function (st) { return st[0]; });
-  // In the OS (this frame has a parent) the OS bar shows the steps and chips, so no bar of our own is drawn.
+  // In the OS (this frame has a parent) the OS bar shows the chips, so no bar of our own is drawn; the steps are in the page's head.
   var inShell = typeof window !== 'undefined' && !!window.parent && window.parent !== window;
   if (inShell && typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('in-shell');
 
@@ -4372,8 +4420,8 @@ var DeckBooth = (function () {
     return out;
   }
 
-  // The deck's steps, drawn as Brief's <ol class="flow"> and Research's .rt-steps: where the deck is, not tabs. In the OS the bar is
-  // the OS's and has no tabs (owner removal, features/new-ui-shell.clan), so the line stands at the top of the page instead.
+  // The deck's steps, drawn as Brief's <ol class="flow"> and Research's .rt-steps: where the deck is, not tabs. They sit where theirs
+  // do, on the right of the tool's own head (pageHead), in the OS and on its own alike (package 62).
   function flowSteps(scr) {
     var at = Math.max(0, SCREENS.indexOf(scr));
     return '<ol class="flow" aria-label="Steps">' + FLOW.map(function (st, i) {
@@ -4382,24 +4430,45 @@ var DeckBooth = (function () {
     }).join('') + '</ol>';
   }
   /** The one way between the screens now the steps are not buttons: back to the inputs from Build or Review (to change them and build
-   *  again), and from the inputs on to the build or the deck there already is. Nothing when there is nowhere else to go. */
+   *  again), and from the inputs on to the build or the deck there already is. Nothing when there is nowhere else to go.
+   *  package 62: in Brief's and Research's words and look (a .side-link): '← Back to the ask' in Build's run bar, where theirs is, and on
+   *  the right of Review's head; over the ask as Research's 'Back to where it stopped →'. */
   function flowNav(s, scr) {
-    var st = s.run.state, b = function (to, words) { return '<button type="button" class="btn sm flow-go" data-go="' + to + '">' + words + '</button>'; };
-    if (scr !== 'start') return b('start', 'Edit inputs');
-    if (st === 'done') return b('review', 'Back to the deck');
-    if (st === 'building' || st === 'gate' || st === 'failed') return b('build', 'See the build');
+    var st = s.run.state, b = function (to, words) { return '<button type="button" class="side-link flow-go" data-go="' + to + '">' + words + '</button>'; };
+    if (scr !== 'start') return b('start', '← Back to the ask');
+    if (st === 'done') return b('review', 'Back to the deck →');
+    if (st === 'building' || st === 'gate' || st === 'failed') return b('build', 'See the build →');
     return '';
   }
 
+  /** package 62: over the ask, on to the build or the deck there already is, as Research's 'Back to where it stopped →' over its question. */
+  function unback(s) {
+    var nav = flowNav(s, 'start');
+    return nav ? '<p class="unback">' + nav + '</p>' : '';
+  }
+
+  // package 62 (owner, 2026-12-06: 'place it how the other tools place it'): the tool's own head at the top of the page, inside its width,
+  // as Brief's <header class="ahead" id="appHead"> and Research's .rt-head: CLIENT · PROJECT, the tool's name, what it does, and the three
+  // steps on the right. Full on Ask; compact while the agents work, as theirs is, and over the deck, where Brief and Research draw none:
+  // the deck's way back and its third step need a place, and this keeps them where the other two screens have them. Over the deck, the
+  // way back is on the head's right, beside the steps (on Build it is in the run bar, where Brief's is).
+  var HEAD_SUB = 'Turn a line, your documents, the brief and the research into a pitch deck where every figure points back to its source.';
+  function pageHead(s, scr) {
+    var p = s.inputs.prompt || {}, compact = scr !== 'start';
+    var eye = [String(p.client || '').trim(), String(p.project || '').trim() || 'New deck'].filter(Boolean).join(' · ');
+    return '<div class="ahead-wrap" data-at="' + scr + '"><header class="ahead' + (compact ? ' compact' : '') + '" id="appHead"><div class="ahead-text">' +
+      '<div class="ahead-eye">' + esc(eye) + '</div><h1 class="ahead-title">Deck Maker<span class="pdot" aria-hidden="true"></span></h1>' +
+      (compact ? '' : '<p class="ahead-sub">' + HEAD_SUB + '</p>') + '</div><div class="ahead-right">' + (scr === 'review' ? flowNav(s, scr) : '') + flowSteps(scr) + '</div></header></div>';
+  }
+
+  /** On its own, the page's bar: the client and project, and the chips the OS bar shows in the OS. The steps are the head's (pageHead). */
   function bar(s, scr) {
-    if (inShell) return '<div class="shell-steps">' + flowSteps(scr) + flowNav(s, scr) + '</div>';
+    if (inShell) return '';
     var p = s.inputs.prompt;
     var title = (p.client && p.project) ? esc(p.client) + ' · ' + esc(p.project) : 'New deck';
     var chips = barChips(s, scr);
     function spans(list) { return list.map(function (c) { return '<span class="' + c.cls + '"' + (c.title ? ' title="' + esc(c.title) + '"' : '') + '>' + esc(c.text) + '</span>'; }).join(''); }
-    return '<header class="bar"><span class="crumb">' + title + '</span>' + spans(chips) +
-      '<div class="spacer"></div>' +
-      flowSteps(scr) + flowNav(s, scr) + '</header>';
+    return '<header class="bar"><span class="crumb">' + title + '</span>' + spans(chips) + '<div class="spacer"></div></header>';
   }
 
   // What the OS bar is asked to show (clan:bar): the chips (the steps are the page's own, above). The whole list each
@@ -4786,6 +4855,14 @@ var DeckBooth = (function () {
         : 'You approve the storyline. Then the deck builder picks the territory and the idea itself when the choice is clear, and History says why; when it is not clear, it stops and asks you. Then you review the finished deck.') + '</p>';
   }
 
+  /** package 62: Build deck where Brief has Write the brief: at the foot of what you give, on the right, with its line on the left and,
+   *  under them, why it cannot build yet (the same button, id and gate as before; syncBuild finds them by id). */
+  function buildFoot(s, guard) {
+    return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
+      '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
+      buildGate(guard) + '</div>';
+  }
+
   function start(s) {
     var inp = s.inputs, p = inp.prompt || {};
     var dt = L.deckTypeOf(s.raw), typed = dt.source === 'picked' || dt.source === 'answered';
@@ -4812,8 +4889,7 @@ var DeckBooth = (function () {
         })(L.docStatus(s.raw, x.name)) + '</div></div>';
     }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
     return '<main class="start"><div>' +
-      '<div class="eyebrow">New deck</div>' +
-      '<h1 class="u-mt u-mb">What are we pitching?</h1>' +
+      unback(s) + '<h2 class="isec">What are we pitching?</h2>' +   // package 62: New deck and the tool's name are the head's; the question is Brief's (.isec)
       '<p class="lede">Tell us in a line or paste everything you have, and attach any documents. A brief or research is optional. Nothing else is used, so every line on a slide traces back to what you gave.</p>' +
       '<div class="stack">' + optionsBlock(s, format) +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">01</span><b>Your prompt</b><div class="spacer"></div>' +
@@ -4825,17 +4901,14 @@ var DeckBooth = (function () {
         docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
         '<p class="note u-mt">Attaching needs the host. Files stay in this document.</p></div></section>' +
       upstreamCards(s) +
-      checkPanel(s) + '</div></div>' +
+      checkPanel(s) + buildFoot(s, guard) + '</div></div>' +
       '<aside class="stack">' + prodSourceCard(s) +
       '<div class="frost summary"><div class="eyebrow">You will get</div><div class="t">' + esc(sum.title) + '</div><div class="note">' + esc(sum.note) + '</div><div class="rule"></div>' +
         builtLine(bf, hasText) + '<div class="rule"></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Web deck</b> to present in a browser, with a presenter view</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Animated deck</b> you can present from HyperFrames</span></div>' +
-        '<div class="rule"></div>' + stopAllSwitch(stopAll) +
-        '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
-        buildGate(guard) +
-        '<p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p></div>' +
+        '<div class="rule"></div>' + stopAllSwitch(stopAll) + '</div>' +
       library(s) + '</aside></main>';
   }
 
@@ -5362,6 +5435,11 @@ var DeckBooth = (function () {
       (gv.body === 'beats' ? '' : '<p class="note u-mt">' + (none ? 'Pick a territory first. ' : '') + 'Every approve, edit or retry is recorded with who did it.</p>') + asked + more;
   }
 
+  /** package 62: Brief's and Research's run bar under the working agents, with '← Back to the ask' on its left where theirs is. */
+  function runBar(s) {
+    return '<div class="runbar">' + flowNav(s, 'build') + '<span class="sp"></span></div>';
+  }
+
   function build(s) {
     s = startingOf(s);
     var run = s.run, gate = run.gate, who = L.agentState(run); // the circle: who is working and what they are doing
@@ -5395,7 +5473,7 @@ var DeckBooth = (function () {
     // booth-plain: its body is Brief's side tab, plain (buildWhole): where the build is, what needs you, the one main button, folds.
     var agent = sideHtml(sideJob = boothJob('build', run, rv, who));
     return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
-      '<section>' + main + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
+      '<section>' + main + runBar(s) + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
   }
 
   // ── booth-plain (package 28): the Booth's body with nothing picked, as Brief's side tab and Research's inspector draw theirs ──
@@ -6394,7 +6472,7 @@ var DeckBooth = (function () {
     if (view.full && !full) { view.full = false; leaveFullscreen(); }
     var body = full ? fullSlide(s) : scr === 'start' ? start(s) : scr === 'build' ? build(s) : review(s);
     var app = document.getElementById('app');
-    app.innerHTML = full ? body : bar(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden
+    app.innerHTML = full ? body : bar(s, scr) + pageHead(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden; package 62: the head
     sendBar(s, scr);
     askAgain(app); // the stage's sphere rises to ask, or comes back down, only when that changed
     sideAgent(kept); // the Booth's working agent: the block drawn last, put back and given the job (NapkinRoles.sideSet)

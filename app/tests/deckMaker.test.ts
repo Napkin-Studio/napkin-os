@@ -2988,8 +2988,9 @@ test('in the OS, Deck Maker draws no second bar, keeps its steps in its page, an
   const p = pageIn(true)
   assert.ok(!p.app.innerHTML.includes('class="bar"'), 'no second bar')
   assert.deepEqual(p.classes, ['in-shell'])
-  // package 59: the steps are the page's own three-step line (Ask, Agents, Deck) at its top, as Brief and Research draw theirs; not tabs
-  const top = /^<div class="shell-steps">([\s\S]*?)<\/div>/.exec(p.app.innerHTML)?.[1] ?? ''
+  // package 59: the steps are the page's own three-step line (Ask, Agents, Deck), as Brief and Research draw theirs; not tabs.
+  // package 62: they sit where theirs do, on the right of the tool's own head at the top of the page (no bar of steps above it)
+  const top = /^<div class="ahead-wrap" data-at="start"><header class="ahead" id="appHead">[\s\S]*?<div class="ahead-right">([\s\S]*?)<\/div><\/header><\/div><main class="start">/.exec(p.app.innerHTML)?.[1] ?? ''
   assert.match(top, /^<ol class="flow" aria-label="Steps"><li><span class="fl-st on" data-flow="start" aria-current="step"><i>1<\/i><span>Ask<\/span><\/span><\/li><li><span class="fl-st" data-flow="build"><i>2<\/i><span>Agents<\/span><\/span><\/li><li><span class="fl-st" data-flow="review"><i>3<\/i><span>Deck<\/span><\/span><\/li><\/ol>$/)
   assert.equal(/<nav class="steps"|data-go="(start|build|review|present)"/.test(p.app.innerHTML), false, 'no tab strip, and nowhere to go before there is a build')
   assert.equal(p.posted.length, 1)
@@ -3044,7 +3045,11 @@ test('package 59: the steps are a three-step line (Ask, Agents, Deck) that is no
   const flow = (h: string) => /<ol class="flow" aria-label="Steps">[\s\S]*?<\/ol>/.exec(h)?.[0] ?? ''
   for (const [n, at] of [['storyline', 'build'], ['failed', 'build'], ['done', 'review'], ['export-ready', 'review']] as const) {
     const h = mount(fixture(n)).app.innerHTML
-    assert.ok(h.startsWith('<header class="bar">') && h.indexOf(flow(h)) < h.indexOf('</header>'), `${n}: the line sits in the bar`)
+    // package 62: on its own the bar keeps the client, the project and the chips; the line is in the head under it, as in the OS
+    const bar = /^<header class="bar">[\s\S]*?<\/header>/.exec(h)?.[0] ?? ''
+    assert.ok(bar && !bar.includes('class="flow"'), `${n}: the bar holds no steps`)
+    const head = new RegExp(`^<div class="ahead-wrap" data-at="${at}"><header class="ahead compact" id="appHead">[\\s\\S]*?</header></div><main class="${at}`).exec(h.slice(bar.length))?.[0] ?? ''
+    assert.ok(head.includes(flow(h)) && flow(h), `${n}: the line sits in the head, right under the bar and over the page`)
     assert.equal(stepOn(h), at, `${n}: the step it is at`)
     assert.equal(flow(h).includes('<button') || flow(h).includes('data-go'), false, `${n}: the steps are not buttons`)
     assert.equal(/<nav class="steps"|data-go="present"|>Present</.test(h), false, `${n}: no tab strip, no Present tab`)
@@ -3058,25 +3063,83 @@ test('package 59: the steps are a three-step line (Ask, Agents, Deck) that is no
   assert.equal(/function stepsNav|var STEPS =/.test(html), false)
 })
 
-test('package 59: a finished deck shows Review on the same page; Edit inputs goes back to the prompt, changing nothing, and the deck is one press away again', () => {
+test('package 59: a finished deck shows Review on the same page; Back to the ask goes back to the prompt, changing nothing, and the deck is one press away again', () => {
   const m = mount(fixture('export-ready'))
   let h = m.app.innerHTML
   assert.ok(h.includes('<main class="review">'), 'Review, straight away')
-  assert.ok(h.includes('<button type="button" class="btn sm flow-go" data-go="start">Edit inputs</button></header>'))
+  // package 62: in Brief's and Research's words and look (a .side-link), on the right of Review's head, before the steps
+  assert.ok(h.includes('<div class="ahead-right"><button type="button" class="side-link flow-go" data-go="start">← Back to the ask</button><ol class="flow"'))
   m.click({ go: 'start' })
   h = m.app.innerHTML
   assert.ok(h.includes('<main class="start">') && h.includes('id="ptext"') && h.includes('>Build deck</button>'), 'the inputs, with Build deck to build again')
   assert.equal(stepOn(h), 'start')
   assert.equal(m.writes.length, 0, 'going back writes nothing: the deck and its state stay')
-  assert.ok(h.includes('<button type="button" class="btn sm flow-go" data-go="review">Back to the deck</button>'))
+  // package 62: over the question, as Research's 'Back to where it stopped →'
+  assert.ok(h.includes('<main class="start"><div><p class="unback"><button type="button" class="side-link flow-go" data-go="review">Back to the deck →</button></p><h2 class="isec">What are we pitching?</h2>'))
   m.click({ go: 'review' })
   assert.ok(m.app.innerHTML.includes('<main class="review">'))
   // a build under way or waiting at a sign-off: the inputs offer the build; nothing yet: no button at all
   const g = mount(fixture('storyline'))
-  assert.ok(g.app.innerHTML.includes('data-go="start">Edit inputs</button>'), 'Build offers the inputs too')
+  // package 62: on Build, in the run bar under the working agents, on its left, where Brief's and Research's is
+  assert.ok(g.app.innerHTML.includes('<div class="runbar"><button type="button" class="side-link flow-go" data-go="start">← Back to the ask</button><span class="sp"></span></div></section>'), 'Build offers the inputs too')
   g.click({ go: 'start' })
-  assert.ok(g.app.innerHTML.includes('<button type="button" class="btn sm flow-go" data-go="build">See the build</button>'))
+  assert.ok(g.app.innerHTML.includes('<p class="unback"><button type="button" class="side-link flow-go" data-go="build">See the build →</button></p>'))
   assert.equal(mount({ inputs: { prompt: { text: 'x' } } }).app.innerHTML.includes('flow-go'), false)
+})
+
+// ── package 62 (owner, 2026-12-06: 'place it how the other tools place it - consistent UI throughout the system') ──
+// The steps stood in a bar of their own (.shell-steps) centred under the OS bar; Brief and Research draw theirs on the right of the tool's own
+// head, at the top of the page and inside its width. Deck now draws Brief's head (.ahead) with the same rules.
+test('package 62: the steps live in the tool’s own head at the top of the page, as Brief’s and Research’s, on every screen; no bar of steps', () => {
+  assert.equal(/shell-steps/.test(html), false, 'the bar of steps and its spacing are gone')
+  const brief = readFileSync(new URL('templates/brief-maker/index.html', root), 'utf8')
+  const headOf = (h: string) => /^<div class="ahead-wrap" data-at="(\w+)"><header class="ahead( compact)?" id="appHead"><div class="ahead-text"><div class="ahead-eye">([^<]*)<\/div><h1 class="ahead-title">Deck Maker<span class="pdot" aria-hidden="true"><\/span><\/h1>(<p class="ahead-sub">[^<]+<\/p>)?<\/div><div class="ahead-right">([\s\S]*?)<\/div><\/header><\/div><main class="(\w+)/.exec(h)
+  const p = pageIn(true, { inputs: { prompt: { client: 'Lumen Water', project: 'First Light', text: 'x' } }, run: { state: 'done' }, deck: fixture('done').deck })
+  p.click({ go: 'start' })
+  let m = headOf(p.app.innerHTML)
+  assert.ok(m, 'in the OS the page opens on the head: nothing of ours above it')
+  assert.deepEqual([m![1], !!m![2], m![3], !!m![4], m![6]], ['start', false, 'Lumen Water · First Light', true, 'start'], 'Ask: the full head, as Brief’s over its sheet')
+  assert.match(m![5], /^<ol class="flow" aria-label="Steps"><li><span class="fl-st on" data-flow="start" aria-current="step">/)
+  for (const [go, at] of [['build', 'build'], ['review', 'review']]) {
+    p.click({ go })
+    m = headOf(p.app.innerHTML)
+    assert.ok(m, `${at}: the head is first in the page`)
+    assert.deepEqual([m![1], !!m![2], !!m![4], m![6]], [at, true, false, at], `${at}: the compact head, as Brief’s and Research’s while the agents work`)
+    assert.ok(m![5].endsWith('</ol>') && new RegExp(`<span class="fl-st on" data-flow="${at}" aria-current="step">`).test(m![5]), `${at}: the steps on its right`)
+  }
+  assert.equal(headOf(mount({ inputs: { prompt: {} } }).app.innerHTML.replace(/^<header class="bar">[\s\S]*?<\/header>/, ''))![3], 'New deck', 'nothing named yet: a new deck, as Brief says New brief')
+  // the same rules as Brief's, value for value (its head, its steps, its run bar and link), on tokens Deck has in light and dark
+  const rule = (src: string, sel: string) => new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&')}\\{([^}]*)\\}`).exec(src)?.[1] ?? null
+  for (const sel of ['.ahead', '.ahead-eye', '.ahead-sub', '.ahead-right', '.ahead.compact', '.ahead.compact .ahead-title', '.ahead.compact .ahead-eye',
+    '.flow', '.flow > li', '.flow > li + li::before', '.runbar', '.runbar .sp', '.side-link', '.booth-hd .booth-nm', '.booth-edge .booth-lb', '.booth-edge svg']) {
+    assert.ok(rule(brief, sel), `Brief has ${sel}`)
+    assert.equal(rule(css, sel), rule(brief, sel), sel)
+  }
+  for (const t of (css.match(/var\(--nd-[\w-]+\)/g) ?? [])) {
+    const name = t.slice(4, -1)
+    assert.ok(cssTokens(html, 'light')[name.slice(2)] !== undefined && cssTokens(html, 'dark')[name.slice(2)] !== undefined, `${name} in light and dark`)
+  }
+  // Brief's start width and padding (.app.p-start), its 34px step rings, and the Booth's head 48px tall as theirs (2 + 44 + 2, 9 + 30 + 9)
+  assert.match(rule(brief, '.app.p-start')!, /max-width:1180px;padding:0 24px/)
+  assert.match(rule(css, '.ahead-wrap')!, /^max-width:1180px;margin:0 auto;padding:0 24px$/)
+  assert.match(rule(css, '.start')!, /^max-width:1180px;margin:0 auto;padding:28px 24px 48px;/)
+  assert.match(rule(css, '.flow i')!, /width:34px;height:34px;/)
+  assert.match(css, /(?:^|\n)\.booth>\.booth-hd\{margin:0 -18px;padding:2px 10px 2px 18px\}/)
+  assert.match(rule(css, '.booth-edge')!, /border-radius:9px 0 0 9px;[\s\S]*box-shadow:-1px 0 0 color-mix\(in srgb,var\(--ag-base\) 18%,transparent\)/)
+  assert.match(rule(css, '.booth-hide::before')!, /inset:7px 0;[^}]*border-radius:999px/, 'Hide is Brief’s 30px pill, drawn inside its 44px target')
+  assert.match(css, /:root\.in-shell\{--barh:0px\}/, 'in the OS nothing of ours is sticky at the top, so the rail and the Booth stick from the top')
+})
+
+test('package 62: Build deck sits where Brief has Write the brief, at the foot of what you give, on the right; the summary card has no button', () => {
+  const h = mount(startData()).app.innerHTML
+  const left = /<main class="start"><div>([\s\S]*?)<\/div><aside class="stack">/.exec(h)?.[1] ?? ''
+  const aside = /<aside class="stack">([\s\S]*?)<\/aside><\/main>/.exec(h)?.[1] ?? ''
+  assert.match(left, /<div class="cfoot" data-build-foot><p class="mono">[^<]+<\/p><button class="btn go big" id="build"[^>]* aria-describedby="build_gate">Build deck<\/button><p class="note" id="build_gate" data-build-gate><\/p><\/div><\/div>$/, 'last in the inputs: its line, then Build deck, then why not (empty)')
+  assert.equal(/id="build"|data-build-gate/.test(aside), false, 'not in the summary card')
+  assert.ok(aside.includes('data-stopall-switch'), 'the summary keeps how often the build stops')
+  assert.match(css, /\.cfoot\{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var\(--nd-line\)\}/, 'Brief’s .cfoot')
+  assert.match(css, /#build\{[^}]*height:44px;[^}]*padding:0 24px;border-radius:var\(--r-sm\);font-size:15px\}/, 'Brief’s .paperc .go: 44px, 4px corners, 15px')
+  assert.match(css, /#build_gate:empty\{display:none\}/, 'nothing to say: no space')
 })
 
 test('the centred circle fills the window but stays between 184 and 720, and is 184 when the window is unknown', () => {
@@ -5976,7 +6039,8 @@ test('deck-big-slide: Review is rail | big slide | Booth; the slide takes the co
   assert.match(css, /\.review\{display:grid;grid-template-columns:208px minmax\(0,1fr\) 340px;/, 'one-booth: 340px holds the five views of the Booth\'s switch')
   assert.doesNotMatch(/\.review\{[^}]*\}/.exec(css)![0], /max-width/, 'no cap on the page: the window’s height caps the slide')
   assert.match(css, /\.review\.booth-off\{grid-template-columns:208px minmax\(0,1fr\)\}/, 'the Booth hidden, the slide takes its room')
-  assert.match(css, /\.stagecol\{--ar:1\.7778;--stage-w:min\(100%,max\(420px,calc\(\(100vh - var\(--barh\) - 184px\) \* var\(--ar\)\)\)\);/)
+  assert.match(css, /\.stagecol\{--ar:1\.7778;--stage-w:min\(100%,max\(420px,calc\(\(100vh - var\(--barh\) - var\(--dk-head,0px\) - 184px\) \* var\(--ar\)\)\)\);/)
+  assert.match(css, /(?:^|\n)main\.review\{--dk-head:84px\}/, 'package 62: the compact head over Review is taken off the window\'s height too')
   assert.match(css, /\.stagecol>\*\{width:var\(--stage-w\);margin-left:auto;margin-right:auto\}/, 'the toolbar, the lines and the slide line up')
   assert.ok(css.indexOf('.stagecol>*{') > css.indexOf('.slide{aspect-ratio:16/9;width:100%'), 'after the text slide’s own width, so it wins')
   assert.match(css, /\.rstage\{[^}]*aspect-ratio:var\(--ar\)/)
