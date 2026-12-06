@@ -549,6 +549,19 @@ for mid, card in video_guide["models"].items():
     if mid not in video_models:
         fail(f"✗ video-model-guide.json: {mid} is not a model of a video op (clip, clip_edit, clip_patch, cutdown) on any sheet")
 print("✓ video-model-guide.json names only models of the sheets' video ops")
+# And the other way (features/claude-layer.clan, lane C): every model a sheet routes on a video op has a card, so Dex
+# always writes for a video model in its own dialect. The mock models (maker napkin) take no prompt worth a card.
+for p, sh in sheets.items():
+    for op in VIDEO_OPS:
+        spec = sh["ops"].get(op)
+        for s in ([spec, *spec.get("alternates", [])] if spec else []):
+            maker = ((sh.get("models") or {}).get(s["model"]) or {}).get("maker")
+            if maker == "napkin":
+                continue
+            card = video_guide["models"].get(s["model"])
+            if not card or card.get("routed") is False:
+                fail(f"✗ video-model-guide.json: capabilities/{p}.json routes {s['model']} on {op}, but it has no card")
+print("✓ every video-op model of the sheets has a card in video-model-guide.json")
 # Make all sizes reads the method each resize and cutdown model serves from the sheet (the method table).
 for provider, sheet in sheets.items():
     for op in ("resize", "cutdown"):
