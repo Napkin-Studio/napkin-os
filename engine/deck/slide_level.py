@@ -93,9 +93,10 @@ def _find(deck: dict, sid: str, title: str) -> str | None:
     """The slide an entry names: its id when that slide still has the title it had when asked (a deck built again from the same
     stages numbers its slides the same way), else the one slide with that title; None when neither holds."""
     slides = deck.get("slides") or {}
-    if sid in slides and (not title or str(slides[sid].get("title") or "").strip() == title):
+    same = lambda x: str((slides.get(x) or {}).get("title") or "").strip()[:300] == title[:300]   # noqa: E731  (the page keeps 300 characters)
+    if sid in slides and (not title or same(sid)):
         return sid
-    hits = [x for x in deck.get("order") or [] if title and str((slides.get(x) or {}).get("title") or "").strip() == title]
+    hits = [x for x in deck.get("order") or [] if title and same(x)]
     return hits[0] if len(hits) == 1 else None
 
 
