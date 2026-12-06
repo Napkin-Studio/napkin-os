@@ -1,9 +1,10 @@
-"""territories-exports: the board, a one-pager per route and the JSON (server/napkin/territories/exports.py).
+"""Ideation's exports (built for Territories, territories-exports): the board, a one-pager per route and the JSON (server/napkin/territories/exports.py).
 
 What is checked: the files are made from the document alone (no model, no network); every rule of the owner's list holds in the text a person
 reads (rank only, no price, rights words, Mock-up on every sketch, no id or placeholder, the two cleared faces); the sketches are the page's own
 (run both and compare); length holds at 16 routes, measured on a real print when Chromium is on the machine; and the three files come through
-``fetch_territories_file@1`` with the words a person is told when nothing is greenlit."""
+``fetch_ideation_file@1`` with the words a person is told when nothing is greenlit. Since features/territories-removal.clan the document is
+Ideation's sample session and the page is Ideation's (it carries Territories' sketches whole)."""
 import base64
 import copy
 import html as htmllib
@@ -26,16 +27,17 @@ from territory import contract                                       # noqa: E40
 
 from napkin.territories import delivery, exports as ex               # noqa: E402
 
-SCHEMA = contract.schema()
-TEMPLATE = ROOT / "app" / "templates" / "territories" / "index.html"
+EX = ROOT / "app" / "templates" / "ideation" / "example"
+SCHEMA = contract.ideation_schema()
+TEMPLATE = ROOT / "app" / "templates" / "ideation" / "index.html"
 SCENES = ["platform", "window", "table", "arrival", "car", "sleep", "road", "night", "home", "town", "nonsense"]
 
 
 def doc():
     """The contract's example document with the projection the host builds from the carried facts and findings."""
-    d = copy.deepcopy(contract.example("data"))
-    d["projection"] = {"pins": {f["id"]: f for f in contract.example("facts")["facts"]},
-                       "findings": {f["id"]: f for f in contract.example("findings")["findings"]}}
+    d = json.loads((EX / "data.json").read_text())
+    d["projection"] = {"pins": {f["id"]: f for f in json.loads((EX / "facts.json").read_text())["facts"]},
+                       "findings": {f["id"]: f for f in json.loads((EX / "findings.json").read_text())["findings"]}}
     return d
 
 
@@ -70,9 +72,9 @@ def many(n: int) -> dict:
 def test_every_sketch_is_what_the_page_draws():
     js = (
         "const vm=require('vm'),fs=require('fs');const h=fs.readFileSync(process.argv[1],'utf8');"
-        "const src=/<script id=\"territories-logic\">([\\s\\S]*?)<\\/script>/.exec(h)[1];"
+        "const src=/<script id=\"ideation-logic\">([\\s\\S]*?)<\\/script>/.exec(h)[1];"
         "const sphere=process.argv[2];"
-        "const L=vm.runInNewContext(src+';TerritoriesLogic',{window:{},navigator:{userAgent:''},document:{}});"
+        "const L=vm.runInNewContext(src+';IdeationLogic',{window:{},navigator:{userAgent:''},document:{}});"
         "const pal=JSON.parse(process.argv[3]);const out={};JSON.parse(process.argv[4]).forEach(k=>{out[k]=L.scene(k,pal)});"
         "process.stdout.write(JSON.stringify(out));"
     )
@@ -269,18 +271,19 @@ def test_a_route_that_is_not_greenlit_has_no_one_pager():
 # ---------------------------------------------------------------- end to end: the real middleware, the real task, every file the window offers
 
 
-from test_territories import terr, TerritoriesHost                   # noqa: E402,F401  (the real server fixture)
+from test_ideation_routes import srv                                # noqa: E402,F401  (the real server fixture)
+from test_ideation import IdeaHost                                    # noqa: E402
 from test_brief import post                                           # noqa: E402
 
 
-def test_every_file_the_window_offers_comes_through_fetch_territories_file(terr):
+def test_every_file_the_window_offers_comes_through_fetch_ideation_file(srv):
     d = doc()
-    host = TerritoriesHost(data=d, schema=SCHEMA)
+    host = IdeaHost(d)
     ids = [t["id"] for t in ex.greenlit_routes(d)]
     names = [ex.BOARD, ex.BOARD_CLIENT, ex.JSON_FILE] + [f"{ex.ROUTE_PREFIX}{i}.html" for i in ids] + [f"{ex.ROUTE_CLIENT_PREFIX}{i}.html" for i in ids]
     n = len(host.changes)
     for name in names:
-        st, body = post(terr, "fetch_territories_file", {"name": name}, host.clan())
+        st, body = post(srv, "fetch_ideation_file", {"name": name}, host.clan())
         assert st == 200 and body["change"] is None, (name, body)
         r = body["result"]
         raw = base64.b64decode(r["data_b64"])
@@ -293,14 +296,14 @@ def test_every_file_the_window_offers_comes_through_fetch_territories_file(terr)
     assert len(host.changes) == n, "an export writes nothing to the document"
 
 
-def test_nothing_greenlit_is_said_in_words_by_the_task(terr):
+def test_nothing_greenlit_is_said_in_words_by_the_task(srv):
     d = doc()
     d["greenlit"] = []
-    host = TerritoriesHost(data=d, schema=SCHEMA)
+    host = IdeaHost(d)
     for name in (ex.BOARD, ex.JSON_FILE):
-        st, body = post(terr, "fetch_territories_file", {"name": name}, host.clan())
+        st, body = post(srv, "fetch_ideation_file", {"name": name}, host.clan())
         assert st == 409 and "Nothing is greenlit yet" in body["error"]["message"]
-    st, body = post(terr, "fetch_territories_file", {"name": ex.ROUTE_PREFIX + "t_gone.html"}, host.clan())
+    st, body = post(srv, "fetch_ideation_file", {"name": ex.ROUTE_PREFIX + "t_gone.html"}, host.clan())
     assert st == 409
 
 

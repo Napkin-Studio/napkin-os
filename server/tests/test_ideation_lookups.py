@@ -1,4 +1,4 @@
-"""territories-lookups through the real middleware: the lookup step (the OK card, then one paid search through caps.research and the spend
+"""Look-ups (built for Territories, territories-lookups; Ideation's since features/territories-removal.clan) through the real middleware and run_ideation: the lookup step (the OK card, then one paid search through caps.research and the spend
 module's caps), pin_quote as a small move, the words when nothing is configured. Tavily is STUBBED (a research port that counts its calls)."""
 import copy
 import json
@@ -18,7 +18,7 @@ from territory import contract                                       # noqa: E40
 
 from conftest import Server                                           # noqa: E402
 from fakes import FakeResearch                                        # noqa: E402
-from test_territories import SCHEMA, TerritoriesHost, step           # noqa: E402
+from test_ideation import SCHEMA, IdeaHost, state, step              # noqa: E402
 
 PRICE = re.compile(r"(€|\$|£)\s?\d|\b(USD|EUR|GBP)\b", re.I)
 
@@ -37,7 +37,7 @@ class Tavily:
 
 
 def doc():
-    d = copy.deepcopy(contract.example("data"))
+    d = state("data")
     d["lookups"], d["finds"], d["notes"] = [], [], []
     d["run"]["calls"] = {"model": 5, "lookups": 0}
     return d
@@ -58,7 +58,7 @@ def lk(tmp_path, monkeypatch):
 
 
 def host():
-    return TerritoriesHost(data=doc(), schema=SCHEMA)
+    return IdeaHost(doc())
 
 
 def valid(h):
@@ -114,7 +114,7 @@ def test_no_ok_no_call_for_an_unnamed_person_or_a_no(lk):
 def test_bad_input_is_a_400(lk):
     from test_brief import post
     for inp in ({"step": "lookup"}, {"step": "lookup", "lookup_id": "lq_x", "ok": "yes"}, {"step": "pin_quote"}, {"step": "pin_quote", "find_id": "x_A", "on": "no"}):
-        st, body = post(lk, "run_territories", inp, host().clan())
+        st, body = post(lk, "run_ideation", inp, host().clan())
         assert st == 400, (inp, body)
 
 

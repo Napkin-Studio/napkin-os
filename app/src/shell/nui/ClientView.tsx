@@ -5,15 +5,15 @@
 // One client's page, as the approved mock draws it (renderClientPage, phase
 // 33; gaps.md §2): the client's disc, "CLIENT · SINCE MAR 2025", the name and
 // a line naming the work, the ⋯ menu (Rename, Archive); then Needs you, the
-// work by tool (Briefs, Research, Ideation, Territories, Production, Decks, each with its +), the
-// Brand Clan card and the decisions on record. No tool wheel: 1 to 6 open a
+// work by tool (Briefs, Research, Ideation, Production, Decks, each with its +), the
+// Brand Clan card and the decisions on record. No tool wheel: 1 to 5 open a
 // tool's own page, as the wheel's number keys did.
 
 import { readableInk } from '../agency/palette'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKey } from 'react'
 import type { ClientRecord, LibraryItem } from '../../host'
 import { activityOfItem, needsYou, strongest } from '../landing/model'
-import { isRetired, startsFromBrief, toolById, toolOfApp, type Tool } from '../landing/tools'
+import { toolById, toolOfApp, type Tool } from '../landing/tools'
 import { isTyping } from '../landing/keys'
 import { BRAND_APP } from '../landing/brandApp'
 import type { BrandApi } from '../../host/brandClans'
@@ -43,7 +43,6 @@ const GROUPS = [
   { tool: 'brief', label: 'Briefs', kind: 'Brief', icon: 'brief' },
   { tool: 'research', label: 'Research', kind: 'Research', icon: 'research' },
   { tool: 'ideation', label: 'Ideation', kind: 'Ideation', icon: 'ideation' },
-  { tool: 'territories', label: 'Territories', kind: 'Territories', icon: 'territories' },
   { tool: 'prod', label: 'Production', kind: 'Production', icon: 'production' },
   { tool: 'deck', label: 'Decks', kind: 'Deck', icon: 'deck' },
 ] as const
@@ -83,7 +82,6 @@ interface Props {
 }
 
 /** 'a' or 'an' before a word, by its first letter: "an exploration", "a deck" (acceptance A34). */
-function an(word: string): string { return (/^[aeiou]/i.test(word) ? 'an ' : 'a ') + word }
 
 export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, onOpenTool, onSoon, onDecisions, onRename, onArchive, brand, trash, onOpenTrash }: Props) {
   const brands = useBrandClans(brand ?? NO_BRAND, c.id)
@@ -152,9 +150,9 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
   }
 
   const groups = GROUPS.map((g, n) => ({ ...g, n, docs: work.filter(i => toolOfApp(i.app_id)?.id === g.tool) }))
-    // A new client lists Briefs and Research, and Ideation, Territories and Production when this person has them (Production's
+    // A new client lists Briefs and Research, and Ideation and Production when this person has them (Production's
     // blank films are not kept, so waiting for one would hide it); Decks once there is one (the mock's client page).
-    .filter(g => g.docs.length > 0 || g.tool === 'brief' || g.tool === 'research' || ((g.tool === 'ideation' || g.tool === 'territories' || g.tool === 'prod') && live.has(g.tool) && !isRetired(g.tool, live)))
+    .filter(g => g.docs.length > 0 || g.tool === 'brief' || g.tool === 'research' || ((g.tool === 'ideation' || g.tool === 'prod') && live.has(g.tool)))
   // Each group's heading opens its tool's own page: one tab stop for them (roving), the arrows move it, as the tool wheel did.
   const [at, setAt] = useState(0)
   const heads = useRef<(HTMLButtonElement | null)[]>([])
@@ -224,19 +222,18 @@ export function ClientView({ client: c, items, facts, live, onOpenItem, onNew, o
                       <span className={`cp-ico k-${g.icon}`}><ToolIcon tool={g.icon} /></span>{g.label}<small>{g.docs.length}</small>
                     </button>
                   </h2>
-                  {/* A retired tool (Territories, once Ideation is live) starts nothing new: no "+". */}
-                  {!isRetired(g.tool, live) && <span className="cp-new">
+                  <span className="cp-new">
                     <button type="button" className="cp-plus" data-new={g.tool} data-testid={`new-${g.tool}`}
-                      title={on ? (startsFromBrief(t) ? 'Start from a brief' : `New ${t.noun[0]}`) : `${t.full} is coming soon`} aria-label={on ? (startsFromBrief(t) ? `Start ${an(t.noun[0])} for ${name} from a brief` : `New ${t.noun[0]} for ${name}`) : `${t.full} is coming soon`}
+                      title={on ? `New ${t.noun[0]}` : `${t.full} is coming soon`} aria-label={on ? `New ${t.noun[0]} for ${name}` : `${t.full} is coming soon`}
                       aria-disabled={on ? undefined : true}
                       onClick={e => {
                         if (!on) { onSoon(t); return }
                         if (g.tool === 'deck' && sources.length) pop.toggle('deck', e.currentTarget)
                         else onNew(t)
                       }}>+</button>
-                  </span>}
+                  </span>
                 </div>
-                <div className="cp-box">{g.docs.length ? g.docs.map(row) : <p className="cp-empty">{startsFromBrief(t) ? 'Start from a brief.' : 'Nothing here yet.'}</p>}</div>
+                <div className="cp-box">{g.docs.length ? g.docs.map(row) : <p className="cp-empty">Nothing here yet.</p>}</div>
               </section>
             )
           })}

@@ -163,8 +163,8 @@ test('the keyboard: Tab to the tools, arrows move, 1 to 4 pick, Enter opens, Soo
   await page.keyboard.press('End')
   await expect(page.getByTestId('tool-research')).toBeFocused()
 
-  // 5 is Production (Brief, Research, Ideation, Territories, Production, Deck): Soon, said in the live region, and the page does not move.
-  await page.keyboard.press('5')
+  // 4 is Production (Brief, Research, Ideation, Production, Deck): Soon, said in the live region, and the page does not move.
+  await page.keyboard.press('4')
   await expect(live).toContainText('Production Tool is coming soon')
   await expect(page).toHaveURL(new RegExp(`#client-${a}$`))
 

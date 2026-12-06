@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Ideation in the shell (features/ideation-board.clan, docs/ideation/BUILD-PLAN.md §10): it took the dim "Idea · Soon"
-// slot, sits beside Territories, may start empty, and its tool page says what each board holds (cards, themes,
+// slot, replaced Territories (removed, features/territories-removal.clan), may start empty, and its tool page says what each board holds (cards, themes,
 // greenlit campaigns), read from the board's own data in either form the host serves it.
 
 import assert from 'node:assert/strict'
@@ -15,8 +15,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { ClientRecord, LibraryItem } from '../src/host/types.ts'
 import { ToolPage } from '../src/shell/landing/ToolPage.tsx'
-import { isRetired, toolById } from '../src/shell/landing/tools.ts'
-import { boardCount, boardSub } from '../src/shell/nui/territoryCounts.ts'
+import { CLIENT_TOOL_ORDER, TOOLS, toolById, toolOfApp } from '../src/shell/landing/tools.ts'
+import { boardCount, boardSub } from '../src/shell/nui/boardCounts.ts'
 
 // `npm test` runs from app/, and the bundled test does not sit where its source does.
 const sample = readFileSync(resolve(process.cwd(), 'templates', 'ideation', 'example', 'data.json'), 'utf8')
@@ -97,16 +97,9 @@ test('the Ideation page: its line without Pick or a crew, its boards with what t
   assert.match(html, />Client A · Boards</)
 })
 
-test('Territories retires where Ideation is live: its page opens its documents, says Ideation replaced it, and starts nothing new', () => {
-  const live = new Set(['brief', 'research', 'ideation', 'territories'])
-  assert.equal(isRetired('territories', live), true)
-  assert.equal(isRetired('territories', new Set(['brief', 'territories'])), false, 'without Ideation, Territories is as it was')
-  assert.equal(isRetired('ideation', live), false)
-  const tool = toolById('territories')!
-  const html = renderToStaticMarkup(createElement(ToolPage, {
-    client, tool, items: [{ ...board('doc-9', 'Old routes'), app_id: 'ie.napkin.territories' }], onNew: noop, onOpenItem: noop, onBack: noop, retired: true,
-  }))
-  assert.match(html, /Old routes/)
-  assert.doesNotMatch(html, /data-testid="new-doc"/)
-  assert.match(html, /data-testid="retired">Ideation replaced Territories\. These still open as they were; new work starts in Ideation\./)
+test('Territories was removed: no tool, no page, no app id the shell files work under (features/territories-removal.clan)', () => {
+  assert.equal(toolById('territories'), undefined)
+  assert.equal(toolOfApp('ie.napkin.territories'), undefined)
+  assert.ok(!(CLIENT_TOOL_ORDER as readonly string[]).includes('territories'))
+  assert.deepEqual(TOOLS.map(t => t.id).filter(id => /territor/.test(id)), [])
 })

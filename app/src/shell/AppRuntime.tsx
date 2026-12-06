@@ -50,7 +50,7 @@ interface Props {
   onBar?: (items: BarItem[]) => void
   /**
    * The app asks the shell to continue in another app (`clan:continue-in`, `{app_id}`): the host's spin-off of this document, which only the shell
-   * can ask for. Territories sends its routes, then asks for Deck Maker (territories-spinoff-out-deck).
+   * can ask for (an app that hands its work on, then opens the next tool: territories-spinoff-out-deck).
    */
   onContinueIn?: (appId: string) => void
   /** What the shell's chrome covers of the frame, in CSS pixels, when it is glass. */

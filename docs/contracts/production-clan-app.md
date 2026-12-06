@@ -34,7 +34,7 @@ Stage 1: `/production/?doc=<doc>`; the page reads the tenant from `/api/session`
 
 ## 6. Spin-off: `POST /api/t/{t}/d/{doc}/spinoff`
 
-`{"app_id":"<target>","title":"<opt>","map":"<opt>"}` answers the OpenView. Targets from `GET .../spinoff-targets`. Production is a target for brief, research and territory sources and a source for Deck. Not installed: 422 `{"error":"app not installed: <app id>"}`. The new document's `source_uri` is `doc:<source doc id>@<source version>`; `data.upstream.<source doc id>` holds the source's data and decisions; pictures are links by sha256. The source's client is the new document's client. `POST /t/{t}/spinoff/production` and `POST /t/{t}/production/{project}/spinoff` are removed (404).
+`{"app_id":"<target>","title":"<opt>","map":"<opt>"}` answers the OpenView. Targets from `GET .../spinoff-targets`. Production is a target for brief, research and Ideation sources and a source for Deck. Not installed: 422 `{"error":"app not installed: <app id>"}`. The new document's `source_uri` is `doc:<source doc id>@<source version>`; `data.upstream.<source doc id>` holds the source's data and decisions; pictures are links by sha256. The source's client is the new document's client. `POST /t/{t}/spinoff/production` and `POST /t/{t}/production/{project}/spinoff` are removed (404).
 
 ## 7. Library item
 

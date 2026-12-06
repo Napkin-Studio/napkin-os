@@ -1,4 +1,4 @@
-"""What a spin-off carried into a Territories document, and the one reading of it (feature territories-spinoff-in).
+"""What a spin-off carried into an Ideation board, and the one reading of it (feature territories-spinoff-in).
 
 A document spun off from a Brief Maker or a Research Tool document holds the source whole, frozen at ``data.upstream.<source document id>``
 (Contract 4 section 5: fields, decisions in the chain, asset links). The research's pins, findings and sources are merged into the
@@ -196,12 +196,13 @@ def engine_input(doc: dict, facts=None, findings=None, sources=None) -> dict:
 
 
 def spunoff_dir():
+    """A brief and its research spun off into a new Ideation board, as the host writes it (crates/napkin-host's spin-off test)."""
     from pathlib import Path
-    return Path(__file__).resolve().parents[2] / "app" / "templates" / "territories" / "example" / "spunoff"
+    return Path(__file__).resolve().parent / "tests" / "fixtures" / "spunoff"
 
 
 if __name__ == "__main__":
-    # `python -m territory.carried write` refreshes example/spunoff/seen.json from data.json (the fixture the host test writes).
+    # `python -m territory.carried write` refreshes tests/fixtures/spunoff/seen.json from data.json (the fixture the host test writes).
     import json
     import sys
     d = spunoff_dir()

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from territory import cards, compare, llm as llm_mod
+from territory import cards, llm as llm_mod
 from territory.llm import FakeLLM, LiveLLM
 from territory.visuals import board, plan as plan_mod
 from visuals import guard, runway, safety, style as style_mod
@@ -307,22 +307,6 @@ def test_the_dry_run_with_no_plan_says_so_and_calls_no_model(env, capsys):
     code, rw, llm = go(env)
     out = capsys.readouterr().out
     assert llm.calls == [] and "frame plan not made yet" in out and "REQUEST PREVIEW" in out
-
-
-# ---------------------------------------------------------------------------------------- the blind pack stays fair
-
-def test_a_blind_pack_with_an_empty_arm_is_refused_because_it_shows_which_set_is_which():
-    pipe = [{"name": f"p{i}", "thought": "t", "why": "w", "score": {"total": i}} for i in range(5)]
-    with pytest.raises(ValueError, match="empty"):
-        compare.blind_pack(pipe, [], seed=1)
-    with pytest.raises(ValueError, match="empty"):
-        compare.blind_pack([], [{"name": "b", "thought": "t", "why": "w"}], seed=1)
-
-
-def test_the_plain_prompt_that_skips_proposition_or_tension_is_warned_about():
-    base = [{"name": "b", "thought": "a long paragraph", "why": "another", "proposition": "One thought."}]
-    assert compare.shape_warnings(base) and "tension" in compare.shape_warnings(base)[0]
-    assert compare.shape_warnings([{"name": "b", "proposition": "p", "tension": "X, but Y."}]) == []
 
 
 # -------------------------------------------------------------------------------------------- nothing client in git

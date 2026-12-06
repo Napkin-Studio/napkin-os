@@ -1,10 +1,9 @@
 """ideation-board: develop on a board (docs/ideation/BUILD-PLAN.md §8: "a route's context is its theme's cards and their sources"). Nothing is
 ticked on a board, so each board route's world writer, checks and judge are sent what its campaign was built from: the theme's live cards, the
-insights they come from or rest on, the sources they cite, in words and without ids. A Territories document's messages are unchanged.
+insights they come from or rest on, the sources they cite, in words and without ids.
 No real model is called."""
 from __future__ import annotations
 
-import copy
 import json
 import re
 
@@ -13,7 +12,7 @@ import pytest
 pytest.importorskip("jsonschema")
 
 from territory import board, contract, gates, world  # noqa: E402
-from test_world import develop as t_develop, fake  # noqa: E402
+from test_world import fake  # noqa: E402
 
 EX = contract.IDEATION_EXAMPLE_DIR
 I_FACTS, I_FINDINGS = json.loads((EX / "facts.json").read_text()), json.loads((EX / "findings.json").read_text())
@@ -82,23 +81,6 @@ def test_a_board_routes_world_prompt_names_its_themes_insights_and_cards():
     judge = llm.users("judge")[0]
     assert any(driver in r["evidence"] for r in judge["routes"]), "the judge weighs the theme's insights"
     assert not ID.search(json.dumps(judge["routes"], ensure_ascii=False)), "the judge stays blind: no ids"
-
-
-def test_a_territories_documents_messages_are_unchanged(monkeypatch):
-    def nope(*a, **k):
-        raise AssertionError("a Territories document never reads the board")
-    monkeypatch.setattr(board, "built_from", nope)
-    llm = Recording(fake())
-    (out, _), _ = t_develop(llm=llm)
-    assert not out["run"].get("error")
-    sent = copy.deepcopy(llm.sent)
-    assert sent and not [1 for _, u in sent for r in u.get("routes") or [] if "built_from" in r]
-    # the same messages, byte for byte, with the board branch taken out altogether
-    monkeypatch.setattr(world, "_built_from", lambda ctx, t: None)
-    llm2 = Recording(fake())
-    t_develop(llm=llm2)
-    as_set = lambda xs: sorted(json.dumps(x, sort_keys=True) for x in xs)   # noqa: E731  (the checks and the judge run at once: order varies)
-    assert as_set(llm2.sent) == as_set(sent)
 
 
 def test_built_from_reads_only_what_is_on_the_board():

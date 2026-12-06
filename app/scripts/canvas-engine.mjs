@@ -16,7 +16,6 @@
 // engine's dependencies are not installed here (`npm ci --omit=dev` in production-tool/canvas-engine); make_ideation
 // then packs the page without the engine and the page lays out and places on its own.
 
-import { build } from 'esbuild'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -81,6 +80,14 @@ export async function bundle({ full = false } = {}) {
   const contents = full
     ? readFileSync(join(src, 'index.ts'), 'utf8').split('\n').filter(l => /^export \* from '\.\//.test(l) && !l.includes('checkpoint')).join('\n')
     : Object.entries(SLICE).map(([mod, names]) => `export { ${names.join(', ')} } from './${mod}'`).join('\n')
+  // esbuild is loaded here, not at the top: where app/node_modules is not installed (the Rust CI job runs the packer) that is
+  // the same as the engine's dependencies missing, exit 3, and the page is packed without the engine.
+  let build
+  try {
+    ;({ build } = await import('esbuild'))
+  } catch (e) {
+    throw new MissingDeps('esbuild is not installed in app/: ' + String(e && e.message).split('\n')[0])
+  }
   let r
   try {
     r = await build({

@@ -38,11 +38,10 @@ const BRIEF_APP_ID: &str = "ie.napkin.brief-maker";
 const RESEARCH_APP_ID: &str = "ie.napkin.campaign-research";
 /// A Production project spun off into a deck: its data (finals, assets, sizes, briefs) is carried whole, its pictures stay in the relay.
 const PRODUCTION_APP_ID: &str = "ie.napkin.production";
-/// A Territories document spun off into a deck: its routes are the deck's territories (the greenlit ones, as the recommendation); carried whole,
-/// its pictures stay links (territories-spinoff-out-deck).
-const TERRITORIES_APP_ID: &str = "ie.napkin.territories";
-/// An Ideation board (docs/contracts/ideation.md), Territories' successor, spun off into a deck the same way: its document has
-/// Territories' shape (`territories`, `greenlit`, `crew`), which is what the deck engine reads (engine/deck/inputs.py).
+/// An Ideation board (docs/contracts/ideation.md) spun off into a deck: its routes are the deck's territories (the greenlit ones, as the
+/// recommendation); carried whole, its pictures stay links (territories-spinoff-out-deck). Its document has Territories' shape (`territories`,
+/// `greenlit`, `crew`), which is what the deck engine reads (engine/deck/inputs.py). Territories itself was removed
+/// (features/territories-removal.clan).
 const IDEATION_APP_ID: &str = "ie.napkin.ideation";
 /// The presentation kits a deck may hold, one at a time, never as research (deck-look-kits).
 const BRAND_APP_ID: &str = "ie.napkin.brand";
@@ -178,7 +177,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     BRIEF_APP_ID.into(),
                     RESEARCH_APP_ID.into(),
                     PRODUCTION_APP_ID.into(),
-                    TERRITORIES_APP_ID.into(),
                     IDEATION_APP_ID.into(),
                 ],
                 upstream: true,
@@ -216,10 +214,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             BRIEF_APP_ID.to_string(),
             RESEARCH_APP_ID.to_string(),
             PRODUCTION_APP_ID.to_string(),
-            TERRITORIES_APP_ID.to_string(),
             IDEATION_APP_ID.to_string()
         ],
-        "the Deck accepts the Brief Maker, the Research Tool, Production, Territories and Ideation"
+        "the Deck accepts the Brief Maker, the Research Tool, Production and Ideation"
     );
     assert!(spin.upstream, "app.spinoff.upstream must be true");
     assert!(

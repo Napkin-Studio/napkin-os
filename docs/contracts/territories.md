@@ -1,4 +1,17 @@
-# Contract: the Territories document
+# Contract: the Territories document (removed)
+
+> **Territories was removed on 2026-12-06** (`features/territories-removal.clan`; the owner: "remove the territory tool,
+> completely"). Ideation (`ie.napkin.ideation`) replaced it: read **`docs/contracts/ideation.md`** for the document that is
+> live. Nothing below is built, packed, seeded or served any more: `app/templates/territories/`, `make_territories`,
+> `run_territories` and `fetch_territories_file` are gone, and every Territories document was moved to its agency's Trash
+> (restorable for 30 days) the first time its workspace opened after the release.
+>
+> What still holds: Ideation's campaigns keep Territories' route shape, so §4 (a route), §5.1 (the gate machine), §5.3 (the
+> worlds) and the pictures section describe `territories[]`, `greenlit`, `sends` and `world` in an Ideation document, with
+> Ideation's own schema (`app/templates/ideation/schema.json`) as the source of truth. The Deck and Production still read a
+> document of this shape when one is carried in their `upstream`. The rest (Pick, Explore, the crew, `expeditions`, `journey`,
+> `spread`, `actions`, the paths under `app/templates/territories/`) is history.
+
 
 `ie.napkin.territories`. Feature `territories-contract` (wave 1). Every other Territories feature reads or writes this
 document, so the shape is written once, here and in one schema, before the engine or the screens exist.

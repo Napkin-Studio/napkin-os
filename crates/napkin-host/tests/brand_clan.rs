@@ -1216,7 +1216,7 @@ fn a_deck_is_sent_the_brand_clan_it_wears_and_its_logo_beside_the_index() {
 }
 
 /// UAT 5-tool run (2026-11-26, track A): a deck made by Continue in wore the client's Brand Clan's colours but had no logo. The
-/// Brand Clan was attached on the brief and rode down Brief → Territories → Production → Deck with each spin-off's
+/// Brand Clan was attached on the brief and rode down Brief → Territories (now Ideation) → Production → Deck with each spin-off's
 /// `lineage.attached`, but its logo files (human/assets/brand/<id>/<file>, copied at attach) stayed in the brief, so the
 /// deck's carrier found none. A spin-off that carries a Brand Clan down carries its logo files with it.
 #[test]

@@ -2,7 +2,9 @@
 
 `ie.napkin.ideation`, app version 1.0.0, `schema_version` 1. Feature `ideation-board` (plan:
 `docs/ideation/BUILD-PLAN.md`). The room's ideas on a board, grouped into campaign themes and built into one campaign
-(a route) for each theme; then Greenlight, worlds, the judge, exports and sends, as Territories had them.
+(a route) for each theme; then Greenlight, worlds, the judge, exports and sends, as Territories had them. Territories itself was
+removed on 2026-12-06 (`features/territories-removal.clan`; its documents went to Trash); its contract, `territories.md`, is kept
+for the route shape Ideation's campaigns still use.
 
 | What | Where |
 |---|---|
@@ -15,9 +17,9 @@
 
 ## 1. Where it runs
 
-Inside the middleware, as Brief, Research and Territories do. `server/napkin/handlers/run_ideation.py` calls
+Inside the middleware, as Brief and Research do. `server/napkin/handlers/run_ideation.py` calls
 `engine/territory` in-process (its board mode, `engine/territory/board.py`, plus the world, judge and checks Territories
-already used). The document is the only state.
+built). The document is the only state.
 
 ## 2. The flow
 
@@ -65,7 +67,7 @@ after a prefix (a key containing letters such as "eur" or "cost" would trip the 
 
 **`board_look`** (top-level, `x-clan-appearance`: the host rolls appearance writes into one entry and reads that flag on
 top-level members only): `cards{id_idea: {x, y}}` (a card a person dragged), `zoom`, `show` (`all`, `room`), `arrange`
-(`cards`, `themes`), `speaker` (an `id_person`).
+(`cards`, `themes`), `speaker` (an `id_person`), `size` (`s`, `m`, `l`: the cards' size on the board of cards, default `m`).
 
 Ids: `id_idea` `^id_[0-9a-f]{6,12}$`, `id_theme` `^th_[0-9a-f]{6,12}$`, `id_person` `^pp_[0-9a-f]{6,12}$`. A board cite
 is a Territories `cite` (`brief:<field>`, `f_…`, `fi_…`, `x_…`) or an `id_insight`.

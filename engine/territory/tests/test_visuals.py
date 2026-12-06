@@ -12,7 +12,7 @@ import urllib.error
 
 import pytest
 
-from territory import cards, pipeline
+from territory import cards
 from territory.llm import FakeLLM
 from territory.visuals import board, plan as plan_mod
 from visuals import guard, runway, safety, style as style_mod
@@ -144,10 +144,7 @@ LIVE = ("--live", "--yes-cost")
 
 # ------------------------------------------------------------------------------------------------- the text is frozen
 
-def test_text_is_frozen_and_the_pipeline_never_runs(env, monkeypatch, tmp_path):
-    def boom(*a, **k):
-        raise AssertionError("the text pipeline must not run")
-    monkeypatch.setattr(pipeline, "run", boom)
+def test_text_is_frozen_and_only_the_plan_is_asked(env, tmp_path):
     before = env.read_bytes()
     code, rw, llm = go(env, *LIVE)
     assert code == 0

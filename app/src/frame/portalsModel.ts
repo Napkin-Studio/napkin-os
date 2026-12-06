@@ -269,9 +269,7 @@ export function portalsOf(p: PortalsInput): Portals {
     const t = toolOfAppId(appId)
     return t ? TOOL_ORDER.indexOf(t) : TOOL_ORDER.length
   }
-  // Ideation replaced Territories (ideation-board): where both are offered, only Ideation is.
-  const ideation = p.targets.some(t => toolOfAppId(t.appId) === 'ideation')
-  const make: PortalsMake[] = p.targets.filter(t => !(ideation && toolOfAppId(t.appId) === 'territories'))
+  const make: PortalsMake[] = [...p.targets]
     .sort((a, b) => rank(a.appId) - rank(b.appId))
     .map(t => {
       const tool = toolOfAppId(t.appId)
@@ -303,7 +301,7 @@ export function portalsOf(p: PortalsInput): Portals {
     warnings: make.length ? portalsWarnings(p.gate, p.running) : [],
     make,
     fresh: p.onStartFresh
-      ? { label: `New ${noun.one === 'set of routes' ? 'Territories' : noun.one} for this client`, hint: 'From new notes; this one stays as it is', run: p.onStartFresh }
+      ? { label: `New ${noun.one} for this client`, hint: 'From new notes; this one stays as it is', run: p.onStartFresh }
       : null,
     empty: nothing ? `Nothing is linked to ${noun.this} yet.` : null,
     history: { label: 'Full history', run: p.onHistory },

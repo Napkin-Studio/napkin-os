@@ -1,10 +1,10 @@
-"""Territories to Deck Maker: the destination ``deck-maker`` of ``send_routes`` (feature territories-spinoff-out-deck).
+"""Ideation to Deck Maker (built for Territories): the destination ``deck-maker`` of ``send_routes`` (feature territories-spinoff-out-deck).
 
 What a send to Deck Maker is. The middleware cannot make a document: only the host can (``spinoff_document``, the Continue in a person sees in the
 bar). So the send does the part that is the document's: it checks that every route named is a live route of THIS document and writes the send into
 it (``sends[]``: the routes sent, the ones not chosen, who, when). The host's spin-off then carries the whole document, that record included, frozen,
 under the Deck's ``data.upstream``; the Deck reads the routes from the send (``engine/deck/from_territory.py sent_ids``). The page asks the shell to
-make that spin-off as soon as the send is written (``clan:continue-in``, app/templates/territories/index.html), so a person presses Send once.
+make that spin-off as soon as the send is written (``clan:continue-in``, app/templates/ideation/index.html), so a person presses Send once.
 
 A route that is not there, was killed, or is only a find (not developed) is refused in words: nothing is written (LESSONS 7: what is sent is what
 the Deck will read).

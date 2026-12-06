@@ -1,6 +1,7 @@
-"""run_territories@1: one step of a Territories run, in this process (middleware-api.md §13, features/territories-handlers).
+"""The job under run_ideation@1: one step of a board's routes, in this process (middleware-api.md §13a). Built for Territories (features/territories-handlers,
+removed in features/territories-removal.clan); Ideation's job (``ideation/job.py``) is this one with the board's rules on top.
 
-Territories runs inside the middleware like Brief and Research: the job calls ``engine/territory/runner.py`` in its own thread, with a
+The step runs inside the middleware like Brief and Research: the job calls ``engine/territory/runner.py`` in its own thread, with a
 per-document ``Store`` (the resume cache), the carried facts, findings and sources, the Confidential marks (``build_deck.marks_of``) and the
 job's cancel Event. What the runner returns is written back as ONE change: the diff of the document it returned against the document it
 read, with the runner's ask / spend / outcome entries as decisions (the only place a price is written). A step the person asks for that
@@ -277,7 +278,7 @@ class TerritoriesJob:
         decs = []
         wrote = bool(patch)
         if wrote:
-            r = rsn.make(f"Ran the Territories {self.step.replace('_', ' ')} step.",
+            r = rsn.make(f"Ran the {self.step.replace('_', ' ')} step.",
                          [rsn.point("The document is what the engine returned for the document it was given; the person's approvals, decisions and requests are untouched"
                                     if not self.owns_person_keys else "The person asked for this move, and the engine applied its own rules to it")],
                          rsn.certainty("high", "these are the engine's outputs, read back from it"),

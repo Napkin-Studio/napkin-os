@@ -59,7 +59,7 @@ tokens: the Deck (`engine/deck/look.py` `_by_order`) makes the primary its `ink`
 (4.5:1 on white), else its `accent`; the second fills `accent` (or `ink`, when a light primary took the accent and it is dark enough); the
 third becomes `paper` only when the ink still reads on it (4.5:1); `accent_ink` and the other derived tokens come from the theme as for any
 brand. Production's end card (`cardGroundOf`) takes the primary as its ground when it is dark enough for the card's light words, else the
-darkest dark colour. Territories says the colours in this order in a picture's palette. The Brief and Deck Maker pages show swatches in
+darkest dark colour. Ideation says the colours in this order in a picture's palette. The Brief and Deck Maker pages show swatches in
 the order they are listed.
 
 Every list item has a stable `id` (`^[a-z0-9][a-z0-9_-]{0,39}$`); diffs match by id, never by position. `$schema` is allowed on disk and
@@ -183,7 +183,7 @@ A Brand Clan link (`brand`) may target **any generating node**—Script, Storybo
 
 | Reader | Reads | From |
 |---|---|---|
-| Brief Maker chip (its Logos box offers `visual.logos[]`, `light` first, then `other`, `mark`, `dark`, each from `human/assets/brand/<id>/<file>`), Deck Update look, Production node, Territories frames | `data.upstream.<id>` (the frozen copy), `lineage.attached[].version`, `kit.version`, `visual.*`, `voice.*`, `imagery.*` | the work document |
+| Brief Maker chip (its Logos box offers `visual.logos[]`, `light` first, then `other`, `mark`, `dark`, each from `human/assets/brand/<id>/<file>`), Deck Update look, Production node, Ideation pictures | `data.upstream.<id>` (the frozen copy), `lineage.attached[].version`, `kit.version`, `visual.*`, `voice.*`, `imagery.*` | the work document |
 | Deck `look.brand_tokens` | `visual.colours[].role/hex`, `visual.typography[].role/family`, `visual.logos[]` and their files: the `dark` logo, else `mark`, else `other` (what the Brand Clan editor files an upload as) for the cover, `imagery.bans[]`, `kit.version` | frozen copy, `human/assets/brand/<id>/` |
 | Production jobs | `voice` for words; `visual`, `imagery` for pictures; the nearest Brand Clan node up the link graph | the document's `lineage.attached[]` and each node's link |
 | Production end card and sizes | the logo (`dark`, else `mark`, else `light`, else any), copied into the project as a picture when the node is placed, swapped or updated (`brand_clans[id].logo`); used when the node is linked and the project has no Brand board logo, which still wins (owner 2026-11-24) | the Brand Clan's asset route |

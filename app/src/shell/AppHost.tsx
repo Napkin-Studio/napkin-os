@@ -72,7 +72,7 @@ interface Props {
   productionTarget?: boolean
   /** The document menu's way to its tool's page for its client. */
   onToolPage?: { label: string; run: () => void } | null
-  /** Start a new document of `appId` from another of the client's (the plate's card: New Territories from…). */
+  /** Start a new document of `appId` from another of the client's (the plate's card: New from a brief or research…). */
   onNewFrom?: (sourcePath: string, appId: string) => void
   /** The signed-in agency, on the bar's pill, and its page. */
   agency: string
@@ -405,7 +405,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
       onOpen: onOpenDocument,
       onNew: onStartFresh,
       onAll: onToolPage?.run,
-      // Ideation's picker (New from a brief or research…). Territories, which Ideation replaced, offers no New: its card lists, nothing more.
+      // Ideation's picker (New from a brief or research…).
       ...(toolKey === 'ideation' && onNewFrom ? {
         sources: { briefs: rowsOf('brief'), research: rowsOf('research') },
         onNewFrom: (path: string) => onNewFrom(path, 'ie.napkin.ideation'),

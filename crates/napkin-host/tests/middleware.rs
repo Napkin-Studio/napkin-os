@@ -1830,7 +1830,7 @@ fn an_engine_fact_conflict_is_recorded_as_a_flag_and_writes_nothing() {
         .ends_with("#facts[f_01JA0B3P4Q]"));
 }
 
-// Territories frames (owner, 2026-11-26): a step's change carries the pictures it made
+// Pictures a step made (built for Territories frames, owner 2026-11-26): a step's change carries them
 // (assets_put); the host keeps each as the document's asset, a link to the workspace's file
 // store when there is one, and the page reads it at /assets/frames/<sha256>.png.
 mod frames_assets {
@@ -1851,12 +1851,12 @@ mod frames_assets {
 
     fn put_change(clan: &Value, bytes: &[u8], sha: &str, name: &str) -> Value {
         json!({
-            "api": "napkin.middleware/1", "task": "run_territories", "handler": "run_territories@1.0",
+            "api": "napkin.middleware/1", "task": "run_ideation", "handler": "run_ideation@1.0",
             "job": { "id": "job_f", "state": "done", "progress": { "done": 1, "total": 1 }, "error": null },
             "result": { "summary": "1 picture held for a person" },
             "change": {
                 "doc": clan["id"], "base_version": clan["version"], "read": {}, "data_patch": {},
-                "decisions": [ { "id": "d_frames_1", "kind": "edit", "agent": "run_territories@1.0/engine",
+                "decisions": [ { "id": "d_frames_1", "kind": "edit", "agent": "run_ideation@1.0/engine",
                     "action": "frames", "rationale": "saved the pictures",
                     "targets": [format!("{}#territories", clan["id"].as_str().unwrap())],
                     "reasoning": reasoning("Saved the pictures the step made.", &[]) } ],
