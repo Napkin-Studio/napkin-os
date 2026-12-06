@@ -413,8 +413,11 @@ def validate_request(body: dict, settings: Settings) -> dict:
         if picked_type(inp) not in profiles.offered():   # a type that joined with the recipes is refused while they are off
             raise Refused(400, "type_off", f"the deck type {picked_type(inp)} needs the deck recipes (DECK_RECIPES and DECK_LOOK_V3), which are off on this engine")
         kind = profiles.load(picked_type(inp))["kind"]   # the pick names the assembler, so the gate plan (and the --production guard) follow it
+    docs, doc_only = documents(body), None
     if not str(prompt.get("text") or "").strip():
-        raise Refused(400, "no_inputs", "give the deck something to build from: the prompt text is empty")
+        if not docs:
+            raise Refused(400, "no_inputs", "give the deck something to build from: the prompt text is empty and no readable document is attached")
+        prompt, doc_only = doc_only_prompt(prompt, docs), doc_only_name(docs)   # package 60: a polished deck of the attached document
     mode = body.get("mode") or ("live" if settings.live and not settings.replay else "replay")
     if mode not in ("replay", "live"):
         raise Refused(400, "bad_request", "mode must be replay or live")
@@ -470,7 +473,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "production_upstream": production_upstream(body), "production_assets": production_assets(body), "members": members_of(body),
             "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
-            "stop_at_every_step": stop_all, "documents": documents(body)}
+            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only}
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
@@ -566,6 +569,52 @@ def doc_args(root: Path, docs: list) -> list:
         f.write_text(x["text"], encoding="utf-8")
         argv += ["--doc", f"{key}={f}"]
     return argv
+
+
+# ── package 60 (owner decision): no prompt, a readable document: a polished deck of the document, not a refusal ──────────────────
+#: A labelled line in a document that names the client or the project ("Client: Zestcrate", "Project - Citrus at work"); a '-' needs spaces
+#: round it, so "Brand-new stores" is not read as a label.
+_DOC_LABEL = re.compile(r"^\s*(client|brand|project|campaign)\s*(?::|–|—|\s-\s)\s*(.+?)\s*$", re.I)
+
+
+def doc_names(docs: list) -> dict:
+    """``{client, project}`` read from the attached documents' labelled lines (the first 40 lines of each), without a model; '' for a name
+    no document labels. Nothing is guessed: an unlabelled document leaves both empty, and the deck asks as it always has."""
+    out = {"client": "", "project": ""}
+    for x in docs:
+        for line in [ln for ln in str(x.get("text") or "").splitlines() if ln.strip()][:40]:
+            m = _DOC_LABEL.match(line)
+            k = ("client" if m.group(1).lower() in ("client", "brand") else "project") if m else None
+            if not k or out[k]:
+                continue
+            v = client_name(m.group(2)) if k == "client" else re.sub(r"^\s*to confirm:\s*", "", m.group(2), flags=re.I).strip(" .")
+            out[k] = v if len(v) <= 80 else ""
+    return out
+
+
+def doc_only_name(docs: list) -> str:
+    """The attached documents as the page names them: 'a.txt', 'a.txt and b.md', 'a.txt and 2 more documents'."""
+    names = [x["name"] for x in docs]
+    if len(names) <= 2:
+        return " and ".join(names)
+    return f"{names[0]} and {len(names) - 1} more documents"
+
+
+def doc_only_line(name: str) -> str:
+    """The line the Deck page shows on a run built from a document alone."""
+    return f"No prompt given: building a polished deck from {name}."
+
+
+def doc_only_prompt(prompt: dict, docs: list) -> dict:
+    """The prompt a document-only build runs on: a default line that asks for a clean, client-ready pitch deck of what the document says
+    (the source rules are unchanged, so every line still traces to the document and no figure is added), with the client and project the
+    person gave, else the ones the document labels."""
+    one = len(docs) == 1
+    text = (f"Turn the attached {'document' if one else 'documents'} ({doc_only_name(docs)}) into a polished pitch deck: a clean, client-ready "
+            f"summary of what {'it says' if one else 'they say'}. Every line and figure comes from the {'document' if one else 'documents'}; "
+            f"add nothing {'it does' if one else 'they do'} not say.")
+    read = doc_names(docs)
+    return {**prompt, "text": text, **{k: str(prompt.get(k) or "").strip() or read[k] for k in ("client", "project")}}
 
 
 def members_of(body: dict) -> dict | None:
@@ -705,6 +754,8 @@ class Server:
             d.out_tag = out_key(req["inputs"])
             d.stages.mkdir(parents=True, exist_ok=True)
             d.req, d.notices, d.error, d.pay = req, [], None, None
+            if req.get("doc_only"):   # package 60: no prompt, a readable document: the page says what the deck is built from
+                d.notices.append(doc_only_line(req["doc_only"]))
             present = {p.name for p in d.stages.glob("*.json")}
             self.check_type_change(d, req, present)   # deck-types: before anything runs or spends
             reopened = self.reopen_engine_gate(d, req)   # straight-through: the person changes a route or idea the engine chose

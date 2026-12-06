@@ -434,3 +434,54 @@ def test_a_deck_built_with_an_attached_document_names_it_in_built_from(engine, m
     bf = deck["meta"]["built_from"]
     assert bf["documents"] == ["zestcrate-brief.txt"] and bf["tier"] == "prompt+documents"
     assert deck["meta"]["coverage"]["docs"] == {"zestcrate_brief": len(BRIEF_TXT)}
+
+
+# ── package 60 (owner decision): no prompt but a readable document builds a polished deck of the document ─────────────────────────
+LABELLED_TXT = ("Brand-new stores open in spring.\nClient: Zestcrate (FICTIONAL) is launching office boxes\nProject: To confirm: Citrus at work 2027\n"
+                "Zestcrate delivers 14,000 citrus boxes a month.\n")
+EMPTY = {**INPUTS, "prompt": {"text": "  ", "client": "", "project": "", "agency": ""}}
+
+
+def test_no_prompt_and_a_readable_document_runs_on_a_default_prompt_with_names_from_the_document(tmp_path, monkeypatch):
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    docs = [{"name": "zestcrate-brief.txt", "text": LABELLED_TXT}]
+    req = srv.validate_request({"doc": "doc", "inputs": EMPTY, "documents": docs, "mode": "replay"}, cfg)
+    assert req["doc_only"] == "zestcrate-brief.txt"
+    assert req["prompt"]["text"].startswith("Turn the attached document (zestcrate-brief.txt) into a polished pitch deck")
+    assert (req["prompt"]["client"], req["prompt"]["project"]) == ("Zestcrate", "Citrus at work 2027"), "'Brand-new' is not a label"
+    assert req["inputs"]["prompt"]["text"] == "  ", "the document's inputs are not rewritten: the run key stays the person's"
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    srv.Server(cfg).call_engine(d, req, None)
+    argv = seen[0]
+    assert argv[argv.index("--prompt-text") + 1] == req["prompt"]["text"] and "--doc" in argv
+    assert argv[argv.index("--client") + 1] == "Zestcrate" and argv[argv.index("--project") + 1] == "Citrus at work 2027"
+    mine = srv.validate_request({"doc": "doc", "inputs": {**EMPTY, "prompt": {**EMPTY["prompt"], "client": "Zest Co"}}, "documents": docs,
+                                 "mode": "replay"}, cfg)
+    assert mine["prompt"]["client"] == "Zest Co", "a client the person typed wins over the document's"
+
+
+def test_a_given_prompt_stays_the_lead_when_a_document_is_attached(tmp_path):
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    req = srv.validate_request({"doc": "doc", "inputs": INPUTS, "documents": DOCS, "mode": "replay"}, cfg)
+    assert req["prompt"] == INPUTS["prompt"] and req["doc_only"] is None
+
+
+def test_the_names_of_several_documents_and_the_line_the_page_shows():
+    two = [{"name": "a.txt", "text": "x"}, {"name": "b.md", "text": "y"}]
+    assert srv.doc_only_name(two) == "a.txt and b.md" and srv.doc_only_name(two + [{"name": "c.txt", "text": "z"}]) == "a.txt and 2 more documents"
+    assert srv.doc_only_line("a.txt") == "No prompt given: building a polished deck from a.txt."
+    assert "the attached documents (a.txt and b.md)" in srv.doc_only_prompt({}, two)["text"]
+    assert srv.doc_names([{"name": "a.txt", "text": BRIEF_TXT}]) == {"client": "", "project": ""}, "an unlabelled document: nothing is guessed"
+
+
+def test_a_deck_from_a_document_alone_builds_and_says_so_on_the_page(engine):
+    status, _ = call(engine.base, "/run", {"doc": "solo", "inputs": EMPTY, "approvals": {}, "mode": "replay", "render": False, "documents": DOCS})
+    assert status == 202
+    v = wait(engine.base, "solo")
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "storyline"
+    assert "No prompt given: building a polished deck from zestcrate-brief.txt." in v["notices"]
+    got, err = call(engine.base, "/run", {"doc": "none", "inputs": EMPTY, "mode": "replay"})
+    assert got == 400 and err["error"]["type"] == "no_inputs" and "no readable document" in err["error"]["message"]
