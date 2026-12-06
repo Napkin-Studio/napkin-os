@@ -13,7 +13,7 @@ from test_deck import SCHEMA, GATE1, FakeEngine, build, deck, deck_data, use, vi
 
 
 def test_the_switch_is_read_from_look_make_pictures_and_absent_means_the_engines_default():
-    assert bd.make_pictures_of({"look": {"make_pictures": {"on": False, "by": "person", "at": "t", "via": "start"}}}) is False
+    assert bd.make_pictures_of({"look": {"make_pictures": {"on": False, "by": "human:sam", "at": "t", "via": "start"}}}) is False
     assert bd.make_pictures_of({"look": {"make_pictures": {"on": True}}}) is True
     assert bd.make_pictures_of({}) is None and bd.make_pictures_of({"look": {"make_pictures": {"on": "yes"}}}) is None
 
@@ -21,8 +21,8 @@ def test_the_switch_is_read_from_look_make_pictures_and_absent_means_the_engines
 def test_the_switch_goes_to_the_engine_beside_the_size(deck, monkeypatch):
     fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
     data = deck_data()
-    data["look"] = {"size": {"canvas": "4:3", "by": "person", "at": "t", "via": "start"},
-                    "make_pictures": {"on": False, "by": "person", "at": "t", "via": "start"}}
+    data["look"] = {"size": {"canvas": "4:3", "by": "human:sam", "at": "t", "via": "start"},
+                    "make_pictures": {"on": False, "by": "human:sam", "at": "t", "via": "start"}}
     build(deck, Host(data=data, schema=SCHEMA))
     assert fake.posts[0]["look"] == {"size": {"canvas": "4:3"}, "make_pictures": False}
     fake2 = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
@@ -47,23 +47,23 @@ def test_the_raise_of_the_picture_limit_goes_to_the_engine_on_every_build(deck, 
 def test_the_picture_actions_travel_in_the_review(deck, monkeypatch):
     fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
     data = deck_data()
-    data["review"] = {"pictures": {"s04.picture": {"action": "change", "words": "Make the sky at dusk", "mode": "parts", "by": "person", "at": "t1"},
-                                   "s06.picture": {"action": "pick", "version": 2, "by": "person", "at": "t2"},
-                                   "s07.picture": {"action": "replace", "source": "production", "key": "size_01KB0000000000000000000002", "by": "person", "at": "t3"}}}
+    data["review"] = {"pictures": {"s04.picture": {"action": "change", "words": "Make the sky at dusk", "mode": "parts", "by": "human:sam", "at": "t1"},
+                                   "s06.picture": {"action": "pick", "version": 2, "by": "human:sam", "at": "t2"},
+                                   "s07.picture": {"action": "replace", "source": "production", "key": "size_01KB0000000000000000000002", "by": "human:sam", "at": "t3"}}}
     build(deck, Host(data=data, schema=SCHEMA))
     sent = fake.posts[0]["review"]["pictures"]
-    assert sent["s04.picture"] == {"action": "change", "words": "Make the sky at dusk", "mode": "parts", "by": "person", "at": "t1"}
+    assert sent["s04.picture"] == {"action": "change", "words": "Make the sky at dusk", "mode": "parts", "by": "human:sam", "at": "t1"}
     assert sent["s06.picture"]["version"] == 2 and sent["s07.picture"]["source"] == "production"
 
 
 def test_the_document_schema_refuses_an_unknown_picture_action():
     from jsonschema import Draft7Validator
     v = Draft7Validator(SCHEMA)
-    good = {**deck_data(), "review": {"pictures": {"s04.picture": {"action": "try_again", "by": "person", "at": "t"}}}}
+    good = {**deck_data(), "review": {"pictures": {"s04.picture": {"action": "try_again", "by": "human:sam", "at": "t"}}}}
     assert not list(v.iter_errors(good))
-    bad = {**deck_data(), "review": {"pictures": {"s04.picture": {"action": "paint", "by": "person", "at": "t"}}}}
+    bad = {**deck_data(), "review": {"pictures": {"s04.picture": {"action": "paint", "by": "human:sam", "at": "t"}}}}
     assert list(v.iter_errors(bad))
-    bad_ref = {**deck_data(), "review": {"pictures": {"cover": {"action": "remove", "by": "person", "at": "t"}}}}
+    bad_ref = {**deck_data(), "review": {"pictures": {"cover": {"action": "remove", "by": "human:sam", "at": "t"}}}}
     assert list(v.iter_errors(bad_ref))
 
 

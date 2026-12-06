@@ -346,6 +346,47 @@ def _pdf_pages(path: Path) -> tuple[str, int] | None:
     return text, pages
 
 
+#: Most pages of a scanned PDF that Claude transcribes (a longer scan is cut here and the note says so).
+SCAN_PAGES_MAX = 20
+
+
+def claude_transcribe(png: bytes, label: str = "page") -> str:
+    """One scanned page or picture as text, read by Claude (model stages are Claude-only, ADR 0006) through brief_llm's client, so
+    Bedrock is used where it is set. '' when no model is reachable or the call fails: the caller says so, it never invents."""
+    import base64   # noqa: PLC0415
+    try:
+        import brief_llm as L   # noqa: PLC0415
+        from brief_ingest import _VISION_PROMPT   # noqa: PLC0415
+        from visuals.fit import HAIKU_ALIAS   # noqa: PLC0415
+        msg = L._anthropic_client().messages.create(model=HAIKU_ALIAS, max_tokens=4000, messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}},
+            {"type": "text", "text": _VISION_PROMPT}]}])
+    except Exception as e:   # noqa: BLE001
+        print(f"[i] {label}: Claude could not read the page: {type(e).__name__}", file=__import__("sys").stderr)
+        return ""
+    return "".join(b.text for b in msg.content if getattr(b, "type", None) == "text").strip()
+
+
+def scan_text(path: Path, transcribe=None) -> tuple[str, int]:
+    """The text of a scanned PDF (or a picture) read page by page by Claude: ``[pN]`` per page, and the page count."""
+    import io   # noqa: PLC0415
+    transcribe = transcribe or claude_transcribe
+    if path.suffix.lower() != ".pdf":
+        return "[p1]\n" + transcribe(path.read_bytes(), path.name), 1
+    import pypdfium2 as pdfium   # noqa: PLC0415 (ships with pdfplumber)
+    doc = pdfium.PdfDocument(str(path))
+    try:
+        n = len(doc)
+        parts = []
+        for i in range(min(n, SCAN_PAGES_MAX)):
+            buf = io.BytesIO()
+            doc[i].render(scale=150 / 72).to_pil().save(buf, format="PNG")
+            parts.append(f"[p{i + 1}]\n" + transcribe(buf.getvalue(), f"{path.name} p{i + 1}"))
+    finally:
+        doc.close()
+    return "\n".join(parts), n
+
+
 def load_doc(path: Path) -> dict:
     """A document the person attached, as text: .docx, .txt, .md, .eml and images through
     ``brief_ingest.ingest``; a PDF page by page, each page opened with its [pN] locator (cite it as
@@ -369,6 +410,11 @@ def load_doc(path: Path) -> dict:
                 text, pages = "[p1]\n" + alt, pages or 1
                 if _INGEST_NOTES.get("transcribed"):
                     out["transcribed"] = _INGEST_NOTES["transcribed"]
+            if len(re.sub(r"\[p\d+\]|\s", "", text)) < 40:   # still nothing: Claude reads the pages as pictures
+                got_text, got_pages = scan_text(path)
+                if len(re.sub(r"\[p\d+\]|\s", "", got_text)) > len(re.sub(r"\[p\d+\]|\s", "", text)):
+                    text, pages = got_text, got_pages
+                    out["transcribed"] = "Claude read the scanned pages"
         out["pages"] = pages
     elif suffix == ".pptx":   # package 61: a PowerPoint slide by slide, each slide opened with its [pN] locator (cite it as doc:<key>#pN)
         text, pages = pptx_text(path)
@@ -383,8 +429,13 @@ def load_doc(path: Path) -> dict:
         text, _ = ingest(path)
         if _INGEST_NOTES.get("transcribed"):
             out["transcribed"] = _INGEST_NOTES["transcribed"]
+        if suffix in IMAGE_SUFFIXES and not text.strip():   # no NIM or local vision endpoint: Claude reads the picture
+            text, _ = scan_text(path)
+            out["transcribed"] = "Claude read the picture"
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
+    if not re.sub(r"\[p\d+\]|\s", "", text):
+        raise ValueError(f"{path.name} gave no readable text (a scan Claude could not read, or an empty file): paste its text or attach a text copy")
     out.update(text=text, chars=len(text))
     return out
 
