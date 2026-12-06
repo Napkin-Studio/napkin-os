@@ -820,6 +820,10 @@ var DeckLogic = (function () {
   /**
    * The lines of words a block draws in the review: its text, or its items, lines, from/to and table rows as text. Empty when it has none
    * (a block that holds no words draws no bullet). Never throws.
+<!-- Package 68: the OS's fields (ClanFields: where a fact or finding came from, opened in the Booth) and the source cards (NapkinSource's
+     look: a source in its tool's own identity), spliced here by make_deck_maker.rs as Brief Maker's packer does. Built from uses both. -->
+<!-- @napkin:clan-fields -->
+<!-- @napkin:source-card -->
    */
   function blockLines(b) {
     var out = [];
