@@ -673,7 +673,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
         </div>
         {/* The Booth (mock image): the picture's tools, what to do with the blue, the edits and the layers. */}
         <Booth state={booth} earned>
-          <div className="sp-crumb"><button type="button" onClick={() => go('back')}>← {subject.back}</button><span>›</span><b>Picture</b>
+          <div className="sp-crumb"><button type="button" onClick={() => go('back')}>← {subject.back}</button><span>›</span><b>{target.kind === 'size' ? subject.label : 'Picture'}</b>
             <button type="button" className="x" onClick={() => go('back')} title="Back (Esc)" aria-label="Close the image editor">×</button></div>
           {finalOf && (
             <div className="ie-finalrow">
