@@ -18,6 +18,8 @@ Routes (JSON; failures are non-2xx with ``{"error": {"type", "message"}}``, neve
                                  production_assets {base, pass}: the relay's address and napkin-web's read-only assets pass for it, a secret)
     GET  /run/<doc>              the run so far: state, the run object the screens read, and once built the payload
     GET  /file/<doc>/<name>      a finished file (deck.html, deck.pptx, deck.pdf, report.json)
+    POST /cancel/<doc>           stop the document's running segment at its next safe point: it ends failed, error.kind stopped,
+                                 retryable, every stage it wrote kept (the run still says building, with a Stopping notice, until then)
     POST /production             {doc, name, data_b64}: keep a Production .clan or export zip for this document (deck-prod-picker); every
                                  later build whose inputs.production names its sha256 is run with --production FILE
 
@@ -137,26 +139,51 @@ class Refused(Exception):
         self.extra = dict(extra or {})   # deck-types: what the caller needs to act (needs_stages: the stages to confirm)
 
 
-class Cap:
-    """The per-run cost cap: the paid calls of one live run add up here, and the next call is refused once they pass the cap."""
+#: What the person reads when the deck's spend reached its limit (never the setting's name: that is the team's word, not theirs).
+COST_CAP = "This deck has reached its spending limit. Ask a person on your team who can approve more spend."
+#: What the person reads when one step's call took the deck past its limit (the call was paid for, so its work is kept).
+OVER_CAP = ("This deck went past its spending limit on its last step. What was written is kept; ask a person on your team who can "
+            "approve more spend before building more.")
+#: What a failed step says when its error has no words of its own, and what an unexpected server error replies (details are in the log).
+UNEXPECTED = ("This step stopped on an unexpected error. Build the deck again: it picks up from the last finished step, and nothing "
+              "already paid for is paid again.")
+SERVER_ERROR = "The deck engine hit an unexpected error. Try again; if it happens again, tell the Napkin team."
+#: What a stopped build says (POST /cancel/<doc>): what was written stays, and building again picks up from there.
+STOPPED = "You stopped this build. What was written is kept: build the deck again to pick up from the last finished step."
+#: What the run says between the stop and the segment's next safe point (the model call under way finishes first).
+STOPPING = "Stopping: the step under way finishes first, then the build stops. What was written is kept."
 
-    def __init__(self, max_usd: float, already: float = 0.0):
+
+class Cap:
+    """The document's cost cap: the paid calls of its live runs add up here (and in its spend ledger, ``root``), and the next call is
+    refused once they reach the cap. A call that takes the total past the cap is checked again after it returns, so an overshoot is
+    recorded (``over``) and said, never silent."""
+
+    def __init__(self, max_usd: float, already: float = 0.0, root: Path | None = None):
         self.max_usd, self.spent = float(max_usd), float(already)
+        self.root = root        # the document's folder: each call's cost goes into its spend ledger (run_state.SPEND_LEDGER)
         self.lost = 0.0         # what calls that failed spent (package 03: a resume counts it)
-        self.stopped = None     # a message once the segment ran past its deadline: no further paid call
+        self.over = 0.0         # how far one call took the total past the cap (0: never)
+        self.stopped = None     # a message once the segment ran past its deadline or the person stopped it: no further paid call
+        self.stopped_kind = "deadline"
 
     def check(self) -> None:
         if self.stopped:
-            raise Refused(504, "deadline", self.stopped)
+            raise Refused(409 if self.stopped_kind == "stopped" else 504, self.stopped_kind, self.stopped)
         if self.spent >= self.max_usd:
-            raise Refused(402, "cost_cap", f"The run stopped at its cost cap of {self.max_usd:.2f} USD (spent {self.spent:.2f}). "
-                                           "Raise NAPKIN_DECK_MAX_USD to go on; what was written stays.")
+            raise Refused(402, "cost_cap", COST_CAP)
 
-    def add(self, usd) -> None:
+    def add(self, usd, what: str = "call") -> None:
         try:
-            self.spent += float(usd or 0)
+            u = max(0.0, float(usd or 0))
         except (TypeError, ValueError):
-            pass
+            return
+        self.spent += u
+        if self.root is not None and u:
+            self.spent = max(self.spent, rs.ledger_add(self.root, u, what, cap=self.max_usd, over=self.spent - self.max_usd))
+        if self.spent > self.max_usd and u and self.spent - self.max_usd > self.over:   # checked again after the call: one big call cannot overshoot silently
+            self.over = round(self.spent - self.max_usd, 4)
+            runlog.event("cost_cap_over", stage=what, spent_usd=round(self.spent, 4), cap_usd=self.max_usd, over_usd=self.over)
 
 
 #: How many documents build at once when NAPKIN_DECK_MAX_RUNS is not set (UAT 2026-11-26: one global run made one person's deck wait
@@ -777,6 +804,7 @@ class Doc:
         self.expired = -1                 # the gen of a segment that ran past its deadline (its thread may still be finishing a call)
         self.cap = None                   # the running live segment's cost cap (the deadline stops its next paid call)
         self.lost = 0.0                   # what the running segment's failed calls spent (a resume counts it in the cap)
+        self.cancelled = -1               # the gen of a segment a person asked to stop (POST /cancel): it stops at its next safe point
 
     def running(self) -> bool:
         """A segment of this document is going (or waits for a slot). One past its deadline is not: the document may build again."""
@@ -813,50 +841,84 @@ class Server:
             d = self.docs.setdefault(req["doc"], Doc(self.s.data / req["doc"], req["doc"]))
             if d.running():   # one segment per document: the next one starts from what this one writes
                 raise Refused(409, "job_state", "this deck is already building: wait for the step under way to finish")
-            d.folder = self.s.data / req["doc"] / inputs_key(req["inputs"], req)
-            d.out_tag = out_key(req["inputs"], req.get("review"))
-            d.stages.mkdir(parents=True, exist_ok=True)
-            d.req, d.notices, d.error, d.pay = req, [], None, None
-            if req.get("doc_only"):   # package 60: no prompt, a readable document: the page says what the deck is built from
-                d.notices.append(doc_only_line(req["doc_only"]))
+            # Refusals come before anything changes (review A): the folder, the last deck's payload and the notices of the run the page shows
+            # stay as they were when this request is refused, and the checks that can be made from what is on disk are made first.
+            folder = self.s.data / req["doc"] / inputs_key(req["inputs"], req)
+            present0 = {p.name for p in (folder / "stages").glob("*.json")}
+            until0, held0 = plan_segment(req["kind"], present0, req["approvals"], req.get("type_stages"), self.auto_at(folder / "stages", req))
+            may_run = held0 is None or bool(req.get("requests"))
+            if req["mode"] == "live" and may_run:
+                self.check_cap(d, folder / "stages")
+            if may_run and until0 is None and held0 is None:
+                self.check_renderer(req, None)
+            keep = {k: getattr(d, k) for k in ("folder", "out_tag", "req", "notices", "error", "pay", "state", "held", "current", "cost")}
+            try:
+                return self._start(d, req, body, folder, _resumed)
+            except Refused:
+                for k, v in keep.items():   # a refusal found later (a stale edit, a type change to confirm) leaves the run the page shows as it was
+                    setattr(d, k, v)
+                raise
+
+    def check_cap(self, d: Doc, stages: Path, lost: float = 0.0) -> None:
+        """Refuse (402 cost_cap, the person's words) when the document's spend so far, over its whole life, reached the cap."""
+        total = rs.total_spent(d.root, stages, lost)
+        try:
+            Cap(self.s.max_usd, total).check()
+        except Refused as e:
+            runlog.emit(d.name, "refused", kind=e.kind, spent_usd=total, cap_usd=self.s.max_usd)
+            raise
+
+    @staticmethod
+    def check_renderer(req: dict, until: str | None) -> None:
+        if until is None and req["render"] and not run_deck.web_render() and not (shutil.which("soffice") and shutil.which("pdftoppm")):
+            raise Refused(409, "no_renderer", "the last step builds the PowerPoint, the web deck and the PDF and needs LibreOffice (soffice) and "
+                                              "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
+
+    def spent_of(self, d: Doc, lost: float = 0.0) -> float:
+        """The document's spend: its ledger (every live run, never lower) or its current folder's stage files, whichever is more."""
+        return rs.total_spent(d.root, d.stages, lost)
+
+    def _start(self, d: Doc, req: dict, body: dict, folder: Path, _resumed: int) -> dict:
+        """run(), past the checks that need nothing on disk to change: set up the document's folder, apply the person's edits and either
+        hold the gate or start the segment's thread. Caller holds the lock."""
+        d.folder = folder
+        d.out_tag = out_key(req["inputs"], req.get("review"))
+        d.stages.mkdir(parents=True, exist_ok=True)
+        d.req, d.notices, d.error, d.pay = req, [], None, None
+        if req.get("doc_only"):   # package 60: no prompt, a readable document: the page says what the deck is built from
+            d.notices.append(doc_only_line(req["doc_only"]))
+        present = {p.name for p in d.stages.glob("*.json")}
+        self.check_type_change(d, req, present)   # deck-types: before anything runs or spends
+        reopened = self.reopen_engine_gate(d, req)   # straight-through: the person changes a route or idea the engine chose
+        if reopened:
             present = {p.name for p in d.stages.glob("*.json")}
-            self.check_type_change(d, req, present)   # deck-types: before anything runs or spends
-            reopened = self.reopen_engine_gate(d, req)   # straight-through: the person changes a route or idea the engine chose
-            if reopened:
-                present = {p.name for p in d.stages.glob("*.json")}
+        until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
+        if req.get("requests") and self.apply_requests(d, req, reopened or held, until):   # deck-gate-edits: a retry or an own idea removed stage files
+            present = {p.name for p in d.stages.glob("*.json")}
             until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
-            if req.get("requests") and self.apply_requests(d, req, reopened or held, until):   # deck-gate-edits: a retry or an own idea removed stage files
-                present = {p.name for p in d.stages.glob("*.json")}
-                until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
-            self.apply_storyline(d, req, present)
-            self.apply_territories(d, req, present)
-            self.apply_pick(d, req, present)
-            self.apply_idea(d, req, present)
-            if held:
-                self.record_engine_choices(d, req)
-                d.state, d.held, d.current = "gate", held, None
-                d.cost = rs.spent(d.stages)
-                self.write_status(d)
-                runlog.emit(d.name, "held", gate=held, kind=req["kind"], mode=req["mode"])
-                return self.view(d)
-            if req["mode"] == "live":
-                try:
-                    Cap(self.s.max_usd, rs.spent(d.stages)).check()
-                except Refused as e:
-                    runlog.emit(d.name, "refused", kind=e.kind, spent_usd=rs.spent(d.stages), cap_usd=self.s.max_usd)
-                    raise
-            if until is None and req["render"] and not run_deck.web_render() and not (shutil.which("soffice") and shutil.which("pdftoppm")):
-                raise Refused(409, "no_renderer", "the last step builds the PowerPoint, the web deck and the PDF and needs LibreOffice (soffice) and "
-                                                  "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
+        self.apply_storyline(d, req, present)
+        self.apply_territories(d, req, present)
+        self.apply_pick(d, req, present)
+        self.apply_idea(d, req, present)
+        if held:
             self.record_engine_choices(d, req)
-            d.state, d.held, d.current, d.started = "building", None, None, time.time()
-            d.until = until
-            d.gen += 1
+            d.state, d.held, d.current = "gate", held, None
+            d.cost = self.spent_of(d)
             self.write_status(d)
-            self.keep_resume(d, body, _resumed)
-            d.thread = threading.Thread(target=self.segment, args=(d, req, until), daemon=True, name=f"deck-{d.name}")
-            d.thread.start()
+            runlog.emit(d.name, "held", gate=held, kind=req["kind"], mode=req["mode"])
             return self.view(d)
+        if req["mode"] == "live":
+            self.check_cap(d, d.stages)
+        self.check_renderer(req, until)
+        self.record_engine_choices(d, req)
+        d.state, d.held, d.current, d.started = "building", None, None, time.time()
+        d.until = until
+        d.gen += 1
+        self.write_status(d)
+        self.keep_resume(d, body, _resumed)
+        d.thread = threading.Thread(target=self.segment, args=(d, req, until), daemon=True, name=f"deck-{d.name}")
+        d.thread.start()
+        return self.view(d)
 
     def production(self, body: dict) -> dict:
         """Keep a Production .clan or export zip for one document (deck-prod-picker): checked as the picker reads it (contract 3, the
@@ -983,6 +1045,31 @@ class Server:
             raise Refused(404, "no_run", "no run for this document on this server")
         return self.view(d)
 
+    def cancel(self, doc: str) -> dict:
+        """POST /cancel/<doc>: a person stops the document's running segment. Its cap is stopped, so its next paid call is refused, and it
+        checks between steps (stop_asked), so it ends at its next safe point as ``failed`` with ``error.kind`` stopped, retryable, every
+        stage it wrote kept. Until then the run still says building (with a Stopping notice): no new segment starts beside it. A document
+        with nothing building gets its run as it stands."""
+        d = self.doc(doc)
+        if d is None:
+            raise Refused(404, "no_run", "no run for this document on this server")
+        with self.lock:
+            if d.running() and d.cancelled != d.gen:
+                d.cancelled = d.gen
+                if d.cap is not None:
+                    d.cap.stopped, d.cap.stopped_kind = STOPPED, "stopped"
+                if STOPPING not in d.notices:
+                    d.notices.append(STOPPING)
+                self.write_status(d)
+                runlog.emit(d.name, "stop_asked", gen=d.gen)
+            return self._view(d)
+
+    @staticmethod
+    def stop_asked(d: Doc, gen: int) -> None:
+        """A safe point: the segment ``gen`` ends here when a person asked to stop it."""
+        if d.cancelled == gen:
+            raise Refused(409, "stopped", STOPPED)
+
     def file(self, doc: str, name: str) -> tuple[bytes, str]:
         d = self.doc(doc)
         if d is None or (name not in SERVED and name not in CLIENT_SERVED):
@@ -1001,7 +1088,7 @@ class Server:
         live = bool(d.req and d.req["mode"] == "live")
         elapsed = time.time() - d.started if d.state == "building" else 0.0
         cur = d.current or self.guess_step(d)
-        run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=(rs.spent(d.stages) if live else None),
+        run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=(self.spent_of(d) if live else None),
                             waiting=d.name in self.waiting,
                             error=d.error, validation=(d.pay or {}).get("validation"), slow=rs.is_slow(cur, elapsed),
                             written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"))
@@ -1085,7 +1172,7 @@ class Server:
                     self.run_segment(d, req, until, gen, lost)
                     break
                 except Refused as e:
-                    self.fail(d, e.message, retryable=e.kind != "cost_cap", gen=gen)
+                    self.fail(d, e.message, retryable=e.kind != "cost_cap", gen=gen, kind=e.kind)
                     runlog.event("failed", **{"class": "Refused"}, kind=e.kind, msg=e.message, **self.log_where(d, e), retryable=e.kind != "cost_cap")
                     break
                 except BaseException as e:   # noqa: BLE001 - a failing engine ends the job as failed with its message, never a mock success
@@ -1113,6 +1200,7 @@ class Server:
 
     def run_segment(self, d: Doc, req: dict, until: str | None, gen: int, lost: float = 0.0) -> None:
         """The segment's work: seed a replay, read the inputs, run the engine to the stop, and set the state (this segment's own only)."""
+        self.stop_asked(d, gen)   # stopped while it waited for a slot: nothing runs
         self.seed(d, req, until)
         inp = self.load_inputs(d, req)
         d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
@@ -1127,6 +1215,7 @@ class Server:
             with self.lock:
                 if d.gen != gen or d.expired == gen:   # let go at its deadline, or a newer segment owns the document: no record, no next call
                     return
+            self.stop_asked(d, gen)   # a safe point: the step it finished stays, the next one does not start
             gate, nxt = self.gate_after(req, until)
             if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
                 until = "d"
@@ -1142,6 +1231,7 @@ class Server:
                 break
             rep = self.call_engine(d, req, until)
             gate_edit.reapply_pins(d.stages)
+        self.stop_asked(d, gen)
         with self.lock:
             if d.gen != gen or d.expired == gen:   # let go at its deadline, or a newer segment owns the document now
                 return
@@ -1155,7 +1245,7 @@ class Server:
                 if isinstance(d.pay.get("deck"), dict):   # Update the files: which of the person's changes these files hold
                     d.pay["deck"]["meta"] = {**(d.pay["deck"].get("meta") or {}), "built_review": built_review(req.get("review"))}
                 d.state, d.held = "done", None
-            d.error, d.cost = None, rs.spent(d.stages)
+            d.error, d.cost = None, self.spent_of(d)
             d.images = self.images_view(d)
             self.log_end(d, req, rep, until)
 
@@ -1174,7 +1264,7 @@ class Server:
             return False
         if req["mode"] == "live":
             try:
-                Cap(self.s.max_usd, rs.spent(d.stages) + lost).check()
+                Cap(self.s.max_usd, self.spent_of(d, lost)).check()
             except Refused:
                 return False
         return True
@@ -1185,8 +1275,11 @@ class Server:
         if isinstance(e, run_deck.RenderFailed):
             return str(e)[:600]
         if isinstance(e, SystemExit):
-            return f"the engine refused the run: {e.code}"[:600]
-        return f"{type(e).__name__}: {e}"[:600]
+            return runlog.redact(f"the engine refused the run: {e.code}")[:600]
+        said = runlog.redact(str(e).strip())   # the error's own words, scrubbed: never a Python class name in front of them (review A)
+        if not said or said == type(e).__name__:
+            return UNEXPECTED
+        return f"This step stopped: {said}"[:600]
 
     def expire(self, d: Doc, gen: int) -> None:
         """The segment ran past NAPKIN_DECK_SEGMENT_MAX_S: the document fails (retryable) and may build again; the old thread's next paid
@@ -1197,7 +1290,7 @@ class Server:
             d.expired = gen
             if d.cap is not None:
                 d.cap.stopped = DEADLINE
-            self.fail(d, DEADLINE, retryable=True)
+            self.fail(d, DEADLINE, retryable=True, kind="deadline")
             self.write_status(d)
         print(f"deck-server: {d.name}: segment past its deadline ({self.s.segment_max_s:.0f} s), let go", file=sys.stderr)
         runlog.emit(d.name, "deadline", limit_s=self.s.segment_max_s, gen=gen)
@@ -1334,7 +1427,11 @@ class Server:
     # -- the straight-through run (autopick): the engine's choices at gates 2 and 3 --
     def auto(self, d: Doc, req: dict) -> frozenset:
         """The gates this request does not hold: the one-route gate 2 (auto_gates), and with the switch on each gate the engine may pass."""
-        return auto_gates(d.stages) | frozenset(g for g in autopick.GATES if autopick.may_pass(d.stages, req, g))
+        return self.auto_at(d.stages, req)
+
+    @staticmethod
+    def auto_at(stages: Path, req: dict) -> frozenset:
+        return auto_gates(stages) | frozenset(g for g in autopick.GATES if autopick.may_pass(stages, req, g))
 
     @staticmethod
     def gate_after(req: dict, until: str) -> tuple[str | None, str | None]:
@@ -1569,6 +1666,11 @@ class Server:
             log_engine_tail(d.name, err.getvalue())
             raise
         finally:
+            cap = d.cap
+            if cap is not None and cap.over and req["mode"] == "live":
+                with self.lock:
+                    if OVER_CAP not in d.notices:   # one call took the deck past its limit: said on the page, not only in the log
+                        d.notices.append(OVER_CAP)
             if unnote:
                 unnote()
             if restore:
@@ -1656,10 +1758,12 @@ class Server:
         by side, so the model call is wrapped once while any live run is going, and the wrapper asks the cap of the run on the calling thread
         (deck stages call the model on the segment's own thread). Returns the undo for this run."""
         from . import stages
-        cap = Cap(self.s.max_usd, rs.spent(d.stages) + lost)   # lost: what this segment's failed tries spent (package 03)
+        cap = Cap(self.s.max_usd, self.spent_of(d, lost), root=d.root)   # lost: what this segment's failed tries spent (package 03); the ledger: every run's
         _RUN_CAP.cap = d.cap = cap
         if d.expired == d.gen:
             cap.stopped = DEADLINE
+        if d.cancelled == d.gen:   # asked to stop between two steps: the next step's first call is refused
+            cap.stopped, cap.stopped_kind = STOPPED, "stopped"
         with _GUARD_LOCK:
             if _GUARD["users"] == 0 or stages._call is not _GUARD["wrapper"]:
                 orig = stages._call
@@ -1679,12 +1783,12 @@ class Server:
                     except Exception as e:   # package 03: a call that failed still spent (bad replies, a repair call): the cap counts it
                         if cap:
                             u = float((getattr(e, "usage", None) or {}).get("usd") or 0)
-                            cap.add(u)
+                            cap.add(u, stage)
                             cap.lost += u
                         runlog.call_failed(stage, e, part)
                         raise
                     if cap:
-                        cap.add((usage or {}).get("usd"))
+                        cap.add((usage or {}).get("usd"), stage)   # and checked again: a call past the cap is recorded (cap.over), never silent
                     runlog.call_end(stage, usage, part)
                     return obj, usage
                 _GUARD.update(orig=orig, wrapper=call)
@@ -1722,7 +1826,7 @@ class Server:
         live = req["mode"] == "live"
         runlog.event("start", kind=req["kind"], type=picked_type(req["inputs"]), mode=req["mode"], until=until or "end", format=req.get("format"),
                      render=bool(req.get("render")), images=mode, images_why=why, cap_usd=self.s.max_usd if live else None,
-                     spent_usd=rs.spent(d.stages) if live else None, segment=gen, waited_s=round(waited, 1) if waited >= 0.5 else None)
+                     spent_usd=self.spent_of(d) if live else None, segment=gen, waited_s=round(waited, 1) if waited >= 0.5 else None)
 
     @staticmethod
     def log_where(d: Doc, e: BaseException) -> dict:
@@ -1771,7 +1875,8 @@ class Server:
                 row = jobs.get(key) or {}
                 runlog.event("runway_error", job=key, state=row.get("state"), status=row.get("status"), msg=row.get("error"))
 
-    def fail(self, d: Doc, message: str, retryable: bool, gen: int | None = None) -> None:
+    def fail(self, d: Doc, message: str, retryable: bool, gen: int | None = None, kind: str | None = None) -> None:
+        """The run failed (``kind``: cost_cap, stopped or deadline when it is one of those, so the caller can tell them apart)."""
         with self.lock:
             if gen is not None and (d.gen != gen or d.expired == gen):   # an older segment, or one let go at its deadline: not its to say
                 return
@@ -1779,6 +1884,10 @@ class Server:
             row = rs.STEP_ROW.get(cur, "inputs")
             d.state, d.held, d.pay = "failed", None, None
             d.error = {"stage": row, "message": message, "retryable": retryable}
+            if kind in ("cost_cap", "stopped", "deadline"):
+                d.error["kind"] = kind
+            if STOPPING in d.notices:
+                d.notices.remove(STOPPING)
 
     def write_status(self, d: Doc) -> None:
         try:
@@ -1829,9 +1938,9 @@ def make_handler(server: Server):
                 fn()
             except Refused as e:
                 self.json(e.status, {"error": {"type": e.kind, "message": e.message, **e.extra}})
-            except Exception as e:   # noqa: BLE001
-                traceback.print_exc()
-                self.json(500, {"error": {"type": "server_error", "message": f"{type(e).__name__}: {e}"}})
+            except Exception:   # noqa: BLE001
+                sys.stderr.write(runlog.redact(traceback.format_exc()))   # scrubbed as a segment's traceback is: no secret, no client text
+                self.json(500, {"error": {"type": "server_error", "message": SERVER_ERROR}})
 
         def do_GET(self):
             path = [unquote(x) for x in urlparse(self.path).path.strip("/").split("/")]
@@ -1850,6 +1959,9 @@ def make_handler(server: Server):
         def do_POST(self):
             def go():
                 route = urlparse(self.path).path.strip("/")
+                parts = [unquote(x) for x in route.split("/")]
+                if len(parts) == 2 and parts[0] == "cancel":   # POST /cancel/<doc>: stop the running segment at its next safe point
+                    return self.json(200, server.cancel(parts[1]))
                 if route not in ("run", "production"):
                     raise Refused(404, "not_found", "no such route")
                 n = int(self.headers.get("Content-Length") or 0)
