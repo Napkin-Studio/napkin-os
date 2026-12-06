@@ -63,6 +63,25 @@
     });
     return target;
   }
+  // The same, with the arrays at appendKeys ('review.edits') added to rather than replaced, as the host does.
+  function mergeAppending(target, patch, appendKeys) {
+    if (!appendKeys.length) return mergePatch(target, patch);
+    var rest = JSON.parse(JSON.stringify(patch)), adds = [];
+    appendKeys.forEach(function(k) {
+      var parts = k.split('.'), cur = rest;
+      for (var i = 0; i < parts.length - 1; i++) { cur = cur && typeof cur === 'object' ? cur[parts[i]] : undefined; }
+      var last = parts[parts.length - 1];
+      if (!cur || typeof cur !== 'object' || !(last in cur)) return;
+      adds.push([k, cur[last]]);
+      delete cur[last];
+    });
+    mergePatch(target, rest);
+    adds.forEach(function(a) {
+      var have = getByPath(target, a[0]);
+      setByPath(target, a[0], (Array.isArray(have) ? have : have == null ? [] : [have]).concat(a[1]));
+    });
+    return target;
+  }
 
   // patchData('dot.path', value, opts)  OR  patchData({k:v, ...}, opts) for a
   // multi-field write recorded as ONE attributed decision.
@@ -82,13 +101,17 @@
     // both (/patch-data), so a person's decision names the leaf it set and an agent step can tell which paths that person holds.
     if (Array.isArray(opts.targets) && opts.targets.length) body.targets = opts.targets;
     if (Array.isArray(opts.cites) && opts.cites.length) body.cites = opts.cites;
+    // Arrays the write adds to rather than replaces ('review.edits'): the host lays the document's array in front of the patch's
+    // items, so a write that sends only its new entry never drops one another tab wrote meanwhile.
+    var appendKeys = Array.isArray(opts.append_keys) ? opts.append_keys.filter(function(k) { return typeof k === 'string' && k; }) : [];
+    if (appendKeys.length) body.append_keys = appendKeys;
     return fetch(clanScheme + '/patch-data', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); })
       .then(function(res) {
         if (res && res.ok) {
           // The page's copy takes the patch as the host did: a JSON merge patch (nested objects merged, null removes a key). Replacing
           // each top-level key dropped its other fields: an 'Edit beats' write of run.decisions wiped run.gate on the page until a reload.
-          if (isObj) { mergePatch(window.__CLAN__.data, patchObj); }
+          if (isObj) { mergeAppending(window.__CLAN__.data, patchObj, appendKeys); }
           else { setByPath(window.__CLAN__.data, path, value); }
           window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: {} }));
         }

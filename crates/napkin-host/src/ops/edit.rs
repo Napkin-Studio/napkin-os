@@ -316,10 +316,61 @@ impl PatchData {
     }
 }
 
+/// The document's `shared/data.yaml` as JSON (an empty object when it has none).
+fn data_of(doc: &Document) -> Value {
+    doc.clan()
+        .read_entry("shared/data.yaml")
+        .ok()
+        .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
+        .and_then(|y| serde_json::to_value(y).ok())
+        .unwrap_or(Value::Object(Default::default()))
+}
+
+/// Resolve the dotted keys of `append_keys` (`review.edits`) against `existing`:
+/// the patch's value at that path becomes the array the document holds there
+/// with the patch's items after it (one item, or each of an array's). Returns
+/// the top-level keys, which the SDK appends itself. A dotted key the patch
+/// does not reach is dropped; one that crosses a non-object is dropped too.
+pub(crate) fn nested_appends(
+    existing: &Value,
+    patch: &mut Value,
+    keys: Vec<String>,
+) -> Vec<String> {
+    let mut top = Vec::new();
+    for key in keys {
+        if !key.contains('.') {
+            top.push(key);
+            continue;
+        }
+        let path: Vec<&str> = key.split('.').collect();
+        if path.iter().any(|seg| seg.is_empty()) {
+            continue;
+        }
+        let Some(slot) = path
+            .iter()
+            .try_fold(&mut *patch, |v, seg| v.as_object_mut()?.get_mut(*seg))
+        else {
+            continue;
+        };
+        let mut have: Vec<Value> = path
+            .iter()
+            .try_fold(existing, |v, seg| v.get(*seg))
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        match std::mem::take(slot) {
+            Value::Array(items) => have.extend(items),
+            other => have.push(other),
+        }
+        *slot = Value::Array(have);
+    }
+    top
+}
+
 /// `POST /patch-data` — structured write to `shared/data.yaml`, recorded in the
 /// decision chain when the body names an agent (the provenance-native human/AI
 /// co-author write path).
-pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Outcome> {
+pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult<Outcome> {
     // A document with facts or findings members has a host-owned projection
     // of them in its data (Contract 3 §5). No agent or human patch writes it —
     // it is rebuilt from the members, never edited.
@@ -332,6 +383,14 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Out
     // (Contract 4 §5.2): what it was spun off from, never edited in the child.
     if input.keys.iter().any(|k| k == UPSTREAM_KEY) {
         return Err(upstream_read_only(doc.clan(), upstream_named(&input.patch)));
+    }
+    // A dotted append key (`review.edits`) names an array inside an object.
+    // The SDK appends only at the top level, so the host lays the document's
+    // array there now in front of the patch's items: a write that sends only
+    // its new entry never replaces an entry another tab wrote meanwhile.
+    if input.append_keys.iter().any(|k| k.contains('.')) {
+        let existing = data_of(doc);
+        input.append_keys = nested_appends(&existing, &mut input.patch, input.append_keys);
     }
     // No-op guard: if applying the patch changes nothing, skip entirely — no
     // rewrite, no decision-chain entry. Stops redundant "edits" (e.g. opening
