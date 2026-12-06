@@ -384,15 +384,19 @@ def type_offers() -> dict:
     return {"recipes": profiles.recipes_on(), "offered": profiles.offered()}
 
 
-def out_key(inp: dict) -> str:
-    """What the out folder is keyed by beyond the stages: the text mode and the pinned slides. They change the repair loop's output, not a stage's, so a
-    change gives a new out folder and the paid stages stay cached. Empty when neither is set (the folder is plain ``out``)."""
+def out_key(inp: dict, review: dict | None = None) -> str:
+    """What the out folder is keyed by beyond the stages: the text mode, the pinned slides and (package 64) the person's changes on built slides
+    (``review.edits``, from the request's ``review``). They change what the runner does after the stages, not a stage, so a change gives a new
+    out folder and the paid stages stay cached. Empty when none is set (the folder is plain ``out``)."""
     rv = inp.get("review") if isinstance(inp.get("review"), dict) else {}
     pins = sorted(str(k) for k in (rv.get("pinned") or ()))   # a dict of slide ids, or a list of them
     tm = inp.get("text_mode") if inp.get("text_mode") in ("condense", "preserve") else ""
-    if not tm and not pins:
+    edits = (review or {}).get("edits") if isinstance(review, dict) else None
+    eh = hashlib.sha256(json.dumps(edits, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12] if isinstance(edits, list) and edits else ""
+    if not tm and not pins and not eh:
         return ""
-    return hashlib.sha256(json.dumps({"t": tm, "pins": pins}, sort_keys=True).encode()).hexdigest()[:8]
+    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {})}   # without edits the key is as before, so earlier out folders stay theirs
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:8]
 
 
 def validate_request(body: dict, settings: Settings) -> dict:
@@ -795,7 +799,7 @@ class Server:
             if d.running():   # one segment per document: the next one starts from what this one writes
                 raise Refused(409, "job_state", "this deck is already building: wait for the step under way to finish")
             d.folder = self.s.data / req["doc"] / inputs_key(req["inputs"], req)
-            d.out_tag = out_key(req["inputs"])
+            d.out_tag = out_key(req["inputs"], req.get("review"))
             d.stages.mkdir(parents=True, exist_ok=True)
             d.req, d.notices, d.error, d.pay = req, [], None, None
             if req.get("doc_only"):   # package 60: no prompt, a readable document: the page says what the deck is built from
@@ -1436,11 +1440,13 @@ class Server:
         # package 53: each picture a person approved in place (review.images), stamped on every build whether or not pictures can be made here
         yes = (req.get("review") or {}).get("images") if isinstance(req.get("review"), dict) else None
         yes = yes if isinstance(yes, dict) and yes else None
-        if pinned or swaps or pics or yes:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them) and the picture actions
+        edits = (req.get("review") or {}).get("edits") if isinstance(req.get("review"), dict) else None   # package 64: the person's changes on built slides
+        edits = edits if isinstance(edits, list) and edits else None
+        if pinned or swaps or pics or yes or edits:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
             rv = d.out / "review.json"
             rv.parent.mkdir(parents=True, exist_ok=True)
             rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
-                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {})}))
+                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {})}))
             argv += ["--review", str(rv)]
         if req.get("approver") and not until:   # only the deck's picture approver's yes is stamped (images.stamp_review), pictures made here or not
             argv += ["--approver", req["approver"]]
