@@ -170,3 +170,13 @@ def test_only_our_own_pictures_are_fetched():
     h = harness()
     images, _ = _seen(h, "frame", {"anchorFrame": {**IMAGE, "url": "https://elsewhere.test/x.png"}})
     assert images == []
+
+
+def test_the_edited_picture_is_carded_as_current_for_the_history():
+    from test_cards import CARD, CardWire, maker
+    h = harness()
+    dex(h, FILL)
+    h.relay.cards = maker(h.blobs, CardWire())
+    tok = h.as_person()
+    job = post(h, tok, {"text": "a red scarf", "image": IMAGE, "mask": MASK, "region": REGION})
+    assert {"tag": "current", "sha256": IMAGE["sha256"], "kind": CARD["kind"], "card": CARD["card"]} in job["director"]["cards"]
