@@ -1893,7 +1893,8 @@ def main(argv=None):
             deck["meta"]["built_from"] = {**deck["meta"]["built_from"], "territory_run": {
                 "file": frames["run"]["file"], "sha256_12": frames["run"]["sha256_12"], "frames_version": frames.get("version"),
                 "same_brief": frames["run"]["same_brief"]}}
-        rep["pictures"] = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": held, "review": stamped}
+        rep["pictures"] = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": held, "review": stamped,
+                           "approval": images.approval_counts(deck, review, a.approver)}   # package 53: approved in place, and what a client file leaves out
         post = pc.check(deck, a.pictures or "none", ptypes)
         spent, cap, _ = _picture_room(a, inp, deck)
         auto = a.images == "auto"

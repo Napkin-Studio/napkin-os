@@ -1596,6 +1596,38 @@ def approval_names_asset(im: dict) -> bool:
     return isinstance(a, dict) and a.get("decision") == "approve" and bool(a.get("by")) and bool(a.get("at")) and a.get("asset") == im.get("asset")
 
 
+def approval_counts(deck: dict, review: dict | None = None, approver: str | None = None) -> dict:
+    """Package 53 (owner, 2026-12-06: a picture is approved in place, on its slide): the pictures a person approves, counted for Review and
+    the client-file line, ``{approved, of, held, not_taken}``. ``of``: the pictures a review render draws on the presented slides (a designed
+    panel is no picture and needs no yes); ``approved``: those a client render draws (stamp_review stamped them); ``held``: the rest, which a
+    client render leaves out until they are approved. ``not_taken``: ``{"<slide>.<slot>": why}`` for each picture a person approved for its
+    own asset (``review.images``) that this build could not stamp, so Review can say so instead of showing it approved."""
+    shown = set(presented(deck))
+    review_draws = {k: im for k, im in drawn(deck, "review").items() if k[0] in shown and not is_panel(im)}
+    client_draws = drawn(deck, "client")
+    imgs = (review or {}).get("images") if isinstance(review, dict) else None
+    imgs = imgs if isinstance(imgs, dict) else {}
+    assets = deck.get("assets") or {}
+    not_taken = {}
+    for (sid, slot), im in sorted(review_draws.items()):
+        d = (imgs.get(sid) or {}).get(slot) if isinstance(imgs.get(sid), dict) else None
+        if (sid, slot) in client_draws or not isinstance(d, dict) or d.get("decision") != "approve" or d.get("asset") != im.get("asset"):
+            continue
+        if not (approver and APPROVER.match(approver)):
+            why = "this deck names no picture approver, so no approval is taken"
+        elif d.get("by") != approver:
+            why = f"pictures on this deck are approved by {approver.removeprefix('human:')}"
+        elif not d.get("at"):
+            why = "the approval says no time"
+        elif (im.get("guards") or {}).get("safe_messaging") is not None and not ((assets.get(im.get("asset")) or {}).get("guard") or {}).get("checked"):
+            why = "the safe-messaging check has not looked at this picture yet"
+        else:
+            why = "this picture cannot be approved as it is"
+        not_taken[f"{sid}.{slot}"] = why
+    n_ok = sum(1 for k in review_draws if k in client_draws)
+    return {"approved": n_ok, "of": len(review_draws), "held": len(review_draws) - n_ok, "not_taken": not_taken}
+
+
 def wipe_outputs(out_dir: Path) -> None:
     """Remove what an earlier build left in a reused ``--out`` that could hold a picture: assets/, hyperframes/, png/ and the PDF. A build never
     ships bytes from another build (a client render into a folder an earlier review render used must hold no unapproved picture)."""

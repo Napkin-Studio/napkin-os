@@ -1242,12 +1242,17 @@ class Server:
         pinned = inp["review"].get("pinned") if isinstance(inp.get("review"), dict) else None
         pics = (req.get("review") or {}).get("pictures") if isinstance(req.get("review"), dict) else None
         pics = pics if isinstance(pics, dict) and pics else None
-        if pinned or swaps or pics:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them) and the picture actions
+        # package 53: each picture a person approved in place (review.images), stamped on every build whether or not pictures can be made here
+        yes = (req.get("review") or {}).get("images") if isinstance(req.get("review"), dict) else None
+        yes = yes if isinstance(yes, dict) and yes else None
+        if pinned or swaps or pics or yes:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them) and the picture actions
             rv = d.out / "review.json"
             rv.parent.mkdir(parents=True, exist_ok=True)
             rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
-                                      **({"pictures": pics} if pics else {})}))
+                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {})}))
             argv += ["--review", str(rv)]
+        if req.get("approver") and not until:   # only the deck's picture approver's yes is stamped (images.stamp_review), pictures made here or not
+            argv += ["--approver", req["approver"]]
         if not until and req["kind"] != "investor":   # deck-picture-controls: each slot's versions live per document, so a rebuild keeps them
             (d.root / "images").mkdir(parents=True, exist_ok=True)
             argv += ["--pictures-store", str(d.root / "images")]
@@ -1368,8 +1373,6 @@ class Server:
             rv = root / "review.json"
             rv.write_text(json.dumps(req["review"], ensure_ascii=False))
             argv += ["--review", str(rv)]
-        if req.get("approver"):
-            argv += ["--approver", req["approver"]]
         plan = rs.read_json(root / "images" / "plan.json") or {}
         for h in plan.get("heroes") or {}:   # every run asks again for the final pictures the last plan was asked for, so the hero card is on a plain run too
             argv += ["--hero", h]
