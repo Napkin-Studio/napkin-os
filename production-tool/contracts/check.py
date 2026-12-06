@@ -121,6 +121,27 @@ def timeline_rules(doc: dict) -> list[str]:
     return problems
 
 
+def layer_stack_rules(doc: dict) -> list[str]:
+    """Layer stacks (features/delayering.clan): each map's keys are ids (document_rules), every layer's stack is
+    there, a stack holds 25 layers at most (the background and 24) and no two of its layers share a rank."""
+    problems = document_rules(doc)
+    stacks = doc.get("layer_stacks") or {}
+    seen: dict[str, dict[str, str]] = {}
+    for lid, layer in (doc.get("stack_layers") or {}).items():
+        sid = layer.get("stack_id")
+        if sid not in stacks:
+            problems.append(f"stack_layers[{lid}]: its stack {sid} is not in the document")
+            continue
+        ranks = seen.setdefault(sid, {})
+        if layer.get("rank") in ranks:
+            problems.append(f"stack_layers[{lid}]: rank {layer['rank']} is also {ranks[layer['rank']]}'s")
+        ranks[layer.get("rank")] = lid
+    for sid, ranks in seen.items():
+        if len(ranks) > 25:
+            problems.append(f"layer_stacks[{sid}]: {len(ranks)} layers, over the 25 a stack holds")
+    return problems
+
+
 sys.path.insert(0, str(HERE))
 import pricing  # noqa: E402  (contracts/pricing.py, standard library only)
 
@@ -218,6 +239,10 @@ CASES = [
     ("examples/director.*.json", "director.schema.json", "", None),
     ("examples/customdata.*.json", "customdata.schema.json", "", None),
     ("examples/document*.json", "document.schema.json", "", document_rules),
+    ("examples/layer-stack.*.json", "layer-stack.schema.json", "", layer_stack_rules),
+    ("examples/layer-placement.*.json", "layer-stack.schema.json", "#/$defs/placement", None),
+    ("examples/delayer-input.*.json", "layer-stack.schema.json", "#/$defs/delayerInput", None),
+    ("examples/delayer-result.*.json", "layer-stack.schema.json", "#/$defs/delayerResult", None),
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
@@ -235,6 +260,9 @@ INVALID_TARGETS = {
     "question": ("common.schema.json", "#/$defs/question", None),
     "director": ("director.schema.json", "", None),
     "config": ("config.schema.json", "", None),
+    "layer-stack": ("layer-stack.schema.json", "", layer_stack_rules),
+    "layer-placement": ("layer-stack.schema.json", "#/$defs/placement", None),
+    "delayer-input": ("layer-stack.schema.json", "#/$defs/delayerInput", None),
 }
 
 failures = 0
