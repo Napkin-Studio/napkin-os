@@ -1079,6 +1079,10 @@
               "why": {
                 "type": "string"
               },
+              "note": {
+                "type": "string",
+                "description": "A partial read, said plainly (for example only an oversized file's words were read)."
+              },
               "pages": {
                 "type": "integer"
               }

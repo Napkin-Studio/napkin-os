@@ -2044,9 +2044,9 @@ var DeckLogic = (function () {
   }
 
   /**
-   * Package 58: the attached files the deck can read here. The host keeps an attached file as an asset and never hands its bytes to the
-   * build, so a plain-text file's text is kept with its entry (inputs.documents[].text) and goes to the engine as a source. Other files
-   * (PDF, Word, PowerPoint, pictures) are listed but not read; Start says so. DOC_TEXT_MAX caps one file's text in the document.
+   * Package 58: a plain-text file's text is kept with its entry (inputs.documents[].text) and goes to the engine as a source. Package 61:
+   * any other file (PDF, Word, PowerPoint, Excel, pictures) reaches the engine as the bytes the host sends with build_deck; run.documents
+   * says which the deck read (docStatus). DOC_TEXT_MAX caps one file's text in the document.
    */
   var DOC_TEXT_MAX = 120000;
   function isTextDoc(name, type) {
@@ -2059,6 +2059,16 @@ var DeckLogic = (function () {
   }
   /** True when the deck reads this attached document (its text is kept with it). */
   function docRead(x) { return !!(isObj(x) && typeof x.text === 'string' && x.text.trim()); }
+  /** Package 61: the host now sends an attached file's bytes with the build, so the deck reads these kinds of file (engine inputs.check_doc). */
+  function canReadDoc(name) {
+    return /\.(pdf|docx|pptx|xlsx|txt|text|md|markdown|csv|tsv|eml|png|jpe?g|webp|gif|bmp)$/i.test(String(name || ''));
+  }
+  /** Package 61: what the last build said of one attached file (run.documents): { read, why?, note? }, or null before a build. */
+  function docStatus(data, name) {
+    var list = data && isObj(data.run) && Array.isArray(data.run.documents) ? data.run.documents : [];
+    for (var i = 0; i < list.length; i++) if (isObj(list[i]) && list[i].name === name) return list[i];
+    return null;
+  }
 
   /** The documents a person attached, as a name list: inputs.documents, else the document's materials. A kept text stays with its entry. */
   function documentsOf(data) {
@@ -3704,7 +3714,7 @@ var DeckLogic = (function () {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -4760,9 +4770,12 @@ var DeckBooth = (function () {
     var hasText = !!String(text).trim();
     var docList = docs.length ? docs.map(function (x) {
       return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') +
-        // package 58: only a plain-text file's words reach the deck here; any other file is listed, and Start says it is not read
-        (L.docRead(x) ? '' : '<div class="note" data-doc-unread>' + (L.isTextDoc(x.name) ? 'The deck cannot read this copy. Attach the file again and its words go in.'
-          : 'The deck cannot read this file yet. Attach it as a .txt or .md file, or paste what matters into the prompt.') + '</div>') + '</div></div>';
+        // package 61: the build reads PDF, Word, PowerPoint, Excel, email, pictures and text; after a build, what it read and why it could not
+        (function (st) {
+          if (st && st.read === false) return '<div class="note" data-doc-unread>Could not read ' + esc(x.name) + ': ' + esc(st.why || 'the deck could not open it') + '</div>';
+          if (st && st.read) return '<div class="note" data-doc-read>Read' + (st.note ? ': ' + esc(st.note) : '') + '</div>';
+          return L.docRead(x) || L.canReadDoc(x.name) ? '' : '<div class="note" data-doc-unread>The deck cannot read this kind of file. Save it as PDF, Word (.docx) or PowerPoint (.pptx), or paste what matters into the prompt.</div>';
+        })(L.docStatus(s.raw, x.name)) + '</div></div>';
     }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
     return '<main class="start"><div>' +
       '<div class="eyebrow">New deck</div>' +

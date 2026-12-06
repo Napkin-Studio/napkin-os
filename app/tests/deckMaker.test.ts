@@ -70,6 +70,8 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   isTextDoc(name: unknown, type: unknown): boolean
   docEntry(name: string, text: unknown): { name: string; text?: string }
   docRead(x: unknown): boolean
+  canReadDoc(name: unknown): boolean
+  docStatus(data: unknown, name: string): { name: string; read: boolean; why?: string; note?: string } | null
   builtFrom(inputs: unknown, upstream: unknown, documents: unknown, type?: string | null, projection?: unknown): { tier: string; documents: string[]; brief: boolean; research: boolean }
   describeBuiltFrom(bf: unknown, hasPrompt?: boolean): { line: string; missing: string[] }
   canBuild(inputs: unknown, upstream: unknown, documents: unknown, projection?: unknown): { ok: boolean; message: string }
@@ -1089,12 +1091,25 @@ test('docEntry keeps words only for a text file within the cap; isTextDoc reads 
 })
 
 test('Start says which attached files the deck cannot read, and the Built from line names the documents', () => {
-  const h = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate' }, documents: [{ name: 'zestcrate-brief.txt', text: 'Brief words' }, { name: 'rate-card.pdf' }] } }).app.innerHTML
-  assert.equal((h.match(/data-doc-unread/g) || []).length, 1, 'only the PDF is marked')
-  assert.match(h, /rate-card\.pdf<\/div><div class="note" data-doc-unread>The deck cannot read this file yet/)
-  assert.match(h, /Built from: your prompt, 2 documents \(zestcrate-brief\.txt, rate-card\.pdf\)/)
-  const old = mount({ inputs: { prompt: { text: 'Pitch' }, documents: [{ name: 'notes.txt' }] } }).app.innerHTML   // attached before its words were kept
-  assert.match(old, /data-doc-unread>The deck cannot read this copy\. Attach the file again/)
+  // package 61: the host sends a PDF, Word or PowerPoint file's bytes with the build, so only a kind the deck cannot open is marked before a build
+  const h = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate' }, documents: [{ name: 'zestcrate-brief.txt', text: 'Brief words' }, { name: 'rate-card.pdf' },
+    { name: 'brief.docx' }, { name: 'board.pptx' }, { name: 'pitch.key' }] } }).app.innerHTML
+  assert.equal((h.match(/data-doc-unread/g) || []).length, 1, 'only the Keynote file is marked')
+  assert.match(h, /pitch\.key<\/div><div class="note" data-doc-unread>The deck cannot read this kind of file\. Save it as PDF, Word \(\.docx\) or PowerPoint \(\.pptx\)/)
+  assert.doesNotMatch(h, /rate-card\.pdf<\/div><div class="note"/, 'a PDF is no longer called unreadable')
+  assert.match(h, /Built from: your prompt, 5 documents/)
+  const two = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate' }, documents: [{ name: 'zestcrate-brief.txt', text: 'Brief words' }, { name: 'rate-card.pdf' }] } }).app.innerHTML
+  assert.match(two, /Built from: your prompt, 2 documents \(zestcrate-brief\.txt, rate-card\.pdf\)/)
+  // after a build: what the engine read, and why not for a file it could not (run.documents)
+  const after = mount({ inputs: { prompt: { text: 'Pitch' }, documents: [{ name: 'rate-card.pdf' }, { name: 'locked.pdf' }, { name: 'board.pptx' }] },
+    run: { documents: [{ name: 'rate-card.pdf', read: true }, { name: 'locked.pdf', read: false, why: 'it is password-protected: save a copy without the password' },
+      { name: 'board.pptx', read: true, note: 'it is over 10 MB, so only its words are read' }] } }).app.innerHTML
+  assert.match(after, /rate-card\.pdf<\/div><div class="note" data-doc-read>Read<\/div>/)
+  assert.match(after, /locked\.pdf<\/div><div class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password<\/div>/)
+  assert.match(after, /board\.pptx<\/div><div class="note" data-doc-read>Read: it is over 10 MB, so only its words are read<\/div>/)
+  assert.equal(L.canReadDoc('Brief.DOCX'), true); assert.equal(L.canReadDoc('rates.xlsx'), true); assert.equal(L.canReadDoc('old.doc'), false)
+  assert.equal(L.docStatus({ run: { documents: [{ name: 'a.pdf', read: false, why: 'x' }] } }, 'a.pdf')?.why, 'x')
+  assert.equal(L.docStatus({}, 'a.pdf'), null)
   assert.equal(L.describeBuiltFrom({ tier: 'prompt+documents', documents: ['zestcrate-brief.txt'], brief: false, research: false }, true).line,
     'Built from: your prompt, 1 document (zestcrate-brief.txt)')
   assert.equal(L.describeBuiltFrom({ tier: 'prompt+documents', documents: ['a', 'b', 'c', 'd'], brief: false, research: false }, true).line,
