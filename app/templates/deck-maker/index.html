@@ -5223,6 +5223,7 @@ var DeckSources = (function () {
     render();
     if (!configured) return;
     if (stored()) { PENDING_BUILD = false; resumeBuild(); return; }   // a job this page started before a reload: follow it
+    if (HOST_JOBS.length) { PENDING_BUILD = false; resumeHostJobs(HOST_JOBS); return; }   // one the host says is running on this document
     if (PENDING_BUILD || approvedWaiting(d().run)) { PENDING_BUILD = false; startBuild(); }
   }
   /** A gate the person approved that the engine never picked up (UAT round 4 F37: approved before the page reached the engine, the
@@ -5359,6 +5360,22 @@ var DeckSources = (function () {
     JOB = { id: id, state: 'running', delay: 900, t: 0, error: null, doc: docId() };
     pollBuild();
   }
+  // Review A, item 2: a second tab (or the document opened again mid-build) has no job id of its own: the frame is sandboxed without
+  // allow-same-origin, so sessionStorage holds nothing there, and the page said Building forever. The shell hands the page this
+  // document's unsettled jobs, from the host's RunTracker (clan:jobs {jobs}, src/shell/openJobs.ts, as Brief takes them), on every load
+  // and whenever they change: a tab following no job picks up the newest and polls it as its own, so the build lands here too.
+  var HOST_JOBS = [];
+  function resumeHostJobs(ids) {
+    HOST_JOBS = (Array.isArray(ids) ? ids : []).filter(function (x) { return typeof x === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(x); });
+    if (!HOST_JOBS.length || (JOB && BUSY_JOB[JOB.state]) || !mwOn() || !(window.clan && window.clan.apiProxy)) return;
+    JOB = { id: HOST_JOBS[HOST_JOBS.length - 1], state: 'running', delay: 900, t: 0, error: null, doc: docId(), resumed: true };
+    pollBuild();
+  }
+  window.addEventListener('message', function (e) {
+    var m = e && e.data;
+    if (!m || m.type !== 'clan:jobs' || (window.parent && e.source !== window.parent)) return;
+    resumeHostJobs(m.jobs);
+  });
 
   /** A run as the screens read it: stages and approvals are always there, whatever a write or the engine left (UAT 2026-11-22:
    *  after an Edit or a Retry at a gate the page threw "reading 'map'" in Build and Approve did nothing until a reload). */
@@ -8468,12 +8485,12 @@ var DeckSources = (function () {
       var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
       var pt = L.pictureActionPatch(ref, a.picact, picOpts, 'human:' + (id || 'you'), picAt);
       if (!pt) { toast(a.picact === 'change' ? 'Say what to change.' : 'That cannot be done to this picture.'); return render(); }
-      put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
+      var picSaved = put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
       view.picTray = null; view.picReplace = false; view.picSent = a.picact;
       if (a.picact === 'change') view.picWords = '';
       PICS_KEY = null;
       toast({ try_again: 'Sent. A new picture is on its way.', change: 'Sent. The changed picture comes back to apply or discard.', final: 'Sent. The final picture is on its way.' }[a.picact] || 'Done. The deck builds again with it.');
-      startBuild();
+      thenBuild(picSaved);
       return render();
     };
     if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(sendWith, function () { sendWith(null); });
@@ -8931,12 +8948,18 @@ var DeckSources = (function () {
       if (mwOn()) {
         // The inputs are in the document before the engine reads it; the engine is started once they are.
         toast('Saved. The deck is starting: it stops at the first sign-off and waits for you.');
-        Promise.resolve(saved).then(startBuild);
+        Promise.resolve(saved).then(function (ok) {   // a refused save never leaves the person on Build with nothing running
+          if (ok === false) { view.screen = 'start'; render(); toast('Not started: your prompt was not saved, so the deck builder was not asked. Press Build deck again.', true); return; }
+          startBuild();
+        });
         return;
       }
       if (!mwKnown()) {   // asked before the engine answered (UAT round 4): it starts the moment the engine is on, never skipped
         PENDING_BUILD = true;
-        Promise.resolve(saved).then(function () { if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); } });
+        Promise.resolve(saved).then(function (ok) {
+          if (ok === false) { PENDING_BUILD = false; view.screen = 'start'; render(); toast('Not started: your prompt was not saved, so the deck builder was not asked. Press Build deck again.', true); return; }
+          if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); }
+        });
         toast('Saved. Connecting to the deck builder: the build starts as soon as it answers.');
         render();
         return;

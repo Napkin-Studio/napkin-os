@@ -64,7 +64,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => 
 const middleware = (configured: boolean) => (url: string) =>
   Promise.resolve(String(url).endsWith('/middleware') ? { ok: true, json: () => Promise.resolve({ configured }) } : { ok: false, json: () => Promise.resolve(null) })
 const reply = (state: string, extra: Fx = {}) => ({ ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'build_deck', job: { id: 'job_1', state, ...extra }, change: null } })
-function mount(data: Fx, opts: { mw?: boolean; replies?: unknown[] } = {}) {
+function mount(data: Fx, opts: { mw?: boolean; replies?: unknown[]; save?: unknown } = {}) {
   const writes: { obj: Fx; action: string }[] = [], calls: Fx[] = [], handlers: Record<string, ((e: unknown) => void)[]> = {}
   const app = { innerHTML: '' }
   const cls = new Set<string>()
@@ -73,8 +73,9 @@ function mount(data: Fx, opts: { mw?: boolean; replies?: unknown[] } = {}) {
   const docu = { getElementById: (id: string) => els[id] ?? null, addEventListener: (t: string, f: (e: unknown) => void) => { (handlers[t] ||= []).push(f) },
     createElement: () => ({ id: '', textContent: '' }), head: { appendChild() {} }, title: '', querySelector: () => ({ focus() {} }) }
   const replies = opts.replies || [reply('running')]
-  const win = { __CLAN__: { data }, addEventListener: () => {},
-    clan: { patchData: (obj: Fx, o: { action: string }) => { writes.push({ obj, action: o.action }); return Promise.resolve() },
+  const winOn: Record<string, ((e: unknown) => void)[]> = {}
+  const win = { __CLAN__: { data }, addEventListener: (t: string, f: (e: unknown) => void) => { (winOn[t] ||= []).push(f) },
+    clan: { patchData: (obj: Fx, o: { action: string }) => { writes.push({ obj, action: o.action }); return Promise.resolve(opts.save ?? undefined) },
       apiProxy: (kind: string, p: { task: string; input: Fx }) => {   // the build's own calls are recorded and answered in turn; the deck's files are not on this host
         if (p.task !== 'build_deck' && p.task !== 'job_status') return Promise.reject(new Error('no file'))
         calls.push(plain({ kind, task: p.task, input: p.input }))
@@ -89,7 +90,9 @@ function mount(data: Fx, opts: { mw?: boolean; replies?: unknown[] } = {}) {
   vm.runInContext(src, ctx)
   const click = (attrs: Record<string, string>) => handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: attrs, id: '' }) } }))
   const poll = () => { const t = timers.splice(0); t.forEach(f => f()) }
-  return { app, writes, calls, click, poll, toastEl, toastOn: () => cls.has('on') }
+  const message = (m: unknown) => (winOn.message || []).forEach(f => f({ data: m, source: undefined }))
+  const clickId = (id: string) => handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: {}, id }) } }))
+  return { app, writes, calls, click, clickId, poll, message, toastEl, toastOn: () => cls.has('on') }
 }
 const booth = (h: string) => /<aside class="side booth" id="booth"[^>]*>([\s\S]*?)<\/aside><\/main>/.exec(h)?.[1] ?? ''
 /** The row's state and what it holds: from its opening tag to the Booth's next block (the main button's, always drawn after it). */
@@ -237,4 +240,38 @@ test('UX review 4: a slide or part view and the Downloads fold carry Update the 
   none.click({ sel: 'slide:s02' })
   assert.equal(foot(none.app.innerHTML), null)
   assert.equal(none.app.innerHTML.includes('data-update-files-dl'), false)
+})
+
+test('Review A item 2: a second tab mid-build picks the running job up from the host (clan:jobs) and follows it to the end', async () => {
+  const d = edited(1)
+  d.run = { ...d.run, state: 'building', stages: [{ id: 'final', status: 'now' }] }
+  const m = mount(d, { mw: true, replies: [reply('running'), reply('done')] })
+  await settle()
+  assert.deepEqual(m.calls, [], 'no job id of its own: nothing to poll yet')
+  m.message({ type: 'clan:jobs', jobs: ['job_7'] })
+  await settle()
+  assert.deepEqual(m.calls, [{ kind: 'middleware', task: 'job_status', input: { job_id: 'job_7' } }], 'the host’s running job, polled as this tab’s own')
+  m.poll(); await settle()
+  assert.equal(m.calls.length, 2, 'and followed until it is done')
+  m.message({ type: 'clan:jobs', jobs: ['job_7'] })
+  m.message({ type: 'not jobs', jobs: ['job_8'] })
+  await settle()
+  assert.equal(m.calls.length, 3, 'heard again once it ended: one more look, never a loop')
+  // junk ids are never polled
+  const j = mount(d, { mw: true })
+  await settle()
+  j.message({ type: 'clan:jobs', jobs: ['../x y', 7, null] })
+  await settle()
+  assert.deepEqual(j.calls, [])
+})
+
+test('a Build deck whose save the host refused goes back to Start with a plain line, and asks the deck builder nothing', async () => {
+  const d = doc({ run: { state: 'draft', stages: [], gate: null, approvals: {} }, deck: { order: [], slides: {} } })
+  const m = mount(d, { mw: true, save: { ok: false, error: 'the document is read-only' } })
+  await settle()
+  m.clickId('build')
+  await settle()
+  assert.deepEqual(m.calls, [], 'not started')
+  assert.match(m.toastEl.textContent, /^Not (started|saved)/)
+  assert.equal(/<main class="build/.test(m.app.innerHTML), false, 'not left on Build with nothing running')
 })

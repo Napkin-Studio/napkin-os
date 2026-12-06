@@ -4778,6 +4778,7 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   const w = m.writes.find(x => x.action.startsWith('picture apply'))!
   assert.deepEqual(plain((w.obj as any).review.pictures[`${sid}.picture`]).version, 2) // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal((w.obj as any).review.pictures[`${sid}.picture`].by, 'human:you', 'no signed-in person: still a person, never a bare word') // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (let i = 0; i < 6; i++) await Promise.resolve()   // once the host has the action (a refused one starts nothing)
   assert.ok(asked.includes('build_deck'), 'the build is asked for at once')
   m.click({ act: 'fullscreen' })
   assert.ok(m.app.innerHTML.startsWith('<main class="present full"'))
