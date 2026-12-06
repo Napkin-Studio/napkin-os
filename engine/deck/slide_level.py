@@ -37,6 +37,8 @@ LEDGER = "slide_again.json"
 #: The longest note a Make this slide again carries.
 NOTE_MAX = 600
 _SID = re.compile(r"s\d{2,3}")
+#: slide id -> [(before, after)] of the headline edits in this build's request; set by run() and read by _find.
+_HEADS: dict = {}
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
 _FIELD = re.compile(r"b(\d+)(?:\.(from|to)|\.i(\d+)|\.r(\d+)\.c(\d+))?")
 
@@ -59,7 +61,13 @@ def request(review) -> dict:
     edits = [e for e in rv.get("edits") or [] if isinstance(e, dict) and (slide_level_entry(e)
              or (e.get("op") == "undo" and _SID.fullmatch(str(e.get("part") or ""))))]
     moves = [m for m in rv.get("appendix") or [] if isinstance(m, dict)]
-    return {**({"edits": edits} if edits else {}), **({"appendix": moves} if moves else {})}
+    # The page names a slide by the headline it shows, which a person's hand edit may have changed: the built deck still holds the
+    # headline it was built with here (this runs before slide_edit), so both ends of each headline edit are kept to find the slide.
+    heads = [{"slide": str(e["part"])[:-6], "before": str(e.get("before") or "").strip()[:300], "after": str(e.get("after") or "").strip()[:300]}
+             for e in rv.get("edits") or [] if isinstance(e, dict) and str(e.get("part") or "").endswith(".title")
+             and _SID.fullmatch(str(e["part"])[:-6]) and e.get("op") in ("words", "rewrite", "undo")
+             and isinstance(e.get("before"), str) and isinstance(e.get("after"), str)]
+    return {**({"edits": edits} if edits else {}), **({"appendix": moves} if moves else {}), **({"title_edits": heads} if heads else {})}
 
 
 def read(path) -> dict:
@@ -99,7 +107,10 @@ def _find(deck: dict, sid: str, title: str) -> str | None:
     """The slide an entry names: its id when that slide still has the title it had when asked (a deck built again from the same
     stages numbers its slides the same way), else the one slide with that title; None when neither holds."""
     slides = deck.get("slides") or {}
-    same = lambda x: str((slides.get(x) or {}).get("title") or "").strip()[:300] == title[:300]   # noqa: E731  (the page keeps 300 characters)
+    # a headline the person edited by hand is the same slide: the built title is one end of that edit, the title asked with the other
+    same = lambda x: (str((slides.get(x) or {}).get("title") or "").strip()[:300] == title[:300]   # noqa: E731  (the page keeps 300 characters)
+                      or any(title[:300] in (h[0], h[1]) and str((slides.get(x) or {}).get("title") or "").strip()[:300] in (h[0], h[1])
+                             for h in _HEADS.get(x, ())))
     if sid in slides and (not title or same(sid)):
         return sid
     hits = [x for x in deck.get("order") or [] if title and same(x)]
@@ -321,6 +332,10 @@ def run(path, deck: dict, stages, live: bool, profile: dict | None = None) -> di
     """Both actions on a built deck, after stage e: Make this slide again first (it finds slides in the story's order), then the moves.
     Records what happened on the deck (meta.slide_again, meta.appendix_moves) for the page. Returns the report's line."""
     req = read(path)
+    _HEADS.clear()
+    for h in req.get("title_edits") or []:
+        if isinstance(h, dict) and _SID.fullmatch(str(h.get("slide") or "")):
+            _HEADS.setdefault(h["slide"], []).append((str(h.get("before") or "")[:300], str(h.get("after") or "")[:300]))
     edits = [x for x in (_clean_edit(e) for e in req.get("edits") or []) if x]
     moves = [x for x in (_clean_move(m) for m in req.get("appendix") or []) if x]
     rep: dict = {}

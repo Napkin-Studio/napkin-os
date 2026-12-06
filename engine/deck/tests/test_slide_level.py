@@ -153,11 +153,33 @@ def test_every_number_kept_or_the_slide_keeps_its_words(tmp_path, monkeypatch):
     assert deck == _deck() and rows[0]["status"] == "refused" and rows[0]["message"] == slide_level.NUMBERS_WHY
 
 
+def test_a_slide_whose_headline_the_person_edited_is_still_found_for_a_move(cap_on, tmp_path):
+    """The page names a slide by the headline it shows (the person's own words); the build still holds the built headline when this
+    runs, so the headline edit's two ends are what tie them: the move must not be refused as "this slide changed"."""
+    deck = _build()
+    sid = validate.presented(deck)[3]
+    built = deck["slides"][sid]["title"]
+    shown = "Flexitarians want oat milk that tastes like milk, not cardboard."
+    rv = {"edits": [{"id": "w1", "part": f"{sid}.title", "op": "words", "before": built, "after": shown}],
+          "appendix": [_move(sid, shown)]}
+    req = slide_level.request(rv)
+    assert req["title_edits"] == [{"slide": sid, "before": built, "after": shown}]
+    f = tmp_path / "slide_level.json"
+    f.write_text(json.dumps(req))
+    rep = slide_level.run(f, deck, stages=None, live=False)
+    assert rep["appendix"]["moved"] == 1 and not rep["appendix"].get("refused")
+    assert sid not in validate.presented(deck)
+    # a different slide's title is still not guessed at
+    other = _build()
+    f.write_text(json.dumps({"appendix": [_move(sid, "A headline no slide has")]}))
+    assert slide_level.run(f, other, stages=None, live=False)["appendix"]["refused"] == 1
+
+
 def test_the_request_keeps_the_whole_slide_entries_and_the_moves_only():
     rv = {"pinned": {"s02": {"by": BY, "at": AT}}, "appendix": [_move("s04", "T")],
           "edits": [_again("s04", "T"), _undo("s04"), {"id": "w1", "part": "s04.b1", "op": "words", "before": "a", "after": "b"},
                     {"id": "u2", "part": "s04.b1", "op": "undo"}]}
-    assert slide_level.request(rv) == {"edits": [_again("s04", "T"), _undo("s04")], "appendix": [_move("s04", "T")]}
+    assert slide_level.request(rv) == {"edits": [_again("s04", "T"), _undo("s04")], "appendix": [_move("s04", "T")]}   # no headline edits here
     assert slide_level.request({"pinned": {}}) == {} and slide_level.request(None) == {}
 
 
