@@ -55,7 +55,7 @@ describe('class names ad blockers hide', () => {
     const SHARED = new Set(['bsec', 'r', 'faint', 'on', 'off', 'btn', 'sm', 'xs', 'dark', 'ghost', 'icon', 'input', 'textarea', 'pt-mono', 'pt-seg', 'pt-menu', 'pt-menurow',
       'sp-crumb', 'x', 'spacer', 'row', 'ie-error', 'ie-note', 'ie-action', 'ie-layers', 'primary'])
     // phase 2c: the Art Director's master's layers and the layers on one size
-    const own = [join(SRC, 'layers'), join(SRC, 'stages', 'imageEditor', 'LayerBooth.tsx'), join(SRC, 'campaign', 'MasterLayers.tsx'), join(SRC, 'campaign', 'SizeLayers.tsx')]
+    const own = [join(SRC, 'layers'), join(SRC, 'stages', 'imageEditor', 'LayerBooth.tsx'), join(SRC, 'campaign', 'MasterLayersSection.tsx'), join(SRC, 'campaign', 'SizeLayers.tsx')]
     const found: string[] = []
     for (const f of own.flatMap((p) => (statSync(p).isDirectory() ? files(p) : [p]))) {
       for (const n of classNames(readFileSync(f, 'utf8'), f.endsWith('.css'))) {
