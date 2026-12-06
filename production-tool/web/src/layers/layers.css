@@ -17,9 +17,9 @@
 .lyr-thumb { position: relative; width: 40px; height: 28px; flex-shrink: 0; border-radius: 4px; overflow: hidden; border: 1px solid var(--line-soft);
   /* see-through parts as a light checkerboard */
   background-color: #fff; background-image: linear-gradient(45deg, #e9e9ee 25%, transparent 25%, transparent 75%, #e9e9ee 75%), linear-gradient(45deg, #e9e9ee 25%, transparent 25%, transparent 75%, #e9e9ee 75%);
-  background-size: 8px 8px; background-position: 0 0, 4px 4px; display: grid; place-items: center; pointer-events: none; }
+  background-size: 8px 8px; background-position: 0 0, 4px 4px; display: grid; place-items: center; pointer-events: none; z-index: 1; }
 .lyr-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.lyr-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; pointer-events: none; }
+.lyr-name { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; pointer-events: none; }
 .lyr-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lyr-row.on .lyr-nm { color: var(--tool-ink); font-weight: 600; }
 .lyr-sub { display: flex; gap: 6px; align-items: center; }

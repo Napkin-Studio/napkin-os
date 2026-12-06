@@ -5,7 +5,7 @@
 // is an Edits row with its undo; nothing is saved until Apply (Use as logo and Save as reference write a reference, as
 // naming a picture on the canvas does). With several layers picked, LayersPicked offers align, Merge, Hide and Delete.
 
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { REF_ROLES, type RefRole } from '../../contracts/types'
 import { KIND_WORDS, LAYER_KINDS, type LayerKind, type StackLayer } from '../../layers/types'
 import { useBlobUrl } from '../../ui/hooks'
@@ -53,6 +53,9 @@ export function LayerBooth({ layer, below, hasBackground, running, regionOn, err
 }) {
   const url = useBlobUrl(layer.asset)
   const l = layer
+  // Shown from its top: the crumb back, whatever the Booth was scrolled to.
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'nearest' }) }, [l.id])
   const isText = l.kind === 'text'
   const shownAct: LayerAct = act === 'type' && !isText ? 'logo' : act
   const geom = (field: 'x' | 'y' | 'w' | 'h' | 'rotation', raw: string) => {
@@ -75,7 +78,7 @@ export function LayerBooth({ layer, below, hasBackground, running, regionOn, err
   }
   return (
     <>
-      <div className="sp-crumb"><button type="button" onClick={onBack}>← Picture</button><span>›</span><b>{l.name}</b>
+      <div ref={top} className="sp-crumb"><button type="button" onClick={onBack}>← Picture</button><span>›</span><b>{l.name}</b>
         <button type="button" className="x" onClick={onBack} title="Back to the picture (Esc)" aria-label="Back to the picture">×</button></div>
       <section className="bsec lyr-one" aria-label={`Layer ${l.name}`}>
         <div className="lyr-crop">{url && <img src={url} alt={l.name} />}</div>

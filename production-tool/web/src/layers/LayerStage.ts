@@ -89,9 +89,28 @@ export function frameOf(ls: readonly Pick<StageLayer, 'box' | 'rotation'>[]): La
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
-/** Where the knob is: above the frame's top middle, past the handles (screen pixels at this zoom). */
-export function knobOf(frame: LayerBox, zoom: number): Pt {
-  return { x: frame.x + frame.w / 2, y: frame.y - (HANDLE_PAD + KNOB_PX) / zoom }
+/** Where the knob is: above the frame's top middle, past the handles (screen pixels at this zoom). Kept on the picture
+ *  (`bounds`): a layer at the top edge has its knob below it instead. */
+export function knobOf(frame: LayerBox, zoom: number, bounds?: { w: number; h: number }): Pt {
+  const off = (HANDLE_PAD + KNOB_PX) / zoom
+  const x = frame.x + frame.w / 2
+  if (!bounds) return { x, y: frame.y - off }
+  const m = HANDLE_PX / zoom
+  const y = frame.y - off >= m ? frame.y - off : frame.y + frame.h + off
+  return { x: Math.min(bounds.w - m, Math.max(m, x)), y: Math.min(bounds.h - m, Math.max(m, y)) }
+}
+
+export type Corner = 'nw' | 'ne' | 'sw' | 'se'
+
+/** The corner handles, HANDLE_PAD outside the frame (the engine's place for them), kept on the picture (`bounds`):
+ *  the stage shows only the picture, so a layer at its edge still has all four in reach. */
+export function handlesOf(frame: LayerBox, zoom: number, bounds?: { w: number; h: number }): { corner: Corner; x: number; y: number }[] {
+  const d = HANDLE_PAD / zoom
+  const { x, y, w, h } = frame
+  const m = HANDLE_PX / zoom
+  const keep = (v: number, max: number) => (bounds ? Math.min(max - m, Math.max(m, v)) : v)
+  return ([['nw', x - d, y - d], ['ne', x + w + d, y - d], ['sw', x - d, y + h + d], ['se', x + w + d, y + h + d]] as [Corner, number, number][])
+    .map(([corner, cx, cy]) => ({ corner, x: keep(cx, bounds?.w ?? 0), y: keep(cy, bounds?.h ?? 0) }))
 }
 
 /** A layer turned by `by` degrees about c: its centre goes round c, its angle grows by the same. */
@@ -159,6 +178,12 @@ type Own =
 
 export class LayerScene {
   readonly scene = new SceneStore(new Y.Doc())
+  /** The picture's size: handles and the knob stay on it (keepOn). */
+  private bounds: { w: number; h: number } | undefined
+
+  keepOn(size: { w: number; h: number }) {
+    this.bounds = size
+  }
   readonly tool: SelectTool
   readonly renderer: Renderer
   private layers: StageLayer[] = []
@@ -260,9 +285,17 @@ export class LayerScene {
   knobAt(p: Pt, zoom: number, by: PointerKind = 'mouse'): boolean {
     const f = this.frame()
     if (!f?.handles) return false
-    const k = knobOf(f.box, zoom)
+    const k = knobOf(f.box, zoom, this.bounds)
     const reach = (by === 'touch' ? TOUCH_HANDLE_PX / 2 : HANDLE_PX) / zoom
     return Math.abs(p.x - k.x) <= reach && Math.abs(p.y - k.y) <= reach
+  }
+
+  /** The corner handle at p (screen reach at this zoom), when the picked layers can be scaled. */
+  handleAt(p: Pt, zoom: number, by: PointerKind = 'mouse'): Corner | null {
+    const f = this.frame()
+    if (!f?.handles) return null
+    const reach = (by === 'touch' ? TOUCH_HANDLE_PX / 2 : HANDLE_PX) / zoom
+    return handlesOf(f.box, zoom, this.bounds).find((h) => Math.abs(p.x - h.x) <= reach && Math.abs(p.y - h.y) <= reach)?.corner ?? null
   }
 
   /** The ids a scale or a turn moves: picked, on the stage, unlocked. */
@@ -278,7 +311,7 @@ export class LayerScene {
       const ids = this.movable()
       this.own = { kind: 'turn', c: { x: f.box.x + f.box.w / 2, y: f.box.y + f.box.h / 2 }, from: p, ids, one: ids.length === 1 }
     } else {
-      const corner = f?.handles && !opts.shift ? this.tool.handleAt(p, zoom) : null
+      const corner = f?.handles && !opts.shift ? this.handleAt(p, zoom, opts.by) : null
       if (f && corner) {
         const { x, y, w, h } = f.box
         const anchor = { x: corner === 'nw' || corner === 'sw' ? x + w : x, y: corner === 'nw' || corner === 'ne' ? y + h : y }

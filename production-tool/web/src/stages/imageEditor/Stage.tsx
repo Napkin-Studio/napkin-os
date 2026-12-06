@@ -21,7 +21,7 @@ import { compose, type Plan } from './compose'
 import { cropRect, type ToolId } from './tools'
 import { endsTyping, finishesTyping } from './textTool'
 import { HANDLE_PAD } from '../../../../canvas-engine/src'
-import { knobOf, type LayerScene, type Moved } from '../../layers/LayerStage'
+import { handlesOf, knobOf, type LayerScene, type Moved } from '../../layers/LayerStage'
 
 const BLUE = [47, 100, 245]
 const OVERLAY_MAX = 1100
@@ -157,6 +157,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   const lsize = layers?.size
   useEffect(() => {
     if (!scene || !lsize) return
+    scene.keepOn(lsize)
     const paint = () => {
       layerRaf.current = 0
       const c = layerCanvas.current
@@ -199,14 +200,14 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
         if (f.handles) {
           const hs = (8 * px) / k
           octx.fillStyle = '#FFFFFF'
-          for (const [cx, cy] of [[x - pad, y - pad], [x + w + pad, y - pad], [x - pad, y + h + pad], [x + w + pad, y + h + pad]]) {
-            octx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs)
-            octx.strokeRect(cx - hs / 2, cy - hs / 2, hs, hs)
+          for (const hd of handlesOf(f.box, k / px, lsize)) {
+            octx.fillRect(hd.x - hs / 2, hd.y - hs / 2, hs, hs)
+            octx.strokeRect(hd.x - hs / 2, hd.y - hs / 2, hs, hs)
           }
-          // The knob that turns them, on a short stem above the top middle.
-          const kn = knobOf(f.box, k / px)
+          // The knob that turns them, on a short stem above the top middle (below it at the picture's top edge).
+          const kn = knobOf(f.box, k / px, lsize)
           octx.beginPath()
-          octx.moveTo(x + w / 2, y - pad)
+          octx.moveTo(x + w / 2, kn.y < y ? y - pad : y + h + pad)
           octx.lineTo(kn.x, kn.y)
           octx.stroke()
           octx.beginPath()

@@ -800,6 +800,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   const sendAgain = (e: JobEdit) => void attempt(SENDING[e.kind === 'fill' ? (e.remove ? 'remove' : 'fill') : e.kind], () => sendOnce(e, { dropOnFail: false }))
   const apply = () => void attempt('applying', async () => {
     if (!framePic || !frameId) return
+    // Nudges not written yet are not in the rows: they would be lost (or Apply would not see them).
+    if (nudgeTimer.current) throw new Error('Let go of the arrow keys first: the layer is still moving.')
     // Never a copy silently missing an edit: say why instead (the owner's v2 was v1, unchanged).
     const problem = applyProblem(session, framePic, resultOf, planLayers)
     if (problem) throw new Error(problem)
@@ -876,7 +878,11 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     if (ids.length) { setTool('select'); setView('after') }
     if (ids.length !== 1) setOneOpen(false)
   }
-  const backToPicture = () => { layerScene?.clear(); setOneOpen(false) }
+  const backToPicture = () => {
+    if (nudgeTimer.current) { clearTimeout(nudgeTimer.current); flushNudges() }
+    layerScene?.clear()
+    setOneOpen(false)
+  }
   const flushNudges = () => {
     nudgeTimer.current = null
     if (!layerScene || !working) return
