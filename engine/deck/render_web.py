@@ -335,7 +335,7 @@ def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: s
         flagged = (im.get("status") == "flagged" and not spec.PICTURE_PLAN) or images.to_check(im)   # the picture plan: never the word Flagged, never the red outline (a Production picture to check is marked)
         pos = f' style="object-position:{round(im["focal"]["x"] * 100)}% {round(im["focal"]["y"] * 100)}%"' if im.get("focal") else ""
         tag = ""
-        if im.get("status") != "approved":
+        if im.get("status") != "approved" and not images.is_panel(im):   # a designed panel is not a picture: no label
             tag = f'<figcaption class="plabel{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + images.flag_suffix(im))}</figcaption>'
         return (f'<figure class="pic{" flagged" if flagged else ""}" data-slot="{_a(slot)}" style="{style}">'
                 f'<img src="{_a(src(im["asset"], pictures[im["asset"]]))}" alt="{_a(im.get("alt") or "An illustrative picture")}"{pos}>{tag}</figure>')

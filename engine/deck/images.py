@@ -1571,6 +1571,11 @@ def hold_flagged_for_export(deck: dict) -> list:
     return held
 
 
+def is_panel(im: dict) -> bool:
+    """A designed panel (the image comes from a panel, ``from.kind == "panel"``) is not a picture: no export draws the picture label on it."""
+    return (im.get("from") or {}).get("kind") == "panel"
+
+
 def picture_label(im: dict, default: str) -> str:
     """The label a review render draws on a picture not yet approved: the fixed ``Production`` for a Production Tool picture (deck-prod-assets Q2),
     ``Production · Check this picture`` for one flagged for a look (to_check), else the deck's own label (``Illustrative`` unless the person

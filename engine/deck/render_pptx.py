@@ -4901,6 +4901,8 @@ class Renderer:
 
     def _label_pill(self, sl, lx, ly, im, pw):
         """The picture label (Illustrative, or Flagged): white bold 10 pt on a solid ink pill (red when flagged), at ``lx, ly``."""
+        if images.is_panel(im):   # a designed panel is not a picture: no label
+            return
         flagged = im.get("status") == "flagged"
         self.rect(sl, lx, ly, pw, 0.28, fill="B03225" if flagged else "1B2430", name="PictureLabel")
         self.text(sl, lx, ly, pw, 0.28, self._label_text(im), size=10, color="FFFFFF", bold=True, align=PP_ALIGN.CENTER,
