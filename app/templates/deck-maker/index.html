@@ -2175,6 +2175,44 @@ var DeckLogic = (function () {
     return { slots: slots, line: 'No pictures in this deck: it has ' + (slots === 1 ? 'a place for one' : 'places for ' + slots) + ' and none was drawn.' };
   }
 
+  // ── the picture limit's one raise (package 38, decision 14): $2.00 a deck, raisable once, as a recorded decision, to $3.00 at most ──
+  var PIC_LIMIT_CEILING = 3, PIC_LIMIT_STEP = 1;
+  function picMoney(v) { return '$' + v.toFixed(2); }
+  /**
+   * What Review says about the deck's picture limit, from report.pictures (the engine's raise_offer, cap_raise, cap_raise_line) and the
+   * person's run.picture_cap_raise. { state: 'offer', from, to, usd, line, button } when pictures stopped at the limit and the one raise
+   * is unused; { state: 'raised', line } once it is used (the engine's recorded line, else the person's raise until the next build records
+   * it); { state: 'refused', line } when the engine refused the raise asked. Null otherwise. Never throws.
+   */
+  function pictureLimit(data) {
+    var x = isObj(data) ? data : {}, rep = isObj(x.report) ? x.report : {}, p = isObj(rep.pictures) ? rep.pictures : {};
+    var run = isObj(x.run) ? x.run : {}, asked = isObj(run.picture_cap_raise) ? run.picture_cap_raise : null;
+    var num = function (v) { return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0; };
+    var dot = function (t) { t = str(t).replace(/\s+/g, ' ').trim(); return t && !/[.!?]$/.test(t) ? t + '.' : t; };
+    var cr = isObj(p.cap_raise) ? p.cap_raise : null;
+    if (str(p.cap_raise_line).trim()) return { state: 'raised', line: dot(p.cap_raise_line) };
+    if (asked && cr && !num(cr.usd) && str(cr.refused).trim()) return { state: 'refused', line: dot(cr.refused) };
+    if (asked) {
+      var af = num(asked.from_usd), at = num(asked.to_usd);
+      return { state: 'raised', line: 'Picture limit raised once' + (af && at > af ? ', from ' + picMoney(af) + ' to ' + picMoney(at) : '') +
+        '. The deck builds again to make the pictures still missing.' };
+    }
+    var o = isObj(p.raise_offer) ? p.raise_offer : null, from = o ? num(o.from_usd) : 0, to = o ? num(o.to_usd) : 0;
+    var usd = Math.round((to - from) * 100) / 100;
+    if (!from || !(to > from) || to > PIC_LIMIT_CEILING + 1e-9 || usd > PIC_LIMIT_STEP + 1e-9) return null;
+    return { state: 'offer', from: from, to: to, usd: usd, line: 'Pictures stopped at ' + picMoney(from) + '.', button: 'Raise the limit to ' + picMoney(to) + ' (one time)' };
+  }
+  /**
+   * Raise the limit: the person's one recorded decision, run.picture_cap_raise { by: human:<id>, at, usd, from_usd, to_usd }. The build sends
+   * by, at and usd; the engine records it beside the deck's spend ledger and refuses a second raise or one past $3.00. Null when there is
+   * no raise to make (nothing stopped, already raised) or `by` is not a person.
+   */
+  function pictureLimitPatch(data, by, at) {
+    var pl = pictureLimit(data);
+    if (!pl || pl.state !== 'offer' || !/^human:\S+$/.test(str(by)) || !str(at).trim()) return null;
+    return { run: { picture_cap_raise: { by: str(by), at: str(at), usd: pl.usd, from_usd: pl.from, to_usd: pl.to } } };
+  }
+
   /**
    * The exported file's name: the deck's project, else its client, else "deck". Letters of any language stay ("Brúach Switch"
    * came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen. Never a placeholder
@@ -3096,6 +3134,7 @@ var DeckLogic = (function () {
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts,
     NEED_GROUPS: NEED_GROUPS, needsGroups: needsGroups, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
+    pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
@@ -4710,6 +4749,14 @@ var DeckBooth = (function () {
     if (!np) return '';
     return '<p class="note u-small" data-no-pics>' + esc(np.line) + (L.makePicturesOf(s.raw).on ? '' : ' Turn on ‘Make pictures when the deck is short’ on Start, then build again.') + '</p>';
   }
+  /** Decision 14 (package 38): pictures stopped at the limit, with the one-time raise; once raised, the line that records it. */
+  function picLimitLine(s) {
+    var pl = L.pictureLimit(s.raw);
+    if (!pl) return '';
+    if (pl.state !== 'offer') return '<p class="note u-small" data-pic-limit-line>' + esc(pl.line) + '</p>';
+    return '<div class="callout" data-pic-limit><p class="note u-small">' + esc(pl.line) + '</p>' +
+      '<button type="button" class="btn sm dark" data-pic-raise="1"' + (picBusy() ? ' disabled' : '') + '>' + esc(pl.button) + '</button></div>';
+  }
   /** The main button and the one line under it; `first` (Go to the first one) follows when something needs you. */
   function bAct(button, why, first) { return '<div class="bact">' + button + '<p class="bwhy" data-booth-why>' + why + '</p>' + (first || '') + '</div>'; }
   /** A quiet fold: its name, a short count after it, shut until opened. */
@@ -5284,7 +5331,7 @@ var DeckBooth = (function () {
     return bPlain([bState(chip, ids.length === 1 ? '1 slide' : ids.length + ' slides'), ng ? bNeedsGroups(ng) : bNeeds(waits, rows), bAct(button, esc(why), first), checks,
       held && held.reserve.length ? bFold('data-held', 'Held back', String(held.reserve.length), bnote('Kept beside the deck with their sources, not presented.') +
         held.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('')) : '',
-      picLine(), noPicsLine(s),
+      picLine(), picLimitLine(s), noPicsLine(s),
       bHint('Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
   }
   // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
@@ -6055,6 +6102,24 @@ var DeckBooth = (function () {
       var zp = L.sizePatch(a.size, now());
       if (zp) { stashDraft(); put(zp, 'slide size ' + a.size, 'look'); }
       return render();
+    }
+    if (a.picRaise !== undefined) {   // package 38: raise the picture limit, once, as the person's recorded decision; the deck builds again
+      if (picBusy()) { toast('The deck builder is still working on this deck.'); return; }
+      var raiseAt = now();
+      var raiseWith = function (m) {
+        var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
+        var rp = L.pictureLimitPatch(data(), 'human:' + (id || 'you'), raiseAt);
+        if (!rp) { toast('The picture limit can be raised only once, and only when pictures have stopped at it.'); return render(); }
+        var cr = rp.run.picture_cap_raise;
+        var wrote = put(rp, 'raise picture limit', 'from $' + cr.from_usd.toFixed(2) + ' to $' + cr.to_usd.toFixed(2) + ', one time');
+        toast('Picture limit raised to $' + cr.to_usd.toFixed(2) + '. The deck builds again to make the pictures still missing.');
+        PICS_KEY = null;
+        render();
+        if (mwOn()) Promise.resolve(wrote).then(startBuild);
+      };
+      if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(raiseWith, function () { raiseWith(null); });
+      else raiseWith(null);
+      return;
     }
     if (a.mkpics !== undefined) {   // deck-picture-controls: Make pictures when the deck is short
       stashDraft();
