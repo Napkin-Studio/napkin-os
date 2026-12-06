@@ -4,6 +4,10 @@
 
 export type LayerKind = 'background' | 'product' | 'person' | 'object' | 'text' | 'logo' | 'graphic' | 'shadow'
 export const LAYER_KINDS: readonly LayerKind[] = ['background', 'product', 'person', 'object', 'text', 'logo', 'graphic', 'shadow']
+/** A kind as the Layers panel's chip says it. */
+export const KIND_WORDS: Record<LayerKind, string> = {
+  background: 'Background', product: 'Product', person: 'Person', object: 'Object', text: 'Text', logo: 'Logo', graphic: 'Graphic', shadow: 'Shadow',
+}
 
 /** Where a layer's pixels sit, in its stack's pixels (signed: a layer may lie partly off the picture). */
 export interface LayerBox { x: number; y: number; w: number; h: number }

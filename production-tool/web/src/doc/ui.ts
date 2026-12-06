@@ -11,7 +11,7 @@
 // script's words into the document (features/contract-v3.clan).
 
 import type { SerializedUndo } from '../../../clan-store/src'
-import type { ClipQuality, DirectorCard, EditPlan, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
+import type { ClipQuality, DelayerResult, DirectorCard, EditPlan, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
 import type { ConfigChoice, ProviderChoice } from '../capabilities'
 import type { JobPurpose } from '../model/purpose'
 import type { EditSession } from '../stages/imageEditor/edits'
@@ -52,6 +52,9 @@ export interface JobLocal {
   autoModel?: boolean
   /** An Image editor plan job's answer (Job.editPlan; features/claude-layer.clan item 11): the editor runs its steps. */
   editPlan?: EditPlan
+  /** A delayer job's layers (Job.layers; features/delayering.clan): a split's, then its read's names. The editor
+   *  ingests them as the picture's working layers. */
+  layers?: DelayerResult
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */

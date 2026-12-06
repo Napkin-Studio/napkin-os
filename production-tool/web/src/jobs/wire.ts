@@ -10,6 +10,7 @@ import { continueDrawing, type FrameDeps } from './frames'
 import { landFrame, landRead, landRemake, landRender, landRunTake, landTake } from './handlers'
 import { readFailed } from '../doc/documents'
 import { landEditPlan } from '../stages/imageEditor/editPlan'
+import { landLayers } from '../stages/imageEditor/layerJobs'
 import { landShotList } from './plan'
 import { makeClip } from './clips'
 import type { JobLocal } from '../doc/ui'
@@ -71,7 +72,11 @@ export function wireJobs(deps: FrameDeps) {
   })
   // The Image editor's actions land nowhere: the editor shows each result as a layer until Apply.
   // An edit plan (features/claude-layer.clan item 11) keeps its plan for the editor to run, and says it once in History.
-  runner.onComplete('image_edit', (job) => { if (job.editPlan) void landEditPlan(deps, job).catch(warn('the edit plan')) })
+  // A split (or its read) keeps its layers for the editor, which ingests them as the picture's layers (features/delayering.clan).
+  runner.onComplete('image_edit', (job) => {
+    if (job.editPlan) void landEditPlan(deps, job).catch(warn('the edit plan'))
+    if (job.layers) landLayers(deps.ui, job)
+  })
   runner.onComplete('write', (job) => void landWrites(doc, job).catch(warn("The Script agent's draft")))
   // Make all sizes: a crop lands as its size's picture (features/campaign-formats.clan).
   runner.onComplete('size', (job, ctx) => {

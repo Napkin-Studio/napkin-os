@@ -50,7 +50,9 @@ export type Edit =
       with?: string[] }
   /** A job on one layer (layerEdits.ts): Fill behind (region_edit on the background under the layer's place) or
    *  Regenerate this layer (generate from the layer's pixels on white). `made`: the pixels it gave the layer once landed. */
-  | { id: string; kind: 'layerjob'; job: 'fill_behind' | 'regenerate'; layerId: string; words: string; jobId: string; unsent?: true; made?: string }
+  | { id: string; kind: 'layerjob'; job: 'fill_behind' | 'regenerate'; layerId: string; words: string; jobId: string; unsent?: true; made?: string
+      /** Fill behind: the layer whose place is filled (layerId is the background that takes the new pixels). */
+      of?: string }
 
 /** What a layer row does, for its words ("Moved Bottle") and for collapsing a run of nudges into one row. */
 export type LayerOp = 'move' | 'scale' | 'rotate' | 'box' | 'hide' | 'show' | 'lock' | 'unlock' | 'rename' | 'kind' | 'opacity' | 'reorder'
@@ -277,7 +279,7 @@ export function editLabel(e: Edit, s: EditSession, state?: 'running' | 'ready' |
     case 'plan': return `Plan · ${plural(e.maskIds.length, 'change')}${state === 'running' ? ' · working' : ''}`
     case 'split': return e.maps ? `Split into ${plural(Object.keys(e.maps.stack_layers).length, 'layer')}` : `Split into layers${state === 'running' ? ' · working' : ''}`
     case 'layer': return e.label
-    case 'layerjob': return `${e.job === 'fill_behind' ? 'Fill behind' : 'Regenerate'} ${layerName(s, e.layerId)}${e.words && e.job === 'regenerate' ? `: "${e.words}"` : ''}${state === 'running' ? ' · working' : ''}`
+    case 'layerjob': return `${e.job === 'fill_behind' ? 'Fill behind' : 'Regenerate'} ${layerName(s, e.of ?? e.layerId)}${e.words && e.job === 'regenerate' ? `: "${e.words}"` : ''}${state === 'running' ? ' · working' : ''}`
   }
 }
 
