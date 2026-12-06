@@ -109,8 +109,21 @@ differently, it records `action: propose` with `proposed_value` instead; the app
 "Same way" is the agent that wrote the card (`core` for a person's card); "Opposite" is `opposite`; "Next door" is
 `adjacent`; "Challenge" (`rival`) is `review`; own words without a shortcut and combine are `core`.
 
-The idea model is read from `NAPKIN_IDEATION_IDEA_MODEL`, default `claude-fable-5-2`, falling back to
-`claude-opus-5-5` when the default is refused as unknown.
+The idea model is read from `NAPKIN_IDEATION_IDEA_MODEL`, default `claude-fable-5-2`.
+
+**Per client** (features/ideation-fable-consent, owner 2026-12-06). On Bedrock, Fable runs only under the `aws_review` or
+`provider_data_share` data-retention mode, which would keep prompts and answers for review. So a client's record says whether its ideas
+may use Fable (`fable`, on unless someone turns it off), and the host sends that as `clan.client_models.fable` on every request:
+
+- **On:** the idea stages ask for Fable 5.2 and name the Bedrock project `NAPKIN_IDEATION_FABLE_PROJECT` (made with
+  `aws bedrock create-project --name napkin-fable --data-retention mode=aws_review`) in the `X-Amzn-Bedrock-ProjectIdentifier` header,
+  so only these calls are kept for review; the account's own mode is untouched. No project set: none is named.
+- **Off:** Opus 5.5, on the account's default project.
+- **Fallback:** an idea call the account cannot make at all falls back to `claude-opus-5-5` once and says so in the log: the model is
+  unknown, access is denied (no agreement, no permission on the model or the project), or the retention mode is refused.
+
+Ideation's Booth (The agents) says which model writes the ideas and holds the switch; it reads and sets it through the frame endpoint
+`/client-models` (`{client, fable: {on, by, at}}`; POST `{fable: bool}`, a person only). The setting covers all the client's boards.
 
 ## 6. Job status
 

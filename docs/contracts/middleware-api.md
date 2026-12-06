@@ -38,7 +38,8 @@ name the stand-in, its port, or branch on which implementation answered.
             "schema": {}, "data": {}, "facts": [], "findings": [], "pipeline": {},
             "decision_chain": {}, "context": "...", "lineage": {},
             "upstream_payload"?: {}, "upstream_skipped"?: [], "upstream_ask"?: {},
-            "workspace_client"?: { "id": "cli_…", "name": "..." } }
+            "workspace_client"?: { "id": "cli_…", "name": "..." },
+            "client_models": { "fable": true } }
 }
 ```
 
@@ -78,6 +79,9 @@ name the stand-in, its port, or branch on which implementation answered.
   brief (objectives, audience, mandatories, budget, timing; the spine `briefs` only when the project carries no brief) from it (no picture bytes: those are
   fetched from the relay by hash with the assets pass), puts it back under `data.upstream.<id>` for the Confidential marks, and sends it
   to the engine as `production_upstream`. Absent when the document carries no Production project.
+- **`client_models`** (2026-12-06, features/ideation-fable-consent): the open document's client's model settings, from the host's
+  client registry, on every request: `fable` is whether that client's Ideation ideas may be written by Claude Fable 5.2 (absent on the
+  record: `true`; a document with no client: `true`). The host's word: a handler reads it here, never from `payload.input`.
 - **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`) or, since
   features/ideation-board (2026-12-05), an Ideation document (`ie.napkin.ideation`; `CARRIES_UPSTREAM_APPS` in `ops/read.rs`, which also
   sends both the Brand Clan they hold as `brand_clan`), the frozen copies of
