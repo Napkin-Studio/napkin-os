@@ -152,6 +152,15 @@ h1.sm{font-size:34px}
 label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin-bottom:6px}
 .inp{width:100%;height:42px;border:1px solid var(--line);border-radius:var(--r-md);padding:0 12px;font-size:15px;background:var(--card)}
 .inp.ta{height:auto;min-height:120px;padding:10px 12px;line-height:1.5;resize:vertical;font-family:inherit}
+.pchips{display:flex;flex-wrap:wrap;gap:10px}
+.pchip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--soft);max-width:100%}
+.pchip[data-chip-from="ask"]{border-style:dashed;background:var(--card)}
+.pchip:focus-within{border-color:var(--ink2)}
+.pchip-k{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.pchip-in{border:0;background:transparent;font-size:15px;color:var(--ink);min-width:8ch;width:18ch;padding:4px 0}
+.pchip-in:focus{outline:none}
+.pchip-from{font-size:12px;color:var(--ink2);white-space:nowrap}
+.pchip[data-chip-from="ask"] .pchip-from{color:var(--warn-fg)}
 .bf{font-size:13px;line-height:1.5;color:var(--ink2);background:var(--soft);border-radius:var(--r-md);padding:10px 14px}
 .bf>span{display:block}
 .bf .miss{display:block;color:var(--warn-fg)}
@@ -1831,6 +1840,72 @@ var DeckLogic = (function () {
     return { client: client, project: project, text: text };
   }
 
+  // ── package 39: a deck starts from one line (owner decision 2026-12-05) ──────────────────────────────────────────────────────
+  // The client and project are read from the person's own words, with no model call, and shown as chips they can correct. A name the
+  // line does not hold stays empty: nothing is guessed.
+  /** The first word of a line that names the kind of thing, not who it is for ("Pitch: …", "Notes - …"). */
+  var LINE_HEAD = /^(?:a|an|the|our|my)?\s*(?:pitch(?:\s+deck)?|deck|proposal|credentials|tender(?:\s+response)?|response|presentation|brief|campaign|work|ideas?|notes?|re|fwd?|subject|objective|background|context|summary|overview|update|draft|agenda|todo|example|e\.g)$/i;
+  var LINE_LABEL = /^(client|brand|project|campaign)\s*[:–—-]\s*(.+)$/i;
+  function lineName(t, chars, words) {
+    var v = String(t || '').replace(/\s+/g, ' ').replace(/^[\s"'“‘]+|[\s"'”’.,;:!?]+$/g, '');
+    return v && v.length <= chars && v.split(' ').length <= words ? v : '';
+  }
+  /** A client read from a line: a name (it starts with a capital or a digit), short, not a word like "Pitch" or "Notes", and not a
+   *  phrase ("A pitch deck for the client", "We need a deck"). */
+  function lineClient(t) {
+    var v = lineName(t, 60, 6);
+    return v && /^[0-9A-ZÀ-Þ]/.test(v) && !LINE_HEAD.test(v) && !/^(?:a|an|our|my|we|i|this|these|they)\s/i.test(v) && !/^[Tt]he\s+[a-z]/.test(v) &&
+      !/\s(?:for|about|wants?|needs?|is|are|was|were|will)\s/i.test(' ' + v + ' ') ? v : '';
+  }
+  /**
+   * The client and project in what the person wrote, read without a model: labelled lines first ("Client: Tessaly Health",
+   * "Project: Calmora Night launch"), else the first sentence of the first line as "… for X, Y", "… for X: Y", "… for X - Y", "X: Y",
+   * "X - Y" or "… for X". `how` says which ('labels', 'for', 'colon', 'dash', '' when nothing was read). A part that does not read as a
+   * name is left empty, never filled in.
+   */
+  function readLine(text) {
+    var out = { client: '', project: '', how: '' };
+    var lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    lines.slice(0, 12).forEach(function (l) {
+      var m = LINE_LABEL.exec(l);
+      if (!m) return;
+      var k = /^(client|brand)$/i.test(m[1]) ? 'client' : 'project';
+      if (!out[k]) out[k] = k === 'client' ? lineClient(m[2]) : lineName(m[2], 80, 12);
+    });
+    if (out.client || out.project) { out.how = 'labels'; return out; }
+    var first = (lines[0] || '').replace(/([.!?])\s+[\s\S]*$/, '$1');
+    var m = /\bfor\s+([^,:;–—]+?)\s*(?:,|:|;|\s-\s|\s?[–—]\s?)\s*(.+)$/i.exec(first), how = 'for';
+    if (!m || !lineClient(m[1])) { m = /^([^:]+?)\s*:\s*(.+)$/.exec(first); how = 'colon'; }
+    if (!m || !lineClient(m[1])) { m = /^(.+?)(?:\s-\s|\s?[–—]\s?)(.+)$/.exec(first); how = 'dash'; }
+    if (m && lineClient(m[1])) return { client: lineClient(m[1]), project: lineName(m[2], 80, 12), how: how };
+    m = /\bfor\s+(.+)$/i.exec(first);
+    var c = m ? lineClient(m[1].split(/\s+(?:for|about|to|on|with|around)\s+/i)[0]) : '';
+    return c ? { client: c, project: '', how: 'for' } : out;
+  }
+  /**
+   * Start's client and project chips: { client: {value, from}, project: {value, from}, read }. from is 'you' (typed in the chip, or
+   * saved earlier and not what the line said), 'line' (read from the line as it stands), 'brought' (named by the brief or project
+   * brought in) or 'ask' (empty: the person is asked in the chip). o: { stored: inputs.prompt, text: the line as it stands now,
+   * defaults: startDefaults, edits: what was typed in a chip this visit ('' is a chip the person emptied) }.
+   */
+  function promptChips(o) {
+    o = isObj(o) ? o : {};
+    var st = isObj(o.stored) ? o.stored : {}, df = isObj(o.defaults) ? o.defaults : {}, ed = isObj(o.edits) ? o.edits : {};
+    var text = String(o.text == null ? '' : o.text), now = readLine(text), was = readLine(st.text), atDefault = !!df.text && text.trim() === String(df.text).trim();
+    var out = { read: now.how };
+    ['client', 'project'].forEach(function (k) {
+      var s = String(st[k] == null ? '' : st[k]).trim(), d = String(df[k] == null ? '' : df[k]).trim(), c;
+      if (typeof ed[k] === 'string') c = { value: ed[k].trim(), from: ed[k].trim() ? 'you' : 'ask' };
+      else if (s && s !== was[k] && s !== d) c = { value: s, from: 'you' };   // the person's own words, saved by an earlier build
+      else if (atDefault && d) c = { value: d, from: 'brought' };
+      else if (now[k]) c = { value: now[k], from: 'line' };
+      else if (d) c = { value: d, from: 'brought' };
+      else c = { value: '', from: 'ask' };
+      out[k] = c;
+    });
+    return out;
+  }
+
   /** The documents a person attached, as a name list: inputs.documents, else the document's materials. */
   function documentsOf(data) {
     var inp = (data && data.inputs) || {};
@@ -3087,7 +3162,7 @@ var DeckLogic = (function () {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -3495,6 +3570,7 @@ var DeckBooth = (function () {
   var view = { screen: null, slide: null, tab: 'slide', present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null, about: false, notesOpen: false };   // sel: what the Booth shows (deck-booth), tab: the Booth's view on Review (one-booth); about, notesOpen: Review's two strips (deck-big-slide)
   var qdraft = {}; // free-text answers typed but not saved, by question id
   var pending = {}; // inputs picked on the Start screen, written when Build is pressed
+  var chipEdit = {}; // package 39: what the person typed in the client or project chip this visit ('' is a chip they emptied)
   var kitChanged = []; // Style Pack / Brand Clan notices (L.kitNotices); empty when the call fails or nothing moved
   var prodChanged = []; // the Production project this deck was made from, changed since (L.productionNotices)
   var upChanged = []; // sources the host says changed since this deck; empty when the call fails or is absent
@@ -4057,14 +4133,48 @@ var DeckBooth = (function () {
       '<div id="options-body" class="stack"' + (open ? '' : ' hidden') + '>' + typePicker(s, format) + lookSection(s) + '</div>';
   }
 
+  // ── package 39: one line to start. The client and project chips, read from the line (L.readLine, no model call) and corrected in place;
+  // Stop at every step. The chips keep the ids client and project, so a draft survives a re-render as the fields' did. ──
+  /** Start's chips as they stand: the line as typed now, what was saved, what was brought in, and what was typed in a chip this visit. */
+  function chipsNow(s) {
+    var p = s.inputs.prompt || {}, sd = L.startDefaults(s.raw, clanManifest());
+    return L.promptChips({ stored: p, text: draft('text', p.text || sd.text), defaults: sd, edits: chipEdit });
+  }
+  var CHIP_PH = { client: 'Who is it for?', project: 'Which project?' };
+  function chipFrom(k, c) {
+    return c.from === 'line' ? 'Read from your line' : c.from === 'you' ? 'Yours' : c.from === 'brought' ? 'From what you brought in'
+      : k === 'client' ? 'Not in your line: type the client here' : 'Not in your line: type the project here';
+  }
+  function promptChipRow(ch) {
+    function chip(k, lab) {
+      var c = ch[k];
+      return '<label class="pchip" id="' + k + '_chip" data-chip="' + k + '" data-chip-from="' + c.from + '"><span class="pchip-k">' + lab + '</span>' +
+        '<input class="pchip-in" id="' + k + '" value="' + esc(c.value) + '" placeholder="' + esc(CHIP_PH[k]) + '" aria-describedby="' + k + '_from" autocomplete="off" />' +
+        '<span class="pchip-from" id="' + k + '_from">' + esc(chipFrom(k, c)) + '</span></label>';
+    }
+    return '<div class="pchips u-mt" data-prompt-chips>' + chip('client', 'Client') + chip('project', 'Project') + '</div>' +
+      '<p class="note u-mt u-small">Correct either if it is wrong. A name that is not in your line stays empty until you type it.</p>';
+  }
+  /** While the line is typed, the chips the person has not touched follow it, without drawing the page again (the caret stays put). */
+  function syncChips() {
+    if (screenOf(d()) !== 'start') return;
+    var ch = chipsNow(d());
+    ['client', 'project'].forEach(function (k) {
+      var el = document.getElementById(k), box = document.getElementById(k + '_chip'), from = document.getElementById(k + '_from');
+      if (el && typeof chipEdit[k] !== 'string' && el.value !== ch[k].value) el.value = ch[k].value;
+      if (box && typeof box.setAttribute === 'function') box.setAttribute('data-chip-from', ch[k].from);
+      if (from) from.textContent = chipFrom(k, ch[k]);
+    });
+  }
   function start(s) {
     var inp = s.inputs, p = inp.prompt || {};
     var dt = L.deckTypeOf(s.raw), typed = dt.source === 'picked' || dt.source === 'answered';
     var kind = typed ? L.kindOfType(dt.id) : (pending.kind || inp.kind), format = pending.format || inp.format;
     var docs = L.documentsOf(s.raw);
     var sd = L.startDefaults(s.raw, clanManifest());   // a deck of a Production project starts with its client and project named
-    var sum = L.summaryOf({ prompt: Object.assign({}, p, { client: p.client || sd.client }), kind: kind, format: format, type: typed ? dt.id : null }, s.deck);
     var text = draft('text', p.text || sd.text);
+    var ch = chipsNow(s);   // package 39: the client and project read from the line, as chips the person can correct
+    var sum = L.summaryOf({ prompt: Object.assign({}, p, { client: ch.client.value }), kind: kind, format: format, type: typed ? dt.id : null }, s.deck);
     var bf = L.builtFrom(inp, s.upstream, docs, typed ? dt.id : null, s.raw.projection);
     function field(id, lab, val, ph) {
       return '<div><label class="lab" for="' + id + '">' + lab + '</label><input class="inp" id="' + id + '" value="' + esc(draft(id, val)) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' /></div>';
@@ -4080,8 +4190,9 @@ var DeckBooth = (function () {
       '<div class="stack">' + optionsBlock(s, format) +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">01</span><b>Your prompt</b><div class="spacer"></div>' +
         '<span class="pill ' + (hasText ? 'ok' : 'plain') + '">' + (hasText ? 'Ready' : 'A line is enough') + '</span></div>' +
-        '<div class="three">' + field('client', 'Client', p.client || sd.client) + field('project', 'Project', p.project || sd.project) + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div>' +
-        '<div class="u-mt"><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext">' + esc(text) + '</textarea></div></section>' +
+        '<div><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext" placeholder="For example: Pitch for Tessaly Health, Calmora Night launch">' + esc(text) + '</textarea></div>' +
+        promptChipRow(ch) +
+        '<div class="three u-mt">' + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div></section>' +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
         docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
         '<p class="note u-mt">Attaching needs the host. Files stay in this document.</p></div></section>' +
@@ -5678,7 +5789,13 @@ var DeckBooth = (function () {
       var qe = document.getElementById('qt_' + q.id);
       if (qe && typeof qe.value === 'string') qdraft[q.id] = qe.value;
     });
-    ['client', 'project', 'agency'].forEach(function (id) { var el = document.getElementById(id); if (el) pending[id] = el.value; });
+    // package 39: a chip whose value is not what the line (as last drawn) gave is the person's correction; read before the line moves on
+    var chipEls = ['client', 'project'].map(function (id) { return document.getElementById(id); });
+    if (chipEls[0] || chipEls[1]) {
+      var ch = chipsNow(d());
+      ['client', 'project'].forEach(function (id, i) { var el = chipEls[i]; if (el && typeof el.value === 'string' && el.value.trim() !== ch[id].value) chipEdit[id] = el.value; });
+    }
+    var ag = document.getElementById('agency'); if (ag) pending.agency = ag.value;
     var t = document.getElementById('ptext'); if (t) pending.text = t.value;
     var pw = document.getElementById('picWords'); if (pw && typeof pw.value === 'string') view.picWords = pw.value;
   }
@@ -6091,7 +6208,8 @@ var DeckBooth = (function () {
     if (t.id === 'build') {
       stashDraft();
       var sdb = L.startDefaults(s.raw, clanManifest()), pb = s.inputs.prompt || {};
-      var prompt = { client: draft('client', pb.client || sdb.client), project: draft('project', pb.project || sdb.project), agency: draft('agency', ''), text: draft('text', pb.text || sdb.text) };
+      var chb = chipsNow(s);   // package 39: the client and project chips, read from the line or corrected by the person; an empty chip stays empty
+      var prompt = { client: chb.client.value, project: chb.project.value, agency: draft('agency', ''), text: draft('text', pb.text || sdb.text) };
       Object.keys(prompt).forEach(function (k) { prompt[k] = String(prompt[k]).trim(); });
       var guard = L.canBuild({ prompt: prompt }, s.upstream, L.documentsOf(s.raw), s.raw.projection);
       if (!guard.ok) { toast(guard.message); return; }
@@ -6373,7 +6491,11 @@ var DeckBooth = (function () {
   });
   // ── end Export ──
 
-  document.addEventListener('input', function () { stashDraft(); });
+  document.addEventListener('input', function (e) {
+    stashDraft();
+    var id = e && e.target && e.target.id;
+    if (id === 'ptext' || id === 'client' || id === 'project') syncChips();   // package 39: the chips follow the line as it is typed
+  });
 
   // Attach files: the host stores each one as an asset; the list is written to inputs.documents.
   document.addEventListener('change', function (e) {

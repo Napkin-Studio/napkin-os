@@ -52,6 +52,8 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   plainNotes(notes: unknown): string
   productionSummary(doc: unknown): { name: string; finals: number; to_supply: number; brief: unknown } | null
   startDefaults(data: unknown, manifest?: unknown): { client: string; project: string; text?: string }
+  readLine(text: unknown): { client: string; project: string; how: string }
+  promptChips(o: unknown): { client: { value: string; from: string }; project: { value: string; from: string }; read: string }
   upstreamSummary(data: unknown): { brief: { name: string; fields_filled: number; fields_total: number; mandatories: number } | null; research: { name: string; findings: number | null; rejected: number | null } | null; production: { name: string; finals: number; to_supply: number; brief: unknown } | null; any: boolean }
   territoriesSummary(doc: unknown): { name: string; sent: number; held_back: number; not_chosen: number; by: string; names: string[] } | null
   documentsOf(data: unknown): { name: string }[]
@@ -447,8 +449,11 @@ test('the app draws no brand of its own: the OS bar above it already carries the
   assert.ok(!html.includes('rotate(-45 16 16)'))
 })
 
-test('the only inputs are the three prompt fields, the open prompt, the file picker, the gate-1 beat and the gate fields being written', () => {
-  assert.deepEqual([...html.matchAll(/field\('(\w+)'/g)].map(m => m[1]), ['client', 'project', 'agency'])
+test('the only inputs are the client and project chips, the agency field, the open prompt, the file picker, the gate-1 beat and the gate fields being written', () => {
+  // package 39 (owner decision 2026-12-05): client and project are chips read from the line, no longer fields of their own up front
+  assert.deepEqual([...html.matchAll(/field\('(\w+)'/g)].map(m => m[1]), ['agency'])
+  assert.deepEqual([...html.matchAll(/chip\('(\w+)', '/g)].map(m => m[1]), ['client', 'project'])
+  assert.equal(html.match(/<input class="pchip-in"/g)?.length, 1, 'one chip input, drawn for each of the two chips')
   assert.equal(html.match(/<textarea/gi)?.length, 2) // the open prompt, and the free-text box of a supply card
   // deck-beat-editor (owner approved 2026-11-25): the storyline beat being edited at gate 1 is written in place; deck-gate-edits (Sai,
   // 2026-11-29) writes the proposition, a route's words, the idea's words and a retry's note the same way, through one helper (inedField)
@@ -826,7 +831,8 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
   const fire = (t: string, e: Record<string, unknown>) => (handlers['win:' + t] || []).forEach(h => h(e))
   const change = (dataset: Record<string, string>, id = '') => (handlers.change || []).forEach(h => h({ target: { dataset, id } }))
   const key = (k: string, target: Record<string, unknown> = {}) => (handlers.keydown || []).forEach(h => h({ key: k, target, preventDefault() {} }))
-  return { app, writes, click, toastEl, doc, timers, fire, win, change, key }
+  const input = (target: Record<string, unknown>) => (handlers.input || []).forEach(h => h({ target }))   // package 39: a keystroke in a Start field
+  return { app, writes, click, toastEl, doc, timers, fire, win, change, key, input }
 }
 
 const hostile = '<img src=x onerror=alert(1)>'
@@ -5694,4 +5700,104 @@ test('no pictures: said plainly when the deck has places for pictures and none w
   assert.equal(mount(keptData()).app.innerHTML.includes('data-no-pics'), false)
   const p = mount(keptData(none)); p.click({ go: 'present' })
   assert.ok(exportCard(p.app.innerHTML).includes('data-no-pics'))
+})
+
+// ── package 39 (owner decision 5, 2026-12-05): a deck starts from one line, its client and project read from it as chips ──
+const LINE = 'Pitch for Tessaly Health, Calmora Night launch'
+
+test('readLine reads the client and project from one line, with no model, in the for / colon / dash shapes', () => {
+  const r = (t: unknown) => plain(L.readLine(t))
+  assert.deepEqual(r(LINE), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'for' })
+  assert.deepEqual(r(LINE + '. They want people to sleep better in winter.'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'for' })
+  assert.deepEqual(r('A deck for Tessaly Health: Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'for' })
+  assert.deepEqual(r('Pitch for Tessaly Health - Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'for' })
+  assert.deepEqual(r('Tessaly Health: Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'colon' })
+  assert.deepEqual(r('Tessaly Health - Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'dash' })
+  assert.deepEqual(r('Tessaly Health – Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'dash' })
+  assert.deepEqual(r('A deck for Fernley.'), { client: 'Fernley', project: '', how: 'for' })
+  assert.deepEqual(r('Some notes first\nClient: Tessaly Health\nProject: Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'labels' })
+  // startDefaults' own line reads back as the names it was made from
+  assert.deepEqual(r('A pitch deck for Copperell Home Ltd: Refill.'), { client: 'Copperell Home Ltd', project: 'Refill', how: 'for' })
+})
+
+test('readLine never invents a client: a line with no name in it leaves both empty, to be asked in the chips', () => {
+  const none = { client: '', project: '', how: '' }
+  for (const t of ['we need a deck about sleep for the autumn', 'Notes: a sleep campaign', 'Pitch - a sleep campaign', 'Pitch: something warm',
+    'A pitch deck for the client: Refill.', 'We need a deck: sleep', 'The client wants a sleep campaign', '', null, undefined, 42, {}]) {
+    const got = plain(L.readLine(t)) as { client: string }
+    assert.equal(got.client, '', JSON.stringify(t))
+  }
+  assert.deepEqual(plain(L.readLine('Ideas for the autumn launch')), none)
+  // a name is only what the line holds, word for word
+  const words = 'Pitch for Tessaly Health, Calmora Night launch'
+  const got = L.readLine(words)
+  assert.ok(words.includes(got.client) && words.includes(got.project))
+})
+
+test('promptChips: read from the line, corrected in a chip, emptied, saved earlier, brought in, or asked', () => {
+  const c = (o: object) => plain(L.promptChips(o)) as { client: { value: string; from: string }; project: { value: string; from: string } }
+  assert.deepEqual(c({ text: LINE }).client, { value: 'Tessaly Health', from: 'line' })
+  assert.deepEqual(c({ text: LINE }).project, { value: 'Calmora Night launch', from: 'line' })
+  assert.deepEqual(c({ text: LINE, edits: { client: 'Tessaly Health Ltd' } }).client, { value: 'Tessaly Health Ltd', from: 'you' }, 'a correction wins over the line')
+  assert.deepEqual(c({ text: LINE, edits: { client: '' } }).client, { value: '', from: 'ask' }, 'an emptied chip is not filled again from the line')
+  assert.deepEqual(c({ text: 'we need a sleep campaign' }).client, { value: '', from: 'ask' })
+  assert.deepEqual(c({ stored: { client: 'Lumen Water', text: 'Morning is the moment.' }, text: 'Morning is the moment.' }).client, { value: 'Lumen Water', from: 'you' })
+  // a client saved from the line follows the line when the line changes
+  assert.deepEqual(c({ stored: { client: 'Tessaly Health', text: LINE }, text: 'Pitch for Halden Rail, Night trains' }).client, { value: 'Halden Rail', from: 'line' })
+  assert.deepEqual(c({ stored: { client: 'Tessaly Health', text: LINE }, text: 'a sleep campaign' }).client, { value: '', from: 'ask' })
+  // a brief or project brought in names them; a line the person wrote over it names its own
+  const df = { client: 'Copperell Home Ltd', project: 'Refill', text: 'A pitch deck for Copperell Home Ltd: Refill.' }
+  assert.deepEqual(c({ text: df.text, defaults: df }).client, { value: 'Copperell Home Ltd', from: 'brought' })
+  assert.deepEqual(c({ text: 'more about the refill', defaults: df }).project, { value: 'Refill', from: 'brought' })
+  assert.deepEqual(c({ text: LINE, defaults: df }).client, { value: 'Tessaly Health', from: 'line' })
+  assert.doesNotThrow(() => L.promptChips(null))
+})
+
+test('Start: one line is enough; the client and project show as chips read from it, and Build writes them', () => {
+  const m = mount({ inputs: { prompt: {} } }, undefined, { ptext: { value: LINE } })
+  m.click({}, 'build')
+  assert.equal(m.writes.length, 1)
+  const p = (m.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt
+  assert.deepEqual(plain([p.client, p.project, p.text]), ['Tessaly Health', 'Calmora Night launch', LINE])
+  const h = mount({ inputs: { prompt: { text: LINE } } }).app.innerHTML
+  assert.match(h, /<label class="pchip" id="client_chip" data-chip="client" data-chip-from="line"><span class="pchip-k">Client<\/span><input class="pchip-in" id="client" value="Tessaly Health"/)
+  assert.match(h, /id="project" value="Calmora Night launch"[^>]*\/><span class="pchip-from" id="project_from">Read from your line<\/span>/)
+  assert.ok(h.includes('A name that is not in your line stays empty until you type it.'))
+  assert.equal(/<input class="inp" id="(client|project)"/.test(h), false, 'no separate client or project field up front')
+})
+
+test('Start: a chip the person corrects or empties is what Build writes; a line with no client asks in the chip and invents none', () => {
+  const fixed = mount({ inputs: { prompt: { text: LINE } } }, undefined, { ptext: { value: LINE }, client: { value: 'Tessaly Health Ltd' }, project: { value: 'Calmora Night launch' } })
+  fixed.click({}, 'build')
+  const p1 = (fixed.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt
+  assert.deepEqual(plain([p1.client, p1.project]), ['Tessaly Health Ltd', 'Calmora Night launch'])
+  const emptied = mount({ inputs: { prompt: { text: LINE } } }, undefined, { ptext: { value: LINE }, client: { value: '' }, project: { value: 'Calmora Night launch' } })
+  emptied.click({}, 'build')
+  assert.equal((emptied.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt.client, '')
+  const plainLine = 'we need a sleep campaign for the autumn'
+  const ask = mount({ inputs: { prompt: { text: plainLine } } }, undefined, { ptext: { value: plainLine } })
+  assert.match(ask.app.innerHTML, /data-chip="client" data-chip-from="ask"><span class="pchip-k">Client<\/span><input class="pchip-in" id="client" value="" placeholder="Who is it for\?"/)
+  assert.ok(ask.app.innerHTML.includes('Not in your line: type the client here'))
+  ask.click({}, 'build')
+  const p3 = (ask.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt
+  assert.deepEqual(plain([p3.client, p3.project]), ['', ''])
+})
+
+test('Start: typing the line moves the chips the person has not touched, without drawing the page again', () => {
+  const box = () => ({ attrs: {} as Record<string, string>, setAttribute(k: string, v: string) { this.attrs[k] = v } })
+  const els = { ptext: { id: 'ptext', value: '' }, client: { id: 'client', value: '' }, project: { id: 'project', value: '' },
+    client_chip: box(), project_chip: box(), client_from: { textContent: '' }, project_from: { textContent: '' } }
+  const m = mount({ inputs: { prompt: {} } }, undefined, els)
+  const drawn = m.app.innerHTML
+  els.project.value = 'Night trains'; m.input(els.project)   // the person names the project in its chip
+  els.ptext.value = LINE; m.input(els.ptext)                 // then writes the line
+  assert.equal(els.client.value, 'Tessaly Health', 'the untouched chip follows the line')
+  assert.equal(els.client_chip.attrs['data-chip-from'], 'line')
+  assert.equal(els.client_from.textContent, 'Read from your line')
+  assert.equal(els.project.value, 'Night trains', 'the chip the person typed in keeps their words')
+  assert.equal(els.project_from.textContent, 'Yours')
+  assert.equal(m.app.innerHTML, drawn, 'the page was not drawn again (the caret stays where it is)')
+  m.click({}, 'build')
+  const p = (m.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt
+  assert.deepEqual(plain([p.client, p.project]), ['Tessaly Health', 'Night trains'])
 })
