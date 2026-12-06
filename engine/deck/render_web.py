@@ -86,6 +86,61 @@ def poster_px(lines) -> int:
     return POSTER_PX[-1]
 
 
+#: Package 49 (owner: 'make sure the pictures don't have overflowing text'): the phone mock-up's screen text box (px on the 1920 stage):
+#: 400 wide less its 16 px bezel and 38 px padding a side, 720 high less the bezel and 60 px padding top and bottom (the notch sits inside
+#: the top padding, so a fitted first line is never under it). Lines take the largest of PHONE_PX that fits, 22 px apart, the answer line
+#: (22 px, 1.35) with its 40 px above it counted; FRAME_FLOOR_PX (12 pt) is the floor. Below the floor the copy is set as plain copy in
+#: the column, never clipped and never run out of the phone (validate: mock_text_overflow says so).
+PHONE_BOX = (292, 568)
+PHONE_PX = (34, 32, 30, 28, 26, 24)
+FRAME_FLOOR_PX = 24
+
+
+def _rows(lines, w: float, px: float, em: float = 0.56) -> tuple:
+    """``(wrapped rows, longest word fits)`` for ``lines`` at ``px`` in a box ``w`` px wide (about ``em`` em a character)."""
+    import math
+    per = max(1, int(w / (em * px)))
+    rows = sum(max(1, math.ceil(sum(len(x) + 1 for x in str(ln).split()) / per)) for ln in lines if str(ln).strip())
+    longest = max((len(x) for ln in lines for x in str(ln).split()), default=0)
+    return rows, longest * em * px <= w
+
+
+def phone_px(lines, answer: str = "") -> int | None:
+    """The font size (px) the phone's copy lines fit its screen at, every word kept, or None when even FRAME_FLOOR_PX does not fit."""
+    w, h = PHONE_BOX
+    n = len([ln for ln in lines if str(ln).strip()])
+    ans_rows = _rows([answer], w, 22)[0] if str(answer or "").strip() else 0
+    room = h - ((40 + 22 + ans_rows * 22 * 1.35) if ans_rows else 0)
+    for px in PHONE_PX:
+        rows, ok = _rows(lines, w, px)
+        if ok and rows * px * 1.25 + max(0, n - 1) * 22 <= room:
+            return px
+    return None
+
+
+def poster_fits(lines) -> bool:
+    """True when the poster's lines fit POSTER_BOX at its floor size (poster_px's last size): else the web sets them as plain copy."""
+    w, h = POSTER_BOX
+    rows, ok = _rows(lines, w, POSTER_PX[-1])
+    return ok and rows * POSTER_PX[-1] * 1.05 <= h
+
+
+def mock_overflow(s: dict) -> str | None:
+    """Package 49: why an execution's copy cannot sit inside its web mock-up (phone or poster) at the floor size, or None when it can (or
+    the slide draws no such mock-up). The web then sets it as plain copy; validate reports it as mock_text_overflow."""
+    if s.get("type") != "execution" or s.get("ooh") or s.get("strip") or (s.get("layout") or {}).get("id") not in (None, "flow", "execution", "execution_stack"):
+        return None   # a picture layout sets the copy as its lead, beside the picture: no mock-up frame to run out of
+    cp = next((b for b in s.get("blocks") or [] if b.get("kind") == "copy"), None)
+    if not cp:
+        return None
+    fr = frame_for(s.get("title") or "")
+    if fr == "phone" and phone_px(cp.get("lines") or [], cp.get("answer") or "") is None:
+        return f"the copy does not fit inside the phone at {FRAME_FLOOR_PX} px (12 pt), so the web deck sets it as plain copy beside the title"
+    if fr == "poster" and not poster_fits(cp.get("lines") or []):
+        return f"the copy does not fit inside the poster at {POSTER_PX[-1]} px (12 pt), so the web deck sets it as plain copy beside the title"
+    return None
+
+
 class _Slide:
     """Builds one slide's markup, handing out reveal delays (ms) and build steps (one per block)."""
 
@@ -197,8 +252,9 @@ class _Slide:
         """The copy in the frame of its channel (b["frame"]: phone, search, audio, poster)."""
         fr, lines, ans = b.get("frame"), b["lines"], b["answer"]
         note = '<div class="mock-note">Illustrative, not final</div>'
-        if fr == "phone":
-            body = "".join(self.rv("", _e(x), "p", 220) for x in lines) + self.rv("answer", _e(ans), "p")
+        px = phone_px(lines, ans) if fr == "phone" else None
+        if fr == "phone" and px is not None:   # package 49: at the largest size that fits the screen, else plain copy below (never spilled)
+            body = "".join(self.rv("", _e(x), "p", 220).replace('style="--d:', f'style="font-size:{px}px;--d:', 1) for x in lines) + self.rv("answer", _e(ans), "p")
             return f'<div class="mock-wrap"><div class="phone"><div class="notch"></div><div class="screen">{body}</div></div>{note}</div>'
         if fr == "search":
             q = next((x.split(":", 1)[1].strip(" '\"") for x in lines if x.lower().startswith("query:")), "")
@@ -216,7 +272,7 @@ class _Slide:
             head = self.rv("wave", bars, gap=200) + self.rv("time", f"<span>0:00</span><span>{f'0:{secs:02d}' if secs else ''}</span>", gap=160)
             body = "".join(self.rv("", _e(x), "p", 200) for x in lines)
             return f'<div class="mock-wrap"><div class="audio">{head}<div class="script">{body}</div>{self.rv("answer", _e(ans), "p")}</div>{note}</div>'
-        if fr == "poster":   # the lines set at the largest size that fits the poster (UAT round 4: 64 px ran out of the frame)
+        if fr == "poster" and poster_fits(lines):   # the lines set at the largest size that fits the poster (UAT round 4: 64 px ran out of the frame)
             px = poster_px(lines)
             body = "".join(self.rv("line", _e(x), "p", 260).replace('style="--d:', f'style="font-size:{px}px;--d:', 1) for x in lines) + self.rv("answer", _e(ans), "p")
             return f'<div class="mock-wrap"><div class="poster">{body}</div>{note}</div>'
@@ -534,7 +590,7 @@ def _v3_points(bl: list) -> list:
     return [(p["heading"], p["text"], p["italic"], p["caption"]) for p in (layouts.statement_points(bl) or [])]
 
 
-def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict) -> str:
+def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> str:
     """The body markup of a deck-look layout (the title is part of it: these layouts place the title themselves)."""
     from .render_pptx import _FIG, _item_text, _objective_facts
     t = s["title"]
@@ -634,7 +690,9 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict) -> str:
         pos = f"left:{round(x * PX_IN)}px;width:{round(w * PX_IN)}px;" + (f"bottom:{round((BH - y - h) * PX_IN)}px" if v == "bottom" else f"top:{round(y * PX_IN)}px" if v == "top" else f"top:{round(y * PX_IN)}px;height:{round(h * PX_IN)}px;justify-content:center")
         lead = "".join(b.rv("lead", _e(text(x_)), "p", 160) for x_ in bl if text(x_))
         kick = _kick(b, _kicker(deck["meta"])) if lid == "cover_bleed" else ""
-        return f'<div class="body v3 v3bl" style="{pos};color:#{tz["text"]};--fg:#{tz["text"]}">{kick}{hero}{lead}</div>'
+        hpt, lpt = (list(bleed_pt or []) + [None, None])[:2]   # package 49: the pptx's own sizes, the title at the zone's top as the pptx sets it
+        sz = (f";--hpx:{round(hpt * 2)}px;--hmt:0px;--hmb:50px" if hpt else "") + (f";--lpx:{round(lpt * 2)}px" if lpt else "")
+        return f'<div class="body v3 v3bl" style="{pos};color:#{tz["text"]};--fg:#{tz["text"]}{sz}">{kick}{hero}{lead}</div>'
     if lid == "cover_image":
         lead = "".join(b.rv("lead" + (" small" if x["kind"] == "small" else ""), _e(text(x)), "p", 160) for x in bl if text(x))
         return f'<div class="body v3 v3cv">{_kick(b, _kicker(deck["meta"]))}{hero}{lead}</div>'
@@ -704,6 +762,7 @@ LOOK_V3_LAYOUT_CSS = """
 .pics.bleed.lab-top-right .plabel{top:108px;right:72px;left:auto;bottom:auto}.pics.bleed.lab-top-left .plabel{top:108px;left:72px;bottom:auto}
 .pics.bleed.lab-bottom-right .plabel{bottom:72px;right:72px;left:auto}.pics.bleed.lab-bottom-left .plabel{bottom:72px;left:72px}
 .v3bl{position:absolute;z-index:4;display:flex;flex-direction:column}.v3bl .hero{font-size:100px;margin:16px 0 36px;color:inherit}.v3bl .lead{font-size:44px;line-height:1.2;color:inherit}
+.v3bl[style*="--hpx"] .hero{font-size:var(--hpx);margin:0 0 var(--hmb)}.v3bl[style*="--lpx"] .lead{font-size:var(--lpx)}   /* package 49: the pptx's own sizes, over the type's title rule (.t-idea h1.title set 84 px, 70 px down) */
 .v3bl .kick{color:inherit}.pic-bleed .flags{z-index:5}
 """
 
@@ -779,7 +838,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             if v3lid in ("cover_image", "close"):
                 kick = b.rv("brand-logo", logo, "div", 160) if logo else ""   # the client's logo, as the pptx draws it on these layouts
             title = ""
-            body = _v3_body(s, b, _sb, v3lid, deck)
+            body = _v3_body(s, b, _sb, v3lid, deck, (icons or {}).get(sid, {}).get("bleed_pt"))
             if pic_html and v3lid in ("cover_bleed", "full_bleed_statement"):
                 import re as _re
                 tz = _tz(s) or {"zone": "bottom_left", "colour": "1B2430", "alpha": images.SCRIM_FLOOR}
@@ -984,7 +1043,9 @@ footer .src{margin-left:auto;text-transform:none;letter-spacing:0}footer .num{ma
 .phone{position:relative;width:400px;height:720px;border-radius:56px;background:#0d1117;padding:16px;box-shadow:0 16px 32px rgba(27,36,48,.18)}
 .phone .notch{position:absolute;top:26px;left:50%;width:110px;height:26px;margin-left:-55px;border-radius:14px;background:#0d1117;z-index:1}
 .phone .screen{height:100%;border-radius:42px;background:linear-gradient(170deg,#241b36 0%,#5a3142 55%,#99503a 100%);color:#fbf4ec;
-  display:flex;flex-direction:column;justify-content:center;gap:22px;padding:60px 38px}
+  display:flex;flex-direction:column;justify-content:flex-start;gap:22px;padding:60px 38px}
+.phone .screen>:first-child{margin-top:auto}.phone .screen>:last-child{margin-bottom:auto}
+.mock-wrap.plain .phone,.mock-wrap.plain .poster{width:auto;height:auto;border:0;border-radius:14px;box-shadow:none;padding:0;background:var(--ink)}.mock-wrap.plain .notch{display:none}.mock-wrap.plain .screen{height:auto;background:none;padding:56px 52px}.mock-wrap.plain .poster{padding:56px 52px;color:var(--dark-text)}.mock-wrap.plain .poster .line{font-size:34px!important}
 .phone .screen p{font:400 34px/1.25 var(--head)}.phone .screen .answer{margin-top:40px;font:700 22px/1.35 var(--body);color:#ffd9a8}
 .serp{width:100%;max-width:820px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:30px;box-shadow:0 20px 50px rgba(27,36,48,.12);color:#1f1f1f}
 .serp .q{display:flex;align-items:center;gap:16px;border:1px solid #dfe1e5;border-radius:40px;padding:16px 26px;font-size:28px;margin-bottom:28px}
@@ -1075,7 +1136,11 @@ function fit(s){const b=s.querySelector('.body');if(!b)return;const was=s.style.
   const inside=()=>{const r=b.getBoundingClientRect(),pb=parseFloat(getComputedStyle(b).paddingBottom)||0;   // content never above the body, nor below its padding (a frame's ground is reserved there)
     return [...b.children].every(c=>{const q=c.getBoundingClientRect();return q.top>=r.top-2&&q.bottom<=r.bottom-pb+2;});};
   for(const k of [1.16,1.08,1,.93,.86,.8,.74,.68,.62,.56,.5,.45]){s.style.setProperty('--s',k);if(b.scrollHeight<=b.clientHeight+2&&b.scrollWidth<=b.clientWidth+2&&inside())break;}
-  s.style.visibility=was;s.style.opacity='';}
+  mocks(s);s.style.visibility=was;s.style.opacity='';}
+function mocks(s){ // package 49: a mock-up's copy never runs out of its phone or poster: smaller to 24 px, then plain copy (never clipped)
+  s.querySelectorAll('.phone .screen,.poster').forEach(sc=>{const ps=[...sc.querySelectorAll('p:not(.answer)')];const over=()=>sc.scrollHeight>sc.clientHeight+2;
+    let px=ps.length?parseFloat(getComputedStyle(ps[0]).fontSize):24;while(over()&&px>24){px=Math.max(24,px-2);ps.forEach(p=>p.style.fontSize=px+'px');}
+    if(over())sc.closest('.mock-wrap').classList.add('plain');});}
 function count(el,delay){const v=parseFloat(el.dataset.v),sfx=el.dataset.sfx||'',dec=(el.dataset.v.split('.')[1]||'').length;
   if(reduce||isNaN(v))return;const t0=performance.now()+delay+120,dur=1100;el.textContent=(0).toFixed(dec)+sfx;
   const tick=now=>{const p=Math.min(1,Math.max(0,(now-t0)/dur)),e=1-Math.pow(1-p,3);el.textContent=(v*e).toFixed(dec)+sfx;if(p<1)requestAnimationFrame(tick);};

@@ -536,6 +536,31 @@ def _density_level(a, deck_ctx, size, rec: dict | None) -> tuple:
     return level, dl
 
 
+def _room_plan(a, deck: dict, deck_ctx, size, profile: dict, rec: dict | None):
+    """Package 49: the layout plan as this build will run it after the pictures (density, text mode, notes, the type's preferences and the
+    person's layout swaps), for imagegen.hold_no_room to ask before anything is paid for. Returns ``fn(deck) -> planned deck``."""
+    from . import layouts, less_text   # noqa: PLC0415
+    level, _dl = _density_level(a, deck_ctx, size, rec)
+    lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}
+    swaps = {k: v for k, v in (lk.get("layouts") or {}).items() if isinstance(v, str)}
+    swaps.update(item.split("=", 1) for item in a.layout if "=" in item)
+    tm = (deck["meta"].get("preferences") or {}).get("text_mode")
+    tm = tm.get("mode") if isinstance(tm, dict) else tm
+    asked = a.text_mode or (deck_ctx or {}).get("text_mode")
+    tm = asked if asked in spec.TEXT_MODES else tm
+    lt_level = level if less_text.lean_applies(deck, level) else None
+    prefs = {"density": level, "text_mode": tm, "notes": not a.no_notes, **_recipe_prefs(profile, a.format, lt_level), **_lean_prefs(profile)}
+
+    def plan_fn(d):   # the trial copy as the plan will see it: a clean export's planning lines in the notes, lean's split lines
+        if a.clean_export and profile.get("kind") != "investor":
+            export_clean.scrub(d)
+        if lt_level:
+            less_text.split_insight(d, lt_level)
+            less_text.split_routes(d, lt_level)
+        return layouts.plan(d, prefs=prefs, swaps={k: v for k, v in swaps.items() if k in d["slides"]})[0]
+    return plan_fn
+
+
 def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, placed: set, rep: dict, base_deck: dict, pinned: set, swaps: dict, level, tm, policy: dict, pptx):
     """The repair loop (repair.py) on the finished build: round 0 is what was just written into ``a.out``. Writes issues.json always (the loop is on), and
     when a round ran: repair.json, repair_record.json, out/repair/ (the base deck, every round's folder, round 0's files) and the report's repair section;
@@ -1761,7 +1786,7 @@ def main(argv=None):
     paged = assemble.paginate_sources(deck)   # a Sources table too long for one slide goes on as many pages as it needs
     if paged:
         rep["sources_pages"] = 1 + paged
-    sources, held, plan_res, stale_gen = {}, [], None, []
+    sources, held, plan_res, stale_gen, pview = {}, [], None, [], None
     if a.pictures or supplied:   # pictures that already exist: records and assets only; nothing is made, sent or spent
         try:
             if bound and bound["assets"]:
@@ -1835,6 +1860,8 @@ def main(argv=None):
                 for x in paid:
                     pstore.messages[x["ref"]] = "Making pictures is off on this engine, so nothing was made or spent"
             xrefs = imagegen.production_refs(prod, a.stages) if a.images != "off" and ((fill_room and short_keys) or paid) else []
+            if a.images != "off" and not a.no_layout_plan:   # package 49: no picture is planned or paid for where the slide cannot show it
+                held = held + imagegen.hold_no_room(deck, terr, rec["pictures"]["generate"] if rec else "all", _room_plan(a, deck, deck_ctx, size, profile, rec))
             if a.images != "off":
                 plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all",
                                        only=short_keys, extra_refs=xrefs, acts=paid, store=pstore)
@@ -1880,9 +1907,10 @@ def main(argv=None):
         if stopped:
             rep["pictures"]["stopped"] = stopped
         _raise_fields(rep["pictures"], _cap_raise(a, inp, deck), spent, cap, post.get("short"))   # deck-picture-rule: the raise, or its offer
-        pc.write_view(a.out, pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
+        pview = pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
                                               on=a.images != "off", stopped=stopped,
-                                              refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0)))
+                                              refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0))
+        pc.write_view(a.out, pview)
     else:   # deck-picture-rule (owner decisions 11 and 14): the enough-pictures check runs on every build and says what it found. Here no
         # picture was asked for, so it only counts (the deck is not touched): no slot is written, nothing is planned, sent or spent
         rep["pictures"] = _picture_check(a, inp, deck, "none" if kind == "investor" else (rec["pictures"]["on"] if rec else "creative_cover"),
@@ -1947,6 +1975,19 @@ def main(argv=None):
         rungs = (deck["meta"].get("layout_plan") or {}).get("rungs", {})
         rep["layout_plan"] = {"secs": round(time.time() - t, 3), "rungs": rungs, "variety_swaps": (deck["meta"].get("layout_plan") or {}).get("variety_swaps", 0), "skipped": ["condense"]}
         rep["stages"]["layout_plan"] = {"secs": round(time.time() - t, 3), "model": None, "usd": 0}
+        undrawn = layouts.undrawn(deck, a.audience)   # package 49: a picture made in an earlier build that its slide cannot show is said, never 'made' alone
+        if undrawn and isinstance(rep.get("pictures"), dict):
+            rp = rep["pictures"]
+            rp["undrawn"] = undrawn
+            rp["drawn"] = max(0, int(rp.get("drawn") or 0) - len(undrawn))
+            more = f", {len(undrawn)} not drawn: {'its slide has no place for it' if len(undrawn) == 1 else 'their slides have no place for them'}"
+            rp["line"] = (rp.get("line") or "Pictures:") + more
+            if pview:
+                pview["line"] = rp["line"]
+                for ref, why in undrawn.items():
+                    if ref in pview["slots"]:
+                        pview["slots"][ref]["message"] = why
+                pc.write_view(a.out, pview)
     else:   # no plan: a slot still planned for a picture nobody paid for goes back to empty here too, so deck.json holds no prompt or subject for it
         from . import layouts
         if layouts.unmade_planned(deck):

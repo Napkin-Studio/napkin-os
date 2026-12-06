@@ -504,6 +504,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     held = reserve_slides(deck)   # the ten-slide cap: the reserve is data, checked as backup (its numbers trace like any slide's), never shown
     backup |= set(held)
     corpus = number_corpus(deck, inp)   # every number the inputs state, for figures in creative copy
+    from . import render_web as _web   # noqa: PLC0415  (package 49: a mock-up's copy never runs out of its phone or poster)
+    for sid in story:
+        why = _web.mock_overflow(deck["slides"][sid])
+        if why:
+            add("mock_text_overflow", "warn", sid, why)
     for sid in deck["order"] + list(held):
         sl = held[sid] if sid in held else deck["slides"][sid]
         refs = slide_refs(sl)
