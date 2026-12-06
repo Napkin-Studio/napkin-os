@@ -1112,9 +1112,9 @@ test('Start says which attached files the deck cannot read, and the Built from l
   const after = mount({ inputs: { prompt: { text: 'Pitch' }, documents: [{ name: 'rate-card.pdf' }, { name: 'locked.pdf' }, { name: 'board.pptx' }] },
     run: { documents: [{ name: 'rate-card.pdf', read: true }, { name: 'locked.pdf', read: false, why: 'it is password-protected: save a copy without the password' },
       { name: 'board.pptx', read: true, note: 'it is over 10 MB, so only its words are read' }] } }).app.innerHTML
-  assert.match(after, /rate-card\.pdf<\/div><div class="note" data-doc-read>Read<\/div>/)
-  assert.match(after, /locked\.pdf<\/div><div class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password<\/div>/)
-  assert.match(after, /board\.pptx<\/div><div class="note" data-doc-read>Read: it is over 10 MB, so only its words are read<\/div>/)
+  assert.match(after, /rate-card\.pdf<\/div><div class="note" data-doc-read>Read\.<\/div>/)
+  assert.match(after, /locked\.pdf<\/div><div class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password\.<\/div>/)
+  assert.match(after, /board\.pptx<\/div><div class="note" data-doc-read>Read: it is over 10 MB, so only its words are read\.<\/div>/)
   assert.equal(L.canReadDoc('Brief.DOCX'), true); assert.equal(L.canReadDoc('rates.xlsx'), true); assert.equal(L.canReadDoc('old.doc'), false)
   assert.equal(L.docStatus({ run: { documents: [{ name: 'a.pdf', read: false, why: 'x' }] } }, 'a.pdf')?.why, 'x')
   assert.equal(L.docStatus({}, 'a.pdf'), null)

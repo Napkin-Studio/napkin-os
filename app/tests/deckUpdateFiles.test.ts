@@ -77,7 +77,7 @@ function mount(data: Fx, opts: { mw?: boolean; replies?: unknown[]; save?: unkno
   const win = { __CLAN__: { data }, addEventListener: (t: string, f: (e: unknown) => void) => { (winOn[t] ||= []).push(f) },
     clan: { patchData: (obj: Fx, o: { action: string }) => { writes.push({ obj, action: o.action }); return Promise.resolve(opts.save ?? undefined) },
       apiProxy: (kind: string, p: { task: string; input: Fx }) => {   // the build's own calls are recorded and answered in turn; the deck's files are not on this host
-        if (p.task !== 'build_deck' && p.task !== 'job_status') return Promise.reject(new Error('no file'))
+        if (!['build_deck', 'job_status', 'cancel_job', 'cancel_deck'].includes(p.task)) return Promise.reject(new Error('no file'))
         calls.push(plain({ kind, task: p.task, input: p.input }))
         return Promise.resolve(replies[Math.min(calls.length - 1, replies.length - 1)])
       } } }
@@ -165,7 +165,8 @@ test('a build under way (the document says building) shows the row\'s progress w
   await settle()
   m.click({ go: 'review' })
   assert.equal(rowState(m.app.innerHTML), 'running')
-  assert.equal(rowText(m.app.innerHTML).includes('<button'), false)
+  assert.equal(rowText(m.app.innerHTML).includes('data-update-files-go'), false, 'no Update the files while it builds')
+  assert.ok(rowText(m.app.innerHTML).includes('data-stop-build-go="1">Stop</button>'), 'Stop is there (Review A, item 7)')
 })
 
 test('a failed update keeps every change and says so in plain words, with Try again', async () => {
@@ -274,4 +275,68 @@ test('a Build deck whose save the host refused goes back to Start with a plain l
   assert.deepEqual(m.calls, [], 'not started')
   assert.match(m.toastEl.textContent, /^Not (started|saved)/)
   assert.equal(/<main class="build/.test(m.app.innerHTML), false, 'not left on Build with nothing running')
+})
+
+// ── Stop (Review A, item 7; the middleware's cancel_job / cancel_deck, wp/deck-build-robust) ──
+const env = (task: string, job: Fx, extra: Fx = {}) => ({ ok: true, status: 200, data: { api: 'napkin.middleware/1', task, job, change: null, ...extra } })
+const building = () => { const d = edited(1); d.run = { ...d.run, state: 'building', stages: [{ id: 'final', status: 'now' }] }; return d }
+
+test('Stop with no job id here: cancel_deck {}, Stopping until the run leaves building, then Stopped with Build again', async () => {
+  const d = building()
+  const m = mount(d, { mw: true, replies: [env('cancel_deck', { id: 'job_9', state: 'cancelled' }), env('job_status', { id: 'job_9', state: 'cancelled' }), env('job_status', { id: 'job_9', state: 'cancelled' })] })
+  await settle()
+  m.click({ go: 'review' })
+  assert.ok(rowText(m.app.innerHTML).includes('data-stop-build-go="1">Stop</button>'))
+  m.click({ stopBuildGo: '1' })
+  assert.ok(rowText(m.app.innerHTML).includes('data-stop-build="stopping"'), 'Stopping at once')
+  await settle()
+  assert.deepEqual(m.calls[0], { kind: 'middleware', task: 'cancel_deck', input: {} }, 'no job id: by the document')
+  assert.match(m.toastEl.textContent, /^Stopping\./)
+  m.poll(); await settle()
+  assert.deepEqual(m.calls.map(c => c.task), ['cancel_deck', 'job_status'])
+  assert.ok(rowText(m.app.innerHTML).includes('Stopping. The step under way finishes first'), 'still building: still Stopping, still polling')
+  // the engine ends the step under way: the run is failed, stopped by a person
+  d.run = { ...d.run, state: 'failed', stages: [{ id: 'final', status: 'failed' }], error: { kind: 'stopped', stage: 'final', message: 'Stopped by a person', retryable: true } }
+  m.poll(); await settle()
+  assert.equal(m.calls.length, 3)
+  m.poll(); await settle()
+  assert.equal(m.calls.length, 3, 'the run left building: polling ends')
+  m.click({ go: 'build' })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<h1 class="sm u-mb">Stopped</h1><p class="note">Stopped. What was finished is kept.</p>'), 'the stop message')
+  assert.ok(/data-stopped><button class="btn tall go" data-retry="final">Build again<\/button>/.test(h), 'and Build again')
+})
+
+test('Stop while this page follows a job: cancel_job {job_id}; a 409 job_state names the running job, which is followed', async () => {
+  const m = mount(edited(1), { mw: true, replies: [reply('running'), env('cancel_job', { id: 'job_1', state: 'cancelled' })] })
+  await settle()
+  m.click({ updateFilesGo: '1' })
+  await settle()
+  m.click({ stopBuildGo: '1' })
+  await settle()
+  assert.deepEqual(m.calls.at(-1), { kind: 'middleware', task: 'cancel_job', input: { job_id: 'job_1' } })
+  // already building elsewhere: the middleware's 409 carries the job to read
+  const busy = { ok: false, status: 409, error: { type: 'job_state', message: 'a build of this document is still running', job_id: 'job_5' } }
+  const a = mount(edited(1), { mw: true, replies: [busy, reply('running')] })
+  await settle()
+  a.click({ updateFilesGo: '1' })
+  await settle()
+  a.poll(); await settle()
+  assert.deepEqual(a.calls.map(c => [c.task, c.input.job_id]), [['build_deck', undefined], ['job_status', 'job_5']], 'polls that job, never Building with no job')
+  assert.equal(/still running/.test(a.toastEl.textContent), false, 'not said as a failure')
+})
+
+test('a spend-limit stop: no Try again; Ask for more spend says exactly who can let it go on', async () => {
+  const d = doc({ run: { state: 'failed', stages: [{ id: 'final', status: 'failed' }], gate: null, approvals: {}, error: { kind: 'cost_cap', stage: 'final', message: 'This deck has reached its spending limit.', retryable: false } } })
+  const m = mount(d, { mw: true })
+  await settle()
+  m.click({ go: 'build' })
+  let h = m.app.innerHTML
+  assert.ok(h.includes('The deck reached its spend limit'))
+  assert.equal(/data-retry=/.test(h.split('data-cost-cap')[1] || ''), false, 'no Try again')
+  assert.ok(h.includes('data-spend-ask="1" aria-expanded="false">Ask for more spend</button>'))
+  m.click({ spendAsk: '1' })
+  h = m.app.innerHTML
+  assert.ok(h.includes('Ask your workspace owner, the person who runs Napkin for your agency, to approve more spend for <b>Copperell Home · Refill launch</b>. Approving it is not in Napkin yet'), h.split('data-cost-cap')[1])
+  assert.equal(/\$\d/.test(h.split('data-cost-cap')[1] || ''), false, 'no price')
 })

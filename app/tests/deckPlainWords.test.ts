@@ -52,3 +52,21 @@ test('picture notes in agency words: no hash, allow-list, .clan, opt-in, model o
   assert.equal(/hash|allow-list|opt-in|Ollama|Haiku|Claude|Anthropic/i.test(src.fetchNote + src.lookNote), false)
   for (const v of ['Gemini 3 Pro on Runway', 'Magnific', 'Working on it on Runway', 'Tie broken by Claude', 'Picked by the rules']) assert.equal(html.includes(v), false, v)
 })
+
+test('the Documents list says what the build read, in plain words (run.documents note and why)', () => {
+  const data = (docs: Fx[]) => ({ run: { documents: docs } })
+  assert.equal(L.docLine(data([]), 'plan.pdf'), null, 'before a build: nothing said')
+  assert.deepEqual(JSON.parse(JSON.stringify(L.docLine(data([{ name: 'plan.pdf', read: true, note: 'Only the first 40 of 300 pages of plan.pdf were read.' }]), 'plan.pdf'))),
+    { read: true, line: 'Only the first 40 of 300 pages of plan.pdf were read.' })
+  assert.equal(L.docLine(data([{ name: 'plan.pdf', read: true }]), 'plan.pdf').line, 'Read.')
+  assert.equal(L.docLine(data([{ name: 'scan.pdf', read: false, why: 'scan.pdf could not be read and was left out.' }]), 'scan.pdf').line, 'scan.pdf could not be read and was left out.')
+  assert.equal(L.docLine(data([{ name: 'old.doc', read: false, why: 'it is an old Word file' }]), 'old.doc').line, 'Could not read old.doc: it is an old Word file.')
+  assert.equal(L.docLine(data([{ name: 'x.pdf', read: false, why: 'ValueError: inputs.prompt.text is empty' }]), 'x.pdf').line, 'x.pdf could not be read and was left out.', 'never a program error')
+})
+
+test('a stopped run is not a failure: Stopped, what was finished is kept, Build again; a spend-limit stop has no Try again', () => {
+  const stopped = L.runView({ state: 'failed', stages: [{ id: 'final', status: 'failed' }], error: { kind: 'stopped', stage: 'final', message: 'x', retryable: true } }, null)
+  assert.deepEqual([stopped.kind, stopped.title, stopped.lede, stopped.stopped, stopped.retryable, stopped.costCap], ['failed', 'Stopped', 'Stopped. What was finished is kept.', true, true, false])
+  const cap = L.runView({ state: 'failed', stages: [{ id: 'final', status: 'failed' }], error: { kind: 'cost_cap', stage: 'final', message: 'This deck has reached its spending limit.', retryable: false } }, null)
+  assert.deepEqual([cap.costCap, cap.retryable, cap.stopped], [true, false, false])
+})

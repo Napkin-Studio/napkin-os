@@ -2192,6 +2192,25 @@ var DeckLogic = (function () {
     return null;
   }
 
+  /**
+   * What the Documents list says of one attached file after a build, in plain words (run.documents [{name, read, why?, note?}]):
+   * { read, line } or null before a build. The engine's own sentence when it is one ('Only the first 40 of 300 pages of plan.pdf were
+   * read.', 'plan.pdf could not be read and was left out.'); a bare reason gets the file's name; a program error never shows.
+   */
+  function docLine(data, name) {
+    var st = docStatus(data, name);
+    if (!st) return null;
+    var sentence = function (t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t && !/[.!?]$/.test(t) ? t + '.' : t; };
+    var code = /Traceback|\b[A-Za-z]*(Error|Exception)\b|\b[a-z_]+\.[a-z_]+\.[a-z_]+\b|NoneType/;
+    if (st.read === false) {
+      var why = String(st.why || '').trim();
+      if (!why || code.test(why)) return { read: false, line: name + ' could not be read and was left out.' };
+      return { read: false, line: why.indexOf(name) >= 0 || /^[A-Z]/.test(why) ? sentence(why) : 'Could not read ' + name + ': ' + sentence(why) };
+    }
+    var note = String(st.note || '').trim();
+    return { read: true, line: !note || code.test(note) ? 'Read.' : note.indexOf(name) >= 0 || /^[A-Z]/.test(note) ? sentence(note) : 'Read: ' + sentence(note) };
+  }
+
   /** The documents a person attached, as a name list: inputs.documents, else the document's materials. A kept text stays with its entry. */
   function documentsOf(data) {
     var inp = (data && data.inputs) || {};
@@ -3256,8 +3275,11 @@ var DeckLogic = (function () {
    */
   function isCostCap(err) {
     var e = isObj(err) ? err : {};
-    return e.type === 'cost_cap' || e.code === 'cost_cap' || /cost cap|spend limit/i.test(String(e.message || ''));
+    return e.kind === 'cost_cap' || e.type === 'cost_cap' || e.code === 'cost_cap' || /cost cap|spend limit|spending limit/i.test(String(e.message || ''));
   }
+  /** A run a person stopped (Stop, the engine's run.error.kind 'stopped'): failed in the run's state, but nothing went wrong. */
+  function isStopped(err) { var e = isObj(err) ? err : {}; return e.kind === 'stopped' || e.type === 'stopped'; }
+  var STOPPED_LEDE = 'Stopped. What was finished is kept.';
   var COST_CAP_LEDE = 'This deck reached its spend limit, so the run stopped. What was written is kept, and nothing more will be spent on it without a person\u2019s go-ahead.';
   function plainError(message, retry) {
     var m = String(message == null ? '' : message).trim();
@@ -3276,7 +3298,7 @@ var DeckLogic = (function () {
   function runView(run, deck) {
     var r = isObj(run) ? run : {}, dk = isObj(deck) && isObj(deck.slides) ? deck : { order: [], slides: {} };
     var stages = Array.isArray(r.stages) ? r.stages.filter(isObj) : [];
-    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false, costCap: false };
+    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false, costCap: false, stopped: false };
     var fill = function (o) { Object.keys(o).forEach(function (k) { base[k] = o[k]; }); return base; };
     try {
       if (isObj(r.gate)) return fill({ kind: 'gate', stage: String(r.gate.id || '') });
@@ -3288,11 +3310,11 @@ var DeckLogic = (function () {
         var fs = failed || byId(err.stage) || byId(r.stage);
         var fc = copyFor(fs, who.agent);
         var rows = itemRows(fs, fc, dk, 'Failed');
-        var cap = isCostCap(err);
+        var cap = isCostCap(err), stop = !cap && isStopped(err);
         return fill({
-          kind: 'failed', title: cap ? 'The deck reached its spend limit' : 'Something failed', head: fc.head, grid: !!fc.grid, retryable: cap ? false : retry, costCap: cap,
+          kind: 'failed', title: cap ? 'The deck reached its spend limit' : stop ? 'Stopped' : 'Something failed', head: fc.head, grid: !!fc.grid, retryable: cap ? false : stop ? true : retry, costCap: cap, stopped: stop,
           changeType: /type picker/i.test(String(err.message || '')),   // the engine refused a type change that needs the person's yes: the Change sheet is where it is given
-          lede: cap ? COST_CAP_LEDE : plainError(err.message, retry),
+          lede: cap ? COST_CAP_LEDE : stop ? STOPPED_LEDE : plainError(err.message, retry),
           stage: fs ? String(fs.id) : String(err.stage || r.stage || ''),
           items: rows.filter(function (x) { return !x.tail; }), tail: rows.filter(function (x) { return x.tail; }).map(function (x) { return x.title; })
         });
@@ -3860,8 +3882,8 @@ var DeckLogic = (function () {
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
-    AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -5106,13 +5128,14 @@ var DeckSources = (function () {
   // ── host contract (same as the other apps) ────────────────────────────
   function data() { return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  /** A short message at the foot of the page. bad: something went wrong, so it is announced at once (role=alert) and stays 6 s; else 3.2 s. */
+  function plainError(m, retry) { return L.plainError(m, retry); }
+  /** A short message at the foot of the page. bad: something went wrong, so it is announced at once (role=alert) and stays 6.5 s; else 3.2 s. */
   function toast(m, bad) {
     var t = document.getElementById('toast');
     t.textContent = m;
     if (typeof t.setAttribute === 'function') { t.setAttribute('role', bad ? 'alert' : 'status'); t.setAttribute('aria-live', bad ? 'assertive' : 'polite'); }
     t.classList.add('on'); if (bad) t.classList.add('bad'); else t.classList.remove('bad');
-    t._drawn = DRAWN; clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, bad ? 6000 : 3200);
+    t._drawn = DRAWN; clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, bad ? 6500 : 3200);
   }
   /**
    * A toast belongs to where it was said: moving to another place (another screen, slide, Booth view or picture) takes away one said before
@@ -5303,10 +5326,22 @@ var DeckSources = (function () {
     JOB = { id: null, state: 'sending', delay: 900, t: 0, error: null, doc: docId() };
     window.clan.apiProxy('middleware', { task: 'build_deck', input: {} }).then(onBuildReply, buildUnreachable);
   }
+  /** The middleware's 409 job_state names the build already under way (error.job_id): that job is the one to follow. */
+  function runningJobOf(res) {
+    var e = res && typeof res === 'object' ? res.error : null;
+    return e && typeof e === 'object' && e.type === 'job_state' && typeof e.job_id === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(e.job_id) ? e.job_id : null;
+  }
   function onBuildReply(res) {
-    var j = JOB, err = hostErr(res);
+    var j = JOB;
     if (!j) return;
     j.pollFails = 0;   // a reply, good or bad, means the engine answered: an earlier lost poll is forgiven
+    var running = runningJobOf(res);
+    if (running) {   // already building (another tab, a lost answer): follow that build instead of saying Building with no job
+      j.id = running; j.state = 'running'; j.error = null; store(running);
+      clearTimeout(j.t); j.t = setTimeout(pollBuild, j.delay);
+      render(); return;
+    }
+    var err = hostErr(res);
     if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err); return; }
     var b = mwBody(res);
     var refused = landingRefusal(b);
@@ -5317,12 +5352,17 @@ var DeckSources = (function () {
       if (b.job.error) j.error = b.job.error.message || b.job.error.type || String(b.job.error);
     }
     if (j.id) store(BUSY_JOB[j.state] ? j.id : null);
+    if (j.state === 'cancelled') {   // Stop: keep reading until the run leaves building (the engine ends the step under way first)
+      if (d().run.state === 'building') { view.stopping = true; clearTimeout(j.t); j.t = setTimeout(pollBuild, j.delay); j.delay = Math.min(Math.round(j.delay * 1.4), 2500); render(); return; }
+      view.stopping = false; endBuild(); return;
+    }
     if (j.state === 'queued' || j.state === 'running') {
       clearTimeout(j.t);
       j.t = setTimeout(pollBuild, j.delay);
       j.delay = Math.min(Math.round(j.delay * 1.4), 2500);
     } else {
-      if (j.state === 'failed' && j.error) toast('The deck builder stopped: ' + j.error);
+      if (j.state === 'failed' && d().run.state === 'building') toast('This page lost track of the build, which may still be running. Press Check on the build to follow it.', true);   // the job failed, not the run
+      else if (j.state === 'failed' && j.error) toast('The deck builder stopped: ' + plainError(j.error, true), true);
       endBuild();
     }
   }
@@ -5909,10 +5949,10 @@ var DeckSources = (function () {
       return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') +
         // package 61: the build reads PDF, Word, PowerPoint, Excel, email, pictures and text; after a build, what it read and why it could not
         (function (st) {
-          if (st && st.read === false) return '<div class="note" data-doc-unread>Could not read ' + esc(x.name) + ': ' + esc(st.why || 'the deck could not open it') + '</div>';
-          if (st && st.read) return '<div class="note" data-doc-read>Read' + (st.note ? ': ' + esc(st.note) : '') + '</div>';
+          if (st && !st.read) return '<div class="note" data-doc-unread>' + esc(st.line) + '</div>';
+          if (st) return '<div class="note" data-doc-read>' + esc(st.line) + '</div>';
           return L.docRead(x) || L.canReadDoc(x.name) ? '' : '<div class="note" data-doc-unread>The deck cannot read this kind of file. Save it as PDF, Word (.docx) or PowerPoint (.pptx), or paste what matters into the prompt.</div>';
-        })(L.docStatus(s.raw, x.name)) + '</div></div>';
+        })(L.docLine(s.raw, x.name)) + '</div></div>';
     }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
     return '<main class="start"><div>' +
       unback(s) + '<h2 class="isec">What are we pitching?</h2>' +   // package 62: New deck and the tool's name are the head's; the question is Brief's (.isec)
@@ -6489,7 +6529,7 @@ var DeckSources = (function () {
     if (rv && !live) {
       main = askStage(who, false, '<h1 class="sm u-mb">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
         '<p class="note">' + (rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
-        waitingCard());
+        waitingCard() + stopRow(run));
     } else if (live) main = runBody(rv);
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
@@ -6743,13 +6783,61 @@ var DeckSources = (function () {
         }).join('');
     var tail = v.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
     var act = v.kind === 'done' ? '<div class="u-mt"><button class="btn go big" data-go="review">Open the deck</button></div>'
-      : v.kind === 'failed' && v.costCap ? '<div class="u-mt" data-cost-cap><span class="note">Nothing you approved is lost. Ask a person on your team who can approve more spend to go ahead.</span></div>'
+      : v.kind === 'failed' && v.costCap ? spendAsk()
+      : v.kind === 'failed' && v.stopped ? '<div class="u-row u-mt" data-stopped><button class="btn tall go" data-retry="' + esc(v.stage) + '">Build again</button><span class="note">It picks up from the last finished step.</span></div>'
+      : v.kind === 'running' ? stopRow(d().run)
       : v.kind === 'failed' ? '<div class="u-row u-mt"><button class="btn tall' + (v.retryable ? '' : ' go') + '" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
         (v.changeType ? '<button type="button" class="btn tall go" data-dask="1">Change deck type</button>' : '') +
         '<span class="note">Nothing you approved is lost. Try again starts from the step that failed.</span></div>' : '';
     return '<h1 class="sm u-mb">' + esc(v.title) + '</h1>' +
       '<p class="note">' + esc(v.lede) + '</p>' +
       '<div class="card cbox' + (v.kind === 'failed' ? ' failed' : '') + '" data-run="' + esc(v.kind) + '"><div class="cbox-h eyebrow">' + esc(v.head) + '</div>' + (rows || '<div class="crow pending"><span class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</span></div>') + tail + '</div>' + act;
+  }
+
+  // ── Stop (Review A, item 7): the person stops a build. The middleware's cancel_job {job_id} (cancel_deck {} when this page holds no job
+  // id) ends the job 'cancelled' and asks the engine to stop at its next safe point; the run reads building ('Stopping') until the step
+  // under way ends, then failed with run.error.kind 'stopped', every finished step kept. The page keeps polling job_status until
+  // run.state leaves building, then says Stopped and offers Build again. ──
+  function stoppingNow(run) {
+    if (!run || run.state !== 'building') { view.stopping = false; return false; }
+    return !!view.stopping || (Array.isArray(run.notices) && run.notices.some(function (n) { return /^Stopping\b/i.test(String(n && (n.text || n.message) || n)); }));
+  }
+  function stopRow(run) {
+    if (!run || run.state !== 'building' || !mwOn() || isReplay()) return '';
+    if (stoppingNow(run)) return '<div class="u-row u-mt" data-stop-build="stopping" role="status"><span class="note">Stopping. The step under way finishes first; what was finished is kept.</span></div>';
+    var lost = !(JOB && BUSY_JOB[JOB.state]);   // this page follows no job: the build may still be running (Review A, item 1)
+    return '<div class="u-row u-mt" data-stop-build="ready"><button type="button" class="btn tall" data-stop-build-go="1">Stop</button>' +
+      (lost ? '<button type="button" class="btn tall" data-build-attach="1">Check on the build</button>' : '') +
+      '<span class="note">' + (lost ? 'This page is not following the build; it may still be running. ' : '') + 'Stop ends it after the step under way; what was finished is kept.</span></div>';
+  }
+  function stopBuild() {
+    if (view.stopping) return;
+    if (!(window.clan && window.clan.apiProxy)) { toast('Stopping a build needs the deck builder, and this page cannot reach it.', true); return; }
+    var id = JOB && JOB.id && ownJob(JOB) ? JOB.id : null;
+    if (JOB) clearTimeout(JOB.t);
+    view.stopping = true; render();
+    var call = id ? { task: 'cancel_job', input: { job_id: id } } : { task: 'cancel_deck', input: {} };
+    window.clan.apiProxy('middleware', call).then(function (res) {
+      var err = hostErr(res);
+      if (err) { view.stopping = false; render(); toast('Not stopped: ' + err, true); if (JOB && BUSY_JOB[JOB.state]) JOB.t = setTimeout(pollBuild, JOB.delay); return; }
+      var b = mwBody(res), jid = (b.job && b.job.id) || id;
+      if (!jid || d().run.state !== 'building') { view.stopping = false; render(); toast(String((b.result && b.result.summary) || 'Nothing is building on this document.')); return; }
+      JOB = { id: jid, state: 'cancelled', delay: 900, t: 0, error: null, doc: docId() };
+      toast('Stopping. The step under way finishes first; what was finished is kept.');
+      JOB.t = setTimeout(pollBuild, JOB.delay);
+    }, function () { view.stopping = false; render(); toast('Not stopped: the deck builder could not be reached. Try Stop again.', true); });
+  }
+  /**
+   * The spend-limit stop's way out (Review D, item 5): no Try again (the engine would stop again), and one action that says exactly who can
+   * let it go on. There is no approval in Napkin yet, so the page says so rather than offering a button that does nothing.
+   */
+  function spendAsk() {
+    var open = !!view.spendAsk, dk = d().deck && d().deck.meta ? d().deck.meta : {}, p = d().inputs.prompt || {};
+    var name = [p.client || dk.client, p.project || dk.project].filter(Boolean).join(' · ') || 'this deck';
+    return '<div class="u-mt" data-cost-cap><div class="u-row"><button type="button" class="btn tall go" data-spend-ask="1" aria-expanded="' + open + '">Ask for more spend</button>' +
+      '<span class="note">Nothing you approved is lost.</span></div>' +
+      (open ? '<div class="callout" data-spend-ask-how role="region" aria-label="Ask for more spend"><p class="note u-small">Ask your workspace owner, the person who runs Napkin for your agency, to approve more spend for <b>' + esc(name) +
+        '</b>. Approving it is not in Napkin yet: they ask the Napkin team, who raise this deck\u2019s limit. Then press Build again here; it picks up from the last finished step.</p></div>' : '') + '</div>';
   }
 
   // ── the deck's own status, on Review and Present (phase 4): the Approval agent asks for sign-off ──
@@ -7583,7 +7671,7 @@ var DeckSources = (function () {
     if (busy) {
       var ds = L.deckStatus(s.run);
       return '<div class="bupd" data-update-files="running" role="status" aria-live="polite"><p class="bupd-h">Putting your ' + (n === 1 ? 'change' : n + ' changes') + ' into the files…</p>' +
-        '<p class="note">' + esc(ds.key === 'building' && ds.step ? 'Step ' + ds.step + ' of ' + ds.of + '. ' : '') + 'The deck stays here while it builds; the downloads change when it is done.</p></div>';
+        '<p class="note">' + esc(ds.key === 'building' && ds.step ? 'Step ' + ds.step + ' of ' + ds.of + '. ' : '') + 'The deck stays here while it builds; the downloads change when it is done.</p>' + stopRow(s.run) + '</div>';
     }
     if (failed) {
       var why = (JOB && JOB.state === 'failed' && JOB.error) || (s.run.error && s.run.error.message) || '';
@@ -9121,6 +9209,9 @@ var DeckSources = (function () {
       put({ run: next }, 'approve ' + s.run.gate.id, why);
       return;
     }
+    if (a.stopBuildGo) { stopBuild(); return; }
+    if (a.buildAttach) { if (JOB && BUSY_JOB[JOB.state]) return; startBuild(); return; }   // build_deck attaches to the build under way
+    if (a.spendAsk) { view.spendAsk = !view.spendAsk; return render(); }
     if (a.retry && !s.run.gate) {
       // Try again now on a failed run (UAT 2026-12-01: it only said this and did nothing): with the engine on, the run starts again
       // from the failed step, as Build deck does. It acts only on this document's own job; anything else is left to Build deck on Start.
