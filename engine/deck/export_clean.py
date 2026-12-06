@@ -207,6 +207,17 @@ def client_text(text) -> str:
     return unlabel(strip_ids(out))
 
 
+def sources_line(deck: dict, keys, clean: bool = False, gap: str = " ") -> str:
+    """A slide footer's source keys: ``Sources [1] [3]``, with `` (appendix)`` only where the file holds a Sources page a reader can turn to: a
+    review or working render of a deck with an appendix sources slide. A client file (``clean``, or a deck built for the client) never says it:
+    its Sources page sits past the presented cut, hidden in the .pptx and absent from the PDF and the web show, so the pointer would lead nowhere.
+    ``gap`` is the space before the bracket (the .pptx keeps two)."""
+    line = "Sources " + " ".join(f"[{k}]" for k in list(keys)[:14])
+    client = clean or (deck.get("meta") or {}).get("audience") == "client"
+    page = any((deck["slides"].get(x) or {}).get("type") == "appendix_sources" for x in deck.get("order") or [])
+    return line + (f"{gap}(appendix)" if page and not client else "")
+
+
 def notes_of(notes) -> str:
     """A slide's notes for an export: without the evidence lines (``Evidence:`` and its ``[req:R3]`` / ``[brief:insight] brief field: ...`` lines, which
     carry the build's ids and the brief's own open words), which are the build's, not the room's."""

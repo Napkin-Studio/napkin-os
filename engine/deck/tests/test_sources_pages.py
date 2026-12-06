@@ -1,6 +1,6 @@
 """The Sources appendix in pages (assemble.paginate_sources): a table too long for one slide goes on, numbered as the footnotes are.
 Invented sources only."""
-from deck import assemble
+from deck import assemble, export_clean
 
 
 def _deck(n_rows, chars=200):
@@ -27,3 +27,12 @@ def test_a_long_sources_table_goes_on_in_order_with_its_numbering():
     assert nums == [f"[{i}]" for i in range(1, 14)]                     # every source once, in footnote order
     assert all(p["blocks"][0]["rows"][0] == ["#", "Source"] for p in pages)
     assert assemble.paginate_sources(d) == 0                            # split once only
+
+
+def test_the_footer_points_at_the_sources_appendix_only_where_the_file_has_it():
+    d = {"meta": {}, "order": ["s01", "s02"], "slides": {"s01": {"type": "idea", "title": "T", "blocks": []}, "s02": {"type": "appendix_sources", "title": "Sources", "blocks": []}}}
+    assert export_clean.sources_line(d, [1, 3]) == "Sources [1] [3] (appendix)"
+    assert export_clean.sources_line(d, [1, 3], gap="  ") == "Sources [1] [3]  (appendix)"
+    assert export_clean.sources_line(d, [1, 3], clean=True) == "Sources [1] [3]", "a clean export: the page is hidden"
+    assert export_clean.sources_line({**d, "meta": {"audience": "client"}}, [2]) == "Sources [2]"
+    assert export_clean.sources_line({**d, "order": ["s01"]}, [2]) == "Sources [2]", "no Sources page in the file"

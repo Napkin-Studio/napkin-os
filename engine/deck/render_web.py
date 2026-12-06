@@ -798,7 +798,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             body = _body(s, b, _sb, bool(pic_html))
         foot = "" if (v3 and s["type"] != "title") else f'<span>{_e(s["section"])}</span>'   # the band carries the section
         if s.get("footnotes"):
-            foot += f'<span class="src">Sources {" ".join(f"[{k}]" for k in s["footnotes"][:14])} (appendix)</span>'
+            foot += f'<span class="src">{export_clean.sources_line(deck, s["footnotes"], clean)}</span>'   # '(appendix)' only where the file has the page
         if spec.PITCH_READY and pitch_ready.draft_tag(deck, clean):   # pitch-ready: a small muted tag in the footer, review only, never a banner (the list: meta.needs_you)
             foot += f'<span class="src draft-tag">{_e(pitch_ready.DRAFT_TAG)}</span>'
         foot += f'<span class="num">{n}</span>'

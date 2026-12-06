@@ -4664,7 +4664,7 @@ class Renderer:
         tagw = 0.95 if quiet else 0.0   # the tag's box; the source keys end a little before it
         if s.get("footnotes"):
             nx, nw = (fx0 + (fx1 - fx0) * 0.45, fx1 - 0.63 - (fx0 + (fx1 - fx0) * 0.45)) if side else (6.2, 5.6)
-            self.text(sl, nx, 7.0, nw - (tagw + 0.1 if quiet else 0), 0.3, "Sources " + " ".join(f"[{k}]" for k in s["footnotes"][:14]) + "  (appendix)", size=foot, cap=True, color=p.mute, align=PP_ALIGN.RIGHT, name="Footnotes")
+            self.text(sl, nx, 7.0, nw - (tagw + 0.1 if quiet else 0), 0.3, export_clean.sources_line(self.deck, s["footnotes"], self.clean, gap="  "), size=foot, cap=True, color=p.mute, align=PP_ALIGN.RIGHT, name="Footnotes")
         nx = fx1 - 0.63 if side else 12.1
         self.text(sl, nx, 7.0, fx1 - nx, 0.3, str(n), size=foot, cap=True, color=p.mute, align=PP_ALIGN.RIGHT, name="SlideNumber")
         if quiet:   # the full list of what needs a person is in the cover's notes and the appendix (pitch_ready.needs_person)
