@@ -4191,7 +4191,7 @@ var DeckBooth = (function () {
 
   // View state only. Anything the document should keep is written with put().
   var QUEUED_GATE = 'Queued. Your edit or retry applies the next time the deck is built. Nothing has changed yet.';
-  var QUEUED_CHANGE = 'Queued. This change applies the next time the deck is built. Nothing on the slide has changed yet.';
+  var CHANGE_NOT_BUILT = 'Asking for a change is not built yet: nothing was queued and the slide stays as it is.';
   var CHANGE_WORDS = { shorter: 'Shorter', add_figure: 'Add the figure', rephrase: 'Say it another way' };
   var view = { screen: null, slide: null, present: 0, appendix: false, typeAsk: null, terr: null, idea: null, retry: null, starting: null, sel: null, about: false, notesOpen: false };   // sel: what the Booth shows (deck-booth), tab: the Booth's view on Review (one-booth); about, notesOpen: Review's two strips (deck-big-slide)
   var qdraft = {}; // free-text answers typed but not saved, by question id
@@ -6008,11 +6008,11 @@ var DeckBooth = (function () {
     }).join('') : '';
   }
 
-  /** The changes asked for on a slide that wait for the next build, said plainly (UAT 2026-11-22: they were recorded and nothing showed). */
+  /** The changes an earlier version recorded on a slide (change_requests), said as they are: the engine never read them (package 64). */
   function queuedChanges(s, slideId) {
     var q = (s.changes || []).filter(function (c) { return c && c.slide === slideId && c.status === 'waiting'; });
     if (!q.length) return '';
-    return '<p class="note asked" role="status" data-queued>Queued for the next build: ' +
+    return '<p class="note asked" role="status" data-queued>Asked for earlier, not made: ' +
       q.map(function (c) { return esc(CHANGE_WORDS[c.change] || c.change); }).join(', ') + '.</p>';
   }
 
@@ -6107,7 +6107,7 @@ var DeckBooth = (function () {
     return (picLine() ? '<div>' + picLine() + '</div>' : '') + picPanel(s, id) + prodPanel(s, id) +
       '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
       [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
-      '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div>';
+      '</div>' + queuedChanges(s, id) + '</div>';
   }
 
   /**
@@ -7359,12 +7359,7 @@ var DeckBooth = (function () {
       return;
     }
     if (a.act === 'appendix') { toast('Moving a slide to the appendix is not built yet. It stays where it is.'); return; }
-    if (a.change) {
-      var reqs = (s.changes || []).concat([{ slide: view.slide, change: a.change, at: now(), status: 'waiting' }]);
-      put({ change_requests: reqs }, 'ask for a change: ' + a.change, 'slide ' + view.slide + ': queued for the next build');
-      toast(QUEUED_CHANGE);
-      return;
-    }
+    if (a.change) { toast(CHANGE_NOT_BUILT); return; }   // nothing reads change_requests (package 64 found it): package 65 writes review.edits instead
     if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
     if (a.act === 'about') { view.about = !view.about; return render(); }   // deck-big-slide: the thin line over the slide
     if (a.act === 'notes') { view.notesOpen = !view.notesOpen; return render(); }   // and the notes strip under it

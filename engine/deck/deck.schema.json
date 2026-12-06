@@ -1613,6 +1613,24 @@
   }
  },
  "definitions": {
+  "person_stamp": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "edit",
+    "at"
+   ],
+   "properties": {
+    "edit": {
+     "type": "string",
+     "description": "The id of the review.edits entry that last changed these words."
+    },
+    "at": {
+     "type": "string"
+    }
+   },
+   "$comment": "Package 64 (slide_edit): the runner's stamp on a block or a list item (a dict item; a kv or table row stamps its block) whose words a person wrote or had rewritten on the built slide (review.edits). Not the human flag (a placeholder only a person can fill). lean_cap, the repair loop, less_text and the layout fit leave these words as written; validate still reads them (an unsourced number in them is a numbers_trace error)."
+  },
   "requirement": {
    "type": "object",
    "required": [
@@ -1724,6 +1742,9 @@
     },
     "human": {
      "type": "boolean"
+    },
+    "person": {
+     "$ref": "#/definitions/person_stamp"
     },
     "internal": {
      "type": "boolean",
@@ -2539,6 +2560,10 @@
     "pinned": {
      "type": "boolean",
      "description": "The runner's stamp of review.pinned.<slide id>: the trim, the red team's reorder and the repair loop leave the slide's words and place alone."
+    },
+    "title_person": {
+     "$ref": "#/definitions/person_stamp",
+     "description": "Package 64 (slide_edit): the title is the person's words, from review.edits."
     }
    }
   },

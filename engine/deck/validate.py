@@ -117,7 +117,8 @@ def packs_for(inp) -> list:
 
 def _texts(sl, with_notes=False, internal=True, human=True):
     """(text, basis) pairs of everything shown on a slide; ``internal``/``human``: include blocks
-    marked internal, and labelled placeholders."""
+    marked internal, and labelled placeholders. A person's own words (slide_edit's ``person`` stamp) carry no basis here: a creative or
+    proposal basis never lets a number they typed skip numbers_trace."""
     out = [(sl.get("title", ""), None)]
     moved = spec.moved_map(sl) if sl.get("layout") else {}   # points the layout plan moved to the notes are not on the slide
     for bi, bl in enumerate(sl.get("blocks", [])):
@@ -125,7 +126,7 @@ def _texts(sl, with_notes=False, internal=True, human=True):
             continue
         if (bl.get("internal") and not internal) or (bl.get("human") and not human):
             continue
-        basis = bl.get("basis")
+        basis = None if bl.get("person") else bl.get("basis")
         for k in ("text", "title", "from", "to", "answer"):
             if bl.get(k):
                 out.append((bl[k], basis))
@@ -137,7 +138,8 @@ def _texts(sl, with_notes=False, internal=True, human=True):
             if isinstance(it, dict):
                 if it.get("human") and not human:
                     continue
-                out.append((it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip(), it.get("basis") or ("proposal" if it.get("human") else basis)))
+                out.append((it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip(),
+                            None if it.get("person") else (it.get("basis") or ("proposal" if it.get("human") else basis))))
             elif isinstance(it, list):
                 out += [(x, basis) for x in it]
         for row in bl.get("rows", []) or []:

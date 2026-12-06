@@ -72,7 +72,8 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `evidence.<ref>` `{kind,text}` | the runner | what each cited ref says, resolved from the inputs |
 | `report` | the runner | `report.json`: `seconds`, `tokens`. No cost: costs are for the Napkin team only, never in the product (Sai, 19 Nov 2026); the middleware drops `cost_usd`, `engine_usd_total` and `usd_basis` |
 | `exports.web\|pptx\|anim\|pdf` | the runner | `{file, url?, bytes?}`, once written; the older shapes, `true` and the file name as a string, still read as written. Absent means "Not built yet". The app shows the file name (its last path part), never `url` or `bytes`. The animated deck reads the same way; the engine does not build it yet, so it shows Not built yet until a runner writes it |
-| `change_requests[]` | the app | an Ask-for-a-change click: `{slide, change, at, status}`. Words only; sources stay |
+| `change_requests[]` | the app (earlier versions) | an Ask-for-a-change click: `{slide, change, at, status}`. Nothing ever read it; the app no longer writes it and shows an old one as "Asked for earlier, not made" (package 64) |
+| `review.edits[]` | the app | the person's changes on built slides, append-only: `{id, part, op: words\|rewrite\|slide_again\|undo, before?, after?, base_sha?, note?, undoes?, by, at}`; the engine applies them in order before the layout plan and stamps the words `person {edit, at}` (`engine/deck/slide_edit.py`) |
 
 On Build the app writes only the person's own inputs (`inputs.prompt`, `kind`, `format`). The Brief and
 Research cards are **derived** from `data.upstream` on every render (`DeckLogic.upstreamSummary`): a

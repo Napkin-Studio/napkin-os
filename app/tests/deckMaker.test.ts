@@ -3691,21 +3691,27 @@ test('a run a write left bare (no stages) still draws, and Approve then says why
   assert.ok(m.writes.length === before + 1 || m.toastEl.textContent.length > 0, 'Approve writes, or says why it cannot')
 })
 
-test('Shorter, Say it another way and Add the figure say plainly that they are queued for the next build, and show it', () => {
+test('Shorter, Say it another way and Add the figure say plainly that they are not built yet, queue nothing, and an old ask is not called queued', () => {
+  // package 64: nothing in the engine ever read change_requests, so "Queued for the next build" was false; package 65 writes review.edits
   const f = { ...fixture('done'), change_requests: [] as unknown[] }
   const m = mount(f)
   m.click({ go: 'review' })
-  m.click({ slide: f.deck.order[3] })
+  const slide = f.deck.order[3]
+  m.click({ slide })
   assert.ok(m.app.innerHTML.includes('data-change="shorter"'), 'Ask for a change is under the slide picked')
-  m.click({ change: 'shorter' })
-  assert.match(m.toastEl.textContent, /^Queued\. This change applies the next time the deck is built/)
-  assert.doesNotMatch(m.toastEl.textContent, /engine is connected/)
-  const w = (m.writes.at(-1)!.obj as { change_requests: { slide: string; change: string }[] }).change_requests
-  const slide = w[0].slide
+  assert.doesNotMatch(m.app.innerHTML, /These apply the next time the deck is built/, 'no promise the engine does not keep')
+  const before = m.writes.length
+  for (const c of ['shorter', 'add_figure', 'rephrase']) {
+    m.click({ change: c })
+    assert.match(m.toastEl.textContent, /^Asking for a change is not built yet: nothing was queued and the slide stays as it is\./)
+    assert.doesNotMatch(m.toastEl.textContent, /Queued|next time the deck is built/)
+  }
+  assert.equal(m.writes.length, before, 'nothing is written: no ask the engine would never read')
   const after = mount({ ...fixture('done'), change_requests: [{ slide, change: 'shorter', at: 't', status: 'waiting' }] })
   after.click({ go: 'review' })
-  after.click({ slide })   // booth-plain: Ask for a change and what it queued sit under the slide picked
-  assert.match(after.app.innerHTML, /data-queued[^>]*>Queued for the next build: Shorter\./)
+  after.click({ slide })   // booth-plain: Ask for a change and what an earlier version recorded sit under the slide picked
+  assert.match(after.app.innerHTML, /data-queued[^>]*>Asked for earlier, not made: Shorter\./)
+  assert.doesNotMatch(after.app.innerHTML, /Queued for the next build/)
 })
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
