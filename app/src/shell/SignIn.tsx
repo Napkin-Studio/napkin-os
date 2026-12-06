@@ -35,6 +35,7 @@ import { LOOK_DELAY_MS, signInLookOf, type SignInLook } from './agency/signInLoo
 import { loadAgencyLooks } from './agency/looks'
 import { justSignedOut, markSignedOut, rememberAgency } from './agency/lastAgency'
 import { afterSignIn, nextWhenSignedIn } from './next'
+import { sessionReply } from '../host/session'
 import './SignIn.css'
 
 type Gate = 'checking' | 'open' | 'signin' | 'leaving'
@@ -47,16 +48,16 @@ export function SignInGate({ children, check }: { children: ReactNode; check: bo
     if (!check) return
     let live = true
     // the agencies added from the People page join the look registry before the card or the studio shows
-    Promise.all([fetch('/api/session', { credentials: 'same-origin' }), loadAgencyLooks()])
-      .then(async ([r]) => {
+    // The page's one /api/session answer (host/session.ts): the studio reuses it once the gate opens.
+    Promise.all([sessionReply(), loadAgencyLooks()])
+      .then(([r]) => {
         if (!live) return
         if (r.status === 401) {
-          const b = await r.json().catch(() => ({}))
+          const b = (r.body ?? {}) as { password?: unknown; signin?: unknown }
           if (b && b.password === false) setAsksPassword(false)
           setGate(b && b.signin ? 'signin' : 'open')
         } else {
-          const next = r.ok ? nextWhenSignedIn(location.search, await r.json().catch(() => null)) : null
-          if (!live) return
+          const next = r.ok ? nextWhenSignedIn(location.search, r.body ?? null) : null
           if (next) { setGate('leaving'); location.replace(next) } else setGate('open')
         }
       })

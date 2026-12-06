@@ -18,6 +18,7 @@ import { isMyExport } from './exportEvents'
 import { fetchFile } from './fetchFile'
 import { frameQuery } from './frame'
 import { brandApi, type BrandApi } from './brandClans'
+import { sessionReply } from './session'
 import type {
   ClientConfirmReply,
   Adopted,
@@ -83,16 +84,13 @@ interface OpenView extends OpenResult {
   sandbox_origin: string | null
 }
 
-let sessionOnce: Promise<SessionInfo> | null = null
-
+// Asked once per page and shared with the sign-in and dogfood gates (session.ts). A page that started
+// offline tries again once it is back: an answer that is not a session is not kept.
 function session(): Promise<SessionInfo> {
-  sessionOnce ??= fetch('/api/session', { credentials: 'same-origin' }).then(r => {
-    if (!r.ok) throw new Error(`no session: ${r.status}`)
-    return r.json() as Promise<SessionInfo>
+  return sessionReply().then(r => {
+    if (!r.ok || typeof r.body !== 'object' || r.body === null) throw new Error(`no session: ${r.status}`)
+    return r.body as SessionInfo
   })
-  // A page that started offline must be able to try again once it is back.
-  sessionOnce.catch(() => { sessionOnce = null })
-  return sessionOnce
 }
 
 async function base(): Promise<string> {
