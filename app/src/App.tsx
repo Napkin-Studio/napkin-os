@@ -157,7 +157,11 @@ export default function App() {
     window.addEventListener(DOC_LOADED, on)
     return () => window.removeEventListener(DOC_LOADED, on)
   }, [openDocPath])
-  const deskMayRead = !openDocPath || docIn === openDocPath
+  // Nor while a document is being opened (its /d/<doc> answer is on the way), nor before the shell knows
+  // whether the page's link names one (`?open=`, a reload): the desk read every recent document there,
+  // alongside the open it was waiting on (features/doc-open-speed.clan).
+  const [launchPending, setLaunchPending] = useState(true)
+  const deskMayRead = !launchPending && !loading && (!openDocPath || docIn === openDocPath)
   const { facts, refresh: refreshFacts } = useDeskFacts(landing.data?.items ?? null,
     landing.state === 'ready' && !(device && !serverless) && deskMayRead)
   const offlineCopies = useOfflineCopies()
@@ -419,7 +423,7 @@ export default function App() {
     const entry = window.history.state as unknown
     void Promise.all([host.takeLaunchFile(), hasServer ? signedInUser() : Promise.resolve(null)]).then(([p, u]) => {
       if (p && launchIsMine(entry, u ? u.username : null)) void openPathAs(p, true)
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => setLaunchPending(false))
   }, [openHome, openPathAs])
 
   useEffect(() => {
@@ -707,6 +711,7 @@ export default function App() {
               onOpen={path => { setDeskDecisions(false); void openPath(path) }}
               onClose={() => setDeskDecisions(false)}
               onChanged={path => { refreshFacts(path); void landing.reload() }}
+              mayRead={deskMayRead}
             />
           )}
         </StudioShell>

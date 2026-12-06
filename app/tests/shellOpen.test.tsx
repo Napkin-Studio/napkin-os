@@ -232,3 +232,13 @@ test('the frame says when its page is in, never for an empty srcdoc frame, and e
   assert.match(rt, /if \(heldRef\.current\) hostOwed\.current = true\s*else host\.setEditMode\(editMode\)/)
   assert.match(rt, /if \(held \|\| !hostOwed\.current\) return\s*hostOwed\.current = false\s*host\.setEditMode\(editModeRef\.current\)/)
 })
+
+test('the desk waits while a document opens or a link may name one, and its drawer waits with it', () => {
+  const app = src('src/App.tsx')
+  assert.match(app, /const deskMayRead = !launchPending && !loading && \(!openDocPath \|\| docIn === openDocPath\)/)
+  assert.match(app, /\.catch\(\(\) => \{\}\)\.finally\(\(\) => setLaunchPending\(false\)\)/)
+  assert.match(app, /mayRead=\{deskMayRead\}/)
+  const drawer = src('src/shell/nui/DeskDrawer.tsx')
+  assert.match(drawer, /if \(!mayRead \|\| !focusPath \|\| typeof host\.docOps !== 'function'\) return/)
+  assert.match(drawer, /\}, \[focusPath, stamp, mayRead\]\)/)
+})
