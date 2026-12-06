@@ -1,6 +1,6 @@
-// Picture layer stacks (features/delayering.clan): the TypeScript side of contracts/layer-stack.schema.json.
-// Phase 2 moves these beside the document's other entity types (contracts/types.ts) when the document maps
-// layer_stacks and stack_layers land; until then the base lives here and nothing outside src/layers reads it.
+// Picture layer stacks (features/delayering.clan): the TypeScript side of contracts/layer-stack.schema.json, the one
+// copy. contracts/types.ts re-exports them beside the document's other entities (ProductionDocument.layer_stacks and
+// stack_layers, Frame.stack_id, FormatSet.master.stack_id, Size.placed, JobInput.delayer, Job.layers).
 
 export type LayerKind = 'background' | 'product' | 'person' | 'object' | 'text' | 'logo' | 'graphic' | 'shadow'
 export const LAYER_KINDS: readonly LayerKind[] = ['background', 'product', 'person', 'object', 'text', 'logo', 'graphic', 'shadow']
@@ -85,6 +85,22 @@ export interface SplitLayer {
 }
 
 export interface LayerRead { z: number; name: string; kind: LayerKind; words?: string; confidence?: 'high' | 'medium' | 'low' }
+
+/** JobInput.delayer (layer-stack.schema.json $defs.delayerInput): split (the paid call on a picture, by its hash) or read
+ *  (the free step that names a split job's layers). */
+export interface DelayerInput {
+  step: 'split' | 'read'
+  /** split: the flat picture (a hash the agency holds). */
+  image?: string
+  /** read: the split job whose layers are read. */
+  split_job?: string
+  /** The person's words for what to separate, sent as they are (none: the relay's house words). */
+  words?: string
+  /** Layers besides the background (1-24; the relay's default 12). */
+  max_layers?: number
+  resolution?: '1k' | '1.5k' | '2k'
+  model?: string
+}
 
 /** Job.layers: what a delayer job made (contracts layer-stack.schema.json $defs.delayerResult). */
 export interface DelayerResult {

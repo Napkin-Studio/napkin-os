@@ -46,10 +46,12 @@ def link_problem(link: dict, kinds_of_board: dict) -> str | None:
     return f"no link rule lets a {fk} feed a {tk} as {role}"
 
 
-def document_rules(doc: dict) -> list[str]:
+def document_rules(doc: dict, layers: bool = True) -> list[str]:
     problems = []
     if not isinstance(doc, dict):
         return problems
+    if layers:
+        problems += layer_rules(doc)
     for name, value in doc.items():
         if not isinstance(value, dict) or name in ("project", "upstream"):
             continue
@@ -122,9 +124,15 @@ def timeline_rules(doc: dict) -> list[str]:
 
 
 def layer_stack_rules(doc: dict) -> list[str]:
-    """Layer stacks (features/delayering.clan): each map's keys are ids (document_rules), every layer's stack is
-    there, a stack holds 25 layers at most (the background and 24) and no two of its layers share a rank."""
-    problems = document_rules(doc)
+    """Layer stacks (features/delayering.clan): each map's keys are ids (document_rules), and layer_rules."""
+    return document_rules(doc, layers=False) + layer_rules(doc)
+
+
+def layer_rules(doc: dict) -> list[str]:
+    """Every layer's stack is there, a stack holds 25 layers at most (the background and 24) and no two of its layers
+    share a rank. In a document, every stack an owner names (Frame.stack_id, format_set.master.stack_id, Size.placed)
+    is there too."""
+    problems = []
     stacks = doc.get("layer_stacks") or {}
     seen: dict[str, dict[str, str]] = {}
     for lid, layer in (doc.get("stack_layers") or {}).items():
@@ -139,6 +147,14 @@ def layer_stack_rules(doc: dict) -> list[str]:
     for sid, ranks in seen.items():
         if len(ranks) > 25:
             problems.append(f"layer_stacks[{sid}]: {len(ranks)} layers, over the 25 a stack holds")
+    named = [(f"frames[{k}]", f.get("stack_id")) for k, f in (doc.get("frames") or {}).items() if isinstance(f, dict)]
+    named += [(f"format_sets[{k}].master", (f.get("master") or {}).get("stack_id")) for k, f in (doc.get("format_sets") or {}).items()
+              if isinstance(f, dict)]
+    named += [(f"sizes[{k}].placed", (z.get("placed") or {}).get("stack_id")) for k, z in (doc.get("sizes") or {}).items()
+              if isinstance(z, dict)]
+    for where, sid in named:
+        if sid and sid not in stacks:
+            problems.append(f"{where}: its stack {sid} is not in the document")
     return problems
 
 

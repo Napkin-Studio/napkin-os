@@ -20,6 +20,7 @@ import type { PlanRow } from './formats'
 const RUNNABLE: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])
 const WAITS_FOR: Partial<Record<SizeMethod, string>> = {
   nearest: 'a later build', reedit: 'the Film node\'s Make all sizes', reframe: 'the Film node\'s Make all sizes',
+  relayout: 'the Art Director\'s layers (a later build)',
 }
 /** The methods a still can be changed to on its tile. */
 export const STILL_METHODS = ['crop', 'extend', 'regenerate', 'layout'] as const
@@ -28,6 +29,7 @@ export const PAID: ReadonlySet<SizeMethod> = new Set(['extend', 'regenerate'])
 
 export const METHOD_WORD: Record<SizeMethod, string> = {
   crop: 'Crop', extend: 'Extend', regenerate: 'Regenerate', layout: 'Layout', nearest: 'Nearest ratio', reedit: 'Re-edit', reframe: 'Reframe',
+  relayout: 'Re-lay layers',
 }
 
 /** Below this share of the size filled by the master, an extend leaves the subject small: regenerate (Resize on canvas pictures). */

@@ -6,7 +6,7 @@
 import common from '../../contracts/common.schema.json'
 import { isValidRank } from './rank'
 import { windowProblem } from './time'
-import { MAP_NAMES, type Doc, type Entity } from './types'
+import { LAYER_MAPS, MAP_NAMES, type Doc, type Entity } from './types'
 
 interface Endpoint { kind: string; id: string }
 interface Rule {
@@ -90,8 +90,9 @@ export function integrity(doc: Doc): string[] {
   const p: string[] = []
   const say = (s: string) => p.push(s)
 
-  // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits.
-  for (const map of MAP_NAMES) {
+  // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits. The layer maps (features/delayering.clan)
+  // are optional and not made with a new document, so they are not among MAP_NAMES.
+  for (const map of [...MAP_NAMES, ...LAYER_MAPS]) {
     for (const [k, e] of entities(doc, map)) {
       if (/[.[\]#]/.test(k)) say(`${map}: the key ${JSON.stringify(k)} holds '.', '[', ']' or '#'`)
       if (e.id !== k) say(`${map}[${k}]: its id is ${JSON.stringify(e.id)}, not its key`)
@@ -204,6 +205,18 @@ export function integrity(doc: Doc): string[] {
 
   // Sizes belong to a set.
   for (const [id, s] of entities(doc, 'sizes')) if (!get(doc, 'format_sets', s.set_id)) say(`sizes[${id}]: its format set ${String(s.set_id)} is not in the document (an orphan size)`)
+
+  // Layers belong to a stack, and every stack an owner names is there (features/delayering.clan).
+  for (const [id, l] of entities(doc, 'stack_layers')) if (!get(doc, 'layer_stacks', l.stack_id)) say(`stack_layers[${id}]: its stack ${String(l.stack_id)} is not in the document`)
+  for (const [id, f] of entities(doc, 'frames')) if (f.stack_id !== undefined && !get(doc, 'layer_stacks', f.stack_id)) say(`frames[${id}]: its stack ${String(f.stack_id)} is not in the document`)
+  for (const [id, f] of entities(doc, 'format_sets')) {
+    const sid = (f.master as { stack_id?: string } | undefined)?.stack_id
+    if (sid !== undefined && !get(doc, 'layer_stacks', sid)) say(`format_sets[${id}].master: its stack ${sid} is not in the document`)
+  }
+  for (const [id, z] of entities(doc, 'sizes')) {
+    const sid = (z.placed as { stack_id?: string } | undefined)?.stack_id
+    if (sid !== undefined && !get(doc, 'layer_stacks', sid)) say(`sizes[${id}].placed: its stack ${sid} is not in the document`)
+  }
 
   // Asks: keyed by their question, with their job.
   for (const [id, a] of entities(doc, 'asks')) {

@@ -32,7 +32,8 @@ export const EXPORTS = {
 export function generate() {
   const ajv = new Ajv2020({ allErrors: true, strict: false, code: { source: true, esm: true, lines: false } })
   addFormats(ajv)
-  for (const n of ['common', 'director', 'patch', 'document']) ajv.addSchema(schema(n))
+  // layer-stack: the document's layer_stacks and stack_layers maps and the owners' pointers (features/delayering.clan)
+  for (const n of ['common', 'director', 'patch', 'layer-stack', 'document']) ajv.addSchema(schema(n))
   for (const [name, ref] of Object.entries(EXPORTS)) {
     if (!ajv.getSchema(ref)) throw new Error(`${name}: no schema at ${ref}`)
   }

@@ -351,5 +351,7 @@ def test_ideogram_reads_its_pictures_by_order_on_the_resize_sheet_and_in_its_car
     assert sizeplan.card_for("ideogram_4_5")["references"] == {
         "syntax": "order_image", "master": "the first image",
         "note": "No tags: the first picture is the one edited; any other is named by its place."}
-    assert sizeplan.card_for("seedream5.5_layers")["kind"] == "layers"  # kept for later, never offered: on no sheet
-    assert "seedream5.5_layers" not in json.dumps(sheet)
+    # The layer splitter is on the sheet for the delayer op only (features/delayering.clan): never offered to the planner.
+    assert sizeplan.card_for("seedream5.5_layers")["kind"] == "layers"
+    assert "seedream5.5_layers" not in json.dumps(sheet["ops"]["resize"])
+    assert sheet["ops"]["delayer"]["model"] == "seedream5.5_layers"

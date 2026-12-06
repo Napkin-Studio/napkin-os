@@ -31,8 +31,8 @@
         "fableProject": { "type": "string", "pattern": "^proj_[a-z0-9]{6,64}$", "description": "The Bedrock project every Fable request names (header X-Amzn-Bedrock-ProjectIdentifier): Bedrock refuses Fable without it (400: data retention mode 'default' is not available for this model). An identifier, not a secret. Absent: the relay's default (sizeplan.py FABLE_PROJECT). Added 2026-12-06 (additive)." },
         "efforts": {
           "type": "object",
-          "description": "How hard each Claude step thinks (features/claude-layer.clan). Absent: medium for every step (owner 2026-12-06). The size planner keeps sizePlanEffort. Added 2026-12-06 (additive).",
-          "propertyNames": { "enum": ["generate", "view", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch", "shot_list", "write", "cutdown", "edit_plan", "read"] },
+          "description": "How hard each Claude step thinks (features/claude-layer.clan). Absent: medium for every step (owner 2026-12-06). The size planner keeps sizePlanEffort. delayer and layer_read: the read step that names a split's layers (features/delayering.clan; layer_read is the one the relay reads, delayer is kept for the op's own later steps). Added 2026-12-06 (additive).",
+          "propertyNames": { "enum": ["generate", "view", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch", "shot_list", "write", "cutdown", "edit_plan", "read", "delayer", "layer_read"] },
           "additionalProperties": { "enum": ["low", "medium", "high", "xhigh", "max"] }
         },
         "cardModel": { "type": "string", "description": "The picture cards' model (relay cards.py). Absent: eu.anthropic.claude-sonnet-5-5. Added 2026-12-06 (additive)." },
@@ -95,7 +95,8 @@
         "clipPatch": { "type": "boolean", "description": "Fix this moment (features/clip-moment-edit.clan): op clip_patch regenerates only a note's window and splices it back. Off, clip_patch answers flag_off. Separate from videoRegionEdit, which also unlocks boxed Aleph region edits.", "default": false },
         "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true },
         "artDirectorPlan": { "type": "boolean", "description": "The size planner (features/art-director.clan, slice C): Claude plans each size of an Art Director set before it is made. false is the kill switch: the plan step answers with the rules (today's methods, models and type layout), free.", "default": true },
-        "autoModel": { "type": "boolean", "default": true, "description": "Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan). false: the routed default, as before." }
+        "autoModel": { "type": "boolean", "default": true, "description": "Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan). false: the routed default, as before." },
+        "layers": { "type": "boolean", "default": false, "description": "Split into layers in the Image editor and the Art Director (features/delayering.clan): op delayer and its controls. Off until the owner's UAT walk; off, a delayer job answers flag_off." }
       },
       "additionalProperties": false
     },

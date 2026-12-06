@@ -154,7 +154,7 @@
     },
     "JobRequest": {
       "type": "object",
-      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan).",
+      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan).",
       "properties": {
         "contractVersion": {
           "$ref": "common.schema.json#/$defs/contractVersion"
@@ -749,6 +749,48 @@
                 "required": [
                   "document"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "delayer"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "delayer"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "required": [
+                  "delayer"
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "delayer"
               }
             }
           }
@@ -1795,6 +1837,10 @@
           ],
           "additionalProperties": false
         },
+        "delayer": {
+          "$ref": "layer-stack.schema.json#/$defs/delayerInput",
+          "description": "delayer (features/delayering.clan): split (the paid Runway call on a picture this agency holds, by its hash) or read (the free Claude step that names a split job's layers). Added 2026-12-06 (additive)."
+        },
         "document": {
           "type": "object",
           "description": "read: the file Nell reads (application/pdf or text/plain).",
@@ -2474,6 +2520,10 @@
             "words"
           ],
           "additionalProperties": false
+        },
+        "layers": {
+          "$ref": "layer-stack.schema.json#/$defs/delayerResult",
+          "description": "delayer: the layers a split landed (bottom first, the background at z 0, each a PNG we hold, boxes in the source picture's pixels), and after the read step their names, kinds and words (read, read_by). outputs carries the same layers' assetRefs, bottom first. Added 2026-12-06 (additive, features/delayering.clan)."
         },
         "excerpt": {
           "type": "object",

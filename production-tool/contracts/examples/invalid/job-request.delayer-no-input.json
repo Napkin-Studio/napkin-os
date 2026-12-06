@@ -1,0 +1,20 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000DY01",
+  "op": "delayer",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_delayer000001",
+  "purpose": "layers",
+  "node": {
+    "kind": "frame",
+    "id": "frame_01K7F00000000000000000FR01"
+  },
+  "parentIds": [],
+  "input": {
+    "image": {
+      "sha256": "sha256:df05d8c276a8b51d533494239299364ab19572e7e9fd0835f2d7090ccbd7a3ad",
+      "url": "https://cdn.napkin.test/in/x",
+      "mime": "image/png"
+    }
+  }
+}

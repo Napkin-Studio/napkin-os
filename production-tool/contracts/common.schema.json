@@ -267,8 +267,8 @@
       "description": "The Campaign board's lanes (features/campaign-formats.clan): film (TV and online video), social, out of home, print, display. A format without one is placed by its kind: video → film, image → social, and ooh, print and display as themselves."
     },
     "sizeMethod": {
-      "enum": ["crop", "extend", "nearest", "reframe", "regenerate", "layout", "reedit"],
-      "description": "How a size is made from its master (features/campaign-formats.clan, a method per format). crop: a subject-aware crop on the relay, free. extend: an Ideogram 4.5 mask on the padded clean plate. nearest: the model's nearest ratio, then a crop. regenerate: Gemini 3 Pro with the master and the named references at the nearest ratio, then a crop. layout: a crop and the type layers on a brand colour field (banners), free. reedit: a cutdown, windows of the same takes (stitch), free on the provider. reframe: a clip cropped per shot, outpainted by Aleph 2 only where the crop would cut a protected box."
+      "enum": ["crop", "extend", "nearest", "reframe", "regenerate", "layout", "reedit", "relayout"],
+      "description": "How a size is made from its master (features/campaign-formats.clan, a method per format). crop: a subject-aware crop on the relay, free. extend: an Ideogram 4.5 mask on the padded clean plate. nearest: the model's nearest ratio, then a crop. regenerate: Gemini 3 Pro with the master and the named references at the nearest ratio, then a crop. layout: a crop and the type layers on a brand colour field (banners), free. reedit: a cutdown, windows of the same takes (stitch), free on the provider. reframe: a clip cropped per shot, outpainted by Aleph 2 only where the crop would cut a protected box. relayout (features/delayering.clan, added 2026-12-06, additive): a size re-laid from the master's layer stack (Size.placed), each layer moved and scaled for the shape; free on the relay except its background, which is remade at the size's shape."
     },
     "typeLayerKind": {
       "enum": ["line", "logo", "supers", "legal", "captions"],
@@ -484,8 +484,8 @@
     "provider": { "enum": ["mock", "runway"], "description": "A provider the relay can route to." },
     "madeBy": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$", "description": "The provider that made an output, as recorded at the time. Free, not the routing enum." },
     "op": {
-      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read"],
-      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan). Ops with no builder yet answer 422 capability_missing."
+      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read", "delayer"],
+      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan). delayer: Rhea splits a flat picture into layers (input.delayer step split, paid, on Seedream layers) and names them (step read, free; features/delayering.clan). Ops with no builder yet answer 422 capability_missing."
     },
     "continuity": {
       "type": "object",
@@ -530,7 +530,7 @@
     "opQuotaClass": {
       "description": "The quota class of every op.",
       "const": {
-        "generate": "image", "view": "image", "frame": "image", "region_edit": "image", "frame_edit": "image", "cutout": "image", "resize": "image", "upscale": "image",
+        "generate": "image", "view": "image", "frame": "image", "region_edit": "image", "frame_edit": "image", "cutout": "image", "resize": "image", "upscale": "image", "delayer": "image",
         "clip": "video", "clip_edit": "video", "clip_patch": "video", "cutdown": "video",
         "stitch": "render",
         "shot_list": "text", "write": "text", "read": "text"

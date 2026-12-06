@@ -499,6 +499,20 @@
       "seed": true,
       "label": "Aleph 2",
       "note": "Makes a shot's new edges where a crop would cut the subject"
+    },
+    "delayer": {
+      "model": "seedream5.5_layers",
+      "endpoint": "POST /v1/text_to_image",
+      "defaults": {"outputs": 13, "resolution": "2k"},
+      "seed": false,
+      "tagSyntax": "none",
+      "refs": {"max": 1, "maxCharacter": 0},
+      "outputsPerCall": 25,
+      "label": "Seedream 5.5 Layers",
+      "note": "Splits a picture into up to 12 named layers and a clean background",
+      "alternates": [
+        {"model": "seedream5_pro_layers", "endpoint": "POST /v1/text_to_image", "defaults": {"outputs": 17, "resolution": "2k"}, "seed": false, "tagSyntax": "none", "refs": {"max": 1, "maxCharacter": 0}, "outputsPerCall": 17, "label": "Seedream 5 Pro Layers", "note": "Tighter layers, no count to set; about twice the price and slower"}
+      ]
     }
   },
   "models": {
@@ -1164,6 +1178,43 @@
       "pricing": {"unit": "second", "credits": 29, "source": ["`seedance2_fast` (480p/720p) | 29 credits per second"]},
       "promptMax": 3500,
       "promptUnit": "utf16"
+    },
+    "seedream5.5_layers": {
+      "maker": "bytedance",
+      "endpoint": "POST /v1/text_to_image",
+      "label": "Seedream 5.5 Layers",
+      "resolutions": ["auto", "1k", "1.5k", "2k"],
+      "promptMax": 4000,
+      "promptUnit": "utf16",
+      "refs": {"max": 1},
+      "refFields": [],
+      "mask": "none",
+      "layerSplit": {"mostLayers": 99, "maxImages": true},
+      "pricing": {
+        "unit": "image",
+        "byResolution": {"1k": 2, "1.5k": 2, "2k": 4, "auto": 4},
+        "perRequest": 0.8,
+        "round": "ceil",
+        "source": ["`seedream5.5_layers` | 2 credits per 1K or 1.5K image, 4 credits per 2K or auto image, for the base image and each layer ([details](#seedream-55-layers))", "`seedream5.5_layers` is billed per returned image, counting the base image and each layer, plus 0.8 credits for the source image, rounded up to a whole credit. A decomposition reserves credits for `maxImages` (default 30), then settles to the images returned. With the default, it reserves 61 credits at 1K or 1.5K and 121 credits at 2K or auto. For example, a 2K decomposition that returns a base image and 8 layers costs 37 credits. A task needs enough credits for the full reservation to start, so set a lower `maxImages` to reserve less."]
+      }
+    },
+    "seedream5_pro_layers": {
+      "maker": "bytedance",
+      "endpoint": "POST /v1/text_to_image",
+      "label": "Seedream 5 Pro Layers",
+      "resolutions": ["auto", "1k", "1.5k", "2k"],
+      "promptMax": 4000,
+      "promptUnit": "utf16",
+      "refs": {"max": 1},
+      "refFields": [],
+      "mask": "none",
+      "layerSplit": {"mostLayers": 16, "maxImages": false},
+      "pricing": {
+        "unit": "image",
+        "byResolution": {"1k": 3, "1.5k": 3, "2k": 5, "auto": 5},
+        "round": "ceil",
+        "source": ["`seedream5_pro_layers` | 3 credits per 1K or 1.5K image, 5 credits per 2K or auto image, for the base image and each layer ([details](#seedream-5-pro-layers))", "`seedream5_pro_layers` is billed per returned image, counting the base image and each layer. A decomposition returns at most 17 images (a base image plus 16 layers), so it reserves 51 credits at 1K or 1.5K and 85 credits at 2K or auto, then settles to the images returned. For example, a 2K decomposition that returns a base image and 8 layers costs 45 credits. A task needs enough credits for the full reservation to start."]
+      }
     },
     "magnific_precision_upscaler_v2": {
       "maker": "magnific",

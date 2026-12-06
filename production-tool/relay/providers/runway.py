@@ -147,7 +147,9 @@ ALTERNATES = {"generate": {"gemini_image3.1_flash"}, "view": {"gemini_image3.1_f
               # Make all sizes' regenerate (features/campaign-formats.clan); Flash for 4:1 and 8:1 (art-director, slice D)
               "resize": {"gemini_image3_pro", "gemini_image3.1_flash",
                          # every size redrawn on the model Claude picks for it (owner, 2026-12-06)
-                         "gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1"}}
+                         "gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1"},
+              # A split into layers (features/delayering.clan): Seedream 5 Pro Layers, the sheet's alternate
+              "delayer": {"seedream5_pro_layers"}}
 
 
 # References an Ideogram 4.5 masked edit takes besides the image it edits (unmasked: four).

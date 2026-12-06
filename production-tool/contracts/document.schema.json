@@ -253,6 +253,14 @@
       },
       "maxProperties": 500
     },
+    "layer_stacks": {
+      "$ref": "layer-stack.schema.json#/properties/layer_stacks",
+      "description": "Picture layer stacks (features/delayering.clan): one per split picture, read by its owners (Frame.stack_id, format_set.master.stack_id, Size.placed). Optional: a document made before it has none. Added 2026-12-06 (additive)."
+    },
+    "stack_layers": {
+      "$ref": "layer-stack.schema.json#/properties/stack_layers",
+      "description": "The layers of the stacks, one entity each (a reorder is one rank write). Optional. Added 2026-12-06 (additive)."
+    },
     "texts": {
       "type": "object",
       "description": "Texts written on the canvas (features/canvas-text.clan, 2026-10-16): each holds its words and the canvas element it is, so a node a text is linked into reads its words without the canvas. Optional: a document made before it has none.",
@@ -1221,6 +1229,10 @@
             "to"
           ],
           "additionalProperties": false
+        },
+        "stack_id": {
+          "$ref": "layer-stack.schema.json#/$defs/stackId",
+          "description": "This version's layers (features/delayering.clan): its picture split into a stack; asset stays the composite, so every reader of the flat picture is unchanged. Never changed after Apply: the next version copies the stack. Added 2026-12-06 (additive)."
         }
       },
       "required": [
@@ -2619,6 +2631,10 @@
             "h": {
               "type": "integer",
               "minimum": 1
+            },
+            "stack_id": {
+              "$ref": "layer-stack.schema.json#/$defs/stackId",
+              "description": "The master split into layers (features/delayering.clan): the stack every relaid size (Size.placed) reads. Added 2026-12-06 (additive)."
             }
           },
           "required": [
@@ -2888,6 +2904,10 @@
         "plate": {
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)."
+        },
+        "placed": {
+          "$ref": "layer-stack.schema.json#/$defs/placement",
+          "description": "method relayout (features/delayering.clan): how this size shows its master's layer stack, per layer, a person's placements kept over the plan's. Added 2026-12-06 (additive)."
         },
         "plan": {
           "type": "object",

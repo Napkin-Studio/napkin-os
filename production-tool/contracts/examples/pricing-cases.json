@@ -59,6 +59,15 @@
     {"sheet": "runway", "model": "seedance2_5", "settings": {"durationS": 6, "ratio": "1280:720"}, "credits": 180},
     {"sheet": "runway", "model": "seedance2_5", "settings": {"inputS": 6, "ratio": "1280:720"}, "credits": 270},
     {"sheet": "runway", "model": "seedance2_fast", "settings": {"durationS": 4}, "credits": 116},
+    {"sheet": "runway", "model": "seedream5.5_layers", "settings": {"outputs": 5, "resolution": "1k"}, "credits": 11},
+    {"sheet": "runway", "model": "seedream5.5_layers", "settings": {"outputs": 6, "resolution": "2k"}, "credits": 25},
+    {"sheet": "runway", "model": "seedream5.5_layers", "settings": {"outputs": 13, "resolution": "2k"}, "credits": 53},
+    {"sheet": "runway", "model": "seedream5.5_layers", "settings": {"outputs": 9, "resolution": "2k"}, "credits": 37},
+    {"sheet": "runway", "model": "seedream5.5_layers", "settings": {"outputs": 30, "resolution": "1.5k"}, "credits": 61},
+    {"sheet": "runway", "model": "seedream5_pro_layers", "settings": {"outputs": 10, "resolution": "2k"}, "credits": 50},
+    {"sheet": "runway", "model": "seedream5_pro_layers", "settings": {"outputs": 17, "resolution": "2k"}, "credits": 85},
+    {"sheet": "runway", "model": "seedream5_pro_layers", "settings": {"outputs": 9, "resolution": "2k"}, "credits": 45},
+    {"sheet": "runway", "model": "seedream5_pro_layers", "settings": {"outputs": 17, "resolution": "1k"}, "credits": 51},
     {"sheet": "mock", "model": "mock", "settings": {"outputs": 4}, "credits": 0}
   ]
 }

@@ -17,7 +17,7 @@ function runtime() {
   const formats = ((addFormats as unknown as { default?: typeof addFormats }).default ?? addFormats)
   const ajv = new Ajv({ allErrors: true, strict: false })
   formats(ajv)
-  for (const n of ['common', 'director', 'patch', 'document']) ajv.addSchema(schema(n))
+  for (const n of ['common', 'director', 'patch', 'layer-stack', 'document']) ajv.addSchema(schema(n))
   return ajv
 }
 

@@ -1,0 +1,860 @@
+{
+  "contract_version": "3",
+  "app": "production-tool",
+  "project": {
+    "id": "proj_01K7A000000000000000000001",
+    "tenant_id": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+    "title": "First Light",
+    "created_by": "human:p_shrey01",
+    "created_at": "2026-10-13T10:00:00Z"
+  },
+  "assets": {
+    "sha256:5555555555555555555555555555555555555555555555555555555555555555": {
+      "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "kind": "image",
+      "mime": "image/png",
+      "w": 1536,
+      "h": 864,
+      "origin": "uploaded"
+    },
+    "sha256:6666666666666666666666666666666666666666666666666666666666666666": {
+      "sha256": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+      "kind": "image",
+      "mime": "image/png",
+      "w": 1440,
+      "h": 1800,
+      "origin": "generated",
+      "job_id": "job_01K7C00000000000000000CJ01"
+    }
+  },
+  "boards": {
+    "board_01K7C00000000000000000CB01": {
+      "id": "board_01K7C00000000000000000CB01",
+      "v": 1,
+      "field_v": {},
+      "title": "Campaign · First Light",
+      "purpose": "formats",
+      "rank": "a0"
+    }
+  },
+  "sketches": {},
+  "scripts": {
+    "script_01K7A000000000000000000002": {
+      "id": "script_01K7A000000000000000000002",
+      "v": 1,
+      "field_v": {},
+      "title": "Script",
+      "target_s": 15
+    }
+  },
+  "scenes": {},
+  "storyboards": {
+    "storyboard_01K7A000000000000000000003": {
+      "id": "storyboard_01K7A000000000000000000003",
+      "v": 1,
+      "field_v": {},
+      "title": "Storyboard",
+      "ratio": "16:9",
+      "target_s": 15
+    }
+  },
+  "shots": {},
+  "beats": {},
+  "frames": {
+    "frame_01JF8Z6Q000000000000000FRM": {
+      "id": "frame_01JF8Z6Q000000000000000FRM",
+      "v": 1,
+      "field_v": {},
+      "node": "pic_kv_0001",
+      "picked_at": "2026-12-06T17:31:00Z",
+      "version": 2,
+      "kind": "edited",
+      "asset": "sha256:df05d8c276a8b51d533494239299364ab19572e7e9fd0835f2d7090ccbd7a3ad",
+      "crew": "rhea",
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST"
+    }
+  },
+  "videos": {
+    "video_01K7A000000000000000000004": {
+      "id": "video_01K7A000000000000000000004",
+      "v": 1,
+      "field_v": {},
+      "title": "Video",
+      "ratio": "16:9",
+      "target_s": 15,
+      "timeline": {}
+    }
+  },
+  "generations": {},
+  "renders": {},
+  "reviews": {},
+  "links": {
+    "link_01K7A000000000000000000005": {
+      "id": "link_01K7A000000000000000000005",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "script",
+        "id": "script_01K7A000000000000000000002"
+      },
+      "to": {
+        "kind": "storyboard",
+        "id": "storyboard_01K7A000000000000000000003"
+      },
+      "role": "drives"
+    },
+    "link_01K7A000000000000000000006": {
+      "id": "link_01K7A000000000000000000006",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "storyboard",
+        "id": "storyboard_01K7A000000000000000000003"
+      },
+      "to": {
+        "kind": "video",
+        "id": "video_01K7A000000000000000000004"
+      },
+      "role": "renders"
+    }
+  },
+  "keys": {},
+  "refs": {},
+  "documents": {},
+  "briefs": {},
+  "brand_clans": {},
+  "format_sets": {
+    "fset_01K7C00000000000000000CF01": {
+      "id": "fset_01K7C00000000000000000CF01",
+      "v": 3,
+      "field_v": {
+        "protect/boxes": 2,
+        "copy/line": 3
+      },
+      "master": {
+        "kind": "picture",
+        "id": "pic_kv_0001",
+        "asset": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "w": 1536,
+        "h": 864,
+        "stack_id": "lstack_01JF8Z6Q000000000000000MST"
+      },
+      "pack": {
+        "pack_id": "campaign-launch",
+        "pack_version": "2026-10-13"
+      },
+      "plan": {
+        "kind": "plan",
+        "id": "campaign-launch",
+        "lengths_s": [
+          30,
+          15,
+          6
+        ]
+      },
+      "protect": {
+        "boxes": [
+          {
+            "role": "subject",
+            "label": "Maya",
+            "x": 610,
+            "y": 120,
+            "w": 300,
+            "h": 640
+          },
+          {
+            "role": "product",
+            "label": "the bottle",
+            "x": 980,
+            "y": 430,
+            "w": 120,
+            "h": 300
+          }
+        ]
+      },
+      "copy": {
+        "line": "First light. First sip.",
+        "legal": "Enjoy responsibly."
+      }
+    }
+  },
+  "sizes": {
+    "size_01K7C00000000000000000CS01": {
+      "id": "size_01K7C00000000000000000CS01",
+      "v": 1,
+      "field_v": {},
+      "set_id": "fset_01K7C00000000000000000CF01",
+      "rank": "a1",
+      "format": {
+        "pack_id": "social",
+        "pack_version": "2026-10-13",
+        "format_id": "meta-feed-image-4x5"
+      },
+      "aspect": {
+        "w": 4,
+        "h": 5
+      },
+      "delivery": {
+        "width": 1440,
+        "height": 1800
+      },
+      "method": "crop",
+      "media": "image",
+      "asset": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+      "job_id": "job_01K7C00000000000000000CJ01",
+      "status": "look",
+      "locked": true,
+      "from_asset": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "crop": {
+        "x": 514,
+        "y": 0,
+        "w": 691.2,
+        "h": 864
+      },
+      "crop_by": "person",
+      "layers": {
+        "line": {
+          "text": "First light.",
+          "scale": 1.2
+        },
+        "legal": {
+          "hidden": true
+        }
+      },
+      "checks": {
+        "subject_safe": {
+          "result": "pass",
+          "note": "Maya and the bottle are inside the safe area."
+        },
+        "line_present": {
+          "result": "flag",
+          "note": "The brand line is hidden on this size.",
+          "ignored": {
+            "by": "human:p_shrey01",
+            "at": "2026-10-16T09:00:00Z"
+          }
+        }
+      }
+    },
+    "size_01K7C00000000000000000CS02": {
+      "id": "size_01K7C00000000000000000CS02",
+      "v": 1,
+      "field_v": {},
+      "set_id": "fset_01K7C00000000000000000CF01",
+      "rank": "a2",
+      "format": {
+        "pack_id": "ooh-uk-ie",
+        "pack_version": "2026-10-13",
+        "format_id": "uk-6-sheet"
+      },
+      "aspect": {
+        "w": 3543,
+        "h": 5315
+      },
+      "delivery": {
+        "width": 3543,
+        "height": 5315
+      },
+      "bleed_mm": 3,
+      "safe_area": {
+        "type": "box",
+        "width": 1160,
+        "height": 1750,
+        "unit": "mm",
+        "basis": "full_size",
+        "anchor": "centre"
+      },
+      "method": "regenerate",
+      "media": "image"
+    },
+    "size_01K7C00000000000000000CS03": {
+      "id": "size_01K7C00000000000000000CS03",
+      "v": 1,
+      "field_v": {},
+      "set_id": "fset_01K7C00000000000000000CF01",
+      "rank": "a3",
+      "format": {
+        "pack_id": "film",
+        "pack_version": "2026-10-13",
+        "format_id": "film-16x9"
+      },
+      "aspect": {
+        "w": 16,
+        "h": 9
+      },
+      "delivery": {
+        "width": 1920,
+        "height": 1080
+      },
+      "method": "reedit",
+      "media": "video",
+      "length_s": 15,
+      "edl": [
+        {
+          "shot_id": "shot_01K7C00000000000000000CH01",
+          "generation_id": "gen_01K7C00000000000000000CT01",
+          "in_s": 0.5,
+          "out_s": 4
+        },
+        {
+          "shot_id": "shot_01K7C00000000000000000CH04",
+          "in_s": 0,
+          "out_s": 6,
+          "crop": {
+            "x": 0,
+            "y": 0,
+            "w": 1920,
+            "h": 1080
+          }
+        },
+        {
+          "shot_id": "shot_01K7C00000000000000000CH09",
+          "in_s": 0,
+          "out_s": 5,
+          "end_card": true
+        }
+      ]
+    },
+    "size_01K7C00000000000000000CS04": {
+      "id": "size_01K7C00000000000000000CS04",
+      "v": 1,
+      "field_v": {},
+      "set_id": "fset_01K7C00000000000000000CF01",
+      "rank": "a4",
+      "format": {
+        "pack_id": "ooh",
+        "pack_version": "2026-10-13",
+        "format_id": "ooh-96-sheet"
+      },
+      "aspect": {
+        "w": 4,
+        "h": 1
+      },
+      "delivery": {
+        "width": 4000,
+        "height": 1000
+      },
+      "method": "relayout",
+      "media": "image",
+      "asset": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+      "status": "ready",
+      "from_asset": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "placed": {
+        "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+        "layers": {
+          "layer_01JF8Z6Q000000000000000MPK": {
+            "box": {
+              "x": 1650,
+              "y": 40,
+              "w": 300,
+              "h": 460
+            },
+            "by": "person"
+          },
+          "layer_01JF8Z6Q000000000000000MSM": {
+            "hidden": true,
+            "by": "plan"
+          }
+        },
+        "background": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    }
+  },
+  "checks": {},
+  "asks": {},
+  "suggestions": {},
+  "spin_ins": {},
+  "jobs": {},
+  "stale": {},
+  "exports": {},
+  "layer_stacks": {
+    "lstack_01JF8Z6Q000000000000000KST": {
+      "id": "lstack_01JF8Z6Q000000000000000KST",
+      "v": 1,
+      "field_v": {},
+      "of": {
+        "kind": "frame",
+        "id": "frame_01JF8Z6Q000000000000000FRM"
+      },
+      "w": 1080,
+      "h": 1350,
+      "source": "sha256:df05d8c276a8b51d533494239299364ab19572e7e9fd0835f2d7090ccbd7a3ad",
+      "job_id": "job_01JF8Z6Q00000000000000SPXT",
+      "provider": "runway",
+      "model": "seedream5.5_layers",
+      "made_at": "2026-12-06T17:30:00Z"
+    },
+    "lstack_01JF8Z6Q000000000000000MST": {
+      "id": "lstack_01JF8Z6Q000000000000000MST",
+      "v": 3,
+      "field_v": {
+        "composite": 3,
+        "composed_from": 3
+      },
+      "of": {
+        "kind": "format_set",
+        "id": "fset_01K7C00000000000000000CF01"
+      },
+      "w": 1080,
+      "h": 1350,
+      "source": "sha256:df05d8c276a8b51d533494239299364ab19572e7e9fd0835f2d7090ccbd7a3ad",
+      "job_id": "job_01JF8Z6Q00000000000000SPXT",
+      "provider": "runway",
+      "model": "seedream5.5_layers",
+      "made_at": "2026-12-06T17:30:00Z",
+      "composite": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "composed_from": "69d41a74ab07b32c5a62445d63a3b6a5"
+    }
+  },
+  "stack_layers": {
+    "layer_01JF8Z6Q0000000000000000BG": {
+      "id": "layer_01JF8Z6Q0000000000000000BG",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST",
+      "rank": "a0",
+      "kind": "background",
+      "name": "Background",
+      "asset": "sha256:158c1a885bcd3a8806154b44fe99f210fe8487375b2239a2fb1ead5d2dad29bb",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1080,
+        "h": 1350
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": true,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Base image",
+        "z_index": 0
+      },
+      "guessed": true
+    },
+    "layer_01JF8Z6Q0000000000000000PK": {
+      "id": "layer_01JF8Z6Q0000000000000000PK",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST",
+      "rank": "a1",
+      "kind": "product",
+      "name": "Kestrel oat milk carton",
+      "asset": "sha256:1b0b38ac3ffecb08f42ba08762b2677b06f8385e71fc29cef31103dbf6998ff9",
+      "box": {
+        "x": 678.92,
+        "y": 660.2,
+        "w": 401.08,
+        "h": 616.7
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Kestrel oat milk carton",
+        "model_box": [
+          1045,
+          958,
+          1832,
+          2166
+        ],
+        "z_index": 1
+      }
+    },
+    "layer_01JF8Z6Q0000000000000000HD": {
+      "id": "layer_01JF8Z6Q0000000000000000HD",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST",
+      "rank": "a2",
+      "kind": "text",
+      "name": "Headline and subhead",
+      "asset": "sha256:11bc81072d172487328d9bb8325a149d04731c4457408471f7f2c92801d8f390",
+      "box": {
+        "x": 64.53,
+        "y": 792.36,
+        "w": 629.33,
+        "h": 328.9
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Headline and subhead_ “Oat milk that tastes of oats.” and “Grown and milled in Cork.”",
+        "model_box": [
+          0,
+          1172,
+          1177,
+          1902
+        ],
+        "z_index": 2
+      },
+      "text": {
+        "words": "Oat milk that tastes of oats.\nGrown and milled in Cork.",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      }
+    },
+    "layer_01JF8Z6Q0000000000000000MK": {
+      "id": "layer_01JF8Z6Q0000000000000000MK",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST",
+      "rank": "a3",
+      "kind": "logo",
+      "name": "Kestrel logo with dark green bird icon and text",
+      "asset": "sha256:94c7f12fc70416e14bce3c3db09e111cd3eaab23c7795131df5e31acd5bb5aad",
+      "box": {
+        "x": 69.14,
+        "y": 55.57,
+        "w": 247.56,
+        "h": 47.71
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Kestrel logo with dark green bird icon and text “Kestrel”",
+        "model_box": [
+          0,
+          0,
+          658,
+          349
+        ],
+        "z_index": 3
+      },
+      "text": {
+        "words": "Kestrel",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      }
+    },
+    "layer_01JF8Z6Q0000000000000000BT": {
+      "id": "layer_01JF8Z6Q0000000000000000BT",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST",
+      "rank": "a4",
+      "kind": "graphic",
+      "name": "Dark green rounded button with white text",
+      "asset": "sha256:b45b14771fd8b63ed5949adfbbe74d6beeadc6e2bdf306e2761c4d296165e372",
+      "box": {
+        "x": 63.55,
+        "y": 1069.28,
+        "w": 521.81,
+        "h": 78.26
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Dark green rounded button with white text “Now in Dunnes Stores, Cork”",
+        "model_box": [
+          0,
+          1659,
+          1148,
+          2107
+        ],
+        "z_index": 4
+      },
+      "text": {
+        "words": "Now in Dunnes Stores, Cork",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      }
+    },
+    "layer_01JF8Z6Q0000000000000000SM": {
+      "id": "layer_01JF8Z6Q0000000000000000SM",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000KST",
+      "rank": "a5",
+      "kind": "text",
+      "name": "Small print at the bottom",
+      "asset": "sha256:02083c69507fb10139190d2ec411a20a30c7dc3a608f6df19ad55c02162de839",
+      "box": {
+        "x": 64.62,
+        "y": 1270.7,
+        "w": 620.41,
+        "h": 79.3
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Small print at the bottom_ “Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.”",
+        "model_box": [
+          0,
+          1988,
+          1162,
+          2290
+        ],
+        "z_index": 5
+      },
+      "text": {
+        "words": "Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      }
+    },
+    "layer_01JF8Z6Q000000000000000MBG": {
+      "id": "layer_01JF8Z6Q000000000000000MBG",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+      "rank": "a0",
+      "kind": "background",
+      "name": "Background",
+      "asset": "sha256:158c1a885bcd3a8806154b44fe99f210fe8487375b2239a2fb1ead5d2dad29bb",
+      "box": {
+        "x": 0,
+        "y": 0,
+        "w": 1080,
+        "h": 1350
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": true,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Base image",
+        "z_index": 0
+      },
+      "guessed": true
+    },
+    "layer_01JF8Z6Q000000000000000MPK": {
+      "id": "layer_01JF8Z6Q000000000000000MPK",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+      "rank": "a1",
+      "kind": "product",
+      "name": "Kestrel oat milk carton",
+      "asset": "sha256:1b0b38ac3ffecb08f42ba08762b2677b06f8385e71fc29cef31103dbf6998ff9",
+      "box": {
+        "x": 678.92,
+        "y": 660.2,
+        "w": 401.08,
+        "h": 616.7
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Kestrel oat milk carton",
+        "model_box": [
+          1045,
+          958,
+          1832,
+          2166
+        ],
+        "z_index": 1
+      }
+    },
+    "layer_01JF8Z6Q000000000000000MHD": {
+      "id": "layer_01JF8Z6Q000000000000000MHD",
+      "v": 2,
+      "field_v": {
+        "text": 2
+      },
+      "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+      "rank": "a2",
+      "kind": "text",
+      "name": "Headline and subhead",
+      "asset": "sha256:11bc81072d172487328d9bb8325a149d04731c4457408471f7f2c92801d8f390",
+      "box": {
+        "x": 64.53,
+        "y": 792.36,
+        "w": 629.33,
+        "h": 328.9
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Headline and subhead_ “Oat milk that tastes of oats.” and “Grown and milled in Cork.”",
+        "model_box": [
+          0,
+          1172,
+          1177,
+          1902
+        ],
+        "z_index": 2
+      },
+      "text": {
+        "words": "Oat milk that tastes of oats.\nGrown and milled in Cork.",
+        "read_by": "person",
+        "confirmed": true,
+        "as_type": true,
+        "style": {
+          "colour": "#1c3c2c",
+          "weight": "bold",
+          "align": "left",
+          "cap_px": 58
+        }
+      }
+    },
+    "layer_01JF8Z6Q000000000000000MMK": {
+      "id": "layer_01JF8Z6Q000000000000000MMK",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+      "rank": "a3",
+      "kind": "logo",
+      "name": "Kestrel logo with dark green bird icon and text",
+      "asset": "sha256:94c7f12fc70416e14bce3c3db09e111cd3eaab23c7795131df5e31acd5bb5aad",
+      "box": {
+        "x": 69.14,
+        "y": 55.57,
+        "w": 247.56,
+        "h": 47.71
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Kestrel logo with dark green bird icon and text “Kestrel”",
+        "model_box": [
+          0,
+          0,
+          658,
+          349
+        ],
+        "z_index": 3
+      },
+      "text": {
+        "words": "Kestrel",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      }
+    },
+    "layer_01JF8Z6Q000000000000000MBT": {
+      "id": "layer_01JF8Z6Q000000000000000MBT",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+      "rank": "a4",
+      "kind": "graphic",
+      "name": "Dark green rounded button with white text",
+      "asset": "sha256:b45b14771fd8b63ed5949adfbbe74d6beeadc6e2bdf306e2761c4d296165e372",
+      "box": {
+        "x": 63.55,
+        "y": 1069.28,
+        "w": 521.81,
+        "h": 78.26
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Dark green rounded button with white text “Now in Dunnes Stores, Cork”",
+        "model_box": [
+          0,
+          1659,
+          1148,
+          2107
+        ],
+        "z_index": 4
+      },
+      "text": {
+        "words": "Now in Dunnes Stores, Cork",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      }
+    },
+    "layer_01JF8Z6Q000000000000000MSM": {
+      "id": "layer_01JF8Z6Q000000000000000MSM",
+      "v": 1,
+      "field_v": {},
+      "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+      "rank": "a5",
+      "kind": "text",
+      "name": "Small print at the bottom",
+      "asset": "sha256:02083c69507fb10139190d2ec411a20a30c7dc3a608f6df19ad55c02162de839",
+      "box": {
+        "x": 64.62,
+        "y": 1270.7,
+        "w": 620.41,
+        "h": 79.3
+      },
+      "rotation": 0,
+      "opacity": 1,
+      "visible": true,
+      "locked": false,
+      "source": {
+        "op": "delayer",
+        "job_id": "job_01JF8Z6Q00000000000000SPXT",
+        "model": "seedream5.5_layers",
+        "model_name": "Small print at the bottom_ “Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.”",
+        "model_box": [
+          0,
+          1988,
+          1162,
+          2290
+        ],
+        "z_index": 5
+      },
+      "text": {
+        "words": "Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.",
+        "read_by": "model",
+        "confirmed": false,
+        "as_type": false
+      },
+      "variants": [
+        {
+          "asset": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "job_id": "job_01JF8Z6Q00000000000000REGN"
+        }
+      ],
+      "active_variant": 0
+    }
+  }
+}
