@@ -612,6 +612,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .bpick:hover{border-color:var(--ink3)}
 .bpick b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .bpick span{font-size:12px;color:var(--ink2)}
+.bheld{margin-top:8px}.bheld .bpick{margin-top:0}.bheld .btn{min-height:44px;margin-top:6px}.bheld .note{margin-top:4px}
 button.check{width:100%;min-height:44px;padding:4px 6px;text-align:left;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--ink)}
 button.check:hover,button.what:hover{background:var(--tool-soft)}
 button.what{min-height:44px;padding:0 4px;text-align:left;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink)}
@@ -2320,6 +2321,57 @@ var DeckLogic = (function () {
     return { run: { picture_cap_raise: { by: str(by), at: str(at), usd: pl.usd, from_usd: pl.from, to_usd: pl.to } } };
   }
 
+  // ── Make this slide (package 40, decisions 7 and 15): ten presented by default, fifteen at most; a held-back slide is built on request ──
+  // The person's ask is run.add_slides [{ id, by: human:<id>, at }], kept for every build (build_deck sends it as add_slides). The engine
+  // builds each asked slide into the story, never past the deck's limit, and lists in deck.meta.present.refused any it could not build.
+  var PRESENT_CEILING = 15, RESERVE_ID = /^rv-[a-z_]+-[0-9a-f]{8}(?:-\d+)?$/;
+  /** The person's asks as the document holds them: a reserve id, a person and a time each, the first ask for an id kept. */
+  function slideAsksOf(run) {
+    var seen = {};
+    return (isObj(run) && Array.isArray(run.add_slides) ? run.add_slides : []).filter(function (q) {
+      var ok = isObj(q) && typeof q.id === 'string' && RESERVE_ID.test(q.id) && !seen[q.id] && /^human:\S+$/.test(str(q.by)) && !!str(q.at).trim();
+      if (ok) seen[q.id] = true;
+      return ok;
+    }).map(function (q) { return { id: q.id, by: q.by, at: q.at }; });
+  }
+  /**
+   * What Review offers on each held-back slide: { limit, presented, full, line, button, items: { <reserve id>: { state, line } }, added }.
+   * state 'offer' (Make this slide), 'limit' (the deck is at its limit: the button is off), 'asked' (asked, waiting for the build) or
+   * 'refused' (the engine's reason). `full` counts the asks still waiting. Null for a deck built before the ten-slide target. Never throws.
+   */
+  function makeSlides(data) {
+    var x = isObj(data) ? data : {}, deck = isObj(x.deck) ? x.deck : null, meta = deck && isObj(deck.meta) ? deck.meta : null;
+    var pr = meta && isObj(meta.present) ? meta.present : null;
+    if (!pr) return null;
+    var whole = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v ? v : -1; };
+    var limit = whole(pr.limit) > 0 && pr.limit <= PRESENT_CEILING ? pr.limit : PRESENT_CEILING;
+    var count = whole(pr.presented) >= 0 ? pr.presented : presented({ order: Array.isArray(deck.order) ? deck.order : [], slides: isObj(deck.slides) ? deck.slides : {} }).length;
+    var held = {};
+    (Array.isArray(deck.reserve) ? deck.reserve : []).forEach(function (r) { if (isObj(r) && typeof r.id === 'string' && RESERVE_ID.test(r.id) && isObj(r.slide)) held[r.id] = true; });
+    var refused = {};
+    (Array.isArray(pr.refused) ? pr.refused : []).forEach(function (r) { if (isObj(r) && typeof r.id === 'string' && str(r.why).trim()) refused[r.id] = str(r.why).replace(/\s+/g, ' ').trim(); });
+    var waiting = slideAsksOf(x.run).filter(function (q) { return held[q.id] && !refused[q.id]; }).map(function (q) { return q.id; });
+    var full = count + waiting.length >= limit, line = 'The deck is at its ' + limit + '-slide limit.';
+    var dot = function (t) { return t && !/[.!?]$/.test(t) ? t + '.' : t; };
+    var items = {};
+    Object.keys(held).forEach(function (id) {
+      items[id] = waiting.indexOf(id) >= 0 ? { state: 'asked', line: 'Asked for. The deck builds again with this slide in it.' }
+        : refused[id] ? { state: 'refused', line: dot(refused[id]) }
+        : full ? { state: 'limit', line: line } : { state: 'offer', line: '' };
+    });
+    var added = (Array.isArray(pr.added) ? pr.added : []).filter(function (a) { return isObj(a) && str(a.title).trim(); }).map(function (a) { return str(a.title).trim(); });
+    return { limit: limit, presented: count, full: full, line: full ? line : '', button: 'Make this slide', items: items, added: added };
+  }
+  /**
+   * Make this slide: the person's recorded ask, run.add_slides with { id, by: human:<id>, at } added to the asks already there. Null when
+   * that slide cannot be asked for (not held back, already asked, the deck at its limit) or `by` is not a person.
+   */
+  function makeSlidePatch(data, id, by, at) {
+    var ms = makeSlides(data), it = ms && typeof id === 'string' && own(ms.items, id) ? ms.items[id] : null;
+    if (!it || it.state !== 'offer' || !/^human:\S+$/.test(str(by)) || !str(at).trim()) return null;
+    return { run: { add_slides: slideAsksOf(isObj(data) ? data.run : null).concat([{ id: id, by: str(by), at: str(at) }]) } };
+  }
+
   /**
    * The exported file's name: the deck's project, else its client, else "deck". Letters of any language stay ("Brúach Switch"
    * came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen. Never a placeholder
@@ -3243,7 +3295,7 @@ var DeckLogic = (function () {
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts,
     NEED_GROUPS: NEED_GROUPS, needsGroups: needsGroups, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
-    pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch,
+    pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
@@ -4884,7 +4936,7 @@ var DeckBooth = (function () {
    * with its count and one line on what it is, its items under it (a button each when it has a slide, which opens it), the requirements
    * shut until opened.
    */
-  function needsPanel(ng) {
+  function needsPanel(ng, s) {
     if (!ng.total) return '<p class="note" data-needs-list>Nothing on this deck needs you. Every open point is settled.</p>';
     return '<div class="needs" data-needs-list><p class="note u-small">What the deck still needs from you before it is sent. None of it is in the client’s file: it is in the working notes.</p>' +
       ng.groups.map(function (g) {
@@ -4893,7 +4945,7 @@ var DeckBooth = (function () {
           '<b>' + esc(g.label) + '</b><span class="ng-ct">' + g.count + '</span></button>' +
           (on ? '<div id="' + id + '"><p class="note u-small">' + esc(g.say) + '</p><ul class="nlist">' + g.items.map(function (x) {
             return '<li>' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.text) + '</span>' + (x.where ? '<small>' + esc(x.where) + '</small>' : '') + '</button>'
-              : '<span>' + esc(x.text) + '</span>') + '</li>';
+              : '<span>' + esc(x.text) + '</span>') + (s && g.key === 'held' && /^reserve:/.test(x.ref) ? makeSlideAct(s, x.ref.slice(8), true) : '') + '</li>';   // package 40
           }).join('') + '</ul></div>' : '') + '</section>';
       }).join('') + '</div>';
   }
@@ -4911,6 +4963,18 @@ var DeckBooth = (function () {
     return '<div class="callout" data-pic-limit><p class="note u-small">' + esc(pl.line) + '</p>' +
       '<button type="button" class="btn sm dark" data-pic-raise="1"' + (picBusy() ? ' disabled' : '') + '>' + esc(pl.button) + '</button></div>';
   }
+  /** Package 40: a held-back slide's Make this slide (off at the deck's limit or while a build runs), or the line once it is asked or refused. */
+  function makeSlideAct(s, id, small) {
+    var ms = L.makeSlides(s.raw), it = ms && L.own(ms.items, id) ? ms.items[id] : null;
+    if (!it) return '';
+    if (it.state === 'asked' || it.state === 'refused') return '<p class="note u-small" data-make-slide-line="' + it.state + '">' + esc(it.line) + '</p>';
+    return '<button type="button" class="btn ' + (small ? 'sm' : 'go') + '" data-make-slide="' + esc(id) + '"' + (it.state === 'limit' || picBusy() ? ' disabled' : '') + '>' + esc(ms.button) + '</button>' +
+      (!small && it.state === 'limit' ? '<p class="note u-small" data-make-slide-line="limit">' + esc(it.line) + '</p>' : '');
+  }
+  /** A held-back slide in a list: the line that opens it in the Booth, its Make this slide under it. */
+  function heldRow(s, ref, label, note) { return '<div class="bheld">' + bpick(ref, label, note) + makeSlideAct(s, String(ref).replace(/^reserve:/, ''), true) + '</div>'; }
+  /** Above a list of held-back slides: the deck at its limit, said once. */
+  function heldLimit(s) { var ms = L.makeSlides(s.raw); return ms && ms.full ? '<p class="note u-small" data-make-slide-limit>' + esc(ms.line) + '</p>' : ''; }
   /** The main button and the one line under it; `first` (Go to the first one) follows when something needs you. */
   function bAct(button, why, first) { return '<div class="bact">' + button + '<p class="bwhy" data-booth-why>' + why + '</p>' + (first || '') + '</div>'; }
   /** A quiet fold: its name, a short count after it, shut until opened. */
@@ -5402,7 +5466,8 @@ var DeckBooth = (function () {
         '<span class="th-s"><span class="st ' + t.tone + '">' + t.label + '</span>' + (sub ? '<span class="sec">' + esc(sub) + '</span>' : '') + '</span></button>';
     };
     // Each pitch slide goes by its own title, the section small after the status: sections repeat (two slides of The real question, four of The work), titles do not.
-    var rail = ids.map(function (sid, i) { var x = s.deck.slides[sid]; return thumb(sid, String(i + 1).padStart(2, '0'), x.title || x.section, x.title && x.section !== x.title ? x.section : ''); }).join('') +
+    var askedIn = (L.makeSlides(s.raw) || { added: [] }).added;   // package 40: a slide built in from Held back says so under its title
+    var rail = ids.map(function (sid, i) { var x = s.deck.slides[sid]; return thumb(sid, String(i + 1).padStart(2, '0'), x.title || x.section, x.title && askedIn.indexOf(String(x.title).trim()) >= 0 ? 'Added at your request' : x.title && x.section !== x.title ? x.section : ''); }).join('') +
       (ax.selectable && view.appendix ? '<div class="eyebrow rail-div">Appendix</div>' + ax.ids.map(function (sid, i) {
         var x = s.deck.slides[sid];
         return thumb(sid, 'A' + (i + 1), x.title || x.section);
@@ -5441,7 +5506,7 @@ var DeckBooth = (function () {
     } else if (tab === 'confirm') {
       // a picked line that holds its own supply card shows it there: the cards are not drawn twice
       var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true), ngs = L.needsGroups(s.raw);
-      if (ngs) panel = top + '<div data-tab-body="confirm">' + needsPanel(ngs) + lists + '</div>';   // package 34: the engine's list first, grouped; the cards and the confirm list stay under it
+      if (ngs) panel = top + '<div data-tab-body="confirm">' + needsPanel(ngs, s) + lists + '</div>';   // package 34: the engine's list first, grouped; the cards and the confirm list stay under it
       else panel = top + (lists || (top ? '' : '<p class="note" data-tab-body="confirm">Nothing on this deck waits for you to verify or supply.</p>'));
     } else {
       // package 39: a gate the deck builder passed by itself says so, with its reason (run.auto); a person's sign-off reads as before
@@ -5488,8 +5553,8 @@ var DeckBooth = (function () {
     var first = waits && rows.length ? '<button type="button" class="bfirst" data-sel="' + esc(rows[0].ref) + '">Go to the first one</button>' : '';
     var held = DB.model(s.raw, null), checks = ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '';
     return bPlain([bState(chip, ids.length === 1 ? '1 slide' : ids.length + ' slides'), ng ? bNeedsGroups(ng) : bNeeds(waits, rows), bAct(button, esc(why), first), checks,
-      held && held.reserve.length ? bFold('data-held', 'Held back', String(held.reserve.length), bnote('Kept beside the deck with their sources, not presented.') +
-        held.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('')) : '',
+      held && held.reserve.length ? bFold('data-held', 'Held back', String(held.reserve.length), bnote('Kept beside the deck with their sources, not presented.') + heldLimit(s) +
+        held.reserve.map(function (x) { return heldRow(s, x.ref, x.label, x.note); }).join('')) : '',
       picLine(), picLimitLine(s), noPicsLine(s),
       bHint('Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
   }
@@ -5544,8 +5609,8 @@ var DeckBooth = (function () {
   function boothView(m, s, scr) {
     var body = '';
     if (m.kind === 'empty') {
-      body = bnote(m.lede) + (m.reserve.length ? bsec('Held back · ' + m.reserve.length, bnote('Kept beside the deck with their sources, not presented.') +
-        m.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('')) : '');
+      body = bnote(m.lede) + (m.reserve.length ? bsec('Held back · ' + m.reserve.length, bnote('Kept beside the deck with their sources, not presented.') + heldLimit(s) +
+        m.reserve.map(function (x) { return heldRow(s, x.ref, x.label, x.note); }).join('')) : '');
     } else if (m.kind === 'slide') {
       body = bpills([[m.status.label, m.status.tone]].concat(m.moved ? [[m.moved, 'plain']] : [])) +
         bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
@@ -5572,7 +5637,8 @@ var DeckBooth = (function () {
         bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide yet.')) +
         bsec('Its sources', bsources(m.sources, m.missing, NO_CITE)) +
         bsec('What it answers in the brief', blist(m.requirements.map(esc))) +
-        bsec('What only you can give', blist(m.needs.map(esc)));
+        bsec('What only you can give', blist(m.needs.map(esc))) +
+        bsec('Build it into the deck', makeSlideAct(s, m.id, false) ? '<div class="bv-acts" data-make-slide-box>' + makeSlideAct(s, m.id, false) + '</div>' : '');
     } else if (m.kind === 'beat') {
       body = bpills([[m.tag.label, m.tag.tone]]) +
         bsec('Where it comes from', m.from ? '<p class="bv-p">' + esc(m.from) + '</p>' : bnote('No source named for this beat yet.')) +
@@ -6285,6 +6351,23 @@ var DeckBooth = (function () {
       };
       if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(raiseWith, function () { raiseWith(null); });
       else raiseWith(null);
+      return;
+    }
+    if (a.makeSlide) {   // package 40: build a held-back slide into the deck, as the person's recorded ask; never past the deck's limit
+      if (picBusy()) { toast('The deck builder is still working on this deck.'); return; }
+      var askAt = now(), askId = a.makeSlide;
+      var askWith = function (m) {
+        var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
+        var mp = L.makeSlidePatch(data(), askId, 'human:' + (id || 'you'), askAt), ms = L.makeSlides(data());
+        if (!mp) { toast(ms && ms.full ? ms.line : 'This slide is already asked for, or no longer held back.'); return render(); }
+        var it = (Array.isArray(s.deck.reserve) ? s.deck.reserve : []).filter(function (r) { return r && r.id === askId; })[0], title = String((it && (it.title || (it.slide && it.slide.title))) || 'the held-back slide');
+        var wrote = put(mp, 'make slide from held back', title);
+        toast('Asked for “' + title + '”. The deck builds again with it in.');
+        render();
+        if (mwOn()) Promise.resolve(wrote).then(startBuild);
+      };
+      if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(askWith, function () { askWith(null); });
+      else askWith(null);
       return;
     }
     if (a.stopall !== undefined) {   // package 39: Stop at every step (inputs.stop_at_every_step; build_deck sends it to the deck builder)
