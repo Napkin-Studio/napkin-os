@@ -145,3 +145,21 @@ def test_a_raise_that_rounds_to_nothing_is_refused_and_does_not_use_the_one_rais
     with pytest.raises(pc.ControlError, match="above 0"):
         pc.read_raise({"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": usd})
     assert pc.read_raise({"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 0.01})["usd"] == 0.01
+
+
+@pytest.mark.parametrize("act", ["try_again", "change", "final", "regenerate"])
+@pytest.mark.parametrize("by", ["person", "p", "human:", "engine", ["human:ann"]])
+def test_a_paid_picture_action_runs_only_for_a_signed_in_person(tmp_path, act, by):
+    st = pc.Store(tmp_path / "images")
+    refs = {"s04.picture": "idea:idea.picture"}
+    row = {"action": act, "words": "Make the light warmer", "by": by, "at": "t"}
+    assert pc.pending({"pictures": {"s04.picture": row}}, refs, st) == []
+    assert "signed-in person" in st.messages["s04.picture"] and "nothing was sent" in st.messages["s04.picture"]
+    got = pc.pending({"pictures": {"s04.picture": {**row, "by": "human:ann"}}}, refs, pc.Store(tmp_path / "other"))
+    assert [a["by"] for a in got] == ["human:ann"]
+
+
+def test_a_free_picture_action_keeps_taking_any_named_asker(tmp_path):
+    st = pc.Store(tmp_path / "images")
+    got = pc.pending({"pictures": {"s04.picture": {"action": "remove", "by": "person", "at": "t"}}}, {"s04.picture": "idea:idea.picture"}, st)
+    assert [a["action"] for a in got] == ["remove"]
