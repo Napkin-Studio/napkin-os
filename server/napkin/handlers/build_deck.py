@@ -137,6 +137,28 @@ def picture_cap_raise_of(run: dict) -> dict | None:
     return {k: v[k] for k in ("by", "at", "usd") if k in v} if isinstance(v, dict) else None
 
 
+#: A reserve id as the engine writes it (engine assemble._RESERVE_ID): rv-<slide type>-<8 hex>, a repeat numbered.
+_RESERVE_ID = re.compile(r"^rv-[a-z_]+-[0-9a-f]{8}(?:-\d+)?$")
+#: The most asks sent: a deck never presents more than 15 slides (engine spec.PRESENT_CEILING).
+ADD_SLIDES_MAX = 15
+
+
+def add_slides_of(run: dict) -> list:
+    """Package 40 (owner decisions 7 and 15): the person's 'Make this slide' asks, ``run.add_slides [{id, by, at}]``, written when they press
+    it on a held-back slide in Review. Sent on every build as ``add_slides`` (those three keys only), so a slide asked for stays in the deck;
+    the engine builds each from the reserve and refuses, with why, one past the 15-slide limit. An ask that is not a reserve id, a person
+    (human:<id>) and a time is left out, so one bad entry never stops the deck from building; the first ask for an id is kept."""
+    out, seen = [], set()
+    for q in run.get("add_slides") if isinstance(run.get("add_slides"), list) else []:
+        if not (isinstance(q, dict) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"]) and q["id"] not in seen
+                and isinstance(q.get("by"), str) and re.fullmatch(r"human:\S{1,120}", q["by"])
+                and isinstance(q.get("at"), str) and q["at"].strip() and len(q["at"]) <= 64):
+            continue
+        seen.add(q["id"])
+        out.append({"id": q["id"], "by": q["by"], "at": q["at"]})
+    return out[:ADD_SLIDES_MAX]
+
+
 def with_production(data: dict, pu) -> dict:
     """``data`` with the carried Production project put back whole under ``upstream.<id>``. The host sends ``clan.data.upstream`` as an index
     (middleware-api.md §1) and the project beside it as ``clan.production_upstream {id, data}``; the marks and the engine read the project from
@@ -352,6 +374,9 @@ def start(req, caps, settings, jid):
     cr = picture_cap_raise_of(run)
     if cr is not None:   # the person's one raise of the picture limit: the engine checks it (by, at, usd <= 1.00) and records it once
         body["picture_cap_raise"] = cr
+    make = add_slides_of(run)
+    if make:   # package 40: the held-back slides the person asked to be made; the engine builds them in, never past 15 presented
+        body["add_slides"] = make
     if inputs.get("text_mode") in ("condense", "preserve"):   # the person's choice: condense lets the repair loop move points to the notes and shorten
         body["inputs"]["text_mode"] = inputs["text_mode"]
     if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures, picture actions in review.pictures, and pins): the picture step reads it, the engine takes the pins from it

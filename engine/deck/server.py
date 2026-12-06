@@ -325,6 +325,19 @@ def picture_cap_raise(body: dict) -> dict | None:
         raise Refused(400, "bad_request", str(e)) from None
 
 
+def slide_asks(body: dict) -> list:
+    """Package 40 (owner decisions 7 and 15): the person's 'Make this slide' asks from the Deck page, ``add_slides: [{id, by: human:<id>, at}]``
+    (the document's run.add_slides). Each is built in from the reserve; the engine refuses, in meta.present.refused, one past the 15-slide
+    ceiling or one the reserve no longer holds, and builds the deck without it. A malformed list is a 400 before any run."""
+    raw = body.get("add_slides")
+    if raw is None or raw == []:
+        return []
+    try:
+        return run_deck.assemble.check_present_ask(asked=raw).get("asked") or []
+    except run_deck.assemble.ReserveError as e:
+        raise Refused(400, "bad_request", str(e)) from None
+
+
 def confirmed_stages(body: dict, inp: dict) -> set:
     """deck-types: the model stages the person said yes to on the Change sheet (``inputs.deck_type.confirmed_stages``, or the request's own
     ``confirm_stages``): a type change that needs them runs them; one that needs any other is refused (409 needs_stages)."""
@@ -417,7 +430,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
         raise Refused(400, "bad_request", "stop_at_every_step must be true or false")
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
-    return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
+    return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
             "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
@@ -1208,6 +1221,11 @@ class Server:
             argv += ["--max-slides", str(inp["max_slides"])]
         for rid in inp.get("add_slides") or []:   # and for slides from the reserve, by id
             argv += ["--add-slide", rid]
+        if req.get("add_slides"):   # package 40: the person's 'Make this slide' asks, as recorded (who, when); the engine says why it refused any
+            sa = d.root / "slide_asks.json"
+            sa.parent.mkdir(parents=True, exist_ok=True)
+            sa.write_text(json.dumps(req["add_slides"], ensure_ascii=False))
+            argv += ["--slide-asks", str(sa)]
         # deck-types: the picker's pick is passed as --type (a --kind would outrank it); with no pick the kind is passed as before
         argv += ["--type", picked_type(inp)] if picked_type(inp) else ["--kind", req["kind"]]
         if req.get("size"):   # deck-slide-size: the person's slide size (look.size.canvas)

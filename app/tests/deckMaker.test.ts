@@ -119,6 +119,8 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   noPictures(data: unknown): { slots: number; line: string } | null
   pictureLimit(data: unknown): { state: string; line: string; from?: number; to?: number; usd?: number; button?: string } | null
   pictureLimitPatch(data: unknown, by: string, at: string): { run: { picture_cap_raise: Record<string, unknown> } } | null
+  makeSlides(data: unknown): { limit: number; presented: number; full: boolean; line: string; button: string; items: Record<string, { state: string; line: string }>; added: string[] } | null
+  makeSlidePatch(data: unknown, id: string, by: string, at: string): { run: { add_slides: Record<string, unknown>[] } } | null
   reportLine(data: unknown): { known: boolean; errors: number | null; line: string }
   thumbsFromHtml(html: unknown): { w: number; h: number; css: string; fonts: string[]; ids: string[]; slides: Record<string, string> } | null
   railThumb(sid: string, thumbs: unknown, pngs: unknown): { kind: string; src: string }
@@ -5738,6 +5740,100 @@ test('picture limit: stopped at $2.00 offers the one-time raise to $3.00; the ra
   assert.equal(pending.includes('data-pic-raise'), false)
   assert.ok(pending.includes('data-pic-limit-line>Picture limit raised once, from $2.00 to $3.00. The deck builds again'))
   assert.equal(boothBody(mount(keptData()).app.innerHTML).includes('data-pic-limit'), false)
+})
+
+// ── package 40 (owner decisions 7 and 15): ten presented by default, fifteen at most; a held-back slide is built on request ──
+const CASE = 'rv-case_study-1a2b3c4d', TEAM = 'rv-team-0f0f0f0f'
+const heldData = (present: Record<string, unknown>, run: Record<string, unknown> = {}, needs?: unknown[]) => {
+  const d = keptData({}, { present, ...(needs ? { needs_you: needs } : {}) }) as Fx
+  d.deck.reserve = [
+    { id: CASE, type: 'case_study', title: 'Case study: Halden Rail', held: 'over_cap', why: 'w', refs: [], requirements: [], slide: slideOf('case_study', 'drafted') },
+    { id: TEAM, type: 'team', title: 'Team', held: 'to_supply', why: 'w', refs: [], requirements: ['R1'], slide: slideOf('team', 'needs_human') },
+  ]
+  d.run = { ...d.run, ...run }
+  return d
+}
+
+test('makeSlides: each held-back slide offers Make this slide; the ask is recorded with who and when; at the limit it is off', () => {
+  const open = heldData({ presented: 10, target: 10, limit: 15 })
+  const ms = L.makeSlides(open)!
+  assert.deepEqual(plain([ms.limit, ms.presented, ms.full, ms.button, ms.items[CASE].state, ms.items[TEAM].state]), [15, 10, false, 'Make this slide', 'offer', 'offer'])
+  assert.deepEqual(plain(L.makeSlidePatch(open, CASE, 'human:ann', '2026-12-06T10:00:00Z')),
+    { run: { add_slides: [{ id: CASE, by: 'human:ann', at: '2026-12-06T10:00:00Z' }] } })
+  assert.equal(L.makeSlidePatch(open, CASE, 'Ann', 't'), null, 'the engine records a person: human:<id>')
+  assert.equal(L.makeSlidePatch(open, 'rv-gone-00000000', 'human:ann', 't'), null, 'only a slide the deck holds back')
+  // asked: waiting for the build, and counted against the limit; a second ask keeps the first
+  const asked = heldData({ presented: 14, target: 14, limit: 15 }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }, 'junk'] })
+  const a = L.makeSlides(asked)!
+  assert.deepEqual(plain([a.full, a.items[CASE], a.items[TEAM].state, a.line]),
+    [true, { state: 'asked', line: 'Asked for. The deck builds again with this slide in it.' }, 'limit', 'The deck is at its 15-slide limit.'])
+  assert.equal(L.makeSlidePatch(asked, TEAM, 'human:ann', 't2'), null, 'at 15 with the ask waiting: no more')
+  assert.equal(L.makeSlidePatch(asked, CASE, 'human:ann', 't2'), null, 'asked once')
+  assert.deepEqual(plain(L.makeSlidePatch(heldData({ presented: 12, limit: 15 }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }] }), TEAM, 'human:bo', 't2')!.run.add_slides),
+    [{ id: CASE, by: 'human:ann', at: 't' }, { id: TEAM, by: 'human:bo', at: 't2' }], 'the asks already there are kept: every build sends them')
+  // the engine refused one: its reason, no button; a deck at 15 by itself; a lower stated limit; an older deck
+  const refused = heldData({ presented: 15, limit: 15, refused: [{ id: CASE, by: 'human:ann', at: 't', why: 'The deck is at its 15-slide limit' }] }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }] })
+  assert.deepEqual(plain(L.makeSlides(refused)!.items[CASE]), { state: 'refused', line: 'The deck is at its 15-slide limit.' })
+  assert.equal(L.makeSlides(heldData({ presented: 12, limit: 12 }))!.line, 'The deck is at its 12-slide limit.')
+  assert.equal(L.makeSlides(heldData({ presented: 3, limit: 40 }))!.limit, 15, 'never past 15, whatever the document says')
+  assert.equal(L.makeSlides(runData()), null)
+  assert.equal(L.makeSlides({}), null)
+  for (const x of [ms, a]) assert.equal(/TBC|To confirm|placeholder/i.test(JSON.stringify(x)), false)
+})
+
+test('Review: Make this slide on each held-back slide and each held line in Needs you; pressing it records the ask and builds; at 15 the button is off', async () => {
+  const needs = [{ kind: 'held', text: 'Team: held back until it is filled; then ask for it to be built in', reserve: TEAM }]
+  const m = mount(heldData({ presented: 10, target: 10, limit: 15 }, {}, needs), undefined, {}, { me: { actor: 'human:ann', id: 'ann', name: 'Ann' } })
+  const h = boothBody(m.app.innerHTML)
+  assert.ok(h.includes('<div class="bheld"><button type="button" class="bpick" data-sel="reserve:' + CASE + '"><b>Case study: Halden Rail</b><span>Held back for length</span></button>' +
+    '<button type="button" class="btn sm" data-make-slide="' + CASE + '">Make this slide</button></div>'), h)
+  assert.ok(h.includes('data-make-slide="' + TEAM + '"'))
+  // the held-back slide in the Booth
+  m.click({ sel: 'reserve:' + CASE })
+  const one = boothBody(m.app.innerHTML)
+  assert.ok(one.includes('<h4>Build it into the deck</h4><div class="bv-acts" data-make-slide-box><button type="button" class="btn go" data-make-slide="' + CASE + '">Make this slide</button></div>'), one)
+  // the held line in Needs you
+  m.click({ tab: 'confirm' })
+  const nv = boothBody(m.app.innerHTML)
+  assert.ok(/data-sel="reserve:rv-team-0f0f0f0f"><span>Team: held back until it is filled; then ask for it to be built in<\/span><small>Held back<\/small><\/button><button type="button" class="btn sm" data-make-slide="rv-team-0f0f0f0f">Make this slide<\/button><\/li>/.test(nv), nv)
+  // pressed: the person's ask, recorded
+  m.click({ makeSlide: CASE })
+  await new Promise(r => setTimeout(r, 0))
+  const w = m.writes.find(x => x.action === 'make slide from held back')
+  assert.ok(w, 'the ask is written as the person\'s decision')
+  const asks = (w!.obj as { run: { add_slides: { id: string; by: string; at: string }[] } }).run.add_slides
+  assert.deepEqual(plain(asks.map(q => [q.id, q.by, typeof q.at])), [[CASE, 'human:ann', 'string']])
+  assert.ok(m.toastEl.textContent.startsWith('Asked for “Case study: Halden Rail”.'))
+  // at the limit: said once, every button off; pressing anyway writes nothing
+  const full = mount(heldData({ presented: 15, target: 15, limit: 15 }, {}, needs))
+  const fh = boothBody(full.app.innerHTML)
+  assert.ok(fh.includes('<p class="note u-small" data-make-slide-limit>The deck is at its 15-slide limit.</p>'), fh)
+  assert.ok(fh.includes('data-make-slide="' + CASE + '" disabled>Make this slide</button>') && fh.includes('data-make-slide="' + TEAM + '" disabled>'))
+  full.click({ sel: 'reserve:' + CASE })
+  assert.ok(boothBody(full.app.innerHTML).includes('disabled>Make this slide</button><p class="note u-small" data-make-slide-line="limit">The deck is at its 15-slide limit.</p>'))
+  full.click({ makeSlide: CASE })
+  await new Promise(r => setTimeout(r, 0))
+  assert.equal(full.writes.filter(x => x.action === 'make slide from held back').length, 0)
+  assert.equal(full.toastEl.textContent, 'The deck is at its 15-slide limit.')
+  // asked and waiting: the line in place of the button
+  const waiting = boothBody(mount(heldData({ presented: 10, limit: 15 }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }] })).app.innerHTML)
+  assert.ok(waiting.includes('<p class="note u-small" data-make-slide-line="asked">Asked for. The deck builds again with this slide in it.</p>') && !waiting.includes('data-make-slide="' + CASE + '"'))
+  // an older deck (no ten-slide target): no button
+  assert.equal(mount(runData()).app.innerHTML.includes('data-make-slide'), false)
+})
+
+test('Review: the slide built in from Held back is in the rail with its preview, and says it was added at your request', () => {
+  const d = heldData({ presented: 4, target: 4, limit: 15, added: [{ id: CASE, type: 'case_study', title: 'Case study: Halden Rail', by: 'human:ann', at: 't' }] },
+    { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }] })
+  d.deck.order = ['s01', 's02', 's04', 's03']
+  d.deck.slides.s04 = { ...slideOf('case_study', 'drafted'), title: 'Case study: Halden Rail' }
+  d.deck.reserve = d.deck.reserve.filter((x: { id: string }) => x.id !== CASE)
+  const h = mount(d).app.innerHTML
+  const rail = /<nav class="frost rail"[\s\S]*?<\/nav>/.exec(h)![0]
+  assert.ok(rail.includes('data-slide="s04"') && rail.includes('<span class="t">Case study: Halden Rail</span>'), rail)
+  assert.ok(/data-slide="s04"[\s\S]*?<span class="sec">Added at your request<\/span>/.test(rail))
+  assert.ok(rail.indexOf('data-slide="s04"') < rail.indexOf('data-slide="s03"'), 'in its place in the story, before the close')
+  assert.equal(boothBody(h).includes('data-make-slide="' + CASE + '"'), false, 'no longer held back')
 })
 
 test('no pictures: said plainly when the deck has places for pictures and none was drawn, and only then', () => {
