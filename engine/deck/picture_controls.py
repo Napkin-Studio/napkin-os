@@ -331,7 +331,7 @@ def library(deck: dict, src_dirs=()) -> dict:
     for sid, name, im in images.image_slots(deck):
         aid = im.get("asset")
         rec = assets.get(aid)
-        if not rec or aid in out or rec.get("rights") == "reference_only":
+        if not rec or aid in out or rec.get("rights") == "reference_only" or (im.get("from") or {}).get("kind") == "panel":   # a designed panel is no picture to offer
             continue
         path = next((Path(d) / rec["file"] for d in src_dirs if (Path(d) / rec["file"]).is_file()), None)
         if path is None:
@@ -768,6 +768,8 @@ def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True) -
         parts.append(f"{src['generated']} made ({'drafts, ' if drafts else ''}{money})")
     elif spent:
         parts.append(f"{money} spent")
+    if src.get("panel"):   # package 47: a slot no picture could fill holds a designed panel, said as one
+        parts.append(f"{src['panel']} replaced by a designed panel")
     gap = len(chk.get("short") or [])
     if gap:
         parts.append(f"{gap} still without a picture" + ("" if auto else " (making pictures is off)"))
@@ -814,15 +816,16 @@ def pictures_view(deck: dict, store: Store, refs: dict, lib: dict, chk: dict, *,
                        "words": next((e.get("params", {}).get("words") for e in v.get("edits") or [] if e.get("op") == "change"), None),
                        "model": LABELS.get(v.get("model") or "", v.get("model")), "thumb": thumb(store.file(v))})
         holds = _shown(deck, im)
+        panel = (im or {}).get("from", {}).get("kind") == "panel"   # package 47: a designed panel: no picture to try again, change or make final
         made_here = (cur or {}).get("kind") in ("generated", "edited") or (not cur and (im or {}).get("from", {}).get("kind") == "generated")
-        can = {"try_again": on and holds and bool((cur or {}).get("prompt") or (im or {}).get("prompt")),
-               "change": on and holds, "final": on and holds and made_here, "replace": True, "remove": holds,
+        can = {"try_again": on and holds and not panel and bool((cur or {}).get("prompt") or (im or {}).get("prompt")),
+               "change": on and holds and not panel, "final": on and holds and made_here and not panel, "replace": True, "remove": holds,
                }
         prop = proposal(entry)
         slots[ref] = {"slide": sid, "slot": slot, "type": spec.picture_of(deck["slides"][sid])[0], "holds": holds,
                       "removed": bool((entry or {}).get("removed") or (im or {}).get("removed")), "current": int(cur["version"]) if cur else None,
                       "thumb": None if cur or not holds else (thumb(lib[im["asset"]]["path"]) if im.get("asset") in lib else None),
-                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref),
+                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel else None),
                       "label": spec.CHECK_PICTURE if (im or {}).get("status") == "flagged" else (spec.PICTURE_LABEL if (im or {}).get("from", {}).get("kind") == "generated" and (im or {}).get("status") != "approved" else None)}
     lib_rows = []
     for aid, g in lib.items():

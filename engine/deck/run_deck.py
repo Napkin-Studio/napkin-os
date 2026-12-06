@@ -1841,6 +1841,8 @@ def main(argv=None):
                 pc.restore_released(deck, released)
             pc.place(deck, pstore, refs_map, a.stages)   # the person's picks and Make final win over every binding
             pc.settle(deck, pstore, refs_map, pc.library(deck, [a.stages]))
+            if plan_res and plan_res.get("panels"):   # package 47: a slot the plan could not fill gets a designed panel, never a hole
+                imagegen.place_panels(deck, plan_res["panels"], a.stages)
             images.prune_assets(deck)
             stamped = images.stamp_review(deck, review, a.approver)
             hold = deck["meta"].get("style_hold") or (frames or {}).get("style_hold")   # one hold: a failed pack load (look stamping) or the frames plan's
@@ -1864,6 +1866,9 @@ def main(argv=None):
         rep["pictures"].update(wanted=post["wanted"], distinct=post["distinct"], repeats=post["repeats"], short=post["short"],
                                made=post["by_source"].get("generated", 0), spent_usd=round(spent, 2), cap_usd=round(cap, 2), auto=auto,
                                line=pc.line(post, spent, cap, auto, drafts=not pc.has_final(deck)))
+        panels = {f"{sid}.{n}": im.get("reason") for sid, n, im in images.image_slots(deck) if (im.get("from") or {}).get("kind") == "panel"}
+        if panels:   # package 47: each designed panel, with why the picture was replaced
+            rep["pictures"]["panels"] = panels
         stopped = ((rep.get("images") or {}).get("stopped_fill")) if auto else None
         if stopped:
             rep["pictures"]["stopped"] = stopped

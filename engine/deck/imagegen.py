@@ -300,7 +300,8 @@ def scrub(text: str, names: dict | None = None) -> str:
     t = re.sub(r"\b(?:aged\s+|age\s+|ages\s+)?\d[\d,.]*(?:\s*(?:-|to|–)\s*\d[\d,.]*)?%?", " ", t, flags=re.I)
     nums = "|".join(sorted(lint.NUMBER_WORDS, key=len, reverse=True))
     t = re.sub(rf"(?<![\w'])(?:[\w']+-)*(?:half|quarter)(?:-[\w']+)*(?![\w'])", " ", t, flags=re.I)
-    t = re.sub(rf"\b(?:{nums})(?:\s+or\s+(?:more|fewer|less))?(?=\s+\w+s\b)", "a few", t, flags=re.I)
+    many = "|".join(sorted(lint.NUMBER_WORDS - {"one"}, key=len, reverse=True))   # 'one glass' is one thing: 'a glass', never 'a few glass'
+    t = re.sub(rf"\b(?:(?:{many})(?:\s+or\s+(?:more|fewer|less))?|one\s+or\s+(?:more|fewer|less))(?=\s+\w+s\b)", "a few", t, flags=re.I)
     t = re.sub(r"\bone\b", "a", t, flags=re.I)
     t = re.sub(rf"\b(?:{nums})\b", " ", t, flags=re.I)
     words = set(nm.get("words") or ())
@@ -381,6 +382,34 @@ def rescue_subject(subject: str, why: str, check, slide_type: str, names: dict |
             return t[:SUBJECT_MAX], "slide"
     t = TEMPLATES.get(slide_type, TEMPLATES["territory"])
     return (t, "template") if not check(t) else (None, None)
+
+
+#: Package 47 (owner, 2026-12-06): the scene-lint refusals a rewrite in code may fix, outside the gap fill too: a client, brand or person
+#: of the brief, a brand word, a capital read as a name, or a number no input states. Banned imagery, a style of someone, a quotation mark
+#: and a character outside ASCII are never rewritten: those keep the slot without a picture.
+REWRITABLE = re.compile(r"names the client|is a brand name|capital in mid-sentence|is a number|holds a digit")
+
+
+def rewrite_scene(subject: str, why: str, check, names: dict | None = None) -> str | None:
+    """A refused scene rewritten in code (package 47): the names and number words taken out of the scene's own text, its setting, mood and
+    things kept (rescue_subject's ``stripped`` step only, never a scene from elsewhere or a code template), then linted again by ``check``.
+    The rewritten scene, or None when it still does not pass. Nothing is sent before it passes the same lint."""
+    fixed, how = rescue_subject(subject, why, check, "", names, None)
+    return fixed if fixed and how == "stripped" and not check(fixed) else None
+
+
+def rescued_card(card: dict, check, names: dict | None = None) -> dict:
+    """A refused scene card's fields made as clean as its rewritten scene (package 47): the key visual and the setting scrubbed of the brief's
+    names and number words, each kept only when ``check`` passes it; the 'not' list kept as written (it names what must not be seen). The
+    fit check reads this card; a correction line quoting it is linted again before it is sent."""
+    out = {}
+    for f in ("key_visual", "setting"):
+        t = scrub(str(card.get(f) or ""), names).rstrip(".")
+        if t and not check(t):
+            out[f] = t[:1].lower() + t[1:]
+    if card.get("must_not"):
+        out["must_not"] = [str(x) for x in card["must_not"]]
+    return out
 
 
 def alt_for(subject: str, kind: str, names=()) -> str:
@@ -549,11 +578,19 @@ def make_plan(ctx: Ctx, mode: str = "plan", hero: list | None = None, remake_sty
                 if fixed:
                     row.update(subject_refused=why, subject_rescued=how)
                     subject, source, why = fixed, how, None
+            elif why and REWRITABLE.search(why) and (subject or got.get("refused_subject")):
+                fixed = rewrite_scene(subject or got.get("refused_subject") or "", why,
+                                      lambda t: lint.lint_scene(t, banned, _names_deny(ctx), numbers=nums), _names_deny(ctx))
+                if fixed:
+                    row.update(subject_refused=why, subject_rescued="stripped")
+                    subject, source, why = fixed, "stripped", None
             if why:
                 row.update(status="held", reason=("no picture: the scene was refused (" + why + ")") if subject or got.get("refused") else "no scene card yet: stage g writes it",
                            **({"subject_refused": why} if subject or got.get("refused") else {}))
                 continue
             row["card"] = {k: got.get(k) for k in ("key_visual", "setting", "must_not") if got.get(k)}
+            if row.get("subject_rescued") and got.get("refused_card"):   # package 47: the refused card, rewritten like its scene, for the fit check
+                row["card"] = rescued_card(got["refused_card"], lambda t: lint.lint_scene(t, banned, _names_deny(ctx), numbers=nums), _names_deny(ctx))
             if spec.MOCKUPS and s["type"] == "execution":   # an execution's picture fills its ad: the fit check also asks it is not an ad itself
                 row["card"].update(role="execution", format=str(s.get("title") or "")[:60])
         why = None if spec.PICTURE_PLAN else (lint.lint_text(subject, banned, numbers=nums) if subject else "no subject yet")
@@ -710,7 +747,7 @@ def build_cards(ctx: Ctx, plan: dict, retry_unknown: bool = False, remake_style:
                          "prompts": {f"{r['slide']}.{r['slot']}": r["prompt"] for r in new}, "jobs": [r["job"] for r in new], "plan_file": "plan.json",
                          "preview": any(r.get("preview") for r in new),
                          "id": _card_id(["drafts", [(r["job"], r["model"], r["ratio"]) for r in new], cap, spent, sends, bool(retry_unknown)])}
-    refused_subjects = [f"{r['slide']}.{r['slot']}: description refused ({r['subject_refused']}), generic used" for r in plan["slots"].values() if r.get("subject_refused")]
+    refused_subjects = [f"{r['slide']}.{r['slot']}: description refused ({r['subject_refused']}), {_refused_used(r)}" for r in plan["slots"].values() if r.get("subject_refused")]
     cards["pictures"]["refused_subjects"] = refused_subjects
     cards["pictures"]["remade"] = [f"{r['slide']}.{r['slot']}" for r in new if r.get("remake")]
     if getattr(ctx, "production_note", None):   # deck-prod-picker: what was pulled, for information (pulling costs nothing; not in the card id)
@@ -727,6 +764,15 @@ def build_cards(ctx: Ctx, plan: dict, retry_unknown: bool = False, remake_style:
         for c in cards.values():
             c["cap_raised"] = ctx.cap_raise_line
     return cards
+
+
+def _refused_used(r: dict) -> str:
+    """What a slot whose scene the lint refused got instead, in the card's words (package 47: never 'generic used' when no generic scene was
+    used): the scene rewritten without the refused words, a scene from the slide, a code template, or no picture and a designed panel."""
+    if r.get("status") == "held":
+        return "no picture: a designed panel takes its place"
+    return {"stripped": "rewritten without the refused words", "slide": "a scene from the slide's own words used",
+            "territory": "a subject from the territory used"}.get(r.get("subject_rescued") or r.get("subject_source"), "generic used")
 
 
 def render_card(card: dict) -> str:
@@ -867,51 +913,115 @@ def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: l
                 del bad[k]
         usage = {**(usage or {}), "redo": u2 or {}, "usd": float((usage or {}).get("usd") or 0) + float((u2 or {}).get("usd") or 0)}
     for k, why in bad.items():   # the refused text is kept for a person to read; it is never sent
-        subjects[k] = {"subject": "", "kind": (subjects.get(k) or {}).get("kind"), "refused": why, "refused_subject": (subjects.get(k) or {}).get("subject", "")}
+        was = subjects.get(k) or {}
+        subjects[k] = {"subject": "", "kind": was.get("kind"), "refused": why, "refused_subject": was.get("subject", ""),
+                       # package 47: the refused card's own fields, kept here (never sent) so a scene rewritten in code keeps its fit-check card
+                       **({"refused_card": {f: was[f] for f in ("key_visual", "setting", "must_not") if was.get(f)}} if was.get("key_visual") else {})}
     return subjects, usage
+
+
+def retry_scene(r: dict, v: dict, check, names: dict | None = None) -> tuple:
+    """The scene for a fit check's ONE second try (package 47): rewritten so the correction leads ('The last frame showed a kitchen; this
+    must be inside a bright shop.') and the scene follows. The vision model's words on what it saw are model output, so the rewrite is linted
+    like any scene: refused, the names and number words are taken out (scrub); still refused, the correction drops what was seen. Returns
+    ``(scene, None)``, or ``(None, why)`` when no rewrite passes the lint (no second try is made, and the slot keeps that reason)."""
+    from visuals import fit as vfit   # noqa: PLC0415
+    card, base = r.get("card") or {}, " ".join(str(r.get("subject") or "").split())
+    first = f"{vfit.correction(card, v)} {base}".strip()
+    why = check(first)
+    if not why:
+        return first, None
+    for t in (scrub(first, names), f"{vfit.correction(card, {**v, 'setting_seen': ''})} {base}".strip()):
+        if t and not check(t):
+            return t, None
+    return None, f"the rewritten scene for a second try was refused ({why})"
+
+
+def fit_failure(j: dict | None) -> str | None:
+    """Why a made picture did not stay on its slot, in words, from the fit verdict kept on its job; None when it passed or was never looked at."""
+    v = (j or {}).get("fit") or {}
+    if not v or v.get("pass"):
+        return None
+    why = str(v.get("reason") or "it did not show the idea in its setting")
+    if v.get("no_retry"):
+        return f"the picture did not fit its scene ({why}); no second try: {v['no_retry']}"
+    if int(v.get("try") or 1) >= 2:
+        return f"the picture did not fit its scene on two tries ({why})"
+    return f"the picture did not fit its scene ({why})"
 
 
 def fit_pass(ctx: Ctx, plan: dict, keys: list, regenerate, check=None, log=print) -> dict:
     """The fit check on the pictures just made (``keys``: job keys): one look each against its scene card (visuals.fit.check: local Ollama,
-    else Haiku; never Gemini). A fail gets ONE retry, a new job with the correction line (``regenerate(todo)`` makes it); a second fail
-    is dropped, so the slot goes picture-free. The verdict is kept on the job (``fit``). Returns ``{passed, retried, dropped}``."""
+    else Haiku; never Gemini). A fail gets ONE second try with a rewritten scene (retry_scene, linted like every scene), a new job that
+    ``regenerate(todo)`` makes inside the deck's cap: a second try that would pass ``ctx.cap`` (its one recorded raise and the ceiling
+    included) is not made. A second fail is dropped and the slot gets a designed panel (panel_reasons). The verdict is kept on the job
+    (``fit``, with ``try`` and any ``no_retry``) and the reason on the row (``fit_failed``). Returns ``{passed, retried, dropped}``."""
     from visuals import fit as vfit   # noqa: PLC0415
     check = check or FIT_CHECK or vfit.check
     rows = {r.get("job"): r for r in plan["slots"].values() if r.get("job")}
     out = {"passed": [], "retried": [], "dropped": []}
     retry = []
+    names = _names_deny(ctx) if hasattr(ctx, "names") else None
+    nums = sourced_numbers(ctx.deck, ctx.inp) if hasattr(ctx, "inp") else set()
+    lint_fn = lambda t: lint.lint_scene(t, plan["banned_imagery"], names, numbers=nums)  # noqa: E731
+    cap = getattr(ctx, "cap", None)
+    queued = 0.0
+    card_of = lambda r: r.get("card") or {"key_visual": r.get("subject"), "setting": ""}  # noqa: E731
     for k in keys:
         j, r = ctx.manifest.get("jobs", {}).get(k), rows.get(k)
         if not j or not r or jobs.state(j, ctx.cache) != "saved":
             continue
-        v = check((Path(ctx.cache) / j["file"]).read_bytes(), r.get("card") or {"key_visual": r.get("subject"), "setting": ""})
+        v = {**check((Path(ctx.cache) / j["file"]).read_bytes(), card_of(r)), "try": int(r.get("attempt") or 1)}
         j["fit"] = v
         if v.get("pass"):
             out["passed"].append(k)
-        elif int(r.get("attempt") or 1) < jobs.DRAFT_MAX_ATTEMPTS:
-            prompt = assemble_prompt(f"{r['subject']} {vfit.correction(r.get('card') or {}, v)}", composition(ctx.deck["slides"][r["slide"]]["type"]),
-                                     style_text_for(ctx.style, plan["banned_imagery"]), r.get("kind") or "photo")
-            attempt = int(r.get("attempt") or 1) + 1
-            nk = runway.request_key(r["model"], r["ratio"], prompt, [x.sha256 for x in vstyle.sendable(ctx.style)], f"{RAILS_VERSION}:{r['key']}", attempt)
-            retry.append({"key": nk, "tier": "draft", "ratio": r["ratio"], "prompt": prompt, "slots": [r["key"]], "attempt": attempt,
-                          "ref_shas": [x.sha256 for x in vstyle.sendable(ctx.style)], "card": "fit-retry"})
-            r.update(job=nk, attempt=attempt, prompt=prompt, fit_retry=v.get("reason"))
-            out["retried"].append(k)
-        else:
+            continue
+        no = None
+        if int(r.get("attempt") or 1) >= jobs.DRAFT_MAX_ATTEMPTS:
+            no = "two pictures were already tried for this slot"
+        scene_txt = None
+        if not no:
+            scene_txt, no = retry_scene(r, v, lint_fn, names)
+        if not no and cap is not None:
+            price = runway.credits_for(r["model"], runway.TIER_SIZE["draft"]) * jobs.USD_PER_CREDIT
+            spent = jobs.spent_usd(ctx.manifest, getattr(ctx, "ledger", None)) + queued
+            if spent + price > cap + 1e-9:
+                no = f"it would pass this deck's picture limit (${spent:.2f} of ${cap:.2f} spent, the next picture costs ${price:.2f})"
+            else:
+                queued += price
+        if no:
+            v["no_retry"] = no
+            r["fit_failed"] = fit_failure(j)
             out["dropped"].append(k)
+            continue
+        prompt = assemble_prompt(scene_txt, composition(ctx.deck["slides"][r["slide"]]["type"]), style_text_for(ctx.style, plan["banned_imagery"]),
+                                 r.get("kind") or "photo")
+        attempt = int(r.get("attempt") or 1) + 1
+        nk = runway.request_key(r["model"], r["ratio"], prompt, [x.sha256 for x in vstyle.sendable(ctx.style)], f"{RAILS_VERSION}:{r['key']}", attempt)
+        retry.append({"key": nk, "tier": "draft", "ratio": r["ratio"], "prompt": prompt, "slots": [r["key"]], "attempt": attempt,
+                      "ref_shas": [x.sha256 for x in vstyle.sendable(ctx.style)], "card": "fit-retry"})
+        r.update(card=card_of(r), job=nk, attempt=attempt, prompt=prompt, subject=scene_txt, fit_retry=v.get("reason"))   # the card the first look used
+        out["retried"].append(k)
     if retry:
         regenerate(retry)
         for t in retry:
             j = ctx.manifest.get("jobs", {}).get(t["key"])
             r = rows.get(next((k for k in out["retried"] if rows[k].get("job") == t["key"]), None)) or {}
             if not j or jobs.state(j, ctx.cache) != "saved":
+                r["fit_failed"] = f"the second try was not made or not saved ({(j or {}).get('error') or 'no picture came back'})"
                 out["dropped"].append(t["key"])
                 continue
-            v = check((Path(ctx.cache) / j["file"]).read_bytes(), r.get("card") or {})
+            v = {**check((Path(ctx.cache) / j["file"]).read_bytes(), card_of(r)), "try": t["attempt"]}
             j["fit"] = v
-            (out["passed"] if v.get("pass") else out["dropped"]).append(t["key"])
+            if v.get("pass"):
+                out["passed"].append(t["key"])
+            else:
+                r["fit_failed"] = fit_failure(j)
+                out["dropped"].append(t["key"])
+    by_job = {r.get("job"): r for r in rows.values()}
     for k in out["dropped"]:
-        log(f"fit check: picture {k[:10]} dropped (it did not show the idea in its setting twice); the slot has no picture")
+        why = (by_job.get(k) or rows.get(k) or {}).get("fit_failed") or fit_failure(ctx.manifest.get("jobs", {}).get(k)) or "it did not fit its scene"
+        log(f"fit check: picture {k[:10]} dropped ({why}); a designed panel takes its place")
     jobs.save_manifest(ctx.cache, ctx.manifest)
     return out
 
@@ -1056,7 +1166,7 @@ def step(ctx: Ctx, mode: str, yes_cost: str | None = None, hero: list | None = N
             cards = build_cards(ctx, plan, retry_unknown, remake_style)
             write_plan(ctx, plan, cards)
     gen = write_generated(ctx, plan)
-    return {"plan": plan, "cards": cards, "made": made, "generated": gen}
+    return {"plan": plan, "cards": cards, "made": made, "generated": gen, "panels": panel_reasons(ctx, plan)}   # package 47: the slots a panel fills
 
 
 def mark_planned(deck: dict, plan: dict) -> int:
@@ -1084,6 +1194,105 @@ def unplan(deck: dict, info: dict) -> None:
                     im.pop(k, None)
                 im["status"] = "empty"
                 im["reason"] = f"planned, waiting for a person's yes on {ids}"[:300]
+
+
+# ---------------------------------------------------------------------------------------------------------- package 47: the designed panel
+
+#: Owner decision, 2026-12-06: a picture slot the plan could not fill (its scene refused and not rewritable, or a picture that did not fit its
+#: scene after its one second try) gets a designed panel from the deck's look, never an empty hole. The words people read on the slot.
+PANEL_WORDS = "Picture replaced by a designed panel: {why}"
+PANEL_ALT = "A designed panel in the deck's own colours"
+#: The panel's long side in pixels: large enough for a full-bleed slot at 16:9 without the low-resolution check firing.
+PANEL_PX = 1920
+
+
+def panel_reasons(ctx: Ctx, plan: dict) -> dict:
+    """The slots of ``plan`` that end this build with no picture for a reason no card can change, ``{'<slide>.<slot>': why}``: a scene the
+    lint refused that no rewrite passed, a slot whose two tries are used, or a made picture the fit check dropped. A slot waiting for a
+    person's yes, a safe-messaging review or a Style Pack, or one a person removed, is not here: those are a person's to settle."""
+    out = {}
+    man = (getattr(ctx, "manifest", None) or {}).get("jobs") or {}
+    for key, r in plan["slots"].items():
+        st, reason, why = r.get("status"), str(r.get("reason") or ""), None
+        if st == "held" and r.get("subject_refused"):
+            why = f"the scene was refused ({r['subject_refused']}) and no rewrite of it passed"
+        elif st == "held" and reason.startswith(("two pictures were already tried", "no safe subject")):
+            tried = sorted([j for _, j in slot_jobs({"jobs": man}, key, "draft") if j.get("fit")], key=lambda j: j.get("created_at") or "")
+            why = (fit_failure(tried[-1]) if tried else None) or reason
+        elif st == "made" and spec.PICTURE_PLAN and not ((man.get(r.get("job")) or {}).get("fit") or {}).get("pass"):
+            why = fit_failure(man.get(r.get("job"))) or "the picture was not checked against its scene"
+        if why:
+            out[f"{r['slide']}.{r['slot']}"] = why
+    return out
+
+
+def panel_png(th, aspect: str, seed: str) -> tuple:
+    """A designed panel as PNG bytes, ``(data, width, height)``: a block of the brand's accent with one large shape a shade darker on its right
+    side (a disc, a half disc or three bands, chosen and placed by ``seed`` so two slots never share one picture) and a hairline in the paper
+    colour. The left side stays one flat colour, so words may sit there. No words, no logo, nothing from the brief: colour and shape only."""
+    from PIL import Image, ImageDraw   # noqa: PLC0415
+    r = images.ratio(aspect)
+    w, h = (PANEL_PX, max(1, round(PANEL_PX / r))) if r >= 1 else (max(1, round(PANEL_PX * r)), PANEL_PX)
+    rgb = lambda hx: tuple(int(hx[i:i + 2], 16) for i in (0, 2, 4))  # noqa: E731
+    ground, shape, line = rgb(th.accent), rgb(themes.blend(th.accent, th.ink, 0.28)), rgb(th.paper)
+    n = int(hashlib.sha256(str(seed).encode()).hexdigest()[:8], 16)
+    im = Image.new("RGB", (w, h), ground)
+    d = ImageDraw.Draw(im)
+    s = min(w, h)
+    nudge = (n >> 4) % max(1, s // 12)
+    kind = n % 3
+    if kind == 0:   # a large disc on the right, partly off the edge
+        rad = int(s * 0.62)
+        cx, cy = int(w * 0.80) + nudge, int(h * 0.42)
+        d.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=shape)
+    elif kind == 1:   # a half disc rising from the foot, right of centre
+        rad = int(s * 0.70)
+        cx, cy = int(w * 0.74) + nudge, h
+        d.pieslice((cx - rad, cy - rad, cx + rad, cy + rad), 180, 360, fill=shape)
+    else:   # three upright bands on the right
+        bw = max(1, int(w * 0.07))
+        for i in range(3):
+            x = int(w * 0.62) + nudge + i * int(bw * 1.6)
+            d.rectangle((x, 0, x + bw, h), fill=shape)
+    y = int(h * 0.86)
+    d.rectangle((int(w * 0.06), y, int(w * 0.30), y + max(2, h // 240)), fill=line)
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    return buf.getvalue(), w, h
+
+
+def place_panels(deck: dict, panels: dict, stages) -> list:
+    """Put a designed panel (panel_png, from the deck's look) on each slot of ``panels`` (panel_reasons) still empty after every binding, its
+    file in ``<stages>/assets`` like a generated picture, and say it on the slot (``reason``) and on the needs-you list in plain words
+    (PANEL_WORDS). A slot a person removed, or one another source filled meanwhile, keeps what it has. Returns the slots filled."""
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    if not panels:
+        return []
+    th = themes.get_theme(themes.DEFAULT, (deck.get("meta") or {}).get("brand") or {})
+    done = []
+    for ref, why in panels.items():
+        sid, _, slot = ref.partition(".")
+        s = deck["slides"].get(sid) or {}
+        v = (s.get("slots") or {}).get(slot)
+        im = v.get("image") if isinstance(v, dict) and v.get("kind") == "image" else None
+        if not isinstance(im, dict) or im.get("status") != "empty" or im.get("removed") or im.get("asset") or im.get("aspect") not in spec.IMAGE_ASPECTS:
+            continue
+        data, w, h = panel_png(th, im["aspect"], f"{deck.get('meta', {}).get('deck_id', '')}:{ref}")
+        sha = hashlib.sha256(data).hexdigest()
+        dst = Path(stages) / "assets" / f"{sha}.png"
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.is_file():
+            dst.write_bytes(data)
+        aid = asset_id(sha)
+        images.register_assets(deck, {aid: {"sha256": sha, "file": f"assets/{sha}.png", "mime": "image/png", "width": w, "height": h, "bytes": len(data),
+                                            "rights": "own", "made": {"provider": "napkin", "model": "designed panel"}}})
+        words = PANEL_WORDS.format(why=" ".join(str(why).split()))
+        v["image"] = {"kind": "illustration", "status": "made", "aspect": im["aspect"], "basis": "creative", "asset": aid, "from": {"kind": "panel"},
+                      "alt": PANEL_ALT, "reason": words[:images.REASON_MAX]}
+        title = str(s.get("title") or "").strip()
+        add_needs(deck, "check", (f"{title}: " if title else "") + words, sid, check="picture_panel")
+        done.append(ref)
+    return done
 
 
 # ---------------------------------------------------------------------------------------------------------- deck-picture-controls
@@ -1129,7 +1338,7 @@ def auto_fill(ctx: Ctx, plan: dict, cards: dict, hero, retry_unknown, remake_sty
     cards = {k: c for k, c in cards.items() if k != "pictures" or c.get("jobs") or c.get("over_cap")}
     write_plan(ctx, plan, cards)
     gen = write_generated(ctx, plan)
-    return {"plan": plan, "cards": cards, "made": made, "generated": gen, "stopped": stopped}
+    return {"plan": plan, "cards": cards, "made": made, "generated": gen, "stopped": stopped, "panels": panel_reasons(ctx, plan)}
 
 
 def _data_uri(path: Path, max_px: int = 1536) -> str:
