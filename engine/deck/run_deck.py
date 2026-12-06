@@ -1367,6 +1367,10 @@ def main(argv=None):
                     help="the person's recorded 'Make this slide' asks from the Deck page (JSON [{id, by: human:<id>, at}], the document's run.add_slides): "
                          "each is built in like --add-slide, but one past the 15-slide ceiling, or one the reserve no longer holds, is listed in "
                          "meta.present.refused with why and the deck is built without it")
+    ap.add_argument("--slide-level", type=Path, metavar="FILE",
+                    help="package 67: the slide view's whole-slide actions from the Deck page (JSON {edits: [review.edits slide_again and undo "
+                         "entries], appendix: [review.appendix moves]}): each slide asked for is written again once (live only) and put back on "
+                         "every build; each move takes a slide out of the presented story to the front of the appendix (deck/slide_level.py)")
     ap.add_argument("--audience", choices=("review", "client"), default="review",
                     help="client: drop agency notes and fail the gate on any agency-only text left on screen")
     ap.add_argument("--animate", choices=("auto", "click"), help="native PowerPoint animations: builds play on their own, or one per click")
@@ -1806,6 +1810,9 @@ def main(argv=None):
         rep["stages"]["e"]["applied"] = assemble.apply_copy(deck, ecopy.get("edits") or [])
         if ecopy.get("narrowed"):   # headline narrowing: a recorded e_copy.json without it changes nothing
             rep["stages"]["e"]["narrowing"] = assemble.apply_narrowing(deck, ecopy["narrowed"])
+    if a.slide_level:   # package 67: Make this slide again and Move to appendix, over stage e's words and before every later check
+        from . import slide_level   # noqa: PLC0415
+        rep["slide_level"] = slide_level.run(a.slide_level, deck, a.stages, live=a.live, profile=profile)
     _red_team(a, deck, inp, profile, rep)
     if spec.FINISH:   # finish fixes: stage e's and the red team's words pass the same annotation rule as the build's (notes, never the slide)
         from . import finish as _finish   # noqa: PLC0415
