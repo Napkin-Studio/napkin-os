@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { host } from '../host'
 import type { SpinoffTarget, UpstreamView } from '../host'
 import { linksRead, madeFromOf, type LinksRead } from './barMenus'
+import { readLinks, readSpinoffTargets, readUpstream } from './sideReads'
 
 /**
  * A count that goes up when the page comes back into view or the window is
@@ -37,18 +38,10 @@ export function useWakeTick(): number {
  * An empty list is a normal state (nothing downstream is installed), not a
  * failure worth a disabled item in the chrome.
  */
-export function useSpinoffTargets(docPath: string): SpinoffTarget[] {
+export function useSpinoffTargets(docPath: string, enabled = true): SpinoffTarget[] {
   const [got, setGot] = useState<{ docPath: string; targets: SpinoffTarget[] } | null>(null)
 
-  useEffect(() => {
-    let live = true
-    host.spinoffTargets()
-      .then(targets => { if (live) setGot({ docPath, targets }) })
-      // A host that cannot answer simply offers nothing; this is chrome, not
-      // the document, and must never take the app down with it.
-      .catch(() => { if (live) setGot({ docPath, targets: [] }) })
-    return () => { live = false }
-  }, [docPath])
+  useEffect(() => readSpinoffTargets(host, enabled, targets => setGot({ docPath, targets })), [docPath, enabled])
 
   return got?.docPath === docPath ? got.targets : []
 }
@@ -59,21 +52,13 @@ export function useSpinoffTargets(docPath: string): SpinoffTarget[] {
  * spin-offs on 2026-11-09). `onTaken` runs after the update is written, so the
  * app's fields and the decisions read it again.
  */
-export function useMadeFrom(docPath: string, onTaken: () => void, onError: (message: string) => void, stamp = '') {
+export function useMadeFrom(docPath: string, onTaken: () => void, onError: (message: string) => void, stamp = '', enabled = true) {
   const [got, setGot] = useState<{ docPath: string; view: UpstreamView | null; tick: number } | null>(null)
   const [tick, setTick] = useState(0)
 
-  useEffect(() => {
-    let live = true
-    host.upstream()
-      .then(view => { if (live) setGot({ docPath, view, tick }) })
-      // The desktop has no /upstream yet, and a host that cannot answer
-      // offers nothing: chrome, never the document.
-      .catch(() => { if (live) setGot({ docPath, view: null, tick }) })
-    return () => { live = false }
-    // `stamp` changes when another document changed (the library's versions):
-    // the source may have a newer version to offer.
-  }, [docPath, tick, stamp])
+  // `stamp` changes when another document changed (the library's versions):
+  // the source may have a newer version to offer.
+  useEffect(() => readUpstream(host, enabled, view => setGot({ docPath, view, tick })), [docPath, tick, stamp, enabled])
 
   const madeFrom = got?.docPath === docPath ? madeFromOf(got.view) : null
   const update = useCallback(() => {
@@ -92,21 +77,14 @@ export function useMadeFrom(docPath: string, onTaken: () => void, onError: (mess
  * the app's fields and the decisions read it again; `onError` gets the host's
  * own words for a refusal (a locked document says why).
  */
-export function useLinks(docPath: string, onChanged: () => void, onError: (message: string) => void, stamp = '') {
+export function useLinks(docPath: string, onChanged: () => void, onError: (message: string) => void, stamp = '', enabled = true) {
   const [got, setGot] = useState<LinksRead | null>(null)
   const [tick, setTick] = useState(0)
 
-  useEffect(() => {
-    let live = true
-    // Chrome, never the document: a host that cannot answer offers nothing new.
-    Promise.all([
-      host.attachTargets().catch(() => null),
-      host.related().catch(() => null),
-    ]).then(([targets, related]) => { if (live) setGot(prev => linksRead(prev, docPath, targets, related)) })
-    return () => { live = false }
-    // `stamp`: a linked document changed, was unlinked or renamed elsewhere.
-    // `tick`: a link was written here, or Continue in ▾ is opening (`refresh`).
-  }, [docPath, tick, stamp])
+  // `stamp`: a linked document changed, was unlinked or renamed elsewhere.
+  // `tick`: a link was written here, or Continue in ▾ is opening (`refresh`).
+  useEffect(() => readLinks(host, enabled, (targets, related) => setGot(prev => linksRead(prev, docPath, targets, related))),
+    [docPath, tick, stamp, enabled])
 
   const run = useCallback((write: () => Promise<unknown>, then?: (reply: unknown) => void) => {
     write()

@@ -65,6 +65,13 @@ interface Props {
    * (`clan:booth`, booth.ts), and posted to the page on every load.
    */
   person?: string | null
+  /**
+   * The page has not loaded yet in this open (frameGate.ts): the host hears the
+   * edit mode once it has, so the frame's own request goes first.
+   */
+  held?: boolean
+  /** The page loaded: every real load of the frame (a frame still empty while its page is composed is not one). */
+  onLoaded?: () => void
 }
 
 /**
@@ -80,7 +87,7 @@ export const DOC_LOADED = 'napkin:doc-loaded'
 
 export default function AppRuntime({
   hasHumanView, version, manifest, renderModel, editMode, clientMode, onParts, onPartMark, onEditRequest,
-  onChrome, onBar, onContinueIn, insets, jobs, person,
+  onChrome, onBar, onContinueIn, insets, jobs, person, held = false, onLoaded,
 }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const editModeRef = useRef(editMode)
@@ -93,11 +100,23 @@ export default function AppRuntime({
     iframeRef.current?.contentWindow?.postMessage(editModeMessage(editModeRef.current), '*')
   }, [])
 
+  // While the page is still coming in, the host's copy waits (it is one of the
+  // side calls that held the frame up, features/doc-open-speed.clan) and is
+  // sent once the page is in, with whatever edit mode is current then.
+  const heldRef = useRef(held)
+  const hostOwed = useRef(false)
+  useEffect(() => { heldRef.current = held }, [held])
   useEffect(() => {
     editModeRef.current = editMode
-    host.setEditMode(editMode).catch(console.error)
+    if (heldRef.current) hostOwed.current = true
+    else host.setEditMode(editMode).catch(console.error)
     postEditMode()
   }, [editMode, postEditMode])
+  useEffect(() => {
+    if (held || !hostOwed.current) return
+    hostOwed.current = false
+    host.setEditMode(editModeRef.current).catch(console.error)
+  }, [held])
 
   // Legacy views save HTML-fragment patches; the backend echoes a
   // clan-patch-saved event. The edit is already in the DOM — don't reload.
@@ -351,7 +370,10 @@ export default function AppRuntime({
         iframeRef.current?.contentWindow?.postMessage({ type: 'clan:bar?' }, '*')
         setExportFrame(iframeRef.current?.contentWindow ?? null)
         setFeedbackFrame(iframeRef.current?.contentWindow ?? null)
-        // The page is in: the shell's background reads (the desk's facts) may start (App.tsx).
+        // A frame still empty while its page is composed (srcdoc, on the device) has not loaded the page.
+        if (host.frameLoad === 'srcdoc' && !srcDoc) return
+        // The page is in: the shell's side reads (the bar's menus, the desk's facts) may start (AppHost.tsx, App.tsx).
+        onLoaded?.()
         window.dispatchEvent(new Event(DOC_LOADED))
       }}
     />
