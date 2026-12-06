@@ -114,6 +114,8 @@ class ProviderJob:
     # draft?}) the relay resolved, and a draft's Runway task id when Remake as Final promotes it.
     quality: Optional[dict] = None
     draft_task: Optional[str] = None
+    # delayer (features/delayering.clan): the split's resolution tier (1k, 1.5k, 2k).
+    resolution: Optional[str] = None
 
     @classmethod
     def from_director(cls, op: str, job: dict) -> "ProviderJob":
@@ -130,7 +132,7 @@ class ProviderJob:
             keyframe=job.get("keyframe"), angle=job.get("angle"), ratio=job.get("ratio"),
             duration_s=job.get("durationS"), seed=job.get("seed"), audio=job.get("audio"),
             outputs=job.get("outputs"), strength=job.get("strength"), scale=job.get("scale"),
-            quality=job.get("quality"), draft_task=job.get("draftTask"),
+            quality=job.get("quality"), draft_task=job.get("draftTask"), resolution=job.get("resolution"),
         )
 
 
@@ -144,6 +146,9 @@ class ProviderOutput:
     h: Optional[int] = None
     duration_s: Optional[float] = None
     data: Optional[bytes] = None
+    # delayer (features/delayering.clan): how the decomposer described this picture, {name, z, box, boxNorm}
+    # (box [left, top, right, bottom] in the base's pixels; the base has none).
+    layer: Optional[dict] = None
 
 
 @dataclass

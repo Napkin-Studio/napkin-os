@@ -53,6 +53,7 @@ import names
 import writer as writers
 import connected
 import cutdowns
+import delayer
 import docread
 import editplan
 import pictures
@@ -184,7 +185,7 @@ def words_for_remove(inp: dict) -> dict:
 
 
 BUILT_OPS = {"generate", "view", "shot_list", "frame", "region_edit", "frame_edit", "clip", "clip_edit", "clip_patch",
-             "stitch", "write", "upscale", "resize", "cutdown", "read"}
+             "stitch", "write", "upscale", "resize", "cutdown", "read", "delayer"}
 # cutout (Remove background) is not built: the editor no longer offers it (owner, 2026-10-16). The op stays
 # in the contract for the cut-out jobs older documents hold.
 # Ops whose request shows Dex the pictures it is about (features/claude-layer.clan; a frame_edit and a clip_patch fetch their
@@ -192,7 +193,8 @@ BUILT_OPS = {"generate", "view", "shot_list", "frame", "region_edit", "frame_edi
 SEEN_OPS = ("region_edit", "clip", "frame")
 # Ops whose job is the picture itself: no words for the director to write (features/image-editor.clan);
 # a cutdown's outpaint sends fixed words that ask for new edges only (cutdowns.OUTPAINT_PROMPT).
-NO_DIRECTOR_OPS = {"upscale", "resize", "cutdown"}
+# A split into layers (features/delayering.clan) sends the person's words to Seedream as they are (else the house words).
+NO_DIRECTOR_OPS = {"upscale", "resize", "cutdown", "delayer"}
 # Ops with Draft, Standard and Final (features/clip-quality.clan); Remake as Final promotes a draft within this.
 QUALITY_OPS = ("clip", "clip_edit")
 # Change this… (features/make-and-edit.clan): the op each change runs as, and the jobs a take can be changed from.
@@ -216,6 +218,8 @@ def free_request(req: dict) -> bool:
     inp = req.get("input") or {}
     if req.get("op") == "region_edit" and inp.get("editPlan"):
         return True
+    if req.get("op") == "delayer":  # the read step names a split's layers (features/delayering.clan): Claude's cost after
+        return (inp.get("delayer") or {}).get("step") == "read"
     if req.get("op") == "cutdown":
         return (inp.get("cutdown") or {}).get("step", "render") in ("plan", "render")
     rz = inp.get("resize") or {}
@@ -229,7 +233,8 @@ free_resize = free_request  # the name the size steps knew it by
 def crew_for(op: str) -> str:
     """Who works an op (ui-behaviour 5.1; clan-store's attribution.crewFor)."""
     return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
-            "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis"}.get(op, "wren")
+            "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
+            "delayer": "rhea"}.get(op, "wren")
 
 
 def auto_eligible(op: str, inp: dict) -> bool:
@@ -283,6 +288,10 @@ PATCH_DEFAULTS = {"model": None, "contextS": 0, "crossfadeS": 0.25, "seamMin": 0
 PATCH_BUSY = "A fix is already running on this take ({window}). Wait for it to land, then fix again."
 PATCH_UNAVAILABLE = ("Aleph 2 on Runway isn't available on our account right now, so nothing was made. "
                      "Try again later, or remake the whole clip.")
+# Delayering (features/delayering.clan): what a split or a read of one says when it cannot be made.
+SPLIT_NOT_OURS = "Rhea splits only pictures this project holds. Upload the picture first."
+READ_NO_SPLIT = "Rhea reads the layers of a finished split of this project's. Split the picture first."
+LAND_RESERVE_S = 8.0  # a split's land starts no new copy or layer with less than this left of the request's room
 PATCH_SPLICE_FAILED = "The fix was made, but it could not be put back into the take. Fix this moment again."
 
 
@@ -382,6 +391,15 @@ def asset_refs(node) -> list[dict]:
         for v in node:
             found += asset_refs(v)
     return found
+
+
+def input_hashes(inp: dict) -> list[str]:
+    """The hashes a job takes in: every assetRef, and a split's picture (input.delayer.image names it by hash alone)."""
+    found = {a["sha256"] for a in asset_refs(inp)}
+    image = (inp.get("delayer") or {}).get("image")
+    if isinstance(image, str) and ASSET_HASH.fullmatch(image):
+        found.add(image)
+    return sorted(found)
 
 
 def public(job: dict) -> dict:
@@ -587,6 +605,10 @@ class Relay:
             model = pick["model"] if self._model_on(provider, pick["model"], allow) else None
         elif op == "clip_edit" and (inp.get("region") or inp.get("mask")) and spec.get("regionModel"):
             return spec["regionModel"] if self._model_on(provider, spec["regionModel"], allow) else None
+        elif op == "delayer" and (inp.get("delayer") or {}).get("model") in op_models(sheet, op):
+            # A split names its model in input.delayer.model (features/delayering.clan): Seedream 5 Pro Layers, the alternate.
+            named = inp["delayer"]["model"]
+            return named if self._model_on(provider, named, allow) else None
         elif op == "resize":  # the size's method names the model (the op's own, or the alternate for it)
             method = (inp.get("resize") or {}).get("method")
             models = [s["model"] for s in [spec, *spec.get("alternates", [])]
@@ -936,7 +958,9 @@ class Relay:
     def _check_flags(self, cfg: dict, req: dict) -> None:
         op, inp, flags = req["op"], req["input"], cfg["flags"]
         off = None
-        if op in ("clip", "clip_edit") and not flags["video"]:
+        if op == "delayer" and not flags.get("layers"):  # features/delayering.clan: off until the owner's UAT walk
+            off = "Splitting into layers is switched off for now."
+        elif op in ("clip", "clip_edit") and not flags["video"]:
             off = "Video is switched off for now."
         elif op == "clip_patch" and not flags["clipPatch"]:
             off = "Fix this moment is switched off for now."
@@ -965,6 +989,13 @@ class Relay:
             if seconds is not None:
                 billed = max(spec.get("minS", 0), math.ceil(seconds - 1e-9))
                 settings["inputS" if spec.get("mode") != "first_last" else "durationS"] = billed
+            return settings
+        if op == "delayer":  # every image the split may return, which Runway holds up front (features/delayering.clan)
+            dl = inp.get("delayer") or {}
+            split = (((sheet.get("models") or {}).get(spec.get("model")) or {}).get("layerSplit"))
+            settings["outputs"] = delayer.images_for(split, int(dl.get("max_layers") or delayer.DEFAULT_MAX_LAYERS))
+            if dl.get("resolution"):
+                settings["resolution"] = dl["resolution"]
             return settings
         if op == "resize":  # regenerate: the ratio it is sent at sets Gemini's tier; extend: the sheet's quality
             ratio = Relay._resize_ratio(sheet, spec.get("model"), inp)
@@ -1125,6 +1156,9 @@ class Relay:
             raise ApiError("invalid_input", "A write job says what to write (input.write).")
         if op == "read" and not isinstance(req["input"].get("document"), dict):
             raise ApiError("invalid_input", "A read job says which file to read (input.document).")
+        if op == "delayer":
+            self._check_flags(cfg, req)  # off: said before anything else is looked at
+            self._check_delayer(cfg, who, req)
         if req.get("promoteFrom"):  # Remake as Final: the draft's own request, at the asked level
             req = self._promotion(who, req)
         remade = None
@@ -1214,7 +1248,7 @@ class Relay:
             "contractVersion": CONTRACT, "jobId": req["jobId"], "participantId": pid,
             "tenantId": who["tenant"]["id"], "projectId": req["projectId"], "startedBy": f"human:{pid}",
             "crew": crew_for(op), "node": req["node"], "nonce": req["nonce"], "purpose": req.get("purpose"),
-            "op": op, "quotaClass": qclass, "state": "queued", "inputHashes": sorted({a["sha256"] for a in asset_refs(req["input"])}),
+            "op": op, "quotaClass": qclass, "state": "queued", "inputHashes": input_hashes(req["input"]),
             "cost": {"estimate": estimate, "reserved": estimate, "currency": "USD", "unknown": unknown},
             "createdAt": iso(now), "updatedAt": iso(now),
             "_req": req, "_day": day, "_counted": counted, "_queue": "q", "_tenant": who["tenant"]["id"],
@@ -1585,6 +1619,8 @@ class Relay:
             return self._run_cutdown_plan(job) if step == "plan" else self._run_cutdown_render(job, cfg)
         if job.get("_free") and op == "resize" and (job["_req"]["input"].get("resize") or {}).get("step") == "plan":
             return self._run_size_plan(job, cfg)
+        if job.get("_free") and op == "delayer":
+            return self._run_layer_read(job)
         if job.get("_free"):
             return self._run_resize_free(job)
         if op == "stitch":
@@ -1762,6 +1798,11 @@ class Relay:
                 pjob, made = (self._resize_provider_job(job, pjob, provider, sheet) if job["op"] == "resize"
                               else self._delivery_provider_job(job, pjob))
             except ApiError as e:
+                return self._fail(job, e.code, e.message, paid=False, refund=True, director=block)
+        if job["op"] == "delayer":
+            try:
+                pjob, made = self._delayer_provider_job(job, provider, sheet)
+            except ApiError as e:  # a picture Runway would refuse: said plainly, before any spend
                 return self._fail(job, e.code, e.message, paid=False, refund=True, director=block)
         if job["op"] == "clip" and job.get("_frames"):  # a take's stills the clip starts and lands on
             made += list(job["_frames"].values())
@@ -2782,6 +2823,217 @@ class Relay:
         self.blobs.put(key, data, mime)
         return {"sha256": "sha256:" + hashlib.sha256(data).hexdigest(), "url": self.blobs.public_url(key), "mime": mime}
 
+    # ── Delayering: split a picture into layers, then name them (features/delayering.clan, phase 2b) ──
+    def _held_key(self, tenant: str | None, sha: str | None) -> str | None:
+        """Where a picture the agency holds lives in our store (in/ or out/), or None: as GET /assets/{sha} decides."""
+        if not tenant or not isinstance(sha, str) or not ASSET_HASH.fullmatch(sha) or not self.store.holds(tenant, sha):
+            return None
+        return next((k for k in (f"in/{sha}", f"out/{sha}") if self.blobs.exists(k)), None)
+
+    def _split_of(self, tenant: str | None, job_id: str | None) -> dict | None:
+        """The finished split job a read names, of the same agency only, or None."""
+        j = self.store.get_job(job_id) if isinstance(job_id, str) else None
+        if not j or not tenant or j.get("_tenant") != tenant or j.get("op") != "delayer" or j.get("state") != "completed":
+            return None
+        return j if isinstance(j.get("layers"), dict) and j["layers"].get("layers") else None
+
+    def _check_delayer(self, cfg: dict, who: dict, req: dict) -> None:
+        """A split names a picture the agency holds and a model the routing offers for it; a read names a finished split
+        of the agency's. Refused here, before quota or spend, as the person's request."""
+        dl = req["input"].get("delayer")
+        if not isinstance(dl, dict):
+            raise ApiError("invalid_input", "A split says what to split (input.delayer).")
+        tenant = who["tenant"]["id"]
+        if dl.get("step") == "read":
+            if self._split_of(tenant, dl.get("split_job")) is None:
+                raise ApiError("invalid_input", READ_NO_SPLIT)
+            return
+        if self._held_key(tenant, dl.get("image")) is None:
+            raise ApiError("invalid_input", SPLIT_NOT_OURS)
+        named = dl.get("model")
+        if named:
+            offered = [m for p in cfg["routing"].get("delayer", []) for m in op_models(self.registry.sheet(p) or {"ops": {}}, "delayer")]
+            if named not in offered:
+                labels = ", ".join(self._label_of(p, m) for p in cfg["routing"].get("delayer", [])
+                                   for m in op_models(self.registry.sheet(p) or {"ops": {}}, "delayer")) or "no model here"
+                raise ApiError("invalid_input", f"{named} cannot split a picture into layers here. Pick one of: {labels}.")
+
+    def _delayer_provider_job(self, job: dict, provider: str, sheet: dict) -> tuple[dict, list]:
+        """The provider job for a split, built here: the picture as Runway's layer models take it (delayer.prepare_source:
+        PNG or JPEG, flattened, within the size and shape limits; a refusal is the person's, before any spend), sent by our
+        own URL (a converted copy is kept under the job's scratch); the person's words as they are, else the house words;
+        maxImages (outputs) and the resolution the hold was priced at. (providerJob, the relay's own assets it names)"""
+        from providers import ProviderJob, check_capabilities
+        from providers.types import CapabilityMissing, ProviderError as SplitRefused
+
+        dl = job["_req"]["input"]["delayer"]
+        sha = dl["image"]
+        key = self._held_key(job.get("_tenant"), sha)
+        data = self.blobs.get(key) if key else None
+        if data is None:
+            raise ApiError("invalid_input", SPLIT_NOT_OURS)
+        try:
+            src = delayer.prepare_source(data)
+        except SplitRefused as e:
+            raise ApiError("invalid_input", e.message) from e
+        if src.converted:  # WebP, a transparent picture or one too big for a URL: a PNG or JPEG copy goes instead
+            ref = self._put_made(f"{self._scratch(job)}/source.{'png' if src.mime == 'image/png' else 'jpg'}", src.data, src.mime)
+        else:
+            ref = {"sha256": sha, "url": self.blobs.public_url(key), "mime": src.mime}
+        spec = sheet["ops"]["delayer"]
+        model = spec["model"]
+        split = ((sheet.get("models") or {}).get(model) or {}).get("layerSplit")
+        pjob = {"provider": provider, "model": model, "prompt": (dl.get("words") or "").strip() or delayer.HOUSE_WORDS,
+                "refs": [{"sha256": ref["sha256"], "name": "source", "role": "current"}],
+                "outputs": delayer.images_for(split, int(dl.get("max_layers") or delayer.DEFAULT_MAX_LAYERS)),
+                "resolution": dl.get("resolution") or (spec.get("defaults") or {}).get("resolution") or delayer.DEFAULT_RESOLUTION}
+        try:
+            check_capabilities(sheet, ProviderJob.from_director("delayer", pjob))
+        except CapabilityMissing as e:
+            raise ApiError("capability_missing", sheet_refusal("delayer", f"{provider}: {e}")) from e
+        # What the land maps the layers into: the person's picture, its own pixels (a converted copy keeps them).
+        job["_delayer"] = {"source": sha, "w": src.w, "h": src.h, "model": model}
+        self._stage(job, "delayer_source", w=src.w, h=src.h, converted=True if src.converted else None,
+                    outputs=pjob["outputs"], resolution=pjob["resolution"])
+        return pjob, [ref]
+
+    def _room_left(self) -> float:
+        room = self._room()
+        return ROOM_S if room is None else room
+
+    def _land_later(self, job: dict, stage: str, **changes) -> dict:
+        """A split's land paused before the request's room ran out: what is done is kept on the job, and the next poll
+        (a fresh status, so fresh URLs) carries on from there."""
+        saved = self._save(job, state="submitted", _leaseUntil=None, _nextCheckAt=self.clock(), **changes)
+        self._stage(job, "land_paused", step=stage, copied=len((changes.get("_layerCopies") or job.get("_layerCopies") or {})),
+                    made=len(changes.get("_layerMade") or job.get("_layerMade") or {}))
+        return self._with_poll(saved or self._reload(job))
+
+    @staticmethod
+    def _raw_layer(o: dict) -> "delayer.RawLayer":
+        d = o.get("layer") or {}
+        return delayer.RawLayer(url=o["url"], name=d.get("name"), z=d.get("z"), box=d.get("box"), box_norm=d.get("boxNorm"))
+
+    def _layer_keeper(self, job: dict):
+        tenant = job.get("_tenant")
+        return delayer.blob_keeper(self.blobs, (lambda sha: self.store.hold(tenant, sha)) if tenant else None)
+
+    def _fetch_layers(self, job: dict, st, now: float) -> dict:
+        """A finished split: every returned picture copied to out/<sha> (in parallel, delayer.land) before its URL
+        expires, each marked on the job as it lands, so a poll that runs short of room stops and the next carries on.
+        Then _land_layers. The provider's bill stands whatever happens here."""
+        claimed = self._save(job, state="fetching", _leaseUntil=now + FETCH_LEASE_S)
+        if claimed is None:
+            return self._reload(job)
+        outputs = list(st.outputs or [])
+        copies = dict(claimed.get("_layerCopies") or {})
+        if not copies:
+            self._stage(job, "provider_done", since=job.get("_submittedAt"), taskId=job.get("requestId"),
+                        attempt=(job.get("_fetchErrors") or 0) + 1, costUsd=st.cost_usd, outputs=len(outputs))
+        done = {int(k): delayer.Landed(v["sha256"], v["bytes"]) for k, v in copies.items()}
+        try:
+            if not outputs:
+                raise ValueError("the provider reported success with no pictures")
+            whole = delayer.land([self._raw_layer(o) for o in outputs], self.blobs.fetch, self._layer_keeper(claimed), done,
+                                 room_s=max(0.0, self._room_left() - LAND_RESERVE_S), clock=self.clock)
+        except Exception as e:
+            copies = {str(k): {"sha256": v.sha256, "bytes": v.bytes} for k, v in done.items()}
+            log.exception("copying the layers of %s failed", job["jobId"])
+            self._stage(job, "fetch_failed", since=now, taskId=job.get("requestId"), error=type(e).__name__,
+                        message=jobtrace.clip(str(e), 500))
+            attempts = claimed.get("_fetchErrors", 0) + 1
+            if attempts >= MAX_FETCH_ATTEMPTS:
+                return self._fail(claimed, "provider_failed", f"Could not copy the layers ({type(e).__name__}).",
+                                  retryable=True, confirmed=st.cost_usd)
+            back = self._save(claimed, state="submitted", _fetchErrors=attempts, _nextCheckAt=now + 2, _leaseUntil=None,
+                              _layerCopies=copies)
+            return self._with_poll(back or claimed)
+        copies = {str(k): {"sha256": v.sha256, "bytes": v.bytes} for k, v in done.items()}
+        if not whole:
+            return self._land_later(claimed, "copy", _layerCopies=copies)
+        claimed["_fetchedAt"] = self.clock()
+        claimed["_layerCopies"] = copies
+        self._stage(claimed, "fetched", since=now, taskId=job.get("requestId"), outputs=len(outputs),
+                    bytes=sum(v["bytes"] for v in copies.values()))
+        return self._land_layers(claimed, outputs, st.cost_usd)
+
+    @staticmethod
+    def _made_entry(layer: "delayer.NormalLayer", sha: str) -> dict:
+        out = {"sha256": sha, "px": {"w": layer.px[0], "h": layer.px[1]}, "box": layer.box, "name": layer.name,
+               "kind": layer.kind, "bytes": len(layer.png)}
+        for k in ("guessed", "words", "model_name", "model_box"):
+            if getattr(layer, k):
+                out[k] = getattr(layer, k)
+        return out
+
+    def _out_bytes(self, sha: str) -> bytes:
+        data = self.blobs.get(f"out/{sha}")
+        if data is None:
+            raise ValueError(f"the landed picture {sha} is gone")
+        return data
+
+    def _land_layers(self, job: dict, outputs: list[dict], cost_usd: float | None) -> dict:
+        """The copied pictures as the stack's layers (delayer.normalise, one layer at a time and marked on the job, so a
+        poll short of room stops and the next carries on): the base as the guessed Background, each other layer cropped to
+        its visible pixels and kept (out/<sha>, held for the agency) with its box in the source picture's pixels. Job.layers
+        is the split (contracts layer-stack delayerResult); outputs the layers' assetRefs, bottom first."""
+        info = job.get("_delayer") or {}
+        copies = job["_layerCopies"]
+        made = dict(job.get("_layerMade") or {})
+        raw = [self._raw_layer(o) for o in outputs]
+        keep = self._layer_keeper(job)
+        try:
+            sw, sh = int(info["w"]), int(info["h"])
+            base_i, others = delayer.layer_order(raw)
+            if "base" not in made:
+                made["base"] = self._made_entry(delayer.normalise_base(raw[base_i], self._out_bytes(copies[str(base_i)]["sha256"]),
+                                                                       sw, sh), copies[str(base_i)]["sha256"])
+            base_px = (made["base"]["px"]["w"], made["base"]["px"]["h"])
+            for i in others:
+                if str(i) in made:
+                    continue
+                if self._room_left() < LAND_RESERVE_S:
+                    return self._land_later(job, "layers", _layerMade=made)
+                layer = delayer.normalise_layer(raw[i], self._out_bytes(copies[str(i)]["sha256"]), base_px, sw, sh)
+                made[str(i)] = None if layer is None else self._made_entry(layer, keep(layer.png, "image/png"))
+            entries = [made["base"], *(made[str(i)] for i in others if made.get(str(i)))]
+            layers = [delayer.NormalLayer(png=b"", px=(e["px"]["w"], e["px"]["h"]), box=e["box"], z=z, name=e["name"],
+                                          kind=e["kind"], guessed=bool(e.get("guessed")), words=e.get("words"),
+                                          model_name=e.get("model_name"), model_box=e.get("model_box"))
+                      for z, e in enumerate(entries)]
+            result = delayer.result_of(layers, [e["sha256"] for e in entries], info["source"], sw, sh,
+                                       info.get("model") or job.get("model") or "")
+        except Exception as e:
+            log.exception("landing the layers of %s failed", job["jobId"])
+            return self._fail(job, "internal", f"Rhea split the picture but could not finish its layers ({type(e).__name__}). "
+                                               "Split it again.", retryable=True, confirmed=cost_usd)
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/layers", result)
+        if errors:
+            return self._fail(job, "internal", f"The layers did not match their schema: {errors[0]}", retryable=True,
+                              confirmed=cost_usd)
+        refs = []
+        for e in entries:
+            data_mime = "image/png"
+            refs.append({"sha256": e["sha256"], "url": self.blobs.public_url(f"out/{e['sha256']}"), "mime": data_mime,
+                         "bytes": e["bytes"], "w": e["px"]["w"], "h": e["px"]["h"]})
+        self._stage(job, "layers_landed", layers=len(entries), dropped=len(others) + 1 - len(entries) or None)
+        kind = "mock" if job.get("provider") == "mock" else "generated"
+        return self._finish(job, "completed", outputs=refs, layers=result, kind=kind, confirmed=cost_usd,
+                            _layerCopies=None, _layerMade=None)
+
+    def _run_layer_read(self, job: dict) -> dict:
+        """The read step (input.delayer.step read): a finished split's layers named by rule (delayer.PassthroughReader).
+        Free: no provider, nothing counted. Job.layers is the split with read and read_by."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        split = self._split_of(saved.get("_tenant"), saved["_req"]["input"]["delayer"].get("split_job"))
+        if split is None:
+            return self._fail(saved, "invalid_input", READ_NO_SPLIT, paid=False, refund=True)
+        result = split["layers"]
+        layers = {**result, **delayer.PassthroughReader().read(result)}
+        return self._finish(saved, "completed", layers=layers, outputs=[], kind="generated", paid=False)
+
     @staticmethod
     def _extend_plan(inp: dict, data: bytes) -> dict:
         """Where an extend puts the master on its canvas (formats.pad_plan): the same at submit and at landing."""
@@ -3616,6 +3868,8 @@ class Relay:
         return st if st.state == "succeeded" and st.outputs else None
 
     def _fetch(self, job: dict, st, now: float) -> dict:
+        if job["op"] == "delayer":  # every layer copied and normalised, resumable across polls (features/delayering.clan)
+            return self._fetch_layers(job, st, now)
         claimed = self._save(job, state="fetching", _leaseUntil=now + FETCH_LEASE_S)
         if claimed is None:
             return self._reload(job)

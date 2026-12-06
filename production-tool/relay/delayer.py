@@ -11,8 +11,9 @@ later (phase 2) without a second design.
   the guards          prepare_source: PNG or JPEG only (anything else becomes PNG), at least 512x512 in
                       pixels, no side over 8,000, ratio within 1:16, within the size Runway takes by URL;
                       refused in plain words before any spend.
-  the request         split_body and hold_credits: one body per model from MODELS, the person's words as
-                      they are, else HOUSE_WORDS (probe: without words 5.5 names its layers 'Layer N').
+  the request         split_body and hold_credits: one body per model from the Runway sheet (capabilities/
+                      runway.json: the models with layerSplit, priced by contracts/pricing.py), the person's
+                      words as they are, else HOUSE_WORDS (probe: without words 5.5 names its layers 'Layer N').
   landing             land: copy each returned PNG to our storage before its URL expires (24-48 h), in
                       parallel, with a per-output done mark so a later poll resumes where this one stopped
                       inside the Lambda's room.
@@ -23,7 +24,11 @@ later (phase 2) without a second design.
                       them, and the base becomes the guessed Background. Names that quote words give a text
                       layer its words (read_by model, unconfirmed).
   the read step       PassthroughReader: names and kinds by rule, for when Claude is off or fails. The
-                      Claude reader (layer_read.v1) lands with the job wiring in phase 2.
+                      Claude reader is layerread.py (layer_read.v1).
+
+Phase 2 (service.py) runs the op on the relay's job ledger through the provider path (providers/runway.py builds
+the body with split_body; providers/mock.py answers with the probe's split), lands with normalise_layer one layer
+at a time so a land resumes across polls, and reads with layerread.py.
 
 Results match contracts/layer-stack.schema.json $defs.delayerResult. Nothing here returns a provider URL to a
 caller: outputs are sha256 refs to bytes we hold.
@@ -33,7 +38,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import math
 import re
 import threading
 import time
@@ -46,16 +50,12 @@ from PIL import Image
 
 from providers.types import ProviderError
 
-# ── the models (phase 2 moves these into capabilities/runway.json ops.delayer) ───────────────────
+# ── the models: the Runway sheet's (capabilities/runway.json ops.delayer and its catalogue) ───────
 # Runway's pricing page and openapi (read 2026-12-06): credits per returned image by resolution (the base
-# counts), a source charge, and how many images a task may return, which Runway holds up front.
-MODELS: dict[str, dict] = {
-    "seedream5.5_layers": {"label": "Seedream 5.5 Layers", "perImage": {"1k": 2, "1.5k": 2, "2k": 4},
-                           "source": 0.8, "maxImages": True, "mostLayers": 99},
-    "seedream5_pro_layers": {"label": "Seedream 5 Pro Layers", "perImage": {"1k": 3, "1.5k": 3, "2k": 5},
-                             "source": 0.0, "maxImages": False, "mostLayers": 16},
-}
+# counts), a source charge (pricing.perRequest), and how many images a task may return (layerSplit), which
+# Runway holds up front. One source of truth: the sheet, priced by contracts/pricing.py.
 DEFAULT_MODEL = "seedream5.5_layers"
+RESOLUTIONS = ("1k", "1.5k", "2k")  # what we send (Runway's auto bills as 2k and follows the source)
 DEFAULT_RESOLUTION = "2k"   # owner Q4, 2026-12-06
 DEFAULT_MAX_LAYERS = 12     # owner Q4: up to 12 layers besides the background
 MAX_LAYERS = 24             # the most a person may ask for (contracts delayerInput.max_layers)
@@ -73,25 +73,57 @@ OUT_LONG_SIDE = 4096        # a landed layer's longest side at most (2k layers r
 ALPHA_SEEN = 8              # alpha above this counts as visible
 
 
+def _sheet() -> dict:
+    from providers.types import load_sheet
+    global _SHEET
+    if _SHEET is None:
+        _SHEET = load_sheet("runway")
+    return _SHEET
+
+
+_SHEET: Optional[dict] = None
+
+
+def models() -> dict[str, dict]:
+    """The layer models of the Runway sheet, by id: {label, maxImages, mostLayers, resolutions}."""
+    out = {}
+    for mid, m in (_sheet().get("models") or {}).items():
+        split = m.get("layerSplit")
+        if split:
+            out[mid] = {"label": m.get("label", mid), "maxImages": bool(split["maxImages"]),
+                        "mostLayers": int(split["mostLayers"]),
+                        "resolutions": [r for r in RESOLUTIONS if r in ((m.get("pricing") or {}).get("byResolution") or {})]}
+    return out
+
+
 def model_spec(model: Optional[str]) -> tuple[str, dict]:
     name = model or DEFAULT_MODEL
-    if name not in MODELS:
+    spec = models().get(name)
+    if spec is None:
         raise ProviderError("invalid_input", f"{name} cannot split a picture into layers", False)
-    return name, MODELS[name]
+    return name, spec
+
+
+def images_for(split: Optional[dict], max_layers: int) -> int:
+    """How many images a split may return, the base counted, for a catalogue entry's layerSplit ({mostLayers,
+    maxImages}; none, as the mock's: 24 layers and maxImages): what Runway holds credits for."""
+    most = int((split or {}).get("mostLayers") or MAX_LAYERS)
+    if split is not None and not split.get("maxImages", True):
+        return most + 1
+    return min(most, max(1, max_layers)) + 1
 
 
 def images_asked(model: str, max_layers: int) -> int:
     """How many images the task may return, the base counted: what Runway holds credits for."""
     name, spec = model_spec(model)
-    if not spec["maxImages"]:
-        return spec["mostLayers"] + 1
-    return min(spec["mostLayers"], max(1, max_layers)) + 1
+    return images_for(spec, max_layers)
 
 
 def credits_for(model: str, images: int, resolution: str) -> int:
-    """Runway's price for `images` returned images, rounded up to a whole credit."""
-    _, spec = model_spec(model)
-    return math.ceil(images * spec["perImage"][resolution] + spec["source"] - 1e-9)
+    """Runway's price for `images` returned images, rounded up to a whole credit (contracts/pricing.py)."""
+    from contracts_dir import pricing
+    name, _ = model_spec(model)
+    return int(pricing().credits(_sheet(), name, {"outputs": images, "resolution": resolution}))
 
 
 def hold_credits(model: str, max_layers: int = DEFAULT_MAX_LAYERS, resolution: str = DEFAULT_RESOLUTION) -> int:
@@ -103,7 +135,7 @@ def split_body(uri: str, words: Optional[str] = None, max_layers: int = DEFAULT_
                resolution: str = DEFAULT_RESOLUTION, model: Optional[str] = None) -> dict:
     """The POST /v1/text_to_image body. The person's words go as they are; none: the house words."""
     name, spec = model_spec(model)
-    if resolution not in spec["perImage"]:
+    if resolution not in spec["resolutions"]:
         raise ProviderError("invalid_input", f"{spec['label']} splits at 1k, 1.5k or 2k, not {resolution}", False)
     if not 1 <= max_layers <= MAX_LAYERS:
         raise ProviderError("invalid_input", f"Ask for 1 to {MAX_LAYERS} layers.", False)
@@ -449,51 +481,71 @@ def _r(x: float) -> float:
     return round(x, 2)
 
 
+def layer_order(raw: list[RawLayer]) -> tuple[int, list[int]]:
+    """(the base's index, the others' indexes bottom first): the outputs ordered by zIndex; the base is the one with
+    no box, else the lowest."""
+    if not raw:
+        raise ValueError("the split returned no pictures")
+    order = sorted(range(len(raw)), key=lambda i: (raw[i].z if raw[i].z is not None else -1, i))
+    boxless = [i for i in order if not raw[i].box]
+    base_i = boxless[0] if boxless else order[0]
+    return base_i, [i for i in order if i != base_i]
+
+
+def normalise_base(r: RawLayer, png: bytes, source_w: int, source_h: int) -> NormalLayer:
+    """The base as the stack's guessed Background at z 0, covering the source."""
+    bw, bh = Image.open(io.BytesIO(png)).size
+    return NormalLayer(png=png, px=(bw, bh), box={"x": 0, "y": 0, "w": source_w, "h": source_h}, z=0,
+                       name="Background", kind="background", guessed=True, model_name=r.name)
+
+
+def normalise_layer(r: RawLayer, png: bytes, base_px: tuple[int, int], source_w: int, source_h: int) -> Optional[NormalLayer]:
+    """One separated layer (z to be set by its place): its visible pixels (alpha) mapped through box / PNG into the
+    base, then into the source, the PNG cropped to them (at most OUT_LONG_SIDE). None when nothing is visible. A layer
+    with no box is taken as full-canvas."""
+    bw, bh = base_px
+    to_src_x, to_src_y = source_w / bw, source_h / bh
+    img = Image.open(io.BytesIO(png)).convert("RGBA")
+    pw, ph = img.size
+    seen = img.getchannel("A").point(lambda v: 255 if v > ALPHA_SEEN else 0).getbbox()
+    if not seen:
+        return None
+    if r.box and len(r.box) == 4 and r.box[2] > r.box[0] and r.box[3] > r.box[1]:
+        left, top, right, bottom = r.box
+    else:
+        left, top, right, bottom = 0, 0, bw, bh
+    sx, sy = (right - left) / pw, (bottom - top) / ph
+    x0, y0, x1, y1 = seen
+    box = {"x": _r((left + x0 * sx) * to_src_x), "y": _r((top + y0 * sy) * to_src_y),
+           "w": _r((x1 - x0) * sx * to_src_x), "h": _r((y1 - y0) * sy * to_src_y)}
+    if box["w"] <= 0 or box["h"] <= 0:
+        return None
+    crop = _fit_long_side(img.crop(seen))
+    name, words = name_and_words(r.name)
+    kind = kind_of(name or r.name or "", bool(words))
+    if kind == "background":  # one background per stack, the base: Pro's opaque scenery pieces are objects
+        kind = "object"
+    return NormalLayer(png=_png(crop), px=crop.size, box=box, z=0, name=name or KIND_NAMES[kind], kind=kind,
+                       words=words, model_name=(r.name or None) and r.name[:400], model_box=list(r.box) if r.box else None)
+
+
 def normalise(raw: list[RawLayer], pictures: list[bytes], source_w: int, source_h: int) -> list[NormalLayer]:
     """The split as stack layers, bottom first, the background at z 0, boxes in the source's pixels.
 
     `pictures[i]` is the bytes of raw[i]. The base (the one with no box; else the lowest zIndex) sets the
     model's pixel space; every other PNG is its box's region at its own resolution, so its visible pixels
     (alpha) are mapped through box / PNG into the base, then into the source. A layer with nothing visible
-    is dropped; a layer with no box is taken as full-canvas."""
+    is dropped; a layer with no box is taken as full-canvas. (The relay's land runs the same steps one layer
+    at a time, so it can resume across polls: layer_order, normalise_base, normalise_layer.)"""
     if not raw or len(raw) != len(pictures):
         raise ValueError("the split returned no pictures, or not one per layer")
-    order = sorted(range(len(raw)), key=lambda i: (raw[i].z if raw[i].z is not None else -1, i))
-    boxless = [i for i in order if not raw[i].box]
-    base_i = boxless[0] if boxless else order[0]
-    base_img = Image.open(io.BytesIO(pictures[base_i]))
-    bw, bh = base_img.size
-    to_src_x, to_src_y = source_w / bw, source_h / bh
-
-    out = [NormalLayer(png=pictures[base_i], px=(bw, bh), box={"x": 0, "y": 0, "w": source_w, "h": source_h}, z=0,
-                       name="Background", kind="background", guessed=True, model_name=raw[base_i].name)]
-    for i in order:
-        if i == base_i:
-            continue
-        r = raw[i]
-        img = Image.open(io.BytesIO(pictures[i])).convert("RGBA")
-        pw, ph = img.size
-        seen = img.getchannel("A").point(lambda v: 255 if v > ALPHA_SEEN else 0).getbbox()
-        if not seen:
-            continue
-        if r.box and len(r.box) == 4 and r.box[2] > r.box[0] and r.box[3] > r.box[1]:
-            left, top, right, bottom = r.box
-        else:
-            left, top, right, bottom = 0, 0, bw, bh
-        sx, sy = (right - left) / pw, (bottom - top) / ph
-        x0, y0, x1, y1 = seen
-        box = {"x": _r((left + x0 * sx) * to_src_x), "y": _r((top + y0 * sy) * to_src_y),
-               "w": _r((x1 - x0) * sx * to_src_x), "h": _r((y1 - y0) * sy * to_src_y)}
-        if box["w"] <= 0 or box["h"] <= 0:
-            continue
-        crop = _fit_long_side(img.crop(seen))
-        name, words = name_and_words(r.name)
-        kind = kind_of(name or r.name or "", bool(words))
-        if kind == "background":  # one background per stack, the base: Pro's opaque scenery pieces are objects
-            kind = "object"
-        out.append(NormalLayer(png=_png(crop), px=crop.size, box=box, z=len(out), name=name or KIND_NAMES[kind],
-                               kind=kind, words=words, model_name=(r.name or None) and r.name[:400],
-                               model_box=list(r.box) if r.box else None))
+    base_i, others = layer_order(raw)
+    out = [normalise_base(raw[base_i], pictures[base_i], source_w, source_h)]
+    for i in others:
+        layer = normalise_layer(raw[i], pictures[i], out[0].px, source_w, source_h)
+        if layer is not None:
+            layer.z = len(out)
+            out.append(layer)
     return out
 
 
