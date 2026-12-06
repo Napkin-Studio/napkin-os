@@ -91,19 +91,47 @@ def test_a_client_render_never_prints_check_ids_but_a_review_render_keeps_them(t
         assert "internal_leak" not in text or shown
 
 
-def test_a_failing_client_build_is_withheld_and_the_reason_is_in_report_json(tmp_path):
+def _invented_number(tmp_path, monkeypatch) -> list:
+    """The Lumen stages with a figure no input states on the proposition: a numbers_trace error, the one kind that holds a client file back.
+    The figure guard (deck/figures.py) would take it off first, so it is switched off here to reach the gate."""
+    import shutil
+
+    from deck import figures
+    monkeypatch.setattr(figures, "guard", lambda deck, inp: [])
+    st = tmp_path / "st"
+    shutil.copytree(FX, st)
+    b = json.loads((st / "b_storyline.json").read_text())
+    b["proposition"]["rtbs"].append({"text": "Sales rose 4817 percent last spring", "refs": ["brief:reasons_to_believe"]})
+    (st / "b_storyline.json").write_text(json.dumps(b))
+    return ["--stages", str(st), "--brief", str(st / "brief_object.json")]
+
+
+def test_a_client_build_with_an_unsourced_number_is_withheld_and_the_reason_is_in_report_json(tmp_path, monkeypatch):
+    """Owner decision 3: only an unsourced number holds back a client file; the reason names only the number checks."""
     out = tmp_path / "o"
-    build(out, "--audience", "client")
-    assert not (out / "deck.pptx").exists() and not (out / "deck.html").exists(), "a failing client build must write no deliverable"
-    rep = json.loads((out / "report.json").read_text())
-    w = rep["withheld"]
-    assert "internal_leak" in w["checks"] and w["errors"] >= 1 and "withheld" in w["reason"]
+    build(out, "--audience", "client", *_invented_number(tmp_path, monkeypatch))
+    assert not (out / "deck.pptx").exists() and not (out / "deck.html").exists(), "a client build with an unsourced number must write no deliverable"
+    w = json.loads((out / "report.json").read_text())["withheld"]
+    assert w["checks"] and set(w["checks"]) <= set(run_deck.GATE_CHECKS) and w["errors"] >= 1 and "withheld" in w["reason"]
 
 
-def test_a_withheld_build_removes_what_an_earlier_build_left(tmp_path):
-    out = build(tmp_path / "o")            # a review build writes a pptx
+def test_a_client_build_failing_only_other_checks_is_written_and_lists_them_as_needs_you(tmp_path):
+    """The Lumen client build fails internal_leak (agency text on screen): it used to be withheld. Now the file is written and each such
+    error is a needs-you item (owner decision 3); the validation still reports it."""
+    out = build(tmp_path / "o", "--audience", "client")
+    assert (out / "deck.pptx").exists() and "withheld" not in json.loads((out / "report.json").read_text())
+    errs = [f for f in json.loads((out / "validation.json").read_text()) if f["level"] == "error"]
+    assert "internal_leak" in {f["check"] for f in errs} and not {f["check"] for f in errs} & set(run_deck.GATE_CHECKS)
+    need = jdeck(out)["meta"]["needs_you"]
+    assert {f["check"] for f in errs} <= {x.get("check") for x in need if x["kind"] == "check"}
+    assert all(x["slide"] in jdeck(out)["slides"] for x in need if x.get("slide"))
+
+
+def test_a_withheld_build_removes_what_an_earlier_build_left(tmp_path, monkeypatch):
+    num = _invented_number(tmp_path, monkeypatch)
+    out = build(tmp_path / "o", *num)      # a review build writes a pptx
     assert (out / "deck.pptx").exists()
-    build(out, "--audience", "client")     # the client build into the same folder is withheld: the old file must not stay
+    build(out, "--audience", "client", *num)     # the client build into the same folder is withheld: the old file must not stay
     assert not (out / "deck.pptx").exists() and not (out / "deck.html").exists()
 
 
@@ -251,3 +279,27 @@ def test_the_layout_plan_is_the_same_under_any_hash_seed(tmp_path):
         assert r.returncode == 0, r.stderr[-400:]
         got.add(r.stdout.strip().splitlines()[-1])
     assert len(got) == 1, got
+
+
+# ---------------------------------------------------------------- package 6: the banned working words are an error on a file that is sent
+
+def test_the_rendered_qa_fails_a_file_that_is_sent_on_any_banned_word(tmp_path):
+    """qa_render's placeholder check: on a client file (a client audience or a clean export) every CLIENT_BANNED word on any slide, shown or
+    hidden, is an ERROR; a review file is checked as before."""
+    from pptx.util import Inches
+
+    from deck import qa_render
+    prs = Presentation()
+    for words in ("Every requirement: NOT MAPPED", "Case study (client to supply the figure)", "An honest slide about water"):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = words
+    mark = prs.slides[2].shapes.add_textbox(Inches(8), Inches(6.9), Inches(1), Inches(0.3))
+    mark.name, mark.text_frame.text = "Watermark", "Draft"
+    prs.slides[0]._element.set("show", "0")   # hidden: still in the file that is sent
+    prs.save(str(tmp_path / "d.pptx"))
+    sent = qa_render.check_pptx(tmp_path / "d.pptx", None, client=True)["slides"]
+    bad = {n: [f["message"].split("'")[1] for f in fs if f["check"] == "placeholder" and f["level"] == "error"] for n, fs in sent.items()}
+    assert bad == {"1": ["NOT MAPPED"], "2": ["to supply"], "3": ["Draft"]}
+    review = qa_render.check_pptx(tmp_path / "d.pptx", None)["slides"]
+    assert not [f for fs in review.values() for f in fs if "a file that is sent" in f["message"]]
+    assert set(qa_render.CLIENT_BANNED) == {"NOT MAPPED", "TO SUPPLY", "PROPOSED", "to supply", "To confirm", "TBC", "Draft", "engine run", "needs a person"}

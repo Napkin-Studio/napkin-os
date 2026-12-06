@@ -409,6 +409,7 @@ def test_the_server_passes_the_ask_and_refuses_a_bad_one(tmp_path, monkeypatch):
     assert argv[argv.index("--max-slides") + 1] == "12" and argv[argv.index("--add-slide") + 1] == "rv-audience-ca00d001"
     s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay"}, cfg), None)
     assert not {"--max-slides", "--add-slide"} & set(seen[1])
+    assert not srv.run_deck.web_render() and all("--clean-export" in a for a in seen)   # package 6: every download is a clean export, locally too
     for bad in ({"max_slides": 2}, {"max_slides": "ten"}, {"add_slides": ["s04"]}):
         with pytest.raises(srv.Refused):
             srv.validate_request({"doc": "doc", "inputs": {**INPUTS, **bad}, "mode": "replay"}, cfg)

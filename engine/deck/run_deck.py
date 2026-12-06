@@ -62,7 +62,10 @@ def _close(a, rep: dict, t0: float) -> dict:
     return rep
 
 
-#: A client build whose checks fail writes nothing (``_withheld``). The suite sets this False (tests/conftest.py): many tests read the files of a client
+#: The checks that hold back a client file (owner decision 3, 2026-12-05): only an unsourced number. Every other error is a needs-you item
+#: (meta.needs_you) on a file that is written.
+GATE_CHECKS = ("numbers_trace", "numbers_uncited", "unverified_fig")
+#: A client build whose number checks fail writes nothing (``_withheld``). The suite sets this False (tests/conftest.py): many tests read the files of a client
 #: render of the invented fixtures, which carry unresolved placeholders and so always fail the gate. tests/test_design_fixes.py sets it back to True.
 WITHHOLD_FAILING_CLIENT = True
 
@@ -767,6 +770,25 @@ def _optional(a, rep: dict, step: str, call):
     rep["stages"][step] = {**usage, "source": "skipped: no answer after retries", "reason": held["reason"]}
     rep["skipped"] = [x for x in rep.get("skipped", []) if x.get("stage") != step] + [{"stage": step, "reason": held["reason"]}]
     return None
+
+
+def _errors_to_needs(deck: dict, findings: list) -> int:
+    """Each validation error that is not a number check (GATE_CHECKS) goes on meta.needs_you as a ``check`` item: the slide's title and the
+    check's message. A criteria_map error a criterion line already names is not said twice. Returns how many were added."""
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    named = " ".join(x.get("text", "") for x in (deck.get("meta") or {}).get("needs_you") or [] if x.get("kind") == "criterion")
+    n = 0
+    for f in findings:
+        if f.get("level") != "error" or f.get("check") in GATE_CHECKS:
+            continue
+        crit = re.search(r"'([^']+)'", str(f.get("message") or "")) if f["check"] == "criteria_map" else None
+        if crit and f"\u201c{crit.group(1)}\u201d" in named:
+            continue
+        sl = (deck.get("slides") or {}).get(f.get("slide")) or {}
+        where = str(sl.get("title") or "").strip()
+        n += add_needs(deck, "check", (f"{where}: " if where else "") + str(f.get("message") or f["check"]), f.get("slide") if sl else None,
+                       check=f["check"])
+    return n
 
 
 COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"
@@ -1882,6 +1904,8 @@ def main(argv=None):
     if deck["meta"].get("insight"):
         rep["insight"] = {**deck["meta"]["insight"], "candidates": len(deck["meta"].get("insight_candidates") or [])}
     rep["stages"]["validate"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
+    if kind != "investor":   # owner decision 3: every error but an unsourced number is a needs-you item, not a reason to hold the file back
+        _errors_to_needs(deck, findings)
     (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
     if "reserve" in deck:   # the ten-slide cap: the slides held as data, beside the deck (a person asks for one by its id: --add-slide)
         (a.out / "reserve.json").write_text(json.dumps({"present": deck["meta"].get("present"), "reserve": deck["reserve"]}, indent=1, ensure_ascii=False, default=str))
@@ -1899,8 +1923,8 @@ def main(argv=None):
         rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
         return _stopped(a, rep, t0, "deck")
 
-    if a.audience == "client" and WITHHOLD_FAILING_CLIENT and any(f["level"] == "error" for f in findings):   # a client file with a failing check is never written
-        return _withheld(a, rep, deck, findings, t0)
+    if a.audience == "client" and WITHHOLD_FAILING_CLIENT and any(f["level"] == "error" and f["check"] in GATE_CHECKS for f in findings):   # an unsourced number: never written
+        return _withheld(a, rep, deck, [f for f in findings if f["check"] in GATE_CHECKS], t0)
 
     pics, pic_findings, placed, icons = None, [], set(), {}
     if a.pictures or supplied or a.audience == "client":   # never ship what an earlier build left in a reused --out (a client folder above all)
@@ -1952,7 +1976,8 @@ def main(argv=None):
     # ---- stage h: rendered-slide QA (qa_render.py). It never blocks the build: a finding is only reported. ----
     if not a.no_qa and not web_only:
         t = time.time()
-        qa = (qa_seam or qa_render.run)(pptx, a.out / "deck.pdf", a.out, findings)
+        client_file = a.audience == "client" or a.clean_export   # a file that is sent: the banned working words are an error on it
+        qa = qa_seam(pptx, a.out / "deck.pdf", a.out, findings) if qa_seam else qa_render.run(pptx, a.out / "deck.pdf", a.out, findings, client=client_file)
         qa = repair.stamp_qa(a.out, qa)   # deck_sha: the hash of the deck.json these checks read (the same stamp in every round folder)
         rep["qa"] = _qa_line(qa["summary"], len(deck["order"]))
         rep["stages"]["qa_render"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
