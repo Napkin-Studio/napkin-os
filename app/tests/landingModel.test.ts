@@ -295,3 +295,12 @@ test('a refresh announces only what got worse', () => {
   assert.equal(newsOf(both, none), '', 'a job finishing is not announced')
   assert.equal(newsOf(one, one), '')
 })
+
+test('the desk says a brief\'s stage in agency words, not the engine\'s', async () => {
+  const { plainStage } = await import('../src/shell/landing/model.ts')
+  assert.equal(plainStage('Working: context (1 of 4)'), 'Working: Planning, step 2 of 4')
+  assert.equal(plainStage('Working: judge (3 of 4)'), 'Working: Checking, step 4 of 4')
+  assert.equal(plainStage('Working: extract (0 of 4)'), 'Working: Reading, step 1 of 4')
+  assert.equal(plainStage('Working: territories (1 of 3)'), 'Working: territories (1 of 3)')
+  assert.equal(plainStage('Rewriting'), 'Rewriting')
+})

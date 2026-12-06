@@ -11,7 +11,7 @@ import { MAYA, modelStore } from '../test/model'
 import { canLink } from '../canvas/core/links'
 import { scopeOf, inputChips } from '../model/scope'
 import { removeBrief } from '../doc/remove'
-import { BRIEF_SPINE, cutAtWord, isDont, projectSpine, spineLines, spineSummary } from './spine'
+import { BRIEF_SPINE, cutAtWord, isDont, projectSpine, spineLines, spineSummary, withoutInternal } from './spine'
 import {
   BRIEF_OPS, briefFeeds, briefFlagsOn, briefForJob, briefNotice, briefOf, briefSendRow, freshness, ignoreBriefFlag, keepVersion, newBrief,
   endLineOf, legalOf, recordBriefFlags, sizesBrief, sizesBriefOf, takeNewer, withBrief, wholeMandatories,
@@ -467,5 +467,25 @@ describe('a route\'s brief whose quoted lines were cut at their full stops (UAT 
   it('so the end line and the legal line are found', () => {
     expect(endLineOf({ mandatories: route })).toBe('Refill. Not landfill.')
     expect(legalOf({ mandatories: route })).toBe('Keep out of reach of children. Read the label before use.')
+  })
+})
+
+describe('a part marked Internal only', () => {
+  const SECRET = 'ZZ-INTERNAL-PRICE-FLOOR'
+  const data = { ...BRIEF_DATA, insight: SECRET, mandatories: ['Lumen name first', `${SECRET} m`], internal_fields: ['insight', 'mandatories[1]'] }
+
+  it('never reaches the spine, and the rest of the brief still does', () => {
+    const { spine, confidential } = projectSpine(data)
+    expect(JSON.stringify(spine)).not.toContain(SECRET)
+    expect(spine.insight).toBeUndefined()
+    expect(spine.mandatories).toEqual(['Lumen name first'])
+    expect(spine.audience).toBe(BRIEF_DATA.audience)
+    expect(confidential).toEqual(['audience'])
+    expect(data.insight).toBe(SECRET)
+  })
+
+  it('leaves a brief without internal_fields exactly as it was', () => {
+    expect(withoutInternal(BRIEF_DATA)).toBe(BRIEF_DATA)
+    expect(projectSpine(BRIEF_DATA).spine.insight).toBe(BRIEF_DATA.insight)
   })
 })

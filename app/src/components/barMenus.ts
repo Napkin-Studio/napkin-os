@@ -393,7 +393,8 @@ export function accountItems(account: Account | undefined, user?: string | null,
  */
 export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' | 'bar' | 'onBarAction' | 'onExport' | 'onClientReview' | 'clientAnswered'>): MenuItem[] {
   const ex = exportsOf(doc.bar ?? [])
-  const legacyClient = (doc.bar ?? []).find(b => b.kind === 'button' && b.id === 'client')
+  // An app that still sends buttons may offer it on its own button or as a choice in its Export menu.
+  const legacyClient = (doc.bar ?? []).find(b => b.kind === 'button' && (b.id === 'client' || b.menu?.some(m => m.id === 'client')))
   const clientId = ex.client?.id ?? (legacyClient ? 'client' : null)
   const pdf: MenuItem = ex.primary && doc.onBarAction
     ? { label: 'Download PDF', hint: ex.primary.title || 'The page as it prints', run: () => doc.onBarAction?.(ex.primary!.id), ...(ex.primary.disabled ? { disabled: true } : {}) }
@@ -401,7 +402,7 @@ export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' 
   const send = !doc.locked
     ? { label: 'Send the client copy', hint: 'Lock it first: the client sees the version you lock', run: () => {}, disabled: true }
     : clientId && doc.onBarAction
-      ? { label: 'Send the client copy', hint: 'The locked version as a PDF, every part in it', run: () => doc.onBarAction?.(clientId) }
+      ? { label: 'Send the client copy', hint: 'The locked version as a PDF, without the parts marked Internal only', run: () => doc.onBarAction?.(clientId) }
       : { label: 'Send the client copy', hint: 'This tool has no client copy yet', run: () => {}, disabled: true }
   return [
     pdf,
