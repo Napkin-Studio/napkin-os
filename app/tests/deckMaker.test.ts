@@ -104,7 +104,14 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   appendixOf(deck: unknown): { ids: string[]; count: number; selectable: boolean }
   deckApproval(data: unknown): DeckApproval | null
   approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
-  exportRows(exports: unknown, opts?: { hostPdf?: boolean }): { key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string }[]
+  exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown }): { key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string }[]
+  needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
+  keptOut(data: unknown): boolean
+  coverageFile(data: unknown): string
+  workingNotes(data: unknown): string
+  workingNotesPage(md: string, title?: string): string
+  printPresentedOnly(html: unknown): string
+  noPictures(data: unknown): { slots: number; line: string } | null
   reportLine(data: unknown): { known: boolean; errors: number | null; line: string }
   thumbsFromHtml(html: unknown): { w: number; h: number; css: string; fonts: string[]; ids: string[]; slides: Record<string, string> } | null
   railThumb(sid: string, thumbs: unknown, pngs: unknown): { kind: string; src: string }
@@ -5488,4 +5495,203 @@ test('deck-big-slide: Review is rail | big slide | Booth; the slide takes the co
   assert.match(css, /\.rstage>div\{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none\}/)
   for (const r of ['\\.rhead \\.btn', '\\.about-t,\\.notes-t', '\\.notes-row', '\\.spics \\.picbtn']) assert.match(css, new RegExp(`(?:^|[\\n}])${r}\\{[^}]*(?:min-height|height):44px`), r)
   assert.match(css, /\.notes-body\{[^}]*max-height:32vh;overflow:auto\}/, 'opened, the notes scroll in a short strip')
+})
+
+// ── package 34: the needs-you list and the working files the engine keeps out of the client's file ─────────────────────────────
+// The engine writes deck.meta.needs_you (one item per thing a person settles) and, beside the deck, coverage.json and working_notes.md.
+const keptDeck = (over: Record<string, unknown> = {}) => {
+  const dk = deckWith({ project: 'Spring loyalty', present: { presented: 3, target: 10 }, needs_you: [
+    { kind: 'cover', text: 'Cover: who presents, and the date', slide: 's01' },
+    { kind: 'requirement', text: 'Not answered on a presented slide: Show the loyalty uplift', req: 'R1' },
+    { kind: 'requirement', text: 'Not answered on a presented slide: Name the media partner', req: 'R2' },
+    { kind: 'figure_check', text: 'Figure to check: 12,000 members (to confirm)', slide: 's02' },
+    { kind: 'held', text: 'Team: held back until it is filled; then ask for it to be built in', reserve: 'rv-team-1' },
+    'junk', null, { kind: 'cover' },
+    { kind: 'slide_long', text: 'Slide 3 is too long: say it in fewer words' },
+    { kind: 'criterion', text: 'Criterion “Value for money” has no answer yet: no presented slide answers it' },
+  ], requirement_coverage: { table_id: 'rv-requirement_trace-1a2b3c4d', table: false, rows: [
+    { id: 'R1', kind: 'mandatory', text: 'Show the loyalty uplift', status: 'held', slides: [], held_in: [{ id: 'rv-team-1', title: 'Team' }] },
+    { id: 'R2', kind: '', text: 'Name the media partner', status: 'unanswered', slides: [] },
+    { id: 'R3', kind: 'mandatory', text: 'Answer the brief', status: 'answered', slides: [2] },
+  ] }, ...over }) as Fx
+  dk.reserve = [{ id: 'rv-team-1', type: 'team', title: 'Team', held: 'to_supply', why: 'w', refs: [], requirements: ['R1'], slide: slideOf('team', 'needs_human') }]
+  return dk
+}
+const keptData = (extra: Record<string, unknown> = {}, over: Record<string, unknown> = {}) => ({ ...runData({}, {}, keptDeck(over)), ...extra })
+
+test('needsGroups: the engine\'s list grouped by kind in a fixed order, counted, the group\'s words off each line, a slide or held-back slide to open', () => {
+  const g = L.needsGroups(keptData())!
+  assert.equal(g.total, 7, 'junk and empty items are left out')
+  assert.deepEqual(plain(g.groups.map(x => [x.key, x.label, x.count, x.shut])), [
+    ['criteria', 'Criteria with no answer yet', 1, false], ['cover', 'Cover', 1, false], ['figures', 'Figures to check', 1, false],
+    ['held', 'Slides held back', 1, false], ['checks', 'Checks to look at', 1, false], ['requirements', 'Requirements without a slide', 2, true]],
+    'an unanswered criterion first though the engine wrote it last; an unknown kind reads as a check; the requirements start shut')
+  const by = Object.fromEntries(g.groups.map(x => [x.key, x.items]))
+  assert.deepEqual(plain(by.cover), [{ text: 'Cover: who presents, and the date', ref: 'slide:s01', where: 'Slide 01' }])
+  assert.deepEqual(plain(by.figures), [{ text: '12,000 members', ref: 'slide:s02', where: 'Slide 02' }], 'no “Figure to check:” twice, no placeholder words')
+  assert.deepEqual(plain(by.held), [{ text: 'Team: held back until it is filled; then ask for it to be built in', ref: 'reserve:rv-team-1', where: 'Held back' }])
+  assert.deepEqual(plain(by.requirements), [{ text: 'Show the loyalty uplift', ref: 'reserve:rv-team-1', where: 'Held back' }, { text: 'Name the media partner', ref: '', where: '' }],
+    'a requirement only a held-back slide answers opens that slide; one nothing answers has nowhere to go')
+  for (const x of g.groups) assert.ok(x.say.length > 20 && !/TBC|To confirm/i.test(x.say + x.label), x.key)
+  assert.equal(L.needsGroups(runData()), null, 'an older deck has no list')
+  assert.equal(L.needsGroups({}), null)
+  assert.deepEqual(plain(L.needsGroups(keptData({}, { needs_you: [] }))), { total: 0, groups: [] })
+  const ghost = L.needsGroups(keptData({}, { needs_you: [{ kind: 'slide', text: 'Gone: write it', slide: 's99' }, { kind: 'held', text: 'x', reserve: 'rv-gone' }] }))!
+  assert.deepEqual(plain(ghost.groups.flatMap(x => x.items.map(i => i.ref))), ['', ''], 'a slide or reserve item the deck no longer holds opens nothing')
+})
+
+test('Review: the Booth\'s Needs you is grouped with its count, each group opens in the Needs you view; an older deck keeps its lines', () => {
+  const m = mount(keptData())
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 7</div><ul>' +
+    '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="criteria"><span>Criteria with no answer yet · 1</span></button></li>' +
+    '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="cover"><span>Cover · 1</span></button></li>'))
+  assert.ok(h.indexOf('data-need-open="checks"') < h.indexOf('data-need-open="requirements"'))
+  assert.match(h, /data-tab="confirm" data-sw aria-pressed="false" aria-label="Needs you, 7 waiting for you">Needs you<span class="sw-ct" aria-hidden="true">7<\/span>/)
+  assert.ok(h.includes('<button type="button" class="bfirst" data-sel="slide:s01">Go to the first one</button>'), 'the first item with a slide')
+  assert.equal(/TBC|To confirm/.test(boothBody(h)), false)
+  // an older deck: the confirm list and To supply, line by line, as before
+  const old = mount(runData()).app.innerHTML
+  assert.ok(old.includes('<div class="bneeds" data-needs><div class="bneeds-h">Needs you · 7</div>') && !old.includes('data-needs-groups'))
+  assert.ok(old.includes('data-sel="confirm:slide:team"'))
+})
+
+test('Review\'s Needs you view: groups in order with counts and one line each, the requirements shut until opened, the cards and the confirm list kept', () => {
+  const m = mount(keptData())
+  let h = needsYou(m)
+  assert.ok(h.includes('data-needs-list') && h.includes('None of it is in the client’s file'))
+  const order = ['criteria', 'cover', 'figures', 'held', 'checks', 'requirements'].map(k => h.indexOf('data-need-group="' + k + '"'))
+  assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'criteria first, requirements last')
+  assert.ok(h.includes('<button type="button" class="ng-h" data-need-fold="criteria" aria-expanded="true" aria-controls="need-criteria"><b>Criteria with no answer yet</b><span class="ng-ct">1</span></button>'))
+  assert.ok(h.includes('The buyer scores these and no presented slide answers them yet.'))
+  assert.ok(h.includes('<button type="button" class="nit" data-sel="slide:s02"><span>12,000 members</span><small>Slide 02</small></button>'))
+  assert.ok(h.includes('<button type="button" class="ng-h" data-need-fold="requirements" aria-expanded="false" aria-controls="need-requirements"><b>Requirements without a slide</b><span class="ng-ct">2</span></button></section>'),
+    'shut: its name and count, no items')
+  assert.equal(h.includes('Name the media partner'), false)
+  m.click({ needFold: 'requirements' })
+  h = m.app.innerHTML
+  assert.ok(h.includes('data-need-fold="requirements" aria-expanded="true"') && h.includes('<li><span>Name the media partner</span></li>'))
+  assert.ok(h.includes('data-sel="reserve:rv-team-1"><span>Show the loyalty uplift</span><small>Held back</small>'))
+  m.click({ needFold: 'criteria' })
+  assert.ok(m.app.innerHTML.includes('data-need-fold="criteria" aria-expanded="false"') && !m.app.innerHTML.includes('Value for money'))
+  assert.ok(m.app.innerHTML.includes('Confirm list') && m.app.innerHTML.includes('data-supply="'), 'the cards and the confirm list stay under the list')
+  assert.equal(m.writes.length, 0, 'opening and shutting writes nothing')
+  // from the Booth's group line: the view, that group open
+  const b = mount(keptData())
+  b.click({ tab: 'confirm', needOpen: 'requirements' })
+  assert.ok(b.app.innerHTML.includes('data-need-fold="requirements" aria-expanded="true"') && b.app.innerHTML.includes('Name the media partner'))
+  b.click({ needFold: 'constructor' })
+  assert.ok(b.app.innerHTML.includes('data-need-fold="requirements" aria-expanded="true"'), 'an unknown group changes nothing')
+  // nothing on the list
+  assert.ok(needsYou(mount(keptData({}, { needs_you: [] }))).includes('Nothing on this deck needs you.'))
+  // an older deck: the view as before
+  const old = needsYou(mount(runData()))
+  assert.ok(old.includes('Confirm list') && !old.includes('data-needs-list') && !old.includes('data-need-group'))
+})
+
+test('Review\'s Needs you: an item goes to the slide it belongs to, and a held-back one opens in the Booth', () => {
+  const m = mount(keptData())
+  needsYou(m)
+  m.click({ sel: 'slide:s02' })
+  const h = m.app.innerHTML
+  assert.match(head(h), /<span class="mono u-small">Slide 02<\/span>/, 'the stage shows that slide')
+  assert.ok(h.includes('data-tab="slide" data-sw aria-pressed="true"') && h.includes('data-booth-view="slide"'))
+  m.click({ tab: 'confirm', needOpen: 'held' })
+  m.click({ sel: 'reserve:rv-team-1' })
+  assert.ok(m.app.innerHTML.includes('data-booth-view="reserve"'))
+})
+
+test('exportRows: a deck with working files lists Working notes and Coverage, honestly labelled; the PDF says presented slides and how many pages', () => {
+  const dk = keptDeck()
+  const rows = L.exportRows({ web: { file: 'deck.html' } }, { hostPdf: true, deck: dk })
+  assert.deepEqual(plain(rows.map(r => [r.key, r.name, r.ready])), [['web', 'Web deck', true], ['pptx', 'PowerPoint', false], ['anim', 'Animated deck', false], ['pdf', 'PDF', true],
+    ['notes', 'Working notes', true], ['coverage', 'Coverage', true]])
+  assert.equal(rows[4].note, 'Open points, held slides, requirement coverage; not for the client')
+  assert.equal(rows[5].note, 'Every requirement and the slide that answers it; not for the client')
+  assert.equal(rows[3].scope, 'Presented slides only · 3 pages')
+  assert.equal(rows[3].note, 'Printed from the web deck', 'the note is as it was')
+  assert.equal(L.exportRows({ notes: { file: '/x/working_notes.md' } }, { deck: dk })[4].file, 'working_notes.md')
+  assert.equal(L.exportRows({}, { hostPdf: true, deck: dk })[3].scope, undefined, 'no PDF yet, no page count')
+  const old = L.exportRows({ web: { file: 'deck.html' } }, { hostPdf: true, deck: deckWith() })
+  assert.deepEqual(plain(old.map(r => r.key)), ['web', 'pptx', 'anim', 'pdf'], 'a deck without them lists the four')
+  assert.equal(old[3].scope, 'Presented slides only · 3 pages')
+  // on Present and in Review's Export menu
+  const p = mount(keptData({ exports: { web: { file: 'deck.html' } } }))
+  p.click({ go: 'present' })
+  const ex = exportCard(p.app.innerHTML)
+  assert.ok(ex.includes('<div class="u-strong">Working notes</div><div class="note u-small">Open points, held slides, requirement coverage; not for the client</div></div><button class="btn sm u-strong" data-export="notes">Download</button>'))
+  assert.ok(ex.includes('<div class="u-strong">Coverage</div>') && ex.includes('data-export="coverage">Download</button>'))
+  assert.ok(ex.includes('>Printed from the web deck</div><div class="note u-small" data-pdf-scope>Presented slides only · 3 pages</div></div><button class="btn sm u-strong" data-export="pdf">Download</button>'))
+  assert.ok(p.app.innerHTML.includes('The working notes and the coverage are for your team: the client’s files hold the presented slides only.'))
+  const r = mount(keptData())
+  r.click({ act: 'exportmenu' })
+  assert.ok(r.app.innerHTML.includes('data-export="notes">Working notes · Download</button>') && r.app.innerHTML.includes('data-export="coverage">Coverage · Download</button>'))
+})
+
+test('the working files: written from the deck as the engine writes them, saved through the host; the engine\'s own when it lists them', async () => {
+  const data = keptData()
+  const notes = L.workingNotes(data).split('\n')
+  assert.equal(notes[0], '# Working notes: Lumen · Spring loyalty')
+  assert.ok(notes.includes('## Scored criteria with no answer yet (1)'))
+  assert.ok(notes.includes('## What needs you (5)'), 'the requirements are listed below with the coverage, not twice')
+  assert.ok(notes.includes('## Requirements no presented slide answers (2)'))
+  assert.ok(notes.includes('- R1 (mandatory): Show the loyalty uplift Held in the reserve: Team.') && notes.includes('- R2 (requirement): Name the media partner'))
+  assert.ok(notes.includes('1 of 3 requirements are answered on a presented slide. Ask for the coverage table (rv-requirement_trace-1a2b3c4d) to build it.'))
+  const cov = JSON.parse(L.coverageFile(data))
+  assert.deepEqual([cov.answered, cov.open, cov.rows.length, cov.table_id], [1, 2, 3, 'rv-requirement_trace-1a2b3c4d'])
+  const page = L.workingNotesPage(L.workingNotes(keptData({}, { client: hostile })), 'Working notes')
+  assert.ok(page.includes('<h1>Working notes: &lt;img') && page.includes('<h2>What needs you (5)</h2>') && page.includes('<li>Cover: who presents, and the date</li>'))
+  assert.equal(page.includes('<img'), false)
+  // the page writes them (the engine does not list them yet): no call to the engine
+  const sent: { kind: string; name: string; html: string }[] = []
+  const p = proxy({ ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'fetch_deck_file', job: { id: 'j', state: 'done' }, change: null, result: { name: 'working_notes.md', media_type: 'text/markdown', data_b64: Buffer.from('# Working notes: from the engine').toString('base64') } } })
+  const m = mount(data, undefined, {}, { apiProxy: p.apiProxy, exportDoc: (kind, name, html) => { sent.push({ kind, name, html }); return Promise.resolve({ ok: true }) } })
+  m.click({ export: 'notes' })
+  await new Promise(r => setTimeout(r, 20))
+  m.click({ export: 'coverage' })
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(p.calls.length, 0)
+  assert.deepEqual(plain(sent.map(x => [x.kind, x.name])), [['html', 'Spring-loyalty-working-notes'], ['json', 'Spring-loyalty-coverage']])
+  assert.ok(sent[0].html.includes('<h1>Working notes: Lumen · Spring loyalty</h1>'))
+  assert.equal(JSON.parse(sent[1].html).open, 2)
+  // the engine lists it: its own file, through fetch_deck_file
+  const e = mount(keptData({ exports: { notes: { file: 'working_notes.md' } } }), undefined, {}, { apiProxy: p.apiProxy, exportDoc: (kind, name, html) => { sent.push({ kind, name, html }); return Promise.resolve({ ok: true }) } })
+  e.click({ export: 'notes' })
+  await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'working_notes.md' } }])
+  assert.ok(sent[2].html.includes('<h1>Working notes: from the engine</h1>'))
+  assert.equal(m.writes.length + e.writes.length, 0)
+})
+
+test('the PDF the host prints holds the presented slides only: the slides from the cut on are left out of the print', async () => {
+  const cut = '<!doctype html><html><head><title>t</title></head><body><div id="stage"><section class="slide" id="s01">A</section><section class="slide" id="s02" data-cut aria-label="x">B</section></div></body></html>'
+  const out = L.printPresentedOnly(cut)
+  assert.ok(out.includes('<style data-presented-only>@media print{.slide[data-cut],.slide[data-cut]~.slide{display:none!important}}</style></head>'))
+  assert.equal(L.printPresentedOnly('<html><body><section class="slide">A</section></body></html>'), '<html><body><section class="slide">A</section></body></html>', 'nothing past the story: as it is')
+  assert.equal(L.printPresentedOnly(null), '')
+  const file = { ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'fetch_deck_file', job: { id: 'j', state: 'done' }, change: null, result: { name: 'deck.html', media_type: 'text/html', data_b64: Buffer.from(cut).toString('base64') } } }
+  const p = proxy(file), sent: { kind: string; html: string }[] = []
+  const m = mount(fixture('export-ready'), undefined, {}, { apiProxy: p.apiProxy, exportDoc: (kind, _n, html) => { sent.push({ kind, html }); return Promise.resolve({ ok: true }) } })
+  m.click({ export: 'pdf' })
+  await new Promise(r => setTimeout(r, 20))
+  m.click({ export: 'web' })
+  await new Promise(r => setTimeout(r, 20))
+  assert.ok(sent[0].kind === 'pdf' && sent[0].html.includes('data-presented-only'))
+  assert.ok(sent[1].kind === 'html' && sent[1].html === cut, 'the web deck keeps its questions part')
+})
+
+test('no pictures: said plainly when the deck has places for pictures and none was drawn, and only then', () => {
+  assert.deepEqual(plain(L.noPictures({ report: { pictures: { slots: 4, drawn: 0, made: 0, short: 4, line: 'x' } } })), { slots: 4, line: 'No pictures in this deck: it has places for 4 and none was drawn.' })
+  assert.equal(L.noPictures({ report: { pictures: { slots: 1 } } })!.line, 'No pictures in this deck: it has a place for one and none was drawn.')
+  for (const p of [{ slots: 0, drawn: 0 }, { slots: 4, drawn: 2 }, { slots: 4, made: 1 }, { slots: 'many' }, null]) assert.equal(L.noPictures({ report: { pictures: p } }), null, JSON.stringify(p))
+  assert.equal(L.noPictures({}), null)
+  const none = { report: { pictures: { slots: 3, drawn: 0, made: 0 } } }
+  const h = mount(keptData(none)).app.innerHTML
+  assert.ok(boothBody(h).includes('<p class="note u-small" data-no-pics>No pictures in this deck: it has places for 3 and none was drawn.</p>'), 'on by default: no hint')
+  const off = mount(keptData({ ...none, look: { make_pictures: { on: false, by: 'person', at: 't', via: 'start' } } })).app.innerHTML
+  assert.ok(off.includes('none was drawn. Turn on ‘Make pictures when the deck is short’ on Start, then build again.</p>'))
+  assert.equal(mount(keptData({ report: { pictures: { slots: 3, drawn: 3, made: 0 } } })).app.innerHTML.includes('data-no-pics'), false)
+  assert.equal(mount(keptData()).app.innerHTML.includes('data-no-pics'), false)
+  const p = mount(keptData(none)); p.click({ go: 'present' })
+  assert.ok(exportCard(p.app.innerHTML).includes('data-no-pics'))
 })

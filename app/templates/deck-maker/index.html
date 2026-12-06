@@ -541,6 +541,20 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .bn-it{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:44px;padding:0;border:0;background:transparent;text-align:left;font-size:13px;line-height:1.4;color:var(--nd-ink-soft)}
 .bn-it>span{min-width:0;text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
 .bn-it:hover>span{text-decoration-color:currentColor}
+.needs{display:grid;gap:4px;margin-bottom:12px}
+.ngroup{border-top:1px solid var(--nd-line)}
+.ng-h{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0;border:0;background:transparent;text-align:left;font:600 13px var(--font-ui);color:var(--nd-ink)}
+.ng-h b{flex:1;min-width:0;font-weight:600}
+.ng-h::after{content:'';width:7px;height:7px;border-right:1.5px solid var(--nd-muted);border-bottom:1.5px solid var(--nd-muted);transform:rotate(-45deg);margin-right:4px}
+.ng-h[aria-expanded="true"]::after{transform:rotate(45deg)}
+.ng-ct{font:500 11px var(--font-mono);color:var(--warn-fg)}
+.nlist{list-style:none;display:grid;gap:0;margin:4px 0 10px;padding:0}
+.nlist li{font-size:13px;line-height:1.45;color:var(--nd-ink-soft);overflow-wrap:anywhere}
+.nlist li>span{display:block;padding:6px 0}
+.nit{display:flex;align-items:baseline;gap:8px;width:100%;min-width:0;min-height:44px;padding:6px 0;border:0;background:transparent;text-align:left;font-size:13px;line-height:1.45;color:var(--nd-ink-soft)}
+.nit>span{flex:1;min-width:0;text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
+.nit:hover>span{text-decoration-color:currentColor}
+.nit small{flex:none;font:500 10px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--nd-muted)}
 .bn-more{display:block;font-size:12px;color:var(--nd-muted)}
 .bact{display:grid;gap:8px}
 .bmain{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0 14px;border:1px solid var(--ag-act-line,var(--ag-act));border-radius:6px;background:var(--ag-act);color:var(--ag-act-ink);font:600 13.5px var(--font-ui)}
@@ -2020,6 +2034,147 @@ var DeckLogic = (function () {
     return { toSupply: t.count, verified: c.verified, total: c.total, open: c.open, supplied: supplied, sourced: c.verified + supplied };
   }
 
+  // ── needs-you (package 34): what the engine keeps out of the client file, as data ──
+  // The engine writes deck.meta.needs_you, one item per thing a person settles ({ kind, text, slide?, reserve?, req? }): an unanswered
+  // scored criterion first, the cover's to-do, figures to check, slides held back until they are filled, one item per requirement no
+  // presented slide answers. The page groups them by kind in this order; a kind it does not know reads as a check. A deck built before
+  // the list has none: needsGroups is null and the page reads the confirm list and To supply as before.
+  var NEED_GROUPS = [
+    { key: 'criteria', kinds: ['criterion'], label: 'Criteria with no answer yet', say: 'The buyer scores these and no presented slide answers them yet. The deck can go, but each scores as missing until it is filled.' },
+    { key: 'cover', kinds: ['cover'], label: 'Cover', say: 'Who presents, and the date, before the deck is shown.' },
+    { key: 'figures', kinds: ['figure_check', 'figure_removed'], label: 'Figures to check', say: 'Check each against your own source, or send the figure that was taken off the slide.' },
+    { key: 'slides', kinds: ['slide'], label: 'Slides only you can fill', say: 'The deck never invents these. What you give goes on the slide as you wrote it.' },
+    { key: 'held', kinds: ['held'], label: 'Slides held back', say: 'Kept out of the client file until they are filled. Then ask for them to be built in.' },
+    { key: 'messages', kinds: ['message_unplaced'], label: 'Brief messages no slide carries', say: 'Messages the brief asks for that nothing in the deck says yet.' },
+    { key: 'open', kinds: ['open_point'], label: 'Open points taken off the slides', say: 'Taken off the client file. Settle each before the deck is sent.' },
+    { key: 'checks', kinds: ['check'], label: 'Checks to look at', say: 'What the build could not settle on its own.' },
+    { key: 'requirements', kinds: ['requirement'], label: 'Requirements without a slide', say: 'In the brief, but no presented slide answers them. The coverage file lists every requirement and where it is answered.', shut: true }
+  ];
+  /** What the group's name already says, taken off the front of each line in it. */
+  var NEED_LEAD = { figure_check: /^Figure to check:\s*/i, requirement: /^Not answered on a presented slide:\s*/i };
+  function needText(kind, t) {
+    t = str(t).replace(/\s+/g, ' ').trim().replace(NEED_LEAD[kind] || /^$/, '');
+    t = t.replace(/^(?:To confirm|TBC)\b[\s:.,-]*/i, '').replace(/\s*\((?:to confirm|TBC)\)/gi, '').trim();   // no placeholder words in text people read
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  /**
+   * deck.meta.needs_you grouped for the page: { total, groups: [{ key, label, say, count, shut, items: [{ text, ref, where }] }] } in
+   * NEED_GROUPS order, only groups with items. An item's ref opens it in the Booth: its slide ('slide:<id>', `where` its number when it
+   * is presented), else the held-back slide it waits in ('reserve:<id>', from its own reserve or its requirement's). Null when the deck
+   * has no list (an older deck). Never throws.
+   */
+  function needsGroups(data) {
+    var deck = data && isObj(data.deck) ? data.deck : null, meta = deck && isObj(deck.meta) ? deck.meta : null;
+    if (!meta || !Array.isArray(meta.needs_you)) return null;
+    var slides = isObj(deck.slides) ? deck.slides : {}, pres = presented({ order: Array.isArray(deck.order) ? deck.order : [], slides: slides });
+    var held = {};
+    (Array.isArray(deck.reserve) ? deck.reserve : []).forEach(function (x) { if (isObj(x) && typeof x.id === 'string' && x.id && x.id.length <= 120 && isObj(x.slide)) held[x.id] = true; });
+    var heldIn = {};
+    (isObj(meta.requirement_coverage) && Array.isArray(meta.requirement_coverage.rows) ? meta.requirement_coverage.rows : []).forEach(function (r) {
+      var h = isObj(r) && Array.isArray(r.held_in) ? r.held_in.filter(function (x) { return isObj(x) && held[x.id]; })[0] : null;
+      if (h && typeof r.id === 'string') heldIn[r.id] = h.id;
+    });
+    var byKind = {};
+    NEED_GROUPS.forEach(function (g) { g.kinds.forEach(function (k) { byKind[k] = g.key; }); });
+    var out = {};
+    meta.needs_you.forEach(function (x) {
+      if (!isObj(x)) return;
+      var kind = typeof x.kind === 'string' && own(byKind, x.kind) ? x.kind : 'check', text = needText(kind, x.text);
+      if (!text) return;
+      var sid = typeof x.slide === 'string' && own(slides, x.slide) && isObj(slides[x.slide]) ? x.slide : '', at = sid ? pres.indexOf(sid) : -1;
+      var rv = typeof x.reserve === 'string' && held[x.reserve] ? x.reserve : (typeof x.req === 'string' && own(heldIn, x.req) ? heldIn[x.req] : '');
+      var item = sid ? { text: text, ref: 'slide:' + sid, where: at >= 0 ? 'Slide ' + (at < 9 ? '0' : '') + (at + 1) : '' }
+        : rv ? { text: text, ref: 'reserve:' + rv, where: 'Held back' } : { text: text, ref: '', where: '' };
+      (out[byKind[kind]] = out[byKind[kind]] || []).push(item);
+    });
+    var groups = NEED_GROUPS.filter(function (g) { return out[g.key]; }).map(function (g) {
+      return { key: g.key, label: g.label, say: g.say, count: out[g.key].length, shut: !!g.shut, items: out[g.key] };
+    });
+    return { total: groups.reduce(function (n, g) { return n + g.count; }, 0), groups: groups };
+  }
+
+  // ── the working files (package 34): what the engine writes beside the deck and never puts in the client's file ──
+  // coverage.json (every requirement against the presented story) and working_notes.md (every open item, every requirement no presented
+  // slide answers). A deck built under the ten-slide target (deck.meta.present) has both. The engine hands them over when it lists them
+  // in exports (notes, coverage); until then the page writes the same files from the deck it already holds (engine/deck/run_deck.py
+  // working_notes and _write_working_files, word for word).
+  function keptOut(data) { var m = data && isObj(data.deck) && isObj(data.deck.meta) ? data.deck.meta : null; return !!(m && isObj(m.present)); }
+  /** coverage.json as the engine writes it: deck.meta.requirement_coverage with its answered and open counts. */
+  function coverageFile(data) {
+    var m = data && isObj(data.deck) && isObj(data.deck.meta) ? data.deck.meta : {};
+    var cov = isObj(m.requirement_coverage) ? m.requirement_coverage : { rows: [] }, rows = (Array.isArray(cov.rows) ? cov.rows : []).filter(isObj), out = {};
+    Object.keys(cov).forEach(function (k) { out[k] = cov[k]; });
+    if (!Array.isArray(out.rows)) out.rows = [];
+    out.answered = rows.filter(function (r) { return r.status === 'answered'; }).length;
+    out.open = rows.filter(function (r) { return r.status === 'unanswered' || r.status === 'held'; }).length;
+    return JSON.stringify(out, null, 1);
+  }
+  /** working_notes.md as the engine writes it: the team's own page beside the deck, never sent. */
+  function workingNotes(data) {
+    var m = data && isObj(data.deck) && isObj(data.deck.meta) ? data.deck.meta : {};
+    var rc = isObj(m.requirement_coverage) ? m.requirement_coverage : {}, cov = (Array.isArray(rc.rows) ? rc.rows : []).filter(isObj);
+    var need = (Array.isArray(m.needs_you) ? m.needs_you : []).filter(function (x) { return isObj(x) && str(x.text).trim() && !(cov.length && x.kind === 'requirement'); });
+    var open = cov.filter(function (r) { return r.status === 'unanswered' || r.status === 'held'; });
+    var head = [m.client, m.project].filter(function (x) { return str(x).trim() && str(x).charAt(0) !== '['; }).map(str).join(' · ');
+    var lines = ['# Working notes' + (head ? ': ' + head : ''), '', 'For the team, not the client: what the deck still needs before it is sent.', ''];
+    var crit = need.filter(function (x) { return x.kind === 'criterion'; });
+    if (crit.length) {
+      lines = lines.concat(['## Scored criteria with no answer yet (' + crit.length + ')', '',
+        'The buyer scores these and no presented slide answers them: the deck can go, but each scores as missing until it is filled.', ''],
+        crit.map(function (x) { return '- ' + str(x.text); }), ['']);
+    }
+    lines = lines.concat(['## What needs you (' + need.length + ')', ''], need.length ? need.map(function (x) { return '- ' + str(x.text); }) : ['- Nothing.'], ['']);
+    if (cov.length) {
+      var nAns = cov.filter(function (r) { return r.status === 'answered'; }).length, nAll = cov.filter(function (r) { return r.status !== 'rule'; }).length;
+      lines = lines.concat(['## Requirements no presented slide answers (' + open.length + ')', ''], open.length ? open.map(function (r) {
+        var h = (Array.isArray(r.held_in) ? r.held_in : []).filter(isObj).map(function (x) { return str(x.title); });
+        return '- ' + str(r.id) + ' (' + (str(r.kind) || 'requirement') + '): ' + str(r.text) + (h.length ? ' Held in the reserve: ' + h.join(', ') + '.' : '');
+      }) : ['- None.'], ['', nAns + ' of ' + nAll + ' requirements are answered on a presented slide. ' +
+        (rc.table ? 'The coverage table is built behind the story.' : 'Ask for the coverage table (' + str(rc.table_id) + ') to build it.'), '']);
+    }
+    return lines.join('\n');
+  }
+  /** Working notes (markdown, the engine's or workingNotes) as a plain web page the host can save and anyone can open: headings, lines, lists. */
+  function workingNotesPage(md, title) {
+    var e = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var body = [], list = false;
+    str(md).split(/\r?\n/).forEach(function (ln) {
+      var li = /^\s*[-*]\s+(.*)$/.exec(ln), h = /^(#{1,3})\s+(.*)$/.exec(ln);
+      if (!li && list) { body.push('</ul>'); list = false; }
+      if (li) { if (!list) { body.push('<ul>'); list = true; } body.push('<li>' + e(li[1]) + '</li>'); }
+      else if (h) body.push('<h' + h[1].length + '>' + e(h[2]) + '</h' + h[1].length + '>');
+      else if (ln.trim()) body.push('<p>' + e(ln.trim()) + '</p>');
+    });
+    if (list) body.push('</ul>');
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + e(title || 'Working notes') + '</title>' +
+      '<style>body{max-width:760px;margin:40px auto;padding:0 24px;font:15px/1.55 system-ui,sans-serif;color:#1d1d1f}h1{font-size:24px}h2{font-size:17px;margin-top:28px}li{margin:4px 0}</style></head><body>' +
+      body.join('') + '</bo' + 'dy></html>';   // split: the host injects its bridge at the page's one closing body tag
+  }
+
+  /**
+   * The web deck for the host to print as the PDF, presented slides only: every slide from the first past the presented story (the
+   * engine marks it data-cut, engine/deck/render_web.py) is left out of the print. A deck with no such slide goes as it is.
+   */
+  function printPresentedOnly(html) {
+    var h = String(html == null ? '' : html);
+    if (!/<section\b[^>]*\sdata-cut[\s>=]/.test(h)) return h;
+    var css = '<style data-presented-only>@media print{.slide[data-cut],.slide[data-cut]~.slide{display:none!important}}</style>';
+    return /<\/head>/i.test(h) ? h.replace(/<\/head>/i, css + '</head>') : css + h;
+  }
+
+  /**
+   * Decision 11: a deck with places for pictures and none drawn says so, plainly. From report.pictures ({ slots, drawn, made, line }):
+   * { slots, line } when there are slots and nothing was drawn or made, else null.
+   */
+  function noPictures(data) {
+    var rep = data && isObj(data.report) ? data.report : {}, p = isObj(rep.pictures) ? rep.pictures : null;
+    if (!p) return null;
+    var n = function (v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0; };
+    var slots = n(p.slots);
+    if (!slots || n(p.drawn) || n(p.made)) return null;
+    return { slots: slots, line: 'No pictures in this deck: it has ' + (slots === 1 ? 'a place for one' : 'places for ' + slots) + ' and none was drawn.' };
+  }
+
   /**
    * The exported file's name: the deck's project, else its client, else "deck". Letters of any language stay ("Brúach Switch"
    * came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen. Never a placeholder
@@ -2569,9 +2724,26 @@ var DeckLogic = (function () {
    * (the web deck says Ready to open), else Not built yet. The animated deck reads like the others: the engine does
    * not build it yet, so it is Not built yet until a runner writes it. Never throws.
    */
+  // package 34: the working files beside the deck, never in the client's file. Listed only for a deck that has them (keptOut); ready
+  // when the engine lists them in exports, or from the deck the page holds (coverageFile, workingNotes). The note says what each is for.
+  var WORKING = [
+    ['notes', 'NOTES', 'Working notes', 'Download', 'Open points, held slides, requirement coverage; not for the client'],
+    ['coverage', 'JSON', 'Coverage', 'Download', 'Every requirement and the slide that answers it; not for the client']
+  ];
+
   function exportRows(exports, opts) {
     var ex = isObj(exports) ? exports : {};
     var hostPdf = !!(opts && opts.hostPdf);
+    var deck = opts && isObj(opts.deck) ? opts.deck : null, pages = deck ? presented(deck).length : 0;
+    var rows = exportRowsOf(ex, hostPdf);
+    if (pages) rows.forEach(function (r) { if (r.key === 'pdf' && r.ready) r.scope = 'Presented slides only · ' + (pages === 1 ? '1 page' : pages + ' pages'); });   // the PDF holds the presented story (printPresentedOnly)
+    if (!deck || !keptOut({ deck: deck })) return rows;
+    return rows.concat(WORKING.map(function (f) {
+      var v = own(ex, f[0]) ? ex[f[0]] : undefined, file = isObj(v) ? fileName(v.file) : '';
+      return { key: f[0], x: f[1], name: f[2], action: f[3], ready: true, file: file, note: f[4] };
+    }));
+  }
+  function exportRowsOf(ex, hostPdf) {
     return EXPORTS.map(function (f) {
       var v = own(ex, f[0]) ? ex[f[0]] : undefined;
       var file = isObj(v) ? fileName(v.file) : (typeof v === 'string' && v.trim() ? fileName(v) : '');
@@ -2922,6 +3094,8 @@ var DeckLogic = (function () {
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts,
+    NEED_GROUPS: NEED_GROUPS, needsGroups: needsGroups, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
+    printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
@@ -3283,8 +3457,8 @@ var DeckBooth = (function () {
     return null;
   }
   /** What waits for the person in the Booth on Review (the edge tab's count): open confirm lines and placeholders to supply. */
-  function waiting(data) {
-    try { return L.confirmList(data).open + L.toSupply(data).count; } catch (e) { return 0; }
+  function waiting(data) {   // package 34: a deck with the engine's needs-you list counts its items (an older deck, as before)
+    try { var g = L.needsGroups(data); return g ? g.total : L.confirmList(data).open + L.toSupply(data).count; } catch (e) { return 0; }
   }
 
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS };
@@ -4500,6 +4674,42 @@ var DeckBooth = (function () {
         : '<span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '')) + '</li>';
     }).join('') + (more ? '<li><button type="button" class="bn-it" data-tab="confirm"><span>And ' + more + ' more, in Needs you</span></button></li>' : '') + '</ul></div>';
   }
+  /**
+   * package 34: the one Needs you block for a deck with the engine's list (L.needsGroups): its count, then one line per group, its name
+   * and count, each opening that group in the Needs you view. The items themselves are there, each opening its slide.
+   */
+  function bNeedsGroups(ng) {
+    if (!ng || !ng.total) return '';
+    return '<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · ' + ng.total + '</div><ul>' + ng.groups.map(function (g) {
+      return '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="' + esc(g.key) + '"><span>' + esc(g.label + ' · ' + g.count) + '</span></button></li>';
+    }).join('') + '</ul></div>';
+  }
+  /** Whether a group of the Needs you view is open: what the person chose, else open unless it starts shut (the requirements). */
+  function needOpen(g) { return L.own(view.needOpen || {}, g.key) ? !!view.needOpen[g.key] : !g.shut; }
+  /**
+   * package 34: the Needs you view for a deck with the engine's list: what it says (none of it is in the client's file), then each group
+   * with its count and one line on what it is, its items under it (a button each when it has a slide, which opens it), the requirements
+   * shut until opened.
+   */
+  function needsPanel(ng) {
+    if (!ng.total) return '<p class="note" data-needs-list>Nothing on this deck needs you. Every open point is settled.</p>';
+    return '<div class="needs" data-needs-list><p class="note u-small">What the deck still needs from you before it is sent. None of it is in the client’s file: it is in the working notes.</p>' +
+      ng.groups.map(function (g) {
+        var on = needOpen(g), id = 'need-' + g.key;
+        return '<section class="ngroup" data-need-group="' + esc(g.key) + '"><button type="button" class="ng-h" data-need-fold="' + esc(g.key) + '" aria-expanded="' + on + '" aria-controls="' + id + '">' +
+          '<b>' + esc(g.label) + '</b><span class="ng-ct">' + g.count + '</span></button>' +
+          (on ? '<div id="' + id + '"><p class="note u-small">' + esc(g.say) + '</p><ul class="nlist">' + g.items.map(function (x) {
+            return '<li>' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.text) + '</span>' + (x.where ? '<small>' + esc(x.where) + '</small>' : '') + '</button>'
+              : '<span>' + esc(x.text) + '</span>') + '</li>';
+          }).join('') + '</ul></div>' : '') + '</section>';
+      }).join('') + '</div>';
+  }
+  /** Decision 11: no pictures drawn in a deck with places for them, said plainly; the switch on Start named when it is off. */
+  function noPicsLine(s) {
+    var np = L.noPictures(s.raw);
+    if (!np) return '';
+    return '<p class="note u-small" data-no-pics>' + esc(np.line) + (L.makePicturesOf(s.raw).on ? '' : ' Turn on ‘Make pictures when the deck is short’ on Start, then build again.') + '</p>';
+  }
   /** The main button and the one line under it; `first` (Go to the first one) follows when something needs you. */
   function bAct(button, why, first) { return '<div class="bact">' + button + '<p class="bwhy" data-booth-why>' + why + '</p>' + (first || '') + '</div>'; }
   /** A quiet fold: its name, a short count after it, shut until opened. */
@@ -4963,7 +5173,7 @@ var DeckBooth = (function () {
 
   /** Present and Export together at the top right of Review: one click apart on one screen. Export opens its list of files in place. */
   function reviewTools(s) {
-    var rows = L.exportRows(s.exports, { hostPdf: true });
+    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck });
     var menu = view.exportMenu ? '<div class="expmenu" role="menu" aria-label="Export formats" data-export-menu>' + rows.map(function (r) {
       return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + '</button>';
     }).join('') + '</div>' : '';
@@ -5029,8 +5239,9 @@ var DeckBooth = (function () {
       }).join('') + '</div>' + (ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '');
     } else if (tab === 'confirm') {
       // a picked line that holds its own supply card shows it there: the cards are not drawn twice
-      var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true);
-      panel = top + (lists || (top ? '' : '<p class="note" data-tab-body="confirm">Nothing on this deck waits for you to verify or supply.</p>'));
+      var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true), ngs = L.needsGroups(s.raw);
+      if (ngs) panel = top + '<div data-tab-body="confirm">' + needsPanel(ngs) + lists + '</div>';   // package 34: the engine's list first, grouped; the cards and the confirm list stay under it
+      else panel = top + (lists || (top ? '' : '<p class="note" data-tab-body="confirm">Nothing on this deck waits for you to verify or supply.</p>'));
     } else {
       var ap = s.run.approvals || {}, keys = Object.keys(ap);
       panel = '<div data-tab-body="who"><p class="note u-mb">What a person did to this deck, from its record.</p>' +
@@ -5057,8 +5268,12 @@ var DeckBooth = (function () {
   /** booth-plain: Review's Booth with nothing picked: the deck's state, what needs you (each opens in the Booth), Approve the deck with its reason, folds. */
   function reviewWhole(s, ds, ids, waits) {
     var c = L.confirmList(s.raw), t = L.toSupply(s.raw), rows = [], kinds = { proposal: 'Proposal', figure: 'Figure', slide: 'Slide' };
-    c.items.forEach(function (x) { if (!x.verified) rows.push({ ref: 'confirm:' + x.ref, text: x.text, tag: kinds[x.kind] || '' }); });
-    t.ids.forEach(function (sid) { var x = s.deck.slides[sid] || {}; rows.push({ ref: 'slide:' + sid, text: x.title || x.section || sid, tag: 'To supply' }); });
+    var ng = L.needsGroups(s.raw);   // package 34: the engine's needs-you list, grouped; an older deck reads the confirm list and To supply
+    if (ng) ng.groups.forEach(function (g) { g.items.forEach(function (x) { if (x.ref) rows.push({ ref: x.ref }); }); });
+    else {
+      c.items.forEach(function (x) { if (!x.verified) rows.push({ ref: 'confirm:' + x.ref, text: x.text, tag: kinds[x.kind] || '' }); });
+      t.ids.forEach(function (sid) { var x = s.deck.slides[sid] || {}; rows.push({ ref: 'slide:' + sid, text: x.title || x.section || sid, tag: 'To supply' }); });
+    }
     var chip = !ds ? ['Building', 'plain'] : ds.state === 'approved' ? ['Approved', 'ok'] : ['Draft', 'warn'];
     var button, why;
     if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = 'The deck can be approved once it is built and checked.'; }
@@ -5066,10 +5281,10 @@ var DeckBooth = (function () {
     else { button = '<button type="button" class="bmain" data-booth-main data-approve="deck">Approve the deck</button>'; why = ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.'; }
     var first = waits && rows.length ? '<button type="button" class="bfirst" data-sel="' + esc(rows[0].ref) + '">Go to the first one</button>' : '';
     var held = DB.model(s.raw, null), checks = ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '';
-    return bPlain([bState(chip, ids.length === 1 ? '1 slide' : ids.length + ' slides'), bNeeds(waits, rows), bAct(button, esc(why), first), checks,
+    return bPlain([bState(chip, ids.length === 1 ? '1 slide' : ids.length + ' slides'), ng ? bNeedsGroups(ng) : bNeeds(waits, rows), bAct(button, esc(why), first), checks,
       held && held.reserve.length ? bFold('data-held', 'Held back', String(held.reserve.length), bnote('Kept beside the deck with their sources, not presented.') +
         held.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('')) : '',
-      picLine(),
+      picLine(), noPicsLine(s),
       bHint('Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
   }
   // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
@@ -5277,12 +5492,13 @@ var DeckBooth = (function () {
       '<div class="eyebrow u-mt">Appendix</div><div class="note hint">' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</div>' +
       (ds ? deckSide(s, ds) : '') + '</aside>' +
       '<aside class="stack">' + confirmPanel(s) + '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
-      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.</p>' + unapproved +
-      L.exportRows(s.exports, { hostPdf: true }).map(function (r) {
-        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.note) + '</div></div>' +
+      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved +
+      L.exportRows(s.exports, { hostPdf: true, deck: s.deck }).map(function (r) {
+        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.note) + '</div>' +
+          (r.scope ? '<div class="note u-small" data-pdf-scope>' + esc(r.scope) + '</div>' : '') + '</div>' +
           '<button class="btn sm u-strong" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + '' + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + r.action + '</button></div>';
       }).join('') +
-      '<p class="note rep" data-report><span class="mono eyebrow">Report</span>' + esc(rep.line) + '</p>' +
+      '<p class="note rep" data-report><span class="mono eyebrow">Report</span>' + esc(rep.line) + '</p>' + noPicsLine(s) +
       (supply ? '<div class="callout" data-to-supply>' + supply + (supply > 1 ? ' slides still hold' : ' slide still holds') + ' placeholders. They export as marked text.</div>' : '') +
       (counts.total || counts.supplied ? '<p class="note u-mt u-small" data-sourced>' + counts.verified + ' of ' + counts.total + ' to confirm verified · ' + counts.supplied + ' supplied by you · ' + counts.sourced + ' counted as sourced</p>' : '') +
       '</div></aside></main>';
@@ -5857,8 +6073,15 @@ var DeckBooth = (function () {
       if (!view.appendix && L.appendixOf(s.deck).ids.indexOf(view.slide) >= 0) view.slide = null;
       return render();
     }
+    if (a.needFold) {   // package 34: a group of the Needs you view opened or shut, kept as the page is drawn again
+      var nf = L.NEED_GROUPS.filter(function (g) { return g.key === a.needFold; })[0];
+      if (!nf) return;
+      view.needOpen = view.needOpen || {}; view.needOpen[nf.key] = !needOpen(nf);
+      return render();
+    }
     if (a.tab) {   // one-booth: a view of the Booth (its switch, or Why this slide, which brings a hidden Booth back); what is picked stays picked
       if (!REVIEW_TAB[a.tab]) return;
+      if (a.needOpen && L.NEED_GROUPS.some(function (g) { return g.key === a.needOpen; })) { view.needOpen = view.needOpen || {}; view.needOpen[a.needOpen] = true; view.sel = null; }   // a group from the Booth's Needs you, opened
       view.tab = a.tab; boothSet({ t: 'pick' });
       return render();
     }
@@ -6103,8 +6326,27 @@ var DeckBooth = (function () {
       return { bytes: bytes, type: r.media_type || 'application/octet-stream' };
     });
   }
+  // package 34: the working notes and the coverage, beside the deck and never in the client's file. The engine's own file when it lists
+  // it in exports (fetch_deck_file), else the same file written from the deck the page holds. The notes go as a plain web page (the
+  // host saves html, pdf, pptx and json); the coverage as JSON.
+  var WORKING_FILE = { notes: 'working_notes.md', coverage: 'coverage.json' };
+  function exportWorking(key, s) {
+    if (!(window.clan && window.clan.exportDoc)) { toast('Export needs the Napkin host.'); return; }
+    if (EXPORTING) { toast('An export is already running.'); return; }
+    EXPORTING = true;
+    var base = exportBase(s), ex = s.exports && s.exports[key];
+    var engineHas = !!(ex && typeof ex === 'object' && ex.file && window.clan.apiProxy);
+    toast('Preparing the ' + (key === 'notes' ? 'working notes' : 'coverage') + '…');
+    (engineHas ? fetchDeckFile(WORKING_FILE[key]).then(function (f) { return new TextDecoder('utf-8').decode(f.bytes); })
+      : Promise.resolve(key === 'notes' ? L.workingNotes(s.raw) : L.coverageFile(s.raw))).then(function (text) {
+      var out = key === 'notes' ? window.clan.exportDoc('html', base + '-working-notes', L.workingNotesPage(text, 'Working notes'))
+        : window.clan.exportDoc('json', base + '-coverage', text);
+      return out.then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
+    }).catch(function (e) { toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
+  }
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
+    if (WORKING_FILE[key]) { exportWorking(key, s); return; }
     if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs the Napkin host and the deck builder.'); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
@@ -6119,7 +6361,7 @@ var DeckBooth = (function () {
         return window.clan.exportDoc('pptx', base, btoa(bin)).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
       }
       var html = new TextDecoder('utf-8').decode(f.bytes);
-      return window.clan.exportDoc(key === 'pdf' ? 'pdf' : 'html', base, html).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
+      return window.clan.exportDoc(key === 'pdf' ? 'pdf' : 'html', base, key === 'pdf' ? L.printPresentedOnly(html) : html).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
     }).catch(function (e) { toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
   }
   // The shell's Export (the OS bar's Save, PDF) offers the job to the app first: claim it and print the deck, not this screen.

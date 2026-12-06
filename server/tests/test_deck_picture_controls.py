@@ -60,3 +60,18 @@ def test_fetch_deck_file_hands_the_app_the_pictures_view(deck, monkeypatch):
     assert st == 200, body
     assert json.loads(base64.b64decode(body["result"]["data_b64"]))["line"].startswith("Pictures: 6 places")
     assert body["result"]["media_type"] == "application/json" and fake.gets[0].endswith("/pictures.json")
+
+
+def test_fetch_deck_file_hands_the_app_the_working_files(deck, monkeypatch):
+    """The working notes and the coverage the engine keeps beside the deck (never in the client's file) are files the app may ask for."""
+    clan = Host(data=deck_data(), schema=SCHEMA).clan()
+    for name, media, raw in (("coverage.json", "application/json", b'{"rows": [], "answered": 0, "open": 0}'),
+                             ("working_notes.md", "text/markdown; charset=utf-8", b"# Working notes")):
+        fake = use(monkeypatch, FileEngine(body=raw))
+        st, body = post(deck, "fetch_deck_file", {"name": name}, clan)
+        assert st == 200, body
+        assert base64.b64decode(body["result"]["data_b64"]) == raw and body["result"]["media_type"] == media
+        assert fake.gets == [fake.gets[0]] and fake.gets[0].endswith("/" + name) and body["change"] is None
+    for bad in ("working_notes.html", "coverage.json/../deck.json", "notes.md"):
+        st, _ = post(deck, "fetch_deck_file", {"name": bad}, clan)
+        assert st == 400, bad
