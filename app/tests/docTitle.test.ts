@@ -18,12 +18,10 @@ test('a spin-off is called after its source, with what it is', () => {
   assert.equal(spinoffTitle('Ferryman Light launch · Research', RESEARCH, BRIEF), 'Ferryman Light launch · Brief', 'never one kind after another')
 })
 
-test('a Territories spin-off is called after its source, from a brief or from research', () => {
+test('Territories was removed: nothing is spun off into it, and its old documents (in Trash) still say what they were', () => {
   const T = 'ie.napkin.territories'
-  assert.equal(spinoffTitle('Linea: Weekend by Rail', BRIEF, T), 'Linea: Weekend by Rail · Territories')
-  assert.equal(spinoffTitle('Linea · Research', RESEARCH, T), 'Linea · Territories')
-  assert.equal(spinoffTitle('Linea · Territories', BRIEF, T), 'Linea · Territories', 'never one kind after another')
-  assert.deepEqual(docTitle('Territories', T, 'Territories'), { text: 'New territories', untitled: true })
+  assert.equal(spinoffTitle('Linea: Weekend by Rail', BRIEF, T), null)
+  assert.deepEqual(docTitle('Territories', T), { text: 'New territories', untitled: true })
 })
 
 test('an Ideation spin-off is called after its source; a new board is a New board', () => {
@@ -43,9 +41,9 @@ test('a source with no title of its own, or a tool with no word, is left to the 
 })
 
 test('a deck or a production says what it is, so two made from one source never share a name (os-bar-portals)', () => {
-  const T = 'ie.napkin.territories', DECK = 'ie.napkin.deck-maker', PROD = 'ie.napkin.production'
-  assert.equal(spinoffTitle('Copperell Refill · Territories', T, DECK), 'Copperell Refill · Deck')
-  assert.equal(spinoffTitle('Copperell Refill · Territories', T, PROD), 'Copperell Refill · Production')
+  const I = 'ie.napkin.ideation', DECK = 'ie.napkin.deck-maker', PROD = 'ie.napkin.production'
+  assert.equal(spinoffTitle('Copperell Refill · Ideation', I, DECK), 'Copperell Refill · Deck')
+  assert.equal(spinoffTitle('Copperell Refill · Ideation', I, PROD), 'Copperell Refill · Production')
   assert.equal(spinoffTitle('Copperell Refill launch', BRIEF, DECK), 'Copperell Refill launch · Deck')
   assert.equal(spinoffTitle('Copperell Refill · Production', PROD, DECK), 'Copperell Refill · Deck', 'never one kind after another')
 })

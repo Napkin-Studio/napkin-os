@@ -21,7 +21,9 @@ import { scopeOf } from '../../../model/scope'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = () => new Uint8Array(readFileSync(join(here, '../../../../../clan-store/test/fixtures/brief-spun-off.clan')))
-const example = (): Record<string, unknown> => JSON.parse(readFileSync(join(here, '../../../../../../app/templates/territories/example/data.json'), 'utf8'))
+// The Territories example document (Linea), kept here when the Territories tool and its template were removed
+// (features/territories-removal.clan): projects made from Territories before then still carry a document of this shape.
+const example = (): Record<string, unknown> => JSON.parse(readFileSync(join(here, 'territories.example.json'), 'utf8'))
 const TERR_ID = '3f9c2d10-7a41-4b6e-9d52-0c8e1a7b5f33'
 const SHA = 'a'.repeat(64)
 

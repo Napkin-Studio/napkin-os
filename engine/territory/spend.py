@@ -1,4 +1,4 @@
-"""The one place Territories adds up what a run costs (feature territories-costs).
+"""The one place the engine adds up what a step costs (feature territories-costs).
 
 Prices come from the shared table (engine/price_table.py), never from a constant here. Spend reaches people only as entries in the
 document's decision history (``Spend.decisions``) and in the middleware's run log (``on_line``); it is never a member of the document

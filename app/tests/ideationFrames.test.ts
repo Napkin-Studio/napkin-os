@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Territories Make pictures (territories-pictures-frames): the button on the route's Pictures line, the confirm (count from the engine's card,
+// Ideation's Make pictures, carried from Territories (territories-pictures-frames; Territories itself was removed,
+// features/territories-removal.clan): the button on the route's Pictures line, the confirm (count from the engine's card,
 // or its refusal and no Make), a held picture and its Needs you window. Every move is a request to the engine's steps; no price is shown anywhere.
 
 import assert from 'node:assert/strict'
@@ -12,7 +13,7 @@ import vm from 'node:vm'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
-const dir = new URL('templates/territories/', root)
+const dir = new URL('templates/ideation/', root)
 const html = readFileSync(new URL('index.html', dir), 'utf8')
 const block = (id: string) => new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`).exec(html)![1]
 const sphereDir = new URL('templates/shared/agent-sphere/', root)
@@ -20,7 +21,7 @@ const engine = `(function (window) {\n${['finish.js', 'agent-view.js', 'extra.js
 const helper = /<script>([\s\S]*?var NapkinSource[\s\S]*?)<\/script>/.exec(readFileSync(new URL('templates/shared/source-card.html', root), 'utf8'))![1]
 
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const both = vm.runInNewContext(`${engine}${helper}\n${block('territories-logic')};\n${block('territories-world-logic')};\n${block('territories-pictures-logic')}; ({ L: TerritoriesLogic, W: TerritoriesWorld, P: TerritoriesPictures })`) as { L: Doc; W: Doc; P: Doc }
+const both = vm.runInNewContext(`${engine}${helper}\n${block('ideation-layout')};\n${block('ideation-logic')};\n${block('ideation-world-logic')};\n${block('ideation-pictures-logic')}; ({ L: IdeationLogic, W: IdeationWorld, P: IdeationPictures })`) as { L: Doc; W: Doc; P: Doc }
 const { L, W, P } = both
 const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, dir), 'utf8')) as Doc
 const plain = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
@@ -28,9 +29,11 @@ const H = (n: number) => String(n).repeat(64).slice(0, 64)
 const eq = (a: unknown, b: unknown, m?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m)
 const ENV = { me: { name: 'Shrey' } }
 
+/** Greenlight with nothing greenlit or sent yet: Ideation's finished board before anyone pressed Greenlight. */
+const open = (): Doc => ({ ...json('example/data.json'), greenlit: [], sends: [] })
 
 function doc(): Doc {
-  const d = json('example/states/greenlight_open.json')
+  const d = open()
   d.greenlit = ['t_started', 't_sunday'].map(id => ({ territory_id: id, by: 'Shrey', at: '2026-11-23T10:00:00Z', rests_on_derived: [], derived_resolution: 'verified' }))
   return d
 }
@@ -48,7 +51,7 @@ test('the button is on the Pictures line of a greenlit developed route with sket
   // pictures off in this workspace (frames_status says so): Make pictures is off, with why beside it, before anyone presses it (live test T6)
   const off = W.worldBody(d, { picsOff: true }, t) as string
   assert.match(off, /<button type="button" class="btn-rect pic-make" disabled>Make pictures<\/button><span class="why lock">Pictures are not switched on in this workspace\.<\/span>/)
-  const ungreen = W.worldBody(d, {}, route(d, 't_small')) as string
+  const ungreen = W.worldBody(d, {}, route(d, 't_passenger')) as string
   assert.doesNotMatch(ungreen, /Make pictures/, 'small is developed but not greenlit')
   assert.doesNotMatch(L.dialogFor('route:t_started', d).html, /Make pictures/, 'the route window has no button')
   const made = doc(); Object.assign(route(made).pictures[0], { kind: 'frame', sha256: H(1), image: 'sha256:' + H(1), rights: 'generated' })
@@ -124,7 +127,7 @@ test('frames_status becomes the page\'s held list and the places a picture canno
 })
 
 test('the page asks, makes and approves only through the engine\'s steps and keeps no price in its words', () => {
-  const src = html.slice(html.indexOf('id="territories-pictures-logic"'), html.indexOf('id="territories-exports-logic"'))
+  const src = html.slice(html.indexOf('id="ideation-pictures-logic"'), html.indexOf('id="ideation-exports-logic"'))
   const words = [...src.matchAll(/'([^'\n]{12,})'/g)].map((m: RegExpMatchArray) => m[1]).filter((w: string) => /^[A-Z]/.test(w))
   for (const w of words) assert.doesNotMatch(w, /\$|€|£|\busd\b|\bprice\b|credits?\b/i, w)
   assert.match(src, /ask: 'frames', approve: 'frames_approve', leave: 'frames_leave', status: 'frames_status'/)
@@ -194,7 +197,7 @@ test('frames the check refused are listed with the engine\'s reason and Try agai
   const on = plain(W.worldBody(d, { frames: f }, route(d)) as string).replace(/&#39;/g, "'")
   assert.match(on, /2 pictures could not be made: the words planned for them cannot go to a picture model \(f1: 'one' is a number in words; f3: 'unhurried' is not on the allowed word list\)\. Try again/)
   assert.match(W.worldBody(d, { frames: f }, route(d)) as string, /data-pic-retry="t_started"/)
-  assert.doesNotMatch(plain(W.worldBody(d, { frames: f }, route(d, 't_small')) as string), /could not be made/, 'only on its own route')
+  assert.doesNotMatch(plain(W.worldBody(d, { frames: f }, route(d, 't_passenger')) as string), /could not be made/, 'only on its own route')
   const busy = W.worldBody(d, { frames: f, mk: { tid: 't_started', state: 'asking' } }, route(d)) as string
   assert.match(busy, /data-pic-retry="t_started" disabled><span class="spin-s"[^>]*><\/span>Asking…/)
 })

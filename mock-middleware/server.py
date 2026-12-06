@@ -87,8 +87,6 @@ REGISTRY = {
     "start_campaign": {"task": "start_campaign", "versions": {1: "1.0"}},
     "answer_question": {"task": "answer_question", "versions": {1: "1.0"}},
     "compose_report": {"task": "compose_report", "versions": {1: "1.0"}},
-    "run_territories": {"task": "run_territories", "versions": {1: "1.0"}},
-    "fetch_territories_file": {"task": "fetch_territories_file", "versions": {1: "1.0"}},
     "run_ideation": {"task": "run_ideation", "versions": {1: "1.0"}},
     "fetch_ideation_file": {"task": "fetch_ideation_file", "versions": {1: "1.0"}},
     "brand_identify": {"task": "brand_identify", "versions": {1: "1.0"}},
@@ -102,8 +100,6 @@ BUILTIN_PIPELINE = {
     "start_campaign": "start_campaign@1",
     "answer_question": "answer_question@1",
     "compose_report": "compose_report@1",
-    "run_territories": "run_territories@1",
-    "fetch_territories_file": "fetch_territories_file@1",
     "run_ideation": "run_ideation@1",
     "fetch_ideation_file": "fetch_ideation_file@1",
     "brand_identify": "brand_identify@1",
@@ -2523,18 +2519,6 @@ def compose_report_task(doc, base, clan, handler):
                      "messages": [{"id": mid, "text": text, "stage": "report"}]}, change, hits)
 
 
-def run_territories_stub(doc, handler, inp):
-    """run_territories@1 (middleware-api.md §13): the real one runs engine/territory in the middleware. This stand-in runs nothing and says so: a
-    finished job, no change, and a summary that names what it is, so a screen wired to it shows the honest "nothing happened" and never a made-up run."""
-    t = iso(_dt.datetime.now(_dt.timezone.utc))
-    step = inp.get("step") or "run"
-    job = {"id": "job_" + _digest(SCOPE, doc, "run_territories", step, next(_SEQ)).hex()[:20], "state": "done", "progress": {"done": 1, "total": 1},
-           "stage": step, "question": None, "started_at": t, "finished_at": t, "error": None}
-    return envelope("run_territories", handler, job,
-                    {"summary": "The mock middleware does not run Territories: nothing was done and the document is unchanged. Run the real middleware to explore.",
-                     "step": step}, None, [])
-
-
 # ---------------------------------------------------------------------------
 # run_ideation@1 (docs/contracts/ideation.md §5): a stand-in for the board steps
 # ---------------------------------------------------------------------------
@@ -2543,7 +2527,7 @@ def run_territories_stub(doc, handler, inp):
 # so a screen can be wired and tested without a model: one decision per card or theme (kind edit, agent run_ideation@1.0/<agent key>, targets
 # <doc>#board.ideas.<id>), a proposal (action propose, proposed_value) where a person placed a card or named a theme, and the job status's
 # agent and reading. Every card it writes says it came from the stand-in. The campaigns, the worlds and the quick moves are not stood in: a
-# finished job, no change, a summary that says so (as run_territories' stand-in does).
+# finished job, no change, a summary that says so.
 
 IDEA_AGENTS = ("core", "feel", "opposite", "adjacent", "outside")
 IDEA_PUSH_AGENT = {"opposite": "opposite", "next": "adjacent", "rival": "review", "words": "core"}
@@ -2770,11 +2754,9 @@ def handle(body: dict) -> dict:
         return answer_question(doc, clan, inp)
     if task == "compose_report":
         return compose_report_task(doc, base, clan, handler)
-    if task == "run_territories":
-        return run_territories_stub(doc, handler, inp)
     if task == "run_ideation":
         return run_ideation_stub(doc, base, clan, handler, inp)
-    if task in ("fetch_territories_file", "fetch_ideation_file"):
+    if task == "fetch_ideation_file":
         raise TaskError(503, "not_built", "Exports are not built yet, so there is no file to download. (The mock middleware makes no files.)")
     if task == "extract_ask":
         result, change, hits = run_extract(doc, base, clan, inp, handler)

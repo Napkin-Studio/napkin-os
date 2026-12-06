@@ -23,12 +23,206 @@ import copy
 import json
 import sys
 
-from territory import contract, example_build as tx
+from territory import contract
 
 T0 = "2026-12-04T09:00:00Z"
 BOARD_AT = "2026-12-04T09:{:02d}:00Z"
 BUILD_AT, GREEN_AT, SEND_AT = "2026-12-04T10:05:00Z", "2026-12-04T11:10:00Z", "2026-12-04T11:20:00Z"
 SEED = contract.IDEATION_TEMPLATE / "seed.json"
+
+
+# ---------------------------------------------------------------- the Linea sample (Territories' example, carried here when Territories was removed)
+
+BRIEF_ID = "5b0d3a7e-4c1f-4e2a-9a55-1d6c0f2b7e11"
+RESEARCH_ID = "a91c64f2-7d3b-4b8e-8f10-3e5d2c9a6b47"
+
+BRIEF = {
+    "background": "Linea runs weekend trains from Dublin to Galway and wants more couples and families to take them.",
+    "objectives": "Lift weekend return bookings by 12% over the summer.",
+    "audience": "Couples and young families in Dublin who drive west two or three weekends a year and arrive tired.",
+    "insight": "A drive is a job somebody has to do. A train journey is time somebody gives back to you.",
+    "smp": "The weekend starts when you sit down.",
+    "desired_response": "Think the train is quicker than I assumed. Feel the trip is part of the break. Book a weekend return.",
+    "tone_world_assets": "Warm, wry, never preachy.",
+    "mandatories": "Weekend return fare. No anti-car tone (shared regional partners).",
+}
+
+FACTS = [  # key, id, text value, unit, source
+    ("f_ROUTE0412", "route.time_gap", "By car 2h 35m on a Saturday morning; by train 2h 20m.", "text"),
+    ("f_TIRED0418", "weekend.arriving_tired", "61% of weekend travellers name arriving tired as the worst part of the trip.", "text"),
+    ("f_DRIVER0431", "household.one_driver", "In 4 of 5 households one person does every weekend drive.", "text"),
+    ("f_FARE00440", "fare.two_or_more", "For two or more people a weekend return costs less than fuel and parking for the same trip.", "text"),
+    ("f_BOOK00447", "booking.late", "38% of weekend trips are booked fewer than 48 hours ahead.", "text"),
+    ("f_CLIMATE450", "climate.deciding", "Climate is a deciding factor for 11% of weekend travellers.", "text"),
+]
+FINDINGS = [  # id, statement, cites, status
+    ("fi_NOTALK003", "Families describe the drive as the part where nobody talks. The default driver quietly resents the role.", ["f_DRIVER0431", "f_TIRED0418"], "proposed"),
+    ("fi_RIVALS005", "Rivals' ads show the destination, never the journey.", ["f_ROUTE0412"], "verified"),
+    ("fi_FARE00007", "People overestimate the rail fare by about 40%.", ["f_FARE00440"], "proposed"),
+    ("fi_SPONT0009", "Spontaneous trips are the ones people remember best.", ["f_BOOK00447"], "proposed"),
+]
+
+#: The idea group each sample route is filed under (what its card showed as its chip).
+ROUTE_THEMES = {"t_started": "the weekend starts early", "t_sunday": "the way home", "t_passenger": "car guilt", "t_mixtape": "the journey as the treat"}
+
+
+def pal(bg, ink, acc, soft):
+    return {"bg": bg, "ink": ink, "acc": acc, "soft": soft}
+
+
+def tf(font, weight, italic):
+    return {"font": font, "weight": weight, "italic": italic}
+
+
+# key, name, thought, why, crew, distance, evidence, tier, rank, marks, status, state, risks, + world args
+ROUTES = [
+    dict(key="started", id="t_started", name="Already Started", thought="The weekend doesn't start at the hotel. It starts at Platform 4.",
+         why="The brief says the weekend starts when you sit down; this route makes that the whole story.", crew="cr_core", d=.22, ev=["f_TIRED0418"],
+         tier="safe", rank=1, marks=(5, 4, 1), blind=(5, 4, 4, 4, 5, 4, 5), state="developed", status="live",
+         risks=["SkyHop's 'The holiday starts at the gate' is close. Rail has to own the stronger version: two hours, not fifty minutes."],
+         pal=pal("#F4B942", "#1D1B4C", "#FFF6E0", "#E3962B"), type=tf("newsreader", 600, True),
+         H=("Platform 4. Weekend already in progress.", "THE WEEKEND LEFT AT 9:05.", "Somewhere past Kildare, the week lets go of you.", "YOUR WEEKEND STARTS NOW. NOT IN GALWAY. NOW."),
+         lines=["Out-of-office: on.", "Seat 14B. Day one of two.", "Kettle on at Portarlington.", "Weekend status: underway."],
+         sc4=["platform", "window", "table", "arrival"], scenes=dict(story="window", poster="platform", seat="table", email="arrival"),
+         tv=["Platform 4, 9:04. A woman checks the board and smiles.", "She sits. The out-of-office pings on. SFX: a long exhale.",
+             "Tea, crisps, a paperback opened for the first time since March.", "Super: The weekend starts when you sit down."],
+         radio=[("SFX", "Station ambience. A departure chime."), ("VO", "At 9:05 this morning, Aoife's weekend started."), ("SFX", "Doors close. A long, happy exhale."),
+                ("VO", "Not in Galway. Not at the hotel. Right here, in seat 14B."), ("VO", "Linea. The weekend starts when you sit down. Weekend returns from 29 euro.")],
+         social="POV: you're twenty minutes into the weekend and you haven't left Dublin yet.", seat="Congratulations. You are now on your weekend.",
+         crm=["Your weekend leaves at 9:05", "Seat 14B is free. Bring the book you keep meaning to start."],
+         music="Warm acoustic guitar, unhurried, like a Saturday-morning radio show.", sonic="The doors' two-note chime, slowed down into a sigh.",
+         refs=["Golden-hour documentary photography", "Station-takeover typography"], no=["Sunsets-and-strings tourism films", "Models pointing out of windows"],
+         dial=(65, 35, 55, 40)),
+    dict(key="sunday", id="t_sunday", name="Sunday Night, Sorted", thought="The best part of the train is the trip home. Sunday evening, no traffic, no dread.",
+         why="Most campaigns sell the way out. Nobody sells the way home.", crew="cr_feel", d=.42, ev=["f_TIRED0418"], tier="stretch", rank=3, marks=(4, 5, 1),
+         blind=(4, 5, 4, 4, 4, 3, 4), state="developed", status="live", risks=["The weekend-return fare has to be clear or it reads as a one-way message."],
+         pal=pal("#1E2140", "#F1ECFF", "#F7C873", "#3A3F75"), type=tf("newsreader", 400, False),
+         H=("Sunday, 7pm. Nobody is merging.", "NO SUNDAY TRAFFIC. NONE.", "Come home rested. It turns out that's allowed.", "THE BEST PART OF THE WEEKEND IS THE WAY HOME."),
+         lines=["Home by 9:40. Somehow rested.", "The Sunday dread, cancelled.", "Monday can wait in Mullingar."],
+         sc4=["road", "night", "window", "home"], scenes=dict(story="road", poster="night", seat="window", email="home"),
+         tv=["A motorway at dusk: a river of red brake lights.", "Pull back. We're watching it from a lit train window.",
+             "A couple share headphones. Nobody checks the time.", "Super: Sunday, sorted."],
+         radio=[("SFX", "A car radio traffic report, fading."), ("RADIO", "Tailbacks of eight kilometres on the M6."), ("SFX", "It fades to quiet. A page turns."),
+                ("VO", "Sunday, 7pm. You're on the train. None of that is your problem."), ("VO", "Linea. Sunday, sorted. Weekend returns from 29 euro.")],
+         social="The M6 at 7pm vs carriage C at 7pm. Swipe.", seat="You'll be home by 9:40. Rested, apparently.",
+         crm=["Sunday 7pm: the motorway is bad. You won't care.", "Your return leaves Galway at 17:25. Window seats left."],
+         music="Slow piano, late-night radio, a little hush.", sonic="A soft rail click that settles like a heartbeat.",
+         refs=["Night photography of lit windows", "Late-night radio idents"], no=["Melancholy for its own sake", "Showing delays or crashes"], dial=(72, 20, 80, 30)),
+    dict(key="passenger", id="t_passenger", name="Passenger Seat", thought="For once, the person who always drives gets to be a passenger.",
+         why="One person does every drive; this gives them the weekend off.", crew="cr_opposite", d=.46, ev=["f_DRIVER0431", "fi_NOTALK003"], tier="stretch", rank=2,
+         marks=(4, 5, 2), blind=(5, 4, 4, 5, 4, 4, 4), state="developed", status="live",
+         risks=["Rests partly on a finding the agent derived and nobody has verified yet.", "Must not mock drivers (partners' no-anti-car rule)."],
+         pal=pal("#D7F25A", "#10291C", "#FF5B35", "#A9CC2E"), type=tf("geist_extra_bold", 800, False),
+         H=("For once, Dad gets the window.", "DESIGNATED DRIVER: NOBODY.", "This weekend, the one who always drives gets to look out the window.", "EVERYBODY'S A PASSENGER."),
+         lines=["Hands off the wheel. Hands on the crisps.", "Sat nav: retired.", "Nobody has to find parking.", "Mam's turn to nap."],
+         sc4=["car", "window", "sleep", "arrival"], scenes=dict(story="sleep", poster="window", seat="sleep", email="car"),
+         tv=["Last year. Dad at the wheel. Four hours, one wrong turn, total silence.", "This year. Dad at the window, eyes wide like a kid.",
+             "Twenty minutes later he's asleep, mouth open. The family takes a photo.", "Super: Everybody's a passenger."],
+         radio=[("SFX", "An indicator ticking. A sigh from the driver's seat."), ("KID", "Are we nearly there?"), ("DAD", "Silence."),
+                ("VO", "This weekend, give the driver the weekend off."), ("SFX", "Train chime. Dad laughing at something out the window."),
+                ("VO", "Linea. Everybody's a passenger. Weekend returns from 29 euro.")],
+         social="Tag the person who always drives. They've earned this one.", seat="Driver's seat: unavailable. Enjoy the view.",
+         crm=["Give the driver the weekend off", "Four tickets, one table, zero arguments about the motorway."],
+         music="Bouncy brass and a snare drum, sitcom energy.", sonic="A car horn that bends into the train chime.",
+         refs=["Observational sitcom", "Phone-shot family videos"], no=["Mocking drivers", "Any crash or danger imagery"], dial=(20, 78, 25, 60)),
+    dict(key="mixtape", id="t_mixtape", name="Weekend Mixtape", thought="Every route west gets its own playlist. The train is the opening track of the weekend.",
+         why="Borrows the mixtape's ritual: the journey is the first song.", crew="cr_adjacent", d=.74, ev=["x_AUDIOB0005", "f_BOOK00447"], tier="stretch", rank=6,
+         marks=(4, 4, 2), blind=(4, 4, 4, 4, 4, 3, 3), state="developed", status="live", risks=["Music licensing for the playlists is an open question for the client."],
+         pal=pal("#141414", "#FBE3F2", "#FF4FA3", "#3A2A35"), type=tf("newsreader", 600, True),
+         H=("Side A: Dublin to Galway. 2h 20m.", "SIDE A. NO SKIPPING.", "The first track of the weekend is the 9:05.", "PRESS PLAY ON PLATFORM 4."),
+         sc4=["platform", "window", "table", "home"], dial=(45, 60, 60, 55)),
+]
+
+
+def _world(r: dict) -> dict:
+    H = r["H"]
+    sc4 = r["sc4"]
+    lines = r.get("lines") or [H[0], H[2]]
+    tv = r.get("tv") or ["Open on the journey, not the destination.", "A small moment on board.", "The weekend arrives early.", f"Super: {H[0]}"]
+    scenes = r.get("scenes") or dict(story=sc4[1], poster=sc4[0], seat=sc4[2], email=sc4[3])
+    return {
+        "palette": r["pal"], "type": r["type"], "headlines": dict(zip(("wq", "wl", "sq", "sl"), H)), "lines": lines,
+        "tv": [{"scene": s, "text": t} for s, t in zip(sc4, tv)],
+        "radio": [{"voice": v, "text": t} for v, t in (r.get("radio") or [("SFX", "A departure chime."), ("VO", H[2]), ("VO", f"Linea. {H[0]} Weekend returns from 29 euro.")])],
+        "social": r.get("social") or H[2], "seat": r.get("seat") or H[0], "crm": r.get("crm") or [H[0], "Weekend returns from 29 euro."],
+        "music": r.get("music") or "A sound brief is still to be written.", "sonic": r.get("sonic") or "A sound brief is still to be written.",
+        "refs": r.get("refs") or ["A reference is still to be chosen."], "not": r.get("no") or ["A 'not this' note is still to be written."],
+        "scenes": scenes, "dial": dict(zip(("tone", "energy", "register", "brand"), r["dial"]))}
+
+
+def _pictures(r: dict, w: dict) -> list[dict]:
+    out = []
+    for i, f in enumerate(w["tv"]):
+        out.append({"id": f"pic_{r['key']}_tv{i + 1}", "touchpoint": "tv", "scene": f["scene"], "kind": "sketch"})
+    for tp in ("story", "poster", "seat", "email"):
+        out.append({"id": f"pic_{r['key']}_{tp}", "touchpoint": tp, "scene": w["scenes"][tp], "kind": "sketch"})
+    return out
+
+
+def _checks(r: dict) -> list[dict]:
+    k = r["key"][:6]
+    derived = [c for c in r["ev"] if c.startswith("fi_") and c in ("fi_NOTALK003", "fi_FARE00007", "fi_SPONT0009")]
+    cks = [{"id": f"ck_{k}1", "kind": "proposition", "status": "ok", "text": "One thought, and it says the weekend starts when you sit down.", "cite": ["brief:smp"]},
+           {"id": f"ck_{k}2", "kind": "mandatory", "status": "warn" if r.get("mandatory_warn") else "ok",
+            "text": "Close to the no-anti-car mandate: the motorway is the character, never the car." if r.get("mandatory_warn") else "Keeps the weekend return fare and never turns on the car.",
+            "cite": ["brief:mandatories"]},
+           {"id": f"ck_{k}3", "kind": "evidence", "status": "warn" if derived else ("ok" if r["ev"] else "fail"),
+            "text": "Rests on a finding the agent derived; nobody has verified it." if derived else ("Rests on checked evidence." if r["ev"] else "Rests on no evidence."),
+            "cite": r["ev"][:3]},
+           {"id": f"ck_{k}4", "kind": "judge", "status": "ok", "text": f"The blind judge ranked it number {r['rank']}."}]
+    if r.get("rival_warn"):
+        cks.append({"id": f"ck_{k}5", "kind": "rival", "status": "warn", "text": "A rival line is near this thought; own it with the two-hour journey."})
+    return cks
+
+
+def _territory(r: dict) -> dict:
+    t = {"id": r["id"], "name": r["name"], "thought": r["thought"], "why": r["why"], "mood": "", "references": [], "risks": r["risks"],
+         "sketch": r["thought"], "tension": r["why"], "tier": r["tier"], "band": contract.band_of(r["d"]), "distance": r["d"], "crew": r["crew"],
+         "origin": {"kind": "crew", "from": [r["crew"]]}, "state": r["state"], "status": r["status"], "evidence": r["ev"], "ready": r["state"] == "developed"}
+    if r.get("kill_reason"):
+        t["kill_reason"] = r["kill_reason"]
+    if r["id"] in ROUTE_THEMES:
+        t["theme"] = ROUTE_THEMES[r["id"]]
+    if r["state"] == "developed":
+        w = _world(r)
+        t["world"] = w
+        t["marks"] = dict(zip(("fit", "ownable", "risk"), r["marks"]))
+        dims = dict(zip(("fit", "truth", "ownability", "distinct", "travel", "fame", "assets"), r["blind"]))
+        t["blind"] = {"total": sum(r["blind"]), "of": 35, "by_dimension": dims, "advisory": True}
+        t["rank"] = r["rank"]
+        t["checks"] = _checks(r)
+        t["pictures"] = _pictures(r, w)
+    return t
+
+
+def _found_only(t: dict) -> dict:
+    t = copy.deepcopy(t)
+    t["state"] = "found"
+    t["ready"] = False
+    for k in ("world", "marks", "blind", "rank", "checks", "pictures"):
+        t.pop(k, None)
+    return t
+
+
+def facts() -> dict:
+    rows = []
+    for i, (fid, key, text, unit) in enumerate(FACTS):
+        rows.append({"id": fid, "entity": "brand/linea", "key": key, "value": text, "unit": unit, "as_of": "2026-10-01", "retrieved_at": "2026-11-10",
+                     "sources": [f"src_linea{i + 1:02d}"], "confidence": "high", "licence": "open", "status": "active", "decision": f"d_PIN{i + 1:05d}",
+                     "pinned_at": "2026-11-10T12:00:00Z", "pin_reason": "Evidence for the weekend brief.", "version": 1,
+                     "origin": f"fact://brand/linea/{key}@1"})
+    return {"facts": rows}
+
+
+def findings() -> dict:
+    rows = []
+    for i, (fid, text, cites, status) in enumerate(FINDINGS):
+        r = {"id": fid, "statement": text, "cites": cites, "method": "synthesis", "status": status, "derived_by": "synthesis@1", "confidence": "medium",
+             "derived_at": "2026-11-12T12:00:00Z", "decision": f"d_FIND{i + 1:04d}"}
+        if status == "verified":
+            r["verification"] = {"decision": "d_VERIFY001", "by": "human:Shrey", "at": "2026-11-12T15:00:00Z"}
+        rows.append(r)
+    return {"findings": rows}
 
 
 def mint(kind: str, seed: str) -> str:
@@ -157,11 +351,11 @@ def _theme(order: int, key: str, name: str, line: str, rests_on: list, named_by:
 
 
 def _campaign(theme: str, key: str, rank: int) -> dict:
-    r = copy.deepcopy(next(x for x in tx.ROUTES if x["key"] == key))
+    r = copy.deepcopy(next(x for x in ROUTES if x["key"] == key))
     r["rank"] = rank
     if key in EVIDENCE:
         r["ev"] = EVIDENCE[key]
-    t = tx._territory(r)
+    t = _territory(r)
     t["crew"] = "cr_room"
     t["origin"] = {"kind": "board", "theme": TH[theme]}
     t["theme"] = next(name for k, name, *_ in THEMES if k == theme)[:40]
@@ -189,9 +383,9 @@ def final() -> dict:
     held = ID[HELD]
     return {
         "schema_version": 1, "title": "Linea: Weekend by Rail",
-        "upstream": {tx.BRIEF_ID: tx.BRIEF, tx.RESEARCH_ID: {"campaign": {"name": "Linea: Weekend by Rail"}}},
+        "upstream": {BRIEF_ID: BRIEF, RESEARCH_ID: {"campaign": {"name": "Linea: Weekend by Rail"}}},
         "focus": {"sources": [{"id": f"brief:{k}", "in_play": True} for k in ("smp", "insight", "audience", "desired_response", "mandatories", "tone_world_assets")]
-                  + [{"id": f[0], "in_play": True} for f in tx.FACTS] + [{"id": f[0], "in_play": f[0] != "fi_FARE00007"} for f in tx.FINDINGS],
+                  + [{"id": f[0], "in_play": True} for f in FACTS] + [{"id": f[0], "in_play": f[0] != "fi_FARE00007"} for f in FINDINGS],
                   "insights": [dict(id=i, kind=k, text=t, evidence=e, strength=s, by="engine", rank=n + 1, **({"derived": True} if set(e) & DERIVED else {}))
                                for n, (i, k, t, e, s) in enumerate(INSIGHTS)]},
         "crew": copy.deepcopy(CREW),
@@ -266,7 +460,7 @@ def states(d: dict) -> dict[str, dict]:
     out["themed"] = t
     # built: one campaign for each theme, still thoughts; develop (worlds, checks, the blind judge) is running
     b = copy.deepcopy(d)
-    b["territories"] = [tx._found_only(c) for c in b["territories"]]
+    b["territories"] = [_found_only(c) for c in b["territories"]]
     for c in b["territories"]:
         c.pop("rank", None)
     b.update({"greenlit": [], "asks": [], "sends": []})
@@ -280,7 +474,7 @@ def states(d: dict) -> dict[str, dict]:
 
 def build() -> dict[str, dict]:
     d = final()
-    files = {"data": d, "facts": tx.facts(), "findings": tx.findings()}
+    files = {"data": d, "facts": facts(), "findings": findings()}
     files.update({f"states/{k}": v for k, v in states(d).items()})
     for f in files.values():
         # The board's look is a top-level appearance member (board_look), so dragging a card rolls into one entry.

@@ -1,4 +1,4 @@
-"""Territories to the Production tool: the destination ``production-tool`` of ``send_routes`` (feature territories-spinoff-out-production).
+"""Ideation to the Production tool (built for Territories): the destination ``production-tool`` of ``send_routes`` (feature territories-spinoff-out-production).
 
 Production is a library app like Brief Maker (features/production-in-library.clan), so this is the same hand-off as to Deck Maker and no
 other: the middleware cannot make a document, only the host can (``spinoff_document``, the Continue in a person sees in the bar). The send

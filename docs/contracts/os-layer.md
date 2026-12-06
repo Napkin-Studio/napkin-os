@@ -662,7 +662,7 @@ the relay's `/clan*` and `/projects*` routes answered 410 `gone` for one release
 (404).
 
 **Into Production.** The generic `POST /api/t/{t}/d/{doc}/spinoff {"app_id":"ie.napkin.production"}` is used
-for a brief, research or territory source. Production declares which sources it accepts and sets
+for a brief, research or Ideation source. Production declares which sources it accepts and sets
 `spinoff.upstream: true`, so the source's whole data and decisions arrive under `data.upstream.<source doc id>`
 (§5.1 to 5.3) and its pictures as links by sha256. The new document's `source_uri` is
 `doc:<source doc id>@<source version>`, the client of the source is the client of the new document, and a

@@ -5,7 +5,8 @@ gate-2 screen's payload and on the built slides (a field that travels and is rea
 runs the real ``run_deck`` live with the model stubbed, through all three gates, and checks that no model is asked for stage c, that the sent routes
 are gate 2's territories with the judge's first pre-picked, and that the person's pick changes the route the idea is written from.
 
-The document is the Territories tool's own greenlight fixture (invented brand Linea): ``app/templates/territories/example/states/greenlight_open.json``.
+The document is the Territories tool's own greenlight fixture (invented brand Linea), kept beside this test since Territories was removed
+(features/territories-removal.clan): a Deck made from one before then still reads it, and an Ideation board sends the same shape.
 """
 from __future__ import annotations
 
@@ -19,8 +20,7 @@ import pytest
 from deck import assemble, from_territory as ft, inputs, profiles, server, spec, stages
 from deck import run_state as rs
 
-ROOT = Path(__file__).resolve().parents[3]
-STATE = ROOT / "app" / "templates" / "territories" / "example" / "states" / "greenlight_open.json"
+STATE = Path(__file__).parent / "fixtures" / "territories_upstream" / "greenlight_open.json"
 FERN = Path(__file__).parent / "fixtures" / "fernley"
 FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.json", "insight_judge": "insight_judge.json",
          "c": "c_territories.json", "d": "d_idea.json", "e": "e_copy.json", "fit": "fit.json", "red_team": "red_team.json"}

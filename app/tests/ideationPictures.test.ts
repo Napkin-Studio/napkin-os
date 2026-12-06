@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Territories pictures (territories-pictures-rights): the slot's label, rights chip, Final pill and rights menu, and the Booth card when a Final
+// Ideation's pictures, carried from Territories (territories-pictures-rights; Territories itself was removed,
+// features/territories-removal.clan): the slot's label, rights chip, Final pill and rights menu, and the Booth card when a Final
 // has no rights. The words must be engine/territory/pictures.py's. Writes are requests (steps set_final, set_rights), never document writes.
 
 import assert from 'node:assert/strict'
@@ -12,7 +13,7 @@ import vm from 'node:vm'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
-const dir = new URL('templates/territories/', root)
+const dir = new URL('templates/ideation/', root)
 const html = readFileSync(new URL('index.html', dir), 'utf8')
 const block = (id: string) => new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`).exec(html)![1]
 const sphereDir = new URL('templates/shared/agent-sphere/', root)
@@ -20,7 +21,7 @@ const engine = `(function (window) {\n${['finish.js', 'agent-view.js', 'extra.js
 const helper = /<script>([\s\S]*?var NapkinSource[\s\S]*?)<\/script>/.exec(readFileSync(new URL('templates/shared/source-card.html', root), 'utf8'))![1]
 
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const both = vm.runInNewContext(`${engine}${helper}\n${block('territories-logic')};\n${block('territories-world-logic')};\n${block('territories-pictures-logic')}; ({ L: TerritoriesLogic, W: TerritoriesWorld, P: TerritoriesPictures })`) as { L: Doc; W: Doc; P: Doc }
+const both = vm.runInNewContext(`${engine}${helper}\n${block('ideation-layout')};\n${block('ideation-logic')};\n${block('ideation-world-logic')};\n${block('ideation-pictures-logic')}; ({ L: IdeationLogic, W: IdeationWorld, P: IdeationPictures })`) as { L: Doc; W: Doc; P: Doc }
 const { L, W, P } = both
 const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, dir), 'utf8')) as Doc
 const plain = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
@@ -28,8 +29,11 @@ const H = (n: number) => String(n).repeat(64).slice(0, 64)
 const eq = (a: unknown, b: unknown, m?: string) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m)
 const ENV = { me: { name: 'Shrey' } }
 
+/** Greenlight with nothing greenlit or sent yet: Ideation's finished board before anyone pressed Greenlight. */
+const open = (): Doc => ({ ...json('example/data.json'), greenlit: [], sends: [] })
+
 function doc(): Doc {
-  const d = json('example/states/greenlight_open.json')
+  const d = open()
   const t = d.territories.find((x: Doc) => x.id === 't_started')
   const [a, b, c, e] = t.pictures
   Object.assign(a, { kind: 'frame', image: 'sha256:' + H(1), sha256: H(1), rights: 'generated', final: true, source: 'Production: Hollow Oak' }); delete a.scene

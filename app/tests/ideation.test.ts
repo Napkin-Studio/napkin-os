@@ -4,7 +4,8 @@
 
 // The Ideation page (feature ideation-board): what its board, Booth and bar say, and what each press writes, from the contract's own
 // fixtures (app/templates/ideation/example/), with the carried research put where the host keeps it (data.projection). The page's pure
-// blocks (layout, logic and the ones carried from Territories) run alone, as territories.test.ts runs Territories'.
+// blocks (layout, logic and the ones carried from Territories, which was removed) run alone. The carried modules have their own files:
+// ideationWorld, ideationPictures, ideationFrames, ideationLookups and ideationExports.
 
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -514,6 +515,10 @@ test('Greenlight is Territories’ screen, with Portals where Continue in was', 
   assert.match(h, /data-green="t_started"/)
   assert.match(h, /Portals, in the top bar/)
   assert.doesNotMatch(h, /Continue in/)
+  // what goes: the host's spin-off carries the document whole; Deck and Production read the greenlit routes when nothing was sent
+  // (engine/deck/from_territory.py, production-tool/web/src/canvas/adapter/own/bringRoutes.test.ts)
+  const deck = readFileSync(new URL('../engine/deck/from_territory.py', root), 'utf8')
+  assert.match(deck, /with none \(the document was continued in without sending\) the greenlit routes are what goes/)
 })
 
 // ── a person's writes (contract §4) ─────────────────────────────────────────

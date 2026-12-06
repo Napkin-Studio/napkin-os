@@ -190,22 +190,15 @@ test('a document: its tool icon and name with saved · valid under it, Portals a
   assert.equal(p.link, null, 'nothing to link: no Link row')
   assert.deepEqual(p.madeFrom, [], 'made from nothing: no Made from')
   assert.equal(p.empty, 'Nothing is linked to this brief yet.')
-  // Territories (territories-spinoff-in): from a brief and from research, in the tool's own words.
-  const terr = { app_id: 'ie.napkin.territories', name: 'Territories', version: '0.1.0' }
-  const fromBrief = portals(doc({ targets: [terr], toolKey: 'brief' }))
-  assert.deepEqual(fromBrief.make.map(m => m.name), ['Territories'])
-  assert.equal(fromBrief.make[0].hint, 'Routes for a campaign, from this brief')
-  const fromResearch = portals(doc({ targets: [terr], toolKey: 'research', tool: { name: 'Research Tool' } }))
-  assert.equal(fromResearch.make[0].hint, 'Routes for a campaign, from these findings')
-  assert.equal(fromResearch.makeTitle, 'Make from this research')
   // Ideation (ideation-board): offered from a brief or research because its maker accepts them (the host reads the
-  // installed apps' manifests), in place of Territories, in its own words.
+  // installed apps' manifests), in its own words.
   const idea = { app_id: 'ie.napkin.ideation', name: 'Ideation', version: '1.0.0' }
-  const both = portals(doc({ targets: [idea, terr], toolKey: 'brief' }))
-  assert.deepEqual(both.make.map(m => m.name), ['Ideation'], 'Ideation replaced Territories: offered alone where both are installed')
-  assert.equal(both.make[0].hint, 'Ideas on a board, from this brief')
+  const fromBrief = portals(doc({ targets: [idea], toolKey: 'brief' }))
+  assert.deepEqual(fromBrief.make.map(m => m.name), ['Ideation'])
+  assert.equal(fromBrief.make[0].hint, 'Ideas on a board, from this brief')
   const ideaFromResearch = portals(doc({ targets: [idea], toolKey: 'research', tool: { name: 'Research Tool' } }))
   assert.equal(ideaFromResearch.make[0].hint, 'Ideas on a board, from these findings')
+  assert.equal(ideaFromResearch.makeTitle, 'Make from this research')
 })
 
 test('Portals › Made from: Update on a draft when the source changed; a locked one keeps what it had; the panel draws every group', () => {
@@ -712,7 +705,7 @@ test('the plate opens its card: All <nouns> and New move there from ⋯ and Port
   assert.ok(!labels(docMenuItems(doc({ onToolPage: toolPage, card }))).includes('All briefs for Copperell Home'), 'not in ⋯')
   assert.equal(portals(doc({ onStartFresh: noop, card })).fresh, null, 'not in Portals')
   assert.match(line(doc({ card })), /data-testid="plate"[^>]*aria-haspopup="dialog" aria-expanded="false"/, 'the plate opens the card')
-  // Its source has the card's rows, How it works and the picker (New Territories from…; the model is tests/toolCard.test.ts).
+  // Its source has the card's rows, How it works and the picker (Ideation's New from a brief or research…; the model is tests/toolCard.test.ts).
   const src = readFileSync('src/frame/ToolCard.tsx', 'utf8')
   for (const want of ['data-testid="card-new"', 'data-testid="card-all"', 'data-testid="card-how"', 'card.pickLabel', 'data-testid="how-it-works"']) assert.ok(src.includes(want), want)
 })

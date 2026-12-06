@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Territories look-ups (territories-lookups): the Booth's box, the OK card that comes first, the note and quote cards a look-up leaves, and
+// Ideation's look-ups, carried from Territories (territories-lookups; Territories itself was removed,
+// features/territories-removal.clan): the Booth's box, the OK card that comes first, the note and quote cards a look-up leaves, and
 // Pin / Unpin. Every press is a request or a move to the middleware (steps lookup and pin_quote), never a document write, and no price is drawn.
 
 import assert from 'node:assert/strict'
@@ -12,7 +13,7 @@ import vm from 'node:vm'
 
 let root = new URL('.', import.meta.url)
 while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
-const dir = new URL('templates/territories/', root)
+const dir = new URL('templates/ideation/', root)
 const html = readFileSync(new URL('index.html', dir), 'utf8')
 const block = (id: string) => new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`).exec(html)![1]
 const sphereDir = new URL('templates/shared/agent-sphere/', root)
@@ -20,7 +21,7 @@ const engine = `(function (window) {\n${['finish.js', 'agent-view.js', 'extra.js
 const helper = /<script>([\s\S]*?var NapkinSource[\s\S]*?)<\/script>/.exec(readFileSync(new URL('templates/shared/source-card.html', root), 'utf8'))![1]
 
 type Doc = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const { L, K } = vm.runInNewContext(`${engine}${helper}\n${block('territories-logic')};\n${block('territories-lookups-logic')}; ({ L: TerritoriesLogic, K: TerritoriesLookups })`) as Doc
+const { L, K } = vm.runInNewContext(`${engine}${helper}\n${block('ideation-layout')};\n${block('ideation-logic')};\n${block('ideation-lookups-logic')}; ({ L: IdeationLogic, K: IdeationLookups })`) as Doc
 const json = (rel: string) => JSON.parse(readFileSync(new URL(rel, dir), 'utf8')) as Doc
 const plain = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 const ME = { name: 'Shrey' }, ENV = { me: ME }
@@ -89,8 +90,6 @@ test('the result is a Research note and a card per quote; the plain notes list l
   assert.equal((h.match(/data-find-card=/g) || []).length, 3)
   assert.match(h, /href="https:\/\/railoperator\.example\/tables"/); assert.match(h, /target="_blank" rel="noopener noreferrer"/)
   assert.equal(K.isLookupNote(d.notes[0], d), true); assert.equal(K.isLookupNote(d.notes[1], d), false)
-  const notes = (L.boothNotes(d) as Doc[]).map(n => n.body).join(' | ')
-  assert.doesNotMatch(notes, /Pin the ones worth keeping/); assert.match(notes, /Plain note/)
 })
 
 test('a checked quote has Pin it, a pinned one has Unpin, an unchecked one is marked and has no Pin', () => {
@@ -112,17 +111,15 @@ test('Pin is a small move with the quote as shown; an unchecked quote is refused
 
 test('a pinned find is a source card with its page: the chip opens it, with the link', () => {
   const d = doc(), dlg = L.dialogFor('x_RAIL0002', d)
-  assert.match(dlg.html, /Found by Territories/); assert.match(dlg.html, /Families booked table seats first/); assert.match(dlg.html, /href="https:\/\/railoperator\.example\/tables"/)
+  assert.match(dlg.html, /Found by the agents/); assert.match(dlg.html, /Families booked table seats first/); assert.match(dlg.html, /href="https:\/\/railoperator\.example\/tables"/)
   assert.match(L.dialogFor('finds', d).html, /railoperator\.example/)
   d.finds[0].url = 'javascript:alert(1)'
   assert.doesNotMatch(L.dialogFor('x_RAIL0001', d).html, /javascript:/, 'only an http(s) page is linked')
 })
 
-test('the Booth carries the box on Pick and Explore, and the page draws no price', () => {
-  const d = doc(), pick = json('example/states/pick.json')
-  Object.assign(pick, { lookups: d.lookups, finds: d.finds, notes: d.notes })
-  const page = L.view(pick, { me: ME })
-  assert.match(page, /data-lq-draft/); assert.match(page, /data-lq-ok="lq_mine"/); assert.match(page, /data-find-card="x_RAIL0001"/)
-  assert.doesNotMatch(plain(page), /Look-ups are not built|[$€£]\s?\d/)
-  assert.doesNotMatch(L.view(d, { me: ME }), /data-lq-draft/, 'Greenlight has no box')
+test('the box carries the draft, the OK cards and the quote cards, and draws no price', () => {
+  const h = K.section(doc(), { me: ME }) as string
+  assert.match(h, /data-lq-draft/); assert.match(h, /data-lq-ok="lq_mine"/); assert.match(h, /data-find-card="x_RAIL0001"/)
+  assert.doesNotMatch(plain(h), /Look-ups are not built|[$€£]\s?\d/)
+  assert.doesNotMatch(plain(L.view(doc(), { me: ME })), /[$€£]\s?\d/, 'the page draws no price')
 })

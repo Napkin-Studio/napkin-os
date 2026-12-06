@@ -198,6 +198,65 @@ impl TenantStore {
         Ok(())
     }
 
+    /// Retire the tools in `apps` from this tenant (features/territories-removal.clan): every
+    /// library document made with one of them goes to the trash, through [`TenantStore::trash`],
+    /// so it lists on the Trash page with `by` and can be restored for 30 days like any delete;
+    /// and the tool's installed template (`apps/<app id>/`) is removed, so nothing offers it.
+    ///
+    /// Once per tool per tenant: when every document has moved, `retired/<app id>` records it,
+    /// and later opens leave the library alone, so a document a person restores from the trash
+    /// stays restored. A document that cannot be read or moved stays where it is, is logged, and
+    /// the next open tries again. Returns the documents moved.
+    pub fn retire_apps(&self, apps: &[&str], now_ms: u128, by: &str) -> Vec<DocId> {
+        use napkin_host::Library as _;
+        let mut moved = Vec::new();
+        if !self.root.is_dir() {
+            return moved; // a new tenant: nothing was ever made with a retired tool
+        }
+        let done = self.root.join("retired");
+        let pending: Vec<&str> = apps
+            .iter()
+            .copied()
+            .filter(|a| !done.join(slugify(a)).exists())
+            .collect();
+        if pending.is_empty() {
+            return moved;
+        }
+        let mut failed: Vec<String> = Vec::new();
+        for id in self.documents() {
+            let app = self
+                .read(&id)
+                .ok()
+                .and_then(|b| clan_sdk::ClanFile::from_bytes(b).ok())
+                .and_then(|c| c.manifest().app.as_ref().map(|a| a.app_id.clone()));
+            let Some(app) = app.filter(|a| pending.contains(&a.as_str())) else {
+                continue;
+            };
+            match self.trash(&id, now_ms, Some(by)) {
+                Ok(()) => moved.push(id),
+                Err(e) => {
+                    tracing::warn!(doc = %id, app = %app, error = %e.message, "a retired tool's document could not be moved to the trash");
+                    failed.push(app);
+                }
+            }
+        }
+        for app in pending {
+            let dir = self.apps_dir().join(slugify(app));
+            if dir.is_dir() {
+                if let Err(e) = std::fs::remove_dir_all(&dir) {
+                    tracing::warn!(app = %app, error = %e, "a retired tool's template could not be removed");
+                    continue;
+                }
+                sync_dir(&self.apps_dir());
+            }
+            if !failed.iter().any(|f| f == app) {
+                let _ = std::fs::create_dir_all(&done)
+                    .and_then(|()| std::fs::write(done.join(slugify(app)), format!("{now_ms}\n")));
+            }
+        }
+        moved
+    }
+
     /// Remove trashed documents trashed at or before `cutoff_ms`; with
     /// `dry_run` only list them. Returns the files' document ids.
     pub fn purge_trash(&self, cutoff_ms: u128, dry_run: bool) -> HostResult<Vec<DocId>> {

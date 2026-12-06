@@ -1,4 +1,4 @@
-"""The local research port the way scripts/territories-local.sh wires it: the middleware's own ResearchPort
+"""The local research port the way scripts/ideation-local.sh wires it: the middleware's own ResearchPort
 (the client NAPKIN_RESEARCH_URL builds) against mock-backend's research family, whose `claude` is a fake on PATH
 (mock-backend/tests/fake_claude.py) that prints a canned web-search answer. Nothing is spent and nothing in the
 middleware knows it is local; what is checked is the shape the middleware reads and that only URLs the search

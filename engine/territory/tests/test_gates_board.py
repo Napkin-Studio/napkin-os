@@ -16,7 +16,7 @@ def state(name):
 
 def test_board_gates_and_stages():
     d = state("themed")
-    assert gates.gates_of(d) == ("campaigns", "greenlight") and gates.gates_of({"crew": []}) == gates.GATES
+    assert gates.gates_of(d) == ("campaigns", "greenlight") == gates.gates_of({"crew": []})
     assert [s for s, _ in gates.stages_of(d)][0] == "board"
     out = gates.open_gate(d, "campaigns")
     assert out["run"]["stage"] == "board" and out["run"]["gate"]["id"] == "campaigns" and out["run"]["gate"]["n"] == 1

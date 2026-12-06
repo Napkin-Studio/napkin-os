@@ -50,8 +50,6 @@ RUN mkdir -p /out/apps \
       /out/apps/campaign-research.app.clan /out/apps/campaign-research.example.clan \
  && cargo run --release -p clan-sdk --example make_deck_maker -- \
       /out/apps/deck-maker.app.clan /out/apps/deck-maker.example.clan \
- && cargo run --release -p clan-sdk --example make_territories -- \
-      /out/apps/territories.app.clan /out/apps/territories.example.clan \
  && cargo run --release -p clan-sdk --example make_ideation -- \
       /out/apps/ideation.app.clan /out/apps/ideation.example.clan \
  && cargo run --release -p clan-sdk --example make_brand_clan -- \
