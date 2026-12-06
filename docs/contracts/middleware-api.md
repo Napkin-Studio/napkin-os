@@ -1843,20 +1843,39 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   the whole `run`, and a decision the person made while the job ran does not make the host judge the job's base stale. Each change
   carries one `edit` decision by `build_deck@1.x/engine` with its reasoning; its `targets` are the paths it writes. The merged data
   validates against the app's `schema.json`. A repeated poll of a finished job returns the same change, and the host skips it (§5).
+- **A dropped engine is asked again** (review A, 2026-12-06). A call that gets no answer, times out or gets a 5xx or 429 (the engine
+  being deployed or restarted, a load balancer's 502) is asked again with growing waits (1, 2, 4, 8, 15, then 30 s): a start for up to
+  2 minutes, a poll for up to 10. A refusal (another 4xx) is the engine's answer and is not asked again.
+- **Already building is not a failure.** The engine's own `409 job_state` on the start (another tab's job, a job the middleware lost in a
+  restart, a start whose answer was lost and asked again) attaches the job to the build under way: it reads that build to its end and
+  writes it as its own. When that build ends because a person stopped it (`error.kind: stopped`), the job then starts its own build once.
 - **Failure is shown as failure.** An engine that answers an error, does not answer in time, cannot be reached, or answers something that
-  is not a run ends the job `failed` with its message (`job.error.type`: the engine's own type, or `engine_timeout`, `engine_unreachable`,
-  `engine_garbage`), and the run is written `failed` with the same message in `run.error` (`retryable: true`, the running row marked
-  `failed`, the agent in its `error` state). Nothing is ever made up: no deck, no cost, no percentage. What the engine had already written
-  stays in its cache, so the next call resumes there.
-- **Errors at the call.** `400 invalid_input` when `inputs.prompt.text` is empty; `503 engine_unavailable` when no engine is configured
-  (`NAPKIN_DECK_ENGINE_URL` unset); `409 job_state` when a `build_deck` for this document is still running (one segment at a time). The
-  engine itself runs one segment at a time too: its own 409 ends this job `failed`, with its message.
-- **Cancel.** `cancel_job` stops the job at once. The engine's segment cannot be stopped from here: it finishes, and its stage outputs
-  stay in the engine's cache.
+  is not a run ends the job `failed` with its message (`job.error.type`: the engine's own type, its `error.kind` (`cost_cap`, `stopped`,
+  `deadline`) when the engine's run failed, or `engine_timeout`, `engine_unreachable`, `engine_garbage`), and the run is written `failed`
+  with the same message in `run.error` (the running row marked `failed`, the agent in its `error` state). `retryable` is `false` for a
+  spending-limit stop (`cost_cap`: a person approves more spend first) and `true` otherwise. **A `failed` is never written while the
+  engine's last answer was `building`**: then only the job fails (`job.error`), the run keeps the engine's own state, and the app builds
+  again, which attaches to the build (above). Nothing is ever made up: no deck, no cost, no percentage. What the engine had already
+  written stays in its cache, so the next call resumes there.
+- **Errors at the call.** `400 invalid_input` when the prompt is empty and no readable document is attached; `503 engine_unavailable`
+  when no engine is configured (`NAPKIN_DECK_ENGINE_URL` unset); `409 job_state` when a `build_deck` for this document is still running
+  (one segment at a time), with `error.job_id`: the running job, which the app reads with `job_status` (a new tab or a reload attaches
+  to it instead of showing Building with no job).
+- **Cancel.** `cancel_job` (by `job_id`) or `cancel_deck` (by the document: `input {}`, for an app that lost the job id) ends the job
+  `cancelled` at once and asks the engine to stop the segment (`POST /cancel/<doc>`). The engine stops it at its next safe point (its next
+  paid model call is refused; it checks between steps), so the run still reads `building` (with the notice "Stopping: ...") until the call
+  under way ends, then `failed` with `run.error.kind: stopped`, `retryable: true`, every finished stage kept. The cancelled job goes on
+  reading the engine (up to 15 minutes) and writes that end, so the app keeps polling `job_status` until `run.state` leaves `building`.
+  `cancel_deck` with no job running asks the engine directly and answers a finished short job: `result {summary, engine {state, mode,
+  notices}}`, change `null` (summary "Nothing is building on this document." when the engine has no run of it). Building again picks
+  up from the last finished step.
 - **Cost.** No cost reaches the document or the app: costs are for the Napkin team only, never in the product (Sai,
   19 Nov 2026). The engine's `run.cost_usd` and its report's `cost_usd`, `engine_usd_total` and `usd_basis` are dropped here, and
   an older document's `run.cost_usd` is set to `null`. The picture cards keep their prices: a yes to a spend names it. `trace.usage` reports
-  zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware.
+  zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware. Since review A
+  (2026-12-06) the cap is the document's whole life: the engine keeps a spend total per document that only goes up
+  (`<data>/<doc>/spend.json`; a prompt edit, a retry or a pick at a gate no longer resets it), scanned-page reads included. The person
+  reads "This deck has reached its spending limit. Ask a person on your team who can approve more spend." (`run.error.kind: cost_cap`).
 - **The person's words and asks at the gates** (deck-beat-editor 2026-11-25, deck-gate-edits 2026-11-29). Beside `run.approvals` the body
   carries, each only when the document has it, as the app wrote it (the middleware never writes these keys):
   - `storyline_edit {base, beats: [{key, title, words}], proposition?, by, at}` from `run.storyline_edit`: the person's storyline at

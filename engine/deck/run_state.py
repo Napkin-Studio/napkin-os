@@ -409,6 +409,77 @@ def spent(stages: Path) -> float:
     return round(total, 4)
 
 
+# ── the document's spend ledger: a running total that only goes up ────────────────────────────────────────────────────
+#: ``<data>/<doc>/spend.json``: what every paid call of the document's live runs cost, over its whole life. It sits beside the run folders,
+#: never in one: editing the prompt starts a new folder, and a retry or a pick at a gate deletes later stage files with their usage, so a sum
+#: over the stage files alone could be reset (review A, 2026-12-06). The cap reads the larger of this and the current folder's stage files.
+SPEND_LEDGER = "spend.json"
+_LEDGER_LOCK = __import__("threading").Lock()
+
+
+def _all_folders_spent(root: Path) -> float:
+    """What the stage files in every run folder of the document cost: the starting total of a document that ran before the ledger existed."""
+    return round(sum(spent(p) for p in Path(root).glob("*/stages") if p.is_dir()), 4)
+
+
+def _read_ledger(root: Path) -> dict | None:
+    rec = read_json(Path(root) / SPEND_LEDGER)
+    if not isinstance(rec, dict):
+        return None
+    try:
+        rec["usd"] = float(rec.get("usd") or 0)
+    except (TypeError, ValueError):
+        return None
+    return rec
+
+
+def _write_ledger(root: Path, rec: dict) -> None:
+    """Written whole beside the folders, then moved into place: a crash mid-write never leaves half a ledger (or a lower total)."""
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / (SPEND_LEDGER + f".{__import__('os').getpid()}.tmp")
+    tmp.write_text(json.dumps(rec, indent=1))
+    tmp.replace(root / SPEND_LEDGER)
+
+
+def ledger_total(root: Path) -> float:
+    """The document's spend so far (USD, every live run, failed calls and deleted stages included). A document with no ledger yet starts
+    from what its run folders' stage files cost, so turning the ledger on never forgets spend that is already on disk."""
+    rec = _read_ledger(root)
+    return round(rec["usd"], 4) if rec else _all_folders_spent(root)
+
+
+def ledger_add(root: Path, usd, what: str = "call", cap: float | None = None, over: float = 0.0) -> float:
+    """Add one paid call's cost to the document's ledger and return the new total. Never lowers it: a negative or unreadable figure adds
+    nothing. With ``cap``, a total that went past it is recorded (``over_cap_usd``, the most it went past) so an overshoot is on record;
+    ``over`` is how far past the caller's own sum went (it may count a folder's stage files the ledger had not seen)."""
+    try:
+        add = max(0.0, float(usd or 0))
+    except (TypeError, ValueError):
+        add = 0.0
+    with _LEDGER_LOCK:
+        rec = _read_ledger(root) or {"usd": _all_folders_spent(root)}
+        rec["usd"] = round(rec["usd"] + add, 6)
+        if add:
+            rec["calls"] = int(rec.get("calls") or 0) + 1
+            rec.setdefault("by", {})
+            rec["by"][what] = round(float(rec["by"].get(what) or 0) + add, 6)
+        past = max(float(over or 0), rec["usd"] - cap if cap is not None else 0.0)
+        if past > 0:
+            rec["over_cap_usd"] = round(max(float(rec.get("over_cap_usd") or 0), past), 6)
+        try:
+            _write_ledger(root, rec)
+        except OSError:
+            pass
+        return round(rec["usd"], 4)
+
+
+def total_spent(root: Path, stages: Path, lost: float = 0.0) -> float:
+    """What the cap checks and the spend line says: the larger of the document's ledger and this folder's stage files (plus what this
+    segment's failed calls spent, which the ledger already holds when it was written)."""
+    return round(max(ledger_total(root), spent(stages) + float(lost or 0)), 4)
+
+
 # ── a built deck ────────────────────────────────────────────────────────────────────────────────────────────────────
 def app_deck(deck: dict) -> dict:
     """deck.json in the app's shape: ``order`` is the presented story (validate.presented: before the Appendix divider, the trace, the
