@@ -4394,15 +4394,15 @@ test('pictures: the switch is on until a person turns it off, and its patch is l
 
 test('pictures: an action is one slot\'s whole row in review.pictures; a bad one writes nothing', () => {
   const Lp = L as unknown as Record<string, (...a: unknown[]) => unknown>
-  assert.deepEqual(plain(Lp.pictureActionPatch('s05.picture', 'change', { words: '  Make the light   warmer ', mode: 'redraw' }, 'person', 't')),
-    { review: { pictures: { 's05.picture': { action: 'change', by: 'person', at: 't', version: null, words: 'Make the light warmer', mode: 'redraw', source: null, key: null } } } })
-  assert.deepEqual(plain(Lp.pictureActionPatch('s05.picture', 'apply', { version: '2' }, 'person', 't')),
-    { review: { pictures: { 's05.picture': { action: 'apply', by: 'person', at: 't', version: 2, words: null, mode: null, source: null, key: null } } } })
-  assert.equal(Lp.pictureActionPatch('s05.picture', 'change', { words: ' ' }, 'person', 't'), null)
-  assert.equal(Lp.pictureActionPatch('s05.picture', 'pick', {}, 'person', 't'), null)
-  assert.equal(Lp.pictureActionPatch('cover', 'remove', {}, 'person', 't'), null)
-  assert.equal(Lp.pictureActionPatch('s05.picture', 'paint', {}, 'person', 't'), null)
-  assert.equal(Lp.pictureActionPatch('s05.picture', 'replace', { source: 'production' }, 'person', 't'), null)
+  assert.deepEqual(plain(Lp.pictureActionPatch('s05.picture', 'change', { words: '  Make the light   warmer ', mode: 'redraw' }, 'human:ann', 't')),
+    { review: { pictures: { 's05.picture': { action: 'change', by: 'human:ann', at: 't', version: null, words: 'Make the light warmer', mode: 'redraw', source: null, key: null } } } })
+  assert.deepEqual(plain(Lp.pictureActionPatch('s05.picture', 'apply', { version: '2' }, 'human:ann', 't')),
+    { review: { pictures: { 's05.picture': { action: 'apply', by: 'human:ann', at: 't', version: 2, words: null, mode: null, source: null, key: null } } } })
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'change', { words: ' ' }, 'human:ann', 't'), null)
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'pick', {}, 'human:ann', 't'), null)
+  assert.equal(Lp.pictureActionPatch('cover', 'remove', {}, 'human:ann', 't'), null)
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'paint', {}, 'human:ann', 't'), null)
+  assert.equal(Lp.pictureActionPatch('s05.picture', 'replace', { source: 'production' }, 'human:ann', 't'), null)
 })
 
 const PICVIEW = {
@@ -4464,9 +4464,36 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   m.click({ picact: 'apply', picver: '2' })
   const w = m.writes.find(x => x.action.startsWith('picture apply'))!
   assert.deepEqual(plain((w.obj as any).review.pictures[`${sid}.picture`]).version, 2) // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.equal((w.obj as any).review.pictures[`${sid}.picture`].by, 'human:you', 'no signed-in person: still a person, never a bare word') // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.ok(asked.includes('build_deck'), 'the build is asked for at once')
   m.click({ go: 'present' })
   assert.doesNotMatch(m.app.innerHTML, /data-picopen|data-pic-panel/, 'Present has no picture controls')
+})
+
+test('pictures: a paid action from the panel is the signed-in person\'s (human:<id>), so the engine runs it', async () => {
+  const f = fixture('done') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  const sid = f.deck.order[0] as string
+  const html = deckHtml.replace(/s01/g, sid)
+  const view = JSON.stringify(PICVIEW).replace(/SID/g, sid)
+  const apiProxy = (_k: string, p: { task: string; input: { name?: string } }) => {
+    if (p.task === 'fetch_deck_file') {
+      const body = p.input.name === 'pictures.json' ? view : html
+      return Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', result: { name: p.input.name, media_type: 'text/html', data_b64: Buffer.from(body).toString('base64') } } })
+    }
+    return Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', job: { id: 'job_1', state: 'queued' } } })
+  }
+  const m = mount(f, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ configured: true }) }), {}, { apiProxy, timers: true, me: { id: 'human:ann.lee' } })
+  await new Promise(r => setTimeout(r, 0))
+  m.click({ go: 'review' })
+  m.click({ slide: sid })
+  await new Promise(r => setTimeout(r, 10))
+  m.click({ picopen: `${sid}.picture` })
+  m.click({ picact: 'final' })
+  await new Promise(r => setTimeout(r, 10))
+  const w = m.writes.find(x => x.action.startsWith('picture final'))!
+  const row = (w.obj as any).review.pictures[`${sid}.picture`] // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.equal(row.action, 'final')
+  assert.equal(row.by, 'human:ann.lee')
 })
 
 // ── UAT 2026-12-01: two clients' decks open at once; Try again now acts only on this document's own job ──
