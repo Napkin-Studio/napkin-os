@@ -360,3 +360,55 @@ def test_the_eval_fails_a_redraw_that_leaves_an_object_unplaced_or_brings_people
     assert not score(REDRAW, answer(REDRAW, data, "director.v18", Replay(_redraw(person))))["no_people"]
     nobody = PLACED.replace("The place and the light", "No one is in the frame. The place and the light")
     assert score(REDRAW, answer(REDRAW, data, "director.v18", Replay(_redraw(nobody))))["no_people"]
+
+
+# ── director.v19: the Claude layer (features/claude-layer.clan) ──────────────
+import json as _json  # noqa: E402
+
+V19 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v19"}
+
+
+def test_v19_is_bundled_and_its_sections_split():
+    d = director("director.v19")
+    for op in ("generate", "frame", "region_edit", "clip", "clip_edit", "frame_edit", "clip_patch", "view"):
+        text = d.system_for(op)
+        assert f"## {op}" in text and "## What you see" in text and "## Writing for the model" in text, op
+    plan = d.system_for("shot_list")
+    assert "clipModel.maxShotS" in plan and "`continuity`" in plan and "## frame" not in plan
+    assert "Jude" not in d.system and "An `imagery` item" in d.system and "`brief.route`" in d.system
+    assert "absolute terms" in d.system_for("region_edit") and "never re-describe the still" in d.system_for("clip")
+    assert "Review flag" in d.system and "Size plan" in d.system
+    assert "<!-- role-lines -->" not in d.system and "<!-- camera-words -->" not in d.system
+
+
+def test_the_v19_cases_are_fixtures_unrecorded_and_said_so():
+    from eval.director_eval import unrecorded
+    assert set(V19) == {"v19_region_fill_overlay", "v19_clip_first_frame", "v19_frame_continuity", "v19_shot_list_clip_max",
+                        "v19_shot_list_continuity", "v19_auto_image", "v19_auto_video"}
+    assert set(V19) <= set(unrecorded(load()))
+    assert not any(cid in rows for rows in table(load(), ["director.v19"]).values() for cid in V19)
+
+
+def test_a_v19_fill_sees_its_picture_tinted_and_a_finished_answer_passes():
+    case = V19["v19_region_fill_overlay"]
+    from eval.director_eval import seen
+    images, labels = seen(case, load())
+    assert len(images) == 1 and labels[0]["is"].endswith("tinted blue")
+    inp = job_input(case, load())
+    reply = {"op": "region_edit", "providerJob": {
+        "provider": "runway", "model": "ideogram_4_5", "prompt": "A tall glass of fresh orange juice on the table, catching the window light.",
+        "refs": [{"sha256": inp["image"]["sha256"], "name": "current", "role": "current"}], "mask": inp["mask"]["sha256"],
+        "region": inp["region"], "outputs": 1}, "question": None, "rationale": "A masked fill.", "confidence": 0.8}
+    checks = score(case, answer(case, load(), "director.v19", Replay(_json.dumps(reply))))
+    assert checks["valid"] and checks["absolute"] and checks["words"], checks
+    told = dict(reply, providerJob={**reply["providerJob"], "prompt": "Make the tinted blue area a glass of orange juice."})
+    assert not score(case, answer(case, load(), "director.v19", Replay(_json.dumps(told))))["absolute"]
+
+
+def test_a_v19_auto_case_scores_the_pick_and_its_reason():
+    case = V19["v19_auto_image"]
+    reply = {"op": "generate", "providerJob": {"provider": "runway", "model": "gemini_image3_pro",
+                                               "prompt": case["input"]["text"], "refs": [], "ratio": "896:1152", "outputs": 1},
+             "question": None, "rationale": "Picked Gemini 3 Pro: its type is cleaner.", "confidence": 0.8}
+    checks = score(case, answer(case, load(), "director.v19", Replay(_json.dumps(reply))))
+    assert checks["auto_pick"] and checks["picked_said"], checks
