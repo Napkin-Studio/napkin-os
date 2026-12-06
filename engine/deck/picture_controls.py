@@ -147,8 +147,10 @@ def settle_raise(path, deck_id: str, base_cap: float, asked: dict | None) -> dic
     def recorded():
         return next((r for r in led.lines() if r.get("kind") == RAISE_KIND), None)
 
-    def out(r):
-        return {"by": r["by"], "at": r["decided_at"], "usd": float(r["usd"]), "recorded_at": r.get("at")}
+    def out(r):   # from and to: the cap before and after the raise (a line recorded before they were kept reads them from today's base)
+        frm = float(r.get("from_usd", base_cap))
+        return {"by": r["by"], "at": r["decided_at"], "usd": float(r["usd"]), "recorded_at": r.get("at"), "from_usd": round(frm, 2),
+                "to_usd": round(float(r.get("to_usd", min(frm + float(r["usd"]), CAP_CEILING_USD))), 2)}
     got = recorded()
     if got is None and asked is None:
         return None
@@ -159,12 +161,34 @@ def settle_raise(path, deck_id: str, base_cap: float, asked: dict | None) -> dic
         with led.locked():
             got = recorded()   # another build of this deck may have recorded one meanwhile
             if got is None:
-                led.append({"kind": RAISE_KIND, "by": asked["by"], "decided_at": asked["at"], "usd": asked["usd"]})
+                led.append({"kind": RAISE_KIND, "by": asked["by"], "decided_at": asked["at"], "usd": asked["usd"],
+                            "from_usd": round(base_cap, 2), "to_usd": round(min(base_cap + asked["usd"], CAP_CEILING_USD), 2)})
                 got = recorded()
     res = out(got)
     if asked is not None and (asked["by"], asked["at"], asked["usd"]) != (res["by"], res["at"], res["usd"]):
         res.update(asked=asked, refused=f"Not raised again: this deck's one raise was already used (${res['usd']:.2f} by {res['by']} at {res['at']})")
     return res
+
+
+def raise_offer(spent: float, cap: float, short: list, cap_raise: dict | None) -> dict | None:
+    """The one raise a person may still make, ``{from_usd, to_usd}``: offered only when pictures stopped at the cap (places still without a
+    picture and no new picture fits in what is left) and this deck has not used its raise. ``to_usd`` is the cap plus CAP_RAISE_MAX_USD, never
+    past CAP_CEILING_USD. None otherwise."""
+    if not short or fill_model(cap - spent) is not None or (cap_raise and float(cap_raise.get("usd") or 0) > 0):
+        return None
+    to = round(min(cap + CAP_RAISE_MAX_USD, CAP_CEILING_USD), 2)
+    return {"from_usd": round(cap, 2), "to_usd": to} if to > cap + 0.005 else None
+
+
+def raise_line(cap_raise: dict | None) -> str | None:
+    """The recorded raise in words, for the cost card and Review: 'Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-05'.
+    None when the deck has no raise that applies."""
+    if not cap_raise or not float(cap_raise.get("usd") or 0) > 0 or not cap_raise.get("by"):
+        return None
+    who = str(cap_raise["by"]).removeprefix("human:")
+    when = str(cap_raise.get("at") or "")[:10]
+    return (f"Picture limit raised once, from ${float(cap_raise['from_usd']):.2f} to ${float(cap_raise['to_usd']):.2f}, by {who}"
+            + (f" on {when}" if when else ""))
 
 
 # ---------------------------------------------------------------------------------------------------------- the store

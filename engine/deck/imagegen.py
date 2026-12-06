@@ -411,11 +411,12 @@ class Ctx:
 
     def __init__(self, deck, inp, territories, style, stages, cache, ledger, deck_id, review=None, approver=None, cap_usd=None, subjects=None,
                  banned_extra=(), territory_usd=0.0, names=(), generate: str = "all", only=None, fill: bool = False, extra_refs=(), palette: str = "",
-                 cap_raise_usd: float = 0.0):
+                 cap_raise_usd: float = 0.0, cap_raise: dict | None = None):
         self.deck, self.inp, self.territories, self.style = deck, inp, territories or [], style
         self.stages, self.cache, self.ledger, self.deck_id = Path(stages), Path(cache), ledger, deck_id
         self.review, self.approver, self.subjects = review or {}, approver, subjects
         self.cap = pc.deck_cap(cap_usd, cap_raise_usd)   # deck-picture-rule: the deck's one recorded raise, never past pc.CAP_CEILING_USD
+        self.cap_raise_line = pc.raise_line(cap_raise)   # the raise in words on every cost card (who, when, from, to); None without one
         self.banned_extra, self.territory_usd, self.names = list(banned_extra), territory_usd, list(names)
         self.generate = generate if generate in GENERATE_TYPES else "all"   # deck-types: the recipe's picture policy (narrowing only)
         self.manifest = jobs.load_manifest(self.cache)
@@ -674,6 +675,8 @@ def build_cards(ctx: Ctx, plan: dict, retry_unknown: bool = False, remake_style:
                              "id": _card_id(["subjects", plan["stage_g"]["request_sha"], cap, spent, sends]), "plan_file": "plan.json"}
         if getattr(ctx, "production_note", None):
             cards["subjects"]["production"] = ctx.production_note
+        if getattr(ctx, "cap_raise_line", None):
+            cards["subjects"]["cap_raised"] = ctx.cap_raise_line
         return cards
     new, held, optional, unknown, over = [], [], [], [], []
     running = spent
@@ -720,6 +723,9 @@ def build_cards(ctx: Ctx, plan: dict, retry_unknown: bool = False, remake_style:
                            "spent_usd": spent, "cap_usd": cap, "left_usd": round(cap - spent - hu, 2), "held_back": refused,
                            "over_cap": spent + hu > cap + 1e-9, "prompts": {h["ask"]: h["prompt"] for h in heroes}, "jobs": [h["job"] for h in heroes],
                            "id": _card_id(["heroes", [(h["job"], h["model"], h["ratio"]) for h in heroes], cap, spent, sends])}
+    if getattr(ctx, "cap_raise_line", None):   # deck-picture-rule: the one raise, said on the card (the cap is already in every card id)
+        for c in cards.values():
+            c["cap_raised"] = ctx.cap_raise_line
     return cards
 
 
@@ -728,7 +734,9 @@ def render_card(card: dict) -> str:
     if card["kind"] == "subjects":
         return (f"SUBJECT CARD  card {card['id']}\n  stage g: 1 Claude call writes the picture subjects   ~${card['usd']:.2f}   (counts inside this deck's cap)\n"
                 + (f"  {card['production']} (no cost)\n" if card.get("production") else "")
-                + f"  preview prompts (code templates, NOT what will be sent): <cache>/plan.json\n  spent ${card['spent_usd']:.2f} | cap ${card['cap_usd']:.2f} | "
+                + f"  preview prompts (code templates, NOT what will be sent): <cache>/plan.json\n"
+                + (f"  {card['cap_raised']}\n" if card.get("cap_raised") else "")
+                + f"  spent ${card['spent_usd']:.2f} | cap ${card['cap_usd']:.2f} | "
                 f"left after this card ${card['left_usd']:.2f}     yes: --images subjects --yes-cost {card['id']}")
     word = {"drafts": "PICTURE COST CARD", "heroes": "FINAL PICTURE COST CARD"}[card["kind"]]
     lines = [f"{word}  card {card['id']}  (estimate; nothing is made until you say yes)"]
@@ -753,6 +761,8 @@ def render_card(card: dict) -> str:
     if card.get("preview"):
         lines.append("  Prompts below use code templates (stage g not recorded): preview, not final.")
     lines.append("  " + vpolicy.label())
+    if card.get("cap_raised"):
+        lines.append(f"  {card['cap_raised']}")
     lines.append(f"  This card ${card['usd']:.2f} | spent on this deck ${card['spent_usd']:.2f} | cap ${card['cap_usd']:.2f} | left after this card ${card['left_usd']:.2f}")
     lines.append(f"  Every prompt, in full: <cache>/plan.json.   yes: --images live --yes-cost {card['id']}")
     return "\n".join(lines)
