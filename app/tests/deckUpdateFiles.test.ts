@@ -117,10 +117,11 @@ test('the row shows only while there are changes newer than the files; one butto
   const two = mount(edited(2), { mw: true })
   await settle()
   assert.ok(rowText(two.app.innerHTML).startsWith('<p class="bupd-h">2 changes of yours are not in the downloads yet</p>'))
-  // the row sits in the whole-deck Booth, under its title row; a picked slide's view does not carry it
+  // the row sits in the whole-deck Booth, under its title row; a picked slide's view carries the same count and action as one line at its foot
   assert.ok(booth(one.app.innerHTML).indexOf('data-update-files') > booth(one.app.innerHTML).indexOf('class="bst"'))
   one.click({ sel: 'slide:s02' })
-  assert.equal(rowState(one.app.innerHTML), null)
+  assert.equal(rowState(one.app.innerHTML), null, 'not the whole-deck row')
+  assert.ok(booth(one.app.innerHTML).endsWith('<div class="bupd-foot" data-update-files-foot="ready"><span class="note">1 change not in the downloads yet</span><span aria-hidden="true">·</span><button type="button" class="btn sm go" data-update-files-go="1">Update the files</button></div></section>'), booth(one.app.innerHTML).slice(-400))
   // no deck builder here: the button says why it cannot be pressed
   const off = mount(edited(1), { mw: false })
   await settle()
@@ -206,6 +207,32 @@ test('a toast belongs to where it was said: moving to the picture view (or anoth
   assert.ok(c.toastOn() && c.toastEl.textContent === 'The cover stays at the front of the deck.')
   c.click({ slide: 's02' })
   assert.equal(c.toastOn(), false, 'another slide: gone')
-  // the saved-words toast points at the button
-  assert.match(html, /toast\('Saved\. The slide shows your words now\. To put them in the downloads, go back to the whole deck and press Update the files\.'\)/)
+  // the saved-words toast no longer sends the person back to the whole deck: Update the files is at the foot of the view they are in
+  assert.match(html, /toast\('Saved\. The slide shows your words now\.'\)/)
+  assert.doesNotMatch(html, /go back to the whole deck and press Update the files/)
+})
+
+test('UX review 4: a slide or part view and the Downloads fold carry Update the files with the whole deck\'s count and action', async () => {
+  const m = mount(edited(2), { mw: true, replies: [reply('queued'), reply('running')] })
+  await settle()
+  m.click({ sel: 'slide:s02' })
+  const foot = (h: string) => /<div class="bupd-foot[^"]*" data-update-files-foot="(\w+)"[^>]*>([\s\S]*?)<\/div>/.exec(booth(h))
+  assert.equal(foot(m.app.innerHTML)![1], 'ready')
+  assert.ok(foot(m.app.innerHTML)![2].startsWith('<span class="note">2 changes not in the downloads yet</span>'))
+  // the Downloads fold says it too, shut and open, with the same button
+  assert.match(m.app.innerHTML, /<span class="pfold-sum">\d+ of \d+ ready · 2 changes not in them yet<\/span>/)
+  assert.ok(m.app.innerHTML.includes('<div class="u-row u-mb" data-update-files-dl="ready"><span class="note u-grow">2 changes not in these files yet.</span><button type="button" class="btn tall" data-update-files-go="1">Update the files</button></div>'))
+  // the foot's button is the same action: the usual build, the person stays where they are
+  m.click({ updateFilesGo: '1' })
+  assert.equal(foot(m.app.innerHTML)![1], 'running')
+  assert.ok(m.app.innerHTML.includes('data-update-files-dl="running"'))
+  await settle()
+  assert.deepEqual(m.calls.map(c => c.task), ['build_deck'])
+  assert.match(m.app.innerHTML, /data-booth-view="slide"/, 'still the slide view')
+  // nothing waiting: no foot, no line in Downloads
+  const none = mount(doc(), { mw: true })
+  await settle()
+  none.click({ sel: 'slide:s02' })
+  assert.equal(foot(none.app.innerHTML), null)
+  assert.equal(none.app.innerHTML.includes('data-update-files-dl'), false)
 })
