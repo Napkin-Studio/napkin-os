@@ -97,7 +97,11 @@ def test_each_op_reads_its_kinds_in_order_and_a_view_reads_none():
     assert kinds("clip") == ["brand_rule", "palette"]
     assert kinds("clip_patch") == ["brand_rule"]
     assert kinds("shot_list") == ["brand_rule", "document"]
-    for op in ("view", "upscale", "resize", "cutdown", "write"):
+    # The size planner (art-director, slice C; decision B 2026-12-06): the brand, then the linked notes and documents.
+    assert kinds("resize") == ["brand_rule", "palette", "typography", "document"]
+    assert [c["kind"] for c in job_context.for_op("resize", {"context": [*CONTEXT, {"kind": "note", "text": "Keep it calm"}]})["context"]] == [
+        "brand_rule", "palette", "typography", "note", "document"]
+    for op in ("view", "upscale", "cutdown", "write"):
         assert "context" not in job_context.for_op(op, inp), op
 
 
@@ -152,6 +156,16 @@ def test_the_web_sends_context_on_the_ops_the_relay_cuts():
     src = (WEB / "src" / "jobs" / "context.ts").read_text()
     web = re.search(r"export const CONTEXT_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
     assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(job_context.BUDGET)
+
+
+def test_the_web_mirrors_each_ops_context_budget_and_kinds():
+    """web/src/jobs/context.ts CONTEXT_BUDGET is job_context.BUDGET, op for op: the characters and the kinds in order
+    (features/art-director.clan, decision B: the planner's budget grew on both sides at once)."""
+    src = (WEB / "src" / "jobs" / "context.ts").read_text()
+    block = re.search(r"export const CONTEXT_BUDGET[^=]*= \{(.*?)\n\}", src, re.S).group(1)
+    web = {op: (int(n), tuple(re.findall(r"'([a-z_]+)'", kinds)))
+           for op, n, kinds in re.findall(r"^\s*([a-z_]+): \[(\d+), \[([^\]]*)\]\]", block, re.M)}
+    assert web == job_context.BUDGET
 
 
 # ── the record never keeps the client's words ────────────────────────────────

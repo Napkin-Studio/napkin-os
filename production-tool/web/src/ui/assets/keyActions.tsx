@@ -35,7 +35,7 @@ export function useKeyActions(k: KeyEntry, ctrl: CanvasController | null) {
   }
   return {
     role: (
-      <select className="ad-role" aria-label={`What ${k.key} is`} value={k.role} onChange={(e) => ctrl?.setRole(k.key, e.target.value as RefRole)}>
+      <select className="assetd-role" aria-label={`What ${k.key} is`} value={k.role} onChange={(e) => ctrl?.setRole(k.key, e.target.value as RefRole)}>
         {REF_ROLES.map((r) => <option key={r} value={r}>{roleWord(r)}</option>)}
       </select>
     ),
@@ -49,7 +49,7 @@ export function useKeyActions(k: KeyEntry, ctrl: CanvasController | null) {
         {busy === 'publish' ? 'Publishing…' : k.library ? `Publish v${k.library.ver + 1} to the team library` : 'Publish v1 to the team library'}
       </button>
     ),
-    error: error ? <span role="alert" className="ad-error">{error}</span> : null,
+    error: error ? <span role="alert" className="assetd-error">{error}</span> : null,
   }
 }
 

@@ -3,9 +3,10 @@
 // shape: the versions and the one open, the picture's size, the words, the job's purpose, and how Apply
 // and a version pick are written. The tools, masks, layers and actions do not know which it is.
 
-import type { Frame, ProductionDocument, Shot } from '../../contracts/types'
+import type { Frame, ProductionDocument, Shot, Size } from '../../contracts/types'
 import type { EditTarget, JobPurpose } from '../../model/purpose'
-import { currentFrame, currentPictureFrame, framesOf, mainStoryboard, pictureVersions, refsList, shotsOf } from '../../model/selectors'
+import { currentFrame, currentPictureFrame, currentSizeFrame, framesOf, mainStoryboard, pictureVersions, refsList, shotsOf, sizeVersions } from '../../model/selectors'
+import { formatById, shortName, sizeWords } from '../../campaign/formats'
 import { nameOf } from '../../lib/names'
 import { ratioAspect } from '../../jobs/select'
 
@@ -28,6 +29,8 @@ export interface Subject {
   aspect: number
   /** The frame's ratio, locked while cropping (a shot's storyboard); a picture keeps its own shape. */
   ratio?: string
+  /** What the bar says beside the title instead of the ratio (a size: "1080 × 1920 px · without type"). */
+  meta?: string
   /** The editor's title and what the send tray calls it ("Frame 2 · Close up", "@baby_front"). */
   title: string
   label: string
@@ -45,6 +48,49 @@ export interface Subject {
 
 const capital = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 export const shotTitle = (s: Shot | undefined, n: number) => `Frame ${n} · ${capital(s?.camera.size ?? 'shot')}`
+
+/** A size's name in the editor ("Story 9:16"): its format's short name. */
+export function sizeTitle(s: Size): string {
+  const f = formatById(s.format.format_id)
+  return f ? shortName(f.format) : s.format.format_id
+}
+
+/** The sizes of a set the editor can open, in rank order: made pictures with a plate (their picture without type). */
+export function editableSizes(d: ProductionDocument, setId: string): Size[] {
+  return Object.values(d.sizes ?? {}).filter((s) => s.set_id === setId && s.media === 'image' && !!s.plate)
+    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
+}
+
+/** One size of an Art Director set (features/art-director.clan, slice B): its plate, its versions (frames with its
+ *  size_id), ‹ › to the set's other sizes, and Back to the Art Director screen. */
+function sizeSubject(d: ProductionDocument, target: Extract<EditTarget, { kind: 'size' }>): Subject | undefined {
+  const size = d.sizes?.[target.sizeId]
+  const sha = size?.plate
+  if (!size || size.media !== 'image' || !sha) return undefined
+  const versions = sizeVersions(d, size.id)
+  const current = currentSizeFrame(d, size)
+  const a = d.assets[sha]
+  const all = editableSizes(d, size.set_id)
+  const index = all.findIndex((s) => s.id === size.id)
+  const prev = index > 0 ? all[index - 1] : undefined
+  const next = index >= 0 ? all[index + 1] : undefined
+  const f = formatById(size.format.format_id)
+  const name = sizeTitle(size)
+  const made = current?.job_id ?? size.job_id
+  return {
+    target, versions, current, sha,
+    version: current?.version ?? Math.max(0, ...versions.map((v) => v.version)) + 1,
+    sessionKey: current?.id ?? `${size.id}:${sha}`,
+    aspect: a?.w && a?.h ? a.w / a.h : size.delivery.width / size.delivery.height,
+    meta: `${f ? sizeWords(f.format) : `${size.delivery.width}×${size.delivery.height}`} · without type`,
+    title: name, label: name, back: 'Art Director',
+    applyWhere: 'lays the type again on this size only',
+    parents: made && d.jobs[made] ? [made] : [],
+    purpose: { for: 'image_edit', target, ...(current ? { parentFrameId: current.id } : {}) },
+    ...(prev ? { prev: { id: prev.id, title: sizeTitle(prev) } } : {}),
+    ...(next ? { next: { id: next.id, title: sizeTitle(next) } } : {}),
+  }
+}
 
 /** The subject of a target, or undefined when it is gone (the shot deleted, the picture not on the canvas). */
 export function subjectOf(d: ProductionDocument, target: EditTarget, now?: PictureNow): Subject | undefined {
@@ -70,6 +116,7 @@ export function subjectOf(d: ProductionDocument, target: EditTarget, now?: Pictu
       ...(next ? { next: { id: next.id, title: shotTitle(next, index + 2) } } : {}),
     }
   }
+  if (target.kind === 'size') return sizeSubject(d, target)
   const versions = pictureVersions(d, target.nodeId)
   const current = currentPictureFrame(d, target.nodeId)
   const sha = current?.asset ?? now?.sha

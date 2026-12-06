@@ -100,7 +100,7 @@ describe('the Data sharing sheet', () => {
     expect(rows.map((r) => r.id)).toEqual(SUBPROCESSORS.map((e) => e.id))
     const on = Object.fromEntries(rows.map((r) => [r.id, r.on]))
     expect(on).toEqual({ aws: true, runway: true, google: false, ideogram: false, magnific: false, kuaishou: false, minimax: false,
-      alibaba: false, bytedance: false, anthropic: true })
+      alibaba: false, bytedance: false, openai: false, anthropic: true })
     expect(rows.find((r) => r.id === 'google')!.through).toBe('Through Runway')
     expect(rows.find((r) => r.id === 'google')!.where).toBe('Where it is processed is not yet confirmed')
   })

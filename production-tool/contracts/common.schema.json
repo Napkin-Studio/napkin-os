@@ -317,6 +317,29 @@
       }
     },
     "view": { "enum": ["front", "three-quarter", "side", "back"], "description": "op view: the turnaround view to make from the source image, and the variant the result is named by." },
+    "readAt": {
+      "enum": ["phone", "arm", "2m", "50m"],
+      "description": "How far away a format is read (features/art-director.clan, slice F): phone (a feed, in the hand), arm (print at arm's length), 2m (a 6-sheet on the street), 50m (a 48- or 96-sheet from the road). The size planner reads it for how big the line and the logo must be."
+    },
+    "productPlace": {
+      "type": "object",
+      "description": "Where the size planner puts the product on a size (features/art-director.clan): the part of the size it sits in and the share of the size's height it fills.",
+      "properties": {
+        "anchor": { "enum": ["top-left", "top", "top-right", "left", "centre", "right", "bottom-left", "bottom", "bottom-right"] },
+        "scale": { "type": "number", "minimum": 0.05, "maximum": 1 }
+      },
+      "required": ["anchor", "scale"],
+      "additionalProperties": false
+    },
+    "planBoxes": {
+      "type": "object",
+      "description": "Where the size planner puts the line and the logo on a size, in 0-1 of the size (features/art-director.clan). The layout uses them over its own rule; a person's Edit type still wins.",
+      "properties": {
+        "line": { "$ref": "#/$defs/region" },
+        "logo": { "$ref": "#/$defs/region" }
+      },
+      "additionalProperties": false
+    },
     "region": {
       "type": "object",
       "description": "A box in 0-1 coordinates of the image it sits on, origin top-left.",

@@ -14,9 +14,10 @@ import { mainScript, mainStoryboard, mainVideo } from './selectors'
 
 export type FrameHow = 'first' | 'next' | 'rest' | 'chain' | 'again' | 'update'
 
-/** What the Image editor works on (features/edit-canvas-pictures.clan): a shot's frame, or a picture on the
- *  canvas (its pic or gen node id). */
-export type EditTarget = { kind: 'shot'; shotId: Id } | { kind: 'picture'; nodeId: string }
+/** What the Image editor works on (features/edit-canvas-pictures.clan): a shot's frame, a picture on the
+ *  canvas (its pic or gen node id), or one size of an Art Director set (features/art-director.clan, slice B:
+ *  its picture without type, the plate). */
+export type EditTarget = { kind: 'shot'; shotId: Id } | { kind: 'picture'; nodeId: string } | { kind: 'size'; sizeId: Id }
 
 export type JobPurpose =
   | { for: 'canvas' }
@@ -52,6 +53,9 @@ export type JobPurpose =
   /** One size of a format set (features/campaign-formats.clan): it lands as the size's picture (a film's
    *  cutdown: its render). */
   | { for: 'size'; setId: Id; sizeId: Id }
+  /** The size planner's plan of some sizes of a set (features/art-director.clan, slice C): it lands on each size still
+   *  waiting on it (Size.plan), which is then made with it. */
+  | { for: 'size_plan'; setId: Id }
   /** Dex's plan of a film's lengths and shapes (phases 5 and 6): it lands nowhere; the sheet shows it. */
   | { for: 'film_plan'; videoId: Id }
   /** A film's shot made again for a shape (phase 6: Aleph 2's new edges, or Remake for vertical), kept in
@@ -71,6 +75,7 @@ export function purposeWords(p: JobPurpose): string {
   if (p.for === 'reframe') return `reframe ${p.key}`
   if (p.for === 'run') return `run ${p.runId}`
   if (p.for === 'remake') return `remake ${p.parentId}`
+  if (p.for === 'image_edit' && p.target.kind === 'size') return `image_edit ${p.target.sizeId}`  // its node is the set
   if (p.for === 'frame_edit' && p.mode) return `frame_edit ${p.mode}`  // Redraw frame (features/frame-edit-or-redraw.clan)
   return p.for === 'frame' && p.how ? `frame ${p.how}` : p.for
 }
@@ -83,6 +88,7 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
     case 'frame_edit':
       return { kind: 'shot', id: p.shotId }
     case 'image_edit':
+      if (p.target.kind === 'size') return { kind: 'format_set', id: d.sizes?.[p.target.sizeId]?.set_id ?? p.target.sizeId }
       return p.target.kind === 'shot' ? { kind: 'shot', id: p.target.shotId } : { kind: 'group', id: p.target.nodeId }
     case 'shot_list':
       return { kind: 'storyboard', id: (p.storyboardId && d.storyboards[p.storyboardId] ? p.storyboardId : mainStoryboard(d)!.id) }
@@ -93,6 +99,7 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
     case 'write':
       return { kind: 'script', id: p.scriptId ?? mainScript(d)!.id }
     case 'size':
+    case 'size_plan':
     case 'reframe':
       return { kind: 'format_set', id: p.setId }
     case 'film_plan':
@@ -137,6 +144,8 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return j.node?.kind === 'format_set' && how ? { for: 'size', setId: j.node.id, sizeId: how } : null
     case 'reframe':
       return j.node?.kind === 'format_set' && how ? { for: 'reframe', setId: j.node.id, key: how } : null
+    case 'size_plan':
+      return j.node?.kind === 'format_set' ? { for: 'size_plan', setId: j.node.id } : null
     case 'film_plan':
       return j.node?.kind === 'video' ? { for: 'film_plan', videoId: j.node.id } : null
     case 'run':
@@ -161,7 +170,8 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
     }
     case 'image_edit': {
       const pf = parent('frame')
-      const target: EditTarget | null = j.node.kind === 'shot' ? { kind: 'shot', shotId: j.node.id } : j.node.kind === 'group' ? { kind: 'picture', nodeId: j.node.id } : null
+      const target: EditTarget | null = j.node.kind === 'shot' ? { kind: 'shot', shotId: j.node.id } : j.node.kind === 'group' ? { kind: 'picture', nodeId: j.node.id }
+        : j.node.kind === 'format_set' && how?.startsWith('size_') ? { kind: 'size', sizeId: how } : null
       return target ? { for: kind, target, ...(pf ? { parentFrameId: pf } : {}) } : null
     }
     case 'clip': {

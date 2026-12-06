@@ -102,6 +102,10 @@ jobs:
           cp production-tool/contracts/pricing.py "$build/pkg/contracts/"
           # each agency's defaults (cap, daily quotas, allowlist) and the makers' names (features/tenant-limits.clan)
           cp production-tool/contracts/spend-policy.json production-tool/contracts/subprocessors.json "$build/pkg/contracts/"
+          # what each size needs, for the size planner (features/art-director.clan, 2026-12-06)
+          cp production-tool/contracts/format-guide.json "$build/pkg/contracts/"
+          # one card per image model, for the size planner (features/art-director.clan, decision C)
+          cp production-tool/contracts/image-model-guide.json "$build/pkg/contracts/"
           (cd "$build/pkg" && zip -qr9 "$build/relay.zip" .)
           ls -lh "$build/relay.zip"
           prev=$(aws lambda get-alias --function-name "$RELAY_FN" --name live --query FunctionVersion --output text)

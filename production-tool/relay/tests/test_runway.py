@@ -460,6 +460,9 @@ def test_the_prompt_limit_is_the_models_own(runway, server):
     runway.submit(job(prompt="@hero " + "x" * 5000))  # Gemini 3 Pro takes 5500
     with pytest.raises(CapabilityMissing, match="at most 5500"):
         runway.submit(job(prompt="@hero " + "x" * 5500))
+    with pytest.raises(CapabilityMissing, match="at most 4000"):  # Seedream 5.5's own limit
+        runway.submit(job("resize", model="seedream5.5", ratio="1248:1872", refs=[Ref(SHA, "master", "object")],
+                          prompt="@master " + "x" * 4000, outputs=1))
 
 
 def test_name_and_sheet():
@@ -543,6 +546,16 @@ def test_ideogram_names_no_reference_by_tag(editor, server):
     assert len(server.body["referenceImages"]) == 2 and "tag" not in server.body["referenceImages"][1]
 
 
+def test_a_masked_ideogram_edit_sends_at_most_three_references_besides_the_image(editor, server):
+    """Ideogram 4.5 takes up to three references with a mask, four without (model research 2026-12-06)."""
+    refs = [Ref(FRAME, "current", "current"), *[Ref(SHA, f"ref_{i}", "prop") for i in range(4)]]
+    editor.submit(job("region_edit", model="ideogram_4_5", prompt="add a glass", ratio=None, refs=refs, mask=MASK,
+                      region={"x": 0, "y": 0, "w": 0.5, "h": 1}))
+    assert len(server.body["referenceImages"]) == 4 and "maskUri" in server.body
+    editor.submit(job("region_edit", model="ideogram_4_5", prompt="warmer light", ratio=None, refs=refs))
+    assert len(server.body["referenceImages"]) == 5 and server.body["preciseEdit"] is True
+
+
 def test_upscale_sends_the_image_and_its_scale_to_magnific(runway, server):
     """Upscale (3.12, providers.md fact 7): image_upscale, 2x or 4x."""
     runway.submit(job("upscale", model="magnific_precision_upscaler_v2", prompt="upscale", ratio=None,
@@ -615,7 +628,8 @@ def test_regenerate_with_a_characters_views_tags_each_as_a_human_subject(runway,
     """Resize selected pictures (features/resize-selection.clan): the views go tagged, the body is Runway's."""
     import formats
     from provider_schemas import errors
-    prompt = formats.REGENERATE_PROMPT.format(shape="tall 9:16") + formats.REGENERATE_REFS.format(tags="@maya_side", what="character")
+    # The adapter's tagging of several pictures (the relay's redraw now sends the master alone; other ops still tag).
+    prompt = formats.REGENERATE_PROMPT.format(shape="tall 9:16") + " @maya_side shows the same character from the side."
     runway.submit(job("resize", model="gemini_image3_pro", prompt=prompt, ratio="1536:2752",
                       refs=[Ref(SHA, "master", "object"), Ref(FRAME, "maya_side", "character")], outputs=1))
     body = server.body
@@ -633,12 +647,70 @@ def test_the_make_all_sizes_bodies_match_runways_own_schemas(editor, runway, ser
                       refs=[Ref(FRAME, "current", "current")], mask=MASK, outputs=1))
     runway.submit(job("resize", model="gemini_image3_pro", prompt=formats.REGENERATE_PROMPT.format(shape="wide 4:1"),
                       ratio="3168:1344", refs=[Ref(SHA, "master", "object")], outputs=1))
+    # A 4:1 and an 8:1 redraw on Gemini 3.1 Flash at their own ratios (features/art-director.clan, slice D).
+    for ratio in ("4096:1024", "5632:704"):
+        runway.submit(job("resize", model="gemini_image3.1_flash", prompt=formats.REGENERATE_PROMPT.format(shape="very wide 4:1"),
+                          ratio=ratio, refs=[Ref(SHA, "master", "object")], outputs=1))
+        assert server.body["model"] == "gemini_image3.1_flash" and server.body["ratio"] == ratio
     for scale in (4, 8):
         runway.submit(job("upscale", model="magnific_precision_upscaler_v2", prompt="upscale", ratio=None,
                           refs=[Ref(SHA, "current", "current")], scale=scale))
     assert server.body["scaleFactor"] == 8
     for req in server.requests:
         assert not errors("runway", f"POST {req.url.path}", json.loads(req.content)), req.url.path
+
+
+# ── The stronger redraw models Claude may pick for a size (features/art-director.clan, owner 2026-12-06) ──
+
+def _redraw(model: str, ratio: str):
+    import formats
+    # Two tagged pictures, to see how each model names them (the relay's redraw sends the master alone since UAT
+    # 2026-12-06; the adapter still carries several for any op that sends them).
+    prompt = formats.REGENERATE_PROMPT.format(shape="tall 2:3") + " @product is the bottle itself, cut from @master."
+    return job("resize", model=model, prompt=prompt, ratio=ratio, outputs=1,
+               refs=[Ref(SHA, "master", "object"), Ref(SHB, "product", "object")])
+
+
+def test_gpt_image_names_its_pictures_by_order_and_takes_no_subject(runway, server):
+    """GPT Image 2.6: tags are not sent to the model, pictures are read by their order (its schema), and an item takes
+    uri and tag only. The prompt says "the first image", never "@master"."""
+    from provider_schemas import errors
+    runway.submit(_redraw("gpt_image_2_6_sunburst", "1280:1920"))
+    body = server.body
+    assert body["model"] == "gpt_image_2_6_sunburst" and body["ratio"] == "1280:1920" and body["outputCount"] == 1
+    assert body["referenceImages"] == [{"uri": URL[SHA], "tag": "master"}, {"uri": URL[SHB], "tag": "product"}]
+    assert "@" not in body["promptText"] and "the first image" in body["promptText"] and "the second image" in body["promptText"]
+    assert "quality" not in body and "background" not in body and "outputFormat" not in body  # Runway's defaults: high, auto, png
+    assert not errors("runway", "POST /v1/text_to_image", body)
+
+
+def test_seedream_names_its_pictures_as_figures_and_sends_the_uri_alone(runway, server):
+    """Seedream 5.5: "Reference by upload order (Figure 1, Figure 2, ...)"; its items take uri only (a tag is a 400)."""
+    from provider_schemas import errors
+    runway.submit(_redraw("seedream5.5", "1248:1872"))
+    body = server.body
+    assert body["model"] == "seedream5.5" and body["referenceImages"] == [{"uri": URL[SHA]}, {"uri": URL[SHB]}]
+    assert "@" not in body["promptText"] and "Figure 1" in body["promptText"] and "Figure 2" in body["promptText"]
+    assert not errors("runway", "POST /v1/text_to_image", body)
+
+
+@pytest.mark.parametrize("ratio", ["2064:512", "4128:1024", "5856:704"])
+def test_nano_banana_keeps_tags_without_subject_at_4_1_and_8_1(runway, server, ratio):
+    from provider_schemas import errors
+    runway.submit(_redraw("nano_banana_2.1", ratio))
+    body = server.body
+    assert body["model"] == "nano_banana_2.1" and body["ratio"] == ratio
+    assert body["referenceImages"] == [{"uri": URL[SHA], "tag": "master"}, {"uri": URL[SHB], "tag": "product"}]
+    assert "@master" in body["promptText"] and "@product" in body["promptText"]
+    assert not errors("runway", "POST /v1/text_to_image", body)
+
+
+def test_a_redraw_models_ref_limit_is_its_own(runway, server):
+    many = [Ref("sha256:" + f"{i:x}" * 64 if i < 16 else SHA, f"view_{i:02d}", "object") for i in range(11)]
+    with pytest.raises(CapabilityMissing):  # Seedream 5.5 takes at most 10
+        runway.submit(job("resize", model="seedream5.5", ratio="1248:1872", refs=many, prompt="a redraw", outputs=1))
+    runway.submit(job("resize", model="gpt_image_2_6_sunburst", ratio="1280:1920", refs=many, prompt="a redraw", outputs=1))
+    assert len(server.body["referenceImages"]) == 11  # GPT Image takes 16
 
 
 # ── Pictures outside a model's shape range (UAT 2026-11-21, F5: WAN 3 refused a 0.534 character picture) ──

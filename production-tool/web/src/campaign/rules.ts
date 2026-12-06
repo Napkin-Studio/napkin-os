@@ -95,6 +95,32 @@ export function methodModels(config?: Pick<Config, 'routing' | 'allow'>, sheets:
   return out
 }
 
+/** Every model each paid method may run on for this agency, the default first (methodModels' choice), then the
+ *  alternates for the same method in the sheet's order (features/art-director.clan, slice D: Gemini 3.1 Flash beside
+ *  Gemini 3 Pro for regenerate, the planner picking per shape). */
+export function methodModelChoices(config?: Pick<Config, 'routing' | 'allow'>, sheets: Sheets = SHEETS): Partial<Record<SizeMethod, MethodModel[]>> {
+  const out: Partial<Record<SizeMethod, MethodModel[]>> = {}
+  for (const provider of config ? config.routing.resize ?? [] : ['runway' as Provider]) {
+    const spec = (sheets[provider]?.ops as Record<string, ResizeSpec | undefined> | undefined)?.resize
+    for (const s of spec ? [spec, ...(spec.alternates ?? [])] : []) {
+      if (!s.method || !modelOn(sheets, provider, s.model, config?.allow)) continue
+      const list = (out[s.method] ??= [])
+      if (!list.some((m) => m.model === s.model)) list.push({ provider, model: s.model, label: s.label ?? s.model })
+    }
+  }
+  return out
+}
+
+/** A resize model in the Booth's words ("Gemini 3.1 Flash"): its label on the sheet that runs it, else its id. */
+export function modelLabel(model: string, sheets: Sheets = SHEETS): string {
+  for (const sheet of Object.values(sheets)) {
+    const spec = (sheet?.ops as Record<string, ResizeSpec | undefined> | undefined)?.resize
+    const hit = spec ? [spec, ...(spec.alternates ?? [])].find((s) => s.model === model) : undefined
+    if (hit) return hit.label ?? model
+  }
+  return model
+}
+
 /** The methods the rule table may pick: the free ones and the paid ones the agency can run. */
 export function availableMethods(models: Partial<Record<SizeMethod, MethodModel>> = methodModels()): Set<SizeMethod> {
   return new Set<SizeMethod>(['crop', 'layout', 'reedit', 'reframe', ...(Object.keys(models) as SizeMethod[])])
@@ -146,6 +172,23 @@ export function methodFor(row: PlanRow, master: Master, protect: readonly Protec
   else method = available.has('extend') && extendFits(master, target) ? 'extend' : 'regenerate'
   if (RUNNABLE.has(method) && (!PAID.has(method) || available.has(method))) return { method, now: method, fits }
   return { method, now: 'crop', waits: wait(method), fits }
+}
+
+/**
+ * The method for one row of an Art Director set (owner, 2026-12-06): every still size is redrawn at its own shape
+ * (regenerate), never a crop, an extend or a layout panel, and the planner picks the model for each. Films are as
+ * methodFor says. An agency that cannot redraw (its makers off) gets methodFor's choice, so nothing is lost.
+ */
+export function setMethodFor(row: PlanRow, master: Master, protect: readonly ProtectBox[] | undefined, available: ReadonlySet<SizeMethod> = availableMethods(), masterLengthS?: number): MethodChoice {
+  const rule = methodFor(row, master, protect, available, masterLengthS)
+  if (row.media === 'video' || master.media === 'video' || rule.unavailable || !available.has('regenerate')) return rule
+  return { method: 'regenerate', now: 'regenerate', fits: rule.fits }
+}
+
+/** The redraw models named in the make tray: the Art Director picks one of them per size and names it in the size's plan
+ *  ("best of Gemini 3 Pro, Seedream 5.5 or Nano Banana 2.1"). Never a price. */
+export function redrawWords(labels: readonly string[]): string {
+  return labels.length <= 1 ? labels[0] ?? '' : `best of ${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`
 }
 
 /** Auto on a loose picture (features/resize-selection.clan): a crop keeps at least this share of it. */

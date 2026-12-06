@@ -225,6 +225,28 @@ async function renderImage(req: JobRequest, input: Input): Promise<RenderedOutpu
     stamp(ctx, w, h, `shot · ${inp.shot?.camera.size ?? ''} · ${inp.shot?.camera.movement ?? ''}`)
     return { blob: await toBlob(c), mime: 'image/png', w, h, ...(croppedFrom ? { croppedFrom } : {}) }
   }
+  if (req.op === 'resize' && inp.resize && inp.delivery) {
+    // A size (features/campaign-formats.clan, art-director slice B): the crop of input.image at the preview size, as the
+    // relay's formats.render makes it (a retype is a crop of the size's own plate, so an edit shows through); a paid
+    // method's picture is the master laid in the shape, stamped. No type is drawn: the plate and the picture are one.
+    const k = Math.min(1, (inp.resize.previewMaxPx ?? 2048) / Math.max(inp.delivery.width, inp.delivery.height))
+    const w = Math.max(1, Math.round(inp.delivery.width * k))
+    const h = Math.max(1, Math.round(inp.delivery.height * k))
+    const { c, ctx } = canvas(w, h)
+    paper(ctx, w, h, n)
+    const img = await bitmap(input, inp.image?.sha256)
+    const crop = inp.resize.crop
+    const ms = inp.resize.masterSize
+    if (img && crop && (inp.resize.method === 'crop' || inp.resize.method === 'layout')) {
+      const sx = img.width / (ms.w || img.width)
+      const sy = img.height / (ms.h || img.height)
+      ctx.drawImage(img, crop.x * sx, crop.y * sy, crop.w * sx, crop.h * sy, 0, 0, w, h)
+    } else if (img) {
+      contain(ctx, img, 0, 0, w, h)
+      stamp(ctx, w, h, `${inp.resize.method ?? 'size'}${inp.resize.scene ? ` · ${inp.resize.scene}` : ''}`)
+    }
+    return { blob: await toBlob(c), mime: 'image/png', w, h }
+  }
   // generate, view
   const { w, h, croppedFrom } = mockImageSize(inp, { w: 768, h: 1024 })
   const { c, ctx } = canvas(w, h)

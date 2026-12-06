@@ -258,7 +258,7 @@ def test_each_steps_request_is_an_ideogram_mask_edit_of_its_own_canvas():
         canvas = h.blobs.fetch(f"{CDN}/ads/scratch/{job['jobId']}/canvas-{k}.jpg")
         mask = h.blobs.fetch(f"{CDN}/ads/scratch/{job['jobId']}/mask-{k}.png")
         import hashlib
-        assert sent["model"] == "ideogram_4_5" and sent["prompt"] == formats.EXTEND_PROMPT and "ratio" not in sent
+        assert sent["model"] == "ideogram_4_5" and sent["prompt"] == formats.extend_prompt("ideogram_4_5") and "ratio" not in sent
         assert sent["refs"] == [{"sha256": "sha256:" + hashlib.sha256(canvas).hexdigest(), "name": "current", "role": "current"}]
         assert sent["mask"] == "sha256:" + hashlib.sha256(mask).hexdigest()
         shas.append(sent["mask"])

@@ -14,7 +14,7 @@
 // A size made by layout (display banners, phase 4) is a brand colour field with the picture in a panel
 // (layoutPanel): the type is laid out on the field beside the panel, never over the picture.
 
-import type { Aspect, AssetRef, FormatChannel, FormatSet, Id, NamedRef, ProductionDocument, ProtectBox, PxBox, Region, Size, TypeLayer, TypeLayerKind, TypeLayerOverride } from '../contracts/types'
+import type { Aspect, AssetRef, FormatChannel, FormatSet, Id, NamedRef, PlanBoxes, ProductionDocument, ProtectBox, PxBox, Region, Size, TypeLayer, TypeLayerKind, TypeLayerOverride } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { logoRef } from '../jobs/assets'
 import { brandClanOf } from '../brandClan/model'
@@ -45,6 +45,9 @@ export interface LayoutIn {
   overrides?: Partial<Record<TypeLayerKind, TypeLayerOverride>>
   /** What must stay (the set's protect boxes), in 0-1 of this size: the line and legal keep off it. */
   keep?: Region[]
+  /** The size planner's boxes for the line and the logo (features/art-director.clan, slice C): they win over the rule's,
+   *  a person's override wins over them, and keepOff may still move the line's off what must stay. */
+  plan?: PlanBoxes
 }
 
 /** A laid-out layer: the wire TypeLayer, with the logo's asset still a hash. */
@@ -124,12 +127,15 @@ export function layoutType(inp: LayoutIn): Laid[] {
     const sizeFrac = extra.sizeFrac ? Math.min(0.5, extra.sizeFrac * (o?.scale ?? 1)) : undefined
     out.push({ ...extra, kind, box: clamp01(o?.box ?? box), ...(text ? { text } : {}), ...(sizeFrac ? { sizeFrac, capPx: sizeFrac * h } : {}) })
   }
+  // Precedence: a person's override (push) > the plan's box > the rule's box.
+  const planned = inp.plan
   const lineLayer = (box: Region, align: TypeLayer['align']) =>
-    push('line', box, { text: line, sizeFrac: lineCap, colour: brand.colour, align, weight: 'bold' })
+    push('line', planned?.line ?? box, { text: line, sizeFrac: lineCap, colour: brand.colour, align, weight: 'bold' })
   const legalLayer = (box: Region, align: TypeLayer['align']) =>
     push('legal', box, { text: legal, sizeFrac: legalCap, colour: brand.colour, align })
-  const logoLayer = (box: Region, align: TypeLayer['align']) => {
+  const logoLayer = (rule: Region, align: TypeLayer['align']) => {
     if (!brand.logo) return
+    const box = planned?.logo ?? rule
     // The logo keeps its shape inside its box.
     const fit = Math.min((box.w * w) / logoAspect, box.h * h)
     const lw = (fit * logoAspect) / w
@@ -223,6 +229,8 @@ export function layoutInput(d: ProductionDocument, set: FormatSet, size: Size): 
     w: size.delivery.width, h: size.delivery.height, channel: channelOfSize(size), kind: f?.format.kind,
     fracs: size.method === 'layout' ? besidePanel(fracs, layoutPanel({ w: size.delivery.width, h: size.delivery.height }, master)) : fracs,
     copy: set.copy ?? {}, brand: brandKit(d, set.id), overrides: size.layers, keep: keepOf(set, size),
+    // The plan's boxes only for the method it planned (a method changed by hand is laid out by the rule).
+    ...(size.plan?.boxes && size.plan.method === size.method ? { plan: size.plan.boxes } : {}),
   }
 }
 

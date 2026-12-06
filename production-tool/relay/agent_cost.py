@@ -12,6 +12,10 @@ DEFAULT_PRICES = {
     "claude-sonnet-5-5": {"inputPerMTok": 2.0, "outputPerMTok": 10.0},
     "claude-opus-5-5": {"inputPerMTok": 4.0, "outputPerMTok": 20.0},
     "claude-haiku-5-5": {"inputPerMTok": 0.10, "outputPerMTok": 0.50},
+    # Claude Fable 5.2, the size planner's other choice (features/art-director.clan, decision A): Anthropic's list price,
+    # $8 in and $40 out per million tokens (the claude-api reference, models table, cached 2026-11-03). Bedrock's global
+    # route may price it differently; config director.prices sets Bedrock's own without a deploy.
+    "claude-fable-5-2": {"inputPerMTok": 8.0, "outputPerMTok": 40.0},
 }
 
 

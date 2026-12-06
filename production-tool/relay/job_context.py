@@ -3,7 +3,8 @@
 The web fills input.context from what the project holds besides pictures and the person's words: the Brand
 board's rules (a `palette`'s swatches, a `typography` ref's font, a `brand_rule`'s do, don't or tone) and the
 `document`s linked into the node, by their excerpt (web/src/jobs/context.ts). Linked notes are already the
-person's words (input.text) and the brief is input.brief (brief.py), so neither comes here.
+person's words (input.text) and the brief is input.brief (brief.py), so neither comes here, except on the size
+planner (resize step plan), which reads no input.text: its linked notes come as `note` items.
 
 Before Dex sees it, the relay keeps only the kinds each op reads, in that op's order, within its character
 budget (a title and its text both count): a frame or a Generate reads the brand and the documents; an edit
@@ -27,6 +28,12 @@ BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
     "clip_edit": (240, ("brand_rule", "palette")),
     "clip_patch": (160, ("brand_rule",)),
     "shot_list": (900, ("brand_rule", "document")),
+    # The size planner only (resize step plan; features/art-director.clan): the brand's rules (tone, imagery, bans, the
+    # logo described), colours and type, then the notes linked to the set (the person's words: a resize reads no
+    # input.text) and the documents linked to it, trimmed (owner 2026-12-06, decision B: "all of that ... can be sent to
+    # Claude to plan better"). One call plans two sizes, so this is paid once per two sizes. A resize that makes a size
+    # reads none (it has no director).
+    "resize": (2400, (*LOOK, "note", "document")),
 }
 MIN_CUT = 40  # a text is cut at a word only when at least this much room is left
 

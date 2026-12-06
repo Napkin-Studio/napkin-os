@@ -19,11 +19,16 @@
     },
     "director": {
       "type": "object",
-      "description": "Optional, every key too. Absent promptVersion: the newest director prompt the relay bundles (relay/director/claude.py PROMPT_VERSION); a value pins it, for a rollback. Absent model ids: the relay's own (eu.anthropic.claude-sonnet-5-5 per click and for the shot list).",
+      "description": "Optional, every key too. Absent promptVersion: the newest director prompt the relay bundles (relay/director/claude.py PROMPT_VERSION); a value pins it, for a rollback. Absent model ids: the relay's own (eu.anthropic.claude-sonnet-5-5 per click and for the shot list; eu.anthropic.claude-opus-5-5 at effort medium for the size planner).",
       "properties": {
         "promptVersion": { "type": "string", "pattern": "^director\\.v[0-9]+(\\.[0-9]+)?$" },
         "perClickModel": { "type": "string" },
         "shotListModel": { "type": "string" },
+        "sizePlanModel": { "type": "string", "description": "The size planner's Claude model (features/art-director.clan). Absent: eu.anthropic.claude-opus-5-5 (relay sizeplan.py PLAN_MODEL). Added 2026-12-06 (additive)." },
+        "sizePlanEffort": { "enum": ["low", "medium", "high", "xhigh", "max"], "description": "The size planner's effort. Absent: medium (relay sizeplan.py PLAN_EFFORT). Added 2026-12-06 (additive)." },
+        "sizePlanner": { "enum": ["opus", "fable"], "description": "The agency's default size planner for a set whose person has not chosen one (features/art-director.clan, decision A). Absent: opus (Claude Opus 5.5, EU route). fable runs on Bedrock's global route: the web still warns before a set uses it. Added 2026-12-06 (additive)." },
+        "fableModel": { "type": "string", "pattern": "^global\\.anthropic\\.[a-z0-9.-]+$", "description": "The Bedrock id of the Fable planner. Fable on Bedrock is offered on the global cross-region profile only. Absent: global.anthropic.claude-fable-5-2 (relay sizeplan.py FABLE_MODEL). Added 2026-12-06 (additive)." },
+        "fableProject": { "type": "string", "pattern": "^proj_[a-z0-9]{6,64}$", "description": "The Bedrock project every Fable request names (header X-Amzn-Bedrock-ProjectIdentifier): Bedrock refuses Fable without it (400: data retention mode 'default' is not available for this model). An identifier, not a secret. Absent: the relay's default (sizeplan.py FABLE_PROJECT). Added 2026-12-06 (additive)." },
         "prices": {
           "type": "object",
           "description": "USD per million tokens by Claude model id (matched by the id's tail), for the agents' cost on each job (relay agent_cost.py, pt-film-r2 F21). Absent: the relay's list prices.",
@@ -81,7 +86,8 @@
         "moreOptions": { "type": "boolean", "default": false, "description": "Ask for 4 variants instead of 1." },
         "dogfood": { "type": "boolean", "description": "The beta's record (features/production-tool-dogfood.clan): the notice, the Beta tag and the thumbs in the web app, and POST /dogfood/* on the relay.", "default": false },
         "clipPatch": { "type": "boolean", "description": "Fix this moment (features/clip-moment-edit.clan): op clip_patch regenerates only a note's window and splices it back. Off, clip_patch answers flag_off. Separate from videoRegionEdit, which also unlocks boxed Aleph region edits.", "default": false },
-        "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true }
+        "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true },
+        "artDirectorPlan": { "type": "boolean", "description": "The size planner (features/art-director.clan, slice C): Claude plans each size of an Art Director set before it is made. false is the kill switch: the plan step answers with the rules (today's methods, models and type layout), free.", "default": true }
       },
       "additionalProperties": false
     },

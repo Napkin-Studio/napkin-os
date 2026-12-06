@@ -34,7 +34,7 @@ export function SendTray({ tray, setId, onClose }: { tray: TrayOpen; setId: stri
     if (!el) return
     const one = tray.rows.length === 1 ? tray.rows[0]!.id : null
     // The Art Director screen is where the person is looking: the size's picture there, else the screen, else the card.
-    const anchor = (one && document.querySelector(`.ad [data-size="${CSS.escape(one)}"] .cb-pic`)) || document.querySelector('.ad-stage') || document.querySelector(`[data-set="${CSS.escape(setId)}"]`)
+    const anchor = (one && document.querySelector(`.artdir [data-size="${CSS.escape(one)}"] .cb-pic`)) || document.querySelector('.artdir-stage') || document.querySelector(`[data-set="${CSS.escape(setId)}"]`)
     const a = anchor?.getBoundingClientRect()
     if (!a) return
     const view = { w: window.innerWidth, h: window.innerHeight }
