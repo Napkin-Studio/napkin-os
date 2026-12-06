@@ -7146,7 +7146,8 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   assert.equal(DB65.editPatch(f, 's04.picture', 'words', { after: 'x' }, 'human:ana', 't', 'ed_x'), null, 'a picture is not a text part')
   const f1 = { ...f, review: one.review, deck: { ...f.deck, meta: { ...(f.deck.meta as object), sha256: 'b'.repeat(64) } } }
   const two = DB65.editPatch(f1, 's04.b0', 'words', { before: 'A relish for every Tuesday.', after: 'Tuesday tea, up 23% in joy.' }, 'human:ana', 't2', 'ed_2')
-  assert.equal(two.review.edits.length, 2, 'append only: the earlier entry stays')
+  assert.equal(two.review.edits.length, 1, 'append only: the patch names only its new entry; the host adds it to the log (append_keys)')
+  two.review.edits = [...one.review.edits, ...two.review.edits]   // the document's log, as the host leaves it
   assert.equal(two.review.edits[1].base_sha, 'e6cac1d4d21c', 'made against the words the person saw (their own, after ed_1), never a deck-wide hash')
   const f2 = { ...f1, review: two.review }
   assert.equal(DB65.partNow(f2, 's04.b0').text, 'Tuesday tea, up 23% in joy.', 'latest wins')
@@ -7157,16 +7158,18 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   assert.deepEqual(plain(m.history.map((r: { did: string; undo: boolean }) => [r.did, r.undo])), [['Changed the words', true], ['Changed the words', false]], 'newest first; undo on the newest')
   assert.deepEqual(plain(DB65.editedSlides(f2)), { s04: true })
   const u = DB65.undoPatch(f2, 's04.b0', built, 'human:ana', 't3', 'ed_3')
+  u.review.edits = [...two.review.edits, ...u.review.edits]
   assert.deepEqual(plain(u.review.edits[2]), { id: 'ed_3', part: 's04.b0', op: 'undo', before: 'Tuesday tea, up 23% in joy.', after: 'A relish for every Tuesday.', base_sha: '0500a5220ef0', note: '', by: 'human:ana', at: 't3', undoes: 'ed_2' })
   const f3 = { ...f1, review: u.review }
   assert.equal(DB65.partNow(f3, 's04.b0').text, 'A relish for every Tuesday.')
-  const back = { ...f1, review: DB65.undoPatch(f3, 's04.b0', built, 'h', 't4', 'ed_4').review }
+  const back = { ...f1, review: { edits: [...u.review.edits, ...DB65.undoPatch(f3, 's04.b0', built, 'h', 't4', 'ed_4').review.edits] } }
   assert.equal(DB65.partNow(back, 's04.b0').text, 'Tuesday tea, up 23% in joy.', 'an undo can itself be undone: it is an entry like any other')
   // vouched, or a source attached: no longer unsourced
   m = DB65.model({ ...f2, intake: { verified: { 's04.b0': { by: 'human', at: 't' } } } }, DB65.parseRef('part:s04.b0'))!
   assert.deepEqual(plain(m.unsourced), [])
   const src = DB65.editPatch(f2, 's04.b0', 'words', { before: 'Tuesday tea, up 23% in joy.', after: 'Tuesday tea, up 23% in joy.', refs: ['brief:objectives'] }, 'human:ana', 't5', 'ed_5')
-  assert.deepEqual(plain(src.review.edits[2].refs), ['brief:objectives'], 'Attach a source writes refs on a words entry; the words stay')
+  assert.deepEqual(plain(src.review.edits[0].refs), ['brief:objectives'], 'Attach a source writes refs on a words entry; the words stay')
+  src.review.edits = [...two.review.edits, ...src.review.edits]
   m = DB65.model({ ...f2, review: src.review }, DB65.parseRef('part:s04.b0'))!
   assert.ok(m.sources.some((x: { where: string }) => x.where === 'The brief, objectives'), 'the attached source is in Built from')
   // package 68: a source that does not state 23 does not back it (the engine's numbers check reads what the source says): still Needs you
@@ -7174,7 +7177,7 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   // the source that states it does: a line of a document the person attached (doc:<key>#l<n>, the engine's own key for it)
   const withDoc = { ...f2, inputs: { ...(f2.inputs as object), documents: [{ name: 'Tracker.txt', text: 'Wave 3 tracker\nTea-time joy up 23% in a year.' }] } }
   const src2 = DB65.editPatch(withDoc, 's04.b0', 'words', { before: 'Tuesday tea, up 23% in joy.', after: 'Tuesday tea, up 23% in joy.', refs: ['doc:tracker#l2'] }, 'human:ana', 't6', 'ed_6')
-  m = DB65.model({ ...withDoc, review: src2.review }, DB65.parseRef('part:s04.b0'))!
+  m = DB65.model({ ...withDoc, review: { edits: [...two.review.edits, ...src2.review.edits] } }, DB65.parseRef('part:s04.b0'))!
   assert.deepEqual(plain(m.unsourced), [])
   assert.deepEqual(plain(m.numbers.map((r: { figure: string; state: string; cards: { ref: string }[] }) => [r.figure, r.state, r.cards.map(c => c.ref)])), [['23', 'cited', ['doc:tracker#l2']]], 'the figure, with the source that states it')
   for (const junk of [null, 5, { review: 'x' }, { review: { edits: [null, 4, { id: 1 }] } }]) assert.doesNotThrow(() => DB65.partNow(junk, 's04.b0'))
@@ -7351,8 +7354,8 @@ test('package 65: Edit writes on the slide; Done saves one words entry by the pe
   // Undo appends an undo entry that puts back what the edit replaced
   t.p.m.click({ partUndo: 's04.b0' })
   const u = edits65(t.p.m.writes.at(-1)!)
-  assert.equal(u.length, 2, 'append only')
-  assert.deepEqual({ ...u[1], id: '', at: '' }, { id: '', part: 's04.b0', op: 'undo', before: 'A relish for every Tuesday.', after: t.built, base_sha: 'e6cac1d4d21c', note: '', by: 'human:ana', at: '', undoes: e.id })
+  assert.equal(u.length, 1, 'append only: the write names only the undo; the host adds it to the log')
+  assert.deepEqual({ ...u[0], id: '', at: '' }, { id: '', part: 's04.b0', op: 'undo', before: 'A relish for every Tuesday.', after: t.built, base_sha: 'e6cac1d4d21c', note: '', by: 'human:ana', at: '', undoes: e.id })
   assert.equal(t.el.textContent, t.built, 'the slide shows the built words again')
   assert.equal(boothViewOf(t.h())![2].includes('Not in the files yet'), false)
   // Esc puts back what was there and writes nothing
@@ -7386,7 +7389,7 @@ test('package 65: a figure the person types with no source: Attach a source writ
   let v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<div class="pfix" data-part-unsourced><p class="note"><b>23</b> was typed by hand and nothing in this deck’s sources says it, so it stays in Needs you.'), 'why it is in Needs you, in words')
   t.p.m.click({ partVouch: 's04.b0' })
-  assert.deepEqual(plain(t.p.m.writes.at(-1)!.obj), { intake: { verified: { 's04.b0': { by: 'human', at: (t.p.m.writes.at(-1)!.obj as { intake: { verified: Record<string, { at: string }> } }).intake.verified['s04.b0'].at } } } }, 'reuses verify: intake.verified')
+  assert.deepEqual(plain(t.p.m.writes.at(-1)!.obj), { intake: { verified: { 's04.b0': { by: 'human', at: (t.p.m.writes.at(-1)!.obj as { intake: { verified: Record<string, { at: string }> } }).intake.verified['s04.b0'].at, sha: DB65.fingerprint('Tuesday tea, 23% more joy.').slice(0, 12) } } } }, 'reuses verify: intake.verified, tied to the words vouched for (sha, as the engine reads it)')
   t.p.m.click({ partSrc: 's04.b0' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<div class="psrc" role="group" aria-label="The sources this deck holds" data-part-attach><div class="eyebrow dark">The brief</div><div class="bpick dsrc-pick dsrc-brief on" data-part-attached="brief:single_minded_proposition"><b><span aria-hidden="true">✓ </span>Single minded proposition</b><span>Attached to this line</span></div><button type="button" class="bpick dsrc-pick dsrc-brief" data-part-ref="brief:background"><b>Background</b>'), 'package 68: the document’s own sources (the one already on the line ticked first, as Brief’s picker) (the carried brief’s fields first), in plain words')
@@ -7646,13 +7649,17 @@ test('UX review 1-2: after Undo the line reads as built (no chips, no rewrite li
   assert.equal(/Not in the files yet|Your words|pill plain">Written again|Written again by the Deck agent/.test(v[2]), false, 'no stale chip and no stale rewrite line')
   assert.ok(v[2].includes('<div class="pstat" role="status" data-part-status="undo"><span class="note">Back as built.</span><button type="button" class="btn sm" data-part-undo="s04.b0">Redo</button></div>'), 'after an undo: Back as built, and the undo itself can be taken back (Redo)')
   assert.equal(/data-changed-since-built/.test(t.h()), false, 'neither the slide nor its thumbnail keeps the chip')
+  // every toast said from here (the build the rewrite asked for answers on its own time: this host has no deck builder)
+  const said: string[] = []
+  Object.defineProperty(t.p.m.toastEl, 'textContent', { configurable: true, get() { return said.at(-1) ?? '' }, set(v: string) { said.push(v) } })
   // two edits, one undone: the line still says the person's first words, so it is still not in the files
   t.p.m.click({ partEdit: 's04.b0' }); t.el.textContent = 'First words.'; t.p.m.click({ partDone: '1' })
   t.p.m.click({ partEdit: 's04.b0' }); t.el.textContent = 'Second words.'; t.p.m.click({ partDone: '1' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<span class="note">Saved. The slide shows your words.</span><button type="button" class="btn sm" data-part-undo="s04.b0">Undo</button>'))
-  assert.match(boothCol(t.h()), /<\/section><div class="bupd-foot" data-update-files-foot="ready"><span class="note">\d+ changes not in the downloads yet<\/span><span aria-hidden="true">·<\/span><button type="button" class="btn sm go" data-update-files-go="1"[^>]*>Update the files<\/button><\/div>/, 'item 4: the part view’s foot carries Update the files')
-  assert.equal(t.p.m.toastEl.textContent, 'Saved. The slide shows your words now.', 'no trip back to the whole deck')
+  assert.match(boothCol(t.h()), /<\/section><div class="bupd-foot" data-update-files-foot="ready"><span class="note">(?:1 change|\d+ changes) not in the downloads yet<\/span><span aria-hidden="true">·<\/span><button type="button" class="btn sm go" data-update-files-go="1"[^>]*>Update the files<\/button><\/div>/, 'item 4: the part view’s foot carries Update the files')
+  for (let i = 0; i < 6; i++) await Promise.resolve()   // 'Saved' only once the host has saved it
+  assert.ok(said.includes('Saved. The slide shows your words now.'), 'no trip back to the whole deck')
   t.p.m.click({ partUndo: 's04.b0' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<p class="ptext" data-part-text>First words.</p>') && v[2].includes('<span class="pill plain">Not in the files yet</span><span class="pill plain">Your words</span>'))

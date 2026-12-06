@@ -45,12 +45,12 @@ const doc = (over: Fx = {}): Fx => ({
 })
 
 test('the changes newer than the files: counted by the ids the last build took in (deck.meta.built_review), never by words', () => {
-  assert.deepEqual(plain(S.unbuilt(doc())), { total: 0, edits: 0, rewrites: 0, appendix: 0, stamped: false }, 'no change of the person\'s: nothing to update')
+  assert.deepEqual(plain(S.unbuilt(doc())), { total: 0, edits: 0, rewrites: 0, appendix: 0, stamped: false, notApplied: 0 }, 'no change of the person\'s: nothing to update')
   const review = { edits: [words('ed_1'), words('ed_2', 's02.notes', 'Open on the jar.')], rewrites: [{ id: 'rw_1', part: 's02.b0' }],
     appendix: [{ id: 'ax_1', slide: 's02', title: 'People keep jars', to: 'appendix', by: BY, at: AT }] }
-  assert.deepEqual(plain(S.unbuilt(doc({ review }))), { total: 4, edits: 2, rewrites: 1, appendix: 1, stamped: false }, 'a deck built before the stamp: every change counts')
+  assert.deepEqual(plain(S.unbuilt(doc({ review }))), { total: 4, edits: 2, rewrites: 1, appendix: 1, stamped: false, notApplied: 0 }, 'a deck built before the stamp: every change counts')
   const built = doc({ review, deck: deck({ built_review: { edits: ['ed_1'], rewrites: ['rw_1'], appendix: [] } }) })
-  assert.deepEqual(plain(S.unbuilt(built)), { total: 2, edits: 1, rewrites: 0, appendix: 1, stamped: true })
+  assert.deepEqual(plain(S.unbuilt(built)), { total: 2, edits: 1, rewrites: 0, appendix: 1, stamped: true, notApplied: 0 })
   // a line written again is one change: its ask and the entry the page records for it share an id
   const rw = doc({ review: { edits: [{ ...words('rw_2'), op: 'rewrite', by: 'agent:deck' }], rewrites: [{ id: 'rw_2', part: 's02.title' }] }, deck: deck({ built_review: { edits: [], rewrites: [], appendix: [] } }) })
   assert.equal(S.unbuilt(rw).total, 1)
@@ -96,7 +96,9 @@ const booth = (h: string) => /<aside class="side booth" id="booth"[^>]*>([\s\S]*
 const row = (h: string) => /<div class="bupd[^"]*" data-update-files="(\w+)"[^>]*>([\s\S]*?)<div class="(?:bneeds|bact)"/.exec(booth(h))
 const rowState = (h: string) => row(h)?.[1] ?? null
 const rowText = (h: string) => row(h)?.[2] ?? ''
-const edited = (n = 1, stamp: Fx | null = { edits: [], rewrites: [], appendix: [] }) => doc({ review: { edits: Array.from({ length: n }, (_, i) => words('ed_' + (i + 1))) }, deck: deck(stamp ? { built_review: stamp } : {}) })
+// each change on its own line: the count is net, by line (an edit and its undo on one line that end as built are no change)
+const LINES: [string, string][] = [['s02.title', 'People keep their jars'], ['s01.title', 'Refill, made to last'], ['s03.title', 'Thank you, Copperell']]
+const edited = (n = 1, stamp: Fx | null = { edits: [], rewrites: [], appendix: [] }) => doc({ review: { edits: Array.from({ length: n }, (_, i) => words('ed_' + (i + 1), ...LINES[i % LINES.length])) }, deck: deck(stamp ? { built_review: stamp } : {}) })
 
 test('the row shows only while there are changes newer than the files; one button, no price; the whole deck only', async () => {
   const none = mount(doc(), { mw: true })
