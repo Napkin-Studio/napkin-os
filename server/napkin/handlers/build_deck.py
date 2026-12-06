@@ -291,6 +291,28 @@ def brand_upstream_of(clan) -> dict | None:
     return out
 
 
+#: The most characters of one attached document's text the build carries (the page keeps no more: schema.json inputs.documents[].text).
+DOC_TEXT_MAX = 120_000
+
+
+def documents_of(inputs: dict) -> list:
+    """``[{name, text}]``: the attached documents whose words the page kept (inputs.documents[].text), as the engine reads them (``--doc``).
+    The host keeps an attached file as an asset and never sends its bytes with a task's context, so a document with no kept text (a PDF, a
+    Word file) cannot be read here and is left out; so is a malformed entry or one past the cap. Package 58: a .txt brief the person attached
+    never reached the engine, so the deck said 'Built from: your prompt' and asked for what the file already held."""
+    out, seen = [], set()
+    docs = inputs.get("documents")
+    for x in docs if isinstance(docs, list) else []:
+        if not isinstance(x, dict):
+            continue
+        name, text = x.get("name"), x.get("text")
+        if not (isinstance(name, str) and name.strip() and isinstance(text, str) and text.strip()) or len(text) > DOC_TEXT_MAX or name in seen:
+            continue
+        seen.add(name)
+        out.append({"name": name, "text": text})
+    return out
+
+
 #: What the engine reads of a gate request (deck-gate-edits); the app's status stays in the document.
 REQUEST_KEYS = ("id", "gate", "kind", "by", "at", "note", "own")
 
@@ -325,6 +347,9 @@ def start(req, caps, settings, jid):
     if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", str(prod.get("sha256") or "")):   # the person's Production file (attach_production), on every build
         body["inputs"]["production"] = {"sha256": str(prod["sha256"]).removeprefix("sha256:"), "fetch": prod.get("fetch") is True,
                                         "look": prod.get("look") is True}
+    docs = documents_of(inputs)
+    if docs:   # package 58: the attached plain-text files, as sources the engine reads (--doc); every figure from one traces to it
+        body["documents"] = docs
     members = members_of(req.clan)
     if members:   # the research this deck carries: the engine's evidence (and its panel) knows it, not only the prompt
         body["members"] = members
