@@ -302,6 +302,9 @@ def inputs_key(inp: dict, req: dict | None = None) -> str:
     up = upstream_hashes(req)
     if up:
         key["u"] = up
+    docs = (req or {}).get("documents")
+    if docs:   # package 58: attaching (or changing) a document starts a fresh run; a request with none keeps the key it always had
+        key["d"] = hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     # deck-types: the picked type is NOT part of the key. Types of one assembler share their recorded stages, so a type change re-arranges
     # from them for free; one that needs a stage they lack is caught by Server.run (409 needs_stages) before anything runs.
     blob = json.dumps(key, sort_keys=True)
@@ -467,7 +470,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "production_upstream": production_upstream(body), "production_assets": production_assets(body), "members": members_of(body),
             "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
-            "stop_at_every_step": stop_all}
+            "stop_at_every_step": stop_all, "documents": documents(body)}
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
@@ -506,6 +509,63 @@ def brand_upstream(body: dict) -> dict | None:
             and isinstance(bc.get("logos", {}), dict)):
         raise Refused(400, "bad_request", "brand_upstream must be {id, data, logos}: the Brand Clan's document id, its data and its logo files")
     return bc
+
+
+#: Package 58: the most characters of one attached document's text a request carries, and how many documents (the page keeps no more).
+DOC_TEXT_MAX = 120_000
+DOC_MAX = 20
+#: Suffixes run_deck reads as something other than plain text (a PDF page by page, Word, pictures): a document whose words arrive as text
+#: under one of these names is written with ``.txt`` added, so the reader takes it as the text it is.
+_NOT_TEXT = frozenset({".pdf", ".docx", ".doc", ".pptx", ".ppt", ".eml", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"})
+
+
+def documents(body: dict) -> list:
+    """``[{name, text}]``: the attached documents the middleware sends with their words (the page kept a plain-text file's text, since the
+    host never hands an attached file's bytes to the build). Each is read as a source (``--doc``), so a figure from it traces to it and the
+    deck's ``built_from`` names it. A malformed list is a 400 before any run. Package 58: a .txt brief never reached the engine."""
+    raw = body.get("documents")
+    if raw is None or raw == []:
+        return []
+    bad = Refused(400, "bad_request", f"documents must be a list of at most {DOC_MAX} {{name, text}}: each attached file's name and its words "
+                                      f"(at most {DOC_TEXT_MAX} characters), each name once")
+    if not isinstance(raw, list) or len(raw) > DOC_MAX:
+        raise bad
+    out, names = [], set()
+    for x in raw:
+        if not (isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"].strip() and isinstance(x.get("text"), str)
+                and x["text"].strip() and len(x["text"]) <= DOC_TEXT_MAX and x["name"] not in names):
+            raise bad
+        names.add(x["name"])
+        out.append({"name": x["name"], "text": x["text"]})
+    return out
+
+
+def doc_file_name(name: str) -> str:
+    """The file name an attached document is written under for run_deck: its own name with any folder part and odd characters taken out
+    (``built_from`` shows it as it is), ``.txt`` added when the name says PDF, Word or a picture (the words are text) or has no suffix."""
+    base = re.split(r"[\\/]", str(name))[-1].strip()
+    base = re.sub(r"[^\w .()+&,'-]", "_", base).strip(" .")[:120] or "document"
+    if Path(base).suffix.lower() in _NOT_TEXT or not Path(base).suffix:
+        base += ".txt"
+    return base
+
+
+def doc_args(root: Path, docs: list) -> list:
+    """``--doc KEY=PATH`` for each attached document, written under ``root/documents/<n>/`` (one folder each, so two names that clean to
+    the same never overwrite each other). The key is short and stable: the citation reads ``doc:<key>#p1``."""
+    argv, keys = [], set()
+    shutil.rmtree(root / "documents", ignore_errors=True)   # a file the person took off the deck is not read again
+    for i, x in enumerate(docs, 1):
+        stem = re.sub(r"[^a-z0-9]+", "_", Path(doc_file_name(x["name"])).stem.lower()).strip("_")[:20] or "doc"
+        key, n = stem, 2
+        while key in keys:
+            key, n = f"{stem}_{n}", n + 1
+        keys.add(key)
+        f = root / "documents" / str(i) / doc_file_name(x["name"])
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(x["text"], encoding="utf-8")
+        argv += ["--doc", f"{key}={f}"]
+    return argv
 
 
 def members_of(body: dict) -> dict | None:
@@ -1313,6 +1373,7 @@ class Server:
             d.root.mkdir(parents=True, exist_ok=True)
             bcf.write_text(json.dumps(req["brand_upstream"], ensure_ascii=False, sort_keys=True))
             argv += ["--brand-upstream", str(bcf)]
+        argv += doc_args(d.root, req.get("documents") or [])   # package 58: the attached plain-text files, each a source (cited doc:<key>#p1)
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
         if not until and req["kind"] != "investor":   # package 54: the review files keep the draft pictures; the client copy carries approved ones only
