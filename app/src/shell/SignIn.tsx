@@ -43,6 +43,8 @@ export function SignInGate({ children, check }: { children: ReactNode; check: bo
   const [gate, setGate] = useState<Gate>(check ? 'checking' : 'open')
   // a server from before the roster says nothing: it asks for a password
   const [asksPassword, setAsksPassword] = useState(true)
+  // the 401 says whether the server takes first-time (blank password) claims; never per name
+  const [claims, setClaims] = useState(false)
   useEffect(() => {
     if (!check) return
     let live = true
@@ -53,6 +55,7 @@ export function SignInGate({ children, check }: { children: ReactNode; check: bo
         if (r.status === 401) {
           const b = await r.json().catch(() => ({}))
           if (b && b.password === false) setAsksPassword(false)
+          if (b && b.claims === true) setClaims(true)
           setGate(b && b.signin ? 'signin' : 'open')
         } else {
           const next = r.ok ? nextWhenSignedIn(location.search, await r.json().catch(() => null)) : null
@@ -66,7 +69,7 @@ export function SignInGate({ children, check }: { children: ReactNode; check: bo
   }, [check])
   if (gate === 'checking' || gate === 'leaving') return <LogoSpinnerFill label="Opening the studio…" />
   if (gate === 'signin') {
-    return <SignIn asksPassword={asksPassword}
+    return <SignIn asksPassword={asksPassword} claims={claims}
       onDone={() => afterSignIn(location.search, next => location.replace(next), () => location.reload())} />
   }
   return <>{children}</>
@@ -108,7 +111,7 @@ function AgencyWordmark({ look }: { look: SignInLook }) {
   )
 }
 
-export function SignIn({ asksPassword, onDone }: { asksPassword: boolean; onDone: () => void }) {
+export function SignIn({ asksPassword, claims = false, onDone }: { asksPassword: boolean; claims?: boolean; onDone: () => void }) {
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [fresh, setFresh] = useState('')
@@ -124,7 +127,7 @@ export function SignIn({ asksPassword, onDone }: { asksPassword: boolean; onDone
   const signIn = async (e: FormEvent) => {
     e.preventDefault()
     if (!isAccountName(name)) { setError('Enter your sign-in name as name@agency.'); return }
-    if (asksPassword && !password) { setError('Enter your password.'); return }
+    // a blank password is allowed: a person already on the list signs in once with it and chooses their own
     setBusy(true); setError(null)
     try {
       const body = asksPassword
@@ -172,6 +175,7 @@ export function SignIn({ asksPassword, onDone }: { asksPassword: boolean; onDone
               Password
               <input name="password" type="password" autoComplete="current-password"
                 value={password} onChange={e => setPassword(e.target.value)} />
+              {claims && <small className="si-note" data-testid="signin-first-time">First time? Leave the password blank.</small>}
             </label>
           )}
           {error && <p className="si-err" role="alert">{error}</p>}

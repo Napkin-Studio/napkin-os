@@ -36,6 +36,11 @@ export interface PersonRow {
   added_by: string
   added_at: string
   removed_at?: string
+  /** A blank-password sign-in is still open for them (password servers). */
+  claimable?: boolean
+  claimed_at?: string
+  /** The admin who closed the claim by hand. */
+  claim_closed_by?: string
 }
 
 /** An agency as the server lists it (agencies/model.ts AgencyAdminRow): in code or basic, with how many people are in it. */
@@ -107,6 +112,13 @@ export function napkinPageCss(selector = `.${PAGE_CLASS}`): string {
     .replaceAll(":root, :root[data-theme='light']", selector)
     .replaceAll(":root[data-theme='dark']", `:root[data-theme='dark'] ${selector}`)
   return `${scope(surfaceCss(NAPKIN_COLOURS))}\n${scope(agencyCss(paletteOf(NAPKIN_COLOURS)))}`
+}
+
+/** The claim as the People page says it: "Claim open", "Claimed 2026-12-06", or nothing. */
+export function claimLine(p: PersonRow): string | null {
+  if (p.claimable) return 'Claim open'
+  if (p.claimed_at) return `Claimed ${p.claimed_at.slice(0, 10)}`
+  return null
 }
 
 /** "2026-10-05 · roster", "just now · by engineer@napkin". */
