@@ -1945,7 +1945,8 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   task writes (a run key it owns): `read: false` carries `why`, and the Documents list shows "Could not read <name>: <why>"; a partial read
   carries `note`. Never a silent drop, never a read that did not happen. Attaching or changing a document starts a fresh run (it is part of
   the engine's inputs key).
-- **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`), the document's brief and
+- **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`; the app no longer writes
+  `change_requests`, which nothing read: package 65 writes `review.edits` instead), the document's brief and
   research as inputs, the person's intake answers, acting on an `edit` decision without words, and a poll that survives a
   restart of the middleware (an in-memory job store, as everywhere here: the next `build_deck` resumes from the engine's cache).
 - **Pictures (deck-image-gen).** With `NAPKIN_DECK_IMAGES=1` on the engine, the request may carry `marks` (always sent by `build_deck`: the
@@ -1963,6 +1964,13 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   `discard` / `delete` {version}, `replace` {source, key}, `remove`), one row per slot, which the app replaces whole with a merge patch
   (unused fields null). The engine applies each action once and writes what happened, the versions with thumbnails and the spend line to
   `pictures.json`, which `fetch_deck_file` serves. No new route.
+- **Slide edits (editable Deck slides, package 64, 2026-12-06).** The person's changes on built slides travel inside `review` as
+  `review.edits`, an append-only log the app writes whole: `[{id, part, op, before?, after?, base_sha?, note?, undoes?, by, at}]`, op
+  `words` | `rewrite` | `slide_again` | `undo`. `part` is the web deck's `data-part` id (`s04.title`, `s04.b2`, `s04.b2.i3`, `s04`).
+  `build_deck` passes `review` whole, so the log needs no handling of its own here; the document schema (`review.edits`) checks each
+  entry's shape. The engine writes it into the run's review file, keys the out folder by a hash of the log (an edit rebuilds from the
+  cached stages, never a paid stage), and applies it before the layout plan (`engine/deck/slide_edit.py`). An entry it cannot apply is
+  one line on `meta.needs_you`, never a failed segment. No new route.
 - **Production pictures (deck-prod-picker).** `attach_production@1` (short, writes nothing) takes `input {name, data_b64}`: a Production
   `.clan` or export `.zip` the person attached, base64, at most 64 MB (`413 too_large` above; `400` for any other name or bad base64). It
   sends the bytes to the engine's `POST /production {doc, name, data_b64}`, which checks the file as its picker reads it and keeps it by
