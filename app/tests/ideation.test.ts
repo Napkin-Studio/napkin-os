@@ -592,9 +592,16 @@ test('while a job runs, the Booth and the bar say which agent works and what it 
   const d = doc(FIX.ideas)
   const job = { id: 'j1', state: 'running', step: 'push_idea', stage: 'push_idea', agent: 'opposite', reading: '“A ticket for the one who always drives”', progress: { done: 1, total: 3 } }
   const h = L.view(d, ui0({ job }))
-  assert.match(h, /class="ib-status" data-on="work" style="--ac:#3D5AFE"/)
-  assert.match(h, /The opposite pole/)
-  assert.match(h, /Working from “A ticket for the one who always drives”/)
+  // the agent at work as Brief and Research show theirs (NapkinRoles.side): its sphere, IDEA AGENT, what it is doing, how far it is
+  assert.match(h, /class="ib-work" aria-live="polite"><div class="side-agent bt-side">/)
+  assert.match(h, /class="nk-job-role">IDEA AGENT</)
+  assert.match(h, /class="nk-job-do">The opposite pole: Taking the card further, from “A ticket for the one who always drives”</)
+  assert.match(h, /class="nk-job-st">1 of 3</)
+  assert.match(h, /data-act="stop"/)
+  // the step waits while the agent works: no stale words, no primary
+  assert.match(h, /The agents are working\. Keep adding cards: nothing you do waits for them\./)
+  assert.doesNotMatch(h, /class="ib-primary"/)
+  assert.doesNotMatch(L.view(d, ui0()), /The agents are working/, 'the step’s own words come back when the work is done')
   const bar = L.barItems(d, ui0({ job }))
   eq(bar.slice(0, 2), [{ kind: 'run', working: true }, { kind: 'mode', mode: 'working', label: 'The opposite pole is working' }])
   assert.match(L.act(d, ui0({ job }), { a: 'themes' }, ENV)!.toast!, /still working/)

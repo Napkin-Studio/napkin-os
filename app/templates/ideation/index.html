@@ -1045,6 +1045,10 @@ body{padding-bottom:0;overflow:hidden}
 .ib-edge span{writing-mode:vertical-rl;font:800 10.5px var(--font-ui);letter-spacing:.1em;text-transform:uppercase}
 .ib-status{flex:none;margin:12px 18px 0;padding:10px 12px;display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .ib-status[data-tone="bad"]{border-color:var(--alert)}
+/* the agent at work (NapkinRoles.side, as Brief and Research): the Booth's top, edge to edge, then Stop */
+.ib-work{flex:none;margin:0 0 4px}
+.ib-work .side-agent{--side-bleed:18px}
+.ib-work .ib-row2{margin:8px 18px 0}
 .ib-sphere{flex:none;position:relative;width:22px;height:22px;border-radius:50%;background:var(--ac,var(--te-fill))}
 .ib-sphere::after{content:"";position:absolute;inset:4px;border-radius:50%;border:2px solid rgba(255,255,255,.8)}
 .ib-status[data-on="work"] .ib-sphere::after{border-top-color:transparent;animation:nk-spin 1.1s linear infinite}
@@ -2851,9 +2855,13 @@ var IdeationLogic = (function () {
   function statusHtml(data, ui) {
     var j = ui.job, busy = busyJob(ui);
     if (busy) {
-      var a = AGENTS[j.agent] ? j.agent : 'review', pr = j.progress && j.progress.total > 0 ? ' (' + Math.min(j.progress.done, j.progress.total) + ' of ' + j.progress.total + ')' : '';
-      var line = (WORK[j.stage] || WORK[j.step] || 'Working.') + (j.reading ? ' Working from ' + j.reading + '.' : '') + pr;
-      return '<div class="ib-status" data-on="work" style="--ac:' + AGENTS[a].colour + '" aria-live="polite"><span class="ib-sphere" aria-hidden="true"></span><b>' + esc(AGENTS[a].name) + '</b><p>' + esc(line) + '</p>' +
+      // The agent at work as Brief and Research show theirs (NapkinRoles.side, the Booth's top): its sphere, its role, what it is doing and
+      // how far it is. The five idea agents are the Idea role and keep their own names in the line; the Review agent is Review.
+      var a = AGENTS[j.agent] ? j.agent : 'review', tot = j.progress && j.progress.total > 0 ? j.progress.total : 0;
+      var what = (WORK[j.stage] || WORK[j.step] || 'Working.').replace(/\.$/, '');
+      var doing = (a === 'review' ? '' : AGENTS[a].name + ': ') + what + (j.reading && what.indexOf(j.reading) === -1 ? ', from ' + j.reading : '');
+      var status = j.stopping ? 'stopping' : tot ? Math.min(j.progress.done, tot) + ' of ' + tot : 'working';
+      return '<div class="ib-work" aria-live="polite">' + agentBlock(a === 'review' ? 'review' : 'idea', doing, status, true) +
         (j.id ? '<div class="ib-row2"><button type="button" class="mini" data-act="stop"' + (j.stopping ? ' disabled' : '') + '>' + (j.stopping ? 'Stopping…' : 'Stop') + '</button></div>' : '') + '</div>';
     }
     if (j && (j.state === 'failed' || j.state === 'cancelled') && !j.seen) {
@@ -2874,8 +2882,10 @@ var IdeationLogic = (function () {
     var w = stepWords(data, ui, st, M.arrange), live = liveIdeas(data), people = peopleList(data), sp = speakerOf(data);
     var nA = live.filter(function (i) { return i.by === 'agent'; }).length, nR = live.length - nA, look = lookOf(data), busy = busyJob(ui);
     var tallyK = KINDS.map(function (k) { return { k: k, n: live.filter(function (i) { return kindOf(i.kind).key === k.key; }).length }; }).filter(function (x) { return x.n; }).map(function (x) { return x.n + ' ' + (x.n === 1 ? x.k.name.toLowerCase() : x.k.plural); }).join(' · ');
-    var h = '<section class="pane" data-p="board"><h2 class="pane-h">' + esc(w.name) + '</h2><p class="pane-s">' + esc(w.line) + '</p>' +
-      (w.label ? '<button type="button" class="ib-primary" data-act="' + attr(w.act) + '"' + (w.off || !w.act ? ' disabled' : '') + '>' + esc(w.label) + '</button>' : '') + (w.effect ? '<p class="effect">' + esc(w.effect) + '</p>' : '');
+    // While an agent works, the step waits: its words and its one button come back when the work is done (round two: "Nobody has read it
+    // for insights yet" stood under the agent reading it).
+    var h = '<section class="pane" data-p="board"><h2 class="pane-h">' + esc(w.name) + '</h2><p class="pane-s">' + esc(busy ? 'The agents are working. Keep adding cards: nothing you do waits for them.' : w.line) + '</p>' +
+      (w.label && !busy ? '<button type="button" class="ib-primary" data-act="' + attr(w.act) + '"' + (w.off || !w.act ? ' disabled' : '') + '>' + esc(w.label) + '</button>' : '') + (w.effect && !busy ? '<p class="effect">' + esc(w.effect) + '</p>' : '');
     if (!linked(data) && st.at === 'board') h += sec('A brief, later', '<p class="note">Portals › Made from › Link a brief…, in the top bar, links a brief or research to this board. Its insights land here, and an agent can suggest what the room’s cards rest on.</p>');
     if (w.need && !busy) h += sec('Needs you', '<div class="ib-need">' + esc(w.need) + '</div>');
     if (st.at === 'board' && themeList(data).length) h += sec('Thin areas', '<div class="ib-row2">' + btn('abtn', 'Find where the board is thin', 'data-act="thin"', busy) + '</div><p class="note">An agent reads the themes and every card, names up to three directions few cards go, and writes one or two ideas in each, before you build the campaigns. They count like any card.</p>');
