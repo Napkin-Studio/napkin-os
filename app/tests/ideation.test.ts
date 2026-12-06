@@ -30,7 +30,7 @@ type Act = { writes?: Write[]; look?: { path: string; value: unknown }[]; job?: 
 type Call = { path?: string; value?: unknown; patch?: Doc; opts: Doc }
 type Box = { x: number; y: number; w: number; h: number }
 type Wire = { x: number; y: number; w: number; a: string; colour: string }
-type Plan = { cards: Record<string, Box>; scale: number; wires: Wire[]; W: number; H: number; fixed: Box[] }
+type Plan = { cards: Record<string, Box>; scale: number; wires: Wire[]; W: number; H: number; fixed: Box[]; size: { w: number; h: number; head: number }; heads: Record<string, Box>; nodes: Box[]; cols: number }
 // Production's canvas engine, the slice make_ideation inlines at the page's canvas-engine marker, built from the engine's own sources as
 // the maker builds it (app/scripts/canvas-engine.mjs; it needs `npm ci --omit=dev` in production-tool/canvas-engine).
 const canvas = await bundleCanvas()
@@ -237,10 +237,48 @@ test('Present: the board alone grows for the room when it fits, never past half 
   eq(Lay.overlaps(shown.cards), [])
   const d = doc(FIX.done)
   const ideas = Object.entries(d.board.ideas as Doc).map(([id, i]) => ({ id, parent: (i.parents || [])[0], theme: i.theme }))
-  const full = Lay.plan({ mode: 'cards', vw, vh, items: ideas, insights: (d.focus.insights || []).length, lanes: [] })
-  const fullShown = Lay.plan({ mode: 'cards', vw, vh, items: ideas, insights: (d.focus.insights || []).length, lanes: [], present: true })
+  const full = Lay.plan({ mode: 'cards', vw, vh, items: ideas, insights: insOf(d), lanes: [] })
+  const fullShown = Lay.plan({ mode: 'cards', vw, vh, items: ideas, insights: insOf(d), lanes: [], present: true })
   assert.ok(fullShown.scale >= full.scale, 'with no typing bar to keep room for, a full board is never smaller in Present')
   eq(Lay.overlaps(fullShown.cards), [])
+})
+
+test('the board of cards: each insight heads the cards that grew from it, the room’s cards have their own group, groups wrap, nothing shrinks', () => {
+  const d = doc(FIX.ideas), items = itemsOf(d), ins = insOf(d)
+  const P = Lay.plan({ mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: ins })
+  assert.equal(P.scale, 1, 'never shrunk to fit: the board scrolls')
+  for (const it of items) {
+    const head = P.heads[it.group || '#room'], c = P.cards[it.id]
+    assert.ok(head, `${it.id} has a group`)
+    assert.ok(c.y > head.y && c.x >= head.x && c.x + c.w <= head.x + head.w + 0.5, `${it.id} sits under its group’s head`)
+  }
+  assert.ok(Object.keys(P.heads).includes('#room'), 'the room’s own cards')
+  for (const id of ins) assert.ok(P.heads[id] && P.heads[id].h === P.size.head, `insight ${id} heads a group, as a card`)
+  const kid = items.find(i => i.parent)!, par = P.cards[kid.parent!]
+  assert.ok(P.cards[kid.id].y > par.y && P.cards[kid.id].x > par.x, 'a build sits under its card, a step in')
+  // Fourteen insights: they fill the width and wrap; the board grows down and is never shrunk.
+  const many = Array.from({ length: 14 }, (_, k) => 'in_x' + k)
+  const cards = many.flatMap((g, k) => Array.from({ length: 1 + (k % 4) }, (_, n) => ({ id: `c${k}_${n}`, group: g })))
+  for (const size of ['s', 'm', 'l']) for (const vw of [1280 - 340 - 26, 1440 - 316 - 26, 1920 - 26]) {
+    const Q = Lay.plan({ mode: 'cards', vw, vh: 830, items: cards, insights: many, size })
+    assert.equal(Q.scale, 1, `${size} at ${vw}: not shrunk`)
+    assert.ok(Q.cols >= 3, `${size} at ${vw}: groups fill the width (${Q.cols} columns)`)
+    assert.ok(Math.max(...Object.values(Q.heads).map(h => h.x + h.w)) <= vw, `${size} at ${vw}: nothing past the right edge`)
+    eq(Lay.overlaps({ ...Q.cards, ...Object.fromEntries(Object.entries(Q.heads).map(([k, h]) => ['#' + k, h])) }), [], `${size} at ${vw}: no card over another or over an insight`)
+    assert.ok(Q.H > 830, `${size} at ${vw}: the board grows down and scrolls`)
+  }
+  const sm = Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards, insights: many, size: 's' }), lg = Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards, insights: many, size: 'l' })
+  assert.ok(lg.size.w > sm.size.w && lg.size.h > sm.size.h && lg.cols < sm.cols, 'large cards are bigger, so fewer to a row')
+})
+
+test('card size and zoom in the slim row: S, M, L kept on the board; the board of cards scrolls in its view', () => {
+  const d = doc(FIX.ideas)
+  const h = L.view(d, ui0())
+  assert.match(h, /role="group" aria-label="Card size"><button type="button" data-size="s" aria-pressed="false"[^>]*>S<\/button><button type="button" data-size="m" aria-pressed="true"/)
+  assert.match(h, /id="ibView" data-scroll="yes"><div class="sizer" style="width:\d+px;height:\d+px"><div class="scene" id="ibScene" data-size="m"/)
+  d.board_look = { ...(d.board_look || {}), size: 'l' }
+  assert.match(L.view(d, ui0()), /data-size="l" aria-pressed="true"/)
+  assert.match(L.view(d, ui0()), /class="scene" id="ibScene" data-size="l"/)
 })
 
 test('the board never puts two cards on top of each other, at laptop and desktop sizes, with or without the Booth', () => {
@@ -250,7 +288,7 @@ test('the board never puts two cards on top of each other, at laptop and desktop
     for (const [vw, vh] of [[1280 - 340 - 26, 800 - 46 - 24], [1440 - 316 - 26, 900 - 70], [1920 - 340 - 26, 1080 - 70], [1920 - 26, 1080 - 70]]) {
       for (const mode of Object.keys(d.board.themes).length ? ['cards', 'themes'] : ['cards']) {
         const lanes = mode === 'themes' ? Object.keys(d.board.themes).concat(['new']) : []
-        const plan = Lay.plan({ mode, vw, vh, items: ideas, insights: (d.focus.insights || []).length, lanes })
+        const plan = Lay.plan({ mode, vw, vh, items: ideas, insights: insOf(d), lanes })
         eq(Lay.overlaps(plan.cards), [], `${rel} ${mode} at ${vw}×${vh}`)
         assert.ok(plan.scale >= 0.6, 'smaller only when it would not fit, and never below 60%')
       }
@@ -268,8 +306,15 @@ test('the board never puts two cards on top of each other, at laptop and desktop
 // ── the canvas engine: a moved card's lines, and where a dropped card lands ─────
 
 /** The cards of a fixture as the page hands them to the layout (boardModel's items). */
-const itemsOf = (d: Doc) => Object.entries(d.board.ideas as Doc).filter(([, i]) => i.state !== 'aside')
-  .map(([id, i]) => ({ id, parent: (i.parents || [])[0] || null, also: (i.parents || []).slice(1), batch: i.batch || null, theme: i.theme || null, colour: 'var(--ink)' }))
+/** The cards as the page hands them to the layout: each in the group of the insight its first card grew from (round two). */
+const itemsOf = (d: Doc) => {
+  const all = d.board.ideas as Doc
+  const rootFrom = (id: string): string | null => { const seen = new Set<string>(); let c = id; while (all[c] && (all[c].parents || []).length && all[all[c].parents[0]] && !seen.has(c)) { seen.add(c); c = all[c].parents[0] } return all[c] ? all[c].from || null : null }
+  return Object.entries(all).filter(([, i]) => i.state !== 'aside')
+    .map(([id, i]) => ({ id, parent: (i.parents || [])[0] || null, also: (i.parents || []).slice(1), batch: i.batch || null, theme: i.theme || null, group: rootFrom(id), colour: 'var(--ink)' }))
+}
+/** The insights' ids, in order, as the page hands them to the layout. */
+const insOf = (d: Doc) => ((d.focus && d.focus.insights) || []).map((x: Doc) => x.id)
 /** Both ends of a line piece. */
 const ends = (w: Wire) => { const r = (+w.a * Math.PI) / 180; return [[w.x, w.y], [w.x + w.w * Math.cos(r), w.y + w.w * Math.sin(r)]] }
 /** Whether a point lies on a box's edge (within a pixel and a half). */
@@ -288,13 +333,13 @@ test('the canvas engine the page inlines is the slice it uses, and reaches no We
 })
 
 test('the lines follow a dragged card: each is the engine’s bound link, routed from the two cards’ boxes wherever the card is', () => {
-  const d = doc(FIX.ideas), items = itemsOf(d), ins = (d.focus.insights || []).length
+  const d = doc(FIX.ideas), items = itemsOf(d), ins = insOf(d)
   const kid = items.find(i => i.parent && items.some(p => p.id === i.parent))!
   assert.ok(kid, 'the fixture has a card built on another')
   const base = { mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: ins }
   const before = Lay.plan(base)
   const starts: number[][][] = []
-  for (const at of [{ x: 640, y: 420 }, { x: 900, y: 120 }, { x: 300, y: 600 }]) {
+  for (const at of [{ x: 640, y: 420 }, { x: 820, y: 120 }, { x: 300, y: 600 }]) {
     const p = Lay.plan({ ...base, moved: { [kid.id]: at } }), me = p.cards[kid.id], par = p.cards[kid.parent!]
     eq({ x: me.x, y: me.y }, at, 'the card is where it was put')
     eq(par, JSON.parse(JSON.stringify(before.cards[kid.parent!])), 'what it was built on stays')
@@ -316,7 +361,7 @@ test('the lines follow a dragged card: each is the engine’s bound link, routed
 
 test('a drop never overlaps a card, the brief, the research or an insight, and stays on the board; a clear spot is kept as it was let go', () => {
   for (const rel of [FIX.ideas, FIX.themed, FIX.done]) {
-    const d = doc(rel), items = itemsOf(d), ins = (d.focus.insights || []).length
+    const d = doc(rel), items = itemsOf(d), ins = insOf(d)
     for (const [vw, vh] of [[1280 - 340 - 26, 800 - 46 - 24], [1440 - 316 - 26, 900 - 70], [1920 - 340 - 26, 1080 - 70]]) {
       const base = { mode: 'cards', vw, vh, items, insights: ins }
       const P = Lay.plan(base)
@@ -336,13 +381,14 @@ test('a drop never overlaps a card, the brief, the research or an insight, and s
     }
   }
   // Let go somewhere clear: it stays exactly there.
-  const d = doc(FIX.ideas), items = itemsOf(d), P = Lay.plan({ mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: (d.focus.insights || []).length })
-  const free = { x: Math.round(P.W - Lay.CARD_W - 20), y: Math.round(P.H - 120) }
-  assert.ok(!Object.values(P.cards).some(c => meets({ ...free, w: Lay.CARD_W, h: 78 }, c)), 'the corner is clear in this fixture')
+  const d = doc(FIX.ideas), items = itemsOf(d), P = Lay.plan({ mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: insOf(d) })
+  const cw = P.size.w, ch = P.size.h
+  const free = { x: Math.round(P.W - cw - 20), y: Math.round(P.H - ch - 40) }
+  assert.ok(!Object.values(P.cards).some(c => meets({ ...free, w: cw, h: ch }, c)), 'the corner is clear in this fixture')
   eq(Lay.drop(P, items[0].id, free), free)
   // Let go on top of another card: the nearest clear place, a gap away.
   const other = P.cards[items[1].id], at = Lay.drop(P, items[0].id, { x: other.x + 10, y: other.y + 10 })
-  assert.ok(!meets({ ...at, w: Lay.CARD_W, h: 78 }, other))
+  assert.ok(!meets({ ...at, w: cw, h: ch }, other))
   assert.ok(Math.hypot(at.x - other.x - 10, at.y - other.y - 10) < 200, 'near where it was let go')
   // Without the engine a drop lands where it is let go, inside the board (the page before the spike).
   eq(Bare.drop(P, items[0].id, { x: other.x + 10, y: other.y + 10 }), { x: other.x + 10, y: other.y + 10 })

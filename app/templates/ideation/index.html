@@ -924,18 +924,18 @@ body{padding-bottom:0;overflow:hidden}
 .node[data-kind="research"]{background:var(--card);border-color:var(--line-strong);color:var(--ink)}
 .node[data-kind="research"] .lbl,.node[data-kind="research"] .node-m{color:var(--muted)}
 /* The research node is 70px: its title on one line, or its facts line is cut (the live walk, 2026-12-05). */
-.node[data-kind="research"] .node-p{-webkit-line-clamp:1}
+.node[data-kind="research"] .node-p,.node[data-kind="brief"] .node-p{-webkit-line-clamp:1}
 .node[data-linked="no"]{background:transparent;border:1.5px dashed var(--muted);box-shadow:none;color:var(--ink)}
 .node[data-linked="no"] .lbl,.node[data-linked="no"] .node-m{color:var(--muted)}
 .node[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ag-act),var(--shadow-card)}
 
 /* an insight: found by an agent from the brief and the research, and it says which facts */
-.ib-ins{position:absolute;left:var(--x);top:var(--y);width:200px;height:86px;z-index:2;display:flex;flex-direction:column;gap:3px;padding:7px 10px;text-align:left;border:1px solid var(--te);border-radius:6px;background:color-mix(in srgb,var(--te) 7%,var(--card));box-shadow:var(--shadow-card);color:var(--ink)}
+.ib-ins{position:absolute;left:var(--x);top:var(--y);width:var(--w,200px);height:var(--h,86px);z-index:2;display:flex;flex-direction:column;gap:3px;padding:7px 10px;text-align:left;border:1px solid var(--te);border-radius:6px;background:color-mix(in srgb,var(--te) 7%,var(--card));box-shadow:var(--shadow-card);color:var(--ink)}
 .ib-ins .lbl{color:color-mix(in oklab,var(--te) 78%,var(--ink));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib-ins-t{font:400 12.5px/1.26 var(--font-serif);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ib-ins .chips{margin-top:auto;flex-wrap:wrap;max-height:18px;overflow:hidden}
 .ib-ins[aria-pressed="true"],.ib-ins[data-lit="yes"]{box-shadow:0 0 0 2px var(--ag-act),var(--shadow-card)}
-.ib-hint{position:absolute;left:var(--x);top:var(--y);width:200px;min-height:86px;padding:9px 11px;border:1.5px dashed var(--muted);border-radius:6px;font-size:13px;line-height:1.35;color:var(--muted)}
+.ib-hint{position:absolute;left:var(--x);top:var(--y);width:260px;min-height:64px;padding:9px 11px;border:1.5px dashed var(--muted);border-radius:6px;font-size:13px;line-height:1.35;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .ib-chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border:1px solid var(--chip-line);border-radius:4px;background:var(--paper);font:800 9.5px var(--font-ui);letter-spacing:.04em;color:var(--ink-soft);white-space:nowrap}
 .ib-chip[data-sug="yes"]{border-style:dashed;border-color:var(--ink-soft);background:transparent}
@@ -946,6 +946,18 @@ body{padding-bottom:0;overflow:hidden}
 .ib-src-k .clf-cite{max-width:180px;overflow:hidden;text-overflow:ellipsis}
 
 /* the lines: a build stays joined to what it was built on, in the maker's colour; dashed to the insight a selected card came from */
+/* the board of cards scrolls inside its view (round two); the scene keeps its scale and the sizer gives the scroll its extent */
+.view[data-scroll="yes"]{overflow:auto;overscroll-behavior:contain}
+.view[data-scroll="yes"] .scene{--px:0px;--py:0px}
+.sizer{position:relative}
+/* "From the room": the room's own cards, a group without an insight */
+.ib-ghead{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:26px;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:0 2px;border-bottom:1px solid var(--line-strong);font:800 10.5px var(--font-ui);letter-spacing:.06em;color:var(--muted)}
+.ib-ghead .lbl{color:var(--ink)}
+/* card sizes (board_look.size): readable without opening the card */
+.scene[data-size="m"] .card-t{font-size:15px;-webkit-line-clamp:3}
+.scene[data-size="l"] .card-t{font-size:16.5px;line-height:1.32;-webkit-line-clamp:5}
+.scene[data-size="m"] .ib-ins-t{font-size:13.5px;-webkit-line-clamp:3}
+.scene[data-size="l"] .ib-ins-t{font-size:14.5px;-webkit-line-clamp:4}
 .wire{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:0;z-index:1;border-top:1.5px solid color-mix(in srgb,var(--ac) 62%,var(--line));transform-origin:0 0;transform:rotate(var(--a));pointer-events:none}
 .wire[data-hot="yes"]{border-top:2.5px solid var(--ag-act)}
 .wire[data-dash="yes"]{border-top-style:dashed}
@@ -1155,6 +1167,58 @@ var IdeationLayout = (function () {
   var FLOOR_STEPS = 16;
   /** The largest a presented board grows to (Present: the board alone, for a room's screen). */
   var PRESENT_MAX = 1.5;
+  /* The board of cards (round two, owner 2026-12-06): every insight is a green card heading a group of the cards that grew from it, the
+     room's own cards a group of their own; groups fill the board left to right and wrap, and the board scrolls instead of shrinking. Cards
+     come in three sizes, so one can be read without opening it. */
+  var SIZES = { s: { w: 164, h: 78, head: 86 }, m: { w: 208, h: 104, head: 104 }, l: { w: 256, h: 138, head: 124 } };
+  var COL_GAP = 24, ROW_GAP = 14, GROUP_GAP = 26, STRIP_H = 64, ROOM_HEAD = 26, INDENT = 12;
+  var GROUP_TOP = TOP + STRIP_H + 18;
+  function sizeOf(k) { return SIZES[k] || SIZES.m; }
+  /* The brief and the research: a slim strip across the top of the board. */
+  function nodesOf(W) { var w = Math.max(220, Math.min(340, Math.floor((W - 48) / 2))); return [{ id: 'brief', x: 16, y: TOP, w: w, h: STRIP_H }, { id: 'research', x: 32 + w, y: TOP, w: w, h: STRIP_H }]; }
+
+  /**
+   * The groups of the board of cards, packed into columns: each group goes in the column that ends highest, so the board fills across before
+   * it grows down. groups: [{id, head (height above its cards), items}] in order. Returns {cols, at: {groupId: {x, y, h}}, cards:
+   * {id: {x, y, depth}}, joins, H}.
+   */
+  /** One group's cards, one beneath another: each card, then what was built on it (depth first), so a build sits right under its card. */
+  function stackTree(items) {
+    var here = {}, kids = {}, roots = [], pos = {}, joins = [], row = 0, seen = {};
+    items.forEach(function (i) { here[i.id] = true; });
+    items.forEach(function (i) { if (i.parent && here[i.parent] && i.parent !== i.id) (kids[i.parent] = kids[i.parent] || []).push(i); else roots.push(i); });
+    function lay(i) {
+      if (seen[i.id]) return; seen[i.id] = true;
+      pos[i.id] = { col: 0, row: row }; row += 1;
+      var ks = (kids[i.id] || []).filter(function (k) { return !seen[k.id]; });
+      if (ks.length) joins.push({ parent: i.id, style: 'under', rows: ks.map(function (k) { return [k.id]; }) });
+      ks.forEach(lay);
+    }
+    roots.forEach(lay);
+    items.forEach(function (i) { if (!seen[i.id]) lay(i); });
+    return { pos: pos, joins: joins, rows: row };
+  }
+
+  function packGroups(groups, W, z) {
+    var cw = z.w, cols = Math.max(1, Math.floor((W - 32 + COL_GAP) / (cw + COL_GAP))), heights = [], at = {}, cards = {}, joins = [];
+    for (var c = 0; c < cols; c += 1) heights.push(0);
+    groups.forEach(function (g) {
+      var tree = stackTree(g.items), byId = {}, depth = {};
+      g.items.forEach(function (i) { byId[i.id] = i; });
+      var depthOf = function (id) { if (depth[id] != null) return depth[id]; var i = byId[id], d = 0, seen = {}; while (i && i.parent && byId[i.parent] && !seen[i.id]) { seen[i.id] = 1; d += 1; i = byId[i.parent]; } depth[id] = d; return d; };
+      var h = g.head + (g.items.length ? 10 + tree.rows * (z.h + ROW_GAP) - ROW_GAP : 0), col = 0;
+      for (var k = 1; k < cols; k += 1) if (heights[k] < heights[col]) col = k;
+      var x = 16 + col * (cw + COL_GAP), y = GROUP_TOP + heights[col];
+      at[g.id] = { x: x, y: y, w: cw, h: h };
+      g.items.forEach(function (i) {
+        var p = tree.pos[i.id] || { row: 0 }, d = Math.min(1, depthOf(i.id));
+        cards[i.id] = { x: x + d * INDENT, y: y + g.head + 10 + p.row * (z.h + ROW_GAP), depth: d };
+      });
+      joins = joins.concat(tree.joins);
+      heights[col] += h + GROUP_GAP;
+    });
+    return { cols: cols, at: at, cards: cards, joins: joins, H: GROUP_TOP + Math.max.apply(null, heights.concat([0])) };
+  }
 
   /** How n rows share a height: the usual card while it fits, then closer with no chips, then one line each. */
   function share(n, room, pitch0, h0, mode0) {
@@ -1326,15 +1390,23 @@ var IdeationLayout = (function () {
     var maxLane = lanes.reduce(function (m, t) { return Math.max(m, inLane(t).length); }, 0);
     var trayH = unfiled.length > 0 ? TRAY_H : TRAY_EMPTY;
     var s0 = 1, W = vw, H = vh, dock = DOCK, tree = { pos: {}, joins: [], rows: 0 }, laneW = 200, laneRoom = 300, nl = Math.max(1, lanes.length);
+    var z = sizeOf(o.size), insIds = Array.isArray(o.insights) ? o.insights.slice() : [], pack = null, groups = [];
+    if (board) {
+      /* The groups: the room's own cards first (when there are any), then one per insight, each with the cards whose first card grew from it. */
+      var home = {}, room = [];
+      insIds.forEach(function (id) { home[id] = []; });
+      items.forEach(function (i) { if (i.group && home[i.group]) home[i.group].push(i); else room.push(i); });
+      if (room.length || !insIds.length) groups.push({ id: '#room', head: ROOM_HEAD, items: room });
+      insIds.forEach(function (id) { groups.push({ id: id, head: z.head, items: home[id] }); });
+    }
     // Present (the board alone, for the room): no typing bar to keep room for, and the board may grow to half as big again when it fits.
     var top = o.present ? PRESENT_MAX : 1, steps = Math.round((top - (1 - FLOOR_STEPS * 0.025)) / 0.025), dock0 = o.present ? 12 : DOCK;
     for (var k = 0; k <= steps; k += 1) {
       s0 = top - k * 0.025; W = vw / s0; H = vh / s0; dock = dock0 / s0;
       if (board) {
-        var cols = Math.max(2, Math.floor((W - IDEAS_X - 16 + (PITCH_X - CARD_W)) / PITCH_X));
-        tree = arrangeTree(items, cols);
-        var leftBottom = nIns ? INS.y + nIns * INS.dy : INS.y + INS.h + 8;
-        if (TOP + tree.rows * PITCH_Y <= H - dock && leftBottom <= H - 6) break;
+        /* Never shrunk to fit: the board scrolls. Only Present grows it, while it still fits the screen. */
+        pack = packGroups(groups, W, z);
+        if (!o.present || pack.H + dock <= H || s0 <= 1) { if (!o.present) { s0 = 1; W = vw; H = vh; dock = dock0; pack = packGroups(groups, W, z); } break; }
       } else {
         laneW = Math.floor((W - 32 - (nl - 1) * 10) / nl);
         laneRoom = H - dock - trayH - 10 - LANE_TOP - headH - 8;
@@ -1343,6 +1415,7 @@ var IdeationLayout = (function () {
       }
     }
     var scale = Math.max(0.25, Math.min(3, s0 * (o.zoom > 0 ? o.zoom : 1)));
+    if (board) { H = Math.max(H, pack.H + dock + 16); tree = { pos: {}, joins: pack.joins, rows: 0 }; }
     var laneX = function (li) { return 16 + li * (laneW + 10); };
     var laneBottom = H - dock - trayH - 10, laneH = Math.max(120, laneBottom - LANE_TOP), trayY = H - dock - trayH;
     var perTray = Math.max(1, Math.floor((W - 32 - 24 + 8) / 180));
@@ -1350,9 +1423,10 @@ var IdeationLayout = (function () {
     items.forEach(function (it) {
       if (board) {
         var m = moved[it.id];
-        if (m) { P[it.id] = { x: Math.max(0, Math.min(m.x, W - CARD_W)), y: Math.max(0, Math.min(m.y, H - CARD_H)), w: CARD_W, h: CARD_H, mode: 'card' }; return; }
-        var p = tree.pos[it.id] || { col: 0, row: 0 };
-        P[it.id] = { x: IDEAS_X + p.col * PITCH_X, y: TOP + p.row * PITCH_Y, w: CARD_W, h: CARD_H, mode: 'card' };
+        var p = pack.cards[it.id] || { x: 16, y: GROUP_TOP, depth: 0 }, mw = z.w - p.depth * INDENT;
+        /* A card someone dragged keeps the width it has in its group (a build is a little narrower), so where it was dropped stays clear. */
+        if (m) { P[it.id] = { x: Math.max(0, Math.min(m.x, W - mw)), y: Math.max(0, Math.min(m.y, H - z.h)), w: mw, h: z.h, mode: 'card' }; return; }
+        P[it.id] = { x: p.x, y: p.y, w: z.w - p.depth * INDENT, h: z.h, mode: 'card' };
         return;
       }
       var li = it.theme ? lanes.indexOf(it.theme) : -1;
@@ -1374,7 +1448,9 @@ var IdeationLayout = (function () {
     function wire(ax, ay, bx, by, colour, hot, dash) { var l = lineTo(ax, ay, bx, by); l.hot = hot ? 'yes' : 'no'; l.dash = dash ? 'yes' : 'no'; l.colour = colour; wires.push(l); }
     function wiresOf(pts, colour, hot) { polyline(pts).forEach(function (l) { l.hot = hot ? 'yes' : 'no'; l.dash = 'no'; l.colour = colour; wires.push(l); }); }
     /* The fixed boxes of the left column: the brief, the research and the insights (a dropped card keeps clear of them, a line goes round). */
-    var fixed = !board ? [] : NODES.map(function (n) { return { x: n.x, y: n.y, w: n.w, h: n.h }; }).concat(Array.apply(null, Array(nIns)).map(function (_, k) { return { x: LEFT_X, y: INS.y + k * INS.dy, w: LEFT_W, h: INS.h }; }));
+    var nodes = board ? nodesOf(W) : [], heads = {};
+    if (board) groups.forEach(function (g) { var a = pack.at[g.id]; heads[g.id] = { x: a.x, y: a.y, w: a.w, h: g.head }; });
+    var fixed = !board ? [] : nodes.map(function (n) { return { x: n.x, y: n.y, w: n.w, h: n.h }; }).concat(Object.keys(heads).filter(function (k) { return k !== '#room'; }).map(function (k) { return heads[k]; }));
     var E = board && Object.keys(moved).length ? engine() : null, env = null;
     if (E) {
       var boxes = {};
@@ -1419,14 +1495,10 @@ var IdeationLayout = (function () {
         });
       });
     }
-    /* And from a selected card to the insight it came from. */
+    /* A card sits under the insight it grew from, so no line is drawn to it. */
     var link = null;
-    if (board && nIns && picked.length === 1 && o.from >= 0 && P[picked[0]]) {
-      var sp = P[picked[0]];
-      link = lineTo(LEFT_X + LEFT_W, INS.y + o.from * INS.dy + INS.h / 2, sp.x, sp.y + sp.h / 2);
-    }
     return {
-      scale: scale, W: W, H: H, cards: P, wires: wires, link: link, laneW: laneW, dock: dock, fixed: fixed,
+      scale: scale, W: W, H: H, cards: P, wires: wires, link: link, laneW: laneW, dock: dock, fixed: fixed, nodes: nodes, heads: heads, size: z, cols: pack ? pack.cols : 0,
       lanes: board ? [] : lanes.map(function (t, li) { return { id: t, x: laneX(li), y: LANE_TOP, w: laneW, h: Math.round(laneH) }; }),
       tray: { y: trayY, w: W - 32, h: trayH }, laneBottom: laneBottom,
       /** Which lane a point on the board is over (null: none). */
@@ -1448,7 +1520,7 @@ var IdeationLayout = (function () {
     return out;
   }
 
-  return { CARD_W: CARD_W, CARD_H: CARD_H, PITCH_X: PITCH_X, PITCH_Y: PITCH_Y, LEFT_X: LEFT_X, LEFT_W: LEFT_W, IDEAS_X: IDEAS_X, TOP: TOP, INS: INS,
+  return { CARD_W: CARD_W, CARD_H: CARD_H, PITCH_X: PITCH_X, PITCH_Y: PITCH_Y, LEFT_X: LEFT_X, LEFT_W: LEFT_W, IDEAS_X: IDEAS_X, TOP: TOP, INS: INS, SIZES: SIZES, sizeOf: sizeOf,
     LANE_TOP: LANE_TOP, DOCK: DOCK, GAP: GAP, NODES: NODES, share: share, arrangeTree: arrangeTree, lineTo: lineTo, plan: plan, overlaps: overlaps, drop: drop,
     engine: function () { return !!engine(); } };
 })();
@@ -2736,8 +2808,10 @@ var IdeationLogic = (function () {
     Object.keys(lc).forEach(function (k) { if (isObj(lc[k]) && typeof lc[k].x === 'number') moved[k] = lc[k]; });
     Object.keys(ui.moved || {}).forEach(function (k) { moved[k] = ui.moved[k]; });
     var L = typeof IdeationLayout !== 'undefined' ? IdeationLayout : null;
-    var items = vis.map(function (i) { var ps = parentsOf(i); return { id: i.id, parent: ps[0] || null, also: ps.slice(1), batch: i.batch || null, theme: i.theme || null, colour: i.by === 'agent' ? colourOf(i) : 'var(--ink)' }; });
-    var plan = L ? L.plan({ mode: arrange, vw: ui.vw, vh: ui.vh, zoom: +lookOf(data).zoom || 1, present: !!ui.present && st.at !== 'greenlight', items: items, insights: ins.length, lanes: lanes, moved: arrange === 'cards' ? moved : {},
+    /* A card's group on the board of cards: the insight its first card grew from (a build stays with what it was built on). */
+    var rootFrom = function (i) { var seen = {}, c = i; while (c && !seen[c.id]) { seen[c.id] = 1; var ps0 = parentsOf(c); if (!ps0.length || !byId[ps0[0]]) break; c = byId[ps0[0]]; } return c && c.from ? c.from : null; };
+    var items = vis.map(function (i) { var ps = parentsOf(i); return { id: i.id, parent: ps[0] || null, also: ps.slice(1), batch: i.batch || null, theme: i.theme || null, group: rootFrom(i), colour: i.by === 'agent' ? colourOf(i) : 'var(--ink)' }; });
+    var plan = L ? L.plan({ mode: arrange, vw: ui.vw, vh: ui.vh, zoom: +lookOf(data).zoom || 1, present: !!ui.present && st.at !== 'greenlight', items: items, insights: ins.map(function (s) { return s.id; }), size: lookOf(data).size || 'm', lanes: lanes, moved: arrange === 'cards' ? moved : {},
       picked: picked.map(function (i) { return i.id; }), from: picked.length === 1 && selIdea.from ? insNo(data, selIdea.from) - 1 : -1 }) : null;
     var pane = st.at === 'greenlight' ? (ui.world ? 'world' : 'green') : picked.length > 1 ? 'cards' : selIdea ? 'card' : (selIns || selNode) ? 'source' : selTheme && st.at === 'board' ? 'theme' : selRoute ? 'campaign' : 'board';
     return { arrange: arrange, vis: vis, byId: byId, themes: themes, ins: ins, selIdea: selIdea, picked: picked, selIns: selIns, selNode: selNode, selTheme: selTheme, selRoute: selRoute, routes: routes, lanes: lanes, plan: plan, pane: pane, moved: moved };
@@ -2759,7 +2833,9 @@ var IdeationLogic = (function () {
     var tools = st.at === 'greenlight' ? '' : '<div class="btools"><button type="button" class="undo" data-present aria-pressed="' + (!!ui.present) + '" title="The board alone, large, for the room">' + (ui.present ? 'Exit present' : 'Present') + '</button>' +
       '<button type="button" class="undo" data-act="undo"' + (last && !busyJob(ui) ? ' title="' + attr('Undo: ' + text(last.label)) + '"' : ' disabled title="Nothing to undo yet"') + '>' + esc(last ? 'Undo: ' + text(last.label) : 'Undo') + '</button>' +
       '<button type="button" class="undo" data-tidy title="Put every card you dragged back in its own place"' + (Object.keys(M.moved).length || z !== 1 || ui.panX || ui.panY ? '' : ' disabled') + '>Tidy</button>' +
-      '<div class="zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><span>' + Math.round((M.plan ? M.plan.scale : 1) * 100) + '%</span><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="fit">Fit all</button></div></div>';
+      '<div class="zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><span>' + Math.round((M.plan ? M.plan.scale : 1) * 100) + '%</span><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="fit">Fit all</button></div>' +
+      (M.arrange === 'cards' ? '<div class="zoom sizes" role="group" aria-label="Card size">' + [['s', 'S', 'Small cards'], ['m', 'M', 'Medium cards'], ['l', 'L', 'Large cards: read them without opening']].map(function (s) {
+        return '<button type="button" data-size="' + s[0] + '" aria-pressed="' + ((lookOf(data).size || 'm') === s[0]) + '" title="' + s[2] + '">' + s[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
     return '<div class="ib-bar">' + back + steps + arr2 + '<span class="sp"></span>' + tools + '</div>';
   }
 
@@ -2790,6 +2866,8 @@ var IdeationLogic = (function () {
     return out;
   }
 
+  /** A box's place on the board as the CSS variables every board piece reads. */
+  function boxCss(b) { b = b || { x: 0, y: 0, w: 0, h: 0 }; return '--x:' + Math.round(b.x) + 'px;--y:' + Math.round(b.y) + 'px;--w:' + Math.round(b.w) + 'px;--h:' + Math.round(b.h) + 'px'; }
   function boardHtml(data, ui, st, M) {
     var P = M.plan, link = linked(data), sn = seen(data), up = upstreamOf(data), L = IdeationLayout, out = '';
     var scene = '--s:' + P.scale.toFixed(4) + ';--px:' + (ui.panX || 0) + 'px;--py:' + (ui.panY || 0) + 'px;--sw:' + Math.round(P.W) + 'px;--sh:' + Math.round(P.H) + 'px';
@@ -2797,13 +2875,15 @@ var IdeationLogic = (function () {
       var smp = up.brief ? (up.brief.fields.filter(function (f) { return f.key === 'smp'; })[0] || up.brief.fields[0] || {}).text : '';
       var bMeta = sn.brief ? plural(sn.brief.filled, 'field') + ' of ' + sn.brief.total + (ui.upEntries ? (versionOf(ui, sn.brief.id) ? ' · locked ' + versionOf(ui, sn.brief.id) : lockedOf(ui, sn.brief.id) ? ' · locked' : ' · not locked yet') : '') : 'No brief linked';
       var rMeta = sn.research ? [sn.research.pins != null ? plural(sn.research.pins, 'fact') : '', sn.research.findings != null ? plural(sn.research.findings, 'finding') : ''].filter(Boolean).join(', ') || 'Brought in' : 'No research linked';
-      out += '<button type="button" class="node" data-kind="brief" data-sel="brief" data-linked="' + (sn.brief ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'brief') + '" style="--x:16px;--y:16px;--w:200px;--h:84px"><span class="lbl">The brief</span><span class="node-p">' + esc(sn.brief ? unconfirmed(smp).text || sn.brief.title || 'The brief' : 'No brief linked') + '</span><span class="node-m">' + esc(sn.brief ? bMeta : 'Select to see how to link one') + '</span></button>';
-      out += '<button type="button" class="node" data-kind="research" data-sel="research" data-linked="' + (sn.research ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'research') + '" style="--x:16px;--y:108px;--w:200px;--h:70px"><span class="lbl">Research</span><span class="node-p">' + esc(sn.research ? (sn.research.title || 'The research') : 'No research linked') + '</span><span class="node-m">' + esc(rMeta) + '</span></button>';
-      if (!M.ins.length) out += '<div class="ib-hint" style="--x:16px;--y:186px">' + esc(link ? 'Insights land here once they are found.' : 'Nothing is linked, so there are no insights yet.') + '</div>';
+      out += '<button type="button" class="node" data-kind="brief" data-sel="brief" data-linked="' + (sn.brief ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'brief') + '" style="' + boxCss(P.nodes[0]) + '"><span class="lbl">The brief</span><span class="node-p">' + esc(sn.brief ? unconfirmed(smp).text || sn.brief.title || 'The brief' : 'No brief linked') + '</span><span class="node-m">' + esc(sn.brief ? bMeta : 'Select to see how to link one') + '</span></button>';
+      out += '<button type="button" class="node" data-kind="research" data-sel="research" data-linked="' + (sn.research ? 'yes' : 'no') + '" aria-pressed="' + (M.selNode === 'research') + '" style="' + boxCss(P.nodes[1]) + '"><span class="lbl">Research</span><span class="node-p">' + esc(sn.research ? (sn.research.title || 'The research') : 'No research linked') + '</span><span class="node-m">' + esc(rMeta) + '</span></button>';
+      var rh = P.heads['#room'];
+      if (rh) out += '<div class="ib-ghead" style="--x:' + rh.x + 'px;--y:' + rh.y + 'px;--w:' + rh.w + 'px"><span class="lbl">From the room</span><span>' + M.vis.filter(function (i) { return !i.from && !(i.parents || []).length; }).length + '</span></div>';
+      if (!M.ins.length) out += '<div class="ib-hint" style="--x:' + (P.nodes[1].x + P.nodes[1].w + 16) + 'px;--y:' + P.nodes[1].y + 'px">' + esc(link ? 'Insights land on the board once they are found, each with the cards that grow from it.' : 'Nothing is linked, so there are no insights yet.') + '</div>';
       out += wiresHtml(P);
       M.ins.forEach(function (s, k) {
         var ev = arr(s.evidence), lit = M.picked.some(function (i) { return i.from === s.id; });
-        out += '<button type="button" class="ib-ins" data-sel="' + attr(s.id) + '" data-lit="' + (lit ? 'yes' : 'no') + '" aria-pressed="' + (ui.sel === s.id) + '" style="--x:' + L.LEFT_X + 'px;--y:' + (L.INS.y + k * L.INS.dy) + 'px"><span class="lbl">' + esc('Insight ' + (k + 1) + ' · ' + (KIND_WORDS[s.kind] || 'Insight')) + '</span><span class="ib-ins-t">' + esc(s.text) + '</span><span class="chips">' + ev.slice(0, 2).map(function (c) { return chip(c, data); }).join('') + '</span></button>';
+        out += '<button type="button" class="ib-ins" data-sel="' + attr(s.id) + '" data-lit="' + (lit ? 'yes' : 'no') + '" aria-pressed="' + (ui.sel === s.id) + '" style="' + boxCss(P.heads[s.id]) + '"><span class="lbl">' + esc('Insight ' + (k + 1) + ' · ' + (KIND_WORDS[s.kind] || 'Insight')) + '</span><span class="ib-ins-t">' + esc(s.text) + '</span><span class="chips">' + ev.slice(0, 2).map(function (c) { return chip(c, data); }).join('') + '</span></button>';
       });
     } else {
       var smp2 = up.brief ? unconfirmed((up.brief.fields.filter(function (f) { return f.key === 'smp'; })[0] || {}).text || '').text : '';
@@ -2833,7 +2913,10 @@ var IdeationLogic = (function () {
         (M.arrange === 'themes' && all && !busyJob(ui) ? '<button type="button" class="bd-go" data-act="file">' + esc(all === 1 ? 'Group this one' : 'Group these ' + all) + '</button>' : '') + '</div></div>';
     }
     M.vis.forEach(function (i) { out += cardHtml(data, ui, M, i); });
-    return '<section class="boardcol" aria-label="The board"><div class="stage"><div class="view" id="ibView"><div class="scene" id="ibScene" style="' + scene + '">' + out + '</div></div>' +
+    // The board of cards scrolls (round two): the sizer is the scaled board's own size, so the view's scroll bars, the wheel and a trackpad
+    // reach every card; the lanes keep panning as before.
+    var scroll = M.arrange === 'cards', sizer = scroll ? '<div class="sizer" style="width:' + Math.ceil(P.W * P.scale) + 'px;height:' + Math.ceil(P.H * P.scale) + 'px">' : '';
+    return '<section class="boardcol" aria-label="The board"><div class="stage"><div class="view" id="ibView" data-scroll="' + (scroll ? 'yes' : 'no') + '">' + sizer + '<div class="scene" id="ibScene" data-size="' + attr(P.size === L.SIZES.s ? 's' : P.size === L.SIZES.l ? 'l' : 'm') + '" style="' + scene + '">' + out + '</div>' + (scroll ? '</div>' : '') + '</div>' +
       typingBar(data, ui) + (ui.present ? '<button type="button" class="undo ib-unpresent" data-present aria-pressed="true">Exit present</button>' : '') + '</div></section>';
   }
 
@@ -4326,8 +4409,16 @@ var IdeationLookups = (function () {
     lastHtml = html;
     // Keep what a person is typing (a redraw replaces the box) and where the Booth and Greenlight were scrolled.
     var act = document.activeElement, keepId = act && act.hasAttribute && act.hasAttribute('data-keep') ? act.id : '', pos = keepId ? [act.selectionStart, act.selectionEnd] : null;
-    var bo = $('ibBooth'), by = bo ? bo.scrollTop : 0, gl = app.querySelector('.glcol'), gy = gl ? gl.scrollTop : 0;
+    var bo = $('ibBooth'), by = bo ? bo.scrollTop : 0, gl = app.querySelector('.glcol'), gy = gl ? gl.scrollTop : 0, bv = $('ibView'), bs = bv ? [bv.scrollLeft, bv.scrollTop] : null;
     app.innerHTML = html;
+    var nv = $('ibView');
+    if (nv && nv.getAttribute('data-scroll') === 'yes') {
+      if (ui.zoomAt) {
+        var sc0 = $('ibScene'), s1 = sc0 ? parseFloat(sc0.style.getPropertyValue('--s')) || 1 : 1;
+        nv.scrollLeft = ui.zoomAt.corner ? 0 : Math.max(0, ui.zoomAt.x * s1 - nv.clientWidth / 2); nv.scrollTop = ui.zoomAt.corner ? 0 : Math.max(0, ui.zoomAt.y * s1 - nv.clientHeight / 2);
+        ui.zoomAt = null;
+      } else if (bs) { nv.scrollLeft = bs[0]; nv.scrollTop = bs[1]; }
+    }
     if (keepId && $(keepId)) { var f = $(keepId); f.focus({ preventScroll: true }); try { f.setSelectionRange(pos[0], pos[1]); } catch (x) { /* not a text box */ } }
     if ($('ibBooth')) $('ibBooth').scrollTop = by;
     if (app.querySelector('.glcol')) app.querySelector('.glcol').scrollTop = gy;
@@ -4592,12 +4683,20 @@ var IdeationLookups = (function () {
     if ((b = t.closest('[data-step]'))) { if (b.disabled) return; ui.view = b.getAttribute('data-step'); ui.world = null; choose(null); return; }
     if ((b = t.closest('[data-arrange]'))) { setLook('arrange', b.getAttribute('data-arrange')); ui.sel = null; ui.more = []; return; }
     if ((b = t.closest('[data-present]'))) { ui.present = !ui.present; render(); return; }
-    if ((b = t.closest('[data-tidy]'))) { ui.moved = {}; ui.panX = 0; ui.panY = 0; setLook('cards', null); setLook('zoom', 1); render(); return; }
+    if ((b = t.closest('[data-tidy]'))) { ui.moved = {}; ui.panX = 0; ui.panY = 0; ui.zoomAt = { x: 0, y: 0, corner: true }; setLook('cards', null); setLook('zoom', 1); render(); return; }
     if ((b = t.closest('[data-zoom]'))) {
-      var z = +L.lookOf(data()).zoom || 1, how = b.getAttribute('data-zoom');
-      if (how === 'fit') { ui.panX = 0; ui.panY = 0; setLook('zoom', 1); render(); return; }
+      var z = +L.lookOf(data()).zoom || 1, how = b.getAttribute('data-zoom'), vv = $('ibView'), Mz = L.boardModel(data(), ui, L.stepState(data(), ui)), Pz = Mz.plan;
+      // Zoom keeps the middle of the view where it was; Fit all makes the whole board fit (round two: zoom scaled from the corner, and Fit
+      // all only put it back to 100%).
+      if (vv && Pz && vv.getAttribute('data-scroll') === 'yes') ui.zoomAt = { x: (vv.scrollLeft + vv.clientWidth / 2) / Pz.scale, y: (vv.scrollTop + vv.clientHeight / 2) / Pz.scale };
+      if (how === 'fit') {
+        ui.panX = 0; ui.panY = 0; ui.zoomAt = { x: 0, y: 0, corner: true };
+        var fz = vv && Pz && Mz.arrange === 'cards' ? Math.min(1, (vv.clientWidth - 6) / Pz.W, (vv.clientHeight - 6) / Pz.H) : 1;
+        setLook('zoom', Math.max(0.25, Math.floor(fz * 100) / 100)); render(); return;
+      }
       setLook('zoom', Math.round(Math.max(0.5, Math.min(2.5, how === 'in' ? z * 1.2 : z / 1.2)) * 100) / 100); return;
     }
+    if ((b = t.closest('[data-size]'))) { setLook('size', b.getAttribute('data-size')); return; }
     if ((b = t.closest('[data-speaker]'))) { var sid = b.getAttribute('data-speaker'); setLook('speaker', speaker() === sid ? null : sid); return; }
     if ((b = t.closest('[data-plus]'))) { choose(null); var nf = $('ibName'); if (nf) nf.focus(); return; }
     if ((b = t.closest('[data-kindmenu]'))) { ui.kindOpen = !ui.kindOpen; render(); return; }
@@ -4689,7 +4788,8 @@ var IdeationLookups = (function () {
       drag = { id: id, sx: ev.clientX, sy: ev.clientY, ox: p.x, oy: p.y, scale: M.plan.scale, plan: M.plan, arrange: M.arrange, st: st, moved: false, el: cb.parentNode };
       return;
     }
-    if (view && !t.closest('button')) pan = { sx: ev.clientX, sy: ev.clientY, ox: ui.panX, oy: ui.panY };
+    if (view && !t.closest('button')) pan = view.getAttribute('data-scroll') === 'yes'
+      ? { sx: ev.clientX, sy: ev.clientY, sl: view.scrollLeft, st: view.scrollTop, el: view } : { sx: ev.clientX, sy: ev.clientY, ox: ui.panX, oy: ui.panY };
   });
   document.addEventListener('pointermove', function (ev) {
     if (drag) {
@@ -4706,7 +4806,8 @@ var IdeationLookups = (function () {
       } else liveLines(drag);
       return;
     }
-    if (pan) { ui.panX = pan.ox + (ev.clientX - pan.sx); ui.panY = pan.oy + (ev.clientY - pan.sy); var sc = $('ibScene'); if (sc) { sc.style.setProperty('--px', ui.panX + 'px'); sc.style.setProperty('--py', ui.panY + 'px'); } }
+    if (pan && pan.el) { pan.el.scrollLeft = pan.sl - (ev.clientX - pan.sx); pan.el.scrollTop = pan.st - (ev.clientY - pan.sy); }
+    else if (pan) { ui.panX = pan.ox + (ev.clientX - pan.sx); ui.panY = pan.oy + (ev.clientY - pan.sy); var sc = $('ibScene'); if (sc) { sc.style.setProperty('--px', ui.panX + 'px'); sc.style.setProperty('--py', ui.panY + 'px'); } }
   });
   /* While a card is dragged its lines follow it: once a frame, the plan with the card where it is now, and only the lines redrawn. */
   var lineFrame = 0;
