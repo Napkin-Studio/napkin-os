@@ -420,7 +420,15 @@ def data_uri(aid: str, path: Path) -> str:
 
 
 #: Side picture widths in px on the 1920 by 1080 stage, by aspect (tall pictures are given a height): the web twin of render_pptx.SIDE.
-PIC_SIDE = {"16:9": 560, "4:3": 500, "4:5": 460, "9:16": 360}
+#: Every spec.IMAGE_ASPECTS entry has its width (3:2 between 4:3 and 16:9, 1:1 at the 4:5 width); images.by_aspect keeps any other total.
+PIC_SIDE = {"16:9": 560, "3:2": 530, "4:3": 500, "1:1": 460, "4:5": 460, "9:16": 360}
+#: The text margin beside a side picture whose width class is not in PIC_CSS (added only when a slide uses it, so no older deck changes bytes).
+PIC_SIDE_EXTRA = {530: ".pw530 header,.pw530 .body{margin-right:600px}"}
+
+
+def pic_css(slides_html: str) -> str:
+    """PIC_CSS, and the margin rule of each extra side width (PIC_SIDE_EXTRA) a slide in ``slides_html`` uses."""
+    return PIC_CSS + "".join(css + "\n" for w, css in PIC_SIDE_EXTRA.items() if f" pw{w}" in slides_html)
 
 
 def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: str, deck: dict | None = None) -> tuple:
@@ -448,8 +456,7 @@ def picture_markup(sid: str, s: dict, drawn: dict, pictures: dict, src, label: s
             return got_framed
     slot, im = got[0]
     a = im["aspect"]
-    w = PIC_SIDE[a]
-    ar = images.ratio(a)
+    w = images.by_aspect(PIC_SIDE, a)
     style = f"width:{w}px;aspect-ratio:{a.replace(':', '/')}"
     return f'<div class="pics side">{fig(slot, im, style)}</div>', f"pic-side pw{w}"
 
@@ -1447,7 +1454,7 @@ def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{_a(m["client"])}: {_a(m["project"])}</title>
 <meta name="generator" content="Napkin Deck Maker (render_web)"><link rel="icon" href="data:,">
-<style>{theme_css(**_brand_css(m), look=look)}{PIC_CSS if any(v["cls"] for v in views) else ""}{graphics_css(slides)}{size_css(cv)}</style></head>
+<style>{theme_css(**_brand_css(m), look=look)}{pic_css(slides) if any(v["cls"] for v in views) else ""}{graphics_css(slides)}{size_css(cv)}</style></head>
 <body><div id="app"><div id="view"><div id="bar"></div><div id="stage">
 {slides}
 </div><div id="ov"></div>

@@ -4740,7 +4740,8 @@ class Renderer:
 
     # -- pictures: one carve, one draw helper (slice 4 moves the boxes into its layout files) --------
     #: Box sizes in inches per aspect for a picture beside the text, and the gap to it. Tall pictures are given a height.
-    SIDE = {"16:9": (3.6, None), "4:3": (3.3, None), "4:5": (None, 3.6), "9:16": (None, 4.6)}
+    #: Every spec.IMAGE_ASPECTS entry has its box (3:2 between 4:3 and 16:9, 1:1 narrower); images.by_aspect keeps any other total.
+    SIDE = {"16:9": (3.6, None), "3:2": (3.45, None), "4:3": (3.3, None), "1:1": (3.0, None), "4:5": (None, 3.6), "9:16": (None, 4.6)}
     SIDE_COVER = {"16:9": (4.4, None)}
     GAP_PIC = 0.35
     EXEC_TOP = 1.74   # an execution's picture starts level with its cards; the SIDE table does not apply to it (half the slide, full content height)
@@ -4840,7 +4841,7 @@ class Renderer:
             w = min(half, h * images.ratio(a)) if images.ratio(a) < half / h else half
             return {"x1": x1 - half - gap, "body_end": g.body_end, "boxes": [(slot, x1 - half + (half - w) / 2, top, w, h, im)]}
         table = self.SIDE_COVER if s["type"] == "title" else self.SIDE
-        wv, hv = table.get(a) or self.SIDE[a]
+        wv, hv = table.get(a) or images.by_aspect(self.SIDE, a)
         w, h = (wv, wv / images.ratio(a)) if wv else (hv * images.ratio(a), hv)
         top = 1.6
         y = top + max(0.0, (g.body_end - top - h) / 2)
