@@ -517,57 +517,100 @@ def brand_upstream(body: dict) -> dict | None:
 #: Package 58: the most characters of one attached document's text a request carries, and how many documents (the page keeps no more).
 DOC_TEXT_MAX = 120_000
 DOC_MAX = 20
+#: Package 61: the most base64 characters of one attached file's bytes (the host sends at most 10 MB a file).
+DOC_DATA_MAX = (10 * 1024 * 1024 + 2) // 3 * 4
 #: Suffixes run_deck reads as something other than plain text (a PDF page by page, Word, pictures): a document whose words arrive as text
 #: under one of these names is written with ``.txt`` added, so the reader takes it as the text it is.
-_NOT_TEXT = frozenset({".pdf", ".docx", ".doc", ".pptx", ".ppt", ".eml", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"})
+_NOT_TEXT = frozenset({".pdf", ".docx", ".doc", ".pptx", ".ppt", ".xlsx", ".xls", ".key", ".pages", ".numbers", ".eml",
+                       ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"})
 
 
 def documents(body: dict) -> list:
-    """``[{name, text}]``: the attached documents the middleware sends with their words (the page kept a plain-text file's text, since the
-    host never hands an attached file's bytes to the build). Each is read as a source (``--doc``), so a figure from it traces to it and the
-    deck's ``built_from`` names it. A malformed list is a 400 before any run. Package 58: a .txt brief never reached the engine."""
+    """The attached documents the middleware sends, in the person's order, each one of: ``{name, text}`` a file's words (the page kept a
+    plain-text file's text, package 58; or the host's extracted words of a file over its size cap, with ``why``), ``{name, data}`` the file's
+    own bytes in base64 (package 61: the host sends a PDF, Word, PowerPoint, Excel, email or picture with build_deck), or ``{name, skipped}``
+    a file the host did not send and why. Each read one is a source (``--doc``), so a figure from it traces to it and the deck's
+    ``built_from`` names it; each unread one is listed in run.documents with its reason. A malformed list is a 400 before any run."""
+    import base64
+    import binascii
     raw = body.get("documents")
     if raw is None or raw == []:
         return []
-    bad = Refused(400, "bad_request", f"documents must be a list of at most {DOC_MAX} {{name, text}}: each attached file's name and its words "
-                                      f"(at most {DOC_TEXT_MAX} characters), each name once")
+    bad = Refused(400, "bad_request", f"documents must be a list of at most {DOC_MAX} {{name, text}}, {{name, data}} or {{name, skipped}}: "
+                                      f"each attached file's name and its words (at most {DOC_TEXT_MAX} characters), its bytes in base64 "
+                                      f"(at most 10 MB) or why it was not sent, each name once")
     if not isinstance(raw, list) or len(raw) > DOC_MAX:
         raise bad
     out, names = [], set()
     for x in raw:
-        if not (isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"].strip() and isinstance(x.get("text"), str)
-                and x["text"].strip() and len(x["text"]) <= DOC_TEXT_MAX and x["name"] not in names):
+        if not (isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"].strip() and x["name"] not in names):
             raise bad
+        kinds = [k for k in ("text", "data", "skipped") if k in x]
+        if len(kinds) != 1 or not isinstance(x[kinds[0]], str) or not x[kinds[0]].strip():
+            raise bad
+        k = kinds[0]
+        if k == "text" and len(x["text"]) > DOC_TEXT_MAX:
+            raise bad
+        if k == "data":
+            if len(x["data"]) > DOC_DATA_MAX:
+                raise bad
+            try:
+                base64.b64decode(x["data"], validate=True)
+            except (binascii.Error, ValueError) as e:
+                raise bad from e
         names.add(x["name"])
-        out.append({"name": x["name"], "text": x["text"]})
+        e = {"name": x["name"], k: x[k] if k != "skipped" else x[k][:300]}
+        if k == "text" and isinstance(x.get("why"), str) and x["why"].strip():   # the host's extracted words of an oversized file
+            e["why"] = x["why"][:300]
+        out.append(e)
     return out
 
 
-def doc_file_name(name: str) -> str:
+def doc_file_name(name: str, own: bool = False) -> str:
     """The file name an attached document is written under for run_deck: its own name with any folder part and odd characters taken out
-    (``built_from`` shows it as it is), ``.txt`` added when the name says PDF, Word or a picture (the words are text) or has no suffix."""
+    (``built_from`` shows it as it is). For words (``own`` false), ``.txt`` is added when the name says PDF, Word or a picture (the words are
+    text) or has no suffix; the file's own bytes (``own``) keep its name and suffix, so it is read as what it is."""
     base = re.split(r"[\\/]", str(name))[-1].strip()
     base = re.sub(r"[^\w .()+&,'-]", "_", base).strip(" .")[:120] or "document"
-    if Path(base).suffix.lower() in _NOT_TEXT or not Path(base).suffix:
+    if not own and (Path(base).suffix.lower() in _NOT_TEXT or not Path(base).suffix):
         base += ".txt"
     return base
 
 
-def doc_args(root: Path, docs: list) -> list:
-    """``--doc KEY=PATH`` for each attached document, written under ``root/documents/<n>/`` (one folder each, so two names that clean to
-    the same never overwrite each other). The key is short and stable: the citation reads ``doc:<key>#p1``."""
+def doc_args(root: Path, docs: list, report: list | None = None) -> list:
+    """``--doc KEY=PATH`` for each attached document the deck can read, written under ``root/documents/<n>/`` (one folder each, so two
+    names that clean to the same never overwrite each other). The key is short and stable: the citation reads ``doc:<key>#p1``.
+    Package 61: a file's own bytes are written as they came and opened first (inputs.check_doc, no model call); one the deck cannot read
+    (password-protected, damaged, an old format) gets no --doc. ``report`` gets one ``{name, read, why?, note?}`` per document, in order,
+    the host's skipped ones included: what the Documents list shows, never a silent drop and never a read that did not happen."""
+    import base64
     argv, keys = [], set()
+    report = report if report is not None else []
     shutil.rmtree(root / "documents", ignore_errors=True)   # a file the person took off the deck is not read again
     for i, x in enumerate(docs, 1):
+        if "skipped" in x:
+            report.append({"name": x["name"], "read": False, "why": x["skipped"]})
+            continue
+        own = "data" in x
+        fname = doc_file_name(x["name"], own)
+        f = root / "documents" / str(i) / fname
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if own:
+            f.write_bytes(base64.b64decode(x["data"]))
+            why = inputs_mod.check_doc(f)
+            if why:
+                shutil.rmtree(f.parent, ignore_errors=True)
+                report.append({"name": x["name"], "read": False, "why": why})
+                continue
+        else:
+            f.write_text(x["text"], encoding="utf-8")
         stem = re.sub(r"[^a-z0-9]+", "_", Path(doc_file_name(x["name"])).stem.lower()).strip("_")[:20] or "doc"
         key, n = stem, 2
         while key in keys:
             key, n = f"{stem}_{n}", n + 1
         keys.add(key)
-        f = root / "documents" / str(i) / doc_file_name(x["name"])
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(x["text"], encoding="utf-8")
         argv += ["--doc", f"{key}={f}"]
+        report.append({"name": x["name"], "read": True, **({"note": x["why"]} if x.get("why") else {})})
     return argv
 
 
@@ -710,6 +753,7 @@ class Doc:
         self.pay: dict | None = None
         self.cost = 0.0
         self.images: dict | None = None   # run.images: the picture cards the person reads (engine-owned)
+        self.documents: list = []         # run.documents (package 61): each attached file, read or not and why (doc_args)
         self.gen = 0                      # package 03: which segment is this document's own; an older thread never writes its state
         self.expired = -1                 # the gen of a segment that ran past its deadline (its thread may still be finishing a call)
         self.cap = None                   # the running live segment's cost cap (the deadline stops its next paid call)
@@ -906,6 +950,7 @@ class Server:
         d.folder, d.out_tag = folder, str(rec.get("out_tag") or "")
         d.state, d.held, d.error = rec.get("state") or "draft", rec.get("held"), rec.get("error")
         d.notices, d.summary, d.pay, d.images = list(rec.get("notices") or []), rec.get("summary"), rec.get("pay"), rec.get("images")
+        d.documents = [x for x in rec.get("documents") or [] if isinstance(x, dict)]
         d.cost = float(rec.get("cost") or 0.0)
         d.req = {"mode": rec.get("mode") or "live", "kind": rec.get("kind") or "agency", "type_stages": rec.get("type_stages")}
         if d.state == "building":
@@ -943,6 +988,8 @@ class Server:
                             written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"))
         if d.images and d.state == "done":
             run = {**run, "images": d.images}
+        if d.documents:   # package 61: which attached files the deck read; the Documents list shows 'Could not read <name>: <why>'
+            run = {**run, "documents": d.documents}
         if d.req:   # deck-gate-edits: replay or live, so the page can say what needs a live run before it is asked
             run = {**run, "mode": d.req["mode"]}
         human = gate_edit.view(d.stages)
@@ -1424,7 +1471,10 @@ class Server:
             d.root.mkdir(parents=True, exist_ok=True)
             bcf.write_text(json.dumps(req["brand_upstream"], ensure_ascii=False, sort_keys=True))
             argv += ["--brand-upstream", str(bcf)]
-        argv += doc_args(d.root, req.get("documents") or [])   # package 58: the attached plain-text files, each a source (cited doc:<key>#p1)
+        read: list = []
+        argv += doc_args(d.root, req.get("documents") or [], read)   # packages 58, 61: each attached file the deck can read is a source (doc:<key>#pN)
+        with self.lock:
+            d.documents = read   # run.documents: which attached files the deck read, and why not for each it could not
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
         if not until and req["kind"] != "investor":   # package 54: the review files keep the draft pictures; the client copy carries approved ones only
@@ -1693,7 +1743,7 @@ class Server:
             return
         req = d.req or {}
         rec = {"folder": d.folder.name, "out_tag": d.out_tag, "state": d.state, "held": d.held, "error": d.error, "notices": d.notices,
-               "summary": d.summary, "pay": d.pay, "images": d.images, "cost": d.cost, "current": d.current,
+               "summary": d.summary, "pay": d.pay, "images": d.images, "documents": d.documents, "cost": d.cost, "current": d.current,
                "mode": req.get("mode"), "kind": req.get("kind"), "type_stages": req.get("type_stages")}
         try:
             d.root.mkdir(parents=True, exist_ok=True)

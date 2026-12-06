@@ -93,7 +93,7 @@
         },
         "documents": {
           "type": "array",
-          "description": "The files the person attached. A plain-text file (.txt, .md, .csv) keeps its words in text: the build sends them to the engine as a source (the host does not hand an attached file's bytes to the build). Any other file is listed and not read.",
+          "description": "The files the person attached. A plain-text file (.txt, .md, .csv) keeps its words in text; any other file (PDF, Word, PowerPoint, Excel, email, picture) is read from the bytes the host sends with build_deck (middleware-api.md section 12). run.documents says which the deck read.",
           "items": {
             "type": "object",
             "required": [
@@ -1059,6 +1059,35 @@
             "live"
           ],
           "description": "deck-gate-edits (engine-owned): how the engine runs this deck. On a replay, Retry and Build the work around my idea are off: they need a live run (owner, 2026-11-29)."
+        },
+        "documents": {
+          "type": "array",
+          "description": "Engine-owned (package 61): each attached file and whether the deck read it. read false carries why, which the Documents list shows as 'Could not read <name>: <why>'.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "read"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "read": {
+                "type": "boolean"
+              },
+              "why": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string",
+                "description": "A partial read, said plainly (for example only an oversized file's words were read)."
+              },
+              "pages": {
+                "type": "integer"
+              }
+            }
+          }
         },
         "auto": {
           "type": "object",

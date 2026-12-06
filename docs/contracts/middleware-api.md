@@ -97,6 +97,14 @@ name the stand-in, its port, or branch on which implementation answered.
   `build_deck@1` forwards it to the engine as `brand_upstream` (anything else is dropped), and the engine dresses the deck from it as from a
   deck document (`run_deck --brand-upstream`): the Brand Clan's colours, type and logo. Absent when the Deck wears none. (Before it, a deck
   whose Start said it wore the client's Brand Clan was built in the default look: the middleware saw only the index.)
+- **`attached_documents`** (2026-12-06, package 61, `features/deck-maker-intake.clan`): on a Deck Maker document's **`build_deck`**
+  request only (never on `job_status` or any other task, never on another app), the files the person attached (`data.inputs.documents`)
+  whose words the page did not keep, in that order: `{name, data}` the file's bytes in base64 as uploaded (`human/assets/<name>`, read from
+  the workspace file store when it is a link); `{name, text, why}` for a file over a cap whose text the host extracted on upload
+  (`human/assets/.extracted/<name>.txt`, at most 120,000 characters): its words only; `{name, skipped}` a file not sent, with the reason
+  a person reads (over a cap with no extracted text, no longer in the document, past 20 files). Caps: **10 MB a file, 16 MB together**
+  (raw bytes; base64 adds a third). With a Brand Clan's 4 MB of logos and 24 MB of examples the body stays under the middleware's 64 MiB.
+  Absent when no attached file needs sending (`crates/napkin-host/src/ops/read.rs` `attach_deck_documents`).
 - **`upstream_ask`** (2026-11-09, features/spinoff-and-links): on a document
   whose pipeline declares `extract_ask`, the ask of the brief it carries:
   `{document_id, direct, fields: {<path>: text}}`, the paths drawn only from
@@ -1889,7 +1897,7 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   An investor deck has the storyline gate only.
 - **The change.** Each poll that finds the engine's report changed carries one staged change. Its `data_patch` writes the run keys
   the engine owns (`run.state`, `run.stage`, `run.stages`, `run.gate`, `run.agent`, `run.checks`, `run.error`, `run.done`,
-  `run.images`, `run.human` and `run.mode` (deck-gate-edits), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
+  `run.images`, `run.human` and `run.mode` (deck-gate-edits), `run.auto`, `run.documents` (package 61), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
   is built `deck`, `validation`, `evidence`, `report` and `exports` (file names and sizes: the files stay on the engine's disk). It never writes
   `run.approvals`, `run.decisions` or `run.gate_requests`: the person writes those beside it, so the **read-set** names `run.<key>`, never
   the whole `run`, and a decision the person made while the job ran does not make the host judge the job's base stale. Each change
@@ -1924,8 +1932,21 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   each request once, at the gate the run holds; one for a gate the run has not reached waits, one for a gate it has passed is refused in
   words. A retry and an own idea need a live run: on a replay both are refused in words and change nothing. The engine reports
   `run.human {requests: {<id>: {gate, kind, status: done|refused, message}}}` and `run.mode` (`replay` | `live`), which this task writes.
+- **Attached documents** (package 58, 2026-12-06; package 61, 2026-12-06). The engine is sent `documents`, a list of at most 20 in the
+  person's order, each name once, each exactly one of: `{name, text}` (the words the page kept for a plain-text file,
+  `inputs.documents[].text`, at most 120,000 characters; or the host's extracted words of an oversized file, then with `why`),
+  `{name, data}` (the file's own bytes in base64 from `clan.attached_documents`, at most 10 MB decoded) or `{name, skipped}` (a file the host
+  did not send, and why). `build_deck` forwards only names that are in `inputs.documents`; a file the host sent nothing for (an older host)
+  is left out as before; a malformed entry is dropped. The engine refuses a malformed list with `400 bad_request` before any run. It writes
+  each file under its own name (bytes keep their suffix) and opens it first with no model call (`engine/deck/inputs.py` `check_doc`): PDF,
+  Word (.docx), PowerPoint (.pptx, slide by slide), Excel (.xlsx, sheet by sheet), email (.eml), pictures and plain text are read; a
+  password-protected, damaged or old-format file (.doc, .ppt, .xls, Keynote, Pages, Numbers) gets no `--doc`. Each readable file is a
+  source cited `doc:<key>#pN`. The engine reports **`run.documents`** `[{name, read, why?, note?, pages?}]`, one per document, which this
+  task writes (a run key it owns): `read: false` carries `why`, and the Documents list shows "Could not read <name>: <why>"; a partial read
+  carries `note`. Never a silent drop, never a read that did not happen. Attaching or changing a document starts a fresh run (it is part of
+  the engine's inputs key).
 - **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`), the document's brief and
-  research as inputs, the person's intake answers, attached documents, acting on an `edit` decision without words, and a poll that survives a
+  research as inputs, the person's intake answers, acting on an `edit` decision without words, and a poll that survives a
   restart of the middleware (an in-memory job store, as everywhere here: the next `build_deck` resumes from the engine's cache).
 - **Pictures (deck-image-gen).** With `NAPKIN_DECK_IMAGES=1` on the engine, the request may carry `marks` (always sent by `build_deck`: the
   document's Confidential parts, `[]` when none), `review` and `approver`, and `run.approvals.images {decision approve, by human:<id>, at,

@@ -7,7 +7,7 @@ brief or research, in any combination; at least a prompt, a document or a brief)
 * the brief maker's ``brief_object.json`` (fields, provenance, fact_refs, how_to_win, open questions);
 * a research CLAN (``shared/facts.yaml``, ``findings.yaml``, ``sources.yaml``, the decision chain,
   and the client documents' extracted text under ``human/assets/.extracted/``);
-* documents the person attached (``--doc``: .docx, .pdf, .txt, .md, .eml, images);
+* documents the person attached (``--doc``: .docx, .pdf, .pptx, .xlsx, .txt, .md, .csv, .eml, images);
 * client-document figures read from pages whose text layer is unusable (``doc_facts.json``,
   written by the vision read stage; see stages.py ``read_doc_figures``).
 
@@ -351,7 +351,8 @@ def load_doc(path: Path) -> dict:
     ``brief_ingest.ingest``; a PDF page by page, each page opened with its [pN] locator (cite it as
     doc:<key>#pN). A PDF with no usable text layer (a scan) is transcribed by ingest and carried
     whole under [p1], with ``transcribed`` saying so. Never drops a page: ``pages`` counts them.
-    A suffix ingest does not know is read as text, as it always was."""
+    A PowerPoint is read slide by slide and an Excel workbook sheet by sheet, each a [pN] (package 61).
+    A suffix ingest does not know is read as text, as it always was (check_doc says first whether it is text)."""
     path = Path(path).expanduser()
     suffix = path.suffix.lower()
     out = {"name": path.name}
@@ -369,6 +370,14 @@ def load_doc(path: Path) -> dict:
                 if _INGEST_NOTES.get("transcribed"):
                     out["transcribed"] = _INGEST_NOTES["transcribed"]
         out["pages"] = pages
+    elif suffix == ".pptx":   # package 61: a PowerPoint slide by slide, each slide opened with its [pN] locator (cite it as doc:<key>#pN)
+        text, pages = pptx_text(path)
+        out["pages"] = pages
+    elif suffix == ".xlsx":   # package 61: a spreadsheet sheet by sheet, each sheet one [pN]
+        text, pages, cut = xlsx_text(path)
+        out["pages"] = pages
+        if cut:
+            out["note"] = cut
     elif suffix in INGEST_SUFFIXES:
         from brief_ingest import _INGEST_NOTES, ingest   # noqa: PLC0415
         text, _ = ingest(path)
@@ -382,6 +391,175 @@ def load_doc(path: Path) -> dict:
 
 #: Suffixes brief_ingest.ingest reads (a PDF is read page by page above).
 INGEST_SUFFIXES = (".txt", ".md", ".text", ".eml", ".docx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+#: Package 61: what an attached file may be for the deck to read it (a PDF, Word, PowerPoint, Excel, email, picture or plain text).
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+TEXT_SUFFIXES = (".txt", ".text", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml", ".log")
+#: Formats a person may attach that the deck cannot read, with what to do instead.
+OLD_FORMATS = {".doc": "Word 97-2003 (.doc) files cannot be read: save it as .docx or PDF",
+               ".ppt": "PowerPoint 97-2003 (.ppt) files cannot be read: save it as .pptx or PDF",
+               ".xls": "Excel 97-2003 (.xls) files cannot be read: save it as .xlsx or CSV",
+               ".key": "Keynote files cannot be read: export it as PowerPoint (.pptx) or PDF",
+               ".pages": "Pages files cannot be read: export it as Word (.docx) or PDF",
+               ".numbers": "Numbers files cannot be read: export it as Excel (.xlsx) or CSV"}
+#: The first bytes of an encrypted Office file (a password-protected .docx, .pptx or .xlsx is an OLE container, not a zip).
+_OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_IMAGE_MAGIC = {".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",), ".gif": (b"GIF8",), ".bmp": (b"BM",), ".webp": (b"RIFF",)}
+#: Most rows read of one sheet, and most cells' text of a whole workbook: past them the read says what it left out.
+XLSX_ROWS_MAX = 2000
+XLSX_CHARS_MAX = 400_000
+#: Most bytes of a part of an Office zip that is unpacked (a zip bomb stops here, never fills the disk or memory).
+_PART_MAX = 64 * 1024 * 1024
+
+
+def pptx_text(path: Path) -> tuple[str, int]:
+    """The words of a PowerPoint, slide by slide: each slide's text boxes, tables and speaker notes under its [pN] locator. Returns
+    (text, slide count)."""
+    from pptx import Presentation   # noqa: PLC0415 (the deck's own render dependency)
+    prs = Presentation(str(path))
+    parts, n = [], 0
+    for n, slide in enumerate(prs.slides, 1):
+        lines = []
+        for shape in slide.shapes:
+            lines += _shape_lines(shape)
+        notes = slide.notes_slide.notes_text_frame.text.strip() if slide.has_notes_slide and slide.notes_slide.notes_text_frame else ""
+        if notes:
+            lines.append(f"Notes: {notes}")
+        parts.append(f"[p{n}]\n" + "\n".join(lines))
+    return "\n".join(parts), n
+
+
+def _shape_lines(shape) -> list:
+    """The text lines of one slide shape: a text box's paragraphs, a table's rows (cells joined with ' | '), a group's shapes in order."""
+    from pptx.shapes.group import GroupShape   # noqa: PLC0415
+    out = []
+    if isinstance(shape, GroupShape):
+        for s in shape.shapes:
+            out += _shape_lines(s)
+        return out
+    if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
+        out += [p.text for p in shape.text_frame.paragraphs if p.text.strip()]
+    if getattr(shape, "has_table", False) and shape.has_table:
+        out += [" | ".join(c.text.strip() for c in row.cells) for row in shape.table.rows]
+    return out
+
+
+def xlsx_text(path: Path) -> tuple[str, int, str]:
+    """The cells of an Excel workbook, sheet by sheet (stdlib only: the .xlsx zip's shared strings and sheet XML), each sheet one [pN]
+    headed by its name, a row as its cells joined with tabs. Returns (text, sheet count, what was left out or '')."""
+    import xml.etree.ElementTree as ET   # noqa: PLC0415
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+          "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+    with zipfile.ZipFile(path) as z:
+        def part(name):
+            info = z.getinfo(name)
+            if info.file_size > _PART_MAX:
+                raise ValueError(f"a part of it is over {_PART_MAX // (1024 * 1024)} MB unpacked")
+            return ET.fromstring(z.read(info))
+        names = set(z.namelist())
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            shared = ["".join(t.text or "" for t in si.iter(f"{{{ns['m']}}}t")) for si in part("xl/sharedStrings.xml").findall("m:si", ns)]
+        book = part("xl/workbook.xml")
+        rels = {}
+        if "xl/_rels/workbook.xml.rels" in names:
+            for r in part("xl/_rels/workbook.xml.rels"):
+                rels[r.get("Id")] = r.get("Target", "")
+        out, chars, cut, n = [], 0, "", 0
+        for n, sh in enumerate(book.findall("m:sheets/m:sheet", ns), 1):
+            target = rels.get(sh.get(f"{{{ns['r']}}}id"), f"worksheets/sheet{n}.xml").lstrip("/")
+            target = target if target.startswith("xl/") else "xl/" + target
+            rows = []
+            if target in names:
+                for i, row in enumerate(part(target).iter(f"{{{ns['m']}}}row")):
+                    if i >= XLSX_ROWS_MAX:
+                        cut = cut or f"only the first {XLSX_ROWS_MAX} rows of a sheet are read"
+                        break
+                    cells = []
+                    for c in row.findall("m:c", ns):
+                        v, t = c.find("m:v", ns), c.get("t")
+                        if t == "s" and v is not None and (v.text or "").isdigit() and int(v.text) < len(shared):
+                            cells.append(shared[int(v.text)])
+                        elif t == "inlineStr":
+                            cells.append("".join(x.text or "" for x in c.iter(f"{{{ns['m']}}}t")))
+                        else:
+                            cells.append(v.text if v is not None and v.text else "")
+                    if any(x.strip() for x in cells):
+                        rows.append("\t".join(cells).rstrip("\t"))
+            block = f"[p{n}]\nSheet: {sh.get('name') or n}\n" + "\n".join(rows)
+            if chars + len(block) > XLSX_CHARS_MAX:
+                cut = f"only the first {XLSX_CHARS_MAX:,} characters of the workbook are read"
+                block = block[:max(0, XLSX_CHARS_MAX - chars)]
+            out.append(block)
+            chars += len(block)
+            if chars >= XLSX_CHARS_MAX:
+                break
+    return "\n".join(out), n, cut
+
+
+def _locked(e: BaseException) -> bool:
+    """True when a PDF reader's error (or one it wraps) says the file needs a password."""
+    seen = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if "Password" in type(e).__name__:
+            return True
+        e = next((a for a in getattr(e, "args", ()) if isinstance(a, BaseException)), None) or e.__cause__ or e.__context__
+    return False
+
+
+def check_doc(path: Path) -> str | None:
+    """Package 61: why the deck cannot read an attached file, in words a person reads ('it is password-protected'), or None when it can.
+    Opens the file as load_doc will, without any model call (a scanned PDF passes: run_deck transcribes it). Never raises."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    try:
+        head = path.read_bytes()[:8192]
+    except OSError:
+        return "the file could not be opened"
+    if not head:
+        return "the file is empty"
+    if suffix in OLD_FORMATS:
+        return OLD_FORMATS[suffix]
+    try:
+        if suffix == ".pdf":
+            if not head.startswith(b"%PDF") and b"%PDF" not in head[:1024]:
+                return "it is not a PDF (the file may be damaged or renamed)"
+            import pdfplumber   # noqa: PLC0415 (a core dependency)
+            try:
+                with pdfplumber.open(str(path)) as pdf:
+                    if not pdf.pages:
+                        return "the PDF has no pages"
+            except Exception as e:   # noqa: BLE001  (pdfplumber wraps pdfminer's password error in its own)
+                if _locked(e):
+                    return "it is password-protected: save a copy without the password"
+                raise
+            return None
+        if suffix in (".docx", ".pptx", ".xlsx"):
+            kind = {".docx": "Word", ".pptx": "PowerPoint", ".xlsx": "Excel"}[suffix]
+            if head.startswith(_OLE):
+                return f"it is password-protected or saved in an old {kind} format: save a copy without the password as {suffix}"
+            if not zipfile.is_zipfile(path):
+                return f"it is not a {kind} file (the file may be damaged or renamed)"
+            if suffix == ".docx":
+                from brief_ingest import docx_text   # noqa: PLC0415
+                text = docx_text(path)
+            elif suffix == ".pptx":
+                text = pptx_text(path)[0]
+            else:
+                text = xlsx_text(path)[0]
+            return None if re.sub(r"\[p\d+\]|Sheet: .*|\s", "", text) else f"no words were found in this {kind} file"
+        if suffix in IMAGE_SUFFIXES:
+            ok = any(head.startswith(m) for m in _IMAGE_MAGIC[suffix]) and (suffix != ".webp" or head[8:12] == b"WEBP")
+            return None if ok else "it is not a picture this deck can read (the file may be damaged or renamed)"
+        if suffix == ".eml" or suffix in TEXT_SUFFIXES or not suffix or suffix not in INGEST_SUFFIXES:
+            if b"\x00" in head:
+                known = suffix == ".eml" or suffix in TEXT_SUFFIXES
+                return ("it is not a text file (the file may be damaged or renamed)" if known else
+                        f"this kind of file ({suffix or 'no extension'}) cannot be read: save it as PDF, Word (.docx), PowerPoint (.pptx) or text")
+            return None if path.read_text(encoding="utf-8", errors="replace").strip() else "the file has no words in it"
+        return None
+    except Exception as e:   # noqa: BLE001  (any reader failure is an honest 'could not read', never a crash of the build)
+        return f"it could not be read ({type(e).__name__}): the file may be damaged"
 
 
 def _research_coverage(inp: Inputs, chain_len: int) -> dict:
