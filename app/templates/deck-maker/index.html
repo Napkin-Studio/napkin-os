@@ -516,8 +516,17 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
    may have it, else the slide fills the window. */
 .present.full{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:0;background:var(--ink)}
 .present.full .pstage{width:100%;--stage-w:min(100vw,calc(100vh * var(--ar)))}
-.present.full .pstage>:not(.pslide){display:none}
-.present.full .pslide{border:0;border-radius:0;box-shadow:none}
+.present.full .pstage>:not(.pslide):not(.rstage){display:none}
+.present.full .pslide,.present.full .rstage{border:0;border-radius:0;box-shadow:none}
+/* package 51: Present's big slide is the engine's real render (#rstage, as on Review), the sketch only when there is none. The sketch's
+   foot says the section and the number, as the render's foot does; a hyphenated word in its title never breaks at the hyphen. */
+.slide .foot,.pslide .foot{text-transform:uppercase;letter-spacing:.08em}
+.nobr{white-space:nowrap}
+/* package 51: Evidence under the big slide shows its sources whole; only a long list scrolls, inside its own box. */
+.sstrip[data-strip="evidence"] .notes-body{max-height:70vh;overflow-y:auto;overscroll-behavior:contain}
+.sstrip[data-strip="evidence"] .ev:last-of-type{margin-bottom:0}
+/* package 51: the Booth's head stays in view while its body scrolls. */
+.booth>.booth-hd{position:sticky;top:0;z-index:3;background:var(--nd-paper)}
 body:has(.present.full) #toast{z-index:2147483001}
 .fmt{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin-bottom:10px}
 .fmt .x{width:36px;height:36px;border-radius:var(--r-md);background:var(--soft-2);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10px;font-weight:500}
@@ -1270,6 +1279,52 @@ var DeckLogic = (function () {
   /** The foot of a slide in the app: the agency (when one is named) and the client, never a bracketed blank. */
   function footLabel(agency, client) {
     return [agency, client].map(function (x) { return String(x == null ? '' : x).trim(); }).filter(function (x) { return x && x !== '[Agency]'; }).join(' · ');
+  }
+  /**
+   * package 51: the foot band of the page's own sketch of a slide says what the engine's render says there: the slide's section and its
+   * number ('Opening · 1'; the CSS sets it in capitals). With no section, the number alone.
+   */
+  function footBand(slide, n) {
+    var sec = String((isObj(slide) && slide.section) || '').trim();
+    return [sec, String(n == null ? '' : n).trim()].filter(Boolean).join(' · ');
+  }
+  /**
+   * package 51: a slide title as HTML for the sketch, with each hyphenated word kept on one line ('age-gated' never breaks into 'age-' and
+   * 'gated'). Escaped; only the wrapper is markup.
+   */
+  function titleHtml(t) {
+    return String(t == null ? '' : t).split(/(\S+)/).map(function (w) {
+      return /\S-\S/.test(w) ? '<span class="nobr">' + escAttr(w) + '</span>' : escAttr(w);
+    }).join('');
+  }
+  /** package 51: the section the Next strip names, '' when it would only say Next again (a slide whose section is 'Next step'). */
+  function nextKick(slide) {
+    var sec = String((isObj(slide) && slide.section) || '').trim();
+    return /^next\b/i.test(sec) ? '' : sec;
+  }
+  /** package 51: the appendix line on Present, one or many. */
+  function backupLine(count) {
+    var n = Number(count) || 0;
+    return n === 1 ? '1 backup slide is hidden. It keeps its sources.' : n + ' backup slides are hidden. They keep their sources.';
+  }
+  /** package 51: the slots of a slide that hold a designed panel (package 47: no picture could fill them), not a picture. */
+  function panelSlots(slide) {
+    var slots = isObj(slide) && isObj(slide.slots) ? slide.slots : {};
+    return Object.keys(slots).filter(function (k) {
+      var im = isObj(slots[k]) && isObj(slots[k].image) ? slots[k].image : null;
+      return !!(im && isObj(im.from) && im.from.kind === 'panel');
+    });
+  }
+  /**
+   * package 51: the engine's slide with the picture label taken off each designed panel. The label says a picture is illustrative; a
+   * panel is no picture, so it says nothing. Pictures keep their label. Unchanged when no slot holds a panel.
+   */
+  function unlabelPanels(html, slots) {
+    var src = String(html == null ? '' : html), list = Array.isArray(slots) ? slots : [];
+    if (!list.length) return src;
+    return src.replace(/<figure\b[^>]*\bdata-slot="([^"]*)"[^>]*>[\s\S]*?<\/figure>/g, function (fig, slot) {
+      return list.indexOf(slot) < 0 ? fig : fig.replace(/<figcaption\b[^>]*\bclass="plabel\b[^"]*"[^>]*>[\s\S]*?<\/figcaption>/g, '');
+    });
   }
 
   // ── deck types: what kind of deck this is (the engine asks q_deck_type first) ──
@@ -3471,6 +3526,7 @@ var DeckLogic = (function () {
     handledAt: handledAt, terrView: terrView, terrOf: terrOf, terrPatch: terrPatch, terrMine: terrMine, ownRouteId: ownRouteId, ideaView: ideaView, ideaOf: ideaOf,
     ideaPatch: ideaPatch, OWN_ROUTES_MAX: OWN_ROUTES_MAX, WORDS_MAX: WORDS_MAX,
     GATES: GATES, gateView: gateView, gateHolds: gateHolds, summaryOf: summaryOf, agencyShown: agencyShown, footLabel: footLabel,
+    footBand: footBand, titleHtml: titleHtml, nextKick: nextKick, backupLine: backupLine, panelSlots: panelSlots, unlabelPanels: unlabelPanels,
     isObj: isObj, own: own
   };
 })();
@@ -5532,9 +5588,10 @@ var DeckBooth = (function () {
     var h = document.createElement('div');
     h.style.width = THUMBS.w + 'px'; h.style.height = THUMBS.h + 'px';
     try { h.inert = true; } catch (e) { /* older browsers: the box is still not focusable, pointer-events are off */ }
-    var root = h.attachShadow({ mode: 'open' }), sheet = thumbSheet();
-    if (sheet && 'adoptedStyleSheets' in root) { root.adoptedStyleSheets = [sheet]; root.innerHTML = THUMBS.slides[sid]; }
-    else root.innerHTML = '<style>' + THUMBS.css + '</style>' + THUMBS.slides[sid];
+    var root = h.attachShadow({ mode: 'open' }), sheet = thumbSheet(), dk = (data() || {}).deck;
+    var body = L.unlabelPanels(THUMBS.slides[sid], L.panelSlots(dk && dk.slides && dk.slides[sid]));   // package 51: a designed panel carries no Illustrative label
+    if (sheet && 'adoptedStyleSheets' in root) { root.adoptedStyleSheets = [sheet]; root.innerHTML = body; }
+    else root.innerHTML = '<style>' + THUMBS.css + '</style>' + body;
     return h;
   }
   function thumbHost(sid) {
@@ -5671,7 +5728,6 @@ var DeckBooth = (function () {
     var id = view.slide, sl = s.deck.slides[id], k = ax.ids.indexOf(id), inAx = k >= 0, n = inAx ? k + 1 : ids.indexOf(id) + 1;
     if (inAx) view.appendix = true;
     var st = L.STATUS[L.statusOf(sl)];
-    var agency = L.agencyShown({ prompt: { agency: s.deck.meta && s.deck.meta.agency } });
     var chg = L.changedSinceBuilt(s.changes);   // deck-thumbnails: a slide whose edits wait for the next build says so on its thumbnail
     var look = L.miniLook(s.deck);   // deck-rail-previews: the deck's colours, once, for every sketched slide
     var thumb = function (sid, label, name, sub) {
@@ -5706,8 +5762,8 @@ var DeckBooth = (function () {
     var stage = real
       ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' +
           (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
-      : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
-        '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + num + '</span></div></div>';
+      : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
+        '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
@@ -5801,6 +5857,13 @@ var DeckBooth = (function () {
   function bpick(ref, label, note) { return '<button type="button" class="bpick" data-sel="' + esc(ref) + '"><b>' + esc(label) + '</b>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</button>'; }
   function bpills(list) { return list.length ? '<div class="u-row">' + list.map(function (p) { return '<span class="pill ' + p[1] + '">' + esc(p[0]) + '</span>'; }).join('') + '</div>' : ''; }
   var NO_CITE = 'It cites nothing: its lines are labelled creative, opinion or proposal.';
+  /** package 51: on Review the slide's sources are listed once, in Evidence under the big slide; the Booth says how many and opens it. */
+  function sourcesPointer(m) {
+    var n = m.sources.length + (m.missing || 0);
+    if (!n) return bnote(NO_CITE);
+    return '<p class="note" data-sources-under>' + (n === 1 ? '1 source' : n + ' sources') + ', listed under the slide in Evidence.</p>' +
+      '<div class="bv-acts"><button type="button" class="btn sm" data-act="why">Show the sources</button></div>';
+  }
   /** One view, drawn from DeckBooth.model. */
   function boothView(m, s, scr) {
     var body = '';
@@ -5810,7 +5873,7 @@ var DeckBooth = (function () {
     } else if (m.kind === 'slide') {
       body = bpills([[m.status.label, m.status.tone]].concat(m.moved ? [[m.moved, 'plain']] : [])) +
         bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
-        bsec('Its sources', bsources(m.sources, m.missing, NO_CITE)) +
+        bsec('Its sources', scr === 'review' ? sourcesPointer(m) : bsources(m.sources, m.missing, NO_CITE)) +
         bsec('What it answers in the brief', blist(m.requirements.map(esc)) || bnote('No requirement of the brief rests on this slide alone.')) +
         bsec('Speaker notes', m.notes ? '<p class="bv-p">' + esc(m.notes) + '</p>' : bnote('No notes for this slide.')) +
         bsec('On the confirm list', m.open.map(function (x) { return bpick('confirm:' + x.ref, x.text, x.kind); }).join(''));
@@ -5942,7 +6005,7 @@ var DeckBooth = (function () {
     var ids = L.presented(s.deck);
     if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm u-mt">Nothing to present yet</h1></main>';
     var i = Math.max(0, Math.min(view.present, ids.length - 1)), sl = s.deck.slides[ids[i]], nx = s.deck.slides[ids[i + 1]];
-    var agency = L.agencyShown({ prompt: { agency: s.deck.meta && s.deck.meta.agency } }), pp = slidePics(ids[i]);
+    var pp = slidePics(ids[i]);
     var supply = L.toSupply(s.raw).ids.length, counts = L.sourcedCounts(s.raw);
     var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span data-source>' + esc(r) + '</span>'; }).join('');
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
@@ -5955,14 +6018,19 @@ var DeckBooth = (function () {
     var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck }), cl = L.confirmList(s.raw), before = (ds ? deckSide(s, ds) : '') + confirmPanel(s);
     var nReady = rows.filter(function (r) { return r.ready; }).length;
     var beforeSum = [ds ? ds.word : '', cl.total ? cl.verified + ' of ' + cl.total + ' verified' : ''].filter(Boolean).join(' · ');
-    return '<main class="present' + (view.full ? ' full' : '') + '"' + (view.full ? ' aria-label="Full screen. Arrow keys or Space move, Esc leaves."' : '') + '><section class="pstage" data-pstage>' +
-      '<div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
-      '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (i + 1) + ' / ' + ids.length + '</span></div></div>' +
+    // package 51 (decision 4): the big slide is the engine's real render, the same slide Review's stage draws (mountStage puts it in the
+    // box after the page is drawn); the page's own sketch only when there is no render of this slide (no deck.html, no shadow roots).
+    var sv = L.stageView(ids[i], thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), nk = nx ? L.nextKick(nx) : '';
+    var big = sv.kind === 'real'
+      ? '<div id="rstage" class="rstage" data-stage="' + esc(ids[i]) + '" data-present role="img" aria-label="' + esc('Slide ' + (i + 1) + ' of ' + ids.length + ': ' + (sl.title || sl.section || '')) + '"></div>'
+      : '<div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
+        '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, i + 1)) + '</span></div></div>';
+    return '<main class="present' + (view.full ? ' full' : '') + '"' + (view.full ? ' aria-label="Full screen. Arrow keys or Space move, Esc leaves."' : '') + '><section class="pstage" data-pstage' + (sv.kind === 'real' ? ' style="--ar:' + sv.ar + '"' : '') + '>' + big +
       '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
       '<span class="mono">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div>' +
-      '<div class="pnext" data-next><span class="eyebrow">Next</span>' + (nx ? '<span class="k">' + esc(nx.section) + '</span><span class="t">' + esc(nx.title) + '</span>' : '<span class="t">That is the last presented slide.</span>') + '</div>' +
+      '<div class="pnext" data-next><span class="eyebrow">Next</span>' + (nx ? (nk ? '<span class="k">' + esc(nk) + '</span>' : '') + '<span class="t">' + esc(nx.title) + '</span>' : '<span class="t">That is the last presented slide.</span>') + '</div>' +
       '<button type="button" class="btn sm pfull" data-act="fullscreen" aria-label="Full screen: only the slide. Arrow keys or Space move, Esc leaves.">Full screen</button></div>' +
-      (ax.count ? '<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix</span>' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</p>' : '') +
+      (ax.count ? '<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix</span>' + esc(L.backupLine(ax.count)) + '</p>' : '') +
       '<div class="card u-pad"><div class="eyebrow u-mb">Notes for this slide</div>' + notesHtml(sl, 18) +
       (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div>' +
       '<div class="pfolds">' + (before ? presentFold('before', 'Before you present', beforeSum, before) : '') +
@@ -6087,7 +6155,7 @@ var DeckBooth = (function () {
     if (scr === 'review') fitSlideText();
     if (scr === 'present') fitPresentText();
     if (scr === 'review') { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
-    if (scr === 'review' && stageBox()) { try { mountStage(); } catch (e) { if (STAGE_BAD !== THUMBS) { STAGE_BAD = THUMBS; render(); } /* this deck draws as text from now on */ } }
+    if ((scr === 'review' || scr === 'present') && stageBox()) { try { mountStage(); } catch (e) { if (STAGE_BAD !== THUMBS) { STAGE_BAD = THUMBS; render(); } /* this deck draws as text from now on */ } }
   }
 
   /**

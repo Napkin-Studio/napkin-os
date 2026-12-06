@@ -47,6 +47,12 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   summaryOf(inputs: unknown, deck: unknown): { title: string; note: string }
   agencyShown(inputs: unknown): string
   footLabel(agency: unknown, client: unknown): string
+  footBand(slide: unknown, n: unknown): string
+  titleHtml(t: unknown): string
+  nextKick(slide: unknown): string
+  backupLine(count: unknown): string
+  panelSlots(slide: unknown): string[]
+  unlabelPanels(html: unknown, slots: unknown): string
   blockLines(b: unknown): string[]
   plainError(message: unknown, retry: boolean): string
   plainNotes(notes: unknown): string
@@ -2341,7 +2347,9 @@ test('Review: the appendix opens in the rail, its slides are selectable, and clo
   assert.ok(h.includes('data-slide="a03" aria-current="true"'))
   assert.ok(head(h).startsWith('<span class="mono u-small">Appendix 03</span>'))
   assert.equal(head(h).includes('Move to appendix'), false, 'an appendix slide is not moved to the appendix')
-  assert.ok(h.includes('<h2>Tone and world</h2>') && h.includes('<span>A3</span></div></div>'))
+  // package 51: the sketch's foot says the section and the number, as the engine's foot does (the appendix numbers its slides A1, A2…)
+  assert.ok(h.includes('<h2>Tone and world</h2>'))
+  assert.match(h, /<div class="foot"><span data-foot-band>[^<]+ · A3<\/span><\/div><\/div>/)
   assert.ok(head(h).includes('Approve the deck'), 'the deck can be approved from any slide')
   m.click({ appendix: 'hide' })
   h = m.app.innerHTML
@@ -2512,7 +2520,8 @@ test('present-hero: the slide takes the page\'s width at its shape, capped by th
   assert.ok(css.lastIndexOf('.pslide li{') > css.indexOf('.pslide li{'), 'the scaled words come after the older fixed ones, so they win')
   assert.match(rule('.present.full'), /position:fixed;inset:0;/)
   assert.match(rule('.present.full .pstage'), /--stage-w:min\(100vw,calc\(100vh \* var\(--ar\)\)\)/)
-  assert.equal(rule('.present.full .pstage>:not(.pslide)'), 'display:none')
+  assert.equal(rule('.present.full .pstage>:not(.pslide):not(.rstage)'), 'display:none', 'Full screen keeps the slide, sketched or the engine\'s render (package 51)')
+  assert.equal(rule('.present.full .pslide,.present.full .rstage'), 'border:0;border-radius:0;box-shadow:none')
   for (const sel of ['.circ', '.pfull', '.pfold-t']) assert.match(rule(sel), /(?:min-height|height):44px/, sel)
   assert.equal(/\.mini\{/.test(css), false, 'the Next column\'s thumbnail is gone')
 })
@@ -6401,4 +6410,154 @@ test('package 43: a format that is off says why from the real state; the sketch 
   assert.equal(L.miniDark({ type: 'idea' }, themed), false, 'the idea is white on the big slide')
   assert.equal(L.miniDark({ type: 'close' }, themed), false)
   assert.equal(L.miniDark({ type: 'title' }, plainLook), false, 'no recorded colours: the cover is white too')
+})
+
+// ── package 51: from a real-browser look at a built deck (Tessaly-style): Present draws the engine's real render, the copy says it once,
+// Evidence lists the sources once, a designed panel carries no Illustrative label, the Booth's head stays in view. Corrib Oat Co. and
+// Fernley are invented clients.
+test('package 51: Present draws the engine’s real render of the slide, scaled to the hero, the same slide Review’s stage draws', async () => {
+  const { f } = thumbDone()
+  const pres = L.presented(f.deck) as string[]
+  const p = thumbPage(f, builtDeck(pres), { stage: 960 })
+  await settle()
+  p.m.click({ go: 'review' }); p.m.click({ go: 'present' })
+  await new Promise(r => setTimeout(r, 10))
+  let h = p.m.app.innerHTML
+  const title = String(f.deck.slides[pres[0]].title || f.deck.slides[pres[0]].section).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  assert.match(h, /<section class="pstage" data-pstage style="--ar:1\.7778"><div id="rstage" class="rstage" data-stage="/, 'the render is the hero, at the deck’s shape')
+  assert.match(h, new RegExp(`<div id="rstage" class="rstage" data-stage="${pres[0]}" data-present role="img" aria-label="Slide 1 of ${pres.length}: ${title}"></div><div class="controls">`))
+  assert.equal(h.includes('class="pslide'), false, 'not the page’s sketch')
+  let host = p.stage.kids.at(-1)!
+  assert.ok(host.shadowRoot!.innerHTML.startsWith('<section class="slide cur still') && host.shadowRoot!.innerHTML.includes(`id="${pres[0]}"`), 'the engine’s own slide')
+  assert.deepEqual([host.style.width, host.style.height, host.style.transform], ['1920px', '1080px', 'scale(0.5)'], 'scaled to the box: 960 / 1920')
+  // the next slide: its own render, the last taken off
+  p.m.click({ pres: '1' })
+  h = p.m.app.innerHTML
+  assert.ok(h.includes(`data-stage="${pres[1]}" data-present`))
+  const next = p.stage.kids.at(-1)!
+  assert.notEqual(next, host)
+  assert.equal(host.parentNode, null)
+  assert.ok(next.shadowRoot!.innerHTML.includes(`id="${pres[1]}"`))
+  // Full screen keeps the render (only the slide shows)
+  p.m.click({ act: 'fullscreen' })
+  assert.match(p.m.app.innerHTML, /<main class="present full"[^>]*><section class="pstage" data-pstage style="--ar:1\.7778"><div id="rstage"/)
+  host = p.stage.kids.at(-1)!
+  assert.ok(host.shadowRoot!.innerHTML.includes(`id="${pres[1]}"`))
+})
+
+test('package 51: with no render of the slide (no deck.html, no shadow roots, no section for it), Present draws the sketch as before', async () => {
+  const { f } = thumbDone()
+  const pres = L.presented(f.deck) as string[]
+  for (const [deck, shadow] of [[null, true], [builtDeck(pres), false], [builtDeck(pres.slice(1)), true]] as [string | null, boolean][]) {
+    const p = thumbPage(f, deck, { shadow, stage: 960 })
+    await settle()
+    p.m.click({ go: 'review' })
+    await new Promise(r => setTimeout(r, 10))
+    const before = p.made.length
+    p.m.click({ go: 'present' })
+    const h = p.m.app.innerHTML
+    assert.match(h, /<section class="pstage" data-pstage><div class="pslide/, 'the sketch, 16:9')
+    assert.equal(h.includes('id="rstage"'), false)
+    assert.equal(p.made.length, before, 'no slide box is built for Present')
+  }
+})
+
+test('package 51: the copy says it once: Next never says Next twice, one backup slide is one, a hyphenated title keeps its word whole', () => {
+  assert.equal(L.nextKick({ section: 'Next step' }), '')
+  assert.equal(L.nextKick({ section: ' next steps ' }), '')
+  assert.equal(L.nextKick({ section: 'The work' }), 'The work')
+  assert.equal(L.nextKick({ section: 'Nextdoor' }), 'Nextdoor', 'a word that only starts with next is a section')
+  for (const junk of [null, 5, {}, { section: 7 }]) assert.equal(typeof L.nextKick(junk), 'string')
+  assert.equal(L.backupLine(1), '1 backup slide is hidden. It keeps its sources.')
+  assert.equal(L.backupLine(5), '5 backup slides are hidden. They keep their sources.')
+  assert.equal(L.titleHtml('Digital and social (age-gated)'), 'Digital and social <span class="nobr">(age-gated)</span>')
+  assert.equal(L.titleHtml('<b>x-y</b> & z'), '<span class="nobr">&lt;b&gt;x-y&lt;/b&gt;</span> &amp; z', 'escaped')
+  assert.equal(L.titleHtml('A few bad nights - say so'), 'A few bad nights - say so', 'a dash between words is not a hyphenated word')
+  assert.equal(L.titleHtml(undefined), '')
+  assert.match(css, /(?:^|[\n}])\.nobr\{white-space:nowrap\}/)
+  // on Present: the next slide's section is Next step, so the strip says Next once, then its title
+  const f = boothDoc()
+  f.deck.slides.s03 = { ...f.deck.slides.s03, section: 'Next step', title: 'What we would like to agree today' }
+  f.deck.slides.s02 = { ...f.deck.slides.s02, title: 'Digital and social (age-gated)' }
+  f.deck.appendix_count = 1
+  const m = mount(f)
+  m.click({ go: 'present' }); m.click({ pres: '1' })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<div class="pnext" data-next><span class="eyebrow">Next</span><span class="t">What we would like to agree today</span></div>'))
+  assert.equal(/Next<\/span><span class="k">Next/i.test(h), false)
+  assert.ok(h.includes('<h2>Digital and social <span class="nobr">(age-gated)</span></h2>'), 'the sketch keeps age-gated on one line')
+  assert.ok(h.includes('<span class="mono eyebrow">Appendix</span>1 backup slide is hidden. It keeps its sources.</p>'))
+  m.click({ pres: '-1' })
+  assert.ok(m.app.innerHTML.includes('<div class="pnext" data-next><span class="eyebrow">Next</span><span class="k">Insight</span><span class="t">Digital and social (age-gated)</span></div>'), 'any other section is named')
+})
+
+test('package 51: the sketch’s foot band says the section and the number, as the engine’s render does', () => {
+  assert.equal(L.footBand({ section: 'Opening' }, 1), 'Opening · 1')
+  assert.equal(L.footBand({ section: ' ' }, 4), '4')
+  assert.equal(L.footBand(null, 'A2'), 'A2')
+  const m = mount(boothDoc())
+  m.click({ go: 'present' })
+  assert.match(m.app.innerHTML, /<div class="pslide[^"]*"[^>]*>[\s\S]*?<div class="foot"><span data-foot-band>Opening · 1<\/span><\/div><\/div><div class="controls">/)
+  assert.equal(m.app.innerHTML.includes('Corrib Oat Co.</span><div class="spacer"></div><span>1 / 3</span>'), false, 'not the client and a count: the controls carry 1 / 3')
+  m.click({ go: 'review' }); m.click({ slide: 's02' })
+  assert.match(m.app.innerHTML, /<div id="rslide"[\s\S]*?<div class="foot"><span data-foot-band>Insight · 2<\/span><\/div><\/div>/, 'Review’s sketch says it the same way')
+  assert.match(css, /\.slide \.foot,\.pslide \.foot\{text-transform:uppercase;letter-spacing:\.08em\}/)
+})
+
+test('package 51: Review lists a slide’s sources once, in Evidence under the slide, whole; the Booth says how many and opens them', () => {
+  const m = mount(boothDoc())
+  m.click({ slide: 's02' })
+  let h = m.app.innerHTML
+  const v = boothViewOf(h)!
+  assert.equal(v[1], 'slide')
+  assert.equal(/class="ev"/.test(boothCol(h)), false, 'no source card in the Booth')
+  assert.ok(v[2].includes('<h4>Its sources</h4><p class="note" data-sources-under>1 source, listed under the slide in Evidence.</p><div class="bv-acts"><button type="button" class="btn sm" data-act="why">Show the sources</button></div>'))
+  m.doc.querySelector = () => ({ focus() {} })
+  m.click({ act: 'why' })
+  h = m.app.innerHTML
+  assert.equal((h.match(/<div class="ev"><div class="id">A research finding<\/div>/g) || []).length, 1, 'the source shows once, under the slide')
+  assert.ok(/<div class="notes-body" id="revidence"[^>]*><div data-slide-evidence><div class="ev">/.test(h))
+  // a slide that cites nothing says so, plainly, in the Booth
+  m.click({ slide: 's03' })
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h4>Its sources</h4><p class="note">It cites nothing: its lines are labelled creative, opinion or proposal.</p>'))
+  // the Evidence box shows its cards whole; only a long list scrolls inside it
+  assert.match(css, /\.sstrip\[data-strip="evidence"\] \.notes-body\{max-height:70vh;overflow-y:auto;overscroll-behavior:contain\}/)
+  assert.ok(css.indexOf('.sstrip[data-strip="evidence"] .notes-body{') > css.indexOf('.notes-body{border-top'), 'after the notes’ own cap, so it wins')
+  // elsewhere (Build) the Booth still lists the sources: there is no Evidence strip there
+  assert.match(html, /bsec\('Its sources', scr === 'review' \? sourcesPointer\(m\) : bsources\(m\.sources, m\.missing, NO_CITE\)\)/)
+})
+
+test('package 51: a designed panel carries no Illustrative label on the engine’s slide; a picture keeps its label', async () => {
+  const slide = { slots: { picture: { kind: 'image', image: { from: { kind: 'panel' }, asset: 'a1' } }, hero: { kind: 'image', image: { from: { kind: 'generated' } } }, x: 5, y: { image: 'z' } } }
+  assert.deepEqual(plain(L.panelSlots(slide)), ['picture'])
+  for (const junk of [null, 5, {}, { slots: 'x' }]) assert.deepEqual(plain(L.panelSlots(junk)), [])
+  const two = '<section class="slide"><figure class="pic" data-slot="picture" style=""><img src="a" alt="A designed panel in the deck’s own colours"><figcaption class="plabel">Illustrative</figcaption></figure>' +
+    '<figure class="pic" data-slot="hero"><img src="b" alt="p"><figcaption class="plabel">Illustrative</figcaption></figure></section>'
+  const out = L.unlabelPanels(two, ['picture'])
+  assert.ok(out.includes('alt="A designed panel in the deck’s own colours"></figure>'), 'the panel loses its label')
+  assert.ok(out.includes('<img src="b" alt="p"><figcaption class="plabel">Illustrative</figcaption></figure>'), 'the picture keeps its own')
+  assert.equal(L.unlabelPanels(two, []), two)
+  assert.equal(L.unlabelPanels(two, null), two)
+  // on the stage: the slide whose slot holds a panel draws without the label
+  const { f, ids } = thumbDone()
+  const cur = curOf(f), deck = builtDeck(ids), at = deck.indexOf(`id="${cur}"`)
+  const withFig = (d: string) => d.slice(0, at) + d.slice(at).replace('<div class="body">', `<div class="body"><figure class="pic" data-slot="picture"><img src="${PNG}" alt="p"><figcaption class="plabel">Illustrative</figcaption></figure>`)
+  const panelled = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [cur]: { ...f.deck.slides[cur], slots: { picture: { kind: 'image', image: { kind: 'illustration', status: 'made', asset: 'a1', from: { kind: 'panel' } } } } } } } }
+  const p = thumbPage(panelled, withFig(deck), { stage: 960 })
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const shown = p.stage.kids.at(-1)!.shadowRoot!.innerHTML
+  assert.ok(shown.includes(`<img src="${PNG}" alt="p"></figure>`) && !shown.includes('Illustrative'), 'no label on the panel')
+  const q = thumbPage(f, withFig(deck), { stage: 960 })
+  await settle()
+  q.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  assert.ok(q.stage.kids.at(-1)!.shadowRoot!.innerHTML.includes('<figcaption class="plabel">Illustrative</figcaption>'), 'a picture keeps its label')
+})
+
+test('package 51: the Booth’s head stays in view while its body scrolls', () => {
+  assert.match(css, /(?:^|[\n}])\.booth>\.booth-hd\{position:sticky;top:0;z-index:3;background:var\(--nd-paper\)\}/)
+  const h = mount(boothDoc()).app.innerHTML
+  assert.match(boothCol(h), /^<div class="booth-hd"/, 'the head is the Booth’s first child, so it sticks to the top of the Booth')
 })
