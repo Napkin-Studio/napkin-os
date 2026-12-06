@@ -15,6 +15,13 @@ answers with today's rules (no model; Claude off for the agency; flags.artDirect
 The relay settles every answer: a method the size cannot run goes back to the rule's, a model not on the sheet for
 the method goes, boxes are clamped into the safe area, and scene words that ask for type in the picture are cut
 (formats.scene_clause). Claude writes scene words only; formats.py wraps them in its fixed rules.
+
+Owner, UAT 2026-12-06 (a finished poster came back with every size wrong): the planner runs on Claude Opus 5.5 at effort
+medium (PLAN_MODEL, PLAN_EFFORT; config.json director.sizePlanModel and director.sizePlanEffort override them), in one
+call per chunk of MAX_SIZES sizes that stays inside PLAN_S (scripts/size_plan_try.py measures it). It reads the poster's
+own words (masterCopy: the headline, supporting copy and legal of a master that is a finished design), which the web lays
+with our type engine when the set has no words yet; and it weighs each model's real limits (MODEL_NOTES) and the share
+the crop takes off, instead of defaulting to the one model we have checked. No look-and-fix loop: one plan, one draw.
 """
 
 from __future__ import annotations
@@ -28,35 +35,49 @@ import brief as briefs
 import job_context
 import sizeguide
 
-PROMPT_VERSION = "size_plan.v2"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
+PROMPT_VERSION = "size_plan.v3"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
 PURPOSE = "size_plan"
 PROMPTS = Path(__file__).parent / "prompts"
 SKILL_VERSION = "size_skill.v1"  # the craft skill the planner applies to every size (features/art-director.clan, 2026-12-06)
-MAX_SIZES = 6         # sizes per plan job (one channel's; the web sends the chunks in parallel)
+# The planner's model and effort (owner, 2026-12-06: Opus 5.5 at medium), unless config.json's director block names others
+# (sizePlanModel, sizePlanEffort). Opus 5.5 always thinks; its thinking counts against PLAN_MAX_TOKENS.
+PLAN_MODEL = "eu.anthropic.claude-opus-5-5"
+PLAN_EFFORT = "medium"
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+PLAN_MAX_TOKENS = 16000
+MAX_SIZES = 6         # sizes per plan job (one channel's; the web sends the chunks in parallel; web PLAN_CHUNK)
 PLAN_S = 45.0         # one try of up to this, inside the relay Lambda's 60 s
 ROOM_S = 52.0
 MASTER_PX = 768       # the master's longer side as Claude sees it: enough to place a subject and a product
 WORDS_MAX = 600
 SCENE_MAX = 600
 LINE_TEXT_MAX = 120   # a size's own line (Redo with words asked for words on it): the type engine lays it
+COPY_MAX = 200        # the master's own headline and each supporting line as read (document format_set.copy.line)
+SUPPORT_MAX = 6
+LEGAL_MAX = 600
 PAID = ("extend", "regenerate")
 ANCHORS = ("top-left", "top", "top-right", "left", "centre", "right", "bottom-left", "bottom", "bottom-right")
 _COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.S)
 
 # What the planner is told about each redraw model, in our own words: Runway's model guide (docs.dev.runwayml.com/guides/
-# models.md, public) for what each is for, and our live checks of 2026-12-06 (features/art-director.clan, build log) for
-# what we have seen. A model with no note is offered with its ratios alone.
+# models.md, public) for what each is for and the shapes it draws, and our live checks (features/art-director.clan, build
+# log; UAT 2026-12-06) for what we have seen. Each note says the model's real limits, so Claude weighs the crop against
+# the risk to the product per size, never defaulting to the one we have seen most (UAT 2026-12-06: Gemini 3 Pro for every
+# size cut 41% off a 4:1 and 71% off an 8:1). A model with no note is offered with its ratios alone.
 MODEL_NOTES = {
-    "gemini_image3_pro": "Kept the product and its label clean in our live checks. Draws shapes up to about 2.3:1 "
-                         "(3168:1344) and 1:2.3; a wider or taller size is drawn at that and cropped.",
-    "gemini_image3.1_flash": "Draws 4:1 and 8:1 at their own shape, but in our live check it broke the product twice "
-                             "(a floating, ghostly bottle; invented label text). Only for a master with no product to keep.",
-    "nano_banana_2.1": "Google's newer image model with adjustable thinking; draws 4:1 and 8:1 (and 1:4, 1:8) at their own "
-                       "shape. Not yet checked live by us: how faithfully it keeps a product is unknown.",
-    "gpt_image_2_6_sunburst": "OpenAI's image model: generation and reference-guided editing up to 4K. Shapes from 9:16 to "
-                              "21:9 (about 2.3:1). Not yet checked live by us.",
-    "seedream5.5": "ByteDance's image model: reference editing and combining several pictures, 1K to 2K. Shapes up to "
-                   "about 2.3:1 and 1:2.3 at 2K. Not yet checked live by us.",
+    "gemini_image3_pro": "Seen live: kept the product and its label clean. Its widest shapes are about 2.3:1 (3168:1344) "
+                         "and 1:2.3, so a wider or taller size is drawn at that and cropped (a 4:1 loses about 41%, an "
+                         "8:1 about 71%).",
+    "nano_banana_2.1": "Google's newer image model, with thinking; draws 4:1 and 8:1 (and 1:4, 1:8) at their own shape, so "
+                       "nothing is lost to a crop there. Not yet seen live by us: how faithfully it keeps a product is "
+                       "unknown.",
+    "gemini_image3.1_flash": "Draws 4:1 and 8:1 at their own shape, but in our live checks it broke the product twice (a "
+                             "floating, ghostly bottle; invented label text). Fair for a master with no product or label "
+                             "to keep.",
+    "gpt_image_2_6_sunburst": "OpenAI's image model: reference-guided redraws up to 4K, shapes from 9:16 to 21:9 (about "
+                              "2.3:1). Not yet seen live by us.",
+    "seedream5.5": "ByteDance's image model: reference redraws at 1K to 2K, shapes up to about 2.3:1 and 1:2.3. Not yet "
+                   "seen live by us.",
     "ideogram_4_5": "A mask model: keeps the master pixel for pixel and draws new picture round it (extend). Not a redraw.",
 }
 
@@ -72,9 +93,17 @@ def output_schema() -> dict:
     """What the model answers: one plan per size it was given."""
     box = {"type": "object", "properties": {k: {"type": "number", "minimum": 0, "maximum": 1} for k in "xywh"},
            "required": list("xywh"), "additionalProperties": False}
+    words = {"type": "string", "maxLength": COPY_MAX}
     return {
         "type": "object",
         "properties": {
+            # First: what the master says, read before any size is planned (owner, UAT 2026-12-06).
+            "masterCopy": {"type": "object", "properties": {
+                "designed": {"type": "boolean"},
+                "line": words,
+                "support": {"type": "array", "maxItems": SUPPORT_MAX, "items": words},
+                "legal": {"type": "string", "maxLength": LEGAL_MAX},
+            }, "required": ["designed"], "additionalProperties": False},
             "sizes": {"type": "array", "maxItems": MAX_SIZES, "items": {
                 "type": "object",
                 "properties": {
@@ -210,6 +239,29 @@ def guide_notes(size: dict, entry: dict | None, boxes: dict, line: str | None) -
     return out, said
 
 
+def _one_line(value, limit: int) -> str:
+    return " ".join(str(value).replace("@", "").split()).strip(" \"'“”‘’")[:limit] if isinstance(value, str) else ""
+
+
+def master_copy(answer: dict) -> dict | None:
+    """The master's own words as the planner read them, kept only when it says the master is a finished design with a
+    headline: {line, support?, legal?}, each one line of plain text. None otherwise."""
+    mc = answer.get("masterCopy")
+    if not isinstance(mc, dict) or mc.get("designed") is not True:
+        return None
+    line = _one_line(mc.get("line"), COPY_MAX)
+    if not line:
+        return None
+    out: dict = {"line": line}
+    support = [t for t in (_one_line(x, COPY_MAX) for x in (mc.get("support") or [])[:SUPPORT_MAX]) if t]
+    if support:
+        out["support"] = support
+    legal = _one_line(mc.get("legal"), LEGAL_MAX)
+    if legal:
+        out["legal"] = legal
+    return out
+
+
 def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios: dict[str, list[str]] | None = None,
            copy: dict | None = None, notes: dict | None = None) -> list[dict]:
     """The planner's answer made safe for every size asked for, in their order: one the answer left out gets the rules.
@@ -217,7 +269,8 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
     person's words on one size ({sizeId, words}), the only size that may get its own line text."""
     import formats
     given = {s.get("sizeId"): s for s in answer.get("sizes") or [] if isinstance(s, dict)}
-    set_line = bool(((copy or {}).get("line") or "").strip())
+    # The set's line, or the master's own headline, which the web lays when the set has none (master_copy).
+    set_line = bool(((copy or {}).get("line") or "").strip()) or bool(master_copy(answer))
     out = []
     for size in sizes:
         a = given.get(size["sizeId"])
@@ -244,7 +297,8 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
                 plan["scene"] = scene[:SCENE_MAX]
         boxes = {k: b for k in ("line", "logo") if (b := clamp_box(a.get(k), size.get("safe")))}
         # The size's guide (sizeguide.py): boxes grown to what reads at its distance; what cannot be met is said.
-        boxes, said = guide_notes(size, sizeguide.for_size(size), boxes, text or (copy or {}).get("line"))
+        boxes, said = guide_notes(size, sizeguide.for_size(size), boxes,
+                                  text or (copy or {}).get("line") or (master_copy(answer) or {}).get("line"))
         said = [s for s in said if s not in plan["words"]]
         if said:
             plan["words"] = f"{plan['words']} {' '.join(said)}"[:WORDS_MAX]
@@ -293,14 +347,19 @@ class PassthroughPlanner:
 
 
 class SizePlanner:
-    """Claude on the director's model port: looks at the master, plans each size."""
+    """Claude on the director's model port: looks at the master, plans each size. Its model and effort are PLAN_MODEL and
+    PLAN_EFFORT unless given here or by config.json (use_config); the port's own route never picks them."""
 
     prompt_version = PROMPT_VERSION
     by = "claude"
 
-    def __init__(self, port, prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION):
+    def __init__(self, port, prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION, model: str | None = None,
+                 effort: str | None = None, max_tokens: int = PLAN_MAX_TOKENS):
         self.port = port
         self.prompt_version = prompt_version
+        self.defaults = (model or PLAN_MODEL, effort or PLAN_EFFORT)
+        self.plan_model, self.effort = self.defaults
+        self.max_tokens = max_tokens
         # The planner's instructions, then the craft skill it applies to every size (both without their source headers).
         self.system = (_COMMENT.sub("", (prompt_dir / f"{prompt_version}.md").read_text()).rstrip() + "\n\n"
                        + _COMMENT.sub("", (prompt_dir / f"{SKILL_VERSION}.md").read_text()).strip() + "\n")
@@ -308,7 +367,15 @@ class SizePlanner:
 
     @property
     def model(self) -> str:
-        return getattr(self.port, "vision_model", None) or getattr(self.port, "model", "unknown")
+        return self.plan_model
+
+    def use_config(self, director: dict | None) -> None:
+        """config.json's director block: sizePlanModel and sizePlanEffort, when set; removing them comes back to the
+        defaults this planner was built with."""
+        d = director or {}
+        model, effort = self.defaults
+        self.plan_model = d.get("sizePlanModel") or model
+        self.effort = d.get("sizePlanEffort") if d.get("sizePlanEffort") in EFFORTS else effort
 
     def plan(self, req: dict, fetch=None, models: dict[str, list[str]] | None = None, ratios: dict[str, list[str]] | None = None) -> dict:
         from cards import downscale
@@ -355,13 +422,16 @@ class SizePlanner:
         try:
             answer = port.call(PURPOSE, self.system, payload, self.schema, usage=usage,
                                attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
-                               max_tokens=3000, effort="low")
+                               model=self.plan_model, max_tokens=self.max_tokens, effort=self.effort)
         except Exception as e:
             # What Claude spent before it failed is still this job's cost (as the cut plan's, F21).
             e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
             raise
         notes = {"sizeId": rz["sizes"][0]["sizeId"], "words": rz["notes"]} if rz.get("notes") and len(rz["sizes"]) == 1 else None
-        return {"sizes": settle(rz["sizes"], answer, models, ratios, rz.get("copy"), notes),
+        read = master_copy(answer) if images else None  # read off the picture, never guessed from the words alone
+        return {"sizes": settle(rz["sizes"], {**answer, "masterCopy": answer.get("masterCopy") if images else None},
+                                models, ratios, rz.get("copy"), notes),
+                **({"masterCopy": read} if read else {}),
                 "rationale": (answer.get("rationale") or "")[:2000],
                 "_latencyMs": round((time.monotonic() - t0) * 1000),
                 "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}}

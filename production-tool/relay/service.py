@@ -2157,6 +2157,8 @@ class Relay:
         claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
         on = cfg.get("flags", {}).get("artDirectorPlan", True)
         planner = self.planner if claude and on else sizeplan.PassthroughPlanner()
+        if hasattr(planner, "use_config"):  # director.sizePlanModel / sizePlanEffort, else Opus 5.5 at medium
+            planner.use_config(cfg.get("director") or {})
         allow = self._policy(saved.get("_tenant"))["allow"]
         models, ratios = self._resize_models(cfg, allow)
         req = {**saved["_req"], "jobId": saved["jobId"]}
@@ -2194,12 +2196,15 @@ class Relay:
         jobtrace.trace("director", saved["jobId"], op="resize", step="plan", model=getattr(planner, "model", "unknown"),
                        promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage)
         rationale = out.pop("rationale", "") or ""
-        plan = {"by": getattr(planner, "by", "rules"), "sizes": out["sizes"]}
+        plan = {"by": getattr(planner, "by", "rules"), "sizes": out["sizes"],
+                # the master's own words, read off the picture (a finished poster): the web lays them when the set has none
+                **({"masterCopy": out["masterCopy"]} if out.get("masterCopy") else {})}
         errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/sizePlan", plan)
         if errors:
             return self._fail(saved, "internal", f"The size plan did not match its schema: {errors[0]}", paid=False, refund=True)
         block = {"model": getattr(planner, "model", "unknown"), "promptVersion": getattr(planner, "prompt_version", sizeplan.PROMPT_VERSION),
-                 "output": {"sizes": len(plan["sizes"]), "by": plan["by"]}, "rationale": rationale[:2000], "latencyMs": latency}
+                 "output": {"sizes": len(plan["sizes"]), "by": plan["by"], **({"masterCopy": True} if plan.get("masterCopy") else {})},
+                 "rationale": rationale[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", sizePlan=plan, director=block, outputs=[], kind="generated", paid=False)
 
     def _run_cutdown_render(self, job: dict, cfg: dict) -> dict:

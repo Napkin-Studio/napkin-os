@@ -19,11 +19,13 @@
     },
     "director": {
       "type": "object",
-      "description": "Optional, every key too. Absent promptVersion: the newest director prompt the relay bundles (relay/director/claude.py PROMPT_VERSION); a value pins it, for a rollback. Absent model ids: the relay's own (eu.anthropic.claude-sonnet-5-5 per click and for the shot list).",
+      "description": "Optional, every key too. Absent promptVersion: the newest director prompt the relay bundles (relay/director/claude.py PROMPT_VERSION); a value pins it, for a rollback. Absent model ids: the relay's own (eu.anthropic.claude-sonnet-5-5 per click and for the shot list; eu.anthropic.claude-opus-5-5 at effort medium for the size planner).",
       "properties": {
         "promptVersion": { "type": "string", "pattern": "^director\\.v[0-9]+(\\.[0-9]+)?$" },
         "perClickModel": { "type": "string" },
         "shotListModel": { "type": "string" },
+        "sizePlanModel": { "type": "string", "description": "The size planner's Claude model (features/art-director.clan). Absent: eu.anthropic.claude-opus-5-5 (relay sizeplan.py PLAN_MODEL). Added 2026-12-06 (additive)." },
+        "sizePlanEffort": { "enum": ["low", "medium", "high", "xhigh", "max"], "description": "The size planner's effort. Absent: medium (relay sizeplan.py PLAN_EFFORT). Added 2026-12-06 (additive)." },
         "prices": {
           "type": "object",
           "description": "USD per million tokens by Claude model id (matched by the id's tail), for the agents' cost on each job (relay agent_cost.py, pt-film-r2 F21). Absent: the relay's list prices.",

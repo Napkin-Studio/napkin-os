@@ -184,10 +184,12 @@ class SlowPort:
     def __init__(self, fail=True):
         self.timeout = 20.0
         self.fail = fail
-        self.seen = []
+        self.seen, self.models, self.caps = [], [], []
 
     def call(self, purpose, system, payload, schema, *, usage, **kw):
         self.seen.append((self.timeout, kw.get("effort")))
+        self.models.append(kw.get("model"))
+        self.caps.append(kw.get("max_tokens"))
         usage.input_tokens, usage.output_tokens = 9000, 400
         if self.fail:
             raise TimeoutError("too slow")
@@ -208,7 +210,32 @@ def test_a_failed_plan_falls_back_to_the_rules_said_so_and_keeps_what_claude_spe
 def test_one_long_try_inside_the_lambda():
     port = SlowPort(fail=False)
     sizeplan.SizePlanner(port).plan({"input": {"resize": {"masterSize": {"w": 1, "h": 1}, "sizes": [a_size(1)]}}})
-    assert port.seen == [(cutdowns.CUT_PLAN_S, "low")] and port.timeout == 20.0
+    assert port.seen == [(cutdowns.CUT_PLAN_S, "medium")] and port.timeout == 20.0
+    assert port.models == [sizeplan.PLAN_MODEL] and port.caps == [sizeplan.PLAN_MAX_TOKENS]
+
+
+def test_the_planner_runs_opus_at_medium_unless_config_names_another_and_comes_back_when_unset():
+    port = SlowPort(fail=False)
+    planner = sizeplan.SizePlanner(port)
+    assert (planner.model, planner.effort) == ("eu.anthropic.claude-opus-5-5", "medium")
+    req = {"input": {"resize": {"masterSize": {"w": 1, "h": 1}, "sizes": [a_size(1)]}}}
+    planner.use_config({"sizePlanModel": "eu.anthropic.claude-sonnet-5-5", "sizePlanEffort": "high"})
+    planner.plan(req)
+    planner.use_config({"sizePlanEffort": "loud"})  # not an effort: the default stays
+    planner.plan(req)
+    assert port.models == ["eu.anthropic.claude-sonnet-5-5", sizeplan.PLAN_MODEL]
+    assert [e for _, e in port.seen] == ["high", "medium"]
+
+
+def test_config_reaches_the_planner_on_the_relay_and_its_model_is_the_one_booked():
+    h = paid_harness()
+    port = FakePort()
+    h.relay.planner = sizeplan.SizePlanner(port)
+    h.cfg["director"] = {**(h.cfg.get("director") or {}), "sizePlanModel": "eu.anthropic.claude-test", "sizePlanEffort": "low"}
+    token = h.as_person()
+    _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(1)]))
+    assert port.calls[0]["kw"]["model"] == "eu.anthropic.claude-test" and port.calls[0]["kw"]["effort"] == "low"
+    assert job["director"]["model"] == "eu.anthropic.claude-test"
 
 
 def test_more_than_six_sizes_a_job_is_refused_and_one_image_goes_whatever_the_count():

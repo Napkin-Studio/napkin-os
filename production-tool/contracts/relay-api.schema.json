@@ -1750,6 +1750,17 @@
           "description": "resize step plan only (features/art-director.clan, slice C): one plan per size asked for. method is one the size can run; model one the agency's sheet has for that method (absent for crop and layout); scene the words the image model gets for extend and regenerate; boxes inside the size's safe area; words the plan in plain words, shown in the Booth. by: claude, or rules. Added 2026-12-05 (additive).",
           "properties": {
             "by": { "enum": ["claude", "rules"] },
+            "masterCopy": {
+              "type": "object",
+              "description": "The master's own words as the planner read them off the picture, present only when the master is a finished design with a headline set as type (owner, UAT 2026-12-06: a poster's type was dropped). The web writes line (and legal) as the set's copy only when the set has none yet, never over the person's words, so our type engine lays the poster's headline on every size; the image model never gets them. Added 2026-12-06 (additive).",
+              "properties": {
+                "line": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "support": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                "legal": { "type": "string", "minLength": 1, "maxLength": 600 }
+              },
+              "required": ["line"],
+              "additionalProperties": false
+            },
             "sizes": {
               "type": "array",
               "maxItems": 6,
