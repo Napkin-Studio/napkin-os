@@ -2905,6 +2905,10 @@
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)."
         },
+        "method_by": {
+          "enum": ["plan", "person"],
+          "description": "person: the person chose this size's method over the plan's in the Booth (features/delayering.clan, owner Q3: the method is overridable per size), so a new plan (Update sizes) keeps it. Absent or plan: the plan's method. Added 2026-12-06 (additive)."
+        },
         "placed": {
           "$ref": "layer-stack.schema.json#/$defs/placement",
           "description": "method relayout (features/delayering.clan): how this size shows its master's layer stack, per layer, a person's placements kept over the plan's. Added 2026-12-06 (additive)."
@@ -2919,6 +2923,7 @@
             "scene": { "type": "string", "maxLength": 600 },
             "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
             "product": { "$ref": "common.schema.json#/$defs/productPlace" },
+            "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout (features/delayering.clan, phase 2c): the plan's own placement of the master's layers on this size, its background method and the lettering too small here. Kept beside Size.placed so Reset to plan brings back the plan's box after a person moved a layer. Added 2026-12-06 (additive)." },
             "notes": { "type": "string", "maxLength": 600 },
             "by": { "enum": ["claude", "rules"] },
             "at": { "type": "string", "format": "date-time" }

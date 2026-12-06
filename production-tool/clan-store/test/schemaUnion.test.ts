@@ -56,6 +56,9 @@ describe('a document with layer stacks, under a schema without them', () => {
     delete s.$defs.frame!.properties!.stack_id
     delete (s.$defs.format_set!.properties!.master as { properties: Record<string, unknown> }).properties.stack_id
     delete s.$defs.size!.properties!.placed
+    // phase 2c: a size's method override and its plan's relayout
+    delete s.$defs.size!.properties!.method_by
+    delete (s.$defs.size!.properties!.plan as { properties: Record<string, unknown> }).properties.relayout
     for (const k of Object.keys(s.$defs)) if (k.startsWith('layer-stack.')) delete s.$defs[k]
     return s
   })()
@@ -74,7 +77,7 @@ describe('a document with layer stacks, under a schema without them', () => {
     expect(JSON.stringify(stripped)).not.toContain('layer_stacks')
     const v = ajv().compile(stripped)
     expect(v(example)).toBe(false)
-    expect(unexpectedNames(lines(v).join('; ')).sort()).toEqual(['layer_stacks', 'placed', 'stack_id', 'stack_layers'])
+    expect(unexpectedNames(lines(v).join('; ')).sort()).toEqual(['layer_stacks', 'method_by', 'placed', 'relayout', 'stack_id', 'stack_layers'])
   })
 
   it('opens: it moves to that schema with exactly the layer names allowed, and is valid there', () => {

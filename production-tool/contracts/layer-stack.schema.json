@@ -427,6 +427,155 @@
       ],
       "additionalProperties": false
     },
+    "wireLayer": {
+      "type": "object",
+      "description": "One layer of a stack as a resize job carries it (phase 2c): the size planner reads its name, kind, box (in the stack's pixels) and words; the relayout step draws its asset where the size places it. as_type: a person set its words as type, so its lettering is not drawn (the type engine lays the words). Added 2026-12-06 (additive).",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/layerId"
+        },
+        "rank": {
+          "$ref": "common.schema.json#/$defs/rank"
+        },
+        "kind": {
+          "$ref": "#/$defs/layerKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "box": {
+          "$ref": "#/$defs/layerBox"
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "visible": {
+          "type": "boolean",
+          "description": "false: ticked off for every size (the master's layers in the Art Director)."
+        },
+        "words": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "A text layer's words as read, for the planner (never sent to an image model)."
+        },
+        "as_type": {
+          "type": "boolean"
+        },
+        "asset": {
+          "$ref": "common.schema.json#/$defs/assetRef",
+          "description": "The layer's pixels: the relayout step needs it; the plan step may leave it out."
+        }
+      },
+      "required": [
+        "id",
+        "rank",
+        "kind",
+        "name",
+        "box"
+      ],
+      "additionalProperties": false
+    },
+    "wireStack": {
+      "type": "object",
+      "description": "input.resize.stack (phase 2c): the master's layer stack as the size planner and the relayout step read it. w and h are the stack's pixel space (the master's picture).",
+      "properties": {
+        "stack_id": {
+          "$ref": "#/$defs/stackId"
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000
+        },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 25,
+          "items": {
+            "$ref": "#/$defs/wireLayer"
+          }
+        }
+      },
+      "required": [
+        "stack_id",
+        "w",
+        "h",
+        "layers"
+      ],
+      "additionalProperties": false
+    },
+    "relayoutPlan": {
+      "type": "object",
+      "description": "The size planner's relayout of one size (Job.sizePlan.sizes[].relayout and Size.plan.relayout; owner Q3, 2026-12-06). layers: per layer, its box in the size's own delivery pixels (the space Size.placed uses) or hidden on this size; a layer left out is placed by the rule (contain-fit; the background covers). background: how the size's background is made: cover (the background layer scaled to cover the size, free), regenerate or extend (a paid resize of the background layer alone at the size's shape: no objects, no words, no shadows of objects that are not there; scene its words). small: the text layers whose lettering falls under the format guide's least cap height on this size (the plan's words say so: set it as type or hide it). Added 2026-12-06 (additive).",
+      "properties": {
+        "layers": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/layerId"
+          },
+          "maxProperties": 25,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "box": {
+                "$ref": "#/$defs/layerBox"
+              },
+              "hidden": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "background": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "enum": [
+                "cover",
+                "regenerate",
+                "extend"
+              ]
+            },
+            "scene": {
+              "type": "string",
+              "maxLength": 600
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        "small": {
+          "type": "array",
+          "maxItems": 24,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/layerId"
+          }
+        }
+      },
+      "required": [
+        "layers",
+        "background"
+      ],
+      "additionalProperties": false
+    },
     "delayerInput": {
       "type": "object",
       "description": "input.delayer of a JobRequest (op delayer). split: the paid Runway call. read: the free Claude step that names the split's layers, sets their kinds and reads the words of text layers.",

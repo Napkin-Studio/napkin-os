@@ -74,6 +74,37 @@ export interface Placement {
   background?: string
 }
 
+/** One layer of a stack as a resize job carries it (layer-stack.schema.json $defs.wireLayer, phase 2c): the planner reads
+ *  its name, kind, box and words; the relayout step draws its asset where the size places it. */
+export interface WireLayer {
+  id: string
+  rank: string
+  kind: LayerKind
+  name: string
+  box: LayerBox
+  rotation?: number
+  opacity?: number
+  /** false: ticked off for every size. */
+  visible?: boolean
+  words?: string
+  as_type?: boolean
+  asset?: { sha256: string; url: string; mime: 'image/png' | 'image/jpeg' | 'image/webp' }
+}
+
+/** input.resize.stack ($defs.wireStack): the master's stack as the size planner and the relayout step read it. */
+export interface WireStack { stack_id: string; w: number; h: number; layers: WireLayer[] }
+
+/** How a relaid size's background is made: the background layer covering it (free), or a paid resize of that layer alone. */
+export type BackgroundMethod = 'cover' | 'regenerate' | 'extend'
+
+/** The planner's relayout of one size ($defs.relayoutPlan): boxes in the size's delivery pixels, the background's method,
+ *  the text layers too small to read on it. Kept on Size.plan.relayout so Reset to plan brings a box back. */
+export interface RelayoutPlan {
+  layers: Record<string, { box?: LayerBox; hidden?: boolean }>
+  background: { method: BackgroundMethod; scene?: string }
+  small?: string[]
+}
+
 /** One layer as the relay's delayer op lands it (Job.layers.layers[]). */
 export interface SplitLayer {
   asset: string

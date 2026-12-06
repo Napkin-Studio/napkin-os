@@ -5,11 +5,11 @@
 // types and the schemas shows up as a failing test. Do not change a type here
 // without the contract changing first.
 
-import type { DelayerInput, DelayerResult, LayerStack, Placement, StackLayer } from '../layers/types'
+import type { DelayerInput, DelayerResult, LayerStack, Placement, RelayoutPlan, StackLayer, WireStack } from '../layers/types'
 
 // Picture layer stacks (features/delayering.clan): contracts/layer-stack.schema.json's types live in src/layers/types.ts
 // (the layer base every tool shares) and are named here beside the document's other entities.
-export type { DelayerInput, DelayerResult, LayerBox, LayerKind, LayerRead, LayerStack, Placement, SplitLayer, StackLayer } from '../layers/types'
+export type { BackgroundMethod, DelayerInput, DelayerResult, LayerBox, LayerKind, LayerRead, LayerStack, Placement, RelayoutPlan, SplitLayer, StackLayer, WireLayer, WireStack } from '../layers/types'
 
 // ── common.schema.json ──────────────────────────────────────────────────────
 
@@ -999,7 +999,9 @@ export interface Size extends EntityBase {
   edited?: { frame: Id; by?: PersonRef; at: string }
   /** The size planner's plan (features/art-director.clan, slice C): the plan in words for the Booth, the method and model,
    *  the scene words, where the line, the logo and the product go; by claude or the rules. notes: Redo with words. */
-  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; product?: ProductPlace; notes?: string; by: 'claude' | 'rules'; at: string }
+  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; product?: ProductPlace; relayout?: RelayoutPlan; notes?: string; by: 'claude' | 'rules'; at: string }
+  /** person: the person chose the method over the plan's (features/delayering.clan, owner Q3), so a new plan keeps it. */
+  method_by?: 'plan' | 'person'
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
   render?: { drawn?: number; look?: number; product?: 'kept' | 'restored' | 'changed' }
   /** The delivery-size file Export at full size made, for the asset it was made for (from). */
@@ -1339,6 +1341,8 @@ export interface SizePlanEntry {
   /** The size's own line, only when the person's words on it asked for words (Redo with words): written as the size's
    *  line text (layers.line.text) and laid by our type engine (features/art-director.clan, 2026-12-06). */
   lineText?: string
+  /** method relayout (features/delayering.clan, phase 2c): the plan's placement of the master's layers on this size. */
+  relayout?: RelayoutPlan
 }
 /** The master's own words as the planner read them off a finished design (features/art-director.clan, UAT 2026-12-06):
  *  written as the set's copy only when the set has none, so our type engine lays the poster's headline on every size. */
@@ -1380,9 +1384,13 @@ export interface ResizeInput {
   panel?: Region
   layers?: TypeLayer[]
   /** regenerate: what the picture is; a sketch (a scamp) is drawn as a finished picture. */
-  source?: 'picture' | 'sketch'
+  source?: 'picture' | 'sketch' | 'background'
   /** regenerate: another size of the same ad, made already, whose look the new picture matches (art-director). */
   look?: AssetRef
+  /** The master's layer stack (features/delayering.clan, phase 2c): the planner reads it (step plan); relayout composes it. */
+  stack?: WireStack
+  /** relayout: how this size shows the stack (Size.placed). */
+  placed?: Placement
 }
 /** A shot of the master as Dex's plan reads it (cutdown step plan). */
 export interface CutdownShot {

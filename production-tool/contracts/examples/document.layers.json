@@ -337,7 +337,7 @@
       "method": "relayout",
       "media": "image",
       "asset": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
-      "status": "ready",
+      "status": "look",
       "from_asset": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
       "placed": {
         "stack_id": "lstack_01JF8Z6Q000000000000000MST",
@@ -357,6 +357,49 @@
           }
         },
         "background": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "method_by": "plan",
+      "plan": {
+        "words": "Re-laid from the master's layers: the 4:1 keeps the carton and the headline exactly. The background is redrawn wide with nothing on it; the carton sits right of centre, the headline left. The small print is too small at 50 m, so it is hidden.",
+        "method": "relayout",
+        "by": "claude",
+        "at": "2026-12-06T10:00:00Z",
+        "relayout": {
+          "layers": {
+            "layer_01JF8Z6Q000000000000000MPK": {
+              "box": {
+                "x": 2600,
+                "y": 80,
+                "w": 547.5,
+                "h": 841.8
+              }
+            },
+            "layer_01JF8Z6Q000000000000000MHD": {
+              "box": {
+                "x": 200,
+                "y": 260,
+                "w": 1530,
+                "h": 800
+              }
+            },
+            "layer_01JF8Z6Q000000000000000MSM": {
+              "hidden": true
+            }
+          },
+          "background": {
+            "method": "regenerate",
+            "scene": "The pale kitchen counter runs the full width, morning light from the left."
+          },
+          "small": [
+            "layer_01JF8Z6Q000000000000000MSM"
+          ]
+        }
+      },
+      "checks": {
+        "type_size": {
+          "result": "flag",
+          "note": "The small print is lettering under the least cap height for this size: set it as type or hide it."
+        }
       }
     }
   },
