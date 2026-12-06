@@ -331,8 +331,9 @@ def start(req, caps, settings, jid):
     data = with_brief(with_territories(with_production(ctx_data(req.clan), (req.clan or {}).get("production_upstream")), (req.clan or {}).get("territories_upstream")), (req.clan or {}).get("brief_upstream"))
     inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
     prompt = inputs.get("prompt") if isinstance(inputs.get("prompt"), dict) else {}
-    if not str(prompt.get("text") or "").strip():
-        raise bad("give the deck something to build from: inputs.prompt.text is empty")
+    docs = documents_of(inputs)
+    if not str(prompt.get("text") or "").strip() and not docs:   # package 60: a readable document alone builds a polished deck of it
+        raise bad("give the deck something to build from: inputs.prompt.text is empty and no readable document is attached")
     port = eng.port_for(settings)
     if port is None:
         raise TaskError(503, "engine_unavailable", "no deck engine is configured for this middleware (NAPKIN_DECK_ENGINE_URL)")
@@ -347,7 +348,6 @@ def start(req, caps, settings, jid):
     if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", str(prod.get("sha256") or "")):   # the person's Production file (attach_production), on every build
         body["inputs"]["production"] = {"sha256": str(prod["sha256"]).removeprefix("sha256:"), "fetch": prod.get("fetch") is True,
                                         "look": prod.get("look") is True}
-    docs = documents_of(inputs)
     if docs:   # package 58: the attached plain-text files, as sources the engine reads (--doc); every figure from one traces to it
         body["documents"] = docs
     members = members_of(req.clan)
