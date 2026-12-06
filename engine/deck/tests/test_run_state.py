@@ -150,3 +150,23 @@ def test_the_payload_carries_qa_and_repair_only_when_the_loop_wrote_them_and_the
     jsonschema.Draft7Validator(schema).validate(got)   # the template's closed objects accept exactly this
     assert got["repair"]["rounds"][0]["seconds"] == 1.5 and got["repair"]["skipped"] == 1 and got["repair"]["left_for_person"] == 1
     assert "1 fixed by repair, 1 left for you" in rs.done_line(deck, {"validation": {}, "repair": {"rounds": [{"kept": True, "fixed": 1}], "left_for_person": [1]}})["summary"]
+
+
+def test_a_skipped_optional_step_in_the_copy_row_says_skipped_with_its_reason(tmp_path):
+    d = folder(tmp_path, *UPTO["d"])
+    key = run_deck._skip_key(d, "fit")
+    why = run_deck.SKIP_WORDS["fit"]
+    (d / "skipped.json").write_text(json.dumps({"steps": {"fit": {"key": key, "reason": why}}}))
+    items = rs.run_object(state="building", stages=d, summary=summary(), current="e")["stages"][5]["items"]
+    by = {i["text"].split(" · ")[0]: i for i in items}
+    assert by["Fit judge"] == {"text": "Fit judge · Skipped: " + why.rstrip("."), "status": "skipped"}
+    assert by["Copy"]["status"] == "now" and by["Red team"]["status"] == "pending"
+    valid_in_the_app(rs.run_object(state="building", stages=d, summary=summary(), current="e"))
+
+
+def test_a_skip_recorded_on_other_inputs_is_not_shown_and_a_written_step_wins(tmp_path):
+    d = folder(tmp_path, *UPTO["d"])
+    (d / "skipped.json").write_text(json.dumps({"steps": {"fit": {"key": "stale", "reason": "No answer."}}}))
+    items = rs.items_for("copy", d, None, "fit", None, [])
+    assert items[0]["status"] == "now" and "Skipped" not in items[0]["text"]
+    assert rs.skipped_reason(d, "fit") is None

@@ -328,7 +328,8 @@
                       "enum": [
                         "done",
                         "now",
-                        "pending"
+                        "pending",
+                        "skipped"
                       ]
                     }
                   }
