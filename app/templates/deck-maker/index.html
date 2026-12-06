@@ -470,20 +470,20 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .rstage{position:relative;aspect-ratio:var(--ar);overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);contain:layout paint}
 .rstage>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .rstage>.pv-chg{left:12px;bottom:12px;font-size:12px;padding:3px 10px}
-/* package 53: each picture is approved in place. Its frame sits on the picture of the big slide (placeFrames measures the engine's figure);
-   unmeasured (no real slide, or a picture the slide does not draw) the frames are listed in the slide's top-right corner. */
-.rstage-wrap{position:relative}
-.picframes{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding:10px;pointer-events:none}
-.picframe{pointer-events:none;max-width:100%}
-.picframe.placed{position:absolute;display:flex;align-items:flex-end;padding:6px;border:2px dashed var(--warn-fg);border-radius:var(--r-sm)}
-.picframe.placed[data-pic-state="approved"],.picframe.placed[data-pic-state="asked"]{border-style:solid;border-color:var(--ok-fg)}
-.picframe.placed[data-pic-state="panel"]{border:1px dotted var(--line)}
-.pf-card{pointer-events:auto;max-width:min(100%,320px);padding:6px 8px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--shadow-lift)}
-.pf-state{margin:0 0 6px;font-size:12px;line-height:1.35;color:var(--ink)}
-.picframe[data-pic-state="draft"] .pf-state,.picframe[data-pic-state="not_taken"] .pf-state{color:var(--warn-fg)}
-.picframe[data-pic-state="approved"] .pf-state,.picframe[data-pic-state="asked"] .pf-state{color:var(--ok-fg)}
-.pf-acts{display:flex;flex-wrap:wrap;gap:4px}
-.pf-all{pointer-events:auto}
+/* package 58 (owner, 2026-12-06): each picture is approved in the Booth, in the slide's own view (Pictures on this slide): a row per picture
+   with its thumbnail, its place, its state and Approve, Try again, Change, Replace, Remove. The big slide keeps only a small chip. */
+.bpics{display:flex;flex-direction:column;gap:8px}
+.bpic{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:var(--r-md);background:var(--card)}
+.bpic[aria-current="true"]{border-color:var(--ink3)}
+.bpic-h{display:flex;align-items:center;gap:10px;min-width:0}
+.bpic-t{flex:none;width:64px;height:36px;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--soft)}
+.bpic-m{min-width:0;display:flex;flex-direction:column;gap:2px}
+.bpic-m b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.pf-state{margin:0;font-size:12px;line-height:1.35;color:var(--ink)}
+.bpic[data-pic-state="draft"] .pf-state,.bpic[data-pic-state="not_taken"] .pf-state{color:var(--warn-fg)}
+.bpic[data-pic-state="approved"] .pf-state,.bpic[data-pic-state="asked"] .pf-state{color:var(--ok-fg)}
+.bpics .bv-acts .btn{min-height:44px}
+.rstage>.pv-draft,.slide>.pv-draft{pointer-events:none;right:12px;bottom:12px;font-size:12px;padding:3px 10px}
 .pv-draft{position:absolute;right:4px;bottom:4px;z-index:1;font-size:9px;font-weight:600;line-height:1.4;padding:1px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg)}
 .pdraft{display:flex;align-items:center;gap:8px;margin:0}
 .notes{border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper)}
@@ -5821,7 +5821,6 @@ var DeckBooth = (function () {
     var box = stageBox(), h = STAGE.host;
     if (!box || !h || h.parentNode !== box || !THUMBS) return;
     h.style.transform = 'scale(' + ((box.clientWidth || 960) / THUMBS.w) + ')';   // as render_web scales its own overview
-    try { placeFrames(); } catch (e) { /* package 53: the frames stay listed in the corner */ }
   }
   function mountStage() {
     if (STAGE_RO) { try { STAGE_RO.disconnect(); } catch (e) { /* gone */ } STAGE_RO = null; }
@@ -5924,14 +5923,14 @@ var DeckBooth = (function () {
     // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
     // section for this slide in it, the text slide Review always drew. Over it one toolbar and one thin line; under it the notes strip.
     var sv = L.stageView(id, thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), real = sv.kind === 'real', num = inAx ? 'A' + n : String(n).padStart(2, '0');
+    // package 58: the picture controls are in the Booth; the big slide only says, with a chip that is not a control, that a picture on it is a draft
+    var draftChip = picDraftOn(L.pictureApprovals(s.raw), id) ? '<span class="pv-draft" data-pic-draft title="A picture on this slide is not approved yet: it stays out of the client file. Approve it in the Booth.">Draft picture</span>' : '';
     var s1 = real ? null : slideHtml(id, s, n, ids.length);
     var stage = real
-      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' +
+      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
           (chg[id] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '') + '</div>'
-      : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
+      : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + draftChip + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
-    var frames = picFrames(s, id);   // package 53: each picture approved in place, its frame over the slide (placeFrames puts it on the picture)
-    if (frames) stage = '<div class="rstage-wrap" data-picframes-on>' + stage + frames + '</div>';
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
@@ -6041,6 +6040,7 @@ var DeckBooth = (function () {
     } else if (m.kind === 'slide') {
       body = bpills([[m.status.label, m.status.tone]].concat(m.moved ? [[m.moved, 'plain']] : [])) +
         bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
+        (scr === 'review' ? bsec('Pictures on this slide', picBlock(s, m.id)) : '') +
         bsec('Its sources', scr === 'review' ? sourcesPointer(m) : bsources(m.sources, m.missing, NO_CITE)) +
         bsec('What it answers in the brief', blist(m.requirements.map(esc)) || bnote('No requirement of the brief rests on this slide alone.')) +
         bsec('Speaker notes', m.notes ? '<p class="bv-p">' + esc(m.notes) + '</p>' : bnote('No notes for this slide.')) +
@@ -6586,8 +6586,8 @@ var DeckBooth = (function () {
     else return sendWith(null);
   }
 
-  // ── package 53 (owner, 2026-12-06): each picture is approved in place, on Review's big slide where it is used ──
-  // Every picture slot of the slide on screen gets a frame with its state and Approve, Try again, Change, Replace and Remove beside it.
+  // ── package 53 (owner, 2026-12-06): each picture is approved on Review; package 58 moved its controls into the Booth ──
+  // Every picture slot of the slide picked in the Booth gets a row (picBlock) with its state and Approve, Try again, Change, Replace and Remove.
   // Approve writes the person's yes (review.images, as L.pictureApprovePatch makes it) and the deck builds again; Try again and Change
   // open the picture's panel with its send tray (nothing is spent until Send), Replace opens its list, Remove is the free action.
   function picDraftOn(pa, sid) { return (pa.bySlide[sid] || []).some(function (it) { return it.state === 'draft' || it.state === 'not_taken'; }); }
@@ -6596,25 +6596,35 @@ var DeckBooth = (function () {
     var pa = L.pictureApprovals(s.raw);
     return pa.total ? '<p class="note u-small" data-pic-approval>' + esc(pa.line + '.' + (pa.heldLine ? ' ' + pa.heldLine : '')) + '</p>' : '';
   }
-  function picFrames(s, sid) {
+  /** A picture's place in words: 'Cover picture' on the cover, else 'Picture'; a number after it when the slide holds more than one. */
+  function picPlace(s, it, at, of) {
+    var sl = s && s.raw && s.raw.deck && s.raw.deck.slides && s.raw.deck.slides[it.slide], m = /^picture_([0-9]+)$/.exec(String(it.slot));
+    var n = it.slot === 'picture' ? 1 : m ? Number(m[1]) : at + 1;
+    return (sl && (sl.type === 'title' || sl.type === 'cover') ? 'Cover picture' : 'Picture') + (of > 1 ? ' ' + n : '');
+  }
+  /** Package 58: 'Pictures on this slide' in the Booth's slide view: a row per picture (thumbnail, place, state, the same buttons), the slide's
+   * own Approve all when more than one waits. '' with no pictures. A picture opened on the slide (view.pic) is the current row. */
+  function picBlock(s, sid) {
     var pa = L.pictureApprovals(s.raw), list = pa.bySlide[sid] || [];
     if (!list.length) return '';
     var busy = picBusy(), waiting = list.filter(function (it) { return it.state === 'draft' || it.state === 'not_taken'; });
-    var shown = list.filter(function (it) { return it.state !== 'panel'; });
     var btn = function (attrs, label, on, why) { return '<button type="button" class="btn sm" ' + attrs + (on && !busy ? '' : ' disabled') + (why ? ' title="' + esc(why) + '"' : '') + '>' + label + '</button>'; };
-    var frame = function (it) {
-      var pv = L.picturePanel(PICVIEW, it.ref), panel = it.state === 'panel', ref = ' data-picref="' + esc(it.ref) + '"';
-      var noPanel = panel ? 'A designed panel is not a picture to make again' : '';
-      return '<div class="picframe" data-picframe="' + esc(it.ref) + '" data-slot="' + esc(it.slot) + '" data-pic-state="' + it.state + '" role="group" aria-label="' + esc((panel ? 'Designed panel' : 'Picture') + ' on ' + it.where) + '">' +
-        '<div class="pf-card"><p class="pf-state" data-pf-state>' + esc(it.line) + '</p><div class="pf-acts">' +
+    var row = function (it, at) {
+      var pv = L.picturePanel(PICVIEW, it.ref), panel = it.state === 'panel', ref = ' data-picref="' + esc(it.ref) + '"', place = picPlace(s, it, at, list.length);
+      var noPanel = panel ? 'A designed panel is not a picture to make again' : '', src = PICS[sid] && PICS[sid][it.slot];
+      var cur = view.pic && view.pic.slide === sid && view.pic.slot === it.slot;
+      return '<div class="bpic" data-picframe="' + esc(it.ref) + '" data-slot="' + esc(it.slot) + '" data-pic-state="' + it.state + '" role="group"' + (cur ? ' aria-current="true"' : '') + ' aria-label="' + esc(place) + '">' +
+        '<div class="bpic-h">' + (src ? '<img class="bpic-t" src="' + esc(src) + '" alt="">' : '<span class="bpic-t" aria-hidden="true"></span>') +
+        '<div class="bpic-m"><b data-pf-place>' + esc(place) + '</b><p class="pf-state" data-pf-state>' + esc(it.line) + '</p></div></div>' +
+        '<div class="bv-acts">' +
         (it.state === 'draft' || it.state === 'not_taken' ? '<button type="button" class="btn sm dark" data-picapprove="' + esc(it.ref) + '"' + (busy ? ' disabled' : '') + '>Approve</button>' : '') +
         btn('data-picframe-act="try_again"' + ref, 'Try again', !panel && !!(pv && pv.can.tryAgain), noPanel) +
         btn('data-picframe-act="change"' + ref, 'Change', !panel && !!(pv && pv.can.change), noPanel) +
         btn('data-picframe-act="replace"' + ref, 'Replace', !!(pv && pv.can.replace && pv.library.length), '') +
-        btn('data-picframe-act="remove"' + ref, 'Remove', pv ? pv.can.remove : true, '') + '</div></div></div>';
+        btn('data-picframe-act="remove"' + ref, 'Remove', pv ? pv.can.remove : true, '') + '</div></div>';
     };
-    var all = shown.length > 1 && waiting.length ? '<button type="button" class="btn sm dark pf-all" data-picapprove-all="' + esc(sid) + '"' + (busy ? ' disabled' : '') + '>Approve all pictures on this slide</button>' : '';
-    return '<div class="picframes" data-picframes="' + esc(sid) + '">' + all + list.map(frame).join('') + '</div>';
+    var all = list.length > 1 && waiting.length ? '<div class="bv-acts"><button type="button" class="btn sm dark pf-all" data-picapprove-all="' + esc(sid) + '"' + (busy ? ' disabled' : '') + '>Approve all pictures on this slide</button></div>' : '';
+    return '<div class="bpics" data-picframes="' + esc(sid) + '">' + all + list.map(row).join('') + '</div>';
   }
   /** Approve one picture, or the pictures still waiting on the slide on screen: the person's recorded yes; the deck builds again. */
   function picApprove(s, a) {
@@ -6647,23 +6657,6 @@ var DeckBooth = (function () {
     if (a.picframeAct === 'replace') view.picReplace = true;
     return render();
   }
-  /** After the slide is drawn: each frame on its picture (the engine's figure for that slot), as a share of the stage; else the frames stay listed in the corner. */
-  function placeFrames() {
-    var box = stageBox(), wrap = box && box.parentNode, root = STAGE.host && STAGE.host.shadowRoot;
-    if (!box || !wrap || typeof wrap.querySelectorAll !== 'function' || !root || !THUMBS) return;
-    var bw = box.clientWidth || 0, bh = box.clientHeight || 0;
-    if (!bw || !bh) return;
-    [].slice.call(wrap.querySelectorAll('.picframe[data-slot]')).forEach(function (f) {
-      var fig = root.querySelector('figure[data-slot="' + f.getAttribute('data-slot') + '"]');
-      if (!fig || typeof fig.getBoundingClientRect !== 'function') { f.classList.remove('placed'); return; }
-      var r = fig.getBoundingClientRect(), b = STAGE.host.getBoundingClientRect();   // the host is scaled: both in screen pixels
-      if (!r.width || !r.height) { f.classList.remove('placed'); return; }
-      f.style.left = ((r.left - b.left) / bw * 100) + '%'; f.style.top = ((r.top - b.top) / bh * 100) + '%';
-      f.style.width = (r.width / bw * 100) + '%'; f.style.height = (r.height / bh * 100) + '%';
-      f.classList.add('placed');
-    });
-  }
-
   function prodSwap(s, a) {
     var pt = typeof DeckProd !== 'undefined' ? DeckProd.swapPatch(DeckProd.prodView(s.raw), a.prodSwap, a.prodKey, 'You', now()) : null;
     if (!pt) { toast('That picture is not a candidate for this slot.'); return render(); }

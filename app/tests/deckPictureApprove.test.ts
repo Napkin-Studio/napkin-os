@@ -135,20 +135,22 @@ function mount(data: Fx, opts: { me?: unknown } = {}) {
   const click = (attrs: Record<string, string>) => handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: attrs, id: '' }) } }))
   return { app, writes, click, toastEl }
 }
-const frames = (h: string) => /<div class="picframes"[\s\S]*?<\/div><\/div><\/div><\/div>(?=<div class="notes|<\/div>)/.exec(h)?.[0] ?? ''
-const frameOf = (h: string, ref: string) => new RegExp(`<div class="picframe" data-picframe="${ref.replace('.', '\\.')}"[\\s\\S]*?</div></div></div>`).exec(h)?.[0] ?? ''
+const frameOf = (h: string, ref: string) => new RegExp(`<div class="bpic"[^>]*? data-picframe="${ref.replace('.', '\\.')}"[\\s\\S]*?</button></div></div>`).exec(h)?.[0] ?? ''
 const booth = (h: string) => /<section class="bbody" aria-label="[^"]*">([\s\S]*?)<\/section><\/aside><\/main>/.exec(h)?.[1] ?? ''
 
-test('Review: every picture of the slide on screen has its frame in place, with its state and Approve, Try again, Change, Replace, Remove', () => {
+test('Review: the Booth\'s slide view has Pictures on this slide, a row per picture with its state and Approve, Try again, Change, Replace, Remove', () => {
   const m = mount(doc())
   m.click({ slide: 's02' })
-  const h = m.app.innerHTML
-  assert.ok(h.includes('<div class="rstage-wrap" data-picframes-on>'), 'the frames sit over the big slide')
-  assert.ok(frames(h).startsWith('<div class="picframes" data-picframes="s02">'))
+  const h = m.app.innerHTML, b = booth(h)
+  // package 58: the controls are in the Booth, in the selected slide's view, and nowhere on or under the big slide
+  assert.ok(b.includes('<h4>Pictures on this slide</h4><div class="bpics" data-picframes="s02">'), 'the block is in the Booth')
+  assert.ok(b.indexOf('Pictures on this slide') > b.indexOf('What it says') && b.indexOf('Pictures on this slide') < b.indexOf('Its sources'))
+  const stageCol = h.slice(0, h.indexOf('id="booth"'))
+  assert.equal(/data-picframe|data-picapprove|data-picframes|rstage-wrap|picdock|picframes/.test(stageCol), false, 'no picture control on or under the big slide')
   const one = frameOf(h, 's02.picture'), two = frameOf(h, 's02.picture_2')
-  assert.ok(one.includes('data-pic-state="approved"') && one.includes('<p class="pf-state" data-pf-state>Approved by ann · 5 Dec 2026</p>'), one)
+  assert.ok(one.includes('data-pic-state="approved"') && one.includes('<p class="pf-state" data-pf-state>Approved by ann · 5 Dec 2026</p>') && one.includes('<b data-pf-place>Picture 1</b>'), one)
   assert.equal(one.includes('data-picapprove='), false, 'approved: no Approve')
-  assert.ok(two.includes('data-pic-state="draft"') && two.includes('Draft: not in the client file yet'))
+  assert.ok(two.includes('data-pic-state="draft"') && two.includes('Draft: not in the client file yet') && two.includes('<b data-pf-place>Picture 2</b>'))
   assert.ok(two.includes('<button type="button" class="btn sm dark" data-picapprove="s02.picture_2">Approve</button>'))
   for (const act of ['try_again', 'change', 'replace', 'remove']) assert.ok(two.includes(`data-picframe-act="${act}" data-picref="s02.picture_2"`), act)
   assert.ok(two.includes('>Try again</button>') && two.includes('>Change</button>') && two.includes('>Replace</button>') && two.includes('>Remove</button>'))
@@ -244,4 +246,53 @@ test('the rail and Present mark a slide whose picture is not approved yet; the d
   assert.ok(p.includes('<p class="note u-small" data-pic-held>Pictures: 2 of 4 approved. 2 pictures are held back from the client file until approved. Approve each on its slide in Review.</p>'))
   m.click({ pres: '1' }); m.click({ pres: '1' })
   assert.equal(m.app.innerHTML.includes('class="note pdraft"'), false, 'slide 3: its picture is approved')
+})
+
+// ── package 58 (owner, 2026-12-06): the picture controls live in the Booth's slide view; the big slide keeps only a chip that is not a control ──
+test('the cover\'s row names its place and the single picture needs no number', () => {
+  const m = mount(doc())
+  m.click({ slide: 's01' })
+  const row = frameOf(m.app.innerHTML, 's01.picture')
+  assert.ok(row.includes('<b data-pf-place>Cover picture</b>') && row.includes('Draft: not in the client file yet'), row)
+  assert.ok(row.includes('data-picapprove="s01.picture"'))
+  for (const act of ['try_again', 'change', 'replace', 'remove']) assert.ok(row.includes(`data-picframe-act="${act}" data-picref="s01.picture"`), act)
+  assert.equal(m.app.innerHTML.includes('data-picapprove-all'), false, 'one picture: no Approve all')
+  m.click({ slide: 's03' })
+  assert.ok(frameOf(m.app.innerHTML, 's03.picture').includes('<b data-pf-place>Picture</b>'), 'a single picture on an ordinary slide')
+})
+
+test('the big slide has no picture control: only a Draft picture chip that is not a button, and none when nothing is a draft', () => {
+  const m = mount(doc())
+  m.click({ slide: 's02' })
+  const h = m.app.innerHTML, slideAt = h.indexOf('id="rslide"'), end = h.indexOf('id="booth"')
+  const chip = /<span class="pv-draft" data-pic-draft title="[^"]*">Draft picture<\/span>/.exec(h.slice(slideAt, end))
+  assert.ok(chip, 'the sketched big slide shows the chip')
+  assert.ok(h.slice(slideAt, end).includes('class="slide has-pics"') || h.slice(slideAt - 40, slideAt + 40).includes('rslide'), 'inside the slide')
+  assert.match(html, /\.rstage>\.pv-draft,\.slide>\.pv-draft\{pointer-events:none/, 'the chip is never a target')
+  // nothing is a draft: no chip on the big slide
+  const q = mount(doc(ALL_YES))
+  q.click({ slide: 's02' })
+  const g = q.app.innerHTML
+  assert.equal(g.slice(g.indexOf('id="rslide"'), g.indexOf('id="booth"')).includes('data-pic-draft'), false)
+  // the old overlay is gone from the page
+  assert.equal(/placeFrames|rstage-wrap|class="picframes"|\.picdock/.test(html), false, 'no overlay positioning or measuring is left')
+})
+
+test('a Needs you picture line and a press on the slide open the Booth\'s slide view with its Pictures block showing', () => {
+  const m = mount(doc())
+  assert.equal(booth(m.app.innerHTML).includes('Pictures on this slide'), false, 'the whole-deck view has no picture rows')
+  m.click({ sel: 'slide:s02' })   // the line in Needs you
+  const b = booth(m.app.innerHTML)
+  assert.ok(b.includes('data-booth-view="slide"') && b.includes('<h4>Pictures on this slide</h4>'), b.slice(0, 300))
+  assert.ok(frameOf(b, 's02.picture_2').includes('data-picapprove="s02.picture_2"'))
+  // opening a picture on the slide makes its row the current one
+  m.click({ picopen: 's02.picture_2' })
+  assert.ok(frameOf(booth(m.app.innerHTML), 's02.picture_2').includes('aria-current="true"'), 'the picture opened on the slide is the current row')
+  assert.equal(frameOf(booth(m.app.innerHTML), 's02.picture').includes('aria-current'), false)
+  // a slide with no picture has no block
+  const plainDeck = doc()
+  delete plainDeck.deck.slides.s03.slots
+  const q = mount(plainDeck)
+  q.click({ slide: 's03' })
+  assert.equal(q.app.innerHTML.includes('Pictures on this slide'), false)
 })
