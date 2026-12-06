@@ -11,7 +11,7 @@ vi.mock('../lib/blobs', () => ({ getBlob: async () => undefined, putBlobAs: asyn
 import type { FormatSet, Job, JobInput, ModelChoice, ProductionDocument, Size } from '../contracts/types'
 import { SnapshotDocumentStore } from '../doc/store'
 import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
-import { applyPlan, isSuggestion, landSizePlan, planMethods, planSizes, PLAN_CHUNK, redoWithWords, resizeProviderOf, sendSize } from './make'
+import { adoptMasterCopy, applyPlan, isSuggestion, landSizePlan, planMethods, planSizes, PLAN_CHUNK, redoWithWords, resizeProviderOf, sendSize } from './make'
 import { layoutInput, layoutType, type LayoutIn } from './layout'
 import { methodModelChoices, methodModels, modelLabel } from './rules'
 import { mockSizePlan } from '../relay/mock'
@@ -43,12 +43,13 @@ describe('the plan step', () => {
     expect(purposeOf({ purpose: purposeWords(p), node: purposeNode(doc([]), p, 'job_x'), inputs: [] })).toEqual(p)
   })
 
-  it('sends one job per channel, at most 6 sizes each, and the sizes name their plan job', async () => {
+  it('sends one job per channel, at most PLAN_CHUNK sizes each, and the sizes name their plan job', async () => {
     const sizes = [...Array.from({ length: 8 }, (_, i) => size(i + 1)), size(20, { ...OOH, method: 'regenerate' })]
     const { store, sent, deps } = harness(sizes)
     const jobs = await planSizes(deps, SET.id, sizes.map((s) => s.id))
-    expect(jobs).toHaveLength(3)
-    expect(sent.map((x) => x.input.resize?.sizes?.length)).toEqual([PLAN_CHUNK, 2, 1])
+    const social = Array.from({ length: Math.ceil(8 / PLAN_CHUNK) }, (_, i) => Math.min(PLAN_CHUNK, 8 - i * PLAN_CHUNK))
+    expect(jobs).toHaveLength(social.length + 1)
+    expect(sent.map((x) => x.input.resize?.sizes?.length)).toEqual([...social, 1])
     for (const x of sent) {
       expect(x.op).toBe('resize')
       expect(x.input.resize?.step).toBe('plan')
@@ -57,13 +58,13 @@ describe('the plan step', () => {
       expect(x.input.resize?.copy?.line).toBe('First light. First sip.')
       expect(x.ctx).toEqual({ for: 'size_plan', setId: SET.id })
     }
-    const ooh = sent[2].input.resize!.sizes![0]
+    const ooh = sent.at(-1)!.input.resize!.sizes![0]
     expect(ooh.channel).toBe('ooh')
     expect(ooh.rule).toBe('regenerate')
     expect(ooh.readAt).toBe('50m') // format-packs read_at (slice F)
     expect(sent[0].input.resize!.sizes![0].readAt).toBe('phone')
     expect(ooh.safe!.w).toBeGreaterThan(0)
-    expect(store.get().sizes[ID(20)].job_id).toBe(jobs[2])
+    expect(store.get().sizes[ID(20)].job_id).toBe(jobs.at(-1))
     expect(store.get().sizes[ID(1)].status).toBe('making')
   })
 
@@ -268,6 +269,50 @@ describe('every size redrawn (owner, 2026-12-06)', () => {
     expect(one('make the can bigger').lineText).toBeUndefined()
     expect(one().words).toContain('No line is set on this size')
     expect(one(undefined, 'Go.').words).toContain('The line and the logo follow the house layout')
+  })
+})
+
+describe('a finished poster as the master (owner, UAT 2026-12-06)', () => {
+  const read = { line: 'OUT OF OFFICE. IN BUSINESS.', support: ['One week. Your company.'], legal: 'Apply by 6 February.' }
+
+  it('its headline as read becomes the set\'s line when the set has none, and every size lays it', async () => {
+    const d0 = doc([size(1, { method: 'regenerate', job_id: 'job_P' }), size(2, { ...OOH, method: 'regenerate', job_id: 'job_P' })])
+    d0.format_sets[SET.id] = { ...SET, copy: undefined }
+    const store = new SnapshotDocumentStore(d0)
+    const sent: { input: JobInput }[] = []
+    const deps = { doc: store, relay: {}, runner: { submit: async (_op: string, input: JobInput, _p: unknown, _c: never, jobId: string) => { sent.push({ input }); return jobId } } } as never
+    await landSizePlan(deps, { jobId: 'job_P', op: 'resize', state: 'completed', sizePlan: { by: 'claude', masterCopy: read, sizes: [
+      { sizeId: ID(1), method: 'regenerate', model: 'gemini_image3_pro', words: 'The headline on two lines at the top.', boxes: { line: { x: 0.1, y: 0.2, w: 0.8, h: 0.12 } } },
+      { sizeId: ID(2), method: 'regenerate', model: 'nano_banana_2.1', words: 'One row.' }] } } as unknown as Job, { setId: SET.id })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(store.get().format_sets[SET.id].copy).toEqual({ line: read.line, legal: read.legal })
+    expect(sent).toHaveLength(2)
+    for (const x of sent) {
+      expect(x.input.resize?.layers?.find((l) => l.kind === 'line')?.text).toBe(read.line)
+      expect(x.input.resize?.scene ?? '').not.toContain('OUT OF OFFICE')
+    }
+  })
+
+  it('never over the person\'s own words', () => {
+    const d = doc([])
+    expect(adoptMasterCopy(d, SET.id, read)).toBe(false)
+    expect(d.format_sets[SET.id].copy).toEqual({ line: 'First light. First sip.' })
+    d.format_sets[SET.id] = { ...SET, copy: { legal: 'My small print.' } }
+    expect(adoptMasterCopy(d, SET.id, read)).toBe(true)
+    expect(d.format_sets[SET.id].copy).toEqual({ line: read.line, legal: 'My small print.' }) // their legal stays
+    d.format_sets[SET.id] = { ...SET, copy: undefined }
+    expect(adoptMasterCopy(d, SET.id, undefined)).toBe(false)
+    expect(adoptMasterCopy(d, SET.id, { line: '  ' })).toBe(false)
+    expect(d.format_sets[SET.id].copy).toBeUndefined()
+  })
+
+  it('a redraw is sent the master alone, never a size already made', async () => {
+    const made = size(3, { method: 'regenerate', status: 'ready', plate: sha('3'), asset: sha('4') })
+    const { sent, deps } = harness([made, size(2, { ...OOH, method: 'regenerate' })])
+    await sendSize(deps, SET.id, ID(2))
+    const resize = sent[0].input.resize as Record<string, unknown>
+    expect(resize.look).toBeUndefined()
+    expect(sent[0].input.image?.sha256).toBe(sha('5'))
   })
 })
 

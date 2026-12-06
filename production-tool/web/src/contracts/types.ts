@@ -478,7 +478,12 @@ export interface Config {
    *  Runway is the floor of every job routed to it (features/runway-fallback.clan). */
   routing: Partial<Record<Op, Provider[]>>
   /** Optional, every key too: the relay runs its newest prompt and its own models when absent. */
-  director?: { promptVersion?: string; perClickModel?: string; shotListModel?: string; prices?: Record<string, { inputPerMTok: number; outputPerMTok: number }> }
+  director?: {
+    promptVersion?: string; perClickModel?: string; shotListModel?: string
+    /** The size planner's model and effort (features/art-director.clan); absent: Opus 5.5 at medium. */
+    sizePlanModel?: string; sizePlanEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+    prices?: Record<string, { inputPerMTok: number; outputPerMTok: number }>
+  }
   quotas: { image: number; video: number; render: number }
   inFlightPerParticipant: number
   jobTimeoutS: { image: number; video: number }
@@ -1261,7 +1266,10 @@ export interface SizePlanEntry {
    *  line text (layers.line.text) and laid by our type engine (features/art-director.clan, 2026-12-06). */
   lineText?: string
 }
-export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[] }
+/** The master's own words as the planner read them off a finished design (features/art-director.clan, UAT 2026-12-06):
+ *  written as the set's copy only when the set has none, so our type engine lays the poster's headline on every size. */
+export interface MasterCopy { line: string; support?: string[]; legal?: string }
+export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[]; masterCopy?: MasterCopy }
 
 export interface ResizeInput {
   /** Absent on the size planner's step. */

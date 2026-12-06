@@ -9,7 +9,7 @@
 // one undo step (updateDoc); a landing is Wren's (landUpdate), never an undo step.
 
 import { newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, ModelChoice, PersonRef, PlanSize, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod, SizePlanEntry } from '../contracts/types'
+import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, MasterCopy, ModelChoice, PersonRef, PlanSize, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod, SizePlanEntry } from '../contracts/types'
 import { SHEETS } from '../contracts/load'
 import type { CanvasAdapter, CanvasElement } from '../canvas/core/canvasAdapter'
 import { isBoard } from '../canvas/boards/boards'
@@ -177,22 +177,6 @@ async function plainRef(relay: CampaignDeps['relay'], sha: string, d: Pick<Produ
   return { sha256: res.sha256, url: res.url, mime }
 }
 
-/**
- * The size whose look a regenerate should match: the nearest-shaped other size of the set that was drawn by the
- * model (extend or regenerate), is made, and kept its clean plate. A crop is no use: it is the master's own pixels,
- * which the regenerate already has. None when no other size has been drawn yet.
- */
-export function lookSibling(d: ProductionDocument, size: Size): Size | undefined {
-  const r = Math.log(size.delivery.width / size.delivery.height)
-  let best: Size | undefined
-  for (const s of sizesOf(d, size.set_id)) {
-    if (s.id === size.id || s.media !== 'image' || !PAID.has(s.method) || !s.plate || !s.asset) continue
-    if (s.status !== 'ready' && s.status !== 'look') continue
-    if (!best || Math.abs(Math.log(s.delivery.width / s.delivery.height) - r) < Math.abs(Math.log(best.delivery.width / best.delivery.height) - r)) best = s
-  }
-  return best
-}
-
 /** The job input for one size: the master's clean plate, the shape, the crop (a layout's panel and
  *  colour field) and the type layers. `retype`: the size's own plate, drawn again with its type (free). */
 async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatSet, size: Size, retype = false): Promise<JobInput> {
@@ -215,9 +199,8 @@ async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatS
   }
   const master = { w: set.master.w!, h: set.master.h! }
   const layout = size.method === 'layout'
-  // A regenerate draws a new picture: show it a size already made so the set looks like one campaign.
-  const sibling = size.method === 'regenerate' ? lookSibling(d, size) : undefined
-  const look = sibling?.plate ? await plainRef(deps.relay, sibling.plate, d).catch(() => undefined) : undefined
+  // A regenerate gets the master alone (owner, UAT 2026-12-06: a size already made sent beside it came back pasted into
+  // the scene); the look across the set is checked once when each size lands (look_match).
   // The size planner's scene words and product place (slice C), for the method it planned: the relay wraps them.
   const planned = size.plan && size.plan.method === size.method && PAID.has(size.method) ? size.plan : undefined
   return {
@@ -226,7 +209,6 @@ async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatS
     resize: {
       method: size.method,
       masterSize: master,
-      ...(look ? { look } : {}),
       ...(planned?.scene ? { scene: planned.scene } : {}),
       ...(planned?.product && size.method === 'regenerate' ? { product: planned.product } : {}),
       ...(set.protect?.boxes?.length ? { protect: set.protect.boxes } : {}),
@@ -418,6 +400,19 @@ export async function redoWithWords(deps: SendDeps, sizeId: string, words: strin
   return job ?? null
 }
 
+/** The master's own words, read by the planner off a finished design (owner, UAT 2026-12-06: a poster's type was
+ *  dropped), become the set's line (and its legal, when the set has none) only when the set has no line yet: never over
+ *  the person's words. Our type engine then lays the headline on every size, with the logo from the brand kit as
+ *  before. True when it wrote. */
+export function adoptMasterCopy(d: ProductionDocument, setId: string, read: MasterCopy | undefined): boolean {
+  const set = d.format_sets[setId]
+  const line = read?.line?.trim()
+  if (!set || !line || set.copy?.line?.trim()) return false
+  const legal = read?.legal?.trim()
+  set.copy = { ...set.copy, line: line.slice(0, 200), ...(legal && !set.copy?.legal?.trim() ? { legal: legal.slice(0, 600) } : {}) }
+  return true
+}
+
 /** The plan landed: each size still waiting on it gets its plan and is sent with it. */
 export async function landSizePlan(deps: SendDeps, job: Job, ctx: { setId: string }, by?: PersonRef) {
   const plan = job.sizePlan
@@ -427,7 +422,10 @@ export async function landSizePlan(deps: SendDeps, job: Job, ctx: { setId: strin
   if (!waiting.length) return
   const asked = askedNotes.get(job.jobId)
   askedNotes.delete(job.jobId)
-  await landUpdate(deps.doc, (x) => { for (const e of waiting) applyPlan(x, job.jobId, e, plan.by, waiting.length === 1 ? asked : undefined) },
+  await landUpdate(deps.doc, (x) => {
+    adoptMasterCopy(x, ctx.setId, plan.masterCopy)
+    for (const e of waiting) applyPlan(x, job.jobId, e, plan.by, waiting.length === 1 ? asked : undefined)
+  },
     landingWhy(deps.doc, job.jobId, `the plan of ${waiting.length} ${waiting.length === 1 ? 'size' : 'sizes'}`))
   for (const e of waiting) void sendSize(deps, ctx.setId, e.sizeId, by).catch((err) => console.warn('the size was not sent', err))
 }

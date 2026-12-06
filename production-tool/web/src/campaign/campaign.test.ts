@@ -16,7 +16,7 @@ import { channelOf, PACKS, planChoices, rowsOf } from './formats'
 import { availableMethods, extendFits, extendSteps, methodFor, methodModels, methodWords, redrawWords, SET_REGENERATE_BELOW, setMethodFor, filled } from './rules'
 import { deliveryInput, deliveryScale, fullPlan } from './delivery'
 import { checksFor, flagged } from './checks'
-import { applySize, lookSibling, placeBoard, setProtect } from './make'
+import { applySize, placeBoard, setProtect } from './make'
 import { SnapshotDocumentStore } from '../doc/store'
 import { keepsPick, onScreen, tilePick } from './pick'
 import { exportSizes, fileName } from './exportZip'
@@ -186,21 +186,6 @@ describe('landing and the Review agent', () => {
     expect(c.subject_safe?.ignored).toBeTruthy()
     expect(flagged({ checks: c })).toBe(false)
     expect(protectedInside({ x: 0, y: 0, w: 486, h: 864 }, SUBJECT)).toBe(false)
-  })
-})
-
-describe('the look a regenerate matches', () => {
-  const made = (id: string, w: number, h: number, o: Partial<Size> = {}) => size({ id, delivery: { width: w, height: h }, aspect: { w, h }, method: 'extend', plate: `sha256:${id.slice(-1).repeat(64)}`, asset: `sha256:${'8'.repeat(64)}`, status: 'ready', ...o })
-  it('is the nearest-shaped size the model drew, never a crop, a size still making, or itself', () => {
-    const me = made('size_01K7C00000000000000000CSM', 1080, 1920, { method: 'regenerate', plate: undefined })
-    const wide = made('size_01K7C00000000000000000CSA', 1920, 1080)
-    const tall = made('size_01K7C00000000000000000CSB', 1080, 1350)
-    const crop = made('size_01K7C00000000000000000CSC', 1080, 1920, { method: 'crop' })
-    const busy = made('size_01K7C00000000000000000CSD', 1080, 1900, { status: 'making' })
-    const d = doc([me, wide, tall, crop, busy])
-    expect(lookSibling(d, me)?.id).toBe(tall.id)
-    expect(lookSibling(doc([me, crop, busy]), me)).toBeUndefined()
-    expect(lookSibling(doc([me]), me)).toBeUndefined()
   })
 })
 
