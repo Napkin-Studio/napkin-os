@@ -7069,6 +7069,34 @@ test('package 63: counts read 1 error / 2 errors, and the headline counts only w
 // Owner rule (2026-12-06): no keep-lock and no ask-first: every change is logged in review.edits and done as told; History can undo.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const DB65 = vm.runInNewContext(`${logicRun}; DeckBooth`) as Record<string, (...a: any[]) => any>
+
+// The same values and fingerprints are in engine/deck/tests/test_slide_edit.py (SHARED_VECTOR): base_sha is one rule, the engine's.
+const SHARED_SHA: [unknown, string][] = [
+  ["The Irish relish that makes Tuesday's tea taste like you tried.", '7aeaa66d2ea7f5cea3c34d1aa7989e8f9b890ba2986852a7be29c9ce42b2cbf7'],
+  [{ text: 'Café crème — 3 in 5 “runners”\nsay so', heading: 'Écoute "oui"' }, 'bf2c898f02217feb13a4547407c1dbf6a10b9d6582ced3bc8c79026c9ff149fc'],
+  [['Where', 'Every high street é \u{1F600}'], 'b807ee3594e99587e794ddcd55603520ce4ed9e693f947083bbbc0db5e75d541'],
+]
+test('editable slides: base_sha is the engine’s rule (canonical JSON, sha256) on a shared test vector, of the part as the page shows it', () => {
+  for (const [v, want] of SHARED_SHA) assert.equal(DB65.fingerprint(v), want, JSON.stringify(v))
+  assert.equal(DB65.canonJson(SHARED_SHA[1][0]), '{"heading":"Écoute \\"oui\\"","text":"Café crème — 3 in 5 “runners”\\nsay so"}')
+  assert.equal(DB65.sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
+  assert.equal(DB65.sha256Hex('a'.repeat(200) + 'é'.repeat(100)), '893e06872eb8ebc60206f060ca7e55cf08bda8cbb71771f785893768c5afd24a', 'more than one block')
+  const f = fixture('done') as Fx
+  assert.equal(DB65.partSha(f, 's04.b0'), '7aeaa66d2ea7', 'the built line')
+  assert.equal(DB65.partSha(f, 's04.b9'), '', 'a part the deck lacks names no version')
+  const mine = { ...f, review: { edits: [{ id: 'ed_1', part: 's04.b0', op: 'words', before: 'x', after: 'A relish for every Tuesday.', by: 'human:ana', at: 't' }] } }
+  assert.equal(DB65.partSha(mine, 's04.b0'), 'e6cac1d4d21c', 'the person’s own words over the built line: what they see')
+  // the document's schema takes what the three packages write: a source attached, a rewrite by the Deck agent, the notes, a slide made again, its undo
+  const rv = { edits: [
+    { id: 'ed_a', part: 's04.b0', op: 'words', before: 'x', after: 'x', refs: ['brief:objectives'], base_sha: '7aeaa66d2ea7', note: '', by: 'human:ana', at: 't' },
+    { id: 'rw_b', part: 's04.b0', op: 'rewrite', before: 'x', after: 'y', refs: ['f_1'], base_sha: '7aeaa66d2ea7', note: 'warmer', by: 'agent:deck', asked_by: 'human:ana', at: 't' },
+    { id: 'ed_c', part: 's04.notes', op: 'words', before: '', after: 'Say it.', base_sha: '', note: '', by: 'human:ana', at: 't' },
+    { id: 'ed_20261206100000000_4', part: 's04', op: 'slide_again', before: 'T', after: '', base_sha: '', note: '', by: 'human:ana', at: 't' },
+    { id: 'ed_20261206110000_5', part: 's04', op: 'undo', undoes: 'ed_20261206100000000_4', before: '', after: 'T', base_sha: '', note: '', by: 'human:ana', at: 't' }] }
+  assert.deepEqual(validateSchema(rv, schema.properties.review as Schema), [])
+  assert.notDeepEqual(validateSchema({ edits: [{ ...rv.edits[0], base_sha: '2026-12-06T09:00:00' }] }, schema.properties.review as Schema), [], 'a base_sha is hex or empty')
+  assert.notDeepEqual(validateSchema({ edits: [{ ...rv.edits[0], refs: 'brief:objectives' }] }, schema.properties.review as Schema), [])
+})
 type Edit65 = { id: string; part: string; op: string; before: string; after: string; base_sha: string; note: string; by: string; at: string; undoes?: string; refs?: string[] }
 const edits65 = (w: { obj: Record<string, unknown> }) => ((w.obj.review as { edits: Edit65[] }).edits)
 
@@ -7091,14 +7119,15 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   assert.deepEqual(plain(DB65.builtPart(sl, 's04.b0')), { kind: 'block', label: 'Line', text: built, refs: ['brief:single_minded_proposition'], basis: 'sourced', chart: false })
   assert.equal(DB65.builtPart(sl, 's04.b9'), null, 'a part the deck does not hold')
   const one = DB65.editPatch(f, 's04.b0', 'words', { before: built, after: '  A relish  for every Tuesday. ' }, 'human:ana', 't1', 'ed_1')
-  assert.deepEqual(plain(one), { review: { edits: [{ id: 'ed_1', part: 's04.b0', op: 'words', before: built, after: 'A relish for every Tuesday.', base_sha: '', note: '', by: 'human:ana', at: 't1' }] } })
+  assert.deepEqual(plain(one), { review: { edits: [{ id: 'ed_1', part: 's04.b0', op: 'words', before: built, after: 'A relish for every Tuesday.', base_sha: '7aeaa66d2ea7', note: '', by: 'human:ana', at: 't1' }] } })
+  assert.equal(one.review.edits[0].base_sha, SHARED_SHA[0][1].slice(0, 12), 'base_sha: the fingerprint of the words the person saw, one rule with the engine')
   assert.equal(DB65.editPatch(f, 's04.b0', 'words', { before: built, after: built }, 'human:ana', 't', 'ed_x'), null, 'unchanged words write nothing')
   assert.equal(DB65.editPatch(f, 's04.b0', 'words', { before: built, after: '  ' }, 'human:ana', 't', 'ed_x'), null, 'a line is never emptied')
   assert.equal(DB65.editPatch(f, 's04.picture', 'words', { after: 'x' }, 'human:ana', 't', 'ed_x'), null, 'a picture is not a text part')
   const f1 = { ...f, review: one.review, deck: { ...f.deck, meta: { ...(f.deck.meta as object), sha256: 'b'.repeat(64) } } }
   const two = DB65.editPatch(f1, 's04.b0', 'words', { before: 'A relish for every Tuesday.', after: 'Tuesday tea, up 23% in joy.' }, 'human:ana', 't2', 'ed_2')
   assert.equal(two.review.edits.length, 2, 'append only: the earlier entry stays')
-  assert.equal(two.review.edits[1].base_sha, 'b'.repeat(64), 'made against the built deck’s hash when the deck says it')
+  assert.equal(two.review.edits[1].base_sha, 'e6cac1d4d21c', 'made against the words the person saw (their own, after ed_1), never a deck-wide hash')
   const f2 = { ...f1, review: two.review }
   assert.equal(DB65.partNow(f2, 's04.b0').text, 'Tuesday tea, up 23% in joy.', 'latest wins')
   let m = DB65.model(f2, DB65.parseRef('part:s04.b0'))!
@@ -7108,7 +7137,7 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   assert.deepEqual(plain(m.history.map((r: { did: string; undo: boolean }) => [r.did, r.undo])), [['Changed the words', true], ['Changed the words', false]], 'newest first; undo on the newest')
   assert.deepEqual(plain(DB65.editedSlides(f2)), { s04: true })
   const u = DB65.undoPatch(f2, 's04.b0', built, 'human:ana', 't3', 'ed_3')
-  assert.deepEqual(plain(u.review.edits[2]), { id: 'ed_3', part: 's04.b0', op: 'undo', before: 'Tuesday tea, up 23% in joy.', after: 'A relish for every Tuesday.', base_sha: 'b'.repeat(64), note: '', by: 'human:ana', at: 't3', undoes: 'ed_2' })
+  assert.deepEqual(plain(u.review.edits[2]), { id: 'ed_3', part: 's04.b0', op: 'undo', before: 'Tuesday tea, up 23% in joy.', after: 'A relish for every Tuesday.', base_sha: '0500a5220ef0', note: '', by: 'human:ana', at: 't3', undoes: 'ed_2' })
   const f3 = { ...f1, review: u.review }
   assert.equal(DB65.partNow(f3, 's04.b0').text, 'A relish for every Tuesday.')
   const back = { ...f1, review: DB65.undoPatch(f3, 's04.b0', built, 'h', 't4', 'ed_4').review }
@@ -7128,13 +7157,13 @@ test('package 65: Write it again is one ask at a time per line, carries the line
   const f = fixture('done') as Fx
   const ask = DB65.rewritePatch(f, 's04.b0', '  fewer   words ', 'human:ana', 't1', 'rw_1')
   assert.deepEqual(plain(ask.review.rewrites), [{ id: 'rw_1', part: 's04.b0', before: "The Irish relish that makes Tuesday's tea taste like you tried.", refs: ['brief:single_minded_proposition'],
-    slide: "Tuesday's tea, but you tried.", base_sha: '', by: 'human:ana', at: 't1', note: 'fewer words' }])
+    slide: "Tuesday's tea, but you tried.", base_sha: '7aeaa66d2ea7', by: 'human:ana', at: 't1', note: 'fewer words' }])
   const f1 = { ...f, review: ask.review }
   assert.equal(DB65.rewriteOf(f1, 's04.b0').status, 'waiting')
   assert.equal(DB65.rewritePatch(f1, 's04.b0', '', 'h', 't', 'rw_2'), null, 'one at a time while it waits')
   assert.deepEqual(plain(DB65.rewritesToRecord(f1)), [])
   const done = { ...f1, run: { ...(f.run as object), human: { rewrites: { rw_1: { status: 'done', after: 'Tuesday tea that tastes like you tried.', part: 's04.b0' } } } } }
-  assert.deepEqual(plain(DB65.rewritesToRecord(done)), [{ id: 'rw_1', part: 's04.b0', op: 'rewrite', before: "The Irish relish that makes Tuesday's tea taste like you tried.", after: 'Tuesday tea that tastes like you tried.', base_sha: '', note: 'fewer words', by: 'agent:deck', at: 't1' }])
+  assert.deepEqual(plain(DB65.rewritesToRecord(done)), [{ id: 'rw_1', part: 's04.b0', op: 'rewrite', before: "The Irish relish that makes Tuesday's tea taste like you tried.", after: 'Tuesday tea that tastes like you tried.', base_sha: '7aeaa66d2ea7', note: 'fewer words', by: 'agent:deck', at: 't1' }])
   assert.deepEqual(plain(DB65.rewritesToRecord({ ...done, review: { ...done.review, edits: DB65.rewritesToRecord(done) } })), [], 'recorded once')
   const refused = { ...f1, run: { human: { rewrites: { rw_1: { status: 'refused', message: 'the new words dropped 23, so the line stays as it is' } } } } }
   assert.deepEqual(plain(DB65.rewriteOf(refused, 's04.b0')), { id: 'rw_1', status: 'refused', message: 'the new words dropped 23, so the line stays as it is', note: 'fewer words' })
@@ -7218,6 +7247,44 @@ test('package 65: a click on a statement of the big slide opens its view in the 
   assert.equal(t.host.inert, true, 'inert again in Full screen')
 })
 
+test('packages 65, 66, 67 together: one dispatcher for the big slide: a picture, a part, the slide, the title bar; outside or Esc goes back one level', async () => {
+  const t = await partPage()
+  const figure = { tagName: 'FIGURE', getAttribute: (k: string) => (k === 'data-slot' ? 'picture' : k === 'data-part' ? 's04.picture' : null) }
+  const press = (path: unknown[]) => t.p.m.docFire('click', { target: t.host, composedPath: () => path })
+  const off = (hit: string) => t.p.m.docFire('click', { target: { closest: (q: string) => (q === hit ? {} : null) } })
+  // the innermost thing pressed wins: a picture inside a part is the picture's (its data-part is a slot, not a line)
+  press([{ tagName: 'IMG', getAttribute: () => null }, figure, t.el, t.host])
+  assert.equal(boothViewOf(t.h())?.[1], 'picture', 'a picture opens the picture view (66)')
+  assert.match(crumbOf(boothCol(t.h())), /^\|← Deck\|›\|Slide 4\|›\|/, 'its crumb: ← Deck › Slide 4 › the picture')
+  assert.ok(boothCol(t.h()).includes('<button type="button" class="plink" data-sel="slide:s04"'), 'the crumb’s slide is a way back to the slide')
+  off('main.review')   // a press on nothing in particular: back one level, to the picture's slide
+  assert.equal(boothViewOf(t.h())?.[1], 'slide', 'a picture goes back to its slide')
+  press([figure, t.host])
+  t.p.m.key('Escape', {})
+  assert.equal(boothViewOf(t.h())?.[1], 'slide', 'Esc too: one level, to the slide')
+  press([figure, t.host])
+  t.p.m.click({ sel: 'slide:s04' })
+  assert.equal(boothViewOf(t.h())?.[1], 'slide', 'the crumb’s slide')
+  // a line (65), then the slide around it (67), then the title bar (67)
+  t.clickPart()
+  assert.equal(boothViewOf(t.h())?.[1], 'part')
+  t.clickSlide()
+  assert.equal(boothViewOf(t.h())?.[1], 'slide')
+  press([figure, t.host])
+  t.clickPart()
+  assert.equal(boothViewOf(t.h())?.[1], 'part', 'a part after a picture: the picture view lets go')
+  off('.rhead,#rslide,#rstage')
+  assert.equal(boothViewOf(t.h())?.[1], 'slide', 'the title bar opens the slide view')
+  off('main.review')
+  assert.equal(boothViewOf(t.h()), null, 'from the slide, back one level is the whole deck')
+  off('#booth,#boothEdge,nav.rail,.notes,.rtools,#toast,.toast,input,textarea,select,label,a,summary,[contenteditable],dialog,[role="dialog"],[role="menu"],[role="region"]')
+  assert.equal(boothViewOf(t.h()), null)
+  // one listener for the stage: the three packages' own were folded into it
+  assert.equal((html.match(/function stageDispatch\(/g) || []).length, 1)
+  assert.equal(/function picStageClick|function stageClick\(/.test(html), false, 'no second stage listener to fight it')
+  assert.equal((html.match(/document\.addEventListener\('click'/g) || []).length, 1, 'one click listener on the page')
+})
+
 test('package 65: Edit writes on the slide; Done saves one words entry by the person; Undo appends an undo; Esc cancels; a click elsewhere saves', async () => {
   const t = await partPage()
   t.p.m.win.clan = { ...(t.p.m.win.clan as object), me: () => Promise.resolve({ id: 'ana' }) }
@@ -7243,7 +7310,7 @@ test('package 65: Edit writes on the slide; Done saves one words entry by the pe
   assert.equal(w.action, 'edit s04.b0')
   const [e] = edits65(w)
   assert.match(e.id, /^ed_[a-z0-9]+_\d+$/)
-  assert.deepEqual({ ...e, id: '', at: '' }, { id: '', part: 's04.b0', op: 'words', before: t.built, after: 'A relish for every Tuesday.', base_sha: '', note: '', by: 'human:ana', at: '' }, 'by human:<id>')
+  assert.deepEqual({ ...e, id: '', at: '' }, { id: '', part: 's04.b0', op: 'words', before: t.built, after: 'A relish for every Tuesday.', base_sha: '7aeaa66d2ea7', note: '', by: 'human:ana', at: '' }, 'by human:<id>')
   assert.equal(t.attrs.contenteditable, undefined, 'the line is a line again')
   // the person's words show at once: on the slide, in the Booth, with the Changed since built chip
   v = boothViewOf(t.h())!
@@ -7257,7 +7324,7 @@ test('package 65: Edit writes on the slide; Done saves one words entry by the pe
   t.p.m.click({ partUndo: 's04.b0' })
   const u = edits65(t.p.m.writes.at(-1)!)
   assert.equal(u.length, 2, 'append only')
-  assert.deepEqual({ ...u[1], id: '', at: '' }, { id: '', part: 's04.b0', op: 'undo', before: 'A relish for every Tuesday.', after: t.built, base_sha: '', note: '', by: 'human:ana', at: '', undoes: e.id })
+  assert.deepEqual({ ...u[1], id: '', at: '' }, { id: '', part: 's04.b0', op: 'undo', before: 'A relish for every Tuesday.', after: t.built, base_sha: 'e6cac1d4d21c', note: '', by: 'human:ana', at: '', undoes: e.id })
   assert.equal(t.el.textContent, t.built, 'the slide shows the built words again')
   assert.equal(boothViewOf(t.h())![2].includes('Changed since built'), false)
   // Esc puts back what was there and writes nothing
@@ -7316,7 +7383,7 @@ test('package 65: Write it again asks the Deck agent with a note; the answer lan
   const w = t.p.m.writes.at(-1)!
   assert.equal(w.action, 'write a line again: s04.b0')
   const [ask] = (w.obj.review as { rewrites: Record<string, unknown>[] }).rewrites
-  assert.deepEqual({ ...ask, id: '', at: '' }, { id: '', part: 's04.b0', before: t.built, refs: ['brief:single_minded_proposition'], slide: "Tuesday's tea, but you tried.", base_sha: '', by: 'human:you', at: '', note: 'warmer, fewer words' })
+  assert.deepEqual({ ...ask, id: '', at: '' }, { id: '', part: 's04.b0', before: t.built, refs: ['brief:single_minded_proposition'], slide: "Tuesday's tea, but you tried.", base_sha: '7aeaa66d2ea7', by: 'human:you', at: '', note: 'warmer, fewer words' })
   assert.deepEqual(validateSchema({ rewrites: [ask] }, schema.properties.review as Schema), [], 'the ask is what the document’s schema takes (review.rewrites)')
   assert.notDeepEqual(validateSchema({ rewrites: [{ ...ask, part: 's04.picture' }] }, schema.properties.review as Schema), [], 'a picture is not a line to write again')
   v = boothViewOf(t.h())!

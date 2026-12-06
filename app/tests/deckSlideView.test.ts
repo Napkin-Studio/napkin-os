@@ -84,7 +84,7 @@ test('Move to appendix and Bring back: the person\'s move, the latest per slide 
 test('Make this slide again: a slide_again entry with the note; the build\'s record says before and after; Undo takes back the latest', () => {
   const d = doc()
   const p = S.againPatch(d, 's02', '  Make it warmer  ', BY, AT)
-  assert.deepEqual(plain(p), { review: { edits: [{ id: 'ed_20261206100000000_1', part: 's02', op: 'slide_again', before: 'People keep jars', after: '', base_sha: '2026-12-06T09:00:00', note: 'Make it warmer', by: BY, at: AT }] } })
+  assert.deepEqual(plain(p), { review: { edits: [{ id: 'ed_20261206100000000_1', part: 's02', op: 'slide_again', before: 'People keep jars', after: '', base_sha: '', note: 'Make it warmer', by: BY, at: AT }] } })
   assert.equal(S.againPatch(d, 's09', '', BY, AT), null)
   const asked = doc({ review: p.review })
   assert.deepEqual(plain(S.againRows(asked, 's02')), { rows: [{ id: 'ed_20261206100000000_1', note: 'Make it warmer', by: BY, at: AT, status: 'waiting', message: '', before: {}, after: {}, undone: false }], undoable: '' })
@@ -92,7 +92,8 @@ test('Make this slide again: a slide_again entry with the note; the build\'s rec
   asked.deck.meta.slide_again = [{ id: 'ed_20261206100000000_1', slide: 's02', status: 'done', message: 'Written again', before: { b1: 'Old' }, after: { b1: 'New' }, applied: 1, undone: false }]
   assert.equal(S.againRows(asked, 's02').undoable, 'ed_20261206100000000_1')
   const u = S.undoAgainPatch(asked, 's02', BY, '2026-12-06T11:00:00Z').review.edits
-  assert.deepEqual(plain(u[1]), { id: 'ed_20261206110000_2', part: 's02', op: 'undo', before: '', after: '', base_sha: '2026-12-06T09:00:00', note: 'Make this slide again, undone', by: BY, at: '2026-12-06T11:00:00Z' })
+  assert.deepEqual(plain(u[1]), { id: 'ed_20261206110000_2', part: 's02', op: 'undo', undoes: 'ed_20261206100000000_1', before: '', after: 'People keep jars', base_sha: '', note: 'Make this slide again, undone', by: BY, at: '2026-12-06T11:00:00Z' },
+    'an undo names its entry and puts back its before, as every undo of review.edits does (slide_edit, slide_level); a whole slide names no version')
   const undone = doc({ review: { edits: u }, deck: asked.deck })
   assert.equal(S.againRows(undone, 's02').rows[0].undone, true)
   assert.equal(S.againRows(undone, 's02').undoable, '')
@@ -103,11 +104,11 @@ test('the speaker notes by hand: a words entry on sNN.notes with what was there;
   assert.deepEqual(plain(S.notesNow(d, 's02')), { text: 'Say it plainly.', mine: false, entry: '' })
   assert.equal(S.notesPatch(d, 's02', 'Say it plainly.', BY, AT), null, 'unchanged: nothing written')
   const p = S.notesPatch(d, 's02', 'Open on the jar.\nThen the figure.', BY, AT)
-  assert.deepEqual(plain(p.review.edits), [{ id: 'ed_20261206100000000_1', part: 's02.notes', op: 'words', before: 'Say it plainly.', after: 'Open on the jar.\nThen the figure.', base_sha: '2026-12-06T09:00:00', note: '', by: BY, at: AT }])
+  assert.deepEqual(plain(p.review.edits), [{ id: 'ed_20261206100000000_1', part: 's02.notes', op: 'words', before: 'Say it plainly.', after: 'Open on the jar.\nThen the figure.', base_sha: '', note: '', by: BY, at: AT }])
   const mine = doc({ review: p.review })
   assert.deepEqual(plain(S.notesNow(mine, 's02')), { text: 'Open on the jar.\nThen the figure.', mine: true, entry: 'ed_20261206100000000_1' })
   const u = S.undoNotesPatch(mine, 's02', BY, AT).review.edits[1]
-  assert.deepEqual(plain([u.part, u.op, u.before, u.after]), ['s02.notes', 'undo', 'Open on the jar.\nThen the figure.', 'Say it plainly.'])
+  assert.deepEqual(plain([u.part, u.op, u.undoes, u.before, u.after, u.base_sha]), ['s02.notes', 'undo', 'ed_20261206100000000_1', 'Open on the jar.\nThen the figure.', 'Say it plainly.', ''])
   assert.equal(S.notesNow(doc({ review: { edits: [...p.review.edits, u] } }), 's02').text, 'Say it plainly.')
 })
 

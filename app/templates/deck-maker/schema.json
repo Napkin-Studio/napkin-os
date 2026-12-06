@@ -3262,6 +3262,24 @@
                     }
                   }
                 }
+              },
+              "notes_person": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "edit",
+                  "at"
+                ],
+                "properties": {
+                  "edit": {
+                    "type": "string",
+                    "description": "The id of the review.edits entry that last changed these words."
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                },
+                "description": "Package 64/67: the speaker notes as a person wrote them in the slide view (slide_edit's stamp)."
               }
             }
           }
@@ -4154,7 +4172,7 @@
         "edits": {
           "type": "array",
           "maxItems": 500,
-          "description": "Package 64 (editable Deck slides): the person's changes on built slides, an append-only log in the order they were made. The engine applies every entry on each build, in order (the latest on a part wins), after the stages and before the layout plan, the lean cut, the repair loop and the checks, and stamps the words person {edit, at} on the slide. part is render_web's data-part (s04.title, s04.b2, s04.b2.i3, s04 for slide_again); op words or rewrite sets the part to after, slide_again sets the slide's title and blocks from after, undo puts back what the part held before the entry named in undoes (an undo is a new entry: nothing is deleted). base_sha is the first 12 or more hex of the sha256 of the part's value as the person saw it (canonical JSON: keys sorted, no spaces); an entry made on words the slide no longer holds is skipped and said on meta.needs_you. Written by the app.",
+          "description": "Package 64 (editable Deck slides): the person's changes on built slides, an append-only log in the order they were made. The engine applies every entry on each build, in order (the latest on a part wins), after the stages and before the layout plan, the lean cut, the repair loop and the checks, and stamps the words person {edit, at} on the slide. part is render_web's data-part (s04.title, s04.b2, s04.b2.i3, s04 for slide_again, s04.notes for the speaker notes); op words or rewrite sets the part to after, slide_again sets the slide's title and blocks from after, undo puts back what the part held before the entry named in undoes (an undo is a new entry: nothing is deleted). base_sha is the first 12 or more hex of the sha256 of the part's value as the person saw it (canonical JSON: keys sorted, no spaces); an entry made on words the slide no longer holds is skipped and said on meta.needs_you. Written by the app.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -4167,7 +4185,7 @@
             "properties": {
               "id": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
               },
               "part": {
                 "type": [
@@ -4195,7 +4213,8 @@
                   "string",
                   "null"
                 ],
-                "pattern": "^[0-9a-f]{12,64}$"
+                "pattern": "^([0-9a-f]{12,64})?$",
+                "description": "The first 12 or more hex of the sha256 of the part's value as the person saw it (canonical JSON, keys sorted, no spaces; the page and slide_edit.fingerprint share the rule). Empty for a whole-slide or speaker-notes entry, which names no version."
               },
               "note": {
                 "type": [
@@ -4209,7 +4228,7 @@
                   "string",
                   "null"
                 ],
-                "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
               },
               "by": {
                 "type": "string",
@@ -4218,6 +4237,21 @@
               "at": {
                 "type": "string",
                 "minLength": 1
+              },
+              "refs": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Package 65: the sources a words entry attaches to its part (Attach a source), or the refs a rewrite carries over from its line. The engine attaches them to the part; an undo takes them back."
+              },
+              "asked_by": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "Package 65: on a rewrite entry (by agent:deck), the person who asked for the line to be written again."
               }
             }
           }
@@ -4324,7 +4358,7 @@
                 "enum": [
                   "parts",
                   "redraw",
-                    null
+                  null
                 ]
               },
               "source": {
@@ -4334,7 +4368,7 @@
                   "upload",
                   "generated",
                   "version",
-                    null
+                  null
                 ]
               },
               "key": {
@@ -4394,7 +4428,7 @@
               },
               "base_sha": {
                 "type": "string",
-                "maxLength": 80
+                "pattern": "^([0-9a-f]{12,64})?$"
               },
               "by": {
                 "type": "string",

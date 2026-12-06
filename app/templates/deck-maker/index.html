@@ -4191,6 +4191,80 @@ var DeckBooth = (function () {
     return out;
   }
   function itemText(it) { return isObj(it) ? str(it.text) : Array.isArray(it) ? (L.blockLines({ items: [it] })[0] || '') : str(it); }
+  // ── one rule for base_sha, the engine's (slide_edit.fingerprint): the first 12 hex of the sha256 of the part's value as the person saw
+  // it (the built value, with their own words over it), as canonical JSON: keys sorted, no spaces, non-ASCII as is (Python's json.dumps
+  // with sort_keys=True, separators=(',', ':'), ensure_ascii=False). The engine refuses, in words, an entry whose part holds other words.
+  var SHA_K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  var SHA_H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  function utf8(s) {
+    if (typeof TextEncoder === 'function') return new TextEncoder().encode(s);
+    var u = unescape(encodeURIComponent(s)), out = [];
+    for (var i = 0; i < u.length; i++) out.push(u.charCodeAt(i));
+    return out;
+  }
+  /** The sha256 of a text's UTF-8 bytes, as 64 hex digits (synchronous: an entry is written in the click that makes it). */
+  function sha256Hex(s) {
+    var b = utf8(str(s)), n = b.length, w = [], i, r = function (x, k) { return (x >>> k) | (x << (32 - k)); };
+    for (i = 0; i < (((n + 9 + 63) >> 6) << 4); i++) w[i] = 0;
+    for (i = 0; i < n; i++) w[i >> 2] |= b[i] << (24 - (i % 4) * 8);
+    w[n >> 2] |= 0x80 << (24 - (n % 4) * 8);
+    w[w.length - 1] = (n * 8) >>> 0; w[w.length - 2] = Math.floor(n / 536870912);
+    var h = SHA_H.slice(), x = [];
+    for (var o = 0; o < w.length; o += 16) {
+      for (i = 0; i < 64; i++) {
+        x[i] = i < 16 ? w[o + i] | 0 : (x[i - 16] + (r(x[i - 15], 7) ^ r(x[i - 15], 18) ^ (x[i - 15] >>> 3)) + x[i - 7] + (r(x[i - 2], 17) ^ r(x[i - 2], 19) ^ (x[i - 2] >>> 10))) | 0;
+      }
+      var A = h[0], B = h[1], C = h[2], D = h[3], E = h[4], F = h[5], G = h[6], H = h[7];
+      for (i = 0; i < 64; i++) {
+        var t1 = (H + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + ((E & F) ^ (~E & G)) + SHA_K[i] + x[i]) | 0, t2 = ((r(A, 2) ^ r(A, 13) ^ r(A, 22)) + ((A & B) ^ (A & C) ^ (B & C))) | 0;
+        H = G; G = F; F = E; E = (D + t1) | 0; D = C; C = B; B = A; A = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + A) | 0; h[1] = (h[1] + B) | 0; h[2] = (h[2] + C) | 0; h[3] = (h[3] + D) | 0; h[4] = (h[4] + E) | 0; h[5] = (h[5] + F) | 0; h[6] = (h[6] + G) | 0; h[7] = (h[7] + H) | 0;
+    }
+    return h.map(function (v) { return ('00000000' + (v >>> 0).toString(16)).slice(-8); }).join('');
+  }
+  /** Canonical JSON: keys sorted, no spaces, non-ASCII as is (JSON.stringify escapes as Python's json.dumps does for words). */
+  function canonJson(v) {
+    if (Array.isArray(v)) return '[' + v.map(canonJson).join(',') + ']';
+    if (isObj(v)) return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + canonJson(v[k]); }).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  /** The fingerprint of a value (slide_edit.fingerprint): the full sha256 hex of its canonical JSON; base_sha is its first 12 digits. */
+  function fingerprint(v) { return sha256Hex(canonJson(v)); }
+  var BLOCK_KEYS = ['text', 'title', 'from', 'to', 'lines', 'answer'];
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  /** What a part holds in the built deck, as slide_edit.value_of reads it; undefined when the slide has no such part. */
+  function builtValue(slide, pid) {
+    var p = parsePart(pid);
+    if (!p || !isObj(slide)) return undefined;
+    if (p.kind === 'title') return own(slide, 'title') ? slide.title : '';
+    var b = arr(slide.blocks)[p.b];
+    if (!isObj(b)) return undefined;
+    if (p.kind === 'block') {
+      var got = {}, ks = BLOCK_KEYS.filter(function (k) { return own(b, k); });
+      ks.forEach(function (k) { got[k] = b[k]; });
+      return ks.length === 1 && ks[0] === 'text' ? b.text : got;
+    }
+    var sq = Array.isArray(b.items) ? b.items : Array.isArray(b.rows) ? b.rows : null, it = sq ? sq[p.i] : undefined;
+    if (!sq || p.i >= sq.length) return undefined;
+    if (isObj(it)) { if (!own(it, 'heading')) return own(it, 'text') ? it.text : ''; var o = { heading: it.heading }; if (own(it, 'text')) o.text = it.text; return o; }
+    return it;
+  }
+  /** A value with a words entry's words set on it, as slide_edit._set leaves it. */
+  function withWords(v, text) {
+    if (Array.isArray(v)) return v.length ? v.slice(0, -1).concat([text]) : [text];
+    if (isObj(v)) { var o = Object.assign({}, v); o.text = text; return o; }
+    return text;
+  }
+  /** The part's value as the person sees it (the built value, their own words over it) and its base_sha ('' for a part the deck lacks). */
+  function partValue(data, pid) {
+    var p = parsePart(pid), v = p ? builtValue(deckOf(data).slides[p.slide], pid) : undefined, now = p ? partNow(data, pid) : null;
+    return v === undefined ? undefined : now.text != null ? withWords(v, now.text) : v;
+  }
+  function partSha(data, pid) { var v = partValue(data, pid); return v === undefined ? '' : fingerprint(v).slice(0, 12); }
   /** What a part says in the built deck and what it rests on: { kind, label, text, refs, basis, chart }; null when the slide has no such part. */
   function builtPart(slide, pid) {
     var p = parsePart(pid);
@@ -4221,16 +4295,16 @@ var DeckBooth = (function () {
     var list = editsOf(data).filter(function (e) { return e.part === pid; }), byId = {}, text = null, refs = [];
     list.forEach(function (e) {
       byId[e.id] = e;
-      if (e.op === 'undo') { var u = byId[str(e.undoes)]; text = typeof e.after === 'string' ? e.after : u ? str(u.before) : text; }
-      else if (e.op === 'words' || e.op === 'rewrite') text = str(e.after);
+      if (e.op === 'undo') {
+        var u = byId[str(e.undoes)];
+        text = typeof e.after === 'string' ? e.after : u ? str(u.before) : text;
+        if (u) refs = refs.filter(function (r) { return arr(u.refs).indexOf(r) < 0; });   // as the engine does: its sources go with it
+        return;
+      }
+      if (e.op === 'words' || e.op === 'rewrite') text = str(e.after);
       arr(e.refs).forEach(function (r) { if (typeof r === 'string' && refs.indexOf(r) < 0) refs.push(r); });
     });
     return { list: list, text: text, refs: refs, last: list.length ? list[list.length - 1] : null };
-  }
-  /** The built deck's hash the page edits against (base_sha); '' when the deck does not say it (the engine then cannot refuse a stale edit). */
-  function deckSha(data) {
-    var dk = isObj(data) && isObj(data.deck) ? data.deck : {}, m = isObj(dk.meta) ? dk.meta : {};
-    return str(m.sha256 || m.base_sha || dk.base_sha || '');
   }
   /**
    * The patch that appends one entry to review.edits: { review: { edits: [...the document's, entry] } }. o: { before, after, note, refs, undoes }.
@@ -4240,7 +4314,9 @@ var DeckBooth = (function () {
     o = isObj(o) ? o : {};
     if (!parsePart(pid) || !OPS[op] || !/^[A-Za-z0-9_.:-]{1,80}$/.test(str(id))) return null;
     var refs = arr(o.refs).filter(function (r) { return typeof r === 'string' && r.length > 0 && r.length <= 200; });
-    var e = { id: str(id), part: pid, op: op, before: str(o.before), after: cleanLine(o.after), base_sha: deckSha(data), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
+    var pv = partValue(data, pid);   // what the person saw: base_sha is its fingerprint, and a words entry's before is it, as the deck holds it
+    var e = { id: str(id), part: pid, op: op, before: op !== 'undo' && typeof pv === 'string' && cleanLine(pv) === cleanLine(o.before) ? pv : str(o.before), after: cleanLine(o.after),
+      base_sha: partSha(data, pid), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
     if (!e.after || e.after.length > LINE_MAX) return null;
     if (op === 'words' && e.after === cleanLine(e.before) && !refs.length) return null;
     if (op === 'undo') { if (!o.undoes) return null; e.undoes = str(o.undoes); }
@@ -4278,7 +4354,7 @@ var DeckBooth = (function () {
     var now = partNow(data, pid), text = cleanLine(now.text != null ? now.text : bp.text);
     if (!text || text.length > LINE_MAX) return null;
     var ask = { id: str(id), part: pid, before: text, refs: bp.refs.concat(now.refs).filter(function (r, i, a) { return typeof r === 'string' && a.indexOf(r) === i; }),
-      slide: cleanLine(sl.title), base_sha: deckSha(data), by: str(by), at: str(at) };
+      slide: cleanLine(sl.title), base_sha: partSha(data, pid), by: str(by), at: str(at) };
     if (cleanLine(note)) ask.note = cleanLine(note).slice(0, 600);
     var rv = isObj(data.review) ? data.review : {};
     return { review: { rewrites: arr(rv.rewrites).concat([ask]) } };
@@ -4365,7 +4441,8 @@ var DeckBooth = (function () {
 
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS,
     parsePart: parsePart, builtPart: builtPart, partNow: partNow, editPatch: editPatch, undoPatch: undoPatch, rewritePatch: rewritePatch, rewriteOf: rewriteOf,
-    rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf };
+    rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf,
+    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha };
 })();
 
 // ── package 67: the slide view's whole-slide actions (Make this slide again, Move to appendix, Built from, Why, Layout, notes) ──────
@@ -4397,8 +4474,9 @@ var DeckSlide = (function () {
   function editsOf(data) { return arr(reviewOf(data).edits).filter(isObj); }
   function movesOf(data) { return arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }); }
   function newId(kind, at, n) { return kind + '_' + str(at).replace(/\D/g, '').slice(0, 17) + '_' + n; }
-  /** What an edit is made against: the build the page shows (deck.meta.built_at). */
-  function base(data) { return str(deckOf(data).meta.built_at); }
+  /** A whole-slide or notes entry names no version (base_sha ''): the slide's blocks and notes after the lean cut and the repair loop are
+   *  not what the engine sees when it applies them; a slide that changed is found by its title (slide_level), notes are done as told. */
+  function base() { return ''; }
   function okWho(by, at) { return /^human:\S+$/.test(str(by)) && !!str(at).trim(); }
 
   // ── Move to appendix / Bring back ──
@@ -4448,7 +4526,10 @@ var DeckSlide = (function () {
     var undos = 0, rows = [];
     editsOf(data).forEach(function (e) {
       if (e.part !== sid) return;
-      if (e.op === 'undo') { for (var i = rows.length - 1; i >= 0; i--) if (!rows[i].undone) { rows[i].undone = true; break; } undos++; return; }
+      if (e.op === 'undo') {   // the one it names (undoes); from an older page that named none, the latest still in force
+        for (var i = rows.length - 1; i >= 0; i--) if (!rows[i].undone && (!e.undoes || rows[i].id === str(e.undoes))) { rows[i].undone = true; break; }
+        undos++; return;
+      }
       if (e.op !== 'slide_again') return;
       var r = recs[e.id] || {};
       rows.push({ id: str(e.id), note: str(e.note), by: e.by, at: e.at, status: r.status || 'waiting', message: str(r.message), before: isObj(r.before) ? r.before : {},
@@ -4458,11 +4539,12 @@ var DeckSlide = (function () {
     var top = live[live.length - 1];
     return { rows: rows, undoable: top && top.status === 'done' ? top.id : '' };
   }
-  /** Undo the latest Make this slide again still in force: an undo entry on the whole slide. */
+  /** Undo the latest Make this slide again still in force: an undo entry on the whole slide that names it (undoes) and puts back its before. */
   function undoAgainPatch(data, sid, by, at) {
-    if (!againRows(data, sid).undoable || !okWho(by, at)) return null;
-    var list = editsOf(data);
-    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', before: '', after: '', base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }]) } };
+    var top = againRows(data, sid).undoable;
+    if (!top || !okWho(by, at)) return null;
+    var list = editsOf(data), was = list.filter(function (e) { return e.id === top; })[0] || {};
+    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }]) } };
   }
 
   // ── Speaker notes, by hand ──
@@ -4484,7 +4566,7 @@ var DeckSlide = (function () {
     var mine = editsOf(data).filter(function (e) { return e.part === sid + '.notes' && e.op === 'words'; }), last = mine[mine.length - 1];
     if (!last || notesNow(data, sid).entry !== str(last.id) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }]) } };
+    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }]) } };
   }
 
   // ── Built from, Why this slide, Layout ──
