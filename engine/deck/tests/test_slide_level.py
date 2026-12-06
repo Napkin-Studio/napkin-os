@@ -195,3 +195,13 @@ def test_the_server_passes_the_whole_slide_actions_as_a_file(tmp_path, monkeypat
     assert json.loads(open(argv[argv.index("--slide-level") + 1]).read()) == review
     s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay"}, cfg), None)
     assert "--slide-level" not in seen[1]
+
+
+def test_an_undo_takes_back_the_ask_it_names_as_every_undo_of_review_edits_does(tmp_path):
+    named = {**_undo("s04"), "undoes": "ed1"}
+    edits = _clean([_again("s04", "T", 1), _again("s04", "T", 2), named], slide_level._clean_edit)
+    rows = slide_level.apply_again({"order": ["s04"], "slides": {"s04": {"title": "T", "blocks": []}}}, edits, tmp_path)
+    assert [(r["id"], r["undone"]) for r in rows] == [("ed1", True), ("ed2", False)], "the one it names, not the latest"
+    old = _clean([_again("s04", "T", 1), _again("s04", "T", 2), _undo("s04")], slide_level._clean_edit)   # an older page named none
+    rows = slide_level.apply_again({"order": ["s04"], "slides": {"s04": {"title": "T", "blocks": []}}}, old, tmp_path)
+    assert [(r["id"], r["undone"]) for r in rows] == [("ed1", False), ("ed2", True)]

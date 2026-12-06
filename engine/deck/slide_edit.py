@@ -2,15 +2,21 @@
 
 The page keeps ``review.edits``, an append-only log, one entry per change a person made or asked for on a built slide::
 
-    {id, part, op: words | rewrite | slide_again | undo, before, after, base_sha, note, by, at, undoes?}
+    {id, part, op: words | rewrite | slide_again | undo, before, after, base_sha, note, by, at, undoes?, refs?, asked_by?}
 
 The runner applies the log here, in order, after stage e and before the layout plan, lean_cap, the repair loop and validate (run_deck,
 just before ``_stamp_pinned``), so every check still reads the person's words. No model is called: what the entry says is what the slide
 says (owner, 2026-12-06: no keep-lock, no ask-first; every change is logged and done as told, an earlier hand edit included).
 
 - ``part`` is the id render_web writes as ``data-part``: ``s04.title``, ``s04.b2`` (block 2 of ``slides.s04.blocks``, from 0),
-  ``s04.b2.i3`` (item 3 of that block's ``items``, or row 3 of a table's ``rows``), ``s04`` (the whole slide, for ``slide_again``).
+  ``s04.b2.i3`` (item 3 of that block's ``items``, or row 3 of a table's ``rows``), ``s04`` (the whole slide, for ``slide_again``),
+  ``s04.notes`` (the slide's speaker notes, written by hand in the slide view: done as told, never checked against the notes the page
+  showed, which hold the points the layout moved there).
   A picture's part is its slot (``s04.picture``): pictures change in the picture panel, so a words entry on one is skipped, said.
+- ``refs`` on a words or rewrite entry (Attach a source; a rewrite carries its line's refs over) are attached to the part: a block's or
+  an item's own ``refs`` (a row or a plain item's block), a title's claim. An undo takes back the refs the entry it names attached.
+- A ``slide_again`` entry without its words (``after`` holds no title or blocks: the slide view's Make this slide again) and an undo of
+  one are slide_level's, which writes the slide again with the model: they are left to it here, neither applied nor said as skipped.
 - ``op`` words (the person's own words) and rewrite (words a rewrite request returned) both set the part to ``after``; slide_again sets
   the slide's ``title`` and ``blocks`` from ``after``; undo puts back what the part held before the entry it names (``undoes``), as a new
   entry: nothing is ever deleted from the log, and undoing an undo puts the words back.
@@ -34,7 +40,8 @@ import re
 
 from .storyline_edit import EditRefused, StaleEdit
 
-__all__ = ["EditRefused", "StaleEdit", "OPS", "parse_part", "value_of", "value_json", "fingerprint", "check_entry", "resolve", "apply_entry", "apply", "needs_lines"]
+__all__ = ["EditRefused", "StaleEdit", "OPS", "parse_part", "value_of", "value_json", "fingerprint", "check_entry", "resolve", "apply_entry", "apply", "needs_lines",
+           "slide_level_entry"]
 
 OPS = ("words", "rewrite", "slide_again", "undo")
 #: The block fields a block part holds (its items and rows are parts of their own).
@@ -43,20 +50,22 @@ BLOCK_KEYS = ("text", "title", "from", "to", "lines", "answer")
 TEXT_MAX = 2000
 #: The fewest hex digits of a base_sha (a shorter one would match too much).
 SHA_MIN = 12
-_ID = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+#: The most refs one entry attaches.
+REFS_MAX = 50
+_ID = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
 _PART = re.compile(r"(s\d{2,3})(?:\.(title|b(\d{1,3})(?:\.i(\d{1,3}))?|[a-z][a-z0-9_]{1,23}))?")
 
 
 def parse_part(part) -> tuple:
-    """``(slide id, kind, block, item)`` of a part id; kind is title, block, item, slide or picture (a slot name). Raises EditRefused."""
+    """``(slide id, kind, block, item)`` of a part id; kind is title, block, item, slide, notes or picture (a slot name). Raises EditRefused."""
     m = _PART.fullmatch(str(part or ""))
     if not m:
         raise EditRefused(f"'{str(part)[:40]}' names no part of a slide")
     sid, rest, bi, ii = m.group(1), m.group(2), m.group(3), m.group(4)
     if rest is None:
         return sid, "slide", None, None
-    if rest == "title":
-        return sid, "title", None, None
+    if rest in ("title", "notes"):
+        return sid, rest, None, None
     if bi is not None:
         return sid, ("item" if ii is not None else "block"), int(bi), (int(ii) if ii is not None else None)
     return sid, "picture", None, None
@@ -105,6 +114,8 @@ def value_of(deck: dict, part: str):
     s, kind, bi, ii = _where(deck, part)
     if kind == "title":
         return s.get("title", "")
+    if kind == "notes":
+        return s.get("notes") or ""
     if kind == "slide":
         return {"title": s.get("title", ""), "blocks": copy.deepcopy(s.get("blocks") or [])}
     b = s["blocks"][bi]
@@ -156,6 +167,13 @@ def check_entry(e) -> dict:
         raise EditRefused(f"edit {eid} names no version of its line it was made on")
     out = {"id": eid, "op": op, "part": part, "base_sha": base, "by": str(e.get("by") or "")[:120], "at": str(e.get("at") or "")[:40],
            "note": str(e.get("note") or "")[:1000]}
+    if e.get("asked_by"):   # a rewrite entry: the Deck agent wrote it (by agent:deck) at this person's ask
+        out["asked_by"] = str(e["asked_by"])[:120]
+    refs = e.get("refs")
+    if refs is not None and op in ("words", "rewrite"):
+        if not isinstance(refs, list) or len(refs) > REFS_MAX or not all(isinstance(r, str) and 0 < len(r) <= 200 for r in refs):
+            raise EditRefused(f"edit {eid}: the sources it attaches must be a list of refs")
+        out["refs"] = list(dict.fromkeys(refs))
     if op == "undo":
         if not _ID.fullmatch(str(e.get("undoes") or "")):
             raise EditRefused(f"edit {eid} undoes no edit")
@@ -196,6 +214,11 @@ def _matches(cur, e: dict) -> bool:
 
 def _set(deck: dict, part: str, after) -> None:
     s, kind, bi, ii = _where(deck, part)
+    if kind == "notes":
+        if not isinstance(after, str):
+            raise EditRefused("speaker notes must be words")
+        s["notes"] = after
+        return
     if kind == "title":
         if not isinstance(after, str) or not after.strip():
             raise EditRefused("a title must be words")
@@ -252,6 +275,8 @@ def resolve(deck: dict, e: dict) -> tuple:
     when the part no longer holds the version the entry was made on, EditRefused when the deck has no such part."""
     part = e["part"]
     cur = value_of(deck, part)
+    if parse_part(part)[1] == "notes":   # the notes are done as told: the page showed them with the points the layout moved there
+        return part, cur
     if not _matches(cur, e) and cur != e.get("after"):
         moved = _sibling(deck, part, e)
         if moved is None:
@@ -272,6 +297,8 @@ def _snapshot(deck: dict, part: str):
     s, kind, bi, ii = _where(deck, part)
     if kind == "title":
         return s.get("title")
+    if kind == "notes":
+        return s.get("notes")
     if kind == "slide":
         return {"title": s.get("title"), "blocks": copy.deepcopy(s.get("blocks") or [])}
     b = s["blocks"][bi]
@@ -285,6 +312,16 @@ def _stamp(deck: dict, part: str, stamp: dict, built, built_value) -> None:
     except EditRefused:   # a later slide_again took the part away: its own blocks carry the stamp
         return
     same = value_of(deck, part) == built_value
+    if kind == "notes":
+        if same:
+            if built is None:
+                s.pop("notes", None)
+            else:
+                s["notes"] = built
+            s.pop("notes_person", None)
+        else:
+            s["notes_person"] = dict(stamp)
+        return
     if kind == "title":
         if same:
             s.pop("title_person", None)
@@ -329,16 +366,65 @@ def _stamp(deck: dict, part: str, stamp: dict, built, built_value) -> None:
         b["person"] = dict(stamp)
 
 
+def slide_level_entry(e) -> bool:
+    """True for a whole-slide entry slide_level acts on rather than this module: a ``slide_again`` without its words (``after`` holds no
+    title or blocks; the slide view's Make this slide again, whose words the model writes at the build). An undo of one is slide_level's too."""
+    if not isinstance(e, dict) or e.get("op") != "slide_again":
+        return False
+    after = e.get("after")
+    return not (isinstance(after, dict) and {"title", "blocks"} & set(after))
+
+
+def _claim_for(s: dict) -> dict:
+    """The title's claim (the one whose words are the title's), made when the slide has none: the refs a person attached to it go there."""
+    t = str(s.get("title") or "").strip()
+    for c in s.get("claims") or []:
+        if isinstance(c, dict) and str(c.get("text") or "").strip() == t:
+            return c
+    c = {"text": t, "refs": [], "basis": "sourced"}
+    s.setdefault("claims", []).append(c)
+    return c
+
+
+def _ref_home(deck: dict, part: str) -> dict | None:
+    """The object a part's attached refs go on: a block, a dict item, a plain item's or a row's block, a title's claim; None for notes."""
+    s, kind, bi, ii = _where(deck, part)
+    if kind == "title":
+        return _claim_for(s)
+    if kind in ("block", "item"):
+        b = s["blocks"][bi]
+        if kind == "item":
+            it = _seq(b)[ii]
+            if isinstance(it, dict):
+                return it
+        return b
+    return None
+
+
+def _attach(deck: dict, part: str, refs: list) -> None:
+    try:
+        home = _ref_home(deck, part)
+    except EditRefused:   # a later slide_again took the part away
+        return
+    if home is None:
+        return
+    have = home.get("refs") if isinstance(home.get("refs"), list) else []
+    home["refs"] = have + [r for r in refs if r not in have]
+
+
 def apply(deck: dict, edits) -> dict:
     """Apply the log ``edits`` to ``deck`` IN PLACE, in order (the latest entry on a part wins), and stamp each part left changed.
     Never raises for an entry: one that cannot be applied is skipped and said. Returns ``{applied: [id], skipped: [{id, part, slide,
-    why}]}`` (``slide`` the slide id, or None)."""
-    rep = {"applied": [], "skipped": []}
+    why}]}`` (``slide`` the slide id, or None), with ``theirs: [id]`` when the log holds whole-slide entries it left to slide_level."""
+    rep: dict = {"applied": [], "skipped": []}
     if not isinstance(edits, list) or not edits:
         return rep
     done: dict = {}       # entry id -> (the part it changed, the value the part held before it)
     built: dict = {}      # part -> (the object as built, its value as built)
     last: dict = {}       # part -> the stamp of the last entry that changed it
+    delta: dict = {}      # entry id -> (refs it attached, refs it took back)
+    refs_on: dict = {}    # part -> the refs the person's entries attach, in order (net of undos)
+    theirs: dict = {}     # slide_level's entry id -> its slide
 
     def skip(e, why):
         part = e.get("part") if isinstance(e, dict) else None
@@ -347,6 +433,14 @@ def apply(deck: dict, edits) -> dict:
                                "why": str(why)})
 
     for raw in edits:
+        if slide_level_entry(raw):   # Make this slide again: slide_level writes it with the model
+            theirs[str(raw.get("id") or "")] = str(raw.get("part") or "")
+            rep.setdefault("theirs", []).append(str(raw.get("id") or ""))
+            continue
+        if isinstance(raw, dict) and raw.get("op") == "undo" and (str(raw.get("undoes") or "") in theirs
+                                                                  or (not raw.get("undoes") and str(raw.get("part") or "") in theirs.values())):
+            rep.setdefault("theirs", []).append(str(raw.get("id") or ""))   # its undo is slide_level's too
+            continue
         try:
             e = check_entry(raw)
         except EditRefused as ex:
@@ -361,11 +455,14 @@ def apply(deck: dict, edits) -> dict:
                     raise EditRefused("there is nothing to undo: the edit it names was not applied")
                 part, after = done[e["undoes"]]
                 before = value_of(deck, part)
-                if e.get("base_sha") and not fingerprint(before).startswith(e["base_sha"]):
+                if e.get("base_sha") and parse_part(part)[1] != "notes" and not fingerprint(before).startswith(e["base_sha"]):
                     raise StaleEdit("the line changed since this undo was asked for, so it was not undone")
+                added, taken = delta.get(e["undoes"], ([], []))
+                mine = ([r for r in taken if r not in refs_on.get(part, [])], [r for r in added if r in refs_on.get(part, [])])
             else:
                 part, before = resolve(deck, e)
                 after = e["after"]
+                mine = ([r for r in e.get("refs") or [] if r not in refs_on.get(part, [])], [])
             if part not in built:
                 built[part] = (_snapshot(deck, part), before)
             _set(deck, part, after)
@@ -373,11 +470,18 @@ def apply(deck: dict, edits) -> dict:
             skip(raw, ex)
             continue
         done[e["id"]] = (part, before)
+        delta[e["id"]] = mine
+        on = [r for r in refs_on.get(part, []) if r not in mine[1]] + mine[0]
+        refs_on[part] = on
         last[part] = {"edit": e["id"], "at": e["at"]}
         rep["applied"].append(e["id"])
     for part, stamp in last.items():
         snap, val = built[part]
+        if refs_on.get(part) and value_of(deck, part) == val:   # a source attached to words left as built: the person's line all the same
+            val = object()
         _stamp(deck, part, stamp, snap, val)
+        if refs_on.get(part):
+            _attach(deck, part, refs_on[part])
     return rep
 
 

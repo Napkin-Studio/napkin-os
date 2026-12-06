@@ -11,7 +11,11 @@ as one file (``--slide-level FILE``): ``{edits: [...], appendix: [...]}``.
   every number on a slide traces to a source, and the sources sit on the blocks, which keep their refs. The result is kept in the
   ledger ``<stages>/slide_again.json`` ({before, after} per field) and put back over the slide on every build, after stage e (a field
   whose words changed since, because the deck was built again from other stages, is left as built: stale, never forced). A replay
-  writes nothing new and says so. An ``undo`` entry on the same whole-slide part takes back the latest one still in force.
+  writes nothing new and says so. An ``undo`` entry on the same whole-slide part takes back the one it names (``undoes``, as every
+  undo of ``review.edits`` names its entry), or, from an older page that named none, the latest one still in force. ``base_sha`` is
+  not read here (the page sends none for a whole slide: its blocks after the lean cut and the repair loop are not what this step
+  sees); a slide that changed is found by its title, else refused in words (CHANGED_WHY). slide_edit leaves these entries to this
+  module (``slide_edit.slide_level_entry``), so they are never applied twice nor said as skipped.
 * **Move to appendix** is ``review.appendix``, a list of ``{id, slide, title, to: appendix|story, by, at}``; the latest for a slide
   wins, so Bring back (``to: story``) undoes a move. A moved slide leaves the presented story and sits first behind the Appendix
   divider (one is added when the deck has none), so the PowerPoint hides it, the PDF leaves it out and the page lists it under
@@ -50,8 +54,9 @@ SAME_WHY = "Kept as it was: the new wording said the same thing."
 def request(review) -> dict:
     """From the document's ``review`` (as the middleware forwards it): what this module reads, or {} when there is nothing for it.
     ``edits`` keeps the whole-slide entries only (slide_again, and undo on a whole slide); ``appendix`` the moves."""
+    from .slide_edit import slide_level_entry   # noqa: PLC0415
     rv = review if isinstance(review, dict) else {}
-    edits = [e for e in rv.get("edits") or [] if isinstance(e, dict) and (e.get("op") == "slide_again"
+    edits = [e for e in rv.get("edits") or [] if isinstance(e, dict) and (slide_level_entry(e)
              or (e.get("op") == "undo" and _SID.fullmatch(str(e.get("part") or ""))))]
     moves = [m for m in rv.get("appendix") or [] if isinstance(m, dict)]
     return {**({"edits": edits} if edits else {}), **({"appendix": moves} if moves else {})}
@@ -84,7 +89,8 @@ def _clean_edit(e) -> dict | None:
         return None
     note = e.get("note") if isinstance(e.get("note"), str) else ""
     return {"id": e["id"], "part": e["part"], "op": e["op"], "title": str(e.get("before") or "").strip()[:300] if e["op"] == "slide_again" else "",
-            "note": note.strip()[:NOTE_MAX], "by": _who(e.get("by")), "at": str(e.get("at") or "")[:40]}
+            "note": note.strip()[:NOTE_MAX], "by": _who(e.get("by")), "at": str(e.get("at") or "")[:40],
+            **({"undoes": str(e["undoes"])} if e["op"] == "undo" and _ID.fullmatch(str(e.get("undoes") or "")) else {})}
 
 
 # ------------------------------------------------------------------------------------------------ finding a slide again
@@ -210,6 +216,11 @@ def apply_again(deck: dict, edits: list, stages) -> list:
     for e in edits:
         if e["op"] == "slide_again":
             live_on.setdefault(e["part"], []).append(e["id"])
+        elif e["op"] == "undo" and e.get("undoes"):   # the one it names (the page undoes a slide made again, never an undo)
+            on = live_on.setdefault(e["part"], [])
+            if e["undoes"] in on:
+                on.remove(e["undoes"])
+                undone.add(e["undoes"])
         elif e["op"] == "undo" and live_on.get(e["part"]):
             undone.add(live_on[e["part"]].pop())
     out = []

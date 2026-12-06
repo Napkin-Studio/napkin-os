@@ -131,3 +131,36 @@ def test_the_server_acts_on_review_rewrites_before_the_build_and_hands_the_done_
     s.apply_rewrites(d, req2)
     assert len(calls) == 2 and [e["id"] for e in req2["review"]["edits"]] == ["ed1", "rw1"]
     assert json.loads((d.stages / sr.LEDGER).read_text())["rewrites"]["rw1"]["refs"] == ["f_oat_growth"]
+
+
+def test_a_line_written_again_reaches_the_engine_in_the_review_file_and_gives_its_own_out_folder(tmp_path, monkeypatch):
+    """Through server.py, stub model: the done rewrite joins review.edits before call_engine writes the run's review file (the engine
+    applies it with slide_edit), and the out folder is keyed again with it: the same build without the rewrite is another folder."""
+    from test_server import FERN, INPUTS
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0", "NAPKIN_DECK_LIVE": "1"})
+    s = srv.Server(cfg)
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    d.stages.mkdir(parents=True)
+    mine = {"id": "ed1", "part": "s04.title", "op": "words", "before": "Runners reach for oat", "after": "Runners choose oat", "by": "human:ana", "at": AT}
+    review = {"edits": [mine], "rewrites": [ask()], "vouched": {"s04.b2": {"by": "human:ana", "at": AT}}}
+    req = srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "live", "review": review}, cfg)
+    d.out_tag = srv.out_key(req["inputs"], req.get("review"))
+    before = d.out_tag
+    monkeypatch.setattr(sr, "claude_line", lambda system, user: ({"line": "In 2025 oat drink sales grew 23%, to 4.1m litres."}, {"usd": 0.001, "calls": 1}))
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    s.apply_rewrites(d, req)
+    s.call_engine(d, req, None)
+    argv = seen[0]
+    sent = json.loads(open(argv[argv.index("--review") + 1]).read())
+    assert [(e["id"], e["op"], e.get("by")) for e in sent["edits"]] == [("ed1", "words", "human:ana"), ("rw1", "rewrite", "agent:deck")]
+    assert sent["edits"][1]["after"] == "In 2025 oat drink sales grew 23%, to 4.1m litres." and sent["edits"][1]["refs"] == ["f_oat_growth"]
+    assert sent["edits"][1]["asked_by"] == "human:ana" and sent["vouched"] == review["vouched"], "the vouches ride with the edits"
+    assert d.out_tag != before and d.out_tag == srv.out_key(INPUTS, req["review"]), "the rewrite keys its own out folder"
+    assert str(d.out).endswith(f"out-{d.out_tag}") and f"out-{d.out_tag}" in argv[argv.index("--out") + 1]
+    # the engine's keys: each of edits, appendix moves and vouches gives its own folder; none of them: as before
+    assert srv.out_key(INPUTS, {}) == "" and srv.out_key(INPUTS, {"appendix": [], "vouched": {}}) == ""
+    keys = {srv.out_key(INPUTS, {"edits": [mine]}), srv.out_key(INPUTS, {"edits": [mine], "appendix": [{"id": "ax1", "slide": "s04", "to": "appendix"}]}),
+            srv.out_key(INPUTS, {"edits": [mine], "vouched": {"s04.b2": {"by": "human:ana", "at": AT}}})}
+    assert len(keys) == 3

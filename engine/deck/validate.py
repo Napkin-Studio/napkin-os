@@ -474,6 +474,43 @@ def _figure_text(text: str, sl: dict, meta: dict) -> str:
     return text
 
 
+#: A part id a person vouched for (``intake.verified.<part id>``, package 65's I vouch for it): a title, a block or an item of one.
+_VOUCH_KEY = re.compile(r"(s\d{2,3})\.(?:title|b\d{1,3}(?:\.i\d{1,3})?)")
+
+
+def _strings(v) -> list:
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, list):
+        return [x for y in v for x in _strings(y)]
+    if isinstance(v, dict):
+        return [x for y in v.values() for x in _strings(y)]
+    return []
+
+
+def vouched_texts(deck: dict, verified, held: dict | None = None) -> dict:
+    """``{slide id: {words}}``: the words of each part a person vouched for (I vouch for it on the page writes ``intake.verified.<part
+    id>`` = ``{by, at}``, the way a confirm item is verified). A number in those words is the person's, on their word: numbers_trace
+    and numbers_uncited do not hold it against the slide. Only that part's words, as the slide holds them now: words written after the
+    vouch are not vouched for. A key that names no part of this deck vouches for nothing."""
+    from .slide_edit import EditRefused, value_of   # noqa: PLC0415
+    out: dict = {}
+    for key, v in (verified or {}).items() if isinstance(verified, dict) else ():
+        m = _VOUCH_KEY.fullmatch(str(key))
+        if not m or not isinstance(v, dict):
+            continue
+        sid = m.group(1)
+        sl = (held or {}).get(sid) or (deck.get("slides") or {}).get(sid)
+        if not isinstance(sl, dict):
+            continue
+        try:
+            words = _strings(value_of({"slides": {sid: sl}}, str(key)))
+        except EditRefused:
+            continue
+        out.setdefault(sid, set()).update(w for w in words if w.strip())
+    return out
+
+
 def slide_allowed(sl: dict, R) -> set:
     """The numbers a slide's own refs license (a ref that resolves to nothing licenses none)."""
     allowed = set()
@@ -506,6 +543,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     held = reserve_slides(deck)   # the ten-slide cap: the reserve is data, checked as backup (its numbers trace like any slide's), never shown
     backup |= set(held)
     corpus = number_corpus(deck, inp)   # every number the inputs state, for figures in creative copy
+    vouched = vouched_texts(deck, getattr(inp, "verified", None), held)   # package 65: the lines a person vouched for, on their word
     from . import render_web as _web   # noqa: PLC0415  (package 49: a mock-up's copy never runs out of its phone or poster)
     for sid in story:
         why = _web.mock_overflow(deck["slides"][sid])
@@ -531,7 +569,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
                 add("rejected_used", "error", sid, f"pin {r} was marked bad by a person")
         # numbers
         for text, basis in _texts(sl):
-            if basis in ("creative", "proposal", "meta"):
+            if basis in ("creative", "proposal", "meta") or str(text) in vouched.get(sid, ()):
                 continue
             for n in numbers_in(_figure_text(str(text), sl, deck["meta"])):
                 if n in allowed or n in (0.0, 1.0) or round(n / 1000, 4) in allowed:   # $788K from a cited $0.788M

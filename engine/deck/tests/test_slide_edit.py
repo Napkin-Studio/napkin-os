@@ -306,3 +306,108 @@ def test_the_server_sends_review_edits_to_the_engine_and_an_edit_gives_a_new_out
     assert srv.out_key(pins, {}) == srv.out_key(pins), "pins alone key as before"
     a, b = srv.out_key(inputs, {"edits": log}), srv.out_key(inputs, {"edits": log + [{**log[0], "id": "e2", "after": "Other"}]})
     assert len({"", a, b}) == 3, "each new edit gives its own out folder, the paid stages stay cached"
+
+
+# ---------------------------------------------------------------------------------------------------- the packages' contracts, one rule
+#: The same three values and fingerprints are in app/tests/deckMaker.test.ts: the page computes base_sha by the same rule.
+SHARED_VECTOR = [
+    ("The Irish relish that makes Tuesday's tea taste like you tried.", "7aeaa66d2ea7f5cea3c34d1aa7989e8f9b890ba2986852a7be29c9ce42b2cbf7"),
+    ({"text": "Café crème — 3 in 5 “runners”\nsay so", "heading": 'Écoute "oui"'}, "bf2c898f02217feb13a4547407c1dbf6a10b9d6582ced3bc8c79026c9ff149fc"),
+    (["Where", "Every high street é \U0001F600"], "b807ee3594e99587e794ddcd55603520ce4ed9e693f947083bbbc0db5e75d541"),
+]
+
+
+def test_base_sha_is_one_rule_shared_with_the_page_canonical_json_hashed_with_sha256():
+    for v, want in SHARED_VECTOR:
+        assert slide_edit.fingerprint(v) == want, v
+    assert slide_edit.value_json(SHARED_VECTOR[1][0]) == '{"heading":"Écoute \\"oui\\"","text":"Café crème — 3 in 5 “runners”\\nsay so"}'
+    d = _two()   # an entry the page made on the words it showed (base_sha its first 12) applies; one made on other words is refused in words
+    ok = {"id": "e1", "part": "s02.b0", "op": "words", "before": "Bread people queue for", "after": "Bread worth the queue",
+          "base_sha": slide_edit.fingerprint("Bread people queue for")[:12], "by": "human:sam", "at": "t"}
+    stale = {**ok, "id": "e2", "base_sha": slide_edit.fingerprint("Some words the slide never held")[:12], "before": "Some words the slide never held"}
+    rep = slide_edit.apply(d, [stale, ok])
+    assert rep["applied"] == ["e1"] and rep["skipped"][0]["id"] == "e2" and "changed since this edit was made" in rep["skipped"][0]["why"]
+    assert slide_edit.apply(_two(), [{**ok, "base_sha": "not-hex"}])["skipped"][0]["why"].startswith("edit e1 names no version"), "said, never a crash"
+
+
+def test_attach_a_source_puts_the_refs_on_the_part_and_an_undo_takes_them_back():
+    d = _two()
+    same = entry(1, "s02.b0", "Bread people queue for", d, refs=["brief:objectives"])   # Attach a source: the words stay
+    item = entry(2, "s02.b1.i0", "Warm at seven", d, refs=["f_ab12"])   # a plain bullet: it becomes an item with its own refs
+    title = entry(3, "s02.title", "One idea that carries the whole campaign", d, refs=["brief:proposition"])
+    rep = slide_edit.apply(d, [same, item, title])
+    s = d["slides"]["s02"]
+    assert rep["applied"] == ["e1", "e2", "e3"] and rep["skipped"] == []
+    assert s["blocks"][0]["refs"] == ["brief:objectives"] and s["blocks"][0]["person"]["edit"] == "e1", "a sourced line is the person's line all the same"
+    assert s["blocks"][1]["items"][0] == {"text": "Warm at seven", "person": {"edit": "e2", "at": item["at"]}, "refs": ["f_ab12"]}
+    assert s["claims"] == [{"text": "One idea that carries the whole campaign", "refs": ["brief:proposition"], "basis": "sourced"}], "a title's refs on its claim"
+    assert "brief:objectives" in validate.slide_refs(s) and "f_ab12" in validate.slide_refs(s), "the checks read them"
+    d2 = _two()
+    undo = {"id": "u1", "part": "s02.b0", "op": "undo", "undoes": "e1", "by": "human:sam", "at": "t"}
+    slide_edit.apply(d2, [entry(1, "s02.b0", "Bread people queue for", _two(), refs=["brief:objectives"]), undo])
+    assert d2["slides"]["s02"]["blocks"][0] == _two()["slides"]["s02"]["blocks"][0], "undone: the built line back whole, no refs, no stamp"
+    with pytest.raises(slide_edit.EditRefused):
+        slide_edit.check_entry({**same, "refs": "brief:objectives"})
+
+
+def test_a_rewrite_entry_by_the_deck_agent_carries_refs_and_who_asked():
+    d = _two()
+    e = {"id": "rw_1", "part": "s02.b0", "op": "rewrite", "before": "Bread people queue for", "after": "Bread the street queues for",
+         "refs": ["brief:objectives"], "base_sha": sha("Bread people queue for"), "note": "warmer", "by": "agent:deck", "asked_by": "human:ana", "at": "t"}
+    assert slide_edit.check_entry(e)["asked_by"] == "human:ana"
+    assert slide_edit.apply(d, [e])["applied"] == ["rw_1"]
+    assert d["slides"]["s02"]["blocks"][0]["text"] == "Bread the street queues for" and d["slides"]["s02"]["blocks"][0]["refs"] == ["brief:objectives"]
+
+
+def test_speaker_notes_by_hand_are_done_as_told_stamped_and_undone():
+    d = _two()
+    d["slides"]["s02"]["notes"] = "Say the queue story."
+    words = {"id": "n1", "part": "s02.notes", "op": "words", "before": "Why it works: the queue\nSay the queue story.", "after": "Open on the queue at seven.",
+             "base_sha": "", "note": "", "by": "human:sam", "at": "t1"}   # the page showed the notes with a moved point: never stale for that
+    rep = slide_edit.apply(d, [words])
+    assert rep == {"applied": ["n1"], "skipped": []}
+    assert d["slides"]["s02"]["notes"] == "Open on the queue at seven." and d["slides"]["s02"]["notes_person"] == {"edit": "n1", "at": "t1"}
+    d2 = _two()
+    d2["slides"]["s02"]["notes"] = "Say the queue story."
+    slide_edit.apply(d2, [words, {"id": "n2", "part": "s02.notes", "op": "undo", "undoes": "n1", "before": "Open on the queue at seven.",
+                                  "after": words["before"], "base_sha": "", "by": "human:sam", "at": "t2"}])
+    assert d2["slides"]["s02"]["notes"] == "Say the queue story." and "notes_person" not in d2["slides"]["s02"]
+    assert slide_edit.parse_part("s02.notes") == ("s02", "notes", None, None)
+
+
+def test_make_this_slide_again_and_its_undo_are_left_to_slide_level_never_said_as_skipped():
+    d = _two()
+    again = {"id": "ed_1", "part": "s02", "op": "slide_again", "before": "One idea that carries the whole campaign", "after": "", "base_sha": "",
+             "note": "warmer", "by": "human:sam", "at": "t"}
+    undo = {"id": "ed_2", "part": "s02", "op": "undo", "undoes": "ed_1", "before": "", "after": again["before"], "base_sha": "", "by": "human:sam", "at": "t"}
+    old_undo = {"id": "ed_3", "part": "s02", "op": "undo", "before": "", "after": "", "base_sha": "", "by": "human:sam", "at": "t"}   # an older page named none
+    rep = slide_edit.apply(d, [again, undo, old_undo])
+    assert rep == {"applied": [], "skipped": [], "theirs": ["ed_1", "ed_2", "ed_3"]} and d == _two()
+    assert slide_edit.slide_level_entry(again) and not slide_edit.slide_level_entry({**again, "after": {"title": "T", "blocks": []}})
+    from deck import slide_level
+    assert slide_level.request({"edits": [again, undo]}) == {"edits": [again, undo]}
+    assert slide_level._clean_edit(undo)["undoes"] == "ed_1"
+
+
+def test_a_line_the_person_vouched_for_keeps_its_figure_without_a_numbers_trace_error():
+    from types import SimpleNamespace
+    d = _two()
+    slide_edit.apply(d, [entry(1, "s02.b0", "Queues up 37% since the new oven", d)])
+    def trace(inp):
+        return [f for f in validate.run(d, inp) if f["check"] == "numbers_trace" and f["slide"] == "s02" and "37" in f["message"]]
+    assert trace(_inp()), "unsourced and not vouched for: a numbers_trace error"
+    inp = _inp()
+    inp.verified = {"s02.b0": {"by": "human:sam", "at": "t"}}   # I vouch for it: intake.verified.<part id>
+    assert trace(inp) == [], "on the person's word"
+    other = _inp()
+    other.verified = {"s02.title": {"by": "human:sam", "at": "t"}, "s02.b9": {"by": "x", "at": "t"}}
+    assert trace(other), "a vouch on another part, or on a part the deck lacks, vouches for nothing here"
+    assert validate.vouched_texts(d, inp.verified) == {"s02": {"Queues up 37% since the new oven"}}
+    # the runner reads the vouches the middleware carries in the review file
+    from deck import run_deck
+    import tempfile, pathlib
+    with tempfile.TemporaryDirectory() as t:
+        f = pathlib.Path(t) / "review.json"
+        f.write_text(json.dumps({"edits": [], "vouched": {"s02.b0": {"by": "human:sam", "at": "t"}}}))
+        assert run_deck._review_vouched(SimpleNamespace(review=f)) == {"s02.b0": {"by": "human:sam", "at": "t"}}
+    assert run_deck._review_vouched(SimpleNamespace(review=None)) == {}

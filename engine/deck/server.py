@@ -386,17 +386,20 @@ def type_offers() -> dict:
 
 
 def out_key(inp: dict, review: dict | None = None) -> str:
-    """What the out folder is keyed by beyond the stages: the text mode, the pinned slides and (package 64) the person's changes on built slides
-    (``review.edits``, from the request's ``review``). They change what the runner does after the stages, not a stage, so a change gives a new
+    """What the out folder is keyed by beyond the stages: the text mode, the pinned slides and the person's changes on built slides, from
+    the request's ``review``: ``edits`` (package 64; a line written again joins it, package 65), ``appendix`` (package 67's moves) and
+    ``vouched`` (package 65's I vouch for it). They change what the runner does after the stages, not a stage, so a change gives a new
     out folder and the paid stages stay cached. Empty when none is set (the folder is plain ``out``)."""
     rv = inp.get("review") if isinstance(inp.get("review"), dict) else {}
     pins = sorted(str(k) for k in (rv.get("pinned") or ()))   # a dict of slide ids, or a list of them
     tm = inp.get("text_mode") if inp.get("text_mode") in ("condense", "preserve") else ""
-    edits = (review or {}).get("edits") if isinstance(review, dict) else None
-    eh = hashlib.sha256(json.dumps(edits, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12] if isinstance(edits, list) and edits else ""
-    if not tm and not pins and not eh:
+    def h(k, kind):
+        v = (review or {}).get(k) if isinstance(review, dict) else None
+        return hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12] if isinstance(v, kind) and v else ""
+    eh, ah, vh = h("edits", list), h("appendix", list), h("vouched", dict)
+    if not tm and not pins and not eh and not ah and not vh:
         return ""
-    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {})}   # without edits the key is as before, so earlier out folders stay theirs
+    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {}), **({"appendix": ah} if ah else {}), **({"vouched": vh} if vh else {})}   # without them the key is as before, so earlier out folders stay theirs
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:8]
 
 
@@ -1312,6 +1315,8 @@ class Server:
         new = slide_rewrite.entries(d.stages, have)
         if new:
             req["review"] = {**rv, "edits": [*(e for e in rv.get("edits") or [] if isinstance(e, dict)), *new]}
+            with self.lock:   # the line written again changes the deck: its own out folder, as an edit the page wrote would have
+                d.out_tag = out_key(req.get("inputs") or {}, req["review"])
 
     # -- the straight-through run (autopick): the engine's choices at gates 2 and 3 --
     def auto(self, d: Doc, req: dict) -> frozenset:
@@ -1460,11 +1465,13 @@ class Server:
         yes = yes if isinstance(yes, dict) and yes else None
         edits = (req.get("review") or {}).get("edits") if isinstance(req.get("review"), dict) else None   # package 64: the person's changes on built slides
         edits = edits if isinstance(edits, list) and edits else None
-        if pinned or swaps or pics or yes or edits:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
+        vouched = (req.get("review") or {}).get("vouched") if isinstance(req.get("review"), dict) else None   # package 65: I vouch for it
+        vouched = vouched if isinstance(vouched, dict) and vouched else None
+        if pinned or swaps or pics or yes or edits or vouched:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
             rv = d.out / "review.json"
             rv.parent.mkdir(parents=True, exist_ok=True)
             rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
-                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {})}))
+                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {}), **({"vouched": vouched} if vouched else {})}))
             argv += ["--review", str(rv)]
         whole = slide_level.request(req.get("review"))   # package 67: Make this slide again and Move to appendix, from the slide view
         if whole:

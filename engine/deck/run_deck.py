@@ -567,6 +567,20 @@ def _stamp_pinned(a, deck: dict, deck_ctx: dict | None) -> set:
     return out
 
 
+def _review_vouched(a) -> dict:
+    """Package 65 (I vouch for it): ``review.vouched`` of the ``--review`` file, ``{<part id>: {by, at}}`` (the document's
+    ``intake.verified`` entries that name a part of a slide, as the middleware carries them); {} when there is none."""
+    if not getattr(a, "review", None) or not a.review.exists():
+        return {}
+    try:
+        raw = json.loads(a.review.read_text())
+    except (OSError, ValueError):
+        return {}
+    rv = raw.get("review", raw) if isinstance(raw, dict) else {}
+    got = rv.get("vouched") if isinstance(rv, dict) else None
+    return {str(k): {"by": str(v.get("by") or ""), "at": str(v.get("at") or "")} for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
+
+
 def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
     """Package 64: the person's changes on built slides (``review.edits``, read as ``_stamp_pinned`` reads the review) applied to the deck in
     place by slide_edit, before the plan, the lean cut, the repair loop and validate, so every check reads the person's words. An entry that
@@ -1604,6 +1618,9 @@ def main(argv=None):
             inputs.apply_research(inp, json.loads(a.members.read_text()))
         except (OSError, ValueError) as e:
             raise SystemExit(f"refused: --members must be a JSON file of the carried research ({e})")
+    vouched = _review_vouched(a)
+    if vouched:   # package 65: the parts a person vouched for (intake.verified.<part id>, carried in the review), validate reads them
+        inp.verified = {**vouched, **(inp.verified or {})}
     _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
     deck_ctx = _brand_upstream(a, deck_ctx)   # the Brand Clan the deck wears, as the middleware carries it (acceptance A60)
     _add_marks(a, inp)
