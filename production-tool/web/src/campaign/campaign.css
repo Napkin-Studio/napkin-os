@@ -330,3 +330,12 @@
 .artdir-failbox > b { font-size: 16px; }
 .artdir-failbox p { margin: 0; }
 .artdir-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--danger); font-size: 12.5px; word-break: break-word; }
+
+/* The size planner's choice (features/art-director.clan, decision A): the sheet's tray and the Booth's set view. */
+.cf-planner { display: flex; flex-direction: column; gap: 8px; }
+.cf-plannerrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cf-plannerlabel { font-size: 12px; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.06em; }
+.cf-planwarn { border: 1px solid var(--line); border-left: 3px solid var(--danger); border-radius: var(--r-card); padding: 10px 12px; background: var(--panel, transparent); }
+.cf-planwarn p { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.cf-planwarnacts { display: flex; gap: 8px; justify-content: flex-end; }
+.cf-planon { color: var(--ink2); }

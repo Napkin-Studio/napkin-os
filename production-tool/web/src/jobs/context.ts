@@ -10,8 +10,8 @@
 // Linked notes are already the person's words (linkedText.ts) and the brief is input.brief (brief/model.ts), so
 // neither is repeated here, except for the size planner (resize step plan), which reads no input.text: its linked
 // notes go here as `note` items, and the logo is described as a brand rule (features/art-director.clan, decision B).
-// The relay cuts this to each op's kinds and budget (relay/job_context.py) before Dex reads it; this side sends only
-// the kinds the op reads (CONTEXT_BUDGET) and keeps the request small.
+// The relay cuts this to each op's kinds and budget (relay/job_context.py, mirrored here as CONTEXT_BUDGET) before
+// Dex reads it; this side only keeps the request small.
 
 import type { Id, JobContext, JobInput, JobInputRow, LinkEndpoint, NamedRef, Op, ProductionDocument } from '../contracts/types'
 import { scopeOf } from '../model/scope'
@@ -230,16 +230,14 @@ function logoItems(d: Doc, op: Op, node: LinkEndpoint): Item[] {
 }
 
 /** The input with the project's context added (on the director ops), and a row for each item. Nothing to add, or
- *  another op: the input as it was. Only the kinds the op reads go (CONTEXT_BUDGET), in its order. */
+ *  another op: the input as it was. The relay keeps the kinds each op reads (CONTEXT_BUDGET), in its order. */
 export function withContext(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, choice?: BrandChoice): { input: JobInput; rows: JobInputRow[] } {
   if (!readsContext(op, input) || input.context?.length) return { input, rows: [] }
-  const kinds = CONTEXT_BUDGET[op]?.[1] ?? []
+  // The size planner's own: the logo described and the linked notes (logoItems, noteItems give none on another op).
   const all = [...brandItems(d, op, node, input, choice), ...logoItems(d, op, node), ...noteItems(d, op, node), ...documentItems(d, node)]
-    .filter((it) => kinds.includes(it.ctx.kind))
-  const ordered = kinds.flatMap((k) => all.filter((it) => it.ctx.kind === k))
   const kept: Item[] = []
   let total = 0
-  for (const it of ordered) {
+  for (const it of all) {
     const size = (it.ctx.title?.length ?? 0) + it.ctx.text.length
     if (kept.length >= ITEMS_MAX || total + size > TOTAL_MAX) continue
     kept.push(it)

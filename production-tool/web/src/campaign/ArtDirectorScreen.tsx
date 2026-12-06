@@ -40,6 +40,8 @@ import { sizeFileName } from './sizeWords'
 import { Tile } from './SizeTile'
 import { filtered, isLive, STATUS, stageBox, tileName, type Filter } from './artDirector'
 import { SendTray, type TrayOpen } from './SendTray'
+import { PlannerChoice } from './PlannerChoice'
+import { defaultPlanner, PLANNER_LABEL, rememberPlanner } from './planner'
 import { miniBox } from './card'
 import './campaign.css'
 
@@ -473,6 +475,18 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                       <div className="artdir-acts"><button type="button" className="btn sm" onClick={remakeEdited}>Remake those too</button></div>
                     </>
                   )}
+                </div>
+              )}
+              {sizes.some((z) => z.media === 'image') && config?.allow?.claude !== false && config?.flags?.artDirectorPlan !== false && (
+                <div className="bsec">
+                  <h4>Planner</h4>
+                  <p className="faint">Plans each size before it is made: {PLANNER_LABEL[set.planner ?? defaultPlanner(config)]}. A change is used on the next plan (Update sizes, Redo with words).</p>
+                  <PlannerChoice value={set.planner ?? defaultPlanner(config)} onChange={(p) => {
+                    rememberPlanner(by, p)
+                    void updateDoc(services.doc, (x) => { const f = x.format_sets[set.id]; if (f) f.planner = p },
+                      `set_planner ${p}`, p === 'fable' ? 'the person chose Fable 5.2 on the global route after its warning' : 'the person chose Opus 5.5 on the EU route')
+                      .then(() => say(`Planner: ${PLANNER_LABEL[p]}`))
+                  }} />
                 </div>
               )}
               <div className="bsec">

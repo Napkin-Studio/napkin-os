@@ -9,7 +9,9 @@
 // one undo step (updateDoc); a landing is Wren's (landUpdate), never an undo step.
 
 import { newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, MasterCopy, ModelChoice, PersonRef, PlanSize, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod, SizePlanEntry } from '../contracts/types'
+import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, MasterCopy, ModelChoice, PersonRef, PlanPicture, PlanSize, ProductionDocument, ProtectBox, PxBox, RefRole, Sha256, Size, SizeMethod, SizePlanEntry, SizePlanner } from '../contracts/types'
+import { scopeOf } from '../model/scope'
+import { refName } from '../model/selectors'
 import { SHEETS } from '../contracts/load'
 import type { CanvasAdapter, CanvasElement } from '../canvas/core/canvasAdapter'
 import { isBoard } from '../canvas/boards/boards'
@@ -65,6 +67,8 @@ export interface MakeRequest {
   near?: CanvasElement
   /** The methods the agency can run (rules.availableMethods of its models): what the planner may choose from. */
   available?: ReadonlySet<SizeMethod>
+  /** The size planner the person chose (features/art-director.clan, decision A), kept on the set. */
+  planner?: SizePlanner
 }
 
 type Box = { x: number; y: number; w: number; h: number }
@@ -141,6 +145,7 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
     plan: { kind: req.plan.kind, id: req.plan.id, ...(req.plan.lengths_s?.length ? { lengths_s: req.plan.lengths_s } : {}) },
     protect: { boxes: req.protect.boxes, ...(req.protect.keep_middle ? { keep_middle: true } : {}) },
     ...(req.copy?.line?.trim() || req.copy?.legal?.trim() ? { copy: { ...(req.copy.line?.trim() ? { line: req.copy.line.trim() } : {}), ...(req.copy.legal?.trim() ? { legal: req.copy.legal.trim() } : {}) } } : {}),
+    ...(req.planner ? { planner: req.planner } : {}),
   }
   const ranks = ranksBetween(null, null, rows.length)
   const sizes = rows.map((r, i) => sizeFromRow(r, setId, ranks[i], req.master, req.protect.boxes))
@@ -327,6 +332,10 @@ export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly
   }, 'sync')
   const image = await assetRef(deps.relay, set.master.asset, deps.doc.get())
   const master = { w: set.master.w, h: set.master.h }
+  // The reference pictures linked to the set, for the planner's eyes only (decision B): uploaded once, a failed one left out.
+  const pictures = (await Promise.all(planPictures(deps.doc.get(), setId).map(async (p) => {
+    try { return { asset: await assetRef(deps.relay, p.sha, deps.doc.get()), role: p.role, ...(p.label ? { label: p.label } : {}) } } catch { return undefined }
+  }))).filter((p): p is PlanPicture => !!p)
   if (opts.notes?.trim() && chunks.length === 1 && chunks[0].length === 1) askedNotes.set(jobs[0], opts.notes.trim().slice(0, 600))
   await Promise.all(chunks.map((chunk, i) => deps.runner.submit('resize', {
     image, aspect: master, delivery: { width: master.w, height: master.h },
@@ -336,9 +345,32 @@ export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly
       sizes: chunk.map((s) => planSize(set, s, opts.available)),
       ...(set.copy?.line || set.copy?.legal ? { copy: { ...set.copy } } : {}),
       ...(opts.notes?.trim() && chunk.length === 1 ? { notes: opts.notes.trim().slice(0, 600) } : {}),
+      ...(set.planner ? { planner: set.planner } : {}),
+      ...(pictures.length ? { pictures } : {}),
     },
   }, [], { for: 'size_plan', setId }, jobs[i])))
   return jobs
+}
+
+/** At most this many linked reference pictures go to the planner (the relay keeps the same: sizeplan.PICTURES_MAX). */
+export const PLAN_PICTURES_MAX = 4
+
+/** The reference pictures linked to the set (its own links first, then a board's or a key's), each once, not the master
+ *  itself: what the planner looks at besides the master (features/art-director.clan, decision B). The image model never
+ *  gets them. */
+export function planPictures(d: ProductionDocument, setId: string): { sha: Sha256; role: RefRole; label?: string }[] {
+  const master = d.format_sets[setId]?.master.asset
+  const seen = new Set<string>(master ? [master] : [])
+  const out: { sha: Sha256; role: RefRole; label?: string }[] = []
+  const items = scopeOf(d, setId).filter((it) => it.kind === 'ref' && it.via !== 'mention' && !it.held)
+  for (const it of [...items.filter((x) => x.via === 'link'), ...items.filter((x) => x.via !== 'link')]) {
+    const r = d.refs?.[it.id]
+    if (!r?.asset || seen.has(r.asset) || d.assets?.[r.asset]?.kind === 'video') continue
+    seen.add(r.asset)
+    out.push({ sha: r.asset, role: r.role, label: (r.label?.trim() || `@${refName(r)}`).slice(0, 80) })
+    if (out.length >= PLAN_PICTURES_MAX) break
+  }
+  return out
 }
 
 /** A size whose plan would make it by a paid method while it was sent free: the plan's suggestion, offered in the

@@ -482,6 +482,9 @@ export interface Config {
     promptVersion?: string; perClickModel?: string; shotListModel?: string
     /** The size planner's model and effort (features/art-director.clan); absent: Opus 5.5 at medium. */
     sizePlanModel?: string; sizePlanEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+    /** The agency's default planner for a set with no choice of its own, the Fable planner's Bedrock id and its Bedrock
+     *  project (features/art-director.clan, decision A). Absent: opus; the relay's own. */
+    sizePlanner?: SizePlanner; fableModel?: string; fableProject?: string
     prices?: Record<string, { inputPerMTok: number; outputPerMTok: number }>
   }
   quotas: { image: number; video: number; render: number }
@@ -923,6 +926,8 @@ export interface FormatSet extends EntityBase {
   copy?: { line?: string; legal?: string; supers?: string[] }
   /** A film's shots made again for a shape, keyed `<generation id>@<w>x<h>`. */
   reframes?: Record<string, Reframe>
+  /** The size planner the person chose for this set (features/art-director.clan, decision A); absent: the agency's default. */
+  planner?: SizePlanner
 }
 export interface Size extends EntityBase {
   set_id: Id
@@ -1269,7 +1274,14 @@ export interface SizePlanEntry {
 /** The master's own words as the planner read them off a finished design (features/art-director.clan, UAT 2026-12-06):
  *  written as the set's copy only when the set has none, so our type engine lays the poster's headline on every size. */
 export interface MasterCopy { line: string; support?: string[]; legal?: string }
-export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[]; masterCopy?: MasterCopy }
+/** The size planner a person may pick (features/art-director.clan, decision A): Claude Opus 5.5 on Bedrock's EU route, or
+ *  Claude Fable 5.2 on its global route (the web warns before Fable takes effect). */
+export type SizePlanner = 'opus' | 'fable'
+/** Which planner answered: the one asked for, the one used, and a note when they differ (a Fable call that failed). */
+export interface SizePlanPlanner { asked: SizePlanner; used?: SizePlanner; note?: string }
+export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[]; masterCopy?: MasterCopy; planner?: SizePlanPlanner }
+/** A reference picture linked to the set, for the planner to look at (decision B); never sent to the image model. */
+export interface PlanPicture { asset: AssetRef; role: RefRole; label?: string }
 
 export interface ResizeInput {
   /** Absent on the size planner's step. */
@@ -1283,6 +1295,10 @@ export interface ResizeInput {
   copy?: { line?: string; legal?: string }
   /** step plan, one size: Redo with words (to the planner only). */
   notes?: string
+  /** step plan: the planner the set's person chose (decision A); absent: the agency's default. */
+  planner?: SizePlanner
+  /** step plan: up to 4 reference pictures linked to the set, for the planner only (decision B). */
+  pictures?: PlanPicture[]
   /** extend and regenerate: the planner's scene words (the relay wraps them in its fixed rules). */
   scene?: string
   /** regenerate: where the planner put the product. */

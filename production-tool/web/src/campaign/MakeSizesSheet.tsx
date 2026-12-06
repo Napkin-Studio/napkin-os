@@ -12,6 +12,8 @@ import { choicesFor, DEFAULT_LENGTHS, FILMS_FROM_VIDEO, LANES, rowsFor, shortNam
 import { makeAllSizes, type CampaignDeps, type TrayRow } from './make'
 import { setsOf, type MasterInfo } from './master'
 import { ProtectEditor } from './ProtectEditor'
+import { PlannerChoice } from './PlannerChoice'
+import { rememberPlanner, startingPlanner } from './planner'
 import { availableMethods, METHOD_WORD, methodModelChoices, methodModels, methodWords, PAID, redrawWords, setMethodFor } from './rules'
 import './campaign.css'
 
@@ -50,6 +52,9 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
   const planned = config?.allow?.claude !== false && config?.flags?.artDirectorPlan !== false
   const redrawModels = useMemo(() => (planned ? methodModelChoices(config).regenerate ?? [] : []), [config, planned])
   const available = useMemo(() => availableMethods(models), [models])
+  // The planner (decision A, 2026-12-06): this person's last choice here, else the agency's default; Fable only after its warning.
+  const [planner, setPlanner] = useState(() => startingPlanner(by, config))
+  const choosePlanner = (p: typeof planner) => { setPlanner(p); rememberPlanner(by, p) }
   const rows: TrayRow[] = useMemo(() => rowsFor(choice, master.media, lengths).map((r) => {
     const pick = setMethodFor(r, master, keepMiddle ? [] : boxes, available, master.length_s)
     return { ...r, pick, on: !pick.unavailable && !off.has(r.key) }
@@ -62,7 +67,7 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
     setError(null)
     try {
       const plan = { kind: choice.kind, id: choice.id, lengths_s: rows.some((r) => r.media === 'video') ? lengths : undefined }
-      const { el } = await makeAllSizes(deps, { master, plan, protect: { boxes: keepMiddle ? [] : boxes, keep_middle: keepMiddle }, copy: { line, legal }, rows, near, available: availableMethods(models) }, by)
+      const { el } = await makeAllSizes(deps, { master, plan, protect: { boxes: keepMiddle ? [] : boxes, keep_middle: keepMiddle }, copy: { line, legal }, rows, near, available: availableMethods(models), ...(planned && master.media === 'image' ? { planner } : {}) }, by)
       onMade(el)
       onClose()
     } catch (e) {
@@ -166,6 +171,7 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
                 )
               })}
             </div>
+            {planned && master.media === 'image' && <PlannerChoice value={planner} onChange={choosePlanner} disabled={busy} />}
             {error && <p className="cf-error" role="alert">{error}</p>}
             <footer className="cf-foot">
               <span className="cf-note">{sheetLine(makeable.length, rows.filter((r) => !r.pick.unavailable && !r.on).length, rows.filter((r) => r.pick.unavailable).length, paidCount)}. They land on an Art Director node beside the master.</span>
