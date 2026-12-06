@@ -1990,20 +1990,24 @@ var DeckLogic = (function () {
   /**
    * Start's client and project chips: { client: {value, from}, project: {value, from}, read }. from is 'you' (typed in the chip, or
    * saved earlier and not what the line said), 'line' (read from the line as it stands), 'brought' (named by the brief or project
-   * brought in) or 'ask' (empty: the person is asked in the chip). o: { stored: inputs.prompt, text: the line as it stands now,
-   * defaults: startDefaults, edits: what was typed in a chip this visit ('' is a chip the person emptied) }.
+   * brought in), 'doc' (no line: read from the attached document) or 'ask' (empty: the person is asked in the chip). o: { stored:
+   * inputs.prompt, text: the line as it stands now, defaults: startDefaults, edits: what was typed in a chip this visit ('' is a chip
+   * the person emptied), doc: the first readable attached document's words }.
    */
   function promptChips(o) {
     o = isObj(o) ? o : {};
     var st = isObj(o.stored) ? o.stored : {}, df = isObj(o.defaults) ? o.defaults : {}, ed = isObj(o.edits) ? o.edits : {};
-    var text = String(o.text == null ? '' : o.text), now = readLine(text), was = readLine(st.text), atDefault = !!df.text && text.trim() === String(df.text).trim();
+    // package 60: with no line, the names are read from the attached document's words (o.doc) the same way, and say so ('doc')
+    var doc = String(o.doc == null ? '' : o.doc), lead = function (t) { return String(t == null ? '' : t).trim() ? t : doc; };
+    var text = String(o.text == null ? '' : o.text), now = readLine(lead(text)), was = readLine(lead(st.text)), atDefault = !!df.text && text.trim() === String(df.text).trim();
+    var nowFrom = text.trim() ? 'line' : 'doc';
     var out = { read: now.how };
     ['client', 'project'].forEach(function (k) {
       var s = String(st[k] == null ? '' : st[k]).trim(), d = String(df[k] == null ? '' : df[k]).trim(), c;
       if (typeof ed[k] === 'string') c = { value: ed[k].trim(), from: ed[k].trim() ? 'you' : 'ask' };
       else if (s && s !== was[k] && s !== d) c = { value: s, from: 'you' };   // the person's own words, saved by an earlier build
       else if (atDefault && d) c = { value: d, from: 'brought' };
-      else if (now[k]) c = { value: now[k], from: 'line' };
+      else if (now[k]) c = { value: now[k], from: nowFrom };
       else if (d) c = { value: d, from: 'brought' };
       else c = { value: '', from: 'ask' };
       out[k] = c;
@@ -2115,12 +2119,26 @@ var DeckLogic = (function () {
     return { line: 'Built from: ' + (parts.length ? parts.join(', ') : 'nothing yet'), missing: missing, type: t ? t.label : '' };
   }
 
-  /** Build is refused only with no prompt text, no documents and no upstream. */
+  /**
+   * Build is refused only with no prompt text, no readable document and nothing brought in. Package 60 (owner decision): with no prompt
+   * but a document the deck can read, Build makes a polished deck of that document and `line` says so; a PDF or Word file alone cannot
+   * be read here yet, and the message says that rather than offering a build that has nothing to read.
+   */
   function canBuild(inputs, upstream, documents, projection) {
     var text = String((inputs && inputs.prompt && inputs.prompt.text) || '').trim();
-    var has = !!text || (documents || []).length > 0 || upstreamSummary({ upstream: upstream, projection: projection }).any;
-    return has ? { ok: true, message: '' }
-      : { ok: false, message: 'Give the deck something to build from: a line about what you are pitching, a document, or a brief or research.' };
+    if (text || upstreamSummary({ upstream: upstream, projection: projection }).any) return { ok: true, message: '', line: '' };
+    var docs = (documents || []).map(function (x) { return typeof x === 'string' ? { name: x } : x; }).filter(function (x) { return isObj(x) && x.name; });
+    var read = docs.filter(docRead).map(function (x) { return String(x.name); });
+    if (read.length) {
+      var names = read.length <= 2 ? read.join(' and ') : read[0] + ' and ' + (read.length - 1) + ' more documents';
+      return { ok: true, message: '', line: 'No prompt given: building a polished deck from ' + names + '.' };
+    }
+    if (docs.length) {
+      var why = docs.some(function (x) { return !isTextDoc(x.name); }) ? ': PDF and Word files are not read here' : '';
+      return { ok: false, line: '', message: 'The deck cannot read ' + (docs.length === 1 ? String(docs[0].name) : 'the attached files') + ' yet' + why + '. ' +
+        'Write a line about what you are pitching, or attach the words as a .txt or .md file.' };
+    }
+    return { ok: false, line: '', message: 'Give the deck something to build from: a line about what you are pitching, a document, or a brief or research.' };
   }
 
   /** A question id the app can write an answer under: word characters, dots and dashes only. */
@@ -4707,11 +4725,12 @@ var DeckBooth = (function () {
   /** Start's chips as they stand: the line as typed now, what was saved, what was brought in, and what was typed in a chip this visit. */
   function chipsNow(s) {
     var p = s.inputs.prompt || {}, sd = L.startDefaults(s.raw, clanManifest());
-    return L.promptChips({ stored: p, text: draft('text', p.text || sd.text), defaults: sd, edits: chipEdit });
+    var rd = L.documentsOf(s.raw).filter(L.docRead)[0];   // package 60: with no line, the chips read the attached document
+    return L.promptChips({ stored: p, text: draft('text', p.text || sd.text), defaults: sd, edits: chipEdit, doc: rd ? rd.text : '' });
   }
   var CHIP_PH = { client: 'Who is it for?', project: 'Which project?' };
   function chipFrom(k, c) {
-    return c.from === 'line' ? 'Read from your line' : c.from === 'you' ? 'Yours' : c.from === 'brought' ? 'From what you brought in'
+    return c.from === 'line' ? 'Read from your line' : c.from === 'doc' ? 'Read from the document' : c.from === 'you' ? 'Yours' : c.from === 'brought' ? 'From what you brought in'
       : k === 'client' ? 'Not in your line: type the client here' : 'Not in your line: type the project here';
   }
   function promptChipRow(ch) {
@@ -4734,6 +4753,20 @@ var DeckBooth = (function () {
       if (box && typeof box.setAttribute === 'function') box.setAttribute('data-chip-from', ch[k].from);
       if (from) from.textContent = chipFrom(k, ch[k]);
     });
+  }
+  /** Package 60: the line under Build: what a document-only build makes, or why Build is off (L.canBuild); empty when a line leads. */
+  function buildGate(g) {
+    return '<p class="note" id="build_gate" data-build-gate' + (g.line ? ' data-doc-only' : '') + '>' + esc(g.line || g.message) + '</p>';   // empty: no height (margins are reset)
+  }
+  /** While the line is typed, Build follows it (on with a line, off with nothing to build from) without drawing the page again. */
+  function syncBuild() {
+    var s = d();
+    if (screenOf(s) !== 'start') return;
+    var p = s.inputs.prompt || {}, sd = L.startDefaults(s.raw, clanManifest());
+    var g = L.canBuild({ prompt: { text: draft('text', p.text || sd.text) } }, s.upstream, L.documentsOf(s.raw), s.raw.projection);
+    var b = document.getElementById('build'), why = document.getElementById('build_gate');
+    if (b && mwKnown()) { b.disabled = !g.ok; if (typeof b.setAttribute === 'function') b.setAttribute('aria-disabled', String(!g.ok)); }
+    if (why) why.textContent = g.line || g.message;
   }
   function stopAllSwitch(on) {
     return '<div class="row" role="group" aria-label="How often the build stops for you" data-stopall-switch><button type="button" class="btn sm" data-stopall="' + (on ? '0' : '1') + '" role="switch" aria-checked="' + on + '">' +
@@ -4758,7 +4791,8 @@ var DeckBooth = (function () {
       return '<div><label class="lab" for="' + id + '">' + lab + '</label><input class="inp" id="' + id + '" value="' + esc(draft(id, val)) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' /></div>';
     }
     var hasText = !!String(text).trim();
-    var docList = docs.length ? docs.map(function (x) {
+    var guard = L.canBuild({ prompt: { text: text } }, s.upstream, docs, s.raw.projection);   // package 60: Build's state and its reason, in words
+    var docList =docs.length ? docs.map(function (x) {
       return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') +
         // package 58: only a plain-text file's words reach the deck here; any other file is listed, and Start says it is not read
         (L.docRead(x) ? '' : '<div class="note" data-doc-unread>' + (L.isTextDoc(x.name) ? 'The deck cannot read this copy. Attach the file again and its words go in.'
@@ -4786,7 +4820,8 @@ var DeckBooth = (function () {
         '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Animated deck</b> you can present from HyperFrames</span></div>' +
         '<div class="rule"></div>' + stopAllSwitch(stopAll) +
-        '<button class="btn go big" id="build"' + (mwKnown() ? '' : ' disabled aria-disabled="true" data-mw-wait') + '>Build deck</button>' +
+        '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
+        buildGate(guard) +
         '<p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p></div>' +
       library(s) + '</aside></main>';
   }
@@ -7319,6 +7354,7 @@ var DeckBooth = (function () {
     stashDraft();
     var id = e && e.target && e.target.id;
     if (id === 'ptext' || id === 'client' || id === 'project') syncChips();   // package 39: the chips follow the line as it is typed
+    if (id === 'ptext') syncBuild();   // package 60: and so does Build
   });
 
   /** Package 58: a plain-text file's words, from the bytes already read (UTF-8), or '' when it is not text or cannot be decoded here. */
