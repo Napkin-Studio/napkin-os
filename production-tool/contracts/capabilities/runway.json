@@ -538,7 +538,7 @@
         {"ratio": "6336:2688", "tier": "4K"}
       ],
       "outputs": [1, 4],
-      "promptMax": 45000,
+      "promptMax": 5500,
       "promptUnit": "utf16",
       "refs": {"max": 14, "maxCharacter": 5, "maxObject": 9},
       "mask": "none",
@@ -611,7 +611,7 @@
         {"ratio": "11264:1408", "tier": "4K"}
       ],
       "outputs": [1, 4],
-      "promptMax": 45000,
+      "promptMax": 5500,
       "promptUnit": "utf16",
       "refs": {"max": 14, "maxCharacter": 5, "maxObject": 9},
       "mask": "none",
@@ -834,7 +834,6 @@
       "promptMax": 10000,
       "promptUnit": "utf16",
       "refs": {"max": 5},
-      "refFields": [],
       "mask": "png_black_edit",
       "preciseEdit": true,
       "pricing": {

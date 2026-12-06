@@ -239,7 +239,7 @@ def test_tag_syntax_comes_from_the_sheet(server):
     job("stitch"),
     job(refs=[Ref(SHA, f"char_{i}", "character") for i in range(6)]),
     job(refs=[Ref(SHA, f"obj_{i:02d}", "object") for i in range(10)]),
-    job(prompt="x" * 45001),  # Gemini 3 Pro takes 45,000 (its schema, 2026-12-06)
+    job(prompt="x" * 5501),
     job("clip", refs=[], first_frame=SHA, ratio="1280:720", prompt="x" * 1001),
     job("clip", first_frame=SHA, ratio="1280:720", duration_s=4),  # no first frame together with refs
 ])
@@ -457,9 +457,9 @@ def test_a_prompt_over_the_limit_by_one_emoji_is_refused_by_us_not_runway(runway
 
 
 def test_the_prompt_limit_is_the_models_own(runway, server):
-    runway.submit(job(prompt="@hero " + "x" * 44000))  # Gemini 3 Pro takes 45,000 (its schema, 2026-12-06)
-    with pytest.raises(CapabilityMissing, match="at most 45000"):
-        runway.submit(job(prompt="@hero " + "x" * 45000))
+    runway.submit(job(prompt="@hero " + "x" * 5000))  # Gemini 3 Pro takes 5500
+    with pytest.raises(CapabilityMissing, match="at most 5500"):
+        runway.submit(job(prompt="@hero " + "x" * 5500))
     with pytest.raises(CapabilityMissing, match="at most 4000"):  # Seedream 5.5's own limit
         runway.submit(job("resize", model="seedream5.5", ratio="1248:1872", refs=[Ref(SHA, "master", "object")],
                           prompt="@master " + "x" * 4000, outputs=1))

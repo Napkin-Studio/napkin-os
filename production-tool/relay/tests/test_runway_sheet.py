@@ -222,7 +222,8 @@ def problems(sheet: dict) -> list[str]:
                     out.append(f"{name}: refs.maxCharacter {m['refs']['maxCharacter']} != the description's {n}")
         # How each picture is addressed (features/art-director.clan, 2026-12-06): the item fields the request takes, and
         # a model that reads pictures by order (no tag field, or "Tags are not sent to the model") never by @tag.
-        if m.get("endpoint") == "POST /v1/text_to_image" and "referenceImages" in p:
+        # (ideogram's own builder sends the uri alone: preciseEdit models are not held to refFields)
+        if m.get("endpoint") == "POST /v1/text_to_image" and "referenceImages" in p and not m.get("preciseEdit"):
             item = (p["referenceImages"].get("items") or {}).get("properties") or {}
             theirs_fields = sorted(k for k in item if k != "uri")
             if sorted(m.get("refFields", ["tag", "subject"])) != theirs_fields:
@@ -307,7 +308,7 @@ def test_the_facts_the_design_relies_on():
     assert m["aleph2"]["keyframes"] == {"max": 5, "range": "whole_seconds_end_exclusive"}
     assert m["veo3.1"]["audioDefault"] is True and m["veo3.1"]["durationsS"] == [4, 6, 8]
     assert {k: m[k]["promptMax"] for k in ("gemini_image3_pro", "veo3.1", "aleph2", "ideogram_4_5")} == \
-        {"gemini_image3_pro": 45000, "veo3.1": 1000, "aleph2": 1000, "ideogram_4_5": 10000}
+        {"gemini_image3_pro": 5500, "veo3.1": 1000, "aleph2": 1000, "ideogram_4_5": 10000}
     # The redraw models Claude may pick (features/art-director.clan, 2026-12-06), each naming its pictures its own way.
     alts = {a["model"]: a for a in load_sheet("runway")["ops"]["resize"]["alternates"]}
     assert {k: alts[k].get("tagSyntax") for k in ("gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1")} == \
@@ -395,3 +396,5 @@ def test_the_relay_bundle_carries_the_price_function():
     # each agency's defaults and the makers' names (features/tenant-limits.clan): the relay reads both at import
     assert ('cp production-tool/contracts/spend-policy.json production-tool/contracts/subprocessors.json '
             '"$build/pkg/contracts/"') in workflow
+    # what each size needs, for the size planner (features/art-director.clan, 2026-12-06)
+    assert 'cp production-tool/contracts/format-guide.json "$build/pkg/contracts/"' in workflow

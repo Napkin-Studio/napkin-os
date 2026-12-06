@@ -221,6 +221,7 @@ CASES = [
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
+    ("format-guide.json", "format-guide.schema.json", "", None),
 ]
 # Each examples/invalid/<schema stem>.<case>.json must be refused by that schema (or its rules).
 INVALID_TARGETS = {
@@ -500,6 +501,19 @@ for plan in packs.get("plans", []):
         if item["format_id"] in seen:
             fail(f"✗ format-packs.json: plan {plan['id']} names {item['format_id']} twice")
         seen.add(item["format_id"])
+# The size planner's format guide (features/art-director.clan, 2026-12-06): every override names a format of the packs
+# that is not a film, and every shape band is a real band.
+guide = json.loads((HERE / "format-guide.json").read_text())
+all_formats = {fmt["id"]: fmt for pack in packs["packs"] for fmt in pack["formats"]}
+for fid in guide["formats"]:
+    if fid not in all_formats:
+        fail(f"✗ format-guide.json: {fid} is not a format of format-packs.json")
+    elif all_formats[fid].get("channel") not in guide["channels"]:
+        fail(f"✗ format-guide.json: {fid} is in the {all_formats[fid].get('channel')} lane, which the guide has no channel for")
+for band in guide["shapes"]:
+    if band["minRatio"] >= band["maxRatio"]:
+        fail(f"✗ format-guide.json: shape {band['id']} has an empty band")
+print("✓ format-guide.json names only formats of the packs")
 # Make all sizes reads the method each resize and cutdown model serves from the sheet (the method table).
 for provider, sheet in sheets.items():
     for op in ("resize", "cutdown"):

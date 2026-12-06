@@ -550,12 +550,8 @@ class Relay:
                       if s.get("method") == method and s.get("model") and self._model_on(provider, s["model"], allow)]
             if not models:
                 return None
-            a = inp.get("aspect") or {}
-            if method == "regenerate" and len(models) > 1 and a.get("w") and a.get("h"):
-                # A redraw with no model named runs on the allowed model that draws the size's shape: a 4:1 or 8:1 on
-                # Gemini 3.1 Flash, not drawn at ~2.3:1 on Gemini 3 Pro and cropped (owner, 2026-12-06; art-director).
-                ratios = {m: sizeplan.sheet_ratios(sheet, m) for m in models}
-                return sizeplan.nearest_model(models[0], models, ratios, {"width": a["w"], "height": a["h"]})
+            # A redraw with no model named runs on the sheet's first for the method (Gemini 3 Pro): the model is picked
+            # for quality by the planner and sent as the pick, never chosen here by its ratios (owner, 2026-12-06).
             return models[0]
         else:
             model = next((m for m in op_models(sheet, op) if self._model_on(provider, m, allow)), None)
@@ -929,6 +925,9 @@ class Relay:
             ratio = Relay._resize_ratio(sheet, spec.get("model"), inp)
             if ratio:
                 settings["ratio"] = ratio
+            price = ((sheet.get("models") or {}).get(spec.get("model")) or {}).get("pricing") or {}
+            if ratio and price.get("perRefPerImage"):  # GPT Image 2.6, Seedream 5.5: each picture sent is charged
+                settings["refs"] = Relay._regenerate_refs(inp)
             return settings
         if op == "cutdown":  # an outpaint: Aleph 2 bills the seconds of the clip it reads (minimum on the sheet)
             clip = ((inp.get("cutdown") or {}).get("clips") or [{}])[0]
@@ -2276,7 +2275,7 @@ class Relay:
         if rz.get("method") != "regenerate" or not a.get("w") or not a.get("h"):
             return None
         ratios = [r for r in (((sheet.get("models") or {}).get(model) or {}).get("ratios") or [])
-                  if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+                  if re.fullmatch(r"[0-9]+:[0-9]+", r.get("ratio") or "") and r.get("tier") in sizeplan.PREVIEW_TIERS]
         if not ratios:
             g = math.gcd(int(a["w"]), int(a["h"])) or 1
             return f"{int(a['w']) // g}:{int(a['h']) // g}"
@@ -2286,6 +2285,17 @@ class Relay:
             w, h = (int(x) for x in r["ratio"].split(":"))
             return round(abs(math.log(w / h) - want), 6), -(w * h)
         return min(ratios, key=rank)["ratio"]
+
+    @staticmethod
+    def _regenerate_refs(inp: dict) -> int:
+        """The most pictures a redraw sends (_resize_provider_job): the master, a size already made to match, the
+        protected product cut from the master, and the named picture's other views."""
+        import formats
+        rz = inp.get("resize") or {}
+        master = (inp.get("image") or {}).get("sha256")
+        views = [r for r in inp.get("refs") or [] if (r.get("asset") or {}).get("sha256") != master]
+        product = rz.get("source") != "sketch" and bool(formats.product_boxes(rz.get("protect")))
+        return 1 + bool(rz.get("look")) + int(product) + min(len(views), formats.REGENERATE_REFS_MAX)
 
     def _resize_provider_job(self, job: dict, directed: dict, provider: str, sheet: dict) -> tuple[dict, list]:
         """The provider job for a paid size, built here from the master's clean plate (input.image), never

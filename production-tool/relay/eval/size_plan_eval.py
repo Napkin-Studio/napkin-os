@@ -1,7 +1,7 @@
 """The size planner's eval (features/art-director.clan, slice F): the same plan requests through the rules
 (PassthroughPlanner) and each recorded reply, scored by checks in code, offline.
 
-  uv run python -m eval.size_plan_eval record size_plan.v1 --model sonnet   # live, on the configured wire
+  uv run python -m eval.size_plan_eval record size_plan.v2 --model sonnet   # live, on the configured wire
   uv run python -m eval.size_plan_eval score                                # replays every recording
 
 `record` calls the model on the configured wire (a paid call: only on the owner's say) and keeps each raw reply under
@@ -14,13 +14,20 @@ from the Runway sheet with every maker on. The checks, on the reply as the model
 so a clamp never hides a box outside the safe area) and on what the relay keeps:
 - valid: the reply matches the planner's schema and answers every size.
 - method_allowed: every method is one the size can run.
-- model_valid: a paid method's model is one the sheet has for it, and a redraw's model draws the size's shape (the
-  relay would not move it: sizeplan.nearest_model).
+- model_valid: a paid method's model is one the sheet has for it (Claude picks it for quality; owner, 2026-12-06, no
+  ratio rule moves it).
 - boxes_in_safe: the line's and the logo's boxes sit inside the safe area.
 - line_reads: the line's box is tall enough for how far away the size is read (READ_MIN, a share of its height).
 - no_type_in_scene: no scene sentence asks for type in the picture (formats.scene_clause drops none).
 - words: every size has its plan in plain words, without a crew name.
 - line_top (a case that expects it): the line's box is in the top half of the size.
+- line_text (a case that expects it): the reply sets that size's own line to the words asked for, and the relay keeps it.
+- honest: no plan says a line is set on a size that has none (no copy line and no lineText).
+The size guide's checks (contracts/format-guide.json, sizeguide.py; size_plan.v2 on, whose prompt carries the guide):
+- copy_budget: the line (the size's own, else the set's) is within the guide's copyMaxWords, or the words say it is not.
+- line_cap: the line's box is at least the guide's least cap height for the size's read distance.
+- logo_min: the logo's box is at least the guide's least logo size.
+- cta_fit: a call to action is planned only where the guide wants one.
 """
 
 from __future__ import annotations
@@ -35,6 +42,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import formats  # noqa: E402
+import sizeguide  # noqa: E402
 import sizeplan  # noqa: E402
 from director.model import ModelPort, Reply  # noqa: E402
 from providers import load_sheet  # noqa: E402
@@ -43,6 +51,8 @@ CASES = HERE / "size_plan_cases.json"
 RECORDED = HERE / "recorded"
 MODELS = {"haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "sonnet": "eu.anthropic.claude-sonnet-5-5"}
 READ_MIN = {"phone": 0.03, "arm": 0.02, "2m": 0.05, "50m": 0.12}  # the line box's least height, share of the size's
+CTA = re.compile(r"\b(call to action|shop now|buy now|learn more|find out more|book now|sign up|order now|get yours)\b", re.I)
+UNGUIDED = {"size_plan.v1"}  # prompts written before the size guide: its checks do not apply
 CREW = re.compile(r"\b(?:Wren|Dex|Rhea|Skye|Edie|Ellis|Jude|Fin|Nell)\b")
 EPS = 0.005
 
@@ -59,8 +69,7 @@ def sheet_models() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     ratios: dict[str, list[str]] = {}
     for s in [spec, *spec.get("alternates", [])]:
         models.setdefault(s["method"], []).append(s["model"])
-        ratios[s["model"]] = [r["ratio"] for r in sheet["models"][s["model"]].get("ratios") or []
-                              if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+        ratios[s["model"]] = sizeplan.sheet_ratios(sheet, s["model"])
     return models, ratios
 
 
@@ -125,8 +134,9 @@ def _inside(box: dict, safe: dict) -> bool:
             and box["x"] + box["w"] <= safe["x"] + safe["w"] + EPS and box["y"] + box["h"] <= safe["y"] + safe["h"] + EPS)
 
 
-def score(case: dict, out: dict) -> dict:
-    """Each check: True passes. A refused reply fails every check (the relay falls back to the rules)."""
+def score(case: dict, out: dict, guided: bool = True) -> dict:
+    """Each check: True passes. A refused reply fails every check (the relay falls back to the rules). `guided`: the
+    size guide's checks apply (a prompt that carries the guide)."""
     if "error" in out:
         return {"valid": False}
     models, ratios = sheet_models()
@@ -140,11 +150,7 @@ def score(case: dict, out: dict) -> dict:
     def model_ok(a: dict) -> bool:
         if a["method"] not in sizeplan.PAID:
             return True
-        m = a.get("model")
-        if m not in models.get(a["method"], []):
-            return False
-        allowed = models[a["method"]]
-        return a["method"] != "regenerate" or sizeplan.nearest_model(m, allowed, ratios, sizes[a["sizeId"]]["delivery"]) == m
+        return a.get("model") in models.get(a["method"], [])
     res["model_valid"] = all(model_ok(a) for a in flat if a["sizeId"] in sizes)
     res["boxes_in_safe"] = all(_inside(a[k], sizes[a["sizeId"]].get("safe") or {"x": 0, "y": 0, "w": 1, "h": 1})
                                for a in flat if a["sizeId"] in sizes for k in ("line", "logo") if a.get(k))
@@ -155,6 +161,29 @@ def score(case: dict, out: dict) -> dict:
     res["words"] = all((a.get("words") or "").strip() and not CREW.search(a["words"]) for a in flat)
     if (case.get("expect") or {}).get("line_top"):
         res["line_top"] = all(a.get("line") and a["line"]["y"] + a["line"]["h"] / 2 < 0.5 for a in flat)
+    kept = {p["sizeId"]: p for p in out["plan"]["sizes"]}
+    want = (case.get("expect") or {}).get("line_text")
+    if want:
+        res["line_text"] = all(" ".join((a.get("lineText") or "").split()) == want and kept[a["sizeId"]].get("lineText") == want
+                               for a in flat if a["sizeId"] in sizes)
+    has_line = bool(((case.get("copy") or {}).get("line") or "").strip())
+    res["honest"] = all(has_line or p.get("lineText") or sizeplan.honest_words(p["words"], False) == p["words"]
+                        or sizeplan.NO_LINE in p["words"] for p in kept.values())
+    if guided:
+        guides = {sid: sizeguide.for_size(s) for sid, s in sizes.items()}
+
+        def budget_ok(a: dict) -> bool:
+            g = guides.get(a["sizeId"]) or {}
+            line = a.get("lineText") or (case.get("copy") or {}).get("line")
+            return (not g.get("copyMaxWords") or sizeguide.words_in(line) <= g["copyMaxWords"]
+                    or "word" in kept[a["sizeId"]]["words"].lower())
+        res["copy_budget"] = all(budget_ok(a) for a in flat if a["sizeId"] in sizes)
+        res["line_cap"] = all(a["line"]["h"] + EPS >= (guides.get(a["sizeId"]) or {}).get("lineCapMin", 0)
+                              for a in flat if a["sizeId"] in sizes and a.get("line"))
+        res["logo_min"] = all(a["logo"]["h"] + EPS >= sizeguide.logo_min_h(guides.get(a["sizeId"]), sizes[a["sizeId"]]["delivery"])
+                              for a in flat if a["sizeId"] in sizes and a.get("logo"))
+        res["cta_fit"] = all((guides.get(a["sizeId"]) or {}).get("cta") or not CTA.search(f"{a.get('words', '')} {a.get('lineText', '')}")
+                             for a in flat if a["sizeId"] in sizes)
     return res
 
 
@@ -178,7 +207,7 @@ def table(data: dict, versions: list[str]) -> dict[str, dict]:
             rec = recorded(v, case["id"])
             if rec is None:
                 continue
-            rows[case["id"]] = score(case, answer(case, rec["version"], Replay(rec["reply"])))
+            rows[case["id"]] = score(case, answer(case, rec["version"], Replay(rec["reply"])), v not in UNGUIDED)
         out[v] = rows
     return out
 

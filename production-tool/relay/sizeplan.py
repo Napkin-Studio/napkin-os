@@ -3,6 +3,12 @@ looks at the master and plans each size of one channel (at most 6 per job): the 
 the model for it (only one the agency's sheet has for that method), scene words for the image model, where the line,
 the logo and the product go, and the plan in plain words for the Booth.
 
+Owner, 2026-12-06: every image size is redrawn at its own shape (the web offers regenerate alone for a new size), and
+Claude picks the model per size for quality, from the agency's allowed list: each model comes with what we know of it
+(MODEL_NOTES, our own words and our live checks) and what drawing this size on it costs in picture (its nearest ratio,
+and the share a crop then takes off). The relay keeps Claude's pick when the sheet has it for the method; no ratio rule
+moves it. Redo with words may set that one size's line text (lineText), laid by our type engine, never drawn.
+
 The shape is the film cutdown plan's (cutdowns.py ModelCutter): its own prompt file (size_plan.v1), the schema in
 code, the master attached downscaled, one long try inside the Lambda's 60 s (ROOM_S), and a PassthroughPlanner that
 answers with today's rules (no model; Claude off for the agency; flags.artDirectorPlan false; or the call failed).
@@ -20,19 +26,39 @@ from pathlib import Path
 
 import brief as briefs
 import job_context
+import sizeguide
 
-PROMPT_VERSION = "size_plan.v1"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
+PROMPT_VERSION = "size_plan.v2"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
 PURPOSE = "size_plan"
 PROMPTS = Path(__file__).parent / "prompts"
+SKILL_VERSION = "size_skill.v1"  # the craft skill the planner applies to every size (features/art-director.clan, 2026-12-06)
 MAX_SIZES = 6         # sizes per plan job (one channel's; the web sends the chunks in parallel)
 PLAN_S = 45.0         # one try of up to this, inside the relay Lambda's 60 s
 ROOM_S = 52.0
 MASTER_PX = 768       # the master's longer side as Claude sees it: enough to place a subject and a product
 WORDS_MAX = 600
 SCENE_MAX = 600
+LINE_TEXT_MAX = 120   # a size's own line (Redo with words asked for words on it): the type engine lays it
 PAID = ("extend", "regenerate")
 ANCHORS = ("top-left", "top", "top-right", "left", "centre", "right", "bottom-left", "bottom", "bottom-right")
 _COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.S)
+
+# What the planner is told about each redraw model, in our own words: Runway's model guide (docs.dev.runwayml.com/guides/
+# models.md, public) for what each is for, and our live checks of 2026-12-06 (features/art-director.clan, build log) for
+# what we have seen. A model with no note is offered with its ratios alone.
+MODEL_NOTES = {
+    "gemini_image3_pro": "Kept the product and its label clean in our live checks. Draws shapes up to about 2.3:1 "
+                         "(3168:1344) and 1:2.3; a wider or taller size is drawn at that and cropped.",
+    "gemini_image3.1_flash": "Draws 4:1 and 8:1 at their own shape, but in our live check it broke the product twice "
+                             "(a floating, ghostly bottle; invented label text). Only for a master with no product to keep.",
+    "nano_banana_2.1": "Google's newer image model with adjustable thinking; draws 4:1 and 8:1 (and 1:4, 1:8) at their own "
+                       "shape. Not yet checked live by us: how faithfully it keeps a product is unknown.",
+    "gpt_image_2_6_sunburst": "OpenAI's image model: generation and reference-guided editing up to 4K. Shapes from 9:16 to "
+                              "21:9 (about 2.3:1). Not yet checked live by us.",
+    "seedream5.5": "ByteDance's image model: reference editing and combining several pictures, 1K to 2K. Shapes up to "
+                   "about 2.3:1 and 1:2.3 at 2K. Not yet checked live by us.",
+    "ideogram_4_5": "A mask model: keeps the master pixel for pixel and draws new picture round it (extend). Not a redraw.",
+}
 
 METHOD_WORDS = {
     "crop": "Cropped from the master round what must stay, inside the safe area.",
@@ -62,6 +88,7 @@ def output_schema() -> dict:
                                                                  "scale": {"type": "number", "minimum": 0.05, "maximum": 1}},
                                 "required": ["anchor", "scale"], "additionalProperties": False},
                     "words": {"type": "string", "maxLength": WORDS_MAX},
+                    "lineText": {"type": "string", "maxLength": LINE_TEXT_MAX},
                 },
                 "required": ["sizeId", "method", "words"],
                 "additionalProperties": False}},
@@ -91,77 +118,154 @@ def clamp_box(box: dict | None, safe: dict | None) -> dict | None:
     return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
 
 
+PREVIEW_TIERS = (None, "1K", "1.5K", "2K")  # the preview is at most 2048 px; Export at full size upscales
+_SHAPE = re.compile(r"^[0-9]+:[0-9]+$")
+
+
 def sheet_ratios(sheet: dict, model: str) -> list[str]:
-    """The ratios a sheet's model draws at 1K or 2K (the preview is at most 2048 px)."""
+    """The shapes a sheet's model draws at the preview's tiers (never auto or auto_<tier>: those are not a shape)."""
     return [r["ratio"] for r in ((sheet.get("models") or {}).get(model) or {}).get("ratios") or []
-            if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+            if _SHAPE.match(r.get("ratio") or "") and r.get("tier") in PREVIEW_TIERS]
 
 
-def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None, ratios: dict[str, list[str]] | None = None) -> dict:
-    """Today's rules for one size: the rule's method, the house layout (no boxes), and for a paid method the sheet's
-    first model for it, except that a redraw runs on the model that draws the size's shape (owner, 2026-12-06)."""
+def fit(model_ratios: list[str], delivery: dict) -> dict | None:
+    """How `model` draws a size: its nearest ratio, and the share of the picture a crop to the size then takes off
+    (0: drawn at the size's shape). The relay draws at that ratio and crops (Relay._resize_ratio, _land_resize)."""
+    if not model_ratios:
+        return None
+    want = math.log(delivery["width"] / delivery["height"])
+    best = min(model_ratios, key=lambda r: (round(abs(math.log(int(r.split(":")[0]) / int(r.split(":")[1])) - want), 6),
+                                            -int(r.split(":")[0]) * int(r.split(":")[1])))
+    w, h = (int(x) for x in best.split(":"))
+    have = w / h
+    size = delivery["width"] / delivery["height"]
+    return {"ratio": best, "cropped": round(1 - min(have / size, size / have), 2)}
+
+
+def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None, ratios: dict[str, list[str]] | None = None,
+               has_line: bool = True) -> dict:
+    """The rules for one size: the rule's method (regenerate for a new size), the house layout (no boxes), and for a paid
+    method the sheet's first model for it: Gemini 3 Pro for a redraw (owner, 2026-12-06: quality first, never a model
+    picked by its ratios alone; Claude picks per size when it plans). `ratios` is kept for the callers' shape."""
     method = size["rule"] if size["rule"] in size["methods"] else size["methods"][0]
     out = {"sizeId": size["sizeId"], "method": method,
-           "words": f"{METHOD_WORDS.get(method, 'Made by the house rules for this shape.')} The line and the logo are "
-                    f"set by the house layout for this shape.{(' ' + note) if note else ''}"[:WORDS_MAX]}
+           "words": f"{METHOD_WORDS.get(method, 'Made by the house rules for this shape.')} "
+                    f"{'The line and the logo are set' if has_line else 'The logo is set'} by the house layout for this "
+                    f"shape.{'' if has_line else ' ' + NO_LINE}{(' ' + note) if note else ''}"[:WORDS_MAX]}
     if method in PAID and models.get(method):
         out["model"] = models[method][0]
-        if method == "regenerate" and ratios:
-            out["model"] = nearest_model(out["model"], models[method], ratios, size["delivery"])
     return out
 
 
-RATIO_SLACK = 0.1  # in log ratio (about 10%): a model is kept unless another draws the shape this much closer
+# A plan's words that say a line is set: never true when the size has no line to set (UAT 2026-12-06: "Add text ... in
+# bold" was not drawn, yet the plan said the line was placed).
+_SAYS_LINE = re.compile(r"\b(line|headline|text|words?|copy|tagline|slogan)\b[^.]*\b(set|sits?|placed|added|goes|runs|reads|laid|"
+                        r"in bold|across|along|top|bottom)\b|\b(set|placed|added|laid)\b[^.]*\b(line|headline|text|copy)\b", re.I)
+NO_LINE = "No line is set on this size: the set has no line yet (add one under Words on every size, or ask for the words here)."
 
 
-def ratio_gap(model: str, ratios: dict[str, list[str]], delivery: dict) -> float:
-    """How far `model`'s nearest ratio is from the size's shape, in log ratio (inf: it lists none)."""
-    want = math.log(delivery["width"] / delivery["height"])
-    gaps = [abs(math.log(int(w) / int(h)) - want) for w, h in (r.split(":") for r in ratios.get(model) or [])]
-    return min(gaps) if gaps else math.inf
+def honest_words(words: str, has_line: bool) -> str:
+    """The plan's words, with a correction when they say a line is set on a size that has none."""
+    if has_line or NO_LINE in words or not _SAYS_LINE.search(words):
+        return words
+    return f"{words.rstrip()} {NO_LINE}"[:WORDS_MAX]
 
 
-def nearest_model(chosen: str, allowed: list[str], ratios: dict[str, list[str]], delivery: dict) -> str:
-    """The chosen model, unless another allowed one draws the size's shape clearly closer."""
-    best = min(allowed, key=lambda m: ratio_gap(m, ratios, delivery), default=chosen)
-    return best if ratio_gap(best, ratios, delivery) + RATIO_SLACK < ratio_gap(chosen, ratios, delivery) else chosen
+def line_text(value, notes: str | None) -> str | None:
+    """The size's own line, kept only when the person's words on this size asked for it: one line of plain text."""
+    if not notes or not isinstance(value, str):
+        return None
+    text = " ".join(value.replace("@", "").split()).strip(" \"'“”‘’")
+    return text[:LINE_TEXT_MAX] or None
 
 
-def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios: dict[str, list[str]] | None = None) -> list[dict]:
-    """The planner's answer made safe for every size asked for, in their order: one the answer left out gets the rules."""
+def grow_box(box: dict, min_h: float, safe: dict | None) -> tuple[dict, bool]:
+    """`box` made at least `min_h` tall (round its middle), kept inside the safe area. False: the safe area is too short."""
+    s = safe or {"x": 0, "y": 0, "w": 1, "h": 1}
+    if box["h"] + 1e-6 >= min_h:
+        return box, True
+    h = min(min_h, float(s["h"]))
+    grown = clamp_box({**box, "y": box["y"] + box["h"] / 2 - h / 2, "h": h}, safe) or box
+    return grown, h + 1e-6 >= min_h
+
+
+def guide_notes(size: dict, entry: dict | None, boxes: dict, line: str | None) -> tuple[dict, list[str]]:
+    """The plan's boxes held to the size's guide: the line's box at least one line at the least cap height for its read
+    distance, the logo's at least the least logo. What cannot be met, and a line over the copy budget, said in words."""
+    said: list[str] = []
+    if not entry:
+        return boxes, said
+    out = dict(boxes)
+    if "line" in out:
+        out["line"], ok = grow_box(out["line"], sizeguide.line_min_h(entry), size.get("safe"))
+        if not ok:
+            said.append("The safe area is too short for the line at the size it needs to read here.")
+    if "logo" in out:
+        out["logo"], ok = grow_box(out["logo"], sizeguide.logo_min_h(entry, size["delivery"]), size.get("safe"))
+        if not ok:
+            said.append("The safe area is too short for the logo at the size it needs here.")
+    n, budget = sizeguide.words_in(line), entry.get("copyMaxWords")
+    if line and budget and n > budget:
+        said.append(f"The line has {n} words; this size reads best with {budget} or fewer.")
+    return out, said
+
+
+def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios: dict[str, list[str]] | None = None,
+           copy: dict | None = None, notes: dict | None = None) -> list[dict]:
+    """The planner's answer made safe for every size asked for, in their order: one the answer left out gets the rules.
+    A redraw keeps the model Claude picked when the sheet has it for the method (no ratio rule moves it). `notes`: the
+    person's words on one size ({sizeId, words}), the only size that may get its own line text."""
     import formats
     given = {s.get("sizeId"): s for s in answer.get("sizes") or [] if isinstance(s, dict)}
+    set_line = bool(((copy or {}).get("line") or "").strip())
     out = []
     for size in sizes:
         a = given.get(size["sizeId"])
         if not a or not str(a.get("words") or "").strip():
-            out.append(rules_plan(size, models, ratios=ratios))
+            out.append(rules_plan(size, models, ratios=ratios, has_line=set_line))
             continue
         method = a.get("method") if a.get("method") in size["methods"] else rules_plan(size, models)["method"]
         if method in PAID and not models.get(method) and method != size["rule"]:
             method = rules_plan(size, models)["method"]  # a paid method the agency has no model for: the rule's
-        plan: dict = {"sizeId": size["sizeId"], "method": method, "words": " ".join(str(a["words"]).split())[:WORDS_MAX]}
+        asked = (notes or {}).get("words") if (notes or {}).get("sizeId") == size["sizeId"] else None
+        text = line_text(a.get("lineText"), asked)
+        words = honest_words(" ".join(str(a["words"]).split())[:WORDS_MAX], set_line or bool(text))
+        plan: dict = {"sizeId": size["sizeId"], "method": method, "words": words}
+        if text:
+            plan["lineText"] = text
         if method in PAID:
             allowed = models.get(method) or []
             if a.get("model") in allowed:
-                plan["model"] = a["model"]
+                plan["model"] = a["model"]  # Claude's pick for quality, kept (owner, 2026-12-06)
             elif allowed:
                 plan["model"] = allowed[0]
-            if method == "regenerate" and ratios and plan.get("model"):
-                # A redraw on a model whose ratios cannot reach the shape is drawn narrower and cropped (a 4:1 on Gemini 3
-                # Pro lost about 41% of its height): the allowed model that draws closest to the shape, when it is clearly
-                # closer (slice D).
-                plan["model"] = nearest_model(plan["model"], allowed, ratios, size["delivery"])
             scene = formats.scene_clause(a.get("scene"))
             if scene:
                 plan["scene"] = scene[:SCENE_MAX]
         boxes = {k: b for k in ("line", "logo") if (b := clamp_box(a.get(k), size.get("safe")))}
+        # The size's guide (sizeguide.py): boxes grown to what reads at its distance; what cannot be met is said.
+        boxes, said = guide_notes(size, sizeguide.for_size(size), boxes, text or (copy or {}).get("line"))
+        said = [s for s in said if s not in plan["words"]]
+        if said:
+            plan["words"] = f"{plan['words']} {' '.join(said)}"[:WORDS_MAX]
         if boxes:
             plan["boxes"] = boxes
         p = a.get("product")
         if isinstance(p, dict) and p.get("anchor") in ANCHORS and isinstance(p.get("scale"), (int, float)):
             plan["product"] = {"anchor": p["anchor"], "scale": round(min(1.0, max(0.05, float(p["scale"]))), 3)}
         out.append(plan)
+    return out
+
+
+def model_offer(model: str, model_ratios: list[str], delivery: dict) -> dict:
+    """One model as the planner is offered it for one size: what we know of it, and how it would draw this size."""
+    out: dict = {"model": model}
+    if MODEL_NOTES.get(model):
+        out["about"] = MODEL_NOTES[model]
+    f = fit(model_ratios, delivery)
+    if f:
+        out["drawsAt"] = f["ratio"]
+        out["cropped"] = f["cropped"]
     return out
 
 
@@ -175,8 +279,16 @@ class PassthroughPlanner:
 
     def plan(self, req: dict, fetch=None, models: dict[str, list[str]] | None = None, note: str | None = None,
              ratios: dict[str, list[str]] | None = None) -> dict:
-        sizes = req["input"]["resize"]["sizes"]
-        return {"sizes": [rules_plan(s, models or {}, note, ratios) for s in sizes],
+        rz = req["input"]["resize"]
+        line = ((rz.get("copy") or {}).get("line") or "").strip()
+        out = []
+        for s in rz["sizes"]:
+            plan = rules_plan(s, models or {}, note, ratios, bool(line))
+            _, said = guide_notes(s, sizeguide.for_size(s), {}, line)  # a line over this size's budget is said
+            if said:
+                plan["words"] = f"{plan['words']} {' '.join(said)}"[:WORDS_MAX]
+            out.append(plan)
+        return {"sizes": out,
                 "rationale": "rules: no model; each size made by the house rules for its shape."}
 
 
@@ -189,7 +301,9 @@ class SizePlanner:
     def __init__(self, port, prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION):
         self.port = port
         self.prompt_version = prompt_version
-        self.system = _COMMENT.sub("", (prompt_dir / f"{prompt_version}.md").read_text())
+        # The planner's instructions, then the craft skill it applies to every size (both without their source headers).
+        self.system = (_COMMENT.sub("", (prompt_dir / f"{prompt_version}.md").read_text()).rstrip() + "\n\n"
+                       + _COMMENT.sub("", (prompt_dir / f"{SKILL_VERSION}.md").read_text()).strip() + "\n")
         self.schema = output_schema()
 
     @property
@@ -220,8 +334,10 @@ class SizePlanner:
                                     "x": round(b["x"] / mw, 3), "y": round(b["y"] / mh, 3), "w": round(b["w"] / mw, 3), "h": round(b["h"] / mh, 3)}
                                    for b in rz.get("protect") or [] if b.get("w") and b.get("h")]},
             "sizes": [{**{k: v for k, v in s.items() if k != "rule"}, "rule": s["rule"],
-                       "models": {m: [{"model": x, "ratios": (ratios or {}).get(x, [])} for x in models.get(m, [])]
-                                  for m in s["methods"] if m in PAID}} for s in rz["sizes"]],
+                       "models": {m: [model_offer(x, (ratios or {}).get(x, []), s["delivery"]) for x in models.get(m, [])]
+                                  for m in s["methods"] if m in PAID},
+                       # only this job's sizes' entries (the guide stays small enough for the call)
+                       **({"guide": g} if (g := sizeguide.for_size(s)) else {})} for s in rz["sizes"]],
         }
         if rz.get("copy"):
             payload["copy"] = rz["copy"]
@@ -244,7 +360,9 @@ class SizePlanner:
             # What Claude spent before it failed is still this job's cost (as the cut plan's, F21).
             e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
             raise
-        return {"sizes": settle(rz["sizes"], answer, models, ratios), "rationale": (answer.get("rationale") or "")[:2000],
+        notes = {"sizeId": rz["sizes"][0]["sizeId"], "words": rz["notes"]} if rz.get("notes") and len(rz["sizes"]) == 1 else None
+        return {"sizes": settle(rz["sizes"], answer, models, ratios, rz.get("copy"), notes),
+                "rationale": (answer.get("rationale") or "")[:2000],
                 "_latencyMs": round((time.monotonic() - t0) * 1000),
                 "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}}
 
