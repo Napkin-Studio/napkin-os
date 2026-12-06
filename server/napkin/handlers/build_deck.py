@@ -293,23 +293,50 @@ def brand_upstream_of(clan) -> dict | None:
 
 #: The most characters of one attached document's text the build carries (the page keeps no more: schema.json inputs.documents[].text).
 DOC_TEXT_MAX = 120_000
+#: The most base64 characters of one attached file the build carries (the host sends at most 10 MB a file), and how many files (the engine's cap).
+DOC_DATA_MAX = (10 * 1024 * 1024 + 2) // 3 * 4
+DOC_MAX = 20
 
 
-def documents_of(inputs: dict) -> list:
-    """``[{name, text}]``: the attached documents whose words the page kept (inputs.documents[].text), as the engine reads them (``--doc``).
-    The host keeps an attached file as an asset and never sends its bytes with a task's context, so a document with no kept text (a PDF, a
-    Word file) cannot be read here and is left out; so is a malformed entry or one past the cap. Package 58: a .txt brief the person attached
-    never reached the engine, so the deck said 'Built from: your prompt' and asked for what the file already held."""
+def _attached(clan) -> dict:
+    """``{name: entry}`` of what the host sent of the attached files (``clan.attached_documents``, package 61): ``{name, data}`` the bytes in
+    base64, ``{name, text, why}`` an oversized file's extracted words, ``{name, skipped}`` a file not sent and why. A malformed entry is dropped."""
+    raw = (clan or {}).get("attached_documents") if isinstance(clan, dict) else None
+    out = {}
+    for x in raw if isinstance(raw, list) else []:
+        name = x.get("name") if isinstance(x, dict) else None
+        if not (isinstance(name, str) and name.strip()) or name in out:
+            continue
+        if isinstance(x.get("data"), str) and x["data"] and len(x["data"]) <= DOC_DATA_MAX:
+            out[name] = {"name": name, "data": x["data"]}
+        elif isinstance(x.get("text"), str) and x["text"].strip() and len(x["text"]) <= DOC_TEXT_MAX:
+            out[name] = {"name": name, "text": x["text"], **({"why": x["why"][:300]} if isinstance(x.get("why"), str) and x["why"].strip() else {})}
+        elif isinstance(x.get("skipped"), str) and x["skipped"].strip():
+            out[name] = {"name": name, "skipped": x["skipped"][:300]}
+    return out
+
+
+def documents_of(inputs: dict, clan=None) -> list:
+    """The attached documents as the engine reads them (``--doc``), in the order the person attached them: ``{name, text}`` for a file whose
+    words the page kept (inputs.documents[].text, package 58), else what the host sent of the file (``clan.attached_documents``, package 61):
+    ``{name, data}`` its bytes, ``{name, text, why}`` an oversized file's words, ``{name, skipped}`` a file not sent, which the engine lists as
+    not read with that reason, never silently dropped. A file the host sent nothing for (an older host) is left out, as before; so is a
+    malformed entry or one past the cap. Package 58: a .txt brief never reached the engine; package 61: neither did a PDF, Word or PowerPoint."""
     out, seen = [], set()
+    sent = _attached(clan)
     docs = inputs.get("documents")
     for x in docs if isinstance(docs, list) else []:
-        if not isinstance(x, dict):
+        name = x if isinstance(x, str) else (x.get("name") if isinstance(x, dict) else None)
+        if not (isinstance(name, str) and name.strip()) or name in seen or len(out) >= DOC_MAX:
             continue
-        name, text = x.get("name"), x.get("text")
-        if not (isinstance(name, str) and name.strip() and isinstance(text, str) and text.strip()) or len(text) > DOC_TEXT_MAX or name in seen:
+        text = x.get("text") if isinstance(x, dict) else None
+        if isinstance(text, str) and text.strip() and len(text) <= DOC_TEXT_MAX:
+            out.append({"name": name, "text": text})
+        elif name.strip() in sent:   # the host trims the name it reads the file by
+            out.append({**sent[name.strip()], "name": name})
+        else:
             continue
         seen.add(name)
-        out.append({"name": name, "text": text})
     return out
 
 
@@ -347,8 +374,8 @@ def start(req, caps, settings, jid):
     if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", str(prod.get("sha256") or "")):   # the person's Production file (attach_production), on every build
         body["inputs"]["production"] = {"sha256": str(prod["sha256"]).removeprefix("sha256:"), "fetch": prod.get("fetch") is True,
                                         "look": prod.get("look") is True}
-    docs = documents_of(inputs)
-    if docs:   # package 58: the attached plain-text files, as sources the engine reads (--doc); every figure from one traces to it
+    docs = documents_of(inputs, req.clan)
+    if docs:   # packages 58, 61: the attached files (kept words, or the bytes the host sent), as sources the engine reads (--doc)
         body["documents"] = docs
     members = members_of(req.clan)
     if members:   # the research this deck carries: the engine's evidence (and its panel) knows it, not only the prompt

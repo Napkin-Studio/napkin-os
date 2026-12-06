@@ -31,3 +31,65 @@ def test_only_well_formed_documents_within_the_cap_are_forwarded():
             {"name": "c.txt", "text": "x" * (bd.DOC_TEXT_MAX + 1)}, "d.txt", {"name": "e.md", "text": "# Notes"}]
     assert bd.documents_of({"documents": docs}) == [{"name": "a.txt", "text": "one"}, {"name": "e.md", "text": "# Notes"}]
     assert bd.documents_of({"documents": "a.txt"}) == [] and bd.documents_of({}) == []
+
+
+# ── package 61: any attached file, from the bytes the host sends with build_deck ──────────────────────────────────────────────────────────
+
+class FilesHost(Host):
+    """A Deck document whose host sends the attached files' bytes (``clan.attached_documents``) with build_deck."""
+
+    def __init__(self, *a, attached=None, **k):
+        super().__init__(*a, **k)
+        self.attached = attached
+
+    def clan(self):
+        c = super().clan()
+        if self.attached is not None:
+            c["attached_documents"] = self.attached
+        return c
+
+
+PDF_B64 = "JVBERi0xLjQgaW52ZW50ZWQ="   # "%PDF-1.4 invented"
+
+
+def test_a_pdf_word_and_powerpoint_go_to_the_engine_from_the_bytes_the_host_sent(deck, monkeypatch):
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    data = deck_data()
+    data["inputs"]["documents"] = [{"name": "rate-card.pdf"}, {"name": "zestcrate-brief.txt", "text": BRIEF_TXT}, {"name": "brief.docx"},
+                                   {"name": "board.pptx"}, {"name": "huge.pdf"}, {"name": "older.pdf"}]
+    attached = [{"name": "rate-card.pdf", "data": PDF_B64}, {"name": "brief.docx", "data": "UEsDBA=="},
+                {"name": "board.pptx", "text": "Slide one", "why": "it is over 10 MB, so only its words are read"},
+                {"name": "huge.pdf", "skipped": "it is over 10 MB: attach a smaller copy"},
+                {"name": "not-attached.pdf", "data": PDF_B64}]
+    build(deck, FilesHost(data=data, schema=SCHEMA, attached=attached))
+    assert fake.posts[0]["documents"] == [
+        {"name": "rate-card.pdf", "data": PDF_B64},
+        {"name": "zestcrate-brief.txt", "text": BRIEF_TXT},
+        {"name": "brief.docx", "data": "UEsDBA=="},
+        {"name": "board.pptx", "text": "Slide one", "why": "it is over 10 MB, so only its words are read"},
+        {"name": "huge.pdf", "skipped": "it is over 10 MB: attach a smaller copy"},
+    ], "in the person's order; a file the host sent nothing for (older.pdf) and one not on the deck (not-attached.pdf) are not sent"
+
+
+def test_malformed_or_oversized_host_entries_are_dropped():
+    attached = {"attached_documents": [{"name": "a.pdf", "data": "x" * (bd.DOC_DATA_MAX + 1)}, {"name": "b.pdf", "data": ""},
+                                       {"name": "c.pdf", "text": "  "}, {"name": "d.pdf"}, "e.pdf", {"name": "f.pdf", "data": PDF_B64},
+                                       {"name": "f.pdf", "data": "second"}]}
+    docs = [{"name": n} for n in ("a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf", "f.pdf")]
+    assert bd.documents_of({"documents": docs}, attached) == [{"name": "f.pdf", "data": PDF_B64}]
+    assert bd.documents_of({"documents": docs}, {"attached_documents": "nope"}) == []
+    many = [{"name": f"{i}.pdf"} for i in range(bd.DOC_MAX + 3)]
+    sent = {"attached_documents": [{"name": f"{i}.pdf", "data": PDF_B64} for i in range(bd.DOC_MAX + 3)]}
+    assert len(bd.documents_of({"documents": many}, sent)) == bd.DOC_MAX
+
+
+def test_the_engines_read_report_reaches_the_document(deck, monkeypatch):
+    gate = view("gate", gate=GATE1)
+    gate["run"]["documents"] = [{"name": "rate-card.pdf", "read": True, "pages": 2},
+                                {"name": "locked.pdf", "read": False, "why": "it is password-protected"}]
+    use(monkeypatch, FakeEngine(gate))
+    data = deck_data()
+    data["inputs"]["documents"] = [{"name": "rate-card.pdf"}, {"name": "locked.pdf"}]
+    host = FilesHost(data=data, schema=SCHEMA, attached=[{"name": "rate-card.pdf", "data": PDF_B64}, {"name": "locked.pdf", "data": PDF_B64}])
+    build(deck, host)
+    assert host.data["run"]["documents"] == gate["run"]["documents"]

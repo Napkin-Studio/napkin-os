@@ -27,7 +27,8 @@ from . import engine as eng
 log = logging.getLogger("napkin.deck")
 
 #: The run keys the middleware writes. The app writes the others (approvals, decisions, gate_requests): never touched here.
-RUN_OWNED = ("state", "stage", "stages", "gate", "agent", "checks", "error", "done", "images", "types", "human", "mode", "auto")   # human, mode: deck-gate-edits; auto: the straight-through run (the engine's own passes at gates 2 and 3)
+RUN_OWNED = ("state", "stage", "stages", "gate", "agent", "checks", "error", "done", "images", "types", "human", "mode", "auto", "documents")   # human, mode: deck-gate-edits; auto: the straight-through run (the engine's own passes at gates 2 and 3)
+#: documents (package 61): each attached file and whether the engine read it ({name, read, why?}), which the Start screen's Documents list shows.
 #: Costs are for the Napkin team only and never reach the product (Sai, 19 Nov 2026). The
 #: engine's view still carries its own figures; they are dropped here, at the edge: never written into the document, and an older document's
 #: run.cost_usd is deleted. The picture cards in run.images keep their prices: a person's yes to a spend must show what it spends.
