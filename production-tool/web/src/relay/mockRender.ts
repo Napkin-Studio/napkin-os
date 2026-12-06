@@ -561,7 +561,38 @@ async function renderStitch(req: JobRequest, input: Input): Promise<RenderedOutp
   return out
 }
 
+/** A split's layer (features/delayering.clan): the background as paper filling its size, any other layer a rounded
+ *  shape in its kind's colour with its name, on transparency, at the layer's own pixel size. */
+async function renderLayer(px: { w: number; h: number }, kind: string, name: string, z: number): Promise<Blob> {
+  const { c, ctx } = canvas(px.w, px.h)
+  if (kind === 'background') {
+    paper(ctx, px.w, px.h, z + 3)
+  } else {
+    const hue = ({ product: 20, text: 220, logo: 140, graphic: 280, person: 40, shadow: 0, object: 180 } as Record<string, number>)[kind] ?? 180
+    ctx.fillStyle = kind === 'shadow' ? 'rgba(0,0,0,0.35)' : `hsl(${hue} 55% 45%)`
+    const r = Math.min(px.w, px.h) * 0.12
+    ctx.beginPath()
+    ctx.roundRect(0, 0, px.w, px.h, r)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = `700 ${Math.max(12, Math.round(Math.min(px.w / 12, px.h / 3)))}px Geist, Helvetica, Arial, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(`${z} · ${name}`.slice(0, 40), px.w / 2, px.h / 2, px.w * 0.9)
+  }
+  return toBlob(c)
+}
+
 export const browserRenderer: MockRenderer = {
+  layer: renderLayer,
+  async size(blob) {
+    try {
+      const b = await createImageBitmap(blob)
+      return { w: b.width, h: b.height }
+    } catch {
+      return null
+    }
+  },
   async render(req, input) {
     switch (req.op) {
       case 'clip':
