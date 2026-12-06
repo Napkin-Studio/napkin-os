@@ -552,6 +552,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .bn-it:hover>span{text-decoration-color:currentColor}
 .needs{display:grid;gap:4px;margin-bottom:12px}
 .ngroup{border-top:1px solid var(--nd-line)}
+.nmore{border-top:1px solid var(--nd-line);padding-top:6px}.nmore>.note{margin:0}.nmore .ngroup{margin-left:12px}
 .ng-h{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0;border:0;background:transparent;text-align:left;font:600 13px var(--font-ui);color:var(--nd-ink)}
 .ng-h b{flex:1;min-width:0;font-weight:600}
 .ng-h::after{content:'';width:7px;height:7px;border-right:1.5px solid var(--nd-muted);border-bottom:1.5px solid var(--nd-muted);transform:rotate(-45deg);margin-right:4px}
@@ -2172,11 +2173,28 @@ var DeckLogic = (function () {
    * has no list (an older deck). Never throws.
    */
   function needsGroups(data) {
+    var es = needEntries(data);
+    return es && groupNeeds(es, NEED_GROUPS);
+  }
+  /** Entries grouped in `order` (NEED_GROUPS or a ranked copy of it), only groups with items: { total, groups }. */
+  function groupNeeds(es, order) {
+    var out = {};
+    es.forEach(function (e) { (out[e.key] = out[e.key] || []).push(e.item); });
+    var groups = order.filter(function (g) { return out[g.key]; }).map(function (g) {
+      return { key: g.key, label: g.label, say: g.say, count: out[g.key].length, shut: !!g.shut, items: out[g.key] };
+    });
+    return { total: groups.reduce(function (n, g) { return n + g.count; }, 0), groups: groups };
+  }
+  /**
+   * deck.meta.needs_you as flat entries in the engine's order: { key (its group), rank (needRank), pos (where its slide sits), idx, item }.
+   * Null when the deck has no list. Never throws.
+   */
+  function needEntries(data) {
     var deck = data && isObj(data.deck) ? data.deck : null, meta = deck && isObj(deck.meta) ? deck.meta : null;
     if (!meta || !Array.isArray(meta.needs_you)) return null;
-    var slides = isObj(deck.slides) ? deck.slides : {}, pres = presented({ order: Array.isArray(deck.order) ? deck.order : [], slides: slides });
-    var held = {};
-    (Array.isArray(deck.reserve) ? deck.reserve : []).forEach(function (x) { if (isObj(x) && typeof x.id === 'string' && x.id && x.id.length <= 120 && isObj(x.slide)) held[x.id] = true; });
+    var slides = isObj(deck.slides) ? deck.slides : {}, order = Array.isArray(deck.order) ? deck.order : [], pres = presented({ order: order, slides: slides });
+    var held = {}, heldAt = {};
+    (Array.isArray(deck.reserve) ? deck.reserve : []).forEach(function (x) { if (isObj(x) && typeof x.id === 'string' && x.id && x.id.length <= 120 && isObj(x.slide)) { held[x.id] = true; heldAt[x.id] = Object.keys(heldAt).length; } });
     var heldIn = {};
     (isObj(meta.requirement_coverage) && Array.isArray(meta.requirement_coverage.rows) ? meta.requirement_coverage.rows : []).forEach(function (r) {
       var h = isObj(r) && Array.isArray(r.held_in) ? r.held_in.filter(function (x) { return isObj(x) && held[x.id]; })[0] : null;
@@ -2184,8 +2202,8 @@ var DeckLogic = (function () {
     });
     var byKind = {};
     NEED_GROUPS.forEach(function (g) { g.kinds.forEach(function (k) { byKind[k] = g.key; }); });
-    var out = {};
-    meta.needs_you.forEach(function (x) {
+    var es = [];
+    meta.needs_you.forEach(function (x, idx) {
       if (!isObj(x)) return;
       var kind = typeof x.kind === 'string' && own(byKind, x.kind) ? x.kind : 'check', text = needText(kind, x.text);
       if (!text) return;
@@ -2193,12 +2211,54 @@ var DeckLogic = (function () {
       var rv = typeof x.reserve === 'string' && held[x.reserve] ? x.reserve : (typeof x.req === 'string' && own(heldIn, x.req) ? heldIn[x.req] : '');
       var item = sid ? { text: text, ref: 'slide:' + sid, where: at >= 0 ? 'Slide ' + (at < 9 ? '0' : '') + (at + 1) : '' }
         : rv ? { text: text, ref: 'reserve:' + rv, where: 'Held back' } : { text: text, ref: '', where: '' };
-      (out[byKind[kind]] = out[byKind[kind]] || []).push(item);
+      // slide order: a presented slide by its number, then a slide behind the story, then a held-back slide, then the rest as written
+      var pos = at >= 0 ? at : sid ? pres.length + Math.max(0, order.indexOf(sid)) : rv ? pres.length + order.length + heldAt[rv] : Infinity;
+      es.push({ key: byKind[kind], rank: needRank(x), pos: pos, idx: idx, item: item });
     });
-    var groups = NEED_GROUPS.filter(function (g) { return out[g.key]; }).map(function (g) {
-      return { key: g.key, label: g.label, say: g.say, count: out[g.key].length, shut: !!g.shut, items: out[g.key] };
-    });
-    return { total: groups.reduce(function (n, g) { return n + g.count; }, 0), groups: groups };
+    return es;
+  }
+
+  // ── needs-you, the top eight (package 41, owner decision 18): a finished deck's list runs to 25-31 items; the page shows the eight that
+  // matter most and folds the rest under More (n). Nothing is dropped and the count stays the whole list. The rank: 1 a number without a
+  // source, 2 a missing required part (cover, a slide only a person fills, a requirement or scored criterion not met), 3 a held slide or
+  // held message, 4 a check, 5 a lean or shortening line, 6 everything else; within a rank, slide order, then the engine's order.
+  var NEEDS_TOP = 8;
+  var NEED_RANK_KIND = { figure_removed: 1, figure_check: 1, criterion: 2, requirement: 2, slide: 2, cover: 2, held: 3, message_unplaced: 3, check: 4 };
+  var NEED_RANK_CHECK = {
+    numbers_trace: 1, numbers_uncited: 1, unverified_fig: 1, copy_number: 1,
+    criteria_map: 2, requirement_map: 2, placeholder: 2, empty_slot: 2, missing: 2,
+    message_carried: 3,
+    lean_cap: 5, lean_words: 5, paragraph: 5, title_words: 5, word_budget: 5, pitch_length: 5, pitch_cap: 5
+  };
+  /** A needs_you item's rank, 1 (matters most) to 6, from its kind and, for a check, the check that raised it. Pure; never throws. */
+  function needRank(x) {
+    var kind = isObj(x) && typeof x.kind === 'string' ? x.kind : '', check = isObj(x) && typeof x.check === 'string' ? x.check : '';
+    if (!own(NEED_RANK_KIND, kind)) return 6;
+    if (kind === 'check' && own(NEED_RANK_CHECK, check)) return NEED_RANK_CHECK[check];
+    return NEED_RANK_KIND[kind];
+  }
+  /**
+   * The list split for the page: { total, shown, more, line, top, rest }, `top` the NEEDS_TOP items that matter most and `rest` the others,
+   * each grouped as needsGroups groups them, the groups in the order of their best-ranked item and the items in rank order. A requirements
+   * group in the top eight is open (it matters most); in the fold it starts shut. `line` ('8 shown, 19 more') only when there is a fold.
+   * Null when the deck has no list. Never throws.
+   */
+  function needsTop(data, n) {
+    var es = needEntries(data);
+    if (!es) return null;
+    var cap = typeof n === 'number' && n > 0 ? Math.floor(n) : NEEDS_TOP;
+    es = es.slice().sort(function (a, b) { return a.rank - b.rank || (a.pos === b.pos ? 0 : a.pos < b.pos ? -1 : 1) || a.idx - b.idx; });
+    var part = function (xs, open) {
+      var best = {};
+      xs.forEach(function (e) { if (!own(best, e.key)) best[e.key] = e.rank; });
+      var order = NEED_GROUPS.filter(function (g) { return own(best, g.key); }).map(function (g, i) { return { g: g, i: i }; })
+        .sort(function (a, b) { return best[a.g.key] - best[b.g.key] || a.i - b.i; })
+        .map(function (o) { return open ? { key: o.g.key, label: o.g.label, say: o.g.say } : o.g; });
+      return groupNeeds(xs, order).groups;
+    };
+    var top = es.slice(0, cap), rest = es.slice(cap);
+    return { total: es.length, shown: top.length, more: rest.length, line: rest.length ? top.length + ' shown, ' + rest.length + ' more' : '',
+      top: part(top, true), rest: part(rest, false) };
   }
 
   // ── the working files (package 34): what the engine writes beside the deck and never puts in the client's file ──
@@ -3293,7 +3353,7 @@ var DeckLogic = (function () {
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts,
-    NEED_GROUPS: NEED_GROUPS, needsGroups: needsGroups, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
+    NEED_GROUPS: NEED_GROUPS, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
@@ -4922,32 +4982,40 @@ var DeckBooth = (function () {
   /**
    * package 34: the one Needs you block for a deck with the engine's list (L.needsGroups): its count, then one line per group, its name
    * and count, each opening that group in the Needs you view. The items themselves are there, each opening its slide.
+   * Package 41: `ng` is L.needsTop; the count is the whole list, the group lines are the top eight's, and with more than eight a line
+   * ('8 shown, 19 more') opens the view with its More fold open.
    */
   function bNeedsGroups(ng) {
     if (!ng || !ng.total) return '';
-    return '<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · ' + ng.total + '</div><ul>' + ng.groups.map(function (g) {
+    return '<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · ' + ng.total + '</div><ul>' + ng.top.map(function (g) {
       return '<li><button type="button" class="bn-it" data-tab="confirm" data-need-open="' + esc(g.key) + '"><span>' + esc(g.label + ' · ' + g.count) + '</span></button></li>';
-    }).join('') + '</ul></div>';
+    }).join('') + (ng.more ? '<li><button type="button" class="bn-it" data-tab="confirm" data-need-more="open" data-needs-shown><span>' + esc(ng.line) + '</span></button></li>' : '') + '</ul></div>';
   }
   /** Whether a group of the Needs you view is open: what the person chose, else open unless it starts shut (the requirements). */
-  function needOpen(g) { return L.own(view.needOpen || {}, g.key) ? !!view.needOpen[g.key] : !g.shut; }
+  function needOpen(g, inMore) { var k = (inMore ? 'more:' : '') + g.key; return L.own(view.needOpen || {}, k) ? !!view.needOpen[k] : !g.shut; }   // package 41: the More fold's groups open on their own
   /**
    * package 34: the Needs you view for a deck with the engine's list: what it says (none of it is in the client's file), then each group
    * with its count and one line on what it is, its items under it (a button each when it has a slide, which opens it), the requirements
    * shut until opened.
    */
+  // needs-panel (packages 34, 41): `ng` is L.needsTop: the top eight grouped, then the rest grouped under More (n), shut until opened
   function needsPanel(ng, s) {
     if (!ng.total) return '<p class="note" data-needs-list>Nothing on this deck needs you. Every open point is settled.</p>';
+    var group = function (g, inMore) {
+      var on = needOpen(g, inMore), id = 'need-' + (inMore ? 'more-' : '') + g.key;
+      return '<section class="ngroup" data-need-group="' + esc(g.key) + '"><button type="button" class="ng-h" data-need-fold="' + esc((inMore ? 'more:' : '') + g.key) + '" aria-expanded="' + on + '" aria-controls="' + id + '">' +
+        '<b>' + esc(g.label) + '</b><span class="ng-ct">' + g.count + '</span></button>' +
+        (on ? '<div id="' + id + '"><p class="note u-small">' + esc(g.say) + '</p><ul class="nlist">' + g.items.map(function (x) {
+          return '<li>' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.text) + '</span>' + (x.where ? '<small>' + esc(x.where) + '</small>' : '') + '</button>'
+            : '<span>' + esc(x.text) + '</span>') + (s && g.key === 'held' && /^reserve:/.test(x.ref) ? makeSlideAct(s, x.ref.slice(8), true) : '') + '</li>';   // package 40
+        }).join('') + '</ul></div>' : '') + '</section>';
+    };
+    var more = !!view.needMore;
     return '<div class="needs" data-needs-list><p class="note u-small">What the deck still needs from you before it is sent. None of it is in the client’s file: it is in the working notes.</p>' +
-      ng.groups.map(function (g) {
-        var on = needOpen(g), id = 'need-' + g.key;
-        return '<section class="ngroup" data-need-group="' + esc(g.key) + '"><button type="button" class="ng-h" data-need-fold="' + esc(g.key) + '" aria-expanded="' + on + '" aria-controls="' + id + '">' +
-          '<b>' + esc(g.label) + '</b><span class="ng-ct">' + g.count + '</span></button>' +
-          (on ? '<div id="' + id + '"><p class="note u-small">' + esc(g.say) + '</p><ul class="nlist">' + g.items.map(function (x) {
-            return '<li>' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.text) + '</span>' + (x.where ? '<small>' + esc(x.where) + '</small>' : '') + '</button>'
-              : '<span>' + esc(x.text) + '</span>') + (s && g.key === 'held' && /^reserve:/.test(x.ref) ? makeSlideAct(s, x.ref.slice(8), true) : '') + '</li>';   // package 40
-          }).join('') + '</ul></div>' : '') + '</section>';
-      }).join('') + '</div>';
+      ng.top.map(function (g) { return group(g, false); }).join('') +
+      (ng.more ? '<div class="nmore" data-needs-more><p class="note u-small" data-needs-shown>' + esc(ng.line) + '</p>' +
+        '<button type="button" class="ng-h" data-need-more="toggle" aria-expanded="' + more + '" aria-controls="need-more"><b>More (' + ng.more + ')</b></button>' +
+        (more ? '<div id="need-more">' + ng.rest.map(function (g) { return group(g, true); }).join('') + '</div>' : '') + '</div>' : '') + '</div>';
   }
   /** Decision 11: no pictures drawn in a deck with places for them, said plainly; the switch on Start named when it is off. */
   function noPicsLine(s) {
@@ -5505,7 +5573,7 @@ var DeckBooth = (function () {
       }).join('') + '</div>' + (ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '');
     } else if (tab === 'confirm') {
       // a picked line that holds its own supply card shows it there: the cards are not drawn twice
-      var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true), ngs = L.needsGroups(s.raw);
+      var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true), ngs = L.needsTop(s.raw);   // package 41: the top eight, the rest folded
       if (ngs) panel = top + '<div data-tab-body="confirm">' + needsPanel(ngs, s) + lists + '</div>';   // package 34: the engine's list first, grouped; the cards and the confirm list stay under it
       else panel = top + (lists || (top ? '' : '<p class="note" data-tab-body="confirm">Nothing on this deck waits for you to verify or supply.</p>'));
     } else {
@@ -5539,8 +5607,8 @@ var DeckBooth = (function () {
   /** booth-plain: Review's Booth with nothing picked: the deck's state, what needs you (each opens in the Booth), Approve the deck with its reason, folds. */
   function reviewWhole(s, ds, ids, waits) {
     var c = L.confirmList(s.raw), t = L.toSupply(s.raw), rows = [], kinds = { proposal: 'Proposal', figure: 'Figure', slide: 'Slide' };
-    var ng = L.needsGroups(s.raw);   // package 34: the engine's needs-you list, grouped; an older deck reads the confirm list and To supply
-    if (ng) ng.groups.forEach(function (g) { g.items.forEach(function (x) { if (x.ref) rows.push({ ref: x.ref }); }); });
+    var ng = L.needsTop(s.raw);   // package 34: the engine's needs-you list, grouped (package 41: ranked, the top eight first); an older deck reads the confirm list and To supply
+    if (ng) ng.top.concat(ng.rest).forEach(function (g) { g.items.forEach(function (x) { if (x.ref) rows.push({ ref: x.ref }); }); });
     else {
       c.items.forEach(function (x) { if (!x.verified) rows.push({ ref: 'confirm:' + x.ref, text: x.text, tag: kinds[x.kind] || '' }); });
       t.ids.forEach(function (sid) { var x = s.deck.slides[sid] || {}; rows.push({ ref: 'slide:' + sid, text: x.title || x.section || sid, tag: 'To supply' }); });
@@ -6393,14 +6461,17 @@ var DeckBooth = (function () {
       return render();
     }
     if (a.needFold) {   // package 34: a group of the Needs you view opened or shut, kept as the page is drawn again
-      var nf = L.NEED_GROUPS.filter(function (g) { return g.key === a.needFold; })[0];
+      var fk = String(a.needFold), inMore = fk.indexOf('more:') === 0, nk = inMore ? fk.slice(5) : fk;   // package 41: 'more:<key>' is a group in the More fold
+      var nf = L.NEED_GROUPS.filter(function (g) { return g.key === nk; })[0];
       if (!nf) return;
-      view.needOpen = view.needOpen || {}; view.needOpen[nf.key] = !needOpen(nf);
+      view.needOpen = view.needOpen || {}; view.needOpen[fk] = !needOpen(inMore ? nf : { key: nf.key }, inMore);   // the top eight's groups start open
       return render();
     }
+    if (a.needMore === 'toggle') { view.needMore = !view.needMore; return render(); }   // package 41: the More (n) fold opened or shut
     if (a.tab) {   // one-booth: a view of the Booth (its switch, or Why this slide, which brings a hidden Booth back); what is picked stays picked
       if (!REVIEW_TAB[a.tab]) return;
       if (a.needOpen && L.NEED_GROUPS.some(function (g) { return g.key === a.needOpen; })) { view.needOpen = view.needOpen || {}; view.needOpen[a.needOpen] = true; view.sel = null; }   // a group from the Booth's Needs you, opened
+      if (a.needMore === 'open') { view.needMore = true; view.sel = null; }   // package 41: '8 shown, 19 more' from the Booth opens the More fold
       view.tab = a.tab; boothSet({ t: 'pick' });
       return render();
     }
