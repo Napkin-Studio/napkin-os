@@ -11,7 +11,7 @@ vi.mock('../lib/blobs', () => ({ getBlob: async () => undefined, putBlobAs: asyn
 import type { FormatSet, Job, JobInput, ModelChoice, ProductionDocument, Size } from '../contracts/types'
 import { SnapshotDocumentStore } from '../doc/store'
 import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
-import { applyPlan, landSizePlan, planMethods, planSizes, PLAN_CHUNK, redoWithWords, resizeProviderOf, sendSize } from './make'
+import { applyPlan, isSuggestion, landSizePlan, planMethods, planSizes, PLAN_CHUNK, redoWithWords, resizeProviderOf, sendSize } from './make'
 import { layoutInput, layoutType, type LayoutIn } from './layout'
 import { methodModelChoices, methodModels, modelLabel } from './rules'
 import { mockSizePlan } from '../relay/mock'
@@ -67,10 +67,10 @@ describe('the plan step', () => {
     expect(store.get().sizes[ID(1)].status).toBe('making')
   })
 
-  it('keeps the person\'s consent: a free size stays free; a paid size may move between paid methods or to a crop', () => {
-    const crop = size(1)
-    expect(planMethods(SET, crop)).not.toContain('regenerate')
-    expect(planMethods(SET, crop)).not.toContain('extend')
+  it('offers the paid methods that fit to a free size too (owner, 2026-12-06); a paid size may move to a crop', () => {
+    const wideCrop = size(1, { ...OOH, method: 'crop' })
+    expect(planMethods(SET, wideCrop)).toContain('crop')
+    expect(planMethods(SET, wideCrop)).toContain('regenerate')
     const paid = size(2, { ...OOH, method: 'regenerate' })
     const m = planMethods(SET, paid)
     expect(m).toContain('regenerate')
@@ -204,5 +204,21 @@ describe('the mock relay\'s plan', () => {
     expect(plan.by).toBe('rules')
     expect(plan.sizes[0]).toMatchObject({ sizeId: ID(1), method: 'extend' })
     expect(plan.sizes[0].words).toContain('bigger can')
+  })
+})
+
+describe('a paid plan for a free size (owner, 2026-12-06)', () => {
+  it('is kept as a suggestion: the size stays free until the person sends it', () => {
+    const d = doc([size(1, { ...OOH, method: 'crop', job_id: 'job_S' })])
+    applyPlan(d, 'job_S', { sizeId: ID(1), method: 'regenerate', model: 'gemini_image3.1_flash', words: 'Drawn again wide.' }, 'claude')
+    expect(d.sizes[ID(1)]!.method).toBe('crop')
+    expect(d.sizes[ID(1)]!.plan?.method).toBe('regenerate')
+    expect(isSuggestion(d.sizes[ID(1)]!)).toBe(true)
+  })
+  it('is not a suggestion when the size was sent paid: the plan moves it', () => {
+    const d = doc([size(1, { ...OOH, method: 'extend', job_id: 'job_T' })])
+    applyPlan(d, 'job_T', { sizeId: ID(1), method: 'regenerate', words: 'Drawn again.' }, 'claude')
+    expect(d.sizes[ID(1)]!.method).toBe('regenerate')
+    expect(isSuggestion(d.sizes[ID(1)]!)).toBe(false)
   })
 })

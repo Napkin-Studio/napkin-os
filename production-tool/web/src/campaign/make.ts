@@ -281,14 +281,15 @@ export const PLAN_CHUNK = 6
 /** Redo with words: the person's words by plan job, kept on the size's plan when it lands (shown in the Booth). */
 const askedNotes = new Map<string, string>()
 
-/** The methods the planner may choose for a size, keeping the person's consent: a size sent free stays free (crop, or
- *  its own layout); a paid size may move to the other paid method or to a crop. Only what fits and the agency runs. */
+/** The methods the planner may choose for a size: its own, a crop, and the paid methods that fit, also for a size sent
+ *  free (owner, 2026-12-06): a paid plan for a free size is a suggestion (applyPlan keeps the size free; the Booth offers
+ *  it through the send tray). Only what fits and the agency runs. */
 export function planMethods(set: FormatSet, size: Size, available: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])): SizeMethod[] {
   const fit = fitOfSize(set, size, available)
   const ok = (m: SizeMethod) => available.has(m) && (!fit || methodOffered(fit, m))
   const out = new Set<SizeMethod>([size.method])
   if (ok('crop')) out.add('crop')
-  if (PAID.has(size.method)) for (const m of ['extend', 'regenerate'] as const) if (ok(m)) out.add(m)
+  for (const m of ['extend', 'regenerate'] as const) if (ok(m)) out.add(m)
   return [...out].filter((m) => ['crop', 'layout', 'extend', 'regenerate'].includes(m)).slice(0, 4)
 }
 
@@ -355,6 +356,12 @@ export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly
   return jobs
 }
 
+/** A size whose plan would make it by a paid method while it was sent free: the plan's suggestion, offered in the
+ *  Booth through the send tray, never sent on its own (owner, 2026-12-06). */
+export function isSuggestion(s: Pick<Size, 'plan' | 'method' | 'media'>): boolean {
+  return s.media === 'image' && !!s.plan && PAID.has(s.plan.method) && !PAID.has(s.method)
+}
+
 /** A plan entry written on its size (one landing write): the plan, and the method it chose with the crop it needs. */
 export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry, by: 'claude' | 'rules', notes?: string, at = new Date().toISOString()): Size | undefined {
   const s = d.sizes[e.sizeId]
@@ -365,7 +372,8 @@ export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry
     ...(e.boxes && (e.boxes.line || e.boxes.logo) ? { boxes: e.boxes } : {}), ...(e.product ? { product: e.product } : {}),
     ...(notes ? { notes } : {}), by, at,
   }
-  if (e.method !== s.method && ['crop', 'layout', 'extend', 'regenerate'].includes(e.method)) {
+  // A paid plan for a size sent free is a suggestion: the size stays free until the person sends it (isSuggestion).
+  if (e.method !== s.method && !isSuggestion(s) && ['crop', 'layout', 'extend', 'regenerate'].includes(e.method)) {
     const master = { w: set.master.w ?? 1, h: set.master.h ?? 1 }
     const shape = { w: s.delivery.width, h: s.delivery.height }
     const row = formatById(s.format.format_id)

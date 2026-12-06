@@ -28,7 +28,7 @@ import { zoomCrop } from './crop'
 import { fullPlan } from './delivery'
 import { exportSizes } from './exportZip'
 import { formatById, LANES, shortName, sizeWords } from './formats'
-import { adjustCrop, changeMethod, channelOfSize, isEdited, redoSize, redoWithWords, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
+import { adjustCrop, changeMethod, channelOfSize, isEdited, isSuggestion, redoSize, redoWithWords, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
 import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, type MethodModel } from './rules'
 import { BoothBox } from '../ui/booth/BoothParts'
 import { MethodMenu } from './MethodMenu'
@@ -236,6 +236,20 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
     note: isEdited(s) ? EDITED_NOTE : method === 'extend' ? 'Keeps the picture exactly and makes its new edges.' : method === 'crop' || method === 'layout' ? 'Made again from the master.' : 'Remakes the picture at this shape from the master.',
     send: async (ids) => { if (ids.length) await send() },
   })
+  // The plan's suggestions (owner, 2026-12-06): a size sent free whose plan would make it by a paid method. Offered
+  // through the send tray with the model named; never sent on its own. Edited and locked sizes are left alone.
+  const suggestions = sizes.filter((s) => isSuggestion(s) && !s.locked && !isEdited(s))
+  const suggestWords = (s: Size) => `${METHOD_WORD[s.plan!.method]} · ${s.plan!.model ? modelLabel(s.plan!.model) : methodWords(s.plan!.method, models)}`
+  const suggestTray = (list: Size[]) => setTray({
+    who: 'wren', title: list.length === 1 ? 'Suggested by the plan' : `${list.length} suggestions from the plan`,
+    rows: list.map((s) => ({ id: s.id, name: tileName(s), words: suggestWords(s), paid: true })),
+    note: 'Each stays as it is now until you send it. An unticked size stays as it is.',
+    send: async (ids) => {
+      const go = list.filter((s) => ids.includes(s.id))
+      for (const s of go) await changeMethod(deps, s.id, s.plan!.method, by).catch((e) => say(e instanceof Error ? e.message : 'That size could not be sent.'))
+      if (go.length) say(`Making ${go.length} ${go.length === 1 ? 'size' : 'sizes'} as the plan suggests`)
+    },
+  })
   // Redo with words (slice E): to the planner for this size only, which rewrites its plan; then it is made again. A paid
   // size, or one edited by hand, says so in the tray first.
   const redoWords = (s: Size, words: string) => {
@@ -337,8 +351,15 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                   <h4>Plan for this size</h4>
                   {cur.plan ? <p className="ad-planwords">{cur.plan.words}</p> : <p className="faint">{cur.status === 'making' && !cur.asset ? 'Planning…' : 'No plan: made by the house rules for this shape.'}</p>}
                   {cur.plan?.notes && <p className="faint ad-asked">You asked: “{cur.plan.notes}”</p>}
-                  {cur.plan && cur.plan.method !== cur.method && <p className="faint">Its method was changed by hand since: the type follows the house layout.</p>}
+                  {cur.plan && cur.plan.method !== cur.method && !isSuggestion(cur) && <p className="faint">Its method was changed by hand since: the type follows the house layout.</p>}
                   {cur.plan?.by === 'rules' && <p className="faint">From the house rules.</p>}
+                </div>
+              )}
+              {suggestions.some((s) => s.id === cur.id) && (
+                <div className="bsec ad-suggest">
+                  <h4>Suggested</h4>
+                  <p>The plan would make this size by {METHOD_WORD[cur.plan!.method].toLowerCase()}{cur.plan!.model ? ` on ${modelLabel(cur.plan!.model)}` : ''}; it is {METHOD_WORD[cur.method].toLowerCase()} for now.</p>
+                  <div className="ad-acts"><button type="button" className="btn sm primary" onClick={() => suggestTray([cur])}>Make it so…</button></div>
                 </div>
               )}
               <div className="bsec">
@@ -433,6 +454,13 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                 <b>{title} · {sizes.length} {sizes.length === 1 ? 'size' : 'sizes'}</b>
                 <span className="faint">{countLine(sizes.length, counts)}</span>
               </div>
+              {suggestions.length > 0 && (
+                <div className="bsec ad-suggest">
+                  <h4>Suggested by the plan · {suggestions.length}</h4>
+                  <p>{suggestions.length === 1 ? 'One size the plan would make' : `${suggestions.length} sizes the plan would make`} by extending or redrawing; for now they are free crops or layouts.</p>
+                  <div className="ad-acts"><button type="button" className="btn sm primary" onClick={() => suggestTray(suggestions)}>Review…</button></div>
+                </div>
+              )}
               {stale.length > 0 && (
                 <div className="bsec">
                   <h4>Out of date</h4>
