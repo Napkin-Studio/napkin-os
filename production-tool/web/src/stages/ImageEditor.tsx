@@ -545,6 +545,11 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     }
     const e = rowFirst(setSession, row, newId('job'), () => { void uiStore.flush() })
     if (a === 'whole') setWhole('')
+    // A Fill's words leave its mask's box, as they always left the Fill box; a plan's masks keep theirs (Send again
+    // reads them) and the next stroke starts a new mask.
+    const filled = a === 'fill' && row.kind === 'fill' ? row.maskId : undefined
+    if (filled) setSession((st) => updateEdit(st, filled, { words: '' } as Partial<Edit>))
+    if (a === 'plan') setSession(afterSend)
     void attempt(SENDING[a], async () => {
       try {
         await sendOnce(e, { dropOnFail: true })
@@ -552,6 +557,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
         // The words go back where they were typed, with the error.
         const words = 'words' in row ? row.words : ''
         if (a === 'whole') setWhole((w) => w || words)
+        if (filled) setSession((st) => updateEdit(st, filled, { words } as Partial<Edit>))
         throw err
       }
     })
@@ -668,7 +674,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     ...notes.map((x) => ({ what: x.title ?? 'Note', detail: x.text.length > 80 ? `${x.text.slice(0, 79)}…` : x.text })),
     ...(sent?.leftOut ? [{ what: capital(leftOutLine(sent.leftOut)), detail: 'The Retouch agent sends what you see' }] : []),
   ]
-  const step = nextStep(session)
+  // With a plan ready, the Make N changes button says what is next, not "Fill or remove Mask 1".
+  const step = asPlan ? undefined : nextStep(session)
   const changes = `Make ${ready.length} changes`
 
   return (
