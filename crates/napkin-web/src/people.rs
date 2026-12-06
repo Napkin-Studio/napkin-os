@@ -74,6 +74,10 @@ pub const CODE_ALIASES: &[(&str, &str)] = &[
     ("w+k", "wk"),
 ];
 
+/// The marker of the one-time flagging of claims, beside people.json: its own
+/// file, so an older image that rewrites people.json cannot reset it.
+pub const CLAIMS_MARKER: &str = "claims-opened";
+
 /// How often a read looks at the file for another server's write.
 pub const RECHECK: Duration = Duration::from_secs(2);
 
@@ -92,6 +96,20 @@ pub struct PersonRec {
     pub added_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub removed_at: Option<String>,
+    /// May sign in once with a blank password and choose their own
+    /// (features/uat-password-sign-in.clan): set only by the one-time flagging
+    /// ([`People::open_claims`]), cleared by their first proven sign-in or by an admin.
+    #[serde(default)]
+    pub claimable: bool,
+    /// When the claim closed (their own sign-in, or an admin's close).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claimed_at: Option<String>,
+    /// The client IP of the sign-in that closed the claim, as the sign-in log records it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_ip: Option<String>,
+    /// The admin who closed the claim by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim_closed_by: Option<String>,
 }
 
 impl PersonRec {
@@ -556,6 +574,10 @@ impl Book {
                 added_by: "roster".into(),
                 added_at: at.to_string(),
                 removed_at: None,
+                claimable: false,
+                claimed_at: None,
+                claim_ip: None,
+                claim_closed_by: None,
             });
         }
         Book {
@@ -838,6 +860,10 @@ impl People {
                 added_by: by.to_string(),
                 added_at: now(),
                 removed_at: None,
+                claimable: false,
+                claimed_at: None,
+                claim_ip: None,
+                claim_closed_by: None,
             };
             match book.people.iter_mut().find(|p| p.id == id) {
                 Some(p) if p.active() => {
@@ -889,6 +915,88 @@ impl People {
             p.removed_at = Some(now());
             Ok((p.clone(), serde_json::json!({ "person": id })))
         })
+    }
+
+    /// The one-time flagging (features/uat-password-sign-in.clan): when a
+    /// password server first starts with the list kept, everyone active but
+    /// the people admins may claim their account once with a blank password
+    /// (an admin gets a temporary password by hand). The marker file
+    /// [`CLAIMS_MARKER`] keeps that it ran, so it never runs again, and people
+    /// added later are never flagged. How many were flagged; 0 when it ran before.
+    pub fn open_claims(&self) -> Change<usize> {
+        use std::io::Write as _;
+        let marker = self.dir.join(CLAIMS_MARKER);
+        // made first, and only once: a second server starting at the same time finds it
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&marker);
+        let mut file = match file {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(0),
+            Err(e) => return Err(Refusal::Io(format!("{}: {e}", marker.display()))),
+        };
+        let at = now();
+        let flagged = file
+            .write_all(at.as_bytes())
+            .map_err(|e| Refusal::Io(e.to_string()))
+            .and_then(|()| {
+                self.change("server", "claims opened", |book| {
+                    let mut n = 0;
+                    for p in book.people.iter_mut() {
+                        if p.active() && !is_admin(&p.id) {
+                            p.claimable = true;
+                            n += 1;
+                        }
+                    }
+                    Ok((n, serde_json::json!({ "people": n, "marker": at })))
+                })
+            });
+        if flagged.is_err() {
+            // not opened: the next start tries again
+            let _ = std::fs::remove_file(&marker);
+        }
+        flagged
+    }
+
+    /// An admin closes a person's open claim by hand: a blank password no
+    /// longer signs them in.
+    pub fn close_claim(&self, by: &str, id: &str) -> Change<PersonRec> {
+        self.change(by, "claim closed", |book| {
+            let p = book
+                .people
+                .iter_mut()
+                .find(|p| p.id == id && p.active())
+                .ok_or_else(|| Refusal::NotFound(format!("{id} is not on the list.")))?;
+            if !p.claimable {
+                return Err(Refusal::Conflict(format!("{id} has no open claim.")));
+            }
+            p.claimable = false;
+            p.claimed_at = Some(now());
+            p.claim_closed_by = Some(by.to_string());
+            Ok((p.clone(), serde_json::json!({ "person": id })))
+        })
+    }
+
+    /// A person's own proven sign-in closes their claim, recording when and
+    /// from where. True when it closed one; false (nothing written) when they
+    /// had none open.
+    pub fn claimed(&self, id: &str, ip: &str) -> Change<bool> {
+        let r = self.change(id, "claimed", |book| {
+            let p = book
+                .people
+                .iter_mut()
+                .find(|p| p.id == id && p.active() && p.claimable)
+                .ok_or_else(|| Refusal::Conflict(format!("{id} has no open claim.")))?;
+            p.claimable = false;
+            p.claimed_at = Some(now());
+            p.claim_ip = Some(ip.to_string());
+            Ok((true, serde_json::json!({ "person": id, "ip": ip })))
+        });
+        match r {
+            Err(Refusal::Conflict(_)) => Ok(false),
+            other => other,
+        }
     }
 
     /// Create a basic agency as a draft: nobody sees it, and nobody can be
@@ -1845,5 +1953,132 @@ mod tests {
         p.cache.lock().unwrap().checked = Instant::now() - RECHECK;
         p.cache.lock().unwrap().stamp = None;
         assert!(p.book().agency("rothco").is_some_and(|a| a.published));
+    }
+
+    #[test]
+    fn claims_are_opened_once_for_the_people_already_on_the_list() {
+        let (dir, p) = store();
+        let marker = dir.path().join("_people").join(CLAIMS_MARKER);
+        // the seed flags nobody; a roster server never opens claims
+        assert!(p.book().people.iter().all(|x| !x.claimable));
+        assert!(!marker.exists());
+        p.remove("engineer@napkin", "mock@napkin").unwrap();
+
+        // the first password start flags every active person but the admins,
+        // and keeps when in its own file
+        assert_eq!(p.open_claims(), Ok(2));
+        let b = p.book();
+        assert!(marker.exists());
+        assert!(b.person("ann@napkin").unwrap().claimable);
+        assert!(b.person("plu@pluto").unwrap().claimable);
+        assert!(!b.person("mock@napkin").unwrap().claimable, "removed");
+        assert!(!b.person("engineer@napkin").unwrap().claimable, "an admin");
+        let log = std::fs::read_to_string(dir.path().join("_people/changes.jsonl")).unwrap();
+        assert!(log.contains("claims opened"));
+
+        // never again: not on a second start, not for people added later
+        assert_eq!(p.open_claims(), Ok(0));
+        p.add(
+            "engineer@napkin",
+            &NewPerson {
+                name: "Ciara".into(),
+                agency: "napkin".into(),
+                username: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(p.open_claims(), Ok(0));
+        assert!(!p.active("ciara@napkin").unwrap().claimable);
+        let seed = dir.path().join("accounts.tsv");
+        let reopened = People::open(dir.path().join("_people"), &seed).unwrap();
+        assert_eq!(reopened.open_claims(), Ok(0));
+        assert!(!reopened.active("ciara@napkin").unwrap().claimable);
+        // a person removed and brought back comes back unflagged
+        p.remove("engineer@napkin", "ann@napkin").unwrap();
+        p.add(
+            "engineer@napkin",
+            &NewPerson {
+                name: "Ann Murphy".into(),
+                agency: "napkin".into(),
+                username: Some("ann@napkin".into()),
+            },
+        )
+        .unwrap();
+        assert!(!p.active("ann@napkin").unwrap().claimable);
+    }
+
+    #[test]
+    fn an_older_image_rewriting_the_store_does_not_reopen_the_claims() {
+        let (dir, p) = store();
+        assert_eq!(p.open_claims(), Ok(3));
+        p.close_claim("engineer@napkin", "ann@napkin").unwrap();
+        // an image from before claims rewrites people.json without their fields
+        let file = dir.path().join("_people/people.json");
+        let mut v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        for person in v["people"].as_array_mut().unwrap() {
+            let o = person.as_object_mut().unwrap();
+            for k in ["claimable", "claimed_at", "claim_ip", "claim_closed_by"] {
+                o.remove(k);
+            }
+        }
+        v.as_object_mut().unwrap().remove("claims_opened_at");
+        std::fs::write(&file, serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+
+        // the new image again: the marker stands, so nobody is flagged again
+        let seed = dir.path().join("accounts.tsv");
+        let reopened = People::open(dir.path().join("_people"), &seed).unwrap();
+        assert_eq!(reopened.open_claims(), Ok(0));
+        assert!(reopened.book().people.iter().all(|x| !x.claimable));
+    }
+
+    #[test]
+    fn a_claim_closes_by_the_persons_sign_in_or_by_an_admin() {
+        let (_dir, p) = store();
+        p.open_claims().unwrap();
+
+        // their own sign-in: when and from where
+        assert_eq!(p.claimed("ann@napkin", "203.0.113.7"), Ok(true));
+        let ann = p.active("ann@napkin").unwrap();
+        assert!(!ann.claimable);
+        assert!(ann.claimed_at.is_some());
+        assert_eq!(ann.claim_ip.as_deref(), Some("203.0.113.7"));
+        assert_eq!(ann.claim_closed_by, None);
+        // a second time is nothing, and changes nothing
+        assert_eq!(p.claimed("ann@napkin", "198.51.100.1"), Ok(false));
+        assert_eq!(
+            p.active("ann@napkin").unwrap().claim_ip.as_deref(),
+            Some("203.0.113.7")
+        );
+        assert_eq!(p.claimed("nobody@napkin", "198.51.100.1"), Ok(false));
+
+        // an admin by hand
+        let rec = p.close_claim("engineer@napkin", "plu@pluto").unwrap();
+        assert!(!rec.claimable);
+        assert!(rec.claimed_at.is_some());
+        assert_eq!(rec.claim_closed_by.as_deref(), Some("engineer@napkin"));
+        assert_eq!(
+            p.close_claim("engineer@napkin", "plu@pluto"),
+            Err(Refusal::Conflict("plu@pluto has no open claim.".into()))
+        );
+        assert_eq!(
+            p.close_claim("engineer@napkin", "nobody@napkin"),
+            Err(Refusal::NotFound("nobody@napkin is not on the list.".into()))
+        );
+
+        // the fields are kept, and a record without them reads as no claim
+        let v = serde_json::to_value(p.active("plu@pluto").unwrap()).unwrap();
+        assert_eq!(v["claimable"], false);
+        assert_eq!(v["claim_closed_by"], "engineer@napkin");
+        let old: PersonRec = serde_json::from_value(serde_json::json!({
+            "id": "x@napkin", "agency": "napkin", "added_by": "roster",
+            "added_at": "2026-11-12T10:00:00Z",
+        }))
+        .unwrap();
+        assert!(!old.claimable);
+        assert_eq!(
+            (old.claimed_at, old.claim_ip, old.claim_closed_by),
+            (None, None, None)
+        );
     }
 }

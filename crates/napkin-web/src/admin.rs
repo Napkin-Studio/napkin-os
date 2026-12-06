@@ -20,7 +20,7 @@ use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::auth::{Account, Provider};
+use crate::auth::Account;
 use crate::people::{
     code_name, is_admin, AccentUse, Book, DraftEdit, NewAgency, NewPerson, People, Pill, Publish,
     Refusal, Surface, Wordmark, CODE_AGENCIES, CODE_ALIASES, PEOPLE_ADMINS,
@@ -36,6 +36,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
             "/admin/people/{id}",
             patch(rename_person).delete(remove_person),
         )
+        .route("/admin/people/{id}/close-claim", post(close_claim))
         .route("/admin/agencies", get(list_agencies).post(add_agency))
         .route(
             "/admin/agencies/{id}/draft",
@@ -77,18 +78,26 @@ fn refused(r: Refusal) -> Response {
     }
 }
 
+/// The people store: the roster's, or the list a password provider keeps
+/// (features/uat-password-sign-in.clan). None without one.
 fn store(identity: &Identity) -> Option<&People> {
     match &identity.mode {
-        Mode::Accounts {
-            provider: Provider::Roster(r),
-            ..
-        } => Some(r.people()),
-        _ => None,
+        Mode::Accounts { provider, .. } => provider.people(),
+        Mode::Anonymous => None,
+    }
+}
+
+/// Whether sign-in here asks for a password: the page words a new person's
+/// first sign-in by it, and shows the claims.
+fn uses_passwords(identity: &Identity) -> bool {
+    match &identity.mode {
+        Mode::Accounts { provider, .. } => provider.uses_passwords(),
+        Mode::Anonymous => false,
     }
 }
 
 /// The store and the admin acting on it; 403 for anyone not in PEOPLE_ADMINS,
-/// 404 where this server keeps no people store (no roster).
+/// 404 where this server keeps no people store (no roster, no list kept).
 fn admin<'a>(
     identity: &'a Identity,
     account: Option<&Account>,
@@ -259,6 +268,7 @@ async fn list_people(Extension(identity): Id, who: Who) -> Response {
         "people": book.people,
         "agencies": agencies_of(people),
         "admins": PEOPLE_ADMINS,
+        "passwords": uses_passwords(&identity),
     }))
     .into_response()
 }
@@ -301,6 +311,18 @@ async fn remove_person(Extension(identity): Id, who: Who, Path(id): Path<String>
         Err(r) => return *r,
     };
     match people.remove(&by, &id.trim().to_ascii_lowercase()) {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => refused(e),
+    }
+}
+
+/// Close a person's open claim by hand: a blank password no longer signs them in.
+async fn close_claim(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    let (people, by) = match admin(&identity, acct(&who)) {
+        Ok(x) => x,
+        Err(r) => return *r,
+    };
+    match people.close_claim(&by, &id.trim().to_ascii_lowercase()) {
         Ok(p) => Json(p).into_response(),
         Err(e) => refused(e),
     }
