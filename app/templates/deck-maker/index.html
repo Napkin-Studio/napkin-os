@@ -734,6 +734,27 @@ body:has(.present.full) #toast{z-index:2147483001}
 .prw .btn,.pfix .btn{min-height:44px}
 .psrc{display:grid;gap:6px;max-height:40vh;overflow:auto}
 .psrc .bpick{margin-top:0}
+/* package 68: Built from as Brief shows it. Each source a card in its tool's identity (shared/source-card.html's nsrc look: the brief's
+   manila tab, Research's ink band), a document the person attached and their prompt in the same frame; a click opens where it came from
+   in the Booth (the OS's fields panel, ClanFields, as in Brief). Inside the Booth's one width: the cards wrap, nothing widens it. */
+.dsrc-list{display:grid;gap:8px;margin:0}
+.dsrc{grid-template-columns:minmax(0,1fr)}
+.dsrc .nsrc-main{gap:5px;padding-bottom:10px}
+.dsrc .nsrc-t{font-size:13.5px;padding:0 12px}
+.dsrc.nsrc-brief .nsrc-t{font-size:15px}
+.dsrc .nsrc-band{padding:4px 12px}
+.dsrc-x{display:block;padding:0 12px;font:400 12.5px/1.45 var(--font-ui);color:var(--nd-ink,var(--ink));overflow-wrap:anywhere}
+.dsrc-kick{display:flex;align-items:center;gap:6px;padding:7px 12px 0;font:700 10.5px/1.5 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--nd-muted,var(--ink2))}
+.dsrc-kick svg{width:14px;height:14px}
+.dsrc.nsrc-doc{border-left:3px solid var(--nd-muted,var(--ink2))}
+.dsrc.nsrc-prompt .dsrc-x{font-style:italic}
+.dsrc .nsrc-foot{padding:0 12px 10px}
+.dsrc .nsrc-open{margin:0}
+.dsrc.inert,.dsrc.inert .nsrc-main{cursor:default}
+.bv-fig .dsrc-list{margin-top:6px}
+.dsrc-pick b{font-size:12.5px}
+.dsrc-states{font:600 11px var(--font-mono);color:var(--ok-fg)}
+.bprov .clf-insp-b{display:grid;gap:10px}
 .phist{display:grid;gap:4px;font-size:13px;line-height:1.45}
 .phist .note{margin:0}
 .bpick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:44px;padding:8px 10px;text-align:left;border:1px solid var(--line-soft);border-radius:var(--r-md);background:var(--card);color:var(--ink);margin-top:8px}
@@ -799,6 +820,10 @@ label.note[for="picWords"]{display:block}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<!-- Package 68: the OS's fields (ClanFields: where a fact or finding came from, opened in the Booth) and the source cards (NapkinSource's
+     look: a source in its tool's own identity), spliced here by make_deck_maker.rs as Brief Maker's packer does. Built from uses both. -->
+<!-- @napkin:clan-fields -->
+<!-- @napkin:source-card -->
 </head>
 <body>
 <div id="app"></div>
@@ -820,10 +845,6 @@ var DeckLogic = (function () {
   /**
    * The lines of words a block draws in the review: its text, or its items, lines, from/to and table rows as text. Empty when it has none
    * (a block that holds no words draws no bullet). Never throws.
-<!-- Package 68: the OS's fields (ClanFields: where a fact or finding came from, opened in the Booth) and the source cards (NapkinSource's
-     look: a source in its tool's own identity), spliced here by make_deck_maker.rs as Brief Maker's packer does. Built from uses both. -->
-<!-- @napkin:clan-fields -->
-<!-- @napkin:source-card -->
    */
   function blockLines(b) {
     var out = [];
@@ -4398,7 +4419,10 @@ var DeckBooth = (function () {
     var figs = figuresOn(sl, data.evidence).filter(function (f) { return f.number && cleanLine(f.text) !== cleanLine(text) && cleanLine(f.text) !== cleanLine(bp.text) && figuresIn(f.text).some(function (v) { return mine.indexOf(v) >= 0; }); });
     var verified = isObj(data.intake) && isObj(data.intake.verified) && isObj(data.intake.verified[p.id]);
     var typed = mine.filter(function (v) { return built.indexOf(v) < 0; });   // figures the person typed: the deck's own sources never gave them
-    var unsourced = typed.length && !now.refs.length && !verified ? typed : [];
+    // package 68: each figure on the line with what backs it; a typed one that nothing in the deck states (none cited, none in its
+    // sources, not vouched) is held in Needs you, as the engine's numbers check holds it (validate.numbers_trace)
+    var nums = DeckSources.figures(data, p.id, text);
+    var unsourced = typed.filter(function (v) { return nums.some(function (r) { return r.figure === v && r.state === 'none'; }); });
     var n = L.presented(isObj(deck.raw.slides) ? deck.raw : { order: [], slides: {} }).indexOf(p.slide), ax = L.appendixOf(deck.raw).ids.indexOf(p.slide);
     var where = n >= 0 ? 'Slide ' + (n + 1) : ax >= 0 ? 'Appendix A' + (ax + 1) : 'The slide';
     var hist = now.list.slice().reverse().map(function (e, i) {
@@ -4409,8 +4433,9 @@ var DeckBooth = (function () {
       text: text, built: bp.text, changed: now.text != null && cleanLine(now.text) !== cleanLine(bp.text), canEdit: !bp.chart, chart: bp.chart,
       sources: src.list, missing: src.missing, figures: figs, unsourced: unsourced, verified: verified,
       why: { basis: basis, requirements: requirementsOf(deck, sl.requirements) }, history: hist, rewrite: rewriteOf(data, p.id),
-      evidence: Object.keys(isObj(data.evidence) ? data.evidence : {}).filter(function (r) { return isObj(data.evidence[r]) && refs.indexOf(r) < 0; }).slice(0, 40)
-        .map(function (r) { var pe = L.plainEvidence(r, data.evidence[r]); return { ref: r, where: pe.where, text: pe.text }; }) };
+      // package 68: the line's sources as cards (DeckSources), its figures each with what backs it, and what Attach a source offers
+      cards: DeckSources.cardsFor(data, refs), numbers: nums,
+      attach: DeckSources.attachList(data, p.id, nums.filter(function (r) { return r.state === 'none'; }).map(function (r) { return r.figure; })) };
   }
 
   /** Nothing picked on Review: what the Booth says, and the held-back slides to pick from. */
@@ -4636,6 +4661,283 @@ var DeckSlide = (function () {
   return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
     notesNow: notesNow, notesPatch: notesPatch, undoNotesPatch: undoNotesPatch, builtFrom: builtFrom, whyOf: whyOf, layoutOf: layoutOf, layoutPatch: layoutPatch,
     history: history, NOTE_MAX: NOTE_MAX };
+})();
+
+// ── package 68: where each line comes from, from the clan lineage the page holds (owner, 2026-12-06: "it for sure needs a source") ──
+// Built from shows each ref of a line as a source card in its tool's identity, as Brief shows its sources: the brief's manila tab and
+// Research's ink band (shared/source-card.html's nsrc look), a document the person attached, their prompt. A click opens where it came
+// from in the OS's fields panel (ClanFields, as Brief's renderProv does), in the Booth. Attach a source lists the document's real sources,
+// read from what the page holds: the carried brief's fields (data.upstream), Research's facts and findings with their checked state
+// (data.projection, and each carried research's), the documents the person attached with their lines (inputs.documents) and their prompt
+// (inputs.prompt), each under the ref the engine reads (engine/deck/spec.py): brief:<field>, f_ (a fact), fi_ (a finding),
+// doc:<key>#l<n> (the key as engine/deck/server.py doc_args makes it), prompt:<n> (refs.prompt_sentences). Plain data and markup; no DOM.
+var DeckSources = (function () {
+  'use strict';
+  var L = DeckLogic, DB = DeckBooth;
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function str(v) { return v == null ? '' : String(v); }
+  function arr(v) { return Array.isArray(v) ? v : []; }
+  function esc(s) { return str(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function val(v) { return isObj(v) && 'value' in v ? v.value : v; }
+  function uniq(list) { return arr(list).filter(function (r, i, a) { return typeof r === 'string' && r && a.indexOf(r) === i; }); }
+  // the brief's fields, as the deck engine names them (engine/deck/inputs.py CLAN_FIELDS: an older brief's keys are read as these)
+  var BRIEF_IDS = ['background', 'objectives', 'audience', 'competitor_context', 'insight', 'single_minded_proposition', 'reasons_to_believe',
+    'desired_response', 'tone_and_world', 'budget_and_scope', 'mandatories'];
+  var BRIEF_ALIAS = { single_minded_proposition: 'smp', tone_and_world: 'tone_world_assets', budget_and_scope: 'budget_scope' };
+  var DOC_LINES = 60;   // the lines of one document offered to attach
+  var NOT_TEXT = /\.(pdf|docx|doc|pptx|ppt|xlsx|xls|key|pages|numbers|eml|png|jpg|jpeg|webp|gif|bmp)$/i;   // engine/deck/server.py _NOT_TEXT
+  function words(k) { var t = str(k).replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
+  function clip(t, n) { t = str(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t; }
+  /** A value in words: a list joined, a record as "do: …; feel: …". */
+  function textOf(v) {
+    v = val(v);
+    if (v == null) return '';
+    if (Array.isArray(v)) return v.map(textOf).filter(Boolean).join('; ');
+    if (isObj(v)) return Object.keys(v).map(function (k) { var t = textOf(v[k]); return t ? k.replace(/_/g, ' ') + ': ' + t : ''; }).filter(Boolean).join('; ');
+    return str(v).trim();
+  }
+  function slideOf(data, sid) { var dk = isObj(data) && isObj(data.deck) && isObj(data.deck.slides) ? data.deck.slides : {}; return isObj(dk[sid]) ? dk[sid] : null; }
+
+  /** The frozen documents the deck carries (data.upstream), with those a carried document holds in turn; kits and routes are neither. */
+  function carried(data) {
+    var up = isObj(data) && isObj(data.upstream) ? data.upstream : {}, out = [];
+    Object.keys(up).forEach(function (id) {
+      var doc = up[id];
+      if (!isObj(doc) || L.isKit(doc) || L.isTerritories(doc)) return;
+      out.push({ id: id, doc: doc });
+      if (isObj(doc.upstream)) Object.keys(doc.upstream).forEach(function (k) { var inner = doc.upstream[k]; if (isObj(inner) && !L.isKit(inner)) out.push({ id: k, doc: inner, via: id }); });
+    });
+    return out;
+  }
+  function briefKey(doc, id) { return textOf(doc[id]) ? id : BRIEF_ALIAS[id] && textOf(doc[BRIEF_ALIAS[id]]) ? BRIEF_ALIAS[id] : ''; }
+  /** The brief the deck carries (the first carried document that fills a brief field): { id, doc, name } or null. */
+  function briefOf(data) {
+    var b = carried(data).filter(function (x) { return x.doc.app !== 'production-tool' && BRIEF_IDS.some(function (k) { return !!briefKey(x.doc, k); }); })[0];
+    return b ? { id: b.id, doc: b.doc, name: clip(textOf(b.doc.title) || textOf(b.doc.project_name) || 'The brief', 80) } : null;
+  }
+  /** Research's facts and findings the deck holds: its own members (data.projection), then each carried research's, then an older report's list. */
+  function research(data) {
+    var facts = {}, finds = {}, order = [];
+    var each = function (src, fn) {
+      if (Array.isArray(src)) src.forEach(function (x) { if (isObj(x) && typeof x.id === 'string' && x.id) fn(x.id, x); });
+      else if (isObj(src)) Object.keys(src).forEach(function (k) { if (isObj(src[k])) fn(k, src[k]); });
+    };
+    var take = function (pins, fs) {
+      each(pins, function (id, p) { if (/^f_/.test(id) && !facts[id] && !finds[id]) { facts[id] = p; order.push(id); } });
+      each(fs, function (id, f) { if (!facts[id] && !finds[id]) { finds[id] = f; order.push(id); } });
+    };
+    var pr = isObj(data) && isObj(data.projection) ? data.projection : {};
+    take(pr.pins, pr.findings);
+    carried(data).forEach(function (x) {
+      var p2 = isObj(x.doc.projection) ? x.doc.projection : {};
+      take(p2.pins, p2.findings);
+      if (isObj(x.doc.report) && Array.isArray(x.doc.report.findings)) take(null, x.doc.report.findings);
+    });
+    return { facts: facts, finds: finds, order: order };
+  }
+  /** A finding's state in words: checked by a person, or still asking for a check (Contract 5 §1). A rejected finding is never a source. */
+  function findingState(f) {
+    var s = str(f.status);
+    if (s === 'rejected') return null;
+    return s === 'verified' ? { label: 'Checked by a person', tone: 'ok', checked: true } : { label: 'Needs a check', tone: 'warn', checked: false };
+  }
+  function factTitle(p) {
+    var t = textOf(p.label) || textOf(p.claim) || textOf(p.title);
+    if (t) return clip(t, 120);
+    var segs = str(p.key).split('.').filter(Boolean);
+    return words(segs.length > 1 ? segs.slice(1).join(' ') : segs[0] || 'A fact') || 'A fact';
+  }
+  function factText(p) {
+    var v = val(p.value), u = str(p.unit);
+    var t = typeof v === 'number' ? String(v) + (u === '%' || u === 'percent' ? '%' : u && u !== 'text' && u !== 'count' && u !== 'number' ? ' ' + u : '') : textOf(v);
+    return t + (p.market ? ' (' + str(p.market) + ')' : '') + (p.as_of ? ', as of ' + str(p.as_of) : '');
+  }
+  /** The documents the person attached, keyed as the engine keys them (engine/deck/server.py doc_args): { key, name, text }. */
+  function docsOf(data) {
+    var used = {}, out = [];
+    L.documentsOf(data).forEach(function (x) {
+      var st = L.docStatus(data, x.name);
+      if (st && st.read === false) return;   // a file the deck could not read is no source
+      var base = str(x.name).split(/[\\/]/).pop().trim().replace(/[^\w .()+&,'-]/g, '_').replace(/^[ .]+|[ .]+$/g, '').slice(0, 120) || 'document';
+      if (NOT_TEXT.test(base) || !/\.[^.]+$/.test(base)) base += '.txt';
+      var k = base.replace(/\.[^.]*$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || 'doc', key = k, n = 2;
+      while (used[key]) { key = k + '_' + n; n++; }
+      used[key] = true;
+      out.push({ key: key, name: str(x.name), text: typeof x.text === 'string' ? x.text : '' });
+    });
+    return out;
+  }
+  /** The sentences of the person's prompt, numbered from 1 as the engine numbers them (refs.prompt_sentences). */
+  function sentences(text) {
+    var out = [];
+    str(text).split(/\r\n|\r|\n/).forEach(function (line) {
+      line.trim().replace(/([.!?])\s+/g, '$1\u0000').split('\u0000').forEach(function (x) { if (x.trim()) out.push(x.trim()); });
+    });
+    return out;
+  }
+  function entry(ref, kind, tool, where, title, text, more) {
+    var e = { ref: ref, kind: kind, tool: tool, where: where, title: title, text: text, state: null, numbers: DB.figuresIn(text) };
+    if (more) Object.keys(more).forEach(function (k) { e[k] = more[k]; });
+    return e;
+  }
+
+  /**
+   * Every source the document holds, in the order Attach a source lists them (the brief, Research, the documents, the prompt): each
+   * { ref, kind: brief|fact|finding|doc|prompt, tool: brief|research|doc|prompt, where, title, text, state, numbers, checked?, doc?, line? }.
+   * numbers are the figures it states, as the engine reads them (refs.numbers_in). Never throws.
+   */
+  function catalog(data) {
+    var x = isObj(data) ? data : {}, out = [];
+    try {
+      var b = briefOf(x);
+      if (b) BRIEF_IDS.forEach(function (id) {
+        var k = briefKey(b.doc, id), v = k ? val(b.doc[k]) : null;
+        if (!k) return;
+        out.push(entry('brief:' + id, 'brief', 'brief', 'The brief', words(id), textOf(v), { doc: b.id, docName: b.name }));
+        if (isObj(v)) Object.keys(v).forEach(function (sub) {
+          if (/^[a-z][a-z0-9_]*$/.test(sub) && textOf(v[sub])) out.push(entry('brief:' + id + '.' + sub, 'brief', 'brief', 'The brief', words(id) + ' · ' + sub.replace(/_/g, ' '), textOf(v[sub]), { doc: b.id, docName: b.name }));
+        });
+      });
+      var r = research(x);
+      r.order.forEach(function (id) {
+        if (r.facts[id]) {
+          var p = r.facts[id];
+          if (p.status === 'rejected') return;
+          var e = entry(id, 'fact', 'research', 'Research', factTitle(p), factText(p));
+          if (typeof val(p.value) === 'number' && e.numbers.indexOf(String(val(p.value))) < 0) e.numbers.push(String(val(p.value)));
+          if (p.confidence) e.state = { label: words(p.confidence) + ' confidence', tone: 'plain' };
+          out.push(e);
+          return;
+        }
+        var f = r.finds[id], st = findingState(f), said = textOf(f.statement) || textOf(f.claim) || textOf(f.text);
+        if (!st || !said) return;
+        var e2 = entry(id, 'finding', 'research', 'Research', 'A finding', said, { checked: st.checked });
+        e2.state = { label: st.label, tone: st.tone };
+        out.push(e2);
+      });
+      docsOf(x).forEach(function (d) {
+        var first = d.text.split(/\r\n|\r|\n/).map(function (t) { return t.trim(); }).filter(Boolean)[0] || '';
+        var whole = entry('doc:' + d.key, 'doc', 'doc', 'A document you attached', d.name, first ? clip(first, 160) : 'Its words are read when the deck builds.', { docName: d.name });
+        whole.numbers = DB.figuresIn(d.text);   // the engine reads a whole document's figures for doc:<key> (refs.Resolver.numbers)
+        out.push(whole);
+        var n = 0;
+        d.text.split(/\r\n|\r|\n/).forEach(function (line, i) {
+          var t = line.trim();
+          if (!t || n >= DOC_LINES) return;
+          n++;
+          out.push(entry('doc:' + d.key + '#l' + (i + 1), 'doc', 'doc', 'A document you attached', d.name + ', line ' + (i + 1), clip(t, 300), { docName: d.name, line: i + 1 }));
+        });
+      });
+      var pt = isObj(x.inputs) && isObj(x.inputs.prompt) ? x.inputs.prompt.text : '';
+      sentences(pt).forEach(function (t, i) { out.push(entry('prompt:' + (i + 1), 'prompt', 'prompt', 'Your prompt', 'Sentence ' + (i + 1), t, { line: i + 1 })); });
+    } catch (e) { /* junk in the document: the sources read so far */ }
+    return out;
+  }
+  function index(data) { var o = {}; catalog(data).forEach(function (c) { if (!o[c.ref]) o[c.ref] = c; }); return o; }
+  function kindOf(ref) {
+    var r = str(ref);
+    return /^fi_/.test(r) ? 'finding' : /^f_/.test(r) ? 'fact' : /^brief:/.test(r) ? 'brief' : /^doc:/.test(r) ? 'doc' : /^prompt:/.test(r) ? 'prompt'
+      : /^answer:/.test(r) ? 'answer' : /^req:/.test(r) ? 'req' : /^calc:/.test(r) ? 'calc' : 'other';
+  }
+  var TOOL = { brief: 'brief', req: 'brief', fact: 'research', finding: 'research', doc: 'doc', prompt: 'prompt', answer: 'prompt', calc: 'deck', other: 'deck' };
+  var TITLE = { req: 'A requirement', answer: 'Your answer', calc: 'A calculation', fact: 'A fact', finding: 'A finding', doc: 'A document', other: 'A source' };
+  /**
+   * The card for one ref: from the document's sources, else from the deck's evidence (a requirement, an answer, a calculation the build
+   * spelled out), else said plainly to be missing. Same fields as a catalog entry, plus missing: true for a ref nothing here holds.
+   */
+  function cardOf(data, ref, idx) {
+    idx = idx || index(data);
+    ref = str(ref);
+    if (idx[ref]) return idx[ref];
+    var kind = kindOf(ref), m = /^doc:([^#]+)#/.exec(ref);
+    if (m && idx['doc:' + m[1]]) { var w = idx['doc:' + m[1]], o = {}; Object.keys(w).forEach(function (k) { o[k] = w[k]; }); o.ref = ref; return o; }
+    var ev = isObj(data) && isObj(data.evidence) && isObj(data.evidence[ref]) ? data.evidence[ref] : null;
+    if (ev) {
+      var pe = L.plainEvidence(ref, ev), bm = /^brief:([a-z_.]+)$/.exec(ref), pm = /^prompt:(\d+)$/.exec(ref);
+      var title = bm ? words(bm[1].replace(/\./g, ' · ')) : pm ? 'Sentence ' + pm[1] : str(ev.kind) === 'research finding' ? 'A finding' : TITLE[kind] || 'A source';
+      return entry(ref, kind, TOOL[kind], pe.where, title, pe.text);
+    }
+    return entry(ref, kind, TOOL[kind], 'A source', 'Not in this deck any more', 'This deck no longer holds the source this names, so nothing backs the line here.', { missing: true });
+  }
+  function cardsFor(data, refs) { var idx = index(data); return uniq(refs).map(function (r) { return cardOf(data, r, idx); }); }
+  /** The refs a line rests on: the ones the deck gave it, then the ones the person attached (Attach a source, net of undos). */
+  function lineRefs(data, pid) {
+    var p = DB.parsePart(pid), bp = p ? DB.builtPart(slideOf(data, p.slide), pid) : null;
+    return bp ? uniq(bp.refs.concat(DB.partNow(data, pid).refs)) : [];
+  }
+  /**
+   * Every figure written on the line, each with what backs it: { figure, state, cards }. state: cited (a source on the line states it),
+   * slide (a source cited on its slide does), vouched (the person stands behind it: I vouch for it), stated (not cited, but a source the
+   * document holds states it: the person can attach it) or none (nothing states it: Needs you, unless it was built so). Never throws.
+   */
+  function figures(data, pid, text) {
+    try {
+      var p = DB.parsePart(pid), sl = p ? slideOf(data, p.slide) : null;
+      if (!sl) return [];
+      var idx = index(data), mine = lineRefs(data, pid), round = L.refsOf(sl).filter(function (r) { return mine.indexOf(r) < 0; });
+      var verified = isObj(data.intake) && isObj(data.intake.verified) && isObj(data.intake.verified[pid]);
+      var all = Object.keys(idx).map(function (k) { return idx[k]; });
+      return DB.figuresIn(text).map(function (v) {
+        var says = function (r) { var c = cardOf(data, r, idx); return c.numbers.indexOf(v) >= 0 ? c : null; };
+        var on = mine.map(says).filter(Boolean);
+        if (on.length) return { figure: v, state: 'cited', cards: on };
+        var near = round.map(says).filter(Boolean);
+        if (near.length) return { figure: v, state: 'slide', cards: near };
+        if (verified) return { figure: v, state: 'vouched', cards: [] };
+        var st = all.filter(function (c) { return c.numbers.indexOf(v) >= 0; });
+        st = st.filter(function (c) { return !(c.kind === 'doc' && c.ref.indexOf('#') < 0 && st.some(function (y) { return y.ref.indexOf(c.ref + '#') === 0; })); }).slice(0, 3);   // the line, not the whole file
+        return st.length ? { figure: v, state: 'stated', cards: st } : { figure: v, state: 'none', cards: [] };
+      });
+    } catch (e) { return []; }
+  }
+  var GROUPS = [['brief', 'The brief'], ['research', 'Research'], ['doc', 'Documents you attached'], ['prompt', 'Your prompt']];
+  /**
+   * What Attach a source offers for a line: the document's sources not on it yet, grouped by tool ({ tool, head, items }), those that
+   * state a figure the line still needs (need) first, each item with the figures it states (states).
+   */
+  function attachList(data, pid, need) {
+    var have = lineRefs(data, pid), wanted = arr(need).map(str);
+    var items = catalog(data).filter(function (c) { return have.indexOf(c.ref) < 0; }).map(function (c) {
+      var o = {}; Object.keys(c).forEach(function (k) { o[k] = c[k]; });
+      o.states = wanted.filter(function (v) { return c.numbers.indexOf(v) >= 0; });
+      return o;
+    });
+    return GROUPS.map(function (g) {
+      var mine = items.filter(function (c) { return c.tool === g[0]; });
+      return { tool: g[0], head: g[1], items: mine.filter(function (c) { return c.states.length; }).concat(mine.filter(function (c) { return !c.states.length; })) };
+    }).filter(function (g) { return g.items.length; });
+  }
+
+  // ── the cards, in the tool's own identity (shared/source-card.html: its marks, its nsrc frame) ──
+  var ICON = {
+    research: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5.5" r="2.3"/><circle cx="6.5" cy="18" r="2.3"/><circle cx="17.5" cy="18" r="2.3"/><path d="M12 7.8v4.2M6.5 15.7V12h11v3.7"/></svg>',
+    brief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h8.5l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7H18" opacity=".55"/><line x1="8.8" y1="11" x2="15.2" y2="11"/><line x1="8.8" y1="14" x2="15.2" y2="14"/><line x1="8.8" y1="17" x2="12.6" y2="17"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/><path d="M12.5 11v6M10 14.5l2.5 2.5 2.5-2.5"/></svg>',
+    prompt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/></svg>',
+    deck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M12 16v3.5M8.5 19.5h7"/></svg>'
+  };
+  var KICK = { doc: 'Document', prompt: 'Your prompt', deck: 'This deck' };
+  function chip(st) { return st ? '<span class="nsrc-chip ' + (st.tone === 'ok' ? 'ok' : st.tone === 'warn' ? 'changed' : 'draft') + '">' + esc(st.label) + '</span>' : ''; }
+  /**
+   * One source as a card (o.inert: shown, not a way in; o.full: its whole words). The card's button opens where it came from
+   * (data-src-open); a finding that still needs a check says so and offers the check.
+   */
+  function cardHtml(c, o) {
+    o = isObj(o) ? o : {};
+    var k = c.tool === 'brief' || c.tool === 'research' || c.tool === 'doc' || c.tool === 'prompt' ? c.tool : 'deck';
+    var head = k === 'research' ? '<span class="nsrc-band">' + ICON.research + 'Research</span>' : k === 'brief' ? '' : '<span class="dsrc-kick">' + ICON[k] + esc(KICK[k]) + '</span>';
+    var inner = head + '<span class="nsrc-t">' + esc(c.title) + '</span><span class="dsrc-x">' + esc(o.full ? str(c.text) : clip(c.text, 220)) + '</span>';
+    var main = o.inert ? '<div class="nsrc-main">' + inner + '</div>'
+      : '<button type="button" class="nsrc-main" data-src-open="' + esc(c.ref) + '" title="Where this came from">' + inner + '</button>';
+    var check = !o.inert && c.kind === 'finding' && c.state && c.state.tone === 'warn' ? '<button type="button" class="nsrc-open" data-src-open="' + esc(c.ref) + '">Check it</button>' : '';
+    var foot = chip(c.state) + check;
+    return '<div class="nsrc nsrc-' + k + ' dsrc' + (o.inert ? ' inert' : '') + '" data-src-card="' + esc(c.ref) + '" data-src-tool="' + k + '">' +
+      (k === 'brief' ? '<span class="nsrc-tab" aria-hidden="true">' + ICON.brief + 'Brief</span>' : '') + main + (foot ? '<span class="nsrc-foot">' + foot + '</span>' : '') + '</div>';
+  }
+  function listHtml(cards, o) { cards = arr(cards); return cards.length ? '<div class="nsrc-list dsrc-list' + (cards.length > 1 ? ' many' : '') + '">' + cards.map(function (c) { return cardHtml(c, o); }).join('') + '</div>' : ''; }
+
+  return { catalog: catalog, cardOf: cardOf, cardsFor: cardsFor, lineRefs: lineRefs, figures: figures, attachList: attachList, cardHtml: cardHtml, listHtml: listHtml,
+    sentences: sentences, docsOf: docsOf, briefOf: briefOf, clip: clip };
 })();
 </script>
 
@@ -6709,6 +7011,7 @@ var DeckSlide = (function () {
   }
   /** One part's view in the Booth (DeckBooth.model), as Brief's part view: crumb, chips, Edit, Write it again, Built from, Why, History. */
   function partView(m, s) {
+    if (provOn()) return provSection('part', m.id, m.slide.label + ' · ' + m.label);   // package 68: where a source came from takes the view, as in Brief
     var E = PEDIT && PEDIT.part === m.id ? PEDIT : null, rw = m.rewrite, live = !isReplay(), busy = !!(JOB && BUSY_JOB[JOB.state]);
     var crumb = '<div class="pcrumb"><button type="button" class="pback" data-booth="whole" title="Back to the whole deck. Esc goes back one step.">← Deck</button><span aria-hidden="true">›</span>' +
       '<button type="button" class="plink" data-sel="slide:' + esc(m.slide.id) + '" title="' + esc(m.slide.title) + '">' + esc(m.slide.label) + '</button><span aria-hidden="true">›</span>' +
@@ -6725,15 +7028,12 @@ var DeckSlide = (function () {
       '<div class="u-row"><button type="button" class="btn go" data-part-rwgo="' + esc(m.id) + '"' + (busy || (rw && rw.status === 'waiting') ? ' disabled' : '') + '>Write it again</button><button type="button" class="btn" data-part-rwx="1">Cancel</button></div>' +
       '<p class="note">Only this line is written again. It keeps every figure and every source the line has.</p></div>' : '';
     var rwLine = rw ? '<p class="note" role="status" data-part-rw-status="' + rw.status + '">' + (rw.status === 'waiting' ? 'Writing it again…' : rw.status === 'done' ? 'Written again by the Deck agent. History can undo it.' : 'Not written again: ' + esc(rw.message) + '.') + '</p>' : '';
-    var fix = m.unsourced.length ? '<div class="pfix" data-part-unsourced><p class="note"><b>' + esc(m.unsourced.join(', ')) + '</b> ' + (m.unsourced.length === 1 ? 'has' : 'have') + ' no source yet, so ' + (m.unsourced.length === 1 ? 'it shows' : 'they show') + ' in Needs you. Attach one of the deck’s sources, or vouch for it yourself.</p>' +
-      '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (m.evidence.length ? '' : ' disabled title="This deck holds no source to attach"') + '>Attach a source</button>' +
-      '<button type="button" class="btn sm" data-part-vouch="' + esc(m.id) + '">I vouch for it</button></div>' +
-      (view.psrc === m.id ? '<div class="psrc" role="group" aria-label="The deck’s sources">' + m.evidence.map(function (x) { return '<button type="button" class="bpick" data-part-ref="' + esc(x.ref) + '"><b>' + esc(x.where) + '</b><span>' + esc(x.text) + '</span></button>'; }).join('') + '</div>' : '') + '</div>'
-      : m.verified ? bnote('You vouched for the figures on this line.') : '';
-    var built = '<div data-part-built-from>' + bsources(m.sources, m.missing, 'This line cites nothing: it is labelled creative, opinion or proposal.') +
-      (m.figures.length ? '<div class="u-mt"><div class="eyebrow dark">Figures on it</div>' + m.figures.map(function (f) {
-        return '<div class="bv-fig"><p class="bv-p">' + esc(f.text) + '</p>' + (f.traced ? bsources(f.sources, f.missing) : bnote(f.basis && f.basis !== 'sourced' ? 'Labelled ' + f.basis + ', so it carries no source.' : 'No source named: check it before the deck goes out.')) + '</div>';
-      }).join('') + '</div>' : '') + '</div>';
+    var one = m.unsourced.length === 1, nAttach = m.attach.reduce(function (n, g) { return n + g.items.length; }, 0);
+    var attachBtn = '<button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (nAttach ? '' : ' disabled title="This deck holds no other source yet: bring in a brief or research, or attach a document, on Start"') + '>Attach a source</button>';
+    var fix = m.unsourced.length ? '<div class="pfix" data-part-unsourced><p class="note"><b>' + esc(m.unsourced.join(', ')) + '</b> ' + (one ? 'was' : 'were') + ' typed by hand and nothing in this deck’s sources says ' + (one ? 'it' : 'them') + ', so ' + (one ? 'it stays' : 'they stay') + ' in Needs you. A figure goes to the client only with its source: attach the source that states ' + (one ? 'it' : 'them') + ', or vouch for ' + (one ? 'it' : 'them') + ' yourself.</p>' +
+      '<div class="bv-acts">' + attachBtn + '<button type="button" class="btn sm" data-part-vouch="' + esc(m.id) + '">I vouch for it</button></div></div>'
+      : m.verified ? bnote('You vouched for the figures on this line. It stays marked as yours, not as sourced.') : '';
+    var built = '<div data-part-built-from>' + partBuiltFrom(m, attachBtn) + '</div>';
     var why = bFold('data-part-why', 'Why this says it', '', bnote(m.why.basis ? m.why.basis + '.' : 'The deck builder wrote it for this slide.') +
       (m.why.requirements.length ? bnote('What it answers in the brief:') + blist(m.why.requirements.map(esc)) : bnote('No requirement of the brief rests on this line alone.')));
     var hist = bFold('data-part-history', 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
@@ -6763,7 +7063,9 @@ var DeckSlide = (function () {
     if (!bp) return true;
     if (a.partRef) {
       var text = cur.text != null ? cur.text : bp.text, rp = DB.editPatch(s.raw, p.id, 'words', { before: text, after: text, refs: [a.partRef] }, meNow(), now(), editId('ed'));
-      if (rp) { PENDING.edits.push(rp.review.edits[rp.review.edits.length - 1]); put(rp, 'attach a source to ' + p.id, 'a source from the deck’s evidence for the line'); toast('Source attached. The deck counts it when it is built again.'); }
+      var ac = DeckSources.cardOf(s.raw, a.partRef);   // package 68: one of the document's own sources, from its clan lineage
+      if (rp) { PENDING.edits.push(rp.review.edits[rp.review.edits.length - 1]); put(rp, 'attach a source to ' + p.id, 'a source from the document for the line: ' + ac.where + ', ' + ac.title);
+        toast(ac.kind === 'finding' && ac.state && ac.state.tone === 'warn' ? 'Source attached. The finding still needs a person’s check: open it in Built from to check it.' : 'Source attached. The deck counts it when it is built again.'); }
       view.psrc = null; render();
       return true;
     }
@@ -7044,6 +7346,7 @@ var DeckSlide = (function () {
   function slideView(s, sid) {
     var m = DB.model(s.raw, { kind: 'slide', id: sid, at: 0 }), SL = DeckSlide;
     if (!m || m.kind !== 'slide') return '';
+    if (provOn()) return provSection('slide', sid, SL.label(s.raw, sid) || 'This slide');   // package 68: where a source came from takes the view
     var st = SL.appendixState(s.raw, sid), ag = SL.againRows(s.raw, sid), bf = SL.builtFrom(s.raw, sid), why = SL.whyOf(s.raw, sid), lay = SL.layoutOf(s.raw, sid);
     var nn = SL.notesNow(s.raw, sid), busy = picBusy(), replay = isReplay(), last = ag.rows[ag.rows.length - 1];
     var off = busy ? ' disabled title="The deck builder is still working on this deck"' : '';
@@ -7084,7 +7387,7 @@ var DeckSlide = (function () {
       acts + box + state + undoAgain +
       bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
       bsec('Pictures on this slide', picBlock(s, sid)) +
-      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + bsources(bf.sources, bf.missing, NO_CITE) + figs + (bf.sources.length || bf.missing ? bnote(LINE_HINT) : '') + '</div>' +
+      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
       '<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4>' + whyBody + '</div>' +
       bsec('Layout', layBody) +
       '<div data-slide-notes-sec><h4>Speaker notes</h4>' + notesBody + '</div>' +
@@ -7099,6 +7402,90 @@ var DeckSlide = (function () {
     boothSelect('slide:' + view.slide, true);
     render();
     boothFocus('#svWhy');
+  }
+  // ── package 68: Built from as Brief shows it (owner, 2026-12-06: "are you using clan fields??? it for sure needs a source") ──
+  // A line's sources and the slide's are source cards in their tool's identity (DeckSources). A card opens where it came from in the
+  // Booth, as Brief's part view does: a fact or a finding through the OS's fields (ClanFields.open, its inspector mounted in the Booth by
+  // the panel host below, with its own checks: an unchecked finding asks for one), anything else (a brief field, a document's line, a
+  // sentence of the prompt) in the same inspector frame, drawn here from the document. ← or × or Esc brings the part back.
+  var UP_ENTRIES = [];
+  var SLIDE_NO_SOURCE = 'No source is attached to this slide’s lines yet. Click a statement or figure on the slide to attach one.';
+  var OSF_KINDS = { pin: 1, finding: 1, source: 1 };   // what ClanFields shows from the deck's own record (Contract 5 §2.1)
+  function OSF() { return typeof ClanFields === 'object' && ClanFields ? ClanFields : window.ClanFields || null; }
+  function viaFields(ref) { var F = OSF(); return !!(F && typeof F.open === 'function' && typeof F.kindOf === 'function' && OSF_KINDS[F.kindOf(ref)]); }
+  function provOn() { return !!(view.prov && view.prov.sel === view.sel); }
+  function openSource(ref) { if (!ref) return; provHostOn(); view.prov = { ref: String(ref), sel: view.sel }; render(); }
+  function provClose() { var F = OSF(); view.prov = null; if (F && typeof F.closePanel === 'function') F.closePanel(true); render(); }
+  var PROV_WORD = { brief: 'Brief field', fact: 'Fact', finding: 'Finding', doc: 'Document', prompt: 'Your prompt', answer: 'Your answer', req: 'Requirement', calc: 'Calculation' };
+  /** The Booth's view while a source shows: the inspector's host (ClanFields mounts into it), or the frame drawn here for the rest. */
+  function provSection(kind, id, root) {
+    var ref = view.prov.ref;
+    return '<section class="bview" data-booth-view="' + kind + '"' + (kind === 'part' ? ' data-part-view="' + esc(id) + '"' : '') + ' aria-label="Where this came from">' +
+      '<div id="bProv" class="bprov" data-prov-host="' + esc(ref) + '" data-prov-root="' + esc(root) + '">' + (viaFields(ref) ? '' : provFrame(DeckSources.cardOf(d().raw, ref), root)) + '</div></section>';
+  }
+  /** The inspector frame (ClanFields' bar: ← back, the trail, ×) around a source the OS's fields do not hold: its whole words and where it is from. */
+  function provFrame(c, root) {
+    var up = c.doc ? UP_ENTRIES.filter(function (x) { return x && x.document_id === c.doc && x.path; })[0] : null;
+    var more = c.missing ? bnote('Attach a source the deck holds, or vouch for the line yourself.')
+      : c.kind === 'brief' ? bnote('From the brief “' + (c.docName || 'the brief') + '”, as it came into this deck.') + (up ? '<div class="bv-acts"><button type="button" class="btn sm" data-src-up="' + esc(c.doc) + '">Open the brief ↗</button></div>' : '')
+      : c.kind === 'doc' ? bnote('From “' + (c.docName || c.title) + '”' + (c.line ? ', line ' + c.line : '') + ', a document you attached to this deck.')
+      : c.kind === 'prompt' ? bnote('Sentence ' + (c.line || '') + ' of your prompt, as the deck builder numbers it.')
+      : c.kind === 'finding' ? bnote(c.state && c.state.tone === 'ok' ? 'Checked by a person.' : 'Not checked by a person yet: open the deck in Napkin to check it before the deck goes out.')
+      : bnote(c.where + '.');
+    return '<div class="clf-insp" role="region" aria-label="Where this came from"><div class="clf-ibar"><button type="button" class="clf-ibtn back" data-prov-x="back" title="' + esc('Back to ' + root) + '" aria-label="Back">←</button>' +
+      '<nav class="clf-crumbs" aria-label="Trail"><button type="button" class="clf-root" data-prov-x="back" title="' + esc(root) + '">' + esc(root) + '</button><span aria-hidden="true">›</span><b>' + esc(PROV_WORD[c.kind] || 'Source') + '</b></nav>' +
+      '<button type="button" class="clf-ibtn" data-prov-x="close" title="Close (Esc)" aria-label="Close">×</button></div>' +
+      '<div class="clf-insp-b">' + DeckSources.cardHtml(c, { inert: true, full: true }) + more + '</div></div>';
+  }
+  /** After the page is drawn: a fact or a finding opens in ClanFields' inspector, in the Booth; a view that moved on lets it go. */
+  function provMount() {
+    if (!view.prov) return;
+    var F = OSF();
+    if (!provOn()) { view.prov = null; if (F && typeof F.closePanel === 'function') F.closePanel(true); return; }
+    if (viaFields(view.prov.ref) && typeof document.getElementById === 'function' && document.getElementById('bProv')) F.open(view.prov.ref);
+  }
+  /** ClanFields asks the page where to show what it opens (setPanelHost, as Brief's provHost): in the Booth while a source is open there. */
+  function provHost(ref) {
+    if (ref == null) { if (view.prov) { view.prov = null; render(); } return null; }
+    var el = view.prov && typeof document.getElementById === 'function' ? document.getElementById('bProv') : null;
+    return el ? { el: el, root: (el.getAttribute && el.getAttribute('data-prov-root')) || 'Deck' } : null;
+  }
+  var PROV_HOSTED = null;   // the ClanFields this page is the panel host of (set at load, and again if the fields arrive later)
+  function provHostOn() { var F = OSF(); if (F && typeof F.setPanelHost === 'function' && PROV_HOSTED !== F) { F.setPanelHost(provHost); PROV_HOSTED = F; } }
+  provHostOn();
+  /** A card, the frame's ← and ×, and Open the brief. */
+  function srcClick(a) {
+    if (a.srcOpen) return openSource(a.srcOpen);
+    if (a.provX) return provClose();
+    var up = UP_ENTRIES.filter(function (x) { return x && x.document_id === a.srcUp && x.path; })[0];
+    if (up && typeof fetch === 'function') Promise.resolve(fetch(clanScheme + '/open', { method: 'POST', body: JSON.stringify({ path: up.path }) })).catch(function () { toast('The brief did not open. Open it from the library.'); });
+  }
+  /** The part's Built from: its source cards (or, plainly, none yet), Attach a source with the document's sources, then each figure on it. */
+  function partBuiltFrom(m, attachBtn) {
+    var open = view.psrc === m.id && !m.chart;
+    var none = m.cards.length ? '' : '<p class="note" data-part-no-source>No source is attached to this line yet.</p>';
+    var unchecked = m.cards.some(function (c) { return c.kind === 'finding' && c.state && c.state.tone === 'warn'; });
+    var list = open ? '<div class="psrc" role="group" aria-label="The sources this deck holds" data-part-attach>' + m.attach.map(function (g) {
+      return '<div class="eyebrow dark">' + esc(g.head) + '</div>' + g.items.map(function (c) {
+        return '<button type="button" class="bpick dsrc-pick dsrc-' + esc(c.tool) + '" data-part-ref="' + esc(c.ref) + '"><b>' + esc(c.title) + (c.state ? ' · ' + esc(c.state.label) : '') + '</b><span>' + esc(DeckSources.clip(c.text, 160)) + '</span>' +
+          (c.states.length ? '<span class="dsrc-states">States ' + esc(c.states.join(', ')) + '</span>' : '') + '</button>';
+      }).join('');
+    }).join('') + '</div>' : '';
+    var figs = m.numbers.length ? '<div class="u-mt" data-part-figures><div class="eyebrow dark">Figures on it</div>' + m.numbers.map(function (r) {
+      var said = r.state === 'cited' ? 'From its source:' : r.state === 'slide' ? 'From a source cited on this slide:' : r.state === 'stated' ? 'Not cited on the line yet. A source this deck holds states it:'
+        : r.state === 'vouched' ? 'You vouch for it: it shows as yours, not as sourced.' : '';
+      var acts = r.state === 'none' ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" data-part-figure-add="' + esc(r.figure) + '">No source: add one</button></div>'
+        : r.state === 'stated' ? '<div class="bv-acts">' + r.cards.map(function (c) { return '<button type="button" class="btn sm" data-part-ref="' + esc(c.ref) + '">Attach ' + esc(DeckSources.clip(c.title, 40)) + '</button>'; }).join('') + '</div>' : '';
+      return '<div class="bv-fig" data-part-figure="' + esc(r.figure) + '"><p class="bv-p"><b>' + esc(r.figure) + '</b>' + (said ? ' <span class="note">' + esc(said) + '</span>' : '') + '</p>' + DeckSources.listHtml(r.cards) + acts + '</div>';
+    }).join('') + '</div>' : '';
+    return DeckSources.listHtml(m.cards) + none + (unchecked ? bnote('A finding this line rests on is not checked by a person yet: open it to check it.') : '') +
+      (m.chart ? '' : (m.unsourced.length ? '' : '<div class="bv-acts">' + attachBtn + '</div>') + list) + figs;
+  }
+  /** The slide's Built from: every source cited on it, then those the person attached to its lines, once each, as cards. */
+  function slideBuiltFrom(s, sid) {
+    var sl = (s.deck.slides || {})[sid], refs = sl ? L.refsOf(sl) : [];
+    DB.editsOf(s.raw).forEach(function (e) { if (e.part.indexOf(sid + '.') === 0) refs = refs.concat(DB.partNow(s.raw, e.part).refs); });
+    return sl ? DeckSources.listHtml(DeckSources.cardsFor(s.raw, refs)) : '';
   }
   /** Who is acting, as human:<id> (the host's clan.me), then fn(by). */
   function asPerson(fn) {
@@ -7249,6 +7636,7 @@ var DeckSlide = (function () {
     if (scr !== 'build' && scr !== 'review') return;
     if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open]')))) return;
     if (k === 'Escape') {   // back one step: a part or a picture to its slide (packages 65, 66), anything else to the whole view
+      if (view.prov) { e.preventDefault(); provClose(); return; }   // package 68: where a source came from closes first
       if (scr === 'review' && view.picPart) { e.preventDefault(); picPartClose(); view.sel = view.slide ? 'slide:' + view.slide : null; render(); return; }
       var bp = view.sel && DB.refFor(scr, view.sel);
       if (bp) { e.preventDefault(); view.sel = bp.kind === 'part' ? 'slide:' + bp.slide : null; render(); }
@@ -7433,6 +7821,7 @@ var DeckSlide = (function () {
     loadUpstream(s);
     if (scr === 'review') loadPictures(s);
     if (scr === 'review') recordRewrites(s);   // package 65: a line the Deck agent wrote again goes into review.edits once
+    provMount();   // package 68: where a source came from, in the Booth (ClanFields' inspector, as Brief's)
     if (full) fitPresentText();
     if (scr === 'review' && !full) fitSlideText();
     if (scr === 'review' && !full) { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
@@ -7516,6 +7905,7 @@ var DeckSlide = (function () {
         .then(function (v) {
           if (!v) return;
           var next = L.upstreamChanged(v), kits = L.kitNotices(v, s.raw), prods = L.productionNotices(v);
+          UP_ENTRIES = Array.isArray(v.upstream) ? v.upstream : [];   // package 68: a brief card's Open the brief
           var was = JSON.stringify([upChanged, kitChanged, prodChanged]);
           upChanged = next; kitChanged = kits; prodChanged = prods;
           if (JSON.stringify([upChanged, kitChanged, prodChanged]) !== was) render();
@@ -7900,6 +8290,7 @@ var DeckSlide = (function () {
     var s = d(), a = t.dataset;
     if (a.orb !== undefined) return pressOrb();
     if ((a.partDone || a.partCancel || a.partEdit || a.partRw || a.partRwgo || a.partRwx || a.partSrc || a.partVouch || a.partRef || a.partUndo) && partClick(s, a)) return;   // package 65: the part view
+    if (a.srcOpen || a.provX || a.srcUp) return srcClick(a);   // package 68: a source card, and where it came from
     if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
     if (a.boothGo === 'signoff') return boothToSignoff();   // booth-plain: Go to the sign-off, from Build's Needs you
     if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno ||

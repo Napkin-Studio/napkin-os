@@ -3818,8 +3818,8 @@ test('Full screen and Review show no evidence id: the sources are plain words', 
   m.click({ go: 'review' })
   m.click({ slide: 's05' })
   m.click({ act: 'why' })
-  assert.match(m.app.innerHTML, /<div class="id">The research<\/div>/)
-  assert.match(m.app.innerHTML, /<div class="id">The brief, [a-z ]+<\/div>/)
+  assert.match(m.app.innerHTML, /<div class="nsrc nsrc-research dsrc" data-src-card="f_[^"]+" data-src-tool="research">/, 'package 68: a research source, a card in Research’s identity')
+  assert.match(m.app.innerHTML, /<div class="nsrc nsrc-brief dsrc" data-src-card="brief:[a-z_.]+" data-src-tool="brief"><span class="nsrc-tab" aria-hidden="true">[\s\S]*?Brief<\/span><button type="button" class="nsrc-main" data-src-open="brief:[a-z_.]+" title="Where this came from"><span class="nsrc-t">[A-Z][a-z ]+<\/span>/, 'a brief field, the brief’s manila tab, its name in words')
   m.click({ act: 'fullscreen' })   // package 59: Full screen opens on the slide Review shows, slide 5
   assert.match(m.app.innerHTML, /<span class="mono">5 \/ /)
   assert.match(m.app.innerHTML, /data-source>The (?:brief|research)/)
@@ -5553,7 +5553,7 @@ test('package 65: no Evidence line under the big slide; Why this slide opens Bui
   h = m.app.innerHTML
   assert.equal(boothViewOf(h)?.[1], 'slide', 'the Booth shows the slide view')
   assert.ok(boothViewOf(h)![2].includes('<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4><ul class="bv-list"><li><span class="dot"></span><span>Grow oat drink sales in Connacht</span></li></ul>'), 'what in the brief it answers')
-  assert.match(boothViewOf(h)![2], /<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from<\/h4><div class="ev"><div class="id">A research finding<\/div>/)
+  assert.match(boothViewOf(h)![2], /<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from<\/h4><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-research dsrc" data-src-card="f_ab12cd" data-src-tool="research">/, 'package 68: its source a card in Research’s identity')
   assert.ok(boothViewOf(h)![2].includes('Click a statement or figure on the slide for what that line rests on.'), 'each line’s own sources open with the line')
   assert.ok(asked.includes('#svWhy'))
   // Checks: each check a button that opens it in the Booth
@@ -5566,7 +5566,7 @@ test('package 65: no Evidence line under the big slide; Why this slide opens Bui
   assert.ok(h.includes('data-slide-checks'), 'the checks stay open under the slide, to pick the next')
   // a slide that cites nothing says so, in its Built from (package 67's slide view)
   m.click({ slide: 's03' })
-  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><p class="note">It cites nothing: its lines are labelled creative, opinion or proposal.</p></div>'))
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><p class="note">No source is attached to this slide’s lines yet. Click a statement or figure on the slide to attach one.</p></div>'))
   assert.match(css, /\.notes-t\{[^}]*min-height:44px/, 'each line opens on a 44px target')
 })
 
@@ -6926,15 +6926,17 @@ test('packages 51/65/67: the slide view lists the whole slide’s sources once, 
   const h = m.app.innerHTML
   const v = boothViewOf(h)!
   assert.equal(v[1], 'slide')
-  assert.equal((boothCol(h).match(/<div class="ev"><div class="id">A research finding<\/div>/g) || []).length, 1, 'each source once, in the Booth')
-  assert.ok(v[2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><div class="ev"><div class="id">A research finding</div><div>3 in 5 club runners drink an oat drink after a run.</div></div>' +
+  assert.equal((boothCol(h).match(/data-src-card="f_ab12cd"/g) || []).length, 1, 'each source once, in the Booth')
+  assert.ok(v[2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-research dsrc" data-src-card="f_ab12cd" data-src-tool="research">' +
+    '<button type="button" class="nsrc-main" data-src-open="f_ab12cd" title="Where this came from"><span class="nsrc-band">') &&
+    v[2].includes('Research</span><span class="nsrc-t">A finding</span><span class="dsrc-x">3 in 5 club runners drink an oat drink after a run.</span></button></div></div>' +
     '<p class="note" data-built-figures>2 figures on this slide; 1 with no source: “Sales up 20% in a year.”. Check it before the deck goes out.</p>' +
     '<p class="note">Click a statement or figure on the slide for what that line rests on.</p></div>'), v[2])
   assert.equal(/data-slide-evidence|id="revidence"/.test(h), false, 'nothing under the slide')
   assert.equal(/data-sources-under|listed under the slide in Evidence|Show the sources/.test(html), false, 'nothing points at an Evidence line any more')
   // a slide that cites nothing says so, plainly, in the Booth (and has no line to open for its sources)
   m.click({ slide: 's03' })
-  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h4>Built from</h4><p class="note">It cites nothing: its lines are labelled creative, opinion or proposal.</p></div>'))
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<h4>Built from</h4><p class="note">No source is attached to this slide’s lines yet. Click a statement or figure on the slide to attach one.</p></div>'))
   assert.equal(/\.sstrip\[data-strip="evidence"\]/.test(css), false, 'the Evidence line’s rules went with it')
   // elsewhere (Build) the Booth still lists the sources under Its sources
   assert.match(html, /bsec\('Its sources', bsources\(m\.sources, m\.missing, NO_CITE\)\)/)
@@ -7148,8 +7150,15 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   const src = DB65.editPatch(f2, 's04.b0', 'words', { before: 'Tuesday tea, up 23% in joy.', after: 'Tuesday tea, up 23% in joy.', refs: ['brief:objectives'] }, 'human:ana', 't5', 'ed_5')
   assert.deepEqual(plain(src.review.edits[2].refs), ['brief:objectives'], 'Attach a source writes refs on a words entry; the words stay')
   m = DB65.model({ ...f2, review: src.review }, DB65.parseRef('part:s04.b0'))!
-  assert.deepEqual(plain(m.unsourced), [])
   assert.ok(m.sources.some((x: { where: string }) => x.where === 'The brief, objectives'), 'the attached source is in Built from')
+  // package 68: a source that does not state 23 does not back it (the engine's numbers check reads what the source says): still Needs you
+  assert.deepEqual(plain(m.unsourced), ['23'], 'the brief’s objectives never say 23')
+  // the source that states it does: a line of a document the person attached (doc:<key>#l<n>, the engine's own key for it)
+  const withDoc = { ...f2, inputs: { ...(f2.inputs as object), documents: [{ name: 'Tracker.txt', text: 'Wave 3 tracker\nTea-time joy up 23% in a year.' }] } }
+  const src2 = DB65.editPatch(withDoc, 's04.b0', 'words', { before: 'Tuesday tea, up 23% in joy.', after: 'Tuesday tea, up 23% in joy.', refs: ['doc:tracker#l2'] }, 'human:ana', 't6', 'ed_6')
+  m = DB65.model({ ...withDoc, review: src2.review }, DB65.parseRef('part:s04.b0'))!
+  assert.deepEqual(plain(m.unsourced), [])
+  assert.deepEqual(plain(m.numbers.map((r: { figure: string; state: string; cards: { ref: string }[] }) => [r.figure, r.state, r.cards.map(c => c.ref)])), [['23', 'cited', ['doc:tracker#l2']]], 'the figure, with the source that states it')
   for (const junk of [null, 5, { review: 'x' }, { review: { edits: [null, 4, { id: 1 }] } }]) assert.doesNotThrow(() => DB65.partNow(junk, 's04.b0'))
 })
 
@@ -7207,7 +7216,8 @@ test('package 65: a click on a statement of the big slide opens its view in the 
   assert.ok(v[2].includes('<p class="ptext" data-part-text>The Irish relish that makes Tuesday&#39;s tea taste like you tried.</p>'))
   assert.ok(v[2].includes('<button type="button" class="btn go" data-part-edit="s04.b0" title="Write it here, on the slide (or double-click it)">Edit</button>'), 'Edit is the one primary')
   assert.ok(v[2].includes('data-part-rw="s04.b0" aria-expanded="false">Write it again…</button>'))
-  assert.ok(v[2].includes('<h4>Built from</h4><div data-part-built-from><div class="ev"><div class="id">The brief, single minded proposition</div>'), 'Built from: the sources of this exact line, no ids')
+  assert.ok(v[2].includes('<h4>Built from</h4><div data-part-built-from><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-brief dsrc" data-src-card="brief:single_minded_proposition" data-src-tool="brief">'), 'Built from: the sources of this exact line, each a card in its tool’s identity (package 68)')
+  assert.ok(v[2].includes('<span class="nsrc-t">Single minded proposition</span><span class="dsrc-x">The Irish relish that makes Tuesday&#39;s tea taste like you tried.</span>'), 'its field in words, what it says, no ids')
   assert.ok(v[2].includes('<summary>Why this says it</summary>') && v[2].includes('<summary>History</summary>'))
   assert.equal(/keep|lock|\$\d/i.test(v[2]), false, 'no keep-lock, no price on any button')
   assert.equal(t.attrs['data-psel'], '', 'the picked part is marked on the slide')
@@ -7356,18 +7366,119 @@ test('package 65: a figure the person types with no source: Attach a source writ
   t.el.textContent = 'Tuesday tea, 23% more joy.'
   t.p.m.click({ partDone: '1' })
   let v = boothViewOf(t.h())!
-  assert.ok(v[2].includes('<div class="pfix" data-part-unsourced><p class="note"><b>23</b> has no source yet, so it shows in Needs you.'))
+  assert.ok(v[2].includes('<div class="pfix" data-part-unsourced><p class="note"><b>23</b> was typed by hand and nothing in this deck’s sources says it, so it stays in Needs you.'), 'why it is in Needs you, in words')
   t.p.m.click({ partVouch: 's04.b0' })
   assert.deepEqual(plain(t.p.m.writes.at(-1)!.obj), { intake: { verified: { 's04.b0': { by: 'human', at: (t.p.m.writes.at(-1)!.obj as { intake: { verified: Record<string, { at: string }> } }).intake.verified['s04.b0'].at } } } }, 'reuses verify: intake.verified')
   t.p.m.click({ partSrc: 's04.b0' })
   v = boothViewOf(t.h())!
-  assert.ok(v[2].includes('<div class="psrc" role="group" aria-label="The deck’s sources"><button type="button" class="bpick" data-part-ref="brief:objectives"><b>The brief, objectives</b>'), 'the deck’s evidence, in plain words')
+  assert.ok(v[2].includes('<div class="psrc" role="group" aria-label="The sources this deck holds" data-part-attach><div class="eyebrow dark">The brief</div><button type="button" class="bpick dsrc-pick dsrc-brief" data-part-ref="brief:background"><b>Background</b>'), 'package 68: the document’s own sources (the carried brief’s fields first), in plain words')
   t.p.m.click({ partRef: 'brief:objectives' })
   const last = edits65(t.p.m.writes.at(-1)!).at(-1)!
   assert.deepEqual(plain([last.op, last.before, last.after, last.refs]), ['words', 'Tuesday tea, 23% more joy.', 'Tuesday tea, 23% more joy.', ['brief:objectives']])
   v = boothViewOf(t.h())!
-  assert.equal(v[2].includes('data-part-unsourced'), false, 'a source is attached: it no longer asks')
-  assert.ok(v[2].includes('<div class="id">The brief, objectives</div>'), 'and it is in Built from')
+  assert.ok(v[2].includes('data-src-card="brief:objectives"'), 'and it is in Built from, as a card')
+  assert.ok(v[2].includes('data-part-unsourced'), 'package 68: it still asks: the brief’s objectives never say 23, so they do not back it')
+  // the person's word, once the document holds it: it no longer asks, and the figure says whose it is
+  const doc68 = t.p.m.win.__CLAN__ as { data: Record<string, unknown> }
+  doc68.data = { ...doc68.data, intake: { ...(doc68.data.intake as object), verified: { 's04.b0': { by: 'human', at: 't' } } } }
+  t.p.m.fire('clan:dataupdated', {})
+  v = boothViewOf(t.h())!
+  assert.equal(v[2].includes('data-part-unsourced'), false, 'it no longer asks: the person vouched for the line')
+  assert.ok(v[2].includes('<div class="bv-fig" data-part-figure="23"><p class="bv-p"><b>23</b> <span class="note">You vouch for it: it shows as yours, not as sourced.</span></p>'))
+})
+
+/** Package 68: the OS's fields as the page meets them (ClanFields, spliced in by the packer): what it was asked to open, and its panel host. */
+function fields68(t: Awaited<ReturnType<typeof partPage>>) {
+  const F = { opened: [] as string[], closed: [] as unknown[], host: null as null | ((ref: string | null, kind?: string) => unknown),
+    kindOf: (r: string) => (/^fi_/.test(r) ? 'finding' : /^f_/.test(r) ? 'pin' : /^src_/.test(r) ? 'source' : null),
+    open(r: string) { F.opened.push(r) }, closePanel(q: unknown) { F.closed.push(q) }, setPanelHost(fn: (ref: string | null, kind?: string) => unknown) { F.host = fn } }
+  t.p.m.win.ClanFields = F
+  const provEl = { getAttribute: (k: string) => (k === 'data-prov-root' ? /data-prov-root="([^"]*)"/.exec(t.h())?.[1] ?? null : null) }
+  const byId = t.p.m.doc.getElementById as (id: string) => unknown
+  t.p.m.doc.getElementById = (id: string) => (id === 'bProv' ? (t.h().includes('<div id="bProv"') ? provEl : null) : byId(id))
+  return { F, provEl }
+}
+
+test('package 68: Built from shows the line’s sources as cards; a card opens where it came from, a fact or finding through the OS’s fields, in the Booth', async () => {
+  const t = await partPage()
+  const { F, provEl } = fields68(t)
+  t.clickPart()
+  let v = boothViewOf(t.h())!
+  assert.ok(v[2].includes('<div data-part-built-from><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-brief dsrc" data-src-card="brief:single_minded_proposition" data-src-tool="brief">'))
+  // a brief field: the inspector frame (ClanFields' bar: ← back, the trail, ×) in the Booth, with where it is from; the fields are not asked
+  t.p.m.click({ srcOpen: 'brief:single_minded_proposition' })
+  v = boothViewOf(t.h())!
+  assert.equal(v[1], 'part', 'it stays the part’s view, as Brief’s panel does')
+  assert.ok(v[2].startsWith('<div id="bProv" class="bprov" data-prov-host="brief:single_minded_proposition" data-prov-root="Slide 4 · Line"><div class="clf-insp" role="region" aria-label="Where this came from"><div class="clf-ibar">'), v[2].slice(0, 300))
+  assert.ok(v[2].includes('<nav class="clf-crumbs" aria-label="Trail"><button type="button" class="clf-root" data-prov-x="back" title="Slide 4 · Line">Slide 4 · Line</button><span aria-hidden="true">›</span><b>Brief field</b></nav>'))
+  assert.ok(v[2].includes('<div class="nsrc nsrc-brief dsrc inert" data-src-card="brief:single_minded_proposition"') && v[2].includes('From the brief “Better With Ballymaloe brief”, as it came into this deck.'))
+  assert.deepEqual(F.opened, [], 'a brief field is not the fields’ to show')
+  assert.equal(typeof F.host, 'function', 'the page is the fields’ panel host, as Brief is')
+  // Esc closes it first: back to the part, not the slide
+  t.p.m.key('Escape', {})
+  v = boothViewOf(t.h())!
+  assert.equal(v[1], 'part')
+  assert.ok(v[2].includes('data-part-built-from'))
+  // Attach a source: the document's real sources, Research's findings with their state; the pick is written on the person's words entry
+  t.p.m.click({ partSrc: 's04.b0' })
+  v = boothViewOf(t.h())!
+  assert.ok(v[2].includes('<div class="eyebrow dark">Research</div><button type="button" class="bpick dsrc-pick dsrc-research" data-part-ref="f_w1"><b>A finding · Needs a check</b>'), 'an unchecked finding says it needs a check')
+  t.p.m.click({ partRef: 'f_w2' })
+  const last = edits65(t.p.m.writes.at(-1)!).at(-1)!
+  assert.deepEqual(plain([last.op, last.part, last.refs, last.before === last.after]), ['words', 's04.b0', ['f_w2'], true], 'Attach writes the ref on a words entry; the words stay')
+  assert.match(t.p.m.toastEl.textContent, /The finding still needs a person’s check/)
+  v = boothViewOf(t.h())!
+  assert.ok(v[2].includes('<div class="nsrc nsrc-research dsrc" data-src-card="f_w2" data-src-tool="research">') && v[2].includes('<button type="button" class="nsrc-open" data-src-open="f_w2">Check it</button>'), 'the finding in Built from, still asking for its check')
+  assert.ok(v[2].includes('A finding this line rests on is not checked by a person yet: open it to check it.'))
+  // a finding: ClanFields opens it, its inspector mounted in the Booth by the page's panel host; × brings the part back
+  t.p.m.click({ srcOpen: 'f_w2' })
+  assert.deepEqual(F.opened, ['f_w2'], 'the provenance opener is the OS’s fields')
+  assert.ok(boothViewOf(t.h())![2].startsWith('<div id="bProv" class="bprov" data-prov-host="f_w2" data-prov-root="Slide 4 · Line"></div>'), 'the host the fields draw into')
+  assert.deepEqual(plain(F.host!('f_w2', 'pin')), { root: 'Slide 4 · Line', el: plain(provEl) })
+  assert.equal(F.host!('f_w2', 'pin') && (F.host!('f_w2', 'pin') as { el: unknown }).el, provEl)
+  F.host!(null)
+  assert.ok(boothViewOf(t.h())![2].includes('data-part-built-from'), 'closed: the part’s view again')
+  // a picked slide: its Built from as cards too, and a card opens in the slide's view
+  t.p.m.click({ sel: 'slide:s04' })
+  v = boothViewOf(t.h())!
+  assert.equal(v[1], 'slide')
+  const sv = /<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from<\/h4><div class="nsrc-list dsrc-list many">([\s\S]*?)<p class="note"/.exec(v[2])?.[1] ?? ''
+  assert.ok(sv.includes('<div class="nsrc nsrc-brief dsrc" data-src-card="brief:single_minded_proposition"'), v[2])
+  assert.ok(sv.includes('<div class="nsrc nsrc-research dsrc" data-src-card="f_w2"'), 'and the source the person attached to one of its lines')
+  t.p.m.click({ srcOpen: 'brief:single_minded_proposition' })
+  assert.ok(boothViewOf(t.h())![2].includes('data-prov-root="Slide 04"'), 'the slide’s own trail')
+  t.p.m.click({ provX: 'back' })
+  assert.ok(boothViewOf(t.h())![2].includes('data-built-from'))
+  assert.equal(/\$\d/.test(boothCol(t.h())), false, 'no price on any button')
+})
+
+test('package 68: a line with no source says so and offers Attach a source; a figure with no source shows the action, and why it is in Needs you', async () => {
+  const t = await partPage()
+  const doc68 = t.p.m.win.__CLAN__ as { data: Fx }
+  const dk = JSON.parse(JSON.stringify(doc68.data.deck)) as Fx
+  dk.slides.s04.blocks[0].refs = []
+  dk.slides.s04.claims = []
+  doc68.data = { ...doc68.data, deck: dk }
+  t.p.m.fire('clan:dataupdated', {})
+  t.clickPart()
+  let v = boothViewOf(t.h())!
+  assert.ok(v[2].includes('<div data-part-built-from><p class="note" data-part-no-source>No source is attached to this line yet.</p><div class="bv-acts"><button type="button" class="btn sm" data-part-src="s04.b0" aria-expanded="false">Attach a source</button></div>'), v[2])
+  assert.equal(/cites nothing|labelled creative/.test(v[2]), false, 'never “it cites nothing” as if that were fine')
+  // a figure typed by hand that no source states: listed with its action, and the part says why it waits in Needs you
+  t.p.m.click({ partEdit: 's04.b0' })
+  t.el.textContent = 'Tuesday tea, 7 nights a week.'
+  t.p.m.click({ partDone: '1' })
+  v = boothViewOf(t.h())!
+  assert.ok(v[2].includes('<div class="u-mt" data-part-figures><div class="eyebrow dark">Figures on it</div><div class="bv-fig" data-part-figure="7"><p class="bv-p"><b>7</b></p><div class="bv-acts"><button type="button" class="btn sm" data-part-src="s04.b0" data-part-figure-add="7">No source: add one</button></div></div></div>'), v[2])
+  assert.ok(v[2].includes('<b>7</b> was typed by hand and nothing in this deck’s sources says it, so it stays in Needs you. A figure goes to the client only with its source: attach the source that states it, or vouch for it yourself.'))
+  assert.ok(v[2].includes('<button type="button" class="btn sm" data-part-vouch="s04.b0">I vouch for it</button>'), 'I vouch for it stays the person’s own record')
+  // a figure a source states but the line does not cite: that source, offered to attach
+  t.p.m.click({ partEdit: 's04.b0' })
+  t.el.textContent = 'Tuesday tea for under-35s.'
+  t.p.m.click({ partDone: '1' })
+  v = boothViewOf(t.h())!
+  assert.ok(v[2].includes('<div class="bv-fig" data-part-figure="35"><p class="bv-p"><b>35</b> <span class="note">Not cited on the line yet. A source this deck holds states it:</span></p>'), v[2])
+  assert.equal(v[2].includes('data-part-unsourced'), false, 'stated in the deck’s own sources: not held in Needs you')
 })
 
 test('package 65: Write it again asks the Deck agent with a note; the answer lands as a rewrite entry once; a refusal is said in words', async () => {
