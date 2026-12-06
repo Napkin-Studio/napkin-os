@@ -120,7 +120,12 @@ pub async fn api_proxy(
     // Splice each attachment's cached extracted text (the `.extracted/` sidecar)
     // into the payload so the agent reads document contents, not just filenames.
     session.attach_extracted_text(&mut payload);
-    let clan_ctx = session.clan_context_for_agent();
+    let mut clan_ctx = session.clan_context_for_agent();
+    // A Deck's build reads the files the person attached: their bytes go with
+    // that one task, never with its polls (middleware-api §12).
+    if kind == middleware::REQUEST_KIND {
+        session.attach_deck_documents(&payload, &mut clan_ctx);
+    }
     let outgoing =
         serde_json::json!({ "request_kind": kind, "payload": payload, "clan": clan_ctx });
     let reply = proxy_call(cfg, &kind, outgoing).await;

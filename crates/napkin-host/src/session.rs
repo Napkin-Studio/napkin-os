@@ -437,6 +437,15 @@ impl Session {
         }
     }
 
+    /// Put a Deck's attached files into `context` for its `build_deck`
+    /// request ([`read::attach_deck_documents`]). A no-op with nothing open,
+    /// for any other task and for any other app.
+    pub fn attach_deck_documents(&self, payload: &Value, context: &mut Value) {
+        if let Some(d) = self.view.lock().unwrap().open.as_ref() {
+            read::attach_deck_documents(d, self.store.blobs(), payload, context);
+        }
+    }
+
     /// The provenance bundle an agent reads; `null` with nothing open.
     pub fn clan_context_for_agent(&self) -> Value {
         self.view
