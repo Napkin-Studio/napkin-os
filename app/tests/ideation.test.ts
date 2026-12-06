@@ -203,6 +203,15 @@ test('the Booth says which model writes the ideas and holds the client’s Fable
   assert.doesNotMatch(none, /data-fable/)
 })
 
+test('Back from a campaign’s own page returns to Greenlight, where it was opened from, never to the Campaigns step', () => {
+  const d = doc(FIX.done)
+  const id = (d.greenlit as Doc[])[0].territory_id
+  const h = L.view(d, ui0({ view: 'greenlight', world: id }))
+  assert.match(h, /class="backlink" data-w-back>← Greenlight</)
+  assert.doesNotMatch(h, /data-step="campaigns">← Campaigns/)
+  assert.match(L.view(d, ui0({ view: 'greenlight' })), /data-step="campaigns">← Campaigns</, 'on the Greenlight list itself, back is the step before')
+})
+
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
   const items = [
     { id: 'a' }, { id: 'b1', parent: 'a', batch: 'x' }, { id: 'b2', parent: 'a', batch: 'x' }, { id: 'b3', parent: 'a', batch: 'x' },

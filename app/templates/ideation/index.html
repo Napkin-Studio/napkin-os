@@ -2746,7 +2746,10 @@ var IdeationLogic = (function () {
   function slimRow(data, ui, st, M) {
     var undo = boardOf(data).undo, last = undo[undo.length - 1], z = +lookOf(data).zoom || 1, i = STEPS.map(function (s) { return s[0]; }).indexOf(st.at);
     var reach = { board: true, campaigns: st.camp, greenlight: st.green };
-    var back = st.at === 'campaigns' ? '<button type="button" class="backlink" data-step="board">← Board</button>' : st.at === 'greenlight' && st.camp ? '<button type="button" class="backlink" data-step="campaigns">← Campaigns</button>' : '';
+    // Back goes where the person came from: a campaign's own page is opened from Greenlight, so its back closes the page (round two, owner
+    // 2026-12-06: "takes me back to the board instead of Greenlight, from where I actually came").
+    var back = st.at === 'greenlight' && ui.world ? '<button type="button" class="backlink" data-w-back>← Greenlight</button>'
+      : st.at === 'campaigns' ? '<button type="button" class="backlink" data-step="board">← Board</button>' : st.at === 'greenlight' && st.camp ? '<button type="button" class="backlink" data-step="campaigns">← Campaigns</button>' : '';
     var steps = '<ol class="steps" aria-label="Steps">' + STEPS.map(function (s, k) {
       var stt = k === i ? 'now' : k < i || (k === 0 && st.camp) || (k === 1 && st.dev) ? 'done' : 'todo';
       return '<li><button type="button" data-step="' + s[0] + '" data-st="' + stt + '"' + (k === i ? ' aria-current="step"' : '') + (reach[s[0]] ? '' : ' disabled title="Opens when the step before it is done"') + '><i>' + (k + 1) + '</i>' + s[1] + '</button></li>';
@@ -3348,7 +3351,7 @@ var IdeationWorld = (function () {
     return '<aside class="booth-col' + (open ? '' : ' booth-off') + '" id="stab" aria-label="Booth"><div class="booth"><div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span>' +
       '<button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="stab" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>' +
       '<div class="booth-body">' + L.agentBlock('strategy', 'This route as a campaign across one weekend. Move a dial and the words move with it.', 'a developed route', false) + L.actSlot() +
-      '<div class="navrow"><button type="button" class="linkbtn" data-w-back>← All routes</button><span class="spacer"></span><button type="button" class="btn-rect sq" data-w-nav="-1" aria-label="Previous route"' + (i > 0 ? '' : ' disabled') + '>←</button>' +
+      '<div class="navrow"><button type="button" class="linkbtn" data-w-back>← Greenlight</button><span class="spacer"></span><button type="button" class="btn-rect sq" data-w-nav="-1" aria-label="Previous route"' + (i > 0 ? '' : ' disabled') + '>←</button>' +
       '<span class="meta">' + (i + 1) + ' of ' + all.length + '</span><button type="button" class="btn-rect sq" data-w-nav="1" aria-label="Next route"' + (i < all.length - 1 ? '' : ' disabled') + '>→</button></div>' +
       (gl ? '<p class="runnote' + (ui.req && ui.req.state === 'failed' ? ' bad' : '') + '" role="status">' + esc(gl) + '</p>' : '') +
       '<div class="ptabs" role="group" aria-label="Panel">' + TABS.map(function (x) { return '<button type="button" data-wtab="' + x[0] + '" aria-pressed="' + (tab === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
