@@ -132,7 +132,12 @@
     },
     "locked_fields": { "type": "array", "items": { "type": "string" } },
     "confidential_fields": {
-      "description": "Parts a person marked Confidential (owner, 2026-11-13): Napkin's systems never learn from them (no knowledge layer, RAG, harvest, eval, golden set or training). The agency and the client see them in full: the agency copy hatches and tags them, the client copy prints them plain. Keyed by the part's data path. Written by a person only.",
+      "description": "Parts a person marked Confidential: excluded from Napkin RAG, knowledge layers, training, evals and goldens. Bedrock and Runway may process them. The agency copy hatches and tags them; the client copy prints them plain. Keyed by data path. Written by a person only.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "internal_fields": {
+      "description": "Parts a person marked Internal only: the client copy leaves them out entirely. The agency views and exports still show them. Keyed by data path. Written by a person only. Optional: older documents without it stay valid.",
       "type": "array",
       "items": { "type": "string" }
     },

@@ -54,9 +54,9 @@ def _presented(deck: dict) -> list:
 
 # ---------------------------------------------------------------- the profile files
 
-def test_the_four_types_load_and_check():
-    """Every deck type has a file that loads and validates; the four known ids come first, in question order."""
-    assert profiles.ids() == list(spec.DECK_TYPES) == ["agency_pitch", "tender_response", "investor_seed", "credentials"]
+def test_the_types_load_and_check():
+    """Every deck type has a file that loads and validates; the known ids come first, in question order (deck-types added creative_work)."""
+    assert profiles.ids() == list(spec.DECK_TYPES) == ["agency_pitch", "tender_response", "investor_seed", "credentials", "creative_work"]
     for p in profiles.all_profiles():
         assert profiles.validate_profile(p) == []
         assert p["kind"] in spec.KINDS and set(p["spine"]) <= set(spec.SLIDE_TYPES) and set(p["stages"]) <= set(profiles.STAGES)
@@ -64,9 +64,9 @@ def test_the_four_types_load_and_check():
 
 
 def test_kinds_select_the_profiles():
-    """--kind agency|investor|tender|credentials map to agency_pitch, investor_seed, tender_response, credentials."""
-    assert {k: profiles.for_kind(k)["id"] for k in ("agency", "investor", "tender", "credentials")} == \
-        {"agency": "agency_pitch", "investor": "investor_seed", "tender": "tender_response", "credentials": "credentials"}
+    """--kind agency|investor|tender|credentials|creative map to agency_pitch, investor_seed, tender_response, credentials, creative_work."""
+    assert {k: profiles.for_kind(k)["id"] for k in ("agency", "investor", "tender", "credentials", "creative")} == \
+        {"agency": "agency_pitch", "investor": "investor_seed", "tender": "tender_response", "credentials": "credentials", "creative": "creative_work"}
     with pytest.raises(profiles.ProfileError):
         profiles.for_kind("pitch")
 
@@ -145,11 +145,13 @@ def test_load_returns_a_copy():
 
 
 def test_guidance_adds_lines_only_and_no_facts():
-    """A type's guidance is plain instruction lines: no digits (no figure), and none for the legacy types, whose prompts stay as they were."""
-    assert profiles.load("agency_pitch")["prompt_guidance"] == {}
+    """A type's guidance is plain instruction lines: no digits (no figure). The agency pitch's (deck-less-text, 2026-11-29) is word caps on
+    stages b and d only: a recorded agency run replays its stage files, so it does not change."""
+    ag = profiles.load("agency_pitch")["prompt_guidance"]
+    assert set(ag) == {"b", "d"} and "twenty words or fewer" in " ".join(ag["d"]) and "sixteen words or fewer" in " ".join(ag["b"])
     inv = profiles.load("investor_seed")["prompt_guidance"]   # roadmap item 11: the investor prompt now carries guidance, on stage i and the fit judge only
     assert set(inv) == {"i", "fit"} and "why_now is required" in " ".join(inv["i"]) and "what_we_know" in " ".join(inv["i"])
-    for pid in ("tender_response", "credentials", "investor_seed"):
+    for pid in ("tender_response", "credentials", "investor_seed", "agency_pitch"):
         lines = [x for ls in profiles.load(pid)["prompt_guidance"].values() for x in ls]
         assert lines and not any(re.search(r"\d", x) for x in lines)
     assert "answer each scored criterion in the buyer's order" in " ".join(profiles.guidance(profiles.load("tender_response"), "b")).lower()
@@ -227,8 +229,8 @@ def test_type_question_card_shape():
     q = intake.type_question(inf)
     assert q["id"] == "q_deck_type" and q["address"] == "deck.type" and q["allow_text"] is True and q["skippable"] is True
     assert q["text"] == "What kind of deck is this?" and q["default"] == "agency_pitch"
-    assert [o["id"] for o in q["options"]][0] == "tender_response" and len(q["options"]) == 4
-    assert {o["id"] for o in q["options"]} == set(spec.DECK_TYPES)
+    assert [o["id"] for o in q["options"]][0] == "tender_response" and len(q["options"]) == len(profiles.offered()) == 4   # recipes off: creative_work not offered
+    assert {o["id"] for o in q["options"]} == set(spec.DECK_TYPES) - set(spec.RECIPE_ONLY_TYPES)
     first = q["options"][0]
     assert first["origin"] == "proposed" and first["source"] == " / ".join(inf["evidence"])
     assert all(o["origin"] == "asked" and "source" not in o for o in q["options"][1:])
@@ -509,9 +511,12 @@ def test_tender_rule_broken_is_an_error():
 
 def test_stage_prompt_gets_the_types_guidance_before_the_input_rule():
     """With a profile the stage's prompt carries a <type_guidance> block with the profile's lines and still ends with the
-    input rule; with no profile, or a legacy one, it is the file's own text."""
+    input rule; with no profile it is the file's own text. The agency pitch carries its word caps on stage b (deck-less-text, 2026-11-29)."""
     plain = (stages.PROMPTS / "b_storyline.md").read_text()
-    assert stages._sysmsg("b_storyline.md", "b") == plain == stages._sysmsg("b_storyline.md", "b", profiles.load("agency_pitch"))
+    assert stages._sysmsg("b_storyline.md", "b") == plain
+    ag = stages._sysmsg("b_storyline.md", "b", profiles.load("agency_pitch"))
+    assert "<type_guidance>" in ag and "sixteen words or fewer" in ag and ag.index("</type_guidance>") < ag.index("Inputs are the only source:")
+    assert stages._sysmsg("a0_intake.md", "a0", profiles.load("agency_pitch")) == (stages.PROMPTS / "a0_intake.md").read_text()   # only b and d
     t = stages._sysmsg("b_storyline.md", "b", profiles.load("tender_response"))
     assert "<type_guidance>" in t and "buyer's order" in t and "never overrides" in t.replace("never override", "never overrides")
     assert t.index("<type_guidance>") < t.index("Inputs are the only source:") and t.index("</type_guidance>") < t.index("Inputs are the only source:")

@@ -100,7 +100,7 @@ now stands, which replaces `window.__CLAN__.data` and fires `clan:dataupdated`.
 | Verify (a finding) | `/verify` — recorded in this document; shared with the agency once the client accepts the work |
 | Reject (a finding) | `/verdict` bad on `findings[id]` (reason required) |
 | Use this value (a contest) | `/resolve` (reason required) |
-| Confidential… | `/classify` — model, and why; `corpus: false` and `export: true` always (Napkin never learns from it; the client sees it: os-layer §4 C4) |
+| Confidential… | `/classify` — why; `model: true`, `export: true`, `corpus: false` and `no_rag`, `no_layers`, `no_training`, `no_evals` all `true` (kept out of Napkin's own RAG, layers, training and evals; models may still read it; the client sees it: os-layer §4 C4, the split mark 2026-11-29). The "agents may read it" choice is withdrawn |
 | Use the proposal (a data path, §6) | `/edit {path, value: <proposed_value>, rationale: "Used proposal <decision id>"}` |
 | Lock <noun> (the tray) | `/approve` — disabled while the tray lists anything |
 
@@ -213,9 +213,11 @@ bar of its own (`app/src/shell/appBar.ts`, features/app-bar-actions.clan):
 
 - `clan:bar {v: 1, items}` (app → shell, also on `clan:bar?`) — the whole list,
   each time it changes; the shell draws it and keeps nothing else. An item is
-  `{kind: 'button', id, label, primary?, disabled?, title?, menu?}` (`menu`: up to
+  `{kind: 'button', id, label, primary?, disabled?, title?, menu?, stays?}` (`menu`: up to
   6 `{id, label, title?}` choices the button opens, "Save · PDF ▾"; a choice sends
-  its own id, ids unique across the bar; past the two shown, choices go into More),
+  its own id, ids unique across the bar; past the two shown, choices go into More;
+  `stays: true`: pressing it changes it in place, a confirm step such as "Draft it
+  again" → "Click again to redraft", so a menu holding it stays open),
   `{kind: 'chip', label, tone?: 'ok' | 'warn', title?}` (a read-only fact) or
   `{kind: 'status', label, tone?: 'ok' | 'warn', locked?}` (the document's
   state in the app's own words: "Draft", "Ready to lock"; the OS bar's app slot
@@ -229,9 +231,21 @@ bar of its own (`app/src/shell/appBar.ts`, features/app-bar-actions.clan):
   The `tab` kind is retired (owner removal of top tabs, features/new-ui-shell.clan,
   2026-11-09): the shell drops a tab like any unknown kind, and an app keeps its
   steps or sections in its own page.
+  *The OS frame (features/os-bar-portals.clan, 2026-12-04; docs/os-frame/BUILD-PLAN.md §4)*
+  draws no app buttons in the bar. Two kinds say where an app's items go:
+  `{kind: 'export', id, label, title?, primary?, client?, disabled?}` is a way to save
+  the document as a file and goes into **Share ▾** (the `primary` one is its first
+  row, "Download PDF"; the `client: true` one fills "Send the client copy", which
+  the shell offers only on a locked document; the rest are "Other formats"), and
+  `{kind: 'action', id, label, title?, group?, disabled?, stays?}` is something to
+  do to the document and goes into **⋯**, under its `group` heading ("Redo").
+  At most 8 of each; ids unique across every kind. A `button` from an app that
+  has not moved still works: ⋯ lists it (a menu button's choices under its
+  label). A `gate` is the first line of **Portals**' "Make from this …"; `mode`
+  and `run` drive the working chip.
 - `clan:bar?` (shell → app, on every frame load) — send it again.
-- `clan:bar-action {id}` (shell → app) — a button was pressed. The app
-  does what its own button did; the shell runs nothing.
+- `clan:bar-action {id}` (shell → app) — a button, export or action was
+  pressed. The app does what its own button did; the shell runs nothing.
 
 An app in the shell (its frame has a parent) draws no second bar of its own;
 on its own it keeps one. Deck Maker sends its chips and keeps its steps at the

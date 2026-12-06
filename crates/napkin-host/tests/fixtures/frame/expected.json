@@ -2,20 +2,20 @@
   "origin": "https://napkin.test/s/no-token",
   "cases": {
     "brief/web/authored/plain/light": {
-      "sha256": "9db6d9e68588299719a0e86fc1eccfed942f57e1b498691256a2183a266bc298",
-      "len": 862715
+      "sha256": "1d7d92a05cdbf1208d420e5e6abfe2e1b1705ad6a8f4141482d43269673d2d8d",
+      "len": 863951
     },
     "brief/web/authored/plain/dark": {
-      "sha256": "dc59eb7bc8b9589cf09bd12edcc32cf74f046672cb857447bd3b7e2bf4cc350f",
-      "len": 862714
+      "sha256": "00d7584f30d6c5c5cb4606a87ada6d985e67a6d7f489fcc5535650f31998872a",
+      "len": 863950
     },
     "brief/web/authored/capture/light": {
-      "sha256": "9ded7f0fb4ae00b481b7d22a3153ab927374a72fe1b369c5dde1c35a057377b3",
-      "len": 864433
+      "sha256": "120a366d518dc2b7378009a5c06b752a54f78844ba89c14dcde6aaeffe6ec1a5",
+      "len": 865669
     },
     "brief/web/authored/capture/dark": {
-      "sha256": "88917683fe5494b1747b9fca0d310129dc6c0114c66a8eac4fe0a879efa97826",
-      "len": 864432
+      "sha256": "e6efd82e8da6fa3e67f3b688b7cd48e717afe8286e07f60e46ec6eb1940cf9d1",
+      "len": 865668
     },
     "brief/web/legacy/plain/light": {
       "sha256": "f6618b27d24172329a0334c4333c4193c9f00b5a373595d013de400376e7bd44",
@@ -34,20 +34,20 @@
       "len": 857766
     },
     "brief/desktop/authored/plain/light": {
-      "sha256": "29ee783a26aa5df0200c9dfd8cb11b853571431571a84d96cae188c34fcd30b1",
-      "len": 860617
+      "sha256": "940e871a8d9f3d2a84dfd0a4c4acd2ba3bb8b4963388b1a1ebe45b7538397334",
+      "len": 861853
     },
     "brief/desktop/authored/plain/dark": {
-      "sha256": "9e5c1572529d79261aeb443fd8e23e536d632af41d502e90ba1c094b6a03ab24",
-      "len": 860616
+      "sha256": "b000f9d956fc3ef08e695a4281c22ee4e5d2ffc58b54bb6ef2e8ea1e4b953119",
+      "len": 861852
     },
     "brief/desktop/authored/capture/light": {
-      "sha256": "f8ecb4ac69cc8d4a00e7116746340fd7e8b490e8dee861b6caea907d9f026954",
-      "len": 862335
+      "sha256": "57d4b42ce48deb4086c34f586c2d77219a8d49022bd86b4559472c2e9158848e",
+      "len": 863571
     },
     "brief/desktop/authored/capture/dark": {
-      "sha256": "a8c51f5fb9e8268d124db90409d5eb808112a3ed3af840564d4d4c7c918a7cb5",
-      "len": 862334
+      "sha256": "04a50567493c8af1b683057dfefb81d4f9a10d1dc1565af9d918e04e55081c0d",
+      "len": 863570
     },
     "brief/desktop/legacy/plain/light": {
       "sha256": "d95845a71bbdefe01fa49ce1602652fb1d2846cce8668fcaad07d455a19fa8af",
@@ -66,20 +66,20 @@
       "len": 855668
     },
     "brief/device/authored/plain/light": {
-      "sha256": "afb10be64198456a067c00aa6d1652687cd01c87fc22b60e26d6a5576beb934f",
-      "len": 863292
+      "sha256": "31e5ed47078f4ae259de808add5d11bc3b68d9bdb62581b002a1dd0ceea97965",
+      "len": 864528
     },
     "brief/device/authored/plain/dark": {
-      "sha256": "e710d13b76e2f4d5d054aa81a6c638e239d38feae5ba9deeab101f7a414a485b",
-      "len": 863291
+      "sha256": "bcde2f93927d5b92a883fc9e34e26df9117a5b76a24fed43856ad8fd4468ae44",
+      "len": 864527
     },
     "brief/device/authored/capture/light": {
-      "sha256": "a18a122ab43de4c2910044d5af7143ddecda56f04440a75795ce4f4943afbbb3",
-      "len": 865010
+      "sha256": "2983e555c1e6d6c4e97ee0b29d69f122be0ad05cbec5b0852f497e9e9f2fe280",
+      "len": 866246
     },
     "brief/device/authored/capture/dark": {
-      "sha256": "7ea6644056719b8f698a938d2b714916570800b9b475f33870db0990e37c07b2",
-      "len": 865009
+      "sha256": "03bc3a37b214787ebdb8c05c7d5485ced377b01aaca3b42d7f71174ff523c5ed",
+      "len": 866245
     },
     "brief/device/legacy/plain/light": {
       "sha256": "13a2974fcb11bfe045787127984c0e7f7be3da07bcd8c67e32857d4a21205b78",
@@ -98,20 +98,20 @@
       "len": 858343
     },
     "edge/web/authored/plain/light": {
-      "sha256": "6f8767827506a0d88fd515147cfa2ffd81d89481930d4ac5884680eb049efa92",
-      "len": 14581
+      "sha256": "2a408f7f10411a3563533ccbf2f318ff0cfc3d879731b2e378fbd5565fd30d9b",
+      "len": 15817
     },
     "edge/web/authored/plain/dark": {
-      "sha256": "6f8767827506a0d88fd515147cfa2ffd81d89481930d4ac5884680eb049efa92",
-      "len": 14581
+      "sha256": "2a408f7f10411a3563533ccbf2f318ff0cfc3d879731b2e378fbd5565fd30d9b",
+      "len": 15817
     },
     "edge/web/authored/capture/light": {
-      "sha256": "96bc19ef58b7abc013bf8ce12c12a4ad3a869d2d1a122bdb979a81f22f612d1c",
-      "len": 16299
+      "sha256": "73f22b3c81f770a863984d9986ea3b36c2a73082648a1df37f06c1d5b6369635",
+      "len": 17535
     },
     "edge/web/authored/capture/dark": {
-      "sha256": "96bc19ef58b7abc013bf8ce12c12a4ad3a869d2d1a122bdb979a81f22f612d1c",
-      "len": 16299
+      "sha256": "73f22b3c81f770a863984d9986ea3b36c2a73082648a1df37f06c1d5b6369635",
+      "len": 17535
     },
     "edge/web/legacy/plain/light": {
       "sha256": "4000d16c2ce592990c5e0c7ed50e71643af7108fd29de0315bfe5b205cf92ac2",
@@ -130,20 +130,20 @@
       "len": 9633
     },
     "edge/desktop/authored/plain/light": {
-      "sha256": "57214ed37ef4c6d926d54aab3e12b82dfade0e58b35d7b78d5ee2e0228f1a69e",
-      "len": 12529
+      "sha256": "a41035196ee53fc9802605044129d0318db68fbfcf853bd5e1e0306bc61bb55e",
+      "len": 13765
     },
     "edge/desktop/authored/plain/dark": {
-      "sha256": "57214ed37ef4c6d926d54aab3e12b82dfade0e58b35d7b78d5ee2e0228f1a69e",
-      "len": 12529
+      "sha256": "a41035196ee53fc9802605044129d0318db68fbfcf853bd5e1e0306bc61bb55e",
+      "len": 13765
     },
     "edge/desktop/authored/capture/light": {
-      "sha256": "73eda8e74c8788fc57fa5edbb95a83b0ffe4e56650f590930fcb9fe942e0d373",
-      "len": 14247
+      "sha256": "45873a9aec8e5fb0d7f58e6f3b4b3746e1ccdf71599bdc6d9fb8668b8cb82223",
+      "len": 15483
     },
     "edge/desktop/authored/capture/dark": {
-      "sha256": "73eda8e74c8788fc57fa5edbb95a83b0ffe4e56650f590930fcb9fe942e0d373",
-      "len": 14247
+      "sha256": "45873a9aec8e5fb0d7f58e6f3b4b3746e1ccdf71599bdc6d9fb8668b8cb82223",
+      "len": 15483
     },
     "edge/desktop/legacy/plain/light": {
       "sha256": "196008d770cdaf26cf53e9f4abd825350dbe7211d01ac79c6134190b72773895",
@@ -162,20 +162,20 @@
       "len": 7581
     },
     "edge/device/authored/plain/light": {
-      "sha256": "647c181d2610493af35fe1875486b9279054ac2bd6ed32b3912f25f81f6ae041",
-      "len": 15204
+      "sha256": "1260a4bd3cb285b6209ecf43362783e90f4cd87faab5c339f3f4af9491e57a34",
+      "len": 16440
     },
     "edge/device/authored/plain/dark": {
-      "sha256": "647c181d2610493af35fe1875486b9279054ac2bd6ed32b3912f25f81f6ae041",
-      "len": 15204
+      "sha256": "1260a4bd3cb285b6209ecf43362783e90f4cd87faab5c339f3f4af9491e57a34",
+      "len": 16440
     },
     "edge/device/authored/capture/light": {
-      "sha256": "6cc87e361badc1f4f7dc0ee864b988ce70c2a69696bc21679f2211c166404619",
-      "len": 16922
+      "sha256": "a5727c11d51b494edc64db23f93bd0dd8d44a9a4ee0d98eb4f07a2ed1b0835cd",
+      "len": 18158
     },
     "edge/device/authored/capture/dark": {
-      "sha256": "6cc87e361badc1f4f7dc0ee864b988ce70c2a69696bc21679f2211c166404619",
-      "len": 16922
+      "sha256": "a5727c11d51b494edc64db23f93bd0dd8d44a9a4ee0d98eb4f07a2ed1b0835cd",
+      "len": 18158
     },
     "edge/device/legacy/plain/light": {
       "sha256": "ad42165e19f86494051bcdc8199451360fa6853a6962e500232c7555b9a1ebc5",
@@ -194,20 +194,20 @@
       "len": 10256
     },
     "fragment/web/authored/plain/light": {
-      "sha256": "1ba0e5b8d5b8220a99703b33eb564b94d73aac451141376911f67d8663380b33",
-      "len": 15703
+      "sha256": "8518026e4b6c32eaef4f94a4d3f1efdcc5b612d4f5098d01f46bd1e13f23529e",
+      "len": 16939
     },
     "fragment/web/authored/plain/dark": {
-      "sha256": "be198099a9782801e2ba9113dfcbd1068f9cf193b00c5ba0c5386cf1478bba7d",
-      "len": 15702
+      "sha256": "e7f8d5920a0463a823da943df26f34c8a588ab741addedb81b897a964e7b2521",
+      "len": 16938
     },
     "fragment/web/authored/capture/light": {
-      "sha256": "3d3ed6c9f803e4bddc2a0ec28d0524ea47d8b3166eb908369d0ba4562a90a879",
-      "len": 17421
+      "sha256": "23ade4ef151a700482528b13a246b916219d712b3309938f7772527c7150343b",
+      "len": 18657
     },
     "fragment/web/authored/capture/dark": {
-      "sha256": "1e2da2462161ee5cb48c6d09381886cc02a44145b16009d602e96c75cd99bba4",
-      "len": 17420
+      "sha256": "656e9b25d9790e264b2bcf7c7ef6cf9bd90bd9a0b1d61123f26b91c00ce9a539",
+      "len": 18656
     },
     "fragment/web/legacy/plain/light": {
       "sha256": "103702a9484bf225b13b4362872604ba9bd3e40f9c45f6c0304a73bf63659d4c",
@@ -226,20 +226,20 @@
       "len": 10754
     },
     "fragment/desktop/authored/plain/light": {
-      "sha256": "8bec3b9af6c95e8c678b24d3ef1b0d0139a10e3ca3234336344f8f2fd44d4fb3",
-      "len": 13628
+      "sha256": "2dad097238988a352ce0beced6b4bb1d264e81c33001043ed91c8b9cf171ffb8",
+      "len": 14864
     },
     "fragment/desktop/authored/plain/dark": {
-      "sha256": "656bedf090243745abe9222eab8772c0d69a397dae3677fea20ab1be98640835",
-      "len": 13627
+      "sha256": "1aa01cecf79204a369d1988b1cd69823058b86fb7258672f50f1526555b7ff03",
+      "len": 14863
     },
     "fragment/desktop/authored/capture/light": {
-      "sha256": "0cb93774039cfaf518e1d2c7ef6aba4b5f56dc51c84485fc88acc8ce91a82eee",
-      "len": 15346
+      "sha256": "5d17e8281f3faa10fe5f90e0a570243d676bd2df7b6f8fbdea8b9fd73350f493",
+      "len": 16582
     },
     "fragment/desktop/authored/capture/dark": {
-      "sha256": "c3376906bd0c86daca8fe4f41fc29f7d299bf61de951babc85ada71bcfb80303",
-      "len": 15345
+      "sha256": "34b251b722d0aec9bb78a1882540539f5b7cb52ed25b6c2898d38dcb52b00eef",
+      "len": 16581
     },
     "fragment/desktop/legacy/plain/light": {
       "sha256": "f7b179f7b0418f905d64e9006a07ed67086fbe731784cc86a8c97b74555bd5f2",
@@ -258,20 +258,20 @@
       "len": 8679
     },
     "fragment/device/authored/plain/light": {
-      "sha256": "d3ea9ddaa3efdc45a3cd3146b97d68d1640db77f3284bf2ce8effb52599a651b",
-      "len": 16303
+      "sha256": "8641d347461e434348c57c5ef906d1968bb80743a6c523fb884c86dfcecd0d66",
+      "len": 17539
     },
     "fragment/device/authored/plain/dark": {
-      "sha256": "1b9fa67e8d8036a3e872fd954a380728f3267f4d6d46ab3f463e010b39d2831f",
-      "len": 16302
+      "sha256": "fe5c3796b07d926f3a7b991f098c628cc7875488fe32ddb8016af6f726f81d94",
+      "len": 17538
     },
     "fragment/device/authored/capture/light": {
-      "sha256": "767205531f6ae103f41adddd2e1f803e4c38eb447c92e6e70632fe7e3cbef64a",
-      "len": 18021
+      "sha256": "dcb254277d266351acbae485240862174155a66998dfda2b149e3ce128b7404f",
+      "len": 19257
     },
     "fragment/device/authored/capture/dark": {
-      "sha256": "082fbb550466757afbddb5efbc925732f841a700cf64f6bd03e733ad404e43b9",
-      "len": 18020
+      "sha256": "840cfbc07c0bbd85eaeac82a6924e9ddfd361893f5c3251630ec7b2c5d2589a9",
+      "len": 19256
     },
     "fragment/device/legacy/plain/light": {
       "sha256": "05498c854852413e34b4cd5a71e10473d79705ae9a8affd2c5c13859dcee3730",
@@ -290,20 +290,20 @@
       "len": 11354
     },
     "nobody/web/authored/plain/light": {
-      "sha256": "c247ab89b78748c3a437a508858bfa04f455222ebfb03da6171ca58615b141ea",
-      "len": 14298
+      "sha256": "c9f80c149411f7eed6c4e5fedd679c4df0c3a07f60f93fb5c5f63d960f416358",
+      "len": 15534
     },
     "nobody/web/authored/plain/dark": {
-      "sha256": "d0d45e8eda7d121a1fa3af49e7de750d9d7b297913899b96968472221b006783",
-      "len": 14297
+      "sha256": "d4f397d51394d37462c8e2af871772477ddd95649627792fe2f4b83eaeb62d68",
+      "len": 15533
     },
     "nobody/web/authored/capture/light": {
-      "sha256": "d879773f9b83d1fbc4667466192cff55ac3ec2add28972fe318c0a57fd9cff96",
-      "len": 16016
+      "sha256": "ed03e9e8e39f18e1932e9a1cf6fbce5ef8473ff24c6e976689e494d96ee35b16",
+      "len": 17252
     },
     "nobody/web/authored/capture/dark": {
-      "sha256": "05a61294144d2e05977b98049d91fe12ea98f538a456b58f99136fbce5ccde0a",
-      "len": 16015
+      "sha256": "3545a125e79ee52868ae0f03aa3b6b4113ab2c9979f090fd706683fd613193a4",
+      "len": 17251
     },
     "nobody/web/legacy/plain/light": {
       "sha256": "a72549ddaf43f145d0b47f27930f93faf7f4b7bf5525050bb6098f01963d3e87",
@@ -322,20 +322,20 @@
       "len": 9349
     },
     "nobody/desktop/authored/plain/light": {
-      "sha256": "fce4972736fdc66357b218f68af24c3c9c85ced53fd26615799e31be309eb8df",
-      "len": 12260
+      "sha256": "28fd9a36092aa65a3a71a59e5f2a765524f8e5111631992c4ad0a1a0613d038e",
+      "len": 13496
     },
     "nobody/desktop/authored/plain/dark": {
-      "sha256": "e948f2e8e31e8e79997c64dd1e9e341ea30990ac73aaa2c9ffa52ff0aa6ab7a7",
-      "len": 12259
+      "sha256": "6b60148f68eb343f161f981b71b66394b34e5b0cf9ef5e8f54f31e5670eb23a4",
+      "len": 13495
     },
     "nobody/desktop/authored/capture/light": {
-      "sha256": "3c5137370ff7e10bb92dff3829248afebf127784722e7eeebfced8d296eb9460",
-      "len": 13978
+      "sha256": "d8fa67a6a817ffc98d2f40af3870cec99375d61a14d69fc45a978af7724cdadc",
+      "len": 15214
     },
     "nobody/desktop/authored/capture/dark": {
-      "sha256": "b1859021255d29958b9ef5fbe088dad896568d2353c7751984db9a855a2bcb1f",
-      "len": 13977
+      "sha256": "268668190a3f570a580e59ce42657081feadbb4bda4f3af5875268719ba4695a",
+      "len": 15213
     },
     "nobody/desktop/legacy/plain/light": {
       "sha256": "8c2f0a5578b48ae70b7888944706f31acb638880d3c88b1c296f58e321be0386",
@@ -354,20 +354,20 @@
       "len": 7311
     },
     "nobody/device/authored/plain/light": {
-      "sha256": "78e89073f463a1bda1ab41a9def1debb8dcfaf84aa2e0851715447d3dcd2ad0e",
-      "len": 14935
+      "sha256": "c9386bb0ae21ef4af39336d8d53133defbc04ccbe90f6474cd20248f42b17268",
+      "len": 16171
     },
     "nobody/device/authored/plain/dark": {
-      "sha256": "d64fcbd6bd154948f0f25f353031b66d4475b09d9cae3e4a20c973e77b61eb5f",
-      "len": 14934
+      "sha256": "b6419cefdedac3f3658466e7b085d57224e720226d381c0c143dd692a86e9c2d",
+      "len": 16170
     },
     "nobody/device/authored/capture/light": {
-      "sha256": "0f35215097c49875f57d418cd0461062a8af068a8b904c03d061b2a847373cef",
-      "len": 16653
+      "sha256": "d10ab83130ae04397c52746522e69948505812cf5d9b0e94f1f2fd0fe60ef2c9",
+      "len": 17889
     },
     "nobody/device/authored/capture/dark": {
-      "sha256": "20a6f04ce9eed123d86810330ee2383f82860b48e3e026a30a3a282c0d1ad9b4",
-      "len": 16652
+      "sha256": "0497a17b3d1f7b960a45d35a5d95372b919a21c49a42e3e60cf29cfb2d4dd842",
+      "len": 17888
     },
     "nobody/device/legacy/plain/light": {
       "sha256": "e8bf0b899bbda9c947642f72ed7b5e3cb3592363d991f85ef67c4862bff5747b",
@@ -386,20 +386,20 @@
       "len": 9986
     },
     "research/web/authored/plain/light": {
-      "sha256": "1cebd65d9aaefd9cdaa144e36098cbff8689d956a2a71a9faa2934cff324e4e6",
-      "len": 1018683
+      "sha256": "2cd86e1039039281ea6762b5554339cbbfa2a2fb088d4d7f3d7f8211715681ac",
+      "len": 1019919
     },
     "research/web/authored/plain/dark": {
-      "sha256": "ae3af348128319eb43979f198bf948ee1f3eefd2e583a27e8069a4e67fe87a02",
-      "len": 1018682
+      "sha256": "874aa29fc04e0c19ab3416855a7460385c4725c2eef7d8e1c54c3bca9ddeb381",
+      "len": 1019918
     },
     "research/web/authored/capture/light": {
-      "sha256": "ff8e63bc626350ca0cce98ba068c3ea2661682cfc1ec45887da81b5c48940cca",
-      "len": 1020401
+      "sha256": "e39146d3c701d2f48988a646c059cced72359fba5f7b9718c51dd6b5977e1f01",
+      "len": 1021637
     },
     "research/web/authored/capture/dark": {
-      "sha256": "4f99fc392311a280ed852354e42c9bc9a3475cf738f919426f55f45d6cc7bfe9",
-      "len": 1020400
+      "sha256": "65d2f620873e2ea3b7df5755fab582b6ed2a1c1e7151589cdd1c7cf5a89d74f2",
+      "len": 1021636
     },
     "research/web/legacy/plain/light": {
       "sha256": "2e2b5aa6361cad3b8430c802fa436d1bce13783cdb9ef753bb7a37e8a7af2cd4",
@@ -418,20 +418,20 @@
       "len": 1013734
     },
     "research/desktop/authored/plain/light": {
-      "sha256": "2d845db85ac21053ec50d67867fe79f46607722df30ebbedc3678cd466d519a1",
-      "len": 1016585
+      "sha256": "48d8423caf7a84287bca155a7de545701475131171b9bf76ccb66242429a9716",
+      "len": 1017821
     },
     "research/desktop/authored/plain/dark": {
-      "sha256": "c0debbed0e38cf0152739d89897175426ac80e67a14c72f9f0531fd4f274f431",
-      "len": 1016584
+      "sha256": "c22751454fd33355c30c5346ffed357bb377d63b12e1ed823406b1f40e32cde4",
+      "len": 1017820
     },
     "research/desktop/authored/capture/light": {
-      "sha256": "afe9cc6ed6f95f4bc86ef9d0723008d5344bd66fd0b7c82c9f8a587bd94c8ce0",
-      "len": 1018303
+      "sha256": "185d3ee956a2df42e4be770618e9891ffa1933e3b4275799fd3c672017efc38b",
+      "len": 1019539
     },
     "research/desktop/authored/capture/dark": {
-      "sha256": "862deec7cc9e8d9f74fb66e75b1a9beeab1f412d39c81ce24ce8841133ac651e",
-      "len": 1018302
+      "sha256": "e7ba3d2a4593b0aa788aa3c3e4bd21c5b94b421d6c04a8f5dc16a6afb8185793",
+      "len": 1019538
     },
     "research/desktop/legacy/plain/light": {
       "sha256": "9ef04bf04a1ce3fd6e59fe01e5be1504f18f83538a7dd07b4b95104db4ee4e4a",
@@ -450,20 +450,20 @@
       "len": 1011636
     },
     "research/device/authored/plain/light": {
-      "sha256": "d692bd55c74646840f1f7975b0793da36907676d15e4f7d0f792c3c25fa4827f",
-      "len": 1019260
+      "sha256": "197f9b24b11da43ae8489253f066c28239b7e3491c190c6d1bebf5f796c3a18b",
+      "len": 1020496
     },
     "research/device/authored/plain/dark": {
-      "sha256": "67fc2198fdd52c02bb84447cadc91fbf736bcae188a1fd2f7439212704bc2121",
-      "len": 1019259
+      "sha256": "b8371420b8388b7c29f9a4179bb4314086087ab61716692d96cb2a0606077abe",
+      "len": 1020495
     },
     "research/device/authored/capture/light": {
-      "sha256": "615c32da915e2caa79427b9d0293c9660fac30c0819311d96aea2eed62dda320",
-      "len": 1020978
+      "sha256": "d9a9b14755dfe597ccccde775e69efe5fc9d9f91e35051ccc8e785502e473061",
+      "len": 1022214
     },
     "research/device/authored/capture/dark": {
-      "sha256": "5644cd80379c91e51a4b805bf2842732d5b81f3ab4f33e0e31a9ff918e5a619d",
-      "len": 1020977
+      "sha256": "72fa0939155a6ceef85eec2cdd9e31035909346a80b87ec3f0024169a70f2d83",
+      "len": 1022213
     },
     "research/device/legacy/plain/light": {
       "sha256": "a486e64a15fd10447d5a41a2a77561d3a796edd54f60770ca3670a2c45bea242",

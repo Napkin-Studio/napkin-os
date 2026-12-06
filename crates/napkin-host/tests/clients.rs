@@ -136,11 +136,25 @@ fn store_with_apps() -> MemStore {
 }
 
 /// Rewrite `doc`'s data layer, as a tool would have by working in it.
+/// A write's time: a minute ago, plus a second per id character, so documents sort by it and a deck run written here is
+/// fresh (the listing says a document-recorded build nobody has written for 30 minutes is stopped).
+fn stamp(doc: &DocId) -> String {
+    static BASE: std::sync::OnceLock<chrono::DateTime<chrono::Utc>> = std::sync::OnceLock::new();
+    let base = BASE.get_or_init(|| {
+        use chrono::Timelike;
+        let t = chrono::Utc::now() - chrono::Duration::minutes(2);
+        t.with_second(0).and_then(|t| t.with_nanosecond(0)).unwrap()
+    });
+    (*base + chrono::Duration::seconds((doc.as_str().len() % 60) as i64))
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
+}
+
 fn set_data(s: &MemStore, doc: &DocId, yaml: &str) {
     let clan = ClanFile::from_bytes(s.read(doc).unwrap()).unwrap();
     let mut m = clan.manifest().clone();
     m.next_revision();
-    m.updated_at = format!("2026-11-04T10:00:{:02}Z", doc.as_str().len() % 60);
+    m.updated_at = stamp(doc);
     let mut b = ClanBuilder::new(m);
     for (p, by) in clan.read_all_entries().unwrap() {
         if p != "manifest.yaml" && p != "shared/data.yaml" {
@@ -415,6 +429,8 @@ fn an_id_the_registry_does_not_know_keeps_the_name_its_document_carries() {
         owner: "human:x".into(),
         created_at: "2026-01-01T00:00:00Z".into(),
         archived_at: None,
+        default_brand_clan: None,
+        fable: None,
     };
     work(&s, BRIEF, "Orphan", Some(&ghost));
     let lib = list(&s, &LibraryFilter::default());
@@ -523,7 +539,7 @@ fn adopt_makes_clients_from_chosen_names_and_links_only_their_documents() {
     assert!(clan_sdk::validate(&linked).is_valid());
     assert_eq!(
         linked.manifest().updated_at,
-        "2026-11-04T10:00:".to_string() + &format!("{:02}Z", one.as_str().len() % 60),
+        stamp(&one),
         "linking is not work: updated_at does not move"
     );
 }
@@ -783,4 +799,44 @@ fn the_last_editor_is_the_newest_decision_a_person_made() {
     };
     assert_eq!(by("Edited").as_deref(), Some("tia@tbwa"));
     assert_eq!(by("Untouched"), None, "no person has changed it");
+}
+
+// features/ideation-fable-consent.clan: a registry written before the field reads as on; a patch records who and when.
+#[test]
+fn a_clients_fable_setting_defaults_on_and_a_patch_records_who_and_when() {
+    let old: clients::ClientRecord = serde_json::from_str(
+        r#"{"id":"cli_0a1b2c3d","name":"Client A","initials":"CA","material":"pearl","owner":"human:x","created_at":"2026-01-01T00:00:00Z"}"#,
+    )
+    .unwrap();
+    assert!(old.fable.is_none() && old.fable_on());
+    let s = MemStore::default();
+    let a = clients::create_client(&s, &ctx(), "Client A", None).unwrap();
+    assert!(a.fable_on());
+    let off = clients::update_client(
+        &s,
+        &ctx(),
+        &a.id,
+        ClientPatch {
+            fable: Some(false),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f = off.fable.clone().unwrap();
+    assert!(!f.on && !off.fable_on());
+    assert_eq!(f.by, ctx().actor.as_str());
+    let renamed = clients::update_client(
+        &s,
+        &ctx(),
+        &a.id,
+        ClientPatch {
+            name: Some("Client Alpha".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        renamed.fable, off.fable,
+        "another change leaves it as it was"
+    );
 }

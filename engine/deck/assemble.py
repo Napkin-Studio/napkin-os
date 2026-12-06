@@ -8,9 +8,11 @@ its status. Human-only parts become labelled placeholders, never invented conten
 from __future__ import annotations
 
 import datetime as _dt
+import json
 import re
 
-from . import intake, profiles, spec
+from . import intake, less_text, profiles, spec, storyline_edit
+from .inputs import answered_question
 from .refs import Resolver, answer_text, fmt
 
 #: requirement kind -> slide types that answer it (stage b can override per requirement)
@@ -74,14 +76,124 @@ def _label_thin(S: list, inp) -> None:
             sl["status"] = "drafted"
 
 
-def _slide(type_, title, blocks, claims=None, status="drafted", visual=None, notes="", reqs=None, label=None):
-    """One slide record in the deck contract (deck.schema.json)."""
+def _flat_text_blocks(blocks: list) -> list:
+    """A text-like block whose ``text`` is a list (a model's ["The half that wants it: …", "The half that doubts it: …"]) becomes one block of the
+    same kind per item: a client slide never shows a Python list (UAT round 4: slide 7 printed "['The half that wants it: …', …]")."""
+    out = []
+    for b in blocks or []:
+        t = b.get("text") if isinstance(b, dict) else None
+        if isinstance(t, (list, tuple)):
+            out += [{**b, "text": str(x).strip()} for x in t if str(x).strip()]
+        elif isinstance(b, dict) and b.get("kind") == "kv" and isinstance(b.get("items"), list):
+            # a kv value that is a list (a territory's risks: ['Category safety: …', …]) is its items as sentences, never a printed list
+            # (UAT round 4: the brief deck's territory slides and its PDF appendix printed "['Category safety: …', …]")
+            rows = []
+            for row in b["items"]:
+                if isinstance(row, (list, tuple)) and len(row) == 2 and isinstance(row[1], (list, tuple)):
+                    row = [row[0], " ".join(_sentence(x) for x in row[1] if str(x).strip())]
+                rows.append(row)
+            out.append({**b, "items": rows})
+        else:
+            out.append(b)
+    return out
+
+
+def _sentence(x) -> str:
+    """One item of a list as a sentence: trimmed, ending with a stop."""
+    t = str(x).strip()
+    return t if not t or t[-1] in ".!?" else t + "."
+
+
+#: A parenthetical that is a planner's working note, not a line for the room: '(Once a cleaning-performance test is held, move to the stronger
+#: "cleans as well as" version.)'. It leaves the slide for its notes (UAT round 4: slide 8's proposition carried one).
+_PLANNER_NOTE = re.compile(r"\s*\((?:once|when|until|after|before|if|note|nb|n\.b\.|planner|tbc|to confirm|to settle|move to|swap|switch to|replace|upgrade|"
+                           r"use the stronger|later|for now)\b[^()]{6,}\)", re.I)
+
+
+def take_planner_notes(text):
+    """``(text without its planner notes, [the notes, word for word])``."""
+    if not isinstance(text, str) or "(" not in text:
+        return text, []
+    notes = [m.group(0).strip()[1:-1].strip() for m in _PLANNER_NOTE.finditer(text)]
+    if not notes:
+        return text, []
+    return re.sub(r"\s+([.,;:!?])", r"\1", _PLANNER_NOTE.sub("", text)).strip(), notes
+
+
+def _scrub_planner_notes(S: list) -> None:
+    """Every slide's title, label and block words without planner notes; each note goes to that slide's notes, word for word."""
+    keys = ("text", "title", "from", "to", "statement")
+    for sl in S:
+        found = []
+        sl["title"], n = take_planner_notes(sl.get("title"))
+        found += n
+        if isinstance(sl.get("label"), str):
+            sl["label"] = take_planner_notes(sl["label"])[0]
+        for b in sl.get("blocks") or []:
+            for k in keys:
+                if isinstance(b.get(k), str):
+                    b[k], n = take_planner_notes(b[k])
+                    found += n
+            for it in b.get("items") or []:
+                if isinstance(it, dict) and isinstance(it.get("text"), str):
+                    it["text"], n = take_planner_notes(it["text"])
+                    found += n
+            if isinstance(b.get("lines"), list):
+                b["lines"] = [take_planner_notes(x)[0] if isinstance(x, str) else x for x in b["lines"]]
+        for c in sl.get("claims") or []:
+            if isinstance(c.get("text"), str):
+                c["text"] = take_planner_notes(c["text"])[0]
+        if found:
+            note = "Planner's note (not for the room): " + " ".join(dict.fromkeys(found))
+            sl["notes"] = "\n\n".join(x for x in [sl.get("notes") or "", note] if str(x).strip())
+
+
+def _drop_repeated_items(S: list) -> None:
+    """A bullet that only says again what two or more of its list's other bullets say, word for word (the brief's whole objective beside the
+    two requirements cut from it), leaves the list; its full words go to the notes (UAT round 4: slide 2 said one point twice)."""
+    norm = lambda t: re.sub(r"[^\w%£$€]+", " ", str(t or "")).strip().lower()   # noqa: E731
+    for sl in S:
+        for b in sl.get("blocks") or []:
+            items = b.get("items")
+            if b.get("kind") != "bullets" or not isinstance(items, list) or len(items) < 3:
+                continue
+            texts = [norm(i.get("text") if isinstance(i, dict) else i) for i in items]
+            drop = [k for k, t in enumerate(texts)
+                    if sum(1 for j, o in enumerate(texts) if j != k and o and len(o) < len(t) and o in t) >= 2]
+            if drop:
+                gone = [items[k].get("text") if isinstance(items[k], dict) else str(items[k]) for k in drop]
+                b["items"] = [it for k, it in enumerate(items) if k not in drop]
+                sl["notes"] = "\n\n".join(x for x in [sl.get("notes") or "", "Said in full in the brief: " + " ".join(gone)] if str(x).strip())
+
+
+def _slide(type_, title, blocks, claims=None, status="drafted", visual=None, notes="", reqs=None, label=None, slots=None):
+    """One slide record in the deck contract (deck.schema.json). ``slots`` (image slots, bound by territory id when pictures are asked
+    for) is written only when given: a deck built with no pictures has no ``slots`` key, so every golden is byte-identical."""
     claims = list(claims or [])
+    blocks = _flat_text_blocks(blocks)
     blocks = _dedupe_blocks(title, blocks, claims)
-    return {"type": type_, "section": spec.SLIDE_TYPES[type_]["section"], "title": title,
-            "label": label or title[:80], "blocks": blocks, "claims": claims,
-            "visual": visual or {"kind": "layout", "hint": type_}, "notes": notes,
-            "status": status, "requirements": reqs or []}
+    sl = {"type": type_, "section": spec.SLIDE_TYPES[type_]["section"], "title": title,
+          "label": label or title[:80], "blocks": blocks, "claims": claims,
+          "visual": visual or {"kind": "layout", "hint": type_}, "notes": notes,
+          "status": status, "requirements": reqs or []}
+    if slots:
+        sl["slots"] = slots
+    return sl
+
+
+_UNSETTLED = re.compile(r"^\s*(?:to confirm|to settle|to agree|tbc)\b", re.I)
+_BUDGET_Q = re.compile(r"\b(?:budget|fee|fees|spend|investment)\b", re.I)
+
+
+def _budget_given(inp) -> tuple:
+    """``(text, ref, notes)`` for 'Budget given'. The brief's budget field, unless it is still open ('To confirm: budget …') and the brief
+    answers its own budget question ('Is the budget inclusive of VAT? — Answer: £200k excluding VAT, media included'): then the answer, and the
+    field's words go to the notes. UAT round 4: the slide said "the earlier £200k figure is not theirs" beside the brief's answer of £200k."""
+    field = _for_the_room(_brief_text(inp, "budget_scope", ""))
+    ans = next((a["answer"] for a in getattr(inp, "answered", None) or [] if _BUDGET_Q.search(a.get("question", ""))), "")
+    if ans and (not field or _UNSETTLED.match(field)):
+        return _for_the_room(ans), "brief:open_questions", (f"The brief's budget field still reads: {field}" if field else "")
+    return field, "brief:budget_scope", ""
 
 
 def _objective_items(inp, reqs: list) -> list:
@@ -126,6 +238,75 @@ def _objective_slide(inp, items: list):
     shown = " ".join([b.get("text", "") for b in blocks] + [i["text"] for b in blocks for i in b.get("items") or []])
     quantified = bool(re.search(r"\d", shown))   # a number, a baseline or a date in the person's words; else the slide does not promise one
     return _slide("objective", "What has to change, by how much and by when" if quantified else "What has to change", blocks, status="from_source")
+
+
+#: deck-look (spec.LOOK_V3): brief fields the deck held but never showed, and the one slide each belongs on (design.density
+#: where_words_come_from; one field, one home). (slide type, brief field, label as engine words, block kind)
+SURFACED_FIELDS = (("objective", "objectives.attitudinal", None, "bullets"),
+                   ("real_question", "background", "Background", "kv"),
+                   ("audience", "desired_response", "What we want them to do", "kv"))
+#: deck-less-text: the surfaced fields that are support the presenter says (``aside`` kind), not the slide's point.
+SURFACED_ASIDE = {"background": "background"}
+
+
+def _aside(kind: str) -> dict:
+    """deck-less-text: the ``aside`` flag for a block (``{}`` with the switch off, so a build is exactly as before)."""
+    return {"aside": kind} if less_text.on() else {}
+
+
+def _deck_texts(S: list) -> str:
+    """Every word the slides show, normalised (``spec.norm_text``): what 'already said' is checked against."""
+    out = []
+    for sl in S:
+        out.append(sl.get("title", ""))
+        for b in sl["blocks"]:
+            out += [str(b.get(k, "")) for k in ("text", "from", "to", "title")]
+            for i in b.get("items") or []:
+                out += [str(x) for x in (i if isinstance(i, (list, tuple)) else [i.get("text", "") if isinstance(i, dict) else i])]
+            out += [" ".join(map(str, r)) for r in b.get("rows") or []]
+    return " | ".join(spec.norm_text(x) for x in out if str(x).strip())
+
+
+def _surface_brief_fields(S: list, inp) -> None:
+    """Add each field of ``SURFACED_FIELDS`` to its home slide, in the brief's own words with its ref, when the brief holds it, the home
+    slide is in the deck and no slide already says it (a sentence is said once). Density comes from distinct brief fields only, never
+    from a layout asking for more words."""
+    for typ, field, label, kind in SURFACED_FIELDS:
+        home = next((sl for sl in S if sl["type"] == typ), None)
+        top, _, sub = field.partition(".")
+        v = (inp.brief.get(top) or {}).get("value")
+        v = v.get(sub) if (sub and isinstance(v, dict)) else (None if sub else v)
+        text = str(v).strip() if isinstance(v, str) else ""
+        ref = f"brief:{field}"
+        if not (home and text) or spec.norm_text(text) in _deck_texts(S):
+            continue
+        if ref in _refs_on(home):   # the field is already on its home slide, in a requirement's words that cite it (UAT round 4: slide 2 said
+            continue                # one objective twice, once as the requirement and once as the brief's own sentence)
+        if spec.FINISH:   # finish fixes: a near-repeat on its home slide is a repeat too (two cells saying the perception objective)
+            from . import finish   # noqa: PLC0415
+            have = [str(i.get("text", "")) if isinstance(i, dict) else " ".join(map(str, i)) if isinstance(i, (list, tuple)) else str(i)
+                    for b in home["blocks"] for i in b.get("items") or []] + [str(b.get("text") or "") for b in home["blocks"]]
+            if any(finish.near(text, h, 0.6) for h in have if h.strip()):
+                continue
+        if kind == "bullets":
+            bl = next((b for b in home["blocks"] if b["kind"] == "bullets"), None)
+            if bl is None:
+                continue
+            bl["items"] = list(bl["items"]) + [{"text": text, "refs": [ref]}]
+        else:
+            home["blocks"] = [b for b in home["blocks"] if not (b["kind"] in ("text", "small") and not str(b.get("text", "")).strip())] + \
+                [{"kind": kind, "items": [[label, text]], "refs": [ref], **(_aside(SURFACED_ASIDE[field]) if field in SURFACED_ASIDE else {})}]
+
+
+def _refs_on(slide: dict) -> set:
+    """Every ref a slide's blocks and their items cite."""
+    out = set()
+    for b in slide.get("blocks") or []:
+        out |= set(b.get("refs") or [])
+        for it in b.get("items") or []:
+            if isinstance(it, dict):
+                out |= set(it.get("refs") or [])
+    return out
 
 
 def _dedupe_blocks(title: str, blocks: list, claims: list) -> list:
@@ -203,6 +384,44 @@ def _fill_human_only(S: list, inp) -> list:
     return done
 
 
+def _input_corpus(inp) -> str:
+    """Every word the inputs hold, lower-cased: the brief's fields, the research (pins, findings), the documents, the prompt and the answers."""
+    parts = [json.dumps((f or {}).get("value"), ensure_ascii=False, default=str) for f in inp.brief.values()]
+    parts += [str(f.get("value")) for f in inp.facts.values()] + [str(f.get("statement") or "") + " " + str(f.get("so_what") or "") for f in inp.findings.values()]
+    parts += [str(d.get("text") or "") for d in inp.docs.values()] + [str(inp.prompt_text or "")]
+    parts += [answer_text(inp, q) for q in (inp.answers or {})]
+    return " ".join(parts).lower()
+
+
+def persona_grounded(inp, persona) -> bool:
+    """True when a persona (``{name, line}``, stage b) is in the inputs: its name, and an age if it states one, are in the brief, the research,
+    the documents, the prompt or the answers. A model asked for 'who the work is written for' invents a name and an age ('Maya, 31', full-flow
+    UAT 2026-11-23); a client deck names no one the client never described."""
+    if not isinstance(persona, dict):
+        return False
+    name = str(persona.get("name") or "").strip()
+    if not name:
+        return False
+    hay = _input_corpus(inp)
+    first = re.split(r"[,\s]", name)[0].lower()
+    if not first or not re.search(rf"\b{re.escape(first)}\b", hay):
+        return False
+    ages = re.findall(r"\b\d{2}\b", name + " " + str(persona.get("line") or ""))[:1]
+    return all(re.search(rf"\b{a}\b", hay) for a in ages)
+
+
+_PROVENANCE = re.compile(r"\s*\([^()]*\b(?:agreed since|e-?mail|emailed|call|phone|meeting|told us|said|per the|as discussed|verbally|since the|slack|whatsapp|note)\b[^()]*\)", re.I)
+
+
+def _for_the_room(text: str) -> str:
+    """A brief field's words for a slide the client reads: how we came to know it ('(agreed since the client's email, which said only ...)') is the
+    agency's provenance, not the client's, so a parenthetical that says where or when the client told us is left out, and so is a leading 'Budget:' label
+    the slide's own label repeats. The brief keeps the full text; only the slide's words change (full-flow UAT 2026-11-23, the investment slide)."""
+    out = _PROVENANCE.sub("", str(text or ""))
+    out = re.sub(r"^\s*(?:budget|scope)\s*:\s*", "", out, flags=re.I)
+    return re.sub(r"\s+([.,;:])", r"\1", out).strip()
+
+
 def _brief_text(inp, fid, default=""):
     """A brief field as plain text, or the default when the field is empty."""
     v = (inp.brief.get(fid) or {}).get("value")
@@ -210,11 +429,193 @@ def _brief_text(inp, fid, default=""):
         return " ".join(f"{k}: {x}" for k, x in v.items() if x)
     if isinstance(v, list):
         return "; ".join(map(str, v))
+    if isinstance(v, (int, float)) and not isinstance(v, bool):   # a number field (a budget of 150000.0): text, never a float
+        return f"{v:,.0f}" if float(v).is_integer() else str(v)
     return v or default
+
+
+_LINE_WORDS = 10
+_PROMPT_LINE = re.compile(r"\b(?:one line|the line|campaign line|tagline|our line)\s*(?:is|:)\s*[\"'\u201c\u2018]?([^\n\"'\u201d\u2019]{3,80}?)[\"'\u201d\u2019]?\s*(?:$|\n|(?<=[.!?])\s)", re.I)
+
+
+# The brief's end line among its mandatories, read as Production's end card reads it (production-tool/web/src/brief/model.ts endLineOf
+# and lib/quotes.ts quoted): Brief Maker writes the board's chosen line there as "End line: '<line>' (word for word)" (UAT round 4, F4).
+_END_LINE = re.compile(r"\b(?:end(?:s|ing)?\s+(?:on|with)\s+(?:the\s+)?(?:line|words|super)|end[\s-]?line|sign[\s-]?off(?:\s+line)?|tag[\s-]?line|brand\s+line)\b"
+                       r"\s*(?:[:\-\u2013\u2014]\s*)?(.+)$", re.I)
+_LINE_VERB = re.compile(r"^(?:(?:must|should|will|shall)\s+(?:be|read|say)|reads?|says?|is|to\s+be|as|of)\b\s*[:\-\u2013\u2014]?\s*", re.I)
+_DOUBLE_Q = re.compile(r"[\"\u201c\u201e\u00ab]([^\"\u201c\u201d\u201e\u00ab\u00bb]+)(?:[\"\u201d\u00bb]|$)")
+_SINGLE_Q = re.compile(r"(?:^|[\s:(\u2013\u2014-])['\u2018](.+?)['\u2019](?=$|[\s.,;:!?)\u2013\u2014-])")
+
+
+def _quoted(text: str):
+    """The words inside the first pair of quotes (lib/quotes.ts quoted): double first, then single; None when nothing is quoted."""
+    t = str(text or "").strip()
+    hit = _DOUBLE_Q.search(t) or _SINGLE_Q.search(t)
+    words = hit.group(1).strip() if hit else ""
+    return words or None
+
+
+def end_line_of(mandatories) -> str:
+    """The line the brief says the work ends on, from its mandatories ("End line: 'Refill. Not landfill.' (word for word)", "Sign-off: ...",
+    "Tagline: ..."): the quoted words when quoted, else what follows the label and its verb. '' when it names none."""
+    items = mandatories if isinstance(mandatories, list) else ([mandatories] if mandatories else [])
+    for m in items:
+        hit = _END_LINE.search(str(m).strip())
+        if not hit:
+            continue
+        line = _quoted(hit.group(1)) or re.sub(r"^[\"'\u201c\u2018]+|[\"'\u201d\u2019]+$", "", _LINE_VERB.sub("", hit.group(1).strip())).strip()
+        if line:
+            return line[:200]
+    return ""
+
+
+def stated_line(inp) -> tuple:
+    """``(line, explicit)``: the campaign line the inputs state as a short line of its own. ``explicit`` is True for the brief's end-line mandatory
+    ("End line: '...' (word for word)", read first) and the prompt's 'One line: ...' (the
+    person said it: it is the line, whatever the idea stage wrote); False for the brief's single-minded proposition when it is one short line (a
+    proposition is not always the creative line, so it only corrects a line that is that proposition grown or reworded). ('', False) when none.
+    Round 3: a model wrote 'Proper crunch. Not sorry.' over the brief's 'Proper crunch.' and the founder had said to use only that line."""
+    end = end_line_of(((getattr(inp, "brief", None) or {}).get("mandatories") or {}).get("value"))
+    if end and len(end.split()) <= _LINE_WORDS:   # the brief's own end line, word for word (the board chose it): it is the line
+        return " ".join(end.split()), True
+    m = _PROMPT_LINE.search(str(getattr(inp, "prompt_text", "") or ""))
+    if m and len(m.group(1).split()) <= _LINE_WORDS:
+        return " ".join(m.group(1).split()), True
+    smp = " ".join(str(_brief_text(inp, "smp", "") or "").split())
+    if smp and smp.lower() != "to agree." and len(smp.split()) <= _LINE_WORDS and len(re.findall(r"[.!?](?:\s|$)", smp)) <= 1:
+        return smp, False
+    return "", False
+
+
+def idea_person_line(d: dict | None) -> str:
+    """The campaign line a person wrote at gate 3 (deck-gate-edits: ``d.person.line``, or a pinned own idea), when it is still the line; ''."""
+    p = (d or {}).get("person") if isinstance(d, dict) else None
+    line = str((p or {}).get("line") or "").strip() if isinstance(p, dict) else ""
+    return line if line and line == str((d or {}).get("campaign_line") or "").strip() else ""
+
+
+def keep_stated_line(d: dict, line: str, explicit: bool = False) -> dict:
+    """``d`` (stage d) with the stated campaign line in place of a longer or reworded one: the campaign_line is the line, and where the model's line
+    ('Proper crunch. Not sorry.') is written out in a sentence, the stated line stands there. An unrelated line is replaced only when the person
+    stated the line (``explicit``). A copy."""
+    old = str(d.get("campaign_line") or "").strip()
+    if not line or not old or old == line:
+        return d
+    same = lambda s: re.sub(r"\W+", " ", s).strip().lower()   # noqa: E731
+    if not same(old).startswith(same(line)):
+        return {**d, "campaign_line": line} if explicit else d
+
+    def fix(node):
+        if isinstance(node, str):
+            return node.replace(old, line).replace(old.rstrip(".!?"), line.rstrip(".!?"))
+        if isinstance(node, list):
+            return [fix(x) for x in node]
+        if isinstance(node, dict):
+            return {k: (fix(v) if k not in ("refs", "id") else v) for k, v in node.items()}
+        return node
+    out = fix(d)
+    out["campaign_line"] = line
+    return out
+
+
+_TO_CONFIRM = re.compile(r"^\s*to (?:confirm|settle|agree)\s*:\s*", re.I)
+
+
+def _brief_lines(inp) -> list:
+    """The brief's own words a campaign line may repeat: its proposition (and job) without a leading 'To confirm:' label."""
+    out = []
+    for fid in ("smp", "proposition", "job"):
+        v = _brief_text(inp, fid, "")
+        if isinstance(v, str) and v.strip():
+            out.append(_TO_CONFIRM.sub("", v).strip())
+    return out
+
+
+def line_case(line: str, inp) -> str:
+    """``line`` with the brief's own case: when it is the brief's proposition (or job) word for word but for case, the brief's words
+    stand; else a line that starts with a lower-case word gains a capital, unless that word is cased on purpose ('iPhone'). UAT round 4
+    F30: the idea slide read 'watch one tablet fizz ...' where the brief says 'Watch one tablet fizz ...'."""
+    t = str(line or "")
+    if not t.strip():
+        return t
+    norm = lambda x: re.sub(r"\s+", " ", x).strip().rstrip(".!?").lower()   # noqa: E731
+    for b in _brief_lines(inp):
+        if norm(b) == norm(t):   # the brief's line, word for word: its own case
+            return b
+    lead = t.lstrip()
+    if lead[:1].islower() and not (len(lead) > 1 and lead[1:2].isupper()):
+        return t[: len(t) - len(lead)] + lead[:1].upper() + lead[1:]
+    return t
+
+
+#: A mandatory that names words the work must carry by law or rule ("Include 'Keep out of reach of children.'", "Legal: ...", "Must carry
+#: ..."), as Production's end card reads it (production-tool/web/src/brief/model.ts legalOf): those words are small print on the work,
+#: never a headline on a slide (UAT round 4 F28: the key visual slide printed the legal line as its copy).
+_CARRY = re.compile(r"\b(?:must\s+(?:carry|include)|carr(?:y|ies)|include|legal(?:\s+line)?|disclaimer|small print)\b", re.I)
+_QUOTED = re.compile(r"[\"\u201c']([^\"\u201d']{6,})[\"\u201d']")
+
+
+def legal_lines(inp) -> list:
+    """The words the brief's mandatories say the work must carry (quoted after an include/carry/legal word), in the brief's order."""
+    v = ((getattr(inp, "brief", None) or {}).get("mandatories") or {}).get("value")
+    items = v if isinstance(v, list) else ([v] if v else [])
+    out = []
+    for m in items:
+        m = str(m)
+        if _CARRY.search(m):
+            out += [q.strip() for q in _QUOTED.findall(m) if q.strip()]
+            if not _QUOTED.search(m):
+                lab = re.match(r"^\s*(?:legal(?:\s+line)?|disclaimer|small print|carry)\s*[:\-\u2013\u2014]\s*(.+)$", m, re.I)
+                if lab:
+                    out.append(lab.group(1).strip())
+    return out
+
+
+def take_legal_lines(lines: list, legal: list) -> tuple:
+    """``(copy lines without the legal ones, the legal lines taken)``: a line that is a legal mandatory's words (case and end stop aside)."""
+    norm = lambda x: re.sub(r"[^\w]+", " ", str(x)).strip().lower()   # noqa: E731
+    want = {norm(x) for x in legal if norm(x)}
+    keep, took = [], []
+    for ln in lines or []:
+        (took if norm(ln) in want else keep).append(ln)
+    return keep, took
+
+
+#: deck-less-text: a copy line that says it waits for legal clearance is a guardrail, never copy ("... only as legal review clears it").
+LEGAL_REVIEW = re.compile(r"\blegal(?:ly)?\s+(?:review|clearance|sign[- ]?off|approval|team)\b|\b(?:clears?|cleared|pass(?:es)?)\s+legal\b", re.I)
+
+
+def guardrail_lines(inp) -> list:
+    """deck-less-text: every brief mandatory as a whole line (a copy line that is a mandatory's own words is the guardrail, not copy)."""
+    v = ((getattr(inp, "brief", None) or {}).get("mandatories") or {}).get("value")
+    items = v if isinstance(v, list) else ([v] if v else [])
+    return [str(m).strip() for m in items if str(m).strip()]
 
 
 #: The chain stage d writes (DECK-CRAFT-PLAN 3.5): quoted phrases that tie the insight to the idea and the idea to its proof.
 CHAIN_PHRASES = ("insight_phrase", "strategy_phrase", "idea_phrase", "proof_phrase")
+
+
+#: An evidence id a candidate's ``from`` line names (a research pin, a finding, a document passage).
+_FROM_ID = re.compile(r"\b(?:fi|f)_[A-Za-z0-9]{6,}\b|\bdoc:[A-Za-z0-9_.-]+#[A-Za-z0-9_.-]+")
+
+
+def name_from_refs(b: dict | None) -> int:
+    """Each insight candidate's ``from_refs``: the evidence ids its ``from`` line names that its ``refs`` leave out (stage b's prompt asks
+    for them in refs; the model does not always put them there). The judge reads the text of refs and from_refs (stages._candidate_evidence)
+    and the slide cites both (_insight). UAT re-test round 3 (2026-11-30): all three candidates grew from fi_LDFMS6QVIT52 ('set against
+    fi_LDFMS6QVIT52', in from) without citing it, the judge was shown no text for it, failed every candidate on 'follows' ("which is not
+    cited and has no text here") and the insight slide went to the person. Returns how many ids were added. In place; idempotent."""
+    n = 0
+    for c in (b or {}).get("insight_candidates") or []:
+        if not isinstance(c, dict) or not isinstance(c.get("from"), str):
+            continue
+        have = set(r for r in (c.get("refs") or []) + (c.get("from_refs") or []) if isinstance(r, str))
+        new = [x for x in dict.fromkeys(_FROM_ID.findall(c["from"])) if x not in have]
+        if new:
+            c["from_refs"] = list(c.get("from_refs") or []) + new
+            n += len(new)
+    return n
 
 
 def valid_candidates(b: dict) -> list:
@@ -267,6 +668,43 @@ def passing_ids(b: dict, judge: dict | None) -> list:
     return [i for i in order if verdicts.get(i, {}).get("pass")]
 
 
+#: The slide types that tell a gate-1 beat (stage b's sections): a beat the person added sits after the last of them a type's spine holds.
+STORY_BEAT_TYPES = ("real_question", "chart", "insight", "audience", "proposition")
+
+
+def _person_beats(person: dict) -> list:
+    """The beats a person added to the storyline at gate 1 (deck-beat-editor), one ``person_beat`` slide each: titled with their words
+    verbatim, and one labelled placeholder for what supports it (nothing is invented under their words). The type is in
+    spec.TARGET_KEEPS: the cap never moves it (owner, 2026-11-25)."""
+    out = []
+    for x in person.get("beats") or []:
+        title = storyline_edit.clean_title((x or {}).get("title"))
+        if not title:
+            continue
+        sl = _slide("person_beat", title,
+                    [{"kind": "text", "text": _placeholder("what supports this", "the evidence, example or number that shows it", "what supports this point, or say it as our view"), "human": True}],
+                    claims=[{"text": title, "refs": [], "basis": "opinion"}], status="needs_human",
+                    notes="Your words at gate 1 (the storyline). No source yet: add what supports it, or present it as the agency's view.")
+        out.append({**sl, "beat": str(x.get("id")), "beat_kept": True, "person_words": True})
+    return out
+
+
+def _beat_order(S: list, order: list) -> list:
+    """The presented story's beat slides put in the person's order (deck-beat-editor), each in a slot a beat slide already held, so
+    every other slide (the cover, the idea, the investment and the ask) stays where the arrangement put it. Slides behind the
+    Appendix divider keep their place."""
+    if not order:
+        return S
+    end = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
+    rank = {k: i for i, k in enumerate(order)}
+    slots = [i for i in range(end) if S[i].get("beat") in rank]
+    moved = sorted((S[i] for i in slots), key=lambda x: rank[x["beat"]])   # stable: a section's two slides keep their order
+    S = list(S)
+    for i, x in zip(slots, moved):
+        S[i] = x
+    return S
+
+
 def _insight(b: dict, judge: dict | None, inp):
     """The insight slide and its record when stage b wrote candidates, else None (the old shape is built as it always was).
     The chosen candidate is the insight: the judge's first-ranked passing candidate (it may overrule the writer), else the
@@ -290,9 +728,12 @@ def _insight(b: dict, judge: dict | None, inp):
     truth = " ".join(sent(c[k]) for k in ("observation", "tension", "implication"))
     refs = [r for r in dict.fromkeys(list(c.get("refs") or []) + list(c.get("from_refs") or [])) if isinstance(r, str)]
     ev = [e for e in ins.get("evidence") or [] if isinstance(e, dict) and str(e.get("text") or "").strip()]
-    blocks = [{"kind": "statement", "text": truth, **({"refs": refs} if refs else {"basis": "opinion"})},
-              {"kind": "small", "text": spec.INSIGHT_LABEL if refs else spec.INSIGHT_LABEL_UNSOURCED, "basis": "meta"}]
-    blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or [])} for e in ev]
+    src = {"refs": refs} if refs else {"basis": "opinion"}
+    blocks = [{"kind": "statement", "text": truth, **src}]
+    if less_text.on():   # deck-less-text: the three lines, so a lean deck can say the tension alone and the rest as an aside (less_text.split_insight)
+        blocks[0]["truth_lines"] = [sent(c[k]) for k in ("observation", "tension", "implication")]
+    blocks.append({"kind": "small", "text": spec.INSIGHT_LABEL if refs else spec.INSIGHT_LABEL_UNSOURCED, "basis": "meta"})
+    blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or []), **_aside("evidence")} for e in ev]
     v = verdicts.get(chosen)
     note = (f"Insight {chosen} of {len(cands)}, chosen by {by}." + (f" Writer's pick: {writer}." if writer != chosen else "")
             + (f" Why: {ins['why']}" if ins.get("why") else "") + (f" Judge: {v['paraphrase']}" if v and v["paraphrase"] else "")
@@ -445,33 +886,204 @@ def _criterion_slides(st: dict, scoring: list) -> list:
     return out
 
 
+def _carried_rows(t: dict) -> list:
+    """The rows a route carried from Territories adds to its slide (territories-spinoff-out-deck): its own lines, what was checked, and what its pictures
+    are (a sketch is said to be a mock-up, a frame by link carries its stated rights or 'Rights to supply'). Empty for a route the deck wrote itself."""
+    if not t.get("from_territories"):
+        return []
+    rows = []
+    if t.get("their_words"):
+        rows.append(["In their words", " / ".join(t["their_words"][:3])])
+    if t.get("checked"):
+        rows.append(["Checked", "; ".join(t["checked"][:2])])
+    if (t.get("pictures") or {}).get("line"):
+        rows.append(["Pictures", t["pictures"]["line"]])
+    return rows
+
+
+_NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+        "seventeen", "eighteen", "nineteen", "twenty"]
+
+
+def _n(k: int) -> str:
+    """A count in words: a digit on a slide is a claim the numbers check wants a source for, and a count of routes has none but the document."""
+    return _NUM[k] if 0 <= k < len(_NUM) else str(k)
+
+
+def _own_sketch(t: dict) -> str:
+    """A route's sketch when it says something of its own: '' when it is missing or only repeats the route's name or thought (a route the
+    person brought at gate 2 has a thought and no sketch; an older stage c wrote its name there)."""
+    sk = str(t.get("sketch") or "").strip()
+    return "" if not sk or sk.casefold() in {str(t.get(k) or "").strip().casefold() for k in ("name", "thought")} else sk
+
+
+def _from_territories_block(ft, territories=None) -> list:
+    """'Two routes from Territories' on the recommendation slide, with who greenlit them and how many were not chosen. Nothing when the deck wrote its own.
+    The routes are named as stage c holds them now (``territories``): a route the person renamed at gate 2 goes by its new name, and a route
+    the team brought itself is said as the team's own (UAT golden run 2026-11-29: the footnote named the route by the name it had before gate 2)."""
+    if not isinstance(ft, dict) or not ft.get("count"):
+        return []
+    n = ft["count"]
+    ts = [t for t in territories or [] if isinstance(t, dict) and t.get("name")]
+    carried = [t["name"] for t in ts if t.get("from_territories")]
+    names = carried if len(carried) == n else list(ft.get("names") or [])
+    own = [t["name"] for t in ts if t.get("origin") == "human" and not t.get("from_territories")]
+    by = f", greenlit by {ft['greenlit_by']}" if ft.get("greenlit_by") else ""
+    left = f" {_n(ft['not_chosen']).capitalize()} more {'was' if ft['not_chosen'] == 1 else 'were'} not chosen." if ft.get("not_chosen") else ""
+    mine = f" Our own route{'s' if len(own) != 1 else ''}: {', '.join(own)}." if own else ""
+    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from Territories{by}: {', '.join(names)}.{left}{mine}", "basis": "meta",
+             **_aside("also")}]   # where the routes came from: the presenter says it, so a lean slide that runs long moves it to the notes
+def brief_gaps(inp, st: dict) -> list:
+    """brief gaps (spec.BRIEF_GAPS): what is wrong with or missing from the brief. The brief tool's list when the brief carries one; else
+    the intake's (stage a0, the same detection on the prompt and documents); else the rule checks on the prompt and documents (a recorded
+    a0 from before the detection). Empty when there is nothing to read."""
+    if inp.brief_issues:
+        return [i for i in inp.brief_issues if isinstance(i, dict) and i.get("question")]
+    a0 = (st.get("a0") or {}).get("brief_issues")
+    if isinstance(a0, list) and a0:
+        return [i for i in a0 if isinstance(i, dict) and i.get("question")]
+    from .stages import brief_issues_of   # noqa: PLC0415  (stages puts the engine on the path for brief_issues)
+    return brief_issues_of(inp)
+
+
+def _quarantine_brief(inp, quotes: list) -> list:
+    """Never adopt a suspected foreign passage as the client's: a brief field value (or a part of one) that repeats one of ``quotes``
+    is emptied in ``inp.brief`` (a prompt-only run's intake may have filled it from the pasted passage). Returns what was lifted."""
+    import brief_issues   # noqa: PLC0415
+    lifted = []
+    for fid, f in inp.brief.items():
+        v = f.get("value")
+        if isinstance(v, str) and any(brief_issues.matches(v, q) for q in quotes):
+            lifted.append(f"{fid}: {v}")
+            f["value"] = None
+        elif isinstance(v, dict):
+            for k, x in list(v.items()):
+                if isinstance(x, str) and any(brief_issues.matches(x, q) for q in quotes):
+                    lifted.append(f"{fid}.{k}: {x}")
+                    v[k] = None
+        elif isinstance(v, list):
+            keep = [x for x in v if not (isinstance(x, str) and any(brief_issues.matches(x, q) for q in quotes))]
+            lifted += [f"{fid}: {x}" for x in v if x not in keep]
+            f["value"] = keep
+    return lifted
+
+
+#: How the gaps slide states a brief's contamination, plainly, before its question (round 4 blind judging: no deck said that one brief carried
+#: another client's objectives). Engine words; the topic is the issue's own closed-set topic.
+FOREIGN_LINE = "Part of the brief{about} appears to come from another brand's brief; we've set it aside."
+CONTRADICTION_LINE = "The brief contradicts itself{about}."
+
+
+def gap_line(i: dict) -> str:
+    """One gap as the slide says it: a foreign passage or a contradiction is stated plainly first (FOREIGN_LINE, CONTRADICTION_LINE), then
+    its question (or 'Please confirm.'); a missing basic is its question."""
+    q = str(i.get("question") or "").strip()
+    topic = str(i.get("topic") or "").strip().replace("_", " ")
+    known = bool(topic) and topic != "other"
+    if i.get("kind") == "foreign_content":
+        return f"{FOREIGN_LINE.format(about=f' (the {topic})' if known else '')} {q or 'Please confirm.'}"
+    if i.get("kind") == "contradiction":
+        return f"{CONTRADICTION_LINE.format(about=f' on the {topic}' if known else '')} {q or 'Please confirm which holds.'}"
+    return q
+
+
+def _brief_gaps_slide(gaps: list):
+    """The presented 'What the brief doesn't tell us': the top spec.BRIEF_GAPS_MAX issues as questions for the client, in the order the
+    detection ranks them (another brief's text first, then contradictions, then the missing basics). What each is and why it matters,
+    with the brief's own words where it quotes them, go to the speaker notes. None with no issue."""
+    top = [i for i in gaps if str(i.get("question") or "").strip()][:spec.BRIEF_GAPS_MAX]
+    if not top:
+        return None
+    notes = ["What the brief doesn't tell us (each issue, why it matters, and the brief's words where quoted):"]
+    for i in top:
+        notes.append(f"- {i.get('kind', '').replace('_', ' ')} ({i.get('topic', '')}): {i.get('what', '')} Why it matters: {i.get('why_it_matters', '')}"
+                     + (f" The brief says: \"{i['quote']}\"" if i.get("quote") else "")
+                     + (" Kept out of the objectives (it reads as another brief's)." if i.get("kind") == "foreign_content" else ""))
+    if len(gaps) > len(top):
+        notes.append(f"{len(gaps) - len(top)} more in the appendix list ({spec.CLIENT_ASKS_TITLE}).")
+    sl = _slide("questions", spec.BRIEF_GAPS_TITLE, [{"kind": "bullets", "items": [{"text": gap_line(i), "basis": "meta"} for i in top]}],
+                status="from_source", notes="\n".join(notes))
+    sl["section"] = "The brief"
+    sl["role"] = "brief_gaps"
+    return sl
+
+
 def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]", fmt: str = "pitch", fit: dict | None = None,
-          profile: dict | None = None) -> dict:
+          profile: dict | None = None, pictures: dict | None = None, production: bool = False, working_title: str = "") -> dict:
     """Build the deck dict. ``st`` holds stage outputs keyed a, b, c, d (any may be absent);
     ``fmt``: spec.FORMATS, the agency pitch (default) or the full deck; ``fit``: the fit judge's
     verdicts, which decide the evidence a pitch presents; ``profile``: a deck type (profiles.load).
     With none, or an ``arrange: legacy`` one, the deck is built exactly as before types existed; an
-    ``arrange: spine`` one orders and filters the slides by its spine (_arrange_spine)."""
+    ``arrange: spine`` one orders and filters the slides by its spine (_arrange_spine). ``pictures`` (images.bind_frames) holds the image
+    slots to attach, found by territory id here, never by a slide's title or place; None (the default) writes no slot and no asset."""
+    pictures = pictures or {}
     _intake_apply(inp, st)
     st = _normalize(st)
+    gaps, foreign, lifted = [], [], []
+    if spec.BRIEF_GAPS:   # brief gaps: the brief's problems, and no suspected foreign passage as the client's objective
+        import brief_issues   # noqa: PLC0415
+        gaps = brief_gaps(inp, st)
+        foreign = brief_issues.foreign_quotes(gaps)
+        lifted = _quarantine_brief(inp, foreign) if foreign else []
+    title_notes, fin = "", {}
+    if spec.FINISH:   # finish fixes: the title states no scope the brief does not ('National' for a regional client)
+        from . import finish   # noqa: PLC0415
+        project, dropped = finish.scope_checked(project, inp)
+        if dropped:
+            title_notes = f"The project name lost '{', '.join(dropped)}': the brief does not say it (the title states only what the brief states)."
+            fin["scope_dropped"] = dropped
     a, b, c, d = st.get("a") or {}, st.get("b") or {}, st.get("c") or {}, st.get("d") or {}
+    if production:   # pictures only: no film execution, whatever the brief's channels or a recorded idea say
+        d = dedupe_executions(drop_film(d))
+    line_, explicit_ = stated_line(inp)
+    persons_line = idea_person_line(d)   # deck-gate-edits: the line the person wrote at gate 3 is the line, whatever the brief states
+    if line_ and d and not persons_line:   # the line the brief or the prompt states, word for word, over any longer or reworded one
+        d = keep_stated_line(d, line_, explicit_)
+    if d and d.get("campaign_line") and not persons_line:   # the brief's own case, never a lower-cased first word (UAT round 4 F30)
+        cased = line_case(d["campaign_line"], inp)
+        if cased != d["campaign_line"]:
+            d = keep_stated_line(d, cased, True) if d["campaign_line"].lower() == cased.lower() else {**d, "campaign_line": cased}
     if not d.get("how_it_answers") and isinstance(d.get("answers_objection"), dict):   # a live stage d's shape
         d = {**d, "how_it_answers": d["answers_objection"].get("how", "")}
-    reqs = a.get("requirements") or []
+    reqs = [r for r in a.get("requirements") or [] if not spec.internal_wording(r.get("text"))]   # a stage that copied 'field is null' into a requirement
+    if foreign:   # brief gaps: a requirement that repeats another brief's passage is not this brief's (it never reaches the trace either)
+        import brief_issues   # noqa: PLC0415
+        gone = [r for r in reqs if any(brief_issues.matches(r.get("text"), q) for q in foreign)]
+        reqs = [r for r in reqs if all(r is not g for g in gone)]
+        lifted += [f"requirement {r.get('id')}: {r.get('text')}" for r in gone]
     R = Resolver(inp, reqs)
     S = []  # ordered slides
 
     # 1. Title
-    S.append(_slide("title", f"{client}: {project}",
+    line = str(d.get("campaign_line") or "").strip()
+    named_by_project = production and line and working_title.strip() and project.strip() == working_title.strip()   # Start prefilled the Production project's name and nobody changed it
+    if named_by_project and len(line.split()) > _LINE_WORDS:   # UAT round 4 F27: a proposition-length 'line' filled the cover until it lost its picture
+        named_by_project = False
+    proj = "" if re.fullmatch(r"\s*\[[^\]]*\]\s*", project or "") else str(project or "").strip()   # a '[Project]' placeholder is no name
+    cover = f"{client}: {line}" if named_by_project else (f"{client}: {proj}" if proj else (f"{client}: {line}" if line and len(line.split()) <= _LINE_WORDS else client))
+    S.append(_slide("title", cover,   # then the cover names the client and its line, not a working name; never a bare 'Client:' (UAT round 4)
                     [{"kind": "text", "text": f"A response from {agency}"},
                      {"kind": "text", "text": _placeholder("presenter and date", "presented by the account lead and planner", "who presents, and the date"), "human": True}],
-                    status="needs_human"))
+                    status="needs_human", slots=pictures.get("title"), notes=title_notes))
 
     # 2. Brief restated
     items = _objective_items(inp, reqs)
-    ob = _objective_slide(inp, items)
+    if foreign:   # brief gaps: an objective that repeats a passage from another brief never reaches the objective slide
+        import brief_issues   # noqa: PLC0415
+        gone = [i for i in items if any(brief_issues.matches(i["text"], q) for q in foreign)]
+        items = [i for i in items if all(i is not g for g in gone)]
+        lifted += [f"objective item: {g['text']}" for g in gone]
+    ob_items, ob_notes = finish.objectives(inp, items) if spec.FINISH else (items, [])   # finish fixes: the brief's facts, primary first, said once
+    ob = _objective_slide(inp, ob_items)
+    if ob and ob_notes:
+        ob["notes"] = "\n\n".join([x for x in [ob.get("notes") or ""] if x.strip()] + ob_notes)
     if ob:   # 1b. Objective: the number that has to move, at slide 2 (the read-back of the whole brief stays in the appendix)
         S.append(ob)
+    gs = _brief_gaps_slide(gaps) if gaps else None
+    if gs:   # 1c. brief gaps: what the brief doesn't tell us, as questions for the client, presented right after what it asks for
+        if lifted:
+            gs["notes"] += "\n\nKept out of the brief and the objectives as another brief's text:\n" + "\n".join(f"- {x}" for x in lifted)
+        S.append(gs)
     S.append(_slide("brief_restated", "What you asked us to do, in your words",
                     [{"kind": "bullets", "items": items},
                      {"kind": "callout", "text": "Success: " + (b.get("from_to", {}).get("to") or _brief_text(inp, "objectives")),
@@ -492,50 +1104,58 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                         notes="Minimum scores and page limits: " + "; ".join(f"{s['criterion']}: min {s['min']}, {s['page_limit']}" for s in a["scoring"])))
 
     # 4. Real question
+    person = storyline_edit.person_of(b)   # deck-beat-editor: the person's storyline at gate 1 (their order, their own beats, what they took out)
+    gone = set(person.get("deleted") or [])
+    beats_mine = storyline_edit.beats_changed(b)   # the owner's rule: the person's order wins only when they edited the beats
+    kept = {"beat_kept": True} if beats_mine else {}   # with the person's storyline, each of its beats is presented (never moved behind the divider)
+    beat = lambda sl, key: ({**sl, "beat": key, **kept, **({"person_words": True} if b[key].get("person_words") and sl["title"] == b[key]["title"] else {})}   # noqa: E731
+                            if key in storyline_edit.section_keys(b) else sl)   # a slide that tells a gate-1 beat; person_words: its title is the person's
     if b.get("reframe"):
         rf = b["reframe"]
-        S.append(_slide("real_question", rf["title"], [{"kind": "statement", "text": rf["line"]}], claims=rf.get("claims"), status="drafted"))
+        S.append(beat(_slide("real_question", rf["title"], [{"kind": "statement", "text": rf["line"]}], claims=rf.get("claims"), status="drafted"), "reframe"))
 
     # 5. Gap chart (only with numeric evidence)
     gc = b.get("gap_chart")
     if gc and gc.get("series") and all(R.kind(s["ref"]) in ("docfig", "fact") for s in gc["series"]):
-        S.append(_slide("chart", gc["title"],
-                        [{"kind": "chart", "chart": {"type": "bar", "series": gc["series"], **({"hero": gc["hero"]} if gc.get("hero") else {})}},
-                         {"kind": "text", "text": gc["takeaway"], "refs": gc.get("takeaway_refs", [])}],
-                        claims=[{"text": gc["takeaway"], "refs": gc.get("takeaway_refs", []), "basis": "sourced"}],
-                        status="from_source", visual={"kind": "chart"}))
+        S.append(beat(_slide("chart", gc["title"],
+                             [{"kind": "chart", "chart": {"type": "bar", "series": gc["series"], **({"hero": gc["hero"]} if gc.get("hero") else {})}},
+                              {"kind": "text", "text": gc["takeaway"], "refs": gc.get("takeaway_refs", [])}],
+                             claims=[{"text": gc["takeaway"], "refs": gc.get("takeaway_refs", []), "basis": "sourced"}],
+                             status="from_source", visual={"kind": "chart"}), "gap_chart"))
 
     # 6. Barrier + insight
     if b.get("barrier"):
         br = b["barrier"]
         blocks = [{"kind": "bullets", "items": [{"text": p["text"], "refs": p["refs"]} for p in br["points"]]}]
         if br.get("chart") and br["chart"].get("series") and all(R.kind(s["ref"]) in ("docfig", "fact") for s in br["chart"]["series"]):
-            blocks.insert(0, {"kind": "chart", "chart": {"type": "bar", "title": br["chart"]["title"], "series": br["chart"]["series"]}})
-        S.append(_slide("chart", br["title"], blocks, claims=br["points"], status="drafted", visual={"kind": "chart"}))
+            blocks.insert(0, {"kind": "chart", "chart": {"type": "bar", "title": br["chart"].get("title") or br.get("title") or "", "series": br["chart"]["series"]}})
+        S.append(beat(_slide("chart", br["title"], blocks, claims=br["points"], status="drafted", visual={"kind": "chart"}), "barrier"))
     ins = b.get("insight") or {}
     built = _insight(b, st.get("insight_judge"), inp)
     insight_meta = {}
     if built:   # three candidates, the chosen one as the three-line truth (DECK-CRAFT-PLAN 3.3)
-        S.append(built[0])
+        S.append(beat(built[0], "insight"))
         insight_meta = {"insight": built[1], "insight_candidates": built[2]}   # candidates for Gate 1 (the person picks, edits or retries)
-    else:
-        S.append(_slide("insight", ins.get("title") or "The insight",
+    elif "insight" not in gone:   # the person took the insight beat out at gate 1: no slide stands in for it
+        S.append(beat(_slide("insight", ins.get("title") or "The insight",
                         [{"kind": "quote", "text": ins.get("human_truth") or _brief_text(inp, "insight"),
                           **({"refs": ins["human_truth_refs"]} if ins.get("human_truth_refs") else {"basis": "creative"})},
                          {"kind": "text", "text": _brief_text(inp, "insight", "To agree."), "refs": ["brief:insight"]},
                          {"kind": "bullets", "items": [{"text": e["text"], "refs": e["refs"]} for e in ins.get("evidence", [])]}],
                         claims=ins.get("evidence"), status="drafted",
-                        notes=ins.get("note", "")))
+                        notes=ins.get("note", "")), "insight"))
 
     # 7. Audience
     au = b.get("audience") or {}
-    S.append(_slide("audience", au.get("title") or "Who we are talking to",
+    if au.get("persona") and not persona_grounded(inp, au["persona"]):
+        au = {k: v for k, v in au.items() if k != "persona"}   # a person the inputs never named ('Maya, 31') is an invention: left out, never shown
+    S.extend([] if "audience" in gone else [beat(_slide("audience", au.get("title") or "Who we are talking to",
                     [{"kind": "text", "text": au.get("primary") or _brief_text(inp, "audience"), "refs": au.get("refs", ["brief:audience"])},
-                     {"kind": "text", "text": au.get("two_halves", "")},
+                     {"kind": "text", "text": au.get("two_halves", ""), **(_aside("also") if str(au.get("two_halves") or "").strip() else {})},
                      *[{"kind": "quote", "text": v["text"], "refs": v["refs"]} for v in au.get("voices", []) if v.get("refs")],
-                     {"kind": "card", "title": "Who the work is written for", "text": f"{au['persona']['name']}. {au['persona']['line']}"} if au.get("persona") else {"kind": "text", "text": ""},
-                     {"kind": "small", "text": au.get("also", "")}],
-                    status="drafted"))
+                     {"kind": "card", "title": "Who the work is written for", "text": f"{au['persona']['name']}. {au['persona']['line']}", **_aside("also")} if au.get("persona") else {"kind": "text", "text": ""},
+                     {"kind": "small", "text": au.get("also", ""), **(_aside("also") if str(au.get("also") or "").strip() else {})}],
+                    status="drafted", slots=None), "audience")])
 
     # 8. Proposition
     pr = b.get("proposition") or {}
@@ -548,47 +1168,83 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         blocks.append({"kind": "fromto", "from": ft["from"], "to": ft["to"], "refs": ft.get("refs", [])})
     blocks.append({"kind": "bullets", "title": "Why they will believe it", "items": rtb_items})
     if b.get("objection") and not d.get("how_it_answers"):   # else the idea slide answers it (said once)
-        blocks.append({"kind": "small", "text": f"The objection it must beat: {b['objection']['text']} {b['objection']['answer']}"})
-    S.append(_slide("proposition", smp if smp != "To agree." else "The single thought", blocks, claims=rtb_items, status="drafted"))
+        blocks.append({"kind": "small", "text": f"The objection it must beat: {b['objection']['text']} {b['objection']['answer']}", **_aside("why")})
+    if pr.get("person_words") and str(pr.get("title") or pr.get("line") or "").strip():   # the person's proposition at gate 1 (a beat or the line): their words win
+        prop_title, psrc = str(pr.get("title") or pr.get("line")).strip(), "person"
+    elif spec.SHOW_WORK:   # show the work: stage b's own single-minded proposition; a missing one is validate's proposition_line error
+        from . import show_work   # noqa: PLC0415
+        prop_title, psrc = show_work.proposition_title(b, smp)
+    else:
+        prop_title, psrc = (smp if smp != "To agree." else "The single thought"), None
+    if "proposition" not in gone:   # its title: the brief's single thought, unless the person reworded the proposition beat at gate 1
+        ps = _slide("proposition", prop_title, blocks, claims=rtb_items, status="drafted")
+        if psrc:
+            ps["proposition_source"] = psrc
+        if spec.SHOW_WORK and smp and smp != "To agree.":
+            ps["brief_smp"] = smp
+        S.append(beat(ps, "proposition"))
+    S += _person_beats(person)   # the beats the person added at gate 1: their words, after the proposition until their order places them
     S.append(_competition_slide(d))   # the alternatives the client could pick, and the plan to win (a placeholder when the inputs name none)
 
     # 9. Territories
     for t in c.get("territories", []):
         S.append(_slide("territory", f"Territory: {t['name']}",
                         [{"kind": "statement", "text": t["thought"], "basis": "creative"},
-                         {"kind": "kv", "items": [["Why it fits", t["why"]], ["Mood", t["mood"]], ["Risks", t["risks"]]], "basis": "creative"},
-                         {"kind": "sketch", "text": t["sketch"], "basis": "creative"}],
+                         {"kind": "kv", "items": [["Why it fits", t["why"]]] + [[k, t[f]] for k, f in (("Mood", "mood"), ("Risks", "risks")) if t.get(f)] + _carried_rows(t),
+                          "basis": "creative"},
+                         *([{"kind": "sketch", "text": t["sketch"], "basis": "creative"}] if _own_sketch(t) else [])],
                         claims=[{"text": t["thought"], "refs": [], "basis": "creative"}], status="drafted",
-                        visual={"kind": "image_prompt", "prompt": f"Mood frame for '{t['name']}': {t['mood']}", "status": "illustrative, not final"},
-                        label=f"Territory {t['name']}"))
+                        visual={"kind": "image_prompt", "prompt": f"Mood frame for '{t['name']}': {t.get('mood') or _own_sketch(t) or t['thought']}", "status": "illustrative, not final"},
+                        label=f"Territory {t['name']}", slots=(pictures.get("territory") or {}).get(t["id"])))
     if c.get("territories"):
         rk = c.get("ranking") or {}
         names = {t["id"]: t["name"] for t in c["territories"]}
         named = lambda txt: re.sub(r"\b(" + "|".join(map(re.escape, names)) + r")\b", lambda m: f"'{names[m.group(1)]}'", txt)
         rows = [["Territory", "Why (or why not)"]] + [[names[tid], named(rk.get("reasons", {}).get(tid, ""))] for tid in rk.get("order", [])]
         chosen = next((t for t in c["territories"] if t["id"] == c.get("chosen")), c["territories"][0])
-        S.append(_slide("territory_choice", f"We recommend '{chosen['name']}'",
-                        [{"kind": "table", "rows": rows},
-                         {"kind": "small", "text": f"Chosen by: {c.get('chosen_by', 'to confirm')}. Ranked by: {rk.get('by', 'to confirm')}.", "basis": "meta", "internal": True}],
-                        claims=[{"text": "Recommendation", "refs": [], "basis": "opinion"}], status="drafted"))
+        from . import show_work   # noqa: PLC0415
+        routes_sl = show_work.routes_slide(c, _slide) if spec.SHOW_WORK else None
+        if routes_sl is not None:   # show the work: one slide, every route in one line, the recommendation marked
+            routes_sl["blocks"] = routes_sl["blocks"] + _from_territories_block(c.get("from_territories"), c.get("territories"))
+            S.append(routes_sl)
+        else:
+            S.append(_slide("territory_choice", f"We recommend '{chosen['name']}'",
+                            [{"kind": "table", "rows": rows}] + _from_territories_block(c.get("from_territories"), c.get("territories")) +
+                            [{"kind": "small", "text": f"Chosen by: {c.get('chosen_by', 'to confirm')}. Ranked by: {rk.get('by', 'to confirm')}.", "basis": "meta", "internal": True}],
+                            claims=[{"text": "Recommendation", "refs": [], "basis": "opinion"}], status="drafted"))
 
     # 10. Idea
     if d.get("campaign_line"):
         S.append(_slide("idea", d["campaign_line"],
-                        [{"kind": "statement", "text": d["idea"]}, {"kind": "text", "text": d.get("how_it_answers", "")}],
-                        claims=[{"text": d["idea"], "refs": [], "basis": "creative"}], status="drafted"))
+                        [{"kind": "statement", "text": d["idea"]},
+                         {"kind": "text", "text": d.get("how_it_answers", ""), **(_aside("why") if str(d.get("how_it_answers") or "").strip() else {})}],
+                        claims=[{"text": d["idea"], "refs": [], "basis": "creative"}], status="drafted", slots=pictures.get("idea")))
     # 11. Executions
+    legal = legal_lines(inp) + (guardrail_lines(inp) if less_text.on() else [])
     for x in d.get("executions", []):
+        copy, took = take_legal_lines(x["copy"], legal)   # the legal line is small print on the work, never the slide's copy (UAT round 4 F28)
+        if less_text.on():   # deck-less-text: a line that clears legal review is a guardrail, not copy (UAT Brúach: printed at copy size)
+            took += [ln for ln in copy if LEGAL_REVIEW.search(str(ln))]
+            copy = [ln for ln in copy if not LEGAL_REVIEW.search(str(ln))]
+        cp = {"kind": "copy", "lines": copy, "answer": x["answer"], "basis": "creative"}
+        if less_text.on():   # the answer is the presenter's line at lean (layouts: fit.answer_notes); the legal line is always in the notes, under Also
+            cp.update({**({"answer_aside": "also"} if str(x.get("answer") or "").strip() else {}), **({"legal_lines": list(took)} if took else {})})
         S.append(_slide("execution", x["channel"][:1].upper() + x["channel"][1:],
-                        [{"kind": "text", "text": "Role: " + x["role"]},
-                         {"kind": "copy", "lines": x["copy"], "answer": x["answer"], "basis": "creative"}],
-                        claims=[{"text": " / ".join(x["copy"]), "refs": [], "basis": "creative"}], status="drafted",
-                        visual=x.get("visual"), label=f"Execution {x['channel'][:60]}"))
+                        [{"kind": "text", "text": "Role: " + x["role"]}, cp],
+                        claims=[{"text": " / ".join(copy), "refs": [], "basis": "creative"}], status="drafted",
+                        visual=x.get("visual"), label=f"Execution {x['channel'][:60]}",
+                        notes=("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else ""))
+    if spec.SHOW_WORK and d.get("campaign_line"):   # the concept on a page (deck/concept_pack.py): presented when it fits, else first in the appendix
+        from . import concept_pack   # noqa: PLC0415
+        cs = concept_pack.slide(concept_pack.build({"c": c, "d": d}), _slide)
+        if cs is not None:
+            S.append(cs)
     # 12. Channel roles
     if d.get("channel_roles"):
         rows = [["Channel", "Its one job"]] + [[r["channel"], r["role"]] for r in d["channel_roles"]]
         S.append(_slide("channel_roles", "Each channel has one job", [{"kind": "table", "rows": rows, "refs": [r["ref"] for r in reqs if r["kind"] in ("scope", "objective", "audience")]}], status="drafted",
-                        notes="Scope check: the tender lists paid social, search, programmatic, broadcast radio and video, outdoor and print."))
+                        notes="Scope check: the tender lists paid social, search, programmatic, broadcast radio and video, outdoor and print."
+                        if (profile or {}).get("buyer_order") else ""))   # a tender's own note: an agency pitch has no tender (round 3: it said so on slide 14)
 
     # 12b. Innovation and impact: what makes the plan work harder than its media list
     inn = d.get("innovation") or {}
@@ -603,12 +1259,13 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
 
     # 14. Measurement
     if d.get("measurement"):
-        base = lambda m: m.get("baseline") or "None in the brief: set before launch"
-        rows = [["What we measure", "Baseline", "How"]] + [[m["kpi"], base(m), m.get("how", "")] for m in d["measurement"]]
+        # a model may write a baseline or a KPI as a bare number (23.8): every cell and claim is text
+        base = lambda m: str(m.get("baseline") or "").strip() or "None in the brief: set before launch"
+        rows = [["What we measure", "Baseline", "How"]] + [[str(m["kpi"]), base(m), str(m.get("how") or "")] for m in d["measurement"]]
         refs = sorted({r for m in d["measurement"] for r in m.get("refs", [])})
         S.append(_slide("measurement", d.get("measurement_title") or "How we will know it worked",
                         [{"kind": "table", "rows": rows, "refs": refs + [r["ref"] for r in reqs if r["kind"] == "objective"]}],
-                        claims=[{"text": m["kpi"] + " baseline " + base(m), "refs": m.get("refs", []), "basis": m.get("basis", "sourced") if m.get("refs") else "proposal"} for m in d["measurement"]],
+                        claims=[{"text": f"{m['kpi']} baseline {base(m)}", "refs": m.get("refs", []), "basis": m.get("basis", "sourced") if m.get("refs") else "proposal"} for m in d["measurement"]],
                         status="drafted"))
     mp = _measurement_plan_slide(d, reqs)   # 14b. the plan behind the measures: baseline, target, lag, confounders
     if mp:
@@ -635,12 +1292,12 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     # 16b. Risks: presented, before the investment and the ask (the deck does not end on them)
     S.append(_risks_slide(d))
     # 17-20. Human-only
-    budget = _brief_text(inp, "budget_scope", "")
-    inv_blocks = [{"kind": "text", "text": "Budget given: " + (budget or "not given"), "refs": ["brief:budget_scope"] if budget else []}]
+    budget, bref, bnote = _budget_given(inp)
+    inv_blocks = [{"kind": "text", "text": "Budget given: " + (budget or "not given"), "refs": [bref] if budget else []}]
     inv_blocks.append({"kind": "bullets", "items": [
         {"text": _placeholder("option A", "a working split of fees, production and media", "the split, from the agency's rate card"), "human": True},
         {"text": _placeholder("option B", "a media-weighted version", "whether the client wants a lean or a heavier option"), "human": True}]})
-    S.append(_slide("investment", "Investment: options to agree", inv_blocks, status="needs_human"))
+    S.append(_slide("investment", "Investment: options to agree", inv_blocks, status="needs_human", notes=bnote))
     S.append(_slide("team", "The team you would work with",
                     [{"kind": "bullets", "items": [{"text": _placeholder(role, "a named person", "name and one-page CV"), "human": True}
                                                    for role in ["project lead", "strategic planner", "creative lead", "digital lead", "media planning and buying lead"]]}],
@@ -649,33 +1306,72 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                     [{"kind": "bullets", "items": [{"text": _placeholder("case study 1", "a comparable integrated campaign with outcomes", "which campaign, its results and a referee"), "human": True},
                                                    {"text": _placeholder("case study 2", "a second comparable integrated campaign", "which campaign, its results and a referee"), "human": True}]}],
                     status="needs_human"))
-    S.append(_slide("next_step", "What we would like to agree today",
-                    [{"kind": "bullets", "items": [{"text": f"Agree '{d['campaign_line'].rstrip('.')}' as the campaign platform" if d.get("campaign_line") else "Agree the campaign platform", "basis": "proposal"},
-                                                   {"text": _placeholder("decision date", "a date for the decision", "the date the client will decide"), "human": True}]}],
-                    status="needs_human"))
+    if spec.FINISH:   # finish fixes: a clean ask (the platform as the statement, the open questions, a date only when the inputs give one)
+        got = intake.human_fill(inp, "next_step", SUPPLY_FOR["next_step"])   # the person's own answer to the decision-date card first
+        date = (got["items"][0][0].strip() if got and got.get("items") else None) or finish.decision_date(finish.stated_text(inp, lower=False))
+        S.append(_slide("next_step", "What we would like to agree today", finish.close_blocks(d.get("campaign_line"), date, bool(gaps)),
+                        status="drafted", notes="" if date else "No decision date in the inputs: it is asked for in the appendix list, never shown as a blank."))
+    else:
+        S.append(_slide("next_step", "What we would like to agree today",
+                        [{"kind": "bullets", "items": [{"text": f"Agree '{d['campaign_line'].rstrip('.')}' as the campaign platform" if d.get("campaign_line") else "Agree the campaign platform", "basis": "proposal"},
+                                                       {"text": _placeholder("decision date", "a date for the decision", "the date the client will decide"), "human": True}]}],
+                        status="needs_human"))
     # 21. Questions
-    qs = list(dict.fromkeys(q["question"] for q in inp.open_questions if q.get("question")))
-    S.append(_slide("questions", "Questions we would settle in the first fortnight",
-                    [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in qs[:10]]}], status="from_source",
-                    notes=f"{len(qs)} open questions from the brief; {max(0, len(qs) - 10)} more in the brief itself."))
+    qs = list(dict.fromkeys(q["question"] for q in inp.open_questions if q.get("question") and not answered_question(q["question"])))   # only open ones: an answered question is settled
+    if qs:   # no open question, no slide: an empty list is not a slide (round 3: "Questions we would settle" came out with nothing under it)
+        S.append(_slide("questions", "Questions we would settle in the first fortnight",
+                        [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in qs[:LIST_ITEMS]]}], status="from_source",
+                        notes=f"{len(qs)} open questions from the brief; {max(0, len(qs) - LIST_ITEMS)} more in the brief itself." + (f"\n{_more_questions(qs)}" if len(qs) > LIST_ITEMS else "")))
 
     _fill_human_only(S, inp)   # what the person supplied (answers to supply cards, their own documents) fills what a model never invents
     meta = {"client": client, "project": project, "agency": agency, "kind": "agency", "format": fmt,
-            "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta}
+            "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta, "storyline_order": list(person.get("order") or []) if beats_mine else [],
+            "persons_lines": [t for t in (prop_title if psrc == "person" else None, persons_line) if t]}
+    if spec.FINISH:
+        meta["finish"] = fin
+    if gaps:   # brief gaps: the whole list (the slide shows the top ones; the appendix list asks every question)
+        meta["brief_gaps"] = gaps
     if isinstance(d.get("chain"), dict) and any(str(d["chain"].get(k) or "").strip() for k in CHAIN_PHRASES):
         meta["chain"] = d["chain"]   # stage d's written chain: the phrases validate.chain_links finds on the slides they name
     return _complete(S, reqs, R, inp, meta, fmt, fit, scoring=a.get("scoring") or [], messages=d.get("messages") or [], territories=c,
-                     profile=profile, rules=a.get("rules") or [])
+                     profile=profile, rules=a.get("rules") or [], production=production)
 
 
-def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, territories=None, profile=None, rules=None) -> dict:
+def _strip_ids_on_slides(S: list) -> None:
+    """No evidence id on a slide: a stage that wrote '(f_AB12CD, brief:audience, req:r6)' into a sentence (the territory text did, full-flow UAT
+    2026-11-23: 15 in the PDF) has it taken out here, at the source, so the review, the present view and every export read the same words.
+    A ``refs`` list is data and stays; only the words shown change."""
+    from .export_clean import _SKIP_KEYS, strip_ids   # noqa: PLC0415
+
+    def walk(node):
+        if isinstance(node, str):
+            return strip_ids(node)
+        if isinstance(node, list):
+            return [walk(x) for x in node]
+        if isinstance(node, dict):
+            return {k: (v if k in _SKIP_KEYS else walk(v)) for k, v in node.items()}
+        return node
+    for sl in S:
+        for k in ("title", "label"):
+            if isinstance(sl.get(k), str):
+                sl[k] = strip_ids(sl[k])
+        sl["blocks"] = walk(sl.get("blocks") or [])
+
+
+def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, territories=None, profile=None, rules=None, production=False) -> dict:
     """The work every deck kind shares once its slides exist: requirement mapping, the pitch arrangement,
     numbering, the requirement trace, the sources appendix and the scoring map. ``profile`` (a deck type)
     records ``built_from.type``; a spine profile also arranges the slides, records ``meta.profile``,
     ``meta.length`` (its limit, or the buyer's stated one) and ``meta.weights`` (the buyer's, or our default)."""
+    meta = dict(meta)
+    beat_order = meta.pop("storyline_order", None) or []   # deck-beat-editor: arrangement only, never written into the deck
+    persons_lines = meta.pop("persons_lines", None) or []   # deck-gate-edits: the person's proposition and idea line, arrangement only
     inp.built_from = intake.tier(inp)
+    if production:   # the Production project is an input too: Start and Review say "the brief, the research, Production" (UAT 2026-11-23: only run_state did)
+        inp.built_from = {**inp.built_from, "production": True}
     if profile:
         inp.built_from = {**inp.built_from, "type": profile["id"]}
+    _strip_ids_on_slides(S)
     _label_thin(S, inp)
     spine = bool(profile and profile["arrange"] == "spine")
     sketch = _sketch(inp)
@@ -694,8 +1390,29 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                      "research_doc_id": inp.research_doc_id, "coverage": inp.coverage, "built_from": inp.built_from},
             "requirements": {r["id"]: r for r in reqs}, "scoring": scoring or [], "messages": messages or [],
             "territories": territories or {}, "slides": {}, "order": []}
+    fit = clean_fit(fit)   # a recorded fit.json from before the clean, or a judge's verdict with no title, never stops the build
     if fit:
         deck["fit"] = fit
+    if spec.GRAPHICS:   # deck-graphics slices 4-5: each chart block is drawn only from ledger values of one measure and unit, else a hero,
+        from . import graphics   # noqa: PLC0415   a stat row or a table (nothing computed, no word added); the record goes in meta.graphics
+        deck["meta"]["graphics"] = {"charts": graphics.charts_pass(S, inp, R)}
+
+    if spec.LOOK_V3:   # deck-look: three brief fields the deck never showed, each on its one home slide (said once)
+        _surface_brief_fields(S, inp)
+    _scrub_planner_notes(S)   # UAT round 4: a planner's '(Once … move to …)' never on a client slide (after every slide's words are in)
+    _drop_repeated_items(S)
+    fin = meta.get("finish") if spec.FINISH else None
+    if fin is not None:   # finish fixes: the proposition against the alternative the deck rejects; bracketed slots in the deck's own words
+        from . import finish   # noqa: PLC0415
+        found = finish.contradictions(S)
+        if found:
+            fin["contradictions"] = found
+        if _long_copy_answers(S):
+            fin["long_copy"] = True
+        filled = finish.fill_brackets(S, inp, meta.get("client", ""))
+        if filled:
+            fin["brackets"] = [{"slide": t, "slot": b_, "shown": v} for t, b_, v in filled]
+        fin["market"] = "metric" if finish.metric_market(None, finish.stated_text(inp)) else "as_given"
 
     # Requirement mapping, trace and sources slides go last (they read the slides above).
     for r in reqs:
@@ -705,19 +1422,48 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                 sl["requirements"].append(r["id"])
     if spine:   # after mapping, so a slide dropped by the profile has already passed its requirements to the others
         S = _arrange_spine(S, profile, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"},
-                           routes_asked(reqs), messages or [], scoring or [], fmt, cap)
+                           routes_asked(reqs), messages or [], scoring or [], fmt, cap, production)
     elif fmt == "pitch":   # after mapping, so merged slides carry both slides' requirements
-        S = _arrange_pitch(S, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"}, routes_asked(reqs), messages or [], cap)
+        rec = profiles.recipe(profile, fmt) if profile and profiles.recipes_on() else None   # deck-types: the type's target (flag off: spec.PITCH_TARGET)
+        S = _arrange_pitch(S, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"}, routes_asked(reqs), messages or [], cap,
+                           production=production, **({"target": rec["length"]["target"], "cap": rec["length"].get("cap")} if rec else {}), fin=fin,
+                           asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()],
+                           date=_decision_of(S))
+    S = _beat_order(S, beat_order)   # deck-beat-editor: the person's order, within the beats' slots
+    # deck-gate-edits: the person's proposition (gate 1) and idea line (gate 3) are their words too, wherever a slide's title says them
+    mine = {str(t).strip() for t in persons_lines if str(t).strip()}
+    theirs = [x["title"] for x in S if str(x.get("title") or "").strip() in mine and not (x.get("beat") and x.get("person_words"))]
+    if beat_order or theirs:   # the person's storyline, recorded: the titles that are their words, which no later step rewords, and the beats' order
+        deck["meta"]["storyline"] = {"by": "the person at gate 1", "yours": [x["title"] for x in S if x.get("beat") and x.get("person_words")] + theirs,
+                                     "beats": [x["title"] for x in S if x.get("beat")]}
+    if fin is not None:   # finish fixes: a script's stage note and talk of 'the inputs' go to the speaker notes, never on a slide
+        moved = finish.annotations_to_notes(S)
+        if moved:
+            fin["annotations"] = moved
+    if spec.SHOW_WORK and fmt == "pitch" and meta.get("kind", "agency") == "agency":   # show the work: which order the story took (validate reads it)
+        from . import show_work   # noqa: PLC0415
+        deck["meta"]["show_work"] = {"mode": show_work.present_mode(profile) if spine else "pitch"}
+        moved = show_work.fit_copy(S)   # long copy: the opening lines and the sign-off on the slide, the rest in the notes
+        if moved:
+            deck["meta"]["show_work"]["copy_to_notes"] = moved
+    if spec.LOOK_V3:   # deck-look (fix 2): a sentence is said once on the presented slides
+        _say_once(S)
+    if fin is not None:   # finish fixes: no two presented slides in a row under one section band
+        from . import finish   # noqa: PLC0415
+        finish.sections(S[:next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))])
     if sketch:   # the cover says so, with a fixed label (like the DRAFT mark: no input words)
         cover = next((x for x in S if x["type"] == "title"), None)
-        if cover:
+        if cover and spec.FINISH:   # finish fixes: in the cover's notes, never on it (the DRAFT mark stays in the corner)
+            cover["notes"] = "\n\n".join([x for x in [cover.get("notes") or ""] if x.strip()] + [spec.SKETCH_LABEL])
+        elif cover:
             cover["blocks"] = cover["blocks"] + [{"kind": "small", "text": spec.SKETCH_LABEL, "basis": "meta"}]
     for i, sl in enumerate(S, 1):
         sid = f"s{i:02d}"
+        sl.pop("beat", None), sl.pop("beat_kept", None), sl.pop("person_words", None)   # the gate-1 beat a slide told: arrangement only, not the deck contract
         deck["slides"][sid] = sl
         deck["order"].append(sid)
     if reqs:
-        chunk = 14
+        chunk = TABLE_DATA_ROWS
         parts = [reqs[i:i + chunk] for i in range(0, len(reqs), chunk)]
         for i in range(len(parts)):
             _add(deck, None)  # reserve numbers first so the trace can cite later slides
@@ -727,8 +1473,12 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
             if i:
                 sl["title"] += ", continued"
             deck["slides"][deck["order"][base + i]] = sl
-    _add(deck, _sources_slide(deck, R))
+    for i, sl in enumerate(_sources_slides(deck, R)):
+        if i:
+            sl["title"] += ", continued"
+        _add(deck, sl)
     _fill_scoring(deck)
+    _scrub_planner_notes(list(deck["slides"].values()))   # the appendix slides added above too (a requirement can quote the brief)
     return deck
 
 
@@ -759,7 +1509,7 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
             continue
         blocks, claims = [], []
         if sec.get("statement"):
-            blocks.append({"kind": "statement", "text": sec["statement"], "basis": "creative" if t == "close" else None})
+            blocks.append({"kind": "statement", "text": sec["statement"], "basis": "creative" if t == "close" else "opinion"})
         if sec.get("stats"):
             items = [{"value": str(x.get("value", "")), "label": x.get("label", ""), "refs": x.get("refs", [])} for x in sec["stats"][:3]]
             blocks.append({"kind": "stats", "items": items})
@@ -789,9 +1539,10 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
                         notes="Re-run the brief tool with the company's documents as material to bring the brief in line."))
     _fill_human_only(S, inp)   # a gap the person has since answered (answer:<qid>) is sourced and presented again
     gaps = [c["text"] for c in intake.gap_questions([x["type"] for x in S if _is_gap(x)])]
-    qs = list(dict.fromkeys([q for q in i.get("open_questions") or [] if q] + [q["question"] for q in inp.open_questions if q.get("question")] + gaps))
+    qs = list(dict.fromkeys([q for q in i.get("open_questions") or [] if q] + [q["question"] for q in inp.open_questions if q.get("question") and not answered_question(q["question"])] + gaps))
     if qs:
-        S.append(_slide("questions", "Questions only the founders can answer", [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in qs[:10]]}], status="from_source"))
+        S.append(_slide("questions", "Questions only the founders can answer", [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in qs[:LIST_ITEMS]]}], status="from_source",
+                        notes=_more_questions(qs)))
     meta = {"client": client, "project": project, "agency": agency, "kind": "investor", "format": fmt,
             "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}}
     return _complete(S, reqs, R, inp, meta, fmt, fit, profile=profile)
@@ -862,11 +1613,79 @@ def _carried(slide: dict, messages: list) -> set:
     return {m["req"] for m in messages if any(p in text for p in spec.message_parts(m.get("line", "")))}
 
 
-def _shown_executions(S: list, messages: list | None) -> list:
+_FILM_TITLE = re.compile(r"(?<!\w)(?:film|films|tv|television|cinema|broadcast|bvod|video|videos|youtube|tiktok|reel|reels|\d+[- ]?(?:second|sec|s)\b)", re.I)
+
+
+def is_film_channel(name) -> bool:
+    """True when an execution's channel names moving pictures (a film, TV, video, a 15-second spot). A storyboard's frames are stills: never film."""
+    t = str(name or "")
+    return bool(_FILM_TITLE.search(t)) and "storyboard" not in t.lower()
+
+
+def drop_film(d: dict) -> dict:
+    """``d`` (stage d) without film: a deck made from a Production project shows pictures only (owner, 2026-11-23: "We don't add movies in the
+    deck. Just visuals."), so no execution and no channel role names a film. Copy of the top level, the lists filtered; ``d`` is not changed."""
+    out = dict(d)
+    if isinstance(d.get("executions"), list):
+        out["executions"] = [x for x in d["executions"] if not (isinstance(x, dict) and is_film_channel(x.get("channel")))]
+    if isinstance(d.get("channel_roles"), list):
+        out["channel_roles"] = [r for r in d["channel_roles"] if not (isinstance(r, dict) and is_film_channel(r.get("channel")))]
+    return out
+
+
+def dedupe_executions(d: dict) -> dict:
+    """``d`` (stage d) for a deck made from a Production project, without the executions that would show the same finals again: one out-of-home
+    execution (every OOH size Production made is drawn on it) and one storyboard (all its frames). A second one, and a repeated channel role,
+    goes. Copy of the top level; ``d`` is not changed."""
+    out, seen = dict(d), set()
+    if isinstance(d.get("executions"), list):
+        keep = []
+        for x in d["executions"]:
+            kind = _production_kind({"title": str(x.get("channel") or "")}) if isinstance(x, dict) else None
+            if kind in ("ooh", "storyboard"):
+                if kind in seen:
+                    continue
+                seen.add(kind)
+            keep.append(x)
+        out["executions"] = keep
+    if isinstance(d.get("channel_roles"), list):
+        rows, got = [], set()
+        for r in d["channel_roles"]:
+            key = str(r.get("channel") or "").strip().lower() if isinstance(r, dict) else None
+            if key is not None and key in got:
+                continue
+            got.add(key)
+            rows.append(r)
+        out["channel_roles"] = rows
+    return out
+
+
+def _production_kind(x: dict) -> str | None:
+    """What Production's finals would fill an execution slide with: ``storyboard``, a group of finals (``keyvisual``, ``sizes``, ``product``) or a
+    channel (``ooh``, ``social``, ``print``, ``display``); None when none of its pictures can."""
+    from . import images   # noqa: PLC0415  (late: images imports assemble's helpers)
+    title = str(x.get("title") or "")
+    ch = images.execution_channel(title)
+    if ch == "film":
+        return "storyboard" if "storyboard" in title.lower() else None
+    return images.execution_group(title) or (ch if ch in ("ooh", "social", "print", "display") else None)
+
+
+def _shown_executions(S: list, messages: list | None, production: bool = False) -> list:
     """The executions a pitch presents: at most spec.PITCH_EXECUTIONS of the core (not optional) ones,
-    greedily those that carry the most mandated messages not yet carried, kept in story order."""
+    greedily those that carry the most mandated messages not yet carried, kept in story order. A deck spun off from a Production project
+    (``production``) presents first the executions its finals can fill (up to spec.PITCH_PRODUCTION_EXECUTIONS), then the greedy rest."""
     execs = [x for x in S if x["type"] == "execution"]
     core = [x for x in execs if not re.search(spec.OPTIONAL, str(x["blocks"][0].get("text", "")))]
+    if production:
+        fill, seen = [], set()
+        for x in core:   # one execution of each kind: a second 'Out of home' shows the same finals again
+            kind = _production_kind(x)
+            if kind and kind not in seen and len(fill) < spec.PITCH_PRODUCTION_EXECUTIONS:
+                seen.add(kind)
+                fill.append(x)
+        if fill:
+            return fill
     shown, covered = [], set()   # greedily the executions that carry the most mandated messages not yet carried
     for _ in range(min(spec.PITCH_EXECUTIONS, len(core))):
         pool = [i for i in range(len(core)) if all(core[i] is not y for y in shown)]   # by identity: equal slides are still two
@@ -877,6 +1696,18 @@ def _shown_executions(S: list, messages: list | None) -> list:
     return shown
 
 
+def _work_first(S: list, shown: list) -> list:
+    """Show the work: the executions a pitch presents, the hero first (the first shown), then the others whose copy fits a slide before
+    any long one (over COPY_LONG words: a long script or a question-and-answer notice ran off its slide in the re-rendered decks); another
+    core execution with short copy may take a long one's place. At most spec.PITCH_EXECUTIONS."""
+    if not shown:
+        return []
+    core = [x for x in S if x["type"] == "execution" and not re.search(spec.OPTIONAL, str((x["blocks"] or [{}])[0].get("text", "")))]
+    rest = list(shown[1:]) + [x for x in core if all(x is not y for y in shown)]
+    rest.sort(key=lambda x: _copy_words(x) > COPY_LONG)   # stable: the greedy order among the short ones, then the long ones
+    return [shown[0]] + rest[:spec.PITCH_EXECUTIONS - 1]
+
+
 def _shown_charts(S: list, supported: set | None) -> list:
     """The charts a pitch presents: the first, plus any the fit judge found supported, up to spec.PITCH_CHARTS."""
     charts = [x for x in S if x["type"] == "chart"]
@@ -884,29 +1715,61 @@ def _shown_charts(S: list, supported: set | None) -> list:
     return shown_charts[:spec.PITCH_CHARTS]
 
 
-def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messages: list | None = None, limit: int | None = None) -> list:
+#: _arrange_pitch's target when no recipe gives one: spec.PITCH_TARGET, read at call time (a test may set it).
+_SPEC_TARGET = object()
+
+
+def _decision_of(S: list) -> str | None:
+    """The decision date the clean ask shows (finish.close_blocks wrote it as 'A decision by <date>.'), or None."""
+    ask = next((x for x in S if x["type"] == "next_step"), None)
+    for b in (ask or {}).get("blocks") or []:
+        for i in b.get("items") or []:
+            m = re.match(r"A decision by (.+)\.$", str(i.get("text") if isinstance(i, dict) else i))
+            if m:
+                return m.group(1)
+    return None
+
+
+def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messages: list | None = None, limit: int | None = None,
+                   target=_SPEC_TARGET, production: bool = False, cap=_SPEC_TARGET, fin: dict | None = None, asks: list | None = None,
+                   date: str | None = None) -> list:
     """The agency pitch: the presented story (merges applied, team before the ask), an Appendix
     divider, then the backup in story order. Numbering, the trace and footnotes follow this order.
     One recommended idea by default; as many routes as the brief asks for when it asks (routes);
     the presented executions are the ones that carry the most mandated messages (messages). ``limit``
-    (a stated limit or a sketch's) moves the least needed slides behind the divider until the story fits (_trim)."""
+    (a stated limit or a sketch's) moves the least needed slides behind the divider until the story fits (_trim). ``target`` (deck-types:
+    the type's recipe, profiles.recipe; None for no target) replaces spec.PITCH_TARGET for the soft target's cheap moves."""
     by_type = lambda t: next((x for x in S if x["type"] == t), None)
-    for keep, into, title in spec.PITCH_MERGES:
-        k, m = by_type(keep), by_type(into)
+    early = []
+    if fin is not None:   # finish fixes: a slide that is all 'To supply' (team, case studies, the investment split, unnamed alternatives) never
+        from . import finish   # noqa: PLC0415   takes a presented place: it waits in the appendix's To supply part, before any merge
+        early = [x for x in S if finish.placeholder_only(x) and x["type"] in ("team", "credentials", "investment", "competition", "risks")]
+        S = [x for x in S if all(x is not y for y in early)]
+    for keep, into, title in spec.PITCH_MERGES + (spec.PITCH_MERGES_V3 if spec.LOOK_V3 else ()):
+        if production and into == "execution":   # an execution that Production's pictures fill keeps its own slide: a merged one drew none of them
+            continue
+        if spec.SHOW_WORK and into in ("execution", "next_step"):
+            continue   # show the work: the hero execution and the ask keep their own slides (the channel table and the money are backup)
+        k = by_type(keep)
+        m = (_shown_executions(S, messages)[:1] or [None])[0] if into == "execution" else by_type(into)   # the first PRESENTED execution
+        if k and m and keep == "measurement" and into == "guardrails" and _measure_lines(k) + _measure_lines(m) > MEASURE_GUARD_MAX:
+            continue   # UAT round 4 F30 (owner: split, never shrink or move to notes): a full table and a long list are two slides
+        if fin is not None and into == "execution" and m is not None and _copy_words(m) > COPY_LONG:
+            continue   # finish fixes: a long script keeps a slide of its own (merged under the channel table it ran off the slide)
         if k and m:
-            k["title"], k["label"] = title, title[:80]
-            k["blocks"] = k["blocks"] + [{**b, "title": b.get("title") or m["title"]} if b["kind"] == "bullets" else b for b in m["blocks"]]
-            k["claims"] += m["claims"]
-            k["requirements"] += [r for r in m["requirements"] if r not in k["requirements"]]
-            if m["status"] == "needs_human":
-                k["status"] = "needs_human"
-            if m.get("supplied"):   # what the person supplied to the absorbed slide still counts as supplied on the merged one
-                ks = k.get("supplied")
-                k["supplied"] = ({**ks, "refs": sorted(set(ks.get("refs") or []) | set(m["supplied"].get("refs") or []))} if ks else dict(m["supplied"]))
+            _merge(k, m, title)
             S = [x for x in S if x is not m]
-    shown = _shown_executions(S, messages)
+    shown = _shown_executions(S, messages, production)
     shown_charts = _shown_charts(S, supported)
+    target = spec.PITCH_TARGET if target is _SPEC_TARGET else target
+    if spec.SHOW_WORK and not _person_storyline(S):   # show the work: the agency order, the idea and at least two executions in the first ten
+        from . import show_work   # noqa: PLC0415   (deck/show_work.py); a storyline the person set at gate 1 keeps its own beats instead
+        story, backup = show_work.agency_story(S, _work_first(S, shown), limit or target or spec.PITCH_TARGET, routes)
+        backup = [x for x in backup if x["type"] != "appendix"]
+        return _close_pitch(story, backup, early, fin, asks, date)
     keep = {id(x) for x in shown_charts + shown}   # by identity: two slides can hold equal content
+    keep |= {id(x) for x in S if x.get("beat") and x.get("beat_kept")}   # deck-beat-editor: a beat in the person's storyline is presented
+    keep |= {id(x) for x in S if x.get("role") == "brief_gaps"}   # brief gaps: presented, never moved behind the divider or trimmed
     if routes > 1:   # the client asked to see that many routes: present them, in the ranking's order
         keep |= {id(x) for x in [x for x in S if x["type"] == "territory"][:routes]}
     back = lambda x: ((x["type"] in spec.PITCH_APPENDIX_TYPES and id(x) not in keep) or (x["type"] in ("chart", "execution") and id(x) not in keep) or _is_gap(x))
@@ -915,25 +1778,408 @@ def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messa
     if team in story and inv in story and story.index(team) > story.index(inv):
         story.remove(team)
         story.insert(story.index(inv), team)
-    story, backup = _trim(S, story, backup, limit)
-    if not backup:
+    if fin is not None:   # finish fixes: two spine slides that say the same thing are one (the other waits in the backup)
+        for kept, gone in finish.repeats(story):
+            story.remove(gone)
+            backup.append(gone)
+            finish.merge_repeat(kept, gone)
+            fin.setdefault("repeats", []).append({"kept": kept["type"], "moved": gone["type"]})
+    story, backup = _trim(S, story, backup, limit, order=spec.TRIM_ORDER_FINISH if fin is not None else None)
+    supply = list(early)
+    if spec.LOOK_V3 and not limit and target is not None:   # deck-look step 5: a soft target by cheap moves only (a stated limit keeps _trim, above)
+        story, backup, more = _to_target(S, story, backup, target, keep)
+        supply += more
+    if fin is not None:   # finish fixes: the places the placeholders left go to the next-best content (the audience, the alternatives, the work)
+        story, backup = _fill_story(S, story, backup, limit or target, keep)
+    cap = spec.PITCH_CAP if cap is _SPEC_TARGET else cap
+    if spec.LOOK_V3 and not limit and cap is not None and len(story) > cap:   # UAT round 4 F29: the type's cap holds (folds first, then moves)
+        story, backup = _to_cap(S, story, backup, cap, keep)
+    return _close_pitch(story, backup, supply, fin, asks, date)
+
+
+def _person_storyline(S: list) -> bool:
+    """True when the person set the storyline at gate 1 (deck-beat-editor): their beats then hold the presented order and the agency order
+    of show the work (deck/show_work.py) stands aside, so the beat editor's choices are never moved behind the divider."""
+    return any(x.get("beat_kept") or x.get("type") == "person_beat" for x in S)
+
+
+def _close_pitch(story: list, backup: list, supply: list, fin: dict | None, asks: list | None, date: str | None) -> list:
+    """The end of a pitch's arrangement: the client's asks as one appendix list, the 'To supply' part, and the Appendix divider before
+    the backup. ``supply``: the placeholder slides that wait for a person."""
+    supply = list(supply)
+    asks_slide = None
+    if fin is not None:
+        from . import finish   # noqa: PLC0415
+    if fin is not None and spec.FINISH:   # the ask is clean: what only the client can give is one tidy appendix list, never a line on the close
+        qs = finish.client_asks(asks or [], supply, date)
+        if qs:
+            shown, rest = qs[:spec.CLIENT_ASKS_MAX], qs[spec.CLIENT_ASKS_MAX:]
+            asks_slide = _slide("questions", spec.CLIENT_ASKS_TITLE, [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in shown]}],
+                                status="from_source", notes="What only the client can give: the brief's open questions, what the To supply slides wait "
+                                                            "for from the client, and the decision date when the inputs give none."
+                                                            + ("\nAlso:\n" + "\n".join(f"- {q}" for q in rest) if rest else ""))
+            asks_slide["role"] = "client_asks"
+            fin["client_asks"] = len(qs)
+    if not backup and not supply and asks_slide is None:
         return story
     divider = _slide("appendix", "Appendix", [{"kind": "text", "text": "Backup for questions: everything this presentation rests on."}], status="from_source")
-    return story + [divider] + backup
+    if asks_slide is not None:
+        backup = backup + [asks_slide]
+        if supply:
+            fin["supply"] = [x["type"] for x in supply]
+            supply = [_slide("appendix", spec.TO_SUPPLY_TITLE, [{"kind": "text", "text": spec.TO_SUPPLY_TEXT}], status="from_source")] + supply
+    elif supply and fin is not None:   # finish fixes: one short presented line keeps the gaps in view (never an agency note)
+        ask = next((x for x in reversed(story) if x["type"] in ("next_step", "ask", "close", "investment")), None) or story[-1]
+        bl = next((b for b in ask["blocks"] if b["kind"] == "bullets"), None)
+        line = finish.supply_line(supply)   # the ask keeps its own labelled placeholders (the decision date): validate's placeholder rule
+        if bl is not None:
+            bl["items"] = list(bl["items"]) + [{"text": line, "basis": "meta"}]
+        else:
+            ask["blocks"] = ask["blocks"] + [{"kind": "text", "text": line, "basis": "meta"}]
+        fin["supply"] = [x["type"] for x in supply]
+        supply = [_slide("appendix", spec.TO_SUPPLY_TITLE, [{"kind": "text", "text": spec.TO_SUPPLY_TEXT}], status="from_source")] + supply
+    elif supply:   # the 'To supply' part: last in the appendix, and counted on the close of a review build (Q6) so no gap is buried
+        ask = next((x for x in reversed(story) if x["type"] in ("investment", "ask", "close", "next_step")), None)
+        if ask is not None:
+            ask["blocks"] = ask["blocks"] + [{"kind": "small", "text": f"To supply: {len(supply)} slide{'s' if len(supply) != 1 else ''} in the appendix",
+                                              "basis": "meta", "internal": True}]
+        supply = [_slide("appendix", spec.TO_SUPPLY_TITLE, [{"kind": "text", "text": spec.TO_SUPPLY_TEXT}], status="from_source")] + supply
+    return story + [divider] + backup + supply
 
 
-def _trim(S: list, story: list, backup: list, limit: int | None) -> tuple:
+#: deck-look step 5: the absorbed blocks that can carry the absorbed slide's title as their heading (a bullets list's title, a card's,
+#: a kv or text block's title as its kicker). The first headless one takes it.
+_HEADED = ("bullets", "text", "statement", "kv", "card")
+
+
+def _merge(k: dict, m: dict, title) -> None:
+    """Merge slide ``m`` into ``k`` in place (spec.PITCH_MERGES rows). ``title`` a string: the merged slide takes it and every absorbed
+    bullets block is headed by ``m``'s title (as before). ``title`` None (deck-look, spec.PITCH_MERGES_V3): ``k`` keeps its own title
+    verbatim; ``m``'s title heads the first headless absorbed block that can carry a heading, else it goes to ``k``'s notes, so it is
+    never said twice and never lost; ``m``'s notes join ``k``'s and ``k.merged`` records what was absorbed (its picture follows it:
+    spec.picture_of). Claims, requirements, the needs-a-person status and what a person supplied carry over in both modes."""
+    if title is not None:
+        k["title"], k["label"] = title, title[:80]
+        k["blocks"] = k["blocks"] + [{**b, "title": b.get("title") or m["title"]} if b["kind"] == "bullets" else b for b in m["blocks"]]
+    else:
+        put, add = False, []
+        for b in m["blocks"]:
+            if not put and b["kind"] in _HEADED and not b.get("title") and str(m.get("title") or "").strip():
+                b, put = {**b, "title": m["title"]}, True
+            add.append(b)
+        k["blocks"] = k["blocks"] + add
+        vis = m.get("visual") or {}
+        shown = [f"Image prompt ({vis.get('status', 'illustrative')}): {vis.get('prompt', '')}"] if vis.get("kind") == "image_prompt" else []   # the absorbed slide's picture brief, in the notes
+        extra = [x for x in ([] if put else [f"Merged here from the slide '{m['title']}'."]) + shown + [m.get("notes") or ""] if str(x).strip()]
+        if extra:
+            k["notes"] = "\n\n".join([x for x in [k.get("notes") or ""] if x.strip()] + extra)
+        k["merged"] = list(k.get("merged") or []) + [{"type": m["type"], "title": m["title"]}]
+        if m.get("slots") and not k.get("slots"):
+            k["slots"] = m["slots"]
+    k["claims"] += m["claims"]
+    k["requirements"] += [r for r in m["requirements"] if r not in k["requirements"]]
+    if m["status"] == "needs_human":
+        k["status"] = "needs_human"
+    if m.get("supplied"):   # what the person supplied to the absorbed slide still counts as supplied on the merged one
+        ks = k.get("supplied")
+        k["supplied"] = ({**ks, "refs": sorted(set(ks.get("refs") or []) | set(m["supplied"].get("refs") or []))} if ks else dict(m["supplied"]))
+
+
+def _sentence_keys(text) -> list:
+    """The sentences of a text as comparison keys (lower case, punctuation gone), those of four words or more (validate's repeated_line)."""
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+", str(text or "")):
+        key = re.sub(r"\W+", " ", sent.lower()).strip()
+        if len(key.split()) >= 4:
+            out.append(key)
+    return out
+
+
+def _split_said(text, said: dict) -> tuple:
+    """``(kept, moved, first)``: the sentences of ``text`` an earlier slide already said (by ``_sentence_keys``) apart from the rest, each
+    verbatim and in order. ``first`` is the earliest slide that said one of them (None when none was said). A sentence under four words is
+    never 'said' (no key), so it always stays."""
+    kept, moved, first = [], [], None
+    for sent in re.split(r"(?<=[.!?])\s+", str(text or "").strip()):
+        if not sent:
+            continue
+        hit = [said[k] for k in _sentence_keys(sent) if k in said]
+        if hit:
+            moved.append(sent)
+            first = min([first, *hit]) if first is not None else min(hit)
+        else:
+            kept.append(sent)
+    return " ".join(kept), moved, first
+
+
+def _say_once(S: list) -> None:
+    """deck-look (fix 2, Q13): no sentence is said twice on the presented slides (the story, before the Appendix divider). In story order,
+    only the REPEATED SENTENCES move, never the line or block around them: an idea title keeps its sentences no earlier slide said, and only
+    when none is left does it lead with its own stage text (its first statement becomes its title, so the idea says what it is); a copy
+    line keeps its new sentences ("Every drop has a story. Book your free leak check at lumen.ie today." keeps the call to action), a line
+    left empty leaves, and a block left with no line leaves the slide. What leaves goes to the slide's notes verbatim, after
+    spec.SAID_ONCE_NOTE, so no word is lost and none is written. A slide left with nothing else keeps its own layout rules (a statement
+    layout needs no second sentence)."""
+    end = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
+    said: dict = {}
+    said_words: list = []   # finish fixes: (slide number, content words) of every sentence said so far, for a near-repeat
+    keep = lambda sl, lines: sl.__setitem__("notes", "\n\n".join([x for x in [sl.get("notes") or ""] if x.strip()] + lines))
+    if spec.FINISH:
+        from . import finish   # noqa: PLC0415
+    for n, sl in enumerate(S[:end], 1):
+        moved = []
+        if sl["type"] == "idea":
+            rest, gone, first = _split_said(sl["title"], said)
+            if gone:
+                st = next((b for b in sl["blocks"] if b["kind"] == "statement" and str(b.get("text") or "").strip()), None)
+                if rest.strip():
+                    moved.append(f"{spec.SAID_ONCE_NOTE.format(n=first)} {' '.join(gone)}")
+                    sl["title"] = rest
+                elif st is not None:
+                    moved.append(f"{spec.SAID_ONCE_NOTE.format(n=first)} {sl['title']}")
+                    sl["title"] = str(st["text"]).strip()
+                    sl["blocks"] = [b for b in sl["blocks"] if b is not st]
+        out = []
+        for b in sl["blocks"]:
+            if b["kind"] == "copy" and b.get("lines"):
+                lines, gone, first = [], [], None
+                for ln in b["lines"]:
+                    rest, g, f = _split_said(ln, said)
+                    if g:
+                        gone += g
+                        first = f if first is None else min(first, f)
+                        if rest.strip():
+                            lines.append(rest)
+                    else:
+                        lines.append(ln)
+                if gone:
+                    whole = not lines
+                    moved.append(f"{spec.SAID_ONCE_NOTE.format(n=first)} " + " / ".join(gone) + (f" ({b['answer']})" if whole and b.get("answer") else ""))
+                    if whole:
+                        continue
+                    b = {**b, "lines": lines}
+            elif spec.FINISH and sl["type"] != "title" and n > 1 and not b.get("human") and not b.get("internal"):
+                b, note = _say_once_block(b, said, said_words, finish)
+                if note:
+                    moved.append(note)
+                if b is None:
+                    continue
+            out.append(b)
+        if spec.FINISH and not [b for b in out if _has_words(b)] and [b for b in sl["blocks"] if _has_words(b)]:
+            out, moved = sl["blocks"], [m for m in moved if not m.startswith(spec.SAID_ONCE_NOTE.split("{")[0])]   # never empty a slide
+        sl["blocks"] = out
+        if moved:
+            keep(sl, moved)
+        if spec.FINISH:
+            for t in [sl["title"]] + [str(b.get(k) or "") for b in sl["blocks"] for k in ("text", "from", "to")] + \
+                     [str(i.get("text", "")) if isinstance(i, dict) else " ".join(map(str, i)) if isinstance(i, (list, tuple)) else str(i)
+                      for b in sl["blocks"] for i in b.get("items") or []]:
+                for sent in re.split(r"(?<=[.!?])\s+", str(t or "")):
+                    w = finish.words(sent)
+                    if len(w) >= 4:
+                        said_words.append((n, w))
+        for t in [sl["title"]] + [str(b.get(k) or "") for b in sl["blocks"] for k in ("text", "from", "to")] + \
+                 [str(x) for b in sl["blocks"] for x in b.get("lines") or []] + \
+                 [str(i.get("text", "")) if isinstance(i, dict) else " ".join(map(str, i)) if isinstance(i, (list, tuple)) else str(i) for b in sl["blocks"] for i in b.get("items") or []]:
+            for k in _sentence_keys(t):
+                said.setdefault(k, n)
+
+
+#: finish fixes: copy (its lines and its closing answer) longer than this many words is long: its answer becomes a line of its own the
+#: fit ladder may move to the notes, and it is never merged under the channel table.
+COPY_LONG = 75
+
+
+def _copy_words(sl: dict) -> int:
+    """The words of a slide's copy: its lines and its closing answer."""
+    return sum(len(str(x).split()) for b in sl["blocks"] if b["kind"] == "copy" for x in list(b.get("lines") or []) + [b.get("answer") or ""])
+
+
+def _long_copy_answers(S: list) -> int:
+    """finish fixes: in an execution whose copy is long (COPY_LONG), the closing answer (why the piece works) leaves the copy frame for a
+    line of its own after it, verbatim, so the frame holds the script and the fit ladder can move that line to the notes. Returns how many."""
+    n = 0
+    for sl in S:
+        if sl["type"] != "execution" or _copy_words(sl) <= COPY_LONG:
+            continue
+        out = []
+        for b in sl["blocks"]:
+            if b["kind"] == "copy" and str(b.get("answer") or "").strip():
+                out += [{**b, "answer": ""}, {"kind": "small", "text": str(b["answer"]).strip(), "basis": b.get("basis", "creative")}]
+                n += 1
+            else:
+                out.append(b)
+        sl["blocks"] = out
+    return n
+
+
+def _has_words(b: dict) -> bool:
+    """A block that shows words: text, lines, items or rows."""
+    return bool(str(b.get("text") or "").strip() or b.get("lines") or b.get("items") or b.get("rows") or b.get("from") or b.get("chart"))
+
+
+def _say_once_block(b: dict, said: dict, said_words: list, finish) -> tuple:
+    """finish fixes (said once, extended): ``(block or None, note)``. The sentences of a text block, and the items of a list, that an earlier
+    presented slide already said (the same sentence, or 85% of its words) leave for the notes, verbatim; a block left with nothing leaves.
+    A person's placeholder, an internal note, copy, tables and charts are not touched; a list keeps its first item."""
+    k = b["kind"]
+    if k in ("text", "statement", "small", "callout", "quote", "card") and str(b.get("text") or "").strip() \
+            and not str(b["text"]).startswith(spec.PLACEHOLDER_PREFIX) and b.get("basis") != "meta":
+        kept, gone, first = [], [], None
+        for sent in re.split(r"(?<=[.!?])\s+", str(b["text"]).strip()):
+            hit = finish.sentence_said(sent, said, said_words)
+            if hit is None:
+                kept.append(sent)
+            else:
+                gone.append(sent)
+                first = hit if first is None else min(first, hit)
+        if not gone:
+            return b, ""
+        note = f"{spec.SAID_ONCE_NOTE.format(n=first)} {' '.join(gone)}"
+        return ({**b, "text": " ".join(kept)} if kept else None), note
+    if k == "bullets" and b.get("items"):
+        items, gone, first = [], [], None
+        for i, it in enumerate(b["items"]):
+            t = str(it.get("text", "")) if isinstance(it, dict) else str(it)
+            hit = None if (i == 0 or (isinstance(it, dict) and (it.get("human") or it.get("basis") == "meta"))) else finish.sentence_said(t, said, said_words)
+            if hit is None:
+                items.append(it)
+            else:
+                gone.append(t)
+                first = hit if first is None else min(first, hit)
+        if not gone:
+            return b, ""
+        return {**b, "items": items}, f"{spec.SAID_ONCE_NOTE.format(n=first)} " + " / ".join(gone)
+    return b, ""
+
+
+def _unfilled(x: dict) -> bool:
+    """A placeholder slide still waiting for a person: needs_human, and every item and text it shows is a labelled placeholder (a
+    competition, risks, team or credentials slide nobody has filled). One sourced line on it and it is not unfilled."""
+    if x["status"] != "needs_human":
+        return False
+    seen = False
+    for b in x["blocks"]:
+        for i in b.get("items") or []:
+            seen = True
+            if not (isinstance(i, dict) and i.get("human")):
+                return False
+        if str(b.get("text") or "").strip():
+            seen = True
+            if not (b.get("human") or str(b["text"]).strip().startswith(spec.PLACEHOLDER_PREFIX)):
+                return False
+    return seen
+
+
+def _to_target(S: list, story: list, backup: list, target: int, keep: set) -> tuple:
+    """Bring a pitch's presented story toward ``target`` slides by the cheap moves only, in order, one slide at a time and only while it
+    is longer (design.length.order): an unfilled placeholder slide (``_unfilled``) to the 'To supply' part, then a thin slide
+    (``layouts.is_thin``: a one-row table, a one-step timeline) to the backup. Types in spec.TARGET_KEEPS, routes the client asked
+    to see and the presented executions and charts (``keep``) never move. Nothing is trimmed past that, reworded or dropped: a story
+    still over the target stays so (the target is soft, PITCH_CAP only advisory). Returns ``(story, backup, supply)``."""
+    from . import layouts   # late: layouts imports spec, not this module
+    story, backup, supply = list(story), list(backup), []
+    movable = lambda x: x["type"] not in spec.TARGET_KEEPS and id(x) not in keep
+    for test, dest in ((_unfilled, supply), (lambda x: layouts.is_thin(x["blocks"]), backup)):
+        for x in [y for y in story if movable(y) and test(y)]:
+            if len(story) <= target:
+                break
+            story.remove(x)
+            dest.append(x)
+    at = {id(x): i for i, x in enumerate(S)}
+    return story, sorted(backup, key=lambda x: at.get(id(x), len(S))), supply
+
+
+#: UAT round 4 F30, owner 2026-11-24 ("Go with your recommendation"): measurement takes the guardrails list only while the two hold at most
+#: this many lines together (table data rows plus list items). The UAT slide held 6 rows beside 8 items, drew at no_fit and small: past
+#: this they stay two slides, each counted toward the cap (and the cap's folds and moves still apply).
+MEASURE_GUARD_MAX = 8
+
+
+def _measure_lines(sl: dict) -> int:
+    """The lines a slide's tables (data rows, header aside) and lists (items) hold."""
+    n = 0
+    for b in sl.get("blocks") or []:
+        if b.get("kind") == "table":
+            n += max(0, len(b.get("rows") or []) - 1)
+        elif isinstance(b.get("items"), list):
+            n += len(b["items"])
+    return n
+
+
+#: UAT round 4 F29: what a pitch over its type's cap folds first (kept slide, absorbed slide), in order and only while it is over: each pair
+#: says one thing twice over two slides. The absorbed slide's words, requirements and notes join the kept one (_merge, title None).
+CAP_FOLDS = (("measurement", "measurement_plan"), ("investment", "timeline"), ("channel_roles", "innovation"))
+#: Then, while still over, the least needed slide of these types moves behind the divider (the backup keeps the built order).
+CAP_TRIM_ORDER = ("process", "guardrails", "competition", "risks", "channel_roles", "innovation", "timeline", "upside", "gtm", "product",
+                  "credentials", "measurement_plan", "measurement")
+
+
+def _to_cap(S: list, story: list, backup: list, cap: int, keep: set) -> tuple:
+    """Hold a pitch with no stated limit to its type's cap (UAT round 4 F29: 19 presented slides where Start promised 'about 10, usually at
+    most 12'): fold the CAP_FOLDS pairs, then move the CAP_TRIM_ORDER types behind the divider, one slide at a time and only while the story
+    is longer than ``cap``. The story's spine (spec.TARGET_KEEPS), the routes the client asked to see and the presented executions and charts
+    (``keep``) never move, so a story of only those stays over the cap (validate: pitch_cap still warns). Nothing is reworded or dropped."""
+    story, backup = list(story), list(backup)
+    for k_t, m_t in CAP_FOLDS:
+        if len(story) <= cap:
+            break
+        k = next((x for x in story if x["type"] == k_t), None)
+        m = next((x for x in story if x["type"] == m_t and x is not k and id(x) not in keep), None)
+        if k is not None and m is not None:
+            _merge(k, m, None)
+            story = [x for x in story if x is not m]
+    movable = lambda x: x["type"] not in spec.TARGET_KEEPS and id(x) not in keep   # noqa: E731
+    for t in CAP_TRIM_ORDER:
+        for x in [y for y in reversed(story) if y["type"] == t and movable(y)]:
+            if len(story) <= cap:
+                break
+            story.remove(x)
+            backup.append(x)
+    at = {id(x): i for i, x in enumerate(S)}
+    return story, sorted(backup, key=lambda x: at.get(id(x), len(S)))
+
+
+#: finish fixes: the slides a presented place goes to when a placeholder leaves it, best first (the reviewed decks that won showed the
+#: audience, the alternatives and the work in their first ten). Executions: the presented ones first.
+FILL_ORDER = ("audience", "competition", "execution", "channel_roles", "chart", "measurement", "risks")
+
+
+def _fill_story(S: list, story: list, backup: list, size: int | None, keep: set) -> tuple:
+    """finish fixes: bring a presented story shorter than ``size`` back up to it from the backup, best content first (FILL_ORDER), never a
+    placeholder; each slide returns to its place in the built order. ``(story, backup)``."""
+    from . import finish   # noqa: PLC0415
+    if not size or len(story) >= size:
+        return story, backup
+    story, backup = list(story), list(backup)
+    at = {id(x): i for i, x in enumerate(S)}
+    for t in FILL_ORDER:
+        cands = [x for x in backup if x["type"] == t and not finish.placeholder_only(x) and not _unfilled(x) and id(x) in at]
+        cands.sort(key=lambda x: (id(x) not in keep, at[id(x)]))
+        for x in cands:
+            if len(story) >= size:
+                break
+            backup.remove(x)
+            pos = next((i for i, y in enumerate(story) if at.get(id(y), -1) > at[id(x)]), len(story))
+            story.insert(pos, x)
+        if len(story) >= size:
+            break
+    return story, backup
+
+
+def _trim(S: list, story: list, backup: list, limit: int | None, order: tuple | None = None, keep: set | None = None) -> tuple:
     """Hold a presented story to ``limit`` slides: while it is longer, the last slide of the first type in
     spec.TRIM_ORDER that the story holds moves behind the divider (the backup keeps the built order). A story
-    with nothing left to move stays over the limit, and pitch_length says so. Nothing is reworded or dropped."""
+    with nothing left to move stays over the limit, and pitch_length says so. Nothing is reworded or dropped. A slide in ``keep`` (by
+    identity: show the work's idea and first executions) never moves."""
     if not limit:
         return story, backup
     story, backup = list(story), list(backup)
     while len(story) > limit:
-        for t in spec.TRIM_ORDER:
-            hit = [x for x in story if x["type"] == t]
+        for t in order or spec.TRIM_ORDER:
+            hit = [x for x in story if x["type"] == t and not x.get("beat_kept") and id(x) not in (keep or ())]   # a beat in the person's storyline stays (deck-beat-editor)
             if hit:
-                story.remove(hit[-1])
+                story = [y for y in story if y is not hit[-1]]   # by identity: two slides can hold equal content
                 backup.append(hit[-1])
                 break
         else:
@@ -1047,7 +2293,7 @@ def _slide_rank(slide: dict, scoring: list) -> int | None:
     return _criteria_rank(slide["type"], scoring)
 
 
-def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, messages: list, scoring: list, fmt: str, limit: int | None = None) -> list:
+def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, messages: list, scoring: list, fmt: str, limit: int | None = None, production: bool = False) -> list:
     """Order and filter slides by a profile. Slides of a type outside ``spine`` and ``appendix`` are dropped
     (a requirement that only they answered is then reported by requirement_map, at the profile's level).
     The presented story follows the spine order (a repeated type keeps its built order); the types in
@@ -1060,9 +2306,12 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
     (a ``criterion_answer`` slide), the slides whose types answer that criterion (_criteria_rank) go behind the divider in a pitch (the answer is the
     criterion's presented slide; spec.ANSWER_KEEPS never move)."""
     spine, appx = profile["spine"], set(profile.get("appendix") or [])
-    S = [x for x in S if x["type"] in spine or x["type"] in appx]
     pitch = fmt == "pitch"
-    keep = {id(x) for x in _shown_charts(S, supported) + _shown_executions(S, messages)}
+    concept_ok = bool(spec.SHOW_WORK and pitch and _present_mode(profile))   # the concept page: only a type that takes the agency order
+    S = [x for x in S if x["type"] in spine or x["type"] in appx or x["type"] == "person_beat"   # a beat the person added is in every type's story
+         or (concept_ok and x["type"] == "concept")]
+    keep = {id(x) for x in _shown_charts(S, supported) + _shown_executions(S, messages, production)}
+    keep |= {id(x) for x in S if x.get("beat") and x.get("beat_kept")}   # deck-beat-editor: a beat in the person's storyline is presented
     if routes > 1:
         keep |= {id(x) for x in [x for x in S if x["type"] == "territory"][:routes]}
     answered = {x["criterion"] for x in S if x.get("criterion") and x.get("status") != "needs_human"}   # criteria with a written answer: the answer is their presented slide
@@ -1074,7 +2323,10 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
     order_appx = list(profile.get("appendix") or [])
     def pos(x):
         """Sort position: the spine slot; an appendix-only type in the full format goes after the spine, in appendix order;
-        in a pitch, a kept appendix-only type sits just after the proposition (or at the end)."""
+        in a pitch, a kept appendix-only type sits just after the proposition (or at the end). A beat the person added (deck-beat-editor) sits
+        after the type's last story beat; _beat_order then puts the beats in the person's order."""
+        if x["type"] == "person_beat":
+            return max([spine.index(t) for t in STORY_BEAT_TYPES if t in spine] or [len(spine) - 1]) + 0.6
         if x["type"] in spine:
             return spine.index(x["type"])
         if not pitch:
@@ -1087,12 +2339,26 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
         ranked = sorted((story[i] for i in slots), key=lambda x: _slide_rank(x, scoring))   # stable: ties keep spine order
         for i, x in zip(slots, ranked):   # only slides that answer a scored criterion move, and only among their own slots
             story[i] = x
-    if pitch:
+    if pitch and spec.SHOW_WORK and not _person_storyline(S):   # show the work (deck/show_work.py): a work session in agency order; other types keep their spine, and
+        from . import show_work   # noqa: PLC0415   their trim never moves the idea or the first two executions and cuts setup slides first
+        mode = show_work.present_mode(profile)   # read from the type's spine and appendix, never its id
+        if mode:
+            size = limit or (profile.get("length") or {}).get("target") or spec.PITCH_TARGET
+            story, backup = show_work.agency_story(S, _work_first(S, _shown_executions(S, messages, production)), size, routes, mode=mode)
+        else:
+            story, backup = _trim(S, story, backup, limit, order=show_work.TRIM_ORDER,
+                                  keep=show_work.keep_set(S, _shown_executions(S, messages, production), routes))
+    elif pitch:
         story, backup = _trim(S, story, backup, limit)
     if not pitch or not backup:
         return story
     divider = _slide("appendix", "Appendix", [{"kind": "text", "text": "Backup for questions: everything this presentation rests on."}], status="from_source")
     return story + [divider] + backup
+
+
+def _present_mode(profile):
+    from . import show_work   # noqa: PLC0415
+    return show_work.present_mode(profile)
 
 
 def _add(deck, sl):  # sl may be None to reserve a number
@@ -1112,12 +2378,18 @@ def _first_words(text: str, limit: int = 40) -> str:
     return " ".join(out)
 
 
+#: A mandatory that is a clearance gate on a word or claim: a rule for the people making the work (kept in the notes), never copy on a slide.
+_CLEARANCE_RULE = re.compile(r"\b(?:only once|until|unless|once)\b[^.]{0,60}\b(?:cleared|clearance|approved|signed off|legal)\b|\blegal has (?:not )?cleared\b", re.I)
+
+
 def _guardrails(inp, st):
     """What the work must always carry and never do, from the inputs only: the client's mandatories
     and tone (stage a, read from their documents) and the research CLAN's clearance and category-code
     findings (rejected ones excluded). Nothing here comes from outside the brief and the research."""
     reqs = (st.get("a") or {}).get("requirements") or []
     items = [{"text": r["text"], "refs": [r["ref"], "req:" + r["id"]], "basis": "sourced"} for r in reqs if r["kind"] == "mandatory"]
+    held = [x for x in items if _CLEARANCE_RULE.search(x["text"])]   # "Use 'Cornish' only once legal has cleared it": the agency's rule of work, not a line for the room
+    items = [x for x in items if x not in held]
     for f in inp.findings.values():
         if f.get("lens") in ("regulation_clearance", "category_codes") and f.get("status") != "rejected":
             items.append({"text": _first_words(f["statement"]), "refs": [f["id"]], "basis": "sourced"})
@@ -1125,7 +2397,8 @@ def _guardrails(inp, st):
     blocks = [{"kind": "bullets", "title": "What the work must always carry, and never do", "items": items or [{"text": "The brief and research set no rules here: to agree with the client.", "basis": "opinion"}]}]
     if tone:
         blocks.append({"kind": "small", "text": tone["text"], "refs": [tone["ref"], "req:" + tone["id"]]})
-    return _slide("guardrails", "What the work must never do", blocks, status="from_source")
+    return _slide("guardrails", "What the work must never do", blocks, status="from_source",
+                  notes=("Rules we hold, not for the slide: " + " / ".join(x["text"] for x in held)) if held else "")
 
 def _trace_slide(deck, reqs):
     """Every requirement and the slide numbers that carry it (validated: none unmapped)."""
@@ -1138,8 +2411,22 @@ def _trace_slide(deck, reqs):
                   [{"kind": "table", "rows": rows, "small": True, "basis": "meta"}], status="from_source")
 
 
-def _sources_slide(deck, R):
-    """The sources appendix: every source any slide's refs footnote to, numbered as on the slides."""
+#: The most data rows a table block holds besides its header: the deck contract caps ``table.rows`` at 8 (app/templates/deck-maker/schema.json),
+#: and the host refuses the whole deck above it (production-spinoff live test 2026-11-22). A longer list runs on over "continued" slides.
+TABLE_DATA_ROWS = 7
+#: A bullets block's items: the host's schema takes at most 8 (app/templates/deck-maker/schema.json) and refuses the whole deck above it
+#: (full-flow UAT 2026-11-23: a brief with 14 open items failed every deck at Check). A longer list goes to the notes or runs on.
+LIST_ITEMS = 8
+
+
+def _more_questions(qs: list[str]) -> str:
+    """The questions past the slide's eight, word for word, for its notes (empty when they all fit)."""
+    more = qs[LIST_ITEMS:]
+    return "" if not more else f"The other {len(more)}:\n" + "\n".join(f"- {q}" for q in more)
+
+
+def _sources_slides(deck, R):
+    """The sources appendix: every source any slide's refs footnote to, numbered as on the slides, TABLE_DATA_ROWS to a slide."""
     keys, labels = [], {}
     for sid in deck["order"]:
         sl = deck["slides"][sid]
@@ -1157,7 +2444,50 @@ def _sources_slide(deck, R):
         sl["footnotes"] = sorted(foot)
         sl["notes"] = (sl.get("notes", "") + "\n\nEvidence:\n" + "\n".join(R.describe(r) for r in slide_refs(sl))).strip()
     rows = [[f"[{i}]", labels[k]] for i, k in enumerate(keys, 1)]
-    return _slide("appendix_sources", "Sources", [{"kind": "table", "rows": [["#", "Source"]] + rows, "small": True, "basis": "meta"}], status="from_source")
+    parts = [rows[i:i + TABLE_DATA_ROWS] for i in range(0, len(rows), TABLE_DATA_ROWS)] or [[]]
+    return [_slide("appendix_sources", "Sources", [{"kind": "table", "rows": [["#", "Source"]] + part, "small": True, "basis": "meta"}], status="from_source")
+            for part in parts]
+
+
+#: The Sources appendix in pages: a page holds about this many lines of SOURCES_LINE_CHARS characters (a 13-row table of long URLs
+#: ran off a 16:9 slide at about 33 such lines; 29 fitted).
+SOURCES_PAGE_LINES = 22
+SOURCES_LINE_CHARS = 90
+SOURCES_MORE = "Sources (continued)"
+
+
+def paginate_sources(deck: dict) -> int:
+    """Split a Sources table too long for one slide into pages: the first keeps "Sources", each next page is a "Sources (continued)"
+    slide right after it, with the same numbering ([n]) the slides' footnotes use. Run after the last change to the table
+    (pitch_ready.refresh_sources) and before the layout plan. Returns how many pages were added (0 when it fits, or was split before)."""
+    import math   # noqa: PLC0415
+    sids = [x for x in deck["order"] if deck["slides"][x]["type"] == "appendix_sources"]
+    if len(sids) != 1:
+        return 0
+    sl = deck["slides"][sids[0]]
+    tb = next((b for b in sl.get("blocks") or [] if b.get("kind") == "table"), None)
+    if not tb or len(tb.get("rows") or []) < 3:
+        return 0
+    head, rows = tb["rows"][0], tb["rows"][1:]
+    pages, cur, used = [], [], 0
+    for r in rows:
+        n = max(1, math.ceil(len(" ".join(str(x) for x in r[1:])) / SOURCES_LINE_CHARS))
+        if cur and used + n > SOURCES_PAGE_LINES:
+            pages.append(cur)
+            cur, used = [], 0
+        cur.append(r)
+        used += n
+    pages.append(cur)
+    if len(pages) == 1:
+        return 0
+    tb["rows"] = [head] + pages[0]
+    at = deck["order"].index(sids[0])
+    n = 1 + max((int(x[1:]) for x in deck["order"] if re.fullmatch(r"s\d+", x)), default=0)
+    for i, page in enumerate(pages[1:], 1):
+        sid = f"s{n + i - 1:02d}"
+        deck["slides"][sid] = _slide("appendix_sources", SOURCES_MORE, [{**tb, "rows": [head] + page}], status="from_source")
+        deck["order"].insert(at + i, sid)
+    return len(pages) - 1
 
 
 def slide_refs(sl) -> list:
@@ -1201,6 +2531,29 @@ def copy_fields(sl: dict) -> list:
     return out
 
 
+def clean_fit(fit: dict | None) -> dict | None:
+    """The fit judge's result with every verdict an object holding a text ``title``, ``verdict`` and ``reason``: the judge is a model, and a
+    verdict it returned under 'slide' or 'headline', with no title, or not as an object stopped the Copy step (UAT round 4,
+    doc-ie-napkin-deck-maker-07c26c27: 'The engine stopped: KeyError: 'title''). A title under another key is read by that key; a verdict
+    with no title at all is left out (it can key no slide); a missing verdict is '' (it neither presents nor flags a slide). None stays None."""
+    if not isinstance(fit, dict):
+        return fit
+    out = []
+    for v in fit.get("verdicts") or []:
+        if not isinstance(v, dict):
+            continue
+        t = next((v[k] for k in ("title", "slide", "headline") if isinstance(v.get(k), str) and v[k].strip()), None)
+        if t is None:
+            continue
+        rest = {k: x for k, x in v.items() if k not in ("slide", "headline")}
+        out.append({**rest, "title": t, "verdict": str(v.get("verdict") or ""), "reason": str(v.get("reason") or "")})
+    return {**fit, "verdicts": out}
+def _same_point(old: str, new: str) -> bool:
+    """True when ``new`` is a tightening of ``old`` (stage e only tightens): most of its content words are ``old``'s."""
+    wn, wo = content_words(new), content_words(old)
+    return not wn or len(wn & wo) / len(wn) >= 0.5
+
+
 def apply_copy(deck: dict, edits: list) -> int:
     """Apply stage e's edits (slide title + field id -> text) to the deck; returns how many applied.
     An edit whose slide title or field no longer exists is skipped (stale), never forced."""
@@ -1211,6 +2564,8 @@ def apply_copy(deck: dict, edits: list) -> int:
         valid = dict(copy_fields(sl)) if sl else {}
         if not sl or e.get("field") not in valid or not str(e.get("text", "")).strip():
             continue
+        if spec.FINISH and not _same_point(valid[e["field"]], e["text"]):
+            continue   # finish fixes: the field now holds another point (a block moved or merged since the edit was written): stale, skipped
         m = re.fullmatch(r"b(\d+)(?:\.(from|to)|\.i(\d+)|\.r(\d+)\.c(\d+))?", e["field"])
         b = sl["blocks"][int(m.group(1))]
         if m.group(2):
@@ -1275,6 +2630,129 @@ def _headline_problem(old: str, new, slide_type: str, judged: tuple) -> str:
     return ""
 
 
+# ---------------------------------------------------------------- the shorten guard (deck-repair-loop)
+
+#: Words that do not count as a slide's own words when the own-words guard compares a rewrite with the base text.
+STOP_WORDS = frozenset("a an and are as at be but by for from has have he her his i in is it its of on or our she so that the their them "
+                       "then there these they this those to us was we were what when which who will with you your".split())
+
+
+def content_words(text) -> set:
+    """The lower-cased words of a text without the fixed stop words: what the own-words guard compares."""
+    return {w for w in re.findall(r"[a-z0-9]+(?:['\u2019][a-z]+)?", str(text or "").lower()) if w not in STOP_WORDS}
+
+
+#: The words a shortened field may lose (decided by Fable 5.2 for Sai, 18 November 2026; Sai to confirm). Fail closed: every other word survives. Not on the list, on
+#: purpose: a, that, which, currently, overall, basically, essentially, quite, and any other punctuation. "in order" goes only when "to" follows; a trailing full stop may go.
+DELETABLE = frozenset("the an very really truly highly extremely incredibly actually simply clearly obviously certainly definitely also additionally furthermore moreover indeed".split())
+_TOK = re.compile(r"[a-z0-9]+(?:['\u2019][a-z]+)?|[^\sa-z0-9]")
+
+
+def _toks(text) -> list:
+    return _TOK.findall(str(text or "").lower())
+
+
+def deleted_words(old: str, new: str) -> list | None:
+    """The tokens of ``old`` (lower-case words and punctuation marks) that ``new`` lacks, as ``[(position in old, token)]``, when ``new`` is ``old`` with some tokens
+    deleted and nothing else (an ordered subsequence); None when ``new`` reorders, adds or changes anything."""
+    ot, nt = _toks(old), _toks(new)
+    out, j = [], 0
+    for i, t in enumerate(ot):
+        if j < len(nt) and nt[j] == t:
+            j += 1
+        else:
+            out.append((i, t))
+    return out if j == len(nt) else None
+
+
+def mark_deleted(old: str, new: str) -> str:
+    """``old`` with each deleted word in ``[-...-]``, for the approver: what a shortening takes away, highlighted. Empty when ``new`` is not a deletion of ``old``."""
+    gone = deleted_words(old, new)
+    if gone is None:
+        return ""
+    drop = {i for i, _ in gone}
+    out = ""
+    for i, m in enumerate(re.finditer(_TOK.pattern, str(old or ""), flags=re.I)):
+        piece = ("[-" + m.group(0) + "-]") if i in drop else m.group(0)
+        out += piece if (not out or not (m.group(0)[0].isalnum())) else " " + piece
+    return out
+
+
+def words_problem(old: str, new: str, rule: str = "delete_only", deletable=None) -> str:
+    """The word rule of the shorten guard, one place so either policy drops in. ``delete_only`` (the default): ``new`` is an ordered subsequence of the same field's
+    BASE words, and only words on the ``deletable`` allow-list (``DELETABLE``; fail closed, a policy may replace it) may go, plus a trailing full stop and "in order"
+    before "to"; every other word and every other mark survives. Never a word directly after not, no, never or n't, and never one directly before few or little
+    ("not very profitable" does not become "not profitable"; "a few" does not become "few"). ``reuse`` (a switch; never on a client deck): every content word of ``new``
+    is a content word of ``old``, in any order. Returns why it is refused, or ''."""
+    if rule != "delete_only":
+        extra = content_words(new) - content_words(old)
+        return ("uses words that are not in the field: " + ", ".join(sorted(extra)[:4])) if extra else ""
+    gone = deleted_words(old, new)
+    if gone is None:
+        return "reorders or adds words: only deleting is allowed"
+    allow = DELETABLE if deletable is None else frozenset(deletable)
+    ot = _toks(old)
+    drop = {i for i, _ in gone}
+    bad = []
+    for i, t in gone:
+        prev, nxt = (ot[i - 1] if i > 0 else ""), (ot[i + 1] if i + 1 < len(ot) else "")
+        if prev in ("not", "no", "never") or prev.endswith(("n't", "n\u2019t")):
+            bad.append(t)   # a word right after a negation
+        elif nxt in ("few", "little"):
+            bad.append(t)   # a word right before few or little ("a few")
+        elif t == "." and i == len(ot) - 1:
+            continue
+        elif t in ("in", "order") and ((t == "in" and nxt == "order" and i + 2 < len(ot) and ot[i + 2] == "to" and (i + 1) in drop)
+                                        or (t == "order" and prev == "in" and nxt == "to" and (i - 1) in drop)):
+            continue
+        elif t not in allow:
+            bad.append(t)
+    return ("deletes words that carry the claim: " + ", ".join(sorted(set(bad))[:4])) if bad else ""
+
+
+def shorten_problem(old_base: str, new, slide_base_text: str = "", known=frozenset(), guards: tuple = (), max_cut_ratio: float = 0.35,
+                    current: str | None = None, is_label: bool = False, word_rule: str = "delete_only", deletable=None) -> str:
+    """Why a shortened field is refused, or '' when it is acceptable. ``old_base`` is the field in the BASE deck (never the previous round's).
+    The guards (spec.REPAIR_SHORTEN_GUARDS), all on by default: ``label_titles_untouched`` (a title or label is never a field), ``not_longer``
+    than the base, at most ``max_cut_ratio`` of the base's characters cut, ``no_new_number``, ``ledger_kept`` (numbers incl. letter-attached ones,
+    the word after each number, percent, currency, order, capitalised names, months, years, negations and hedges: ``ledger.tokens``) and
+    ``own_words`` (``words_problem``: the words come from the SAME field's base text only, never the rest of the slide and never an internal note;
+    ``slide_base_text`` is kept for old callers and ignored). ``refs_kept`` holds by construction (only a field's text is replaced)."""
+    from . import ledger
+    from .refs import numbers_in
+    guards = guards or ("no_new_number", "refs_kept", "not_longer", "label_titles_untouched", "ledger_kept", "own_words")
+    new = str(new or "").strip()
+    if "label_titles_untouched" in guards and is_label:
+        return "a title or label is never edited"
+    if not new:
+        return "empty"
+    if new == str(current if current is not None else old_base).strip():
+        return "unchanged"
+    if "not_longer" in guards and len(new) > len(old_base.strip()):
+        return "longer than the base text"
+    if word_rule != "delete_only" and len(new) < (1 - max_cut_ratio) * len(old_base.strip()):   # the allow-list bounds a deletion; a number caps only reuse
+        return f"cuts more than {int(max_cut_ratio * 100)} percent of the base text"
+    if "no_new_number" in guards and (numbers_in(new) - numbers_in(old_base)):
+        return "adds a number the base text did not have"
+    known = ledger.known_names([old_base])   # this field's own names only
+    if "ledger_kept" in guards and ledger.tokens(new, known) != ledger.tokens(old_base, known):
+        return "changes the ledger (a number, the word after it, a name, month, year, negation or hedge, or their order)"
+    if "own_words" in guards:
+        return words_problem(old_base, new, word_rule, deletable)
+    return ""
+
+
+def _persons_titles(deck: dict) -> set:
+    """The headlines that are the person's own words at gate 1 (deck-beat-editor): no later step rewords them."""
+    return set(((deck.get("meta") or {}).get("storyline") or {}).get("yours") or [])
+
+
+def _note(sl: dict, text: str) -> None:
+    """Add a line to a slide's speaker notes (once)."""
+    if text not in (sl.get("notes") or ""):
+        sl["notes"] = ((sl.get("notes") or "").rstrip() + "\n" + text).strip()
+
+
 def apply_narrowing(deck: dict, narrowed: list) -> dict:
     """Apply stage e's headline rewrites (``[{slide, headline, reason}]``, keyed by the current title). A rewrite is applied only
     to a presented slide of a judged type whose fit verdict is ``not`` or ``partly``, and only if it passes _headline_problem
@@ -1294,6 +2772,9 @@ def apply_narrowing(deck: dict, narrowed: list) -> dict:
         sid = ids.get(old)
         if not sid:
             problem = "no presented slide has this title (stale)"
+        elif old in _persons_titles(deck):
+            problem = "the person's own words at gate 1: kept as written; the narrower headline is in the slide's notes"
+            _note(deck["slides"][sid], f"Narrower headline suggested by the check (your words are kept): {new.rstrip('.')}. {str(n.get('reason', ''))}".strip())
         elif verdicts.get(old) not in ("not", "partly"):
             problem = "the fit verdict is not 'not' or 'partly'"
         else:
@@ -1317,6 +2798,9 @@ def _rt_wording(deck: dict, sid, ch: dict) -> tuple:
     from .stages import JUDGED
     sl = deck["slides"][sid]
     new = str(ch.get("text") or "").strip()
+    if sl["title"] in _persons_titles(deck):
+        _note(sl, f"The red team suggests this headline (your words are kept): {new}")
+        return False, "the person's own words at gate 1: kept as written", sl["title"], new
     if sl["status"] == "needs_human" or any(b.get("human") or b.get("kind") == "quote" for b in sl["blocks"]):
         return False, "the slide is a placeholder, human-written or a quote: left for the person", sl["title"], new
     bad = _headline_problem(sl["title"], new, sl["type"], JUDGED)
@@ -1335,6 +2819,10 @@ def _rt_order(deck: dict, sid, ch: dict, ids: dict) -> tuple:
     tgt = ids.get(str(ch.get("after") or ""))
     if deck["slides"][sid]["type"] in spec.RED_TEAM_FIXED:
         return False, "the cover and the objective stay where they are: left for the person", None, None
+    if deck["slides"][sid]["title"] in set(((deck.get("meta") or {}).get("storyline") or {}).get("beats") or []):
+        return False, "the person set the storyline's order at gate 1: left for the person", None, None
+    if spec.SHOW_WORK and ((deck.get("meta") or {}).get("show_work") or {}).get("mode"):
+        return False, "the presented story keeps the agency order (show the work): left for the person", None, None
     if tgt is None or tgt not in pres or sid not in pres or tgt == sid:
         return False, "the slide to sit after is not a different presented slide: left for the person", None, None
     before = pres.index(sid) + 1

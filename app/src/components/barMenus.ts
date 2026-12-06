@@ -7,8 +7,11 @@
 
 import type { ReactNode } from 'react'
 import type { AttachTarget, RelatedView, SpinoffTarget, UpstreamView } from '../host/types'
-import { overflowButtons, type BarItem, type BarStatus } from '../shell/appBar'
+import { actionsOf, exportsOf, gateOf, modeOf, overflowButtons, type BarItem, type BarStatus } from '../shell/appBar'
 import { ago, clientName } from '../shell/nui/deskData'
+import { LINK_LOCKED, type PortalsInput } from '../frame/portalsModel'
+import { asToolKey, shortTool } from '../frame/tools'
+import type { ToolCardInput } from '../frame/toolCardModel'
 
 /** A tool as the bar names it: its own name, colour and face (its app.home). */
 export interface ToolBrand {
@@ -41,10 +44,10 @@ export interface DocBar {
   /** Keep a copy on this device for presenting offline. Absent where it makes no sense. */
   onKeepOffline?: () => void
   onExport: (kind: 'html' | 'pdf') => void
-  /** "Continue in ▾": the apps that take this document as a spin-off source (host.spinoffTargets()). */
+  /** Portals › Make from this …: the apps that take this document as a spin-off source (host.spinoffTargets()). */
   targets: SpinoffTarget[]
   onSpinoff: (appId: string) => void
-  /** Continue in › Start fresh: a new document of the same app for the same client. */
+  /** A new document of the same app for the same client (Portals' last row until the plate's card holds it). */
   onStartFresh?: () => void
   /** What it was made from (`GET /upstream`); absent when it was made from nothing the host holds. */
   madeFrom?: MadeFrom | null
@@ -68,15 +71,15 @@ export interface DocBar {
   locked?: boolean
   /** Open another document of the store: the lineage chips' way there. */
   onOpenDocument?: (path: string) => void
-  /** What was made from it (`GET /related`, features/spinoff-and-links.clan); absent until the host answers it. */
-  madeInto?: { count: number; noun?: string; path?: string } | null
+  /** Every document made from it (`GET /related`, features/spinoff-and-links.clan); absent until the host answers it. */
+  madeInto?: MadeInto[] | null
   /** Documents linked with it (os-layer §5.7, `GET /related`): linked into it, and those it is linked into. */
   linked?: LinkedDoc[]
-  /** "Continue in ▾ › Link to an existing one": what it could link (`GET /attach-targets`). */
+  /** Portals › Link …: what it could link (`GET /attach-targets`). */
   linkTargets?: AttachTarget[]
   /** The open document's own client (its manifest's), for the Link list's "this client"; null when it has none. */
   client?: { id: string; name: string } | null
-  /** "Continue in ▾" is opening: read what it lists again, so a document made since is there. */
+  /** Portals is opening: read what it lists again, so a document made since is there. */
   onContinueOpen?: () => void
   /** Link that document into this one (`POST /attach`). */
   onLink?: (documentId: string) => void
@@ -94,6 +97,11 @@ export interface DocBar {
   onLineage: () => void
   /** Its tool's own page for its client (the old trail's last crumb): its other documents, and New. */
   onToolPage?: { label: string; run: () => void } | null
+  /** Move it to the Trash (restorable for 30 days), after the bar's confirm. */
+  onTrash?: () => void
+  /** The plate's card: this client's documents in the tool, New, All, How it works (os-bar-portals). Once it is there,
+   *  ⋯ no longer repeats "All <nouns> for <client>" and Portals no longer offers Start fresh. */
+  card?: Omit<ToolCardInput, 'tool' | 'onHow'> | null
 }
 
 /** The account menu on the person's avatar, at the bar's right (owner, 2026-11-11). */
@@ -138,58 +146,76 @@ export interface Crew {
   waiting?: boolean
 }
 
-/** A document linked with the open one, as the lineage chips and the menu say it. */
+/** A document linked with the open one, as Portals lists it. */
 export interface LinkedDoc {
   documentId: string
   title: string
   path?: string
+  /** Its app, for its tool's name and small plate in Portals. */
+  appId?: string | null
   /** `in`: linked into this one (it carries a frozen copy); `out`: this one is linked into it. */
   dir: 'in' | 'out'
   /** It changed since this one took it (`in` only). */
   changed?: boolean
   /** Which version of it this one holds: 1 on link, one more on each update. */
   taken?: number | null
+  /** A linked kit's (Brand Clan, Style Pack) own version held: what its page says ("built with v2"), so the chip says it too. */
+  kitVersion?: number | null
   noun?: string | null
 }
 
-/** What `GET /related` says, as the bar shows it: links both ways, and what was made from it. */
-export function linksOf(view: RelatedView | null): { linked: LinkedDoc[]; madeInto: DocBar['madeInto'] } {
-  if (!view) return { linked: [], madeInto: null }
+/** A document made from the open one (`GET /related`, made_into). */
+export interface MadeInto {
+  documentId: string
+  title: string
+  path?: string
+  appId?: string | null
+  noun?: string | null
+}
+
+/** What `GET /related` says, as Portals shows it: links both ways, and every document made from it. */
+export function linksOf(view: RelatedView | null): { linked: LinkedDoc[]; madeInto: MadeInto[] } {
+  if (!view) return { linked: [], madeInto: [] }
   const linked: LinkedDoc[] = [
     ...view.upstream.filter(u => u.how === 'linked').map(u => ({
       documentId: u.document_id,
       title: u.title || 'a linked document',
       ...(u.path ? { path: u.path } : {}),
+      ...(u.app_id ? { appId: u.app_id } : {}),
       dir: 'in' as const,
       changed: u.status === 'changed',
       taken: u.taken ?? null,
+      kitVersion: u.kit_version ?? null,
       noun: u.noun ?? null,
     })),
     ...view.downstream.filter(d => d.how === 'linked_in').map(d => ({
       documentId: d.document_id,
       title: d.title || 'a document',
       ...(d.path ? { path: d.path } : {}),
+      ...(d.app_id ? { appId: d.app_id } : {}),
       dir: 'out' as const,
       noun: d.noun ?? null,
     })),
   ]
-  const into = view.downstream.filter(d => d.how === 'made_into')
-  const nouns = new Set(into.map(d => d.noun ?? 'document'))
-  const madeInto = into.length
-    ? {
-        count: into.length,
-        noun: nouns.size === 1 ? [...nouns][0] : 'document',
-        ...(into[0].path ? { path: into[0].path } : {}),
-      }
-    : null
+  const madeInto: MadeInto[] = view.downstream.filter(d => d.how === 'made_into').map(d => ({
+    documentId: d.document_id,
+    title: d.title || 'a document',
+    ...(d.path ? { path: d.path } : {}),
+    ...(d.app_id ? { appId: d.app_id } : {}),
+    noun: d.noun ?? null,
+  }))
   return { linked, madeInto }
 }
 
-/** The document this one was made from, as the Continue in ▾ menu says it. */
+/** The document this one was made from, as Portals says it. */
 export interface MadeFrom {
   title: string
   /** Where the shell opens it; absent when the store cannot say. */
   path?: string
+  /** Its app, for its tool's name and small plate. */
+  appId?: string
+  /** Its own lock, when the host says. */
+  locked?: boolean
   /** The parent moved on since this was made from it (`GET /upstream` status). */
   changed: boolean
   /** How many of its decisions are new here; null when the host cannot say. */
@@ -203,6 +229,8 @@ export function madeFromOf(view: UpstreamView | null): MadeFrom | null {
   return {
     title: direct.title || 'what it was made from',
     ...(direct.path ? { path: direct.path } : {}),
+    ...(direct.app_id ? { appId: direct.app_id } : {}),
+    ...(direct.locked != null ? { locked: direct.locked } : {}),
     changed: direct.status === 'changed',
     decisionsSince: direct.decisions_since ?? null,
   }
@@ -215,10 +243,14 @@ export interface MenuItem {
   run: () => void
   /** A rule above this item. */
   apart?: boolean
+  /** Pressing it changes it in place (a bar button's confirm step): the menu stays open. */
+  stays?: boolean
   /** Shown, but it cannot run yet; the hint says why. */
   disabled?: boolean
   /** The key that does the same anywhere (Feedback: F). */
   key?: string
+  /** A group's heading above this item ("Redo", "Other formats"). */
+  head?: string
 }
 
 /** What the links hook holds: one document's link targets and what is linked now. */
@@ -235,74 +267,48 @@ export function linksRead(prev: LinksRead | null, docPath: string, targets: Atta
 }
 
 /**
- * "Continue in ▾" was pressed. Opening it reads what it lists again (another
- * tab or person may have made or finished a document since this one opened);
+ * Portals was pressed. Opening it reads what it lists again (another tab or
+ * person may have made or finished a document since this one opened);
  * closing it asks nothing.
  */
-export function pressContinue(doc: Pick<DocBar, 'onContinueOpen'>, open: boolean, toggle: () => void) {
+export function pressPortals(doc: Pick<DocBar, 'onContinueOpen'>, open: boolean, toggle: () => void) {
   if (!open) doc.onContinueOpen?.()
   toggle()
 }
 
-/** "Continue in ▾": turn it into another app's document, link it, and take what it was made from again. */
-export function continueItems(
-  doc: Pick<DocBar, 'targets' | 'onSpinoff' | 'madeFrom' | 'onUpdateFromUpstream' | 'linkTargets' | 'onLink' | 'linked' | 'onUpdateLinked' | 'onUnlink'> & Partial<Pick<DocBar, 'tool' | 'onStartFresh'>>,
-  /** Open the Link list (the client's documents, a search, all clients); Toolbar passes it. */
-  openLinkList?: () => void,
-): { spin: MenuItem[]; link: MenuItem[]; update: MenuItem[]; fresh: MenuItem[] } {
-  const from = doc.madeFrom
-  const since = from?.decisionsSince
-  const noun = nounOfTool(doc.tool?.name)
+/**
+ * The open document as Portals reads it (frame/portals.ts): the shell's
+ * DocBar in, the frame's plain input out. `openLinkList` opens the Link list
+ * where Portals was; Toolbar passes it.
+ */
+export function portalsInput(doc: DocBar, openLinkList?: () => void): PortalsInput {
+  const targets = doc.linkTargets ?? []
+  const bar = doc.bar ?? []
   return {
-    // The mock's words (gaps.md §7 L1): the tool, and what it makes from this one.
-    spin: doc.targets.map(t => ({
-      label: shortTool(t.name),
-      hint: spinHint(t, noun),
-      run: () => doc.onSpinoff(t.app_id),
-    })),
-    link: linkItems(doc, openLinkList),
-    // Start fresh (gaps.md §7 L2): the same app, the same client, new notes.
-    fresh: doc.onStartFresh
-      ? [{ label: `New ${noun === 'one' ? 'document' : noun} for this client`, hint: 'From new notes; this one stays as it is', run: doc.onStartFresh }]
-      : [],
-    // A spin-off may take its parent's newer version (owner, 2026-11-09).
-    update: from?.changed && doc.onUpdateFromUpstream
-      ? [{
-          label: `Update from ${from.title}`,
-          hint: `It changed since this was made from it${since ? ` (${since} new decision${since === 1 ? '' : 's'})` : ''}. Takes the newer version; your own work here stays.`,
-          run: doc.onUpdateFromUpstream,
-        }]
-      : [],
+    tool: asToolKey(doc.toolKey),
+    locked: !!doc.locked,
+    running: !!doc.crew?.working || modeOf(bar)?.mode === 'working',
+    gate: gateOf(bar)?.label ?? null,
+    source: doc.madeFrom ? { ...doc.madeFrom, appId: doc.madeFrom.appId ?? null } : null,
+    linked: (doc.linked ?? []).map(l => ({ id: l.documentId, title: l.title, path: l.path, appId: l.appId ?? null, noun: l.noun ?? null, dir: l.dir, changed: l.changed, taken: l.taken, kitVersion: l.kitVersion })),
+    madeInto: (doc.madeInto ?? []).map(m => ({ id: m.documentId, title: m.title, path: m.path, appId: m.appId ?? null, noun: m.noun ?? null })),
+    targets: doc.targets.map(t => ({ appId: t.app_id, name: t.name, map: t.map ?? null })),
+    onOpen: doc.onOpenDocument,
+    onUpdateSource: doc.onUpdateFromUpstream,
+    onUpdateLinked: doc.onUpdateLinked,
+    onUnlink: doc.onUnlink,
+    onMake: doc.onSpinoff,
+    ...(targets.length ? { onLinkList: openLinkList, linkNoun: linkNoun(targets), linkLocked: targets.some(t => t.locked) || !doc.onLink || !openLinkList ? LINK_LOCKED : null } : {}),
+    onStartFresh: doc.card ? undefined : doc.onStartFresh,
+    onHistory: doc.onLineage,
   }
-}
-
-/** What the open document is called, from its tool's name: a brief, a report, else "one". */
-function nounOfTool(name?: string | null): string {
-  const n = String(name ?? '')
-  return /brief/i.test(n) ? 'brief' : /research|report/i.test(n) ? 'report' : 'one'
-}
-
-/** A tool's short name, as the menu says it: "Deck Maker" is Deck, "Research Tool" is Research. */
-function shortTool(name: string): string {
-  const n = name.replace(/\s+(Maker|Tool|Studio)$/i, '').trim()
-  return /advertising/i.test(name) ? 'Production' : n || name
-}
-
-/** What the target makes from this one, in the mock's words. */
-function spinHint(t: { app_id: string; name: string; map?: string | null }, noun: string): string {
-  const id = `${t.app_id} ${t.name}`
-  if (/deck/i.test(id)) return `A board deck from this ${noun}`
-  if (/advertising|film|production/i.test(id)) return noun === 'report' ? 'A film treatment from the findings' : `Films and stills from this ${noun}`
-  if (/research/i.test(id)) return noun === 'brief' ? 'A follow-up question from its open questions' : `Research from this ${noun}`
-  if (/brief/i.test(id)) return noun === 'report' ? 'A brief with these pinned facts' : `A brief from this ${noun}`
-  return t.map ? `Takes this along, into ${t.map}` : 'Takes its data and decisions along'
 }
 
 /** "More ▾" in the slot: the rarer actions of an open document, in plain words. */
 export function moreItems(doc: DocBar, user?: string | null, onSignOut?: () => void): MenuItem[] {
   return [
     // The app's own buttons past the two the bar has room for, at the top, in the app's order.
-    ...overflowButtons(doc.bar ?? []).map(b => ({ label: b.label, hint: b.title || undefined, run: () => doc.onBarAction?.(b.id) })),
+    ...overflowButtons(doc.bar ?? []).map(b => ({ label: b.label, hint: b.title || undefined, run: () => doc.onBarAction?.(b.id), ...(b.stays ? { stays: true } : {}) })),
     ...(doc.onToggleEdit && !doc.editMode
       ? [{ label: 'Edit', hint: 'Change it yourself. Every change is kept as yours.', run: doc.onToggleEdit }]
       : []),
@@ -323,17 +329,25 @@ export function moreItems(doc: DocBar, user?: string | null, onSignOut?: () => v
 }
 
 /**
- * The document menu on its name (mock phase 33): every action the old More ▾
- * held but Sign out (which is the account's now), in the mock's order, with
- * the app's own buttons past the two the bar shows at the top.
+ * ⋯, the document's one menu (features/os-bar-portals.clan; docs/os-frame/BUILD-PLAN.md §2.3): the tool's own actions
+ * first, in their groups (Brief's Draft it again and Unlock, Research's Redo), then what the shell does to any
+ * document. What moved out of it: Save as… and Export are Share ▾'s (Download a copy, Download PDF), Where it came
+ * from is Portals' Full history.
  */
 export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] {
+  const app: MenuItem[] = actionsOf(doc.bar ?? []).flatMap(g => g.items.map((a, i) => ({
+    label: a.label,
+    hint: a.title || undefined,
+    run: () => doc.onBarAction?.(a.id),
+    ...(a.stays ? { stays: true } : {}),
+    ...(a.disabled ? { disabled: true } : {}),
+    ...(i === 0 && g.group ? { head: g.group } : {}),
+  })))
   return [
-    ...overflowButtons(doc.bar ?? []).map(b => ({ label: b.label, hint: b.title || undefined, run: () => doc.onBarAction?.(b.id) })),
-    ...(doc.onRename && startRename ? [{ label: 'Rename', hint: 'Or double-click the name', run: startRename }] : []),
-    ...(doc.onToolPage ? [{ label: doc.onToolPage.label, hint: 'Its other documents for this client, and New', run: doc.onToolPage.run }] : []),
-    { label: 'Open…', hint: 'A .clan, PDF or HTML file', run: doc.onOpenFile },
-    { label: 'Save as…', hint: 'A copy with a new name', run: doc.onSave },
+    ...app,
+    ...(doc.onRename && startRename ? [{ label: 'Rename', hint: 'Or double-click the name', run: startRename, apart: app.length > 0 }] : []),
+    ...(doc.onToolPage && !doc.card ? [{ label: doc.onToolPage.label, hint: 'Its other documents for this client, and New', run: doc.onToolPage.run }] : []),
+    { label: 'Open a file…', hint: 'A .clan, PDF or HTML file', run: doc.onOpenFile },
     {
       label: doc.sidebarOpen ? 'Hide the file details' : 'File details',
       hint: 'Manifest, signature, what uses it',
@@ -345,11 +359,9 @@ export function docMenuItems(doc: DocBar, startRename?: () => void): MenuItem[] 
     ...(doc.onKeepOffline
       ? [{ label: 'Present offline', hint: 'Keeps a copy that works without a connection', run: doc.onKeepOffline }]
       : []),
-    { label: 'Export', hint: 'Make a PDF of it', run: () => doc.onExport('pdf') },
-    { label: 'Where it came from', hint: 'Its parent, what it was made from, what it fed', run: doc.onLineage, apart: true },
+    ...(doc.onTrash && !doc.isTemplate ? [{ label: 'Move to Trash', hint: 'Restorable for 30 days', run: doc.onTrash, apart: true }] : []),
   ]
 }
-
 
 /**
  * The account menu on the avatar (owner, 2026-11-11): Offline copies, then
@@ -369,29 +381,41 @@ export function accountItems(account: Account | undefined, user?: string | null,
 }
 
 /**
- * "Share ▾" in the slot (owner, 9 Nov 2026): a link for the agency, the
- * client's copy, and the crew; with the download that was the bar's Share.
- * What the studio cannot do yet is shown and says so, never faked.
+ * Share ▾ (features/os-bar-portals.clan; owner: "Save · PDF and Share is SAME"): every way the document leaves
+ * Napkin, Download PDF first. Download PDF is the tool's own primary export (Brief's Save · PDF), else the shell's
+ * Export, which asks the app first (`clan:export-request`) and prints the page if it does not claim it. Then the
+ * client copy, the client's answer (Client review, which was the bar's button), a link for the agency, a .clan copy
+ * (the old Save as… and Research's "Napkin file (.clan)": both the shell's saveCurrent), the crew (not built yet,
+ * and says so), and the tool's other formats.
  *
- * Send the client copy runs the app's own client copy export (its bar's
- * `client` button, e.g. Brief Maker's "Client copy · PDF") on a locked
- * document. The client copy hides nothing: Confidential keeps a part from
- * Napkin's systems, never from the client (owner, 2026-11-13).
+ * Send the client copy runs the app's own client copy export on a locked document. The client copy hides
+ * nothing: Confidential keeps a part from Napkin's systems, never from the client (owner, 2026-11-13).
  */
-export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' | 'bar' | 'onBarAction'>): MenuItem[] {
-  const client = (doc.bar ?? []).find(b => b.kind === 'button' && b.id === 'client')
+export function shareItems(doc: Pick<DocBar, 'onCopyLink' | 'onSave' | 'locked' | 'bar' | 'onBarAction' | 'onExport' | 'onClientReview' | 'clientAnswered'>): MenuItem[] {
+  const ex = exportsOf(doc.bar ?? [])
+  // An app that still sends buttons may offer it on its own button or as a choice in its Export menu.
+  const legacyClient = (doc.bar ?? []).find(b => b.kind === 'button' && (b.id === 'client' || b.menu?.some(m => m.id === 'client')))
+  const clientId = ex.client?.id ?? (legacyClient ? 'client' : null)
+  const pdf: MenuItem = ex.primary && doc.onBarAction
+    ? { label: 'Download PDF', hint: ex.primary.title || 'The page as it prints', run: () => doc.onBarAction?.(ex.primary!.id), ...(ex.primary.disabled ? { disabled: true } : {}) }
+    : { label: 'Download PDF', hint: 'Make a PDF of it', run: () => doc.onExport('pdf') }
   const send = !doc.locked
-    ? { label: 'Send the client copy', hint: 'Lock it first: the client sees the version you lock', run: () => {}, disabled: true, apart: true }
-    : client && doc.onBarAction
-      ? { label: 'Send the client copy', hint: 'The locked version as a PDF, every part in it', run: () => doc.onBarAction?.('client'), apart: true }
-      : { label: 'Send the client copy', hint: 'This tool has no client copy yet', run: () => {}, disabled: true, apart: true }
+    ? { label: 'Send the client copy', hint: 'Lock it first: the client sees the version you lock', run: () => {}, disabled: true }
+    : clientId && doc.onBarAction
+      ? { label: 'Send the client copy', hint: 'The locked version as a PDF, without the parts marked Internal only', run: () => doc.onBarAction?.(clientId) }
+      : { label: 'Send the client copy', hint: 'This tool has no client copy yet', run: () => {}, disabled: true }
   return [
-    ...(doc.onCopyLink
-      ? [{ label: 'Copy link', hint: 'People in your agency open it in Napkin Studio', run: doc.onCopyLink }]
-      : []),
-    { label: 'Download a copy', hint: 'A .clan to send. It opens in Napkin with everything in it.', run: doc.onSave },
+    pdf,
     send,
+    ...(doc.onClientReview
+      ? [{ label: doc.clientAnswered ? 'Record another client answer' : 'Record the client’s answer', hint: 'What the client said about the locked version', run: doc.onClientReview }]
+      : []),
+    ...(doc.onCopyLink
+      ? [{ label: 'Copy link', hint: 'People in your agency open it in Napkin Studio', run: doc.onCopyLink, apart: true }]
+      : []),
+    { label: 'Download a copy', hint: 'A .clan to send. It opens in Napkin with everything in it.', run: doc.onSave, ...(doc.onCopyLink ? {} : { apart: true }) },
     { label: 'Invite to the crew', hint: 'Not built yet: the crew needs accounts that can be invited', run: () => {}, disabled: true },
+    ...ex.other.map((e, i) => ({ label: e.label, hint: e.title || undefined, run: () => doc.onBarAction?.(e.id), ...(i === 0 ? { head: 'Other formats', apart: true } : {}) })),
   ]
 }
 
@@ -408,56 +432,6 @@ function signOutItem(user?: string | null, onSignOut?: () => void): MenuItem[] {
 }
 
 
-/** What a locked document says where it would link. */
-const LOCKED_HINT = 'It is locked: a locked version keeps what it holds. Reopen it to link.'
-
-/**
- * "Link to an existing one": one way into the Link list (the client's
- * documents, a search, all clients: {@link linkList}), then, apart, the ones
- * linked into it now: Update when one changed, and Unlink (the same as the
- * linked chip's list). A locked document says why it cannot link (the host
- * refuses it too).
- */
-function linkItems(
-  doc: Pick<DocBar, 'linkTargets' | 'onLink' | 'linked' | 'onUpdateLinked' | 'onUnlink'>,
-  openLinkList?: () => void,
-): MenuItem[] {
-  const out: MenuItem[] = []
-  const targets = doc.linkTargets ?? []
-  if (targets.length) {
-    const noun = linkNoun(targets)
-    const locked = targets.some(t => t.locked) || !doc.onLink || !openLinkList
-    out.push({
-      label: `↔ Link ${noun}…`,
-      hint: locked ? LOCKED_HINT : `This client’s ${plural(noun)}, newest first; search finds any client’s.`,
-      run: () => openLinkList?.(),
-      ...(locked ? { disabled: true } : {}),
-    })
-  }
-  let first = true
-  for (const l of (doc.linked ?? []).filter(l => l.dir === 'in')) {
-    if (l.changed && doc.onUpdateLinked) {
-      out.push({
-        label: `Update ${l.title}`,
-        hint: `It changed since this took it${l.taken ? ` (v${l.taken})` : ''}. Takes the newer version; your own work here stays.`,
-        run: () => doc.onUpdateLinked!(l.documentId),
-        ...(first ? { apart: true } : {}),
-      })
-      first = false
-    }
-    if (doc.onUnlink) {
-      out.push({
-        label: `Unlink ${l.title}`,
-        hint: 'Lets go of it here. What this took from it stays as this one’s own.',
-        run: () => doc.onUnlink!(l.documentId),
-        ...(first ? { apart: true } : {}),
-      })
-      first = false
-    }
-  }
-  return out
-}
-
 /** What the targets are, as the Link list says it: "research", "brief"; "document" when they are of several apps. */
 export function linkNoun(targets: Pick<AttachTarget, 'app_name'>[]): string {
   const names = new Set(targets.map(t => shortTool(t.app_name).toLowerCase()))
@@ -467,51 +441,6 @@ export function linkNoun(targets: Pick<AttachTarget, 'app_name'>[]): string {
 /** "research" stays "research"; a brief is "briefs". */
 export function plural(noun: string): string {
   return /research$/i.test(noun) ? noun : `${noun}s`
-}
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-
-/** The bar's one linked chip ("↔ N linked ▾"): how many, and whether one changed since it was taken. Null with none. */
-export function linkedChip(linked?: LinkedDoc[]): { count: number; changed: boolean } | null {
-  const all = linked ?? []
-  return all.length ? { count: all.length, changed: all.some(l => l.dir === 'in' && !!l.changed) } : null
-}
-
-/** One linked document in the chip's list: its line under the title, and what can be done with it. */
-export interface LinkedRow { doc: LinkedDoc; sub: string; actions: MenuItem[] }
-
-/**
- * The linked chip's list: what is linked into this one (Update when it
- * changed, Open, Unlink) and what this one is linked into (Open). The same
- * Update and Unlink as Continue in ▾ › Link to an existing one.
- */
-export function linkedRows(doc: Pick<DocBar, 'linked' | 'onOpenDocument' | 'onUpdateLinked' | 'onUnlink'>): { into: LinkedRow[]; out: LinkedRow[] } {
-  const open = (l: LinkedDoc): MenuItem[] => (l.path && doc.onOpenDocument
-    ? [{ label: 'Open', hint: `Open ${l.title}`, run: () => doc.onOpenDocument!(l.path!) }]
-    : [])
-  const into: LinkedRow[] = []
-  const out: LinkedRow[] = []
-  for (const l of doc.linked ?? []) {
-    const noun = capital(l.noun || 'linked')
-    if (l.dir === 'in') {
-      into.push({
-        doc: l,
-        sub: `${noun}${l.taken ? ` · v${l.taken} taken` : ''}${l.changed ? ' · changed since' : ''}`,
-        actions: [
-          ...(l.changed && doc.onUpdateLinked
-            ? [{ label: 'Update', hint: 'Take its newer version; your own work here stays', run: () => doc.onUpdateLinked!(l.documentId) }]
-            : []),
-          ...open(l),
-          ...(doc.onUnlink
-            ? [{ label: 'Unlink', hint: 'Let go of it here; what this took from it stays', run: () => doc.onUnlink!(l.documentId) }]
-            : []),
-        ],
-      })
-    } else {
-      out.push({ doc: l, sub: `${noun} · holds this one`, actions: open(l) })
-    }
-  }
-  return { into, out }
 }
 
 /** One document in the Link list. */
@@ -547,7 +476,7 @@ export interface LinkList {
 const clientOf = (t: AttachTarget) => (t.client ? clientName(t.client) : 'Unknown client')
 
 /**
- * The Link list (Continue in ▾ › Link, and the linked chip's "Link another…";
+ * The Link list (Portals › Link …;
  * features/linked-research-bar.clan): this client's documents newest first; a
  * search that finds any client's by title or client name, each naming its
  * client; and all clients, grouped, this client first. Linked ones say so
@@ -561,7 +490,7 @@ export function linkList(
   const targets = [...(doc.linkTargets ?? [])].sort((a, b) => (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0))
   const hereId = doc.client?.id ?? null
   const isHere = (t: AttachTarget) => (t.client?.id ?? null) === hereId
-  const locked = targets.some(t => t.locked) || !doc.onLink ? LOCKED_HINT : null
+  const locked = targets.some(t => t.locked) || !doc.onLink ? LINK_LOCKED : null
   const when = (t: AttachTarget) => [t.version ? `v${t.version}` : '', ago(t.updated_at, now)].filter(Boolean).join(' · ')
   const row = (t: AttachTarget, sub: string): LinkRow => ({
     target: t,

@@ -497,6 +497,17 @@ html[data-theme="dark"] .rs-band:where(.nui, .nui *) { background: #0E0D0C; }
 .dial:where(.nui, .nui *) { position: absolute; z-index: 6; width: 360px; aspect-ratio: 1; filter: drop-shadow(0 18px 30px rgba(20,20,19,.12)); }
 .dial-svg:where(.nui, .nui *) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .dz:where(.nui, .nui *) { cursor: pointer; }
+/* The real buttons lie over the picture, each cut to its quadrant (Dial.tsx clip-path); the picture shows hover and focus. */
+.dz-hit:where(.nui, .nui *) { position: absolute; padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer; outline: none; }
+.dz-hit[aria-disabled="true"]:where(.nui, .nui *) { cursor: default; }
+.dz-lit:where(.nui, .nui *) path { fill: #F1ECE2; }
+.dz-lit.dz-needs:where(.nui, .nui *) path { fill: #E6DECE; }
+html[data-theme="dark"] .dz-lit:where(.nui, .nui *) path { fill: #2A2723; }
+.dz.dz-lit:where(.nui, .nui *) path { stroke: var(--ag-act, var(--ink)); stroke-width: 3; }
+/* A backdrop for the open dial: the page behind it never prints through its gaps or past its rim. */
+.dial-scrim:where(.nui, .nui *) { position: fixed; inset: 0; z-index: 5; background: color-mix(in srgb, var(--paper) 95%, transparent); backdrop-filter: blur(6px); animation: dial-scrim-in .2s ease-out; }
+@keyframes dial-scrim-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dial-scrim:where(.nui, .nui *) { animation: none; } }
 .dz:where(.nui, .nui *) path { stroke: #DDD5C5; stroke-width: 2; transition: fill .15s; }
 .dz-out:where(.nui, .nui *) path { fill: #FFFDF8; }
 .dz-out:hover:where(.nui, .nui *) path { fill: #F1ECE2; }
@@ -506,6 +517,7 @@ html[data-theme="dark"] .rs-band:where(.nui, .nui *) { background: #0E0D0C; }
 .dz-sub:where(.nui, .nui *) { font: 500 15px var(--font-ui); fill: var(--muted); }
 .dz-tagbg:where(.nui, .nui *) { fill: var(--ink); }
 .dz-tag:where(.nui, .nui *) { font: 700 16px var(--font-mono); letter-spacing: .1em; fill: var(--paper); }
+.dz-tag-sm:where(.nui, .nui *) { font-size: 10px; letter-spacing: .08em; }
 .dz-rim:where(.nui, .nui *) { fill: none; stroke-width: 4; stroke-linecap: round; }
 .dz-rim.working:where(.nui, .nui *),
 .dz-rim.done:where(.nui, .nui *) { display: none; }
@@ -517,9 +529,10 @@ html[data-theme="dark"] .rs-band:where(.nui, .nui *) { background: #0E0D0C; }
 .dz-rim.working:where(.nui, .nui *) { stroke: var(--ag-acc); }
 .dial-hub:where(.nui, .nui *) { position: absolute; left: 50%; top: 50%; width: 28.75%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 0; cursor: pointer;
   background: var(--cl, var(--ink)); color: var(--cl-ink, var(--paper)); display: grid; place-content: center; text-align: center; gap: 2px;
+  grid-template-columns: minmax(0, 1fr); padding: 0 11px; overflow: hidden;
   box-shadow: 0 0 0 4px #FFFDF8, 0 0 0 6px var(--ag-acc); }
 .dial-hub:where(.nui, .nui *) b { font: 800 14.5px var(--font-ui); letter-spacing: -.03em; line-height: 1.05; padding: 0 10px; }
-.dial-hub:where(.nui, .nui *) small { font: 600 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+.dial-hub:where(.nui, .nui *) small { font: 600 9.5px var(--font-mono); letter-spacing: .05em; line-height: 1.2; text-transform: uppercase; opacity: .75; max-width: 100%; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .dz:where(.nui, .nui *),
 .dz-thumb:where(.nui, .nui *),
 .dz-rim:where(.nui, .nui *),
@@ -591,8 +604,15 @@ button.side-link:hover:where(.nui, .nui *) { text-decoration-color: var(--ag-act
 .p33-pop:where(.nui, .nui *) hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
 .p33-pop:where(.nui, .nui *) .mi-key { justify-self: end; font: 11px var(--font-mono, ui-monospace, monospace); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
 .p33-pop:where(.nui, .nui *) .pp-h { font: 600 10.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 10px 4px; }
-.p33-pop:where(.nui, .nui *) .pp-me { display: flex; gap: 10px; align-items: center; padding: 10px 10px 8px; }
-.p33-pop:where(.nui, .nui *) .pp-av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--ag-base, #1E22AA); color: #fff; font: 700 12px var(--font-mono); flex: none; }
+.p33-pop:where(.nui, .nui *) .pp-me { display: grid; gap: 1px; padding: 10px 12px 6px; }
+.p33-pop:where(.nui, .nui *) .pp-me .pp-mono { font: 11px var(--font-mono, ui-monospace, monospace); color: var(--muted); }
+/* Theme: Light · Dark · System (the Production Tool's account menu: production-tool/web/src/ui/chrome/chrome.css .pt-seg) */
+.p33-pop:where(.nui, .nui *) .pp-theme { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 10px 8px 12px; }
+.p33-pop:where(.nui, .nui *) .pp-seg { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line-soft, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, var(--paper)); }
+.p33-pop:where(.nui, .nui *) .pp-seg button { all: unset; box-sizing: border-box; cursor: pointer; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--ink-soft, var(--ink)); display: inline-flex; align-items: center; }
+.p33-pop:where(.nui, .nui *) .pp-seg button:hover { color: var(--ink); }
+.p33-pop:where(.nui, .nui *) .pp-seg button[aria-checked='true'] { background: var(--card, var(--paper)); color: var(--ag-act, #515BFF); font-weight: 600; box-shadow: 0 1px 3px rgba(20, 30, 60, .10); }
+.p33-pop:where(.nui, .nui *) .pp-seg button:focus-visible { outline: 2px solid var(--ag-act, #515BFF); outline-offset: 1px; }
 .p33-pop:where(.nui, .nui *) .pp-me b { display: block; font-size: 14px; }
 .p33-pop:where(.nui, .nui *) .pp-me small { color: var(--muted); font-size: 12px; }
 .p33-pop:where(.nui, .nui *) .pp-form { display: grid; gap: 8px; padding: 8px 10px; }

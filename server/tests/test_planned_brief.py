@@ -56,7 +56,7 @@ def planned_model(seen):
                               "builds_on_client": False, "why": "a precedent"}
         out["client"] = {"value": "Brewline", "basis": "client", "cites": [], "builds_on_client": False,
                          "why": "named"}
-        return out
+        return {k: v for k, v in out.items() if k in p["parts"]}  # a call for some parts answers those (WP02's fill)
 
     def review(p, score):
         return {"dimensions": [{"dimension": d, "verdict": "pass" if i < score else "vague", "evidence": "e",
@@ -424,14 +424,20 @@ def test_the_role_of_each_medium_and_the_measurement_are_drafted_in_the_one_call
     assert dod["all_required_filled"] == "pass"
 
 
-def test_a_brief_without_either_part_fails_all_required_filled(tmp_path):
+def test_a_draft_without_either_part_has_them_written_before_the_review(tmp_path):
+    """The owner's rule (4 Dec 2026, WP02): a brief never ends done with a part empty. A draft that leaves the role of
+    each medium and the measurement out has them asked for once more, those two only, before the review reads it."""
+    calls = {"n": 0}
+
     def drop(out):
-        out["media_roles"] = out["measurement"] = None
+        calls["n"] += 1
+        if calls["n"] == 1:
+            out["media_roles"] = out["measurement"] = None
         return out
     host = _planned_run(tmp_path, {}, drop)
-    assert not host.data.get("media_roles") and not host.data.get("measurement")
+    assert host.data.get("media_roles") and host.data.get("measurement")
     dod = {d["id"]: d["status"] for d in host.data["review"]["judge"]["definition_of_done"]}
-    assert dod["all_required_filled"] == "fail", "an old brief with neither part is not done until they are written"
+    assert dod["all_required_filled"] == "pass"
 
 
 def test_a_figure_in_the_new_parts_that_no_fact_holds_stays_an_assumption_and_is_not_sent_back_for_it(tmp_path):
@@ -688,14 +694,12 @@ def test_without_input_intake_an_incomplete_brief_never_pauses(tmp_path):
     assert "needs_input" not in states(replies)
 
 
-def test_the_fields_flow_and_a_bad_intake_value_ignore_or_refuse_intake(tmp_path):
-    s = Server(tmp_path, retrieval=retrieval(), settings_kw={"brief_flow": "fields", "brief_intake_wait": 60})
+def test_a_bad_intake_value_is_refused(tmp_path):
+    s = Server(tmp_path, retrieval=retrieval(), settings_kw={"brief_intake_wait": 60})
     try:
-        replies = run(s, Host(), inp={"prompt": ASKABLE, "attachments": [], "intake": True}, timeout=20)
         st, body = post(s, "draft_brief", {"prompt": ASKABLE, "attachments": [], "intake": "yes"}, Host().clan())
     finally:
         s.stop()
-    assert "needs_input" not in states(replies) and states(replies)[-1] == "done"
     assert st == 400 and "intake" in json.dumps(body)
 
 
@@ -769,6 +773,70 @@ def test_a_redraft_gives_the_plan_and_the_draft_the_parts_as_they_stand_and_who_
     assert host.changes[before:], "the redraft landed"
     for ch in host.changes[before:]:
         assert "background" not in ch["data_patch"]
+
+
+def test_a_redraft_keeps_the_open_questions_the_planner_answered(tmp_path):
+    """UAT 2026-11-22: Draft it again after linking research dropped nine answered open questions and asked them
+    again. An answered (or left-open) item keeps its words and its answer; a twin the agents ask again is merged."""
+    s = Server(tmp_path, model=planned_model({}), retrieval=retrieval(), settings_kw={"brief_flow": "planned"})
+    try:
+        host = Host()
+        run(s, host, inp={"prompt": THIN, "attachments": []})
+        asked = list(host.data["open_questions"])
+        assert asked, "the first draft asks something"
+        host.data["open_questions"] = [asked[0] + " — Answer: Yes, 20% of the budget", "Who signs it off? — Left open: not yet known"] + asked[1:]
+        keep = host.data["open_questions"][:2]
+        host.chain.insert(0, {"id": "d_HUMAN00010", "kind": "edit", "actor": "human:shrey", "agent": "human:shrey",
+                              "action": "answer an open question", "targets": [f"{DOC}#open_questions"],
+                              "timestamp": "2026-11-12T10:00:00Z"})
+        replies = run(s, host, inp={"prompt": THIN, "attachments": [], "intake": False, "redraft": True})
+    finally:
+        s.stop()
+    # a person wrote the list last, so the redraft proposes it (or writes it): either way the answers stand, first
+    props = {p["field"]: p["value"] for p in replies[-1]["result"]["proposals"]}
+    now = props.get("open_questions") or host.data["open_questions"]
+    assert now[:2] == keep, "the answers stand, first"
+    assert not [q for q in now[2:] if q.split(" — ")[0] == asked[0].split(" — ")[0]], "the answered question is not asked again"
+
+
+def test_a_redraft_carries_the_line_the_planner_fixed_into_mandatories(tmp_path):
+    """UAT round 4 (Copperell): the board's line, answered "use it word for word everywhere", stayed in the answer only,
+    so Production's end card and the deck had no field to read it from. A redraft puts it in mandatories as the end line."""
+    s = Server(tmp_path, model=planned_model({}), retrieval=retrieval(), settings_kw={"brief_flow": "planned"})
+    try:
+        host = Host()
+        run(s, host, inp={"prompt": THIN, "attachments": []})
+        host.data["open_questions"] = ["Which line does the board prefer, 'Clean, without the plastic' or 'Refill. Not landfill'? — "
+                                       "Answer: Refill. Not landfill. Use it word for word everywhere."] + list(host.data["open_questions"])
+        host.chain.insert(0, {"id": "d_HUMAN00011", "kind": "edit", "actor": "human:shrey", "agent": "human:shrey",
+                              "action": "answer an open question", "targets": [f"{DOC}#open_questions"],
+                              "timestamp": "2026-11-12T10:00:00Z"})
+        replies = run(s, host, inp={"prompt": THIN, "attachments": [], "intake": False, "redraft": True})
+    finally:
+        s.stop()
+    props = {p["field"]: p["value"] for p in replies[-1]["result"]["proposals"]}
+    mands = props.get("mandatories") or host.data["mandatories"]
+    assert "End line: 'Refill. Not landfill.' (word for word)" in mands
+
+
+def test_a_redraft_carries_a_message_question_answered_word_for_word(tmp_path):
+    """UAT round 4 re-test (develop 1701c768): the question said "message", not "line", so the line stayed in the answer.
+    The exact question and answer from the UAT document."""
+    s = Server(tmp_path, model=planned_model({}), retrieval=retrieval(), settings_kw={"brief_flow": "planned"})
+    try:
+        host = Host()
+        run(s, host, inp={"prompt": THIN, "attachments": []})
+        host.data["open_questions"] = ["Which message does the board prefer: 'Clean, without the plastic' or 'Refill. Not landfill'? — "
+                                       "Answer: Refill. Not landfill. Use it word for word everywhere."] + list(host.data["open_questions"])
+        host.chain.insert(0, {"id": "d_HUMAN00012", "kind": "edit", "actor": "human:shrey", "agent": "human:shrey",
+                              "action": "answer an open question", "targets": [f"{DOC}#open_questions"],
+                              "timestamp": "2026-11-12T10:00:00Z"})
+        replies = run(s, host, inp={"prompt": THIN, "attachments": [], "intake": False, "redraft": True})
+    finally:
+        s.stop()
+    props = {p["field"]: p["value"] for p in replies[-1]["result"]["proposals"]}
+    mands = props.get("mandatories") or host.data["mandatories"]
+    assert mands[0] == "End line: 'Refill. Not landfill.' (word for word)"
 
 
 def test_input_redraft_must_be_a_boolean(tmp_path):

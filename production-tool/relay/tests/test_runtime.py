@@ -1,3 +1,4 @@
+import contextvars
 import json
 
 import pytest
@@ -6,7 +7,7 @@ from contracts import Contracts
 from contracts_dir import contracts_dir
 from director import PassthroughDirector, new_id
 from providers import load_registry
-from providers.base import ProviderError, asset_url, set_asset_urls
+from providers.base import ProviderError, asset_url, set_job_context
 from runtime import CachedConfig
 
 
@@ -33,9 +34,9 @@ def test_passthrough_director_matches_its_schema_for_every_op():
     sheet = json.loads((contracts_dir() / "capabilities" / "runway.json").read_text())
     c = Contracts()
     a = {"sha256": "sha256:" + "a" * 64, "url": "https://x.test/a", "mime": "image/png"}
-    shot = {"id": new_id("shot"), "order": 1, "duration_s": 5, "composition": "wide", "action": "walks", "camera_move": "static"}
+    shot = {"id": new_id("shot"), "kind": "shot", "duration_s": 5, "camera": {"size": "wide", "movement": "static"}, "action": "walks", "refs": []}
     inputs = {
-        "generate": {"text": "hero", "sketch": a, "refs": [{"id": new_id("ref"), "tag": "eyes", "role": "shape", "asset": a}]},
+        "generate": {"text": "hero", "sketch": a, "refs": [{"id": new_id("ref"), "tag": "eyes", "role": "composition", "asset": a}]},
         "view": {"view": "side", "character": {"front": a}},
         "frame": {"shot": shot, "character": {"front": a}},
         "region_edit": {"image": a, "region": {"x": 0, "y": 0, "w": 0.5, "h": 0.5}, "text": "red hat"},
@@ -49,10 +50,12 @@ def test_passthrough_director_matches_its_schema_for_every_op():
 
 
 def test_asset_url_resolution():
-    set_asset_urls({"sha256:x": "https://cdn/in/sha256:x"})
-    assert asset_url("sha256:x") == "https://cdn/in/sha256:x"
-    with pytest.raises(ProviderError):
-        asset_url("sha256:y")
+    def check():
+        set_job_context("generate", [{"sha256": "sha256:x", "url": "https://cdn/in/sha256:x"}])
+        assert asset_url("sha256:x") == "https://cdn/in/sha256:x"
+        with pytest.raises(ProviderError):
+            asset_url("sha256:y")
+    contextvars.copy_context().run(check)  # the job's context stays in this test
 
 
 def test_registry_loads_the_sheets_without_adapters():

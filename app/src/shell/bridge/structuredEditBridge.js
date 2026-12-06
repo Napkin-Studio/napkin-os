@@ -49,6 +49,21 @@
     return root;
   }
 
+  // RFC 7386 JSON merge patch, as napkin-host's json_merge applies it: objects merge key by key, null deletes, anything else replaces.
+  function mergePatch(target, patch) {
+    Object.keys(patch).forEach(function(k) {
+      var v = patch[k];
+      if (v === null) { delete target[k]; return; }
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if (!target[k] || typeof target[k] !== 'object' || Array.isArray(target[k])) target[k] = {};
+        mergePatch(target[k], v);
+      } else {
+        target[k] = v;
+      }
+    });
+    return target;
+  }
+
   // patchData('dot.path', value, opts)  OR  patchData({k:v, ...}, opts) for a
   // multi-field write recorded as ONE attributed decision.
   function patchData(path, value, opts) {
@@ -63,11 +78,17 @@
     };
     // A person's structured reasoning, in the spec's shape; the host checks it.
     if (opts.reasoning) body.reasoning = opts.reasoning;
+    // What the write changed, as addresses on this document (`<doc>#board.ideas.<id>.theme`), and what it rests on: the host takes
+    // both (/patch-data), so a person's decision names the leaf it set and an agent step can tell which paths that person holds.
+    if (Array.isArray(opts.targets) && opts.targets.length) body.targets = opts.targets;
+    if (Array.isArray(opts.cites) && opts.cites.length) body.cites = opts.cites;
     return fetch(clanScheme + '/patch-data', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); })
       .then(function(res) {
         if (res && res.ok) {
-          if (isObj) { Object.keys(patchObj).forEach(function(k){ window.__CLAN__.data[k] = patchObj[k]; }); }
+          // The page's copy takes the patch as the host did: a JSON merge patch (nested objects merged, null removes a key). Replacing
+          // each top-level key dropped its other fields: an 'Edit beats' write of run.decisions wiped run.gate on the page until a reload.
+          if (isObj) { mergePatch(window.__CLAN__.data, patchObj); }
           else { setByPath(window.__CLAN__.data, path, value); }
           window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: {} }));
         }

@@ -36,10 +36,11 @@ see any of it.
   NAPKIN_RETRIEVAL_URL         retrieval service root; unset = drafters get no passages
   NAPKIN_RETRIEVAL_TOKEN       its bearer token
   NAPKIN_RETRIEVAL_TIMEOUT     seconds per retrieval call (120)
-  NAPKIN_BRIEF_INTAKE_WAIT     seconds a draft_brief with input.intake waits for the person's answers (90; 0 = never ask)
+  NAPKIN_BRIEF_INTAKE_WAIT     seconds a draft_brief with input.intake waits for the person's answers (600; 0 = never ask)
   NAPKIN_BRIEF_INTAKE_MAX      the most questions intake asks (3)
-  NAPKIN_BRIEF_ENGINE_URL      the brief engine's agent server (engine/agent-server); set, draft_brief
-                               is drafted by it (middleware-api.md §10.14); unset = the middleware's drafters
+  NAPKIN_DECK_ENGINE_URL       the Deck Maker engine server (engine/deck/server.py); set, build_deck runs the
+                               engine one gate at a time (middleware-api.md §12); unset = build_deck says so plainly
+  NAPKIN_DECK_RENDER           0 = the last segment stops at the deck and writes no files (no LibreOffice needed); default 1
   NAPKIN_LAYERS_URL            the layers service root; set, the layers are that service (HttpLayers)
   NAPKIN_LAYERS_TOKEN          its bearer token
   NAPKIN_LAYERS_TIMEOUT        seconds per layers call, or per database connect and statement (30)
@@ -99,18 +100,20 @@ class Settings:
     retrieval_url: str | None = None
     retrieval_token: str | None = None
     retrieval_timeout: float = 120.0
-    brief_engine_url: str | None = None
+    deck_engine_url: str | None = None
+    brand_host_url: str | None = None   # napkin-web, where brand_build writes a Brand Clan (brand/writer.py)
+    brand_host_token: str | None = None
+    deck_render: bool = True
+    deck_relay_loopback: bool = False   # dev only: DECK_RELAY_ALLOW_LOOPBACK=1 lets an http relay base through (the engine checks the host)
     runlog_dir: str | None = None
     jev_api_key: str | None = None
     jev_model: str = "jev-latest"
     jev_base_url: str | None = None
-    brief_flow: str = "planned"
     brief_research_max: int = 3
     brief_judge: str = "review"
-    brief_intake_wait: float = 90.0  # seconds a draft_brief that asked for intake waits for answers
+    brief_intake_wait: float = 600.0  # seconds a draft_brief that asked for intake waits for answers
     brief_intake_max: int = 3  # questions intake may ask
     runlog_bodies: bool = False
-    brief_engine_loops37: bool = True
     layers_url: str | None = None
     layers_token: str | None = None
     layers_timeout: float = 30.0
@@ -162,19 +165,20 @@ class Settings:
                    retrieval_url=e("NAPKIN_RETRIEVAL_URL") or None,
                    retrieval_token=e("NAPKIN_RETRIEVAL_TOKEN") or None,
                    retrieval_timeout=float(e("NAPKIN_RETRIEVAL_TIMEOUT") or 120),
-                   brief_engine_url=e("NAPKIN_BRIEF_ENGINE_URL") or None,
+                   deck_engine_url=e("NAPKIN_DECK_ENGINE_URL") or None,
+                   brand_host_url=e("NAPKIN_BRAND_HOST_URL") or None,
+                   brand_host_token=e("NAPKIN_BRAND_HOST_TOKEN") or None,
+                   deck_render=(e("NAPKIN_DECK_RENDER") or "1").strip().lower() not in ("0", "false", "off", "no"),
+                   deck_relay_loopback=(e("DECK_RELAY_ALLOW_LOOPBACK") or "").strip() == "1",
                    runlog_dir=e("NAPKIN_RUNLOG_DIR") or None,
                    jev_api_key=e("NAPKIN_JEV_API_KEY") or e("TYPESAFE_API_KEY") or None,
                    jev_model=e("NAPKIN_JEV_MODEL") or "jev-latest",
                    jev_base_url=e("NAPKIN_JEV_BASE_URL") or None,
-                   brief_flow=(e("NAPKIN_BRIEF_FLOW") or "planned").strip().lower(),
                    brief_research_max=int(e("NAPKIN_BRIEF_RESEARCH_MAX") or 3),
                    brief_judge=(e("NAPKIN_BRIEF_JUDGE") or "review").strip().lower(),
-                   brief_intake_wait=float(e("NAPKIN_BRIEF_INTAKE_WAIT") or 90),
+                   brief_intake_wait=float(e("NAPKIN_BRIEF_INTAKE_WAIT") or 600),
                    brief_intake_max=int(e("NAPKIN_BRIEF_INTAKE_MAX") or 3),
                    runlog_bodies=(e("NAPKIN_RUNLOG_BODIES") or "0").strip().lower() in ("1", "true", "yes", "on"),
-                   brief_engine_loops37=(e("NAPKIN_BRIEF_ENGINE_LOOPS37") or "1").strip().lower()
-                   not in ("0", "false", "off", "no"),
                    layers_url=e("NAPKIN_LAYERS_URL") or None,
                    layers_token=e("NAPKIN_LAYERS_TOKEN") or None,
                    layers_timeout=float(e("NAPKIN_LAYERS_TIMEOUT") or 30),

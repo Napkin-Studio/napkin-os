@@ -172,7 +172,9 @@ pub fn compose(human_html: &str, opts: &FrameOptions) -> String {
             let rewritten = themed
                 .replace("http://clan.localhost", origin)
                 .replace("clan://localhost", origin);
-            let base = serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into());
+            let base = crate::html::script_safe_json(
+                &serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into()),
+            );
             let shim = format!(
                 "<script>{}</script>",
                 script_body(WEB_SHIM).replacen("\"__CLAN_ORIGIN__\"", &base, 1)
@@ -462,6 +464,24 @@ mod tests {
         let head = page.find("<head>").unwrap() + "<head>".len();
         assert!(page[head..]
             .starts_with("<script>(function(){\n  var BASE=\"https://napkin.example/s/tok\";"));
+    }
+
+    #[test]
+    fn the_web_shims_base_cannot_close_its_script() {
+        let page = compose(
+            "<html><head></head><body></body></html>",
+            &opts(
+                RenderModel::Authored,
+                false,
+                Theme::Light,
+                Reach::Origin("https://x/</script><script>alert(1)//".to_string()),
+            ),
+        );
+        // The shim's base is JSON in a script, escaped like the document's
+        // data. (The `clan.localhost` rewrite elsewhere in the page puts the
+        // origin in as it is: napkin-web lets only a plain host through.)
+        assert!(page
+            .contains(r#"var BASE="https://x/\u003c/script\u003e\u003cscript\u003ealert(1)//";"#));
     }
 
     #[test]

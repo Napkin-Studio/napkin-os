@@ -16,7 +16,7 @@ import { needsReason, toolName } from '../landing/model'
 import { clientName, deskCallDocs, type Facts } from './deskData'
 import { DecisionsDrawer, type CallGroup, type DrawerView } from './DecisionsDrawer'
 
-const NOUN: Record<string, string> = { brief: 'brief', research: 'research', deck: 'deck', prod: 'production', ads: 'ad', idea: 'idea' }
+const NOUN: Record<string, string> = { brief: 'brief', research: 'research', deck: 'deck', prod: 'production', ads: 'ad', ideation: 'board' }
 
 interface Props {
   items: readonly LibraryItem[]

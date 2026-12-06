@@ -61,7 +61,7 @@ tasks:
     handler: start_campaign@1
     job: long                      # ONE middleware job; orchestration lives in the middleware (M1)
     input: "{ prompt, attachments: [{ material_id, name, sha256, text? }] }"
-    stages: [extract, identify, select, research, synthesise, report]
+    stages: [extract, identify, select, research, synthesise, report, answer]
     stage_rules:
       extract: as extract_ask (deterministic lookups, then ONE structured-output call), except campaign.brand, campaign.client_org and campaign.categories, which identify writes
       identify: >
@@ -72,10 +72,11 @@ tasks:
         the pin; else a ranked array of at most two candidates is needs_input (options: the candidates +
         "Something else"). Markets — none in the material is needs_input, free text. Never classify by
         retrieving; never guess the subject brand.
-      select: which lenses x campaign.markets this prompt needs; the rest go to selection.lenses_skipped with the reason
-      research: as research_lens, over the selected lens x market pairs only
+      select: which lenses x campaign.markets this prompt needs; the rest go to selection.lenses_skipped with the reason. The same call lists the questions the prompt asks (each quote-checked against the prompt, with its nearest lens and whether that lens covers it), written asks[<id>] status pending, asked_in prompt
+      research: as research_lens, over the selected lens x market pairs only; a prompt question no selected lens covers searches the web beside it (the question first)
       synthesise: as synthesise_findings
-      report: composes data.report from the document as the host holds it, once every earlier stage has landed
+      report: composes data.report from the document as the host holds it, once every earlier stage has landed; the prompt's questions start being answered beside it
+      answer: each prompt question answered as ask_research (from the run's pins and findings and its early search; jev decides whether to search again), written to asks[<id>] as it lands; one unanswered after answer_wait is status not_answered with why. Nothing to do when the prompt asks nothing
     writes: campaign.* envelopes (extracted or proposed), materials, selection.*, shared/facts.yaml, shared/findings.yaml, intake.messages (role agent only), report
     never:
       - writes a field the person answered — the view writes the answer, confirmed or stated, as a human write
@@ -98,7 +99,7 @@ tasks:
   ask_research:
     handler: ask_research@1
     job: long                      # one question; a search only when the facts here do not answer it
-    input: "{ question, lens? }"   # lens: the section it was asked in; none = something the research did not cover
+    input: "{ question, lens?, ask_id? }"   # lens: the section it was asked in; none = something the research did not cover; ask_id: a question in asks, answered again in place
     order:
       - ONE structured-output call answers it from the pins and findings the document holds; every sentence is cite-checked as a report claim
       - jev says whether that answer answers the question; when it does not (or nothing could be said), the lens's researchers search with the question as their focus, and it is answered again over everything
