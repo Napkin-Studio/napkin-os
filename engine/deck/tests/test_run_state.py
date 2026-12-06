@@ -170,3 +170,14 @@ def test_a_skip_recorded_on_other_inputs_is_not_shown_and_a_written_step_wins(tm
     items = rs.items_for("copy", d, None, "fit", None, [])
     assert items[0]["status"] == "now" and "Skipped" not in items[0]["text"]
     assert rs.skipped_reason(d, "fit") is None
+
+
+def test_scans_row_detail_is_true_to_the_documents_attached(tmp_path):
+    def sub(summ):
+        run = rs.run_object(state="done", stages=tmp_path, summary=summ, current=None)
+        return next(r for r in run["stages"] if r["id"] == "scans")["sub"]
+    assert sub({"docs": []}) == "No documents attached"
+    assert sub({"docs": [{"name": "brief.pdf", "pages": 4}]}) == "No scanned pages in 1 document"
+    assert sub({"docs": [{"name": "a.pdf"}, {"name": "b.pdf"}]}) == "No scanned pages in 2 documents"
+    assert sub({"docs": [{"name": "a.pdf"}], "scanned_pages": 3}) == "Read from your 1 document"
+    assert sub(None) != "No documents attached", "no summary: nothing known, so nothing false is said"
