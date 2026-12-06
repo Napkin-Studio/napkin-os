@@ -4753,6 +4753,78 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   assert.doesNotMatch(m.app.innerHTML, /data-picopen|data-pic-panel/, 'Full screen has no picture controls')
 })
 
+// ── package 66: a clicked picture is the Booth's view (crumb, the picture's controls, Approve in place, the one spend line) ──
+const crumbOf = (h: string) => /<div class="pcrumb">([\s\S]*?)<\/div>/.exec(h)?.[1].replace(/<[^>]+>/g, '|').replace(/\|+/g, '|') ?? ''
+test('package 66: a picture opens the Booth\'s picture view with the controls and ONE spend line; an action writes the same patch; Back returns to the whole deck', async () => {
+  const f = fixture('done') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  const sid = f.deck.order[0] as string
+  const html = deckHtml.replace(/s01/g, sid)
+  const view = JSON.stringify(PICVIEW).replace(/SID/g, sid)
+  const apiProxy = (_k: string, p: { task: string; input: { name?: string } }) => {
+    if (p.task === 'fetch_deck_file') {
+      const body = p.input.name === 'pictures.json' ? view : html
+      return Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', result: { name: p.input.name, media_type: 'text/html', data_b64: Buffer.from(body).toString('base64') } } })
+    }
+    return Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', job: { id: 'job_1', state: 'queued' } } })
+  }
+  const m = mount(f, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ configured: true }) }), {}, { apiProxy, timers: true })
+  await new Promise(r => setTimeout(r, 0))
+  m.click({ go: 'review' })
+  m.click({ slide: sid })
+  await new Promise(r => setTimeout(r, 10))
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1] ?? 'whole', 'slide', 'the slide\'s view before a picture is pressed')
+  m.click({ picopen: `${sid}.picture` })
+  const h = m.app.innerHTML, b = boothCol(h)
+  assert.equal(boothViewOf(h)?.[1], 'picture')
+  assert.match(crumbOf(b), /^\|← Deck\|›\|Slide 1\|›\|Picture\|$/, crumbOf(b))
+  for (const w of ['Versions', 'Apply', 'Keep both', 'Discard', 'Change parts', 'Redraw picture', 'Try again', 'Replace', 'Remove', 'Make final']) assert.ok(b.includes(w), w)
+  assert.equal((b.match(/data-pic-line/g) || []).length, 1, 'one spend line')
+  assert.match(b, /data-pic-line[^>]*>Pictures: 4 places[^<]*of \$2\.00\)</, 'against the cap')
+  assert.doesNotMatch(b.replace(/data:image[^"]+/g, '').replace(/<p class="note u-small u-mb" data-pic-line>[^<]*<\/p>/, ''), /\$\d/, 'no price on any button')
+  assert.equal(b.includes('Pictures on this slide'), false, 'the slide\'s own block is not under the picture view')
+  m.click({ picact: 'apply', picver: '2' })
+  const w = m.writes.find(x => x.action.startsWith('picture apply'))!
+  const row = (w.obj as any).review.pictures[`${sid}.picture`] // eslint-disable-line @typescript-eslint/no-explicit-any
+  assert.equal(row.action, 'apply'); assert.equal(row.version, 2); assert.equal(row.by, 'human:you')
+  // the way back: ← Deck, then again by Esc
+  m.click({ picback: '1' })
+  assert.notEqual(boothViewOf(m.app.innerHTML)?.[1], 'picture')
+  assert.equal(boothCol(m.app.innerHTML).includes('data-pic-panel'), false)
+  m.click({ picopen: `${sid}.picture` })
+  assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'picture')
+  m.key('Escape')
+  assert.notEqual(boothViewOf(m.app.innerHTML)?.[1], 'picture', 'Esc goes back to the whole-deck Booth')
+})
+
+test('package 66: pressing a picture on the big slide opens its view; the empty slide, a press outside, or Esc go back', async () => {
+  const { f, ids } = thumbDone()
+  const cur = curOf(f), deck = builtDeck(ids), at = deck.indexOf(`id="${cur}"`)
+  const withPic = deck.slice(0, at) + deck.slice(at).replace('<div class="body">', `<div class="body"><figure class="pic" data-slot="picture"><img src="${PNG}" alt="p"></figure>`)
+  const p = thumbPage(f, withPic, { stage: 960 })
+  await settle()
+  p.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  const host = p.stage.kids.at(-1)!
+  const figure = { tagName: 'FIGURE', getAttribute: (k: string) => (k === 'data-slot' ? 'picture' : null) }
+  const press = (path: unknown[], target: unknown) => p.m.docFire('click', { target, composedPath: () => path })
+  assert.notEqual(boothViewOf(p.m.app.innerHTML)?.[1], 'picture')
+  press([{ tagName: 'IMG', getAttribute: () => null }, figure, { tagName: 'DIV' }, host], host)
+  assert.equal(boothViewOf(p.m.app.innerHTML)?.[1], 'picture', 'a press on the picture opens its Booth view')
+  assert.ok(p.m.app.innerHTML.includes(`data-pic-part="${cur}.picture"`))
+  assert.match(crumbOf(boothCol(p.m.app.innerHTML)), /← Deck\|›\|Slide \d+\|›\|Picture/)
+  press([{ tagName: 'DIV' }, host], host)   // the slide's empty area
+  assert.notEqual(boothViewOf(p.m.app.innerHTML)?.[1], 'picture', 'a press on the slide, off the picture, goes back')
+  press([figure, host], host)
+  assert.equal(boothViewOf(p.m.app.innerHTML)?.[1], 'picture')
+  p.m.docFire('click', { target: { closest: () => null }, composedPath: () => [] })   // outside the slide and the Booth
+  assert.notEqual(boothViewOf(p.m.app.innerHTML)?.[1], 'picture', 'a press outside the slide goes back')
+  press([figure, host], host)
+  p.m.key('Escape')
+  assert.notEqual(boothViewOf(p.m.app.innerHTML)?.[1], 'picture', 'Esc goes back')
+  assert.match(html, /\.rstage>div\[data-pickable\]\{pointer-events:auto\}/, 'the stage host takes presses; the rail\'s thumbnails stay inert')
+  assert.match(html, /figure\[data-slot\]\{pointer-events:auto!important/, 'only the pictures take presses inside the slide')
+})
+
 test('pictures: a paid action from the panel is the signed-in person\'s (human:<id>), so the engine runs it', async () => {
   const f = fixture('done') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
   const sid = f.deck.order[0] as string
@@ -5531,7 +5603,7 @@ test('booth on Review: a picture goes back to the slide’s tools; a Needs you l
   m.click({ sel: 'reserve:rv-proof-1a2b3c4d' })
   m.click({ picopen: 's03.hero' })
   const h = m.app.innerHTML
-  assert.equal(boothViewOf(h)?.[1], 'slide', 'the picture panel is among the slide’s tools')
+  assert.equal(boothViewOf(h)?.[1], 'picture', 'package 66: a picture is the Booth\'s own view, with the panel in it')
   assert.ok(boothCol(h).includes('data-pic-panel'))
   const before = m.app.innerHTML
   m.click({ tab: 'evidence' })
