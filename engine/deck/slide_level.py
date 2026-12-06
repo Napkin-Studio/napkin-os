@@ -79,6 +79,11 @@ def read(path) -> dict:
     return v if isinstance(v, dict) else {}
 
 
+def _plain(d: dict) -> dict:
+    """``d`` with any lone surrogate in its words as '?' (a broken character the page sent): the ledger and deck.json can always be written."""
+    return {k: v.encode("utf-8", "replace").decode("utf-8") if isinstance(v, str) else v for k, v in d.items()}
+
+
 def _who(v) -> str:
     return str(v or "a person")[:120]
 
@@ -86,8 +91,8 @@ def _who(v) -> str:
 def _clean_move(m) -> dict | None:
     if not isinstance(m, dict) or not _SID.fullmatch(str(m.get("slide") or "")) or m.get("to") not in ("appendix", "story"):
         return None
-    return {"id": str(m.get("id") or "")[:80], "slide": m["slide"], "title": str(m.get("title") or "").strip()[:300], "to": m["to"],
-            "by": _who(m.get("by")), "at": str(m.get("at") or "")[:40]}
+    return _plain({"id": str(m.get("id") or "")[:80], "slide": m["slide"], "title": str(m.get("title") or "").strip()[:300], "to": m["to"],
+            "by": _who(m.get("by")), "at": str(m.get("at") or "")[:40]})
 
 
 def _clean_edit(e) -> dict | None:
@@ -96,9 +101,9 @@ def _clean_edit(e) -> dict | None:
     if e.get("op") not in ("slide_again", "undo"):
         return None
     note = e.get("note") if isinstance(e.get("note"), str) else ""
-    return {"id": e["id"], "part": e["part"], "op": e["op"], "title": str(e.get("before") or "").strip()[:300] if e["op"] == "slide_again" else "",
+    return _plain({"id": e["id"], "part": e["part"], "op": e["op"], "title": str(e.get("before") or "").strip()[:300] if e["op"] == "slide_again" else "",
             "note": note.strip()[:NOTE_MAX], "by": _who(e.get("by")), "at": str(e.get("at") or "")[:40],
-            **({"undoes": str(e["undoes"])} if e["op"] == "undo" and _ID.fullmatch(str(e.get("undoes") or "")) else {})}
+            **({"undoes": str(e["undoes"])} if e["op"] == "undo" and _ID.fullmatch(str(e.get("undoes") or "")) else {})})
 
 
 # ------------------------------------------------------------------------------------------------ finding a slide again

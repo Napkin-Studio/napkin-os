@@ -411,3 +411,117 @@ def test_a_line_the_person_vouched_for_keeps_its_figure_without_a_numbers_trace_
         f.write_text(json.dumps({"edits": [], "vouched": {"s02.b0": {"by": "human:sam", "at": "t"}}}))
         assert run_deck._review_vouched(SimpleNamespace(review=f)) == {"s02.b0": {"by": "human:sam", "at": "t"}}
     assert run_deck._review_vouched(SimpleNamespace(review=None)) == {}
+
+
+# ---------------------------------------------------------------------------------------------------- applied, skipped, and what comes after
+def test_a_skipped_edit_is_reported_by_id_its_undo_is_a_quiet_no_op_and_the_next_edit_made_on_the_built_words_applies():
+    d = _two()
+    stale = entry(1, "s02.b0", "Bread worth the queue", before="Words of an older build", base_sha=sha("Words of an older build"))
+    undo = {"id": "u1", "op": "undo", "undoes": "e1", "by": "human:sam", "at": "t"}
+    undo2 = {"id": "u2", "op": "undo", "undoes": "u1", "by": "human:sam", "at": "t"}
+    probe = copy.deepcopy(d)
+    probe["slides"]["s02"]["blocks"][0]["text"] = "Bread worth the queue"
+    old_page = entry(2, "s02.b0", "Bread worth getting up for", probe)   # an older page hashed from the skipped words it still showed
+    fresh = entry(3, "s02.b0", "Bread the street gets up for", _two())   # the page now hashes from deck.json once the newest was skipped
+    rep = slide_edit.apply(d, [stale, undo, undo2, old_page, fresh])
+    assert rep["applied"] == ["e3"]
+    sk = {x["id"]: x for x in rep["skipped"]}
+    assert set(sk) == {"e1", "u1", "u2", "e2"}
+    assert sk["u1"]["quiet"] and sk["u2"]["quiet"] and "nothing to undo" in sk["u1"]["why"]
+    assert not sk["e1"].get("quiet") and not sk["e2"].get("quiet")
+    assert d["slides"]["s02"]["blocks"][0]["text"] == "Bread the street gets up for"
+    lines = slide_edit.needs_lines(d, rep)
+    assert len(lines) == 2, "the undo of a change that was not applied asks nothing of the person"
+
+
+def test_the_runner_records_applied_and_skipped_ids_on_the_deck_and_built_review_counts_only_those_built(tmp_path):
+    from types import SimpleNamespace
+    from deck import run_deck, server as srv
+    import jsonschema
+    from pathlib import Path
+    d = _two()
+    log = [entry(1, "s02.b0", "Bread worth the queue", d), entry(2, "s02.title", "Nope", before="Old", base_sha=sha("Old")),
+           {"id": "u2", "op": "undo", "undoes": "e2", "by": "human:sam", "at": "t"}]
+    rv = tmp_path / "review.json"
+    rv.write_text(json.dumps({"edits": log}))
+    rep: dict = {}
+    run_deck._apply_slide_edits(SimpleNamespace(review=rv), d, None, rep)
+    m = d["meta"]["slide_edits"]
+    assert m["applied"] == ["e1"] and m["theirs"] == []
+    assert [(x["id"], bool(x.get("quiet"))) for x in m["skipped"]] == [("e2", False), ("u2", True)]
+    root = Path(__file__).resolve().parents[3]
+    jsonschema.validate(m, json.loads((Path(__file__).resolve().parents[1] / "deck.schema.json").read_text())["properties"]["meta"]["properties"]["slide_edits"])
+    app = json.loads((root / "app" / "templates" / "deck-maker" / "schema.json").read_text())["properties"]["deck"]["properties"]["meta"]["properties"]
+    jsonschema.validate(m, app["slide_edits"])
+    br = srv.built_review({"edits": log}, d["meta"])
+    assert br["edits"] == ["e1", "u2"], "a skipped edit is not built; a quiet one is"
+    assert [x["id"] for x in br["skipped"]] == ["e2"] and "changed since this edit was made" in br["skipped"][0]["why"]
+    jsonschema.validate(br, app["built_review"])
+    assert srv.built_review({"edits": log}) == {"edits": ["e1", "e2", "u2"], "rewrites": [], "appendix": []}, "a deck with no record: as before"
+
+
+def test_a_line_edit_then_make_this_slide_again_the_later_ask_wins_and_the_hand_edit_comes_back_only_on_its_own_words():
+    d = _two()
+    e1 = entry(1, "s02.b0", "Bread worth the queue", d)   # made on the built line
+    e1b = entry(2, "s02.b1.i0", "Warm by half six", d)
+    again = {"id": "ed_3", "part": "s02", "op": "slide_again", "before": d["slides"]["s02"]["title"], "after": "", "base_sha": "",
+             "note": "warmer", "by": "human:sam", "at": "t"}
+    # slide_level ran first (before slide_edit) and wrote line b0 again; it left the bullets as they were
+    d["slides"]["s02"]["blocks"][0]["text"] = "Bread the town lines up for"
+    rep = slide_edit.apply(d, [e1, e1b, again])
+    assert rep["applied"] == ["e2"] and rep["theirs"] == ["ed_3"]
+    assert d["slides"]["s02"]["blocks"][0]["text"] == "Bread the town lines up for", "the later Make this slide again stands"
+    assert d["slides"]["s02"]["blocks"][1]["items"][0]["text"] == "Warm by half six", "a line it did not write again keeps the hand edit"
+    assert rep["skipped"][0]["id"] == "e1" and rep["skipped"][0]["quiet"] and "later ask stands" in rep["skipped"][0]["why"]
+    assert slide_edit.needs_lines(d, rep) == []
+    # Make this slide again undone: slide_level puts the built line back, so the hand edit applies again
+    d2 = _two()
+    undo = {"id": "ed_4", "part": "s02", "op": "undo", "undoes": "ed_3", "by": "human:sam", "at": "t"}
+    assert slide_edit.apply(d2, [e1, again, undo])["applied"] == ["e1"]
+    # a stale edit with a Make this slide again only BEFORE it is said: nothing later replaced it
+    d3 = _two()
+    d3["slides"]["s02"]["blocks"][0]["text"] = "Bread the town lines up for"
+    rep3 = slide_edit.apply(d3, [again, e1])
+    assert rep3["skipped"][0]["id"] == "e1" and not rep3["skipped"][0].get("quiet")
+
+
+# ---------------------------------------------------------------------------------------------------- broken, empty and stale words
+def test_a_broken_character_or_an_empty_line_is_refused_in_words_and_the_server_key_never_crashes():
+    d = _two()
+    broken = entry(1, "s02.b0", "Bread \ud83d worth it", d)
+    empty = entry(2, "s02.title", "   ", d)
+    empty_row = entry(3, "s02.b2.i0", ["", " "], d)
+    rep = slide_edit.apply(d, [broken, empty, empty_row, {"id": "e4", "part": "s02.b\udc00", "op": "words", "after": "x"}])
+    why = {x["id"]: x["why"] for x in rep["skipped"]}
+    assert rep["applied"] == [] and "broken character" in why["e1"] and "a line needs words" in why["e2"] and "a line needs words" in why["e3"]
+    json.dumps(rep, ensure_ascii=False).encode("utf-8")   # the record is writable: no half character in it
+    notes = {"id": "n1", "part": "s02.notes", "op": "words", "after": "", "by": "human:sam", "at": "t"}
+    assert slide_edit.apply(_two(), [notes])["applied"] == ["n1"], "the speaker notes may be emptied"
+    from deck import server as srv
+    assert srv.out_key({}, {"edits": [broken]}) and srv.out_key({}, {"vouched": {"s02.b0": {"by": "\udc00"}}})
+
+
+def test_speaker_notes_cap_is_2000_characters():
+    assert slide_edit.TEXT_MAX == 2000
+    ok = {"id": "n1", "part": "s02.notes", "op": "words", "after": "x" * 2000, "by": "human:sam", "at": "t"}
+    slide_edit.check_entry(ok)
+    with pytest.raises(slide_edit.EditRefused, match="longer than 2000"):
+        slide_edit.check_entry({**ok, "after": "x" * 2001})
+
+
+def test_an_edit_made_on_older_words_of_a_line_another_tab_changed_is_stale_never_laid_over_them():
+    d = _two()
+    a = entry(1, "s02.b0", "Bread people queue for at seven", d)   # tab A lengthened the line
+    b = entry(2, "s02.b0", "Bread worth the queue", d)              # tab B, still on the built words: they are a subsequence of tab A's
+    rep = slide_edit.apply(d, [a, b])
+    assert rep["applied"] == ["e1"] and rep["skipped"][0]["id"] == "e2" and "changed since" in rep["skipped"][0]["why"]
+    assert d["slides"]["s02"]["blocks"][0]["text"] == "Bread people queue for at seven"
+    d2 = _two()   # no base_sha, only before: the same rule
+    rep2 = slide_edit.apply(d2, [entry(1, "s02.b0", "Bread people queue for at seven"),
+                                 entry(2, "s02.b0", "Bread worth the queue", before="Bread people queue for")])
+    assert rep2["applied"] == ["e1"] and rep2["skipped"][0]["id"] == "e2"
+    # the person's own next edit, made on their words as the page shows them, applies
+    d3 = _two()
+    probe = copy.deepcopy(d3)
+    slide_edit.apply(probe, [a])
+    assert slide_edit.apply(d3, [a, entry(2, "s02.b0", "Bread worth the queue at seven", probe)])["applied"] == ["e1", "e2"]

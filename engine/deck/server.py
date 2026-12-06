@@ -395,7 +395,8 @@ def out_key(inp: dict, review: dict | None = None) -> str:
     tm = inp.get("text_mode") if inp.get("text_mode") in ("condense", "preserve") else ""
     def h(k, kind):
         v = (review or {}).get(k) if isinstance(review, dict) else None
-        return hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12] if isinstance(v, kind) and v else ""
+        # surrogatepass: a lone surrogate the page sent (slide_edit refuses the entry) never stops the key, nor the build
+        return hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()[:12] if isinstance(v, kind) and v else ""
     eh, ah, vh = h("edits", list), h("appendix", list), h("vouched", dict)
     if not tm and not pins and not eh and not ah and not vh:
         return ""
@@ -403,15 +404,28 @@ def out_key(inp: dict, review: dict | None = None) -> str:
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:8]
 
 
-def built_review(review: dict | None) -> dict:
+def built_review(review: dict | None, meta: dict | None = None) -> dict:
     """What of the person's changes on built slides a finished build took in: the ids of ``review.edits`` (with the lines written again the
     build joined to them), ``review.rewrites`` and ``review.appendix`` it was given. Stamped on the payload's ``deck.meta.built_review``, so
     the Deck page counts the changes newer than the files in Downloads ('N changes of yours are not in the downloads yet') by id, never by
-    comparing words (an edit the build could not apply is still built: it is on Needs you, and building again would not change it)."""
+    comparing words.
+
+    ``meta`` is the built deck's meta: when it carries ``slide_edits`` (what slide_edit applied and skipped), an edit counts as built only
+    when it was applied, left to slide_level (``theirs``) or skipped quietly (an undo of nothing, a line a later Make this slide again
+    replaced). An edit the build skipped (stale, an unknown part) is not built: it is listed under ``skipped`` ``[{id, why}]`` instead, so
+    the page shows it as not applied rather than as on the slide. A deck built before slide_edits (no record) counts every edit, as before."""
     rv = review if isinstance(review, dict) else {}
     def ids(k):
         return [e["id"] for e in rv.get(k) or [] if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]] if isinstance(rv.get(k), list) else []
-    return {"edits": ids("edits"), "rewrites": ids("rewrites"), "appendix": ids("appendix")}
+    out = {"edits": ids("edits"), "rewrites": ids("rewrites"), "appendix": ids("appendix")}
+    rec = (meta or {}).get("slide_edits") if isinstance(meta, dict) else None
+    if isinstance(rec, dict):
+        sk = [x for x in rec.get("skipped") or [] if isinstance(x, dict)]
+        loud = {str(x.get("id")): str(x.get("why") or "") for x in sk if not x.get("quiet")}
+        out["edits"] = [i for i in out["edits"] if i not in loud]
+        if loud:
+            out["skipped"] = [{"id": i, "why": w} for i, w in loud.items() if i in set(ids("edits"))]
+    return out
 
 
 def validate_request(body: dict, settings: Settings) -> dict:
@@ -1153,7 +1167,7 @@ class Server:
             else:
                 d.pay = with_client_copy(rs.payload(d.out, rep, inp, live=req["mode"] == "live"), d.out, rep)   # package 54: the client copy, when one was written
                 if isinstance(d.pay.get("deck"), dict):   # Update the files: which of the person's changes these files hold
-                    d.pay["deck"]["meta"] = {**(d.pay["deck"].get("meta") or {}), "built_review": built_review(req.get("review"))}
+                    d.pay["deck"]["meta"] = {**(d.pay["deck"].get("meta") or {}), "built_review": built_review(req.get("review"), d.pay["deck"].get("meta"))}
                 d.state, d.held = "done", None
             d.error, d.cost = None, rs.spent(d.stages)
             d.images = self.images_view(d)
@@ -1490,7 +1504,7 @@ class Server:
         if whole:
             wf = d.root / "slide_level.json"
             wf.parent.mkdir(parents=True, exist_ok=True)
-            wf.write_text(json.dumps(whole, ensure_ascii=False))
+            wf.write_text(json.dumps(whole))   # ASCII-escaped: a broken character the page sent is read back and refused, never a crash here
             argv += ["--slide-level", str(wf)]
         if req.get("approver") and not until:   # only the deck's picture approver's yes is stamped (images.stamp_review), pictures made here or not
             argv += ["--approver", req["approver"]]
@@ -1618,7 +1632,7 @@ class Server:
             return argv
         if req.get("review"):
             rv = root / "review.json"
-            rv.write_text(json.dumps(req["review"], ensure_ascii=False))
+            rv.write_text(json.dumps(req["review"]))   # ASCII-escaped, as the other review file: a broken character never stops the write
             argv += ["--review", str(rv)]
         plan = rs.read_json(root / "images" / "plan.json") or {}
         for h in plan.get("heroes") or {}:   # every run asks again for the final pictures the last plan was asked for, so the hero card is on a plain run too

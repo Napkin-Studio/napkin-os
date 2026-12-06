@@ -600,6 +600,10 @@ def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
     for sid, text in slide_edit.needs_lines(deck, got):
         add_needs(deck, "check", text, sid, check="slide_edit")
     rep["slide_edits"] = {"applied": len(got["applied"]), "skipped": got["skipped"]}
+    # which entries these files hold, by id, for the page: it shows a skipped one as skipped (never its words on the slide) and hashes the
+    # next edit of that line from deck.json; the server's built_review counts only the applied ones (and the quiet skips) as built
+    deck.setdefault("meta", {})["slide_edits"] = {"applied": list(got["applied"]), "theirs": list(got.get("theirs") or []),
+                                                  "skipped": [{k: x[k] for k in ("id", "part", "why", "quiet") if k in x} for x in got["skipped"]]}
     return got
 
 

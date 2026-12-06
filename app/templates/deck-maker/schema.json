@@ -1157,7 +1157,24 @@
               "properties": {
                 "edits": { "type": "array", "items": { "type": "string" } },
                 "rewrites": { "type": "array", "items": { "type": "string" } },
-                "appendix": { "type": "array", "items": { "type": "string" } }
+                "appendix": { "type": "array", "items": { "type": "string" } },
+                "skipped": {
+                  "type": "array",
+                  "description": "The review.edits entries the build skipped (stale, an unknown part), with why in the person's words: not built, and not on the slide.",
+                  "items": { "type": "object", "required": ["id", "why"], "properties": { "id": { "type": "string" }, "why": { "type": "string" } } }
+                }
+              }
+            },
+            "slide_edits": {
+              "type": "object",
+              "description": "Package 64: which review.edits entries this build applied, left to Make this slide again (theirs) or skipped, by id (engine slide_edit.apply). Overlay on the slide only an entry that is applied or newer than this build; never a skipped one. Once the newest entry on a part was skipped, hash the next edit of that part from deck.json. A quiet skip needs nothing from the person (an undo of an entry that was not applied; a stale line edit a later Make this slide again replaced).",
+              "properties": {
+                "applied": { "type": "array", "items": { "type": "string" } },
+                "theirs": { "type": "array", "items": { "type": "string" } },
+                "skipped": {
+                  "type": "array",
+                  "items": { "type": "object", "required": ["id", "why"], "properties": { "id": { "type": "string" }, "part": { "type": ["string", "null"] }, "why": { "type": "string" }, "quiet": { "type": "boolean" } } }
+                }
               }
             },
             "built_from": {
