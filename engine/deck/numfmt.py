@@ -7,6 +7,9 @@ nothing. Pure: no model, no network, no deck.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import functools
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -56,8 +59,83 @@ def _symbol(sym: str, v: Decimal) -> str:
 _ADDRESS = re.compile(r"^\s*(?:data:|https?://|blob:|/|#|\.{0,2}/)", re.I)
 
 
+#: The words a person wrote on a built slide (slide_edit's ``person`` stamps) in the deck being rendered: set by the renderers for one render
+#: (``verbatim_for``). Those words render as typed, escaped only: no money form, no metric units, no ``~~strike~~`` (the person typed the tildes).
+VERBATIM: contextvars.ContextVar = contextvars.ContextVar("deck_person_words", default=frozenset())
+_PERSON_KEYS = ("text", "title", "from", "to", "lines", "answer", "heading", "items", "rows")
+
+
+def _words(v, out: set) -> None:
+    if isinstance(v, str):
+        if v.strip():
+            out.update((v, v.strip()))
+    elif isinstance(v, list):
+        for x in v:
+            _words(x, out)
+    elif isinstance(v, dict):
+        for k in _PERSON_KEYS:
+            if k in v:
+                _words(v[k], out)
+
+
+def person_texts(deck: dict) -> frozenset:
+    """Every string a person wrote on the deck's slides (a stamped title, notes, block, item or row), as written and stripped; a person's
+    notes line by line too (the notes are written one paragraph per line)."""
+    out: set = set()
+    slides = [*((deck or {}).get("slides") or {}).values(), *(((deck or {}).get("reserve") or {}).values() if isinstance((deck or {}).get("reserve"), dict) else ())]
+    for s in slides:
+        if not isinstance(s, dict):
+            continue
+        if s.get("title_person") and isinstance(s.get("title"), str):
+            _words(s["title"], out)
+        if s.get("notes_person") and isinstance(s.get("notes"), str):
+            _words(s["notes"], out)
+            _words(s["notes"].splitlines(), out)
+        for b in s.get("blocks") or []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("person"):
+                _words(b, out)
+                continue
+            seq = b.get("items") if isinstance(b.get("items"), list) else b.get("rows") if isinstance(b.get("rows"), list) else []
+            for it in seq:
+                if isinstance(it, dict) and it.get("person"):
+                    _words(it, out)
+    return frozenset(out)
+
+
+def is_verbatim(text) -> bool:
+    """True when ``text`` is a person's words in the deck being rendered (no-break spaces read as spaces)."""
+    got = VERBATIM.get()
+    if not got or not isinstance(text, str):
+        return False
+    return text in got or text.replace("\u00a0", " ") in got or text.strip() in got
+
+
+@contextlib.contextmanager
+def verbatim_for(deck: dict):
+    """For one render: the person's words in ``deck`` render as typed (see VERBATIM)."""
+    token = VERBATIM.set(person_texts(deck) if isinstance(deck, dict) else frozenset())
+    try:
+        yield
+    finally:
+        VERBATIM.reset(token)
+
+
+def keeps_person_words(render):
+    """A renderer ``render(deck, ...)`` run under ``verbatim_for(deck)``."""
+    @functools.wraps(render)
+    def run(deck, *a, **kw):
+        with verbatim_for(deck):
+            return render(deck, *a, **kw)
+    return run
+
+
 def format_text(text: str) -> str:
-    """``text`` with its money written for a slide; anything else, and every value, as it was. An address (a data URI, a link) is never words."""
+    """``text`` with its money written for a slide; anything else, and every value, as it was. An address (a data URI, a link) is never words.
+    A person's own words (``is_verbatim``) are as they typed them."""
+    if is_verbatim(text):
+        return text
     if not text or not any(c.isdigit() for c in text) or _ADDRESS.match(text) or "base64," in text:
         return text
 

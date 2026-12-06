@@ -555,3 +555,26 @@ def test_a_vouch_is_tied_to_the_words_vouched_for_an_edit_after_it_voids_it():
     assert trace(built, {}, "12"), "unsourced as built"
     assert trace(built, old, "12") == [] and trace(built, {"s02.b0": {"by": "h", "at": "t", "sha": "zz"}}, "12"), "a bad sha vouches nothing"
     assert slide_edit.person_of(d2, "s02.b0")["edit"] == "e2" and slide_edit.person_of(_two(), "s02.title") is None
+
+
+# ---------------------------------------------------------------------------------------------------- the person's words render as typed
+def test_a_persons_words_render_as_typed_in_the_web_deck_and_the_pptx_no_strike_no_money_form(tmp_path):
+    from deck import numfmt, render_pptx
+    from pptx import Presentation
+    d = _two()
+    typed = "Was ~~old~~ now 1500000 euro & <more>"
+    built_line = "Built price 2500000 euro, ~~struck~~"
+    d["slides"]["s02"]["blocks"].append({"kind": "text", "text": built_line, "basis": "creative"})
+    slide_edit.apply(d, [entry(1, "s02.b0", typed, d), entry(2, "s02.title", "Save ~~£2000000~~ today", d)])
+    assert typed in numfmt.person_texts(d) and built_line not in numfmt.person_texts(d)
+    out = render_web.render(d, _inp(), tmp_path / "deck.html")
+    html = out.read_text() if hasattr(out, "read_text") else (tmp_path / "deck.html").read_text()
+    assert "Was ~~old~~ now 1500000 euro &amp; &lt;more&gt;" in html, "escaped only"
+    assert "Save ~~£2000000~~ today" in html
+    assert "<s>struck</s>" in html and "€2.5m" in html, "built copy keeps the strike and the money form"
+    assert not numfmt.VERBATIM.get(), "the render leaves no person words behind"
+    pp = render_pptx.render(d, _inp(), tmp_path / "deck.pptx")
+    text = " ".join(r.text for sl in Presentation(str(pp)).slides for sh in sl.shapes if sh.has_text_frame
+                    for para in sh.text_frame.paragraphs for r in para.runs).replace(" ", " ")
+    assert "Was ~~old~~ now 1500000 euro & <more>" in text and "Save ~~£2000000~~ today" in text
+    assert "€2.5m" in text and "~~struck~~" not in text
