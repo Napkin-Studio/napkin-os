@@ -260,6 +260,8 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .expw{position:relative;display:inline-block}
 .expmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:220px}
 .expmenu .btn{justify-content:flex-start;white-space:nowrap}
+.expmenu .btn:disabled{height:auto;min-height:36px;flex-wrap:wrap;text-align:left}
+.expmenu .why{display:block;width:100%;font-size:11px;font-weight:400;color:var(--ink3)}
 .trow .go-route{display:flex;align-items:center;flex:none;padding-right:14px}
 .beat .bt.il{font-size:22px;font-weight:600;letter-spacing:-.01em}
 .addrow{display:flex;align-items:center;gap:10px;padding:12px 20px;color:var(--ink2);font-size:14px;cursor:pointer;width:100%;border:0;border-top:1px solid var(--line-soft);background:none;text-align:left}
@@ -380,7 +382,7 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
 /* deck-thumbnails: the engine's own slide, small, over the number and the words; with none, its sketch (deck-rail-previews), never text alone */
 .thumb.has-pv{align-items:center}
-.thumb.has-pv>span{width:min(100%,128px)}
+.thumb.has-pv>span{width:100%}
 .thumb.has-pv .th-l{display:block;white-space:nowrap;text-overflow:ellipsis}
 .thumb .pv{margin-bottom:1px}
 .pv{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
@@ -2994,13 +2996,25 @@ var DeckLogic = (function () {
     var ex = isObj(exports) ? exports : {};
     var hostPdf = !!(opts && opts.hostPdf);
     var deck = opts && isObj(opts.deck) ? opts.deck : null, pages = deck ? presented(deck).length : 0;
-    var rows = exportRowsOf(ex, hostPdf);
+    var rows = exportRowsOf(ex, hostPdf), why = exportWhy(opts && opts.data);
+    rows.forEach(function (r) { r.why = r.ready ? '' : why; });   // package 43: every item that is off says why
     if (pages) rows.forEach(function (r) { if (r.key === 'pdf' && r.ready) r.scope = 'Presented slides only · ' + (pages === 1 ? '1 page' : pages + ' pages'); });   // the PDF holds the presented story (printPresentedOnly)
     if (!deck || !keptOut({ deck: deck })) return rows;
     return rows.concat(WORKING.map(function (f) {
       var v = own(ex, f[0]) ? ex[f[0]] : undefined, file = isObj(v) ? fileName(v.file) : '';
       return { key: f[0], x: f[1], name: f[2], action: f[3], ready: true, file: file, note: f[4] };
     }));
+  }
+  /**
+   * package 43: why a format that is not ready is off, from the real state, in agency words: a number with no source (validation.errors)
+   * holds the exports; a finished deck waits for its sign-off; else nothing is built yet. Without the page's data: not built yet.
+   */
+  function exportWhy(data) {
+    var x = isObj(data) ? data : null, v = x && isObj(x.validation) ? x.validation : null;
+    if (v && Number.isInteger(v.errors) && v.errors > 0) return 'Held: a number has no source';
+    var ds = x ? deckApproval(x) : null;
+    if (ds && ds.state === 'open') return 'Waiting for your sign-off';
+    return 'Not built yet: build the deck first';
   }
   function exportRowsOf(ex, hostPdf) {
     return EXPORTS.map(function (f) {
@@ -3138,9 +3152,12 @@ var DeckLogic = (function () {
       for (var i = 0; i < keys.length; i++) { var v = c[keys[i]]; if (typeof v === 'string' && /^#?[0-9A-Fa-f]{6}$/.test(v)) return '#' + v.replace('#', '').toUpperCase(); }
       return '#' + d;
     };
+    // package 43: the big slide goes dark only for the cover, and only when the deck records its colours (coverLook, coverStyle); cover says so
     return { ink: hex(['ink'], '1B2430'), paper: hex(['paper'], 'FFFFFF'), accent: hex(['accent'], 'E8A33D'), muted: hex(['muted'], '5B6773'),
-      tint: hex(['tint'], 'EEF1F4'), on: hex(['on_dark', 'dark_text'], 'F5F3EE') };
+      tint: hex(['tint'], 'EEF1F4'), on: hex(['on_dark', 'dark_text'], 'F5F3EE'), cover: !!coverLook(deck) };
   }
+  /** Whether the sketch of this slide is on the ink: as the big slide beside it, only the cover of a deck that records its colours. */
+  function miniDark(slide, look) { return isObj(slide) && slide.type === 'title' && isObj(look) && look.cover === true; }
   /**
    * What the sketch of one slide draws: { form, dark, pic, title, lines }. form is cover, statement, list, table, chart, stats, cards,
    * compare, timeline, people or gallery: the slide's layout first (deck.slides.sNN.layout.id), then a block that decides its shape (a table,
@@ -3163,7 +3180,7 @@ var DeckLogic = (function () {
   }
   /** The sketch itself: one inline <svg> 160 by 90 (16:9), hidden from screen readers, shapes only (no text node). look: miniLook(deck). */
   function miniSlide(slide, look) {
-    var f = miniForm(slide), k = isObj(look) && look.ink ? look : miniLook(null), d = f.dark;
+    var f = miniForm(slide), k = isObj(look) && look.ink ? look : miniLook(null), d = miniDark(slide, k);
     var fg = d ? k.on : k.ink, grey = d ? k.on : k.muted, box = d ? '#2A3644' : k.tint;   // #2A3644: render_web's box on a dark slide
     var w = function (n, lo, hi) { return Math.round(Math.max(lo, Math.min(hi, n))); };
     var q = function (v) { return Math.round(v * 10) / 10; };   // one decimal: the sketch is 128px wide
@@ -3344,7 +3361,7 @@ var DeckLogic = (function () {
 
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -5347,8 +5364,8 @@ var DeckBooth = (function () {
     var k = L.railThumb(sid, thumbOk() ? THUMBS : null, PNGS);
     var cs = chg[sid] ? '<span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span>' : '';
     if (k.kind === 'text') {
-      var mf = L.miniForm(x);
-      return '<span class="pv drawn" data-drawn="' + esc(sid) + '" data-form="' + mf.form + '" data-tone="' + (mf.dark ? 'dark' : 'light') + '" title="' + esc((x && (x.title || x.section)) || '') + '">' +
+      var mf = L.miniForm(x), tt = THUMBS, dar = tt && (tt.w !== 1920 || tt.h !== 1080) ? ' style="aspect-ratio:' + tt.w + '/' + tt.h + '"' : '';   // the slide's own shape, as the real thumbnail
+      return '<span class="pv drawn" data-drawn="' + esc(sid) + '" data-form="' + mf.form + '" data-tone="' + (L.miniDark(x, look) ? 'dark' : 'light') + '" title="' + esc((x && (x.title || x.section)) || '') + '"' + dar + '>' +
         L.miniSlide(x, look) + cs + '</span>';
     }
     var t = THUMBS, ar = t && (t.w !== 1920 || t.h !== 1080) ? ' style="aspect-ratio:' + t.w + '/' + t.h + '"' : '';
@@ -5506,9 +5523,9 @@ var DeckBooth = (function () {
 
   /** Present and Export together at the top right of Review: one click apart on one screen. Export opens its list of files in place. */
   function reviewTools(s) {
-    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck });
+    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw });
     var menu = view.exportMenu ? '<div class="expmenu" role="menu" aria-label="Export formats" data-export-menu>' + rows.map(function (r) {
-      return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + '</button>';
+      return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : r.why ? ' aria-label="' + esc(r.name + ', ' + r.why) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + (r.why ? '<span class="why" data-why>' + esc(r.why) + '</span>' : '') + '</button>';
     }).join('') + '</div>' : '';
     return '<div class="rtools" role="group" aria-label="Present and export"><button class="btn sm go" data-go="present">Present</button>' +
       '<span class="expw"><button class="btn sm" data-act="exportmenu" aria-haspopup="true" aria-expanded="' + !!view.exportMenu + '">Export</button>' + menu + '</span></div>';
@@ -5820,7 +5837,9 @@ var DeckBooth = (function () {
     var supply = L.toSupply(s.raw).ids.length, counts = L.sourcedCounts(s.raw);
     var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span data-source>' + esc(r) + '</span>'; }).join('');
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
-    var head = ds ? deckStat(ds) : '<span class="chip ' + ((s.validation.errors || 0) ? 'warn' : 'ok') + '">' + ((s.validation.errors || 0) ? 'Has errors' : 'Checked') + '</span>';
+    var exRows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw });
+    // package 43: no Checked badge beside Not built yet: with nothing built there is nothing checked to claim
+    var head = ds ? deckStat(ds) : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
     var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
     return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
       '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (i + 1) + ' / ' + ids.length + '</span></div></div>' +
@@ -5833,8 +5852,8 @@ var DeckBooth = (function () {
       (ds ? deckSide(s, ds) : '') + '</aside>' +
       '<aside class="stack">' + confirmPanel(s) + '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
       '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved +
-      L.exportRows(s.exports, { hostPdf: true, deck: s.deck }).map(function (r) {
-        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.note) + '</div>' +
+      exRows.map(function (r) {
+        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.ready ? r.note : r.why || r.note) + '</div>' +
           (r.scope ? '<div class="note u-small" data-pdf-scope>' + esc(r.scope) + '</div>' : '') + '</div>' +
           '<button class="btn sm u-strong" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + '' + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + r.action + '</button></div>';
       }).join('') +
