@@ -231,7 +231,7 @@ test('the Booth and its Needs you say Pictures: 2 of 4 approved and how many are
   assert.equal(d.includes('data-need-group="pictures"'), false)
 })
 
-test('the rail and Present mark a slide whose picture is not approved yet; the downloads say how many are held back from the client file', () => {
+test('the rail and Full screen mark a slide whose picture is not approved yet; the downloads say how many are held back from the client file', () => {
   const m = mount(doc())
   m.click({ slide: 's01' })
   const h = m.app.innerHTML
@@ -240,10 +240,12 @@ test('the rail and Present mark a slide whose picture is not approved yet; the d
   assert.ok(thumbOf('s02').includes('>Draft picture</span>'), 'one of two still a draft')
   assert.equal(thumbOf('s03').includes('data-pic-draft'), false, 'approved, waiting for the build: no Draft')
   assert.equal(thumbOf('s04').includes('data-pic-draft'), false, 'a designed panel is not a draft')
-  m.click({ go: 'present' })
+  // package 59: the downloads are Review's (its Downloads fold); presenting is Full screen on Review, opening on slide 1
+  assert.ok(h.includes('<p class="note u-small" data-pic-held>Pictures: 2 of 4 approved. 2 pictures are held back from the client file until approved. Approve each on its slide in Review.</p>'))
+  m.click({ act: 'fullscreen' })
   const p = m.app.innerHTML
-  assert.ok(p.includes('<p class="note pdraft" data-pic-draft><span class="pill warn">Draft</span> A picture on this slide is not approved yet, so it stays out of the client file.</p>'), 'slide 1 on Present')
-  assert.ok(p.includes('<p class="note u-small" data-pic-held>Pictures: 2 of 4 approved. 2 pictures are held back from the client file until approved. Approve each on its slide in Review.</p>'))
+  assert.ok(p.startsWith('<main class="present full"'))
+  assert.ok(p.includes('<p class="note pdraft" data-pic-draft><span class="pill warn">Draft</span> A picture on this slide is not approved yet, so it stays out of the client file.</p>'), 'slide 1 in Full screen')
   m.click({ pres: '1' }); m.click({ pres: '1' })
   assert.equal(m.app.innerHTML.includes('class="note pdraft"'), false, 'slide 3: its picture is approved')
 })

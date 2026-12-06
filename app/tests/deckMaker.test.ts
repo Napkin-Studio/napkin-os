@@ -858,6 +858,8 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
   return { app, writes, click, toastEl, doc, timers, fire, win, change, key, input, docFire }
 }
 
+// package 59: the step the deck is at, as the three-step line (Ask, Agents, Deck) marks it: the screen's id, or '' when none is marked
+const stepOn = (h: string) => /<span class="fl-st on" data-flow="(\w+)" aria-current="step">/.exec(h)?.[1] ?? ''
 const hostile = '<img src=x onerror=alert(1)>'
 const intakeData = {
   inputs: { prompt: { client: 'Lumen', project: 'P', text: '' }, documents: [{ name: hostile }], kind: 'agency', format: 'pitch' },
@@ -883,7 +885,7 @@ test('the screens speak agency language: no engine, gate, replay, middleware or 
   const internal = /\b(engines?|gates?|replays?|middleware|upstream|segments?|json|payload|schema)\b/i
   for (const n of names) {
     const raw = readFileSync(new URL(`${n}.yaml`, dir), 'utf8')
-    const screens = [mount(fixture(n)).app.innerHTML, present(n).app.innerHTML]
+    const screens = [mount(fixture(n)).app.innerHTML, downloads(n).app.innerHTML, present(n).app.innerHTML]   // package 59: Review with its Downloads, and Full screen
     for (const h of screens) {
       // the words on screen: text between tags; what the run itself wrote (the fixture's own text) is the run's, not ours
       for (const m of h.replace(/<script[\s\S]*?<\/script>/g, '').matchAll(/>([^<]+)</g)) {
@@ -1406,12 +1408,15 @@ test('an old deck with no supply cards and no confirm list shows neither panel',
   assert.ok(m.app.innerHTML.includes('0 errors · 2 need you'))
 })
 
-test('Present lists the confirm items before Export and says what counts as sourced', () => {
+// package 59: Present is gone; Review's Booth holds the confirm items (To verify) and its Downloads fold says what counts as sourced
+test('Review lists the confirm items in the Booth and its Downloads say what counts as sourced', () => {
   const m = mount(runData({ q_supply_team: { text: 'A', at: 't' } }))
-  m.click({ go: 'present' })
+  m.click({ go: 'review' })
   const h = m.app.innerHTML
-  assert.ok(h.indexOf('Confirm list') > -1 && h.indexOf('Confirm list') < h.indexOf('>Export<'))
-  assert.ok(h.includes('data-sourced') && h.includes('counted as sourced'))
+  const b = boothBody(h)
+  assert.ok(b.includes('data-confirm-fold') && b.includes('<div id="confirm" data-confirm-list>') && b.includes('data-verify='), 'the confirm items, each with Verify, in the Booth')
+  const ex = /aria-label="Downloads" hidden>([\s\S]*?)<\/section><aside/.exec(h)?.[1] ?? ''
+  assert.ok(ex.includes('data-sourced') && ex.includes('counted as sourced'))
 })
 
 // ── the agent circle (features/deck-maker-circle-ui.clan, phase 1) ──────────────
@@ -1913,7 +1918,8 @@ test('Build, deck: a grid of slides with the one being built marked, and the app
 
 test('Build, failed: a failed run opens on Build with the failure, the failed row and a retry that writes nothing', () => {
   const f = fixture('failed'), m = mount(f), h = m.app.innerHTML
-  assert.ok(h.includes('aria-current="step">Build<'), 'failed routes to Build, not Start')
+  assert.equal(stepOn(h), 'build', 'failed routes to Build, not Start')
+  assert.ok(h.includes('<main class="build'))
   assert.ok(h.includes('>Something failed</h1>') && h.includes(f.run.error.message))
   // booth-agent: no agent is at work, so the Booth's agent block is hidden (as in Brief); the Booth says the build stopped
   assert.equal(agentLine(h), SIDE_IDLE)
@@ -1930,7 +1936,8 @@ test('Build, failed: a failed run opens on Build with the failure, the failed ro
 
 test('Build, done: the deck is ready, what to supply is listed, and Open the deck goes to Review', () => {
   const m = mount(fixture('done'))
-  assert.ok(m.app.innerHTML.includes('aria-current="step">Review<'), 'done still opens on Review')
+  assert.equal(stepOn(m.app.innerHTML), 'review', 'done still opens on Review')
+  assert.ok(m.app.innerHTML.includes('<main class="review'))
   m.click({ go: 'build' })
   const h = m.app.innerHTML
   assert.ok(h.includes('>The deck is ready for you</h1>'))
@@ -2232,11 +2239,17 @@ test('no cost is ever shown: a stale run.cost_usd or report.cost_usd in an older
 const leftCol = (h: string) => /<main class="review[^"]*">([\s\S]*?)<section class="stagecol"/.exec(h)?.[1] ?? ''
 const reviewAgent = (h: string) => /<aside class="side booth" id="booth"[^>]*><div class="booth-hd">[\s\S]*?<\/svg><\/button><\/div>(<div class="side-agent"[^>]*>[\s\S]*?<\/div>)<section class="bbody"/.exec(h)?.[1] ?? ''
 const head = (h: string) => /<section class="stagecol"[^>]*><div class="u-row rhead">([\s\S]*?)<\/div><div class="about" data-about>/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
-// present-hero (package 46): the Export card sits in the Downloads fold, the last thing on the page; what the old Next column held
-// (the appendix line and the deck's status) runs from the controls bar to the Before you present fold's end
-const exportCard = (h: string) => /<div class="pfold-body" id="pfold-files" role="region" aria-label="Downloads" hidden><div class="frost u-pad">(<div class="u-row"><span class="u-strong">Export[\s\S]*?)<\/div><\/div><\/div><\/div><\/section><\/main>/.exec(h)?.[1] ?? ''
-const middle = (h: string) => /<div class="controls">([\s\S]*?)<\/div><\/div><div class="pfold" data-pfold-box="files">/.exec(h)?.[1] ?? ''
-const present = (n: string | Fx) => { const m = review(n); m.click({ go: 'present' }); return m }
+// present-hero (package 46), package 59: the Export card sits in the Downloads fold, the last thing in Review's slide column (Present
+// is no longer a screen); the Booth follows it
+const exportCard = (h: string) => /<div class="pfold-body" id="pfold-files" role="region" aria-label="Downloads" hidden><div class="frost u-pad">(<div class="u-row"><span class="u-strong">Export[\s\S]*?)<\/div><\/div><\/div><\/div><\/section><aside class="side booth"/.exec(h)?.[1] ?? ''
+// package 59: Full screen's controls bar, from the progress to the notes (what Present's Next column held)
+const middle = (h: string) => /<div class="controls">([\s\S]*?)<div class="card u-pad"><div class="eyebrow u-mb">Notes for this slide/.exec(h)?.[1] ?? ''
+/** package 59: presenting is Full screen on Review. Review shows the first presented slide, then Full screen opens on it. */
+const present = (n: string | Fx) => { const f = typeof n === 'string' ? fixture(n) : n, m = review(f); m.click({ slide: L.presented(f.deck)[0] }); m.click({ act: 'fullscreen' }); return m }
+/** package 59: the Downloads fold Present held is on Review now. */
+const downloads = (n: string | Fx) => { const m = review(n); m.click({ go: 'review' }); return m }
+/** package 59: from any screen, Full screen on the deck's first presented slide (Review shows it, then Full screen opens on it). */
+const fullFirst = (m: ReturnType<typeof mount>, f: Fx) => { m.click({ go: 'review' }); m.click({ slide: L.presented(f.deck)[0] }); m.click({ act: 'fullscreen' }) }
 
 test('appendixOf: the named appendix slides, else the marked ones, else only a count; junk never throws', () => {
   const deck = { order: ['s1'], slides: { s1: {}, a1: { appendix: true }, a2: {}, a3: {} }, appendix_ids: ['a2', 'gone', 's1', 'a2', '__proto__', 'a3'], appendix_count: 9 }
@@ -2380,7 +2393,7 @@ test('Approve the deck writes the approval and the decision under run only, and 
   assert.match(head(h), /<span class="dstat" data-deck="approved"><span data-activity="complete" class="nk-ag cir s32" data-nk-agent="approval" data-nk-state="done"[^>]*aria-label="Approval agent"[\s\S]*<span class="dword ok">Approved<\/span><\/span>$/)
   assert.equal(h.includes('id="approve-deck"'), false, 'approved once, no button')
   assert.equal(reviewAgent(h), SIDE_IDLE, 'approved: no agent at work')
-  assert.ok(boothBody(h).includes('data-booth-why>Approved by You. Its files are on Present.</p>'), 'who approved, in the Booth')
+  assert.ok(boothBody(h).includes('data-booth-why>Approved by You. Its files are in Downloads, under the slide.</p>'), 'who approved, in the Booth')
   assert.ok(/<details class="bfold" data-history><summary>History<small>\d+<\/small><\/summary>[\s\S]*You approved the deck/.test(boothBody(h)), 'the approval is in the Booth’s History')
   a.click({ approve: 'deck' })
   assert.equal(a.writes.length, 0, 'a second approval writes nothing')
@@ -2424,11 +2437,12 @@ test('Review with only an appendix count keeps the count as text, and an unfinis
   assert.equal(h.includes('class="lcol"') || h.includes('approve-deck') || h.includes('class="dstat"'), false)
 })
 
-test('Present, exported: Approved in the Export head, the file rows, the report line, and the confirm list kept', () => {
-  const h = present('export-ready').app.innerHTML
+test('Downloads on Review, exported: Approved in the Export head, the file rows, the report line; the confirm list and the deck\'s state in the Booth', () => {
+  const h = downloads('export-ready').app.innerHTML
   const ex = exportCard(h)
-  assert.match(ex, /^<div class="u-row"><span[^>]*>Export<\/span><div class="spacer"><\/div><span class="dstat" data-deck="approved"><span data-activity="complete" class="nk-ag cir s32" data-nk-agent="approval"[^>]*role="img" aria-label="Approval agent"/)
-  assert.equal(ex.includes('class="chip'), false)
+  // package 59: the deck's state in words; the head's sphere is the page's one Approval agent (no second one in Downloads)
+  assert.match(ex, /^<div class="u-row"><span[^>]*>Export<\/span><div class="spacer"><\/div><span class="dstat" data-deck="approved"><span class="dword ok">Approved<\/span><\/span><\/div>/)
+  assert.equal(ex.includes('class="chip') || ex.includes('data-nk-agent'), false)
   assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open index.html">Open</button>'))
   assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
   assert.ok(ex.includes('>Not built yet: build the deck first</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'))
@@ -2436,44 +2450,53 @@ test('Present, exported: Approved in the Export head, the file rows, the report 
   assert.ok(ex.includes('<p class="note rep" data-report><span class="mono eyebrow">Report</span>0 errors, every number traced, placeholders none</p>'))
   assert.ok(ex.includes('9 of 9 to confirm verified · 1 supplied by you · 10 counted as sourced'))
   assert.equal(ex.includes('data-approve-hint') || ex.includes('class="callout"'), false)
-  assert.ok(h.indexOf('Confirm list') > -1 && h.indexOf('Confirm list') < h.indexOf('>Export<'), 'the confirm list stays on Present (open question)')
-  const mid = middle(h)
-  assert.ok(mid.includes('5 backup slides are hidden'))
-  assert.match(mid, /data-deck="approved"[\s\S]*data-nk-agent="approval" data-nk-state="done"[^>]*aria-hidden="true"[\s\S]*<div class="sword ok">Approved<\/div>[\s\S]*>Approved by Sai<[\s\S]*Checked so far/)
+  // package 59: what Present's Before you present fold held is the Booth's on the same page: the deck's state with who approved it,
+  // Checked so far and the confirm list (To verify), each once
+  const b = boothBody(h)
+  assert.ok(b.includes('data-booth-why>Approved by Sai. Its files are in Downloads, under the slide.</p>'), 'the deck\'s state and who approved it')
+  assert.ok(b.includes('data-checked') && b.includes('Checked so far'))
+  assert.ok(b.includes('data-confirm-fold') && b.includes('9 of 9 verified') && b.includes('data-confirm-list'), 'the confirm list kept')
+  assert.equal((h.match(/id="confirm"/g) || []).length, 1, 'one confirm list on the page')
+  assert.equal(h.includes('data-pfold="before"'), false, 'no second copy of the Booth under the slide')
+  // the appendix line Present's Next column held is Full screen's, after its controls
+  assert.ok(middle(present('export-ready').app.innerHTML).includes('5 backup slides are hidden'))
 })
 
-test('Present: with no files every row is Not built yet, and an unapproved deck points to Review', () => {
-  const none = exportCard(present('export-none').app.innerHTML)
+test('Downloads on Review: with no files every row is Not built yet, and an unapproved deck offers Approve the deck there', () => {
+  const none = exportCard(downloads('export-none').app.innerHTML)
   assert.equal((none.match(/>Not built yet: build the deck first</g) || []).length, 4, 'each says why, in words')
   assert.equal(none.includes('data-deck="approved"') || !none.includes('>Checked<'), true, 'no Checked badge beside Not built yet')
   assert.equal((none.match(/data-export="\w+" disabled/g) || []).length, 4)
   assert.ok(none.includes('data-deck="approved"'))
-  const m = present('review-ready'), ex = exportCard(m.app.innerHTML)
-  assert.match(ex, /<span class="dstat" data-deck="open"><span data-activity="human" class="nk-ag cir s32"[^>]*aria-label="Approval agent"[^>]*>[\s\S]*<span class="dword">Needs you<\/span>/)
-  assert.ok(ex.includes('The deck is not approved yet.') && ex.includes('<button class="btn tall" data-go="review">Approve it on Review</button>'))
-  m.click({ go: 'review' })
-  assert.ok(m.app.innerHTML.includes('id="approve-deck"'))
+  const m = downloads('review-ready'), ex = exportCard(m.app.innerHTML)
+  assert.match(ex, /<span class="dstat" data-deck="open"><span class="dword">Needs you<\/span><\/span>/)
+  assert.equal((m.app.innerHTML.match(/data-nk-agent="approval"/g) || []).length, 1, 'one Approval agent on the page: the head\'s')
+  assert.ok(ex.includes('The deck is not approved yet.') && ex.includes('<button class="btn tall" data-approve="deck">Approve the deck</button>'))
+  assert.ok(m.app.innerHTML.includes('id="approve-deck" data-approve="deck"'), 'the same action as the head\'s Approve the deck')
+  m.click({ approve: 'deck' })
+  assert.equal(m.writes.length, 1)
+  assert.ok((m.writes[0].obj as Write).run.approvals.deck, 'it approves the deck')
 })
 
-// ── present-hero (package 46): the slide is the hero; the Next strip, the appendix line, then two shut folds under the notes ──
-test('present-hero: one column, the slide first and nothing beside it; controls with Next and Full screen, the appendix in one line, notes, then shut folds', () => {
+// ── present-hero (package 46), package 59: Full screen on Review is the slide alone; what Present carried with it stays in its markup ──
+test('present-hero: Full screen is one column, the slide first and nothing beside it; controls with Next, the appendix in one line, notes; Downloads stay on Review, shut', () => {
   const h = present('export-ready').app.innerHTML
-  const main = /<main class="present">[\s\S]*<\/main>/.exec(h)![0]
+  const main = /<main class="present full"[^>]*>[\s\S]*<\/main>/.exec(h)![0]
+  assert.equal(h.startsWith('<main class="present full"'), true, 'nothing else is drawn: no bar, no rail, no Booth')
   assert.equal(main.includes('<aside'), false, 'no side column takes the slide\'s width')
-  assert.match(main, /^<main class="present"><section class="pstage" data-pstage><div class="pslide/, 'the slide comes first')
+  assert.match(main, /^<main class="present full" aria-label="Full screen\. Arrow keys or Space move, Esc leaves\."><section class="pstage" data-pstage><div class="pslide/, 'the slide comes first')
   const at = (needle: string) => { const i = main.indexOf(needle); assert.ok(i > -1, needle); return i }
-  const order = ['<div class="pslide', '<div class="controls">', 'data-next>', 'data-act="fullscreen"', 'data-appendix-line>', 'Notes for this slide', 'data-pfold="before"', 'Confirm list', 'data-pfold="files"', '>Export<']
+  const order = ['<div class="pslide', '<div class="controls">', 'data-next>', 'data-act="fullexit"', 'data-appendix-line>', 'Notes for this slide']
   order.reduce((prev, n) => { const i = at(n); assert.ok(i > prev, `${n} comes after what is before it`); return i }, -1)
-  // the Next strip sits inside the controls bar, after the progress, before Full screen
+  assert.equal(main.includes('data-pfold') || main.includes('>Export<'), false, 'the downloads are Review\'s, not the full-screen slide\'s')
+  // the Next strip sits inside the controls bar, after the progress, before the way out
   const controls = /<div class="controls">([\s\S]*?)<\/div><p class="note pappx"/.exec(main)![1]
-  assert.match(controls, /<div class="prog"><span style="width:\d+%"><\/span><\/div><div class="pnext" data-next><span class="eyebrow">Next<\/span><span class="k">[^<]+<\/span><span class="t">[^<]+<\/span><\/div><button type="button" class="btn sm pfull" data-act="fullscreen"[^>]*>Full screen<\/button>$/)
+  assert.match(controls, /<div class="prog"><span style="width:\d+%"><\/span><\/div><div class="pnext" data-next><span class="eyebrow">Next<\/span><span class="k">[^<]+<\/span><span class="t">[^<]+<\/span><\/div><button type="button" class="btn sm pfull" data-act="fullexit"[^>]*>Leave full screen<\/button>$/)
   assert.match(main, /<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix<\/span>5 backup slides are hidden\. They keep their sources\.<\/p>/)
-  // both folds shut: their buttons say so and their bodies are hidden; the lines say the gist
-  assert.match(main, /<button type="button" class="pfold-t" data-act="pfold" data-pfold="before" aria-expanded="false" aria-controls="pfold-before"><svg class="chev"[\s\S]*?<\/svg><span>Before you present<\/span><span class="pfold-sum">Approved · \d+ of \d+ verified<\/span><\/button><div class="pfold-body" id="pfold-before" role="region" aria-label="Before you present" hidden>/)
-  assert.match(main, /data-pfold="files" aria-expanded="false" aria-controls="pfold-files">[\s\S]*?<span>Downloads<\/span><span class="pfold-sum">3 of 4 ready<\/span><\/button><div class="pfold-body" id="pfold-files" role="region" aria-label="Downloads" hidden><div class="frost u-pad">/)
-  // the status card and Checked so far went with the Confirm list into Before you present
-  const before = /id="pfold-before"[^>]*>([\s\S]*?)<\/div><div class="pfold" data-pfold-box="files">/.exec(main)![1]
-  assert.match(before, /^<div class="card status u-pad"[^>]*data-deck="approved"[\s\S]*Checked so far[\s\S]*<div class="card u-pad" id="confirm">/)
+  // on Review the Downloads fold is shut: its button says so and its body is hidden; its line says the gist
+  const rv = downloads('export-ready').app.innerHTML
+  assert.match(rv, /data-pfold="files" aria-expanded="false" aria-controls="pfold-files">[\s\S]*?<span>Downloads<\/span><span class="pfold-sum">3 of 4 ready<\/span><\/button><div class="pfold-body" id="pfold-files" role="region" aria-label="Downloads" hidden><div class="frost u-pad">/)
+  assert.ok(rv.indexOf('data-pfold="files"') > rv.indexOf('<section class="stagecol"') && rv.indexOf('data-pfold="files"') < rv.indexOf('<aside class="side booth"'), 'under the slide, in its column')
   // the last slide says so in the strip; a deck with no backup slides has no appendix line
   const m = present('export-ready')
   for (let i = 0; i < 20; i++) m.click({ pres: '1' })
@@ -2484,25 +2507,25 @@ test('present-hero: one column, the slide first and nothing beside it; controls 
   assert.equal(present(f).app.innerHTML.includes('data-appendix-line'), false)
 })
 
-test('present-hero: a fold opens and shuts on its button, keeps its state through a slide step, and keeps the keyboard', () => {
-  const m = present('export-ready')
+test('present-hero: the Downloads fold opens and shuts on its button, keeps its state through a slide step, and keeps the keyboard', () => {
+  const m = downloads('export-ready'), ids = L.presented(fixture('export-ready').deck)
   m.click({ act: 'pfold', pfold: 'files' })
   let h = m.app.innerHTML
   assert.ok(h.includes('data-pfold="files" aria-expanded="true"') && h.includes('aria-label="Downloads">') && !h.includes('aria-label="Downloads" hidden'))
-  assert.ok(h.includes('aria-label="Before you present" hidden'), 'the other fold stays shut')
-  m.click({ pres: '1' })
+  m.click({ slide: ids[1] })
   h = m.app.innerHTML
   assert.ok(h.includes('data-pfold="files" aria-expanded="true"'), 'still open on the next slide')
   m.click({ act: 'pfold', pfold: 'before' })
-  assert.ok(m.app.innerHTML.includes('data-pfold="before" aria-expanded="true"'))
+  assert.equal(m.app.innerHTML.includes('data-pfold="before"'), false, 'Before you present is the Booth\'s now: no fold opens for it')
+  assert.ok(m.app.innerHTML.includes('data-pfold="files" aria-expanded="true"'))
   m.click({ act: 'pfold', pfold: 'files' })
   assert.ok(m.app.innerHTML.includes('aria-label="Downloads" hidden'))
   m.click({ act: 'pfold', pfold: '__proto__' })
-  assert.ok(m.app.innerHTML.includes('data-pfold="before" aria-expanded="true"'), 'an unknown fold changes nothing')
+  assert.ok(m.app.innerHTML.includes('aria-label="Downloads" hidden'), 'an unknown fold changes nothing')
   assert.match(html, /if \(ac === 'pfold' && pf != null\) return '\[data-pfold="' \+ cssEsc\(pf\) \+ '"\]'/)
 })
 
-test('present-hero: → ← Space Shift+Space Page Down and Page Up step through the presented slides, kept to the ends; not while a person writes', () => {
+test('present-hero: in Full screen → ← Space Shift+Space Page Down and Page Up step through the presented slides, kept to the ends; not while a person writes', () => {
   const m = present('export-ready'), n = L.presented(fixture('export-ready').deck).length
   const at = () => Number(/<span class="mono">(\d+) \/ \d+<\/span>/.exec(m.app.innerHTML)![1])
   assert.equal(at(), 1)
@@ -2517,29 +2540,41 @@ test('present-hero: → ← Space Shift+Space Page Down and Page Up step through
   assert.equal(at(), n)
   m.key('ArrowLeft'); assert.equal(at(), n - 1, 'nor past the last')
   m.click({ pres: '1' }); m.click({ pres: '1' }); m.click({ pres: '-1' }); assert.equal(at(), n - 1, 'the arrow buttons keep to the ends too')
-  m.key(' ', { tagName: 'BUTTON' }); assert.equal(at(), n - 1, 'Space on a focused button presses the button')
+  m.key(' ', { tagName: 'BUTTON' }); assert.equal(at(), n, 'only the slide shows, so Space always moves')
   m.key('ArrowLeft', { tagName: 'INPUT' }); m.key('ArrowLeft', { tagName: 'TEXTAREA' }); m.key('ArrowLeft', { isContentEditable: true })
-  assert.equal(at(), n - 1, 'not while a person writes')
-  m.key('ArrowLeft', {}, { metaKey: true }); assert.equal(at(), n - 1, 'a shortcut is the browser\'s')
+  assert.equal(at(), n, 'not while a person writes')
+  m.key('ArrowLeft', {}, { metaKey: true }); assert.equal(at(), n, 'a shortcut is the browser\'s')
+  // outside Full screen Space and Page Down are the page's own: Review's slide stays where it is
+  const r = review('export-ready'), slideNo = () => /<span class="mono u-small">Slide (\d+)<\/span>/.exec(r.app.innerHTML)![1]
+  const was = slideNo()
+  r.key(' '); r.key('PageDown')
+  assert.equal(slideNo(), was)
+  assert.equal(r.app.innerHTML.includes('class="present'), false)
 })
 
-test('present-hero: Full screen shows only the slide (the browser\'s full screen when allowed, else the window), arrows move it, Esc leaves', async () => {
+test('present-hero: Full screen on Review shows only the slide (the browser\'s full screen when allowed, else the window), opens on Review\'s slide, arrows move it, Esc comes back to Review as it was', async () => {
   // the shell's frame does not allow full screen: the slide fills the window and says how to leave
-  const m = present('export-ready')
+  const ids = L.presented(fixture('export-ready').deck)
+  const m = review('export-ready')
+  m.click({ slide: ids[3] })
+  const before = m.app.innerHTML
+  assert.match(before, /<button type="button" class="btn sm go pfull" data-act="fullscreen" aria-label="Full screen: only the slide\. Arrow keys or Space move, Esc leaves\.">Full screen<\/button>/, 'Full screen sits on Review\'s slide toolbar')
   m.click({ act: 'fullscreen' })
-  assert.match(m.app.innerHTML, /<main class="present full" aria-label="Full screen\. Arrow keys or Space move, Esc leaves\."><section class="pstage"/)
+  assert.match(m.app.innerHTML, /^<main class="present full" aria-label="Full screen\. Arrow keys or Space move, Esc leaves\."><section class="pstage"/)
+  assert.match(m.app.innerHTML, /<span class="mono">4 \/ /, 'it opens on the slide Review shows')
   assert.match(m.toastEl.textContent, /fills the window\. Press Esc to leave/)
-  m.key(' ', { tagName: 'BUTTON' }); assert.match(m.app.innerHTML, /<span class="mono">2 \/ /, 'in Full screen Space always moves')
-  m.key('ArrowLeft'); assert.match(m.app.innerHTML, /<span class="mono">1 \/ /)
+  m.key(' ', { tagName: 'BUTTON' }); assert.match(m.app.innerHTML, /<span class="mono">5 \/ /, 'in Full screen Space always moves')
+  m.key('ArrowLeft'); m.key('ArrowLeft'); assert.match(m.app.innerHTML, /<span class="mono">3 \/ /)
   m.key('Escape')
-  assert.ok(m.app.innerHTML.includes('<main class="present">'), 'Esc leaves')
-  m.key('Escape'); assert.ok(m.app.innerHTML.includes('<main class="present">'), 'Esc outside Full screen does nothing')
+  const sameIds = (h: string) => h.replace(/nkg\d+/g, 'nkg')   // a sphere's gradient id counts up with each drawing
+  assert.equal(sameIds(m.app.innerHTML), sameIds(before), 'Esc comes back to Review exactly as it was: the same slide, the Booth\'s pick, the same page')
+  m.key('Escape'); assert.ok(m.app.innerHTML.includes('<main class="review'), 'Esc outside Full screen never presents')
   // allowed: the browser's full screen on the whole page; the browser leaving it (its own Esc) leaves Full screen
   const asked: string[] = []
   const root = { requestFullscreen: () => { asked.push('in'); return Promise.resolve() }, style: { setProperty() {} }, setAttribute() {}, getAttribute: () => null }
   const r = mount(fixture('export-ready'), undefined, {}, { root })
   ;(r.doc as Record<string, unknown>).fullscreenEnabled = true
-  r.click({ go: 'review' }); r.click({ go: 'present' })
+  r.click({ go: 'review' })
   r.toastEl.textContent = ''
   r.click({ act: 'fullscreen' })
   await new Promise(res => setTimeout(res, 5))
@@ -2549,16 +2584,23 @@ test('present-hero: Full screen shows only the slide (the browser\'s full screen
   ;(r.doc as Record<string, unknown>).fullscreenElement = root
   r.docFire('fullscreenchange'); assert.ok(r.app.innerHTML.includes('<main class="present full"'), 'going in changes nothing')
   ;(r.doc as Record<string, unknown>).fullscreenElement = null
-  r.docFire('fullscreenchange'); assert.ok(r.app.innerHTML.includes('<main class="present">'))
+  r.docFire('fullscreenchange'); assert.ok(r.app.innerHTML.includes('<main class="review') && !r.app.innerHTML.includes('class="present'))
   // refused by the browser: the window instead
   const no = mount(fixture('export-ready'), undefined, {}, { root: { ...root, requestFullscreen: () => Promise.reject(new Error('denied')) } })
   ;(no.doc as Record<string, unknown>).fullscreenEnabled = true
-  no.click({ go: 'review' }); no.click({ go: 'present' }); no.click({ act: 'fullscreen' })
+  no.click({ go: 'review' }); no.click({ act: 'fullscreen' })
   await new Promise(res => setTimeout(res, 5))
   assert.ok(no.app.innerHTML.includes('<main class="present full"') && /Press Esc to leave/.test(no.toastEl.textContent))
-  // leaving Present leaves Full screen
-  no.click({ go: 'review' }); no.click({ go: 'present' })
-  assert.ok(no.app.innerHTML.includes('<main class="present">'))
+  // leaving Review leaves Full screen; coming back is Review, not the full-screen slide
+  no.click({ go: 'start' })
+  assert.ok(no.app.innerHTML.includes('<main class="start"') && !no.app.innerHTML.includes('class="present'))
+  no.click({ go: 'review' })
+  assert.ok(no.app.innerHTML.includes('<main class="review') && !no.app.innerHTML.includes('class="present'))
+  // an older control or OS message that named Present still presents: Full screen on Review
+  no.click({ go: 'present' })
+  assert.ok(no.app.innerHTML.includes('<main class="present full"'))
+  no.click({ act: 'fullexit' })
+  assert.ok(no.app.innerHTML.includes('<main class="review'))
 })
 
 test('present-hero: the slide takes the page\'s width at its shape, capped by the window\'s height; its words scale with it; Full screen hides all but the slide', () => {
@@ -2572,7 +2614,7 @@ test('present-hero: the slide takes the page\'s width at its shape, capped by th
   assert.match(rule('.pslide'), /aspect-ratio:var\(--ar\);container-type:inline-size;/)
   assert.match(rule('.pslide h2'), /font-size:clamp\(20px,calc\(7\.4cqw \* var\(--fit,1\)\),150px\)/)
   assert.match(rule('.pslide li'), /font-size:clamp\(11px,calc\(2\.4cqw \* var\(--fit,1\)\),46px\)/, 'a long slide steps its words down together (fitPresentText)')
-  assert.match(html, /if \(scr === 'present'\) fitPresentText\(\);/)
+  assert.match(html, /if \(full\) fitPresentText\(\);/)
   assert.ok(css.lastIndexOf('.pslide li{') > css.indexOf('.pslide li{'), 'the scaled words come after the older fixed ones, so they win')
   assert.match(rule('.present.full'), /position:fixed;inset:0;/)
   assert.match(rule('.present.full .pstage'), /--stage-w:min\(100vw,calc\(100vh \* var\(--ar\)\)\)/)
@@ -2622,7 +2664,7 @@ test('Present: an export click fetches the file from the engine, the web deck an
   empty.fire('clan:export', { detail: { kind: 'pdf' }, preventDefault: () => { kept = false } })
   assert.equal(kept, true)
   assert.equal(m.writes.length, 0)
-  const old = present({ ...runData(), run: { state: 'building', stages: [], gate: null, approvals: {} }, exports: { web: true, pptx: true, pdf: true } })
+  const old = downloads({ ...runData(), run: { state: 'building', stages: [], gate: null, approvals: {} }, exports: { web: true, pptx: true, pdf: true } })
   const ex = exportCard(old.app.innerHTML)
   assert.ok(ex.includes('<span class="chip ok">Checked</span>') && !ex.includes('class="dstat"'))
   assert.equal((ex.match(/data-export="\w+"(?! disabled)/g) || []).length, 3, 'the older `true` shape still opens')
@@ -2634,12 +2676,13 @@ test('Review and Present escape what the run wrote, and show no percentage and n
   f.exports.pptx.file = hostile + '.pptx'
   f.run.approvals.deck.by = hostile
   f.run.checks[0].text = hostile
-  for (const h of [review(f).app.innerHTML, present(f).app.innerHTML]) {
+  f.deck.slides[L.presented(f.deck)[0]].notes = hostile   // package 59: Full screen carries the slide and its notes, not the files
+  for (const h of [review(f).app.innerHTML, downloads(f).app.innerHTML, present(f).app.innerHTML]) {
     assert.equal(h.includes('<img'), false)
     assert.ok(h.includes('&lt;img'))
   }
   for (const n of ['done', 'review-ready', 'export-ready', 'export-none']) {
-    for (const h of [review(n).app.innerHTML, present(n).app.innerHTML]) {
+    for (const h of [review(n).app.innerHTML, downloads(n).app.innerHTML, present(n).app.innerHTML]) {
       assert.equal(/\d\s?%/.test(h.replace(/width:\d+%/g, '')), false, n)
       assert.equal(/\d+\s?(min|sec|hours?)\b/i.test(h), false, n)
     }
@@ -2702,7 +2745,7 @@ test('gate 1 with junk beats draws the good ones and never throws', () => {
 test('the export rows take the older file-name string and the animated deck on Present', () => {
   const f = fixture('export-ready')
   f.exports = { web: 'index.html', pptx: 'out/deck.pptx', anim: { file: 'deck.hf.json' } }
-  const ex = exportCard(present(f).app.innerHTML)
+  const ex = exportCard(downloads(f).app.innerHTML)
   assert.ok(ex.includes('>deck.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download deck.pptx">Download</button>'))
   assert.ok(ex.includes('>deck.hf.json</div></div><button class="btn sm u-strong" data-export="anim" aria-label="Get project deck.hf.json">Get project</button>'))
   assert.ok(ex.includes('data-export="pdf">Download</button>'), 'the host prints the PDF from the web deck, so it is ready with it')
@@ -2868,9 +2911,10 @@ test('in the OS, Deck Maker draws no second bar, keeps its steps in its page, an
   const p = pageIn(true)
   assert.ok(!p.app.innerHTML.includes('class="bar"'), 'no second bar')
   assert.deepEqual(p.classes, ['in-shell'])
-  // every step that was a tab in the OS bar has a control in the page (owner removal of bar tabs)
-  for (const id of ['start', 'build', 'review', 'present']) assert.ok(p.app.innerHTML.includes(`data-go="${id}"`), `step ${id} has a home`)
-  assert.match(p.app.innerHTML, /data-go="start" aria-current="step"/)
+  // package 59: the steps are the page's own three-step line (Ask, Agents, Deck) at its top, as Brief and Research draw theirs; not tabs
+  const top = /^<div class="shell-steps">([\s\S]*?)<\/div>/.exec(p.app.innerHTML)?.[1] ?? ''
+  assert.match(top, /^<ol class="flow" aria-label="Steps"><li><span class="fl-st on" data-flow="start" aria-current="step"><i>1<\/i><span>Ask<\/span><\/span><\/li><li><span class="fl-st" data-flow="build"><i>2<\/i><span>Agents<\/span><\/span><\/li><li><span class="fl-st" data-flow="review"><i>3<\/i><span>Deck<\/span><\/span><\/li><\/ol>$/)
+  assert.equal(/<nav class="steps"|data-go="(start|build|review|present)"/.test(p.app.innerHTML), false, 'no tab strip, and nowhere to go before there is a build')
   assert.equal(p.posted.length, 1)
   const m = p.posted[0]
   assert.equal(m.type, 'clan:bar')
@@ -2906,7 +2950,9 @@ test('the OS asking again gets the same list again, and an unchanged screen does
   assert.equal(p.posted.length, 2)
   assert.deepEqual(p.posted[1], p.posted[0])
   p.tell({ type: 'clan:bar-action', id: 'build' }, { postMessage() {} }) // another window
-  assert.ok(p.app.innerHTML.includes('data-go="start" aria-current="step"'), 'only the OS may press')
+  assert.equal(stepOn(p.app.innerHTML), 'start', 'only the OS may press')
+  p.tell({ type: 'clan:bar-action', id: 'build' })   // the OS itself: an older bar's step still lands on its screen
+  assert.equal(stepOn(p.app.innerHTML), 'build')
 })
 
 test('on its own, Deck Maker keeps its bar and sends nothing', () => {
@@ -2914,6 +2960,46 @@ test('on its own, Deck Maker keeps its bar and sends nothing', () => {
   assert.ok(p.app.innerHTML.includes('class="bar"'))
   assert.deepEqual(p.classes, [])
   assert.equal(p.posted.length, 0)
+})
+
+// ── package 59 (owner, 2026-12-06): one page, as Brief and Research: a three-step line, not tabs; Review on done; Edit inputs back ──
+test('package 59: the steps are a three-step line (Ask, Agents, Deck) that is not a control, in the bar too; no tab strip and no Present tab anywhere', () => {
+  const flow = (h: string) => /<ol class="flow" aria-label="Steps">[\s\S]*?<\/ol>/.exec(h)?.[0] ?? ''
+  for (const [n, at] of [['storyline', 'build'], ['failed', 'build'], ['done', 'review'], ['export-ready', 'review']] as const) {
+    const h = mount(fixture(n)).app.innerHTML
+    assert.ok(h.startsWith('<header class="bar">') && h.indexOf(flow(h)) < h.indexOf('</header>'), `${n}: the line sits in the bar`)
+    assert.equal(stepOn(h), at, `${n}: the step it is at`)
+    assert.equal(flow(h).includes('<button') || flow(h).includes('data-go'), false, `${n}: the steps are not buttons`)
+    assert.equal(/<nav class="steps"|data-go="present"|>Present</.test(h), false, `${n}: no tab strip, no Present tab`)
+    // the steps before it are done, the ones after it are not
+    const k = ['start', 'build', 'review'].indexOf(at)
+    ;['start', 'build', 'review'].forEach((id, i) => assert.match(flow(h), new RegExp(`<span class="fl-st${i < k ? ' done' : i === k ? ' on' : ''}" data-flow="${id}"`), `${n}: ${id}`))
+  }
+  assert.match(mount(fixture('done')).app.innerHTML, /<li><span class="fl-st on" data-flow="review" aria-current="step"><i>3<\/i><span>Deck<\/span><\/span><\/li><\/ol>/)
+  assert.match(css, /\.flow \.fl-st\.on i\{background:var\(--ag-act\);/, 'the step it is at in the agency\'s colour, as Brief\'s')
+  assert.equal(/(?:^|[\n}])\.steps(?: button)?\{/.test(css), false, 'the tab strip\'s styles went with it')
+  assert.equal(/function stepsNav|var STEPS =/.test(html), false)
+})
+
+test('package 59: a finished deck shows Review on the same page; Edit inputs goes back to the prompt, changing nothing, and the deck is one press away again', () => {
+  const m = mount(fixture('export-ready'))
+  let h = m.app.innerHTML
+  assert.ok(h.includes('<main class="review">'), 'Review, straight away')
+  assert.ok(h.includes('<button type="button" class="btn sm flow-go" data-go="start">Edit inputs</button></header>'))
+  m.click({ go: 'start' })
+  h = m.app.innerHTML
+  assert.ok(h.includes('<main class="start">') && h.includes('id="ptext"') && h.includes('>Build deck</button>'), 'the inputs, with Build deck to build again')
+  assert.equal(stepOn(h), 'start')
+  assert.equal(m.writes.length, 0, 'going back writes nothing: the deck and its state stay')
+  assert.ok(h.includes('<button type="button" class="btn sm flow-go" data-go="review">Back to the deck</button>'))
+  m.click({ go: 'review' })
+  assert.ok(m.app.innerHTML.includes('<main class="review">'))
+  // a build under way or waiting at a sign-off: the inputs offer the build; nothing yet: no button at all
+  const g = mount(fixture('storyline'))
+  assert.ok(g.app.innerHTML.includes('data-go="start">Edit inputs</button>'), 'Build offers the inputs too')
+  g.click({ go: 'start' })
+  assert.ok(g.app.innerHTML.includes('<button type="button" class="btn sm flow-go" data-go="build">See the build</button>'))
+  assert.equal(mount({ inputs: { prompt: { text: 'x' } } }).app.innerHTML.includes('flow-go'), false)
 })
 
 test('the centred circle fills the window but stays between 184 and 720, and is 184 when the window is unknown', () => {
@@ -3562,7 +3648,7 @@ test('Review: every one of the 19 pitch slides is named by its own title in the 
   assert.ok(rail.some(r => r[3] === 'The work'), 'the section stays as the small line')
 })
 
-test('Present and Review show no evidence id: the sources are plain words', () => {
+test('Full screen and Review show no evidence id: the sources are plain words', () => {
   const f = harrowgate()
   const m = mount(f)
   for (const id of f.deck.order as string[]) {
@@ -3571,17 +3657,18 @@ test('Present and Review show no evidence id: the sources are plain words', () =
     m.click({ act: 'why' })
     const rv = m.app.innerHTML.replace(/<[^>]*>/g, ' ') // the words a person reads, not the attributes
     assert.ok(!ID.test(rv), `${id}: an id on Review: ${rv.slice(Math.max(0, rv.search(ID) - 150), rv.search(ID) + 60)}`)
-    m.click({ go: 'present' })
+    m.click({ act: 'fullscreen' })
     const pr = m.app.innerHTML.replace(/<[^>]*>/g, ' ')
-    assert.ok(!ID.test(pr), `${id}: an id on Present: ${ID.exec(pr)?.[0]}`)
+    assert.ok(m.app.innerHTML.startsWith('<main class="present full"'), `${id}: Full screen`)
+    assert.ok(!ID.test(pr), `${id}: an id in Full screen: ${ID.exec(pr)?.[0]}`)
   }
   m.click({ go: 'review' })
   m.click({ slide: 's05' })
   m.click({ act: 'why' })
   assert.match(m.app.innerHTML, /<div class="id">The research<\/div>/)
   assert.match(m.app.innerHTML, /<div class="id">The brief, [a-z ]+<\/div>/)
-  m.click({ go: 'present' })
-  for (let i = 0; i < 4; i++) m.click({ pres: '1' }) // to slide 5
+  m.click({ act: 'fullscreen' })   // package 59: Full screen opens on the slide Review shows, slide 5
+  assert.match(m.app.innerHTML, /<span class="mono">5 \/ /)
   assert.match(m.app.innerHTML, /data-source>The (?:brief|research)/)
   const e = L.plainEvidence('f_X', { kind: 'research', text: 'positioning.claim.better_for_you.all_our_snacks_are_better_for_yo_33803a = All our snacks are better for you (as of 2026-11-23, confidence low)' })
   assert.deepEqual(plain(e), { where: 'The research', text: 'All our snacks are better for you' })
@@ -4387,7 +4474,7 @@ test('re-test: the Present cover wears the same colours as the Review cover', ()
   assert.ok(cover >= 0, 'the done fixture has a cover')
   const data = { ...f, deck: { ...f.deck, meta: { ...f.deck.meta, theme: { colors: { ink: '1B2A41', on_dark: 'FAF7F1', accent: 'E8A93A' } } } } }
   const m = mount(data)
-  m.click({ go: 'present' })
+  fullFirst(m, data as Fx)
   for (let i = 0; i < cover; i++) m.click({ pres: '1' })
   assert.match(m.app.innerHTML, /<div class="pslide[^"]*" data-cover-look style="background:#1B2A41;color:#FAF7F1/)
   m.click({ pres: '1' })
@@ -4414,7 +4501,7 @@ test('re-test: Present\'s notes carry the words the slide moved there, under the
   const nm = { words: 9, sections: [['Why it works', ['Coffee ads shout deals, so explain the long steep.']]], off: [] }
   const data = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [sid]: { ...f.deck.slides[sid], notes_moved: nm } } } }
   const m = mount(data)
-  m.click({ go: 'present' })
+  fullFirst(m, data as Fx)
   assert.match(m.app.innerHTML, /Notes for this slide<\/div><div style="font-size:18px[^"]*"><div data-notes-heading[\s\S]*Why it works:[\s\S]*Coffee ads shout deals/)
 })
 
@@ -4427,7 +4514,7 @@ test('re-test 3: Present draws the slide\'s blocks as Review does, a table as a 
   const nm = { words: 4, sections: [['Also', ['Moved to the notes.']]], off: [2] }
   const data = { ...f, deck: { ...f.deck, slides: { ...f.deck.slides, [sid]: { ...f.deck.slides[sid], blocks, notes_moved: nm } } } }
   const m = mount(data)
-  m.click({ go: 'present' })
+  fullFirst(m, data as Fx)
   const slide = /<div class="pslide[\s\S]*?<div class="foot">/.exec(m.app.innerHTML)![0]
   assert.match(slide, /<table class="stbl" data-table><tr><th>Route<\/th><\/tr><tr><td>The Night Shift Brew \(our recommendation\)<\/td><\/tr>/)
   assert.ok(slide.includes('<span>We recommend The Night Shift Brew.</span>'), 'a text block is drawn too')
@@ -4521,8 +4608,9 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   assert.deepEqual(plain((w.obj as any).review.pictures[`${sid}.picture`]).version, 2) // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal((w.obj as any).review.pictures[`${sid}.picture`].by, 'human:you', 'no signed-in person: still a person, never a bare word') // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.ok(asked.includes('build_deck'), 'the build is asked for at once')
-  m.click({ go: 'present' })
-  assert.doesNotMatch(m.app.innerHTML, /data-picopen|data-pic-panel/, 'Present has no picture controls')
+  m.click({ act: 'fullscreen' })
+  assert.ok(m.app.innerHTML.startsWith('<main class="present full"'))
+  assert.doesNotMatch(m.app.innerHTML, /data-picopen|data-pic-panel/, 'Full screen has no picture controls')
 })
 
 test('pictures: a paid action from the panel is the signed-in person\'s (human:<id>), so the engine runs it', async () => {
@@ -4620,28 +4708,30 @@ test('step cuts: Go with this route never fires outside gate 2 or while a route 
   assert.equal(g3.writes.length, 0, 'at gate 3 it does nothing')
 })
 
-test('step cuts: Review carries Present and Export together; Export opens its files in place; the nav entries still work', () => {
+test('step cuts: Review carries Full screen and Export together; Export opens its files in place; no Present tab', () => {
   const m = mount(fixture('export-ready'))
   m.click({ go: 'review' })
   const h = m.app.innerHTML
-  assert.match(h, /<div class="rtools" role="group" aria-label="Present and export"><button class="btn sm go" data-go="present">Present<\/button>/)
+  assert.match(h, /<div class="rtools" role="group" aria-label="Present and export"><button type="button" class="btn sm go pfull" data-act="fullscreen" aria-label="Full screen: only the slide\. Arrow keys or Space move, Esc leaves\.">Full screen<\/button><span class="expw">/)
   assert.ok(h.includes('data-act="exportmenu"'))
   assert.equal(h.includes('data-export-menu'), false, 'closed until asked')
   m.click({ act: 'exportmenu' })
   const o = m.app.innerHTML
   assert.ok(o.includes('data-export-menu'))
   for (const k of ['web', 'pptx', 'anim', 'pdf']) assert.ok(o.includes(`data-export="${k}"`), k)
-  m.click({ go: 'present' })
-  assert.ok(m.app.innerHTML.includes('<main class="present">'), 'Present opens from the toolbar')
-  assert.ok(m.app.innerHTML.includes('aria-current="step">Present<'), 'the nav entry is still there')
+  m.click({ act: 'fullscreen' })
+  assert.ok(m.app.innerHTML.startsWith('<main class="present full"'), 'Full screen opens from the toolbar')
+  m.key('Escape')
+  assert.equal(stepOn(m.app.innerHTML), 'review', 'package 59: no Present tab; the three-step line marks the deck')
+  assert.equal(/data-go="present"|<nav class="steps"/.test(m.app.innerHTML), false)
   m.click({ go: 'review' })
   assert.ok(m.app.innerHTML.includes('<main class="review">'))
 })
 
-test('step cuts: Review opens by itself when the build finishes, once, and Build stays one click away', () => {
+test('step cuts: Review opens by itself when the build finishes, once, and Build\'s summary is still there', () => {
   const m = mount(fixture('check'))
   m.click({ go: 'build' })
-  assert.ok(m.app.innerHTML.includes('aria-current="step">Build<'))
+  assert.equal(stepOn(m.app.innerHTML), 'build')
   const d = (m.win.__CLAN__ as { data: Fx }).data
   d.run = fixture('done').run
   d.deck = fixture('done').deck
@@ -4685,9 +4775,10 @@ test('step cuts: the scripted default path is five clicks, and each gate still n
   assert.equal(g2.writes[0].action, 'approve territories')
   const g3 = mount(fixture('gate3')); g3.click({}, 'approve'); clicks.push('Approve idea')
   assert.equal(g3.writes[0].action, 'approve idea')
-  const r = mount(fixture('export-ready')); r.click({ go: 'review' }); r.click({ go: 'present' }); clicks.push('Present')
-  assert.ok(r.app.innerHTML.includes('<main class="present">'))
-  assert.ok(r.app.innerHTML.includes('data-export="pptx"'), 'Export sits on the same screen')
+  const r = mount(fixture('export-ready')); r.click({ go: 'review' })
+  assert.ok(r.app.innerHTML.includes('data-export="pptx"') && r.app.innerHTML.includes('data-act="fullscreen"'), 'Export sits on the same screen as Full screen')
+  r.click({ act: 'fullscreen' }); clicks.push('Present')
+  assert.ok(r.app.innerHTML.startsWith('<main class="present full"'))
   assert.equal(clicks.length, 5)
 })
 
@@ -5286,10 +5377,11 @@ test('booth on Review: a check under the slide, a Needs you line and a held-back
   m.key('Escape')
   assert.equal(boothViewOf(m.app.innerHTML), null, 'Esc lets go')
   assert.ok(m.app.innerHTML.includes('data-booth-hint'))
-  // Present keeps its plain confirm lines: it has no Booth
-  m.click({ go: 'present' })
-  assert.equal(m.app.innerHTML.includes('id="booth"'), false)
-  assert.ok(m.app.innerHTML.includes('<span class="what">Who presents.'))
+  // package 59: Full screen is the slide alone, with no Booth; Esc brings Review back with the Booth's Who presents line where it was
+  m.click({ act: 'fullscreen' })
+  assert.equal(m.app.innerHTML.includes('id="booth"') || m.app.innerHTML.includes('Who presents.'), false)
+  m.key('Escape')
+  assert.ok(boothBody(m.app.innerHTML).includes('<button type="button" class="bn-it" data-sel="confirm:slide:team"><span>Who presents.</span>'))
 })
 
 test('booth on Review: a picture goes back to the slide’s tools; a Needs you line keeps the keyboard; an unknown view word changes nothing', () => {
@@ -5538,7 +5630,7 @@ test('booth-plain on Review: Needs you lists what waits and each line opens in t
   assert.equal(r.writes.length, 1)
   const after = plainOf(review(merge(fixture('review-ready'), r.writes[0].obj) as Fx).app.innerHTML)
   assert.ok(after.includes('<span class="bst-chip ok">Approved</span>'), 'approved, as the bar says it')
-  assert.ok(after.includes('<button type="button" class="bmain" data-booth-main data-go="present">Present the deck</button><p class="bwhy" data-booth-why>Approved by You. Its files are on Present.</p>'))
+  assert.ok(after.includes('<button type="button" class="bmain" data-booth-main data-act="fullscreen">Present the deck</button><p class="bwhy" data-booth-why>Approved by You. Its files are in Downloads, under the slide.</p>'))
 })
 
 test('booth-plain on Review: the Approval agent’s line is at the top of the body before the deck is finished too, and Approve waits greyed', () => {
@@ -5794,10 +5886,13 @@ test('deck-big-slide: ← and → step through the slides in the rail’s order,
   r.click({ appendix: 'show' })
   r.key('ArrowRight')
   assert.ok(r.app.innerHTML.includes('data-slide="a01" aria-current="true"'))
-  // Present keeps its own arrows
-  r.click({ go: 'present' })
+  // Full screen keeps its own arrows (package 59: it is Review's), and Review's slide is as it was after it
+  r.click({ act: 'fullscreen' })
+  assert.match(r.app.innerHTML, /<span class="mono">1 \/ /, 'an appendix slide on Review: Full screen opens on the first presented slide')
   r.key('ArrowRight')
-  assert.ok(r.app.innerHTML.includes('<main class="present">'))
+  assert.ok(r.app.innerHTML.startsWith('<main class="present full"') && /<span class="mono">2 \/ /.test(r.app.innerHTML))
+  r.key('Escape')
+  assert.ok(r.app.innerHTML.includes('data-slide="a01" aria-current="true"'), 'Review\'s slide did not move')
 })
 
 test('deck-big-slide: Review is rail | big slide | Booth; the slide takes the column, capped by the window’s height; every control is 44px', () => {
@@ -5973,9 +6068,9 @@ test('exportRows: a deck with working files lists Working notes and Coverage, ho
   const old = L.exportRows({ web: { file: 'deck.html' } }, { hostPdf: true, deck: deckWith() })
   assert.deepEqual(plain(old.map(r => r.key)), ['web', 'pptx', 'anim', 'pdf'], 'a deck without them lists the four')
   assert.equal(old[3].scope, 'Presented slides only · 3 pages')
-  // on Present and in Review's Export menu
+  // in Review's Downloads and in its Export menu
   const p = mount(keptData({ exports: { web: { file: 'deck.html' } } }))
-  p.click({ go: 'present' })
+  p.click({ go: 'review' })
   const ex = exportCard(p.app.innerHTML)
   assert.ok(ex.includes('<div class="u-strong">Working notes</div><div class="note u-small">Open points, held slides, requirement coverage; not for the client</div></div><button class="btn sm u-strong" data-export="notes">Download</button>'))
   assert.ok(ex.includes('<div class="u-strong">Coverage</div>') && ex.includes('data-export="coverage">Download</button>'))
@@ -6317,7 +6412,7 @@ test('no pictures: said plainly when the deck has places for pictures and none w
   assert.ok(off.includes('none was drawn. Turn on ‘Make pictures when the deck is short’ on Start, then build again.</p>'))
   assert.equal(mount(keptData({ report: { pictures: { slots: 3, drawn: 3, made: 0 } } })).app.innerHTML.includes('data-no-pics'), false)
   assert.equal(mount(keptData()).app.innerHTML.includes('data-no-pics'), false)
-  const p = mount(keptData(none)); p.click({ go: 'present' })
+  const p = mount(keptData(none)); p.click({ go: 'review' })
   assert.ok(exportCard(p.app.innerHTML).includes('data-no-pics'))
 })
 
@@ -6484,7 +6579,7 @@ test('package 43: a format that is off says why from the real state; the sketch 
   const rows = (data: unknown) => plain(L.exportRows({}, { hostPdf: true, data }).map(r => r.why))
   assert.deepEqual(rows(undefined), Array(4).fill('Not built yet: build the deck first'))
   assert.deepEqual(rows({ validation: { errors: 2 } }), Array(4).fill('Held: a number has no source'))
-  const ex = exportCard(present('review-ready').app.innerHTML)   // finished, nothing built, not yet signed off
+  const ex = exportCard(downloads('review-ready').app.innerHTML)   // finished, nothing built, not yet signed off
   assert.equal((ex.match(/>Waiting for your sign-off</g) || []).length, 4)
   assert.equal(ex.includes('>Checked<'), false, 'no Checked badge when nothing is built')
   assert.equal(L.exportRows({ web: true }, { data: undefined })[0].why, '', 'a ready one has no reason')
@@ -6503,7 +6598,7 @@ test('package 51: Present draws the engine’s real render of the slide, scaled 
   const pres = L.presented(f.deck) as string[]
   const p = thumbPage(f, builtDeck(pres), { stage: 960 })
   await settle()
-  p.m.click({ go: 'review' }); p.m.click({ go: 'present' })
+  p.m.click({ go: 'review' }); p.m.click({ slide: pres[0] }); p.m.click({ act: 'fullscreen' })
   await new Promise(r => setTimeout(r, 10))
   let h = p.m.app.innerHTML
   const title = String(f.deck.slides[pres[0]].title || f.deck.slides[pres[0]].section).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -6521,7 +6616,7 @@ test('package 51: Present draws the engine’s real render of the slide, scaled 
   assert.notEqual(next, host)
   assert.equal(host.parentNode, null)
   assert.ok(next.shadowRoot!.innerHTML.includes(`id="${pres[1]}"`))
-  // Full screen keeps the render (only the slide shows)
+  // Full screen pressed again keeps the slide and its render (only the slide shows)
   p.m.click({ act: 'fullscreen' })
   assert.match(p.m.app.innerHTML, /<main class="present full"[^>]*><section class="pstage" data-pstage style="--ar:1\.7778"><div id="rstage"/)
   host = p.stage.kids.at(-1)!
@@ -6534,10 +6629,10 @@ test('package 51: with no render of the slide (no deck.html, no shadow roots, no
   for (const [deck, shadow] of [[null, true], [builtDeck(pres), false], [builtDeck(pres.slice(1)), true]] as [string | null, boolean][]) {
     const p = thumbPage(f, deck, { shadow, stage: 960 })
     await settle()
-    p.m.click({ go: 'review' })
+    p.m.click({ go: 'review' }); p.m.click({ slide: pres[0] })
     await new Promise(r => setTimeout(r, 10))
     const before = p.made.length
-    p.m.click({ go: 'present' })
+    p.m.click({ act: 'fullscreen' })
     const h = p.m.app.innerHTML
     assert.match(h, /<section class="pstage" data-pstage><div class="pslide/, 'the sketch, 16:9')
     assert.equal(h.includes('id="rstage"'), false)
@@ -6564,7 +6659,7 @@ test('package 51: the copy says it once: Next never says Next twice, one backup 
   f.deck.slides.s02 = { ...f.deck.slides.s02, title: 'Digital and social (age-gated)' }
   f.deck.appendix_count = 1
   const m = mount(f)
-  m.click({ go: 'present' }); m.click({ pres: '1' })
+  fullFirst(m, f); m.click({ pres: '1' })
   const h = m.app.innerHTML
   assert.ok(h.includes('<div class="pnext" data-next><span class="eyebrow">Next</span><span class="t">What we would like to agree today</span></div>'))
   assert.equal(/Next<\/span><span class="k">Next/i.test(h), false)
@@ -6578,8 +6673,8 @@ test('package 51: the sketch’s foot band says the section and the number, as t
   assert.equal(L.footBand({ section: 'Opening' }, 1), 'Opening · 1')
   assert.equal(L.footBand({ section: ' ' }, 4), '4')
   assert.equal(L.footBand(null, 'A2'), 'A2')
-  const m = mount(boothDoc())
-  m.click({ go: 'present' })
+  const bd = boothDoc(), m = mount(bd)
+  fullFirst(m, bd)
   assert.match(m.app.innerHTML, /<div class="pslide[^"]*"[^>]*>[\s\S]*?<div class="foot"><span data-foot-band>Opening · 1<\/span><\/div><\/div><div class="controls">/)
   assert.equal(m.app.innerHTML.includes('Corrib Oat Co.</span><div class="spacer"></div><span>1 / 3</span>'), false, 'not the client and a count: the controls carry 1 / 3')
   m.click({ go: 'review' }); m.click({ slide: 's02' })
@@ -6687,13 +6782,13 @@ test('package 54: a client copy held back by an unsourced number shows its rows 
 test('package 54: Present’s Downloads lists both sets, says how many pictures the client copy holds back, and offers the client files', () => {
   const fx = fixture('export-ready') as Fx & Record<string, unknown>
   const doc = { ...fx, exports: { ...(fx.exports as object), client_web: { file: 'client_deck.html' }, client_pptx: { file: 'client_deck.pptx' } }, report: { ...((fx.report as object) || {}), ...HELD3.report } }
-  const ex = exportCard(present(doc as Fx).app.innerHTML)
+  const ex = exportCard(downloads(doc as Fx).app.innerHTML)
   assert.ok(ex.includes('data-client-copy>Two sets of files.'), ex.slice(0, 400))
   assert.ok(ex.includes('3 pictures are held back from it until approved.'))
   assert.ok(ex.includes('data-fmt="client_pptx" data-copy="client"') && ex.includes('data-export="client_pptx" aria-label="Download client_deck.pptx"'))
   assert.ok(ex.includes('<div class="u-strong">PowerPoint · working copy</div>') && ex.includes('data-copy-note>Draft pictures included: for your team, not the client<'))
   assert.ok(ex.includes('data-export="client_pdf"') && !/data-export="client_pdf" disabled/.test(ex))
-  const plainEx = exportCard(present('export-ready').app.innerHTML)
+  const plainEx = exportCard(downloads('export-ready').app.innerHTML)
   assert.equal(plainEx.includes('client copy') || plainEx.includes('working copy') || plainEx.includes('data-client-copy'), false, 'one set when there is no client copy')
 })
 
