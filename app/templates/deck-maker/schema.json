@@ -1151,6 +1151,15 @@
         "meta": {
           "type": "object",
           "properties": {
+            "built_review": {
+              "type": "object",
+              "description": "Update the files: the ids of the person's changes on built slides (review.edits, review.rewrites, review.appendix) the build that made these files took in. Written by the engine server on every finished build; the page counts the changes newer than the downloads against it.",
+              "properties": {
+                "edits": { "type": "array", "items": { "type": "string" } },
+                "rewrites": { "type": "array", "items": { "type": "string" } },
+                "appendix": { "type": "array", "items": { "type": "string" } }
+              }
+            },
             "built_from": {
               "type": "object",
               "properties": {

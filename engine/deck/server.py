@@ -403,6 +403,17 @@ def out_key(inp: dict, review: dict | None = None) -> str:
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:8]
 
 
+def built_review(review: dict | None) -> dict:
+    """What of the person's changes on built slides a finished build took in: the ids of ``review.edits`` (with the lines written again the
+    build joined to them), ``review.rewrites`` and ``review.appendix`` it was given. Stamped on the payload's ``deck.meta.built_review``, so
+    the Deck page counts the changes newer than the files in Downloads ('N changes of yours are not in the downloads yet') by id, never by
+    comparing words (an edit the build could not apply is still built: it is on Needs you, and building again would not change it)."""
+    rv = review if isinstance(review, dict) else {}
+    def ids(k):
+        return [e["id"] for e in rv.get(k) or [] if isinstance(e, dict) and isinstance(e.get("id"), str) and e["id"]] if isinstance(rv.get(k), list) else []
+    return {"edits": ids("edits"), "rewrites": ids("rewrites"), "appendix": ids("appendix")}
+
+
 def validate_request(body: dict, settings: Settings) -> dict:
     """The request, checked: raises Refused (400, 403, 409) for what the server will not run."""
     if not isinstance(body, dict):
@@ -1141,6 +1152,8 @@ class Server:
                 d.state, d.held = "gate", next(g for s, g in plan_for(req["kind"], req.get("type_stages")) if s == until)
             else:
                 d.pay = with_client_copy(rs.payload(d.out, rep, inp, live=req["mode"] == "live"), d.out, rep)   # package 54: the client copy, when one was written
+                if isinstance(d.pay.get("deck"), dict):   # Update the files: which of the person's changes these files hold
+                    d.pay["deck"]["meta"] = {**(d.pay["deck"].get("meta") or {}), "built_review": built_review(req.get("review"))}
                 d.state, d.held = "done", None
             d.error, d.cost = None, rs.spent(d.stages)
             d.images = self.images_view(d)
