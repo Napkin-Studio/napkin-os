@@ -238,3 +238,9 @@ variable "production_media_base" {
     error_message = "production_media_base is empty or an https:// address"
   }
 }
+
+variable "ideation_fable_project" {
+  description = "The Bedrock project (id or ARN) Ideation's Claude Fable 5.2 calls name, for clients whose ideas may use Fable (features/ideation-fable-consent.clan). Made once by a person: aws bedrock create-project --name napkin-fable --data-retention mode=aws_review. Fable runs only under aws_review or provider_data_share retention, and a project keeps that to the calls that name it; the account's own mode is untouched. Empty: no project is named, and those calls fall back to Opus 5.5."
+  type        = string
+  default     = ""
+}

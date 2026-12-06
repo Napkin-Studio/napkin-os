@@ -304,7 +304,8 @@ module "services" {
   deck_images_max_usd = var.deck_images_max_usd
   deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
-  territory_enabled = var.territory_enabled
+  territory_enabled      = var.territory_enabled
+  ideation_fable_project = var.ideation_fable_project
   middleware_env = merge({
     NAPKIN_RESEARCH_WEB = "tavily" # Tavily, Nova grounding when it fails (server/napkin/websearch.py)
     # Until the middleware takes its scope from the signed-in person's agency,

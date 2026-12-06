@@ -85,10 +85,24 @@ def start(req, caps, settings, jid):
         if job is not None:
             job.tele.line(kw)
 
+    # The board's client's models, as the host says (clan.client_models, features/ideation-fable-consent.clan): Fable 5.2 in its Bedrock
+    # project for a client whose ideas may use it, Opus 5.5 otherwise. Never read from the page's input. A host that sends nothing: on.
+    import importlib
+    fable_ok = ((clan.get("client_models") or {}) if isinstance(clan.get("client_models"), dict) else {}).get("fable", True) is not False
+    idea_model, idea_project = importlib.import_module("territory.llm").idea_choice(fable_ok)
+
+    def model(job):
+        llm = J.make_llm()
+        try:
+            llm.idea_model, llm.idea_project = idea_model, idea_project
+        except AttributeError:    # a stand-in that keeps no attributes
+            pass
+        return llm
+
     def ctx(job):
         store = runner.Store.for_doc(req.doc)
         job.store, job.seg_base = store, len(store.segments())
-        return dict(llm=J.make_llm(), store=store, facts=facts, findings=findings, sources=sources, marks=marks, cancel=job.cancel_event,
+        return dict(llm=model(job), store=store, facts=facts, findings=findings, sources=sources, marks=marks, cancel=job.cancel_event,
                     doc_id=req.doc, on_line=lambda kw: on_line(kw, job))
 
     def make(call, total=1, **kw):

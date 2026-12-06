@@ -12,6 +12,22 @@ PROMPTS = Path(__file__).parent / "prompts"
 #: call it yet sets NAPKIN_IDEATION_IDEA_MODEL; a default refused as unknown falls back to IDEA_FALLBACK (LiveLLM, once, recorded in usage).
 IDEA_MODEL = os.environ.get("NAPKIN_IDEATION_IDEA_MODEL", "claude-fable-5-2")
 IDEA_FALLBACK = "claude-opus-5-5"
+#: The Bedrock project Fable's calls name (features/ideation-fable-consent.clan): a workload boundary whose data-retention mode Fable accepts
+#: (aws_review), so only the calls of clients who agreed are kept for review; the account's own mode is left alone. Unset: no project is
+#: named, and on Bedrock a Fable call refused for its retention mode falls back to IDEA_FALLBACK.
+FABLE_PROJECT = os.environ.get("NAPKIN_IDEATION_FABLE_PROJECT", "").strip() or None
+
+
+def is_fable(model: str | None) -> bool:
+    return str(model or "").startswith("claude-fable")
+
+
+def idea_choice(fable_ok: bool) -> tuple[str, str | None]:
+    """The idea model and Bedrock project for a board's client (features/ideation-fable-consent.clan): Fable 5.2 in its project when the
+    client's ideas may use it, else Opus 5.5 on the default project. A deployment that sets another idea model keeps it for everyone."""
+    if not is_fable(IDEA_MODEL):
+        return IDEA_MODEL, None
+    return (IDEA_MODEL, FABLE_PROJECT) if fable_ok else (IDEA_FALLBACK, None)
 IDEA_STAGES = ("board_seed", "board_push", "board_combine", "board_thin")
 STAGE_MODEL = {"assumed_brief": "claude-sonnet-5-5", "tensions": "claude-sonnet-5-5",
                "seeds": "claude-opus-5-5", "kill": "claude-sonnet-5-5", "sort": "claude-sonnet-5-5", "score": "claude-sonnet-5-5", "propositions": "claude-opus-5-5", "baseline": "claude-opus-5-5",
@@ -65,15 +81,34 @@ def _not_found(e: BaseException) -> bool:
             or "model identifier is invalid" in text or text.startswith("http 404"))
 
 
+def _unusable(e: BaseException) -> bool:
+    """The account cannot use this model at all, so another model should answer (features/ideation-fable-consent.clan): it is unknown
+    (``_not_found``), access to it is denied (no Marketplace agreement, no permission on the model or its project: HTTP 403,
+    ``AccessDeniedException``), or the account's data-retention mode is one the model refuses ("data retention mode 'default' is not
+    available for this model", a ValidationException on Bedrock). Never a timeout, a 429, a 5xx or a refusal of the content."""
+    if _not_found(e):
+        return True
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    text = str(e).lower()
+    if "data retention mode" in text:
+        return True
+    return status == 403 or e.__class__.__name__ in ("AccessDeniedException", "PermissionDeniedError") or "accessdeniedexception" in text
+
+
 def _refused_as_unknown(L, model: str) -> bool:
-    """Whether ``model`` is refused as unknown. ``brief_llm._json_call`` swallows a link's exception (it prints the class and returns None), so
-    a call that got no reply at all cannot say why. Only then, this asks the one link again with a tiny message and reads the exception
-    itself: True only for a NotFound-type error (``_not_found``). A model that answers, or fails any other way, is not treated as unknown."""
+    """Whether the account cannot use ``model`` (``_unusable``). ``brief_llm._json_call`` swallows a link's exception (it prints the class and
+    returns None), so a call that got no reply at all cannot say why. Only then, this asks the one link again with a tiny message (on the
+    same project, when one is pinned) and reads the exception itself. A model that answers, or fails any other way, is not given up on."""
     try:
         L._call_link(L._provider_for_model(model) or "anthropic", model, "Reply with {}.", system="Reply with {} and nothing else.", max_tokens=16)
     except Exception as e:   # noqa: BLE001: the exception is what is being read
-        return _not_found(e)
+        return _unusable(e)
     return False
+
+
+def _probe(L, model: str, project: str | None) -> bool:
+    with L.pinned_project(project):
+        return _refused_as_unknown(L, model)
 
 
 def _repair_user(bad: str) -> str:
@@ -88,10 +123,12 @@ class LiveLLM:
     Bedrock with the task role when ``NAPKIN_MODEL_API=bedrock``, model ids mapped through server/napkin/model_routes.py ALIASES). It does NOT
     import the deck package: the middleware image carries this package and brief_llm.py only (a test holds that)."""
 
-    def __init__(self, approved: bool = False, max_usd: float | None = None):
+    def __init__(self, approved: bool = False, max_usd: float | None = None, idea_model: str | None = None, idea_project: str | None = None):
+        """``idea_model`` / ``idea_project``: what the idea stages use for this board's client (``idea_choice``); unset, the stage table's."""
         if not approved:
             raise PermissionError("live model calls need the cost card shown and an explicit yes (approved=True)")
         self.usage, self.max_usd = [], max_usd
+        self.idea_model, self.idea_project = idea_model, idea_project
 
     def spent(self) -> float:
         return sum(u.get("usd", 0) or 0 for u in self.usage)
@@ -104,6 +141,9 @@ class LiveLLM:
         import brief_llm as L
         import price_table
         model = STAGE_MODEL[stage]
+        project = None
+        if stage in IDEA_STAGES and self.idea_model:
+            model, project = self.idea_model, self.idea_project
         first = model
         t, bad = time.time(), []
 
@@ -113,13 +153,15 @@ class LiveLLM:
 
         def ask(text, sysmsg, retries):
             del bad[:]
-            return L._json_call(text, system=sysmsg, model=model, only_model=True, parse=reader, max_tokens=MAX_TOKENS, retries=retries)
+            # a project only for the model it was chosen with: a fallback runs on the account's default project
+            with L.pinned_project(project if model == first else None):
+                return L._json_call(text, system=sysmsg, model=model, only_model=True, parse=reader, max_tokens=MAX_TOKENS, retries=retries)
 
         repaired = False
         with L.pinned_effort(EFFORT), L._stats_scope() as led:
             obj = ask(user, system, 2)
             # an idea stage whose model is refused as unknown (no reply text at all, and a NotFound-type error): once more on IDEA_FALLBACK
-            if obj is None and not bad and stage in IDEA_STAGES and model != IDEA_FALLBACK and _refused_as_unknown(L, model):
+            if obj is None and not bad and stage in IDEA_STAGES and model != IDEA_FALLBACK and _probe(L, model, project):
                 model = IDEA_FALLBACK
                 obj = ask(user, system, 2)
             if obj is None and bad and str(bad[-1]).strip():
@@ -131,6 +173,10 @@ class LiveLLM:
         usage.update(model=model, secs=round(time.time() - t, 1), calls=int(led.get("calls", 0) or 0))
         if model != first:
             usage["fallback_from"] = first
+            import sys
+            print(f"[i] territory stage {stage}: {first} cannot be used by this account here; answered by {model}", file=sys.stderr)
+        elif project:
+            usage["project"] = project
         real = led.get("usd") or led.get("cost_usd")
         if real:
             usage["usd"] = round(float(real), 4)

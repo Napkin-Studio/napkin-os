@@ -186,6 +186,23 @@ test('thin areas: offered on the board once there are themes; one request to the
   assert.match(L.doneWords({ step: 'thin_areas', agent: 'review' }, { ideas: 5, insights: 0, themes: 3, routes: 0 }, { ideas: 5, insights: 0, themes: 3, routes: 0 }, d)!.text, /not thin anywhere/)
 })
 
+test('the Booth says which model writes the ideas and holds the client’s Fable switch; nothing until the host has said', () => {
+  const d = doc(FIX.ideas)
+  assert.doesNotMatch(L.view(d, ui0()), /data-fable/, 'no word from the host yet')
+  const on = L.view(d, ui0({ models: { client: { id: 'cli_0a1b2c3d', name: 'Linea' }, fable: { on: true } } }))
+  assert.match(on, /Ideas written by Claude Fable 5\.2/)
+  assert.match(on, /role="switch" aria-checked="true" data-fable>Linea agrees to Claude Fable 5\.2</)
+  assert.match(on, /AWS may keep prompts and answers for up to 30 days for review\. This applies to all of Linea’s boards/)
+  const off = L.view(d, ui0({ models: { client: { id: 'cli_0a1b2c3d', name: 'Linea' }, fable: { on: false, by: 'human:x', at: '2026-12-06T10:00:00Z' } } }))
+  assert.match(off, /Ideas written by Claude Opus 5\.5/)
+  assert.match(off, /aria-checked="false" data-fable/)
+  assert.match(off, /Turned off 6 Dec 2026\./)
+  assert.match(L.view(d, ui0({ models: { client: { id: 'cli_0a1b2c3d', name: 'Linea' }, fable: { on: true } }, modelsBusy: true })), /data-fable disabled/)
+  const none = L.view(d, ui0({ models: { client: null, fable: { on: true } } }))
+  assert.match(none, /This board has no client, so it uses Fable 5\.2\./)
+  assert.doesNotMatch(none, /data-fable/)
+})
+
 test('arrangeTree puts a card’s builds in a row beside it, and builds on a build beneath that row, one column in', () => {
   const items = [
     { id: 'a' }, { id: 'b1', parent: 'a', batch: 'x' }, { id: 'b2', parent: 'a', batch: 'x' }, { id: 'b3', parent: 'a', batch: 'x' },

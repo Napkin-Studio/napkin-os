@@ -430,6 +430,7 @@ fn an_id_the_registry_does_not_know_keeps_the_name_its_document_carries() {
         created_at: "2026-01-01T00:00:00Z".into(),
         archived_at: None,
         default_brand_clan: None,
+        fable: None,
     };
     work(&s, BRIEF, "Orphan", Some(&ghost));
     let lib = list(&s, &LibraryFilter::default());
@@ -798,4 +799,44 @@ fn the_last_editor_is_the_newest_decision_a_person_made() {
     };
     assert_eq!(by("Edited").as_deref(), Some("tia@tbwa"));
     assert_eq!(by("Untouched"), None, "no person has changed it");
+}
+
+// features/ideation-fable-consent.clan: a registry written before the field reads as on; a patch records who and when.
+#[test]
+fn a_clients_fable_setting_defaults_on_and_a_patch_records_who_and_when() {
+    let old: clients::ClientRecord = serde_json::from_str(
+        r#"{"id":"cli_0a1b2c3d","name":"Client A","initials":"CA","material":"pearl","owner":"human:x","created_at":"2026-01-01T00:00:00Z"}"#,
+    )
+    .unwrap();
+    assert!(old.fable.is_none() && old.fable_on());
+    let s = MemStore::default();
+    let a = clients::create_client(&s, &ctx(), "Client A", None).unwrap();
+    assert!(a.fable_on());
+    let off = clients::update_client(
+        &s,
+        &ctx(),
+        &a.id,
+        ClientPatch {
+            fable: Some(false),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let f = off.fable.clone().unwrap();
+    assert!(!f.on && !off.fable_on());
+    assert_eq!(f.by, ctx().actor.as_str());
+    let renamed = clients::update_client(
+        &s,
+        &ctx(),
+        &a.id,
+        ClientPatch {
+            name: Some("Client Alpha".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        renamed.fable, off.fable,
+        "another change leaves it as it was"
+    );
 }

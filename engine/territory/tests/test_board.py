@@ -672,3 +672,81 @@ def test_thin_needs_themes_and_says_nothing_is_thin_in_words():
         board.thin(ideas_doc(), FakeLLM({}))
     out = board.thin(thin_doc(), FakeLLM({"board_thin": {"gaps": []}}), facts=FACTS, findings=FINDINGS)
     assert out["patch"] == {} and out["error"] is None, "nothing thin: nothing written, no error"
+
+
+# ---------------------------------------------------------------- Fable per client (features/ideation-fable-consent.clan)
+
+
+class _AccessDenied(Exception):
+    status_code = 403
+
+
+class _Retention(Exception):
+    pass
+
+
+def test_idea_stage_falls_back_when_the_account_cannot_use_fable(monkeypatch):
+    for err in (_AccessDenied("You don't have access to the model with the specified model ID."),
+                _Retention("ValidationException: data retention mode 'default' is not available for this model")):
+        live, asked = _live_with(monkeypatch, probe_error=err)
+        obj, usage = live("board_seed", "s", "u")
+        assert asked == ["claude-fable-5-2", "claude-opus-5-5"], err
+        assert usage["model"] == "claude-opus-5-5" and usage["fallback_from"] == "claude-fable-5-2"
+
+
+def test_idea_choice_follows_the_clients_setting(monkeypatch):
+    monkeypatch.setattr(llm_mod, "IDEA_MODEL", "claude-fable-5-2")
+    monkeypatch.setattr(llm_mod, "FABLE_PROJECT", "napkin-fable")
+    assert llm_mod.idea_choice(True) == ("claude-fable-5-2", "napkin-fable")
+    assert llm_mod.idea_choice(False) == ("claude-opus-5-5", None), "the client said no: Opus, no project"
+    monkeypatch.setattr(llm_mod, "FABLE_PROJECT", None)
+    assert llm_mod.idea_choice(True) == ("claude-fable-5-2", None)
+    monkeypatch.setattr(llm_mod, "IDEA_MODEL", "claude-opus-5-5")
+    assert llm_mod.idea_choice(True) == ("claude-opus-5-5", None), "a deployment that chose another idea model keeps it"
+
+
+def test_the_clients_idea_model_and_project_reach_the_transport_for_idea_stages_only(monkeypatch):
+    import brief_llm as L
+    seen = []
+
+    def json_call(text, system=None, model=None, parse=None, **kw):
+        seen.append((model, getattr(L._PROJECT_TL, "project", None)))
+        return parse('{"cards": []}')
+    monkeypatch.setattr(L, "_json_call", json_call)
+    live = llm_mod.LiveLLM(approved=True, idea_model="claude-fable-5-2", idea_project="napkin-fable")
+    _, usage = live("board_push", "s", "u")
+    live("board_themes", "s", "u")
+    no = llm_mod.LiveLLM(approved=True, idea_model="claude-opus-5-5")
+    no("board_seed", "s", "u")
+    assert seen == [("claude-fable-5-2", "napkin-fable"), (STAGE_MODEL["board_themes"], None), ("claude-opus-5-5", None)]
+    assert usage["project"] == "napkin-fable"
+    assert getattr(L._PROJECT_TL, "project", None) is None, "nothing pinned after the call"
+
+
+def test_the_project_header_goes_only_to_bedrock(monkeypatch):
+    import brief_llm as L
+    with L.pinned_project("napkin-fable"):
+        monkeypatch.setenv("NAPKIN_MODEL_API", "bedrock")
+        assert L.project_headers() == {"X-Amzn-Bedrock-ProjectIdentifier": "napkin-fable"}
+        monkeypatch.setenv("NAPKIN_MODEL_API", "anthropic")
+        assert L.project_headers() == {}, "the Anthropic API and model-local have no projects"
+    monkeypatch.setenv("NAPKIN_MODEL_API", "bedrock")
+    assert L.project_headers() == {}
+
+
+def test_the_anthropic_link_sends_the_project_header_on_bedrock(monkeypatch):
+    import types
+    import brief_llm as L
+    sent = []
+
+    class Msgs:
+        def create(self, **kw):
+            sent.append(kw)
+            return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text="{}")], usage=None)
+    monkeypatch.setattr(L, "_anthropic_client", lambda: types.SimpleNamespace(messages=Msgs()))
+    monkeypatch.setenv("NAPKIN_MODEL_API", "bedrock")
+    with L.pinned_project("napkin-fable"):
+        L._chat_anthropic("u", system="s", max_tokens=16, model="claude-fable-5-2")
+    L._chat_anthropic("u", system="s", max_tokens=16, model="claude-opus-5-5")
+    assert sent[0]["extra_headers"] == {"X-Amzn-Bedrock-ProjectIdentifier": "napkin-fable"}
+    assert "extra_headers" not in sent[1]

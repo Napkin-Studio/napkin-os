@@ -485,6 +485,8 @@ def _chat_anthropic(user, system=None, max_tokens=None, schema=None, model=None)
     effort = getattr(_EFFORT_TL, "effort", None)
     if effort and _thinking_headroom(model):          # effort exists only on thinking models
         kw.setdefault("output_config", {})["effort"] = effort
+    if project_headers():
+        kw["extra_headers"] = project_headers()
     # max_tokens was hardcoded at 4000, which ignored every caller's ceiling — a judge
     # call asking for 500 was allocated 4000.
     # `model` is the chain link's model. Before 2026-09-24 this always sent
@@ -674,6 +676,37 @@ class pinned_effort:
         """Put the outer one back."""
         _PINNED_EFFORT_TL.effort = self.prev
         return False
+
+
+_PROJECT_TL = threading.local()  # the Bedrock project a caller set for this thread's calls (pinned_project)
+#: The header a Bedrock invocation names its project in (bedrock-runtime InvokeModel projectIdentifier).
+BEDROCK_PROJECT_HEADER = "X-Amzn-Bedrock-ProjectIdentifier"
+
+
+class pinned_project:
+    """`with pinned_project("napkin-fable"):` sends this thread's Anthropic-link calls to that Bedrock project (a workload
+    boundary with its own data-retention mode), as the X-Amzn-Bedrock-ProjectIdentifier header. Only on Bedrock
+    (NAPKIN_MODEL_API=bedrock): the Anthropic API and the local model backend have no projects, and are sent nothing.
+    Ideation's idea stages set it for a client whose ideas may use Fable (features/ideation-fable-consent.clan)."""
+
+    def __init__(self, project):
+        """The project id or ARN, or None for the account's default project."""
+        self.project = project
+
+    def __enter__(self):
+        self.prev = getattr(_PROJECT_TL, "project", None)
+        _PROJECT_TL.project = self.project
+        return self
+
+    def __exit__(self, *exc):
+        _PROJECT_TL.project = self.prev
+        return False
+
+
+def project_headers() -> dict:
+    """The project header for the call in flight on this thread: on Bedrock with a project pinned, else none."""
+    p = getattr(_PROJECT_TL, "project", None)
+    return {BEDROCK_PROJECT_HEADER: p} if p and _bedrock_on() else {}
 
 
 def routes_active() -> bool:

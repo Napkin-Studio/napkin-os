@@ -154,3 +154,23 @@ run "staging_deck_images_default_off_and_no_runway_secret" {
     error_message = "staging's deck receives no Runway secret"
   }
 }
+
+# Ideation's Fable calls name a Bedrock project only once a person has made it (features/ideation-fable-consent.clan).
+run "ideation_fable_project_is_off_until_set" {
+  command = plan
+  variables {
+    ideation_fable_project = ""
+  }
+  assert {
+    condition     = !contains(keys(module.services.middleware_environment), "NAPKIN_IDEATION_FABLE_PROJECT")
+    error_message = "no project named until a person makes it: those calls fall back to Opus"
+  }
+}
+
+run "ideation_fable_project_reaches_the_middleware" {
+  command = plan
+  assert {
+    condition     = module.services.middleware_environment["NAPKIN_IDEATION_FABLE_PROJECT"] == "proj_eu6ovs7konpcx6hbbxir"
+    error_message = "the middleware names the project for Fable's calls"
+  }
+}

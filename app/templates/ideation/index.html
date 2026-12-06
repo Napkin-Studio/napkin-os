@@ -1089,6 +1089,15 @@ body{padding-bottom:0;overflow:hidden}
 .crew-r i{width:10px;height:10px;border-radius:50%;background:var(--ac)}
 .crew-r span{font:500 11.5px var(--font-mono);color:var(--muted);white-space:nowrap}
 .crew-r[data-on="yes"] i{animation:nk-pulse 1.1s ease-out infinite}
+/* the client's model for ideas (features/ideation-fable-consent.clan): a switch, its words beside it */
+.ib-model{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ib-model .who{font:600 13px var(--font-ui);margin:0 0 6px}
+.ib-switch{display:grid;grid-template-columns:34px minmax(0,1fr);gap:9px;align-items:start;width:100%;padding:0;border:0;background:none;text-align:left;font:600 13px/1.3 var(--font-ui);color:var(--ink)}
+.ib-switch::before{content:"";box-sizing:border-box;width:32px;height:18px;border-radius:9px;border:1.5px solid var(--line-strong);background:radial-gradient(circle at 8px 50%,var(--muted) 5px,transparent 5.5px),var(--paper);transition:background .15s,border-color .15s}
+.ib-switch[aria-checked="true"]::before{border-color:var(--ag-act);background:radial-gradient(circle at 22px 50%,var(--ag-act-ink) 5px,transparent 5.5px),var(--ag-act)}
+.ib-switch:focus-visible{outline:2px solid var(--ag-act);outline-offset:3px;border-radius:6px}
+.ib-switch:disabled{opacity:.55}
+@media (prefers-reduced-motion:reduce){.ib-switch::before{transition:none}}
 .ib-src{display:grid;gap:3px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:13.5px;line-height:1.38}
 .ib-src-k{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ib-src .clf{font-size:13.5px}
@@ -2415,6 +2424,20 @@ var IdeationLogic = (function () {
     return kind === 'opposite' ? 'opposite' : kind === 'next' ? 'adjacent' : kind === 'rival' ? 'review' : 'core';
   }
   function busyJob(ui) { return !!(ui && ui.job && BUSY_STATES[ui.job.state]); }
+  /** Which model writes this board's ideas, and the client's switch for it (features/ideation-fable-consent.clan). ``ui.models`` is the host's
+   *  /client-models: {client: {id, name} | null, fable: {on, by?, at?}}. The setting is the client's, for every board of theirs; the host
+   *  keeps it and sends it to the agents itself. Nothing until the host has said. */
+  function modelHtml(ui) {
+    var m = ui && ui.models;
+    if (!isObj(m) || !isObj(m.fable)) return '';
+    var on = m.fable.on !== false, name = isObj(m.client) && m.client.name ? m.client.name : '';
+    var who = '<p class="who">Ideas written by ' + (on ? 'Claude Fable 5.2' : 'Claude Opus 5.5') + '</p>';
+    if (!name) return '<div class="ib-model">' + who + '<p class="note">This board has no client, so it uses Fable 5.2.</p></div>';
+    var when = typeof m.fable.at === 'string' && m.fable.at ? new Date(m.fable.at) : null;
+    var set = when && !isNaN(when) ? ' ' + (on ? 'Turned on' : 'Turned off') + ' ' + when.toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' }) + '.' : '';
+    return '<div class="ib-model">' + who + '<button type="button" class="ib-switch" role="switch" aria-checked="' + on + '" data-fable' + (ui.modelsBusy ? ' disabled' : '') + '>' +
+      esc(name + ' agrees to Claude Fable 5.2') + '</button><p class="note">' + esc('AWS may keep prompts and answers for up to 30 days for review. This applies to all of ' + name + '’s boards; off, Opus 5.5 writes the ideas.' + set) + '</p></div>';
+  }
   /** A picture's asset name on the board: flat (the host refuses a name with a "/": "invalid asset name"), unique by time, the file's own name
    *  kept readable: "board-mbx3k2-platform-4.png". */
   function assetNameOf(fileName, now) {
@@ -2876,7 +2899,7 @@ var IdeationLogic = (function () {
       if (a === 'review') { if (ins) bits.push(plural(ins, 'insight')); if (themes) bits.push(plural(themes, 'theme')); if (rs) bits.push(plural(rs, 'campaign')); if (n) bits.push(n === 1 ? '1 rival' : n + ' rivals'); }
       var count = a === 'review' ? (bits.join(' · ') || 'nothing yet') : n ? cardsWord(n) : 'nothing yet';
       return '<div class="crew-r" data-on="' + (busy && j.agent === a ? 'yes' : 'no') + '" style="--ac:' + AGENTS[a].colour + '"><i aria-hidden="true"></i><b>' + esc(AGENTS[a].name) + '</b><span>' + esc(count) + '</span></div>';
-    }).join('') + '<p class="note">' + esc(!linked(data) && !nA ? 'Nothing is linked, so the agents have made nothing up front. Select one of the room’s cards and take it further, and an agent writes from it.' : 'Everything an agent makes is saved as that agent’s decision. Decisions, at the bottom right, lists them all.') + '</p>');
+    }).join('') + '<p class="note">' + esc(!linked(data) && !nA ? 'Nothing is linked, so the agents have made nothing up front. Select one of the room’s cards and take it further, and an agent writes from it.' : 'Everything an agent makes is saved as that agent’s decision. Decisions, at the bottom right, lists them all.') + '</p>' + modelHtml(ui));
     return h + '</section>';
   }
 
@@ -4578,6 +4601,7 @@ var IdeationLookups = (function () {
     if ((b = t.closest('[data-prop-no]'))) { run({ a: 'ignore_proposal', decision: b.getAttribute('data-prop-no') }); return; }
     if ((b = t.closest('[data-out]'))) { run({ a: 'take_out', id: b.getAttribute('data-out') }); return; }
     if ((b = t.closest('[data-restore]'))) { run({ a: 'restore', id: b.getAttribute('data-restore') }); return; }
+    if ((b = t.closest('[data-fable]'))) { if (!b.disabled) setFable(b.getAttribute('aria-checked') !== 'true'); return; }
     if ((b = t.closest('[data-show]'))) { setLook('show', b.getAttribute('data-show')); ui.sel = null; ui.more = []; ui.multi = false; return; }
     if ((b = t.closest('[data-edit]'))) { ui.editing = ui.editing ? null : b.getAttribute('data-edit'); ui.edit = null; render(); var ef = $('ibEdit'); if (ef) ef.focus(); return; }
     if ((b = t.closest('[data-new-lane]'))) { toast('Drag a card here to start a theme of your own, or select cards and make a theme of them.'); return; }
@@ -4742,6 +4766,26 @@ var IdeationLookups = (function () {
   }
   // The carried sources' own state (locked, version, changed since): GET /upstream, read again whenever the document loads or changes.
   var upT = 0;
+  // ── the client's model for ideas (features/ideation-fable-consent.clan): the host keeps it on the client's record ──
+  function loadModels() {
+    try {
+      if (typeof fetch === 'function') fetch(clanScheme + '/client-models').then(function (r) { return r && r.ok ? r.json() : null; })
+        .then(function (v) { if (v && typeof v === 'object') { ui.models = v; render(); } }, function () { /* no host */ });
+    } catch (x) { /* no host */ }
+  }
+  function setFable(on) {
+    if (!ui.models || ui.modelsBusy) return;
+    ui.modelsBusy = true; render();
+    fetch(clanScheme + '/client-models', { method: 'POST', body: JSON.stringify({ fable: on }) }).then(function (r) { return r.json().then(function (v) { return { ok: r.ok, v: v }; }); })
+      .then(function (x) {
+        ui.modelsBusy = false;
+        if (!x.ok || !x.v || !x.v.fable) { toast('That did not save. ' + ((x.v && x.v.error) || 'The host refused it.')); render(); return; }
+        ui.models = x.v;
+        toast((x.v.client && x.v.client.name ? x.v.client.name + '’s ideas' : 'Ideas') + ' now use ' + (x.v.fable.on ? 'Claude Fable 5.2' : 'Claude Opus 5.5') + ', from the next request.');
+        render();
+      }, function () { ui.modelsBusy = false; toast('That did not go through. Check your connection and try again.'); render(); });
+  }
+
   function loadUpstream() {
     clearTimeout(upT);
     upT = setTimeout(function () {
@@ -4769,6 +4813,7 @@ var IdeationLookups = (function () {
   checkMiddleware();
   loadChain();
   loadUpstream();
+  loadModels();
   // New work starts on the client's default Brand Clan, the look of its pictures (Brand Clan phase 2 (d)); never over one it holds.
   try {
     if (typeof fetch === 'function') fetch(clanScheme + '/attach-targets').then(function (r) { return r && r.ok ? r.json() : []; })

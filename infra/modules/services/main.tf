@@ -143,6 +143,9 @@ data "aws_iam_policy_document" "middleware" {
     resources = [
       "arn:aws:bedrock:*::foundation-model/anthropic.claude-*",
       "arn:aws:bedrock:*:${data.aws_caller_identity.me.account_id}:inference-profile/*anthropic.claude-*",
+      # A call that names a Bedrock project needs InvokeModel on the project too: Ideation's Fable calls name one
+      # (ideation_fable_project, features/ideation-fable-consent.clan).
+      "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.me.account_id}:project/*",
     ]
   }
   # Research's failover: Nova 2 Lite with web grounding, on its US profile only
@@ -550,6 +553,8 @@ locals {
     # The deck engine is a second container of this task: the containers share one network namespace.
     var.deck_enabled ? { NAPKIN_DECK_ENGINE_URL = "http://127.0.0.1:${local.deck_port}" } : {},
     var.territory_enabled ? { NAPKIN_TERRITORY_DATA = local.territory_dir } : {},
+    # Ideation's Fable calls for clients who agreed run in this Bedrock project (aws_review retention); unset, they fall back to Opus.
+    var.ideation_fable_project != "" ? { NAPKIN_IDEATION_FABLE_PROJECT = var.ideation_fable_project } : {},
   var.middleware_env)
   middleware_mounts = concat(
     var.middleware_runlog ? [{ sourceVolume = "runlog", containerPath = local.runlog_dir }] : [],
