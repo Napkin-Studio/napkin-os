@@ -333,7 +333,7 @@ def scans_sub(summary: dict) -> str:
     if not n:
         return "No documents attached"
     word = f"{n} document" + ("" if n == 1 else "s")
-    return f"Read from your {word}" if summary.get("scanned_pages") else f"No scanned pages in {word}"
+    return f"Read from your {word}"   # a scan in it is read page by page by Claude; the summary does not open the file to count them
 
 
 def run_object(*, state: str, stages: Path, summary: dict | None = None, current: str | None = None, held: str | None = None,

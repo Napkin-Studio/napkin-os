@@ -1098,6 +1098,8 @@ class Server:
         inp = self.load_inputs(d, req)
         d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
                      "production": bool(req.get("production_upstream"))}   # the Brief row shows when a brief came in (from upstream too)
+        if not d.summary.get("docs"):   # the summary loads no document (that would read a scan with the model): it names the attached ones
+            d.summary["docs"] = [{"name": x.get("name"), "pages": None} for x in req.get("documents") or [] if isinstance(x, dict) and "skipped" not in x]
         d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
         rep = self.call_engine(d, req, until)
         gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
