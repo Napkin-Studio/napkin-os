@@ -125,6 +125,43 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   // The top bar reads "› Canvas › Art Director" while this is open; Canvas closes it.
   useCanvasPage('Art Director', onClose)
 
+  // Guard (UAT 2026-12-06): in the owner's sessions the screen's two blocks (its band and its row) came out with
+  // display: none while the screen itself showed, so nothing was drawn. Whatever hides them, they are switched back on
+  // and what hid them is logged once (the style attribute, and any style rule that matches with display: none).
+  useLayoutEffect(() => {
+    const ad = root.current
+    if (!ad) return
+    let told = false
+    const fix = () => {
+      for (const el of Array.from(ad.children) as HTMLElement[]) {
+        if (!el.classList.contains('ov-head') && !el.classList.contains('booth-row')) continue
+        if (getComputedStyle(el).display !== 'none') continue
+        if (!told) {
+          told = true
+          const rules: string[] = []
+          for (const sheet of Array.from(document.styleSheets)) {
+            let list: CSSRuleList
+            try { list = sheet.cssRules } catch { continue }
+            for (const rule of Array.from(list)) {
+              const st = rule as CSSStyleRule
+              if (st.selectorText && /display\s*:\s*none/.test(st.cssText)) { try { if (el.matches(st.selectorText)) rules.push(`${(sheet.href ?? 'inline').split('/').pop()}: ${st.selectorText}`.slice(0, 120)) } catch { /* a selector this browser cannot match */ } }
+            }
+          }
+          void services.relay.log({ level: 'error', message: `Art Director: a block was hidden and is shown again: ${String(el.className)} style="${el.getAttribute('style') ?? ''}" hidden=${el.hidden} rules=[${rules.join(' | ')}] animations=${el.getAnimations().length}`.slice(0, 2000) }).catch(() => undefined)
+        }
+        el.style.setProperty('display', 'flex', 'important')
+      }
+    }
+    fix()
+    const mo = new MutationObserver(fix)
+    mo.observe(ad, { attributes: true, subtree: false, childList: true, attributeFilter: ['style', 'class', 'hidden'] })
+    for (const el of Array.from(ad.children)) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] })
+    const t = setInterval(fix, 1000)
+    return () => { mo.disconnect(); clearInterval(t) }
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Temporary diagnostic (UAT 2026-12-06: the screen showed blank in one browser only): what was drawn, 1.5 s after it
   // opened, to the relay's log. Remove once that is understood.
   useEffect(() => {
