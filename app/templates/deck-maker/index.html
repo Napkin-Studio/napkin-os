@@ -477,19 +477,48 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .spics .picbtn{display:block;flex:none;width:78px;height:44px;padding:0;border:0;border-radius:var(--r-sm);background:none;cursor:pointer;overflow:hidden}
 .spics .picbtn img{display:block;width:100%;height:100%;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--line)}
 
-/* screen 4 */
-.present{display:grid;grid-template-columns:minmax(0,760px) 210px 360px;gap:32px;padding:24px 32px 40px;max-width:1500px;margin:0 auto;align-items:start;justify-content:space-between}
-.pslide{aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
-.pslide h2{margin:12px 0 0;font-size:clamp(28px,4.2vw,56px);line-height:1.04;letter-spacing:-.035em;font-weight:800;max-width:75%}
-.pslide .kick{font-family:var(--f-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
-.pslide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:10px;color:var(--ink3)}
-.controls{margin-top:14px;display:flex;align-items:center;gap:10px;background:var(--frost);border:1px solid var(--line-soft);border-radius:var(--r-md);padding:8px 10px;box-shadow:var(--shadow-paper)}
-.circ{width:38px;height:38px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:16px}
-.prog{flex:1;height:4px;border-radius:2px;background:var(--line-soft);position:relative}
+/* screen 4 · present-hero (package 46): the slide is the hero. One column, the slide as wide as the page and the window's height allow
+   (so its controls stay in view), then the controls bar with the next slide as a small strip and Full screen, the appendix in one line,
+   the notes, then two shut folds: Before you present (the deck's status and the Confirm list) and Downloads (the Export card).
+   The slide is a size container: its words scale with it (cqw), the same proportions at 1440, 1920 and 2560 wide. */
+.present{display:block;padding:24px 32px 40px;margin:0 auto}
+.pstage{--ar:1.7778;--stage-w:min(100%,max(480px,calc((100vh - var(--barh) - 168px) * var(--ar))));display:flex;flex-direction:column;gap:12px;min-width:0}
+.pstage>*{width:var(--stage-w);max-width:100%;margin-left:auto;margin-right:auto}
+.pslide{aspect-ratio:var(--ar);container-type:inline-size;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-lift);padding:5.5% 6.5%;position:relative;overflow:hidden}
+.pslide h2{margin:1.6cqw 0 0;font-size:clamp(20px,calc(7.4cqw * var(--fit,1)),150px);line-height:1.04;letter-spacing:-.035em;font-weight:800;max-width:75%}
+.pslide.has-pics h2{font-size:clamp(18px,calc(6cqw * var(--fit,1)),124px)}
+.pslide .kick{font-family:var(--f-mono);font-size:clamp(11px,1.45cqw,28px);letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
+.pslide ul{margin-top:2.4cqw;gap:1.05cqw}
+.pslide li{font-size:clamp(11px,calc(2.4cqw * var(--fit,1)),46px);gap:1.6cqw}
+.pslide li .dot{width:.8cqw;height:.8cqw;min-width:6px;min-height:6px;margin-top:1.1cqw}
+.pslide .stbl{font-size:clamp(10px,calc(2.2cqw * var(--fit,1)),42px)}
+.pslide .cover-logo{height:clamp(40px,8.4cqw,160px);margin-bottom:2.6cqw}
+.pslide .foot{position:absolute;left:6.5%;right:6.5%;bottom:4%;display:flex;font-family:var(--f-mono);font-size:clamp(10px,1.3cqw,24px);color:var(--ink3)}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--frost);border:1px solid var(--line-soft);border-radius:var(--r-md);padding:8px 10px;box-shadow:var(--shadow-paper)}
+.circ{width:44px;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:16px}
+.prog{flex:1 1 120px;height:4px;border-radius:2px;background:var(--line-soft);position:relative}
 .prog span{position:absolute;left:0;top:0;height:4px;border-radius:2px;background:var(--tool)}
-.mini{width:210px;aspect-ratio:16/9;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:14px;overflow:hidden}
-.mini .k{font-family:var(--f-mono);font-size:7px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
-.mini .t{margin-top:6px;font-size:13px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
+.pnext{flex:0 1 300px;min-width:0;display:flex;align-items:baseline;gap:8px;padding:0 10px;border-left:1px solid var(--line-soft);font-size:13px;line-height:1.3;color:var(--ink2);white-space:nowrap;overflow:hidden}
+.pnext .k{font-family:var(--f-mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--create)}
+.pnext .t{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--ink)}
+.pfull{min-height:44px}
+.pappx{margin-top:0;margin-bottom:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pappx .eyebrow{margin-right:8px}
+.pfolds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;align-items:start}
+.pfold{border:1px solid var(--line);border-radius:var(--r-md);background:var(--paper);min-width:0}
+.pfold-t{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 12px 0 10px;border:0;border-radius:var(--r-md);background:transparent;font-size:13px;font-weight:600;color:var(--ink);text-align:left}
+.pfold-t:hover{background:var(--tool-soft)}
+.pfold-t:focus-visible{outline:2px solid var(--tool);outline-offset:2px}
+.pfold-sum{flex:1;min-width:0;text-align:right;font-weight:400;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfold-body{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line-soft);padding:12px}
+.pfold-body[hidden]{display:none}
+/* Full screen: only the slide, as large as the screen holds; ← → and Space move, Esc leaves. The browser's full screen when the page
+   may have it, else the slide fills the window. */
+.present.full{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:0;background:var(--ink)}
+.present.full .pstage{width:100%;--stage-w:min(100vw,calc(100vh * var(--ar)))}
+.present.full .pstage>:not(.pslide){display:none}
+.present.full .pslide{border:0;border-radius:0;box-shadow:none}
+body:has(.present.full) #toast{z-index:2147483001}
 .fmt{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin-bottom:10px}
 .fmt .x{width:36px;height:36px;border-radius:var(--r-md);background:var(--soft-2);display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:10px;font-weight:500}
 .conf{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line-soft)}
@@ -5841,16 +5870,23 @@ var DeckBooth = (function () {
     // package 43: no Checked badge beside Not built yet: with nothing built there is nothing checked to claim
     var head = ds ? deckStat(ds) : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
     var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
-    return '<main class="present"><section><div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
+    // present-hero (package 46): the slide, its controls (the next slide a small strip beside the progress, then Full screen), the appendix
+    // in one line, the notes, then the two shut folds. Their contents (the status card, the Confirm list, the Export card) are as they were.
+    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck }), cl = L.confirmList(s.raw), before = (ds ? deckSide(s, ds) : '') + confirmPanel(s);
+    var nReady = rows.filter(function (r) { return r.ready; }).length;
+    var beforeSum = [ds ? ds.word : '', cl.total ? cl.verified + ' of ' + cl.total + ' verified' : ''].filter(Boolean).join(' · ');
+    return '<main class="present' + (view.full ? ' full' : '') + '"' + (view.full ? ' aria-label="Full screen. Arrow keys or Space move, Esc leaves."' : '') + '><section class="pstage" data-pstage>' +
+      '<div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + esc(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
       '<div class="foot"><span>' + esc(L.footLabel(agency, s.deck.meta && s.deck.meta.client)) + '</span><div class="spacer"></div><span>' + (i + 1) + ' / ' + ids.length + '</span></div></div>' +
       '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
-      '<span class="mono">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div></div>' +
-      '<div class="card u-mt u-pad"><div class="eyebrow u-mb">Notes for this slide</div>' + notesHtml(sl, 18) +
-      (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div></section>' +
-      '<aside class="stack"><div class="eyebrow">Next</div>' + (nx ? '<div class="mini"><div class="k">' + esc(nx.section) + '</div><div class="t">' + esc(nx.title) + '</div></div>' : '<div class="note">That is the last presented slide.</div>') +
-      '<div class="eyebrow u-mt">Appendix</div><div class="note hint">' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</div>' +
-      (ds ? deckSide(s, ds) : '') + '</aside>' +
-      '<aside class="stack">' + confirmPanel(s) + '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
+      '<span class="mono">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div>' +
+      '<div class="pnext" data-next><span class="eyebrow">Next</span>' + (nx ? '<span class="k">' + esc(nx.section) + '</span><span class="t">' + esc(nx.title) + '</span>' : '<span class="t">That is the last presented slide.</span>') + '</div>' +
+      '<button type="button" class="btn sm pfull" data-act="fullscreen" aria-label="Full screen: only the slide. Arrow keys or Space move, Esc leaves.">Full screen</button></div>' +
+      (ax.count ? '<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix</span>' + esc(ax.count) + ' backup slides are hidden. They keep their sources.</p>' : '') +
+      '<div class="card u-pad"><div class="eyebrow u-mb">Notes for this slide</div>' + notesHtml(sl, 18) +
+      (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div>' +
+      '<div class="pfolds">' + (before ? presentFold('before', 'Before you present', beforeSum, before) : '') +
+      presentFold('files', 'Downloads', nReady + ' of ' + rows.length + ' ready', '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
       '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved +
       exRows.map(function (r) {
         return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.ready ? r.note : r.why || r.note) + '</div>' +
@@ -5860,7 +5896,40 @@ var DeckBooth = (function () {
       '<p class="note rep" data-report><span class="mono eyebrow">Report</span>' + esc(rep.line) + '</p>' + noPicsLine(s) +
       (supply ? '<div class="callout" data-to-supply>' + supply + (supply > 1 ? ' slides still hold' : ' slide still holds') + ' placeholders. They export as marked text.</div>' : '') +
       (counts.total || counts.supplied ? '<p class="note u-mt u-small" data-sourced>' + counts.verified + ' of ' + counts.total + ' to confirm verified · ' + counts.supplied + ' supplied by you · ' + counts.sourced + ' counted as sourced</p>' : '') +
-      '</div></aside></main>';
+      '</div>') + '</div></section></main>';
+  }
+
+  /** present-hero: one shut fold under the notes (Before you present, Downloads): its line says the gist; open, its body shows as it was. */
+  function presentFold(key, label, sum, body) {
+    var open = !!(view.presFold && view.presFold[key]);
+    return '<div class="pfold" data-pfold-box="' + key + '"><button type="button" class="pfold-t" data-act="pfold" data-pfold="' + key + '" aria-expanded="' + open + '" aria-controls="pfold-' + key + '">' +
+      CHEV + '<span>' + label + '</span><span class="pfold-sum">' + esc(sum) + '</span></button>' +
+      '<div class="pfold-body" id="pfold-' + key + '" role="region" aria-label="' + label + '"' + (open ? '' : ' hidden') + '>' + body + '</div></div>';
+  }
+
+  /** present-hero: one step on Present, kept to the presented slides (a press past the end no longer piles up). */
+  function presentStep(n) {
+    var last = L.presented(d().deck).length - 1;
+    if (last < 0) return;
+    var cur = Math.max(0, Math.min(view.present, last)), next = Math.max(0, Math.min(cur + n, last));
+    if (next === cur && view.present === cur) return;
+    view.present = next;
+    render();
+  }
+
+  function leaveFullscreen() {
+    try { if (document.fullscreenElement && typeof document.exitFullscreen === 'function') { var q = document.exitFullscreen(); if (q && q.catch) q.catch(function () {}); } } catch (e) { /* already out */ }
+  }
+  /** present-hero: Full screen shows only the slide. The browser's full screen when this page may have it; when not (the shell's frame
+   *  may not allow it), the slide fills the window instead and says how to leave. Esc, or the browser leaving full screen, ends both. */
+  function presentFull(on) {
+    var de = document.documentElement;
+    if (!on) { view.full = false; leaveFullscreen(); return render(); }
+    view.full = true;
+    render();
+    var fill = function () { if (view.full) toast('The slide fills the window. Press Esc to leave.'); };
+    if (!(document.fullscreenEnabled && de && typeof de.requestFullscreen === 'function')) return fill();
+    try { var p = de.requestFullscreen(); if (p && p.catch) p.catch(fill); } catch (e) { fill(); }
   }
 
   // ── render and events ─────────────────────────────────────────────────
@@ -5911,6 +5980,7 @@ var DeckBooth = (function () {
     sideJob = null;
     boothAsk(boothWaiting(s, scr));   // booth-agent: what waits for you in the Booth, as Brief counts it (the edge tab's count; a hidden Booth comes in)
     var kept = typeof document.getElementById === 'function' ? document.getElementById('sideAgent') : null;   // the job block drawn last
+    if (scr !== 'present' && view.full) { view.full = false; leaveFullscreen(); }   // present-hero: Full screen belongs to Present
     var body = scr === 'start' ? start(s) : scr === 'build' ? build(s) : scr === 'review' ? review(s) : presentScreen(s);
     var app = document.getElementById('app');
     app.innerHTML = bar(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden
@@ -5935,6 +6005,7 @@ var DeckBooth = (function () {
     loadUpstream(s);
     if (scr === 'review' || scr === 'present') loadPictures(s);
     if (scr === 'review') fitSlideText();
+    if (scr === 'present') fitPresentText();
     if (scr === 'review') { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
     if (scr === 'review' && stageBox()) { try { mountStage(); } catch (e) { if (STAGE_BAD !== THUMBS) { STAGE_BAD = THUMBS; render(); } /* this deck draws as text from now on */ } }
   }
@@ -5951,6 +6022,18 @@ var DeckBooth = (function () {
       var over = function () { return ul.getBoundingClientRect().bottom > limit; };
       ul.style.fontSize = '';
       for (var i = 0; i < 12 && over() && size > 9; i++) { size -= 1; ul.style.fontSize = size + 'px'; ul.style.gap = Math.max(4, size - 5) + 'px'; ul.querySelectorAll('li').forEach(function (li) { li.style.fontSize = size + 'px'; }); }
+    } catch (e) { /* no layout engine: the words stay as drawn */ }
+  }
+
+  /** present-hero: Present's slide keeps its proportions at every size (its words are in cqw), so a slide whose words run past its foot
+   *  steps them all down together (--fit) until they sit above it, never under half; the same words stay, nothing is cut. */
+  function fitPresentText() {
+    try {
+      var sl = document.querySelector('main.present .pslide'), foot = sl && sl.querySelector('.foot'), ul = sl && sl.querySelector('ul');
+      if (!sl || !foot || !ul) return;
+      var fit = 1, over = function () { return ul.getBoundingClientRect().bottom > foot.getBoundingClientRect().top - 6; };
+      sl.style.removeProperty('--fit');
+      for (var i = 0; i < 9 && over(); i++) { fit = Math.round((fit - 0.06) * 100) / 100; sl.style.setProperty('--fit', String(fit)); }
     } catch (e) { /* no layout engine: the words stay as drawn */ }
   }
 
@@ -5984,6 +6067,9 @@ var DeckBooth = (function () {
     if (ae.getAttribute('data-stopall') != null) return '[data-stopall]';
     var ac = ae.getAttribute('data-act');   // deck-big-slide: About this deck and Notes keep the keyboard when they open or shut
     if (ac === 'about' || ac === 'notes') return '[data-act="' + ac + '"]';
+    var pf = ae.getAttribute('data-pfold'), pr = ae.getAttribute('data-pres');   // present-hero: a fold and the arrows keep the keyboard
+    if (ac === 'pfold' && pf != null) return '[data-pfold="' + cssEsc(pf) + '"]';
+    if (pr != null) return '[data-pres="' + cssEsc(pr) + '"]';
     if (ae.id === 'picWords') return '#picWords';
     return '';
   }
@@ -6496,7 +6582,7 @@ var DeckBooth = (function () {
     }
     if (a.prodSwap) return prodSwap(s, a); // the Production picker's swap (deck-prod-picker P6)
     if ((a.prodUse || a.prodOpt || a.prodDrop) && prodClick(a)) return; // the Production file and its opt-ins
-    if (a.pres) { view.present += Number(a.pres); return render(); }
+    if (a.pres) return presentStep(Number(a.pres));   // present-hero: kept to the presented slides
     if (t.id === 'build') {
       stashDraft();
       var sdb = L.startDefaults(s.raw, clanManifest()), pb = s.inputs.prompt || {};
@@ -6713,6 +6799,8 @@ var DeckBooth = (function () {
     if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
     if (a.act === 'about') { view.about = !view.about; return render(); }   // deck-big-slide: the thin line over the slide
     if (a.act === 'notes') { view.notesOpen = !view.notesOpen; return render(); }   // and the notes strip under it
+    if (a.act === 'pfold' && (a.pfold === 'before' || a.pfold === 'files')) { view.presFold = view.presFold || {}; view.presFold[a.pfold] = !view.presFold[a.pfold]; return render(); }   // present-hero: Before you present, Downloads
+    if (a.act === 'fullscreen') return presentFull(true);   // present-hero: only the slide
     if (a.export) {
       view.exportMenu = false;
       exportDeck(a.export, s);
@@ -6858,11 +6946,22 @@ var DeckBooth = (function () {
   });
   document.addEventListener('dragend', function () { if (view.story) view.story.drag = null; dragMarks('drag'); dragMarks('over'); });
 
+  // present-hero: on Present → (or Page Down, or Space) is the next slide and ← (Page Up, Shift+Space) the one before, in the page and in
+  // Full screen; Esc leaves Full screen. Not while a person writes; Space on a focused button presses the button, as it always does.
   document.addEventListener('keydown', function (e) {
-    if (screenOf(d()) !== 'present' || /INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
-    if (e.key === 'ArrowRight') { view.present += 1; render(); }
-    if (e.key === 'ArrowLeft') { view.present -= 1; render(); }
+    var k = e && e.key, t = (e && e.target) || {}, tag = String(t.tagName || '').toUpperCase();
+    if (screenOf(d()) !== 'present' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || t.isContentEditable) return;
+    if (k === 'Escape') { if (view.full) { if (e.preventDefault) e.preventDefault(); presentFull(false); } return; }
+    var space = k === ' ' || k === 'Spacebar';
+    if (space && !view.full && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
+    var step = k === 'ArrowRight' || k === 'PageDown' || (space && !e.shiftKey) ? 1 : k === 'ArrowLeft' || k === 'PageUp' || (space && e.shiftKey) ? -1 : 0;
+    if (!step) return;
+    if (e.preventDefault) e.preventDefault();
+    presentStep(step);
   });
+  // present-hero: the browser left full screen (its own Esc): the page leaves Full screen too
+  document.addEventListener('fullscreenchange', function () { if (view.full && !document.fullscreenElement) { view.full = false; render(); } });
   // deck-big-slide: on Review ← and → step through the slides in the rail's order, as PowerPoint, Slides and Keynote do. Not while a person
   // writes, nor inside a control that takes the arrows itself (the type picker, the Booth's view switch, the export list, a dialog).
   document.addEventListener('keydown', function (e) {
