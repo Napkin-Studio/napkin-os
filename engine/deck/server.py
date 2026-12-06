@@ -97,6 +97,34 @@ SEGMENT_MAX_S = 3600.0
 RESUME = "resume.json"
 CONTENT = {".html": "text/html; charset=utf-8", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
            ".pdf": "application/pdf", ".json": "application/json", ".md": "text/markdown; charset=utf-8"}
+#: Package 54: the client copy (run_deck --client-copy), written beside the review files only when a picture is held back from the client.
+#: Served by these flat names (a file name in the URL has no folder); the document lists them as exports.client_<format>.
+CLIENT_DIR = "client"
+CLIENT_SERVED = {"client_deck.html": "deck.html", "client_deck.pptx": "deck.pptx", "client_deck.pdf": "deck.pdf"}
+CLIENT_EXPORTS = (("client_web", "client_deck.html"), ("client_pptx", "client_deck.pptx"), ("client_pdf", "client_deck.pdf"))
+
+
+def with_client_copy(pay: dict, out: Path, rep: dict) -> dict:
+    """Package 54: the finished payload with the client copy this build wrote (exports.client_web/pptx/pdf, only files that are on disk) and
+    report.pictures {approval, client_copy}: how many pictures the client copy leaves out, so the Deck page names the review files a working
+    copy. With nothing held back (``same``) no client export is listed: the review files are the client's too."""
+    rep = rep if isinstance(rep, dict) else {}
+    cc = rep.get("client_copy") if isinstance(rep.get("client_copy"), dict) else None
+    ex = dict(pay.get("exports") or {})
+    for key, name in CLIENT_EXPORTS:
+        f = out / CLIENT_DIR / CLIENT_SERVED[name]
+        if cc and CLIENT_SERVED[name] in (cc.get("files") or []) and f.is_file():
+            ex[key] = {"file": name, "bytes": f.stat().st_size}
+        else:
+            ex.pop(key, None)
+    pics = {}
+    ap = (rep.get("pictures") or {}).get("approval") if isinstance(rep.get("pictures"), dict) else None
+    if isinstance(ap, dict):
+        pics["approval"] = ap
+    if cc:
+        pics["client_copy"] = {k: cc[k] for k in ("same", "held", "withheld") if k in cc}
+    report = {**(pay.get("report") or {}), **({"pictures": pics} if pics else {})}
+    return {**pay, "exports": ex, "report": report}
 
 
 class Refused(Exception):
@@ -782,9 +810,9 @@ class Server:
 
     def file(self, doc: str, name: str) -> tuple[bytes, str]:
         d = self.doc(doc)
-        if d is None or name not in SERVED:
+        if d is None or (name not in SERVED and name not in CLIENT_SERVED):
             raise Refused(404, "no_file", "no such file")
-        p = d.out / name
+        p = d.out / CLIENT_DIR / CLIENT_SERVED[name] if name in CLIENT_SERVED else d.out / name   # package 54: the client copy's own folder
         if not p.is_file():
             raise Refused(404, "no_file", f"{name} has not been written")
         return p.read_bytes(), CONTENT.get(p.suffix, "application/octet-stream")
@@ -801,7 +829,7 @@ class Server:
         run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=(rs.spent(d.stages) if live else None),
                             waiting=d.name in self.waiting,
                             error=d.error, validation=(d.pay or {}).get("validation"), slow=rs.is_slow(cur, elapsed),
-                            written=[f"{k}" for k in (d.pay or {}).get("exports", {})], done=(d.pay or {}).get("done"))
+                            written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"))
         if d.images and d.state == "done":
             run = {**run, "images": d.images}
         if d.req:   # deck-gate-edits: replay or live, so the page can say what needs a live run before it is asked
@@ -940,7 +968,7 @@ class Server:
             if until:
                 d.state, d.held = "gate", next(g for s, g in plan_for(req["kind"], req.get("type_stages")) if s == until)
             else:
-                d.pay = rs.payload(d.out, rep, inp, live=req["mode"] == "live")
+                d.pay = with_client_copy(rs.payload(d.out, rep, inp, live=req["mode"] == "live"), d.out, rep)   # package 54: the client copy, when one was written
                 d.state, d.held = "done", None
             d.error, d.cost = None, rs.spent(d.stages)
             d.images = self.images_view(d)
@@ -1284,6 +1312,8 @@ class Server:
             argv += ["--brand-upstream", str(bcf)]
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
+        if not until and req["kind"] != "investor":   # package 54: the review files keep the draft pictures; the client copy carries approved ones only
+            argv += ["--client-copy", str(d.out / CLIENT_DIR)]
         pu = req.get("production_upstream")
         if pu and req["kind"] != "investor" and not (prod and prod.get("sha256")):   # spun off from Production: finals first, pictures by link (an attached file wins)
             d.root.mkdir(parents=True, exist_ok=True)

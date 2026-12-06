@@ -1525,17 +1525,19 @@ def to_check(im: dict) -> bool:
 
 def drawn(deck: dict, audience: str) -> dict:
     """The slots a render draws, ``{(slide id, slot): image dict}``. A review render draws made, flagged and approved pictures; a client
-    render draws only approved ones whose approval names the slot's own asset. A ``reference_only`` asset is drawn in neither. Under the
+    render draws only approved ones whose approval names the slot's own asset, and every designed panel. A ``reference_only`` asset is drawn in neither. Under the
     picture plan a flagged picture is not drawn, except a Production one a person should check (to_check), which a review shows labelled."""
     assets = deck.get("assets") or {}
     ok = ("approved",) if audience == "client" else (("made", "approved") if spec.PICTURE_PLAN else ("made", "flagged", "approved"))   # the picture plan: a flagged picture is never drawn
     out = {}
     for sid, name, im in image_slots(deck):
-        if im.get("status") not in ok and not (audience != "client" and to_check(im)):
+        # package 54 (owner, 2026-12-06): a designed panel (made in code from the deck's own look) is no picture: no yes is asked, a client render draws it
+        panel = audience == "client" and is_panel(im) and im.get("status") == "made"
+        if im.get("status") not in ok and not (audience != "client" and to_check(im)) and not panel:
             continue
         if im.get("asset") not in assets or assets[im["asset"]].get("rights") == "reference_only":
             continue
-        if audience == "client" and not approval_names_asset(im):
+        if audience == "client" and not approval_names_asset(im) and not panel:
             continue
         out[(sid, name)] = im
     return out
