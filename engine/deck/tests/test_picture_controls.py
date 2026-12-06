@@ -493,6 +493,64 @@ def test_the_build_records_the_raise_once_and_refuses_a_second_or_one_past_the_c
         go(stages, tmp_path / "o6", "--cap-raise", str(f))
 
 
+def test_the_raise_records_who_when_from_and_to_and_says_it_in_words(tmp_path):
+    """Decision 14: the raise line in the deck's spend ledger says who raised the limit, when, from what and to what; a second raise is
+    refused and the first stays. Nothing is spent."""
+    led = tmp_path / "ledger.raises.jsonl"
+    r = pc.settle_raise(led, "d9", 2.0, {"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 1.0})
+    assert (r["by"], r["at"], r["from_usd"], r["to_usd"]) == ("human:ann", "2026-12-05T10:00:00Z", 2.0, 3.0) and "refused" not in r
+    row = json.loads(led.read_text().splitlines()[0])
+    assert row["kind"] == pc.RAISE_KIND and row["from_usd"] == 2.0 and row["to_usd"] == 3.0
+    again = pc.settle_raise(led, "d9", 2.0, {"by": "human:bo", "at": "2026-12-06T09:00:00Z", "usd": 0.5})
+    assert "already used" in again["refused"] and again["to_usd"] == 3.0 and len(led.read_text().splitlines()) == 1
+    assert pc.raise_line(r) == "Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-05"
+    assert pc.raise_line(None) is None and pc.raise_line({"by": None, "at": None, "usd": 0.0, "refused": "Not raised"}) is None
+    # a line recorded before from and to were kept reads them from the base cap
+    old = tmp_path / "old.raises.jsonl"
+    ol = jobs.Ledger(old, "d8")
+    with ol.locked():
+        ol.append({"kind": pc.RAISE_KIND, "by": "human:ann", "decided_at": "t", "usd": 0.5})
+    assert {k: pc.settle_raise(old, "d8", 2.0, None)[k] for k in ("from_usd", "to_usd")} == {"from_usd": 2.0, "to_usd": 2.5}
+
+
+def test_the_raise_is_offered_only_when_pictures_stopped_at_the_cap_and_it_is_unused():
+    short = ["s03.picture"]
+    assert pc.raise_offer(1.95, 2.0, short, None) == {"from_usd": 2.0, "to_usd": 3.0}   # no picture fits in $0.05
+    assert pc.raise_offer(2.65, 2.7, short, None) == {"from_usd": 2.7, "to_usd": 3.0}   # never past the $3.00 ceiling
+    assert pc.raise_offer(0.4, 2.0, short, None) is None   # a picture still fits: nothing stopped
+    assert pc.raise_offer(1.95, 2.0, [], None) is None   # nothing is short
+    assert pc.raise_offer(2.95, 3.0, short, {"usd": 1.0}) is None   # the one raise is used
+    assert pc.raise_offer(2.95, 3.0, short, None) is None   # at the ceiling: nothing to raise to
+    assert pc.raise_offer(1.95, 2.0, short, {"usd": 0.0, "refused": "Not raised"}) == {"from_usd": 2.0, "to_usd": 3.0}
+
+
+def test_pictures_stopped_at_the_cap_offer_the_raise_and_after_it_the_report_records_it(monkeypatch, stages, tmp_path):
+    fake = wire(monkeypatch)
+    go(stages, tmp_path / "o", "--images", "auto", cap=0.1)   # stage g fits; no picture does
+    p = _report(tmp_path / "o")["pictures"]
+    assert fake.posts == [] and p["raise_offer"] == {"from_usd": 0.1, "to_usd": 1.1} and "cap_raise" not in p
+    f = tmp_path / "raise.json"
+    f.write_text(json.dumps({"by": "human:ann", "at": "2026-12-06T10:00:00Z", "usd": 1.0}))
+    go(stages, tmp_path / "o2", "--images", "auto", "--cap-raise", str(f), cap=0.1)
+    p = _report(tmp_path / "o2")["pictures"]
+    assert p["cap_usd"] == 1.1 and (p["cap_raise"]["from_usd"], p["cap_raise"]["to_usd"]) == (0.1, 1.1) and "raise_offer" not in p
+    assert p["cap_raise_line"] == "Picture limit raised once, from $0.10 to $1.10, by ann on 2026-12-06"
+    assert all(x.get("kind") != pc.RAISE_KIND for x in jobs.Ledger(stages.parent / "ledger.jsonl", "d1").lines())   # a raise is never spend
+
+
+def test_the_cost_card_shows_the_raise(monkeypatch, stages, tmp_path):
+    wire(monkeypatch)
+    f = tmp_path / "raise.json"
+    f.write_text(json.dumps({"by": "human:ann", "at": "2026-12-05T10:00:00Z", "usd": 0.5}))
+    _, text = go(stages, tmp_path / "o", "--images", "plan", "--cap-raise", str(f))
+    said = "Picture limit raised once, from $2.00 to $2.50, by ann on 2026-12-05"
+    assert "SUBJECT CARD" in text and said in text
+    plan = json.loads((stages / "images" / "plan.json").read_text())
+    assert plan["cards"] and all(c["cap_raised"] == said for c in plan["cards"].values())
+    _, text = go(stages, tmp_path / "o3", "--images", "plan", "--deck-id", "d3")   # another deck, no raise: no line
+    assert "SUBJECT CARD" in text and "raised once" not in text
+
+
 def test_the_raised_cap_is_the_gap_fills_cap(monkeypatch, stages, tmp_path):
     wire(monkeypatch)
     f = tmp_path / "raise.json"

@@ -1141,9 +1141,20 @@ def _picture_check(a, inp, deck: dict, pictures: str, ptypes) -> dict:
            "wanted": chk["wanted"], "distinct": chk["distinct"], "repeats": chk["repeats"], "short": chk["short"],
            "made": chk["by_source"].get("generated", 0), "spent_usd": round(spent, 2), "cap_usd": round(cap, 2), "auto": auto,
            "line": pc.line(chk, spent, cap, auto, drafts=not pc.has_final(deck))}
-    if _cap_raise(a, inp, deck):
-        out["cap_raise"] = _cap_raise(a, inp, deck)
+    _raise_fields(out, _cap_raise(a, inp, deck), spent, cap, chk.get("short"))
     return out
+
+
+def _raise_fields(pics: dict, cap_raise: dict | None, spent: float, cap: float, short) -> None:
+    """report.pictures' raise fields (deck-picture-rule, decision 14): ``cap_raise`` (who, when, from, to, or why it was refused) and its
+    ``cap_raise_line``; ``raise_offer`` {from_usd, to_usd} when pictures stopped at the cap and the deck's one raise is unused."""
+    if cap_raise:
+        pics["cap_raise"] = cap_raise
+        if pc.raise_line(cap_raise):
+            pics["cap_raise_line"] = pc.raise_line(cap_raise)
+    offer = pc.raise_offer(spent, cap, list(short or []), cap_raise)
+    if offer:
+        pics["raise_offer"] = offer
 
 
 def _cap_raise(a, inp, deck: dict) -> dict | None:
@@ -1173,7 +1184,8 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
         ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), ledger, deck_id,
                            review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=bt.get("imagery_bans") or [],
                            territory_usd=_territory_usd(a.stages), generate=generate, only=only if fill else None, fill=fill,
-                           extra_refs=extra_refs, palette=pc.palette_line(bt), cap_raise_usd=(_cap_raise(a, inp, deck) or {}).get("usd", 0.0))
+                           extra_refs=extra_refs, palette=pc.palette_line(bt), cap_raise_usd=(_cap_raise(a, inp, deck) or {}).get("usd", 0.0),
+                           cap_raise=_cap_raise(a, inp, deck))
         ctx.production_note = (rep.get("production") or {}).get("card")   # 'Production: N picked, M not reachable' on the card (no cost)
         res = imagegen.step(ctx, a.images, a.yes_cost, a.hero, a.retry_unknown, a.remake_style, remake=[x.strip() for v in a.remake for x in v.split(',') if x.strip()])
         if acts and store is not None:   # deck-picture-controls: the person's paid clicks (Try again, Change this picture, Make final)
@@ -1850,8 +1862,7 @@ def main(argv=None):
         stopped = ((rep.get("images") or {}).get("stopped_fill")) if auto else None
         if stopped:
             rep["pictures"]["stopped"] = stopped
-        if _cap_raise(a, inp, deck):   # deck-picture-rule: who raised the cap, when, by how much (or why it was refused)
-            rep["pictures"]["cap_raise"] = _cap_raise(a, inp, deck)
+        _raise_fields(rep["pictures"], _cap_raise(a, inp, deck), spent, cap, post.get("short"))   # deck-picture-rule: the raise, or its offer
         pc.write_view(a.out, pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
                                               on=a.images != "off", stopped=stopped,
                                               refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0)))

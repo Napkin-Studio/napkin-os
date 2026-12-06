@@ -1370,7 +1370,8 @@ class Server:
         plan = rs.read_json(d.root / "images" / "plan.json")
         if not self.s.images or not plan:
             return None
-        keep = ("id", "usd", "rows", "spent_usd", "cap_usd", "left_usd", "held_back", "optional", "unknown", "over_cap", "prompts", "preview")
+        keep = ("id", "usd", "rows", "spent_usd", "cap_usd", "left_usd", "held_back", "optional", "unknown", "over_cap", "prompts", "preview",
+                "cap_raised")   # cap_raised: the deck's one raise of its picture limit, in words (decision 14)
         cards = {k: {kk: vv for kk, vv in c.items() if kk in keep} for k, c in (plan.get("cards") or {}).items() if (k == "subjects" or c.get("jobs"))}
         spent = max([c.get("spent_usd", 0) for c in (plan.get("cards") or {}).values()] or [0])
         return {"state": "card" if cards else "idle", "cards": cards, "spent_usd": spent, "cap_usd": plan.get("cap_usd")}
