@@ -151,9 +151,11 @@ def _texts(sl, with_notes=False, internal=True, human=True):
 
 def presented(deck) -> list:
     """Slide ids of the presented story: everything before the Appendix divider (or the trace, or the needs-a-person list that pitch_ready
-    puts after the story: with the reserve there is no divider before it)."""
-    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")
-                or deck["slides"][x].get("role") == "needs_person"), len(deck["order"]))
+    puts after the story: with the reserve there is no divider before it). The one cut every output uses: the pptx hides every later slide
+    (so the PDF has none), the web deck and the HyperFrames show stop before it, and the exports, the pictures and the app read it."""
+    kind = lambda x: deck["slides"].get(x) or {}   # noqa: E731
+    cut = next((i for i, x in enumerate(deck["order"]) if kind(x).get("type") in ("appendix", "requirement_trace", "appendix_sources")
+                or kind(x).get("role") == "needs_person"), len(deck["order"]))
     return deck["order"][:cut]
 
 

@@ -4528,6 +4528,7 @@ class Renderer:
         self.assets_dir = Path(out).parent
         self._pic_side = layouts.picture_sides(self.deck) if self.th.v3 else {}
         nums = {sid: i for i, sid in enumerate(self.deck["order"], 1)}
+        self.shown = set(pitch_ready.presented(self.deck))   # the one presented cut (validate.presented): every later slide is hidden
         for sid in self.deck["order"]:
             self.slide(sid, self.deck["slides"][sid], nums[sid])
         self._sections()
@@ -4694,9 +4695,9 @@ class Renderer:
             rv = None if self.clean else spec.review_lines(s_full, audience, self.failed.get(sid))   # finish fixes: check ids, internal notes and the picture prompt, never on the slide (a clean export carries none)
             if rv:
                 sl.notes_slide.notes_text_frame.text += "\n\nFor the agency:\n" + "\n".join(rv)
-        if s["type"] == "appendix":
-            self.hiding = True
-        if getattr(self, "hiding", False):   # the appendix stays in the file, hidden from the slideshow
+        if getattr(self, "shown", None) is None:   # a slide drawn on its own (tests): the cut of the renderer's deck
+            self.shown = set(pitch_ready.presented(self.deck))
+        if sid not in self.shown:   # past the presented story (validate.presented): the slide stays in the file, hidden from the slideshow and the PDF
             sl._element.set("show", "0")
         if self.animate:
             self._animate(sl)

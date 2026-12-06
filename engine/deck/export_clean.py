@@ -145,8 +145,9 @@ def _walk(node, found: list, drop_human: bool = False):
 def scrub(deck: dict) -> dict:
     """Move the deck's open items to one appendix slide, in place. Returns ``{items, slides}``: how many were moved and from how many slides."""
     open_items, touched = [], 0
-    divider = next((i for i, k in enumerate(deck["order"]) if deck["slides"][k]["type"] == "appendix"), len(deck["order"]))   # no divider: nothing is behind it
-    for pos, sid in enumerate(deck["order"]):
+    from .validate import presented as _presented   # noqa: PLC0415
+    shown = set(_presented(deck))   # the one presented cut: the divider, the trace, the sources and the needs-a-person list are behind it
+    for sid in deck["order"]:
         s = deck["slides"][sid]
         if s["type"] == "appendix_sources":
             continue
@@ -158,7 +159,7 @@ def scrub(deck: dict) -> dict:
         lab, _ = clean_text(str(s.get("label") or ""))
         if lab.strip():
             s["label"] = lab[:80]
-        presented = pos < divider
+        presented = sid in shown
         planning = take_planning_text(s)
         if planning:
             s["notes"] = "\n".join(planning) + ("\n\n" + str(s.get("notes") or "") if str(s.get("notes") or "").strip() else "")

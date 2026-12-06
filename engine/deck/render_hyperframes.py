@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import spec
+from . import spec, validate
 from . import theme as themes
 from .render_web import CSS_LAYOUT, LOOK_CSS, PIC_CSS, _e, graphics_css, size_css, slide_views, theme_css
 
@@ -81,7 +81,8 @@ def build(deck, inp, findings: list | None = None, builds: bool = False, picture
             f'<div class="{cls}" data-steps="{v["steps"]}"{v["tpt"]}>{v["html"]}</div></section></div>')
         slides.append({"sceneId": v["id"], "notes": v["notes"], "fragments": [f / 100 for f in frags]})
         t += dur + 1   # a hundredth of a second between slides: float sums never touch
-    cut = next((i for i, v in enumerate(views) if v["type"] == "appendix"), len(views))
+    shown = set(validate.presented(deck))   # the one presented cut: every later slide is in the appendix branch, never in the show
+    cut = next((i for i, v in enumerate(views) if v["id"] not in shown), len(views))
     island = {"slides": slides[:cut], "slideSequences": []}
     if cut < len(slides):   # the appendix is a branch, opened from the last presented slide
         island["slideSequences"] = [{"id": "appendix", "label": "Appendix", "slides": slides[cut:]}]

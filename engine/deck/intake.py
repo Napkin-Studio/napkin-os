@@ -904,14 +904,15 @@ def confirm_list(deck: dict, inp) -> list:
                     "verified": ({"by": str(v.get("by") or ""), "at": str(v.get("at") or "")} if isinstance(v, dict) else None)})
 
     order = deck.get("order") or []
-    story_end = next((i for i, sid in enumerate(order) if deck["slides"][sid]["type"] == "appendix"), len(order))
+    from .validate import presented as _presented   # noqa: PLC0415
+    shown = set(_presented(deck)) if order else set()   # the one presented cut (validate.presented)
     for fid, f in inp.brief.items():
         if f.get("kind") == "proposal" and not _empty(f.get("value")):
             add(f"brief:{fid}", "proposal", json.dumps(f["value"], ensure_ascii=False, default=str) if not isinstance(f["value"], str) else f["value"],
                 "proposed by the intake: nothing you gave supports it", None)
-    for n, sid in enumerate(order):
+    for sid in order:
         sl = deck["slides"][sid]
-        presented = n < story_end
+        presented = sid in shown
         for text, refs, basis in _item_refs(sl):
             if basis == "proposal" and presented and str(text).strip() and not str(text).startswith(spec.PLACEHOLDER_PREFIX):
                 add("proposal:" + hashlib.sha1(str(text).encode("utf-8")).hexdigest()[:8], "proposal", text, "a proposal: nothing you gave supports it", sid)

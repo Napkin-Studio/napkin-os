@@ -383,13 +383,16 @@ def spent(stages: Path) -> float:
 
 # ── a built deck ────────────────────────────────────────────────────────────────────────────────────────────────────
 def app_deck(deck: dict) -> dict:
-    """deck.json in the app's shape: ``order`` is the presented story (before the Appendix divider), ``appendix_ids`` the slides
-    behind it (the divider itself is neither), ``appendix_count`` their number. Slides and meta are the engine's own."""
+    """deck.json in the app's shape: ``order`` is the presented story (validate.presented: before the Appendix divider, the trace, the
+    sources or the needs-a-person list), ``appendix_ids`` the slides behind it (an Appendix divider itself is neither), ``appendix_count``
+    their number. Slides and meta are the engine's own."""
     order = list(deck.get("order") or [])
     slides = deck.get("slides") or {}
-    cut = next((i for i, sid in enumerate(order) if (slides.get(sid) or {}).get("type") == "appendix"), None)
-    shown = order if cut is None else order[:cut]
-    behind = [] if cut is None else order[cut + 1:]
+    from .validate import presented   # noqa: PLC0415
+    shown = presented({**deck, "order": order, "slides": slides}) if order else []
+    behind = order[len(shown):]
+    if behind and (slides.get(behind[0]) or {}).get("type") == "appendix":   # the divider opens the part for questions: not a slide of it
+        behind = behind[1:]
     out = {k: v for k, v in deck.items() if k != "order"}
     out.update(order=shown, appendix_ids=behind, appendix_count=len(behind))
     review = {sid: rv for sid, sl in slides.items() if isinstance(sl, dict) for rv in [notes_moved(sl)] if rv}
