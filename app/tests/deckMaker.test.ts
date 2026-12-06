@@ -65,7 +65,11 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   historyRows(run: unknown): { gate: string; by: string; text: string; line: string }[]
   upstreamSummary(data: unknown): { brief: { name: string; fields_filled: number; fields_total: number; mandatories: number } | null; research: { name: string; findings: number | null; rejected: number | null } | null; production: { name: string; finals: number; to_supply: number; brief: unknown } | null; any: boolean }
   territoriesSummary(doc: unknown): { name: string; sent: number; held_back: number; not_chosen: number; by: string; names: string[] } | null
-  documentsOf(data: unknown): { name: string }[]
+  documentsOf(data: unknown): { name: string; text?: string }[]
+  DOC_TEXT_MAX: number
+  isTextDoc(name: unknown, type: unknown): boolean
+  docEntry(name: string, text: unknown): { name: string; text?: string }
+  docRead(x: unknown): boolean
   builtFrom(inputs: unknown, upstream: unknown, documents: unknown, type?: string | null, projection?: unknown): { tier: string; documents: string[]; brief: boolean; research: boolean }
   describeBuiltFrom(bf: unknown, hasPrompt?: boolean): { line: string; missing: string[] }
   canBuild(inputs: unknown, upstream: unknown, documents: unknown, projection?: unknown): { ok: boolean; message: string }
@@ -678,7 +682,7 @@ test('the Built from line says what is missing', () => {
   assert.match(none.line, /^Built from: your prompt/)
   assert.ok(none.missing.some(m => /numbers stay placeholders/.test(m)))
   const full = L.describeBuiltFrom(L.builtFrom({}, { d1: briefDoc, d2: researchDoc }, [{ name: 'a' }]), false)
-  assert.equal(full.line, 'Built from: 1 document, the brief, the research')
+  assert.equal(full.line, 'Built from: 1 document (a), the brief, the research')   // package 58: the line names the document
   assert.deepEqual(plain(full.missing), [])
 })
 
@@ -1042,6 +1046,57 @@ test('Attach keeps the files that went in when another fails, and names the one 
   assert.deepEqual(plain(docs.map(x => x.name)), ['a.pdf', 'c.pdf'])
   assert.match(toastEl.textContent, /bad\.pdf/)
   assert.equal(input.value, '')
+})
+
+// Package 58: the host never hands an attached file's bytes to the build, so a plain-text file's words are kept with its entry and the
+// engine reads them as a source. Before, the entry was a bare name and the deck said 'Built from: your prompt'.
+test('Attach keeps a plain-text file\'s words with its entry, lists a PDF without them, and keeps earlier words on the next attach', async () => {
+  const brief = 'Zestcrate (FICTIONAL) client brief\r\nZestcrate delivers 14,000 citrus boxes a month.\r\n'
+  const writes: Record<string, unknown>[] = []
+  const handlers: Record<string, ((e: unknown) => void)[]> = {}
+  const els: Record<string, unknown> = { app: { innerHTML: '' }, toast: { textContent: '', classList: { add() {}, remove() {} }, _t: 0 } }
+  const doc = { getElementById: (id: string) => els[id] ?? null, addEventListener: (t: string, f: (e: unknown) => void) => { (handlers[t] ||= []).push(f) }, title: '' }
+  const data = { inputs: { prompt: {}, documents: [{ name: 'earlier-notes.md', text: '# Earlier notes\nStores: 9.' }] } }
+  const win = {
+    __CLAN__: { data },
+    clan: { patchData: (obj: Record<string, unknown>) => { writes.push(obj); return Promise.resolve() }, uploadAsset: () => Promise.resolve({ ok: true }) },
+    addEventListener() {},
+  }
+  const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, Promise, setTimeout, clearTimeout, Date, TextDecoder })
+  vm.runInContext(logicRun, ctx)
+  vm.runInContext(src, ctx)
+  const f = (name: string, text: string, type = '') => ({ name, type, arrayBuffer: () => Promise.resolve(new TextEncoder().encode(text).buffer) })
+  handlers.change.forEach(h => h({ target: { id: 'attach', files: [f('zestcrate-brief.txt', brief, 'text/plain'), f('rate-card.pdf', '%PDF-1.7 binary')], value: 'x' } }))
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(writes.length, 1)
+  const docs = (writes[0] as { inputs: { documents: { name: string; text?: string }[] } }).inputs.documents
+  assert.deepEqual(plain(docs.map(x => x.name)), ['earlier-notes.md', 'zestcrate-brief.txt', 'rate-card.pdf'])
+  assert.equal(docs[0].text, '# Earlier notes\nStores: 9.', 'the earlier file keeps its words')
+  assert.equal(docs[1].text, 'Zestcrate (FICTIONAL) client brief\nZestcrate delivers 14,000 citrus boxes a month.\n', 'the words, line ends made plain')
+  assert.equal('text' in docs[2], false, 'a PDF is listed, not read here')
+})
+
+test('docEntry keeps words only for a text file within the cap; isTextDoc reads the name or the type', () => {
+  assert.equal(L.isTextDoc('brief.TXT', ''), true); assert.equal(L.isTextDoc('notes.md', ''), true); assert.equal(L.isTextDoc('x', 'text/markdown'), true)
+  assert.equal(L.isTextDoc('deck.pptx', 'application/vnd.ms-powerpoint'), false); assert.equal(L.isTextDoc('scan.pdf', 'application/pdf'), false)
+  assert.deepEqual(plain(L.docEntry('a.txt', '﻿Hello')), { name: 'a.txt', text: 'Hello' })
+  assert.deepEqual(plain(L.docEntry('a.txt', '   ')), { name: 'a.txt' })
+  assert.deepEqual(plain(L.docEntry('a.txt', 'x'.repeat(L.DOC_TEXT_MAX + 1))), { name: 'a.txt' })
+  assert.deepEqual(plain(L.documentsOf({ inputs: { documents: [{ name: 'a.txt', text: 'words' }, { name: 'b.pdf' }] } }).map(x => x.text ?? null)), ['words', null])
+})
+
+test('Start says which attached files the deck cannot read, and the Built from line names the documents', () => {
+  const h = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate' }, documents: [{ name: 'zestcrate-brief.txt', text: 'Brief words' }, { name: 'rate-card.pdf' }] } }).app.innerHTML
+  assert.equal((h.match(/data-doc-unread/g) || []).length, 1, 'only the PDF is marked')
+  assert.match(h, /rate-card\.pdf<\/div><div class="note" data-doc-unread>The deck cannot read this file yet/)
+  assert.match(h, /Built from: your prompt, 2 documents \(zestcrate-brief\.txt, rate-card\.pdf\)/)
+  const old = mount({ inputs: { prompt: { text: 'Pitch' }, documents: [{ name: 'notes.txt' }] } }).app.innerHTML   // attached before its words were kept
+  assert.match(old, /data-doc-unread>The deck cannot read this copy\. Attach the file again/)
+  assert.equal(L.describeBuiltFrom({ tier: 'prompt+documents', documents: ['zestcrate-brief.txt'], brief: false, research: false }, true).line,
+    'Built from: your prompt, 1 document (zestcrate-brief.txt)')
+  assert.equal(L.describeBuiltFrom({ tier: 'prompt+documents', documents: ['a', 'b', 'c', 'd'], brief: false, research: false }, true).line,
+    'Built from: your prompt, 4 documents', 'past three the line counts them')
 })
 
 // ── deck types ────────────────────────────────────────────────────────────────

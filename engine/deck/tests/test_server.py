@@ -358,3 +358,79 @@ def test_a_document_the_engine_never_ran_is_still_no_run(engine):
     with pytest.raises(srv.Refused) as e:
         srv.Server(engine.cfg).get("never")
     assert e.value.status == 404 and e.value.kind == "no_run"
+
+
+# ── package 58: an attached plain-text file is read as a source ──────────────────────────────────────────────────────────────────
+BRIEF_TXT = ("Zestcrate (FICTIONAL) client brief\n\nZestcrate delivers 14,000 citrus boxes a month to offices in three cities.\n"
+             "Objective: grow repeat orders by 20% in 2027.\nAudience: office managers who order for 30 or more people.\n")
+DOCS = [{"name": "zestcrate-brief.txt", "text": BRIEF_TXT}]
+
+
+def test_an_attached_text_document_reaches_the_engine_as_a_source(tmp_path, monkeypatch):
+    """The middleware sends the page's kept words as documents; the server writes each under its own name and passes it as --doc, so
+    run_deck reads it. Before package 58 the request carried no documents and the deck was built from the prompt alone."""
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    s = srv.Server(cfg)
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    req = srv.validate_request({"doc": "doc", "inputs": INPUTS, "documents": DOCS, "mode": "replay", "render": True}, cfg)
+    s.call_engine(d, req, None)
+    argv = seen[0]
+    key, _, path = argv[argv.index("--doc") + 1].partition("=")
+    assert key == "zestcrate_brief" and Path(path).name == "zestcrate-brief.txt" and Path(path).read_text() == BRIEF_TXT
+    s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay", "render": True}, cfg), None)
+    assert "--doc" not in seen[1], "a request with no documents passes none"
+    assert not (tmp_path / "doc" / "documents").exists(), "a document taken off the deck is not read again"
+
+
+def test_the_engine_reads_the_written_document_and_built_from_names_it(tmp_path):
+    """What run_deck makes of the server's --doc: the text is read (a .txt goes through brief_ingest), and built_from names the file."""
+    from deck import inputs, intake
+    argv = srv.doc_args(tmp_path, DOCS + [{"name": "notes/scan.pdf", "text": "Scan transcript: 9 stores."}])
+    docs = [tuple(argv[i + 1].split("=", 1)) for i in range(0, len(argv), 2)]
+    inp = inputs.load(None, docs=[(k, Path(p)) for k, p in docs], prompt_text="Pitch for Zestcrate")
+    assert inp.docs["zestcrate_brief"]["text"] == BRIEF_TXT and "14,000" in inp.docs["zestcrate_brief"]["text"]
+    assert inp.docs["scan_pdf"]["text"] == "Scan transcript: 9 stores.", "words sent under a PDF's name are read as the text they are"
+    bf = intake.tier(inp)
+    assert bf["tier"] == "prompt+documents" and bf["documents"] == ["zestcrate-brief.txt", "scan.pdf.txt"]
+
+
+def test_attaching_a_document_starts_a_fresh_run():
+    base = {"inputs": INPUTS}
+    assert srv.inputs_key(INPUTS, {**base, "documents": []}) == srv.inputs_key(INPUTS, base), "no documents: the key it always had"
+    with_doc = srv.inputs_key(INPUTS, {**base, "documents": DOCS})
+    assert with_doc != srv.inputs_key(INPUTS, base)
+    assert with_doc != srv.inputs_key(INPUTS, {**base, "documents": [{**DOCS[0], "text": BRIEF_TXT + "Budget: 80k.\n"}]})
+
+
+@pytest.mark.parametrize("docs", [
+    "zestcrate-brief.txt",
+    [{"name": "a.txt"}],
+    [{"name": "", "text": "words"}],
+    [{"name": "a.txt", "text": "   "}],
+    [{"name": "a.txt", "text": "x" * (srv.DOC_TEXT_MAX + 1)}],
+    [{"name": "a.txt", "text": "one"}, {"name": "a.txt", "text": "two"}],
+    [{"name": f"d{i}.txt", "text": "w"} for i in range(srv.DOC_MAX + 1)],
+])
+def test_malformed_documents_are_refused_before_any_run(engine, docs):
+    got, err = call(engine.base, "/run", {"doc": "d", "inputs": INPUTS, "documents": docs, "mode": "replay"})
+    assert got == 400 and err["error"]["type"] == "bad_request" and "documents" in err["error"]["message"]
+    assert not any(engine.dir.glob("*")), "nothing is written for a refused request"
+
+
+def test_a_deck_built_with_an_attached_document_names_it_in_built_from(engine, monkeypatch):
+    """End to end on the recording: the attached brief is a source of the built deck, so the 'Built from' line names it."""
+    done = {"storyline": {"decision": "approve"}, "territories": {"decision": "approve"}, "idea": {"decision": "approve"}}
+    for gates in ((), ("storyline",), ("storyline", "territories")):
+        start(engine, doc="zc", approvals={g: done[g] for g in gates}, documents=DOCS); wait(engine.base, "zc")
+    monkeypatch.setattr(srv.shutil, "which", lambda name: None)
+    monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
+    call(engine.base, "/run", {"doc": "zc", "inputs": INPUTS, "approvals": done, "mode": "replay", "documents": DOCS})
+    v = wait(engine.base, "zc")
+    assert v["state"] == "done", v.get("error")
+    deck = json.loads(next((engine.dir / "zc").rglob("out*/deck.json")).read_text())
+    bf = deck["meta"]["built_from"]
+    assert bf["documents"] == ["zestcrate-brief.txt"] and bf["tier"] == "prompt+documents"
+    assert deck["meta"]["coverage"]["docs"] == {"zestcrate_brief": len(BRIEF_TXT)}
