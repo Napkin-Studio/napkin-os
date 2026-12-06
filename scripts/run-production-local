@@ -11,7 +11,7 @@
 #   scripts/run-production-local logs     tail the web and relay logs
 #   scripts/run-production-local build [--build]
 #                                         build only what is missing and print the web's dist
-#                                         (scripts/territories-local.sh serves Production from it)
+#                                         (scripts/ideation-local.sh serves Production from it)
 #
 # Modes:
 #   default (mock)  the relay's mock provider, no Runway key, the passthrough director.
@@ -257,7 +257,7 @@ case "$cmd" in
   stop) stop "$@" ;;
   status) status ;;
   refresh) refresh ;;
-  build) BUILD_SKIP_WEB_HOST=1 build "$([[ "${1:-}" == --build ]] && echo 1 || echo 0)"; echo "$dist" ;;  # for scripts/territories-local.sh: what is missing, then the web's dist
+  build) BUILD_SKIP_WEB_HOST=1 build "$([[ "${1:-}" == --build ]] && echo 1 || echo 0)"; echo "$dist" ;;  # for scripts/ideation-local.sh: what is missing, then the web's dist
   logs) tail -n 40 -f "$state/web.log" "$state/relay.log" ;;
   *) die "unknown command $cmd (start, status, stop, refresh, logs)" ;;
 esac
