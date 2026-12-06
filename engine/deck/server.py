@@ -65,6 +65,7 @@ from urllib.parse import unquote, urlparse
 
 from . import inputs as inputs_mod
 from . import autopick, gate_edit, profiles, prod_picker, spec, storyline_edit
+from . import slide_level
 from . import run_deck, run_state as rs, runlog
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
@@ -1448,6 +1449,12 @@ class Server:
             rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
                                       **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {})}))
             argv += ["--review", str(rv)]
+        whole = slide_level.request(req.get("review"))   # package 67: Make this slide again and Move to appendix, from the slide view
+        if whole:
+            wf = d.root / "slide_level.json"
+            wf.parent.mkdir(parents=True, exist_ok=True)
+            wf.write_text(json.dumps(whole, ensure_ascii=False))
+            argv += ["--slide-level", str(wf)]
         if req.get("approver") and not until:   # only the deck's picture approver's yes is stamped (images.stamp_review), pictures made here or not
             argv += ["--approver", req["approver"]]
         if not until and req["kind"] != "investor":   # deck-picture-controls: each slot's versions live per document, so a rebuild keeps them

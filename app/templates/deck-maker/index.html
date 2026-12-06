@@ -714,6 +714,13 @@ body:has(.present.full) #toast{z-index:2147483001}
 .bview .bv-fig:first-of-type{border-top:0;padding-top:0}
 .bview .bv-acts{display:flex;gap:8px;flex-wrap:wrap}
 .bview .bv-acts .btn{min-height:44px}
+/* package 67: the slide view (the Booth keeps its one width) */
+.sv-crumb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
+.sv-crumb .sv-name{font-weight:600;color:var(--ink)}
+#slNotesEd,#slAgainNote{min-height:72px;white-space:pre-wrap}
+.sv-hist{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4}
+.sv-hist small{display:block;color:var(--ink3);font-size:11.5px}
+#rstage,#rslide,.rhead{cursor:pointer}
 .bpick{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:44px;padding:8px 10px;text-align:left;border:1px solid var(--line-soft);border-radius:var(--r-md);background:var(--card);color:var(--ink);margin-top:8px}
 .bpick:hover{border-color:var(--ink3)}
 .bpick b{font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
@@ -4169,6 +4176,190 @@ var DeckBooth = (function () {
 
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS };
 })();
+
+// ── package 67: the slide view's whole-slide actions (Make this slide again, Move to appendix, Built from, Why, Layout, notes) ──────
+// Owner rule (2026-12-06): no keep-lock, no ask-first. Every change is the person's, logged in the document and done as told; History
+// undoes it. Make this slide again and a notes edit are review.edits entries {id, part, op, before, after, base_sha, note, by, at}
+// (op slide_again on the whole slide 'sNN', op words on 'sNN.notes', op undo to take one back); a move is review.appendix
+// {id, slide, title, to: appendix|story, by, at}, the latest per slide winning, so Bring back undoes it. The engine acts on both at the
+// next build (engine/deck/slide_level.py) and says what it did in deck.meta.slide_again and deck.meta.appendix_moves. Plain data here;
+// the page draws it (slideView).
+var DeckSlide = (function () {
+  'use strict';
+  var L = DeckLogic;
+  function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function str(v) { return v == null ? '' : String(v); }
+  function arr(v) { return Array.isArray(v) ? v : []; }
+  var SID = /^s\d{2,3}$/, NOTE_MAX = 600, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function deckOf(data) { var dk = isObj(data) && isObj(data.deck) ? data.deck : {}; return { order: arr(dk.order), slides: isObj(dk.slides) ? dk.slides : {}, meta: isObj(dk.meta) ? dk.meta : {}, raw: dk }; }
+  function reviewOf(data) { return isObj(data) && isObj(data.review) ? data.review : {}; }
+  function day(at) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(at)), mo = m ? Number(m[2]) : 0; return m && mo >= 1 && mo <= 12 ? Number(m[3]) + ' ' + MONTHS[mo - 1] + ' ' + m[1] : ''; }
+  function who(by) { return str(by).replace(/^human:/, '') || 'a person'; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  /** 'Slide 04' for a presented slide, 'Appendix A2' behind the divider, '' for one the deck does not hold. */
+  function label(data, sid) {
+    var dk = deckOf(data), i = L.presented(dk.raw.slides ? dk.raw : { order: [], slides: {} }).indexOf(sid);
+    if (i >= 0) return 'Slide ' + pad(i + 1);
+    var k = L.appendixOf(dk.raw).ids.indexOf(sid);
+    return k >= 0 ? 'Appendix A' + (k + 1) : '';
+  }
+  function editsOf(data) { return arr(reviewOf(data).edits).filter(isObj); }
+  function movesOf(data) { return arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }); }
+  function newId(kind, at, n) { return kind + '_' + str(at).replace(/\D/g, '').slice(0, 17) + '_' + n; }
+  /** What an edit is made against: the build the page shows (deck.meta.built_at). */
+  function base(data) { return str(deckOf(data).meta.built_at); }
+  function okWho(by, at) { return /^human:\S+$/.test(str(by)) && !!str(at).trim(); }
+
+  // ── Move to appendix / Bring back ──
+  /** A slide's moves, oldest first: by its id, or by its title when it was asked for under another id. */
+  function movesFor(data, sid) {
+    var sl = deckOf(data).slides[sid], t = str(sl && sl.title).trim();
+    return movesOf(data).filter(function (m) { return m.slide === sid || (t && str(m.title).trim() === t); });
+  }
+  /**
+   * Where a slide stands: { presented, inAppendix, cover, moved (the person's latest is a move), canMove, canBring, waiting (asked,
+   * not built yet), refused (the build's why) }. Never throws.
+   */
+  function appendixState(data, sid) {
+    var dk = deckOf(data), sl = dk.slides[sid], ms = movesFor(data, sid), last = ms[ms.length - 1] || null;
+    var pres = L.presented(dk.raw.slides ? dk.raw : { order: [], slides: {} }).indexOf(sid) >= 0, inAx = L.appendixOf(dk.raw).ids.indexOf(sid) >= 0;
+    var cover = !!(isObj(sl) && sl.type === 'title'), moved = !!(last && last.to === 'appendix');
+    var rec = isObj(dk.meta.appendix_moves) ? dk.meta.appendix_moves : {};
+    var ref = arr(rec.refused).filter(function (r) { return isObj(r) && (r.slide === sid || (isObj(sl) && r.title === sl.title)); })[0];
+    return { presented: pres, inAppendix: inAx, cover: cover, moved: moved, mine: !!ms.length,
+      canMove: isObj(sl) && pres && !cover && !moved, canBring: isObj(sl) && moved,
+      waiting: !!last && ((moved && pres) || (!moved && inAx)), refused: ref ? str(ref.why) : '' };
+  }
+  /** The person's move ('appendix') or Bring back ('story'), appended to review.appendix. Null when there is nothing to do. */
+  function appendixPatch(data, sid, to, by, at) {
+    var sl = deckOf(data).slides[sid], st = appendixState(data, sid);
+    if (!isObj(sl) || !okWho(by, at) || (to === 'appendix' ? !st.canMove : to === 'story' ? !st.canBring : true)) return null;
+    var list = movesOf(data);
+    return { review: { appendix: list.concat([{ id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) }]) } };
+  }
+
+  // ── Make this slide again ──
+  /** The person's ask: a slide_again entry on the whole slide, with their note; its words come from the next build. */
+  function againPatch(data, sid, note, by, at) {
+    var sl = deckOf(data).slides[sid];
+    if (!isObj(sl) || !SID.test(sid) || !okWho(by, at)) return null;
+    var list = editsOf(data);
+    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
+      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) }]) } };
+  }
+  /**
+   * Each Make this slide again on a slide, oldest first: the build's record when it has one ({status, message, before, after, applied,
+   * undone}), else 'waiting'. `undoable` is the latest done one still in force (one Undo at a time, as an undo takes back the latest).
+   */
+  function againRows(data, sid) {
+    var meta = deckOf(data).meta, recs = {};
+    arr(meta.slide_again).forEach(function (r) { if (isObj(r) && r.id) recs[r.id] = r; });
+    var undos = 0, rows = [];
+    editsOf(data).forEach(function (e) {
+      if (e.part !== sid) return;
+      if (e.op === 'undo') { for (var i = rows.length - 1; i >= 0; i--) if (!rows[i].undone) { rows[i].undone = true; break; } undos++; return; }
+      if (e.op !== 'slide_again') return;
+      var r = recs[e.id] || {};
+      rows.push({ id: str(e.id), note: str(e.note), by: e.by, at: e.at, status: r.status || 'waiting', message: str(r.message), before: isObj(r.before) ? r.before : {},
+        after: isObj(r.after) ? r.after : {}, undone: false });
+    });
+    var live = rows.filter(function (r) { return !r.undone; });
+    var top = live[live.length - 1];
+    return { rows: rows, undoable: top && top.status === 'done' ? top.id : '' };
+  }
+  /** Undo the latest Make this slide again still in force: an undo entry on the whole slide. */
+  function undoAgainPatch(data, sid, by, at) {
+    if (!againRows(data, sid).undoable || !okWho(by, at)) return null;
+    var list = editsOf(data);
+    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', before: '', after: '', base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }]) } };
+  }
+
+  // ── Speaker notes, by hand ──
+  /** The notes as the person last wrote them (the latest words or undo on 'sNN.notes'), else the slide's own notes as built. */
+  function notesNow(data, sid) {
+    var sl = deckOf(data).slides[sid], mine = editsOf(data).filter(function (e) { return e.part === sid + '.notes' && (e.op === 'words' || e.op === 'undo'); });
+    var last = mine[mine.length - 1];
+    return last ? { text: str(last.after), mine: true, entry: str(last.id) } : { text: L.plainNotes(isObj(sl) ? sl.notes : ''), mine: false, entry: '' };
+  }
+  /** A notes edit: a words entry on 'sNN.notes' with what was there before. Null when nothing changed. */
+  function notesPatch(data, sid, text, by, at) {
+    var sl = deckOf(data).slides[sid], was = notesNow(data, sid).text, now = str(text).replace(/\s+$/, '');
+    if (!isObj(sl) || !okWho(by, at) || now === was) return null;
+    var list = editsOf(data);
+    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) }]) } };
+  }
+  /** Undo the person's latest notes change: an undo entry that puts back what was there before it. */
+  function undoNotesPatch(data, sid, by, at) {
+    var mine = editsOf(data).filter(function (e) { return e.part === sid + '.notes' && e.op === 'words'; }), last = mine[mine.length - 1];
+    if (!last || notesNow(data, sid).entry !== str(last.id) || !okWho(by, at)) return null;
+    var list = editsOf(data);
+    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }]) } };
+  }
+
+  // ── Built from, Why this slide, Layout ──
+  /** The whole slide's sources (every ref on its blocks and claims, once, in plain words) and its figures: traced or not. */
+  function builtFrom(data, sid) {
+    var sl = deckOf(data).slides[sid], ev = isObj(data) && isObj(data.evidence) ? data.evidence : {};
+    if (!isObj(sl)) return null;
+    var list = [], missing = 0;
+    L.refsOf(sl).forEach(function (r) { if (isObj(ev[r])) list.push(L.plainEvidence(r, ev[r])); else missing++; });
+    var figs = DeckBooth.figuresOn(sl, ev).filter(function (f) { return f.number; });
+    var open = figs.filter(function (f) { return !f.traced && (!f.basis || f.basis === 'sourced'); });
+    return { sources: list, missing: missing, figures: figs.length, untraced: open.map(function (f) { return f.text; }) };
+  }
+  /** Why the slide is in the deck: what in the brief it answers, its place in the story and whether a person asked for it. */
+  function whyOf(data, sid) {
+    var dk = deckOf(data), sl = dk.slides[sid];
+    if (!isObj(sl)) return null;
+    var R = dk.raw.requirements, byId = {};
+    if (isObj(R)) byId = R; else arr(R).forEach(function (q) { if (isObj(q) && q.id) byId[q.id] = q; });
+    var answers = [];
+    arr(sl.requirements).forEach(function (r) { var t = isObj(byId[r]) ? str(byId[r].text).trim() : ''; if (t && answers.indexOf(t) < 0) answers.push(t); });
+    var added = (L.makeSlides(data) || { added: [] }).added.indexOf(str(sl.title).trim()) >= 0;
+    var beats = isObj(dk.meta.storyline) ? arr(dk.meta.storyline.beats) : [];
+    return { answers: answers, section: str(sl.section), beat: beats.indexOf(sl.title) >= 0, added: added };
+  }
+  function layoutName(id) { var t = str(id).replace(/_/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
+  /** The layout the slide is drawn in, the other layouts it fits (up to four) and the person's swap: { id, name, mine, alternatives }. */
+  function layoutOf(data, sid) {
+    var sl = deckOf(data).slides[sid], lay = isObj(sl) && isObj(sl.layout) ? sl.layout : null;
+    var look = isObj(data) && isObj(data.look) && isObj(data.look.layouts) ? data.look.layouts : {};
+    if (!lay || !str(lay.id)) return null;
+    var swap = typeof look[sid] === 'string' ? look[sid] : '';
+    return { id: str(lay.id), name: layoutName(lay.id), mine: !!swap || lay.chosen_by === 'person', swap: swap,
+      alternatives: arr(lay.alternatives).filter(function (a) { return /^[a-z][a-z0-9_]{2,31}$/.test(str(a)) && a !== lay.id; }).slice(0, 4).map(function (a) { return { id: a, name: layoutName(a) }; }) };
+  }
+  /** The person's layout for a slide (look.layouts), or null to go back to the one the deck picked. */
+  function layoutPatch(sid, id) {
+    if (!SID.test(str(sid)) || (id !== null && !/^[a-z][a-z0-9_]{2,31}$/.test(str(id)))) return null;
+    var o = {}; o[sid] = id;
+    return { look: { layouts: o } };
+  }
+
+  // ── History, for this slide ──
+  /** What a person did to this slide, newest first: { text, when } each. */
+  function history(data, sid) {
+    var rows = [], sl = deckOf(data).slides[sid], t = str(sl && sl.title).trim();
+    var when = function (x) { var dd = day(x.at); return 'By ' + who(x.by) + (dd ? ' · ' + dd : ''); };
+    var again = againRows(data, sid).rows, ai = 0;
+    editsOf(data).forEach(function (e) {
+      if (e.part === sid && e.op === 'slide_again') {
+        var r = again[ai++] || {};
+        rows.push({ text: 'Made this slide again' + (e.note ? ': “' + str(e.note) + '”' : '') + (r.undone ? ' (undone)' : r.status === 'waiting' ? ' (waits for the next build)' : r.message ? '. ' + r.message : ''), when: when(e), at: str(e.at) });
+      } else if (e.part === sid && e.op === 'undo') rows.push({ text: 'Undid Make this slide again', when: when(e), at: str(e.at) });
+      else if (e.part === sid + '.notes') rows.push({ text: e.op === 'undo' ? 'Put the speaker notes back' : 'Changed the speaker notes', when: when(e), at: str(e.at) });
+      else if (typeof e.part === 'string' && e.part.indexOf(sid + '.') === 0) rows.push({ text: e.op === 'undo' ? 'Undid a change to a line' : 'Changed a line', when: when(e), at: str(e.at) });
+    });
+    movesOf(data).forEach(function (m) {
+      if (m.slide === sid || (t && str(m.title).trim() === t)) rows.push({ text: m.to === 'appendix' ? 'Moved to the appendix' : 'Brought back into the presented story', when: when(m), at: str(m.at) });
+    });
+    return rows.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; }).map(function (r) { return { text: r.text, when: r.when }; });
+  }
+
+  return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
+    notesNow: notesNow, notesPatch: notesPatch, undoNotesPatch: undoNotesPatch, builtFrom: builtFrom, whyOf: whyOf, layoutOf: layoutOf, layoutPatch: layoutPatch,
+    history: history, NOTE_MAX: NOTE_MAX };
+})();
 </script>
 
 <script>
@@ -6089,7 +6280,7 @@ var DeckBooth = (function () {
     // its own view with a way back, a slide's tools under a slide. The slide's evidence and checks sit under the big slide, in its own panel.
     var bm = boothSel('review', s, null);
     var picPart = picPartSync(id);   // package 66: a clicked picture is the Booth's view, with the same controls the slide's tools had
-    var panel = picPart ? picturePartView(s, id, ids) : bm ? boothView(bm, s, 'review') + (bm.kind === 'slide' ? slideTools(s, id) : '') : reviewWhole(s, ds, ids);
+    var panel = picPart ? picturePartView(s, id, ids) : bm ? (bm.kind === 'slide' ? slideView(s, bm.id) + slideTools(s, id) : boothView(bm, s, 'review')) : reviewWhole(s, ds, ids);   // package 67: a slide is its own view
     // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
     // section for this slide in it, the text slide Review always drew. Over it one toolbar and one thin line; under it the notes strip.
     var sv = L.stageView(id, thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), real = sv.kind === 'real', num = inAx ? 'A' + n : String(n).padStart(2, '0');
@@ -6250,6 +6441,158 @@ var DeckBooth = (function () {
     return '<section class="bview" data-booth-view="' + m.kind + '" aria-label="What you picked">' + back + (m.eyebrow ? '<div class="eyebrow dark">' + esc(m.eyebrow) + '</div>' : '') +
       '<h3>' + esc(m.title) + '</h3>' + body + '</section>';
   }
+  // ── package 67: the slide view. A slide picked in the rail, its empty area or its title bar clicked, or Why this slide: the whole
+  // slide in the Booth, as Brief's part view is laid out (a crumb back, the actions, then what it rests on). Make this slide again (with
+  // a note), Move to appendix or Bring back, Built from (every source on the slide, so no line needs opening), Why this slide, Layout,
+  // the speaker notes written by hand, and History with Undo. No keep-lock and no ask-first (owner, 2026-12-06): each change is the
+  // person's, recorded (DeckSlide) and done as told; the deck builds again for those that change what is drawn. ──
+  var SV_REPLAY = 'Writing a slide again needs a live run: this deck is a recorded run.';
+  function slideView(s, sid) {
+    var m = DB.model(s.raw, { kind: 'slide', id: sid, at: 0 }), SL = DeckSlide;
+    if (!m || m.kind !== 'slide') return '';
+    var st = SL.appendixState(s.raw, sid), ag = SL.againRows(s.raw, sid), bf = SL.builtFrom(s.raw, sid), why = SL.whyOf(s.raw, sid), lay = SL.layoutOf(s.raw, sid);
+    var nn = SL.notesNow(s.raw, sid), busy = picBusy(), replay = isReplay(), last = ag.rows[ag.rows.length - 1];
+    var off = busy ? ' disabled title="The deck builder is still working on this deck"' : '';
+    var acts = '<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="' + esc(sid) + '" aria-expanded="' + (view.again === sid) + '"' +
+        (busy || replay ? ' disabled title="' + esc(busy ? 'The deck builder is still working on this deck' : SV_REPLAY) + '"' : '') + '>Make this slide again…</button>' +
+      (st.canBring ? '<button type="button" class="btn sm" data-slide-act="bring" data-sid="' + esc(sid) + '"' + off + '>Bring back</button>'
+        : st.canMove ? '<button type="button" class="btn sm" data-slide-act="appendix" data-sid="' + esc(sid) + '"' + off + '>Move to appendix</button>' : '') + '</div>';
+    var box = view.again === sid ? '<div class="stack" data-again-box><p class="note u-small">A note for the writer (optional)</p>' +
+      inedField('slAgainNote', 'A note for the writer (optional)', view.againNote || '', 'What should change: warmer, shorter, lead with the figure') +
+      '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="again-go" data-sid="' + esc(sid) + '">Make it again</button><button type="button" class="btn sm" data-slide-act="again-x">Cancel</button></div>' +
+      '<p class="note u-small">The words on this slide are written again when the deck builds again. Its title, figures and sources stay; History can undo it.</p></div>' : '';
+    var lines = [];
+    if (st.waiting) lines.push(st.moved ? 'Moves to the appendix when the deck builds again.' : 'Comes back into the presented story when the deck builds again.');
+    else if (st.refused) lines.push(st.refused);
+    if (last && !last.undone) lines.push(last.status === 'waiting' ? 'Written again when the deck builds again.' : last.message);
+    var state = lines.length ? '<p class="note" role="status" data-slide-state>' + lines.map(esc).join(' ') + '</p>' : '';
+    var undoAgain = ag.undoable ? '<div class="bv-acts"><button type="button" class="btn sm" data-slide-act="again-undo" data-sid="' + esc(sid) + '"' + off + '>Undo: put its words back</button></div>' : '';
+    var figs = bf.figures ? '<p class="note" data-built-figures>' + (bf.untraced.length ? (bf.figures === 1 ? '1 figure' : bf.figures + ' figures') + ' on this slide; ' + bf.untraced.length + ' with no source: ' + bf.untraced.map(function (t) { return '“' + esc(t) + '”'; }).join(', ') + '. Check it before the deck goes out.'
+      : (bf.figures === 1 ? 'Its one figure is traced to a source.' : 'Each of its ' + bf.figures + ' figures is traced to a source.')) + '</p>' : '';
+    var whyBody = (why.answers.length ? blist(why.answers.map(esc)) : bnote('No requirement of the brief rests on this slide alone.')) +
+      (why.section ? '<p class="note" data-why-section>In the story: ' + esc(why.section) + (why.beat ? ', a beat of the storyline you signed off' : '') + '.</p>' : '') +
+      (why.added ? bnote('Added at your request from Held back.') : '') + (st.inAppendix && !st.mine ? bnote('In the appendix: kept for questions, not presented.') : '');
+    var layBody = lay ? '<p class="bv-p" data-layout="' + esc(lay.id) + '">Drawn as <b>' + esc(lay.name) + '</b>' + (lay.mine ? ', your pick' : '') + '.</p>' +
+      (lay.alternatives.length || lay.swap ? '<div class="bv-acts" data-layout-alts>' + lay.alternatives.map(function (x) {
+        return '<button type="button" class="btn sm" data-slide-act="layout" data-sid="' + esc(sid) + '" data-layout-id="' + esc(x.id) + '"' + off + '>' + esc(x.name) + '</button>';
+      }).join('') + (lay.swap ? '<button type="button" class="btn sm" data-slide-act="layout" data-sid="' + esc(sid) + '" data-layout-id=""' + off + '>The deck’s own pick</button>' : '') + '</div>' +
+        bnote('A new layout applies when the deck builds again. The words stay as they are.') : '') : bnote('The layout shows once the deck is built.');
+    var noteEd = view.notesEd === sid;
+    var notesBody = noteEd
+      ? inedField('slNotesEd', 'Speaker notes: what the presenter says on this slide', view.notesDraft != null ? view.notesDraft : nn.text, 'What the presenter says on this slide') +
+        '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="notes-save" data-sid="' + esc(sid) + '">Save</button><button type="button" class="btn sm" data-slide-act="notes-x">Cancel</button></div><p class="note u-small">⌘↵ save · Esc cancel</p>'
+      : (nn.text ? '<p class="bv-p" data-slide-notes>' + esc(nn.text) + '</p>' : bnote('No notes for this slide.')) +
+        (nn.mine ? bnote('Your words: they go into the speaker notes when the deck builds again.') : '') +
+        '<div class="bv-acts"><button type="button" class="btn sm" data-slide-act="notes" data-sid="' + esc(sid) + '">Edit the notes</button>' +
+        (SL.undoNotesPatch(s.raw, sid, 'human:x', 't') ? '<button type="button" class="btn sm" data-slide-act="notes-undo" data-sid="' + esc(sid) + '">Undo the last change</button>' : '') + '</div>';
+    var hist = SL.history(s.raw, sid);
+    var body = bpills([[m.status.label, m.status.tone]].concat(st.inAppendix ? [['Appendix', 'plain']] : []).concat(m.moved ? [[m.moved, 'plain']] : [])) +
+      acts + box + state + undoAgain +
+      bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
+      bsec('Pictures on this slide', picBlock(s, sid)) +
+      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + bsources(bf.sources, bf.missing, NO_CITE) + figs + '</div>' +
+      '<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4>' + whyBody + '</div>' +
+      bsec('Layout', layBody) +
+      '<div data-slide-notes-sec><h4>Speaker notes</h4>' + notesBody + '</div>' +
+      bsec('On the confirm list', m.open.map(function (x) { return bpick('confirm:' + x.ref, x.text, x.kind); }).join('')) +
+      bsec('History', hist.length ? '<div class="sv-hist" data-slide-history>' + hist.map(function (h) { return '<div>' + esc(h.text) + '<small>' + esc(h.when) + '</small></div>'; }).join('') + '</div>' : '');
+    var crumb = '<div class="sv-crumb"><button type="button" class="booth-back" data-booth="whole" title="Back to the whole deck (Esc)">← Deck</button><span aria-hidden="true">›</span><span class="sv-name">' + esc(SL.label(s.raw, sid) || 'A slide') + '</span></div>';
+    return '<section class="bview" data-booth-view="slide" aria-label="What you picked">' + crumb + '<h3>' + esc(m.title) + '</h3>' + body + '</section>';
+  }
+  /** Why this slide: the slide view in the Booth (a hidden Booth comes back for it), with the keyboard on Why this slide. */
+  function slideWhy() {
+    if (!view.slide) return;
+    boothSelect('slide:' + view.slide, true);
+    render();
+    boothFocus('#svWhy');
+  }
+  /** Who is acting, as human:<id> (the host's clan.me), then fn(by). */
+  function asPerson(fn) {
+    var go = function (m) { var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, ''); fn('human:' + (id || 'you')); };
+    if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(go, function () { go(null); });
+    else go(null);
+  }
+  /** The words in one of the slide view's boxes (written in place, as the beats are), or the kept draft when the box is not drawn. */
+  function svText(id, fallback) {
+    var el = document.getElementById(id), t = el ? (typeof el.innerText === 'string' ? el.innerText : el.textContent) : null;
+    return t == null ? (fallback == null ? '' : String(fallback)) : String(t);
+  }
+  /** One of the slide view's buttons (data-slide-act); the person's changes are written with who and when, and the deck builds again for what it draws. */
+  function slideAct(s, a) {
+    var sid = a.sid || view.slide, k = a.slideAct, SL = DeckSlide;
+    if (!sid) return;
+    if (k === 'again') { view.again = view.again === sid ? null : sid; view.againNote = ''; render(); boothFocus('#slAgainNote'); return; }
+    if (k === 'again-x') { view.again = null; view.againNote = ''; return render(); }
+    if (k === 'notes') { view.notesEd = sid; view.notesDraft = null; render(); boothFocus('#slNotesEd'); return; }
+    if (k === 'notes-x') { view.notesEd = null; view.notesDraft = null; return render(); }
+    var rebuild = k !== 'notes-save' && k !== 'notes-undo';
+    if (rebuild && picBusy()) { toast('The deck builder is still working on this deck.'); return; }
+    if (k === 'again-go' && isReplay()) { toast(SV_REPLAY); return; }
+    var note = k === 'again-go' ? svText('slAgainNote', view.againNote).trim().slice(0, SL.NOTE_MAX) : '', text = k === 'notes-save' ? svText('slNotesEd', view.notesDraft != null ? view.notesDraft : SL.notesNow(s.raw, sid).text) : '';
+    var label = SL.label(s.raw, sid) || sid;
+    asPerson(function (by) {
+      var at = now(), p = null, act = '', why = '', said = '';
+      if (k === 'appendix' || k === 'bring') {
+        p = SL.appendixPatch(data(), sid, k === 'appendix' ? 'appendix' : 'story', by, at);
+        act = (k === 'appendix' ? 'move to appendix ' : 'bring back ') + sid; why = label;
+        said = k === 'appendix' ? 'Moved to the appendix. The deck builds again without it in the presented story; Bring back undoes it.' : 'Brought back. The deck builds again with it in the presented story.';
+        if (!p) { toast(SL.appendixState(data(), sid).cover ? 'The cover stays at the front of the deck.' : 'This slide is already where you asked.'); return render(); }
+      } else if (k === 'again-go') {
+        p = SL.againPatch(data(), sid, note, by, at); act = 'make slide again ' + sid; why = note ? 'note: ' + note : 'no note';
+        said = 'Asked. The deck builds again and writes this slide’s words afresh; History can undo it.';
+        view.again = null; view.againNote = '';
+      } else if (k === 'again-undo') {
+        p = SL.undoAgainPatch(data(), sid, by, at); act = 'undo make slide again ' + sid; why = label; said = 'Undone. The deck builds again with this slide’s words as they were.';
+      } else if (k === 'layout') {
+        p = SL.layoutPatch(sid, a.layoutId || null); act = 'layout ' + sid + ': ' + (a.layoutId || 'the deck’s own pick'); why = 'look';
+        said = 'Layout changed. The deck builds again to draw it.';
+      } else if (k === 'notes-save') {
+        p = SL.notesPatch(data(), sid, text, by, at); act = 'speaker notes ' + sid; why = 'written by hand';
+        said = 'Saved. Your notes go into the speaker notes when the deck builds again.';
+        view.notesEd = null; view.notesDraft = null;
+        if (!p) return render();   // nothing changed: the editor closes
+      } else if (k === 'notes-undo') {
+        p = SL.undoNotesPatch(data(), sid, by, at); act = 'undo speaker notes ' + sid; why = label; said = 'The notes are back as they were before your last change.';
+      }
+      if (!p) return render();
+      var wrote = put(p, act, why);
+      toast(said);
+      render();
+      if (rebuild && mwOn()) Promise.resolve(wrote).then(startBuild);
+    });
+  }
+  // package 67: the slide view's two boxes keep what is typed while the page is drawn again; ⌘↵ does the box's action, Esc closes it
+  document.addEventListener('input', function (e) {
+    var t = e && e.target;
+    var v = t ? (typeof t.innerText === 'string' ? t.innerText : t.textContent) : '';
+    if (t && t.id === 'slNotesEd') view.notesDraft = v;
+    else if (t && t.id === 'slAgainNote') view.againNote = v;
+  });
+  document.addEventListener('keydown', function (e) {
+    var t = e && e.target, id = t && t.id;
+    if (id !== 'slNotesEd' && id !== 'slAgainNote') return;
+    if (e.key === 'Escape') { e.preventDefault(); if (id === 'slNotesEd') { view.notesEd = null; view.notesDraft = null; } else { view.again = null; view.againNote = ''; } render(); }
+    else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); slideAct(d(), { slideAct: id === 'slNotesEd' ? 'notes-save' : 'again-go', sid: view.slide }); }
+  });
+  // package 67: a click on the big slide's empty area or its title bar opens the slide view; a click elsewhere on Review (not the Booth,
+  // the rail or a control) goes back to the whole deck, as Esc does. A part of the slide (data-part, package 65) is its own view's.
+  document.addEventListener('click', function (e) {
+    var t = e && e.target;
+    if (!t || typeof t.closest !== 'function' || view.full || screenOf(d()) !== 'review') return;
+    var path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    for (var i = 0; i < path.length; i++) if (path[i] && typeof path[i].getAttribute === 'function' && path[i].getAttribute('data-part') != null) return;
+    if (t.closest('button,a,input,textarea,select,label,summary,dialog,[role="menu"],[role="region"]')) return;
+    var stage = t.closest('#rstage,#rslide'), bar = t.closest('.rhead');
+    if ((stage && (stage.id === 'rstage' || stage.id === 'rslide')) || (bar && /(^|\s)rhead(\s|$)/.test(String(bar.className || '')))) {
+      if (!view.slide) return;
+      boothSelect('slide:' + view.slide, true);
+      render();
+      return;
+    }
+    if (t.closest('#booth,#boothEdge,nav.rail,#toast') || !t.closest('main.review')) return;
+    var p = DB.refFor('review', view.sel);
+    if (p && p.kind === 'slide') { view.sel = null; view.again = null; view.notesEd = null; render(); }
+  });
   /** The Booth: one panel (one-booth), as Brief's (package 42: no view switch). Its head, the agent's line (role=status), then one body. */
   function boothAside(agent, body, label) {
     return '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + agent +
@@ -7442,7 +7785,7 @@ var DeckBooth = (function () {
       toast(asks ? 'Queued: the agents rewrite the storyline around your edits the next time the deck is built. Nothing has changed yet.' : QUEUED_GATE);
       return;
     }
-    if (a.act === 'appendix') { toast('Moving a slide to the appendix is not built yet. It stays where it is.'); return; }
+    if (a.act === 'appendix' || a.slideAct) return slideAct(s, a.slideAct ? a : { slideAct: 'appendix', sid: view.slide });   // package 67: the slide view's actions
     if (a.change) { toast(CHANGE_NOT_BUILT); return; }   // nothing reads change_requests (package 64 found it): package 65 writes review.edits instead
     if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
     if (a.act === 'about') { view.about = !view.about; return render(); }   // deck-big-slide: the thin line over the slide
@@ -7452,7 +7795,7 @@ var DeckBooth = (function () {
     if (a.act === 'fullexit') return presentFull(false);
     if (a.act === 'evidence') { view.evOpen = !view.evOpen; return render(); }   // package 42: the slide's own panel, Evidence
     if (a.act === 'checks') { view.checksOpen = !view.checksOpen; return render(); }   // and Checks
-    if (a.act === 'why') { view.evOpen = true; render(); boothFocus('[data-act="evidence"]'); return; }   // Why this slide: the slide's Evidence, opened
+    if (a.act === 'why') return slideWhy();   // package 67: Why this slide opens the slide view, at Why this slide and Built from
     if (a.export) {
       view.exportMenu = false;
       exportDeck(a.export, s);

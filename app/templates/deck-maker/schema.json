@@ -4079,6 +4079,53 @@
       "additionalProperties": false,
       "description": "A person's review decisions, outside deck because the runner writes deck whole on every build. The runner stamps them onto the slides (pinned, image approval). Written by the app.",
       "properties": {
+        "appendix": {
+          "type": "array",
+          "maxItems": 500,
+          "description": "Package 67: the person's Move to appendix and Bring back from the slide view, oldest first; the latest for a slide wins, so Bring back undoes a move. The engine moves the slide out of the presented story to the front of the appendix on every build (deck/slide_level.py) and says what it did in deck.meta.appendix_moves. Written by the app.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "slide",
+              "title",
+              "to",
+              "by",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "slide": {
+                "type": "string",
+                "pattern": "^s[0-9]{2,3}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "The slide's title when it was moved: the build finds the slide by it when its id has changed."
+              },
+              "to": {
+                "enum": [
+                  "appendix",
+                  "story"
+                ]
+              },
+              "by": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^human:.+$"
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "pinned": {
           "type": "object",
           "propertyNames": {
