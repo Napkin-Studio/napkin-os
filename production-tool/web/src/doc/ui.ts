@@ -48,6 +48,8 @@ export interface JobLocal {
   fixModelChoice?: ModelChoice
   /** …and the quality picked for it (features/clip-quality.clan). */
   fixQuality?: ClipQuality
+  /** The relay ran it on Auto (Job.autoModel; features/claude-layer.clan): its model is the one Dex picked. */
+  autoModel?: boolean
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */

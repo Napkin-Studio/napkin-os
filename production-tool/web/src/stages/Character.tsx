@@ -74,7 +74,7 @@ import { REF_ROLES, type Ask, type CustomData, type ModelChoice, type NamedRef, 
 import { REF_ROLE_TABLE } from '../contracts/load'
 import { LinkNotice } from '../LinkNotice'
 import { currentPictureFrame, keyNamed, keysList, mainScript, mainStoryboard, pictureVersions, refsList, videoOfStoryboard } from '../model/selectors'
-import { choiceToSend, modelChoicesFor, modelWhere } from '../capabilities'
+import { autoOffered, choiceToSend, modelChoicesFor, modelWhere, shownPick, type ModelPickValue } from '../capabilities'
 import { lastWorkedModel } from '../jobs/follow'
 import { ModelPick } from '../ui/ModelPick'
 import { isActive } from '../jobs/runner'
@@ -1233,7 +1233,7 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
         )}
         {named?.variant === 'front' && controls.views && toMake.length > 0 && (
           <>
-            <ModelPick op="view" value={viewChoice} onChange={setViewPick} />
+            <ModelPick op="view" value={viewChoice} onChange={(c) => { if (c !== 'auto') setViewPick(c) }} />
             <PaidButton className="btn sm dark" label="Make the other views" busy={busy === 'views'} disabled={!!busy}
               what={viewsWhat(named.key, toMake)} yes={`Make ${toMake.length}`}
               onYes={() => run('views', () => ctrl.makeViews(named.key, toMake, choiceToSend('view', config, viewChoice)))} />
@@ -1373,10 +1373,12 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
 }) {
   const doc = useDoc()
   const { controls, config } = useConfig()
-  // The model for this Generate: the last that worked for pictures, or the one picked here.
-  const [pick, setPick] = useState<ModelChoice | undefined>()
-  const choice = pick ?? lastWorkedModel(doc, 'generate', config)
-  const modelChoice = choiceToSend('generate', config, choice)
+  // The model for this Generate: Auto where it is offered (Dex picks; features/claude-layer.clan item 13), else the last that
+  // worked for pictures; or the one picked here, which is sent as picked.
+  const [pick, setPick] = useState<ModelPickValue | undefined>()
+  const isAuto = shownPick(pick, autoOffered('generate', config)) === 'auto'
+  const choice = isAuto ? undefined : (pick as ModelChoice | undefined) ?? lastWorkedModel(doc, 'generate', config)
+  const modelChoice = isAuto ? undefined : choiceToSend('generate', config, choice)
   // The picked model's picture budget (refBudget): counted here, before anything is uploaded.
   const limits = refLimits('generate', choice, config)
   const preview = ctrl.preview(ids, choice?.model ?? modelChoicesFor('generate', config)[0]?.model)
@@ -1492,7 +1494,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   const hintRefs = refsList(doc).filter((r) => !BRAND_ONLY_ROLES.includes(r.role))
   // "<model> on Runway" (ui-behaviour 3.7), the pick or the first routed model.
   const shown = choice ?? modelChoicesFor('generate', config)[0]
-  const model = shown ? modelWhere(shown.provider, shown.model) : undefined
+  const model = isAuto ? 'Auto: Dex picks the model' : shown ? modelWhere(shown.provider, shown.model) : undefined
   const tick = (id: string, label: React.ReactNode, on: boolean, change?: () => void, extra?: React.ReactNode) => (
     <div key={id} className="tray-rowline">
       <label className="tray-row">
@@ -1566,7 +1568,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
       {error && <div role="alert" className="tray-error">{error}</div>}
       {slow && <div role="status" className="faint tray-slow">{sendingLine(counted.total)}</div>}
       <div className="tray-foot">
-        <ModelPick op="generate" value={choice} onChange={setPick} />
+        <ModelPick op="generate" value={isAuto ? 'auto' : choice} onChange={setPick} />
         {controls.moreOptions && <button className={`btn xs ${more ? 'on' : ''}`} title="Ask for 4 options instead of 1" onClick={() => setMore(!more)}>4 options</button>}
         <span className="spacer" />
         <button className="btn xs ghost" disabled={busy || !oneArea || blocked} title="Click on the canvas where it should land" onClick={() => { onClose(); onPlace({ ids: sent(ids), text, more, modelChoice, limits, people: [...people] }) }}>Place…</button>

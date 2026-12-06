@@ -18,8 +18,9 @@
 import { crewFor, newUlidId } from '../../../clan-store/src'
 import type {
   Answer, AnswerConflict, AssetRef, CameraMovement, CameraSize, Config, ContractError, CrewId, InputMime, Job, JobAnswer, JobRequest,
-  JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
+  Continuity, DocumentExcerpt, EditPlan, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
+import { looksIn } from '../jobs/looks'
 import { mockWrites } from './mockWrite'
 import { AGENCY_SHELF } from '../contracts/types'
 import { quotaClassOf, SPEND_POLICY } from '../contracts/load'
@@ -68,7 +69,11 @@ interface LedgerItem {
   answer?: Answer
   answeredBy?: string
   answeredAt?: number
-  done?: { state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize'] }
+  done?: {
+    state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize']
+    /** features/claude-layer.clan: a shot list's continuity sheet, an edit plan, a document's excerpt. */
+    continuity?: Continuity; editPlan?: EditPlan; excerpt?: DocumentExcerpt
+  }
 }
 
 const MOCK_HOST = 'https://mock.napkin.invalid'
@@ -297,6 +302,8 @@ export class MockRelay implements Relay {
     if (req.contractVersion !== '3') throw new RelayError({ code: 'invalid_input', message: OTHER_CONTRACT, retryable: false }, 400)
     // Skye switched off, as an older relay or an agency whose text may not go to the model answers.
     if (req.op === 'write' && this.opts.writeOff) throw new RelayError({ code: 'capability_missing', message: "The Script agent isn't available here yet.", retryable: false }, 422)
+    // A read needs its file, as the relay's create_job refuses one without (features/claude-layer.clan).
+    if (req.op === 'read' && !req.input.document) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
     const existing = this.ledger.get(req.jobId)
     if (!existing) {
       this.ledger.set(req.jobId, { req, createdAt: this.opts.now(), startPos: 1 + Math.floor(Math.random() * 3) })
@@ -450,7 +457,15 @@ export class MockRelay implements Relay {
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], sizePlan: mockSizePlan(req.input) }
         } else if (req.op === 'shot_list') {
           const names = (req.input.refs ?? []).flatMap((r) => (r.name ? [r.name] : []))
-          item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? []), outputs: [] }
+          const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
+          item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? []), outputs: [], ...(continuity ? { continuity } : {}) }
+        } else if (req.op === 'read' && req.input.document) {
+          // Nell reads the file: a canned excerpt (the relay's docread; a text file is read in the browser, never here).
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], excerpt: { text: `Mock excerpt of ${req.input.document.fileName}: the product, the audience and the mandatories, in a few lines.`, pages: 3 } }
+        } else if (req.op === 'region_edit' && req.input.editPlan) {
+          // The edit plan, free (relay editplan.py): the passthrough's one step per mask with the person's words, or one pass
+          // on the whole picture when the words say #onepass (so the e2e can walk both).
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], editPlan: mockEditPlan(req.input.editPlan, req.modelChoice?.model ?? 'mock') }
         } else {
           const rendered = await this.opts.renderer.render(req, this.opts.getInput)
           const outputs: Output[] = []
@@ -530,6 +545,8 @@ export class MockRelay implements Relay {
       nextPollS: 1,
       provider: 'mock',
       model: req.modelChoice?.model ?? 'mock',
+      // Auto (features/claude-layer.clan): with no pick, the mock "picks" the routed first model and says it ran on Auto.
+      ...(req.autoModel && !req.modelChoice ? { autoModel: true } : {}),
       requestId: `mock-${hexOf(jobId).slice(-8).toLowerCase()}`,
       inputHashes: [...hashes],
       kind: 'mock',
@@ -556,6 +573,9 @@ export class MockRelay implements Relay {
       job.landS = Math.round((landed - 1 / 24) * 1000) / 1000
     }
     if (item.done?.shots) job.shots = item.done.shots
+    if (item.done?.continuity) job.continuity = item.done.continuity
+    if (item.done?.editPlan) job.editPlan = item.done.editPlan
+    if (item.done?.excerpt) job.excerpt = item.done.excerpt
     if (item.done?.writes) job.writes = item.done.writes
     if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
     if (item.done?.resize) job.resize = item.done.resize
@@ -575,6 +595,32 @@ export class MockRelay implements Relay {
       job.answeredBy = item.answeredBy
     }
     return job
+  }
+}
+
+/** The mock's continuity sheet from the script (the relay's comes from the shot list's same call): each person whose look the
+ *  words give, and each place a scene heading names with its time of day as its light. Undefined: nothing to say. */
+export function mockContinuity(script: string): Continuity | undefined {
+  const people = [...looksIn(script)].slice(0, 8).map(([name, look]) => ({ name: name.charAt(0).toUpperCase() + name.slice(1), look }))
+  const places: NonNullable<Continuity['places']> = []
+  for (const m of script.matchAll(/\b(?:INT|EXT)\.\s+([A-Z][A-Z' ]{1,40}?)\s+-\s+([A-Z]+)/g)) {
+    const name = m[1].trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+    if (places.length < 8 && !places.some((p) => p.name === name)) places.push({ name, light: `${m[2].toLowerCase()} light` })
+  }
+  return people.length || places.length ? { ...(people.length ? { people } : {}), ...(places.length ? { places } : {}) } : undefined
+}
+
+/** The mock's edit plan (the relay's PassthroughEditPlanner): one step per mask with the person's words on the masked model,
+ *  by the rules; or, when the words say #onepass, one pass on the same model with every mask's words. */
+export function mockEditPlan(plan: NonNullable<JobRequest['input']['editPlan']>, model: string): EditPlan {
+  const said = (m: (typeof plan.masks)[number]) => (m.remove ? 'Remove what is in the area; continue the surface around it.' : (m.text ?? '').replace(/#onepass/gi, '').trim() || 'Change the area.')
+  const n = plan.masks.length
+  if (plan.masks.some((m) => /#onepass/i.test(m.text ?? ''))) {
+    return { mode: 'one_pass', by: 'rules', model, prompt: plan.masks.map((m) => `Area ${m.n}: ${said(m)}`).join(' '), words: `One pass on the whole picture: the ${n} changes touch each other.` }
+  }
+  return {
+    mode: 'steps', by: 'rules', words: `${n} changes, one after another, each in its own area.`,
+    steps: plan.masks.map((m, i) => ({ n: i + 1, masks: [m.n], model, prompt: said(m), ...(m.remove ? { remove: true as const } : {}) })),
   }
 }
 

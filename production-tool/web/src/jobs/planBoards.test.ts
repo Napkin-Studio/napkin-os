@@ -113,6 +113,20 @@ describe('the shot list reads the whole script (features/claude-layer.clan item 
   })
 })
 
+describe('the continuity sheet lands with the plan on the CLAN store (features/claude-layer.clan item 12)', () => {
+  it('the storyboard keeps the sheet and its job, in the plan\'s one undo step', async () => {
+    const { store, deps, land, sb, script } = await setup()
+    await updateDoc(store, (d) => {
+      for (const sc of Object.values(d.scenes)) if (sc.script_id === script.id) sc.text = 'EXT. HARBOUR - DAWN\nLeo, a man in his forties with a grey beard, cycles along the quay. He stops.'
+    }, 'a script with a look')
+    const { jobId } = await planOrJoin(deps, { storyboardId: sb.id })
+    await land()
+    await vi.waitFor(() => expect(store.get().storyboards[sb.id].continuity).toBeDefined(), { timeout: 4000, interval: 10 })
+    expect(store.get().storyboards[sb.id].continuity?.people?.[0]).toMatchObject({ name: 'Leo' })
+    expect(store.get().storyboards[sb.id].continuity_job).toBe(jobId)
+  })
+})
+
 describe('Plan shots on a second storyboard', () => {
   it('sends the words of the script that drives it, and lands its shots there, not on the main storyboard', async () => {
     const { store, deps, land, script, sb, relay } = await setup()

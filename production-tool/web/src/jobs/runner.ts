@@ -26,6 +26,7 @@ import { withLinkedText } from './linkedText'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
+import { autoEligible } from '../capabilities'
 import { checkFronts } from '../lib/names'
 import { deadRefs, lifeOf, liveGet, liveInput } from '../model/live'
 import { plainJobError } from './errorWords'
@@ -249,9 +250,13 @@ export class JobRunner {
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).
     const nonce = ulid()
+    // Auto (features/claude-layer.clan item 13): with no pick, on an Auto op the agency runs Claude for, Dex picks the
+    // model. The person's pick always wins (it goes as modelChoice, never with autoModel); the relay has the last say.
+    const auto = !modelChoice && autoEligible(op, input) && this.ui.get().me?.allow?.claude !== false
     const request: JobRequest = {
       contractVersion: CONTRACT_VERSION, jobId, op, projectId: d.project.id, nonce, purpose: words, node, parentIds, input,
       ...(modelChoice ? { modelChoice } : {}),
+      ...(auto ? { autoModel: true } : {}),
       ...(extras.quality && (op === 'clip' || op === 'clip_edit') ? { quality: extras.quality } : {}),
       ...(extras.promoteFrom && (op === 'clip' || op === 'clip_edit') ? { promoteFrom: extras.promoteFrom } : {}),
       ...(extras.remakeWith && (op === 'clip' || op === 'clip_patch' || op === 'clip_edit') ? { remakeWith: extras.remakeWith } : {}),
@@ -722,6 +727,10 @@ export class JobRunner {
     const patch: Partial<DocJob> = { state: done ? 'fetching' : job.state, cost: job.cost }
     if (job.provider) patch.provider = job.provider
     if (job.model) patch.model = job.model
+    // The relay ran it on Auto: the job's model line says "Auto · <model>" (kept in this browser; not a document field).
+    if (job.autoModel && !(this.ui.get().jobs[job.jobId] as JobLocal | undefined)?.autoModel) {
+      this.ui.update((u) => { const c = u.jobs[job.jobId]; if (c) c.autoModel = true })
+    }
     if (job.requestId) patch.remote_id = job.requestId
     if (job.director) {
       patch.director = agentForDocument(job.director)
