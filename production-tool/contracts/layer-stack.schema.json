@@ -1,0 +1,659 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://napkin.ie/production-tool/contracts/layer-stack.schema.json",
+  "title": "Production Tool: picture layer stacks (delayering)",
+  "description": "The shared base of features/delayering.clan: a picture split into layers that any tool can move, hide, re-lay and redo. One stack entity per split picture, one entity per layer, referenced by their owners (a frame version, an Art Director master, a size, a canvas picture), so twenty sizes read one master's stack and a reorder is one rank write. The document maps (layer_stacks, stack_layers), the owners' pointers (Frame.stack_id, format_set.master.stack_id, Size.placed) and the relay's delayer op refer to these $defs; they land with the editor and Art Director wiring (phase 2). Added 2026-12-06 (additive; contract 3). Named so they never read as Size.layers (the type-layer overrides) or the Image editor's edit layers.",
+  "type": "object",
+  "properties": {
+    "layer_stacks": {
+      "type": "object",
+      "description": "The document map (phase 2: document.schema.json properties.layer_stacks refers here).",
+      "propertyNames": {
+        "$ref": "#/$defs/stackId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/layerStack"
+      }
+    },
+    "stack_layers": {
+      "type": "object",
+      "description": "The document map (phase 2: document.schema.json properties.stack_layers refers here).",
+      "propertyNames": {
+        "$ref": "#/$defs/layerId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/stackLayer"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "stackId": {
+      "type": "string",
+      "pattern": "^lstack_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "layerId": {
+      "type": "string",
+      "pattern": "^layer_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "jobId": {
+      "type": "string",
+      "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "layerBox": {
+      "type": "object",
+      "description": "Where a layer's pixels sit, in its stack's pixel space (the source picture's pixels, origin top-left). Signed and fractional: a layer may lie partly or wholly off the picture after a move; what is off is not in the composite. The layer's asset is drawn scaled into this box (it is usually sharper than the box: Seedream returns layers above the picture's resolution).",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "y": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100000
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "additionalProperties": false
+    },
+    "layerKind": {
+      "enum": [
+        "background",
+        "product",
+        "person",
+        "object",
+        "text",
+        "logo",
+        "graphic",
+        "shadow"
+      ],
+      "description": "What a layer is, for the chips, the planner and what each size does with it. background: the filled base (remade per shape when a size is re-laid). product, person, logo: kept pixel-exact. text: lettering pixels until a person confirms the words for Set as type. graphic: a button, a band, a shape. shadow: a contact shadow, moved with what casts it."
+    },
+    "modelBox": {
+      "type": "array",
+      "description": "The decomposer's own box as it sent it: Seedream on Runway gives [left, top, right, bottom] in the base image's pixels (absolute) and on 0-1000 (normalized). Kept for the record; the layer's box is derived from the returned PNG's alpha.",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "layerText": {
+      "type": "object",
+      "description": "A text layer's words. Lettering stays pixels until a person confirms the words against the crop; only then may Set as type (as_type) set them with the type engine and hide the raster layer.",
+      "properties": {
+        "words": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "read_by": {
+          "enum": [
+            "claude",
+            "model",
+            "person"
+          ],
+          "description": "claude: the read step. model: the decomposer's layer name quoted them. person: typed or corrected by a person."
+        },
+        "confirmed": {
+          "type": "boolean"
+        },
+        "as_type": {
+          "type": "boolean"
+        },
+        "style": {
+          "type": "object",
+          "properties": {
+            "colour": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "weight": {
+              "enum": [
+                "regular",
+                "bold"
+              ]
+            },
+            "align": {
+              "enum": [
+                "left",
+                "centre",
+                "right"
+              ]
+            },
+            "cap_px": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 10000
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "words",
+        "read_by",
+        "confirmed"
+      ],
+      "additionalProperties": false
+    },
+    "layerSource": {
+      "type": "object",
+      "description": "Where a layer's pixels came from.",
+      "properties": {
+        "op": {
+          "enum": [
+            "delayer",
+            "region_edit",
+            "generate",
+            "upload",
+            "merge"
+          ]
+        },
+        "job_id": {
+          "$ref": "#/$defs/jobId"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "model_name": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "The decomposer's own name for the layer (Seedream's file name: 'Layer 3' without words, a description quoting the words with them)."
+        },
+        "model_box": {
+          "$ref": "#/$defs/modelBox"
+        },
+        "z_index": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    },
+    "layerStack": {
+      "type": "object",
+      "description": "One split picture. w and h are its pixel space: the source picture's size, so the composite has the size of the picture it replaces and every reader of the flat picture is unchanged. A frame version's stack never changes after Apply (the next Apply copies it); the Art Director master's stack is the writable one.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stackId"
+        },
+        "v": {
+          "$ref": "document.schema.json#/$defs/v"
+        },
+        "field_v": {
+          "$ref": "document.schema.json#/$defs/field_v"
+        },
+        "of": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "enum": [
+                "frame",
+                "format_set",
+                "size",
+                "picture"
+              ]
+            },
+            "id": {
+              "$ref": "common.schema.json#/$defs/id"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16000
+        },
+        "source": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "The flat picture it was split from."
+        },
+        "job_id": {
+          "$ref": "#/$defs/jobId"
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "made_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "composite": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "The visible layers drawn flat at w x h (the shared compositor)."
+        },
+        "composed_from": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16,64}$",
+          "description": "A hash of every visible layer's asset, box, rotation, opacity and rank when composite was drawn: when it differs from the layers now, the composite is stale."
+        }
+      },
+      "required": [
+        "id",
+        "v",
+        "field_v",
+        "of",
+        "w",
+        "h",
+        "source"
+      ],
+      "additionalProperties": false
+    },
+    "stackLayer": {
+      "type": "object",
+      "description": "One layer of a stack: an RGBA PNG cropped to its visible pixels (assets origin extracted, no thumb) placed by box. Order is rank, ascending from the bottom (the background first); the panel lists it reversed, front first.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/layerId"
+        },
+        "v": {
+          "$ref": "document.schema.json#/$defs/v"
+        },
+        "field_v": {
+          "$ref": "document.schema.json#/$defs/field_v"
+        },
+        "stack_id": {
+          "$ref": "#/$defs/stackId"
+        },
+        "rank": {
+          "$ref": "common.schema.json#/$defs/rank"
+        },
+        "kind": {
+          "$ref": "#/$defs/layerKind"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "asset": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "box": {
+          "$ref": "#/$defs/layerBox"
+        },
+        "rotation": {
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360,
+          "description": "Degrees clockwise about the box's centre."
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "guessed": {
+          "type": "boolean",
+          "description": "Its pixels include what the decomposer filled in (the background behind what was lifted off): 'Hidden areas are a guess'."
+        },
+        "source": {
+          "$ref": "#/$defs/layerSource"
+        },
+        "from": {
+          "$ref": "#/$defs/layerId",
+          "description": "The layer it was copied from on Apply."
+        },
+        "text": {
+          "$ref": "#/$defs/layerText"
+        },
+        "variants": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Earlier or regenerated pixels for this layer, to flip back.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset": {
+                "$ref": "common.schema.json#/$defs/sha256"
+              },
+              "job_id": {
+                "$ref": "#/$defs/jobId"
+              }
+            },
+            "required": [
+              "asset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "active_variant": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        }
+      },
+      "required": [
+        "id",
+        "v",
+        "field_v",
+        "stack_id",
+        "rank",
+        "kind",
+        "name",
+        "asset",
+        "box",
+        "rotation",
+        "opacity",
+        "visible",
+        "locked"
+      ],
+      "additionalProperties": false
+    },
+    "placement": {
+      "type": "object",
+      "description": "Size.placed: how one size shows its master's stack (method relayout). Per layer, a box in the size's own pixels and whether it is hidden on this size; by says whose it is: Update sizes rewrites plan placements and keeps a person's (person > plan > rule, as Size.layers type overrides). A layer the map leaves out is placed by the rule.",
+      "properties": {
+        "stack_id": {
+          "$ref": "#/$defs/stackId"
+        },
+        "layers": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/layerId"
+          },
+          "maxProperties": 24,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "box": {
+                "$ref": "#/$defs/layerBox"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "by": {
+                "enum": [
+                  "plan",
+                  "person"
+                ]
+              }
+            },
+            "required": [
+              "by"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "background": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "The size's own background, remade at its shape from the stack's background layer."
+        }
+      },
+      "required": [
+        "stack_id",
+        "layers"
+      ],
+      "additionalProperties": false
+    },
+    "delayerInput": {
+      "type": "object",
+      "description": "input.delayer of a JobRequest (op delayer). split: the paid Runway call. read: the free Claude step that names the split's layers, sets their kinds and reads the words of text layers.",
+      "properties": {
+        "step": {
+          "enum": [
+            "split",
+            "read"
+          ]
+        },
+        "image": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "The flat picture to split (split), or the split job whose layers to read (read: its base)."
+        },
+        "split_job": {
+          "$ref": "#/$defs/jobId",
+          "description": "read: the split job whose result is read."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "The person's words for what to separate, sent to the decomposer as they are."
+        },
+        "max_layers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "description": "Layers besides the background; the provider may return fewer."
+        },
+        "resolution": {
+          "enum": [
+            "1k",
+            "1.5k",
+            "2k"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "split"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "image"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "read"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "split_job"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "splitLayer": {
+      "type": "object",
+      "description": "One layer as the relay lands it: its PNG copied to S3 and cropped to its visible pixels, its box mapped into the source picture's pixels.",
+      "properties": {
+        "asset": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "px": {
+          "type": "object",
+          "description": "The asset's own pixel size.",
+          "properties": {
+            "w": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "h": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "w",
+            "h"
+          ],
+          "additionalProperties": false
+        },
+        "box": {
+          "$ref": "#/$defs/layerBox"
+        },
+        "z": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bottom first: 0 is the background."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "kind": {
+          "$ref": "#/$defs/layerKind"
+        },
+        "guessed": {
+          "type": "boolean"
+        },
+        "words": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Words the decomposer quoted in its name (read_by model), for a person to confirm."
+        },
+        "model_name": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "model_box": {
+          "$ref": "#/$defs/modelBox"
+        }
+      },
+      "required": [
+        "asset",
+        "px",
+        "box",
+        "z",
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "layerRead": {
+      "type": "object",
+      "description": "The read step's answer for one layer (z names it).",
+      "properties": {
+        "z": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "kind": {
+          "$ref": "#/$defs/layerKind"
+        },
+        "words": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      },
+      "required": [
+        "z",
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "delayerResult": {
+      "type": "object",
+      "description": "Job.layers: what a delayer job made. split: the layers, bottom first, the background at z 0, in the source picture's pixel space (w x h). read: the names, kinds and words, with by claude or rules (Claude off or failing: the decomposer's names, kinds from a rule).",
+      "properties": {
+        "w": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source": {
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "layers": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "$ref": "#/$defs/splitLayer"
+          }
+        },
+        "read": {
+          "type": "array",
+          "maxItems": 25,
+          "items": {
+            "$ref": "#/$defs/layerRead"
+          }
+        },
+        "read_by": {
+          "enum": [
+            "claude",
+            "rules"
+          ]
+        }
+      },
+      "required": [
+        "w",
+        "h",
+        "source",
+        "layers"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
