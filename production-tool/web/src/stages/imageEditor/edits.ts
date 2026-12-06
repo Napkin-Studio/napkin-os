@@ -3,6 +3,8 @@
 // Nothing here changes the stored version: Apply as new version (apply.ts) composites the list into
 // v(n+1). Pure, for the tests.
 
+import type { LayerMaps, StackLayer } from '../../layers/types'
+
 export interface Pt { x: number; y: number }
 
 /** One step of a mask, in 0-1 of the picture. A brush radius is a fraction of the picture's width. */
@@ -37,6 +39,25 @@ export type Edit =
    *  as fill or whole rows. It is no picture, so it is never applied. */
   | { id: string; kind: 'plan'; jobId: string; maskIds: string[]; unsent?: true }
   | { id: string; kind: 'upscale'; scale: 2 | 4; jobId: string; unsent?: true }
+  /** Split into layers (features/delayering.clan): the paid split job; `readJob`, the free read step sent when it lands;
+   *  `maps`, the stack ingested from them (layers/model.ts ingestSplit), the picture's working layers until Apply. */
+  | { id: string; kind: 'split'; jobId: string; words?: string; max: number; unsent?: true; readJob?: string; maps?: LayerMaps; stackId?: string }
+  /** One change to the picture's layers (layerEdits.ts): a gesture's moves, a hide, a rename, a reorder… `patch` sets each
+   *  layer's fields (absolute values, so undoing one row leaves the others as they were set); `gone` takes a layer out,
+   *  `add` puts new ones in (a merge). Nothing is sent; Apply writes the result as the new version's stack. */
+  | { id: string; kind: 'layer'; op: LayerOp; label: string; patch: Record<string, LayerPatch>; add?: StackLayer[]; run?: string
+      /** Edits that go with this row on its undo (Set as type's text). */
+      with?: string[] }
+  /** A job on one layer (layerEdits.ts): Fill behind (region_edit on the background under the layer's place) or
+   *  Regenerate this layer (generate from the layer's pixels on white). `made`: the pixels it gave the layer once landed. */
+  | { id: string; kind: 'layerjob'; job: 'fill_behind' | 'regenerate'; layerId: string; words: string; jobId: string; unsent?: true; made?: string }
+
+/** What a layer row does, for its words ("Moved Bottle") and for collapsing a run of nudges into one row. */
+export type LayerOp = 'move' | 'scale' | 'rotate' | 'box' | 'hide' | 'show' | 'lock' | 'unlock' | 'rename' | 'kind' | 'opacity' | 'reorder'
+  | 'type' | 'words' | 'variant' | 'merge' | 'delete' | 'align'
+
+/** The fields a layer row sets on a layer; `gone` takes it out. */
+export type LayerPatch = Partial<Pick<StackLayer, 'box' | 'rotation' | 'opacity' | 'visible' | 'locked' | 'name' | 'kind' | 'rank' | 'text' | 'asset' | 'variants' | 'active_variant'>> & { gone?: true }
 
 export type EditKind = Edit['kind']
 
@@ -170,6 +191,9 @@ export function undoEdit(s: EditSession, id: string): EditSession {
   // An edit plan goes with its steps (editPlan.ts), and a step's plan row stays (its other steps may be done).
   const plans = new Set(s.edits.flatMap((e) => (gone.has(e.id) && e.kind === 'plan' ? [e.jobId] : [])))
   for (const e of s.edits) if ((e.kind === 'fill' || e.kind === 'whole') && e.plan && plans.has(e.plan.jobId)) gone.add(e.id)
+  // A split goes with every change made to its layers (they name layers only it has).
+  if (s.edits.some((e) => gone.has(e.id) && e.kind === 'split')) for (const e of s.edits) if (e.kind === 'layer' || e.kind === 'layerjob') gone.add(e.id)
+  for (const e of s.edits) if (gone.has(e.id) && e.kind === 'layer') for (const w of e.with ?? []) gone.add(w)
   const edits = s.edits.filter((e) => !gone.has(e.id))
   return { edits, hidden: s.hidden.filter((h) => !gone.has(h)), ...(s.active && !gone.has(s.active) ? { active: s.active } : {}) }
 }
@@ -180,6 +204,8 @@ export function toggleHidden(s: EditSession, id: string): EditSession {
 
 /** An edit that counts: a mask with paint, a text with words, a result that arrived or is on the way. */
 const counts = (e: Edit) => !(e.kind === 'mask' && !e.ops.length) && !(e.kind === 'text' && !e.text.trim()) && e.kind !== 'plan'
+  // A split counts once its layers are in (Apply keeps them); a layer's job once it gave the layer its pixels.
+  && !(e.kind === 'split' && !e.maps) && !(e.kind === 'layerjob' && !e.made)
 
 /** The edits that count and show: what Apply saves (hidden ones are counted apart, by hiddenCount). A mask is
  *  never applied, so it is not an edit here (QA 2026-11-17: "4 edits not applied" when Apply saved 3). */
@@ -249,7 +275,20 @@ export function editLabel(e: Edit, s: EditSession, state?: 'running' | 'ready' |
     case 'whole': return e.plan ? `One pass: "${e.words}"` : `Change whole frame: "${e.words}"`
     case 'upscale': return `Upscale ${e.scale}×`
     case 'plan': return `Plan · ${plural(e.maskIds.length, 'change')}${state === 'running' ? ' · working' : ''}`
+    case 'split': return e.maps ? `Split into ${plural(Object.keys(e.maps.stack_layers).length, 'layer')}` : `Split into layers${state === 'running' ? ' · working' : ''}`
+    case 'layer': return e.label
+    case 'layerjob': return `${e.job === 'fill_behind' ? 'Fill behind' : 'Regenerate'} ${layerName(s, e.layerId)}${e.words && e.job === 'regenerate' ? `: "${e.words}"` : ''}${state === 'running' ? ' · working' : ''}`
   }
+}
+
+/** A layer's name as a row says it: the name its last rename gave it, else the split's. */
+function layerName(s: EditSession, id: string): string {
+  let name: string | undefined
+  for (const e of s.edits) {
+    if (e.kind === 'split' && e.maps?.stack_layers[id]) name = e.maps.stack_layers[id].name
+    if (e.kind === 'layer' && e.patch[id]?.name) name = e.patch[id].name
+  }
+  return name ?? 'the layer'
 }
 
 export interface Layer { id: string; kind: EditKind | 'frame'; label: string; hidden: boolean; locked?: boolean; active?: boolean }
@@ -264,11 +303,12 @@ export function textLayerName(text: string, max = 24): string {
 
 /** The Layers panel, front first: text, masks, results, then the locked Frame (3.12). */
 export function layersOf(s: EditSession, version: number): Layer[] {
-  const rank: Record<EditKind, number> = { text: 0, mask: 1, fill: 3, whole: 3, upscale: 3, crop: 4, plan: 5 }
+  const rank: Record<EditKind, number> = { text: 0, mask: 1, fill: 3, whole: 3, upscale: 3, crop: 4, plan: 5, split: 5, layer: 5, layerjob: 5 }
   const out = s.edits
     // An empty mask that is not being painted is nothing (QA 2026-11-17: after Clear mask it stayed for good). A plan is
     // no picture: its steps are the layers.
-    .filter((e) => e.kind !== 'crop' && e.kind !== 'plan' && !(e.kind === 'mask' && !e.ops.length && s.active !== e.id))
+    // A split and its changes are the picture's layers (LayersPanel), not edit layers.
+    .filter((e) => e.kind !== 'crop' && e.kind !== 'plan' && e.kind !== 'split' && e.kind !== 'layer' && e.kind !== 'layerjob' && !(e.kind === 'mask' && !e.ops.length && s.active !== e.id))
     .map((e, i) => ({ e, i }))
     .sort((a, b) => rank[a.e.kind] - rank[b.e.kind] || b.i - a.i)
     .map(({ e }): Layer => ({
@@ -347,6 +387,9 @@ export function editsForFrame(s: EditSession): { op: string; params?: Record<str
       case 'whole': return { op: 'whole', params: { words: e.words, job: e.jobId, ...(e.keepOps ? { keep_outside: true } : {}) } }
       case 'upscale': return { op: 'upscale', params: { scale: e.scale, job: e.jobId } }
       case 'plan': return { op: 'plan', params: { job: e.jobId, masks: e.maskIds.length } } // never reached: counts() leaves a plan out
+      case 'split': return { op: 'split', params: { job: e.jobId, layers: Object.keys(e.maps?.stack_layers ?? {}).length } }
+      case 'layer': return { op: `layer_${e.op}`, params: { what: e.label.slice(0, 200) } }
+      case 'layerjob': return { op: e.job, params: { job: e.jobId } }
     }
   })
 }

@@ -72,7 +72,8 @@ const UNDO_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navi
 const capital = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 
 type Action = 'fill' | 'remove' | 'whole' | 'upscale' | 'plan'
-const SENDING: Record<Action, string> = { fill: 'sending the fill', remove: 'sending the removal', whole: 'sending the change', upscale: 'sending the upscale', plan: 'sending the changes to plan' }
+const SENDING: Record<Action | 'split' | 'layerjob', string> = { fill: 'sending the fill', remove: 'sending the removal', whole: 'sending the change', upscale: 'sending the upscale', plan: 'sending the changes to plan',
+  split: 'sending the split', layerjob: 'sending the change to the layer' }
 const TRAY_TITLE: Record<Action, string> = {
   fill: 'What the Retouch agent will send to fill the area', remove: 'What the Retouch agent will send to remove what is in the area',
   whole: 'What the Retouch agent will send to change the frame', upscale: 'What the Retouch agent will send to upscale',

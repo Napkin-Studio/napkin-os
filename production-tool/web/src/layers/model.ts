@@ -128,6 +128,26 @@ export function copyStack(maps: LayerMaps, stackId: string, of: LayerStack['of']
   return { layer_stacks: { [id]: stack }, stack_layers }
 }
 
+/** Apply as a new version from an editor's working layers (the stack's layers as its rows left them, bottom first):
+ *  a new stack for the new owner, each layer a copy with a new id (`from` the one it came from, when the stack had it);
+ *  new layers (a merge) keep their pixels and get an id here. Hidden layers are kept. The old stack is never changed. */
+export function stackFrom(maps: LayerMaps, stackId: string, of: LayerStack['of'], layers: readonly StackLayer[],
+  newId: (prefix: string) => string = makeId): LayerMaps {
+  const old = maps.layer_stacks[stackId]
+  if (!old) throw new Error(`no stack ${stackId}`)
+  const id = newId('lstack')
+  const { composite: _c, composed_from: _f, ...rest } = old
+  const stack: LayerStack = { ...rest, id, v: 1, field_v: {}, of }
+  const stack_layers: Record<string, StackLayer> = {}
+  for (const l of layers) {
+    const { from: _from, ...own } = l
+    const was = maps.stack_layers[l.id]?.stack_id === stackId
+    const copy: StackLayer = { ...own, id: newId('layer'), v: 1, field_v: {}, stack_id: id, ...(was ? { from: l.id } : l.from ? { from: l.from } : {}) }
+    stack_layers[copy.id] = copy
+  }
+  return { layer_stacks: { [id]: stack }, stack_layers }
+}
+
 /** How many layers a stack keeps, for 'Apply as v3 · keeps 9 layers'. */
 export function layerCount(maps: Pick<LayerMaps, 'stack_layers'>, stackId: string): number {
   return layersOf(maps, stackId).length

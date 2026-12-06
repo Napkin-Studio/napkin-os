@@ -3,6 +3,9 @@
 //
 //   base     the frame, or the latest Change whole frame / Upscale result, which replaces what came
 //            before (it was made from it)
+//   layers   a picture split into layers (features/delayering.clan): its working layers, drawn by the shared
+//            compositor (layers/compose.ts) in place of the frame; a Change or Upscale result replaces it as it
+//            would the frame
 //   fill     a Fill area or Remove result, kept inside its mask (the mask as it was sent, carried in the
 //            step, so the stage and Apply cut it the same) only when "Keep everything outside the blue";
 //            an edit plan's one pass (a `whole` with keepOps, features/claude-layer.clan item 11) is a fill
@@ -13,6 +16,7 @@
 // Upscale results stay unless their own eye is off). What is sent and what Apply saves both come from
 // sendPlan: exactly what is visible (features/image-editor-masks-layers.clan, owner answer IM1).
 
+import { compose as composeLayers, type DrawStep } from '../../layers/compose'
 import { editLabel, hiddenCount, type Edit, type EditSession, type MaskOp } from './edits'
 import { bounds, rasterize } from './mask'
 
@@ -24,13 +28,18 @@ export type Step =
   /** `key`: the fill's id, for a raster cache; `ops`: its mask as it was sent. */
   | { kind: 'fill'; pic: Pic; key: string; ops: MaskOp[]; keepOutside: boolean; feather?: true }
   | { kind: 'text'; text: string; x: number; y: number; size: number }
+  /** The working layers, drawn at the plan's size (layers/compose.ts drawPlan), in place of the frame. */
+  | { kind: 'layers'; steps: DrawStep[] }
+
+/** The picture's working layers as the plan draws them (the editor makes the steps with drawPlan at the picture's size). */
+export interface PlanLayers { steps: DrawStep[] }
 
 export interface Plan { w: number; h: number; steps: Step[]; crop?: { x: number; y: number; w: number; h: number } }
 
-export function plan(s: EditSession, frame: Pic, resultOf: ResultOf, opts: { text?: boolean; crop?: boolean; before?: boolean } = {}): Plan {
+export function plan(s: EditSession, frame: Pic, resultOf: ResultOf, opts: { text?: boolean; crop?: boolean; before?: boolean; layers?: PlanLayers } = {}): Plan {
   if (opts.before) return { w: frame.w, h: frame.h, steps: [{ kind: 'base', pic: frame }] }
   let w = frame.w, h = frame.h
-  let steps: Step[] = [{ kind: 'base', pic: frame }]
+  let steps: Step[] = [opts.layers ? { kind: 'layers', steps: opts.layers.steps } : { kind: 'base', pic: frame }]
   let crop: Plan['crop']
   for (const e of s.edits) {
     if (s.hidden.includes(e.id)) continue
@@ -40,7 +49,7 @@ export function plan(s: EditSession, frame: Pic, resultOf: ResultOf, opts: { tex
       steps.push({ kind: 'fill', pic, key: e.id, ops: e.keepOps, keepOutside: true, feather: true })
     } else if ((e.kind === 'whole' || e.kind === 'upscale') && pic) {
       if (e.kind === 'upscale') ({ w, h } = pic)
-      steps = [...steps.filter((x) => x.kind !== 'base' && x.kind !== 'fill'), { kind: 'base', pic }]
+      steps = [...steps.filter((x) => x.kind !== 'base' && x.kind !== 'fill' && x.kind !== 'layers'), { kind: 'base', pic }]
     } else if (e.kind === 'fill' && pic) steps.push({ kind: 'fill', pic, key: e.id, ops: e.ops ?? [], keepOutside: e.keepOutside })
     else if (e.kind === 'text' && opts.text !== false && e.text.trim()) steps.push({ kind: 'text', text: e.text, x: e.x, y: e.y, size: e.size })
     else if (e.kind === 'crop' && opts.crop !== false) crop = { x: e.x, y: e.y, w: e.w, h: e.h }
@@ -48,7 +57,7 @@ export function plan(s: EditSession, frame: Pic, resultOf: ResultOf, opts: { tex
   // Frame hidden: the original picture goes; a Change or Upscale result that replaced it stays.
   if (s.hidden.includes('frame')) steps = steps.filter((x) => !(x.kind === 'base' && x.pic.sha === frame.sha))
   // Bases first (only the last stands), then fills and text in their order.
-  const order = { base: 0, fill: 1, text: 2 } as const
+  const order = { base: 0, layers: 0, fill: 1, text: 2 } as const
   steps = steps.map((x, i) => ({ x, i })).sort((a, b) => order[a.x.kind] - order[b.x.kind] || a.i - b.i).map(({ x }) => x)
   return { w, h, steps, ...(crop ? { crop } : {}) }
 }
@@ -58,8 +67,8 @@ export function plan(s: EditSession, frame: Pic, resultOf: ResultOf, opts: { tex
  * ('apply': with text and crop): the visible layers only, and how many hidden layers that leaves out,
  * for the pill, the Apply line and the send tray ("1 hidden layer is left out").
  */
-export function sendPlan(s: EditSession, frame: Pic, resultOf: ResultOf, purpose: 'action' | 'apply'): { plan: Plan; leftOut: number } {
-  const p = purpose === 'apply' ? plan(s, frame, resultOf) : plan(s, frame, resultOf, { text: false, crop: false })
+export function sendPlan(s: EditSession, frame: Pic, resultOf: ResultOf, purpose: 'action' | 'apply', layers?: PlanLayers): { plan: Plan; leftOut: number } {
+  const p = purpose === 'apply' ? plan(s, frame, resultOf, { layers }) : plan(s, frame, resultOf, { text: false, crop: false, layers })
   return { plan: p, leftOut: hiddenCount(s, purpose === 'action' ? ['text', 'crop', 'mask'] : ['mask']) }
 }
 
@@ -73,8 +82,10 @@ export function untouched(p: Plan, frame: Pic): boolean {
  * is silently missing an edit (fix/editor-apply-keeps-edits): a visible result that has not arrived or
  * did not work, a fill whose mask is empty, or nothing that changes the picture at all.
  */
-export function applyProblem(s: EditSession, frame: Pic, resultOf: ResultOf): string | undefined {
+export function applyProblem(s: EditSession, frame: Pic, resultOf: ResultOf, layers?: PlanLayers): string | undefined {
   for (const e of s.edits) {
+    // A split whose layers are not in yet, or a layer's job not landed: Apply would save the picture without them.
+    if ((e.kind === 'split' && !e.maps) || (e.kind === 'layerjob' && !e.made)) return `${editLabel(e, s)} has no result yet. Wait for it, or undo it, then Apply.`
     if (s.hidden.includes(e.id) || (e.kind !== 'fill' && e.kind !== 'whole' && e.kind !== 'upscale')) continue
     const label = editLabel(e, s)
     if (!resultOf(e)) return `${label} has no result yet. Wait for it, or undo or hide it, then Apply.`
@@ -84,7 +95,7 @@ export function applyProblem(s: EditSession, frame: Pic, resultOf: ResultOf): st
       if (!bounds(rasterize(keep ?? [], w, h), w, h)) return `${label} has no area left to keep. Undo it and paint the area again.`
     }
   }
-  if (untouched(sendPlan(s, frame, resultOf, 'apply').plan, frame)) {
+  if (untouched(sendPlan(s, frame, resultOf, 'apply', layers).plan, frame)) {
     const m = s.edits.find((e) => e.kind === 'mask' && e.ops.length && !s.hidden.includes(e.id))
     return m && m.kind === 'mask'
       ? `Nothing would change yet: ${m.name} is painted but not filled or removed. Fill or remove it first.`
@@ -107,6 +118,16 @@ export async function compose(p: Plan, image: (sha: string) => Promise<CanvasIma
   const ctx = c.getContext('2d')!
   for (const st of p.steps) {
     if (st.kind === 'base') ctx.drawImage(await image(st.pic.sha), 0, 0, p.w, p.h)
+    else if (st.kind === 'layers') {
+      // The shared compositor, on its own canvas (it clears what it draws on), then laid where the frame would be.
+      const srcs = new Map<string, CanvasImageSource>()
+      for (const d of st.steps) if (!srcs.has(d.asset)) srcs.set(d.asset, await image(d.asset))
+      const lc = document.createElement('canvas')
+      lc.width = p.w
+      lc.height = p.h
+      composeLayers(lc.getContext('2d')!, st.steps, { w: p.w, h: p.h }, (a) => srcs.get(a))
+      ctx.drawImage(lc, 0, 0)
+    }
     else if (st.kind === 'fill') {
       const img = await image(st.pic.sha)
       if (!st.keepOutside) {
