@@ -2,7 +2,9 @@
 
 `ie.napkin.ideation`, app version 1.0.0, `schema_version` 1. Feature `ideation-board` (plan:
 `docs/ideation/BUILD-PLAN.md`). The room's ideas on a board, grouped into campaign themes and built into one campaign
-(a route) for each theme; then Greenlight, worlds, the judge, exports and sends, as Territories had them.
+(a route) for each theme; then Greenlight, worlds, the judge, exports and sends, as Territories had them. Territories itself was
+removed on 2026-12-06 (`features/territories-removal.clan`; its documents went to Trash); its contract, `territories.md`, is kept
+for the route shape Ideation's campaigns still use.
 
 | What | Where |
 |---|---|
@@ -15,9 +17,9 @@
 
 ## 1. Where it runs
 
-Inside the middleware, as Brief, Research and Territories do. `server/napkin/handlers/run_ideation.py` calls
+Inside the middleware, as Brief and Research do. `server/napkin/handlers/run_ideation.py` calls
 `engine/territory` in-process (its board mode, `engine/territory/board.py`, plus the world, judge and checks Territories
-already used). The document is the only state.
+built). The document is the only state.
 
 ## 2. The flow
 

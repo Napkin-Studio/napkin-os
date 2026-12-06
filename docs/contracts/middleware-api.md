@@ -82,11 +82,11 @@ name the stand-in, its port, or branch on which implementation answered.
 - **`client_models`** (2026-12-06, features/ideation-fable-consent): the open document's client's model settings, from the host's
   client registry, on every request: `fable` is whether that client's Ideation ideas may be written by Claude Fable 5.2 (absent on the
   record: `true`; a document with no client: `true`). The host's word: a handler reads it here, never from `payload.input`.
-- **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`) or, since
-  features/ideation-board (2026-12-05), an Ideation document (`ie.napkin.ideation`; `CARRIES_UPSTREAM_APPS` in `ops/read.rs`, which also
+- **`carried_upstream`** (2026-11-23, features/territories; Territories removed 2026-12-06): on an Ideation document
+  (`ie.napkin.ideation`, since features/ideation-board, 2026-12-05; `CARRIES_UPSTREAM_APPS` in `ops/read.rs`, which also
   sends both the Brand Clan they hold as `brand_clan`), the frozen copies of
   `data.upstream` that are a brief or research, whole, `{<document id>: copy}`, beside the index above (a kit and a Production project are
-  left out). `run_territories` reads the brief from them (`doc.ctx_data_carried` puts them back under `data.upstream`), because from the
+  left out). `run_ideation` reads the brief from them (`doc.ctx_data_carried` puts them back under `data.upstream`), because from the
   index alone the engine finds no brief and asks for a category and a market. The index still lists them. Absent when the document
   carries none, and on every other app.
 - **`brief_upstream`** (2026-11-25, UAT round 4 L2): on a Deck Maker document whose `data.upstream` holds a brief (the first entry with a
@@ -1883,36 +1883,35 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   `production` (the picker's view, never a location). Nothing is fetched by the middleware.
 - **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html` or `deck.pptx`, and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
 
-## 13. Territories: `run_territories`, `fetch_territories_file`
+## 13. Route steps and moves (Territories' tasks, removed)
 
-*Added 2026-11-23* (`features/territories-handlers.clan`). Territories runs **inside the middleware**, like Brief and Research (owner,
-2026-11-23): the handlers call `engine/territory` in this process. There is no engine URL, no sidecar and no second container. The document
-is the only state (a run's stage, gates and answers live in `data.run`), so a step that dies resumes from the document. The Territories
-`app/pipeline.yaml` declares `request_kind: middleware`.
+*Added 2026-11-23* (`features/territories-handlers.clan`) for Territories (`ie.napkin.territories`). **Removed 2026-12-06**
+(`features/territories-removal.clan`, the owner: "remove the territory tool, completely"): `run_territories@1` and `fetch_territories_file@1`
+are no longer registered, so a request for either is `400 unknown_task` / `unknown_handler`; Territories documents are in the Trash. What
+follows is the machinery Territories built that **Ideation (§13a) still runs** on its campaigns, which keep Territories' route shape
+(`territories`, `greenlit`, `sends`); it is written here once and §13a points to it. The Territories-only steps (`run` with Pick and Explore,
+`steer`, `undo`, the crew in the job status, the `frames*` picture steps) went with the tool.
 
-- **One task, many steps.** `run_territories@1` takes `input.step` (absent = `run`), the seam the app already uses:
-  - **Model steps** (long, one stage `run`; a job thread calls `engine/territory/runner.py`):
-    `run` (explore: the insights, then the gates, to the next stop; `runner.run`), `steer` (`crew_id`, `kind` one of `further`, `pull`,
-    `cross` with `with`, `stop`, `by`), `more` (`territory_id`, `steer?`, `n?`, `by`), `push` (`territory_id`, `instruction?`, `by`),
-    `rerank_routes` (`by`; one blind-judge call).
-  - **The crew in the job status** (2026-11-24, `features/territories-redesign.clan`). `job_status` for `run_territories` adds `job.crew`: `[]`
-    until explore sets off, then one entry per member `{id, name, short, role, colour, heading, state, routes}` with `state` `out` until that
-    member is back (`back` or `stopped`, `routes` its count). It lives only in the job (lost when the job is), never in the document, which
-    still gets `crew`, `expeditions` and `territories` only at the end. `progress.done` counts members back.
-  - **Quick moves** (no model; answered in the request: the first reply is already `done` with its change, or `failed` with the refusal in words):
-    `undo` (`action_id`, `by`), `greenlight_route` / `remove_route` (`territory_id`, `by`), `answer_ask` (`ask_id`, `answer`, `note?`, `by`),
-    `record_review` (`by`), `approve` (`gate`, default `greenlight`, `note?`, `by`), `send_routes` (`to` one of `deck-maker`,
-    `production-tool`, `territory_ids`, `not_chosen`, `by`). The rules are `engine/territory/gates.py`'s; an open gate is refreshed after a move so
-    `run.gate.blocked_by` and `asks` match the document.
-- **Pictures a step made** (2026-11-26, owner: the host stores the bytes; `features/territories-pictures-frames.clan`). A `frames` or `frames_approve`
-  step's change carries every picture it made, placed or held, as `assets_put: [{name, sha256, data_b64}]`, `name` = `frames/<sha256>.<png|jpg|webp>`.
-  The host checks each name against its bytes (at most 64, 25 MB each; anything else refuses the change whole) and keeps it at `human/assets/<name>`:
-  a link to the workspace's file store when it has one, embedded otherwise; one it already holds is not added again. The reply's `change` says
-  `assets_saved`. The page draws a frame at `/assets/frames/<sha256>.png`; a spin-off carries the link. A page that knows a picture only by its hash
-  (Production's route nodes) reads it from napkin-web's `GET /api/t/{tenant}/blobs/{sha256}` (pictures only, the caller's workspace only).
+It runs **inside the middleware**, like Brief and Research (owner, 2026-11-23): the handlers call `engine/territory` in this process. There
+is no engine URL, no sidecar and no second container. The document is the only state (a run's stage, gates and answers live in `data.run`),
+so a step that dies resumes from the document.
+
+- **Model steps on a route** (long, one stage `run`; a job thread calls `engine/territory/runner.py`): `more` (`territory_id`, `steer?`, `n?`,
+  `by`), `push` (`territory_id`, `instruction?`, `by`), `rerank_routes` (`by`; one blind-judge call).
+- **Quick moves** (no model; answered in the request: the first reply is already `done` with its change, or `failed` with the refusal in words):
+  `greenlight_route` / `remove_route` (`territory_id`, `by`), `answer_ask` (`ask_id`, `answer`, `note?`, `by`), `record_review` (`by`), `approve`
+  (`gate`, `note?`, `by`), `send_routes` (`to` one of `deck-maker`, `production-tool`, `territory_ids`, `not_chosen`, `by`). The rules are
+  `engine/territory/gates.py`'s; an open gate is refreshed after a move so `run.gate.blocked_by` and `asks` match the document.
+- **Pictures a step made** (2026-11-26, owner: the host stores the bytes). A step's change may carry pictures as
+  `assets_put: [{name, sha256, data_b64}]`, `name` = `frames/<sha256>.<png|jpg|webp>`. The host checks each name against its bytes (at most 64,
+  25 MB each; anything else refuses the change whole) and keeps it at `human/assets/<name>`: a link to the workspace's file store when it has one,
+  embedded otherwise; one it already holds is not added again. The reply's `change` says `assets_saved`. The page draws a frame at
+  `/assets/frames/<sha256>.png`; a spin-off carries the link. A page that knows a picture only by its hash (Production's route nodes) reads it from
+  napkin-web's `GET /api/t/{tenant}/blobs/{sha256}` (pictures only, the caller's workspace only). (Territories' `frames` steps wrote these; no
+  registered step writes them today. The engine keeps `engine/territory/frames.py`.)
 - **Pictures that arrive.** A document with pictures (an `assets` map, its own or its frozen source's at `upstream.<id>.assets`) has every one put on the
-  workspace store (`NAPKIN_TERRITORY_BLOBS`, else the territory data root; `blobs/<aa>/<sha256>`) by `territory.pictures.rehome` before `run` reads it,
-  and `require_all` refuses a partial arrival in words (`job.error.type: refused`, "19 of 23 pictures arrived ...", nothing runs). The bytes come from a
+  workspace store (`NAPKIN_TERRITORY_BLOBS`, else the territory data root; `blobs/<aa>/<sha256>`) by `territory.pictures.rehome` before a step reads
+  it, and `require_all` refuses a partial arrival in words (`job.error.type: refused`, "19 of 23 pictures arrived ..."). The bytes come from a
   reader the source's feature registers (`delivery.register_asset_reader`, the signed assets pass); with none, a picture not already on the store is
   named missing. The quick step `place_pictures` (`territory_id?`, and `slot_id` + `sha256` to name one) puts arrived pictures into slots by link:
   `pictures.fill` (once each, never one hash in two slots or on two routes) or `pictures.attach`; a refusal is words. A greenlit Final with no stated
@@ -1936,37 +1935,36 @@ is the only state (a run's stage, gates and answers live in `data.run`), so a st
 - **The change.** One staged change per step: the merge patch from the document the job read to the document the runner returned (arrays whole,
   a key that went `null`). A model step never writes `run.approvals`, `run.decisions` or `run.gate_requests` (the person's): the read-set names
   `run.<key>`, never the whole `run`. `approve`, `answer_ask`, `record_review` and a send that went write the person's own move, as the person asked.
-  One `edit` decision by `run_territories@1.x/engine` carries the reasoning; its `targets` are the paths it writes. The runner's ledger entries
-  (`ask`, one `spend` per paid call, `outcome`) become `edit` decisions by `run_territories@1.x/ledger` whose `action` is the entry's kind and whose
-  rationale says the figures in words: **the only place a price is written**, never the document (`contract.lint` holds that). An entry already in
-  the chain is not sent again.
+  The runner's ledger entries (`ask`, one `spend` per paid call, `outcome`) become `edit` decisions by `run_ideation@1.x/ledger` whose `action` is
+  the entry's kind and whose rationale says the figures in words: **the only place a price is written**, never the document (`contract.lint` holds
+  that). An entry already in the chain is not sent again.
 - **Failure is shown as failure.** A run the engine could not finish is a change that writes `run.state: failed` and `run.error` (words,
-  `retryable`) and a job that is `done`. A move the engine refuses (a steer with nobody named, a second undo, a route not greenlit) is a job
+  `retryable`) and a job that is `done`. A move the engine refuses (a route not greenlit, a review by nobody named) is a job
   `failed` with `error {type: refused, message}` (the engine's words) and no change. A runner that is busy with another run of the document is a
   job `failed` with `error.type: job_state`.
 - **Errors at the call.** `400 invalid_input` for an unknown `step` or a missing id; `503 engine_unavailable` when the engine package is not in the
-  middleware; `409 job_state` when a `run_territories` step on this document is still running (one step at a time per document).
+  middleware; `409 job_state` when a step on this document is still running (one step at a time per document).
 - **Cancel.** `cancel_job` stops the job at once: no further model call is made, what was already paid for is in the store (the next run reads it,
   never pays twice), and nothing the job computed is written.
 - **`send_routes` and a destination that is not built.** `sends[].status` is `sent` only when a destination was registered
   (`napkin/territories/delivery.py register_destination`) and returned; otherwise the send is written `not_built`, the run stays at its
   gate and the words say "<Destination> is not built yet, so nothing was sent. The choice is saved."
-- **`fetch_territories_file@1`** (short, writes nothing): `input.name` names a file a feature registered with
-  `delivery.register_file(name, media_type, make)` (territories-exports); the reply's `result` is
+- **The file delivery path** (`fetch_ideation_file@1`, short, writes nothing): `input.name` names a file a feature registered with
+  `delivery.register_file(name, media_type, make)` (the board, the one-pagers, the JSON: `napkin/territories/exports.py`); the reply's `result` is
   `{name, media_type, bytes, data_b64}`. `503 not_built` with words when nothing is registered, `400 unknown_file` for a name nobody registered,
-  `502 file_failed` (words, never a trace) when it could not be made, `413` over 24 MB. The PDF of a board is the exports feature's to register.
-- **Not yet.** `look_up@1` (territories-lookups), the picture steps, a poll that survives a restart of the middleware (an in-memory job store, as
-  everywhere here: the next step resumes from the document and the store).
+  `502 file_failed` (words, never a trace) when it could not be made, `413` over 24 MB.
+- **Not yet.** A poll that survives a restart of the middleware (an in-memory job store, as everywhere here: the next step resumes from the
+  document and the store).
 
 ### 13a. Ideation: `run_ideation`, `fetch_ideation_file`
 
 *Added 2026-12-04* (`features/ideation-board.clan`). The contract is `docs/contracts/ideation.md` (§4 who writes what, §5 the steps, §6 the job
-status); this section says only how the middleware carries it. Ideation runs in this process as Territories does
-(`server/napkin/handlers/run_ideation.py`, `server/napkin/ideation/`), on the same per-document store, spend, lock and cancel, and the same
-envelope, errors and `409 job_state` (one step of a document at a time, across `run_territories` and `run_ideation`).
+status); this section says only how the middleware carries it. Ideation runs in this process
+(`server/napkin/handlers/run_ideation.py`, `server/napkin/ideation/`) on §13's machinery: the same per-document store, spend, lock and cancel,
+and the same envelope, errors and `409 job_state` (one step of a document at a time).
 
 - **One task, many steps.** `run_ideation@1` takes `input.step` (required). Board steps (long), each calling `engine/territory/board.py`:
-  `insights` (the Territories insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
+  `insights` (the engine's insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
   `kind`, `instruction?`), `combine_ideas` (`cards[]`, `instruction?`), `suggest_sources`, `find_themes`, `file_ideas`, `redesign_theme` (`theme`),
   `build_campaigns` (`by`: the press is the `campaigns` approval, recorded in `run.approvals` as any approval is; one campaign per theme with cards,
   replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes` and the quick
@@ -1986,7 +1984,7 @@ envelope, errors and `409 job_state` (one step of a document at a time, across `
   same paths, so a card a person types while a step runs is neither lost nor contested.
 - **Job status** adds `job.agent` (the key at work, null when finished), `job.reading` (≤ 60 characters: the card, "the 6 insights", the theme)
   and, while several agents work at once, `job.agents: [{key, state}]`; `progress` counts the five agents for `seed_ideas`.
-- **`fetch_ideation_file@1`** is `fetch_territories_file@1` on an Ideation document (the same registered files, the same errors).
+- **`fetch_ideation_file@1`** is §13's file delivery path on an Ideation document (the registered files, the errors).
 - **Not yet.** A person's `patchData` records only the top-level key it wrote (`fields_changed: [board]`); until the frame's bridge sends the leaf
   path as `targets`, a person's write holds every filled board path, and an agent proposes where it would otherwise write.
 
