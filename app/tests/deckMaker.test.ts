@@ -108,6 +108,9 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   reportLine(data: unknown): { known: boolean; errors: number | null; line: string }
   thumbsFromHtml(html: unknown): { w: number; h: number; css: string; fonts: string[]; ids: string[]; slides: Record<string, string> } | null
   railThumb(sid: string, thumbs: unknown, pngs: unknown): { kind: string; src: string }
+  miniLook(deck: unknown): { ink: string; paper: string; accent: string; muted: string; tint: string; on: string }
+  miniForm(slide: unknown): { form: string; dark: boolean; pic: boolean; title: number; lines: number[] }
+  miniSlide(slide: unknown, look?: unknown): string
   changedSinceBuilt(changes: unknown): Record<string, boolean>
 }
 type TypeCard = {
@@ -3221,8 +3224,9 @@ test('Review: every one of the 19 pitch slides is named by its own title in the 
   const f = harrowgate()
   const m = mount(f)
   m.click({ go: 'review' })
-  // one-booth: the number and the title on one line, then one small line: the status, then the section
-  const rail = [...m.app.innerHTML.matchAll(/<button class="thumb" data-slide="(s\d+)"[^>]*><span class="th-l"><span class="n">[^<]*<\/span><span class="t">([^<]*)<\/span><\/span><span class="th-s"><span class="st \w+">[^<]*<\/span>(?:<span class="sec">([^<]*)<\/span>)?<\/span><\/button>/g)]
+  // one-booth: the number and the title on one line, then one small line: the status, then the section.
+  // deck-rail-previews (package 32): no deck.html here, so each item leads with its sketch (shapes only, no words), then the same lines.
+  const rail = [...m.app.innerHTML.matchAll(/<button class="thumb has-pv" data-slide="(s\d+)"[^>]*><span class="pv drawn" data-drawn="\1" data-form="\w+" data-tone="(?:dark|light)" title="[^"]*"><svg [^>]*>(?:<(?:rect|circle|path)\b[^>]*\/>)+<\/svg><\/span><span class="th-l"><span class="n">[^<]*<\/span><span class="t">([^<]*)<\/span><\/span><span class="th-s"><span class="st \w+">[^<]*<\/span>(?:<span class="sec">([^<]*)<\/span>)?<\/span><\/button>/g)]
   assert.equal(rail.length, 19)
   const names = rail.map(r => r[2].replace(/&#39;/g, "'"))
   assert.equal(new Set(names).size, 19, 'a name appears twice: ' + names.join(' | ')) // was: The real question x2, Insight x2, The work x4, How it runs x2, Timeline and investment x2
@@ -4404,7 +4408,7 @@ test('deck-thumbnails: the rail draws the real slide first, then its picture, th
 })
 
 /** A page with the browser pieces the thumbnails use: shadow roots, a shared stylesheet, an observer the test drives, and boxes read from the markup. */
-function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?: boolean; stage?: number } = {}) {
+function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?: boolean; stage?: number; hold?: boolean } = {}) {
   const ios: { cb: (es: { target: unknown; isIntersecting: boolean }[]) => void; seen: Box[]; off: boolean }[] = []
   class IO { cb: (es: { target: unknown; isIntersecting: boolean }[]) => void; seen: Box[] = []; off = false
     constructor(cb: (es: { target: unknown; isIntersecting: boolean }[]) => void) { this.cb = cb; ios.push(this) }
@@ -4415,9 +4419,13 @@ function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?
   type Box = { dataset: { pv: string }; clientWidth: number; kids: Host[]; appendChild(n: Host): void; removeChild(n: Host): void }
   const made: Host[] = [], head: { id: string; textContent: string }[] = []
   let boxes: Box[] = [], seenHtml = ''
-  const apiProxy = (_k: string, p: { task: string; input: { name?: string } }) => deck === null || p.input.name !== 'deck.html'
+  // deck-rail-previews: every file the page asks for (a failure is not asked for in a loop); with o.hold, deck.html answers on release()
+  const asked: string[] = []
+  let release = () => {}
+  const held = o.hold ? new Promise<void>(r => { release = r }) : Promise.resolve()
+  const apiProxy = (_k: string, p: { task: string; input: { name?: string } }) => (asked.push(String(p.input.name)), deck === null || p.input.name !== 'deck.html')
     ? Promise.resolve({ ok: false, error: 'no_file' })
-    : Promise.resolve({ ok: true, data: { api: 'napkin.middleware/1', result: { name: p.input.name, media_type: 'text/html', data_b64: Buffer.from(deck).toString('base64') } } })
+    : held.then(() => ({ ok: true, data: { api: 'napkin.middleware/1', result: { name: p.input.name, media_type: 'text/html', data_b64: Buffer.from(deck).toString('base64') } } }))
   const globals = o.shadow === false ? {} : { Element: Object.assign(function Element() {}, { prototype: { attachShadow() {} } }), IntersectionObserver: IO, CSSStyleSheet: Sheet }
   const m = mount(f, middleware(true), {}, { apiProxy, globals })
   Object.assign(m.doc, {
@@ -4448,7 +4456,7 @@ function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?
   const byId = m.doc.getElementById as (id: string) => unknown
   if (o.stage) m.doc.getElementById = (id: string) => (id === 'rstage' ? (m.app.innerHTML.includes('<div id="rstage"') ? stage : null) : byId(id))
   const io = () => ios.filter(x => !x.off).at(-1)!
-  return { m, io, made, head, boxes: () => boxes, stage }
+  return { m, io, made, head, boxes: () => boxes, stage, asked, release: () => release() }
 }
 const thumbDone = () => { const f = fixture('done') as Fx; return { f, ids: (f.deck.order as string[]).filter(id => f.deck.slides[id]) } }
 
@@ -4491,18 +4499,21 @@ test('deck-thumbnails: Review mounts only the thumbnails the rail shows, keeps w
   assert.ok(p.m.app.innerHTML.includes(`data-slide="${ids[2]}" aria-current="true"`), 'selection is as before')
 })
 
-test('deck-thumbnails: with no shadow roots, no deck.html, or a deck.html with no slides, the rail is the text cards it was', async () => {
+test('deck-thumbnails: with no shadow roots, no deck.html, or a deck.html with no slides, the rail draws no real slide: each item is its sketch over the same lines', async () => {
+  // deck-rail-previews (package 32): this was "the rail is the text cards it was"; the owner wants a picture per slide, never a text list.
+  // The same three cases: no real slide box and nothing built (as before), and now the sketch, then the unchanged number, title and status.
   const { f, ids } = thumbDone()
-  const text = (h: string) => [...h.matchAll(/<button class="thumb" data-slide="(\w+)"[^>]*><span class="th-l"><span class="n">[^<]*<\/span><span class="t">[^<]*<\/span><\/span><span class="th-s">/g)].map(x => x[1])
+  const text = (h: string) => [...h.matchAll(/<button class="thumb has-pv" data-slide="(\w+)"[^>]*><span class="pv drawn" data-drawn="\1"[^>]*><svg [^>]*>[\s\S]*?<\/svg><\/span><span class="th-l"><span class="n">[^<]*<\/span><span class="t">[^<]*<\/span><\/span><span class="th-s">/g)].map(x => x[1])
   for (const [deck, shadow] of [[builtDeck(ids), false], [null, true], ['<html><body>no slides</body></html>', true]] as [string | null, boolean][]) {
     const p = thumbPage(f, deck, { shadow })
     await settle()
     p.m.click({ go: 'review' })
     await new Promise(r => setTimeout(r, 10))
     const h = p.m.app.innerHTML
-    assert.equal(h.includes('has-pv') || h.includes('class="pv"'), false)
-    assert.deepEqual(text(h), ids, 'the text card for every slide, unchanged')
+    assert.equal(h.includes('data-pv=') || h.includes('class="pv"'), false, 'no real slide box')
+    assert.deepEqual(text(h), ids, 'the sketch, then the number, title and status for every slide')
     assert.equal(p.made.length, 0)
+    assert.equal((h.match(/data-rail-note/g) || []).length, 1, 'and the rail says, once, that these are sketches')
   }
 })
 
@@ -4515,6 +4526,147 @@ test('deck-thumbnails: a slide with a change waiting for the next build says so 
   const h = p.m.app.innerHTML
   assert.equal((h.match(/data-changed-since-built/g) || []).length, 1)
   assert.match(h, new RegExp(`data-slide="${ids[1]}"><span class="pv" data-pv="${ids[1]}"><span class="pv-chg" data-changed-since-built title="This slide shows your edits after the next build">Changed since built</span></span><span class="th-l">`))
+})
+
+// ── deck-rail-previews (package 32): the rail shows every slide small, as PowerPoint, Keynote, Canva and Pitch do, even with no render ──
+// Owner, 2026-12-06: "the left label should show the slides in small like other tools, not text". In a workspace with no render service
+// the rail was number + title + status only, because the previews come from deck.html and the failed fetch was swallowed.
+// Corrib Oat Co. and Fernley are invented clients.
+const railItems = (h: string) => [...h.matchAll(/<button class="thumb[^"]*" data-slide="(\w+)"[^>]*>([\s\S]*?)<\/button>/g)].map(x => ({ id: x[1], body: x[2] }))
+const textOf = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '|').split('|').filter(t => t.trim())
+
+test('deck-rail-previews: each slide is sketched from its own data: its layout, a deciding block or its type picks the shape; the dark slides are dark', () => {
+  const f = (s: unknown) => plain(L.miniForm(s))
+  assert.deepEqual(f({ type: 'title', title: 'Morning Run', blocks: [{ kind: 'text', text: 'A response to the brief.' }] }), { form: 'cover', dark: true, pic: false, title: 11, lines: [24] })
+  assert.equal(f({ type: 'idea', title: 'Run on oats' }).form, 'statement')
+  assert.equal(f({ type: 'idea' }).dark, true)
+  for (const t of ['title', 'idea', 'next_step', 'appendix', 'close']) assert.equal(f({ type: t }).dark, true, t + ' is drawn dark, as render_web dark_types')
+  for (const t of ['insight', 'real_question', 'team', 'chart', 'brief_restated']) assert.equal(f({ type: t }).dark, false, t + ' is on paper')
+  assert.deepEqual(f({ type: 'insight', title: 'Runners reach for oat', blocks: [{ kind: 'bullets', text: '3 in 5 club runners' }, { kind: 'bullets', items: ['one', 'three'] }] }).lines, [19, 3, 5])
+  assert.equal(f({ type: 'insight', blocks: [{ kind: 'bullets', text: 'x' }] }).form, 'list')
+  assert.equal(f({ type: 'insight', blocks: [{ kind: 'table', rows: [['a', 'b']] }] }).form, 'table', 'a table block decides')
+  assert.equal(f({ type: 'insight', blocks: [{ kind: 'stats', items: [] }] }).form, 'stats')
+  assert.equal(f({ type: 'team' }).form, 'people')
+  assert.equal(f({ type: 'timeline' }).form, 'timeline')
+  assert.equal(f({ type: 'competition' }).form, 'compare')
+  assert.equal(f({ type: 'traction' }).form, 'chart')
+  assert.equal(f({ type: 'insight', layout: { id: 'kpi_row', chosen_by: 'rule' }, blocks: [{ kind: 'table', rows: [] }] }).form, 'stats', 'the layout the engine chose comes first')
+  assert.equal(f({ type: 'title', layout: { id: 'big_statement', chosen_by: 'rule' } }).form, 'cover', 'the cover stays a cover')
+  assert.equal(f({ type: 'execution', layout: { id: 'image_left', chosen_by: 'rule' } }).pic, true, 'a picture layout has a picture box')
+  assert.equal(f({ type: 'insight', slots: { picture: { kind: 'image', image: { kind: 'photo' } } } }).pic, true, 'so does a picture slot')
+  assert.equal(f({ type: 'insight', slots: { body: { kind: 'text', text: 'x' } } }).pic, false)
+  assert.equal(f({ type: 'insight', blocks: Array.from({ length: 9 }, () => ({ kind: 'bullets', text: 'line' })) }).lines.length, 5, 'five lines at most')
+  for (const junk of [null, undefined, 5, 'x', [], { type: 7, blocks: 'x', layout: 'x', slots: 3 }]) assert.deepEqual(f(junk), { form: 'list', dark: false, pic: false, title: 0, lines: [] }, String(junk))
+})
+
+test('deck-rail-previews: the sketch is one 16:9 svg of shapes in the deck’s colours: no words, its tone from the slide, its shape from the form', () => {
+  const look = L.miniLook({ meta: { theme: { colors: { ink: '0B2545', accent: 'F2A541', on_dark: 'FAFAF7', paper: 'not a colour' } } } })
+  assert.deepEqual(plain(look), { ink: '#0B2545', paper: '#FFFFFF', accent: '#F2A541', muted: '#5B6773', tint: '#EEF1F4', on: '#FAFAF7' }, 'the deck’s theme, junk ignored')
+  assert.deepEqual(plain(L.miniLook(null)), { ink: '#1B2430', paper: '#FFFFFF', accent: '#E8A33D', muted: '#5B6773', tint: '#EEF1F4', on: '#F5F3EE' }, 'else render_pptx’s THEME')
+  const words = 'Corrib Oat Co. reaches club runners at 7am'
+  const slides: Record<string, unknown> = {
+    cover: { type: 'title', title: words, blocks: [{ kind: 'text', text: words }] },
+    list: { type: 'insight', title: words, blocks: [{ kind: 'bullets', text: words }, { kind: 'bullets', text: 'short' }] },
+    table: { type: 'insight', title: words, blocks: [{ kind: 'table', rows: [['Week', 'Reach'], ['1', '40%']] }] },
+    chart: { type: 'traction', title: words },
+    stats: { type: 'measurement', title: words },
+    people: { type: 'team', title: words },
+    timeline: { type: 'timeline', title: words },
+    pic: { type: 'execution', title: words, layout: { id: 'image_left', chosen_by: 'rule' }, blocks: [{ kind: 'bullets', text: words }] },
+  }
+  const seen = new Set<string>()
+  for (const [name, s] of Object.entries(slides)) {
+    const svg = L.miniSlide(s, look)
+    assert.match(svg, /^<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">(?:<(?:rect|circle|path)\b[^<>]*\/>)+<\/svg>$/, name + ': shapes only, hidden from screen readers')
+    assert.equal(textOf(svg.replace(/^<svg/, '<x').replace(/<\/svg>$/, '</x>')).length, 0, name + ': no text node')
+    assert.equal(svg.includes('Corrib') || svg.includes('runners'), false, name + ': never the slide’s words')
+    assert.ok(svg.includes('fill="#F2A541"'), name + ': the accent bar')
+    seen.add(svg.replace(/="[\d.]+"/g, '=""'))   // the shapes, not the sizes
+  }
+  assert.equal(seen.size, Object.keys(slides).length, 'each form draws its own shape')
+  assert.ok(L.miniSlide(slides.cover, look).startsWith('<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect width="160" height="90" fill="#0B2545"/>'), 'a dark slide is on the ink')
+  assert.ok(L.miniSlide(slides.list, look).includes('<rect width="160" height="90" fill="#FFFFFF"/>'), 'a light slide is on paper')
+  assert.ok(L.miniSlide(slides.cover, look).includes('fill="#FAFAF7"'), 'its title block in the words’ colour on dark')
+  assert.ok(L.miniSlide(slides.list, look).includes('fill="#0B2545"'), 'and in ink on paper')
+  const longT = (n: number) => (L.miniSlide({ type: 'insight', title: 'x'.repeat(n) }).match(/<rect /g) || []).length
+  assert.equal(longT(60) - longT(10), 1, 'a long title takes two lines')
+  for (const junk of [null, 5, 'x', { type: 'title' }]) assert.match(L.miniSlide(junk), /^<svg viewBox="0 0 160 90"/, 'never throws')
+})
+
+test('deck-rail-previews: with no render here, every rail item has one sketch in the real thumbnail’s box, no words beyond its lines, and one quiet line says so', () => {
+  const f = fixture('done') as Fx, ids = (f.deck.order as string[]).filter(id => f.deck.slides[id])
+  const m = mount(f)   // no deck builder in this workspace: nothing to cut
+  m.click({ go: 'review' })
+  const h = m.app.innerHTML, items = railItems(h)
+  assert.deepEqual(items.map(x => x.id), ids)
+  for (const { id, body } of items) {
+    const x = f.deck.slides[id] as { title: string; section: string }
+    assert.equal((body.match(/<span class="pv\b/g) || []).length, 1, id + ': one preview')
+    assert.ok(body.startsWith(`<span class="pv drawn" data-drawn="${id}"`), id + ': the preview first')
+    const pv = /^<span class="pv drawn"[^>]*>([\s\S]*?)<\/span><span class="th-l">/.exec(body)![1]
+    assert.match(pv, /^<svg viewBox="0 0 160 90"[^>]*>[\s\S]*<\/svg>$/, id + ': the sketch, nothing else in the box')
+    // the button's words: the number and the one-line title, then the status line (status, section): nothing from the sketch
+    const st = (L as unknown as { STATUS: Record<string, { label: string }> }).STATUS[L.statusOf(x)].label
+    const want = [String(ids.indexOf(id) + 1).padStart(2, '0'), x.title || x.section, st].concat(x.title && x.section !== x.title ? [x.section] : [])
+    assert.deepEqual(textOf(body).map(t => t.replace(/&amp;/g, '&').replace(/&#39;/g, "'")), want, id)
+    assert.match(body, new RegExp(`^<span class="pv drawn" data-drawn="${id}" data-form="\\w+" data-tone="\\w+" title="[^"]+">`), id + ': its title only as a tooltip')
+  }
+  assert.ok(h.includes('<button class="thumb has-pv" data-slide="s01"'), 'the preview layout: 128px, the title on one line')
+  // the box is the real thumbnail's: .pv (16:9) in the 128px column; the svg fills it
+  assert.match(css, /\.thumb\.has-pv>span\{width:min\(100%,128px\)\}/)
+  assert.match(css, /(?:^|\n)\.pv\{position:relative;display:block;width:100%;aspect-ratio:16\/9;/)
+  assert.match(css, /\.pv\.drawn svg\{display:block;width:100%;height:100%\}/)
+  // dark and light, from the slide: the cover, the idea and the next step dark; the brief, the insight, the team on paper
+  const tone = (id: string) => new RegExp(`data-drawn="${id}" data-form="\\w+" data-tone="(\\w+)"`).exec(h)![1]
+  assert.deepEqual(['s01', 's02', 's03', 's04', 's05', 's06', 's07'].map(tone), ['dark', 'light', 'light', 'dark', 'light', 'light', 'dark'])
+  assert.ok(items[0].body.includes('<rect width="160" height="90" fill="#1B2430"/>') && items[2].body.includes('<rect width="160" height="90" fill="#FFFFFF"/>'))
+  assert.equal(new RegExp('data-drawn="s06" data-form="(\\w+)"').exec(h)![1], 'people', 'the team slide is its people')
+  // the quiet line, once, at the top of the rail, in plain words
+  const nav = /<nav class="frost rail" aria-label="Slides">([\s\S]*?)<\/nav>/.exec(h)![1]
+  assert.match(nav, /^<div class="u-row u-mb">[\s\S]*?<\/div><p class="rail-note" data-rail-note>Sketched previews: the finished slides can’t be shown here\.<\/p><button class="thumb/)
+  assert.equal((h.match(/data-rail-note/g) || []).length, 1)
+  assert.doesNotMatch(nav, /TBC|To confirm|render|deck\.html|middleware|fetch/i, 'no jargon')
+  assert.match(css, /\.rail-note\{margin:0 4px 4px;font-size:10px;line-height:1\.25;color:var\(--ink3\)\}/)
+  // the appendix is sketched too
+  m.click({ appendix: 'show' })
+  const ax = railItems(m.app.innerHTML).filter(x => /^a\d/.test(x.id))
+  assert.ok(ax.length > 0 && ax.every(x => x.body.includes('class="pv drawn"') && x.body.includes('data-tone="dark"')))
+})
+
+test('deck-rail-previews: the real render replaces each sketch in the same box; the quiet line shows on failure only, never while it asks, and a failure is not asked for in a loop', async () => {
+  const { f, ids } = thumbDone()
+  // the render comes: before it, sketches and no line (no flash); after it, the real boxes, the same button, and still no line
+  const ok = thumbPage(f, builtDeck(ids), { hold: true })
+  assert.equal(ok.m.app.innerHTML.includes('data-rail-note'), false, 'no line before the page knows whether a deck builder is here')
+  await settle()
+  ok.m.click({ go: 'review' })
+  await settle()
+  const before = ok.m.app.innerHTML
+  assert.ok(ok.asked.includes('deck.html'), 'it asked')
+  assert.equal(railItems(before).filter(x => x.body.startsWith(`<span class="pv drawn" data-drawn="${x.id}"`)).length, ids.length, 'a sketch while the render is on its way')
+  assert.equal(before.includes('data-rail-note'), false, 'no line while it asks')
+  ok.release()
+  await new Promise(r => setTimeout(r, 10))
+  const after = ok.m.app.innerHTML
+  assert.equal(after.includes('class="pv drawn"'), false, 'every sketch gave way')
+  assert.deepEqual(railItems(after).map(x => /^<span class="pv" data-pv="(\w+)"><\/span><span class="th-l">/.exec(x.body)?.[1]), ids, 'the real slide box in its place')
+  assert.deepEqual([...after.matchAll(/<button class="([^"]+)" data-slide=/g)].map(x => x[1]), [...before.matchAll(/<button class="([^"]+)" data-slide=/g)].map(x => x[1]), 'the same button and box: nothing moves')
+  assert.equal(after.includes('data-rail-note'), false, 'no line on success')
+  assert.ok(ok.io().seen.length === ids.length, 'and the real ones mount as before')
+  // the render fails: the line, once; asked for again once by the page drawing it, then no more until something changes
+  const bad = thumbPage(f, null)
+  await settle()
+  bad.m.click({ go: 'review' })
+  await new Promise(r => setTimeout(r, 10))
+  assert.equal((bad.m.app.innerHTML.match(/data-rail-note/g) || []).length, 1, 'the line, once the fetch failed')
+  // each draw the person causes may ask once more (the engine may have the file by now), as before; drawing the line itself asks once
+  // more and then stops: with nobody doing anything, the count stands still
+  const n = bad.asked.filter(a => a === 'deck.html').length
+  assert.ok(n >= 1)
+  await new Promise(r => setTimeout(r, 30))
+  assert.equal(bad.asked.filter(a => a === 'deck.html').length, n, 'no loop of asks')
+  bad.m.click({ slide: ids[1] })   // drawn again later: it may ask again (the engine may have the file by now); the line stays meanwhile
+  assert.equal((bad.m.app.innerHTML.match(/data-rail-note/g) || []).length, 1, 'the line does not flicker while it asks again')
 })
 
 // ── deck-booth (package 08): the same Booth as Brief and Research, its view following what is picked ──────────────
