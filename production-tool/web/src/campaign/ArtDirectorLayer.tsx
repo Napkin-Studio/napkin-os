@@ -115,7 +115,7 @@ export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick
         return (
           <div key={el.id} className="adc-box" data-set={id} style={{ left, top, width: el.width, height: el.height, transform: `scale(${view.zoom})` }}>
             <ArtDirectorCard title={masterLabel(doc, doc.format_sets[id]!.master)} sizes={sizes} counts={boardCounts(sizes, failed)}
-              stale={staleSizes(doc, els, id).length} selected={view.selectedIds.includes(el.id)} onOpen={() => campaignSheet.openDirector(id)} />
+              stale={staleSizes(doc, els, id).length} selected={view.selectedIds.includes(el.id)} onOpen={() => { void services.relay.log({ level: 'info', message: `Art Director: Open clicked on ${id} (set in document: ${!!doc.format_sets?.[id]}, sizes ${sizes.length})`, browser: navigator.userAgent.slice(0, 300) }).catch(() => undefined); campaignSheet.openDirector(id) }} />
           </div>
         )
       })}

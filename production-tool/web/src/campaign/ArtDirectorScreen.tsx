@@ -125,6 +125,26 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   // The top bar reads "› Canvas › Art Director" while this is open; Canvas closes it.
   useCanvasPage('Art Director', onClose)
 
+  // Temporary diagnostic (UAT 2026-12-06: the screen showed blank in one browser only): what was drawn, 1.5 s after it
+  // opened, to the relay's log. Remove once that is understood.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const r = (el: Element | null | undefined) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)] : null }
+      const at = (x: number, y: number) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 36)}` : null }
+      const ad = root.current
+      const info = {
+        inBody: !!ad && document.body.contains(ad), style: ad ? (() => { const c = getComputedStyle(ad); return [c.display, c.visibility, c.opacity, c.zIndex] })() : null,
+        screen: r(ad), stage: r(stageRef.current), pic: r(ad?.querySelector('.ad-pic')), booth: r(ad?.querySelector('.booth')),
+        centre: at(innerWidth / 2, innerHeight / 2), left: at(innerWidth * 0.3, innerHeight / 2),
+        thumbs: ad?.querySelectorAll('.ad-thumb').length ?? 0, win: [innerWidth, innerHeight, devicePixelRatio], sizes: sizes.length, list: list.length, cur: cur?.format.format_id ?? null,
+      }
+      void services.relay.log({ level: 'info', message: `Art Director opened: ${JSON.stringify(info)}`.slice(0, 2000), browser: navigator.userAgent.slice(0, 300) }).catch(() => undefined)
+    }, 1500)
+    return () => clearTimeout(t)
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // The stage's room: the picture is as large as fits beside the arrows.
   useLayoutEffect(() => {
     const el = stageRef.current
