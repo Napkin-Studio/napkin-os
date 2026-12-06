@@ -762,6 +762,7 @@ async function editPlaced(deps: SendDeps, sizeId: string, edit: (prev: Placement
     if (!s) return
     s.placed = edit(s.placed, ms.stack.id, s.plan?.relayout)
     s.checks = checksFor(s, set, x)
+    s.status = 'making' // composed again at once (sendSize names the job): never shown ready with its old picture
   }, action)
   return sendSize(deps, size.set_id, sizeId)
 }

@@ -78,7 +78,10 @@ export function SizeLayerStage({ ms, size, w, h, picked, onPick, onMoved }: {
       if (c && ctx) {
         if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph }
         if (live || scene.busy()) scene.draw(ctx as never, space, { w: pw, h: ph })
-        else ctx.clearRect(0, 0, pw, ph)
+        else {
+          ctx.setTransform(1, 0, 0, 1, 0, 0) // the renderer leaves its own scale set
+          ctx.clearRect(0, 0, pw, ph)
+        }
       }
       const o = overRef.current
       const octx = o?.getContext('2d')
