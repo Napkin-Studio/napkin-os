@@ -213,6 +213,21 @@ def _item(text: str, status: str) -> dict:
     return {"text": text, "status": status}
 
 
+def skipped_reason(stages: Path, step: str) -> str | None:
+    """The reason an optional step was skipped (``skipped.json``, written by run_deck), in words, or None. A skip stands only while the
+    stage files it was skipped on are unchanged (a gate retry re-runs the step), the same test run_deck makes."""
+    held = ((read_json(stages / "skipped.json") or {}).get("steps") or {}).get(step)
+    if not isinstance(held, dict) or not held.get("reason"):
+        return None
+    from . import run_deck   # late: run_deck is the heavy module and the key's one definition
+    try:
+        if held.get("key") != run_deck._skip_key(stages, step):
+            return None
+    except Exception:   # noqa: BLE001
+        return None
+    return str(held["reason"]).rstrip(".")
+
+
 def items_for(row: str, stages: Path, summary: dict | None, current: str | None, validation: dict | None, written: list[str]) -> list[dict]:
     """The content box of the running row: what is done, what is under way, what is still to come."""
     s = summary or {}
@@ -283,7 +298,10 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
     elif row == "copy":
         for key, fn, label in (("fit", "fit.json", "Fit judge"), ("e", "e_copy.json", "Copy"), ("red_team", "red_team.json", "Red team")):
             f = stage_file(stages, fn)
-            if f is None:
+            why = skipped_reason(stages, key)
+            if f is None and why:   # package 37: an optional step that finished with a visible skipped line is skipped, never still pending
+                out.append(_item(f"{label} · Skipped: {why}", "skipped"))
+            elif f is None:
                 out.append(_item({"fit": "Fit judge · does each headline's evidence hold it up", "e": "Copy · tighten long slides, narrow weak headlines",
                                   "red_team": "Red team · a skeptical buyer reads the deck"}[key], "now" if current == key else "pending"))
             elif key == "fit":

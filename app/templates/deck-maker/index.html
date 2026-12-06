@@ -2497,7 +2497,8 @@ var DeckLogic = (function () {
     var ids = presented(deck), k = 0;
     return items.map(function (it) {
       var text = String(it.text == null ? '' : it.text), cut = text.indexOf(' · ');
-      var st = it.status === 'done' || it.status === 'now' ? it.status : 'pending';
+      var skipped = it.status === 'skipped';   // an optional step that finished without its answer: done, not waiting, and says why
+      var st = skipped || it.status === 'done' || it.status === 'now' ? (skipped ? 'done' : it.status) : 'pending';
       if (failWord && st === 'now') st = 'failed';
       var row = { n: '', title: cut >= 0 ? text.slice(0, cut) : text, sub: cut >= 0 ? text.slice(cut + 3) : '', status: st, tail: false };
       if (copy.grid) {
@@ -2509,6 +2510,7 @@ var DeckLogic = (function () {
         } else row.tail = true;
       } else if (copy.numbered) row.n = pad2(++k);
       row.pill = st === 'failed' ? failWord : copy.pills[st === 'done' ? 0 : st === 'now' ? 1 : 2];
+      if (skipped) row.pill = 'Skipped';
       return row;
     });
   }

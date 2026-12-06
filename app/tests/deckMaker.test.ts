@@ -1553,6 +1553,17 @@ test('runView: each fixture is the view its name says, and junk never throws', (
   }
 })
 
+test('runView: a skipped optional step shows Skipped and its reason in the copy row, not as waiting', () => {
+  const run = { state: 'building', stage: 'copy', gate: null, agent: { key: 'copy', activity: 'write', step_index: 4, step_total: 6 }, stages: [
+    { id: 'copy', name: 'Slide copy', sub: 'Writing', status: 'now', items: [
+      { text: 'Fit judge \u00b7 Skipped: The check that each headline holds got no answer after retrying', status: 'skipped' },
+      { text: 'Copy \u00b7 tighten long slides', status: 'now' }, { text: 'Red team \u00b7 a skeptical buyer reads the deck', status: 'pending' }] }] }
+  const r = L.runView(run, null)
+  assert.deepEqual(plain(r.items.map(x => [x.title, x.sub, x.status, x.pill])), [
+    ['Fit judge', 'Skipped: The check that each headline holds got no answer after retrying', 'done', 'Skipped'],
+    ['Copy', 'tighten long slides', 'now', 'Writing now'], ['Red team', 'a skeptical buyer reads the deck', 'pending', 'Waiting']])
+})
+
 test('runView: the running stage\'s items are the content box rows, split at " · ", in the stage\'s words', () => {
   const r = L.runView(fixture('reading').run, null)
   assert.deepEqual(plain([r.title, r.head]), ['Reading your inputs', 'What it is reading'])
