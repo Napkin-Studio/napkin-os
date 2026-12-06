@@ -56,6 +56,7 @@ import cutdowns
 import delayer
 import docread
 import editplan
+import layerread
 import pictures
 import sizeplan
 import soften
@@ -3022,8 +3023,10 @@ class Relay:
                             _layerCopies=None, _layerMade=None)
 
     def _run_layer_read(self, job: dict) -> dict:
-        """The read step (input.delayer.step read): a finished split's layers named by rule (delayer.PassthroughReader).
-        Free: no provider, nothing counted. Job.layers is the split with read and read_by."""
+        """The read step (input.delayer.step read): Rhea names a finished split's layers, sets their kinds and reads their
+        words (layerread.py, layer_read.v1), or the rules when the agency has Claude off, the relay has no model, or the call
+        fails (said so, with what it spent). Free: no provider, nothing counted; Claude's cost is booked on the job. The
+        job always completes: Job.layers is the split with read and read_by."""
         saved = self._save(job, state="submitting", _queue="r")
         if saved is None:
             return self._reload(job)
@@ -3031,8 +3034,35 @@ class Relay:
         if split is None:
             return self._fail(saved, "invalid_input", READ_NO_SPLIT, paid=False, refund=True)
         result = split["layers"]
-        layers = {**result, **delayer.PassthroughReader().read(result)}
-        return self._finish(saved, "completed", layers=layers, outputs=[], kind="generated", paid=False)
+        claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
+        reader = layerread.make(self.director) if claude else layerread.RulesReader()
+        self._use_director_config(self.director)
+        start = self.clock()
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        try:
+            out = dict(reader.read(req, result, self._out_bytes, effort=self._effort("layer_read"), room_s=self._room()))
+        except Exception as e:  # never fails the job: the split's own names stay
+            log.exception("layer read of %s failed", saved["jobId"])
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(reader, "model", None))
+            reader = layerread.RulesReader()
+            out = dict(reader.read(req, result, why=f"Rhea could not read the layers ({type(e).__name__}), so they keep "
+                                                    "the names the split gave them."))
+        latency = out.pop("_latencyMs", None) or int((self.clock() - start) * 1000)
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(reader, "model", "unknown")
+        self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="delayer", step="read", model=model,
+                       promptVersion=getattr(reader, "prompt_version", None), latencyMs=latency, usage=usage)
+        layers = {**result, "read": out["read"], "read_by": out["read_by"]}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/layers", layers)
+        if errors:
+            layers = {**result, **{k: v for k, v in layerread.RulesReader().read(req, result).items() if k in ("read", "read_by")}}
+            log.error("job %s: the read did not match its schema (%s); the rules' read stands", saved["jobId"], errors[0])
+        block = {"model": model, "promptVersion": layerread.PROMPT_VERSION,
+                 "output": {"layers": len(layers["read"]), "text": sum(r["kind"] == "text" for r in layers["read"]),
+                            "by": layers["read_by"], **({"repeats": out["repeats"]} if out.get("repeats") else {})},
+                 "rationale": (out.get("rationale") or "")[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", layers=layers, director=block, outputs=[], kind="generated", paid=False)
 
     @staticmethod
     def _extend_plan(inp: dict, data: bytes) -> dict:
