@@ -255,3 +255,10 @@ def test_the_recorded_fizzwell_deck_puts_r20_on_the_needs_a_person_list(monkeypa
     assert [f["message"].split(":")[0] for f in errs] == ["r20"]
     assert "needs_person" not in [deck["slides"][x].get("role") for x in deck["order"]], "the list is never a slide in the client's file"
     assert need[0]["text"] in (out / "working_notes.md").read_text()
+    # package 36: coverage.json no longer calls r20 answered (a slide cites it, none carries its line): it is held, listed, and counted open
+    assert listed[0]["text"].startswith("Held: ") and "TBC" not in listed[0]["text"]
+    cov = json.loads((out / "coverage.json").read_text())
+    row = next(r for r in cov["rows"] if r["id"] == "r20")
+    assert row["status"] == "held" and row["line"] == R20_LINE and row["slides"] == []
+    assert cov["open"] == sum(1 for r in cov["rows"] if r["status"] in ("unanswered", "held"))
+    assert "r20 (message)" in (out / "working_notes.md").read_text()
