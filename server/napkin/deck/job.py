@@ -50,6 +50,26 @@ PAYLOAD = ("deck", "validation", "evidence", "report", "exports", "qa", "repair"
 POLL = 1.0
 MAX_WAIT = 3600.0
 UNFINISHED = ("queued", "running")
+#: Waits between tries of an engine call that got no answer or a 5xx (the last repeats), and how long each kind of call keeps trying:
+#: a start for two minutes, a poll for ten (an engine deploy or restart takes a minute or two; its segment's own limit is an hour), a stop
+#: for two.
+RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
+START_WINDOW = 120.0
+POLL_WINDOW = 600.0
+STOP_WINDOW = 120.0
+#: After a person stops the job: how long it goes on reading the engine until the segment has stopped (the model call under way ends at
+#: its own timeout, 600 s at most), and the wait between those reads.
+STOP_WAIT = 900.0
+STOP_POLL = 1.0
+#: Engine error kinds trying again cannot fix: the deck reached its spending limit (a person approves more spend first).
+NOT_RETRYABLE = ("cost_cap",)
+RUNNER_FAILED = "The deck job stopped on an unexpected error. Build the deck again: it picks up from the last finished step."
+
+
+def stopped(view: dict) -> bool:
+    """The engine's run ended because a person stopped it (POST /cancel): failed, with ``error.kind`` stopped."""
+    e = view.get("error") or (view.get("run") or {}).get("error") or {}
+    return view.get("state") == "failed" and isinstance(e, dict) and e.get("kind") == "stopped"
 
 
 def diff(old, new):
@@ -94,6 +114,7 @@ class DeckJob:
         self.seq = 0
         self.engine_state, self.run_stage, self.mode, self.notices = None, None, None, []
         self.held = None
+        self.stop_deadline = None   # set by cancel(): how long the job goes on reading the engine while the segment stops
         self.thread = threading.Thread(target=self._run, name=f"{task}-{jid}", daemon=True)
 
     # -- the worker ----------------------------------------------------------------
@@ -101,72 +122,130 @@ class DeckJob:
         self.thread.start()
 
     def cancel(self) -> bool:
-        """A person stopped the job: `cancelled` at once. What it already sent stays. The engine's own segment cannot be stopped from
-        here: it finishes, and its stage outputs are in its cache for the next call."""
+        """A person stopped the job: `cancelled` at once (it no longer holds the document). The engine is asked to stop the segment at its
+        next safe point (POST /cancel/<doc>): what it wrote stays in its cache, and the job goes on reading the engine until the segment has
+        stopped, so the document's run ends as the engine says (failed, ``error.kind`` stopped, retryable) and never stays Building."""
         with self.lock:
             if self.state not in UNFINISHED:
                 return False
             self.state, self.finished_at = "cancelled", iso()
+            self.stop_deadline = time.monotonic() + STOP_WAIT
             self.caps.jobs.stop()
-        log.info("%s %s cancelled; the engine's segment goes on and its output stays in the engine's cache", self.task, self.id)
+        threading.Thread(target=self.stop_engine, name=f"{self.task}-{self.id}-stop", daemon=True).start()   # the reply does not wait on the engine
+        log.info("%s %s cancelled; the engine is asked to stop the segment at its next safe point", self.task, self.id)
+        return True
+
+    def stop_engine(self) -> bool:
+        """POST /cancel/<doc>, tried again on a transient error; False when the engine could not be told (it is logged)."""
+        try:
+            view = self._ask(lambda: self.port.cancel(self.doc), STOP_WINDOW)
+        except eng.EngineError as e:
+            log.warning("%s %s: the engine could not be asked to stop: %s %s", self.task, self.id, e.etype, e.message)
+            return False
+        if isinstance(view, dict) and isinstance(view.get("run"), dict):
+            self._take(view)
         return True
 
     def _cancelled(self) -> bool:
         return self.state == "cancelled"
+
+    # -- talking to the engine: transient errors are asked again, with backoff ---------------------------------------
+    def _ask(self, call, window: float):
+        """``call()`` until it answers, a refusal (4xx), or ``window`` seconds of transient errors (no answer, a timeout, a 5xx: the engine
+        being deployed or restarted, a load balancer's 502). The waits grow (RETRY_DELAYS) and the last one repeats."""
+        deadline, n = time.monotonic() + window, 0
+        while True:
+            try:
+                return call()
+            except eng.EngineError as e:
+                if not e.transient or time.monotonic() >= deadline:
+                    raise
+                wait = RETRY_DELAYS[min(n, len(RETRY_DELAYS) - 1)]
+                n += 1
+                log.warning("%s %s: the deck engine did not answer (%s, HTTP %s); asking again in %.0f s", self.task, self.id, e.etype, e.status, wait)
+                time.sleep(wait)
+
+    def _begin(self) -> tuple[dict, bool]:
+        """POST /run; a 409 job_state (the engine already builds this document: another tab's job, a job the middleware lost in a restart,
+        or a start whose answer was lost and asked again) is not a failure: the job attaches to that build and reads it. -> (view, attached)."""
+        try:
+            return self._ask(lambda: self.port.start(self.body), START_WINDOW), False
+        except eng.EngineError as e:
+            if e.status == 409 and e.etype == "job_state":
+                log.info("%s %s: the engine already builds %s; attaching to that build", self.task, self.id, self.doc)
+                return self._ask(lambda: self.port.poll(self.doc), POLL_WINDOW), True
+            raise
 
     def _run(self):
         with self.lock:
             if self._cancelled():
                 return
             self.state = "running"
+        view = None
         try:
-            view = self.port.start(self.body)
+            view, attached = self._begin()
             self._take(view)
+            starts = 1
             deadline = time.monotonic() + MAX_WAIT
-            while view["state"] == "building":
-                if self._cancelled():
-                    return
-                if time.monotonic() > deadline:
-                    raise eng.EngineError(0, "engine_timeout", "the deck engine took too long to finish this stage")
-                time.sleep(POLL)
-                view = self.port.poll(self.doc)
-                self._take(view)
+            while True:
+                while view["state"] == "building":
+                    if time.monotonic() > deadline:
+                        raise eng.EngineError(0, "engine_timeout", "the deck engine took too long to finish this stage")
+                    if self._cancelled() and time.monotonic() > (self.stop_deadline or 0):
+                        return   # stopped, and the engine never said its segment ended: nothing more is written
+                    time.sleep(max(POLL, STOP_POLL) if self._cancelled() else POLL)
+                    view = self._ask(lambda: self.port.poll(self.doc), POLL_WINDOW)
+                    self._take(view)
+                # attached to a build a person stopped: this job's own build starts now, from what that one wrote (once)
+                if attached and not self._cancelled() and stopped(view) and starts < 2:
+                    view, attached = self._begin()
+                    starts += 1
+                    self._take(view)
+                    continue
+                break
             with self.lock:
                 if self._cancelled():
                     return
                 if view["state"] == "failed":
                     e = view.get("error") or (view.get("run") or {}).get("error") or {}
-                    self.state, self.error = "failed", {"type": "engine", "message": str(e.get("message") or "the deck engine stopped")}
+                    self.state, self.error = "failed", {"type": str(e.get("kind") or "engine"), "message": str(e.get("message") or "the deck engine stopped")}
                 else:
                     self.state = "done"
                 self.finished_at = iso()
         except eng.EngineError as e:
-            self._fail(e.etype, e.message)
+            if self._cancelled():
+                return
+            # Never a 'failed' written while the engine may still build this document: with its last answer 'building', the job ends
+            # failed (it says so) and the run keeps the engine's own state; building again attaches to the build (409 job_state).
+            self._fail(e.etype, e.message, run=not (view and view.get("state") == "building"))
         except Abandoned:
             return
         except Exception as e:  # noqa: BLE001 - the runner itself: the job still ends, and says so
             if self._cancelled():
                 return
             log.error("%s %s runner failed: %s\n%s", self.task, self.id, e, traceback.format_exc())
-            self._fail("internal", f"the deck job's runner failed ({type(e).__name__})")
+            self._fail("internal", RUNNER_FAILED, run=not (view and view.get("state") == "building"))
 
-    def _fail(self, etype: str, message: str):
-        """The engine failed or could not be read: the run is failed with the same message, as a change, so the screens say so."""
+    def _fail(self, etype: str, message: str, run: bool = True):
+        """The engine failed or could not be read: the run is failed with the same message, as a change, so the screens say so. With
+        ``run`` false (the engine's last answer was 'building') only the job fails: the document keeps the engine's own state."""
         with self.lock:
             if self._cancelled():
                 return
-            old = self.W.get("run") if isinstance(self.W.get("run"), dict) else {}
-            row = old.get("stage") or "inputs"
-            stages = []
-            for s in old.get("stages") or []:
-                s = dict(s)
-                if s.get("id") == row and s.get("status") == "now":
-                    s["status"], s["sub"] = "failed", "Stopped"
-                stages.append(s)
-            key = ROW_AGENT.get(row) or (old.get("agent") or {}).get("key") or "deck"   # the agent of the row that failed (acceptance A45)
-            run = {"state": "failed", "stage": row, "stages": stages or None, "gate": None, "error": {"stage": row, "message": message, "retryable": True},
-                   "agent": {"key": key, "activity": "error"}}
-            self._add({k: v for k, v in run.items() if v is not None or k == "gate"}, {}, f"the engine failed: {message}")
+            if run:
+                old = self.W.get("run") if isinstance(self.W.get("run"), dict) else {}
+                row = old.get("stage") or "inputs"
+                stages = []
+                for s in old.get("stages") or []:
+                    s = dict(s)
+                    if s.get("id") == row and s.get("status") == "now":
+                        s["status"], s["sub"] = "failed", "Stopped"
+                    stages.append(s)
+                key = ROW_AGENT.get(row) or (old.get("agent") or {}).get("key") or "deck"   # the agent of the row that failed (acceptance A45)
+                retry = etype not in NOT_RETRYABLE   # a spending-limit stop is not fixed by trying again: a person approves more spend
+                run_patch = {"state": "failed", "stage": row, "stages": stages or None, "gate": None,
+                             "error": {"stage": row, "message": message, "retryable": retry}, "agent": {"key": key, "activity": "error"}}
+                self._add({k: v for k, v in run_patch.items() if v is not None or k == "gate"}, {}, f"the engine failed: {message}")
             self.state, self.error, self.finished_at = "failed", {"type": etype, "message": message}, iso()
 
     # -- what the engine said, as a change ---------------------------------------------

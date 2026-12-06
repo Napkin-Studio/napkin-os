@@ -89,6 +89,9 @@ def deck_data(approvals=None):
 @pytest.fixture
 def deck(tmp_path, monkeypatch):
     monkeypatch.setattr(deck_job, "POLL", 0)
+    monkeypatch.setattr(deck_job, "RETRY_DELAYS", (0.01,))   # a transient engine error is asked again (test_deck_robust): briefly here
+    monkeypatch.setattr(deck_job, "START_WINDOW", 0.2)
+    monkeypatch.setattr(deck_job, "POLL_WINDOW", 0.2)
     s = Server(tmp_path, settings_kw={"deck_engine_url": "http://deck.test"})
     yield s
     s.stop()
@@ -246,7 +249,8 @@ def test_a_repeated_poll_of_a_finished_job_changes_nothing(deck, monkeypatch):
 
 @pytest.mark.parametrize("fake_kw,message", [
     ({"post_status": 500, "post_body": {"error": {"type": "model_down", "message": "the model said no"}}}, "the model said no"),
-    ({"post_status": 409, "post_body": {"error": {"type": "job_state", "message": "a run is already going (other)"}}}, "a run is already going"),
+    # a 409 job_state is no longer a failure: the job attaches to the build under way (test_deck_robust); another refusal still fails
+    ({"post_status": 409, "post_body": {"error": {"type": "storyline_changed", "message": "The storyline changed since you edited it"}}}, "storyline changed"),
     ({"post_status": 200, "post_body": {"hello": "world"}}, "not a run"),
 ])
 def test_an_engine_that_fails_ends_the_job_failed_with_its_message_and_the_run_failed_too(deck, monkeypatch, fake_kw, message):
@@ -321,6 +325,8 @@ def test_the_task_says_plainly_when_there_is_no_prompt_or_no_engine(deck, tmp_pa
 
 
 def test_a_cancelled_job_stops_and_says_what_stays(deck, monkeypatch):
+    monkeypatch.setattr(deck_job, "STOP_WAIT", 0.5)   # this stub never stops building: the job reads it for half a second, then lets go
+    monkeypatch.setattr(deck_job, "STOP_POLL", 0.05)
     hold = threading.Event()
     use(monkeypatch, FakeEngine(view("building"), view("building"), hold=hold))
     host = Host(data=deck_data(), schema=SCHEMA)
