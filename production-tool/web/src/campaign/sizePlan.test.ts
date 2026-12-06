@@ -310,7 +310,7 @@ describe('a finished poster as the master (owner, UAT 2026-12-06)', () => {
     const made = size(3, { method: 'regenerate', status: 'ready', plate: sha('3'), asset: sha('4') })
     const { sent, deps } = harness([made, size(2, { ...OOH, method: 'regenerate' })])
     await sendSize(deps, SET.id, ID(2))
-    const resize = sent[0].input.resize as Record<string, unknown>
+    const resize = sent[0].input.resize as unknown as Record<string, unknown>
     expect(resize.look).toBeUndefined()
     expect(sent[0].input.image?.sha256).toBe(sha('5'))
   })
