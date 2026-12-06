@@ -2034,12 +2034,33 @@ var DeckLogic = (function () {
     return rows;
   }
 
-  /** The documents a person attached, as a name list: inputs.documents, else the document's materials. */
+  /**
+   * Package 58: the attached files the deck can read here. The host keeps an attached file as an asset and never hands its bytes to the
+   * build, so a plain-text file's text is kept with its entry (inputs.documents[].text) and goes to the engine as a source. Other files
+   * (PDF, Word, PowerPoint, pictures) are listed but not read; Start says so. DOC_TEXT_MAX caps one file's text in the document.
+   */
+  var DOC_TEXT_MAX = 120000;
+  function isTextDoc(name, type) {
+    return /\.(txt|text|md|markdown|csv)$/i.test(String(name || '')) || /^text\/(plain|markdown|x-markdown|csv)\b/i.test(String(type || ''));
+  }
+  /** One inputs.documents entry: { name, text } when the text is there and within the cap, else { name } (listed, not read). */
+  function docEntry(name, text) {
+    var t = typeof text === 'string' ? text.replace(/^﻿/, '').replace(/\r\n?/g, '\n') : '';
+    return t.trim() && t.length <= DOC_TEXT_MAX ? { name: String(name), text: t } : { name: String(name) };
+  }
+  /** True when the deck reads this attached document (its text is kept with it). */
+  function docRead(x) { return !!(isObj(x) && typeof x.text === 'string' && x.text.trim()); }
+
+  /** The documents a person attached, as a name list: inputs.documents, else the document's materials. A kept text stays with its entry. */
   function documentsOf(data) {
     var inp = (data && data.inputs) || {};
     var list = Array.isArray(inp.documents) ? inp.documents : [];
     var out = list.map(function (x) {
-      return typeof x === 'string' ? { name: x } : (isObj(x) && x.name ? { name: String(x.name), pages: x.pages } : null);
+      if (typeof x === 'string') return { name: x };
+      if (!(isObj(x) && x.name)) return null;
+      var o = { name: String(x.name), pages: x.pages };
+      if (docRead(x)) o.text = x.text;
+      return o;
     }).filter(Boolean);
     if (!out.length && isObj(data && data.materials)) {
       Object.keys(data.materials).forEach(function (k) {
@@ -2073,7 +2094,8 @@ var DeckLogic = (function () {
     var prompt = hasPrompt == null ? (bf.tier === 'prompt' || bf.tier === 'prompt+documents') : !!hasPrompt;
     var parts = [];
     if (prompt) parts.push('your prompt');
-    if (docs.length) parts.push(docs.length + (docs.length === 1 ? ' document' : ' documents'));
+    // package 58: the line names the documents (up to three), so a person sees which file the deck read
+    if (docs.length) parts.push(docs.length + (docs.length === 1 ? ' document' : ' documents') + (docs.length <= 3 ? ' (' + docs.join(', ') + ')' : ''));
     if (bf.brief) parts.push('the brief');
     if (bf.research) parts.push('the research');
     if (bf.production) parts.push('the Production project');
@@ -3673,7 +3695,7 @@ var DeckLogic = (function () {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -4713,7 +4735,10 @@ var DeckBooth = (function () {
     }
     var hasText = !!String(text).trim();
     var docList = docs.length ? docs.map(function (x) {
-      return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') + '</div></div>';
+      return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') +
+        // package 58: only a plain-text file's words reach the deck here; any other file is listed, and Start says it is not read
+        (L.docRead(x) ? '' : '<div class="note" data-doc-unread>' + (L.isTextDoc(x.name) ? 'The deck cannot read this copy. Attach the file again and its words go in.'
+          : 'The deck cannot read this file yet. Attach it as a .txt or .md file, or paste what matters into the prompt.') + '</div>') + '</div></div>';
     }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
     return '<main class="start"><div>' +
       '<div class="eyebrow">New deck</div>' +
@@ -7277,7 +7302,17 @@ var DeckBooth = (function () {
     if (id === 'ptext' || id === 'client' || id === 'project') syncChips();   // package 39: the chips follow the line as it is typed
   });
 
-  // Attach files: the host stores each one as an asset; the list is written to inputs.documents.
+  /** Package 58: a plain-text file's words, from the bytes already read (UTF-8), or '' when it is not text or cannot be decoded here. */
+  function attachedText(f, buf) {
+    if (!L.isTextDoc(f && f.name, f && f.type)) return Promise.resolve('');
+    if (typeof TextDecoder === 'function') {
+      try { return Promise.resolve(new TextDecoder('utf-8').decode(new Uint8Array(buf))); } catch (e) { /* fall through to File.text */ }
+    }
+    return f && typeof f.text === 'function' ? Promise.resolve(f.text()).catch(function () { return ''; }) : Promise.resolve('');
+  }
+
+  // Attach files: the host stores each one as an asset; the list is written to inputs.documents. The host never hands an asset's bytes to
+  // the build (crates/napkin-host ops/read.rs clan_context_for_agent), so a plain-text file's words are kept with its entry for the engine.
   document.addEventListener('change', function (e) {
     var el = e.target;
     if (!el || el.id !== 'attach') return;
@@ -7287,13 +7322,21 @@ var DeckBooth = (function () {
     var have = L.documentsOf(d().raw), added = [], failed = [];
     // Each file is tried on its own: one that fails does not drop the ones that went in.
     files.reduce(function (p, f) {
-      return p.then(function () { return f.arrayBuffer(); }).then(function (buf) { return window.clan.uploadAsset(f.name, buf, 'human'); })
+      var bytes = null;
+      return p.then(function () { return f.arrayBuffer(); }).then(function (buf) { bytes = buf; return window.clan.uploadAsset(f.name, buf, 'human'); })
         .then(function (res) {
           if (res && (res.ok === false || res.error)) throw new Error('refused');
-          added.push({ name: f.name });
+          return attachedText(f, bytes).then(function (text) { added.push(L.docEntry(f.name, text)); });
         }).catch(function () { failed.push(f.name); });
     }, Promise.resolve()).then(function () {
-      var done = added.length ? put({ inputs: { documents: have.map(function (x) { return { name: x.name, pages: x.pages }; }).concat(added) } }, 'attach documents', added.length + ' file(s)') : null;
+      // A file attached again under the same name replaces its entry (and its kept text); the others keep theirs.
+      var names = added.map(function (x) { return x.name; });
+      var kept = have.filter(function (x) { return names.indexOf(x.name) < 0; }).map(function (x) {
+        var o = { name: x.name, pages: x.pages };
+        if (L.docRead(x)) o.text = x.text;
+        return o;
+      });
+      var done = added.length ? put({ inputs: { documents: kept.concat(added) } }, 'attach documents', added.length + ' file(s)') : null;
       // Clear the input so choosing the failed files again does not re-upload the ones that went in.
       try { el.value = ''; } catch (e) { /* read-only in some hosts */ }
       if (failed.length) toast((added.length ? added.length + ' attached. ' : '') + 'Could not attach: ' + failed.join(', ') + '.');

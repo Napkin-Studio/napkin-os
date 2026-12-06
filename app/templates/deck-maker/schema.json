@@ -93,7 +93,7 @@
         },
         "documents": {
           "type": "array",
-          "description": "The files the person attached (display list).",
+          "description": "The files the person attached. A plain-text file (.txt, .md, .csv) keeps its words in text: the build sends them to the engine as a source (the host does not hand an attached file's bytes to the build). Any other file is listed and not read.",
           "items": {
             "type": "object",
             "required": [
@@ -105,6 +105,11 @@
               },
               "pages": {
                 "type": "integer"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 120000,
+                "description": "The file's words (UTF-8), kept so the deck can read it as a source."
               }
             }
           }
