@@ -1854,6 +1854,48 @@ def _person_storyline(S: list) -> bool:
     return any(x.get("beat_kept") or x.get("type") == "person_beat" for x in S)
 
 
+#: How many of the client's asks the closing slide itself carries under the ten-slide target (the rest wait with the client-asks list).
+CLOSE_ASKS = 2
+_GENERIC_ASK = re.compile(r"(?i)^\s*answer the\b.*\bopen\b")
+
+
+def fold_asks(story: list, qs: list, date: str | None) -> bool:
+    """The close (next_step) carries the client's first CLOSE_ASKS asks as its rows, in place of the generic 'Answer the questions the brief
+    leaves open' line; a stated decision date stays as its own row. Its note no longer cites an appendix list (under the ten-slide target
+    there is none): with no date in the inputs it gives the presenter the question to ask. Returns True when it changed the close."""
+    ask = next((x for x in story if x["type"] == "next_step"), None)
+    if ask is None or not qs:
+        return False
+    from .finish import DECISION_ASK   # noqa: PLC0415
+    bl = next((b for b in ask["blocks"] if b.get("kind") == "bullets"), None)
+    if bl is None:
+        bl = {"kind": "bullets", "items": []}
+        ask["blocks"] = ask["blocks"] + [bl]
+    rows = [i for i in bl.get("items") or [] if not (isinstance(i, dict) and _GENERIC_ASK.match(str(i.get("text") or "")))]
+    key = lambda t: re.sub(r"\W+", " ", str(t).lower()).strip()   # noqa: E731
+    from .validate import _texts   # noqa: PLC0415
+    have = {key(t) for x in story for t, _ in _texts(x)}   # an ask a presented slide already says (the brief's open questions) is not said twice
+    room = spec.lean_budget("next_step")["body"]   # the lean budget is a hard rule on presented slides (owner decision 10): asks fit within it
+    used = sum(len(str(t).split()) for t, _ in _texts({**ask, "blocks": [b for b in ask["blocks"] if b is not bl] + [{**bl, "items": rows}]})[1:])
+    top = []
+    for q in qs:
+        n = len(str(q).split())
+        if len(top) < CLOSE_ASKS and not any(key(q) in h for h in have) and used + n <= room:
+            top.append(q)
+            used += n
+    if not top:
+        return False
+    bl["items"] = [{"text": q, "basis": "meta"} for q in top] + rows
+    if not date:
+        note = ("No decision date in the inputs: it is asked on this slide." if DECISION_ASK in top else
+                f"No decision date in the inputs: ask it in the room (“{DECISION_ASK}”), never shown as a blank.")
+    else:
+        note = ""
+    ask["notes"] = "\n\n".join(x for x in [re.sub(r"No decision date in the inputs: it is asked for in the appendix list, never shown as a blank\.\s*", "",
+                                                     str(ask.get("notes") or "")).strip(), note] if x)
+    return True
+
+
 def _close_pitch(story: list, backup: list, supply: list, fin: dict | None, asks: list | None, date: str | None) -> list:
     """The end of a pitch's arrangement: the client's asks as one appendix list, the 'To supply' part, and the Appendix divider before
     the backup. ``supply``: the placeholder slides that wait for a person."""
@@ -1871,6 +1913,8 @@ def _close_pitch(story: list, backup: list, supply: list, fin: dict | None, asks
                                                             + ("\nAlso:\n" + "\n".join(f"- {q}" for q in rest) if rest else ""))
             asks_slide["role"] = "client_asks"
             fin["client_asks"] = len(qs)
+            if spec.RESERVE:   # the ten-slide target holds the list as data: the close itself asks the first two, so it is never near-empty
+                fold_asks(story, qs, date)
     if not backup and not supply and asks_slide is None:
         return story
     divider = _slide("appendix", "Appendix", [{"kind": "text", "text": "Backup for questions: everything this presentation rests on."}], status="from_source")

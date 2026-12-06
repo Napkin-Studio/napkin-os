@@ -604,3 +604,47 @@ def test_a_slide_of_only_to_supply_cards_waits_in_the_reserve_and_says_what_it_n
     d = {"meta": {"present": {}}, "order": ["s01"], "slides": {"s01": S[0]}, "reserve": items, "scoring": deck2["scoring"][:1]}
     assemble._criteria_needs(d)
     assert d["meta"]["needs_you"][0]["kind"] == "criterion" and "supply two transport campaigns" in d["meta"]["needs_you"][0]["text"]
+
+
+# ---------------------------------------------------------------- package 5: the closing slide asks the first two things itself
+
+def test_the_close_carries_the_first_two_client_asks_and_no_stale_appendix_note(cap_on, monkeypatch):
+    """Under the reserve the client-asks list is data, so the close said only 'answer the questions the brief leaves open' and its note
+    cited an appendix list that no longer exists (a judge: 'a vague answer-the-questions close'). Now the close carries the first two
+    asks (the rest wait with the list), keeps a stated date as its own row, and its note says where the decision date is asked."""
+    from deck import finish
+    monkeypatch.setattr(spec, "FINISH", True)
+    deck = _build()
+    close = next(deck["slides"][x] for x in _presented(deck) if deck["slides"][x]["type"] == "next_step")
+    asks = next(it for it in deck["reserve"] if it["held"] == "client_asks")["slide"]["blocks"][0]["items"]
+    rows = next(b for b in close["blocks"] if b["kind"] == "bullets")
+    texts = [i["text"] for i in rows["items"]]
+    said = {t for x in _presented(deck) if deck["slides"][x] is not close for t, _ in validate._texts(deck["slides"][x])}
+    folded = [t for t in texts if t in {i["text"] for i in asks}]
+    assert folded and len(folded) <= assemble.CLOSE_ASKS and not [t for t in folded if any(t in x for x in said)]   # never one a slide already says
+    assert folded == [i["text"] for i in asks if i["text"] in folded]   # in the list's order
+    assert validate.words(close) <= spec.lean_budget("next_step")["body"]   # within the lean budget (owner decision 10)
+    assert not [t for t in texts if assemble._GENERIC_ASK.match(t)]
+    assert "appendix list" not in close["notes"]
+    assert finish.DECISION_ASK in close["notes"] or "asked on this slide" in close["notes"] or any(t.startswith("A decision by") for t in texts)
+    assert not [f for f in validate.run(deck, _inp()) if f["slide"] == deck["order"][deck["order"].index(next(x for x in deck["order"] if deck["slides"][x] is close))]
+                and f["level"] == "error"]
+    monkeypatch.setattr(spec, "RESERVE", False)   # without the reserve the list is an appendix slide: the close is as it was
+    old = _build()
+    oc = next(old["slides"][x] for x in old["order"] if old["slides"][x]["type"] == "next_step")
+    assert "appendix list" in oc["notes"] and not [i for b in oc["blocks"] for i in b.get("items") or [] if i.get("text") in {a["text"] for a in asks}]
+
+
+def test_fold_asks_keeps_a_stated_date_and_says_it_once():
+    story = [{"type": "next_step", "title": "Agree", "blocks": finish_blocks("2 March"), "notes": ""},
+             {"type": "questions", "title": "Q", "blocks": [{"kind": "bullets", "items": [{"text": "The brief contradicts itself. Is the budget 380k or 450k?"}]}]}]
+    assert assemble.fold_asks(story, ["Is the budget 380k or 450k?", "Does Biscuit stay?", "Who decides?", "A third?"], "2 March")
+    items = [i["text"] for i in story[0]["blocks"][1]["items"]]
+    assert items == ["Does Biscuit stay?", "Who decides?", "A decision by 2 March."] and story[0]["notes"] == ""   # said once, two at most
+    long = [{"type": "next_step", "title": "Agree", "blocks": finish_blocks(None), "notes": ""}]
+    assert not assemble.fold_asks(long, [" ".join(["word"] * 40) + "?"], None)   # an ask past the lean budget is not folded
+
+
+def finish_blocks(date):
+    from deck import finish
+    return finish.close_blocks("You do the love", date, True)
