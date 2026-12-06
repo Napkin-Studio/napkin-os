@@ -219,6 +219,10 @@
             }
           }
         },
+        "stop_at_every_step": {
+          "type": "boolean",
+          "description": "Stop at every step (owner decision 2026-12-05): true holds the build at the storyline, the territory and the idea for the person. False or absent: the person approves the storyline and the deck builder may pick the territory and the idea itself when the choice is clear (run.auto says which and why). Written by the Start switch; build_deck sends it to the engine unchanged."
+        },
         "text_mode": {
           "enum": [
             "condense",
@@ -1049,6 +1053,59 @@
             "live"
           ],
           "description": "deck-gate-edits (engine-owned): how the engine runs this deck. On a replay, Retry and Build the work around my idea are off: they need a live run (owner, 2026-11-29)."
+        },
+        "auto": {
+          "type": "object",
+          "description": "The straight-through run (engine-owned, deck/autopick.py): the gates the engine passed by itself and why. History says each as chosen by the deck builder. Empty or absent when it passed none.",
+          "properties": {
+            "skipped": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "territories",
+                  "idea"
+                ]
+              }
+            },
+            "approvals": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string"
+                  },
+                  "who": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string"
+                  },
+                  "picked": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "said": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },

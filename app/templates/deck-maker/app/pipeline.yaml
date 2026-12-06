@@ -19,6 +19,7 @@ tasks:
     stages: [build]
     reads:
       - inputs.prompt (client, project, agency, text), inputs.kind and inputs.format
+      - inputs.stop_at_every_step, which the person wrote: sent to the engine unchanged (absent, the engine may pass the territory and idea sign-offs itself when its choice is clear)
       - run.approvals, which the person wrote: a gate goes on only when its approval is there and the stage output it covers already existed
     never:
       - writes run.approvals, run.decisions or run.gate_requests (the person's)

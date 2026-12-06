@@ -54,6 +54,9 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   startDefaults(data: unknown, manifest?: unknown): { client: string; project: string; text?: string }
   readLine(text: unknown): { client: string; project: string; how: string }
   promptChips(o: unknown): { client: { value: string; from: string }; project: { value: string; from: string }; read: string }
+  stopAllOf(data: unknown): { on: boolean; chosen: boolean }
+  stopAllPatch(on: boolean): unknown
+  historyRows(run: unknown): { gate: string; by: string; text: string; line: string }[]
   upstreamSummary(data: unknown): { brief: { name: string; fields_filled: number; fields_total: number; mandatories: number } | null; research: { name: string; findings: number | null; rejected: number | null } | null; production: { name: string; finals: number; to_supply: number; brief: unknown } | null; any: boolean }
   territoriesSummary(doc: unknown): { name: string; sent: number; held_back: number; not_chosen: number; by: string; names: string[] } | null
   documentsOf(data: unknown): { name: string }[]
@@ -5702,7 +5705,7 @@ test('no pictures: said plainly when the deck has places for pictures and none w
   assert.ok(exportCard(p.app.innerHTML).includes('data-no-pics'))
 })
 
-// ── package 39 (owner decision 5, 2026-12-05): a deck starts from one line, its client and project read from it as chips ──
+// ── package 39 (owner decisions 5 and 2, 2026-12-05): a deck starts from one line; the deck builder may pick the territory and the idea ──
 const LINE = 'Pitch for Tessaly Health, Calmora Night launch'
 
 test('readLine reads the client and project from one line, with no model, in the for / colon / dash shapes', () => {
@@ -5800,4 +5803,64 @@ test('Start: typing the line moves the chips the person has not touched, without
   m.click({}, 'build')
   const p = (m.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt
   assert.deepEqual(plain([p.client, p.project]), ['Tessaly Health', 'Night trains'])
+})
+
+test('Stop at every step: off by default, said on Start, and written at inputs.stop_at_every_step only when pressed', () => {
+  const m = mount({ inputs: { prompt: { text: LINE } } })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<button type="button" class="btn sm" data-stopall="1" role="switch" aria-checked="false">Stop at every step: Off</button>'))
+  assert.match(h, /data-stopall-note>You approve the storyline\. Then the deck builder picks the territory and the idea itself when the choice is clear, and History says why/)
+  m.click({ stopall: '1' })
+  assert.deepEqual(plain(m.writes[0]), { obj: { inputs: { stop_at_every_step: true } }, action: 'stop at every step: on' })
+  const on = mount({ inputs: { prompt: { text: LINE }, stop_at_every_step: true } })
+  assert.ok(on.app.innerHTML.includes('data-stopall="0" role="switch" aria-checked="true">Stop at every step: On</button>'))
+  assert.ok(on.app.innerHTML.includes('data-stopall-note>You approve the storyline, pick a territory and approve the idea on the way.'))
+  on.click({ stopall: '0' })
+  assert.deepEqual(plain(on.writes[0].obj), { inputs: { stop_at_every_step: false } })
+  // Build still writes only the prompt, kind and format: the switch is its own write
+  const b = mount({ inputs: { prompt: { text: LINE }, stop_at_every_step: true } })
+  b.click({}, 'build')
+  assert.deepEqual(Object.keys((b.writes[0].obj as { inputs: object }).inputs).sort(), ['format', 'kind', 'prompt'])
+  assert.deepEqual(plain(L.stopAllOf({})), { on: false, chosen: false })
+  assert.deepEqual(plain(L.stopAllOf({ inputs: { stop_at_every_step: 'yes' } })), { on: false, chosen: false })
+})
+
+const AUTO = {
+  skipped: ['territories', 'idea'],
+  approvals: {
+    territories: { by: 'engine', who: 'engine', at: 't1', decision: 'approve', picked: 't2', reason: 'Ranked first by the Territories judge', said: 'Chosen by the deck builder, because ranked first by the Territories judge.' },
+    idea: { by: 'engine', who: 'engine', at: 't2', decision: 'approve', line: 'Sleep is the new night out.', reason: 'It moves rest into the evening plan', said: 'Chosen by the deck builder, because it moves rest into the evening plan.' },
+  },
+  decisions: [],
+}
+
+test('historyRows: a person\'s sign-off as before, and each gate the deck builder passed said as chosen by the deck builder, with why', () => {
+  const rows = plain(L.historyRows({ approvals: { storyline: { by: 'You', at: 't0', decision: 'approve' } }, auto: AUTO }))
+  assert.deepEqual(rows, [
+    { gate: 'storyline', by: 'person', text: 'You approved the storyline' },
+    { gate: 'territories', by: 'engine', text: 'The territory was chosen by the deck builder, because ranked first by the Territories judge.', line: '' },
+    { gate: 'idea', by: 'engine', text: 'The idea was chosen by the deck builder, because it moves rest into the evening plan.', line: 'Sleep is the new night out.' },
+  ])
+  // a person's own approval at a gate wins over the engine's; an approval written by the engine reads as the deck builder's; no said: from the reason
+  const mixed = plain(L.historyRows({ approvals: { territories: { by: 'You', picked: 't1' }, idea: { by: 'engine', reason: 'It answers the brief' } }, auto: AUTO })) as { text: string }[]
+  assert.deepEqual(mixed.map(r => r.text), ['You approved the territories', 'The idea was chosen by the deck builder, because it answers the brief.'])
+  assert.deepEqual(plain(L.historyRows(null)), [])
+  assert.deepEqual(plain(L.historyRows({ approvals: { x: null }, auto: { approvals: 'junk' } })), [])
+})
+
+test('Review, History: shows "chosen by the deck builder" where the deck builder picked the territory and the idea', () => {
+  const f = fixture('done')
+  f.run.approvals = { storyline: f.run.approvals.storyline }
+  ;(f.run as Record<string, unknown>).auto = AUTO
+  const m = mount(f)
+  m.click({ go: 'review' })
+  m.click({ tab: 'who' })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('What a person and the deck builder decided on this deck, from its record.'))
+  assert.ok(h.includes('<div class="check u-mb" data-chosen-by="deck builder"><span class="tick ok" aria-hidden="true">✓</span><span>The territory was chosen by the deck builder, because ranked first by the Territories judge.</span></div>'))
+  assert.ok(h.includes('The idea was chosen by the deck builder, because it moves rest into the evening plan. <span class="note">“Sleep is the new night out.”</span>'))
+  assert.ok(h.includes('Sai approved the storyline'))
+  // with no engine choice, History reads as it did
+  const p = mount(fixture('done')); p.click({ go: 'review' }); p.click({ tab: 'who' })
+  assert.ok(p.app.innerHTML.includes('What a person did to this deck, from its record.') && !p.app.innerHTML.includes('data-chosen-by'))
 })

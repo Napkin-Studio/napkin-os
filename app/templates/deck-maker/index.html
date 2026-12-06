@@ -1905,6 +1905,38 @@ var DeckLogic = (function () {
     });
     return out;
   }
+  /** "Stop at every step" (decision 2): inputs.stop_at_every_step. Off when never set: the deck builder may pick the territory and the idea. */
+  function stopAllOf(data) {
+    var v = isObj(data) && isObj(data.inputs) ? data.inputs.stop_at_every_step : undefined;
+    return { on: v === true, chosen: typeof v === 'boolean' };
+  }
+  function stopAllPatch(on) { return { inputs: { stop_at_every_step: !!on } }; }
+  var HISTORY_GATE = { storyline: 'storyline', territories: 'territory', idea: 'idea', deck: 'deck' };
+  /**
+   * History's rows: each sign-off a person gave (run.approvals), then each gate the deck builder passed by itself (run.auto.approvals, or
+   * an approval by 'engine'), said as chosen by the deck builder, with its reason. A person's own approval at a gate wins over the engine's.
+   * Each row: { gate, by: 'person' | 'engine', text, line? } (line: the idea the deck builder chose).
+   */
+  function historyRows(run) {
+    var r = isObj(run) ? run : {}, ap = isObj(r.approvals) ? r.approvals : {};
+    var auto = isObj(r.auto) && isObj(r.auto.approvals) ? r.auto.approvals : {}, rows = [];
+    function engineRow(k, a) {
+      var said = typeof a.said === 'string' ? a.said.trim() : '', why = typeof a.reason === 'string' ? a.reason.trim().replace(/\.$/, '') : '';
+      var tail = /^Chosen by the deck builder\b/.test(said) ? said.charAt(0).toLowerCase() + said.slice(1)
+        : 'chosen by the deck builder' + (why ? ', because ' + (/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why) : '') + '.';
+      return { gate: k, by: 'engine', text: 'The ' + (HISTORY_GATE[k] || k) + ' was ' + tail, line: k === 'idea' && typeof a.line === 'string' ? a.line : '' };
+    }
+    Object.keys(ap).forEach(function (k) {
+      var a = ap[k];
+      if (!isObj(a)) return;
+      rows.push(a.by === 'engine' ? engineRow(k, a) : { gate: k, by: 'person', text: String(a.by == null ? '' : a.by) + ' approved the ' + k });
+    });
+    Object.keys(auto).forEach(function (k) {
+      if (!isObj(auto[k]) || (Object.prototype.hasOwnProperty.call(ap, k) && isObj(ap[k]))) return;
+      rows.push(engineRow(k, auto[k]));
+    });
+    return rows;
+  }
 
   /** The documents a person attached, as a name list: inputs.documents, else the document's materials. */
   function documentsOf(data) {
@@ -3162,7 +3194,7 @@ var DeckLogic = (function () {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -4166,6 +4198,14 @@ var DeckBooth = (function () {
       if (from) from.textContent = chipFrom(k, ch[k]);
     });
   }
+  function stopAllSwitch(on) {
+    return '<div class="row" role="group" aria-label="How often the build stops for you" data-stopall-switch><button type="button" class="btn sm" data-stopall="' + (on ? '0' : '1') + '" role="switch" aria-checked="' + on + '">' +
+      'Stop at every step: ' + (on ? 'On' : 'Off') + '</button></div>' +
+      '<p class="note u-mt" data-stopall-note>' + (on
+        ? 'You approve the storyline, pick a territory and approve the idea on the way. Then you review the finished deck.'
+        : 'You approve the storyline. Then the deck builder picks the territory and the idea itself when the choice is clear, and History says why; when it is not clear, it stops and asks you. Then you review the finished deck.') + '</p>';
+  }
+
   function start(s) {
     var inp = s.inputs, p = inp.prompt || {};
     var dt = L.deckTypeOf(s.raw), typed = dt.source === 'picked' || dt.source === 'answered';
@@ -4175,6 +4215,7 @@ var DeckBooth = (function () {
     var text = draft('text', p.text || sd.text);
     var ch = chipsNow(s);   // package 39: the client and project read from the line, as chips the person can correct
     var sum = L.summaryOf({ prompt: Object.assign({}, p, { client: ch.client.value }), kind: kind, format: format, type: typed ? dt.id : null }, s.deck);
+    var stopAll = L.stopAllOf(s.raw).on;
     var bf = L.builtFrom(inp, s.upstream, docs, typed ? dt.id : null, s.raw.projection);
     function field(id, lab, val, ph) {
       return '<div><label class="lab" for="' + id + '">' + lab + '</label><input class="inp" id="' + id + '" value="' + esc(draft(id, val)) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' /></div>';
@@ -4204,7 +4245,7 @@ var DeckBooth = (function () {
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Web deck</b> to present in a browser, with a presenter view</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Animated deck</b> you can present from HyperFrames</span></div>' +
-        '<div class="rule"></div><p class="note">You approve the storyline and pick a territory on the way. Then you review the finished deck.</p>' +
+        '<div class="rule"></div>' + stopAllSwitch(stopAll) +
         '<button class="btn go big" id="build"' + (mwKnown() ? '' : ' disabled aria-disabled="true" data-mw-wait') + '>Build deck</button>' +
         '<p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p></div>' +
       library(s) + '</aside></main>';
@@ -5354,9 +5395,14 @@ var DeckBooth = (function () {
       if (ngs) panel = top + '<div data-tab-body="confirm">' + needsPanel(ngs) + lists + '</div>';   // package 34: the engine's list first, grouped; the cards and the confirm list stay under it
       else panel = top + (lists || (top ? '' : '<p class="note" data-tab-body="confirm">Nothing on this deck waits for you to verify or supply.</p>'));
     } else {
-      var ap = s.run.approvals || {}, keys = Object.keys(ap);
-      panel = '<div data-tab-body="who"><p class="note u-mb">What a person did to this deck, from its record.</p>' +
-        (keys.length ? keys.map(function (k) { return '<div class="check u-mb"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(ap[k].by) + ' approved the ' + esc(k) + '</span></div>'; }).join('') : '<p class="note">Nothing has been signed off in this document yet.</p>') +
+      // package 39: a gate the deck builder passed by itself says so, with its reason (run.auto); a person's sign-off reads as before
+      var hrows = L.historyRows(s.run), byEngine = hrows.some(function (r) { return r.by === 'engine'; });
+      panel = '<div data-tab-body="who"><p class="note u-mb">' + (byEngine ? 'What a person and the deck builder decided on this deck, from its record.' : 'What a person did to this deck, from its record.') + '</p>' +
+        (hrows.length ? hrows.map(function (r) {
+          return r.by === 'engine'
+            ? '<div class="check u-mb" data-chosen-by="deck builder"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(r.text) + (r.line ? ' <span class="note">“' + esc(r.line) + '”</span>' : '') + '</span></div>'
+            : '<div class="check u-mb"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(r.text) + '</span></div>';
+        }).join('') : '<p class="note">Nothing has been signed off in this document yet.</p>') +
         '<div class="mono eyebrow u-plain u-mt">Answers ' + (sl.requirements && sl.requirements.length ? esc(sl.requirements.join(', ')) : 'no requirement') + '</div></div>';
     }
     // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
@@ -5733,6 +5779,7 @@ var DeckBooth = (function () {
     var po = ae.getAttribute('data-picopen');
     if (po != null) return '[data-picopen="' + cssEsc(po) + '"]';
     if (ae.getAttribute('data-mkpics') != null) return '[data-mkpics]';
+    if (ae.getAttribute('data-stopall') != null) return '[data-stopall]';
     var ac = ae.getAttribute('data-act');   // deck-big-slide: About this deck and Notes keep the keyboard when they open or shut
     if (ac === 'about' || ac === 'notes') return '[data-act="' + ac + '"]';
     if (ae.id === 'picWords') return '#picWords';
@@ -6171,6 +6218,11 @@ var DeckBooth = (function () {
     if (a.size) {
       var zp = L.sizePatch(a.size, now());
       if (zp) { stashDraft(); put(zp, 'slide size ' + a.size, 'look'); }
+      return render();
+    }
+    if (a.stopall !== undefined) {   // package 39: Stop at every step (inputs.stop_at_every_step; build_deck sends it to the deck builder)
+      stashDraft();
+      put(L.stopAllPatch(a.stopall === '1'), 'stop at every step: ' + (a.stopall === '1' ? 'on' : 'off'), 'inputs');
       return render();
     }
     if (a.mkpics !== undefined) {   // deck-picture-controls: Make pictures when the deck is short
