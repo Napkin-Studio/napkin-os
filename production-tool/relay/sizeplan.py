@@ -44,13 +44,13 @@ import logging
 import math
 import re
 import time
-from functools import lru_cache
 from pathlib import Path
 
 import brief as briefs
 import job_context
+import model_cards
+import pictures as linked_pictures
 import sizeguide
-from contracts_dir import contracts_dir
 
 log = logging.getLogger("relay.sizeplan")
 
@@ -93,6 +93,7 @@ MASTER_PX = 768       # the master's longer side as Claude sees it: enough to pl
 # a few hundred milliseconds of reading against 19-30 s of thinking and writing, so a call keeps two sizes).
 PICTURES_MAX = 4
 PICTURE_PX = 512
+PICTURES_BUDGET_S = 6.0  # fetched together (pictures.py), within the cards' budget
 WORDS_MAX = 600
 SCENE_MAX = 600
 # What the model may answer is looser than what the relay keeps (an answer over a limit is a whole second call, about as
@@ -112,28 +113,19 @@ _COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.S)
 # the model's real limits, so Claude weighs the crop against the risk to the product per size, never defaulting to the
 # one we have seen most (UAT 2026-12-06: Gemini 3 Pro for every size cut 41% off a 4:1 and 71% off an 8:1). A model with
 # no note is offered with its ratios alone.
-@lru_cache(maxsize=1)
-def model_guide() -> dict:
-    """contracts/image-model-guide.json, or an empty guide (logged) when it cannot be read: the planner then offers each
-    model with its ratios alone."""
-    try:
-        return json.loads((contracts_dir() / "image-model-guide.json").read_text())
-    except Exception:
-        log.exception("image-model-guide.json could not be read; models are offered without their cards")
-        return {"version": "missing", "models": {}}
+# The guide's loader and the fields of a card Claude reads live in model_cards.py (features/claude-layer.clan), shared with
+# Dex and the edit planner; model_guide stays this module's name for it (formats.py reads it; the tests replace it).
+model_guide = model_cards.image_guide
 
 
 MODEL_NOTES = {m: c["about"] for m, c in (model_guide().get("models") or {}).items() if c.get("about")}
 # What of a card goes to Claude: never its sources (they stay in the file) nor the relay's own wrapping.
-CARD_SENT = ("label", "kind", "about", "seenLive", "inputs", "references", "dialect", "strengths", "failures")
+CARD_SENT = model_cards.IMAGE_SENT
 
 
 def card_for(model: str) -> dict | None:
     """One model's card as the planner reads it, or None when the guide has none."""
-    card = (model_guide().get("models") or {}).get(model)
-    if not card:
-        return None
-    return {k: card[k] for k in CARD_SENT if k in card}
+    return model_cards.cut((model_guide().get("models") or {}).get(model), CARD_SENT)
 
 
 class UnknownPlanner(ValueError):
@@ -477,20 +469,8 @@ class SizePlanner:
         """The reference pictures linked to the set, after the master (decision B): each downscaled to PICTURE_PX and
         labelled with its place among the pictures Claude sees, its role and its name. One that cannot be read is left
         out. Appends to `images`."""
-        out = []
-        for p in (rz.get("pictures") or [])[:PICTURES_MAX]:
-            url = (p.get("asset") or {}).get("url")
-            if fetch is None or not url:
-                continue
-            try:
-                from cards import downscale
-                media_type, data = downscale(fetch(url), PICTURE_PX)
-            except Exception:
-                continue
-            images.append({"media_type": media_type, "data": data})
-            label = " ".join(str(p.get("label") or "").replace("@", "").split())[:80]
-            out.append({"picture": len(images), "role": p.get("role") or "other", **({"label": label} if label else {})})
-        return out
+        return linked_pictures.labelled(rz.get("pictures") or [], fetch, PICTURES_MAX, PICTURE_PX, images,
+                                        budget_s=PICTURES_BUDGET_S)
 
     def payload(self, req: dict, fetch, models: dict[str, list[str]], ratios: dict[str, list[str]] | None) -> tuple[dict, list[dict]]:
         """What Claude reads for one plan job, and the pictures attached (the master first)."""

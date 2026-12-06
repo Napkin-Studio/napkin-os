@@ -1,9 +1,10 @@
 """Character cards: what each reference picture shows, in a few words (features/character-cards.clan).
 
-The director never sees the pictures, only their names, roles and kinds. A card is 2-4 short factual
-lines about one picture (who or what, shape, colours, clothing or markings, style, pose or view),
-written by one vision call (Haiku 4.5, the picture downscaled to about 768 px) the first time a job
-sends that picture as a ref. It is cached for good under `cards/<hex>.json` in the relay's blob store
+A card is 2-4 short factual lines about one picture (who or what, shape, colours, clothing or markings,
+style, pose or view), written by one vision call (CARD_MODEL, Sonnet 5.5, or config director.cardModel;
+the picture downscaled to about 768 px) the first time a job sends that picture as a ref. Dex reads the
+cards of the refs it is not shown (it sees the pictures a job is about since features/claude-layer.clan),
+and History's "What the director saw" shows them. It is cached for good under `cards/<hex>.json` in the relay's blob store
 (the hex of the picture's sha256), and in memory, so a picture is looked at once, ever.
 
 `Cards.attach(refs)` gives the refs a job sends (after names.fit_refs) their `card`:
@@ -43,8 +44,10 @@ SIDE_PX = 768
 MAX_LINES = 4
 MAX_LINE = 160
 MEMO_MAX = 4096
-# Haiku 4.5 on the Anthropic API, per token: an estimate for the log, not a bill (Bedrock prices differ).
-USD_IN, USD_OUT = 1.0 / 1_000_000, 5.0 / 1_000_000
+# The cards' own model (features/claude-layer.clan): never the director's per-click model, which moved to Opus 5.5.
+CARD_MODEL = "eu.anthropic.claude-sonnet-5-5"
+# Sonnet 5.5 per token ($2 / $10 per million, agent_cost.py): an estimate for the log, not a bill.
+USD_IN, USD_OUT = 2.0 / 1_000_000, 10.0 / 1_000_000
 
 SYSTEM = """You write a character card: a short, factual description of one picture, for a director who cannot see it.
 
@@ -124,10 +127,15 @@ class Cards:
         may finish after the job goes on (a long-lived process); False on Lambda."""
         self.port, self.blobs, self.budget_s, self.background = port, blobs, budget_s, background
         self._model = model if callable(model) else (lambda: model)
+        self.config_model: str | None = None   # config director.cardModel (use_config)
         self._memo: dict[str, dict] = {}
         self._inflight: dict[str, Future] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=MAX_PER_JOB, thread_name_prefix="card")
+
+    def use_config(self, director: dict | None) -> None:
+        """config.json's director block: cardModel, when set; removing it comes back to CARD_MODEL."""
+        self.config_model = (director or {}).get("cardModel") or None
 
     # ── one picture ────────────────────────────────────────────────────────
     def cached(self, sha256: str) -> dict | None:
@@ -267,4 +275,5 @@ def make(director, blobs, *, background: bool) -> Cards | None:
     # Its own port over the same wire: on Lambda a card call may not outlive the job's budget.
     timeout = BUDGET_S if not background else port.timeout
     card_port = ModelPort(port.wire, port.model, timeout=timeout, routes=port.routes)
-    return Cards(card_port, blobs, lambda: inner.per_click_model, background=background)
+    cards = Cards(card_port, blobs, lambda: cards.config_model or CARD_MODEL, background=background)
+    return cards

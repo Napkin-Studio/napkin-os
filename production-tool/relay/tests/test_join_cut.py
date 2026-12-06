@@ -42,16 +42,16 @@ def test_the_prompt_ties_the_take_to_its_frames():
     assert len(take) == 1 and "follows image" in take[0] and "No frame is pinned" in take[0]
 
 
-def test_the_configs_run_v18_and_the_check_allows_v17_and_v18():
-    """v18 is v17 plus the no-faces rule; v17 stays allowed for a rollback, the older ones went 2026-12-02
-    (features/pt-cleanup.clan). The configs name no prompt, so they run the bundle's default
+def test_the_configs_run_v19_and_the_check_allows_v17_to_v19():
+    """v19 is the Claude layer (features/claude-layer.clan); v17 and v18 stay allowed for a rollback, the older ones went
+    2026-12-02 (features/pt-cleanup.clan). The configs name no prompt, so they run the bundle's default
     (features/config-defaults.clan)."""
     from director.claude import PROMPT_VERSION
-    assert PROMPT_VERSION == "director.v18"
+    assert PROMPT_VERSION == "director.v19"
     for name in ("config.live.json", "config.testing.json", "config.pathway.runway.json"):
         assert "promptVersion" not in json.loads((CONTRACTS / "examples" / name).read_text()).get("director", {}), name
     check = (CONTRACTS / "check.py").read_text()
-    assert all(f'"director.v{n}"' in check for n in (17, 18)) and '"director.v16"' not in check
+    assert all(f'"director.v{n}"' in check for n in (17, 18, 19)) and '"director.v16"' not in check
 
 
 def test_the_passthrough_ties_each_shot_to_its_frame_and_sends_no_first_frame():
