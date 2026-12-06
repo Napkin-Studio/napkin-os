@@ -707,12 +707,13 @@ class Renderer:
         estimated glyph width. A no-break space (``NBSP``) glues two words, as it does in PowerPoint, so a glued
         pair is one unit here. This is the renderer's own wrap estimate (the tests use it to look for orphans)."""
         caps = caps or (self.th.v3 and themes.is_figure(text))   # a figure is measured on the capitals' widths (digits run wide)
-        per = max(1.0, self._kx(w) * 72 / (size * self._wf(bold, font, caps)))
+        wf = self._wf(bold, font, caps)
+        per = max(1.0, self._kx(w) * 72 / (size * wf))
         lines = []
         for para in str(text).split("\n"):
             cur, row = 0, []
             for word in para.split(" "):
-                L = len(word)
+                L = themes.char_units(word, wf)   # a wide (CJK) character counts about 1 em; Latin: len(word)
                 if not row:
                     cur, row = L, [word]
                 elif cur + 1 + L <= per:
@@ -3345,8 +3346,9 @@ class Renderer:
         """Every unbreakable unit of ``text`` (a word, or the last two words ``glue`` joins) fits one line of ``w`` inches at ``size``: a
         display line must never break inside a word."""
         caps = caps or (self.th.v3 and themes.is_figure(text))   # a figure is measured on the capitals' widths (digits run wide)
-        per = self._kx(w) * 72 / (size * self._wf(bold, font or self.th.head, caps))
-        return all(len(u) <= per for u in glue(str(text)).split(" "))
+        wf = self._wf(bold, font or self.th.head, caps)
+        per = self._kx(w) * 72 / (size * wf)
+        return all(themes.char_units(u, wf) <= per for u in glue(str(text)).split(" "))
 
     def _frame(self, sl, xs, top, bottom):
         """Vertical hairlines at ``xs`` from ``top`` to ``bottom`` (the content frame and its column rules: open at top and bottom)."""

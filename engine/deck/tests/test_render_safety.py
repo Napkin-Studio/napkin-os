@@ -164,3 +164,40 @@ def test_web_render_mode_runs_the_geometry_checks_and_lists_what_does_not_fit(tm
     assert not (out / "deck.pdf").exists()
     deck = json.loads((out / "deck.json").read_text())
     assert any(x.get("check") == "words_fit" and x["text"].startswith("The words on slide 4 do not fit") for x in deck["meta"]["needs_you"])
+
+
+# ------------------------------------------------------------------------------------------------- figures with a unit, wide (CJK) characters
+
+def test_a_figure_with_a_unit_is_measured_as_a_figure():
+    from deck import theme as T
+    for t in ("€1.2bn", "+12pp", "3.4x", "12m", "40k", "£3.5M", "20,000", "15%", "-30%", "1,200 pts"):
+        assert T.is_figure(t), t
+    for t in ("12 months", "EUR 120,000", "3.4 times", "x12", "m", "4x4 drive", "1bnx"):
+        assert not T.is_figure(t), t
+
+
+def test_a_figure_with_a_unit_takes_the_capitals_width_under_the_look(monkeypatch):
+    from deck import qa_render, theme as T
+    monkeypatch.setattr(spec, "LOOK_V3", True)
+    assert qa_render.glyph_k(T.LOOK_HEAD, True, "€1.2bn") == T.fit_wf(T.LOOK_HEAD, True, caps=True) > T.fit_wf(T.LOOK_HEAD, True)
+
+
+def test_wide_characters_count_about_one_em_and_latin_counts_its_length():
+    from deck import mockup, qa_render, theme as T
+    for t in ("refill", "Café naïve", "", "€1.2bn — 20%"):
+        got = T.char_units(t, 0.5)
+        assert got == len(t) and isinstance(got, int)   # Latin: exactly what it was
+    assert T.char_units("水を補充", 0.5) == 8.0 and T.char_units("A水", 0.5) == 3.0
+    r = R.Renderer(json.loads(FIX.read_text()), None)
+    assert r.nlines("水" * 40, 4.0, 24) > r.nlines("a" * 40, 4.0, 24)
+    assert not r._units_fit("水" * 12, 4.0, 40) and r._units_fit("a" * 12, 4.0, 40)
+    assert mockup.wrap("水" * 15, 3.0, 20) is None and mockup.wrap("a" * 15, 3.0, 20) is not None
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    prs = Presentation()
+    tb = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1))
+    tb.text_frame.text = "水" * 40
+    tb.text_frame.paragraphs[0].runs[0].font.size = Pt(24)
+    cjk = qa_render._est_size(tb.text_frame, 4.0)[0]
+    tb.text_frame.paragraphs[0].runs[0].text = "a" * 40
+    assert cjk > qa_render._est_size(tb.text_frame, 4.0)[0]
