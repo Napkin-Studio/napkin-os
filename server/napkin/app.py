@@ -246,7 +246,7 @@ class Middleware:
             jid = self.jobs.new_id()
             caps.bind_job(jid)
             job = mod.start(req, caps, self.settings, jid)  # validates: a 400 or 503 before a 409
-            running = self.jobs.unfinished(scope, doc, ("run_territories",))
+            running = self.jobs.unfinished(scope, doc, ("run_territories", "run_ideation"))
             if running and getattr(job, "move", None) is not None:
                 # a person's choice about a world while a step runs: it waits inside that step and is applied to the document the step returns
                 from .doc import ctx_data
@@ -258,7 +258,7 @@ class Middleware:
                     first = {**job.view(), "state": "done", "progress": {"done": 1, "total": 1}, "finished_at": iso(), "error": None}
                     return self.envelope(job.task, job.handler, first, {"summary": "Saved. It is kept with the step that is running.", "step": job.step}, None, job.caps)
             elif running:
-                raise TaskError(409, "job_state", "a run_territories step on this document is still running; one step at a time")
+                raise TaskError(409, "job_state", f"a {task} step on this document is still running; one step at a time")
             self.jobs.add(job)
             job.start()
             return self.brief_envelope(job, job.reply_change(clan))

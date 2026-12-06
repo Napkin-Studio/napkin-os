@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolPage } from './ToolPage'
 import type { Manage } from './useLanding'
 import { agencySummary, newsOf, whoIs, type AgencySummary } from './model'
-import { itemsOfTool, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
+import { CLIENT_TOOL_ORDER, isRetired, itemsOfTool, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
 import { visibleProductions } from '../nui/productionBlank'
 import { useProductionBlank } from '../nui/useProductionBlank'
 import { productionOn } from '../../host/http'
@@ -28,7 +28,8 @@ import { useTrashDesk } from '../nui/trashDesk'
 import type { TrashApi } from '../../host/types'
 import type { Facts } from '../nui/deskData'
 import { useLensDots } from '../nui/lenses'
-import { useTerritoryCounts } from '../nui/useTerritoryCounts'
+import { useDocCounts, useTerritoryCounts } from '../nui/useTerritoryCounts'
+import { boardCount } from '../nui/territoryCounts'
 import './landing.css'
 
 const NONE: never[] = []
@@ -117,6 +118,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   }
   // A tool's "+": Territories starts from a brief (above), Production starts its film on its own page (a full load), an app starts in the shell.
   const startNew = (t: Tool, clientId: string) => {
+    if (isRetired(t.id, live)) return
     if (startsFromBrief(t)) { startFromBrief(clientId); return }
     const href = newDocHref(t, clientId)
     if (href) window.location.assign(href)
@@ -143,7 +145,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
 
   // A client route must name a client that is here. One that is not (archived,
   // another studio's, mistyped) is corrected to the desk, and a tool that is not
-  // live (Idea, Prod, an app not installed) to its client's page, so the bar,
+  // live (Prod not served, an app not installed) to its client's page, so the bar,
   // the page and the URL agree. The data on screen may be a few seconds old, and
   // the client may be one just made, so an unknown one is looked for afresh once
   // before the route is corrected.
@@ -176,9 +178,10 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   const inTool = tool?.id === 'prod' ? visibleProductions(ofTool, blank) : ofTool
   const lenses = useLensDots(tool?.id === 'research' ? inTool : NONE)
   const counts = useTerritoryCounts(tool?.id === 'territories' ? inTool : NONE)
+  const boards = useDocCounts(tool?.id === 'ideation' ? inTool : NONE, boardCount)
   // a repeated word is still a change to the region, so it is said again
   const say = soon?.key === key ? soon.text + (soon.n % 2 ? '' : ' ') : arrival(route, {
-    agency: who.agency, client: client?.name, tool: tool?.full, tools: 5, open: inTool.length,
+    agency: who.agency, client: client?.name, tool: tool?.full, tools: CLIENT_TOOL_ORDER.length, open: inTool.length,
   })
 
   let body
@@ -196,6 +199,8 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         onBack={() => go({ level: 'client', client: client.id })}
         lenses={lenses}
         counts={counts}
+        boards={boards}
+        retired={isRetired(tool.id, live)}
         note={tool.id === 'brief' && fromBrief === key ? 'Territories starts from a brief. Open one, then Portals › Territories.' : undefined}
       />
     )

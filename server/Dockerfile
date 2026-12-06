@@ -15,6 +15,7 @@ COPY server/napkin ./napkin
 COPY app/templates/campaign-research/app/pipeline.yaml ../app/templates/campaign-research/app/pipeline.yaml
 COPY app/templates/brief-maker/app/pipeline.yaml ../app/templates/brief-maker/app/pipeline.yaml
 COPY app/templates/territories/app/pipeline.yaml ../app/templates/territories/app/pipeline.yaml
+COPY app/templates/ideation/app/pipeline.yaml ../app/templates/ideation/app/pipeline.yaml
 COPY layers-service/data/measures.json ../layers-service/data/measures.json
 # The one price table every tool reads (engine/prices.json; napkin/runlog.py prices model calls from it).
 COPY engine/prices.json ../engine/prices.json
@@ -30,6 +31,10 @@ COPY engine/deck/packs ../engine/deck/packs
 COPY engine/visuals ../engine/visuals
 COPY app/templates/territories/schema.json app/templates/territories/seed.json ../app/templates/territories/
 COPY app/templates/territories/example/data.json ../app/templates/territories/example/data.json
+# Ideation (features/ideation-board.clan) runs in the same package, in board mode: its own schema (contract.IDEATION_TEMPLATE), the seed
+# runner.prepare fills a spun-off board from, and its sample session. server/tests/test_ideation_image.py holds this list.
+COPY app/templates/ideation/schema.json app/templates/ideation/seed.json ../app/templates/ideation/
+COPY app/templates/ideation/example/data.json ../app/templates/ideation/example/data.json
 # Which model each call uses (NAPKIN_MODEL_ROUTES; the deployment points at it).
 COPY server/model-routes.example.json ./model-routes.json
 # Aurora is reached with sslmode=verify-full: the RDS certificate authorities.

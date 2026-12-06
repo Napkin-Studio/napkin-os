@@ -80,17 +80,21 @@ test('up is one level: tool to client to clients to agency, and the agency stays
 })
 
 test('a route is corrected to what is here: an unknown client is #clients, a Soon tool is its client', () => {
-  const here = { client: (id: string) => id === ID, tool: (t: string) => t !== 'idea' && t !== 'prod' }
+  // Ideation took the old Idea slot: here its app is not installed, so it is Soon
+  const here = { client: (id: string) => id === ID, tool: (t: string) => t !== 'ideation' && t !== 'prod' }
   const table: [Parameters<typeof correctRoute>[0], string][] = [
     [{ level: 'agency' }, '#agency'],
     [{ level: 'clients' }, '#clients'],
     [{ level: 'client', client: ID }, `#client-${ID}`],
     [{ level: 'client', client: 'cli_00000000' }, '#clients'],
     [{ level: 'tool', client: ID, tool: 'brief' }, `#tool-${ID}-brief`],
-    [{ level: 'tool', client: ID, tool: 'idea' }, `#client-${ID}`],
+    [{ level: 'tool', client: ID, tool: 'ideation' }, `#client-${ID}`],
     [{ level: 'tool', client: ID, tool: 'prod' }, `#client-${ID}`],
     [{ level: 'tool', client: 'cli_00000000', tool: 'brief' }, '#clients'],
-    [{ level: 'tool', client: 'cli_00000000', tool: 'idea' }, '#clients'],
+    [{ level: 'tool', client: 'cli_00000000', tool: 'ideation' }, '#clients'],
   ]
   for (const [r, want] of table) assert.equal(formatRoute(correctRoute(r, here)), want, formatRoute(r))
+  // the old Idea id is no tool any more: a link to it is the desk
+  assert.deepEqual(parseRoute(`#tool-${ID}-idea`), { level: 'agency' })
+  assert.deepEqual(parseRoute(`#tool-${ID}-ideation`), { level: 'tool', client: ID, tool: 'ideation' })
 })

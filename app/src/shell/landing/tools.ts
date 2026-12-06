@@ -3,7 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // The seven tools a client's circle carries, and the one table that says which
-// installed app each is. Idea is dimmed "Soon": it is not built. Prod is the
+// installed app each is. Ideation (ie.napkin.ideation, features/ideation-board.clan) took the
+// dim "Idea · Soon" slot: the room's ideas on a board, Territories' successor, listed beside
+// Territories until a later slice retires it. Prod is the
 // Production Tool, which is not an installed app: napkin-web serves it at
 // /production (features/os-sign-in.clan), and its tile opens it there, in the
 // tool's own UI, when the server says it is served (features/production-tool-land.clan).
@@ -26,25 +28,32 @@ export interface Tool {
 export const TOOLS: readonly Tool[] = [
   { id: 'brief', name: 'Brief', full: 'Brief Maker', appId: 'ie.napkin.brief-maker', noun: ['brief', 'briefs'] },
   { id: 'research', name: 'Research', full: 'Research Tool', appId: 'ie.napkin.campaign-research', noun: ['research', 'research'] },
+  // Ideation may start empty (a board on its own) or from a brief or research (Continue in, which reads its maker's
+  // `accepts`); it never sends a person to the Brief first, as Territories does.
+  { id: 'ideation', name: 'Ideation', full: 'Ideation', appId: 'ie.napkin.ideation', noun: ['board', 'boards'] },
   { id: 'territories', name: 'Territories', full: 'Territories', appId: 'ie.napkin.territories', noun: ['exploration', 'explorations'] },
   { id: 'prod', name: 'Prod', full: 'Production Tool', appId: null, noun: ['production', 'productions'] },
   { id: 'deck', name: 'Deck', full: 'Deck Maker', appId: 'ie.napkin.deck-maker', noun: ['deck', 'decks'] },
-  { id: 'idea', name: 'Idea', full: 'Idea', appId: null, noun: ['idea', 'ideas'] },
   // Advertising Studio is retired (the Production Tool replaces it; features/os-sign-in.clan D15) and no
   // longer built. Its id stays so the ads its old documents made still file under Ads.
   { id: 'ads', name: 'Ads', full: 'Advertising Studio', appId: 'ie.napkin.film', noun: ['ad', 'ads'] },
 ]
 
 /** The order a client's tools are listed in, everywhere the shell lists them (the dial, the client page). */
-export const CLIENT_TOOL_ORDER = ['brief', 'research', 'territories', 'prod', 'deck'] as const
+export const CLIENT_TOOL_ORDER = ['brief', 'research', 'ideation', 'territories', 'prod', 'deck'] as const
 
-/** Territories starts from a brief (Continue in), never from nothing: a new one is never made empty here. */
+/** Territories starts from a brief (Continue in), never from nothing: a new one is never made empty here. Ideation does not:
+ *  a new board may be empty, with a brief or research linked later. */
 export const startsFromBrief = (tool: { id: string }): boolean => tool.id === 'territories'
 
 /** Opening Territories with no documents of it for the client sends them to the client's Brief instead. */
 export const sendsToBrief = (tool: { id: string }, docs: number): boolean => startsFromBrief(tool) && docs === 0
 
 export const toolById = (id: string): Tool | undefined => TOOLS.find(t => t.id === id)
+
+/** Ideation replaced Territories (ideation-board): where Ideation is live, Territories starts nothing new. Its documents still
+ *  list in their own section and open (its app stays installed for them); it shows only where a client has some. */
+export const isRetired = (id: string, live: ReadonlySet<string>): boolean => id === 'territories' && live.has('ideation')
 
 /** A tool is live when it has an app and that app is installed; otherwise it is "Soon". */
 export function isLive(tool: Tool, installed: readonly Pick<InstalledApp, 'app_id'>[]): boolean {

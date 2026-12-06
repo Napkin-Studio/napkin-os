@@ -167,8 +167,8 @@ def _fail(doc: dict, stage: str, message: str, retryable: bool = True, refused: 
     """The document as failed, with ``run.error`` in words. Creates ``run`` when the document has none yet."""
     doc = copy.deepcopy(doc)
     doc.setdefault("run", {"state": "draft", "approvals": {}, "decisions": []})
-    doc["run"].setdefault("stages", [{"id": s, "name": n, "status": "next"} for s, n in gates.STAGES])
-    out = gates._fail(doc, stage if stage in dict(gates.STAGES) else "pick", message, retryable)
+    doc["run"].setdefault("stages", [{"id": s, "name": n, "status": "next"} for s, n in gates.stages_of(doc)])
+    out = gates._fail(doc, stage if stage in dict(gates.stages_of(doc)) else gates.first_stage(doc), message, retryable)
     if refused:
         out["run"]["error"]["refused"] = [str(r)[:300] for r in refused][: contract.limit("run", "error", "refused")]
     return out
@@ -178,12 +178,18 @@ def _fail(doc: dict, stage: str, message: str, retryable: bool = True, refused: 
 
 
 def prepare(doc: dict) -> dict:
-    """A document with every member the engine reads, from a spun-off one that has only ``upstream`` (the seed's empty members fill the rest)."""
-    seed = json.loads((contract.TEMPLATE / "seed.json").read_text())
+    """A document with every member the engine reads, from a spun-off one that has only ``upstream`` (the seed's empty members fill the rest).
+    A board (Ideation) is filled from Ideation's seed, and gains no Territories-only member (``expeditions``, ``actions``)."""
+    board = gates.is_board(doc)
+    seed = json.loads(((contract.IDEATION_TEMPLATE if board else contract.TEMPLATE) / "seed.json").read_text())
     d = copy.deepcopy(doc)
     for k, v in seed.items():
         d.setdefault(k, copy.deepcopy(v))
-    for k in ("finds", "actions"):
+    if board and isinstance(d.get("board"), dict):
+        # A board a person started (their first card) holds only what they wrote: the seed's empty parts fill the rest.
+        for k, v in seed["board"].items():
+            d["board"].setdefault(k, copy.deepcopy(v))
+    for k in (() if board else ("finds", "actions")):
         d.setdefault(k, [])
     d["run"].setdefault("approvals", {})
     d["run"].setdefault("decisions", [])

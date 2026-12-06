@@ -77,14 +77,14 @@ test('the desk, add a client, reload, open a client, start work', async ({ page 
   await expect(page).toHaveURL(/#clients$/)
   for (const t of ['brief', 'research', 'deck', 'prod']) await expect(page.getByTestId(`quadrant-${t}`)).toBeVisible()
   await expect(page.getByTestId('quadrant-prod')).toHaveAttribute('aria-disabled', 'true')
-  // Open a client: its tools are its groups' headings, Idea and Prod Soon, its work listed.
+  // Open a client: its tools are its groups' headings, Prod Soon, its work listed.
   await page.getByTestId('dial-hub').click() // the dial's hub: the client's page
   await expect(page).toHaveURL(new RegExp(`#client-${a}$`))
   const client = page.getByTestId('client-page')
   await expect(client.getByRole('heading', { name: 'Client A', level: 1 })).toBeVisible()
   for (const t of ['brief', 'research']) await expect(page.getByTestId(`tool-${t}`)).toBeVisible()
   await expect(page.getByTestId('tool-brief')).not.toHaveAttribute('aria-disabled', 'true')
-  await page.keyboard.press('4') // Production: Soon, said, and the page stays
+  await page.keyboard.press('5') // Production (after Ideation and Territories): Soon, said, and the page stays
   await expect(page.getByTestId('live')).toContainText('Production Tool is coming soon')
   await expect(page).toHaveURL(new RegExp(`#client-${a}$`))
   await expect(page.getByTestId('work-item')).toHaveCount(1)

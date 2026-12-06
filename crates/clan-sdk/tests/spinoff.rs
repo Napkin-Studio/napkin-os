@@ -823,7 +823,8 @@ fn the_packed_deck_maker_declares_its_spinoff_contract() {
             BRIEF_APP.to_string(),
             RESEARCH_APP.to_string(),
             "ie.napkin.production".to_string(),
-            "ie.napkin.territories".to_string()
+            "ie.napkin.territories".to_string(),
+            "ie.napkin.ideation".to_string()
         ]
     );
     assert!(spec.upstream);

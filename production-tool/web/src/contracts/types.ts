@@ -839,7 +839,8 @@ export const BRIEF_SPINE_PARTS: readonly BriefSpinePart[] = ['insight', 'proposi
 /** Where a Brief node was taken from (as the OS keeps a link: clan_sdk Attached). */
 export interface BriefSource {
   document_id: string
-  app_id: 'ie.napkin.brief-maker' | 'ie.napkin.territories'
+  /** A route node: Territories, or an Ideation board (its campaigns are routes of the same shape). */
+  app_id: 'ie.napkin.brief-maker' | 'ie.napkin.territories' | 'ie.napkin.ideation'
   /** sha256 of the brief's shared/data.yaml as taken (a route node: of the Territories document). */
   data_sha256: Sha256
   /** Production's own copy counter: 1 when linked, one more on each update taken. Not the brief's version. */

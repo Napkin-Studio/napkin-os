@@ -40,6 +40,16 @@ export const HOW_IT_WORKS: Record<ToolKey, HowItWorks> = {
     ],
     next: 'From Portals, a brief becomes research, Territories, a production or a deck.',
   },
+  ideation: {
+    lead: 'Ideation holds the room’s ideas on one board, groups them into themes and builds a campaign from each theme.',
+    steps: [
+      ['Capture', 'Type what the room says, who said it and what kind of thing it is. No agent needed.'],
+      ['Push', 'Ask an agent to take a card further: same way, opposite, next door, a challenge, or your words.'],
+      ['Group', 'The agents find the themes. Move cards, name or redesign a theme: what you set stays.'],
+      ['Build', 'One campaign per theme, checked and judged blind. You greenlight the ones worth making.'],
+    ],
+    next: 'From Portals, the greenlit campaigns go on to a production or a deck.',
+  },
   territories: {
     lead: 'Territories finds the campaign routes worth making, from a brief or research.',
     steps: [

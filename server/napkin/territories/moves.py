@@ -32,7 +32,7 @@ def _refresh(doc: dict, findings) -> dict:
     from territory import gates
     run = doc.get("run") or {}
     gate = (run.get("gate") or {}).get("id")
-    if run.get("state") == "gate" and gate in gates.GATES:
+    if run.get("state") == "gate" and gate in gates.gates_of(doc):
         return gates.open_gate(doc, gate, findings=findings)
     return doc
 
@@ -65,8 +65,8 @@ def record_review(doc, inp, findings):
 def approve(doc, inp, findings):
     from territory import gates
     gate = _s(inp, "gate", 20) or "greenlight"
-    if gate not in gates.GATES:
-        raise bad("input.gate must be pick or greenlight")
+    if gate not in gates.gates_of(doc):
+        raise bad("input.gate must be " + " or ".join(gates.gates_of(doc)))
     out, ref = gates.approve(doc, gate, _s(inp, "by", 80), note=_s(inp, "note", 300) or None, findings=findings)
     return (_refresh(out, findings) if not ref else doc), ref, "Approved."
 

@@ -20,6 +20,7 @@ const MAKER: Record<string, string> = {
   research: 'make_campaign_research.rs',
   deck: 'make_deck_maker.rs',
   territories: 'make_territories.rs',
+  ideation: 'make_ideation.rs',
 }
 
 test('every tool with an app names an id its maker really builds', () => {
@@ -32,8 +33,25 @@ test('every tool with an app names an id its maker really builds', () => {
   }
 })
 
-test('Idea and Prod have no app yet, and every other tool has one', () => {
-  assert.deepEqual(TOOLS.filter(t => !t.appId).map(t => t.id), ['prod', 'idea'])
+test('Prod has no app, and every other tool has one (Ideation took the dim Idea slot)', () => {
+  assert.deepEqual(TOOLS.filter(t => !t.appId).map(t => t.id), ['prod'])
+  assert.equal(TOOLS.some(t => (t.id as string) === 'idea'), false)
+})
+
+test('Ideation is a tool beside Territories: its app, a page of its boards, a route that round-trips, and it may start empty', () => {
+  const t = TOOLS.find(x => x.id === 'ideation')!
+  assert.equal(t.appId, 'ie.napkin.ideation')
+  assert.equal(t.name, 'Ideation')
+  assert.deepEqual(t.noun, ['board', 'boards'])
+  assert.deepEqual([...liveTools([{ app_id: 'ie.napkin.ideation' }], false)], ['ideation'])
+  assert.deepEqual([...liveTools([{ app_id: 'ie.napkin.ideation' }, { app_id: 'ie.napkin.territories' }], false)], ['ideation', 'territories'])
+  assert.equal(toolHref(t), null)
+  assert.equal(newDocHref(t, 'cl_1'), null, 'the shell makes a new board')
+  assert.equal(startsFromBrief(t), false, 'a new board may be empty')
+  assert.equal(sendsToBrief(t, 0), false, 'with no boards it opens its own page')
+  const r = { level: 'tool', client: 'cli_0a1b2c3d', tool: 'ideation' } as const
+  assert.equal(formatRoute(r), '#tool-cli_0a1b2c3d-ideation')
+  assert.deepEqual(parseRoute('#tool-cli_0a1b2c3d-ideation'), r)
 })
 
 test('Prod opens the Production Tool at /production when the server serves it, and is Soon when not', () => {
@@ -57,8 +75,8 @@ test('Territories is a tool: it has its app, opens as a page, and its route roun
   assert.deepEqual(parseRoute('#tool-cli_0a1b2c3d-nothing'), { level: 'agency' })
 })
 
-test('a client lists its tools Brief, Research, Territories, Production, Deck', () => {
-  assert.deepEqual(CLIENT_TOOL_ORDER, ['brief', 'research', 'territories', 'prod', 'deck'])
+test('a client lists its tools Brief, Research, Ideation, Territories, Production, Deck', () => {
+  assert.deepEqual(CLIENT_TOOL_ORDER, ['brief', 'research', 'ideation', 'territories', 'prod', 'deck'])
   assert.deepEqual(TOOLS.map(t => t.id).filter(id => (CLIENT_TOOL_ORDER as readonly string[]).includes(id)), [...CLIENT_TOOL_ORDER])
 })
 
