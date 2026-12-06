@@ -2450,7 +2450,7 @@ test('Review, done with facts open: Approve the deck is offered and says what st
   assert.ok(head(shut).includes('id="approve-deck"'))
   // deck-big-slide: shut, the thin line says what is open; About this deck says the whole sentence
   // package 42: the count the Booth's Needs you and the bar say (nine lines to confirm; the slides to supply are among them), not a second one
-  assert.match(shut, /<span class="pill warn" data-still-open>Still open: 9 need you<\/span>/)
+  assert.match(shut, /<span class="pill warn" data-still-open>9 need you<\/span>/, 'the counts alone, as the bar says them')
   assert.ok(boothBody(shut).includes('<div class="bneeds-h">Needs you · 9</div>') && shut.includes('0 errors · 9 need you'))
   m.click({ act: 'about' })
   const h = m.app.innerHTML
@@ -3004,7 +3004,8 @@ test('in the OS, Deck Maker draws no second bar, keeps its steps in its page, an
   const m = p.posted[0]
   assert.equal(m.type, 'clan:bar')
   assert.equal(m.v, 1)
-  assert.deepEqual((m.items ?? []).filter(i => i.kind !== 'chip' && i.kind !== 'run'), [], 'chips and the run only: no tabs')
+  assert.deepEqual((m.items ?? []).filter(i => i.kind !== 'chip' && i.kind !== 'run' && i.kind !== 'status'), [], 'chips, the run and the state only: no tabs')
+  assert.deepEqual((m.items ?? []).filter(i => i.kind === 'status'), [{ kind: 'status', label: 'Draft', tone: null, locked: false }], 'its own state, so the host’s “Ready to lock” is never shown')
   assert.deepEqual((m.items ?? []).filter(i => i.kind === 'run'), [{ kind: 'run', working: false }], 'nothing runs on Start')
 })
 
@@ -3016,17 +3017,34 @@ test('package 42: the OS bar says the deck’s state and step from Build’s own
   const at = sample.run.stages.findIndex((x: Fx) => x.id === sample.run.gate.id) + 1
   assert.ok(at > 0 && sample.run.stages.length === 8, 'the sample waits at a sign-off, in a list of eight steps')
   // at a sign-off: no agent runs (so the host's last-heard 'Working · step 3/6' is not shown), the state in words with its step
-  assert.deepEqual(plain(items(sample)), [{ kind: 'run', working: false }, { kind: 'chip', label: 'Waiting for your sign-off', tone: 'warn', title: `Step ${at} of 8` }])
+  const DRAFT = { kind: 'status', label: 'Draft', tone: null, locked: false }
+  assert.deepEqual(plain(items(sample)), [{ kind: 'run', working: false }, DRAFT, { kind: 'chip', label: 'Waiting for your sign-off', tone: 'warn', title: `Step ${at} of 8` }])
   // building: the step is the bar's working line, counted in the same list
   const copy = fixture('copy'), [i, of] = stepIn(copy.run)
   const b = plain(items(copy))
-  assert.deepEqual(b.slice(0, 2), [{ kind: 'run', working: true }, { kind: 'mode', mode: 'working', label: `Building · step ${i}/${of}` }])
+  assert.deepEqual(b.slice(0, 3), [{ kind: 'run', working: true }, DRAFT, { kind: 'mode', mode: 'working', label: `Building · step ${i}/${of}` }])
   assert.equal(b.some((x: Fx) => x.kind === 'chip' && /Building/.test(x.label)), false, 'the step is said once')
   // built: no agent runs; the errors and the one count the Booth says
   const done = pageIn(true, boothDoc()), d = plain(done.posted.at(-1)!.items ?? [])
-  assert.deepEqual(d, [{ kind: 'run', working: false }, { kind: 'chip', label: 'Built', tone: 'ok' }, { kind: 'chip', label: '0 errors · 2 need you', tone: 'ok' }])
+  // UX review item 6: never a 'Ready' pill beside open needs: the page's own state says Not ready, in Approve's words, never 'lock'
+  assert.deepEqual(d, [{ kind: 'run', working: false }, { kind: 'status', label: 'Not ready', tone: 'warn', locked: false }, { kind: 'chip', label: 'Built', tone: 'ok' },
+    { kind: 'chip', label: '0 errors · 2 need you', tone: 'warn', title: 'Not ready to approve: 0 errors · 2 need you' }])
+  assert.equal(d.some((x: Fx) => /lock/i.test(String(x.label))), false, 'Approve’s words, not Brief’s lock')
   assert.ok(boothBody(done.app.innerHTML).includes('<div class="bneeds-h">Needs you · 2</div>'))
   for (const x of [...items(sample), ...b, ...d]) if ('label' in x) assert.ok(String(x.label).length <= 28, `${x.label}: the bar takes 28 characters`)
+})
+
+test('UX review 6 and 8: the bar says Not ready beside errors or needs, Ready to approve when clear; what is open reads as counts', () => {
+  const st = (d: unknown) => (pageIn(true, d).posted.at(-1)!.items ?? []).filter((i: Fx) => i.kind === 'status')
+  assert.deepEqual(plain(st(fixture('review-ready'))), [{ kind: 'status', label: 'Ready to approve', tone: 'ok', locked: false }], 'nothing open: ready, in Approve’s words')
+  assert.deepEqual(plain(st(boothDoc())), [{ kind: 'status', label: 'Not ready', tone: 'warn', locked: false }])
+  // on its own (no OS bar), the page's bar says the whole of it in one chip
+  const own = mount(boothDoc())
+  assert.ok(own.app.innerHTML.includes('<span class="chip warn" title="Not ready to approve: 0 errors · 2 need you">Not ready: 0 errors · 2 need you</span>'))
+  // what is still open: '14 need you · 0 of 3 facts checked', never 'Still open: …, 0 of 3 to confirm verified' in the pill
+  assert.match(html, /parts\.push\(\(ds\.total - ds\.open\) \+ ' of ' \+ ds\.total \+ ' facts checked'\)/)
+  assert.match(html, /return parts\.join\(' · '\);/)
+  assert.doesNotMatch(html, /to confirm verified'\);/)
 })
 
 test('the OS asking again gets the same list again, and an unchanged screen does not repeat it by itself', () => {
