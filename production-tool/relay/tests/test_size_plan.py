@@ -88,7 +88,8 @@ def test_the_rules_plan_is_free_uncounted_and_names_every_size():
     plan = job["sizePlan"]
     assert plan["by"] == "rules"
     assert [(p["sizeId"], p["method"], p.get("model")) for p in plan["sizes"]] == [
-        (SIZE.format(1), "crop", None), (SIZE.format(2), "regenerate", "gemini_image3_pro"), (SIZE.format(3), "extend", "ideogram_4_5")]
+        # The 4:1 redraw: the rules name the model that draws the shape (owner, 2026-12-06), not Pro's ~2.3:1 cropped.
+        (SIZE.format(1), "crop", None), (SIZE.format(2), "regenerate", "gemini_image3.1_flash"), (SIZE.format(3), "extend", "ideogram_4_5")]
     assert all(p["words"] and "boxes" not in p and "scene" not in p for p in plan["sizes"])
     assert h.relay.remaining(h.people[token]["pid"]) == before
     assert h.store.counters("spend").get("usd", 0) == 0
@@ -296,13 +297,26 @@ def test_a_4_1_or_8_1_regenerate_on_flash_is_drawn_at_its_ratio(w, hh, ratio):
     (sent,) = h.providers["runway"].submits
     assert job["model"] == "gemini_image3.1_flash"
     assert sent["ratio"] == ratio  # drawn at the size's own shape, not drawn narrower and cropped
-    # Gemini 3 Pro at the same shape tops out about 2.3:1.
+    # With no model named (the rules, Claude off, an old web) the redraw goes to the model that draws the shape too
+    # (owner, 2026-12-06); Gemini 3 Pro, named, still tops out about 2.3:1.
     h2 = paid_harness()
     t2 = h2.as_person()
-    h2.post_job(t2, op="resize", expect=200, **regen_input(h2, w, hh))
-    (pro,) = h2.providers["runway"].submits
+    _, unnamed = h2.post_job(t2, op="resize", expect=200, **regen_input(h2, w, hh))
+    (flash,) = h2.providers["runway"].submits
+    assert unnamed["model"] == "gemini_image3.1_flash" and flash["ratio"] == ratio
+    h3 = paid_harness()
+    t3 = h3.as_person()
+    post_pick(h3, t3, {"provider": "runway", "model": "gemini_image3_pro"}, 200, **regen_input(h3, w, hh))
+    (pro,) = h3.providers["runway"].submits
     pw, ph = (int(x) for x in pro["ratio"].split(":"))
     assert max(pw / ph, ph / pw) < 2.5
+
+
+def test_an_unnamed_redraw_near_the_masters_shape_stays_on_the_sheets_own_model():
+    h = paid_harness()
+    token = h.as_person()
+    _, job = h.post_job(token, op="resize", expect=200, **regen_input(h, 1440, 1800))
+    assert job["model"] == "gemini_image3_pro"  # Pro draws 4:5; Flash is not clearly closer
 
 
 def test_claude_picking_pro_for_a_4_1_redraw_is_moved_to_the_model_that_draws_it():

@@ -546,8 +546,17 @@ class Relay:
             return spec["regionModel"] if self._model_on(provider, spec["regionModel"], allow) else None
         elif op == "resize":  # the size's method names the model (the op's own, or the alternate for it)
             method = (inp.get("resize") or {}).get("method")
-            model = next((s["model"] for s in [spec, *spec.get("alternates", [])] if s.get("method") == method), None)
-            return model if model and self._model_on(provider, model, allow) else None
+            models = [s["model"] for s in [spec, *spec.get("alternates", [])]
+                      if s.get("method") == method and s.get("model") and self._model_on(provider, s["model"], allow)]
+            if not models:
+                return None
+            a = inp.get("aspect") or {}
+            if method == "regenerate" and len(models) > 1 and a.get("w") and a.get("h"):
+                # A redraw with no model named runs on the allowed model that draws the size's shape: a 4:1 or 8:1 on
+                # Gemini 3.1 Flash, not drawn at ~2.3:1 on Gemini 3 Pro and cropped (owner, 2026-12-06; art-director).
+                ratios = {m: sizeplan.sheet_ratios(sheet, m) for m in models}
+                return sizeplan.nearest_model(models[0], models, ratios, {"width": a["w"], "height": a["h"]})
+            return models[0]
         else:
             model = next((m for m in op_models(sheet, op) if self._model_on(provider, m, allow)), None)
         if model is None or op not in QUALITY_OPS:
@@ -2135,8 +2144,7 @@ class Relay:
                 if not m or not model or not self._model_on(provider, model, allow) or model in models.get(m, []):
                     continue
                 models.setdefault(m, []).append(model)
-                ratios[model] = [r["ratio"] for r in ((sheet.get("models") or {}).get(model) or {}).get("ratios") or []
-                                 if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+                ratios[model] = sizeplan.sheet_ratios(sheet, model)
         return models, ratios
 
     def _run_size_plan(self, job: dict, cfg: dict) -> dict:
@@ -2166,7 +2174,7 @@ class Relay:
                     else "Your words were not used: the size planner is switched off.")
         try:
             if isinstance(planner, sizeplan.PassthroughPlanner):
-                out = dict(planner.plan(req, fetch, models, note))
+                out = dict(planner.plan(req, fetch, models, note, ratios))
             else:
                 out = dict(planner.plan(req, fetch, models, ratios))
         except Exception as e:
@@ -2175,7 +2183,7 @@ class Relay:
                 # What Claude spent before failing is still on the job (as the cut plan's, F21).
                 self._agent_spend(saved, getattr(e, "usage", None), getattr(planner, "model", None))
                 fell = f"The planner could not answer ({type(e).__name__}), so this size is made by the house rules."
-                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell if notes else None))
+                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell if notes else None, ratios))
                 out["rationale"] = fell
                 planner = sizeplan.PassthroughPlanner()
             else:

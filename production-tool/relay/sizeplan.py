@@ -91,14 +91,23 @@ def clamp_box(box: dict | None, safe: dict | None) -> dict | None:
     return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
 
 
-def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None) -> dict:
-    """Today's rules for one size: the rule's method, the sheet's first model for it, the house layout (no boxes)."""
+def sheet_ratios(sheet: dict, model: str) -> list[str]:
+    """The ratios a sheet's model draws at 1K or 2K (the preview is at most 2048 px)."""
+    return [r["ratio"] for r in ((sheet.get("models") or {}).get(model) or {}).get("ratios") or []
+            if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+
+
+def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None, ratios: dict[str, list[str]] | None = None) -> dict:
+    """Today's rules for one size: the rule's method, the house layout (no boxes), and for a paid method the sheet's
+    first model for it, except that a redraw runs on the model that draws the size's shape (owner, 2026-12-06)."""
     method = size["rule"] if size["rule"] in size["methods"] else size["methods"][0]
     out = {"sizeId": size["sizeId"], "method": method,
            "words": f"{METHOD_WORDS.get(method, 'Made by the house rules for this shape.')} The line and the logo are "
                     f"set by the house layout for this shape.{(' ' + note) if note else ''}"[:WORDS_MAX]}
     if method in PAID and models.get(method):
         out["model"] = models[method][0]
+        if method == "regenerate" and ratios:
+            out["model"] = nearest_model(out["model"], models[method], ratios, size["delivery"])
     return out
 
 
@@ -126,7 +135,7 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
     for size in sizes:
         a = given.get(size["sizeId"])
         if not a or not str(a.get("words") or "").strip():
-            out.append(rules_plan(size, models))
+            out.append(rules_plan(size, models, ratios=ratios))
             continue
         method = a.get("method") if a.get("method") in size["methods"] else rules_plan(size, models)["method"]
         if method in PAID and not models.get(method) and method != size["rule"]:
@@ -164,9 +173,10 @@ class PassthroughPlanner:
     prompt_version = PROMPT_VERSION
     by = "rules"
 
-    def plan(self, req: dict, fetch=None, models: dict[str, list[str]] | None = None, note: str | None = None) -> dict:
+    def plan(self, req: dict, fetch=None, models: dict[str, list[str]] | None = None, note: str | None = None,
+             ratios: dict[str, list[str]] | None = None) -> dict:
         sizes = req["input"]["resize"]["sizes"]
-        return {"sizes": [rules_plan(s, models or {}, note) for s in sizes],
+        return {"sizes": [rules_plan(s, models or {}, note, ratios) for s in sizes],
                 "rationale": "rules: no model; each size made by the house rules for its shape."}
 
 
