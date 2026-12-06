@@ -41,7 +41,7 @@ import re
 from .storyline_edit import EditRefused, StaleEdit
 
 __all__ = ["EditRefused", "StaleEdit", "OPS", "parse_part", "value_of", "value_json", "fingerprint", "check_entry", "resolve", "apply_entry", "apply", "needs_lines",
-           "slide_level_entry"]
+           "slide_level_entry", "person_of", "vouch_holds"]
 
 OPS = ("words", "rewrite", "slide_again", "undo")
 #: The block fields a block part holds (its items and rows are parts of their own).
@@ -120,6 +120,49 @@ def value_of(deck: dict, part: str):
         return {"title": s.get("title", ""), "blocks": copy.deepcopy(s.get("blocks") or [])}
     b = s["blocks"][bi]
     return _block_value(b) if kind == "block" else _item_value(_seq(b)[ii])
+
+
+def person_of(deck: dict, part: str) -> dict | None:
+    """The ``person`` stamp a part carries (a title's ``title_person``, notes' ``notes_person``; a plain item, a kv or table row: its
+    block's), or None when its words are as built. Raises EditRefused for a part the deck lacks."""
+    s, kind, bi, ii = _where(deck, part)
+    if kind in ("title", "notes"):
+        got = s.get(f"{kind}_person")
+    elif kind in ("block", "item"):
+        b = s["blocks"][bi]
+        it = _seq(b)[ii] if kind == "item" else None
+        got = it.get("person") if isinstance(it, dict) and it.get("person") else b.get("person")
+    else:
+        got = s.get("title_person")
+    return got if isinstance(got, dict) else None
+
+
+def vouch_holds(deck: dict, part: str, vouch) -> bool:
+    """True when a person's I vouch for it (``review.vouched.<part>``) still covers the words the part holds now.
+
+    The vouch carries ``sha``, the fingerprint (first 12 or more hex, as a ``base_sha``) of the part's words when the person vouched:
+    it holds while the part's words are those. An older vouch ``{by, at}`` has no sha: it holds for the words as built (the part carries
+    no person stamp), or for the person's words when it was given after the last edit of the part (its ``at`` no earlier than the
+    stamp's, both ISO times). Words written after the vouch are never vouched for. Raises EditRefused for a part the deck lacks."""
+    if not isinstance(vouch, dict):
+        return False
+    words = value_of(deck, part)
+    sha = str(vouch.get("sha") or "").lower()
+    if sha:
+        return bool(re.fullmatch(r"[0-9a-f]{%d,64}" % SHA_MIN, sha)) and fingerprint(words).startswith(sha)
+    stamp = person_of(deck, part)
+    if stamp is None:
+        return True
+    from datetime import datetime   # noqa: PLC0415
+
+    def when(t):
+        try:
+            got = datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+            return got if got.tzinfo else None
+        except ValueError:
+            return None
+    given, edited = when(vouch.get("at")), when(stamp.get("at"))
+    return bool(given and edited and given >= edited)
 
 
 def value_json(v) -> str:

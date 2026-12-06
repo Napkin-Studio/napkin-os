@@ -578,7 +578,8 @@ def _review_vouched(a) -> dict:
         return {}
     rv = raw.get("review", raw) if isinstance(raw, dict) else {}
     got = rv.get("vouched") if isinstance(rv, dict) else None
-    return {str(k): {"by": str(v.get("by") or ""), "at": str(v.get("at") or "")} for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
+    return {str(k): {"by": str(v.get("by") or ""), "at": str(v.get("at") or ""), **({"sha": str(v["sha"])[:64]} if v.get("sha") else {})}
+            for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}   # sha: the words vouched for (slide_edit.vouch_holds)
 
 
 def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
@@ -1624,7 +1625,8 @@ def main(argv=None):
             raise SystemExit(f"refused: --members must be a JSON file of the carried research ({e})")
     vouched = _review_vouched(a)
     if vouched:   # package 65: the parts a person vouched for (intake.verified.<part id>, carried in the review), validate reads them
-        inp.verified = {**vouched, **(inp.verified or {})}
+        have = inp.verified or {}   # the document's own entry stands, unless only the review's names the words vouched for (sha)
+        inp.verified = {**vouched, **{k: v for k, v in have.items() if not (k in vouched and vouched[k].get("sha") and not (isinstance(v, dict) and v.get("sha")))}}
     _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
     deck_ctx = _brand_upstream(a, deck_ctx)   # the Brand Clan the deck wears, as the middleware carries it (acceptance A60)
     _add_marks(a, inp)

@@ -397,19 +397,22 @@ def test_a_line_the_person_vouched_for_keeps_its_figure_without_a_numbers_trace_
         return [f for f in validate.run(d, inp) if f["check"] == "numbers_trace" and f["slide"] == "s02" and "37" in f["message"]]
     assert trace(_inp()), "unsourced and not vouched for: a numbers_trace error"
     inp = _inp()
-    inp.verified = {"s02.b0": {"by": "human:sam", "at": "t"}}   # I vouch for it: intake.verified.<part id>
+    inp.verified = {"s02.b0": {"by": "human:sam", "at": "t", "sha": sha("Queues up 37% since the new oven")}}   # I vouch for it, on these words
     assert trace(inp) == [], "on the person's word"
+    older = _inp()   # an older page's vouch {by, at}, given after the edit: it covers the person's words
+    older.verified = {"s02.b0": {"by": "human:sam", "at": "2026-12-06T10:30:00Z"}}
+    assert trace(older) == []
     other = _inp()
     other.verified = {"s02.title": {"by": "human:sam", "at": "t"}, "s02.b9": {"by": "x", "at": "t"}}
     assert trace(other), "a vouch on another part, or on a part the deck lacks, vouches for nothing here"
     assert validate.vouched_texts(d, inp.verified) == {"s02": {"Queues up 37% since the new oven"}}
-    # the runner reads the vouches the middleware carries in the review file
+    # the runner reads the vouches the middleware carries in the review file, with the words' sha
     from deck import run_deck
     import tempfile, pathlib
     with tempfile.TemporaryDirectory() as t:
         f = pathlib.Path(t) / "review.json"
-        f.write_text(json.dumps({"edits": [], "vouched": {"s02.b0": {"by": "human:sam", "at": "t"}}}))
-        assert run_deck._review_vouched(SimpleNamespace(review=f)) == {"s02.b0": {"by": "human:sam", "at": "t"}}
+        f.write_text(json.dumps({"edits": [], "vouched": {"s02.b0": {"by": "human:sam", "at": "t", "sha": "abcdef012345"}}}))
+        assert run_deck._review_vouched(SimpleNamespace(review=f)) == {"s02.b0": {"by": "human:sam", "at": "t", "sha": "abcdef012345"}}
     assert run_deck._review_vouched(SimpleNamespace(review=None)) == {}
 
 
@@ -525,3 +528,30 @@ def test_an_edit_made_on_older_words_of_a_line_another_tab_changed_is_stale_neve
     probe = copy.deepcopy(d3)
     slide_edit.apply(probe, [a])
     assert slide_edit.apply(d3, [a, entry(2, "s02.b0", "Bread worth the queue at seven", probe)])["applied"] == ["e1", "e2"]
+
+
+def test_a_vouch_is_tied_to_the_words_vouched_for_an_edit_after_it_voids_it():
+    d = _two()
+    e1 = entry(1, "s02.b0", "Footfall grew 12% in a year", d)
+    slide_edit.apply(d, [e1])
+    def trace(deck, verified, fig):
+        inp = _inp()
+        inp.verified = verified
+        return [f for f in validate.run(deck, inp) if f["check"] == "numbers_trace" and f["slide"] == "s02" and fig in f["message"]]
+    vouch = {"s02.b0": {"by": "human:sam", "at": "2026-12-06T10:05:00Z", "sha": sha("Footfall grew 12% in a year")}}
+    assert trace(d, vouch, "12") == []
+    d2 = _two()   # then the person edits the vouched line to 40%: the vouch no longer covers it
+    probe = copy.deepcopy(d2)
+    slide_edit.apply(probe, [e1])
+    e2 = entry(2, "s02.b0", "Footfall grew 40% in a year", probe, at="2026-12-06T10:09:00Z")
+    slide_edit.apply(d2, [e1, e2])
+    assert trace(d2, vouch, "40"), "the sha names the 12% words: 40% is unsourced and not vouched for"
+    old = {"s02.b0": {"by": "human", "at": "2026-12-06T10:05:00Z"}}   # an older page's vouch, given before the 40% edit
+    assert trace(d2, old, "40"), "an older vouch given before the last edit covers nothing"
+    assert trace(d2, {"s02.b0": {"by": "human", "at": "2026-12-06T10:10:00Z"}}, "40") == [], "given after it, it covers the words"
+    assert trace(d2, {"s02.b0": {"by": "human", "at": "not a time"}}, "40"), "a time it cannot read covers nothing"
+    built = _two()   # an older vouch on words as built (no person stamp) holds while they stay as built
+    built["slides"]["s02"]["blocks"][0] = {"kind": "text", "text": "Footfall grew 12% in a year"}
+    assert trace(built, {}, "12"), "unsourced as built"
+    assert trace(built, old, "12") == [] and trace(built, {"s02.b0": {"by": "h", "at": "t", "sha": "zz"}}, "12"), "a bad sha vouches nothing"
+    assert slide_edit.person_of(d2, "s02.b0")["edit"] == "e2" and slide_edit.person_of(_two(), "s02.title") is None
