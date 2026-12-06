@@ -195,7 +195,7 @@ def test_a_final_with_no_stated_rights_holds_the_greenlight_until_a_choice_is_ma
     assert not any(x["kind"] == "picture_rights" for x in gates.blockers(d, "greenlight", findings=FINDINGS))
     assert contract.problems(d) == []
     # a route nobody greenlit never holds the gate
-    other = route(d, "t_small")
+    other = route(d, "t_mixtape")
     o = pic.attach(other, other["pictures"][0]["id"], carried(9, None))
     pic.set_final(other, o["id"])
     assert pic.blockers(d) == []

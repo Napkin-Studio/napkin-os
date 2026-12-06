@@ -1,7 +1,8 @@
-"""territories-engine-develop: every kept route developed into a world, tested against the brief, ranked blind.
+"""territories-engine-develop, on Ideation's campaigns: every campaign developed into a world, tested against the brief, ranked blind.
 Run from engine/: ``PYTHONPATH=. python -m pytest -q territory/tests/test_world.py`` (needs jsonschema). No real model is called: a stand-in model
 writes each route's world (the fixture's own world, the expected output of the writer), and the live-mode tests send it through ``Spend.wrap`` and
-``gates.drive`` exactly as the middleware handler does."""
+``gates.drive`` exactly as the middleware handler does. The documents are Ideation's (the campaigns of its finished session, put back as
+thoughts): Territories' own documents were removed with Territories (features/territories-removal.clan)."""
 from __future__ import annotations
 
 import copy
@@ -27,23 +28,20 @@ WORDS_BAD = re.compile(r"(blocked_by|derived_resolution|rests_on|_id\b|None\b|nu
 
 
 def doc0(edit=None):
-    """A document at the point Develop runs: the fixture's routes as thoughts (nothing developed), the pick approved, Explore done."""
+    """A document at the point Develop runs: the fixture's campaigns as thoughts (nothing developed), the campaigns built and approved."""
     d = copy.deepcopy(FIX)
     for t in d["territories"]:
         if t["state"] == "developed":
             for k in ("world", "checks", "marks", "pictures", "blind", "rank"):
                 t.pop(k, None)
-            t["state"] = "found"
-    pick = contract.example("pick")
+            t["state"], t["ready"] = "found", False
     d["greenlit"], d["sends"], d["asks"] = [], [], []
-    d["run"] = copy.deepcopy(pick["run"])
+    d["run"] = {"state": "building", "stage": "develop", "gate": None, "approvals": {}, "decisions": []}
     d.pop("review", None)
-    d.pop("journey", None)
     if edit:
         edit(d)
-    d, refusals = gates.approve(gates.open_gate(d, "pick"), "pick", "Shrey", AT)
-    assert refusals == []
-    d["run"]["state"] = "building"
+    d["run"]["approvals"]["campaigns"] = {"by": "Shrey", "at": AT, "decision": "approve", "inputs": gates.inputs_hash(d, "campaigns")}
+    d["run"]["decisions"] = [{"gate": "campaigns", "kind": "approve", "by": "Shrey", "at": AT}]
     return d
 
 
@@ -224,7 +222,7 @@ def test_develop_makes_a_world_for_every_kept_route_in_one_call_per_batch():
     assert llm.calls.count("world") == n and llm.calls.count("world_checks") == 1 and llm.calls.count("judge") == 1 and len(llm.calls) == n + 2
     assert info["calls"] == n + 2 and d["run"]["calls"]["model"] >= n + 2 and not d["run"].get("error")
     assert contract.check(d, facts=FACTS, findings=FINDINGS) == []
-    assert d["journey"] == world.JOURNEY and contract.validate_all("journey", d["journey"]) == []
+    assert "journey" not in d                                                 # an Ideation document has no journey member
 
 
 def test_every_world_has_the_whole_contract_shape_and_legible_ink():
@@ -252,7 +250,6 @@ def test_the_blind_rank_is_stored_with_its_score_and_nothing_else_is_shown():
         assert t["tier"] in ladder.TIERS                                      # the judged tier is kept
         j = next(c for c in t["checks"] if c["kind"] == "judge")
         assert f"number {t['rank']} of {len(dev)}" in j["text"] and "35" not in j["text"] and str(t["blind"]["total"]) not in j["text"]
-        assert world.show(t) == {"rank": t["rank"]}
 
 
 def test_the_judge_is_blind_and_on_another_model():
@@ -412,12 +409,12 @@ def test_nothing_developed_is_a_failure_in_words():
 
 
 def test_develop_refuses_to_run_before_the_gates_say_so():
-    d = copy.deepcopy(contract.example("pick"))
+    d = copy.deepcopy(contract.example("themed"))
     with pytest.raises(routes.NotReady):
         world.develop_ex(d, fake(), facts=FACTS, findings=FINDINGS)
     d2 = doc0()
     d2["run"]["state"] = "gate"
-    d2 = gates.open_gate(d2, "pick", findings=FINDINGS)
+    d2 = gates.open_gate(d2, "campaigns", findings=FINDINGS)
     d2["run"]["approvals"] = {}
     with pytest.raises(routes.NotReady):
         world.develop_ex(d2, fake(), facts=FACTS, findings=FINDINGS)

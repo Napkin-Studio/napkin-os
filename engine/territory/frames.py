@@ -1,4 +1,5 @@
-"""Frames for the greenlit routes of a Territories document (feature territories-pictures-frames).
+"""Frames for the greenlit routes of a document (feature territories-pictures-frames; Ideation's page offers them, run_ideation does not
+run them yet).
 
 ``engine/territory/visuals`` makes frames from a saved run FILE (the CLI). In the middleware the document is the run, so this module drives the
 SAME reviewed library (``engine/visuals``: the Runway client and its double-pay rules, the picture-prompt lint, the
@@ -46,7 +47,7 @@ from .visuals import plan as plan_mod
 
 ENV_ENABLE = "NAPKIN_TERRITORY_IMAGES"
 DIR = "frames"
-#: The aspect each place is drawn at (app/templates/territories/index.html: .fr, .story, .poster, .seat, .ehero).
+#: The aspect each place is drawn at (app/templates/ideation/index.html: .fr, .story, .poster, .seat, .ehero).
 ASPECT = {"tv": (16, 9), "story": (9, 16), "poster": (2, 1), "seat": (3, 4), "email": (2, 1)}
 TOUCH_NAME = {"tv": "TV", "story": "Story", "poster": "Poster", "seat": "Table card", "email": "Email"}
 FRAME_RATIO = tuple(int(x) for x in runway.RATIO.split(":"))
@@ -165,7 +166,7 @@ def _brand_of(doc: dict) -> str | None:
     return (title.split(":")[0].strip() or None) if ":" in title else None
 
 
-#: The app id of a Brand Clan (docs/contracts/brand-clan.md): the client's Brand Bible a Territories document holds by attach or spin-off.
+#: The app id of a Brand Clan (docs/contracts/brand-clan.md): the client's Brand Bible a document holds by attach or spin-off.
 BRAND_APP = "ie.napkin.brand"
 #: The order a Brand Clan's colours are said in (its deck token roles first, then chart, then the rest), and how many a prompt names.
 COLOUR_ORDER = ("accent", "paper", "ink", "panel", "accent_ink", "chart", "other")
@@ -219,7 +220,7 @@ def colour_words(hex_code) -> str | None:
 
 
 def brand_clan_of(rec) -> dict | None:
-    """The Brand Clan a Territories document holds, as the host tells it (``clan.brand_clan {document_id, version, title, data}``: the attached
+    """The Brand Clan a document holds, as the host tells it (``clan.brand_clan {document_id, version, title, data}``: the attached
     ``ie.napkin.brand`` record and its frozen copy). ``None`` when it holds none, or what it holds is not a Brand Clan."""
     if not isinstance(rec, dict) or not isinstance(rec.get("data"), dict):
         return None

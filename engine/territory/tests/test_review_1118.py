@@ -4,12 +4,9 @@ first, intake-checked tags and the style pack as the only visual driver. A fake 
 paid or local service; every brand, brief and mark here is invented. Run from ``engine/``: ``PYTHONPATH=. python3 -m pytest -q territory/tests``."""
 from __future__ import annotations
 
-import contextlib
 import hashlib
-import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -18,12 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from territory import cards, material, pipeline, run as run_mod
+from territory import material
 from territory.llm import FakeLLM, prompt
 from territory.visuals import plan as plan_mod
 from territory.visuals.cli import main
 from visuals import jobs as vjobs, policy, runway, style as style_mod
-from test_territory import outputs, task
 from test_visuals import KEY, LIVE, FakeRunway, card_id, clean_ollama, env, flag_task, go, make_run, plan_output, style_pack  # noqa: F401
 
 MARK = {"path": "insight", "text": "Project Quokka launches the sparkling bramble range", "kind": "confidential_field"}
@@ -128,26 +124,6 @@ def _count_run(env, brief_path, **kw):
                        "brief_sha256": hashlib.sha256(Path(brief_path).read_bytes()).hexdigest(), "brand": None, **kw}
     env.write_text(json.dumps(run))
     return env
-
-
-def test_no_marked_text_reaches_the_text_runs_json(tmp_path):
-    clan = _brief_clan(tmp_path / "brief.clan")
-    out = tmp_path / "textrun" / "run.json"
-    out.parent.mkdir()
-    argv = ["--brief", str(clan), "--category", "condiments", "--market", "IE", "--prompt", "a brief", "--material", "client", "--out", str(out)]
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        run_mod.main(argv)
-    cid = re.search(r"card\s+(c_[0-9a-f]{16})", buf.getvalue()).group(1)
-    assert run_mod.main([*argv, "--live", "--yes-cost", cid], llm_factory=lambda: FakeLLM(outputs())) == 0
-    saved = json.loads(out.read_text())["material"]
-    assert saved["marks_count"] == 1 and saved["brief_sha256"] == hashlib.sha256(clan.read_bytes()).hexdigest() and "marks" not in saved
-    written = [f for f in tmp_path.rglob("*") if f.is_file() and f.suffix in (".json", ".jsonl", ".html")]   # the run file is not gitignored
-    assert written and any(f.name == "run.json" for f in written)
-    for f in written:
-        text = f.read_text(errors="replace")
-        for needle in (MARK["text"], "Project Quokka"):
-            assert needle not in text, f"{needle!r} in {f}"
 
 
 # ------------------------------------------------------------------------------- the yes is the card's id
@@ -257,16 +233,6 @@ BAD_CAPS = ["nan", "inf", "-inf", "0", "-1", "2.51"]
 def test_the_frames_tool_refuses_a_cap_that_is_not_a_cap(env, capsys, cap):
     code, rw, llm = go(env, f"--max-usd={cap}", *LIVE)                                # = keeps argparse from reading -inf as a flag
     assert code == 2 and rw.posts == [] and llm.calls == [] and "--max-usd" in capsys.readouterr().out
-
-
-@pytest.mark.parametrize("cap", BAD_CAPS)
-def test_the_text_run_refuses_a_cap_that_is_not_a_cap(tmp_path, capsys, cap):
-    fake = FakeLLM(outputs())
-    out = tmp_path / "run.json"
-    assert run_mod.main(_text_argv(out, f"--max-usd={cap}")) == 2
-    assert run_mod.main(_text_argv(out, f"--max-usd={cap}", "--live", "--yes-cost", "c_0000000000000000"), llm_factory=lambda: fake) == 2
-    assert fake.calls == [] and not out.exists() and "--max-usd" in capsys.readouterr().out
-    assert run_mod.main(_text_argv(tmp_path / "ok.json", "--max-usd", "2.5")) == 0                   # the edge itself is a cap
 
 
 @pytest.mark.parametrize("cap", [float(c) for c in BAD_CAPS])
@@ -383,67 +349,3 @@ def test_a_plan_saved_before_the_change_keeps_its_words_but_its_camera_phrase_is
     code, rw, llm = go(env, *LIVE)
     assert code == 0 and llm.calls == [] and len(rw.posts) == 8
     assert all("long lens" not in p["promptText"] for p in rw.posts)
-
-
-# ------------------------------------------------------------------------------- the text run: card id, --out first
-
-def _text_argv(out, *extra):
-    return ["--category", "condiments", "--market", "IE", "--prompt", "a brief", "--material", "invented", "--out", str(out), *extra]
-
-
-def _text_card(out):
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        run_mod.main(_text_argv(out))
-    return re.search(r"card\s+(c_[0-9a-f]{16})", buf.getvalue()).group(1)
-
-
-def test_a_live_text_run_needs_out_and_the_cards_id(tmp_path, capsys):
-    out = tmp_path / "run.json"
-    fake = FakeLLM(outputs())
-    assert run_mod.main(["--category", "condiments", "--market", "IE", "--live", "--yes-cost", "c_x"], llm_factory=lambda: fake) == 2
-    assert run_mod.main(_text_argv(out, "--live", "--yes-cost", "c_deadbeefdeadbeef"), llm_factory=lambda: fake) == 2
-    assert fake.calls == [] and not out.exists()
-    out.write_text("{}")
-    assert run_mod.main(_text_argv(out, "--live", "--yes-cost", _text_card(out)), llm_factory=lambda: fake) == 2   # never overwrites paid output
-    assert fake.calls == []
-
-
-def test_the_paid_result_is_saved_before_the_baseline_call_can_fail(tmp_path):
-    out = tmp_path / "run.json"
-    o = outputs()
-
-    def boom(user):
-        raise RuntimeError("the baseline call failed")
-    o["baseline"] = boom
-    with pytest.raises(RuntimeError):
-        run_mod.main(_text_argv(out, "--live", "--yes-cost", _text_card(out)), llm_factory=lambda: FakeLLM(o))
-    saved = json.loads(out.read_text())
-    assert saved["territories"] and saved["material"]["origin"] == "invented" and saved["material"]["marks_count"] == 0
-
-
-# ------------------------------------------------------------------------------- tags are checked against the intake
-
-def test_given_and_observed_are_checked_against_the_intake_and_the_card_says_so():
-    o = outputs()
-    o["assumed_brief"]["fields"].append({"key": "insight", "value": "they never think about it", "tag": "given"})   # the intake says inferred
-    o["tensions"]["tensions"][1].update(evidence="observed", **{"from": ["insight"]})
-    res = pipeline.run(task(), FakeLLM(o))
-    f = {x["key"]: x for x in res["assumed_brief"]["fields"]}
-    assert f["insight"]["tag"] == "inferred" and f["insight"]["tag_claimed"] == "given" and f["audience"]["tag"] == "given"
-    t2 = next(t for t in res["tensions"] if t["id"] == "t2")
-    assert t2["evidence"] == "invented" and t2["evidence_claimed"] == "observed"
-    risks = " ".join(r for c in cards.cards(res) for r in c["risks"])
-    assert "called insight given" in risks and "called its tension observed" in risks
-
-
-def test_restored_and_unjudged_seeds_carry_a_card_warning():
-    o = outputs()
-    o["kill"] = {"verdicts": [{"id": "s1", "keep": False, "strength": 2}, {"id": "s3", "keep": False, "strength": 5},
-                              {"id": "s4", "keep": False, "strength": 4}, {"id": "s5", "keep": False, "strength": 1}]}
-    res = pipeline.run(task(), FakeLLM(o))
-    assert all(any("restored after the kill gate" in r for r in c["risks"]) for c in cards.cards(res))
-    o["kill"] = {"verdicts": [{"id": "s1", "keep": True, "strength": 4}]}
-    res = pipeline.run(task(), FakeLLM(o))
-    c = {x["id"]: x for x in cards.cards(res)}
-    assert any("not judged by the kill gate" in r for r in c["s4"]["risks"]) and not any("kill gate" in r for r in c["s1"]["risks"])

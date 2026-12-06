@@ -30,7 +30,7 @@ What the model writes: the words (a card's text, a theme's name and line, a rout
 does: keeps words within the contract's lengths, refuses internal ids and leaked text, drops an item that cites something not on the board
 (a board cite is a source in ``focus.sources`` or an insight in ``focus.insights``), drops duplicates, mints the ids (lowercase hex after
 ``id_``, ``th_``, ``b_``), keeps the limits, sets ``by``, ``agent``, ``batch``, ``push``, ``parents``, ``state`` and ``at``, and keeps held paths
-untouched. A call whose every item was thrown away is asked ONCE more, naming why (``routes.run_heading``'s rule).
+untouched. A call whose every item was thrown away is asked ONCE more, naming why.
 
 No brief linked (no insights and no sources in ``focus``): every prompt is told so in words (``NO_BRIEF``) and every item cites nothing.
 
@@ -1011,8 +1011,8 @@ def _expand(B: Board, cites) -> list[str]:
 
 def shape(doc: dict, llm, theme_id: str, *, facts=None, findings=None) -> dict:
     """Build one theme into a campaign (stage ``board_shape``): one route of Territories' shape through ``routes.shape_route`` (crew
-    ``cr_room``, ``origin: {kind: board, theme}``, ``state: found``), then the existing sort and distance checks (``routes._checks`` without
-    the kill check; ``routes._apply`` sets tier, distance and band). The patch is ``territories`` whole, with the new route last."""
+    ``cr_room``, ``origin: {kind: board, theme}``, ``state: found``), then the sort and distance checks (``routes._checks``;
+    ``routes._apply`` sets tier, distance and band). The patch is ``territories`` whole, with the new route last."""
     B = Board(doc, facts, findings)
     if theme_id not in B.themes:
         raise Refused("That theme is not on the board.")
@@ -1062,7 +1062,7 @@ def shape(doc: dict, llm, theme_id: str, *, facts=None, findings=None) -> dict:
         return _result(dropped=dropped, error="The campaign for this theme did not hold up, so none was made. Try again.")
     r, why = items[0]
     try:
-        res = routes._checks(llm, ctx, [r], [ROOM], context=routes._live([x for x in ts if "status" in x and "tier" in x]), kill=False)
+        res = routes._checks(llm, ctx, [r], context=routes._live([x for x in ts if "status" in x and "tier" in x]))
     except BaseException as e:   # noqa: BLE001
         return _result(dropped=dropped, error=_call_words(e, "The checks on the campaign"))
     r = routes._apply(r, res)
