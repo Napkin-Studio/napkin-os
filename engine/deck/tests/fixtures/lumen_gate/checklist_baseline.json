@@ -89,12 +89,14 @@
     "l_alternatives": {
      "answer": "no",
      "slides": [
+      "s05",
       "s07",
+      "s09",
       "s11",
       "s14",
       "s15"
      ],
-     "measured": 11,
+     "measured": 9,
      "limit": 15
     },
     "l_slots_clean": {
@@ -109,6 +111,12 @@
      "answer": "yes"
     },
     "w_density_met": {
+     "answer": "yes"
+    },
+    "w_no_paragraph": {
+     "answer": "yes"
+    },
+    "w_title_cap": {
      "answer": "yes"
     },
     "w_pitch_length": {
@@ -139,7 +147,7 @@
     },
     "m_median_words": {
      "answer": "value",
-     "value": 9,
+     "value": 8,
      "n": 15
     },
     "t_title_one_place": {
@@ -216,7 +224,7 @@
     },
     "m_seconds": {
      "answer": "value",
-     "value": 6.7,
+     "value": 7.1,
      "stages": {
       "inputs": 0.0,
       "a": 0,
@@ -226,18 +234,18 @@
       "fit": null,
       "e": null,
       "red_team": null,
-      "assemble": 0.05,
-      "layout_plan": 0.3,
+      "assemble": 0.1,
+      "layout_plan": 0.305,
       "validate": 0.01,
-      "render_pptx": 0.21,
-      "render_web": 0.04,
-      "render_pdf_png": 5.48,
-      "qa_render": 0.54
+      "render_pptx": 0.2,
+      "render_web": 0.01,
+      "render_pdf_png": 5.85,
+      "qa_render": 0.52
      }
     },
     "w_words_sha": {
      "answer": "value",
-     "value": "822fd293aaaa"
+     "value": "ab4664bc3567"
     },
     "w_notes_kept": {
      "answer": "yes"
@@ -250,28 +258,88 @@
      "answer": "n/a",
      "reason": "deck.meta.theme.logo is absent, has no asset or placement none"
     },
-    "w_no_paragraph": {
+    "i_icon_allowlist": {
      "answer": "n/a",
-     "reason": "not measured in the checklist v4 baseline"
+     "reason": "no presented slide carries an icon"
     },
-    "w_title_cap": {
+    "i_icon_contrast": {
      "answer": "n/a",
-     "reason": "not measured in the checklist v4 baseline"
+     "reason": "no presented slide carries an icon"
+    },
+    "i_icon_groups": {
+     "answer": "n/a",
+     "reason": "no presented slide carries an icon"
+    },
+    "i_icon_share": {
+     "answer": "n/a",
+     "reason": "no presented slide carries an icon"
+    },
+    "m_mockup_labelled": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "m_frame_aspect": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "m_frame_rights": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "m_production_first": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "s_strip_order": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a storyboard strip"
+    },
+    "c_chart_sourced": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_numbers": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_form": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_contrast": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_emphasis": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "d_own_words": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a diagram"
+    },
+    "d_matrix_axes": {
+     "answer": "n/a",
+     "reason": "no presented slide is laid out as matrix_2x2"
+    },
+    "d_min_items": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a diagram"
     }
    },
    "summary": {
-    "yes": 36,
+    "yes": 38,
     "no": 6,
-    "na": 3,
+    "na": 20,
     "metrics": {
      "m_share_le_30": 1.0,
      "m_share_le_60": 1.0,
-     "m_median_words": 9,
+     "m_median_words": 8,
      "m_creative_pictured": 0.8,
      "p_all_approved": 0.0,
      "m_usd": 0,
-     "m_seconds": 6.7,
-     "w_words_sha": "822fd293aaaa"
+     "m_seconds": 7.1,
+     "w_words_sha": "ab4664bc3567"
     }
    }
   },
@@ -367,9 +435,12 @@
     "l_alternatives": {
      "answer": "no",
      "slides": [
-      "s03"
+      "s03",
+      "s05",
+      "s08",
+      "s09"
      ],
-     "measured": 8,
+     "measured": 5,
      "limit": 9
     },
     "l_slots_clean": {
@@ -379,13 +450,13 @@
      "answer": "yes"
     },
     "w_density_met": {
-     "answer": "no",
-     "slides": [
-      "s04",
-      "s09"
-     ],
-     "measured": 35,
-     "limit": 30
+     "answer": "yes"
+    },
+    "w_no_paragraph": {
+     "answer": "yes"
+    },
+    "w_title_cap": {
+     "answer": "yes"
     },
     "w_pitch_length": {
      "answer": "yes"
@@ -398,7 +469,7 @@
     },
     "m_share_le_30": {
      "answer": "value",
-     "value": 0.778,
+     "value": 1.0,
      "n": 9,
      "words": 30
     },
@@ -410,7 +481,7 @@
     },
     "m_median_words": {
      "answer": "value",
-     "value": 24,
+     "value": 22,
      "n": 9
     },
     "t_title_one_place": {
@@ -512,7 +583,7 @@
     },
     "m_seconds": {
      "answer": "value",
-     "value": 15.0,
+     "value": 15.2,
      "stages": {
       "inputs": 0.0,
       "a": 0,
@@ -522,18 +593,18 @@
       "fit": null,
       "e": null,
       "red_team": null,
-      "assemble": 0.05,
-      "layout_plan": 1.211,
+      "assemble": 0.1,
+      "layout_plan": 1.071,
       "validate": 0.01,
-      "render_pptx": 0.25,
-      "render_web": 0.06,
-      "render_pdf_png": 7.02,
-      "qa_render": 6.17
+      "render_pptx": 0.21,
+      "render_web": 0.03,
+      "render_pdf_png": 7.06,
+      "qa_render": 6.33
      }
     },
     "w_words_sha": {
      "answer": "value",
-     "value": "53330a0298a4"
+     "value": "45c6a011f481"
     },
     "w_notes_kept": {
      "answer": "yes"
@@ -546,28 +617,88 @@
      "answer": "n/a",
      "reason": "deck.meta.theme.logo is absent, has no asset or placement none"
     },
-    "w_no_paragraph": {
+    "i_icon_allowlist": {
      "answer": "n/a",
-     "reason": "not measured in the checklist v4 baseline"
+     "reason": "no presented slide carries an icon"
     },
-    "w_title_cap": {
+    "i_icon_contrast": {
      "answer": "n/a",
-     "reason": "not measured in the checklist v4 baseline"
+     "reason": "no presented slide carries an icon"
+    },
+    "i_icon_groups": {
+     "answer": "n/a",
+     "reason": "no presented slide carries an icon"
+    },
+    "i_icon_share": {
+     "answer": "n/a",
+     "reason": "no presented slide carries an icon"
+    },
+    "m_mockup_labelled": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "m_frame_aspect": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "m_frame_rights": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "m_production_first": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a frame"
+    },
+    "s_strip_order": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a storyboard strip"
+    },
+    "c_chart_sourced": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_numbers": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_form": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_contrast": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "c_chart_emphasis": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a chart"
+    },
+    "d_own_words": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a diagram"
+    },
+    "d_matrix_axes": {
+     "answer": "n/a",
+     "reason": "no presented slide is laid out as matrix_2x2"
+    },
+    "d_min_items": {
+     "answer": "n/a",
+     "reason": "no presented slide carries a diagram"
     }
    },
    "summary": {
-    "yes": 35,
-    "no": 7,
-    "na": 3,
+    "yes": 38,
+    "no": 6,
+    "na": 20,
     "metrics": {
-     "m_share_le_30": 0.778,
+     "m_share_le_30": 1.0,
      "m_share_le_60": 1.0,
-     "m_median_words": 24,
+     "m_median_words": 22,
      "m_creative_pictured": 0.8,
      "p_all_approved": 0.0,
      "m_usd": 0,
-     "m_seconds": 15.0,
-     "w_words_sha": "53330a0298a4"
+     "m_seconds": 15.2,
+     "w_words_sha": "45c6a011f481"
     }
    }
   }

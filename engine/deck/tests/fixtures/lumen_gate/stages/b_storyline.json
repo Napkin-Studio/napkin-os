@@ -3,7 +3,7 @@
  "produced_by": "recorded stand-in (invented)",
  "reframe": {
   "title": "The real question is how to make the tap feel personal",
-  "line": "People value water but never link it to their own tap.",
+  "line": "People value water but not their own tap.",
   "claims": [
    {
     "text": "People value water in the abstract",
@@ -19,7 +19,7 @@
   "human_truth": "I care about water, I just never think about it.",
   "evidence": [
    {
-    "text": "The brief names the gap between caring and connecting.",
+    "text": "The brief names this gap.",
     "refs": [
      "brief:insight"
     ]
