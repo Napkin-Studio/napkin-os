@@ -139,6 +139,12 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
         thumbs: ad?.querySelectorAll('.ad-thumb').length ?? 0, win: [innerWidth, innerHeight, devicePixelRatio], sizes: sizes.length, list: list.length, cur: cur?.format.format_id ?? null,
       }
       void services.relay.log({ level: 'info', message: `Art Director opened: ${JSON.stringify(info)}`.slice(0, 2000), browser: navigator.userAgent.slice(0, 300) }).catch(() => undefined)
+      // The chain from the screen down to the stage, and the screen's children: display, box, class (blank-screen hunt).
+      const d = (el: Element | null | undefined) => el ? `${String(el.className).slice(0, 18)}:${getComputedStyle(el).display}:${r(el)?.slice(2).join('x')}` : '-'
+      const chain: string[] = []
+      for (let el: Element | null = stageRef.current; el && el !== ad?.parentElement; el = el.parentElement) chain.push(d(el))
+      const kids = ad ? [...ad.children].map(d) : []
+      void services.relay.log({ level: 'info', message: `Art Director layout: screens=${document.querySelectorAll('.ad').length} kids=[${kids.join(' | ')}] chain=[${chain.join(' < ')}]`.slice(0, 2000) }).catch(() => undefined)
     }, 1500)
     return () => clearTimeout(t)
     // Once, as it opens.
