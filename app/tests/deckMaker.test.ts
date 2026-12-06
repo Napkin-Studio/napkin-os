@@ -3258,7 +3258,7 @@ test('a host that refuses (no engine, a run already going) is said plainly and n
   await settle()
   m.click({}, 'approve')
   await settle()
-  assert.match(m.toastEl.textContent, /no deck engine is configured/)
+  assert.equal(m.toastEl.textContent, 'This workspace is not connected to the deck builder, so it cannot build yet.', 'plain words: no setting name, no status (Review D, major 3)')
   assert.equal(m.timers.length, 0)
 })
 
@@ -3269,8 +3269,9 @@ test('a deck the host refuses to land is said on the Build screen, not left as "
   await settle()
   m.click({}, 'approve'); await settle()
   m.timers.shift()!.fn(); await settle()
-  assert.match(m.toastEl.textContent, /did not accept what it wrote: rows has 15 items, at most 8/)
-  assert.ok(m.app.innerHTML.includes('rows has 15 items, at most 8'), 'the screen carries the reason')
+  assert.match(m.toastEl.textContent, /did not take what it wrote, so the slides did not change/)
+  assert.ok(m.app.innerHTML.includes('did not take what it wrote'), 'the screen says so')
+  assert.equal(m.app.innerHTML.includes('rows has 15 items'), false, 'never the schema’s words (Review D, major 3)')
   assert.equal(m.timers.length, 0, 'no more polling')
 })
 
@@ -6561,7 +6562,7 @@ test('needsTop: the eight that matter most, in rank then slide order, grouped; t
   assert.equal(L.NEEDS_TOP, 8)
   assert.deepEqual(plain(textsOf(t.top)), [
     ['figures', ['Insight: a figure was taken off this slide', '40% uplift']],   // rank 1, slide 01 before slide 03
-    ['checks', ['Insight: a number has no source']],                             // rank 1 too: a number check
+    ['checks', ['Insight: a figure here has no source behind it yet: attach one, or vouch for it yourself.']],                             // rank 1 too: a number check
     ['criteria', ['Criterion “Credentials” has no answer yet']],                 // rank 2, in the groups' own order
     ['cover', ['Cover: who presents, and the date']],
     ['slides', ['Team: the people who would work on this']],
@@ -6570,7 +6571,7 @@ test('needsTop: the eight that matter most, in rank then slide order, grouped; t
   ])
   assert.deepEqual(plain(textsOf(t.rest)), [
     ['messages', ['The brief asks for “Made for every season”']],                // rank 3, past the eight
-    ['checks', ['Close: the next step reads as a list', 'Insight: the headline is 14 words', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
+    ['checks', ['Close: the next step reads as a list', 'Insight: the headline is longer than a headline should be.', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
     ['open', ['The launch date moves with the retailer']],                       // anything else last
   ])
   assert.equal(t.top.every(g => !g.shut), true, 'a group in the top eight is open, the requirements too')
@@ -6620,8 +6621,8 @@ test('Review: Needs you shows the top eight, the rest under More (n) shut until 
   m.click({ needFold: 'more:checks' })
   h = m.app.innerHTML
   assert.ok(h.includes('data-need-fold="more:checks" aria-expanded="false"') && h.includes('data-need-fold="checks" aria-expanded="true"'))
-  assert.equal(h.includes('Insight: the headline is 14 words'), false)
-  assert.ok(h.includes('Insight: a number has no source'))
+  assert.equal(h.includes('Insight: the headline is longer than a headline should be.'), false)
+  assert.ok(h.includes('Insight: a figure here has no source behind it yet: attach one, or vouch for it yourself.'))
   m.click({ needMore: 'toggle' })
   assert.equal(m.app.innerHTML.includes('The launch date moves with the retailer'), false, 'shut again')
   assert.equal(m.writes.length, 0, 'opening and shutting writes nothing')

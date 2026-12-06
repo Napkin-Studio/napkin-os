@@ -182,7 +182,7 @@ test('the Review aside shows the slide\'s Production tiles, their badges and a s
   assert.equal(m.writes[0].obj.review.production[sid].picture.key, 'fset_01KB0000000000000000000001#master')
   m.click({ prodSwap: `${sid}.picture`, prodKey: K(9) })
   assert.equal(m.writes.length, 1, 'a key that is not a candidate writes nothing')
-  assert.match(m.toastEl.textContent, /not a candidate/)
+  assert.match(m.toastEl.textContent, /cannot go in this place on the slide/)
 })
 
 test('without production the Review aside is unchanged, and every word the engine wrote is escaped', () => {

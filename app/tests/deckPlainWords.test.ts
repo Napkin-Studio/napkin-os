@@ -70,3 +70,31 @@ test('a stopped run is not a failure: Stopped, what was finished is kept, Build 
   const cap = L.runView({ state: 'failed', stages: [{ id: 'final', status: 'failed' }], error: { kind: 'cost_cap', stage: 'final', message: 'This deck has reached its spending limit.', retryable: false } }, null)
   assert.deepEqual([cap.costCap, cap.retryable, cap.stopped], [true, false, false])
 })
+
+test('major 2: what the checks found, in plain words by kind; an unknown kind loses its ids and code words', () => {
+  const said = (check: string, msg: string) => L.plainCheck(check, msg)
+  assert.equal(said('placeholder', 'human-only content is not a labelled placeholder'), 'A part only a person can fill is waiting for you.')
+  assert.equal(said('empty_slot', 'empty bullets block (dropped at render)'), 'A part of this slide is empty.')
+  assert.equal(said('requirement_map', 'req_03 (Show the timeline): no line of the work carries it'), 'Something the brief asks for is not answered on any slide yet.')
+  assert.equal(said('unverified_fig', 'f_ab12cd (market_size) is low-confidence research and is used unchecked'), 'A figure here comes from research nobody has checked yet: check it, or take it out.')
+  const odd = said('some_new_check', 'f_ab12cd (market_size) on s07 points at brief:audience')
+  assert.equal(/f_ab12cd|market_size|s07|brief:/.test(odd), false, odd)
+  // Checks on a slide read the same words
+  const rows = L.checksFor('s02', { blocks: [] }, { findings: { s02: [{ check: 'placeholder', message: 'human-only content is not a labelled placeholder' }] } })
+  assert.equal(rows[0].text, 'A part only a person can fill is waiting for you.')
+  // a needs-you line keeps its slide's title, never a bare slide id
+  const nd = { deck: { order: ['s07'], slides: { s07: { type: 'insight', title: 'Why now', blocks: [] } }, meta: { needs_you: [
+    { kind: 'check', text: 'Why now: req_03 (Show the timeline): no line of the work carries it', slide: 's07', check: 'requirement_map' },
+    { kind: 'check', text: 's07: empty bullets block (dropped at render)', check: 'empty_slot' }] } } }
+  const texts = L.needsGroups(nd).groups.flatMap((g: Fx) => g.items.map((x: Fx) => x.text))
+  assert.deepEqual(JSON.parse(JSON.stringify(texts)), ['Why now: something the brief asks for is not answered on any slide yet.', 'A part of this slide is empty.'])
+})
+
+test('major 3: no error the page shows names a type, a status, the API, the host or a setting', () => {
+  for (const v of ['No host bridge', 'Building runs through the host', 'not a candidate for this slot', "' [' + e.type", 'Not a \' + MW_API', 'Empty reply from the host', 'The host could not complete the call'])
+    assert.equal(html.includes(v), false, v)
+  assert.match(html, /function hostErr\(res\) \{/)
+  assert.match(html, /What stopped it: ' \+ esc\(plainError\(/)
+  assert.match(html, /return 'Export failed: ' \+ plainError\(m, false\);/)
+  assert.equal(L.exportFailed('Traceback (most recent call last): KeyError: x').includes('Traceback'), false)
+})

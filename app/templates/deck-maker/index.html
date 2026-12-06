@@ -1011,10 +1011,64 @@ var DeckLogic = (function () {
   };
 
   /** A slide's checks (its Checks line under the big slide, package 42): what the validators found, then what the view can see for itself. */
+  // ── Review D, major 2: what the engine's checks found, in plain words. By the check's kind (engine/deck/spec.py CHECKS) one agency
+  // sentence; the engine's message keeps only a quoted line or figure it names. A kind not listed here says the engine's message with its
+  // ids (req_03, f_ab12, s07, brief:audience) and code words (snake_case keys, 'block', 'render') taken out. ──
+  var CHECK_WORDS = {
+    numbers_trace: 'A figure here has no source behind it yet: attach one, or vouch for it yourself',
+    numbers_uncited: 'A figure here does not say where it comes from',
+    unverified_fig: 'A figure here comes from research nobody has checked yet: check it, or take it out',
+    rejected_used: 'This slide uses research a person marked as wrong',
+    proposed_used: 'This slide uses research still waiting for a person\u2019s check',
+    unknown_ref: 'A line points to a source this deck does not hold',
+    bare_claim: 'A claim here has no source and is not marked as opinion',
+    source_required: 'A line here needs a source',
+    thin_evidence: 'The evidence behind this slide is thin',
+    word_budget: 'This slide has more words than it can hold',
+    lean_words: 'This slide has more words than it can hold',
+    paragraph: 'A block of text here reads as a paragraph: break it into short lines',
+    title_words: 'The headline is longer than a headline should be',
+    empty_slot: 'A part of this slide is empty',
+    placeholder: 'A part only a person can fill is waiting for you',
+    requirement_map: 'Something the brief asks for is not answered on any slide yet',
+    criteria_map: 'A scored criterion is not answered on any slide yet',
+    banned_phrase: 'A phrase here is one the brief says not to use',
+    watch_word: 'A word here is on the watch list: read it once more',
+    message_carried: 'The deck\u2019s main message is not carried on this slide',
+    action_title: 'The headline does not say what the slide shows',
+    repeated_line: 'A line here repeats one on another slide',
+    internal_leak: 'A line here reads as an internal note, not for the client',
+    code_leak: 'A line here reads like code, not words',
+    quote_source: 'A quote here does not say who said it',
+    objective_quant: 'The objective has no number to measure it by',
+    image_missing: 'A picture is missing from this slide',
+    image_unapproved: 'A picture here is waiting for your yes',
+    image_flagged: 'A picture here was flagged for a second look',
+    image_rights: 'The rights to a picture here are not settled',
+    notes_unread: 'The speaker notes say something the slide does not',
+    proposition_line: 'The proposition is not said on the slide meant for it',
+    proposition_copied: 'The proposition is copied word for word from the brief',
+    work_in_first_ten: 'The work does not show in the first ten slides',
+    pitch_length: 'The deck is longer than this pitch allows',
+    pitch_cap: 'The deck is longer than this pitch allows',
+    weight_share: 'A heavily weighted criterion gets few words in the deck'
+  };
+  /** Ids and code words out of an engine message: req_03, f_ab12cd, s07, brief:audience, doc:key#l2, (snake_key), snake_case words. */
+  function stripIds(t) {
+    return str(t).replace(/\(\s*[a-z]+_[a-z0-9_]+\s*\)/g, '').replace(/\b(?:req|f|fi|t|d|src|ed|rw|ax)_[A-Za-z0-9_]+\b\s*(?:\([^)]*\))?/g, '')
+      .replace(/\b(?:brief|doc|prompt|research|f):[\w#.-]+/g, '').replace(/\bs\d{2,3}\b/g, 'this slide').replace(/\b([a-z]+)_([a-z_]+)\b/g, function (m) { return m.replace(/_/g, ' '); })
+      .replace(/\s*\((?:dropped at render|at render)\)/gi, '').replace(/\b(\w+) block\b/g, '$1').replace(/^[\s:,;.-]+/, '').replace(/\s+([,;:.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
+  /** One check's finding as a person reads it: { check, message } (a validation finding, or a needs-you line with its check). */
+  function plainCheck(check, message) {
+    var m = str(message), q = /[\u201c"]([^\u201d"]{2,120})[\u201d"]/.exec(m), base = own(CHECK_WORDS, check) ? CHECK_WORDS[check] : '';
+    if (base) return base + (q && !/_/.test(q[1]) ? ': \u201c' + q[1] + '\u201d' : '') + '.';
+    return stripIds(m) || 'A check found something to look at on this slide.';
+  }
   function checksFor(id, slide, validation) {
     var out = [];
     var found = (validation && validation.findings && validation.findings[id]) || [];
-    found.forEach(function (f) { out.push({ ok: false, text: f.message }); });
+    found.forEach(function (f) { var t = plainCheck(f && f.check, f && f.message); out.push({ ok: false, text: t.charAt(0).toUpperCase() + t.slice(1) }); });
     var blocks = (slide && slide.blocks) || [];
     var ph = blocks.filter(isPlaceholder).length;
     if (ph && !found.length) out.push({ ok: false, text: ph + ' placeholder' + (ph > 1 ? 's' : '') + ' to supply' });
@@ -1780,7 +1834,7 @@ var DeckLogic = (function () {
    */
   function exportFailed(msg) {
     var m = String(msg || 'unknown error');
-    if (/\bno_file\b|\bno_run\b/.test(m)) return 'Export failed: the deck builder no longer holds this deck\u2019s files. Press Build deck on Start to make them again; the finished steps are kept, so only the files are made again.';
+    if (/\bno_file\b|\bno_run\b|no longer holds/.test(m)) return 'Export failed: the deck builder no longer holds this deck\u2019s files. Press Build deck on Start to make them again; the finished steps are kept, so only the files are made again.';
     return 'Export failed: ' + plainError(m, false);
   }
 
@@ -2457,6 +2511,7 @@ var DeckLogic = (function () {
   function needText(kind, t) {
     t = str(t).replace(/\s+/g, ' ').trim().replace(NEED_LEAD[kind] || /^$/, '');
     t = t.replace(/^(?:To confirm|TBC)\b[\s:.,-]*/i, '').replace(/\s*\((?:to confirm|TBC)\)/gi, '').trim();   // no placeholder words in text people read
+    t = t.replace(/^s\d{2,3}\b[\s:.,-]*/, '').replace(/\bs\d{2,3}\b/g, 'this slide');   // never a bare slide id (Review D, item 18)
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   /**
@@ -2499,6 +2554,13 @@ var DeckLogic = (function () {
     meta.needs_you.forEach(function (x, idx) {
       if (!isObj(x)) return;
       var kind = typeof x.kind === 'string' && own(byKind, x.kind) ? x.kind : 'check', text = needText(kind, x.text);
+      if (text && kind === 'check' && typeof x.check === 'string') {   // Review D, major 2: the engine's 'Slide title: message', the message in plain words
+        var tt = isObj(slides[x.slide]) ? str(slides[x.slide].title).trim() : '', lead = tt && text.indexOf(tt + ': ') === 0 ? tt + ': ' : '';
+        var pre = !lead && /^([^:]{1,80}): /.exec(text), rest = lead ? text.slice(lead.length) : pre ? text.slice(pre[0].length) : text;
+        if (pre) lead = stripIds(pre[1]) ? stripIds(pre[1]) + ': ' : '';
+        var pc = plainCheck(x.check, rest);
+        text = lead ? lead + (own(CHECK_WORDS, x.check) ? pc.charAt(0).toLowerCase() + pc.slice(1) : pc) : pc.charAt(0).toUpperCase() + pc.slice(1);
+      }
       if (!text) return;
       var sid = typeof x.slide === 'string' && own(slides, x.slide) && isObj(slides[x.slide]) ? x.slide : '', at = sid ? pres.indexOf(sid) : -1;
       var rv = typeof x.reserve === 'string' && held[x.reserve] ? x.reserve : (typeof x.req === 'string' && own(heldIn, x.req) ? heldIn[x.req] : '');
@@ -3894,7 +3956,7 @@ var DeckLogic = (function () {
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
-    statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
+    statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, plainCheck: plainCheck, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
     handledAt: handledAt, terrView: terrView, terrOf: terrOf, terrPatch: terrPatch, terrMine: terrMine, ownRouteId: ownRouteId, ideaView: ideaView, ideaOf: ideaOf,
     ideaPatch: ideaPatch, OWN_ROUTES_MAX: OWN_ROUTES_MAX, WORDS_MAX: WORDS_MAX,
@@ -5235,7 +5297,7 @@ var DeckSources = (function () {
     var c = b && b.change;
     if (!c || typeof c !== 'object' || c.applied !== false) return null;
     if (c.reason === 'already applied' || c.noop) return null;
-    return 'The deck builder finished, but the document did not accept what it wrote' + (c.reason ? ': ' + c.reason : '.') + ' Build it again; if it fails the same way, tell Napkin.';
+    return 'The deck builder finished, but the document did not take what it wrote, so the slides did not change. Build it again; if it fails the same way, tell Napkin.';
   }
   function mwOn() { return MW.configured === true; }
   // UAT round 4 (a01c5e33): the one check at load could answer late or not at all, and a Build pressed meanwhile was skipped for good
@@ -5292,16 +5354,32 @@ var DeckSources = (function () {
   }
   function mwBody(res) { return (res && typeof res === 'object' && 'ok' in res && 'data' in res) ? res.data : res; }
   /** What went wrong with a reply, in words, or null when it is a good napkin.middleware/1 reply. */
+  // Review D, major 3: every error a person reads is in plain words: no type, no status code, no API name, no Python.
+  var HOST_WORDS = {
+    no_file: 'The deck builder no longer holds this deck\u2019s files. Build deck on Start makes them again.',
+    no_run: 'The deck builder no longer holds this deck\u2019s run. Build deck on Start picks it up again.',
+    engine_timeout: 'The deck builder took too long to answer. Try again.',
+    engine_unreachable: 'The deck builder could not be reached. Try again in a moment.',
+    engine_unavailable: 'This workspace is not connected to the deck builder, so it cannot build yet.',
+    engine_garbage: 'The deck builder answered something this page cannot read, so nothing changed. Try again.',
+    job_state: 'This deck is already building.',
+    invalid_input: 'The deck builder was given nothing to build from: write a prompt or attach a document.',
+    unknown_task: 'This page asked the deck builder for something it does not do yet.',
+    not_found: 'The deck builder no longer knows this build. Build deck on Start picks it up again.'
+  };
+  /** What went wrong with a reply, in plain words, or null when it is a good napkin.middleware/1 reply. */
   function hostErr(res) {
-    if (!res) return 'Empty reply from the host.';
+    if (!res) return 'The deck builder did not answer. Try again.';
     if (res.error) {
-      var e = res.error, st = res.status && res.status !== 200 ? ' (' + res.status + ')' : '';
-      if (e && e.type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
-      return typeof e === 'string' ? e + st : (e.message || e.type || JSON.stringify(e)) + (e.type && e.message ? ' [' + e.type + st + ']' : '');
+      var e = res.error, type = e && typeof e === 'object' ? String(e.type || e.code || '') : /^[a-z_]+$/.test(String(e)) ? String(e) : '';
+      if (type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
+      if (HOST_WORDS[type]) return HOST_WORDS[type];
+      var msg = typeof e === 'string' ? e : String(e.message || '');
+      return msg && !/^[a-z_]+$/.test(msg) ? plainError(msg, false) : 'The deck builder could not do that, so nothing changed. Try again.';
     }
-    if (res.ok === false) return 'The host could not complete the call' + (res.status ? ' (status ' + res.status + ')' : '') + '. Nothing was applied.';
+    if (res.ok === false) return 'The deck builder could not do that, so nothing changed. Try again.';
     var b = mwBody(res);
-    if (!b || typeof b !== 'object' || b.api !== MW_API) return 'Not a ' + MW_API + ' reply. Nothing was applied.';
+    if (!b || typeof b !== 'object' || b.api !== MW_API) return 'The deck builder answered something this page cannot read, so nothing changed.';
     return null;
   }
   function docId() { var m = (window.__CLAN__ && window.__CLAN__.manifest) || {}; return m.document_id || m.id || ''; }
@@ -5320,7 +5398,7 @@ var DeckSources = (function () {
   function ownJob(j) { return !!j && j.doc === docId(); }
   /** Start the next segment of this document's run. Safe to call when one is already going: it says so and does nothing. */
   function startBuild() {
-    if (!(window.clan && window.clan.apiProxy)) { toast('Building runs through the host.'); return; }
+    if (!(window.clan && window.clan.apiProxy)) { toast('Building needs the deck builder, and this page cannot reach it: open the deck from Napkin.', true); return; }
     if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
     LANDING_ERROR = null;
     JOB = { id: null, state: 'sending', delay: 900, t: 0, error: null, doc: docId() };
@@ -5342,10 +5420,10 @@ var DeckSources = (function () {
       render(); return;
     }
     var err = hostErr(res);
-    if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err); return; }
+    if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err, true); return; }
     var b = mwBody(res);
     var refused = landingRefusal(b);
-    if (refused) { LANDING_ERROR = refused; j.state = 'failed'; j.error = refused; endBuild(); toast(refused); return; }
+    if (refused) { LANDING_ERROR = refused; j.state = 'failed'; j.error = refused; endBuild(); toast(refused, true); return; }
     if (b.change && b.change.applied === true) LANDING_ERROR = null;
     if (b.job && typeof b.job === 'object') {
       j.id = b.job.id || j.id; j.state = b.job.state || j.state;
@@ -5388,12 +5466,12 @@ var DeckSources = (function () {
     }
     j.pollFails = 0; j.state = 'failed';
     j.error = 'This page lost touch with the deck builder, so it cannot say how the build is going. The deck may still be building: reload the page to pick it up again.';
-    render(); toast(j.error);   // the job id stays stored: a reload resumes it
+    render(); toast(j.error, true);   // the job id stays stored: a reload resumes it
   }
   function buildUnreachable(e) {
     if (!JOB) return;
-    JOB.state = 'failed'; JOB.error = 'The deck builder could not be reached: ' + (e && e.message || e);
-    endBuild(); toast(JOB.error);
+    JOB.state = 'failed'; JOB.error = 'The deck builder could not be reached. Try again in a moment.';
+    endBuild(); toast(JOB.error, true);
   }
   function endBuild() { store(null); render(); }
   /** A page reloaded while a job ran: pick it up again by its id. */
@@ -7677,7 +7755,7 @@ var DeckSources = (function () {
       var why = (JOB && JOB.state === 'failed' && JOB.error) || (s.run.error && s.run.error.message) || '';
       return '<div class="bupd bad" data-update-files="failed" role="alert"><p class="bupd-h">The files could not be updated</p>' +
         '<p class="note">Your ' + (n === 1 ? 'change is' : n + ' changes are') + ' kept: the slides show ' + (n === 1 ? 'it' : 'them') + ' and nothing was lost. The downloads still hold the last build.</p>' +
-        (why ? '<p class="note u-small" data-update-why>What stopped it: ' + esc(String(why).slice(0, 300)) + '</p>' : '') +
+        (why ? '<p class="note u-small" data-update-why>What stopped it: ' + esc(plainError(String(why), true).slice(0, 300)) + '</p>' : '') +
         '<div class="bv-acts"><button type="button" class="btn go" data-update-files-go="1">Try again</button></div></div>';
     }
     var off = MW.configured === false;
@@ -8701,7 +8779,7 @@ var DeckSources = (function () {
   }
   function prodSwap(s, a) {
     var pt = typeof DeckProd !== 'undefined' ? DeckProd.swapPatch(DeckProd.prodView(s.raw), a.prodSwap, a.prodKey, 'You', now()) : null;
-    if (!pt) { toast('That picture is not a candidate for this slot.'); return render(); }
+    if (!pt) { toast('That picture cannot go in this place on the slide.'); return render(); }
     put(pt, 'swap production picture ' + a.prodSwap, 'review');
     toast('Recorded. The next build uses your swap; rights and reach are checked again then.');
     return render();
@@ -9114,7 +9192,7 @@ var DeckSources = (function () {
             // The host says why in words (a locked deck keeps what it was made from; nothing changed since): say that.
             Promise.resolve(r && r.json ? r.json() : null).then(function (b) {
               var why = b && (b.message || b.error);
-              toast(why ? 'Could not update: ' + String(why) : 'Could not update.');
+              toast(why ? 'Could not update: ' + plainError(String(why), false) : 'Could not update.', true);
             }, function () { toast('Could not update.'); });
           }, function () { toast('Could not update.'); });
       } catch (err) { toast('Could not update.'); }
@@ -9276,7 +9354,7 @@ var DeckSources = (function () {
   // host saves html, pdf, pptx and json); the coverage as JSON.
   var WORKING_FILE = { notes: 'working_notes.md', coverage: 'coverage.json' };
   function exportWorking(key, s) {
-    if (!(window.clan && window.clan.exportDoc)) { toast('Export needs the Napkin host.'); return; }
+    if (!(window.clan && window.clan.exportDoc)) { toast('Export needs Napkin: open the deck from Napkin to download it.', true); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
     var base = exportBase(s), ex = s.exports && s.exports[key];
@@ -9294,7 +9372,7 @@ var DeckSources = (function () {
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
     if (WORKING_FILE[key]) { exportWorking(key, s); return; }
-    if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs the Napkin host and the deck builder.'); return; }
+    if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs Napkin and its deck builder: open the deck from Napkin to download it.', true); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
     var client = Object.prototype.hasOwnProperty.call(CLIENT_FILE, key), two = L.clientCopyOf(s.exports, s.raw).on;
