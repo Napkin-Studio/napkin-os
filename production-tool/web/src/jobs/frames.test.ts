@@ -315,9 +315,9 @@ describe('a shot names its refs', () => {
 })
 
 describe('script length (2026-10-09)', () => {
-  it('a script is up to 1500 characters; a frame request carries its first 600', async () => {
-    const { FRAME_SCRIPT_MAX, SCRIPT_MAX, scriptText } = await import('./frames')
-    expect([SCRIPT_MAX, FRAME_SCRIPT_MAX]).toEqual([1500, 600])
+  it('a frame request carries the script\'s first 600 characters (the shot list reads it whole: claude-layer item 3)', async () => {
+    const { FRAME_SCRIPT_MAX, scriptText } = await import('./frames')
+    expect(FRAME_SCRIPT_MAX).toBe(600)
     const d = snapshotDoc().get()
     addScene(d, 'x'.repeat(1400))
     expect(scriptText(d)).toHaveLength(600)

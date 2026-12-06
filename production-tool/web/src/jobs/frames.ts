@@ -62,9 +62,8 @@ export async function continuity(relay: Relay, d: ProductionDocument, index: num
   return out
 }
 
-/** A script is up to SCRIPT_MAX characters (2026-10-09); a frame request carries only its first
- *  FRAME_SCRIPT_MAX, enough for the setting, so every frame's director call stays small. */
-export const SCRIPT_MAX = 1500
+/** A frame request carries only the script's first FRAME_SCRIPT_MAX characters, enough for the setting, so every frame's
+ *  director call stays small. (The shot list reads the whole script: jobs/plan.ts PLAN_SCRIPT_MAX.) */
 export const FRAME_SCRIPT_MAX = 600
 
 /** The script the shots came from (the words of the script driving the storyboard; the main script's by
