@@ -174,6 +174,23 @@ export function methodFor(row: PlanRow, master: Master, protect: readonly Protec
   return { method, now: 'crop', waits: wait(method), fits }
 }
 
+/**
+ * The method for one row of an Art Director set (owner, 2026-12-06): every still size is redrawn at its own shape
+ * (regenerate), never a crop, an extend or a layout panel, and the planner picks the model for each. Films are as
+ * methodFor says. An agency that cannot redraw (its makers off) gets methodFor's choice, so nothing is lost.
+ */
+export function setMethodFor(row: PlanRow, master: Master, protect: readonly ProtectBox[] | undefined, available: ReadonlySet<SizeMethod> = availableMethods(), masterLengthS?: number): MethodChoice {
+  const rule = methodFor(row, master, protect, available, masterLengthS)
+  if (row.media === 'video' || master.media === 'video' || rule.unavailable || !available.has('regenerate')) return rule
+  return { method: 'regenerate', now: 'regenerate', fits: rule.fits }
+}
+
+/** The redraw models named in the make tray: the Art Director picks one of them per size and names it in the size's plan
+ *  ("best of Gemini 3 Pro, Seedream 5.5 or Nano Banana 2.1"). Never a price. */
+export function redrawWords(labels: readonly string[]): string {
+  return labels.length <= 1 ? labels[0] ?? '' : `best of ${labels.slice(0, -1).join(', ')} or ${labels[labels.length - 1]}`
+}
+
 /** Auto on a loose picture (features/resize-selection.clan): a crop keeps at least this share of it. */
 const AUTO_CROP_KEEPS = 0.8
 

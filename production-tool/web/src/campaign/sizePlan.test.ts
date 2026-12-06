@@ -67,16 +67,13 @@ describe('the plan step', () => {
     expect(store.get().sizes[ID(1)].status).toBe('making')
   })
 
-  it('offers the paid methods that fit to a free size too (owner, 2026-12-06); a paid size may move to a crop', () => {
-    const wideCrop = size(1, { ...OOH, method: 'crop' })
-    expect(planMethods(SET, wideCrop)).toContain('crop')
-    expect(planMethods(SET, wideCrop)).toContain('regenerate')
-    const paid = size(2, { ...OOH, method: 'regenerate' })
-    const m = planMethods(SET, paid)
-    expect(m).toContain('regenerate')
-    expect(m.every((x) => ['crop', 'extend', 'regenerate'].includes(x))).toBe(true)
-    // Extend off for the agency: never offered.
-    expect(planMethods(SET, paid, new Set(['crop', 'layout', 'regenerate']))).not.toContain('extend')
+  it('offers a redrawn size regenerate alone (owner, 2026-12-06: every size redrawn); an older size keeps its own beside it', () => {
+    const redrawn = size(2, { ...OOH, method: 'regenerate' })
+    expect(planMethods(SET, redrawn)).toEqual(['regenerate'])
+    const oldCrop = size(1, { ...OOH, method: 'crop' })
+    expect(planMethods(SET, oldCrop)).toEqual(['crop', 'regenerate'])
+    // An agency that cannot redraw: only the size's own method.
+    expect(planMethods(SET, oldCrop, new Set(['crop', 'layout']))).toEqual(['crop'])
   })
 })
 
@@ -120,9 +117,11 @@ describe('the plan landing', () => {
     expect(resizeProviderOf('nope')).toBeUndefined()
   })
 
-  it('a regenerate may run on Gemini 3 Pro or Gemini 3.1 Flash (slice D); the plan\'s Flash goes as the job\'s pick', async () => {
+  it('a regenerate may run on any redraw model of the sheet (owner, 2026-12-06); the plan\'s pick goes as the job\'s, never moved', async () => {
     const choices = methodModelChoices()
-    expect(choices.regenerate?.map((m) => m.model)).toEqual(['gemini_image3_pro', 'gemini_image3.1_flash'])
+    expect(choices.regenerate?.map((m) => m.model)).toEqual(['gemini_image3_pro', 'gemini_image3.1_flash', 'gpt_image_2_6_sunburst', 'seedream5.5', 'nano_banana_2.1'])
+    expect(modelLabel('gpt_image_2_6_sunburst')).toBe('GPT Image 2.6')
+    expect(resizeProviderOf('seedream5.5')).toBe('runway')
     expect(choices.extend?.map((m) => m.model)).toEqual(['ideogram_4_5'])
     expect(methodModels().regenerate?.model).toBe('gemini_image3_pro') // the default stays
     expect(modelLabel('gemini_image3.1_flash')).toBe('Gemini 3.1 Flash')
@@ -132,11 +131,11 @@ describe('the plan landing', () => {
     expect(sent[0].pick).toEqual({ provider: 'runway', model: 'gemini_image3.1_flash' })
   })
 
-  it('the mock\'s plan sends a 4:1 redraw to Flash and a 4:5 one to Pro', () => {
+  it('the mock\'s plan, like the relay\'s rules, redraws every shape on Gemini 3 Pro (never Flash by ratio)', () => {
     const plan = mockSizePlan({ resize: { step: 'plan', masterSize: { w: 1, h: 1 }, sizes: [
       { sizeId: ID(1), formatId: 'a', channel: 'ooh', delivery: { width: 4000, height: 1000 }, methods: ['regenerate'], rule: 'regenerate' },
       { sizeId: ID(2), formatId: 'b', channel: 'social', delivery: { width: 1440, height: 1800 }, methods: ['regenerate'], rule: 'regenerate' }] } })
-    expect(plan.sizes.map((s) => s.model)).toEqual(['gemini_image3.1_flash', 'gemini_image3_pro'])
+    expect(plan.sizes.map((s) => s.model)).toEqual(['gemini_image3_pro', 'gemini_image3_pro'])
   })
 })
 
@@ -222,3 +221,56 @@ describe('a paid plan for a free size (owner, 2026-12-06)', () => {
     expect(isSuggestion(d.sizes[ID(1)]!)).toBe(false)
   })
 })
+
+describe('every size redrawn (owner, 2026-12-06)', () => {
+  it('a new set\'s sizes are planned as redraws and sent as regenerate with the plan\'s model as the pick', async () => {
+    const sizes = [size(1, { method: 'regenerate' }), size(2, { ...OOH, method: 'regenerate' })]
+    const { store, sent, deps } = harness(sizes)
+    const [job] = await planSizes(deps, SET.id, [ID(1)])
+    const [job2] = await planSizes(deps, SET.id, [ID(2)])
+    expect(sent.flatMap((x) => x.input.resize!.sizes!.map((s) => s.methods))).toEqual([['regenerate'], ['regenerate']])
+    await landSizePlan(deps, planJob2(job!, [{ sizeId: ID(1), method: 'regenerate', model: 'seedream5.5', words: 'Redrawn tall.' }]), { setId: SET.id })
+    await landSizePlan(deps, planJob2(job2!, [{ sizeId: ID(2), method: 'regenerate', model: 'gemini_image3_pro', words: 'Redrawn wide, cropped from 2.3:1.' }]), { setId: SET.id })
+    await new Promise((r) => setTimeout(r, 0))
+    const made = sent.filter((x) => !x.input.resize?.step)
+    expect(made.map((x) => [x.input.resize?.method, x.pick?.model])).toEqual([['regenerate', 'seedream5.5'], ['regenerate', 'gemini_image3_pro']])
+    expect(store.get().sizes[ID(1)].method).toBe('regenerate')
+    expect(isSuggestion(store.get().sizes[ID(1)]!)).toBe(false)
+  })
+
+  it('Redo with words that asks for text: the plan\'s words become the size\'s own line, laid in the plan\'s line box', async () => {
+    const noLine: FormatSet = { ...SET, copy: undefined }
+    const d0 = doc([size(1, { method: 'regenerate', status: 'ready', asset: sha('1'), layers: { line: { hidden: true } } })])
+    d0.format_sets[SET.id] = noLine
+    const store = new SnapshotDocumentStore(d0)
+    const sent: { input: JobInput; pick?: ModelChoice }[] = []
+    const deps = { doc: store, relay: {}, runner: { submit: async (_op: string, input: JobInput, _p: unknown, _c: never, jobId: string, pick?: ModelChoice) => { sent.push({ input, pick }); return jobId } } } as never
+    const asked = "Add text to it in the blank zone: 'Throw it like you mean it' in bold"
+    const job = await redoWithWords(deps, ID(1), asked)
+    const box = { x: 0.1, y: 0.16, w: 0.8, h: 0.08 }
+    await landSizePlan(deps, planJob2(job!, [{ sizeId: ID(1), method: 'regenerate', model: 'gemini_image3_pro', lineText: 'Throw it like you mean it',
+      boxes: { line: box }, words: 'The words are set as this size\'s line, in bold, at the top.' }]), { setId: SET.id })
+    await new Promise((r) => setTimeout(r, 0))
+    const s = store.get().sizes[ID(1)]
+    expect(s.layers?.line).toEqual({ text: 'Throw it like you mean it' }) // shown again: they asked for it
+    const made = sent.at(-1)!
+    const line = made.input.resize?.layers?.find((l) => l.kind === 'line')
+    expect(line).toMatchObject({ text: 'Throw it like you mean it', box, weight: 'bold' })
+    // The words reach our type engine only: never the scene, never the image model's words.
+    expect(made.input.resize?.scene ?? '').not.toContain('Throw it')
+    expect(JSON.stringify(made.input)).not.toContain('blank zone')
+  })
+
+  it('the mock relay sets the asked-for words as the line and never says a line is set when there is none', () => {
+    const one = (notes?: string, line?: string) => mockSizePlan({ resize: { step: 'plan', masterSize: { w: 1, h: 1 }, ...(notes ? { notes } : {}), ...(line ? { copy: { line } } : {}), sizes: [
+      { sizeId: ID(1), formatId: 'x', channel: 'social', delivery: { width: 1, height: 1 }, methods: ['regenerate'], rule: 'regenerate' }] } }).sizes[0]!
+    expect(one("Add text: 'Throw it like you mean it' in bold").lineText).toBe('Throw it like you mean it')
+    expect(one('make the can bigger').lineText).toBeUndefined()
+    expect(one().words).toContain('No line is set on this size')
+    expect(one(undefined, 'Go.').words).toContain('The line and the logo follow the house layout')
+  })
+})
+
+function planJob2(jobId: string, sizes: NonNullable<Job['sizePlan']>['sizes']): Job {
+  return { jobId, op: 'resize', state: 'completed', sizePlan: { by: 'claude', sizes } } as unknown as Job
+}

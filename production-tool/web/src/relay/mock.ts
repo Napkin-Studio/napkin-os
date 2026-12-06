@@ -587,17 +587,31 @@ const MOCK_METHOD_WORDS: Record<string, string> = {
 
 /** The mock's size plan: the rules for each size, in words (the relay's PassthroughPlanner); a person's words are echoed
  *  so Redo with words can be seen working. */
+/** The words a person asked to be set on one size ("Add text: 'Throw it like you mean it' in bold"), as the relay's
+ *  planner returns them (lineText); none when they asked for no words. */
+export function mockLineText(notes: string | undefined): string | undefined {
+  if (!notes || !/\b(text|words?|line|headline|tagline|say|says|write)\b/i.test(notes)) return undefined
+  const m = notes.match(/['"“‘]([^'"”’]{2,120})['"”’]/)
+  return m ? m[1]!.trim() : undefined
+}
+
 export function mockSizePlan(input: JobRequest['input']): NonNullable<Job['sizePlan']> {
   const sizes = input.resize?.sizes ?? []
+  const hasLine = !!input.resize?.copy?.line?.trim()
   return {
     by: 'rules',
     sizes: sizes.map((s) => {
       const method = s.methods.includes(s.rule) ? s.rule : s.methods[0]!
       const notes = input.resize?.notes?.trim()
-      // A very wide or very tall redraw goes to the model that draws that shape (slice D), as the relay's planner settles it.
-      const r = s.delivery.width / s.delivery.height
-      const model = method === 'regenerate' ? (Math.max(r, 1 / r) > 2.5 ? 'gemini_image3.1_flash' : 'gemini_image3_pro') : method === 'extend' ? 'ideogram_4_5' : undefined
-      return { sizeId: s.sizeId, method, ...(model ? { model } : {}), words: `${MOCK_METHOD_WORDS[method] ?? 'Made by the house rules.'} The line and the logo follow the house layout.${notes ? ` Asked: ${notes.slice(0, 200)}` : ''}` }
+      // Every redraw on the sheet's own redraw model, Gemini 3 Pro, as the relay's rules plan (owner, 2026-12-06: quality
+      // first, never a model picked by its ratios alone).
+      const model = method === 'regenerate' ? 'gemini_image3_pro' : method === 'extend' ? 'ideogram_4_5' : undefined
+      const lineText = sizes.length === 1 ? mockLineText(notes) : undefined
+      const type = lineText ? `“${lineText}” is set as this size's line by our type engine.`
+        : hasLine ? 'The line and the logo follow the house layout.'
+          : 'The logo follows the house layout. No line is set on this size: the set has no line yet (add one under Words on every size, or ask for the words here).'
+      return { sizeId: s.sizeId, method, ...(model ? { model } : {}), ...(lineText ? { lineText } : {}),
+        words: `${MOCK_METHOD_WORDS[method] ?? 'Made by the house rules.'} ${type}${notes ? ` Asked: ${notes.slice(0, 200)}` : ''}` }
     }),
   }
 }

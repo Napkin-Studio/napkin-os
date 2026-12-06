@@ -13,7 +13,7 @@ import { isFreeRequest } from '../jobs/runner'
 import { boardLayout, MIN_BOARD_W, tileSize } from './board'
 import { cropBox, previewSize, protectedInside, safeFracs, panCrop, zoomCrop } from './crop'
 import { channelOf, PACKS, planChoices, rowsOf } from './formats'
-import { availableMethods, extendFits, extendSteps, methodFor, methodModels, methodWords, SET_REGENERATE_BELOW, filled } from './rules'
+import { availableMethods, extendFits, extendSteps, methodFor, methodModels, methodWords, redrawWords, SET_REGENERATE_BELOW, setMethodFor, filled } from './rules'
 import { deliveryInput, deliveryScale, fullPlan } from './delivery'
 import { checksFor, flagged } from './checks'
 import { applySize, lookSibling, placeBoard, setProtect } from './make'
@@ -100,6 +100,21 @@ describe('the rule table', () => {
     expect(methodFor(sliver, MASTER, wide).method).toBe('regenerate')
     expect(methodFor(by('iab-728x90'), MASTER, SUBJECT).method).toBe('layout')
     expect(methodFor(by('iab-300x250'), MASTER, SUBJECT).method).toBe('crop')
+  })
+  it('an Art Director set redraws every still size at its own shape (owner, 2026-12-06); films are unchanged', () => {
+    for (const choice of planChoices()) {
+      for (const row of rowsOf(choice)) {
+        const m = setMethodFor(row, MASTER, SUBJECT)
+        if (row.media === 'video') expect(m).toEqual(methodFor(row, MASTER, SUBJECT))
+        else expect(m).toMatchObject({ method: 'regenerate', now: 'regenerate' })
+      }
+    }
+    // An agency that cannot redraw: the rule table as before, nothing lost.
+    const rows = rowsOf({ kind: 'plan', id: 'campaign-launch' })
+    const banner = rows.find((r) => r.format.id === 'iab-728x90')!
+    expect(setMethodFor(banner, MASTER, SUBJECT, new Set(['crop', 'layout'])).method).toBe('layout')
+    expect(redrawWords(['Gemini 3 Pro'])).toBe('Gemini 3 Pro')
+    expect(redrawWords(['Gemini 3 Pro', 'Seedream 5.5', 'Nano Banana 2.1'])).toBe('best of Gemini 3 Pro, Seedream 5.5 or Nano Banana 2.1')
   })
   it('reads the paid methods from the sheet: no Flash regenerate, extend and regenerate offered', () => {
     const m = availableMethods()

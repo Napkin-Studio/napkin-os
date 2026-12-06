@@ -281,16 +281,17 @@ export const PLAN_CHUNK = 6
 /** Redo with words: the person's words by plan job, kept on the size's plan when it lands (shown in the Booth). */
 const askedNotes = new Map<string, string>()
 
-/** The methods the planner may choose for a size: its own, a crop, and the paid methods that fit, also for a size sent
- *  free (owner, 2026-12-06): a paid plan for a free size is a suggestion (applyPlan keeps the size free; the Booth offers
- *  it through the send tray). Only what fits and the agency runs. */
+/** The methods the planner may choose for a size (owner, 2026-12-06: every still size is redrawn at its own shape). A
+ *  size made by redraw is offered regenerate alone, so the planner picks only its model. An older size made another way
+ *  keeps its own method beside regenerate: a redraw planned for it is a suggestion the Booth offers through the send
+ *  tray, never sent on its own (isSuggestion). Only what fits and the agency runs. */
 export function planMethods(set: FormatSet, size: Size, available: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])): SizeMethod[] {
   const fit = fitOfSize(set, size, available)
-  const ok = (m: SizeMethod) => available.has(m) && (!fit || methodOffered(fit, m))
+  const redraw = available.has('regenerate') && (!fit || methodOffered(fit, 'regenerate'))
+  if (size.method === 'regenerate' && redraw) return ['regenerate']
   const out = new Set<SizeMethod>([size.method])
-  if (ok('crop')) out.add('crop')
-  for (const m of ['extend', 'regenerate'] as const) if (ok(m)) out.add(m)
-  return [...out].filter((m) => ['crop', 'layout', 'extend', 'regenerate'].includes(m)).slice(0, 4)
+  if (redraw) out.add('regenerate')
+  return [...out].filter((m) => ['crop', 'layout', 'extend', 'regenerate'].includes(m))
 }
 
 /** One size as the planner reads it: its format, shape, safe area (0-1), how far away it is read, what it may use. */
@@ -383,6 +384,14 @@ export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry
       s.crop = cropBox(master, shape, set.protect?.boxes, row ? rowFracs({ format: row.format }) : undefined).crop
       s.crop_by = 'rule'
     }
+  }
+  // Redo with words that asked for words on this size (owner, 2026-12-06; UAT: "Add text ... in bold" was not drawn):
+  // the planner's words become this size's own line, laid by our type engine in the plan's line box, never drawn by the
+  // image model. A line the person had hidden on this size is shown again: they asked for it.
+  if (e.lineText?.trim()) {
+    const { hidden: _hidden, ...line } = s.layers?.line ?? {}
+    void _hidden
+    s.layers = { ...s.layers, line: { ...line, text: e.lineText.trim() } }
   }
   s.checks = checksFor(s, set, d)
   return s

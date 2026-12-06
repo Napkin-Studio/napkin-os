@@ -348,7 +348,8 @@ export interface ModelSheet {
   maker: string
   endpoint?: string
   label: string
-  ratios?: { ratio: string; tier?: string }[]
+  /** aspect: the price column GPT Image prices the ratio by (features/art-director.clan, 2026-12-06). */
+  ratios?: { ratio: string; tier?: string; aspect?: '1:1' | '4:5' | '3:4' | '2:3' | '9:16' | '21:9' }[]
   durationsS?: number[]
   inputS?: { min?: number; max?: number; maxFps?: number }
   outputs?: number[]
@@ -374,6 +375,8 @@ export interface ModelSheet {
   draftPromote?: boolean
   /** The width / height range of a picture it is sent; the relay pads one outside it (pt-film-r2 F5). */
   refAspect?: { min: number; max: number }
+  /** The fields besides uri each reference picture takes (absent: tag and subject; features/art-director.clan). */
+  refFields?: ('tag' | 'subject')[]
   pricing: { unit: 'image' | 'second' | 'frame'; source: string[]; [k: string]: unknown }
 }
 
@@ -390,6 +393,10 @@ export interface VideoTake {
   field?: 'prompt' | 'multiPrompt'
 }
 
+/** How a prompt names reference pictures: @tag, by name, or by their place (GPT Image "the first image", Seedream
+ *  "Figure 1"; features/art-director.clan, 2026-12-06). */
+export type TagSyntax = 'at_tag' | 'none' | 'order_image' | 'order_figure'
+
 export interface CapabilitySheet {
   contractVersion: ContractVersion
   provider: Provider
@@ -398,7 +405,7 @@ export interface CapabilitySheet {
   sources: { url: string; fetched: string }[]
   ops: Partial<Record<Op, OpSheet>>
   models: Record<string, ModelSheet>
-  tagSyntax: 'at_tag' | 'none'
+  tagSyntax: TagSyntax
   refs: { max: number; maxCharacter?: number; maxObject?: number }
   seed: boolean
   outputsPerCall?: number
@@ -1248,7 +1255,12 @@ export interface PlanSize {
   methods: SizeMethod[]; rule: SizeMethod
 }
 /** relay-api Job.sizePlan: one plan per size asked for (features/art-director.clan, slice C). */
-export interface SizePlanEntry { sizeId: Id; method: SizeMethod; model?: string; scene?: string; words: string; boxes?: PlanBoxes; product?: ProductPlace }
+export interface SizePlanEntry {
+  sizeId: Id; method: SizeMethod; model?: string; scene?: string; words: string; boxes?: PlanBoxes; product?: ProductPlace
+  /** The size's own line, only when the person's words on it asked for words (Redo with words): written as the size's
+   *  line text (layers.line.text) and laid by our type engine (features/art-director.clan, 2026-12-06). */
+  lineText?: string
+}
 export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[] }
 
 export interface ResizeInput {
