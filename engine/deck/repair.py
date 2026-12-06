@@ -101,8 +101,11 @@ SENTENCES = {
     "image_rights": "a picture has no clear rights", "image_missing": "a picture is missing",
     "needs_human": "the slide still says more than one thing: shorten the line or split the slide",
 }
-#: Content findings K4 watches: every validator finding except these (the word budget and the slot checks move with a layout).
-K4_SKIP = ("word_budget",)
+#: Content findings K4 watches: every validator finding except these (the word budget, the lean checks and the slot checks move with a
+#: layout or a shortening: a round that fixes a lean finding must not read as hiding one).
+K4_SKIP = ("word_budget", "lean_words", "paragraph", "title_words")
+#: The lean checks (owner decision 10): on one slide, a fit issue of the same severity is taken before them (select).
+LEAN_CHECKS = ("lean_words", "paragraph", "title_words")
 #: Checklist items the loop's gate treats differently from checklist.json: the run's cost and time, and the words hash (K3 covers the words),
 #: always differ between rounds; a layout swap is the obvious way to break the layout items, so they gate here.
 REPAIR_TIERS_OVERRIDE = {"m_usd": "advisory", "m_seconds": "advisory", "w_words_sha": "advisory", "l_repeat_max2": "gate", "l_variety": "gate"}
@@ -483,7 +486,8 @@ def select(m: dict, policy: dict, deck_order: list, state: dict, pinned: set) ->
         if i["slide"] != I.DECK_KEY and i["slide"] not in pres:
             continue
         cand.append(i)
-    cand.sort(key=lambda i: (SEV_RANK[i["severity"]], deck_order.index(i["slide"]) if i["slide"] in deck_order else 10 ** 6, i["check"], i["id"]))
+    cand.sort(key=lambda i: (SEV_RANK[i["severity"]], deck_order.index(i["slide"]) if i["slide"] in deck_order else 10 ** 6, i["check"] in LEAN_CHECKS,
+                             i["check"], i["id"]))   # a slide's fit issue before its lean one of the same severity: it holds the round's one action
     out, seen = [], set()
     for i in cand:
         if i["slide"] in seen:
@@ -589,6 +593,10 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "this density or slide type keeps its points on the slide"
         if _evidence_slide(s):
             return False, "its evidence stays on screen"
+        if issue.get("check") in LEAN_CHECKS and env["density"] == "lean":
+            # package 33: at lean the plan's density step already moved every point it may to the notes, up to this same cap, so a notes
+            # round would change nothing and spend one of the loop's two rounds: the ladder goes on to the layout and the shortening
+            return False, "the plan already moved every point it may to the notes at this density"
         return True, ""
     if rung in ("add_scrim", "crop_image"):
         return (bool(_image_slot(s, issue)), "no picture on the slide")

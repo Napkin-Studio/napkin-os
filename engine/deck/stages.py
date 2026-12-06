@@ -819,9 +819,11 @@ def _narrow_candidates(deck, inp) -> list:
     return out
 
 
-def copy(deck, inp, profile: dict | None = None) -> tuple[dict, dict]:
+def copy(deck, inp, profile: dict | None = None, lean: bool = False) -> tuple[dict, dict]:
     """Stage e, copy: tighten the presented slides whose on-screen text is past its word budget, and narrow the headline of every
     presented slide the fit judge called ``not`` or ``partly`` to what its evidence supports (one Sonnet call per deck for both).
+    ``lean`` (the deck will be built at density lean, less_text.lean_applies): the budget of a presented content slide is its type's lean
+    body cap (spec.lean_budget) when that is lower, so the hard lean rule (owner decision 10) is met by the copy chief's cuts first.
     Returns ``edits`` keyed by slide title and field id (assemble.apply_copy) and ``narrowed``, one rewrite per slide with its
     reason (assemble.apply_narrowing, which rejects a headline that adds a number)."""
     from . import spec
@@ -831,6 +833,8 @@ def copy(deck, inp, profile: dict | None = None) -> tuple[dict, dict]:
     for x in presented(deck):
         s = deck["slides"][x]
         budget, w = s.get("budget") or spec.SLIDE_TYPES[s["type"]]["words"], words(s)
+        if lean and s["type"] not in ("appendix", "close"):
+            budget = min(budget, spec.lean_budget(s["type"], profile)["body"])
         fields = copy_fields(s)
         if w > budget and fields:
             over.append({"slide": s["title"], "type": s["type"], "budget": budget, "words": w,

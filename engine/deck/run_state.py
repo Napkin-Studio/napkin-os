@@ -58,7 +58,8 @@ SLOW_AFTER = {"a0": 62.7, "a": 49.5, "b": 136.4, "insight_judge": 12.4, "c": 56.
 
 KIND_WORD = {"prompt": "your prompt", "brief": "brief", "finding": "research finding", "fact": "research", "doc": "document",
              "docfig": "document", "answer": "your answer", "req": "requirement", "calc": "calculation"}
-FILES = (("web", "deck.html"), ("pptx", "deck.pptx"), ("pdf", "deck.pdf"))
+FILES = (("web", "deck.html"), ("pptx", "deck.pptx"), ("pdf", "deck.pdf"),
+         ("notes", "working_notes.md"), ("coverage", "coverage.json"))   # the agency's working notes and the requirement coverage (the reserve rule)
 
 
 def read_json(path: Path) -> dict | None:
