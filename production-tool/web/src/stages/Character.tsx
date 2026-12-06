@@ -80,6 +80,9 @@ import { ModelPick } from '../ui/ModelPick'
 import { isActive } from '../jobs/runner'
 import { cleanKey, DEFAULT_VIEW, mentions, nameOf, nameProblem, refByName, viewFor, VIEW_ROLES, wholeKeys } from '../lib/names'
 import { TOUCH_OR_PHONE, useColorScheme, useFloating, useMedia } from '../ui/hooks'
+import { Float } from '../ui/Float'
+import { downloadLayers, layerCountOf } from '../layers/canvasLayers'
+import '../layers/layers.css'
 import type { Anchor } from '../lib/place'
 import { JobNode } from '../ui/JobNode'
 import { ArrowCards } from '../ui/ArrowCard'
@@ -256,7 +259,9 @@ export function Character({ initial, active, onPictureEditor }: {
 
   // The picture open in the Image editor (its node id): from Edit in its bar, or a double-click.
   const [editing, setEditing] = useState<string | null>(null)
-  useEffect(() => canvasActions.onEditPicture(setEditing), [])
+  /** The action the editor opens with (the picture's Split into layers opens Layers). */
+  const [editAct, setEditAct] = useState<'layers' | undefined>(undefined)
+  useEffect(() => canvasActions.onEditPicture((id) => { setEditAct(undefined); setEditing(id) }), [])
 
   // The canvas measures its container; tell it when the stage comes back into view.
   useEffect(() => {
@@ -833,7 +838,7 @@ export function Character({ initial, active, onPictureEditor }: {
             return <LinkNotice kind={c.kind} id={c.id} style={{ left: tl.x + 8, top: tl.y + 10 }} />
           })()}
           {ctrl && selected.length > 0 && !ownSel && !selBrief && !confirming && !placing && (
-            <FloatingToolbar ctrl={ctrl} selected={selected} toView={toView} onDelete={requestDelete} onEdit={setEditing} gather={gather} onGather={onGather}
+            <FloatingToolbar ctrl={ctrl} selected={selected} toView={toView} onDelete={requestDelete} onEdit={(id, act) => { setEditAct(act); setEditing(id) }} gather={gather} onGather={onGather}
               onSizes={own ? (el) => {
                 // A picture, or a scamp's picture (a Drawing's strokes, a sketch area's region) as the master.
                 void ctrl.resizeSources([el.id]).then(async ([src]) => {
@@ -943,7 +948,7 @@ export function Character({ initial, active, onPictureEditor }: {
       </Booth>}
       </div>
       </CardChromeContext.Provider>
-      {editingPic && <ImageEditor target={{ kind: 'picture', nodeId: editingPic.nodeId }} picture={editingPic.picture} onBack={() => setEditing(null)} />}
+      {editingPic && <ImageEditor target={{ kind: 'picture', nodeId: editingPic.nodeId }} picture={editingPic.picture} startAct={editAct} onBack={() => { setEditing(null); setEditAct(undefined) }} />}
     </div>
   )
 }
@@ -983,6 +988,7 @@ function VersionStrip({ nodeId, at, zoom, below }: { nodeId: string; at: Pt; zoo
           </button>
         )
       })}
+      {current.stack_id && <span className="pt-mono lyr-count" title="Split into layers: Edit to move them, More to download them">{layerCountOf(doc, nodeId)} layers</span>}
     </div>
   )
 }
@@ -1150,8 +1156,8 @@ type Popover = null | 'generate' | 'name' | 'resize'
 
 export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onGroup, onEdit, gather, onGather, onSizes, onResized }: {
   ctrl: CanvasController
-  /** Open the one selected picture in the Image editor (edit-canvas-pictures). */
-  onEdit: (nodeId: string) => void
+  /** Open the one selected picture in the Image editor (edit-canvas-pictures); `act`: the action it opens with. */
+  onEdit: (nodeId: string, act?: 'layers') => void
   /** Gather into a <Role> board, or Move to <Board> (board-autolayout), when the selection fits one. */
   gather?: GatherOffer | null
   onGather?: (o: GatherOffer) => void | Promise<void>
@@ -1176,6 +1182,9 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<Popover>(null)
   const [nameVariant, setNameVariant] = useState<string | undefined>(undefined)
+  // More (⋯) on one picture (features/delayering.clan): Split into layers, and Download layers when it has them.
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [more, setMore] = useState(false)
   const selKey = selected.map((e) => e.id).join(',')
   const [lastKey, setLastKey] = useState(selKey)
   if (lastKey !== selKey) {
@@ -1261,6 +1270,19 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
     // Edit: the picture in the Image editor; Apply puts the new version in its place (not a drawing's).
     if (editablePicture(meaningful[0])) {
       groups.push(<button key="edit" className="btn sm" title="Open in the Image editor (or double-click the picture)" onClick={() => onEdit(singleImage.id)}>Edit</button>)
+      const layers = layerCountOf(doc, singleImage.id)
+      const splitOn = config.flags.layers === true
+      if (splitOn || layers) {
+        groups.push(
+          <span key="more" className="row">
+            <button ref={moreRef} type="button" className="btn sm icon ghost" aria-label="More picture actions" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(!more)}>⋯</button>
+            <Float anchor={moreRef} open={more} onClose={() => setMore(false)} side="below" align="end" label="More" className="pt-menu">
+              {splitOn && <button type="button" role="menuitem" className="pt-menurow" onClick={() => { setMore(false); onEdit(singleImage.id, 'layers') }}>Split into layers</button>}
+              {layers > 0 && <button type="button" role="menuitem" className="pt-menurow" onClick={() => { setMore(false); void run('layers', () => downloadLayers(doc, singleImage.id, project ?? 'picture')) }}>Download layers</button>}
+            </Float>
+          </span>,
+        )
+      }
     }
   }
   if ((singleImage || scampAlone) && onSizes) groups.push(<button key="sizes" className="btn sm" title="Every still format of a campaign from this picture, art directed" onClick={() => onSizes(meaningful[0])}>Art Director…</button>)

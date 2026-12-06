@@ -141,6 +141,20 @@ test('split a canvas picture, pick, move, hide, rename and reorder its layers, o
   expect(kept.layers).toEqual([['Kestrel logo', true], ['Small print at the bottom', false], ['Button: Now in Dunnes Stores, Cork', true], ['Headline', true], ['Oat milk carton', true], ['Background', true]])
   // Opened again, v2 shows its own layers.
   await expect.poll(() => layerRows(page)).toEqual(['Kestrel logo', 'Small print at the bottom', 'Button: Now in Dunnes Stores, Cork', 'Headline', 'Oat milk carton', 'Background'])
+
+  // On the canvas: the picture says so, and its More menu downloads the layers (a zip) or opens Split again.
+  await page.locator('.image-editor .tba-crumb').getByRole('button', { name: 'Canvas' }).click()
+  await expect(page.locator('.image-editor')).toHaveCount(0)
+  await expect(page.locator('.vstrip .lyr-count')).toHaveText('6 layers')
+  const [q] = await pictures(page)
+  await page.mouse.click(q.x + q.w / 2, q.y + q.h / 2)
+  await page.getByRole('button', { name: 'More picture actions' }).click()
+  const zip = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Download layers' }).click()
+  expect((await zip).suggestedFilename()).toMatch(/-layers\.zip$/)
+  await page.getByRole('button', { name: 'More picture actions' }).click()
+  await page.getByRole('menuitem', { name: 'Split into layers' }).click()
+  await expect(page.locator('.lyr-split')).toContainText('v2 keeps 6 layers')
 })
 
 for (const width of [1280, 1440, 1920]) {
@@ -167,3 +181,73 @@ for (const width of [1280, 1440, 1920]) {
     await page.screenshot({ path: test.info().outputPath(`one-${width}.png`) })
   })
 }
+
+test('one layer\'s actions: Set as type after the words are confirmed, Use as logo, Fill behind, Regenerate, Merge down, Delete', async ({ page }) => {
+  await openPicture(page)
+  await split(page)
+  const open = async (name: string) => {
+    await page.getByRole('button', { name: `Pick ${name}` }).click()
+    await expect(page.locator('.sp-crumb')).toContainText(name)
+  }
+  const back = () => page.locator('.sp-crumb').getByRole('button', { name: '← Picture' }).click()
+
+  // Set as type: refused until the person confirms the words against the crop.
+  await open('Headline and subhead')
+  await page.getByRole('group', { name: 'Layer actions' }).getByRole('button', { name: 'Set as type' }).click()
+  const setIt = page.locator('.lyr-act').getByRole('button', { name: 'Set as type' })
+  await expect(setIt).toBeDisabled()
+  await page.getByLabel('The words on this layer').fill('Oat milk that tastes of oats.')
+  await page.getByRole('button', { name: 'These are the words' }).click()
+  await expect(setIt).toBeEnabled()
+  await setIt.click()
+  await expect(page.locator('.ie-text')).toHaveText('Oat milk that tastes of oats.')
+
+  // Use as logo: the project's logo ref takes the layer's pixels (one undo step); no Brand Clan is written.
+  await back()
+  await open('Kestrel logo')
+  await page.getByRole('group', { name: 'Layer actions' }).getByRole('button', { name: 'Use as logo' }).click()
+  await page.locator('.lyr-act').getByRole('button', { name: 'Use as logo' }).click()
+  await expect(page.locator('[role="status"]', { hasText: "project's logo now" })).toBeVisible()
+  const logo = await page.evaluate(() => Object.values(window.__pt.doc.get().refs as Record<string, { role: string; asset: string; key: string }>).find((r) => r.role === 'logo'))
+  expect(logo?.key).toBe('logo')
+  expect(await page.evaluate(() => Object.keys(window.__pt.doc.get().brand_clans ?? {}).length)).toBe(0)
+
+  // Fill behind: the Remove on the background under the carton, a job in Edits; when it lands the background has new pixels.
+  await back()
+  await open('Oat milk carton')
+  const bgBefore = await page.evaluate(() => (window.__pt.ui.get().imageEdits as Record<string, { edits: { kind: string; maps?: { stack_layers: Record<string, { kind: string; asset: string }> } }[] }>))
+  const bgAsset = Object.values(Object.values(bgBefore)[0].edits.find((e) => e.kind === 'split')!.maps!.stack_layers).find((l) => l.kind === 'background')!.asset
+  await page.getByRole('group', { name: 'Layer actions' }).getByRole('button', { name: 'Fill behind' }).click()
+  await page.locator('.lyr-act').getByRole('button', { name: 'Fill behind' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Fill behind' }).click()
+  // Regenerate: words, the tray, a job; the old pixels kept to flip back.
+  await page.getByRole('group', { name: 'Layer actions' }).getByRole('button', { name: 'Regenerate' }).click()
+  await page.locator('#lyr-regen').fill('the same carton in blue')
+  await expect.poll(async () => page.locator('.lyr-act').getByRole('button', { name: 'Regenerate' }).isEnabled(), { timeout: 20_000 }).toBe(true)
+  await page.locator('.lyr-act').getByRole('button', { name: 'Regenerate' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Regenerate' }).click()
+  await expect(page.getByRole('group', { name: 'Versions of this layer' }).getByRole('button')).toHaveCount(2, { timeout: 30_000 })
+  await back()
+  await expect.poll(() => editRows(page), { timeout: 30_000 }).toContainEqual(expect.stringContaining('Fill behind Oat milk carton'))
+  await expect.poll(async () => (await editRows(page)).find((r) => r.includes('Fill behind'))).toContain('ready')
+  // The background has the fill's pixels now (its old ones kept to flip back).
+  const filled = await page.evaluate(() => Object.values(window.__pt.ui.get().imageEdits as Record<string, { edits: { kind: string; job?: string; made?: string }[] }>)[0]
+    .edits.find((e) => e.kind === 'layerjob' && e.job === 'fill_behind')?.made)
+  expect(filled).toBeTruthy()
+  expect(filled).not.toBe(bgAsset)
+
+  // Merge down: the button onto the headline (one layer, at the bottom one's place); Delete; both undo.
+  const before = (await layerRows(page)).length
+  await open('Button: Now in Dunnes Stores, Cork')
+  await page.getByRole('group', { name: 'Layer actions' }).getByRole('button', { name: 'Merge down' }).click()
+  await page.locator('.lyr-act').getByRole('button', { name: 'Merge down' }).click()
+  await expect(page.locator('.sp-crumb')).toContainText('Button: Now in Dunnes Stores, Cork and Kestrel logo')
+  await back()
+  expect((await layerRows(page)).length).toBe(before - 1)
+  await open('Small print at the bottom')
+  await page.getByRole('group', { name: 'Layer actions' }).getByRole('button', { name: 'Delete' }).click()
+  await page.locator('.lyr-act').getByRole('button', { name: 'Delete Small print at the bottom' }).click()
+  expect((await layerRows(page)).length).toBe(before - 2)
+  await page.keyboard.press('Control+z')
+  expect((await layerRows(page)).length).toBe(before - 1)
+})

@@ -77,5 +77,4 @@
 .lyr-stepper button:disabled { color: var(--ink2); opacity: 0.5; cursor: default; }
 .lyr-stepper output { min-width: 28px; text-align: center; font-family: var(--mono, 'Geist Mono', monospace); font-size: 12px; }
 
-/* ── the canvas ── */
-.lyr-caption { position: absolute; font-size: 11px; color: var(--ink2); white-space: nowrap; pointer-events: none; font-family: var(--mono, 'Geist Mono', monospace); }
+.lyr-count { align-self: center; font-size: 11px; color: var(--ink2); margin-left: 4px; white-space: nowrap; }
