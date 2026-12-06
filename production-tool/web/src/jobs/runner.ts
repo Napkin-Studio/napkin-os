@@ -12,7 +12,7 @@
 
 import { crewFor } from '../../../clan-store/src'
 import type {
-  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobInput, JobInputRow, JobRequest, JobState,
+  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobContext, JobInput, JobInputRow, JobRequest, JobState,
   LinkEndpoint, LogEntry, Mime, ModelChoice, Op, ProductionDocument, Region, RemakeWith,
 } from '../contracts/types'
 import { CONTRACT_VERSION, TERMINAL_STATES } from '../contracts/types'
@@ -83,6 +83,11 @@ export interface SubmitExtras {
   briefFrom?: LinkEndpoint
   /** The person's ticks on the brand in the Generate tray (jobs/context.ts BrandChoice; UAT round 3 R3-2). */
   brand?: BrandChoice
+  /** The selection a canvas Generate is made from (features/claude-layer.clan item 1): its job's node is one nothing links
+   *  into, so the linked notes, the brief, the Brand Clan and the documents are read from these nodes' scopes. */
+  scopeFrom?: LinkEndpoint[]
+  /** Context items the caller adds, first (item 6: an edit's review flag and its size plan's words, as `note` items). */
+  context?: JobContext[]
 }
 
 /** A person's answer to a job's question. */
@@ -232,13 +237,14 @@ export class JobRunner {
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
     // The texts linked into the node are its input words (features/canvas-text.clan).
-    const linked = withLinkedText(d, op, node, input)
+    const from = extras.scopeFrom ?? []
+    const linked = withLinkedText(d, op, node, input, from)
     input = linked.input
     // The brief in the node's scope, its spine only (features/brief-node.clan).
-    const briefed = withBrief(d, op, extras.briefFrom ?? node, input)
+    const briefed = withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
     // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
-    const contexted = withContext(d, op, node, input, extras.brand)
+    const contexted = withContext(d, op, node, input, extras.brand, extras.context, from)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).

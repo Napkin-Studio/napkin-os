@@ -7,7 +7,8 @@
 // A linked key is one row naming the views that go ("@samurai · 3 views · character (linked) · sends
 // front, side, back").
 
-import type { DirectorAddition, ProductionDocument } from '../contracts/types'
+import type { DirectorAddition, LinkEndpoint, ProductionDocument } from '../contracts/types'
+import { withBrief } from '../brief/model'
 import { shotRefSet, type ShotRefFrom } from '../jobs/select'
 import { byOwnId, cd } from '../canvas/sceneRead'
 import type { ElementLike } from '../canvas/core/canvasAdapter'
@@ -78,6 +79,17 @@ export function linkedRows(doc: ProductionDocument, sketchId: string | undefined
     rows.push({ key, item: it, label: `${it.label} · ${it.role} (linked)`, elIds: [], off: 'not sent with a sketch yet' })
   }
   return rows
+}
+
+/** The brief row of a canvas Generate's "What Dex will send" (features/claude-layer.clan item 1), from the same rule the job
+ *  runs by (brief/model.ts withBrief, with the selection's scope): "Brief · First Light v2 · linked to the selection", or
+ *  "No brief · the selection links 2 briefs" (not sent). Undefined: no brief goes and none was passed over. */
+export function briefTrayRow(doc: ProductionDocument, node: LinkEndpoint | undefined, from: readonly LinkEndpoint[]): { key: string; label: string; detail: string; on: boolean } | undefined {
+  const row = withBrief(doc, 'generate', node ?? { kind: 'group', id: 'canvas' }, {}, from).rows[0]
+  if (!row) return undefined
+  if (!row.included) return { key: 'brief:none', label: 'No brief', detail: row.used_as.replace(/^no brief:\s*/, ''), on: false }
+  const from_ = row.used_as === 'brief (linked to the selection)' ? 'linked to the selection' : row.used_as === "brief (the project's)" ? "the project's only brief" : 'linked'
+  return { key: `brief:${row.ref ?? ''}`, label: 'Brief', detail: `${row.text ?? ''} · ${from_}`, on: true }
 }
 
 const TYPED = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
