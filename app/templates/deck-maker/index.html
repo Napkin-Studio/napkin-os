@@ -85,7 +85,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 /* bar */
 :root{--barh:48px}
 /* In the OS the chips are in its bar (clan:bar) and the steps stand alone at the top (.shell-steps), same height. */
-.shell-steps{position:sticky;top:0;z-index:10;height:48px;display:flex;align-items:center;justify-content:center;padding:0 20px;background:var(--frost);
+.shell-steps{position:sticky;top:0;z-index:10;height:48px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 20px;background:var(--frost);
   -webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line-soft)}
 .bar{position:sticky;top:0;z-index:10;height:48px;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--frost);
   -webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line-soft)}
@@ -97,9 +97,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 .chip{font-family:var(--f-mono);font-size:11px;color:var(--ink2);background:var(--soft-2);border-radius:999px;padding:4px 10px;white-space:nowrap}
 .chip.ok{color:var(--ok-fg);background:var(--ok-bg)}
 .chip.warn{color:var(--warn-fg);background:var(--warn-bg)}
-.steps{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:2px}
-.steps button{height:28px;padding:0 14px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink2);font-size:12px;font-weight:600}
-.steps button[aria-current="step"]{background:var(--ink);color:var(--paper)}
+/* package 59: the deck's three steps as Brief's .flow and Research's .rt-steps draw theirs (Ask, Agents, Deck): a progress line, not
+   buttons; sized to sit in the 48px bar, so each label sits beside its number. The one way between the screens is .flow-go beside it. */
+.flow{list-style:none;display:flex;align-items:center;gap:0;margin:0;padding:0}
+.flow > li{display:flex;align-items:center;position:relative}
+.flow > li + li::before{content:"";width:20px;height:1px;background:var(--line);margin:0 6px}
+.flow .fl-st{display:flex;align-items:center;gap:6px;color:var(--ink3);font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.flow i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--paper);color:var(--ink2);font:700 11px var(--f-mono)}
+.flow .fl-st.on{color:var(--ink)}
+.flow .fl-st.on i{background:var(--ag-act);border-color:var(--ag-act);color:var(--ag-act-ink)}
+.flow .fl-st.done i{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.flow .fl-st.done{opacity:.6}
+.flow-go{flex:none}
 /* buttons: Brief's treatment (its .sp-btn and .go): a paper card with a hairline, square-ish; the one primary in the agency's colour */
 .btn{height:32px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--paper);font-size:13px;font-weight:600;color:var(--ink);box-shadow:none}
 .btn:hover:not(:disabled){border-color:var(--ink3)}
@@ -4312,7 +4321,11 @@ var DeckBooth = (function () {
 
   // ── pieces ────────────────────────────────────────────────────────────
 
-  var STEPS = [['start', 'Start'], ['build', 'Build'], ['review', 'Review'], ['present', 'Present']];
+  // package 59 (owner, 2026-12-06): one page, as Brief and Research are. The screens stay the state machine (screenOf); what a person
+  // sees of them is a three-step progress line (Ask, Agents, Deck) that is not a control, and one plain button to move (flowNav).
+  // Present is no longer a screen: it is Full screen on Review (presentFull).
+  var FLOW = [['start', 'Ask'], ['build', 'Agents'], ['review', 'Deck']];
+  var SCREENS = FLOW.map(function (st) { return st[0]; });
   // In the OS (this frame has a parent) the OS bar shows the steps and chips, so no bar of our own is drawn.
   var inShell = typeof window !== 'undefined' && !!window.parent && window.parent !== window;
   if (inShell && typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('in-shell');
@@ -4331,23 +4344,34 @@ var DeckBooth = (function () {
     return out;
   }
 
-  // The deck's steps, as its own buttons (data-go). In the OS the bar is the OS's and has no tabs (owner removal,
-  // features/new-ui-shell.clan), so the steps stand at the top of the page instead: no step loses its home.
-  function stepsNav(scr) {
-    return '<nav class="steps" aria-label="Deck steps">' + STEPS.map(function (st) {
-      return '<button data-go="' + st[0] + '"' + (scr === st[0] ? ' aria-current="step"' : '') + '>' + st[1] + '</button>';
-    }).join('') + '</nav>';
+  // The deck's steps, drawn as Brief's <ol class="flow"> and Research's .rt-steps: where the deck is, not tabs. In the OS the bar is
+  // the OS's and has no tabs (owner removal, features/new-ui-shell.clan), so the line stands at the top of the page instead.
+  function flowSteps(scr) {
+    var at = Math.max(0, SCREENS.indexOf(scr));
+    return '<ol class="flow" aria-label="Steps">' + FLOW.map(function (st, i) {
+      var c = i < at ? ' done' : i === at ? ' on' : '';
+      return '<li><span class="fl-st' + c + '" data-flow="' + st[0] + '"' + (i === at ? ' aria-current="step"' : '') + '><i>' + (i + 1) + '</i><span>' + st[1] + '</span></span></li>';
+    }).join('') + '</ol>';
+  }
+  /** The one way between the screens now the steps are not buttons: back to the inputs from Build or Review (to change them and build
+   *  again), and from the inputs on to the build or the deck there already is. Nothing when there is nowhere else to go. */
+  function flowNav(s, scr) {
+    var st = s.run.state, b = function (to, words) { return '<button type="button" class="btn sm flow-go" data-go="' + to + '">' + words + '</button>'; };
+    if (scr !== 'start') return b('start', 'Edit inputs');
+    if (st === 'done') return b('review', 'Back to the deck');
+    if (st === 'building' || st === 'gate' || st === 'failed') return b('build', 'See the build');
+    return '';
   }
 
   function bar(s, scr) {
-    if (inShell) return '<div class="shell-steps">' + stepsNav(scr) + '</div>';
+    if (inShell) return '<div class="shell-steps">' + flowSteps(scr) + flowNav(s, scr) + '</div>';
     var p = s.inputs.prompt;
     var title = (p.client && p.project) ? esc(p.client) + ' · ' + esc(p.project) : 'New deck';
     var chips = barChips(s, scr);
     function spans(list) { return list.map(function (c) { return '<span class="' + c.cls + '"' + (c.title ? ' title="' + esc(c.title) + '"' : '') + '>' + esc(c.text) + '</span>'; }).join(''); }
     return '<header class="bar"><span class="crumb">' + title + '</span>' + spans(chips) +
       '<div class="spacer"></div>' +
-      stepsNav(scr) + '</header>';
+      flowSteps(scr) + flowNav(s, scr) + '</header>';
   }
 
   // What the OS bar is asked to show (clan:bar): the chips (the steps are the page's own, above). The whole list each
@@ -5459,12 +5483,7 @@ var DeckBooth = (function () {
     return r ? Object.assign({}, s, { run: r }) : s;
   }
 
-  /** Checked so far: what the run has checked (a gate's checks, or run.checks), each passed or to look at. */
-  function checkedCard(list) {
-    return '<div class="card u-pad"><div class="eyebrow u-mb">Checked so far</div><div class="stack">' +
-      list.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return '<div class="check"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></div>'; }).join('') + '</div></div>';
-  }
-  /** booth-plain: Checked so far in the Booth, a quiet fold (Present keeps its card): its count passed, then each check. */
+  /** booth-plain: Checked so far in the Booth, a quiet fold: its count passed, then each check. */
   function checkedFold(list) {
     var rows = list.filter(function (c) { return c && typeof c === 'object'; }), ok = rows.filter(function (c) { return c.ok; }).length;
     return bFold('data-checked', 'Checked so far', ok + ' of ' + rows.length + ' passed', '<div class="stack">' + rows.map(function (c) {
@@ -5585,22 +5604,6 @@ var DeckBooth = (function () {
     var ok = ds.state === 'approved';
     return '<span class="dstat" data-deck="' + ds.state + '">' + L.circleSvg({ agent: ds.agent, activity: ds.activity, word: ds.word, size: 32, aria: 'name' }) +
       '<span class="dword' + (ok ? ' ok' : '') + '">' + esc(ds.word) + '</span></span>';
-  }
-
-  /** The status card: the 60px circle, Approval and its role, the word, then the step or who approved. The card says the name and word, so the circle is hidden from screen readers. */
-  function deckCard(ds) {
-    var ok = ds.state === 'approved';
-    var foot = ok && ds.by ? 'Approved by ' + ds.by : ds.step_index ? 'Step ' + ds.step_index + ' of ' + ds.step_total : '';
-    return '<div class="card status u-pad" data-status="' + ds.activity + '" data-deck="' + ds.state + '"><div class="u-row">' +
-      L.circleSvg({ agent: ds.agent, activity: ds.activity, word: ds.word, size: 60, aria: 'hidden' }) +
-      '<div class="u-grow"><div class="u-strong">' + esc(ds.name) + '</div><div class="note">' + esc(ds.role) + '</div>' +
-      '<div class="sword' + (ok ? ' ok' : '') + '">' + esc(ds.word) + '</div>' +
-      (foot ? '<div class="mono eyebrow u-plain">' + esc(foot) + '</div>' : '') + '</div></div></div>';
-  }
-
-  /** The status card, then Checked so far when the run wrote it. */
-  function deckSide(s, ds) {
-    return deckCard(ds) + (Array.isArray(s.run.checks) && s.run.checks.length ? checkedCard(s.run.checks) : '');
   }
 
   /** What is still open when the deck is approved now. Approving is allowed; this says what stays marked. Empty when nothing is open. */
@@ -5898,13 +5901,14 @@ var DeckBooth = (function () {
     return sl && sl.type === 'title' && COVER_LOGO ? '<img class="cover-logo" data-cover-logo src="' + esc(COVER_LOGO) + '" alt="The client’s logo">' : '';
   }
 
-  /** Present and Export together at the top right of Review: one click apart on one screen. Export opens its list of files in place. */
+  /** Full screen and Export together at the top right of Review's slide: presenting is the big slide made full screen (package 59: there
+   *  is no Present screen any more), as Slides presents. Export opens its list of files in place. */
   function reviewTools(s) {
     var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw });
     var menu = view.exportMenu ? '<div class="expmenu" role="menu" aria-label="Export formats" data-export-menu>' + rows.map(function (r) {
       return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : r.why ? ' aria-label="' + esc(r.name + ', ' + r.why) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + (r.why ? '<span class="why" data-why>' + esc(r.why) + '</span>' : '') + '</button>';
     }).join('') + '</div>' : '';
-    return '<div class="rtools" role="group" aria-label="Present and export"><button class="btn sm go" data-go="present">Present</button>' +
+    return '<div class="rtools" role="group" aria-label="Present and export"><button type="button" class="btn sm go pfull" data-act="fullscreen" aria-label="Full screen: only the slide. Arrow keys or Space move, Esc leaves.">Full screen</button>' +
       '<span class="expw"><button class="btn sm" data-act="exportmenu" aria-haspopup="true" aria-expanded="' + !!view.exportMenu + '">Export</button>' + menu + '</span></div>';
   }
 
@@ -5960,7 +5964,7 @@ var DeckBooth = (function () {
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
-      stage + notesStrip(sl, id, real) + evidenceStrip(s, sl) + checksStrip(s, id, sl) + '</section>' +
+      stage + notesStrip(sl, id, real) + evidenceStrip(s, sl) + checksStrip(s, id, sl) + '<div class="pfolds">' + downloadsFold(s) + '</div></section>' +   // package 59: the downloads Present held
       boothAside(sideHtml(sideJob = boothJob('review', s.run, L.runView(s.run, s.deck), L.agentState(s.run))), panel, bm ? 'What you picked' : 'The whole deck') + '</main>';   // booth-agent: an agent at work on this deck (a build under way), else hidden
   }
 
@@ -5981,7 +5985,7 @@ var DeckBooth = (function () {
     var ny = L.needsYou(s.raw), st = L.deckStatus(s.run);
     var button, why;
     if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = st.key === 'signoff' ? 'The deck can be approved once it is built and checked. First, the sign-off on Build waits for you.' : 'The deck can be approved once it is built and checked.'; }
-    else if (ds.state === 'approved') { button = '<button type="button" class="bmain" data-booth-main data-go="present">Present the deck</button>'; why = 'Approved' + (ds.by ? ' by ' + ds.by : '') + '. Its files are on Present.'; }
+    else if (ds.state === 'approved') { button = '<button type="button" class="bmain" data-booth-main data-act="fullscreen">Present the deck</button>'; why = 'Approved' + (ds.by ? ' by ' + ds.by : '') + '. Its files are in Downloads, under the slide.'; }
     else { button = '<button type="button" class="bmain" data-booth-main data-approve="deck">Approve the deck</button>'; why = ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.'; }
     var firstRef = ny.rows ? (ny.rows[0] || {}).ref : (ny.top.top.concat(ny.top.rest).map(function (g) { return (g.items.filter(function (x) { return x.ref; })[0] || {}).ref; }).filter(Boolean)[0]);
     var first = ny.total && firstRef ? '<button type="button" class="bfirst" data-sel="' + esc(firstRef) + '">Go to the first one</button>' : '';
@@ -6181,6 +6185,7 @@ var DeckBooth = (function () {
     var k = e && e.key;
     if ((k !== ']' && k !== 'Escape') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     var t = e.target, scr = screenOf(d());
+    if (view.full) return;   // package 59: in Full screen Esc only leaves it (Review comes back with the Booth's pick as it was)
     if (scr !== 'build' && scr !== 'review') return;
     if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open]')))) return;
     if (k === 'Escape') { if (view.sel && DB.refFor(scr, view.sel)) { e.preventDefault(); view.sel = null; render(); } return; }
@@ -6193,45 +6198,20 @@ var DeckBooth = (function () {
   });
   // ── end deck-booth ──
 
-  // ── 4 · Present and export ────────────────────────────────────────────
-  function presentScreen(s) {
-    var ids = L.presented(s.deck);
-    if (!ids.length) return '<main class="review" style="display:block;max-width:640px"><h1 class="sm u-mt">Nothing to present yet</h1></main>';
-    var i = Math.max(0, Math.min(view.present, ids.length - 1)), sl = s.deck.slides[ids[i]], nx = s.deck.slides[ids[i + 1]];
-    var pp = slidePics(ids[i]);
+  // ── 4 · Present (Full screen on Review) and export ────────────────────
+  /** package 59: Downloads, a shut fold under Review's slide (it was Present's): the Export card with the deck's state, the file rows,
+   *  the client copy, the report line and what counts as sourced. Its line says how many files are ready. */
+  function downloadsFold(s) {
     var supply = L.toSupply(s.raw).ids.length, counts = L.sourcedCounts(s.raw);
-    var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span data-source>' + esc(r) + '</span>'; }).join('');
-    var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
+    var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), pa = L.pictureApprovals(s.raw);
     var exRows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw }), ccopy = L.clientCopyOf(s.exports, s.raw);   // package 54: the client copy
-    // package 43: no Checked badge beside Not built yet: with nothing built there is nothing checked to claim
-    var head = ds ? deckStat(ds) : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
-    var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
-    // present-hero (package 46): the slide, its controls (the next slide a small strip beside the progress, then Full screen), the appendix
-    // in one line, the notes, then the two shut folds. Their contents (the status card, the Confirm list, the Export card) are as they were.
-    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw }), cl = L.confirmList(s.raw), before = (ds ? deckSide(s, ds) : '') + confirmPanel(s);
-    var nReady = rows.filter(function (r) { return r.ready; }).length;
-    var beforeSum = [ds ? ds.word : '', cl.total ? cl.verified + ' of ' + cl.total + ' verified' : ''].filter(Boolean).join(' · ');
-    // package 51 (decision 4): the big slide is the engine's real render, the same slide Review's stage draws (mountStage puts it in the
-    // box after the page is drawn); the page's own sketch only when there is no render of this slide (no deck.html, no shadow roots).
-    var sv = L.stageView(ids[i], thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), nk = nx ? L.nextKick(nx) : '';
-    var big = sv.kind === 'real'
-      ? '<div id="rstage" class="rstage" data-stage="' + esc(ids[i]) + '" data-present role="img" aria-label="' + esc('Slide ' + (i + 1) + ' of ' + ids.length + ': ' + (sl.title || sl.section || '')) + '"></div>'
-      : '<div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
-        '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, i + 1)) + '</span></div></div>';
-    // package 53: a picture not approved yet carries the Draft marker under the slide (the slide itself keeps the deck's own label on it); none in Full screen
-    var pa = L.pictureApprovals(s.raw), drafts = (pa.bySlide[ids[i]] || []).filter(function (it) { return it.state === 'draft' || it.state === 'not_taken'; }).length;
-    var draftLine = drafts ? '<p class="note pdraft" data-pic-draft><span class="pill warn">Draft</span> ' + (drafts === 1 ? 'A picture on this slide is not approved yet, so it stays out of the client file.' : drafts + ' pictures on this slide are not approved yet, so they stay out of the client file.') + '</p>' : '';
+    // package 43: no Checked badge beside Not built yet: with nothing built there is nothing checked to claim. package 59: on Review the
+    // head's sphere is the page's one Approval agent, so the deck's state here is its word alone
+    var head = ds ? '<span class="dstat" data-deck="' + ds.state + '"><span class="dword' + (ds.state === 'approved' ? ' ok' : '') + '">' + esc(ds.word) + '</span></span>' : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
+    var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-approve="deck">Approve the deck</button></div>' : '';
+    var nReady = exRows.filter(function (r) { return r.ready; }).length;
     var heldLine = pa.heldLine ? '<p class="note u-small" data-pic-held>' + esc(pa.line + '. ' + pa.heldLine) + ' Approve each on its slide in Review.</p>' : '';
-    return '<main class="present' + (view.full ? ' full' : '') + '"' + (view.full ? ' aria-label="Full screen. Arrow keys or Space move, Esc leaves."' : '') + '><section class="pstage" data-pstage' + (sv.kind === 'real' ? ' style="--ar:' + sv.ar + '"' : '') + '>' + big + draftLine +
-      '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
-      '<span class="mono">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div>' +
-      '<div class="pnext" data-next><span class="eyebrow">Next</span>' + (nx ? (nk ? '<span class="k">' + esc(nk) + '</span>' : '') + '<span class="t">' + esc(nx.title) + '</span>' : '<span class="t">That is the last presented slide.</span>') + '</div>' +
-      '<button type="button" class="btn sm pfull" data-act="fullscreen" aria-label="Full screen: only the slide. Arrow keys or Space move, Esc leaves.">Full screen</button></div>' +
-      (ax.count ? '<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix</span>' + esc(L.backupLine(ax.count)) + '</p>' : '') +
-      '<div class="card u-pad"><div class="eyebrow u-mb">Notes for this slide</div>' + notesHtml(sl, 18) +
-      (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div>' +
-      '<div class="pfolds">' + (before ? presentFold('before', 'Before you present', beforeSum, before) : '') +
-      presentFold('files', 'Downloads', nReady + ' of ' + rows.length + ' ready', '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
+    return presentFold('files', 'Downloads', nReady + ' of ' + exRows.length + ' ready', '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
       '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved + (ccopy.on ? '<p class="note u-small" data-client-copy>' + esc(ccopy.line) + (pa.held ? ' Approve each on its slide in Review.' : '') + '</p>' : heldLine) +
       exRows.map(function (r) {
         return '<div class="fmt" data-fmt="' + r.key + '"' + (r.copy ? ' data-copy="' + r.copy + '"' : '') + '><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + esc(r.name) + '</div><div class="note u-small">' + esc(r.ready ? r.note : r.why || r.note) + '</div>' +
@@ -6242,10 +6222,39 @@ var DeckBooth = (function () {
       '<p class="note rep" data-report><span class="mono eyebrow">Report</span>' + esc(rep.line) + '</p>' + noPicsLine(s) +
       (supply ? '<div class="callout" data-to-supply>' + supply + (supply > 1 ? ' slides still hold' : ' slide still holds') + ' placeholders. They export as marked text.</div>' : '') +
       (counts.total || counts.supplied ? '<p class="note u-mt u-small" data-sourced>' + counts.verified + ' of ' + counts.total + ' to confirm verified · ' + counts.supplied + ' supplied by you · ' + counts.sourced + ' counted as sourced</p>' : '') +
-      '</div>') + '</div></section></main>';
+      '</div>');
   }
 
-  /** present-hero: one shut fold under the notes (Before you present, Downloads): its line says the gist; open, its body shows as it was. */
+  /** package 59: presenting is Review's big slide made full screen (it was the Present screen's Full screen). Only the slide shows (the
+   *  .present.full rules); what Present carried beside it stays in the markup for the presenter: the draft-picture line, the arrows with
+   *  where you are and the progress line, the next slide, the appendix line and the notes with their sources. Arrow keys, Page Up/Down and
+   *  Space move (presentStep); Esc, or the browser leaving full screen, goes back to Review as it was. */
+  function fullSlide(s) {
+    var ids = L.presented(s.deck);
+    var i = Math.max(0, Math.min(view.present, ids.length - 1)), sl = s.deck.slides[ids[i]], nx = s.deck.slides[ids[i + 1]];
+    var pp = slidePics(ids[i]), ax = L.appendixOf(s.deck);
+    var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span data-source>' + esc(r) + '</span>'; }).join('');
+    // package 51 (decision 4): the big slide is the engine's real render, the same slide Review's stage draws (mountStage puts it in the
+    // box after the page is drawn); the page's own sketch only when there is no render of this slide (no deck.html, no shadow roots).
+    var sv = L.stageView(ids[i], thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null), nk = nx ? L.nextKick(nx) : '';
+    var big = sv.kind === 'real'
+      ? '<div id="rstage" class="rstage" data-stage="' + esc(ids[i]) + '" data-present role="img" aria-label="' + esc('Slide ' + (i + 1) + ' of ' + ids.length + ': ' + (sl.title || sl.section || '')) + '"></div>'
+      : '<div class="pslide' + (pp ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + slideHtml(ids[i], s).items + '</ul>' + (pp ? '<div class="pimgs' + ((pp.match(/<img /g) || []).length > 4 ? ' many' : '') + '" data-pics>' + pp + '</div>' : '') +
+        '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, i + 1)) + '</span></div></div>';
+    // package 53: a picture not approved yet carries the Draft marker under the slide (the slide itself keeps the deck's own label on it)
+    var pa = L.pictureApprovals(s.raw), drafts = (pa.bySlide[ids[i]] || []).filter(function (it) { return it.state === 'draft' || it.state === 'not_taken'; }).length;
+    var draftLine = drafts ? '<p class="note pdraft" data-pic-draft><span class="pill warn">Draft</span> ' + (drafts === 1 ? 'A picture on this slide is not approved yet, so it stays out of the client file.' : drafts + ' pictures on this slide are not approved yet, so they stay out of the client file.') + '</p>' : '';
+    return '<main class="present full" aria-label="Full screen. Arrow keys or Space move, Esc leaves."><section class="pstage" data-pstage' + (sv.kind === 'real' ? ' style="--ar:' + sv.ar + '"' : '') + '>' + big + draftLine +
+      '<div class="controls"><button class="circ" aria-label="Previous slide" data-pres="-1"' + (i === 0 ? ' disabled' : '') + '>←</button><button class="circ" aria-label="Next slide" data-pres="1"' + (i === ids.length - 1 ? ' disabled' : '') + '>→</button>' +
+      '<span class="mono">' + (i + 1) + ' / ' + ids.length + '</span><div class="prog"><span style="width:' + Math.round(((i + 1) / ids.length) * 100) + '%"></span></div>' +
+      '<div class="pnext" data-next><span class="eyebrow">Next</span>' + (nx ? (nk ? '<span class="k">' + esc(nk) + '</span>' : '') + '<span class="t">' + esc(nx.title) + '</span>' : '<span class="t">That is the last presented slide.</span>') + '</div>' +
+      '<button type="button" class="btn sm pfull" data-act="fullexit" aria-label="Leave full screen and go back to Review">Leave full screen</button></div>' +
+      (ax.count ? '<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix</span>' + esc(L.backupLine(ax.count)) + '</p>' : '') +
+      '<div class="card u-pad"><div class="eyebrow u-mb">Notes for this slide</div>' + notesHtml(sl, 18) +
+      (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div></section></main>';
+  }
+
+  /** present-hero: a shut fold (package 59: Downloads, under Review's slide): its line says the gist; open, its body shows as it was. */
   function presentFold(key, label, sum, body) {
     var open = !!(view.presFold && view.presFold[key]);
     return '<div class="pfold" data-pfold-box="' + key + '"><button type="button" class="pfold-t" data-act="pfold" data-pfold="' + key + '" aria-expanded="' + open + '" aria-controls="pfold-' + key + '">' +
@@ -6253,7 +6262,7 @@ var DeckBooth = (function () {
       '<div class="pfold-body" id="pfold-' + key + '" role="region" aria-label="' + label + '"' + (open ? '' : ' hidden') + '>' + body + '</div></div>';
   }
 
-  /** present-hero: one step on Present, kept to the presented slides (a press past the end no longer piles up). */
+  /** present-hero: one step in Full screen, kept to the presented slides (a press past the end no longer piles up). */
   function presentStep(n) {
     var last = L.presented(d().deck).length - 1;
     if (last < 0) return;
@@ -6267,10 +6276,16 @@ var DeckBooth = (function () {
     try { if (document.fullscreenElement && typeof document.exitFullscreen === 'function') { var q = document.exitFullscreen(); if (q && q.catch) q.catch(function () {}); } } catch (e) { /* already out */ }
   }
   /** present-hero: Full screen shows only the slide. The browser's full screen when this page may have it; when not (the shell's frame
-   *  may not allow it), the slide fills the window instead and says how to leave. Esc, or the browser leaving full screen, ends both. */
+   *  may not allow it), the slide fills the window instead and says how to leave. Esc, or the browser leaving full screen, ends both.
+   *  package 59: it is Review's: it opens on the slide Review shows (the first presented slide when that is an appendix slide), and
+   *  leaving it comes back to Review exactly as it was (the same slide, the Booth's pick and every fold). */
   function presentFull(on) {
     var de = document.documentElement;
     if (!on) { view.full = false; leaveFullscreen(); return render(); }
+    var ids = L.presented(d().deck);
+    if (!ids.length) return;
+    if (screenOf(d()) !== 'review') view.screen = 'review';
+    if (!view.full) view.present = Math.max(0, ids.indexOf(view.slide));   // pressed again in Full screen: the slide stays
     view.full = true;
     render();
     var fill = function () { if (view.full) toast('The slide fills the window. Press Esc to leave.'); };
@@ -6313,7 +6328,7 @@ var DeckBooth = (function () {
   }
   function render() {
     var s = d(), scr = screenOf(s);
-    // The build finished while the person watched Build: Review opens by itself, once per build. Build stays one click away in the steps.
+    // The build finished while the person watched Build: Review opens by itself, once per build, on the same page (package 59).
     if (s.run.state !== 'done') view.autoOpened = false;
     else { if (scr === 'build' && !view.autoOpened) { view.screen = 'review'; scr = 'review'; } view.autoOpened = true; }
     var ae = document.activeElement, focusId = ae && ae.id && /^(qt_|ptext$|client$|project$|agency$)/.test(ae.id) ? ae.id : '';
@@ -6326,10 +6341,12 @@ var DeckBooth = (function () {
     sideJob = null;
     boothAsk(boothWaiting(s, scr));   // booth-agent: what waits for you in the Booth, as Brief counts it (the edge tab's count; a hidden Booth comes in)
     var kept = typeof document.getElementById === 'function' ? document.getElementById('sideAgent') : null;   // the job block drawn last
-    if (scr !== 'present' && view.full) { view.full = false; leaveFullscreen(); }   // present-hero: Full screen belongs to Present
-    var body = scr === 'start' ? start(s) : scr === 'build' ? build(s) : scr === 'review' ? review(s) : presentScreen(s);
+    // package 59: Full screen belongs to Review: the big slide alone, with nothing else drawn (no bar, no Booth); off anywhere else
+    var full = !!view.full && scr === 'review' && L.presented(s.deck).length > 0;
+    if (view.full && !full) { view.full = false; leaveFullscreen(); }
+    var body = full ? fullSlide(s) : scr === 'start' ? start(s) : scr === 'build' ? build(s) : review(s);
     var app = document.getElementById('app');
-    app.innerHTML = bar(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden
+    app.innerHTML = full ? body : bar(s, scr) + body + boothEdge(scr, s, body);   // deck-booth: the edge tab while the Booth is hidden
     sendBar(s, scr);
     askAgain(app); // the stage's sphere rises to ask, or comes back down, only when that changed
     sideAgent(kept); // the Booth's working agent: the block drawn last, put back and given the job (NapkinRoles.sideSet)
@@ -6349,11 +6366,11 @@ var DeckBooth = (function () {
       try { var fb = document.querySelector(focusSel); if (fb && fb.focus) fb.focus(); } catch (e) { /* a selector the page cannot read */ }
     }
     loadUpstream(s);
-    if (scr === 'review' || scr === 'present') loadPictures(s);
-    if (scr === 'review') fitSlideText();
-    if (scr === 'present') fitPresentText();
-    if (scr === 'review') { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
-    if ((scr === 'review' || scr === 'present') && stageBox()) { try { mountStage(); } catch (e) { if (STAGE_BAD !== THUMBS) { STAGE_BAD = THUMBS; render(); } /* this deck draws as text from now on */ } }
+    if (scr === 'review') loadPictures(s);
+    if (full) fitPresentText();
+    if (scr === 'review' && !full) fitSlideText();
+    if (scr === 'review' && !full) { try { mountThumbs(); } catch (e) { /* the text and the empty boxes stay */ } }
+    if (scr === 'review' && stageBox()) { try { mountStage(); } catch (e) { if (STAGE_BAD !== THUMBS) { STAGE_BAD = THUMBS; render(); } /* this deck draws as text from now on */ } }
   }
 
   /**
@@ -6894,7 +6911,8 @@ var DeckBooth = (function () {
       }
       return sendAsk(s, 'own', { id: requestId(), own: own }, 'Sent. The Deck agent writes the work around your idea, keeping your line and sentence.');
     }
-    if (a.go) { view.screen = a.go; return render(); }
+    if (a.go === 'present') return presentFull(true);   // package 59: Present is Full screen on Review now; an older control that named it still presents
+    if (a.go) { if (view.full) { view.full = false; leaveFullscreen(); } view.screen = a.go; return render(); }   // package 59: moving on leaves Full screen
     if (a.dpick || a.dconfirm) {
       stashDraft();
       var want = a.dconfirm || (a.dpick === 'none' ? null : a.dpick), cur = L.deckTypeOf(s.raw), built = L.builtTypeOf(s.raw);
@@ -7123,7 +7141,7 @@ var DeckBooth = (function () {
       var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, 'You', now()) : null;
       if (!nd) return;
       put({ run: nd }, 'approve deck', 'deck approved: ' + (ds.clear ? 'nothing open' : ds.to_supply + ' to supply, ' + (ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified'));
-      toast('Deck approved. Its files are on Present.');
+      toast('Deck approved. Its files are in Downloads, under the slide.');
       return;
     }
     if (t.id === 'approve' || goRoute || a.gateApprove) {   // booth-plain: the Booth's main button on Build is the sign-off's Approve
@@ -7216,8 +7234,9 @@ var DeckBooth = (function () {
     if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
     if (a.act === 'about') { view.about = !view.about; return render(); }   // deck-big-slide: the thin line over the slide
     if (a.act === 'notes') { view.notesOpen = !view.notesOpen; return render(); }   // and the notes strip under it
-    if (a.act === 'pfold' && (a.pfold === 'before' || a.pfold === 'files')) { view.presFold = view.presFold || {}; view.presFold[a.pfold] = !view.presFold[a.pfold]; return render(); }   // present-hero: Before you present, Downloads
-    if (a.act === 'fullscreen') return presentFull(true);   // present-hero: only the slide
+    if (a.act === 'pfold' && a.pfold === 'files') { view.presFold = view.presFold || {}; view.presFold[a.pfold] = !view.presFold[a.pfold]; return render(); }   // present-hero: Before you present, Downloads
+    if (a.act === 'fullscreen') return presentFull(true);   // present-hero: only the slide (package 59: Review's big slide)
+    if (a.act === 'fullexit') return presentFull(false);
     if (a.act === 'evidence') { view.evOpen = !view.evOpen; return render(); }   // package 42: the slide's own panel, Evidence
     if (a.act === 'checks') { view.checksOpen = !view.checksOpen; return render(); }   // and Checks
     if (a.act === 'why') { view.evOpen = true; render(); boothFocus('[data-act="evidence"]'); return; }   // Why this slide: the slide's Evidence, opened
@@ -7389,15 +7408,14 @@ var DeckBooth = (function () {
   });
   document.addEventListener('dragend', function () { if (view.story) view.story.drag = null; dragMarks('drag'); dragMarks('over'); });
 
-  // present-hero: on Present → (or Page Down, or Space) is the next slide and ← (Page Up, Shift+Space) the one before, in the page and in
-  // Full screen; Esc leaves Full screen. Not while a person writes; Space on a focused button presses the button, as it always does.
+  // present-hero (package 59: Full screen on Review): → (or Page Down, or Space) is the next slide and ← (Page Up, Shift+Space) the one
+  // before; Esc leaves Full screen, back to Review as it was. Not while a person writes. Only the slide shows, so Space always moves.
   document.addEventListener('keydown', function (e) {
     var k = e && e.key, t = (e && e.target) || {}, tag = String(t.tagName || '').toUpperCase();
-    if (screenOf(d()) !== 'present' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!view.full || screenOf(d()) !== 'review' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || t.isContentEditable) return;
     if (k === 'Escape') { if (view.full) { if (e.preventDefault) e.preventDefault(); presentFull(false); } return; }
     var space = k === ' ' || k === 'Spacebar';
-    if (space && !view.full && /^(BUTTON|A|SUMMARY)$/.test(tag)) return;
     var step = k === 'ArrowRight' || k === 'PageDown' || (space && !e.shiftKey) ? 1 : k === 'ArrowLeft' || k === 'PageUp' || (space && e.shiftKey) ? -1 : 0;
     if (!step) return;
     if (e.preventDefault) e.preventDefault();
@@ -7411,7 +7429,7 @@ var DeckBooth = (function () {
     var k = e && e.key;
     if ((k !== 'ArrowLeft' && k !== 'ArrowRight') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     var s = d(), t = e.target;
-    if (screenOf(s) !== 'review' || !view.slide) return;
+    if (screenOf(s) !== 'review' || !view.slide || view.full) return;   // package 59: Full screen steps its own way (presentStep)
     if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open],[role="radiogroup"],[role="menu"]')))) return;
     var ax = L.appendixOf(s.deck), next = L.slideStep(L.presented(s.deck).concat(ax.selectable && view.appendix ? ax.ids : []), view.slide, k === 'ArrowRight' ? 1 : -1);
     if (!next) return;
@@ -7438,7 +7456,8 @@ var DeckBooth = (function () {
       var m = e.data;
       if (!inShell || e.source !== window.parent || !m) return;
       if (m.type === 'clan:bar?') { lastBar = null; var s = d(); sendBar(s, screenOf(s)); }
-      else if (m.type === 'clan:bar-action' && STEPS.some(function (st) { return st[0] === m.id; })) { view.screen = m.id; render(); }
+      else if (m.type === 'clan:bar-action' && m.id === 'present') presentFull(true);   // package 59: Present is Full screen on Review
+      else if (m.type === 'clan:bar-action' && SCREENS.indexOf(m.id) >= 0) { view.screen = m.id; render(); }
       else if (m.type === 'clan:booth' && typeof m.open === 'boolean') { if (boothSet({ t: 'shell', open: m.open })) render(); }   // deck-booth: what this person last had, on every load
     });
   }
