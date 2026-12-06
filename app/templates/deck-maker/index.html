@@ -360,21 +360,28 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 
 /* screen 3 */
 .review{display:grid;grid-template-columns:208px minmax(0,1fr) 340px;gap:20px;padding:12px 20px 24px;margin:0 auto;align-items:start}
-.rail{padding:12px 10px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 44px);overflow:auto}
+.rail{padding:8px;position:sticky;top:calc(var(--barh) + 20px);max-height:calc(100vh - var(--barh) - 32px);overflow:auto}
+.rail>.u-row.u-mb{margin-bottom:4px}
 /* one-booth: each rail item is compact and aligned, as a slide navigator is: the preview on top, then the number and the
-   title on one line, then one small status line (its section after it). About six previews fit at 900px high. */
-.thumb{width:100%;min-height:44px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:4px 6px;border-radius:10px;border:1.5px solid transparent;background:transparent;margin-bottom:2px}
+   title on one line, then one small status line (its section after it).
+   booth-plain (package 28): no gap between the title and the status line. The gap was Start's .sec (padding:20px 22px)
+   reaching the section name in the status line, which made that line 51px tall; the rail's .sec has no padding. The title
+   line is one block (the number inline in it) clamped to two lines. Measured in headless Chromium: an item with its preview
+   is about 106px (2+72+1+15+12+2, its 1.5px border; 1px between items), so six fit in the rail at 1440x900 with the page head (about 666px to fill
+   once the appendix button is there); a text item is about 48px. */
+.thumb{width:100%;min-height:44px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:0;padding:2px 4px;border-radius:8px;border:1.5px solid transparent;background:transparent;margin-bottom:1px}
 .thumb[aria-current="true"]{border-color:var(--tool);background:var(--tool-soft)}
-.thumb .th-l,.thumb .th-s{display:flex;align-items:baseline;gap:6px;min-width:0}
-.thumb .n{flex:none;font-family:var(--f-mono);font-size:10.5px;color:var(--ink3)}
-.thumb .t{flex:1;min-width:0;font-size:12px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.thumb:not(.has-pv) .t{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.thumb .st{flex:none;font-size:10px;font-weight:600;line-height:1.3}
-.thumb .sec{min-width:0;font-family:var(--f-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thumb .th-l{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;font-size:12px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.thumb .th-s{display:flex;align-items:baseline;gap:6px;min-width:0;line-height:1}
+.thumb .n{margin-right:6px;font-family:var(--f-mono);font-size:10.5px;font-weight:400;color:var(--ink3)}
+.thumb .st{flex:none;font-size:10px;font-weight:600;line-height:1.2}
+.thumb .sec{min-width:0;padding:0;font-family:var(--f-mono);font-size:9px;line-height:1.2;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st.ok{color:var(--ok-fg)} .st.plain{color:var(--ink2)} .st.warn{color:var(--warn-fg)}
 /* deck-thumbnails: the engine's own slide, small, over the number and the words; the text card stays when there is none */
 .thumb.has-pv{align-items:center}
 .thumb.has-pv>span{width:min(100%,128px)}
+.thumb.has-pv .th-l{display:block;white-space:nowrap;text-overflow:ellipsis}
+.thumb .pv{margin-bottom:1px}
 .pv{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card);contain:layout paint}
 .pv>div{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 .pv img{display:block;width:100%;height:100%;object-fit:cover}
@@ -497,20 +504,62 @@ main.build:has(.dkstage.nk-asking){padding-bottom:16px}
 .booth{padding:0 18px 18px;gap:16px;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-paper);color:var(--nd-ink)}
 .booth>*{flex-shrink:0;min-width:0}
 .booth>.booth-hd{margin:0 -18px;padding:4px 10px 4px 18px}
-.booth-sw{display:flex;margin:-16px -18px 0;border-bottom:1px solid var(--nd-line);background:var(--nd-card);position:sticky;top:0;z-index:2}
-.booth-sw button{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:0 6px;border:0;background:transparent;font:600 12px var(--font-ui);color:var(--nd-muted);white-space:nowrap}
-.booth-sw button+button{border-left:1px solid var(--nd-line)}
+/* booth-plain (package 28): the view switch is Research's segmented switch (.insp-sw), inside the panel's margin: one
+   hairline box in the agency's colour, the view switched to filled. Five short names fit in 340px: the panel's 302px inside
+   its padding hold Slide, Evidence, Checks, Needs you with its count and History at 12px with 3px either side: measured in
+   headless Chromium with the fallback face, 289px with a two-figure count. */
+.booth-sw{display:flex;margin:0;border:1px solid color-mix(in srgb,var(--ag-act) 45%,var(--nd-line));border-radius:4px;background:var(--nd-card);overflow:hidden;position:sticky;top:8px;z-index:2;box-shadow:0 -9px 0 var(--nd-paper)}
+.booth-sw button{flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:44px;padding:0 3px;border:0;background:transparent;font:600 12px var(--font-ui);color:var(--nd-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .booth-sw button:hover{color:var(--nd-ink)}
 .booth-sw button[aria-pressed="true"]{background:var(--ag-act);color:var(--ag-act-ink)}
-.booth-sw .sw-ct{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 10px/16px var(--font-ui);text-align:center}
-.booth>.side-agent{margin:-16px -18px 0;padding:10px 18px;border-bottom:1px solid var(--nd-line)}
+.booth-sw .sw-ct{flex:none;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--nd-warn);color:var(--on-fill);font:600 10px/16px var(--font-ui);text-align:center}
+/* the agent's line (role=status): edge to edge, the top of the body; right under the head on Build, under the switch on Review */
+.booth>.side-agent{margin:-4px -18px 0;padding:10px 18px;border-top:1px solid var(--nd-line);border-bottom:1px solid var(--nd-line)}
+.booth>.booth-hd+.side-agent{margin-top:-16px;border-top:0}
 .booth>.side-agent .u-row{flex-wrap:nowrap}
 .booth>.side-agent .dk-st{flex:none;text-align:right}
 .booth>.side-agent .dk-st .sword{margin-top:0}
 .bbody{display:flex;flex-direction:column;gap:14px;min-width:0}
 .bbody>*+*{border-top:1px solid var(--line-soft);padding-top:14px}
 .bbody>.card,.bbody>.frost,.bbody>.bview{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.bhint{font-size:13px;line-height:1.5;color:var(--ink3)}
+.bhint{font-size:12px;line-height:1.45;color:var(--ink2)}
+/* booth-plain: with nothing picked the body is Brief's side tab, plain: the title row (Deck, its state chip, what it holds on
+   the right), ONE Needs you block edged in the warn colour, ONE main button with its reason under it, quiet one-line folds
+   for the rest (checked so far, built from, held back) and one hint line at the foot. No tinted box, no card. */
+.bplain{display:flex;flex-direction:column;gap:16px;min-width:0}
+.bst{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.bst>b{display:flex;align-items:center;min-width:0;font:700 13.5px var(--font-ui);color:var(--nd-ink)}
+.bst-chip{display:inline-flex;align-items:center;flex:none;margin-left:8px;padding:4px 12px;border-radius:999px;background:color-mix(in srgb,var(--nd-warn) 16%,transparent);color:var(--warn-fg);font:400 11.5px var(--font-mono);letter-spacing:.12em;text-transform:uppercase}
+.bst-chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+.bst-chip.ok{background:var(--ok-bg);color:var(--ok-fg)}
+.bst-chip.plain{background:var(--soft-2);color:var(--ink2)}
+.bst-t{flex:none;font:400 11px var(--font-mono);color:var(--nd-muted);text-align:right}
+.bneeds{padding:2px 0 2px 12px;border-left:2px solid var(--nd-warn);font-size:13px;line-height:1.5}
+.bneeds-h{font-weight:600;color:var(--warn-fg);margin-bottom:2px}
+.bneeds ul{list-style:none;display:grid;gap:0}
+.bneeds li{display:flex;align-items:baseline;gap:8px;min-width:0;overflow-wrap:anywhere;color:var(--nd-ink-soft)}
+.bneeds li>span:first-child{padding:3px 0}
+.bneeds small{flex:none;font:500 10px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--nd-muted)}
+.bn-it{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:44px;padding:0;border:0;background:transparent;text-align:left;font-size:13px;line-height:1.4;color:var(--nd-ink-soft)}
+.bn-it>span{min-width:0;text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
+.bn-it:hover>span{text-decoration-color:currentColor}
+.bn-more{display:block;font-size:12px;color:var(--nd-muted)}
+.bact{display:grid;gap:8px}
+.bmain{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:0 14px;border:1px solid var(--ag-act-line,var(--ag-act));border-radius:6px;background:var(--ag-act);color:var(--ag-act-ink);font:600 13.5px var(--font-ui)}
+.bmain:hover:not(:disabled){filter:brightness(1.08)}
+.bmain:disabled{opacity:.5}
+.bwhy{font-size:12px;line-height:1.45;color:var(--nd-muted);text-align:center}
+.bfirst{justify-self:center;min-height:44px;padding:0 12px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-paper);font:600 12px var(--font-ui);color:var(--nd-ink)}
+.bfirst:hover{border-color:var(--nd-ink)}
+.bfold>summary{cursor:pointer;min-height:44px;padding:12px 0;font:600 10.5px/20px var(--font-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--nd-muted)}
+.bfold>summary:hover{color:var(--nd-ink)}
+.bfold>summary small{margin-left:6px;font-size:.95em;font-weight:500;letter-spacing:0;text-transform:none}
+.bfold-b{display:flex;flex-direction:column;gap:10px;padding:0 0 10px}
+.bfold .bf{padding:0;border-radius:0;background:none}
+.bplain>.bfold:first-of-type{border-top:1px solid var(--nd-line)}
+.bplain>.bfold{margin-top:-16px}
+.bplain>.bfold:first-of-type{margin-top:0}
+.bplain>.bhint{border-top:1px solid var(--nd-line);padding-top:12px}
 .bbody h4{margin:0 0 6px;font:700 11px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
 .booth-hd{display:flex;align-items:center;gap:8px;padding:0 0 8px 4px;border-bottom:1px solid var(--nd-line)}
 .booth-hd .booth-nm{font:500 10.5px var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--nd-muted)}
@@ -4281,8 +4330,9 @@ var DeckBooth = (function () {
     if (!gate || gv.body !== 'territories') view.terr = null;
     if (!gate || gv.body !== 'idea') view.idea = null;
     if (!gate || view.retry !== gate.id) view.retry = null;
+    var acts = '';   // booth-plain: the sign-off's own actions, kept so the Booth's main button says and does what its Approve does
     if (gate) main = askStage(who, true, gateHead(gv) + '<div class="card gcard">' + dexRow(gv) + '<div class="gbody' + (story || terr ? ' story' : '') + '">' + gateBody(gv, gate, s) + '</div>' +
-      (story ? storyFoot(s, story) : terr ? terrFoot(terr) : '') + '</div>' + gateActions(gv, s));
+      (story ? storyFoot(s, story) : terr ? terrFoot(terr) : '') + '</div>' + (acts = gateActions(gv, s)));
     else view.story = null;   // gate 1 closed: the working copy of the beats goes with it
     // With no gate open: running (a live feed), failed, done, or waiting for an engine that is not connected.
     var rv = gate ? null : L.runView(run, s.deck), live = rv && rv.kind !== 'waiting';
@@ -4293,18 +4343,69 @@ var DeckBooth = (function () {
     } else if (live) main = runBody(rv);
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
-    var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedCard(list) : '';
+    var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedFold(list) : '';
     // one-booth: the Booth is one panel. Its agent line says who works ('Writing', 'Building ...') or that the run waits for you;
-    // its body holds what the sign-off asks of you, what has been checked, what the deck was built from and the supply note.
+    // booth-plain: its body is Brief's side tab, plain (buildWhole): where the build is, what needs you, the one main button, folds.
     var agent = live ? statusCard(who) : gate ? '<div class="side-agent" role="status" data-status="human"><div class="u-strong">Waiting for you</div><div class="mono eyebrow u-plain">' + esc(gv.hold) + '</div></div>' : '';
-    var asks = gate ? '<div class="bnext">' +
-      (view.story ? '<p class="note u-mb">Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Approve builds from your storyline.</p>' : '') +
-      (view.terr ? '<p class="note u-mb">Change a route’s words with ✎, or bring your own route. Pick builds the idea from the route you pick.</p>' : '') +
-      (view.idea ? '<p class="note u-mb">Click the line or the sentence to write your own. Approve builds the deck on your words.</p>' : '') +
-      '<p class="note">' + esc(gv.next) + '</p></div>' : '';
     return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
-      '<section>' + main + '</section>' + buildBooth(s, agent, asks +
-      (live ? checks + builtLine(builtOf(s)) : builtLine(builtOf(s)) + checks) + '<p class="note hint">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</p>') + '</main>';
+      '<section>' + main + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
+  }
+
+  // ── booth-plain (package 28): the Booth's body with nothing picked, as Brief's side tab and Research's inspector draw theirs ──
+  // A title row (Deck, a chip for its state, what it holds on the right), ONE Needs you block edged in the warn colour, ONE main
+  // button with its reason under it (greyed when it cannot be pressed yet), quiet one-line folds and one hint line. No tinted box.
+  /** The title row: Deck, its state as a chip (words, never colour alone), and on the right where it is. */
+  function bState(chip, right) {
+    return '<div class="bst"><b>Deck<span class="bst-chip' + (chip[1] === 'warn' ? '' : ' ' + chip[1]) + '">' + esc(chip[0]) + '</span></b>' + (right ? '<span class="bst-t">' + esc(right) + '</span>' : '') + '</div>';
+  }
+  /** The one Needs you block: its count, the open items (a button each when it opens somewhere in the Booth), at most four, then the rest's count. */
+  function bNeeds(n, rows) {
+    if (!n || !rows.length) return '';
+    var shown = rows.slice(0, 4), more = rows.length - shown.length;
+    return '<div class="bneeds" data-needs><div class="bneeds-h">Needs you · ' + n + '</div><ul>' + shown.map(function (r) {
+      return '<li>' + (r.ref ? '<button type="button" class="bn-it" data-sel="' + esc(r.ref) + '"><span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '') + '</button>'
+        : '<span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '')) + '</li>';
+    }).join('') + (more ? '<li><button type="button" class="bn-it" data-tab="confirm"><span>And ' + more + ' more, in Needs you</span></button></li>' : '') + '</ul></div>';
+  }
+  /** The main button and the one line under it; `first` (Go to the first one) follows when something needs you. */
+  function bAct(button, why, first) { return '<div class="bact">' + button + '<p class="bwhy" data-booth-why>' + why + '</p>' + (first || '') + '</div>'; }
+  /** A quiet fold: its name, a short count after it, shut until opened. */
+  function bFold(attr, name, small, body) { return '<details class="bfold" ' + attr + '><summary>' + esc(name) + (small ? '<small>' + esc(small) + '</small>' : '') + '</summary><div class="bfold-b">' + body + '</div></details>'; }
+  function bHint(t) { return t ? '<p class="bhint" data-booth-hint>' + esc(t) + '</p>' : ''; }
+  function bPlain(parts) { return '<div class="bplain" data-booth-whole>' + parts.join('') + '</div>'; }
+
+  /** Build's Booth with nothing picked: where the build is, what the sign-off needs from you, its Approve, what was checked, what it was built from. */
+  function buildWhole(s, gv, rv, list, checks, acts) {
+    var run = s.run, rows = (Array.isArray(list) ? list : []).filter(function (c) { return c && typeof c === 'object'; });
+    var txt = function (v) { return v == null ? '' : String(v); };
+    var open = rows.filter(function (c) { return !c.ok; }).map(function (c) { return { text: txt(c.text) }; });
+    var stageNow = (Array.isArray(run.stages) ? run.stages : []).filter(function (x) { return x && (x.status === 'now' || x.status === 'failed'); })[0];
+    var chip, right = stageNow ? txt(stageNow.name) : '', button, why, first = '', hint = '';
+    var review = function (on) { return '<button type="button" class="bmain" data-booth-main' + (on ? ' data-go="review"' : ' disabled') + '>Review the deck</button>'; };
+    if (gv) {
+      // the sign-off's own Approve (its words, and disabled with its reason when it is): the Booth's button presses the same one
+      var ap = /<button class="btn go big" id="approve"( disabled)?>([^<]*)<\/button>/.exec(acts) || [], wy = /<div class="why" data-(?:beat|g)-why>([^<]+)<\/div>/.exec(acts), off = !!ap[1];
+      chip = ['Needs you', 'warn']; right = 'Sign-off ' + gv.n + ' of ' + gv.of;
+      button = '<button type="button" class="bmain" data-booth-main data-gate-approve="1"' + (off ? ' disabled' : '') + '>' + (ap[2] || esc(gv.approve)) + '</button>';
+      why = off ? (wy ? wy[1] : esc(gv.body === 'territories' ? 'Pick a territory first.' : 'Finish the sign-off first.')) : esc(gv.next);
+      if (open.length) first = '<button type="button" class="bfirst" data-booth-go="signoff">Go to the sign-off</button>';
+      hint = gv.body === 'beats' ? (view.story ? 'Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. ' : '') + 'Press the i beside a beat to see here where it comes from and any mandatory it carries.'
+        : gv.body === 'territories' ? (view.terr ? 'Change a route’s words with ✎, or bring your own route. ' : '') + 'Pick a route and it opens here, with its thought and why it fits.'
+        : view.idea ? 'Click the line or the sentence to write your own. Approve builds the deck on your words.' : '';
+    } else if (rv && rv.kind === 'done') {
+      var nsl = s.deck ? L.presented(s.deck).length : 0;
+      chip = ['Built', 'ok']; right = nsl ? (nsl === 1 ? '1 slide' : nsl + ' slides') : ''; button = review(true); why = 'The deck is built. Review it slide by slide, then approve it.';
+    } else if (rv && rv.kind === 'failed') {
+      chip = ['Stopped', 'warn']; button = review(false); why = 'The build stopped before the deck was ready. Try again from the step that stopped.';
+    } else if (rv && rv.kind === 'running') {
+      chip = ['Working', 'plain']; button = review(false); why = 'The agents stop at the next sign-off, or when the deck is ready.'; hint = HINT;
+    } else {
+      chip = ['Waiting', 'plain']; button = review(false); why = 'Nothing runs until the deck builder is connected to this document.'; hint = HINT;
+    }
+    var bf = builtOf(s), type = L.describeBuiltFrom(bf).type;
+    return bPlain([bState(chip, right), bNeeds(open.length, open), bAct(button, why, first), checks,
+      bFold('data-built', 'Built from', type || '', builtLine(bf) + '<p class="note">Things you must supply, like the presenter or the budget split, show as labelled placeholders. They are never made up.</p>'),
+      bHint(hint)]);
   }
 
   /** The page's state with the run as it is drawn while the person's Approve is on its way to the engine (UAT golden run 2026-11-29: gate 3
@@ -4321,6 +4422,13 @@ var DeckBooth = (function () {
   function checkedCard(list) {
     return '<div class="card u-pad"><div class="eyebrow u-mb">Checked so far</div><div class="stack">' +
       list.filter(function (c) { return c && typeof c === 'object'; }).map(function (c) { return '<div class="check"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></div>'; }).join('') + '</div></div>';
+  }
+  /** booth-plain: Checked so far in the Booth, a quiet fold (Present keeps its card): its count passed, then each check. */
+  function checkedFold(list) {
+    var rows = list.filter(function (c) { return c && typeof c === 'object'; }), ok = rows.filter(function (c) { return c.ok; }).length;
+    return bFold('data-checked', 'Checked so far', ok + ' of ' + rows.length + ' passed', '<div class="stack">' + rows.map(function (c) {
+      return '<div class="check"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></div>';
+    }).join('') + '</div>');
   }
 
   var HINT = 'Press the circle to ask what is happening.';
@@ -4730,15 +4838,13 @@ var DeckBooth = (function () {
         (k ? '<span class="sw-ct" aria-hidden="true">' + k + '</span>' : '') + '</button>';
     }).join('') + '</div>';
     if (tab === 'slide') {
-      // the slide's view (or a held-back slide's); nothing picked is one quiet line. The slide's own tools follow, unless a held-back slide is open.
-      var held = DB.model(s.raw, null), keep = !bm || bm.kind !== 'reserve';
-      panel = (top || '<p class="bhint" data-booth-hint>Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.</p>') +
-        (keep ? (picLine() ? '<div>' + picLine() + '</div>' : '') + picPanel(s, id) + prodPanel(s, id) +
+      // the slide's view (or a held-back slide's), the slide's own tools under a slide (booth-plain: only when a slide is picked);
+      // nothing picked is the whole deck, plain (reviewWhole).
+      panel = top ? top + (bm.kind === 'slide' ? (picLine() ? '<div>' + picLine() + '</div>' : '') + picPanel(s, id) + prodPanel(s, id) +
           '<div class="card u-pad"><div class="u-strong u-mb">Ask for a change</div><div class="u-row">' +
           [['shorter', 'Shorter'], ['add_figure', 'Add the figure'], ['rephrase', 'Say it another way']].map(function (c) { return '<button class="btn sm" data-change="' + c[0] + '">' + c[1] + '</button>'; }).join('') +
-          '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div>' : '') +
-        (!top && held && held.reserve.length ? '<div class="bsec" data-held><h4>Held back · ' + held.reserve.length + '</h4>' + bnote('Kept beside the deck with their sources, not presented.') +
-          held.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('') + '</div>' : '');
+          '</div>' + queuedChanges(s, id) + '<p class="note u-mt u-small">These apply the next time the deck is built, and only to the words on this slide. Its sources stay.</p></div>' : '')
+        : reviewWhole(s, ds, ids, waits);
     } else if (tab === 'evidence') {
       var ev = L.evidenceFor(sl, s.evidence);
       panel = '<div data-tab-body="evidence">' + (ev.length ? ev.map(function (e) { var pe = L.plainEvidence(e.ref, s.evidence && s.evidence[e.ref]); return '<div class="ev"><div class="id">' + esc(pe.where) + '</div><div>' + esc(pe.text) + '</div></div>'; }).join('')
@@ -4746,7 +4852,7 @@ var DeckBooth = (function () {
     } else if (tab === 'checks') {
       panel = top + '<div class="stack" data-tab-body="checks">' + L.checksFor(id, sl, s.validation).map(function (c, ci) {   // deck-booth: each check opens in the Booth with what it rests on
         return '<button type="button" class="check" data-sel="check:' + esc(id) + ':' + ci + '"><span class="tick ' + (c.ok ? 'ok' : 'warn') + '" aria-hidden="true">' + (c.ok ? '✓' : '!') + '</span><span>' + esc(c.text) + '</span></button>';
-      }).join('') + '</div>' + (ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedCard(s.run.checks) : '');
+      }).join('') + '</div>' + (ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '');
     } else if (tab === 'confirm') {
       // a picked line that holds its own supply card shows it there: the cards are not drawn twice
       var lists = (top && bm.supply && bm.supply.length ? '' : supplyPanel(s)) + confirmPanel(s, true);
@@ -4771,7 +4877,31 @@ var DeckBooth = (function () {
         (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-tab="evidence">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
       stage + notesStrip(sl, id, real) + '</section>' +
-      boothAside(ds ? approvalLine(ds) : '', sw, panel, REVIEW_TAB[tab]) + '</main>';
+      boothAside(approvalLine(ds || approvalWaits()), sw, panel, REVIEW_TAB[tab]) + '</main>';
+  }
+
+  /** booth-plain: Review's Booth with nothing picked: the deck's state, what needs you (each opens in the Booth), Approve the deck with its reason, folds. */
+  function reviewWhole(s, ds, ids, waits) {
+    var c = L.confirmList(s.raw), t = L.toSupply(s.raw), rows = [], kinds = { proposal: 'Proposal', figure: 'Figure', slide: 'Slide' };
+    c.items.forEach(function (x) { if (!x.verified) rows.push({ ref: 'confirm:' + x.ref, text: x.text, tag: kinds[x.kind] || '' }); });
+    t.ids.forEach(function (sid) { var x = s.deck.slides[sid] || {}; rows.push({ ref: 'slide:' + sid, text: x.title || x.section || sid, tag: 'To supply' }); });
+    var chip = !ds ? ['Building', 'plain'] : ds.state === 'approved' ? ['Approved', 'ok'] : ['Draft', 'warn'];
+    var button, why;
+    if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = 'The deck can be approved once it is built and checked.'; }
+    else if (ds.state === 'approved') { button = '<button type="button" class="bmain" data-booth-main data-go="present">Present the deck</button>'; why = 'Approved' + (ds.by ? ' by ' + ds.by : '') + '. Its files are on Present.'; }
+    else { button = '<button type="button" class="bmain" data-booth-main data-approve="deck">Approve the deck</button>'; why = ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.'; }
+    var first = waits && rows.length ? '<button type="button" class="bfirst" data-sel="' + esc(rows[0].ref) + '">Go to the first one</button>' : '';
+    var held = DB.model(s.raw, null), checks = ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '';
+    return bPlain([bState(chip, ids.length === 1 ? '1 slide' : ids.length + ' slides'), bNeeds(waits, rows), bAct(button, esc(why), first), checks,
+      held && held.reserve.length ? bFold('data-held', 'Held back', String(held.reserve.length), bnote('Kept beside the deck with their sources, not presented.') +
+        held.reserve.map(function (x) { return bpick(x.ref, x.label, x.note); }).join('')) : '',
+      picLine(),
+      bHint('Pick a slide in the rail, a check, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
+  }
+  /** Review's agent line before the deck is finished: the Approval agent is there and waits (its line was missing until the run was done). */
+  function approvalWaits() {
+    var a = L.AGENTS.approval || { name: 'Approval agent', role: '' };
+    return { state: 'waiting', agent: 'approval', name: a.name, role: a.role, activity: 'waiting', word: 'Waiting', by: '', step_index: null, step_total: null };
   }
 
   // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
@@ -4873,17 +5003,15 @@ var DeckBooth = (function () {
     return '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + sw + agent +
       '<section class="bbody" aria-label="' + esc(label) + '">' + body + '</section></aside>';
   }
-  /** Build's Booth: the agent's line, then what is picked (a beat, a route) or else what the sign-off asks, what was checked and what it was built from. */
+  /** Build's Booth: the agent's line, then what is picked (a beat, a route) or else the plain whole view (buildWhole; its hint says how to pick). */
   function buildBooth(s, agent, whole) {
-    var ctx = boothCtx(s), m = boothSel('build', s, ctx), hint = '';
-    if (!m && ctx.body === 'beats') hint = '<p class="note hint">Press the i beside a beat to see here where it comes from and any mandatory it carries.</p>';
-    if (!m && ctx.body === 'territories') hint = '<p class="note hint">Pick a route and it opens here, with its thought and why it fits.</p>';
-    return boothAside(agent, '', m ? boothView(m, s, 'build') : whole + hint, m ? 'What you picked' : 'Where the build is');
+    var ctx = boothCtx(s), m = boothSel('build', s, ctx);
+    return boothAside(agent, '', m ? boothView(m, s, 'build') : whole, m ? 'What you picked' : 'Where the build is');
   }
   /** Review's agent line in the Booth: the Approval agent, its role, its word, then the step or who approved. The line says the name, so its circle is hidden from screen readers. */
   function approvalLine(ds) {
     var ok = ds.state === 'approved';
-    var foot = ok && ds.by ? 'Approved by ' + ds.by : ds.step_index ? 'Step ' + ds.step_index + ' of ' + ds.step_total : '';
+    var foot = ok && ds.by ? 'Approved by ' + ds.by : ds.step_index ? 'Step ' + ds.step_index + ' of ' + ds.step_total : ds.state === 'waiting' ? 'Once the deck is built' : '';
     return '<div class="side-agent status" role="status" data-status="' + ds.activity + '" data-deck="' + ds.state + '"><div class="u-row">' +
       L.circleSvg({ agent: ds.agent, activity: ds.activity, word: ds.word, size: 32, aria: 'hidden' }) +
       '<div class="u-grow"><div class="u-strong">' + esc(ds.name) + '</div><div class="note">' + esc(ds.role) + '</div></div>' +
@@ -4915,7 +5043,12 @@ var DeckBooth = (function () {
     if (ref && open) boothSet({ t: 'pick' });
   }
   /** The picture panel is among the slide's tools: opening one shows the Slide view, on the slide (a held-back slide or another pick lets go). */
-  function boothTools() { var p = DB.refFor('review', view.sel); if (p && p.kind !== 'slide') view.sel = view.slide ? 'slide:' + view.slide : null; view.tab = 'slide'; }
+  function boothTools() { var p = DB.refFor('review', view.sel); if (!p || p.kind !== 'slide') view.sel = view.slide ? 'slide:' + view.slide : null; view.tab = 'slide'; }   // booth-plain: nothing picked picks the slide on screen, whose tools these are
+  /** Go to the sign-off: the gate's card into view and the keyboard on its Approve. */
+  function boothToSignoff() {
+    try { var c = document.querySelector('.dkask .gcard'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); } catch (e) { /* nothing to scroll */ }
+    boothFocus('#approve');
+  }
   function boothFocus(sel) {
     if (typeof document.querySelector !== 'function') return;
     try { var el = document.querySelector(sel); if (el && el.focus) el.focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
@@ -5113,6 +5246,7 @@ var DeckBooth = (function () {
     if (!ae || typeof ae.getAttribute !== 'function') return '';
     var cssEsc = function (v) { return typeof CSS !== 'undefined' && CSS && CSS.escape ? CSS.escape(v) : String(v).replace(/["\\]/g, '\\$&'); };
     if (ae.id === 'approve-deck') return '#approve-deck';
+    if (ae.getAttribute('data-booth-main') != null) return '[data-booth-main]';   // booth-plain: the Booth's main button (its words change once pressed)
     var terr = ae.getAttribute('data-territory');
     if (terr != null) return '[data-territory="' + cssEsc(terr) + '"]';
     if (ae.getAttribute('data-appendix') != null) return '[data-appendix]';
@@ -5409,6 +5543,7 @@ var DeckBooth = (function () {
     var s = d(), a = t.dataset;
     if (a.orb !== undefined) return pressOrb();
     if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
+    if (a.boothGo === 'signoff') return boothToSignoff();   // booth-plain: Go to the sign-off, from Build's Needs you
     if (view.story && (a.beatEdit || a.beatDone || a.beatCancel || a.beatUp || a.beatDown || a.beatDel || a.beatDelok || a.beatDelno || a.beatAdd || a.beatUndo || a.beatReset || a.beatResetok || a.beatResetno ||
         a.propEdit || a.propDone || a.propCancel)) {
       var st = view.story;   // gate 1's storyline (deck-beat-editor): each change is saved as the person's run.storyline_edit
@@ -5714,7 +5849,7 @@ var DeckBooth = (function () {
       toast('Deck approved. Its files are on Present.');
       return;
     }
-    if (t.id === 'approve' || goRoute) {
+    if (t.id === 'approve' || goRoute || a.gateApprove) {   // booth-plain: the Booth's main button on Build is the sign-off's Approve
       var gv = L.gateView(runNow(s.run), view.pick);
       if (!gv) { toast('There is no step waiting for you. Reload the page if one should be.'); return; }
       if (gv.body === 'territories' && !gv.picked) { toast('Pick a territory first.'); return; }
