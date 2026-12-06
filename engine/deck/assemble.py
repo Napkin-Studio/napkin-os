@@ -209,6 +209,25 @@ def _objective_items(inp, reqs: list) -> list:
     return [{"text": t, "refs": ["brief:objectives"]} for t in texts]
 
 
+def _success_callout(inp, b: dict, R) -> list:
+    """The brief_restated slide's 'Success:' line, as a list of at most one block: stage b's from-to end point, else the brief's objectives,
+    cited to the brief's attitudinal objective. When that field has no words (a thin brief) the line is not cited to it: stage b's words
+    carry the from-to's own refs, or basis proposal when it has none; the brief's other objectives cite ``brief:objectives``. Nothing to
+    say, no line (it used to print a bare 'Success: ')."""
+    ft = b.get("from_to") or {}
+    to = ft.get("to") if str(ft.get("to") or "").strip() else ""
+    text = to or _brief_text(inp, "objectives")
+    if not str(text).strip():
+        return []
+    ref = "brief:objectives.attitudinal"
+    if not R.brief_empty(ref):
+        return [{"kind": "callout", "text": "Success: " + text, "refs": [ref]}]
+    if not to:
+        return [{"kind": "callout", "text": "Success: " + text, "refs": ["brief:objectives"]}]
+    own = [r for r in ft.get("refs") or [] if isinstance(r, str) and not R.brief_empty(r)]
+    return [{"kind": "callout", "text": "Success: " + text, **({"refs": own} if own else {"basis": "proposal"})}]
+
+
 def _objective_slide(inp, items: list):
     """The objective slide (50 words, position 2): what has to change, as the client's objectives and the
     person's own answer to the question about the number, its baseline and date (an answer addressed to
@@ -1092,9 +1111,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
             gs["notes"] += "\n\nKept out of the brief and the objectives as another brief's text:\n" + "\n".join(f"- {x}" for x in lifted)
         S.append(gs)
     S.append(_slide("brief_restated", "What you asked us to do, in your words",
-                    [{"kind": "bullets", "items": items},
-                     {"kind": "callout", "text": "Success: " + (b.get("from_to", {}).get("to") or _brief_text(inp, "objectives")),
-                      "refs": ["brief:objectives.attitudinal"]}],
+                    [{"kind": "bullets", "items": items}, *_success_callout(inp, b, R)],
                     status="from_source"))
 
     # 2b. The written answers, one per scored criterion (a type whose spine holds ``criterion_answer``: the tender response)
@@ -1266,6 +1283,10 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
 
     # 14. Measurement
     if d.get("measurement"):
+        # a ref to an empty brief field supports nothing: off first, so the claim's basis below reads the refs that are left (a measure
+        # resting only on an empty field is a proposal, as one with no refs always was)
+        d = {**d, "measurement": [{**m, "refs": [r for r in m["refs"] if not R.brief_empty(r)]} if isinstance(m.get("refs"), list) and any(R.brief_empty(r) for r in m["refs"]) else m
+                                  for m in d["measurement"]]}
         # a model may write a baseline or a KPI as a bare number (23.8): every cell and claim is text
         base = lambda m: str(m.get("baseline") or "").strip() or "None in the brief: set before launch"
         rows = [["What we measure", "Baseline", "How"]] + [[str(m["kpi"]), base(m), str(m.get("how") or "")] for m in d["measurement"]]
@@ -1367,6 +1388,38 @@ def _strip_ids_on_slides(S: list) -> None:
         sl["blocks"] = walk(sl.get("blocks") or [])
 
 
+def drop_empty_brief_refs(S: list, R) -> int:
+    """Take every ref to a brief field with no words in it (``Resolver.brief_empty``) off the slides' lines: blocks, list items, claims,
+    anything carrying ``refs``. Returns how many were taken off.
+
+    Owner decision 2026-12-06: Brief and Research never cite an empty field (a missing source is a gap), and the deck builder did, on thin
+    briefs ('brief:insight' under "To agree.", 'brief:objectives.attitudinal' under a Success line stage b wrote). A line left with no ref
+    then meets the rules every uncited line meets: a claim must carry a creative, opinion or proposal basis or validate's bare_claim flags
+    it (and the build puts it on meta.needs_you); a line marked sourced fails source_required. A ref a person attaches later (slide_edit)
+    is theirs and stays: the Deck page marks it 'Assumed: nothing given states it'. A full brief has no empty field to cite, so its deck is
+    unchanged."""
+    n = 0
+
+    def walk(node):
+        nonlocal n
+        if isinstance(node, dict):
+            refs = node.get("refs")
+            if isinstance(refs, list) and refs:
+                kept = [r for r in refs if not R.brief_empty(r)]
+                if len(kept) != len(refs):
+                    n += len(refs) - len(kept)
+                    node["refs"] = kept
+            for k, v in node.items():
+                if k != "refs":
+                    walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    for sl in S:
+        walk(sl)
+    return n
+
+
 def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, territories=None, profile=None, rules=None, production=False) -> dict:
     """The work every deck kind shares once its slides exist: requirement mapping, the pitch arrangement,
     numbering, the requirement trace, the sources appendix and the scoring map. ``profile`` (a deck type)
@@ -1382,6 +1435,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
     if profile:
         inp.built_from = {**inp.built_from, "type": profile["id"]}
     _strip_ids_on_slides(S)
+    drop_empty_brief_refs(S, R)   # no line cites a brief field with nothing in it (owner decision 2026-12-06)
     _label_thin(S, inp)
     spine = bool(profile and profile["arrange"] == "spine")
     sketch = _sketch(inp)

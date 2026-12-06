@@ -156,6 +156,20 @@ def prompt_from_brief(inp) -> bool:
     return not str(getattr(inp, "prompt_text", "") or "").strip() and bool(getattr(inp, "brief_source", None))
 
 
+def has_words(v) -> bool:
+    """True when a brief value holds something written: a non-blank string, a number or a yes/no, or a dict or list with such a value
+    somewhere in it. None, blank strings and dicts or lists of nothing else have no words."""
+    if v is None:
+        return False
+    if isinstance(v, str):
+        return bool(v.strip())
+    if isinstance(v, dict):
+        return any(has_words(x) for x in v.values())
+    if isinstance(v, (list, tuple)):
+        return any(has_words(x) for x in v)
+    return True
+
+
 #: The Sources line of a ref to the brief's fields: the client's brief, in the room's words (each field's provenance stays in the speaker
 #: notes' Evidence lines). It used to name the tool and 'engine run', which a blind judge read as a working draft (2026-12-05).
 BRIEF_SOURCE = "The client's brief"
@@ -198,6 +212,13 @@ class Resolver:
         for p in parts[1:]:
             v = v.get(p) if isinstance(v, dict) else None
         return v
+
+    def brief_empty(self, ref) -> bool:
+        """True for a ref to a brief field that exists in this run and has no words in it (``has_words``): ``brief:insight`` when the
+        insight is blank, ``brief:objectives.attitudinal`` when that kind is missing or blank. Such a ref supports nothing (owner decision
+        2026-12-06: a missing source is a gap, never a cite). It reads ``brief_value``, as the Evidence tab does (run_state.evidence_for),
+        so a sub-field of a field that is plain text is empty here as it is there. A ref to a field the run lacks is unknown_ref's, not this."""
+        return isinstance(ref, str) and self.kind(ref) == "brief" and not has_words(self.brief_value(ref[6:]))
 
     def numbers(self, ref: str) -> set:
         """Numbers this ref licenses on a slide."""

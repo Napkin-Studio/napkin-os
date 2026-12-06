@@ -490,7 +490,8 @@ def evidence_for(deck: dict, inp) -> dict:
                             else "; ".join(map(str, val)) if isinstance(val, list) else str(val or "")).strip()
                     bf = inp.brief.get(r[6:].split(".")[0]) or {}
                     mark = bf.get("mark") or bf.get("kind")
-                    text = (text + (" (filled by the intake from what you gave)" if mark == "intake" else "")) if text \
+                    # the build cites no empty field (assemble.drop_empty_brief_refs); a ref a person attached since can still name one
+                    text = (text + (" (filled by the intake from what you gave)" if mark == "intake" else "")) if text and not R.brief_empty(r) \
                         else "This brief field is empty: nothing given states it."
                 else:
                     d = R.describe(r)

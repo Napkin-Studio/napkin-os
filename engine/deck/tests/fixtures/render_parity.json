@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "71dd1d666aa119d61a9193aea788b72ed66bbaa3c10928d0b4f9256a9de6101a",
+  "html_sha256": "42d34999b04f36ca1c8ecc76e475121e9c950b623d042f690c745b752fef6870",
   "layouts_sha256": "f43329f26a242c340751866616fbcb22b9df63f5582deae032dae4ea0fb9f594",
   "pptx": [
    [
@@ -492,7 +492,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [3]  (appendix)"
+     "Sources [1]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -2015,7 +2015,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2] [3]  (appendix)"
+     "Sources [1] [2]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -3374,8 +3374,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "49566d00524741711c974c09f592e4ff3cae00bf602975a5fd3c9c0e347be929",
-  "layouts_sha256": "b65cca947a07263827bf31b93614bcc6b5277535de31aae281e11f2610e9829e",
+  "html_sha256": "abed3b7bba4c08e0bfb44c12489d19f45e6910f180da2ef1ae6316064e07cc93",
+  "layouts_sha256": "cb0fbe0dd97140ae4008afe61959ce5f1863ec0f3b1e73a7e4a5bacc61813b44",
   "pptx": [
    [
     [
@@ -4220,7 +4220,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2]  (appendix)"
+     "Sources [1]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -5150,40 +5150,7 @@
      "What you asked us to do, in your words"
     ],
     [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      1.92,
-      12.03,
-      0.89
-     ],
-     ""
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      1.92,
-      0.07,
-      0.89
-     ],
-     ""
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      1.0,
-      2.12,
-      8.5,
-      0.49
-     ],
-     "Success:"
-    ],
-    [
-     "Rectangle 6",
+     "Rectangle 3",
      "Shape",
      [
       0.65,
@@ -5203,17 +5170,6 @@
       0.3
      ],
      "YOUR BRIEF"
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      6.2,
-      7.0,
-      5.6,
-      0.3
-     ],
-     "Sources [2]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -5363,18 +5319,40 @@
      "Sources"
     ],
     [
-     "slot:table",
-     "GraphicFrame",
+     "Rectangle 3",
+     "Shape",
      [
       0.65,
-      1.54,
-      12.03,
-      5.21
+      3.6,
+      0.09,
+      0.7
      ],
-     null
+     ""
     ],
     [
-     "Rectangle 4",
+     "slot:statement",
+     "Shape",
+     [
+      1.0,
+      3.6,
+      11.68,
+      0.7
+     ],
+     "#: [1]"
+    ],
+    [
+     "slot:support",
+     "Shape",
+     [
+      1.0,
+      4.6,
+      5.33,
+      0.39
+     ],
+     "Source: The person's prompt"
+    ],
+    [
+     "Rectangle 6",
      "Shape",
      [
       0.65,
@@ -9576,7 +9554,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "1fefa5be7b9020f62996d0abe1dedf539fe200b58befca5441e30eb3416ece43",
+  "html_sha256": "b956af59c961af72ab7cbe631d147d7bd90945343a3787c579d0cf8703d3869b",
   "layouts_sha256": "35020ad03fe4e5aca4525476031177f701a410d0e635b30abfb523d9948076ab",
   "pptx": [
    [
@@ -11547,7 +11525,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2] [3]  (appendix)"
+     "Sources [1] [2]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -12247,7 +12225,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "3cdfbb2a2eae4c92091412afd5fe61bc0ae6964d98d8bfa8f160eeb3be0aa513",
+  "html_sha256": "a7cb5374b26dc61e4dfcba06a3f1a99453070ea03dcc7c035d5369235b210574",
   "layouts_sha256": "ed849329594a03fe30f368407c9de82f4968905668ecd38eb5ce61fc2cf7095a",
   "pptx": [
    [
@@ -13205,7 +13183,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [3]  (appendix)"
+     "Sources [1]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -14086,7 +14064,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2] [3]  (appendix)"
+     "Sources [1] [2]  (appendix)"
     ],
     [
      "SlideNumber",
