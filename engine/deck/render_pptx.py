@@ -4660,7 +4660,7 @@ class Renderer:
         side = self._foot is not None
         if not self._band_drawn:   # the band carries the section on a banded slide
             self.text(sl, fx0, 7.0, min(6, (fx1 - fx0) * 0.45) if side else 6, 0.3, s["section"].upper(), size=foot, cap=True, color=p.mute, name="Section")
-        quiet = bool(spec.PITCH_READY and self.n_human and not self.clean)   # pitch-ready: a small muted draft tag in the footer, beside the number
+        quiet = bool(spec.PITCH_READY and pitch_ready.draft_tag(self.deck, self.clean))   # pitch-ready: a small muted draft tag in the footer (review only; presented slides that need a person)
         tagw = 0.95 if quiet else 0.0   # the tag's box; the source keys end a little before it
         if s.get("footnotes"):
             nx, nw = (fx0 + (fx1 - fx0) * 0.45, fx1 - 0.63 - (fx0 + (fx1 - fx0) * 0.45)) if side else (6.2, 5.6)

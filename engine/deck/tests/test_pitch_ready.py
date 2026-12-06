@@ -243,3 +243,57 @@ def test_the_cover_idea_and_work_have_picture_slots_of_the_chosen_territory(tmp_
 def test_the_intake_keeps_only_names_the_inputs_state():
     parts = [{"names": {"client": "Lumen Water", "project": "Project Riverbend"}}, {"names": {"project": "Every Drop"}}]
     assert stages.cover_names(parts, "Lumen Water asks for a campaign. Every Drop is its name.") == {"client": "Lumen Water", "project": "Every Drop"}
+
+
+# ------------------------------------------------------------------------------------------------ package 3: supply wording and the Draft tag
+
+def test_supply_wording_comes_off_the_slide_and_the_figure_goes_on_needs_you(tmp_path, on):
+    """A blind judge read '(client to supply the figure)' as a working draft. The bracket (and '(to confirm)' beside a figure nothing
+    verifies) comes off every shown text; the sentence keeps its number and its refs; the figure is on meta.needs_you to check."""
+    inp = _inp(tmp_path, evidence=False)
+    d = _deck(inp)
+    ins = next(s for s in _pres(d) if s["type"] == "insight")
+    sid = next(x for x in validate.presented(d) if d["slides"][x] is ins)
+    ins["blocks"] += [{"kind": "small", "text": "Lumen pays 94% of claims within five days (client to supply the figure).", "refs": ["prompt:1"]},
+                      {"kind": "bullets", "items": [{"text": "Leaks waste 9,999 litres a year, to confirm.", "refs": ["prompt:1"]}]}]
+    PR.apply(d, inp, _st(), client="Lumen Water", project="Water saving", agency="Fieldhouse")
+    assert ins["blocks"][-2]["text"] == "Lumen pays 94% of claims within five days." and ins["blocks"][-2]["refs"] == ["prompt:1"]
+    assert ins["blocks"][-1]["items"][0]["text"] == "Leaks waste 9,999 litres a year."
+    shown = " ".join(str(t) for s in _pres(d) for t, _ in validate._texts(s, internal=False, human=False))
+    assert not PR._SUPPLY_WORDS_RE.search(shown)
+    figs = [x for x in d["meta"]["needs_you"] if x["kind"] == "figure_check"]
+    assert any("94%" in x["text"] and "client to supply the figure" in x["text"] and x["slide"] == sid for x in figs)
+    assert any("9,999" in x["text"] for x in figs)
+    assert PR.strip_supply_text("A daft line (easy to check).") == ("A daft line (easy to check).", [])   # a bracket that waits for no one stays
+
+
+def test_the_draft_tag_reads_the_presented_story_and_never_reaches_a_clean_or_client_file(tmp_path, on):
+    """The Draft tag counts only presented slides that need a person, and only the review render draws it: never a clean export, never a
+    client file (a blind judge marked 'Draft' in every footer down)."""
+    import re as _re
+
+    from deck import render_web
+    inp = _inp(tmp_path, evidence=False)
+    d = _deck(inp)
+    pres = validate.presented(d)
+    for sid in d["order"]:
+        d["slides"][sid]["status"] = "drafted" if sid in pres else d["slides"][sid]["status"]
+        for b in d["slides"][sid]["blocks"]:
+            b.pop("human", None) if sid in pres else None
+    behind = [x for x in d["order"] if x not in pres]
+    assert behind
+    d["slides"][behind[0]]["status"] = "needs_human"
+    assert PR.draft_tag(d) == ""   # a slide behind the story needs a person: the deck shown does not
+    d["slides"][pres[3]]["status"] = "needs_human"
+    assert PR.draft_tag(d) == PR.DRAFT_TAG and PR.draft_tag(d, clean=True) == ""
+    marks = lambda p: [sh for sl in Presentation(str(p)).slides for sh in sl.shapes if sh.name == "Watermark"]   # noqa: E731
+    render_pptx.render(d, inp, tmp_path / "review.pptx", findings=[])
+    assert marks(tmp_path / "review.pptx")
+    render_pptx.render(d, inp, tmp_path / "clean.pptx", findings=[], clean=True)
+    assert not marks(tmp_path / "clean.pptx")
+    assert "draft-tag" in render_web.render(d, inp, tmp_path / "r.html", []).read_text()
+    assert not _re.search(r'class="src draft-tag"', render_web.render(d, inp, tmp_path / "c.html", [], clean=True).read_text())
+    d["meta"]["audience"] = "client"
+    assert PR.draft_tag(d) == ""
+    render_pptx.render(d, inp, tmp_path / "client.pptx", findings=[])
+    assert not marks(tmp_path / "client.pptx")

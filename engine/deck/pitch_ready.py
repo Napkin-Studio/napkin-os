@@ -256,6 +256,76 @@ def clear_confirmed(deck: dict, inp) -> int:
     return n
 
 
+# ---------------------------------------------------------------------------------------------------------- supply wording off the slides
+
+#: A bracket that says a figure waits for someone ('(client to supply the figure)', '(figure to confirm; the client can send it)',
+#: '(source to confirm)', '(TBC)'): stage b and d write them, and only '(to confirm)' beside a verified figure was taken off (clear_confirmed).
+_SUPPLY_WORDS = r"(?:to supply|to be supplied|to confirm|to be confirmed|can send (?:it|the figure|the number)|TBC|TBD)"
+_SUPPLY_PAREN = re.compile(rf"\s*\(([^()]{{0,80}}?\b{_SUPPLY_WORDS}\b[^()]{{0,80}}?)\)", re.I)
+_SUPPLY_TAIL = re.compile(rf"\s*[,;:–—-]\s*((?:the )?(?:client|figure|source|number)?\s*{_SUPPLY_WORDS}(?: the figure)?)\s*(?=[.;!?]?\s*$)", re.I)
+_SHOWN_KEYS = ("text", "title", "answer", "caption", "quote", "from", "to", "kicker")
+
+
+def strip_supply_text(text) -> tuple:
+    """``(text without its supply wording, [what the brackets said])``: the sentence and its number stay, word for word."""
+    if not isinstance(text, str) or not _SUPPLY_WORDS_RE.search(text):
+        return text, []
+    said = [m.group(1).strip() for m in _SUPPLY_PAREN.finditer(text)]
+    out = _SUPPLY_PAREN.sub("", text)
+    m = _SUPPLY_TAIL.search(out)
+    if m:
+        said.append(m.group(1).strip())
+        out = out[:m.start()] + out[m.end():]
+    out = re.sub(r"\s+([.,;:!?])", r"\1", out).strip()
+    return (out, said) if said and out.strip(" .,;:") else (text, [])
+
+
+_SUPPLY_WORDS_RE = re.compile(rf"\b{_SUPPLY_WORDS}\b", re.I)
+
+
+def strip_supply(deck: dict) -> list:
+    """No 'client to supply' or 'to confirm' wording on a slide (the product rule: uncertainty is shown in the app, not in text people read):
+    the bracket or trailing clause comes off every shown text, the sentence keeps its number and its refs, and each figure on a presented
+    slide goes on meta.needs_you ('Figure to check: ...', said once per sentence). Blocks a person fills (``human``) are left to the
+    placeholder rule. The reserve's slides are cleaned too (built in later, they read the same). Returns the needs-you lines added."""
+    pres = set(presented(deck))
+    lines = []
+
+    def walk(node, sid, title):
+        if isinstance(node, list):
+            for x in node:
+                walk(x, sid, title)
+            return
+        if not isinstance(node, dict) or node.get("human"):
+            return
+        for k in _SHOWN_KEYS:
+            t, said = strip_supply_text(node.get(k))
+            if said:
+                node[k] = t
+                if sid in pres:
+                    kind = "figure_check" if numbers_in(t) else "check"
+                    line = (f"Figure to check: {t.rstrip('.')} ({'; '.join(said)})" if kind == "figure_check"
+                            else f"To check with the client: {t.rstrip('.')} ({'; '.join(said)})")
+                    if add_needs(deck, kind, line, sid, on=title):
+                        lines.append(line)
+        if isinstance(node.get("lines"), list):
+            node["lines"] = [strip_supply_text(x)[0] for x in node["lines"]]
+        if isinstance(node.get("rows"), list):
+            node["rows"] = [[strip_supply_text(c)[0] for c in r] if isinstance(r, list) else r for r in node["rows"]]
+        for k in ("items", "blocks", "cards", "columns"):
+            if isinstance(node.get(k), list):
+                walk(node[k], sid, title)
+    slides = [(sid, deck["slides"][sid]) for sid in deck["order"]] + [(None, it["slide"]) for it in deck.get("reserve") or []
+                                                                      if isinstance(it, dict) and isinstance(it.get("slide"), dict)]
+    for sid, s in slides:
+        for k in ("title", "label"):
+            t, said = strip_supply_text(s.get(k))
+            if said:
+                s[k] = t
+        walk(s.get("blocks") or [], sid, str(s.get("title") or ""))
+    return lines
+
+
 # ---------------------------------------------------------------------------------------------------------- uncited market claims
 
 #: Slides that argue from the market: an uncited claim there is softened to our read.
@@ -667,9 +737,13 @@ def list_lines(deck: dict, lines: list, kind: str = "check") -> list:
     return new
 
 
-def draft_tag(deck: dict) -> str:
-    """The footer tag of a deck that still needs a person ('' when nothing does)."""
-    return DRAFT_TAG if any(s.get("status") == "needs_human" for s in deck["slides"].values()) else ""
+def draft_tag(deck: dict, clean: bool = False) -> str:
+    """The footer tag of a deck whose presented story still needs a person ('' when nothing presented does: a slide held behind the story
+    or in the reserve is data, not the deck shown). The tag is for the review render only: a clean export (``clean``) or a client file
+    never carries it (what needs a person is on meta.needs_you)."""
+    if clean or (deck.get("meta") or {}).get("audience") == "client":
+        return ""
+    return DRAFT_TAG if any((deck["slides"].get(sid) or {}).get("status") == "needs_human" for sid in presented(deck)) else ""
 
 
 # ---------------------------------------------------------------------------------------------------------- picture subjects
@@ -761,8 +835,9 @@ def apply(deck: dict, inp, st: dict, *, client: str = "", project: str = "", age
     rec["evidence"] = attach_evidence(deck, inp)
     if rec["to_confirm_cleared"] and not rec["evidence"]:
         refresh_sources(deck, inp)   # a figure the evidence verified now cites it
+    rec["supply"] = strip_supply(deck)   # after clear_confirmed: a figure a source verifies already lost its bracket and gained its ref
     rec["cover"] = cover(deck, st, client, project, agency, brief_meta, ((st.get("a0") or {}).get("names") or {}))
-    rec["needs_person"] = len(needs_person(deck))
+    rec["needs_person"] = len(needs_person(deck, rec["supply"]))
     rec["codes"] += scrub_deck(deck)   # the lines added above carry no code, but a moved claim might
     deck["meta"]["pitch_ready"] = rec
     return rec
