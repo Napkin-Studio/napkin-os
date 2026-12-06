@@ -147,3 +147,17 @@ test('the page takes the OS’s fields and the source cards at their markers, in
   const rs = readFileSync(new URL('../crates/clan-sdk/examples/make_deck_maker.rs', root), 'utf8')
   assert.match(rs, /app_ui::inline_source_card\(\s*&dir\.join\(".."\),\s*&app_ui::inline_fields\(/, 'the packer splices both')
 })
+
+// Owner, 2026-12-06: "if a cite doesn't have the fact or if it's deduced it should show up". A brief field with no words in it that a
+// line cites is shown, but marked in Brief's own words for a point nobody said, so it cannot pass as what backs the line.
+test('a cited brief field with no words in it is shown as assumed, not as a source', () => {
+  const d = doc()
+  d.upstream.doc_brief.audience = ''
+  d.evidence['brief:audience'] = { kind: 'brief field', text: 'This brief field is empty: nothing given states it.' }
+  const empty = plain(DS.cardOf(d, 'brief:audience'))
+  assert.equal(empty.state.tone, 'warn')
+  assert.match(empty.state.label, /^Assumed: nothing given states it/)
+  assert.match(DS.cardHtml(DS.cardOf(d, 'brief:audience')), /nsrc-chip changed[^>]*>Assumed: nothing given states it/)
+  const filled = plain(DS.cardOf(d, 'brief:single_minded_proposition'))
+  assert.equal(filled.state, null, 'a field with words is a plain source')
+})

@@ -4870,7 +4870,21 @@ var DeckSources = (function () {
    * The card for one ref: from the document's sources, else from the deck's evidence (a requirement, an answer, a calculation the build
    * spelled out), else said plainly to be missing. Same fields as a catalog entry, plus missing: true for a ref nothing here holds.
    */
+  /**
+   * The card for one ref, marked when it supports nothing, in the words Brief's source view uses for a point nobody said: a brief field
+   * with no words in it is "Assumed: nothing given states it" (warn tone, amber), never a plain source. The deck's own cite is still
+   * shown (the person needs to see the deck leaned on an empty field), but it cannot pass as the thing that backs the line.
+   */
   function cardOf(data, ref, idx) {
+    var c = cardOf0(data, ref, idx);
+    try {
+      if (c && c.kind === 'brief' && !c.state && !c.missing && (!str(c.text).trim() || /^This brief field is empty/.test(str(c.text)))) {
+        c.state = { label: 'Assumed: nothing given states it', tone: 'warn', checked: false, empty: true };
+      }
+    } catch (e) { /* the card as it was */ }
+    return c;
+  }
+  function cardOf0(data, ref, idx) {
     idx = idx || index(data);
     ref = str(ref);
     if (idx[ref]) return idx[ref];
