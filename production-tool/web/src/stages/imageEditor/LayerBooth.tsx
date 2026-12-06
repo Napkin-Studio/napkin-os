@@ -59,8 +59,10 @@ export function LayerBooth({ layer, below, hasBackground, running, regionOn, err
   const isText = l.kind === 'text'
   const shownAct: LayerAct = act === 'type' && !isText ? 'logo' : act
   const geom = (field: 'x' | 'y' | 'w' | 'h' | 'rotation', raw: string) => {
-    const v = Number(raw)
-    if (!Number.isFinite(v)) return
+    const n = Number(raw)
+    if (!Number.isFinite(n)) return
+    // Within what a stack keeps (layer-stack.schema.json: a box within ±100000 px, an angle within ±360).
+    const v = field === 'rotation' ? Math.max(-360, Math.min(360, n)) : Math.max(-100000, Math.min(100000, n))
     if (field === 'rotation') { if (Math.abs(v - l.rotation) > 0.005) actions.patch('rotate', { rotation: v }) ; return }
     if ((field === 'w' || field === 'h') && v <= 0) return
     const box = { ...l.box, [field]: v }
