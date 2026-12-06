@@ -297,6 +297,7 @@ module "services" {
   github_repository_ids    = var.github_repository_ids
   certificate_arn          = var.certificate_arn
   middleware_count         = var.middleware_count
+  ideation_fable_project   = var.ideation_fable_project
   middleware_env = {
     NAPKIN_RESEARCH_WEB = "tavily" # Tavily, Nova grounding when it fails (server/napkin/websearch.py)
     # Until the middleware takes its scope from the signed-in person's agency,

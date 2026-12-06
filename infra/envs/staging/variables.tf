@@ -155,3 +155,9 @@ variable "production_media_base" {
   type        = string
   default     = "https://d1kyxuk8u2ulz5.cloudfront.net"
 }
+
+variable "ideation_fable_project" {
+  description = "The Bedrock project Ideation's Fable calls name (modules/services ideation_fable_project). Empty until a person makes it."
+  type        = string
+  default     = ""
+}

@@ -193,3 +193,9 @@ variable "runway_secret_name" {
   type        = string
   default     = "napkin-hackathon/RUNWAY_API_KEY"
 }
+
+variable "ideation_fable_project" {
+  description = "The Bedrock project Ideation's Fable calls name (modules/services ideation_fable_project). Empty until a person makes it."
+  type        = string
+  default     = ""
+}
