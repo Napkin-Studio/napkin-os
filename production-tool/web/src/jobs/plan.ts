@@ -27,7 +27,6 @@ import { ModelStore } from '../model/store'
 import { answeredElsewhere, videoOfStoryboard, beatsOf, currentFrame, framesOf, keyNamed, mainStoryboard, openAsks, refNamed, scenesOf, scriptOfStoryboard, scriptText, shotNumber, shotsOf, staleList, takesOf } from '../model/selectors'
 import type { Relay } from '../relay'
 import type { FrameDeps } from './frames'
-import { SCRIPT_MAX } from './frames'
 import { landingWhy } from './landing'
 import { allNamed, jobShot } from './select'
 import { castFor } from './briefBrand'
@@ -45,6 +44,18 @@ export function filmTarget(d: ProductionDocument, storyboardId: string): number 
   return scriptOfStoryboard(d, storyboardId)?.target_s ?? d.storyboards[storyboardId]?.target_s ?? 15
 }
 
+/** The shot list reads the whole script up to this many characters (about 3k tokens: a 3-minute script with dialogue;
+ *  features/claude-layer.clan item 3). The contract allows 20,000. Before, it read only the first 1,500. */
+export const PLAN_SCRIPT_MAX = 12000
+
+/** The script as the shot list reads it: whole up to PLAN_SCRIPT_MAX, else cut at the last line end before the limit. */
+export function planScript(whole: string): string {
+  if (whole.length <= PLAN_SCRIPT_MAX) return whole
+  const head = whole.slice(0, PLAN_SCRIPT_MAX)
+  const end = head.lastIndexOf('\n')
+  return (end > 0 ? head.slice(0, end) : head).trimEnd()
+}
+
 /** The storyboard a plan is for: this one when it is in the document, else the main one. */
 const boardToPlan = (d: ProductionDocument, storyboardId?: string) => (storyboardId && d.storyboards[storyboardId]) || mainStoryboard(d)
 
@@ -54,7 +65,12 @@ export async function planInput(relay: Relay, d: ProductionDocument, text?: stri
   const sb = boardToPlan(d, storyboardId)
   if (!sb) throw new Error('This project has no storyboard.')
   const script = scriptOfStoryboard(d, sb.id)
-  const words = (script ? scriptText(d, script.id) : '').slice(0, SCRIPT_MAX)
+  const whole = script ? scriptText(d, script.id) : ''
+  const words = planScript(whole)
+  // A plan from part of a long script says so, in the words Dex reads (features/claude-layer.clan item 3).
+  const cutNote = words.length < whole.length ? `Planned from the first ${words.length} of ${whole.length} characters of the script.` : ''
+  // The person's words keep their place first; the note fits within the 1,000 characters input.text allows.
+  if (cutNote) text = [text?.trim().slice(0, 1000 - cutNote.length - 1), cutNote].filter(Boolean).join('\n')
   // A bare @key with no front stops here, before anything is uploaded or sent.
   checkFronts(d, stored, `${words}\n${text ?? ''}`)
   // A brief's storyboard casts only what is linked into it or named (UAT round 4 S2-6: @ruby and @mia from other tests).
@@ -283,7 +299,7 @@ export function earlierPlanAsks(d: ProductionDocument, sbId: string | undefined,
 }
 
 /** The plan written into a draft with its words as flat text (the snapshot store, and tests). */
-export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'>, ctx?: { storyboardId?: string; jobId?: string }): ShotListPlan {
+export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'> & Partial<Pick<Job, 'continuity'>>, ctx?: { storyboardId?: string; jobId?: string }): ShotListPlan {
   const sbId = boardToPlan(d, ctx?.storyboardId)?.id
   const plan = planOf(d, job, sbId)
   for (const id of plan.dropBeats) delete d.beats[id]
@@ -304,6 +320,11 @@ export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'>, ct
   for (const m of plan.stale) d.stale[m.id] = m
   for (const id of earlierPlanAsks(d, sbId, ctx?.jobId)) d.asks[id].state = 'withdrawn'
   if (sbId) syncTarget(d, sbId)
+  // The continuity sheet the plan came with (features/claude-layer.clan item 12): frames and clips read it as Look lines.
+  if (sbId && job.continuity && d.storyboards[sbId]) {
+    d.storyboards[sbId].continuity = job.continuity
+    if (ctx?.jobId) d.storyboards[sbId].continuity_job = ctx.jobId
+  }
   for (const a of plan.asks) d.asks[a.id] = a
   // The words moved into the shots: nothing stays in the scenes (one owner per span).
   for (const sc of scenesOf(d, scriptOfStoryboard(d, sbId)?.id)) if (sc.text) sc.text = ''
@@ -358,6 +379,12 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
     if (d.storyboards[sbId] && d.storyboards[sbId].target_s !== want) patches.push({ op: 'set', entity: 'storyboards', id: sbId, path: 'target_s', value: want, base_version: d.storyboards[sbId].v })
     const v = videoOfStoryboard(d, sbId)
     if (v && v.target_s !== want) patches.push({ op: 'set', entity: 'videos', id: v.id, path: 'target_s', value: want, base_version: v.v })
+    // The continuity sheet the plan came with, in the same undo step (features/claude-layer.clan item 12).
+    if (job.continuity && d.storyboards[sbId]) {
+      const sb = d.storyboards[sbId]
+      patches.push({ op: 'set', entity: 'storyboards', id: sbId, path: 'continuity', value: job.continuity as unknown as Patch['value'], base_version: sb.v })
+      patches.push({ op: 'set', entity: 'storyboards', id: sbId, path: 'continuity_job', value: job.jobId, base_version: sb.v })
+    }
   }
   const landing: PlanLanding = {
     scenes: scenesOf(d, scriptOfStoryboard(d, sbId)?.id).map((s) => ({ id: s.id, remainder: EMPTY_PROSE })),

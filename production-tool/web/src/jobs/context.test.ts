@@ -20,15 +20,15 @@ const validInput = (input: JobInput) => {
 }
 
 describe('input.context', () => {
-  it('carries the project’s brand: its rules first, then the palette and the type, each with a row', () => {
+  it('carries the project’s brand in the order a picture op reads it: the palette, the rules, the type, each with a row', () => {
     const { input, rows } = withContext(ex, 'frame', S15, { text: 'wide' })
     const brand = input.context!.filter((c) => c.kind !== 'document')
     expect(brand).toEqual([
-      { kind: 'brand_rule', title: '@' + refName(ex.refs[RULE]), text: 'Do: Leave one cap height of clear space around the logo.' },
       { kind: 'palette', title: expect.any(String), text: 'Accents: Lumen blue #0B5FFF, #F4F1EA' },
+      { kind: 'brand_rule', title: '@' + refName(ex.refs[RULE]), text: 'Do: Leave one cap height of clear space around the logo.' },
       { kind: 'typography', title: expect.any(String), text: 'Lumen Sans (headlines)' },
     ])
-    expect(rows.filter((r) => r.kind === 'brand').map((r) => [r.ref, r.used_as])).toEqual([[RULE, 'brand rule'], [PALETTE, 'brand palette'], [TYPE, 'brand typography']])
+    expect(rows.filter((r) => r.kind === 'brand').map((r) => [r.ref, r.used_as])).toEqual([[PALETTE, 'brand palette'], [RULE, 'brand rule'], [TYPE, 'brand typography']])
     expect(validInput(input)).toBe(true)
   })
 
@@ -110,7 +110,7 @@ describe('the brand per job (pt-canvas-r3)', () => {
   it('brand work gets the palette as accents and the type: an ad, a product, a Brand board linked', () => {
     for (const input of [{ text: 'a poster for the harbour picnic' }, { text: 'x', refs: [{ id: 'r', role: 'product', asset: { sha256: 'sha256:' + 'a'.repeat(64), url: 'https://x/a', mime: 'image/png' } }] }] as JobInput[]) {
       const out = withContext(bare(), 'generate', NODE, input).input
-      expect(kinds(out)).toEqual(['brand_rule', 'palette', 'typography'])
+      expect(kinds(out)).toEqual(['palette', 'brand_rule', 'typography'])
       expect(out.context!.find((c) => c.kind === 'palette')!.text.startsWith('Accents: ')).toBe(true)
     }
     expect(kinds(withContext(ex, 'frame', S15, { text: 'wide' }).input)).toContain('palette') // its storyboard has a Brand board
@@ -130,13 +130,13 @@ describe('the brand per job (pt-canvas-r3)', () => {
 
   it('a Fill of the sky reads no brand at all, unless it is brand work', () => {
     expect(withContext(bare(), 'region_edit', NODE, { text: 'more sky' }).input.context).toBeUndefined()
-    expect(kinds(withContext(bare(), 'region_edit', NODE, { text: 'put our logo on the sign' }).input)).toEqual(['brand_rule', 'palette', 'typography'])
+    expect(kinds(withContext(bare(), 'region_edit', NODE, { text: 'put our logo on the sign' }).input)).toEqual(['palette', 'brand_rule', 'typography'])
   })
 
   it('the tray’s ticks leave one out, put one in, and make the palette strict', () => {
     const d = bare()
     const rows = brandRows(d, 'generate', NODE, { text: 'a cottage' })
-    expect(rows.map((r) => [r.ref, r.on, r.byDefault])).toEqual([[RULE, true, true], [PALETTE, false, false], [TYPE, false, false]])
+    expect(rows.map((r) => [r.ref, r.on, r.byDefault])).toEqual([[PALETTE, false, false], [RULE, true, true], [TYPE, false, false]])
     const out = withContext(d, 'generate', NODE, { text: 'a cottage' }, { leave: [RULE], add: [PALETTE], strict: true }).input
     expect(out.context).toEqual([{ kind: 'palette', title: expect.any(String), text: 'Strict: Lumen blue #0B5FFF, #F4F1EA' }])
     // A selected note a Brand board links into makes it brand work (R2-5).

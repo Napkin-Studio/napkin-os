@@ -8,7 +8,7 @@
 
 import { useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
-import { choiceToSend, modelChoicesFor } from '../capabilities'
+import { autoOffered, choiceToSend, modelChoicesFor, type ModelPickValue } from '../capabilities'
 import type { ClipQuality, ModelChoice } from '../contracts/types'
 import type { FollowItem } from '../doc/ui'
 import { selectedTake, shotQuality } from '../jobs/clips'
@@ -132,7 +132,8 @@ function Box({ item, jobId, onMinimise }: { item: FollowItem; jobId?: string; on
   const run = ui.following!
   const deps = { relay, doc: docStore, ui: uiStore, runner }
   const [words, setWords] = useState('')
-  const [pick, setPick] = useState<ModelChoice | undefined>()
+  // 'auto': Dex picks (features/claude-layer.clan item 13); a model picked here goes as picked.
+  const [pick, setPick] = useState<ModelPickValue | undefined>()
   const [qPick, setQPick] = useState<ClipQuality | undefined>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -142,14 +143,17 @@ function Box({ item, jobId, onMinimise }: { item: FollowItem; jobId?: string; on
   if (!shot) return null
   const options = modelChoicesFor(item.kind, config)
   const sent = run.models?.[item.kind]
-  const choice = pick ?? (sent && options.find((o) => keyOf(o) === keyOf(sent))) ?? options[0]
+  // The pick, else the model the run sends, else Auto where it is offered, else the routed first model.
+  const auto = autoOffered(item.kind, config)
+  const choice: ModelPickValue | undefined = pick ?? (sent && options.find((o) => keyOf(o) === keyOf(sent))) ?? (auto ? 'auto' : options[0])
+  const concrete = choice === 'auto' ? undefined : choice
   // Takes are never out of date (features/make-and-edit.clan): only a frame has a mark.
   const mark = item.kind === 'frame' ? frameStale(doc, shot.id) : undefined
   const job = jobId ? doc.jobs[jobId] : undefined
   const making = !!job && !['completed', 'failed', 'cancelled'].includes(job.state)
   const why = making ? (mark ? 'Updating…' : 'Making it…') : mark ? behindLabel(doc, mark) : item.kind === 'frame' ? 'It has no frame' : 'It has no clip'
   const n = Math.min(run.framesDone.length + run.clipsDone.length + (run.awaiting ? 1 : 0), run.total ?? 99)
-  const toSend = () => (choice ? choiceToSend(item.kind, config, choice) ?? null : null)
+  const toSend = () => (concrete ? choiceToSend(item.kind, config, concrete) ?? null : null)
   // Clips: the quality beside the model (features/clip-quality.clan), the run's pick, else the video's default.
   const quality = item.kind === 'clip' ? qPick ?? run.clipQuality ?? shotQuality(doc, shot.id) : undefined
 
@@ -189,7 +193,7 @@ function Box({ item, jobId, onMinimise }: { item: FollowItem; jobId?: string; on
             placeholder={`Add words for this ${item.kind} only (optional)`} />
           <div className="row wrap" style={{ gap: 6 }}>
             <ModelPick op={item.kind} value={choice} onChange={setPick} />
-            {quality && <QualityPick op="clip" choice={choice} value={quality} onChange={setQPick} />}
+            {quality && <QualityPick op="clip" choice={concrete} value={quality} onChange={setQPick} />}
           </div>
           <div className="faint" style={{ fontSize: 12 }}>{item.kind === 'frame' ? 'The old frame is replaced once the new one lands.' : 'The old clip is replaced once the new one lands.'}</div>
           {error && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 600, fontSize: 12.5 }}>{error}</div>}

@@ -28,6 +28,7 @@ import { plannedLine, planSource, stripOf } from './strip'
 import { answerBrand, brandQuestion, NO_BRAND } from '../../jobs/briefBrand'
 import { briefOf } from '../../brief/model'
 import { LOCAL_PERSON } from '../../jobs/runner'
+import { readLine } from '../../doc/documents'
 
 /** @names in blue (mock Main). */
 const withRefs = (t: string): ReactNode[] => t.split(/(@[a-z][a-z0-9_]*)/g).map((p, i) => (p.startsWith('@') ? <span key={i} className="pt-mention">{p}</span> : p))
@@ -298,5 +299,28 @@ function DraftOnNode({ sug }: { sug: Suggestion }) {
       </span>
       {error && <span className="bl-draft-err" role="alert">{error}</span>}
     </div>
+  )
+}
+
+/** A Document node's card (features/claude-layer.clan item 5): its title and file, how its read stands ("Nell is
+ *  reading…", "Read · 12 pages", "Not read: <why>"), the start of what was kept, and what linking it does. */
+export function DocumentCard({ id }: { id: string }) {
+  useJobsTick()
+  const doc = useDoc()
+  const d = doc.documents?.[id]
+  if (!d) return null
+  const linked = Object.values(doc.links ?? {}).some((l) => l.from.kind === 'document' && l.from.id === id)
+  return (
+    <article className="bl-card doc-card" data-document={id}>
+      <div className="bl-cardhead">
+        <b title={`Document · ${d.title}`}>Document</b>
+        <span className="bl-kind">· {d.title}</span>
+      </div>
+      <div className="bl-nb">
+        <span className={`doc-read doc-read-${d.read.state}`} role="status">{readLine(doc, id)}</span>
+        {d.excerpt && <p className="bl-excerpt doc-excerpt">{short(d.excerpt, 120)}</p>}
+        <span className="doc-hint">{linked ? 'Goes as background with what it is linked to' : 'Link it to what it should inform'}</span>
+      </div>
+    </article>
   )
 }

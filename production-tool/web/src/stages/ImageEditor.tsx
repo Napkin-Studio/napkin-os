@@ -9,11 +9,18 @@
 //
 // Apply saves exactly what the stage shows, or says why it cannot (fix/editor-apply-keeps-edits): a fill
 // is cut by its mask as it was sent, never by what that mask became after.
+//
+// Make N changes (features/claude-layer.clan item 11; imageEditor/editPlan.ts holds the logic): each mask keeps its own
+// words; with two or more worded masks one plan job is sent, and its steps run straight through, each on the picture as
+// composed so far. Every Fill and change also sends the refs its words name (and the linked product or logo, optional)
+// and, first in its context, the Review agent's flag it came from and a size's plan words (item 6).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import type { Frame, Mime } from '../contracts/types'
 import { modelChoicesFor, modelWhere } from '../capabilities'
+import type { JobLocal } from '../doc/ui'
+import { editNotes, fillRefs, maskWords, nextPlanStep, numbered, planLabel, planMasks, planReady, planRows, planTrayItems, stepsOf, type RowState } from './imageEditor/editPlan'
 import { assetRef } from '../jobs/assets'
 import { selectFrame } from '../jobs/frames'
 import type { EditTarget } from '../model/purpose'
@@ -64,13 +71,14 @@ import './image-editor.css'
 const UNDO_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘Z' : 'Ctrl+Z'
 const capital = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 
-type Action = 'fill' | 'remove' | 'whole' | 'upscale'
-const SENDING: Record<Action, string> = { fill: 'sending the fill', remove: 'sending the removal', whole: 'sending the change', upscale: 'sending the upscale' }
+type Action = 'fill' | 'remove' | 'whole' | 'upscale' | 'plan'
+const SENDING: Record<Action, string> = { fill: 'sending the fill', remove: 'sending the removal', whole: 'sending the change', upscale: 'sending the upscale', plan: 'sending the changes to plan' }
 const TRAY_TITLE: Record<Action, string> = {
   fill: 'What the Retouch agent will send to fill the area', remove: 'What the Retouch agent will send to remove what is in the area',
   whole: 'What the Retouch agent will send to change the frame', upscale: 'What the Retouch agent will send to upscale',
+  plan: 'What the Director agent will plan',
 }
-const TRAY_SEND: Record<Action, string> = { fill: 'Fill', remove: 'Remove', whole: 'Change', upscale: 'Upscale' }
+const TRAY_SEND: Record<Action, string> = { fill: 'Fill', remove: 'Remove', whole: 'Change', upscale: 'Upscale', plan: 'Send' }
 type MaskEdit = Extract<Edit, { kind: 'mask' }>
 
 export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, checkId }: {
@@ -142,7 +150,6 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   /** A layer picked in Layers that is not a mask (Frame, a result, text): shown picked, with why
    *  it cannot be painted; the next stroke starts a new mask. A mask's pick is the session's active mask. */
   const [picked, setPicked] = useState<string | null>(null)
-  const [fill, setFill] = useState('')
   const [keepOutside, setKeepOutside] = useState(true)
   const [whole, setWhole] = useState('')
   const [scale, setScale] = useState<2 | 4>(2)
@@ -191,11 +198,20 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
    *  as not sent (the state, for the rows). */
   const sending = useRef(new Set<string>())
   const [sendingIds, setSendingIds] = useState<ReadonlySet<string>>(() => new Set())
-  const stateOf = (e: Edit): 'running' | 'ready' | 'failed' | 'same' | 'unsent' | undefined => {
+  /** An edit plan's steps the page has tried to send itself: one that did not go reads as not sent (Send again), never
+   *  sent again on its own in a loop (editPlan.ts). */
+  const [triedSteps, setTriedSteps] = useState<ReadonlySet<string>>(() => new Set())
+  /** Plans whose rows this page has made (the state lands a render later). */
+  const madePlans = useRef(new Set<string>())
+  const stateOf = (e: Edit): RowState => {
     const id = 'jobId' in e ? e.jobId : undefined
     if (!id) return undefined
     if (resultOf(e)) return 'ready'
     if (sendingIds.has(id)) return 'running'
+    // A plan landed with its plan: its row is done (it makes no picture).
+    if (e.kind === 'plan' && doc.jobs[id]?.state === 'completed') return 'ready'
+    // A plan's step not sent yet waits for the step before it (straight through, owner).
+    if ((e.kind === 'fill' || e.kind === 'whole') && e.plan && e.unsent && !doc.jobs[id]) return triedSteps.has(id) ? 'unsent' : 'waiting'
     // Confirmed, written down, and the relay never got it (a reload while it was being prepared): not sent.
     if (runner.isUnstarted(id)) return 'unsent' in e && e.unsent ? 'unsent' : 'failed'
     if (doc.jobs[id]?.state === 'completed' && ui.jobs[id]?.unchanged) return 'same'
@@ -213,6 +229,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     for (const e of session.edits) {
       const id = 'jobId' in e ? e.jobId : undefined
       if (!id || doc.jobs[id] || runner.liveInfo(id) || asked.current.has(id) || sending.current.has(id)) continue
+      // A plan's step waiting its turn was never sent: nothing to ask the relay (editPlan.ts).
+      if ((e.kind === 'fill' || e.kind === 'whole') && e.plan && e.unsent) continue
       asked.current.add(id)
       void runner.adopt(id, parentIds).then((r) => { if (r === 'unknown') asked.current.delete(id) })
     }
@@ -263,6 +281,14 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     return m && JSON.stringify(m.ops) === JSON.stringify(e.ops) ? [m.id] : []
   })
   const maskHidden = !!activeMask && session.hidden.includes(activeMask.id)
+  // The Fill box edits the active mask's own words, so switching masks shows each one's (editPlan.ts).
+  const fill = activeMask?.words ?? ''
+  const setFill = (words: string) => { if (activeMask) setSession((s) => updateEdit(s, activeMask.id, { words, ...(words.trim() ? { remove: undefined } : {}) } as Partial<Edit>)) }
+  // Make N changes: two masks or more that each say what they are for.
+  const ready = planMasks(session)
+  const asPlan = planReady(session)
+  // The Remove button marks the active mask for the plan when another mask is ready to go with it.
+  const othersReady = ready.filter((m) => m.id !== activeMask?.id).length
   // A hidden mask cannot be filled: it is left out like any hidden layer, so there would be nothing to fill.
   const masked = !!activeMask && activeMask.ops.length > 0 && !maskHidden
   const sent = framePic ? sendPlan(session, framePic, resultOf, 'action') : undefined
@@ -420,22 +446,54 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   // 0.3 s after Fill came back with no row and no words). runner.submit writes the job down before the relay is
   // asked. A row that never reached the relay comes back after a reload as not sent, with Send again (the same
   // job id: the relay knows an id once, so it is never paid twice) or Discard.
+  // What every Fill and change carries first in its context: the Review agent's flag, a size's plan words (item 6).
+  const notes = editNotes(doc, target, check)
+  const extras = notes.length ? { context: notes } : {}
+  /** A mask's area on the picture sent, uploaded once: its PNG and its box. */
+  const maskOf = async (ops: MaskOp[], input: Pic) => {
+    const bits = rasterize(ops, input.w, input.h)
+    const region = bounds(bits, input.w, input.h)
+    if (!region) throw new Error('The mask is empty. Paint the area first.')
+    return { region, mask: await assetRef(relay, await putBlob(await maskToPng(bits, input.w, input.h)), doc) }
+  }
   const sendJob = async (e: JobEdit): Promise<string> => {
     const input = await inputPic()
     const picture = await assetRef(relay, input.sha, doc)
     const aspect = { w: input.w, h: input.h }
+    // Make N changes: one free plan job with every mask and its words (editPlan.ts); its steps follow as rows.
+    if (e.kind === 'plan') {
+      const ms = e.maskIds.map((id) => session.edits.find((x): x is MaskEdit => x.id === id && x.kind === 'mask')).filter((m): m is MaskEdit => !!m)
+      const refs = await fillRefs(relay, doc, ms.map((m) => m.words ?? '').join('\n'), target)
+      const masks = []
+      for (const { n, mask: m } of numbered(ms)) {
+        const { region, mask } = await maskOf(m.ops, input)
+        masks.push({ n, mask, region, ...(m.remove ? { remove: true as const } : { text: (m.words ?? '').trim().slice(0, 1000) }) })
+      }
+      return runner.submit('region_edit', { image: picture, aspect, ...(refs.length ? { refs } : {}), editPlan: { step: 'plan', masks } }, parents, purpose, e.jobId, undefined, extras)
+    }
+    // A plan's step: the plan's words on the plan's model (sent as the pick), with `planned`, so the relay runs it on the
+    // passthrough director; its refs are the plan job's own, by name.
+    const step = (e.kind === 'fill' || e.kind === 'whole') && e.plan ? e.plan : undefined
+    const stepRefs = step?.refs?.length
+      ? ((ui.jobs[step.jobId] as JobLocal | undefined)?.request?.input.refs ?? []).filter((r) => step.refs!.includes(r.name ?? r.label ?? ''))
+      : []
+    const stepExtra = step ? { planned: { planJobId: step.jobId, step: step.step }, ...(stepRefs.length ? { refs: stepRefs } : {}) } : {}
+    const pick = step ? { provider: step.provider as never, model: step.model } : undefined
     if (e.kind === 'fill') {
-      const bits = rasterize(e.ops, input.w, input.h)
-      const region = bounds(bits, input.w, input.h)
-      if (!region) throw new Error('The mask is empty. Paint the area first.')
-      const mask = await assetRef(relay, await putBlob(await maskToPng(bits, input.w, input.h)), doc)
-      // No words on a removal: the relay writes it (relay-api input.remove), and the area is always the only change.
-      return runner.submit('region_edit', e.remove ? { image: picture, mask, region, remove: true, aspect } : { image: picture, mask, region, text: e.words, aspect }, parents, purpose, e.jobId)
+      const { region, mask } = await maskOf(e.ops, input)
+      // No words on a removal: the relay writes it (relay-api input.remove), and the area is always the only change. A
+      // plan's removal goes with the plan's words when it has them.
+      const words = e.words.trim()
+      const what = e.remove && !(step && words) ? { remove: true as const } : { text: e.words }
+      const refs = step ? [] : e.remove ? [] : await fillRefs(relay, doc, e.words, target)
+      return runner.submit('region_edit', { image: picture, mask, region, aspect, ...what, ...(refs.length ? { refs } : {}), ...stepExtra }, parents, purpose, e.jobId, pick, extras)
     }
     if (e.kind === 'whole') {
       const frameShot = shotId && doc.shots[shotId] ? plainShot(doc.shots[shotId]) : undefined
-      return runner.submit('region_edit', { image: picture, text: e.words, aspect, ...(frameShot ? { shot: frameShot } : {}) }, parents, purpose, e.jobId)
+      const refs = step ? [] : await fillRefs(relay, doc, e.words, target)
+      return runner.submit('region_edit', { image: picture, text: e.words, aspect, ...(frameShot ? { shot: frameShot } : {}), ...(refs.length ? { refs } : {}), ...stepExtra }, parents, purpose, e.jobId, pick, extras)
     }
+    if (e.kind !== 'upscale') throw new Error('That edit makes no job.')
     return runner.submit('upscale', { image: picture, scale: e.scale, aspect }, parents, purpose, e.jobId)
   }
   const sendOnce = async (e: JobEdit, opts: { dropOnFail: boolean }) => {
@@ -457,7 +515,10 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     setError(null)
     setNote(null)
     let row: UnsentEdit
-    if (a === 'fill' || a === 'remove') {
+    if (a === 'plan') {
+      if (ready.length < 2) { setError('Two masks or more, each with its words or Remove, make a plan.'); return }
+      row = { id: editId(), kind: 'plan', maskIds: ready.map((m) => m.id) }
+    } else if (a === 'fill' || a === 'remove') {
       if (!activeMask || !masked) {
         setError(maskHidden && activeMask ? `${activeMask.name} is hidden. Show it to ${a}.` : 'Paint the area first.')
         return
@@ -483,16 +544,20 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
       row = { id: editId(), kind: 'upscale', scale }
     }
     const e = rowFirst(setSession, row, newId('job'), () => { void uiStore.flush() })
-    if (a === 'fill') setFill('')
     if (a === 'whole') setWhole('')
+    // A Fill's words leave its mask's box, as they always left the Fill box; a plan's masks keep theirs (Send again
+    // reads them) and the next stroke starts a new mask.
+    const filled = a === 'fill' && row.kind === 'fill' ? row.maskId : undefined
+    if (filled) setSession((st) => updateEdit(st, filled, { words: '' } as Partial<Edit>))
+    if (a === 'plan') setSession(afterSend)
     void attempt(SENDING[a], async () => {
       try {
         await sendOnce(e, { dropOnFail: true })
       } catch (err) {
         // The words go back where they were typed, with the error.
         const words = 'words' in row ? row.words : ''
-        if (a === 'fill') setFill((f) => f || words)
         if (a === 'whole') setWhole((w) => w || words)
+        if (filled) setSession((st) => updateEdit(st, filled, { words } as Partial<Edit>))
         throw err
       }
     })
@@ -520,6 +585,31 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   /** A mask's steps widened (a thin area): the stage shows what is sent. */
   const widenMask = (maskId: string, ops: MaskOp[]) => setSession((s) => ({ ...s, edits: s.edits.map((x) => (x.id === maskId && x.kind === 'mask' ? { ...x, ops } : x)) }))
   const discardSame = (e: Edit) => setSession((s) => (e.kind === 'fill' ? undoEdit(s, e.maskId) : undoEdit(s, e.id)))
+  // ── Make N changes: the plan's rows, then each step as the one before it is ready (editPlan.ts) ──
+  const providerOf = (model: string) => modelChoicesFor('region_edit', config).find((o) => o.model === model)?.provider ?? regionChoice?.provider ?? 'runway'
+  // After each render (PlanRunner): a plan's rows are made once its plan is in, and each step is sent once the step
+  // before it is ready, straight through (owner: no confirmation).
+  const runPlans = () => {
+    for (const p of session.edits) {
+      if (p.kind !== 'plan') continue
+      const plan = (ui.jobs[p.jobId] as JobLocal | undefined)?.editPlan
+      if (!plan) continue
+      const steps = stepsOf(session, p.jobId)
+      if (!steps.length) {
+        if (madePlans.current.has(p.jobId)) continue
+        madePlans.current.add(p.jobId)
+        const byN = (n: number) => session.edits.find((x): x is MaskEdit => x.id === p.maskIds[n - 1] && x.kind === 'mask')
+        const rows = planRows(plan, p, byN, providerOf)
+        setSession((st) => rows.reduce((acc, r) => addEdit(acc, { ...r, jobId: newId('job'), unsent: true } as Edit), st))
+        void uiStore.flush()
+        continue
+      }
+      const next = nextPlanStep(steps, stateOf).send
+      if (!next || sending.current.has(next.jobId)) continue
+      setTriedSteps((t) => new Set(t).add(next.jobId))
+      void attempt(`making step ${next.plan!.step} of the plan`, () => sendOnce(next as JobEdit, { dropOnFail: false }))
+    }
+  }
   const sendAgain = (e: JobEdit) => void attempt(SENDING[e.kind === 'fill' ? (e.remove ? 'remove' : 'fill') : e.kind], () => sendOnce(e, { dropOnFail: false }))
   const apply = () => void attempt('applying', async () => {
     if (!framePic || !frameId) return
@@ -571,14 +661,22 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   const maskTool = MASK_TOOLS.includes(activeTool)
   const tip = TOOLS.find((t) => t.id === activeTool)!
   const applyWords = applyLine(n, version, applyLeftOut)
-  const trayItems = (a: Action) => [
+  const trayItems = (a: Action) => a === 'plan' ? [
+    { what: subject.label, detail: `v${version}${n ? ', with your edits' : ''}` },
+    ...planTrayItems(ready),
+    ...notes.map((x) => ({ what: x.title ?? 'Note', detail: x.text.length > 80 ? `${x.text.slice(0, 79)}…` : x.text })),
+    ...(sent?.leftOut ? [{ what: capital(leftOutLine(sent.leftOut)), detail: 'The Retouch agent sends what you see' }] : []),
+  ] : [
     { what: subject.label, detail: `v${version}${n ? ', with your edits' : ''}` },
     ...(a === 'fill' && activeMask ? [{ what: activeMask.name, detail: keepOutside ? 'only the blue area changes' : 'the whole result is kept' }] : []),
     ...(a === 'remove' && activeMask ? [{ what: activeMask.name, detail: 'what it covers goes; the background continues over it' }] : []),
     ...(a === 'remove' ? [] : a === 'fill' ? [{ what: `"${fill.trim()}"` }] : a === 'whole' ? [{ what: `"${whole.trim()}"`, detail: 'the composition and size stay' }] : [{ what: `${scale}× larger`, detail: upscaleSize(W, H, scale) }]),
+    ...notes.map((x) => ({ what: x.title ?? 'Note', detail: x.text.length > 80 ? `${x.text.slice(0, 79)}…` : x.text })),
     ...(sent?.leftOut ? [{ what: capital(leftOutLine(sent.leftOut)), detail: 'The Retouch agent sends what you see' }] : []),
   ]
-  const step = nextStep(session)
+  // With a plan ready, the Make N changes button says what is next, not "Fill or remove Mask 1".
+  const step = asPlan ? undefined : nextStep(session)
+  const changes = `Make ${ready.length} changes`
 
   return (
     <div className="editor image-editor" data-image-editor="">
@@ -743,10 +841,18 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                   disabled={!masked || running} onChange={(e) => setFill(e.target.value)} /></>}
                 <label className="ie-check"><input type="checkbox" checked={keepOutside} onChange={(e) => setKeepOutside(e.target.checked)} /> Keep everything outside the blue exactly as it is</label>
                 <div className="row"><span className="faint">{maskHidden && activeMask ? `${activeMask.name} is hidden. Show it to fill.` : 'Only the blue area changes'}</span><span className="spacer" />
-                  {act === 'remove' && <button ref={removeBtn} type="button" className="btn sm dark" aria-label="Remove what the mask covers" disabled={!masked || running} onClick={() => setTray('remove')}
+                  {/* With another mask ready, Remove marks this one for the plan instead (features/claude-layer.clan item 11). */}
+                  {act === 'remove' && othersReady > 0 && activeMask && !activeMask.remove && !hasFill(session, activeMask.id) && (
+                    <button type="button" className="btn sm" disabled={!masked || running} onClick={() => setSession((st) => updateEdit(st, activeMask.id, { remove: true, words: '' } as Partial<Edit>))}
+                      title="Take out what this mask covers, planned with your other changes">Add to the changes</button>
+                  )}
+                  {act === 'remove' && !asPlan && othersReady === 0 && <button ref={removeBtn} type="button" className="btn sm dark" aria-label="Remove what the mask covers" disabled={!masked || running} onClick={() => setTray('remove')}
                     title={masked ? 'Take out what the blue covers; the background continues over it. No words needed.' : 'Paint or lasso an area first'}>Remove</button>}
-                  {act === 'fill' && <button ref={fillBtn} type="button" className="btn sm dark" disabled={!masked || !fill.trim() || running} onClick={() => setTray('fill')}
-                    title={masked ? (fill.trim() ? 'Fill the blue area with your words' : 'Say what fills the area first') : 'Paint or lasso an area first'}>Fill</button>}</div>
+                  {act === 'fill' && !asPlan && <button ref={fillBtn} type="button" className="btn sm dark" disabled={!masked || !fill.trim() || running} onClick={() => setTray('fill')}
+                    title={masked ? (fill.trim() ? 'Fill the blue area with your words' : 'Say what fills the area first') : 'Paint or lasso an area first'}>Fill</button>}
+                  {asPlan && <button ref={act === 'remove' ? removeBtn : fillBtn} type="button" className="btn sm dark ie-plan-btn" disabled={running} onClick={() => setTray('plan')}
+                    title="The Director agent plans every change in one go: one pass over the picture, or steps">{changes}</button>}</div>
+                {asPlan && <span className="faint ie-plan-hint">{ready.map((m) => `${m.name} · ${maskWords(m)}`).join('; ')}</span>}
               </div>
             )}
 
@@ -765,7 +871,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                     onRedraw={() => void attempt('handing the redraw to the Storyboard', async () => {
                       await runner.answer(offerJob, { optionId: 'redraw' })
                       setSession((s) => undoEdit(s, offerEdit.id))
-                      await changeFrame({ relay, doc: docStore, ui: uiStore, runner }, shotId, 'words' in offerEdit ? offerEdit.words : whole, { mode: 'redraw' })
+                      await changeFrame({ relay, doc: docStore, ui: uiStore, runner }, shotId, offerEdit.kind === 'whole' ? offerEdit.words : whole, { mode: 'redraw' })
                       onBack()
                     })}
                     onAnyway={() => void attempt('sending the change', () => runner.answer(offerJob, { optionId: 'edit' }))} />
@@ -798,7 +904,11 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
             <ol className="ie-elist">
               {session.edits.filter((e) => !(e.kind === 'mask' && !e.ops.length && session.active !== e.id)).map((e, i) => {
                 const st = stateOf(e)
-                const label = editLabel(e, session, st)
+                const plan = e.kind === 'plan' ? (ui.jobs[e.jobId] as JobLocal | undefined)?.editPlan : undefined
+                const label = e.kind === 'plan' ? planLabel(e, plan, st === 'running') : editLabel(e, session, st)
+                // A mask with its words, not sent yet: said faint (Make N changes plans it with the others).
+                const said = e.kind === 'mask' && e.ops.length && !hasFill(session, e.id) && maskWords(e) ? maskWords(e) : ''
+                const planNote = e.kind === 'plan' && plan ? nextPlanStep(stepsOf(session, e.jobId), stateOf).note : undefined
                 const jobId = 'jobId' in e ? e.jobId : undefined
                 // The job's status, elapsed time and Cancel (or its question) live in its row, never over the stage.
                 const live = jobId && isActive(jobState(jobId) ?? 'completed') && jobId !== offerJob ? jobId : undefined
@@ -806,7 +916,9 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                   <li key={e.id} className={`${session.active === e.id ? 'on' : ''} ${live || st === 'unsent' || st === 'same' ? 'ie-hasjob' : ''}`}>
                     <button type="button" className="ie-ebody" onClick={() => { if (e.kind === 'mask') { setPicked(null); setSession((s) => ({ ...s, active: e.id })) } }}>
                       <span className="pt-mono ie-n">{i + 1}</span> {label}
-                      {st === 'ready' && <span className="ie-ok">ready</span>}
+                      {said && <span className="faint ie-mwords"> · {said} · not sent</span>}
+                      {st === 'ready' && e.kind !== 'plan' && <span className="ie-ok">ready</span>}
+                      {st === 'waiting' && <span className="faint ie-wait">waiting</span>}
                       {st === 'running' && !live && <span className="ie-run">{jobId && jobId === offerJob ? 'waiting for your choice' : 'working'}</span>}
                       {st === 'failed' && <span className="ie-bad">did not work</span>}
                     </button>
@@ -818,6 +930,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                         <button type="button" className="btn sm ghost" onClick={() => discardSame(e)}>Discard</button>
                       </span>
                     )}
+                    {planNote && <span className="ie-jobrow ie-plan-note" role="status">{planNote}</span>}
                     {live && <span className="ie-jobrow"><JobSlot jobId={live} row onRetried={(id) => setSession((s) => updateEdit(s, e.id, { jobId: id }))} /></span>}
                     {st === 'unsent' && 'jobId' in e && (
                       <span className="ie-jobrow ie-unsent">
@@ -826,7 +939,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                         <button type="button" className="btn sm ghost" onClick={() => setSession((s) => undoEdit(s, e.id))}>Discard</button>
                       </span>
                     )}
-                    {st !== 'unsent' && <button type="button" className="ie-undo" aria-label={`Undo edit ${i + 1}, ${label}`} onClick={() => setSession((s) => undoEdit(s, e.id))}>↶</button>}
+                    {st !== 'unsent' && st !== 'waiting' && <button type="button" className="ie-undo" aria-label={`Undo edit ${i + 1}, ${label}`} onClick={() => setSession((s) => undoEdit(s, e.id))}>↶</button>}
                   </li>
                 )
               })}
@@ -865,14 +978,22 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
 
         </Booth>
       </div>
+      <PlanRunner run={runPlans} />
       {tray && (
-        <EditTray anchor={tray === 'fill' ? fillBtn : tray === 'remove' ? removeBtn : tray === 'whole' ? wholeBtn : upBtn} open onClose={() => setTray(null)}
+        <EditTray anchor={tray === 'fill' ? fillBtn : tray === 'remove' ? removeBtn : tray === 'plan' ? (act === 'remove' ? removeBtn : fillBtn) : tray === 'whole' ? wholeBtn : upBtn} open onClose={() => setTray(null)}
           title={TRAY_TITLE[tray]}
-          items={trayItems(tray)} model={tray === 'upscale' ? upModel : tray === 'whole' ? wholeModel : regionModel} send={TRAY_SEND[tray]}
+          items={trayItems(tray)} model={tray === 'plan' ? 'Dex plans it: one pass or steps' : tray === 'upscale' ? upModel : tray === 'whole' ? wholeModel : regionModel} send={tray === 'plan' ? changes : TRAY_SEND[tray]}
           onSend={() => send(tray)} />
       )}
     </div>
   )
+}
+
+/** Runs an edit plan's next move after each render (features/claude-layer.clan item 11): the editor's own effect cannot
+ *  reach the actions it calls, which are made after its hooks. */
+function PlanRunner({ run }: { run: () => void }) {
+  useEffect(() => { run() })
+  return null
 }
 
 /** Dex's offer under Change whole frame (features/frame-edit-or-redraw.clan, mock frame-edit-or-redraw-v2): the

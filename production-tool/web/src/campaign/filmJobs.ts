@@ -9,7 +9,7 @@
 // lock are each one undo step (updateDoc); a landing is the crew's (landUpdate), never an undo step.
 
 import { newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, Aspect, CutdownClip, CutdownInput, CutdownPlan, FormatSet, Id, InputMime, Job, JobInput, ModelChoice, PersonRef, ProductionDocument, PxBox, Size, SizeBeat, TypeLayer } from '../contracts/types'
+import type { AssetRef, Aspect, CutdownBeat, CutdownClip, CutdownInput, CutdownSuper, CutdownPlan, FormatSet, Id, InputMime, Job, JobInput, ModelChoice, PersonRef, ProductionDocument, PxBox, Size, SizeBeat, TypeLayer } from '../contracts/types'
 import type { CanvasElement } from '../canvas/core/canvasAdapter'
 import { landUpdate, systemUpdate, updateDoc } from '../doc/store'
 import type { JobCtx } from '../doc/ui'
@@ -21,13 +21,14 @@ import { cardSize } from './card'
 import { masterLink } from './artDirector'
 import { checksFor } from './checks'
 import { alephRatio, captionBox, captionLayers, cardLength, cropKeys, edlFor, isSocialShape, masterShots, reframeKey, reframesOf, sameShape, shapeOf, type MasterShot } from './film'
-import { endCardFrom, endCardLook, readCut } from '../rooms/timelineModel'
+import { compileFor, endCardFrom, endCardLook, readCut } from '../rooms/timelineModel'
 import { formatById, PACKS_VERSION } from './formats'
 import { brandKit, layersFor } from './layout'
 import { placeBoard, sizesOf, type CampaignDeps } from './make'
 import type { MasterInfo } from './master'
 import { rowFracs } from './rules'
 import { liveGet } from '../model/live'
+import { beatsOf } from '../model/selectors'
 import { briefLink, sizesBriefOf } from '../brief/model'
 
 /** What a film's jobs need: no canvas (they land after a reload too). */
@@ -107,6 +108,35 @@ async function takeStills(blob: Blob, times: number[], side = 512): Promise<Blob
   return out
 }
 
+/** A shot's timed beats as the cut planner reads them (features/claude-layer.clan item 6): spoken lines, VO, music, sound
+ *  and moments in shot time, so a cut never lands inside a line. A camera note is not a beat of the film. */
+export function cutBeats(d: ProductionDocument, shotId: Id): CutdownBeat[] {
+  const kinds: readonly string[] = ['line', 'vo', 'music', 'sound', 'moment']
+  return (d.beats ? beatsOf(d, shotId) : [])
+    .filter((b) => kinds.includes(b.kind) && (b.text ?? '').trim())
+    .slice(0, 24)
+    .map((b) => ({
+      kind: b.kind as CutdownBeat['kind'], at_s: Math.round(Math.min(30, Math.max(0, b.at_s)) * 1000) / 1000, text: b.text!.trim().slice(0, 300),
+      ...(b.speaker?.trim() ? { speaker: b.speaker.trim().slice(0, 60) } : {}),
+    }))
+}
+
+/** The film's on-screen words and when they show, in master film time (item 6): its supers, titles and captions, then
+ *  its end card's line and legal. A kept super's whole span stays inside a cut, or the plan says why it goes. */
+export function cutSupers(d: ProductionDocument, videoId: Id): CutdownSuper[] {
+  const plan = compileFor(d, videoId)
+  const out: CutdownSuper[] = plan.texts
+    .filter((t) => t.words.trim() && t.toS > t.fromS && t.toS > 0)
+    .map((t) => ({ text: t.words.trim().slice(0, 300), fromS: Math.max(0, t.fromS), toS: t.toS, role: t.style === 'caption' ? 'line' : 'super' }))
+  const e = plan.endCard
+  if (e && e.s > 0) {
+    const span = { fromS: Math.max(0, e.startS), toS: e.startS + e.s }
+    if (e.line?.trim()) out.push({ text: e.line.trim().slice(0, 300), ...span, role: 'end_line' })
+    if (e.legal?.trim()) out.push({ text: e.legal.trim().slice(0, 300), ...span, role: 'legal' })
+  }
+  return out.slice(0, 16)
+}
+
 /** Dex's plan of these lengths and shapes: a free job; resolves with the plan, or fails with its words. */
 export async function planFilm(deps: FilmDeps, master: MasterInfo, shots: MasterShot[], lengths: number[], shapes: Aspect[], timeoutMs = 180_000): Promise<FilmPlan> {
   const wire = []
@@ -127,12 +157,14 @@ export async function planFilm(deps: FilmDeps, master: MasterInfo, shots: Master
         } catch { /* the plan goes on without this still */ }
       }
     }
-    wire.push({ ...shot, ...(refs.length ? { stills: refs.slice(0, 3) } : {}) })
+    const beats = s.endCard ? [] : cutBeats(liveGet(deps.doc), s.shotId)
+    wire.push({ ...shot, ...(refs.length ? { stills: refs.slice(0, 3) } : {}), ...(beats.length ? { beats } : {}) })
   }
   const others = shapes.filter((a) => !sameShape(a, master))
+  const supers = cutSupers(liveGet(deps.doc), master.id)
   const input: JobInput = {
     aspect: { w: master.w, h: master.h }, delivery: { width: master.w, height: master.h },
-    cutdown: { step: 'plan', shots: wire, lengths, aspects: others },
+    cutdown: { step: 'plan', shots: wire, lengths, aspects: others, ...(supers.length ? { supers } : {}) },
   }
   const jobId = newUlidId('job')
   const plan = new Promise<FilmPlan>((resolve, reject) => {

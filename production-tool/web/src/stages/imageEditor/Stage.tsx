@@ -135,7 +135,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   const masks = useMemo(() => session.edits.filter((e) => e.kind === 'mask' && !session.hidden.includes(e.id)), [session])
   const settledKey = (settled ?? []).join(' ')
   const { raster, paint } = useMemo(() => {
-    cache.retain(new Set(session.edits.filter((e) => e.kind === 'mask' || e.kind === 'fill').map((e) => e.id)))
+    cache.retain(new Set(session.edits.filter((e) => e.kind === 'mask' || e.kind === 'fill' || (e.kind === 'whole' && !!e.keepOps)).map((e) => e.id)))
     const done = new Set(settledKey.split(' ').filter(Boolean))
     const union = (ms: typeof masks) => {
       const drawn = ms.flatMap((m) => (m.kind === 'mask' ? [cache.get(m.id, m.ops, ow, oh)] : []))

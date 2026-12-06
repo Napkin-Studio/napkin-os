@@ -193,11 +193,36 @@ export function brandClanOf(d: Doc, nodeId: Id): BrandClanInScope | undefined {
   return undefined
 }
 
-/** The Brand Clan a job on `node` reads: a shot reads its storyboard, then the films it renders; any other node itself. */
-export function brandClanForJob(d: Doc, node: LinkEndpoint): BrandClanInScope | undefined {
-  if (node.kind !== 'shot') return brandClanOf(d, node.id)
-  const sb = d.shots?.[node.id]?.storyboard_id
-  return sb ? brandClanOf(d, sb) : undefined
+/** The Brand Clan a job on `node` reads: a shot reads its storyboard, then the films it renders; any other node itself.
+ *  `from`: the selection a canvas Generate is made from (brandClanScope). */
+export function brandClanForJob(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[] = []): BrandClanInScope | undefined {
+  return brandClanScope(d, node, from).hit
+}
+
+/**
+ * The Brand Clan a job reads, and when the selection gives two, how many (features/claude-layer.clan item 1). A canvas
+ * Generate runs on a node nothing links into, so it reads the selection (`from`): a Brand Clan linked straight to a
+ * selected node wins; two different ones linked straight mean none (`clash`, which the job's rows say), never a guess;
+ * otherwise the nearest up the canvas from the selected nodes, in selection order. With no selection, the node's own.
+ */
+export function brandClanScope(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[] = []): { hit?: BrandClanInScope; clash?: number } {
+  const own = node.kind !== 'shot' ? brandClanOf(d, node.id) : (() => {
+    const sb = d.shots?.[node.id]?.storyboard_id
+    return sb ? brandClanOf(d, sb) : undefined
+  })()
+  if (own || !from.length) return own ? { hit: own } : {}
+  const direct = new Map<Id, BrandClanInScope>()
+  for (const e of from) {
+    const hit = linkedInto(d, e.id)
+    if (hit && !direct.has(hit.node.id)) direct.set(hit.node.id, { node: hit.node, via: 'link', at: e.id, linkId: hit.linkId })
+  }
+  if (direct.size > 1) return { clash: direct.size }
+  if (direct.size === 1) return { hit: [...direct.values()][0] }
+  for (const e of from) {
+    const up = brandClanOf(d, e.id)
+    if (up) return { hit: { ...up, via: 'upstream' } }
+  }
+  return {}
 }
 
 /** What the node's card says about its links: "Linked to the Script", "Linked to Storyboard B", or not linked. */
@@ -269,14 +294,16 @@ export async function keepBrandClan(store: DocumentStore, id: Id, version: numbe
 const RULE_WORD: Record<string, string> = { do: 'Do', dont: "Don't", tone: 'Tone' }
 const hex = (x: string) => (x.startsWith('#') ? x : `#${x}`).toUpperCase()
 
-/** The Brand Clan's words and look as job context items: tone and rules (and imagery bans as don'ts), its palette, its type. */
-export function brandClanWords(n: BrandClanNode): { kind: 'brand_rule' | 'palette' | 'typography'; key: string; text: string }[] {
+/** The Brand Clan's words and look as job context items: tone and rules, its imagery bans (as don'ts) and imagery style as
+ *  `imagery` (features/claude-layer.clan item 2: picture ops read them before the tone, which is about copy), its palette,
+ *  its type. The keys stay as they were, so the tray's ticks persist. */
+export function brandClanWords(n: BrandClanNode): { kind: 'brand_rule' | 'imagery' | 'palette' | 'typography'; key: string; text: string }[] {
   const b = n.bible
-  const out: { kind: 'brand_rule' | 'palette' | 'typography'; key: string; text: string }[] = []
+  const out: { kind: 'brand_rule' | 'imagery' | 'palette' | 'typography'; key: string; text: string }[] = []
   if (b.voice?.tone?.trim()) out.push({ kind: 'brand_rule', key: 'tone', text: `Tone: ${b.voice.tone.trim()}` })
   for (const r of b.voice?.rules ?? []) if (r.text?.trim()) out.push({ kind: 'brand_rule', key: `rule:${r.id}`, text: `${RULE_WORD[r.kind ?? ''] ?? 'Rule'}: ${r.text.trim()}` })
-  for (const ban of b.imagery?.bans ?? []) if (ban.trim()) out.push({ kind: 'brand_rule', key: `ban:${ban.trim().toLowerCase()}`, text: `Don't: ${ban.trim()}` })
-  if (b.imagery?.style?.trim()) out.push({ kind: 'brand_rule', key: 'imagery', text: `Imagery: ${b.imagery.style.trim()}` })
+  for (const ban of b.imagery?.bans ?? []) if (ban.trim()) out.push({ kind: 'imagery', key: `ban:${ban.trim().toLowerCase()}`, text: `Don't: ${ban.trim()}` })
+  if (b.imagery?.style?.trim()) out.push({ kind: 'imagery', key: 'imagery', text: `Imagery: ${b.imagery.style.trim()}` })
   const cols = (b.visual?.colours ?? []).filter((c) => /^#?[0-9a-fA-F]{6}$/.test(c.hex))
   if (cols.length) out.push({ kind: 'palette', key: 'palette', text: cols.map((c) => (c.name?.trim() ? `${c.name.trim()} ${hex(c.hex)}` : hex(c.hex))).join(', ') })
   const type = (b.visual?.typography ?? []).filter((t) => t.family?.trim())

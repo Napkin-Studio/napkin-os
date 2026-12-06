@@ -8,7 +8,7 @@
 import type { CanvasAdapter, CanvasAsset } from './core/canvasAdapter'
 import {
   AGENCY_SHELF, type Ask, type Aspect, type CustomData, type Job, type JobInput, type JobInputRef, type Key, type LibraryEntry, type Mime, type NamedRef,
-  type BoardPurpose, type ProductionDocument, type Ratio, type RefRole, type Variant, type View, type ModelChoice,
+  type BoardPurpose, type LinkEndpoint, type ProductionDocument, type Ratio, type RefRole, type Variant, type View, type ModelChoice,
 } from '../contracts/types'
 import type { Services } from '../app/context'
 import { getBlob, putBlob, putBlobAs } from '../lib/blobs'
@@ -20,6 +20,7 @@ import { markStale } from '../doc/remove'
 import { assetRef } from '../jobs/assets'
 import { namedInput, unnamedInput } from '../jobs/select'
 import { linkedTexts } from '../jobs/linkedText'
+import { briefTrayRow } from '../stages/trayScope'
 import { brandRows, type BrandChoice, type BrandRow } from '../jobs/context'
 import type { BrandPayload } from './swatches'
 import { countRefs, kindOfRole, type RefKind, type RefLimits } from './refBudget'
@@ -519,7 +520,7 @@ export class CanvasController {
     this.placeGen(jobId, 'generate', sources.map((s) => s.id), sources, slot)
     const input = { refs, ratio, ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
     await this.s.runner.submit('generate', input, plan.images.filter((i) => i.kind === 'gen').map((i) => i.nodeId), { for: 'canvas' }, jobId, opts.modelChoice,
-      { brand: this.brandChoice(plan, opts.brand) })
+      { brand: this.brandChoice(plan, opts.brand), scopeFrom: this.selectionScope(plan) })
     return { jobId }
   }
 
@@ -548,8 +549,39 @@ export class CanvasController {
   }
 
   /**
+   * The selection a Generate is made from, as link ends (features/claude-layer.clan item 1): what is linked into these is
+   * what the job reads (its notes, brief, Brand Clan and documents), since the job's own node is one nothing links into.
+   * A picture is its canvas node (a generated picture's link end, `frame` in the document) and, when named, its reference
+   * and key; a note is its text row and its node; a sketch area is itself.
+   */
+  selectionScope(plan: CanvasPlan): LinkEndpoint[] {
+    const doc = this.doc()
+    const els = this.els()
+    const out: LinkEndpoint[] = []
+    const add = (e: LinkEndpoint) => { if (!out.some((x) => x.id === e.id)) out.push(e) }
+    for (const s of plan.sketches) add({ kind: 'sketch', id: s.sketchId })
+    for (const i of plan.images) {
+      add({ kind: 'frame', id: i.nodeId })
+      const named = this.nameOn(i.nodeId, doc)
+      if (named) {
+        add({ kind: 'ref', id: named.id })
+        const key = keyNamed(doc, named.key)
+        if (key) add({ kind: 'key', id: key.id })
+      }
+    }
+    for (const n of plan.notes) {
+      const row = Object.values(doc.texts ?? {}).find((t) => t.node === n.elId)
+      if (row) add({ kind: 'text', id: row.id })
+      const c = cd(els.find((e) => e.id === n.elId))
+      const id = n.nodeId ?? (c?.kind === 'note' ? c.id : undefined)
+      if (id) add({ kind: 'note', id })
+    }
+    return out
+  }
+
+  /**
    * The brand a Generate of these elements reads, one row per brand ref with whether it goes (the tray's ticks;
-   * jobs/context.ts brandRows, UAT round 3 R3-2). The same rule the job runs by, from the selection as it is.
+   * jobs/context.ts brandRows, UAT round 3 R3-2). The same rule the job runs by, from the selection as it is (its scope too).
    */
   brandFor(elIds: string[], typed: string, choice: BrandChoice = {}): BrandRow[] {
     const els = this.els()
@@ -560,7 +592,14 @@ export class CanvasController {
     const doc = this.doc()
     const refs = [...plan.images.map((i) => this.nameOn(i.nodeId)), ...mentions(doc, text).found]
       .filter((r): r is NamedRef => !!r).map((r) => ({ role: (keyNamed(doc, r.key)?.role ?? r.role) as JobInputRef['role'] }))
-    return brandRows(doc, 'generate', node, { text, refs: refs as JobInputRef[] }, this.brandChoice(plan, choice))
+    return brandRows(doc, 'generate', node, { text, refs: refs as JobInputRef[] }, this.brandChoice(plan, choice), this.selectionScope(plan))
+  }
+
+  /** The brief a Generate of these elements reads (the tray's "What Dex will send" row; stages/trayScope.ts briefTrayRow). */
+  briefFor(elIds: string[]): ReturnType<typeof briefTrayRow> {
+    const plan = planSelection(this.els(), elIds)
+    const sketch = plan.sketches[0]
+    return briefTrayRow(this.doc(), sketch ? { kind: 'sketch', id: sketch.sketchId } : undefined, this.selectionScope(plan))
   }
 
   // ── Resize selected pictures (features/resize-selection.clan) ──
@@ -762,7 +801,7 @@ export class CanvasController {
     const ratio = asked ?? exactRatio(aspect)
     const input: JobInput = { refs, ...(ratio ? { ratio } : { aspect }), ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
     await this.s.runner.submit('generate', input, plan.images.filter((i) => i.kind === 'gen').map((i) => i.nodeId), { for: 'sketch', sketchId: s.sketchId }, jobId, opts.modelChoice,
-      { brand: this.brandChoice(plan, opts.brand) })
+      { brand: this.brandChoice(plan, opts.brand), scopeFrom: this.selectionScope(plan) })
     return { jobId }
   }
 
