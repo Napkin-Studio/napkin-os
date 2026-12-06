@@ -89,3 +89,19 @@ def test_fetch_deck_file_hands_the_app_the_working_files(deck, monkeypatch):
     for bad in ("working_notes.html", "coverage.json/../deck.json", "notes.md"):
         st, _ = post(deck, "fetch_deck_file", {"name": bad}, clan)
         assert st == 400, bad
+
+
+def test_fetch_deck_file_hands_the_app_the_client_copy(deck, monkeypatch):
+    """Package 54: the client copy (approved pictures only) the engine writes beside the working files is a file the app may ask for, by
+    its flat name; nothing else under the client folder is."""
+    clan = Host(data=deck_data(), schema=SCHEMA).clan()
+    for name, media in (("client_deck.html", "text/html; charset=utf-8"),
+                        ("client_deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")):
+        fake = use(monkeypatch, FileEngine(body=b"client copy"))
+        st, body = post(deck, "fetch_deck_file", {"name": name}, clan)
+        assert st == 200, body
+        assert base64.b64decode(body["result"]["data_b64"]) == b"client copy" and body["result"]["media_type"] == media
+        assert fake.gets[0].endswith("/" + name) and body["change"] is None
+    for bad in ("client/deck.html", "client_deck.json", "client_deck.pdf"):
+        st, _ = post(deck, "fetch_deck_file", {"name": bad}, clan)
+        assert st == 400, bad

@@ -115,7 +115,8 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   appendixOf(deck: unknown): { ids: string[]; count: number; selectable: boolean }
   deckApproval(data: unknown): DeckApproval | null
   approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
-  exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown; data?: unknown }): { why?: string; key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string }[]
+  exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown; data?: unknown }): { why?: string; key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string; copy?: string; copyNote?: string }[]
+  clientCopyOf(exports: unknown, data?: unknown): { on: boolean; ready: boolean; held: number; withheld: string; line: string }
   needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
   NEEDS_TOP: number
   needRank(item: unknown): number
@@ -6560,4 +6561,78 @@ test('package 51: the Booth’s head stays in view while its body scrolls', () =
   assert.match(css, /(?:^|[\n}])\.booth>\.booth-hd\{position:sticky;top:0;z-index:3;background:var\(--nd-paper\)\}/)
   const h = mount(boothDoc()).app.innerHTML
   assert.match(boothCol(h), /^<div class="booth-hd"/, 'the head is the Booth’s first child, so it sticks to the top of the Booth')
+})
+
+// ── package 54 (owner, 2026-12-06): the downloads were the review render, drafts and all, while Review said the drafts were held back from
+// the client file. The engine now writes a client copy (approved pictures only) beside them when a picture is held back; the page names the
+// two sets apart, and shows one set when nothing is held back. ──
+const CLIENT_EX = { web: { file: 'deck.html' }, pptx: { file: 'deck.pptx' }, client_web: { file: 'client_deck.html', bytes: 9 }, client_pptx: { file: 'client_deck.pptx', bytes: 9 } }
+const HELD3 = { report: { pictures: { approval: { approved: 2, of: 5, held: 3, not_taken: {} }, client_copy: { same: false, held: 3 } } } }
+
+test('package 54: with a client copy the files are named the working copy and the client copy follows, with what it holds back', () => {
+  const rows = L.exportRows(CLIENT_EX, { hostPdf: true, data: HELD3 })
+  assert.deepEqual(plain(rows.map(r => [r.key, r.name, r.ready])), [
+    ['web', 'Web deck · working copy', true], ['pptx', 'PowerPoint · working copy', true], ['anim', 'Animated deck', false], ['pdf', 'PDF · working copy', true],
+    ['client_web', 'Web deck · client copy', true], ['client_pptx', 'PowerPoint · client copy', true], ['client_pdf', 'PDF · client copy', true]])
+  assert.equal(rows[0].copyNote, 'Draft pictures included: for your team, not the client')
+  assert.equal(rows[4].note, 'Approved pictures only · 3 pictures held back')
+  assert.equal(rows[6].note, 'Printed from the client web deck · approved pictures only')
+  assert.equal(rows[5].file, 'client_deck.pptx')
+  const cc = L.clientCopyOf(CLIENT_EX, HELD3)
+  assert.deepEqual(plain(cc), { on: true, ready: true, held: 3, withheld: '',
+    line: 'Two sets of files. The working copy shows every picture, drafts included, for your team. The client copy carries approved pictures only: 3 pictures are held back from it until approved.' })
+  assert.equal(L.clientCopyOf(CLIENT_EX, { report: { pictures: { client_copy: { same: false, held: 1 } } } }).line.endsWith('1 picture is held back from it until approved.'), true)
+  for (const w of [...rows.map(r => r.name + ' ' + r.note + ' ' + (r.copyNote || '')), cc.line]) assert.doesNotMatch(w, /\b(TBC|to confirm|draft_|client_|[A-Z]\))/i, w)
+})
+
+test('package 54: with nothing held back there is one set of files, named as before', () => {
+  const one = L.exportRows({ web: { file: 'deck.html' }, pptx: { file: 'deck.pptx' } }, { hostPdf: true, data: { report: { pictures: { approval: { approved: 4, of: 4, held: 0, not_taken: {} }, client_copy: { same: true, held: 0 } } } } })
+  assert.deepEqual(plain(one.map(r => r.name)), ['Web deck', 'PowerPoint', 'Animated deck', 'PDF'])
+  assert.equal(one.some(r => r.copy), false)
+  assert.equal(L.clientCopyOf({ web: { file: 'deck.html' } }, {}).on, false, 'an older build with no client copy: one set')
+  for (const junk of [undefined, null, 5, { client_web: 'x' }, { client_web: { file: '  ' } }]) assert.equal(L.clientCopyOf(junk, HELD3).on, false)
+})
+
+test('package 54: a client copy held back by an unsourced number shows its rows off, saying why', () => {
+  const data = { report: { pictures: { approval: { held: 2 }, client_copy: { same: false, held: 2, withheld: 'The client copy was not written: a number on a slide has no source. Fix it on Review, then build again.' } } } }
+  const rows = L.exportRows({ web: { file: 'deck.html' }, pptx: { file: 'deck.pptx' } }, { hostPdf: true, data })
+  assert.equal(rows[0].name, 'Web deck · working copy')
+  const cl = rows.filter(r => r.copy === 'client')
+  assert.equal(cl.length, 3)
+  assert.ok(cl.every(r => !r.ready && r.why.startsWith('The client copy was not written: a number on a slide has no source')))
+})
+
+test('package 54: Present’s Downloads lists both sets, says how many pictures the client copy holds back, and offers the client files', () => {
+  const fx = fixture('export-ready') as Fx & Record<string, unknown>
+  const doc = { ...fx, exports: { ...(fx.exports as object), client_web: { file: 'client_deck.html' }, client_pptx: { file: 'client_deck.pptx' } }, report: { ...((fx.report as object) || {}), ...HELD3.report } }
+  const ex = exportCard(present(doc as Fx).app.innerHTML)
+  assert.ok(ex.includes('data-client-copy>Two sets of files.'), ex.slice(0, 400))
+  assert.ok(ex.includes('3 pictures are held back from it until approved.'))
+  assert.ok(ex.includes('data-fmt="client_pptx" data-copy="client"') && ex.includes('data-export="client_pptx" aria-label="Download client_deck.pptx"'))
+  assert.ok(ex.includes('<div class="u-strong">PowerPoint · working copy</div>') && ex.includes('data-copy-note>Draft pictures included: for your team, not the client<'))
+  assert.ok(ex.includes('data-export="client_pdf"') && !/data-export="client_pdf" disabled/.test(ex))
+  const plainEx = exportCard(present('export-ready').app.innerHTML)
+  assert.equal(plainEx.includes('client copy') || plainEx.includes('working copy') || plainEx.includes('data-client-copy'), false, 'one set when there is no client copy')
+})
+
+test('package 54: the client copy downloads its own files, named as the client copy; the OS bar’s export takes the client copy', async () => {
+  const html = '<!doctype html><html><body><section class="slide">Client copy</section></body></html>'
+  const file = { ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'fetch_deck_file', job: { id: 'j', state: 'done' }, change: null,
+    result: { name: 'client_deck.html', media_type: 'text/html', data_b64: Buffer.from(html).toString('base64') } } }
+  const p = proxy(file)
+  const sent: { kind: string; name: string; html: string }[] = []
+  const fx = fixture('export-ready') as Fx & Record<string, unknown>
+  const doc = { ...fx, exports: { ...(fx.exports as object), ...CLIENT_EX }, report: { ...((fx.report as object) || {}), ...HELD3.report } }
+  const m = mount(doc, undefined, {}, { apiProxy: p.apiProxy, exportDoc: (kind, name, h) => { sent.push({ kind, name, html: h }); return Promise.resolve({ ok: true }) } })
+  for (const key of ['client_pptx', 'client_pdf', 'client_web', 'web']) {
+    m.click({ export: key })
+    await new Promise(r => setTimeout(r, 20))
+  }
+  assert.deepEqual(plain(p.calls.map((c: { input: { name: string } }) => c.input.name)), ['client_deck.pptx', 'client_deck.html', 'client_deck.html', 'deck.html'])
+  const out = sent.map(x => [x.kind, x.name.replace(/^.*?-(client|working)-copy$/, '$1')])
+  assert.deepEqual(out, [['pdf', 'client'], ['html', 'client'], ['html', 'working']], 'each file says in its name which copy it is')
+  assert.equal(sent[0].html.includes('Client copy'), true)
+  m.fire('clan:export', { detail: { kind: 'pdf' }, preventDefault: () => {} })
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(p.calls[4].input.name, 'client_deck.html', 'a file saved from the bar is the client copy')
 })

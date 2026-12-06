@@ -90,6 +90,51 @@ def _withheld(a, rep: dict, deck: dict, findings: list, t0: float) -> dict:
     return rep
 
 
+#: Package 54: what report.client_copy says when the client copy is held back by the number checks (owner decision 3).
+CLIENT_COPY_HELD = "The client copy was not written: a number on a slide has no source. Fix it on Review, then build again."
+
+
+def held_from_client(deck: dict) -> list[str]:
+    """Package 54: the pictures a review render draws that a client render leaves out (not approved for their own asset), every slide
+    counted (the PowerPoint carries the appendix too): ``["<slide>.<slot>", ...]``. A designed panel is no picture and is never held."""
+    client = images.drawn(deck, "client")
+    return sorted(f"{s}.{n}" for (s, n), im in images.drawn(deck, "review").items() if (s, n) not in client and not images.is_panel(im))
+
+
+def _client_copy(a, inp, deck: dict, findings: list, sources: dict) -> dict:
+    """Package 54 (owner, 2026-12-06): a review build keeps showing every draft picture (Review and Present approve them in place), and
+    beside it writes the client copy into ``--client-copy``: the same finished deck (after the plan and any repair round) drawn for the client,
+    approved pictures only and designed panels always (images.drawn). Only the client's pictures are derived into it; no original is copied.
+    With nothing held back the review files are the client's too, so no copy is written (``same``). A number with no source holds it back,
+    as a client build is (``withheld``). A PDF that cannot be made leaves the copy without one; the review build never fails for it."""
+    dst = Path(a.client_copy)
+    shutil.rmtree(dst, ignore_errors=True)   # never a copy an earlier build left
+    held = held_from_client(deck)
+    if not held:
+        return {"same": True, "held": 0, "files": []}
+    if WITHHOLD_FAILING_CLIENT and any(f["level"] == "error" and f["check"] in GATE_CHECKS for f in findings):
+        return {"same": False, "held": len(held), "files": [], "withheld": CLIENT_COPY_HELD}
+    import copy as _copy   # noqa: PLC0415
+    cdeck = _copy.deepcopy(deck)
+    cdeck["meta"]["audience"] = "client"
+    dst.mkdir(parents=True, exist_ok=True)
+    pics = images.copy_assets(cdeck, dst, "client", [a.stages], sources) if images.drawn(cdeck, "client") else None
+    placed, icons = set(), {}
+    pptx = render_pptx.render(cdeck, inp, dst / "deck.pptx", a.master, list(findings), animate=a.animate or False, layouts_out=dst / "layouts.json",
+                              pictures=pics, picture_findings=[], placed=placed, notes=not a.no_notes, no_plan=a.no_layout_plan, icons=icons,
+                              clean=a.clean_export, protect=_protect_boxes(a, cdeck) if themes.size_of(cdeck) != spec.SIZE_DEFAULT else None)
+    render_web.render(cdeck, inp, dst / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan, icons=icons,
+                      clean=a.clean_export)
+    out = {"same": False, "held": len(held), "slots": held}
+    if not web_render():
+        try:
+            to_pdf(pptx, dst)
+        except (subprocess.SubprocessError, RuntimeError, OSError) as e:
+            out["pdf_failed"] = f"{type(e).__name__}: {e}"[:200]
+    out["files"] = [n for n in ("deck.html", "deck.pptx", "deck.pdf") if (dst / n).is_file()]
+    return out
+
+
 def _stopped(a, rep: dict, t0: float, at: str) -> dict:
     """A run stopped by ``--until``: nothing past ``at`` ran or was written. The stage outputs are in --stages, so a later run carries on from them."""
     rep["until"] = at
@@ -1390,6 +1435,10 @@ def main(argv=None):
     ap.add_argument("--clean-export", action="store_true",
                     help="the exported files carry no internal check banner (DRAFT, CHECK FAILED), no bracket placeholder and no open 'to confirm' on a slide: "
                          "open items go to the appendix, and the page numbers and notes carry no ids (the cloud's web render)")
+    ap.add_argument("--client-copy", type=Path, metavar="DIR",
+                    help="a review build also writes the client copy into DIR (deck.pptx, deck.html, deck.pdf): the same finished deck drawn for the "
+                         "client, approved pictures only and designed panels always. Written only when a picture is held back; else DIR is removed "
+                         "(the review files are the client's too). report.client_copy says which")
     ap.add_argument("--brand-upstream", type=Path, metavar="FILE",
                     help="the Brand Clan the deck wears, JSON {id, version?, data, logos, examples?} as the engine server writes it from the middleware's "
                          "request (its logo files and example pictures in base64, keyed human/assets/brand/<id>/<file>); a --deck wins")
@@ -1494,6 +1543,8 @@ def main(argv=None):
         ap.error("nothing to build a deck from: give a prompt (--prompt-text or --prompt-file), a document (--doc), a brief (--brief) or research (--research)")
     a.out.mkdir(parents=True, exist_ok=True)
     images.wipe_stale(a.out)   # every build, --until deck included: no repair round, repair.json, issues.json or qa.json from an earlier build
+    if a.client_copy:   # package 54: an earlier build's client copy never stands beside this build's files (a build that stops early writes none)
+        shutil.rmtree(a.client_copy, ignore_errors=True)
     if a.live:
         a.stages.mkdir(parents=True, exist_ok=True)   # a live run writes each stage here as it goes; a missing folder used to fail after the first paid call
     rep = {"stages": runlog.StageRows(), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}   # each row set is a line in the service log (server runs)
@@ -2097,6 +2148,13 @@ def main(argv=None):
     if spec.GRAPHICS:   # deck-graphics: what the FINAL render drew (after any repair round) and, for a deck with no chart or diagram, why
         from . import graphics   # noqa: PLC0415
         rep["graphics"] = graphics.report(deck, a.out / "layouts.json", a.out / "deck.pptx")
+    if a.client_copy and a.audience != "client":   # package 54: beside the review files, the client copy (approved pictures only) when any is held back
+        try:
+            rep["client_copy"] = _client_copy(a, inp, deck, findings, sources)
+        except images.ImageError as e:   # a picture file gone missing: no client copy, said, and the review files stand
+            shutil.rmtree(a.client_copy, ignore_errors=True)
+            rep["client_copy"] = {"same": False, "held": len(held_from_client(deck)), "files": [],
+                                  "withheld": "The client copy could not be written: an approved picture's file is missing. Build again.", "error": str(e)[:300]}
     rep["slides"] = len(deck["order"])
     rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
     _close(a, rep, t0)
