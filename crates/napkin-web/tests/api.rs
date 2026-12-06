@@ -3466,7 +3466,11 @@ async fn the_shell_page_is_revalidated_and_hashed_assets_are_kept() {
 
 /// A password server keeping the list (NAPKIN_AUTH=local with
 /// NAPKIN_AUTH_ROSTER) that records everything; its accounts file.
-fn listed_dogfood() -> (Server, napkin_web::auth::Local, Arc<napkin_web::dogfood::Dogfood>) {
+fn listed_dogfood() -> (
+    Server,
+    napkin_web::auth::Local,
+    Arc<napkin_web::dogfood::Dogfood>,
+) {
     let dir = tempfile::tempdir().unwrap();
     let roster = dir.path().join("accounts.tsv");
     std::fs::write(&roster, "engineer@napkin\tShrey\n").unwrap();

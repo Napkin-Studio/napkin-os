@@ -1254,5 +1254,4 @@ mod tests {
         let t = l.tries.lock().unwrap();
         assert!(t.by_key.keys().all(|k| k.len() <= KEY_MAX + 3));
     }
-
 }

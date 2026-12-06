@@ -2063,7 +2063,9 @@ mod tests {
         );
         assert_eq!(
             p.close_claim("engineer@napkin", "nobody@napkin"),
-            Err(Refusal::NotFound("nobody@napkin is not on the list.".into()))
+            Err(Refusal::NotFound(
+                "nobody@napkin is not on the list.".into()
+            ))
         );
 
         // the fields are kept, and a record without them reads as no claim
