@@ -3256,13 +3256,59 @@ var DeckLogic = (function () {
     ['coverage', 'JSON', 'Coverage', 'Download', 'Every requirement and the slide that answers it; not for the client']
   ];
 
+  // ── package 54 (owner, 2026-12-06): the client copy. The files above are the review render: they keep every draft picture, so Review and
+  // Present can approve each in place. When a picture is held back, the engine also writes the client copy (exports.client_web / client_pptx
+  // / client_pdf): the same deck with approved pictures only (designed panels always). Then the two sets are named apart; with nothing held
+  // back they are the same files, so one set is shown. ──
+  var CLIENT_ROWS = [['client_web', 'WEB', 'Web deck', 'Open'], ['client_pptx', 'PPTX', 'PowerPoint', 'Download'], ['client_pdf', 'PDF', 'PDF', 'Download']];
+  var WORKING_COPY = ' · working copy', CLIENT_COPY = ' · client copy';
+  /**
+   * The client copy as the document holds it: { on, ready, held, withheld, line }. `on` when the engine wrote one (a client export is
+   * listed) or said it held one back; `ready` when its web deck or PowerPoint is there; `held` how many pictures it leaves out
+   * (report.pictures.approval.held, else the copy's own count); `line` says it in a sentence for the Downloads list. Never throws.
+   */
+  function clientCopyOf(exports, data) {
+    var out = { on: false, ready: false, held: 0, withheld: '', line: '' };
+    try {
+      var ex = isObj(exports) ? exports : {}, x = isObj(data) ? data : {};
+      var rp = isObj(x.report) && isObj(x.report.pictures) ? x.report.pictures : {};
+      var cc = isObj(rp.client_copy) ? rp.client_copy : {}, ap = isObj(rp.approval) ? rp.approval : {};
+      var has = function (k) { var v = own(ex, k) ? ex[k] : undefined; return isObj(v) && !!fileName(v.file); };
+      out.ready = has('client_web') || has('client_pptx');
+      out.withheld = cc.same === false && !out.ready && str(cc.withheld).trim() ? str(cc.withheld).trim() : '';
+      out.on = out.ready || !!out.withheld;
+      var n = Number.isInteger(ap.held) && ap.held > 0 ? ap.held : Number.isInteger(cc.held) && cc.held > 0 ? cc.held : 0;
+      out.held = out.on ? n : 0;
+      if (out.on) {
+        out.line = 'Two sets of files. The working copy shows every picture, drafts included, for your team. The client copy carries approved pictures only' +
+          (out.held ? ': ' + (out.held === 1 ? '1 picture is' : out.held + ' pictures are') + ' held back from it until approved.' : '.');
+      }
+    } catch (e) { return { on: false, ready: false, held: 0, withheld: '', line: '' }; }
+    return out;
+  }
+  function clientRows(ex, hostPdf, cc) {
+    var has = function (k) { var v = own(ex, k) ? ex[k] : undefined; return isObj(v) && fileName(v.file) ? fileName(v.file) : ''; };
+    var heldNote = cc.held ? ' · ' + (cc.held === 1 ? '1 picture' : cc.held + ' pictures') + ' held back' : '';
+    return CLIENT_ROWS.map(function (f) {
+      var file = has(f[0]), ready = !!file, note = 'Approved pictures only' + heldNote;
+      if (f[0] === 'client_pdf' && !ready && hostPdf && has('client_web')) { ready = true; note = 'Printed from the client web deck · approved pictures only'; }
+      return { key: f[0], x: f[1], name: f[2] + CLIENT_COPY, action: f[3], ready: ready, file: ready ? file : '', note: ready ? note : 'Not built yet',
+        copy: 'client', why: ready ? '' : (cc.withheld || 'Not built yet: build the deck first') };
+    });
+  }
+
   function exportRows(exports, opts) {
     var ex = isObj(exports) ? exports : {};
     var hostPdf = !!(opts && opts.hostPdf);
     var deck = opts && isObj(opts.deck) ? opts.deck : null, pages = deck ? presented(deck).length : 0;
     var rows = exportRowsOf(ex, hostPdf), why = exportWhy(opts && opts.data);
     rows.forEach(function (r) { r.why = r.ready ? '' : why; });   // package 43: every item that is off says why
-    if (pages) rows.forEach(function (r) { if (r.key === 'pdf' && r.ready) r.scope = 'Presented slides only · ' + (pages === 1 ? '1 page' : pages + ' pages'); });   // the PDF holds the presented story (printPresentedOnly)
+    var cc = clientCopyOf(ex, opts && opts.data);
+    if (cc.on) {   // package 54: drafts are in these files, so they are named the working copy, and the client copy follows them
+      rows.forEach(function (r) { if (r.key !== 'anim') { r.name += WORKING_COPY; r.copy = 'working'; r.copyNote = 'Draft pictures included: for your team, not the client'; } });
+      rows = rows.concat(clientRows(ex, hostPdf, cc));
+    }
+    if (pages) rows.forEach(function (r) { if ((r.key === 'pdf' || r.key === 'client_pdf') && r.ready) r.scope = 'Presented slides only · ' + (pages === 1 ? '1 page' : pages + ' pages'); });   // the PDF holds the presented story (printPresentedOnly)
     if (!deck || !keptOut({ deck: deck })) return rows;
     return rows.concat(WORKING.map(function (f) {
       var v = own(ex, f[0]) ? ex[f[0]] : undefined, file = isObj(v) ? fileName(v.file) : '';
@@ -3625,7 +3671,7 @@ var DeckLogic = (function () {
 
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -6131,13 +6177,13 @@ var DeckBooth = (function () {
     var supply = L.toSupply(s.raw).ids.length, counts = L.sourcedCounts(s.raw);
     var refs = L.sourcesFor(sl, s.evidence).map(function (r) { return '<span data-source>' + esc(r) + '</span>'; }).join('');
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), ax = L.appendixOf(s.deck);
-    var exRows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw });
+    var exRows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw }), ccopy = L.clientCopyOf(s.exports, s.raw);   // package 54: the client copy
     // package 43: no Checked badge beside Not built yet: with nothing built there is nothing checked to claim
     var head = ds ? deckStat(ds) : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
     var unapproved = ds && ds.state === 'open' ? '<div class="u-row u-mb" data-approve-hint><span class="note u-grow">The deck is not approved yet.</span><button class="btn tall" data-go="review">Approve it on Review</button></div>' : '';
     // present-hero (package 46): the slide, its controls (the next slide a small strip beside the progress, then Full screen), the appendix
     // in one line, the notes, then the two shut folds. Their contents (the status card, the Confirm list, the Export card) are as they were.
-    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck }), cl = L.confirmList(s.raw), before = (ds ? deckSide(s, ds) : '') + confirmPanel(s);
+    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw }), cl = L.confirmList(s.raw), before = (ds ? deckSide(s, ds) : '') + confirmPanel(s);
     var nReady = rows.filter(function (r) { return r.ready; }).length;
     var beforeSum = [ds ? ds.word : '', cl.total ? cl.verified + ' of ' + cl.total + ' verified' : ''].filter(Boolean).join(' · ');
     // package 51 (decision 4): the big slide is the engine's real render, the same slide Review's stage draws (mountStage puts it in the
@@ -6161,9 +6207,10 @@ var DeckBooth = (function () {
       (refs ? '<div class="u-row u-mt">' + refs + '</div>' : '') + '</div>' +
       '<div class="pfolds">' + (before ? presentFold('before', 'Before you present', beforeSum, before) : '') +
       presentFold('files', 'Downloads', nReady + ' of ' + rows.length + ' ready', '<div class="frost u-pad"><div class="u-row"><span class="u-strong">Export</span><div class="spacer"></div>' + head + '</div>' +
-      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved + heldLine +
+      '<p class="note u-mb">Same deck, three ways, plus a PDF. A file shows here once it has been built.' + (L.keptOut(s.raw) ? ' The working notes and the coverage are for your team: the client’s files hold the presented slides only.' : '') + '</p>' + unapproved + (ccopy.on ? '<p class="note u-small" data-client-copy>' + esc(ccopy.line) + (pa.held ? ' Approve each on its slide in Review.' : '') + '</p>' : heldLine) +
       exRows.map(function (r) {
-        return '<div class="fmt" data-fmt="' + r.key + '"><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + r.name + '</div><div class="note u-small">' + esc(r.ready ? r.note : r.why || r.note) + '</div>' +
+        return '<div class="fmt" data-fmt="' + r.key + '"' + (r.copy ? ' data-copy="' + r.copy + '"' : '') + '><span class="x" aria-hidden="true">' + r.x + '</span><div class="u-grow"><div class="u-strong">' + esc(r.name) + '</div><div class="note u-small">' + esc(r.ready ? r.note : r.why || r.note) + '</div>' +
+          (r.copyNote && r.ready ? '<div class="note u-small" data-copy-note>' + esc(r.copyNote) + '</div>' : '') +
           (r.scope ? '<div class="note u-small" data-pdf-scope>' + esc(r.scope) + '</div>' : '') + '</div>' +
           '<button class="btn sm u-strong" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + '' + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : '') + '>' + r.action + '</button></div>';
       }).join('') +
@@ -7190,15 +7237,19 @@ var DeckBooth = (function () {
       return out.then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
     }).catch(function (e) { toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
   }
+  // package 54: the client copy's files, by the flat names the engine serves them under (its PDF is printed from its web deck)
+  var CLIENT_FILE = { client_web: 'client_deck.html', client_pptx: 'client_deck.pptx', client_pdf: 'client_deck.html' };
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
     if (WORKING_FILE[key]) { exportWorking(key, s); return; }
     if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs the Napkin host and the deck builder.'); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
-    var base = exportBase(s);
-    toast('Preparing ' + (key === 'pdf' ? 'PDF' : key === 'pptx' ? 'PowerPoint' : 'web deck') + '…');
-    fetchDeckFile(key === 'pptx' ? 'deck.pptx' : 'deck.html').then(function (f) {
+    var client = Object.prototype.hasOwnProperty.call(CLIENT_FILE, key), two = L.clientCopyOf(s.exports, s.raw).on;
+    var base = exportBase(s) + (client ? '-client-copy' : two ? '-working-copy' : '');
+    key = client ? key.replace(/^client_/, '') : key;
+    toast('Preparing ' + (client ? 'the client copy: ' : two ? 'the working copy: ' : '') + (key === 'pdf' ? 'PDF' : key === 'pptx' ? 'PowerPoint' : 'web deck') + '…');
+    fetchDeckFile(client ? CLIENT_FILE['client_' + key] : key === 'pptx' ? 'deck.pptx' : 'deck.html').then(function (f) {
       if (key === 'pptx') {
         // The app frame is sandboxed without allow-downloads, so a blob link here saves nothing in a browser: the file goes through the host's
         // export, as the PDF does (clan.exportDoc: for 'pptx' the third argument is the file's bytes in base64).
@@ -7215,7 +7266,8 @@ var DeckBooth = (function () {
     var s = d();
     if (!L.exportRows(s.exports, { hostPdf: true })[0].ready) return;   // no deck built yet: the shell's own export
     e.preventDefault();
-    exportDeck(e.detail && e.detail.kind === 'html' ? 'web' : 'pdf', s);
+    // package 54: a file saved from the shell's bar is the one most likely sent, so it is the client copy whenever there is one
+    exportDeck((L.clientCopyOf(s.exports, s.raw).ready ? 'client_' : '') + (e.detail && e.detail.kind === 'html' ? 'web' : 'pdf'), s);
   });
   // ── end Export ──
 
