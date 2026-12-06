@@ -593,7 +593,8 @@ body:has(.present.full) #toast{z-index:2147483001}
 .conf.done .what{color:var(--ink2)}
 .sup .hint-line{font-size:12px;color:var(--ink3);margin-top:2px}
 .callout{margin-top:16px;background:var(--warn-bg);border-radius:var(--r-md);padding:12px 14px;font-size:12px;line-height:1.5;color:var(--warn-fg)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .25s}
+/* UX review item 8: the toast sits at the top of the window, opaque and over everything, so it never covers the Downloads row under the slide */
+.toast{position:fixed;left:50%;top:calc(var(--barh) + 16px);bottom:auto;z-index:60;max-width:min(560px,calc(100vw - 32px));transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;line-height:1.45;box-shadow:0 8px 24px -8px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s}
 .toast.on{opacity:1}
 /* ── deck-booth: the Booth, as Brief and Research have it (features/booth.clan; mock panel-v3, B · Full) ──
    The right column of Build and Review is the Booth: its head (Booth, Hide), then what is picked, by kind (a slide, a beat,
@@ -6871,6 +6872,7 @@ var DeckSources = (function () {
     paintParts();   // package 65: the parts take clicks on Review (not in Full screen) and show the person's words
     var sr = STAGE.host.shadowRoot;
     if (PEDIT && !(sr && sr.activeElement === PEDIT.el)) focusEdit();   // the host moved with the page drawn again: the keyboard goes back to the line
+    else if (PFOCUS) stageFocus();   // Esc from a part's or a picture's view: the keyboard back on what was opened
     if (typeof ResizeObserver === 'function') { try { STAGE_RO = new ResizeObserver(fitStage); STAGE_RO.observe(box); } catch (e) { STAGE_RO = null; } }
   }
   if (window.addEventListener) window.addEventListener('resize', function () { try { fitStage(); } catch (e) { /* the scale stays */ } });
@@ -6884,8 +6886,10 @@ var DeckSources = (function () {
   var PEDIT = null, PENDING = { edits: [], rewrites: [] }, RW_SENT = {}, ME = '', editSeq = 0;
   var RW_LIVE = 'Writing a line again needs a live run: this deck is a recorded run.';
   // :host raises these over the shared sheet's .slide{pointer-events:none!important} (an adopted sheet comes after a <style> in the cascade)
-  var PART_CSS = ':host .slide,:host [data-part]{pointer-events:auto!important}[data-part]{cursor:pointer;border-radius:6px;transition:box-shadow .12s}' +
-    '[data-part]:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--ag-base,#515BFF) 45%,transparent)}' +
+  var PART_CSS = ':host .slide,:host [data-part],:host figure[data-slot]{pointer-events:auto!important}[data-part],figure[data-slot]{cursor:pointer;border-radius:6px;transition:box-shadow .12s}' +
+    '[data-part]:hover,figure[data-slot]:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--ag-base,#515BFF) 45%,transparent)}' +
+    '[data-part]:focus-visible,figure[data-slot]:focus-visible{outline:none;box-shadow:0 0 0 6px var(--ag-base,#515BFF)}' +
+    '@media (hover:none){[data-part],figure[data-slot]{box-shadow:0 0 0 2px color-mix(in srgb,var(--ag-base,#515BFF) 30%,transparent)}}' +
     '[data-part][data-psel]{box-shadow:0 0 0 6px var(--ag-base,#515BFF)}' +
     '[data-part][contenteditable]{cursor:text;outline:none;box-shadow:0 0 0 6px var(--ag-base,#515BFF);caret-color:currentColor}' +
     '@media (prefers-reduced-motion:reduce){[data-part]{transition:none}}';
@@ -6948,12 +6952,50 @@ var DeckSources = (function () {
     Array.prototype.forEach.call(r.querySelectorAll('[data-part]'), function (el) {
       var pid = el.getAttribute('data-part');
       if (on && sel && sel.kind === 'part' && sel.id === pid) el.setAttribute('data-psel', ''); else el.removeAttribute('data-psel');
+      if (!(PEDIT && PEDIT.el === el)) keyStop(el, on, partName(raw, el, pid));   // UX review item 10: reachable and named by keyboard
       if ((PEDIT && PEDIT.el === el) || !DB.parsePart(pid) || !textLeaf(el)) return;
       var now = DB.partNow(raw, pid), built = el.getAttribute('data-built');
       if (now.text != null) { if (built == null) el.setAttribute('data-built', el.textContent); if (el.textContent !== now.text) el.textContent = now.text; }
       else if (built != null) { el.textContent = built; el.removeAttribute('data-built'); }
     });
+    try {   // a picture (render_web's figure[data-slot]) is a keyboard stop too, unless it is already one as a part
+      Array.prototype.forEach.call(r.querySelectorAll('figure[data-slot]'), function (el) { if (el.getAttribute('data-part') == null) keyStop(el, on, 'Picture on this slide'); });
+    } catch (e) { /* no pictures on this slide */ }
   }
+  // ── UX review item 10: the big slide by keyboard. On Review the stage host is not inert (paintParts), so a part with tabindex=0 is
+  // reached by Tab inside its shadow root; Enter or Space opens it through the same dispatcher as a click (its composedPath holds the
+  // part), the keyboard goes to the view in the Booth, and Esc brings it back to the part (PFOCUS, after the page is drawn again: the
+  // host is moved into the new stage box, which drops focus). In Full screen the host is inert again, so no part is a stop there. ──
+  var PFOCUS = null;   // a selector inside the stage's shadow root to put the keyboard back on once the page is drawn
+  function keyStop(el, on, name) {
+    try {
+      if (on) { el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.setAttribute('aria-label', name); }
+      else ['tabindex', 'role', 'aria-label'].forEach(function (k) { el.removeAttribute(k); });
+    } catch (e) { /* the part still opens on a click */ }
+  }
+  /** A part's name for a screen reader: what it is and its words ('Headline: Tuesday's tea, but you tried.'). */
+  function partName(raw, el, pid) {
+    var p = DB.parsePart(pid), bp = p ? DB.builtPart(((raw.deck || {}).slides || {})[p.slide], pid) : null, t = elText(el);
+    var what = bp ? bp.label : /figure/i.test(String(el.tagName || '')) || el.getAttribute('data-slot') ? 'Picture' : 'Part';
+    return what + (t ? ': ' + (t.length > 120 ? t.slice(0, 119) + '…' : t) : ' on this slide');
+  }
+  function stageFocus() {
+    var q = PFOCUS, r = stageRoot();
+    PFOCUS = null;
+    if (!q || !r || typeof r.querySelector !== 'function') return;
+    try { var el = r.querySelector(q); if (el && typeof el.focus === 'function') el.focus({ preventScroll: true }); } catch (e) { /* the part is gone */ }
+  }
+  document.addEventListener('keydown', function (e) {
+    var k = e && e.key;
+    if ((k !== 'Enter' && k !== ' ' && k !== 'Spacebar') || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || PEDIT) return;   // writing: Enter is Done
+    var p = onStage(e), t = realTarget(e);
+    if (!p || !partsOn() || !t || typeof t.getAttribute !== 'function' || t.getAttribute('role') !== 'button') return;   // a part that has the keyboard
+    var hit = stageHit(p);
+    if (hit.kind === 'slide') return;
+    if (e.preventDefault) e.preventDefault();
+    stageDispatch(e);
+    if (hit.kind === 'part') boothFocus('[data-booth-view="part"] .pback');   // the picture view puts the keyboard on its own ← Deck
+  });
   function eventPath(e) { return e && typeof e.composedPath === 'function' ? e.composedPath() || [] : []; }
   /** What a key or a click really landed on: inside the big slide's shadow root the event's target is the host, the path's first node is the part. */
   function realTarget(e) { var p = eventPath(e); return p[0] || (e && e.target) || null; }
@@ -7295,7 +7337,8 @@ var DeckSources = (function () {
     // its own view with a way back, a slide's tools under a slide. The slide's evidence and checks sit under the big slide, in its own panel.
     var bm = boothSel('review', s, null);
     var picPart = picPartSync(id);   // package 66: a clicked picture is the Booth's view, with the same controls the slide's tools had
-    var panel = picPart ? picturePartView(s, id, ids) : bm ? (bm.kind === 'slide' ? slideView(s, bm.id) + slideTools(s, id) : boothView(bm, s, 'review')) : reviewWhole(s, ds, ids);   // package 67: a slide is its own view
+    var picks = L.stageView(id, thumbOk() && STAGE_BAD !== THUMBS ? THUMBS : null).kind === 'real';
+    var panel = picPart ? picturePartView(s, id, ids) : bm ? (bm.kind === 'slide' ? slideView(s, bm.id) + slideTools(s, id) : boothView(bm, s, 'review')) : reviewWhole(s, ds, ids, picks);   // package 67: a slide is its own view
     if (!picPart && bm && (bm.kind === 'slide' || bm.kind === 'part')) panel += updateFoot(s);   // the whole deck's Update the files, one line at the foot
     // deck-big-slide: the stage draws the engine's own slide (mountStage fills the box after the page is drawn); with no deck.html, or no
     // section for this slide in it, the text slide Review always drew. Over it one toolbar and one thin line; under it the notes strip.
@@ -7304,7 +7347,7 @@ var DeckSources = (function () {
     var draftChip = picDraftOn(L.pictureApprovals(s.raw), id) ? '<span class="pv-draft" data-pic-draft title="A picture on this slide is not approved yet: it stays out of the client file. Approve it in the Booth.">Draft picture</span>' : '';
     var s1 = real ? null : slideHtml(id, s, n, ids.length);
     var stage = real
-      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" data-parts role="img" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
+      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" data-parts role="group" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
           (chg[id] ? chgChip() : '') + '</div>'
       : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + draftChip + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
@@ -7329,7 +7372,7 @@ var DeckSources = (function () {
    * Needs you (L.needsYou: the engine's top eight with More, or the open lines, each once; each opens in the Booth), Approve the deck with
    * its reason, then short folds: what was checked, To supply (the cards), To verify (the confirm list), Held back, then History.
    */
-  function reviewWhole(s, ds, ids) {
+  function reviewWhole(s, ds, ids, picks) {   // picks: the engine's own slide is on the stage, so its lines, figures and pictures take a click
     var ny = L.needsYou(s.raw), st = L.deckStatus(s.run);
     var button, why;
     if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = st.key === 'signoff' ? 'The deck can be approved once it is built and checked. First, the sign-off on Build waits for you.' : 'The deck can be approved once it is built and checked.'; }
@@ -7346,7 +7389,7 @@ var DeckSources = (function () {
       held && held.reserve.length ? bFold('data-held', 'Held back', String(held.reserve.length), bnote('Kept beside the deck with their sources, not presented.') + heldLimit(s) +
         held.reserve.map(function (x) { return heldRow(s, x.ref, x.label, x.note); }).join('')) : '',
       picLine(), L.pictureApprovals(s.raw).held && ny.total ? '' : picApprovalLine(s), picLimitLine(s), noPicsLine(s), historyFold(s),   // package 53: once all are approved, the line still says so
-      bHint('Pick a slide in the rail, a check under the slide, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
+      bHint(picks ? 'Click any line, figure or picture on the slide to work on it. Double-click a line to write.' : 'Pick a slide in the rail, a check under the slide, or a line that needs you. What it says, where it came from and what it needs from you show here.')]);
   }
   // ── Update the files (owner, 2026-12-06): a hand edit shows on the slide at once, but the PowerPoint, the web deck and the client copy are
   // the last build's. Only while the person has changes newer than that build (DeckSlide.unbuilt), the whole-deck Booth says how many with
@@ -7845,9 +7888,9 @@ var DeckSources = (function () {
     if (t && (t.isContentEditable || (typeof t.closest === 'function' && t.closest('input,textarea,select,[contenteditable],dialog[open]')))) return;
     if (k === 'Escape') {   // back one step: a part or a picture to its slide (packages 65, 66), anything else to the whole view
       if (view.prov) { e.preventDefault(); provClose(); return; }   // package 68: where a source came from closes first
-      if (scr === 'review' && view.picPart) { e.preventDefault(); picPartClose(); view.sel = view.slide ? 'slide:' + view.slide : null; render(); return; }
+      if (scr === 'review' && view.picPart) { e.preventDefault(); var slot = view.pic && view.pic.slot; picPartClose(); view.sel = view.slide ? 'slide:' + view.slide : null; if (slot) PFOCUS = 'figure[data-slot="' + slot + '"]'; render(); return; }
       var bp = view.sel && DB.refFor(scr, view.sel);
-      if (bp) { e.preventDefault(); view.sel = bp.kind === 'part' ? 'slide:' + bp.slide : null; render(); }
+      if (bp) { e.preventDefault(); view.sel = bp.kind === 'part' ? 'slide:' + bp.slide : null; if (bp.kind === 'part' && scr === 'review') PFOCUS = '[data-part="' + bp.id + '"]'; render(); }
       return;
     }
     var ae = document.activeElement, inBooth = !!(ae && typeof ae.closest === 'function' && ae.closest('#booth')), onEdge = !!(ae && ae.id === 'boothEdge');

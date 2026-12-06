@@ -5981,7 +5981,7 @@ test('deck-big-slide: Review draws the picked slide as the engine draws it, in a
   await new Promise(r => setTimeout(r, 10))
   const h = p.m.app.innerHTML, cur = /data-slide="(\w+)" aria-current="true"/.exec(h)![1], n = String(ids.indexOf(cur) + 1).padStart(2, '0')
   assert.ok(h.includes('<section class="stagecol" style="--ar:1.7778"><div class="u-row rhead">'), 'the deck’s shape goes to the slide column')
-  assert.match(h, new RegExp(`<div id="rstage" class="rstage" data-stage="${cur}" data-parts role="img" aria-label="Slide ${n}: [^"]+"></div>`), 'the stage names the slide it shows; its parts take clicks (package 65)')
+  assert.match(h, new RegExp(`<div id="rstage" class="rstage" data-stage="${cur}" data-parts role="group" aria-label="Slide ${n}: [^"]+"></div>`), 'the stage names the slide it shows; its parts take clicks (package 65) and are buttons inside a group, not hidden in an img')
   assert.equal(h.includes('id="rslide"'), false, 'not the text slide')
   const host = p.stage.kids.at(-1)!
   assert.ok(host.shadowRoot!.innerHTML.startsWith('<section class="slide cur still t-') && host.shadowRoot!.innerHTML.includes(`id="${cur}"`), 'the engine’s own slide, in its shadow root')
@@ -7539,6 +7539,46 @@ test('UX review 9: one crumb style, the slide view’s cards at the line view’
   const c = DS.cardOf(d, 'prompt:2')
   assert.equal(c.title, '“Tuesday tea should feel like a…”')
   assert.equal(DS.cardOf(d, 'prompt:1').title, '“A deck for Larkfield Teas”')
+})
+
+test('UX review 7 and 10: the whole-deck Booth says the slide’s parts can be picked; each part is a named keyboard stop that Enter opens and Esc returns to', async () => {
+  const t = await partPage()
+  // item 7: Brief's hint, at the foot of the whole-deck Booth, when the engine's own slide is on the stage (a double-click writes a line)
+  assert.ok(boothBody(t.h()).endsWith('<p class="bhint" data-booth-hint>Click any line, figure or picture on the slide to work on it. Double-click a line to write.</p></div>'), boothBody(t.h()).slice(-300))
+  assert.match(html, /document\.addEventListener\('dblclick', function \(e\) \{\n {4}var p = onStage\(e\), el = p && partsOn\(\) \? partIn\(p\) : null/, 'double-click to write is real: it starts writing the line in place')
+  // the affordance is seen on hover, on keyboard focus, and (no hover on a touch screen) as a quiet outline
+  assert.match(html, /\[data-part\]:focus-visible,figure\[data-slot\]:focus-visible\{outline:none;box-shadow:0 0 0 6px/)
+  assert.match(html, /@media \(hover:none\)\{\[data-part\],figure\[data-slot\]\{box-shadow:0 0 0 2px/)
+  // item 10: a keyboard stop with a role and a name, on Review only (the test's part joins the stage after its first drawing: draw again)
+  t.p.m.fire('clan:dataupdated', {})
+  assert.deepEqual([t.attrs.tabindex, t.attrs.role, t.attrs['aria-label']], ['0', 'button', 'Line: The Irish relish that makes Tuesday’s tea taste like you tried.'.replace('’', "'")])
+  assert.match(t.h(), /<div id="rstage" class="rstage" data-stage="s04" data-parts role="group" aria-label="Slide 04: /, 'a group of buttons, not an img that hides them')
+  // Enter (or Space) on the part opens its view, through the same dispatcher as a click
+  const onPart = { composedPath: () => [t.el, t.host] }
+  t.p.m.key('Enter', t.host as unknown as Record<string, unknown>, onPart)
+  assert.equal(boothViewOf(t.h())?.[1], 'part', 'Enter opens the part view')
+  // Esc goes back one step and puts the keyboard back on the part
+  const was = t.el.focused
+  t.p.m.key('Escape', {})
+  assert.equal(boothViewOf(t.h())?.[1], 'slide')
+  assert.ok(t.el.focused > was, 'focus returns to the part')
+  t.p.m.key(' ', t.host as unknown as Record<string, unknown>, onPart)
+  assert.equal(boothViewOf(t.h())?.[1], 'part', 'Space too')
+  // while a line is being written, Enter is Done, not a second open
+  t.p.m.click({ partEdit: 's04.b0' })
+  assert.equal(t.attrs.role, 'textbox')
+  t.el.textContent = 'Written by keyboard.'
+  t.p.m.key('Enter', t.host as unknown as Record<string, unknown>, { ...onPart, stopPropagation() {} })
+  assert.equal(edits65(t.p.m.writes.at(-1)!).at(-1)!.after, 'Written by keyboard.')
+  assert.equal(t.attrs.role, 'button', 'a button again once written')
+  // Full screen: a picture, no stops
+  t.p.m.click({ act: 'fullscreen' })
+  assert.deepEqual([t.attrs.tabindex, t.attrs.role], [undefined, undefined])
+})
+
+test('UX review 8: the toast sits above the fold, opaque, never over the Downloads row under the slide', () => {
+  assert.match(css, /\.toast\{position:fixed;left:50%;top:calc\(var\(--barh\) \+ 16px\);bottom:auto;z-index:60;[^}]*background:var\(--ink\);color:var\(--paper\)/)
+  assert.doesNotMatch(css, /\.toast\{[^}]*bottom:24px/)
 })
 
 test('package 65: Write it again asks the Deck agent with a note; the answer lands as a rewrite entry once; a refusal is said in words', async () => {
