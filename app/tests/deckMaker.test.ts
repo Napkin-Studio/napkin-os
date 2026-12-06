@@ -2716,7 +2716,7 @@ test('Present: a deck whose files the engine no longer holds says Build deck on 
   await new Promise(r => setTimeout(r, 20))
   assert.match(m.toastEl.textContent, /Export failed/)
   assert.match(m.toastEl.textContent, /Build deck on Start/)
-  assert.match(m.toastEl.textContent, /nothing already paid for is paid again/)
+  assert.match(m.toastEl.textContent, /the finished steps are kept, so only the files are made again/)
 })
 
 test('Present: an export click fetches the file from the engine, the web deck and the PDF go to the host export; a run not yet done keeps the old Checked chip', async () => {
@@ -4739,9 +4739,9 @@ test('pictures: the panel view lists the versions, the proposal and the other pi
   assert.deepEqual(plain(p.library.map((x: { key: string }) => x.key)), ['img_4038500d6db6'], 'never the slot\'s own picture')
   assert.equal(Lp.picturePanel(v, 's09.picture'), null)
   const t = Lp.pictureTray(p, 'change', 'Make the light warmer', 'parts')
-  assert.equal(t.model, 'Gemini 3 Pro on Runway')
+  assert.equal(t.model, 'The picture tool', 'what it goes to, in agency words: no vendor or model name (Review D)')
   assert.deepEqual(plain(t.items.map((x: { what: string }) => x.what)), ['This picture (v1)', 'Your words', '2 reference frames'])
-  assert.equal(Lp.pictureTray(p, 'final').model, 'Magnific Precision Upscaler v2 on Runway')
+  assert.equal(Lp.pictureTray(p, 'final').model, 'The picture tool, at twice the size')
   assert.doesNotMatch(JSON.stringify([t, Lp.pictureTray(p, 'try_again'), Lp.pictureTray(p, 'final')]), /\$|credit|USD/i)
 })
 
@@ -4771,7 +4771,7 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
     assert.ok(panel.includes(w), w)
   assert.doesNotMatch(panel.replace(/data:image[^"]+/g, ''), /\$\d/, 'no price on any button (owner, 2026-10-13)')
   m.click({ pictray: 'final' })
-  assert.match(m.app.innerHTML, /data-pic-tray[\s\S]*Magnific Precision Upscaler v2 on Runway[\s\S]*Cancel/)
+  assert.match(m.app.innerHTML, /data-pic-tray[\s\S]*The picture tool, at twice the size[\s\S]*Cancel/)
   m.click({ pictraycancel: '1' })
   assert.doesNotMatch(m.app.innerHTML, /data-pic-tray/)
   m.click({ picact: 'apply', picver: '2' })
@@ -6391,7 +6391,7 @@ test('the PDF the host prints holds the presented slides only: the slides from t
 
 test('picture limit: stopped at $2.00 offers the one-time raise to $3.00; the raise is a recorded decision; after it a line records it', async () => {
   const stopped = { report: { pictures: { slots: 4, drawn: 2, made: 2, short: ['s03.picture'], spent_usd: 1.96, cap_usd: 2, raise_offer: { from_usd: 2, to_usd: 3 } } } }
-  assert.deepEqual(plain(L.pictureLimit(stopped)), { state: 'offer', from: 2, to: 3, usd: 1, line: 'Pictures stopped at $2.00.', button: 'Raise the limit to $3.00 (one time)' })
+  assert.deepEqual(plain(L.pictureLimit(stopped)), { state: 'offer', from: 2, to: 3, usd: 1, line: 'Pictures stopped at this deck’s limit.', button: 'Allow more pictures (one time)' }, 'no price anywhere people read (Review D, blocker 1)')
   // no offer from the engine, or one past the $3.00 ceiling or by more than $1.00: nothing to raise
   for (const o of [undefined, null, { from_usd: 2, to_usd: 3.5 }, { from_usd: 1, to_usd: 2.5 }, { from_usd: 2, to_usd: 2 }, { from_usd: 'x', to_usd: 3 }])
     assert.equal(L.pictureLimit({ report: { pictures: { raise_offer: o } } }), null, JSON.stringify(o))
@@ -6401,29 +6401,29 @@ test('picture limit: stopped at $2.00 offers the one-time raise to $3.00; the ra
   assert.equal(L.pictureLimitPatch(stopped, 'You', 't'), null, 'the engine records a person: human:<id>')
   // raised: the control is gone. Before the next build records it, the person's raise is the line; after, the engine's
   const asked = { ...stopped, run: { state: 'done', stages: [], gate: null, approvals: {}, picture_cap_raise: { by: 'human:ann', at: 't', usd: 1, from_usd: 2, to_usd: 3 } } }
-  assert.deepEqual(plain(L.pictureLimit(asked)), { state: 'raised', line: 'Picture limit raised once, from $2.00 to $3.00. The deck builds again to make the pictures still missing.' })
+  assert.deepEqual(plain(L.pictureLimit(asked)), { state: 'raised', line: 'More pictures allowed, once. The deck builds again to make the pictures still missing.' })
   assert.equal(L.pictureLimitPatch(asked, 'human:ann', 't2'), null, 'one raise per deck')
   const recorded = { ...asked, report: { pictures: { cap_usd: 3, cap_raise: { by: 'human:ann', at: '2026-12-06T10:00:00Z', usd: 1, from_usd: 2, to_usd: 3 },
     cap_raise_line: 'Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-06' } } }
-  assert.deepEqual(plain(L.pictureLimit(recorded)), { state: 'raised', line: 'Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-06.' })
+  assert.deepEqual(plain(L.pictureLimit(recorded)), { state: 'raised', line: 'Picture limit raised once, by ann on 2026-12-06.' }, 'the engine’s line, without its amounts')
   const refused = { ...asked, report: { pictures: { cap_raise: { usd: 0, refused: "Not raised: $2.50 plus $1.00 would pass this deck's ceiling of $3.00" } } } }
   assert.equal(L.pictureLimit(refused)!.state, 'refused')
   // the Booth on Review: the offer with its button, then the line and no button
   const m = mount(keptData(stopped), undefined, {}, { me: { actor: 'human:ann', id: 'ann', name: 'Ann' } })
   const h = boothBody(m.app.innerHTML)
-  assert.ok(h.includes('<div class="callout" data-pic-limit><p class="note u-small">Pictures stopped at $2.00.</p><button type="button" class="btn sm dark" data-pic-raise="1">Raise the limit to $3.00 (one time)</button></div>'), h)
+  assert.ok(h.includes('<div class="callout" data-pic-limit><p class="note u-small">Pictures stopped at this deck’s limit.</p><button type="button" class="btn sm dark" data-pic-raise="1">Allow more pictures (one time)</button></div>'), h)
   m.click({ picRaise: '1' })
   await new Promise(r => setTimeout(r, 0))
-  const w = m.writes.find(x => x.action === 'raise picture limit')
+  const w = m.writes.find(x => x.action === 'allow more pictures')
   assert.ok(w, 'the raise is written as the person\'s decision')
   const cr = (w!.obj as { run: { picture_cap_raise: Record<string, unknown> } }).run.picture_cap_raise
   assert.deepEqual(plain({ ...cr, at: 't' }), { by: 'human:ann', at: 't', usd: 1, from_usd: 2, to_usd: 3 })
   const after = boothBody(mount(keptData(recorded)).app.innerHTML)
   assert.equal(after.includes('data-pic-raise'), false)
-  assert.ok(after.includes('<p class="note u-small" data-pic-limit-line>Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-06.</p>'))
+  assert.ok(after.includes('<p class="note u-small" data-pic-limit-line>Picture limit raised once, by ann on 2026-12-06.</p>'))
   const pending = boothBody(mount(keptData(asked)).app.innerHTML)
   assert.equal(pending.includes('data-pic-raise'), false)
-  assert.ok(pending.includes('data-pic-limit-line>Picture limit raised once, from $2.00 to $3.00. The deck builds again'))
+  assert.ok(pending.includes('data-pic-limit-line>More pictures allowed, once. The deck builds again'))
   assert.equal(boothBody(mount(keptData()).app.innerHTML).includes('data-pic-limit'), false)
 })
 
