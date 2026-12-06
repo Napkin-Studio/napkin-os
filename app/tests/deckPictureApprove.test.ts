@@ -289,8 +289,9 @@ test('a Needs you picture line and a press on the slide open the Booth\'s slide 
   assert.ok(frameOf(b, 's02.picture_2').includes('data-picapprove="s02.picture_2"'))
   // opening a picture on the slide makes its row the current one
   m.click({ picopen: 's02.picture_2' })
-  assert.ok(frameOf(booth(m.app.innerHTML), 's02.picture_2').includes('aria-current="true"'), 'the picture opened on the slide is the current row')
-  assert.equal(frameOf(booth(m.app.innerHTML), 's02.picture').includes('aria-current'), false)
+  assert.ok(booth(m.app.innerHTML).includes('data-pic-part="s02.picture_2"'), 'package 66: the picture opened is the Booth\'s own view')
+  assert.equal(booth(m.app.innerHTML).includes('data-pic-part="s02.picture"'), false)
+  assert.ok(booth(m.app.innerHTML).includes('data-picapprove="s02.picture_2"'), 'Approve stays in place, in the picture\'s view')
   // a slide with no picture has no block
   const plainDeck = doc()
   delete plainDeck.deck.slides.s03.slots
