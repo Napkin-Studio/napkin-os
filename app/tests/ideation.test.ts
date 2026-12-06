@@ -269,6 +269,13 @@ test('the board of cards: each insight heads the cards that grew from it, the ro
   }
   const sm = Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards, insights: many, size: 's' }), lg = Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards, insights: many, size: 'l' })
   assert.ok(lg.size.w > sm.size.w && lg.size.h > sm.size.h && lg.cols < sm.cols, 'large cards are bigger, so fewer to a row')
+  // Zoomed out, the board is laid out wider (more columns), so Fit all fills the screen rather than leaving a strip; it is at most 100%.
+  const fit = Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards, insights: many, size: 'm', fit: true })
+  assert.ok(fit.scale < 1 && fit.scale >= 0.3, `Fit all zooms out: ${fit.scale}`)
+  assert.ok((fit.H) * fit.scale <= 830 + 1, 'and the whole board fits the screen')
+  assert.ok(fit.cols > Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards, insights: many, size: 'm' }).cols, 'with more columns than at 100%')
+  const few = Lay.plan({ mode: 'cards', vw: 1098, vh: 830, items: cards.slice(0, 3), insights: many.slice(0, 2), size: 'm', fit: true })
+  assert.equal(few.scale, 1, 'a board that fits already stays at 100%')
 })
 
 test('card size and zoom in the slim row: S, M, L kept on the board; the board of cards scrolls in its view', () => {
@@ -382,7 +389,7 @@ test('a drop never overlaps a card, the brief, the research or an insight, and s
   }
   // Let go somewhere clear: it stays exactly there.
   const d = doc(FIX.ideas), items = itemsOf(d), P = Lay.plan({ mode: 'cards', vw: 1440 - 316 - 26, vh: 900 - 70, items, insights: insOf(d) })
-  const cw = P.size.w, ch = P.size.h
+  const cw = P.cards[items[0].id].w, ch = P.cards[items[0].id].h
   const free = { x: Math.round(P.W - cw - 20), y: Math.round(P.H - ch - 40) }
   assert.ok(!Object.values(P.cards).some(c => meets({ ...free, w: cw, h: ch }, c)), 'the corner is clear in this fixture')
   eq(Lay.drop(P, items[0].id, free), free)
