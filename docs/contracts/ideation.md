@@ -107,6 +107,7 @@ differently, it records `action: propose` with `proposed_value` instead; the app
 | `build_campaigns` | — | Opus 5.5 per theme + Sonnet checks | `territories`, `run`; then develop runs |
 | `more`, `push`, `rerank_routes` | as Territories | as Territories | as Territories |
 | quick steps | as Territories (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`, `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) | — | as Territories |
+| Make pictures | `frames` (`ids`, `card_id?`, `ok?`, `retry_*?`), `frames_approve` / `frames_leave` (`keys[]`), `frames_material` (`origin`), `frames_status`; `by` a named person (middleware-api §13a) | one Claude plan call, then Runway, behind the cost card and `NAPKIN_TERRITORY_IMAGES=1` | frames on the campaign's `pictures`, the files as `assets_put` |
 
 "Same way" is the agent that wrote the card (`core` for a person's card); "Opposite" is `opposite`; "Next door" is
 `adjacent`; "Challenge" (`rival`) is `review`; own words without a shortcut and combine are `core`.

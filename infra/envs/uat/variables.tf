@@ -171,9 +171,9 @@ variable "territory_enabled" {
 }
 
 variable "territory_images" {
-  description = "Territories makes pictures (Runway frames for the greenlit routes) on UAT: NAPKIN_TERRITORY_IMAGES=1, a cap of USD 2.00 per document, and the Runway key as RUNWAYML_API_SECRET on the middleware (owner, 2026-11-26: on, $2 per document). Off until the frames reach the document's pictures in the browser (features/territories-cloud.clan open question)."
+  description = "Ideation's Make pictures (run_ideation's frames steps; Runway frames for the greenlit campaigns) on UAT: NAPKIN_TERRITORY_IMAGES=1, a cap of USD 2.00 per document, and the Runway key as RUNWAYML_API_SECRET on the middleware. The owner, 2026-11-26: on, $2 per document; 2026-12-06: turn it on for Ideation (features/ideation-pictures.clan). Set false to roll back."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "deck_images" {
