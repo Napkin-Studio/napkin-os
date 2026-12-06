@@ -377,7 +377,15 @@
     "gate_3"
    ],
    "applied": 0
-  }
+  },
+  "needs_you": [
+   {
+    "kind": "check",
+    "text": "The likely barrier to trial is uncertainty about what the drink is, not dislike of it. This must be tested.: headline not supported: Evidence says nothing on audience perception or barriers; insight and competitor fields are missing. Only the trial goal is supported. The barrier is pure hypothesis.",
+    "slide": "s13",
+    "check": "claim_fit"
+   }
+  ]
  },
  "requirements": {
   "R1": {
