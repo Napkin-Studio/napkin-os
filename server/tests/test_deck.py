@@ -457,7 +457,7 @@ def test_a_deck_spun_off_from_production_sends_the_carried_project_and_its_confi
 
 
 def test_a_deck_spun_off_from_territories_sends_the_carried_document_whole(deck, monkeypatch):
-    """territories-spinoff-out-deck: the host sends the Territories document beside the upstream index (clan.territories_upstream, or in data.upstream);
+    """territories-spinoff-out-deck: the host sends the Territories-shaped document (an Ideation board, or one made by Territories before it was removed) beside the upstream index (clan.territories_upstream, or in data.upstream);
     the engine gets it whole as territories_upstream, and the Confidential marks read inside it. No other upstream entry is taken for it."""
     from napkin.handlers import build_deck as bd
     terr = {"title": "Linea", "crew": [], "territories": [{"id": "t_a", "name": "Already Started"}], "greenlit": [{"territory_id": "t_a", "by": "Shrey"}],

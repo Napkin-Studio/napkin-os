@@ -1,16 +1,14 @@
-"""The Territories run log record (features/territories-telemetry): it equals the ledger, holds no client text, and a cancelled or resumed
-step is logged honestly with nothing counted twice. The real middleware and runner, a stand-in model; no paid call."""
-import copy
+"""The run log record of a run_ideation step (built for Territories, features/territories-telemetry; Ideation's since
+features/territories-removal.clan): it equals the ledger, holds no client text, and a cancelled or resumed step is logged honestly with nothing
+counted twice. The real middleware and runner, a stand-in model; no paid call."""
 import json
-import sys
 import time
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "engine"))
-sys.path.append(str(ROOT / "engine" / "territory" / "tests"))
+from test_ideation import FACTS, FINDINGS, IdeaHost, state, step   # noqa: E402
+from test_ideation_routes import Held, srv                         # noqa: E402,F401
 
 from territory import runner, spend as sp                          # noqa: E402
 
@@ -18,13 +16,12 @@ from napkin import runlog                                           # noqa: E402
 from napkin.territories import job as tjob, telemetry               # noqa: E402
 
 from test_brief import DOC, post                                    # noqa: E402
-from test_territories import (Held, SCHEMA, UPSTREAM, FACTS, FINDINGS, TerritoriesHost, approve_pick, at_pick, step, terr)  # noqa: E402,F401
 
 
 @pytest.fixture(autouse=True)
-def priced(terr, monkeypatch):
+def priced(srv, monkeypatch):
     """The stand-in model reports tokens, so the ledger prices each call (a model that reports none costs nothing, which proves nothing)."""
-    inner = terr.model_calls
+    inner = srv.model_calls
 
     def call(stage, system, user):
         obj, u = inner(stage, system, user)
@@ -43,7 +40,7 @@ def logs(tmp_path):
 
 def records(d: Path):
     out = []
-    for f in sorted(d.rglob("run_territories-*.jsonl")):
+    for f in sorted(d.rglob("run_ideation-*.jsonl")):
         for line in f.read_text().splitlines():
             r = json.loads(line)
             if r.get("ev") == "note" and r.get("what") == telemetry.WHAT:
@@ -55,25 +52,28 @@ def ledger_total(tmp_path, doc=DOC):
     return sp.Spend(store=runner.Store.for_doc(doc, tmp_path / "territory").spend_path).total()
 
 
-def test_the_record_equals_the_ledger_and_the_outcome_is_counted(terr, logs, tmp_path):
-    host = at_pick(terr)
-    approve_pick(host)
-    step(terr, host)
+def a_route(host):
+    return next(t["id"] for t in host.data["territories"] if t["status"] == "live" and t["state"] == "developed")
+
+
+def test_the_record_equals_the_ledger_and_the_outcome_is_counted(srv, logs, tmp_path):
+    host = IdeaHost(state("data"))
+    step(srv, host, "more", territory_id=a_route(host), by="Aoife")
+    step(srv, host, "rerank_routes", by="Aoife")
     first, second = records(logs)
-    assert first["step"] == "run" and first["held_at"] == "pick" and second["held_at"] == "greenlight"
-    assert second["spend"]["usd"] > 0 and second["paid_calls"] == sum(b["calls"] for b in second["spend"]["by_provider"].values())
+    assert first["step"] == "more" and second["step"] == "rerank_routes"
+    for r in (first, second):
+        assert r["spend"]["usd"] > 0 and r["paid_calls"] == sum(b["calls"] for b in r["spend"]["by_provider"].values())
+        assert sum(b["usd"] for b in r["spend"]["by_stage"].values()) == pytest.approx(r["spend"]["usd"])
+        assert all(s["secs"] is not None for s in r["stages"]) and "error_kind" not in r
     total = ledger_total(tmp_path)
     assert round(first["spend"]["usd"] + second["spend"]["usd"], 6) == total == second["ledger"]["usd"]
-    assert sum(b["usd"] for b in second["spend"]["by_stage"].values()) == pytest.approx(second["spend"]["usd"])
-    assert second["outcome"]["routes"] > 0 and second["outcome"]["developed"] > 0 and second["outcome"]["greenlit"] == 0
-    assert {s["stage"] for s in second["stages"]} >= {"explore", "develop"} and all(s["secs"] is not None for s in second["stages"])
-    assert "error_kind" not in second
+    assert second["outcome"]["routes"] > 0 and second["outcome"]["developed"] > 0 and second["outcome"]["greenlit"] == len(host.data["greenlit"])
 
 
-def test_no_client_text_in_the_record(terr, logs):
-    host = at_pick(terr)
-    approve_pick(host)
-    step(terr, host)
+def test_no_client_text_in_the_record(srv, logs):
+    host = IdeaHost(state("data"))
+    step(srv, host, "more", territory_id=a_route(host), by="Aoife")
     words = set()
 
     def walk(x):
@@ -83,65 +83,64 @@ def test_no_client_text_in_the_record(terr, logs):
             [walk(v) for v in x.values()]
         elif isinstance(x, list):
             [walk(v) for v in x]
-    walk(UPSTREAM), walk(FACTS), walk(FINDINGS), walk(host.data.get("territories")), walk(host.data.get("focus"))
+    walk(state("data")["upstream"]), walk(FACTS), walk(FINDINGS), walk(host.data.get("territories")), walk(host.data.get("focus"))
     text = "\n".join(json.dumps(r, ensure_ascii=False) for r in records(logs))
     assert text and not [w for w in words if w in text]
     for r in records(logs):
         assert not set(r) & runlog.STDOUT_DROPS
 
 
-def test_a_cancelled_step_is_logged_cancelled_and_the_resume_counts_only_its_own_calls(terr, logs, tmp_path, monkeypatch, priced):
+def test_a_cancelled_step_is_logged_cancelled_and_the_next_counts_only_its_own_calls(srv, logs, tmp_path, monkeypatch, priced):
     held = Held(priced)
     monkeypatch.setattr(tjob, "make_llm", lambda: held)
-    host = TerritoriesHost(data=copy.deepcopy(UPSTREAM), schema=SCHEMA)
-    st, first = post(terr, "run_territories", {}, host.clan())
+    host = IdeaHost(state("data"))
+    tid = a_route(host)
+    st, first = post(srv, "run_ideation", {"step": "more", "territory_id": tid, "by": "Aoife"}, host.clan())
     assert held.entered.wait(10)
-    post(terr, "cancel_job", {"job_id": first["job"]["id"]}, host.clan())
+    post(srv, "cancel_job", {"job_id": first["job"]["id"]}, host.clan())
     held.go.set()
     for _ in range(200):
         if records(logs):
             break
         time.sleep(0.05)
     monkeypatch.setattr(tjob, "make_llm", lambda: priced)
-    step(terr, host)
+    step(srv, host, "more", territory_id=tid, by="Aoife")
     a, b = records(logs)
     assert a["state"] == "cancelled" and a["cancelled"] and a["error_kind"] == "stopped"
-    assert a["spend"]["usd"] == ledger_total(tmp_path) - b["spend"]["usd"], "the call on the wire was paid once, in the cancelled step"
-    assert b["spend"]["usd"] == 0 and b["paid_calls"] == 0 and b["reused"] >= 1, "the resume read it and paid nothing"
+    assert round(a["spend"]["usd"] + b["spend"]["usd"], 6) == round(ledger_total(tmp_path), 6), "each call on the wire was paid once, in one step"
     assert b["ledger"]["usd"] == ledger_total(tmp_path)
 
 
-def test_a_cap_stop_and_a_failure_are_logged(terr, logs, monkeypatch):
+def test_a_cap_stop_and_a_failure_are_logged(srv, logs, monkeypatch):
     monkeypatch.setenv(sp.ENV_CAP, "0.00001")
-    host = TerritoriesHost(data=copy.deepcopy(UPSTREAM), schema=SCHEMA)
-    step(terr, host)
+    host = IdeaHost(state("data"))
+    step(srv, host, "more", territory_id=a_route(host), by="Aoife")
     r, = records(logs)
     assert r["cap_stops"] == {"claude": 1} and r["error_kind"] == "cap" and r["paid_calls"] == 0 and r["spend"]["usd"] == 0
     monkeypatch.delenv(sp.ENV_CAP)
 
-    def boom(doc, **kw):
+    def boom(doc, *a, **kw):
         raise RuntimeError("secret client words")
-    monkeypatch.setattr(runner, "run", boom)
-    host2 = TerritoriesHost(data=copy.deepcopy(UPSTREAM), schema=SCHEMA)
-    step(terr, host2)
+    monkeypatch.setattr(runner, "more", boom)
+    host2 = IdeaHost(state("data"))
+    step(srv, host2, "more", territory_id=a_route(host2), by="Aoife")
     last = records(logs)[-1]
     assert last["state"] == "failed" and last["error_kind"] == "failed" and "secret" not in json.dumps(last)
 
 
-def test_a_quick_move_is_logged_with_no_spend_and_the_report_reads_it(terr, logs, tmp_path):
-    host = at_pick(terr)
-    approve_pick(host)
-    step(terr, host)
-    rid = next(t["id"] for t in host.data["territories"] if t.get("status") == "live")
-    step(terr, host, "greenlight_route", territory_id=rid, by="Shrey")
+def test_a_quick_move_is_logged_with_no_spend_and_the_report_reads_it(srv, logs, tmp_path):
+    d = state("data")
+    d["greenlit"], d["sends"] = [], []
+    host = IdeaHost(d)
+    step(srv, host, "greenlight_route", territory_id=a_route(host), by="Aoife")
     last = records(logs)[-1]
     assert last["step"] == "greenlight_route" and last["spend"]["usd"] == 0 and last["outcome"]["greenlit"] == 1
     out = telemetry.report(logs)
     assert "greenlight_route" in out and "routes/developed/greenlit/sent" in out
 
 
-def test_a_log_that_cannot_be_written_never_stops_the_run(terr, logs, monkeypatch):
+def test_a_log_that_cannot_be_written_never_stops_the_run(srv, logs, monkeypatch):
     monkeypatch.setattr(telemetry, "build", lambda *a, **k: 1 / 0)
-    host = TerritoriesHost(data=copy.deepcopy(UPSTREAM), schema=SCHEMA)
-    replies = step(terr, host)
+    host = IdeaHost(state("data"))
+    replies = step(srv, host, "more", territory_id=a_route(host), by="Aoife")
     assert replies[-1]["job"]["state"] == "done"

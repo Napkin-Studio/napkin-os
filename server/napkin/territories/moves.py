@@ -1,4 +1,4 @@
-"""The person's quick moves on a Territories document: no model, so they run inside the request and answer at once.
+"""The person's quick moves on an Ideation document's routes (Territories' shape): no model, so they run inside the request and answer at once.
 
 Each takes the document as the job read it and the carried members, and returns a ``runner.Result``-shaped ``(doc, refusals, note)``: the
 document after the move, what was refused in words (an empty list when it went through), and a sentence about what was done. The rules are
