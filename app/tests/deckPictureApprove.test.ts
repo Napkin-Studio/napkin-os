@@ -135,21 +135,22 @@ function mount(data: Fx, opts: { me?: unknown } = {}) {
   const click = (attrs: Record<string, string>) => handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: attrs, id: '' }) } }))
   return { app, writes, click, toastEl }
 }
-const frames = (h: string) => /<div class="picdock"[\s\S]*?<\/div><\/div><\/div><\/div>(?=<div class="notes|<\/div>)/.exec(h)?.[0] ?? ''
-const frameOf = (h: string, ref: string) => new RegExp(`<div class="picframe(?: docked)?" data-picframe="${ref.replace('.', '\\.')}"[\\s\\S]*?</div></div></div>`).exec(h)?.[0] ?? ''
+const frameOf = (h: string, ref: string) => new RegExp(`<div class="bpic"[^>]*? data-picframe="${ref.replace('.', '\\.')}"[\\s\\S]*?</button></div></div>`).exec(h)?.[0] ?? ''
 const booth = (h: string) => /<section class="bbody" aria-label="[^"]*">([\s\S]*?)<\/section><\/aside><\/main>/.exec(h)?.[1] ?? ''
 
-test('Review: every picture of the slide on screen has its frame in place, with its state and Approve, Try again, Change, Replace, Remove', () => {
+test('Review: the Booth\'s slide view has Pictures on this slide, a row per picture with its state and Approve, Try again, Change, Replace, Remove', () => {
   const m = mount(doc())
   m.click({ slide: 's02' })
-  const h = m.app.innerHTML
-  // package 57: this stub draws the sketch (no real slide to measure), so the frames are docked under the slide, never over it
-  assert.equal(h.includes('rstage-wrap') || h.includes('class="picframes"'), false, 'no overlay on the sketched slide')
-  assert.ok(frames(h).startsWith('<div class="picdock" data-picdock="s02"'))
+  const h = m.app.innerHTML, b = booth(h)
+  // package 58: the controls are in the Booth, in the selected slide's view, and nowhere on or under the big slide
+  assert.ok(b.includes('<h4>Pictures on this slide</h4><div class="bpics" data-picframes="s02">'), 'the block is in the Booth')
+  assert.ok(b.indexOf('Pictures on this slide') > b.indexOf('What it says') && b.indexOf('Pictures on this slide') < b.indexOf('Its sources'))
+  const stageCol = h.slice(0, h.indexOf('id="booth"'))
+  assert.equal(/data-picframe|data-picapprove|data-picframes|rstage-wrap|picdock|picframes/.test(stageCol), false, 'no picture control on or under the big slide')
   const one = frameOf(h, 's02.picture'), two = frameOf(h, 's02.picture_2')
-  assert.ok(one.includes('data-pic-state="approved"') && one.includes('<p class="pf-state" data-pf-state>Approved by ann · 5 Dec 2026</p>'), one)
+  assert.ok(one.includes('data-pic-state="approved"') && one.includes('<p class="pf-state" data-pf-state>Approved by ann · 5 Dec 2026</p>') && one.includes('<b data-pf-place>Picture 1</b>'), one)
   assert.equal(one.includes('data-picapprove='), false, 'approved: no Approve')
-  assert.ok(two.includes('data-pic-state="draft"') && two.includes('Draft: not in the client file yet'))
+  assert.ok(two.includes('data-pic-state="draft"') && two.includes('Draft: not in the client file yet') && two.includes('<b data-pf-place>Picture 2</b>'))
   assert.ok(two.includes('<button type="button" class="btn sm dark" data-picapprove="s02.picture_2">Approve</button>'))
   for (const act of ['try_again', 'change', 'replace', 'remove']) assert.ok(two.includes(`data-picframe-act="${act}" data-picref="s02.picture_2"`), act)
   assert.ok(two.includes('>Try again</button>') && two.includes('>Change</button>') && two.includes('>Replace</button>') && two.includes('>Remove</button>'))
@@ -247,95 +248,51 @@ test('the rail and Present mark a slide whose picture is not approved yet; the d
   assert.equal(m.app.innerHTML.includes('class="note pdraft"'), false, 'slide 3: its picture is approved')
 })
 
-// ── package 57: a picture with no measured figure is docked under the big slide, never left over its words ──
-test('the sketched big slide docks every picture frame in a strip under it, one labelled row per picture, with the same controls', () => {
+// ── package 58 (owner, 2026-12-06): the picture controls live in the Booth's slide view; the big slide keeps only a chip that is not a control ──
+test('the cover\'s row names its place and the single picture needs no number', () => {
   const m = mount(doc())
   m.click({ slide: 's01' })
-  let h = m.app.innerHTML
-  const slideAt = h.indexOf('id="rslide"'), dockAt = h.indexOf('<div class="picdock" data-picdock="s01"'), notesAt = h.indexOf('<div class="notes')
-  assert.ok(slideAt > 0 && dockAt > slideAt, 'the dock comes after the slide')
-  assert.ok(notesAt < 0 || dockAt < notesAt, 'and before the notes strip')
-  assert.equal(h.slice(slideAt, dockAt).includes('picframe'), false, 'no frame inside or over the slide itself')
-  const cover = frameOf(h, 's01.picture')
-  assert.ok(cover.includes('class="picframe docked"') && cover.includes('<p class="pf-place" data-pf-place>Picture 1 · Cover</p>'), cover)
-  assert.ok(cover.includes('Draft: not in the client file yet') && cover.includes('data-picapprove="s01.picture"'))
-  for (const act of ['try_again', 'change', 'replace', 'remove']) assert.ok(cover.includes(`data-picframe-act="${act}" data-picref="s01.picture"`), act)
+  const row = frameOf(m.app.innerHTML, 's01.picture')
+  assert.ok(row.includes('<b data-pf-place>Cover picture</b>') && row.includes('Draft: not in the client file yet'), row)
+  assert.ok(row.includes('data-picapprove="s01.picture"'))
+  for (const act of ['try_again', 'change', 'replace', 'remove']) assert.ok(row.includes(`data-picframe-act="${act}" data-picref="s01.picture"`), act)
+  assert.equal(m.app.innerHTML.includes('data-picapprove-all'), false, 'one picture: no Approve all')
+  m.click({ slide: 's03' })
+  assert.ok(frameOf(m.app.innerHTML, 's03.picture').includes('<b data-pf-place>Picture</b>'), 'a single picture on an ordinary slide')
+})
+
+test('the big slide has no picture control: only a Draft picture chip that is not a button, and none when nothing is a draft', () => {
+  const m = mount(doc())
   m.click({ slide: 's02' })
-  h = m.app.innerHTML
-  assert.ok(frameOf(h, 's02.picture').includes('>Picture 1 · Slide 02</p>'))
-  assert.ok(frameOf(h, 's02.picture_2').includes('>Picture 2 · Slide 02</p>'))
-  assert.equal((h.match(/class="picframe docked"/g) || []).length, 2, 'one row per picture on the slide')
-  assert.ok(h.includes('data-picapprove-all="s02"'), 'the slide\'s Approve all sits in the dock too')
-  assert.ok(h.indexOf('data-picapprove-all="s02"') > h.indexOf('<div class="picdock" data-picdock="s02"'))
+  const h = m.app.innerHTML, slideAt = h.indexOf('id="rslide"'), end = h.indexOf('id="booth"')
+  const chip = /<span class="pv-draft" data-pic-draft title="[^"]*">Draft picture<\/span>/.exec(h.slice(slideAt, end))
+  assert.ok(chip, 'the sketched big slide shows the chip')
+  assert.ok(h.slice(slideAt, end).includes('class="slide has-pics"') || h.slice(slideAt - 40, slideAt + 40).includes('rslide'), 'inside the slide')
+  assert.match(html, /\.rstage>\.pv-draft,\.slide>\.pv-draft\{pointer-events:none/, 'the chip is never a target')
+  // nothing is a draft: no chip on the big slide
+  const q = mount(doc(ALL_YES))
+  q.click({ slide: 's02' })
+  const g = q.app.innerHTML
+  assert.equal(g.slice(g.indexOf('id="rslide"'), g.indexOf('id="booth"')).includes('data-pic-draft'), false)
+  // the old overlay is gone from the page
+  assert.equal(/placeFrames|rstage-wrap|class="picframes"|\.picdock/.test(html), false, 'no overlay positioning or measuring is left')
 })
 
-// placeFrames is a closure inside the page; run its source on a small tree (a column holding the stage wrap and the dock) with a measured figure
-// for one picture and none for the other: the measured one sits on its figure, the other moves into the dock.
-type N = Fx
-function node(over: Fx = {}): N {
-  const n: N = { parentNode: null, children: [] as N[], style: {}, hidden: false, tag: 'div', ...over, cls: new Set<string>(over.cls || []), attrs: over.attrs || {} }
-  n.classList = { add: (c: string) => n.cls.add(c), remove: (c: string) => n.cls.delete(c), contains: (c: string) => n.cls.has(c) }
-  n.getAttribute = (k: string) => (k in n.attrs ? n.attrs[k] : null)
-  n.appendChild = (c: N) => { c.parentNode?.children.splice(c.parentNode.children.indexOf(c), 1); c.parentNode = n; n.children.push(c); return c }
-  n.insertBefore = (c: N, ref: N | null) => { c.parentNode?.children.splice(c.parentNode.children.indexOf(c), 1); c.parentNode = n; n.children.splice(ref ? n.children.indexOf(ref) : n.children.length, 0, c); return c }
-  const found = (sel: string): N[] => {
-    const [, tag, cls, at, av] = /^(\w+)?((?:\.[\w-]+)*)(?:\[([\w-]+)(?:="([^"]*)")?\])?$/.exec(sel)!
-    const hit = (x: N) => (!tag || x.tag === tag) && cls.split('.').filter(Boolean).every(c => x.cls.has(c)) && (!at || (at in x.attrs && (av === undefined || x.attrs[at] === av)))
-    const out: N[] = []
-    const walk = (x: N) => { for (const c of x.children) { if (hit(c)) out.push(c); walk(c) } }
-    walk(n)
-    return out
-  }
-  Object.defineProperty(n, 'firstChild', { get: () => n.children[0] ?? null })
-  n.querySelector = (s: string) => found(s)[0] ?? null
-  n.querySelectorAll = found
-  return n
-}
-function dockPage(figures: Record<string, { left: number; top: number; width: number; height: number } | null>, host = true) {
-  const box = node({ clientWidth: 960, clientHeight: 540, cls: ['rstage'] })
-  const mk = (slot: string) => node({ cls: ['picframe'], attrs: { 'data-slot': slot, 'data-picframe': `s02.${slot}` } })
-  const f1 = mk('picture'), f2 = mk('picture_2'), all = node({ tag: 'button', cls: ['pf-all'] })
-  const over = node({ cls: ['picframes'] }), wrap = node({ cls: ['rstage-wrap'] }), dock = node({ cls: ['picdock'], attrs: { 'data-picdock': 's02' } }), col = node()
-  dock.hidden = true
-  over.appendChild(all); over.appendChild(f1); over.appendChild(f2); wrap.appendChild(box); wrap.appendChild(over); col.appendChild(wrap); col.appendChild(dock)
-  const STAGE: Fx = { host: null }
-  if (host) {
-    const root = { querySelector: (s: string) => { const k = /data-slot="([^"]+)"/.exec(s)![1]; const r = figures[k]; return r ? { getBoundingClientRect: () => ({ ...r }) } : null } }
-    const h = node({ shadowRoot: root, getBoundingClientRect: () => ({ left: 100, top: 50, width: 960, height: 540 }) })
-    box.appendChild(h); STAGE.host = h
-  }
-  const src = /  function placeFrames\(\) \{[\s\S]*?\n  \}\n/.exec(html)![0]
-  const ctx = vm.createContext({ stageBox: () => box, STAGE, THUMBS: { w: 1920, h: 1080 } })
-  const placeFrames = vm.runInContext(`${src}; placeFrames`, ctx) as () => void
-  return { f1, f2, all, over, dock, placeFrames }
-}
-
-test('placeFrames keeps a measured picture\'s frame on its figure and docks the one with no figure under the slide', () => {
-  const figs: Record<string, { left: number; top: number; width: number; height: number } | null> = { picture: { left: 196, top: 104, width: 480, height: 270 }, picture_2: null }
-  const p = dockPage(figs)
-  p.placeFrames()
-  assert.ok(p.f1.cls.has('placed') && !p.f1.cls.has('docked') && p.f1.parentNode === p.over, 'measured: on its picture')
-  assert.deepEqual([p.f1.style.left, p.f1.style.top, p.f1.style.width, p.f1.style.height], ['10%', '10%', '50%', '50%'])
-  assert.ok(p.f2.cls.has('docked') && !p.f2.cls.has('placed') && p.f2.parentNode === p.dock, 'no figure: docked, not floating over the slide')
-  assert.equal(p.dock.hidden, false, 'the dock shows')
-  assert.equal(p.all.parentNode, p.over, 'a frame is still over the slide: Approve all stays with it')
-  // its figure appears on the next measure: the frame goes back onto its picture
-  figs.picture_2 = { left: 100, top: 50, width: 96, height: 54 }
-  p.placeFrames()
-  assert.ok(p.f2.cls.has('placed') && !p.f2.cls.has('docked') && p.f2.parentNode === p.over)
-  assert.equal(p.dock.hidden, true, 'an empty dock is hidden')
-})
-
-test('placeFrames with no drawn slide (no measure at all) docks every frame and Approve all with them', () => {
-  const p = dockPage({}, false)
-  p.placeFrames()
-  assert.ok([p.f1, p.f2].every(f => f.cls.has('docked') && !f.cls.has('placed') && f.parentNode === p.dock), 'every frame is in the dock')
-  assert.equal(p.all.parentNode, p.dock, 'Approve all moved to the dock')
-  assert.equal(p.dock.children[0], p.all, 'first in it')
-  assert.equal(p.over.children.length, 0, 'nothing is left over the slide')
-  assert.equal(p.dock.hidden, false)
-  // a figure with no size is no measure either
-  const q = dockPage({ picture: { left: 0, top: 0, width: 0, height: 0 }, picture_2: null })
-  q.placeFrames()
-  assert.ok(q.f1.parentNode === q.dock && q.f2.parentNode === q.dock)
+test('a Needs you picture line and a press on the slide open the Booth\'s slide view with its Pictures block showing', () => {
+  const m = mount(doc())
+  assert.equal(booth(m.app.innerHTML).includes('Pictures on this slide'), false, 'the whole-deck view has no picture rows')
+  m.click({ sel: 'slide:s02' })   // the line in Needs you
+  const b = booth(m.app.innerHTML)
+  assert.ok(b.includes('data-booth-view="slide"') && b.includes('<h4>Pictures on this slide</h4>'), b.slice(0, 300))
+  assert.ok(frameOf(b, 's02.picture_2').includes('data-picapprove="s02.picture_2"'))
+  // opening a picture on the slide makes its row the current one
+  m.click({ picopen: 's02.picture_2' })
+  assert.ok(frameOf(booth(m.app.innerHTML), 's02.picture_2').includes('aria-current="true"'), 'the picture opened on the slide is the current row')
+  assert.equal(frameOf(booth(m.app.innerHTML), 's02.picture').includes('aria-current'), false)
+  // a slide with no picture has no block
+  const plainDeck = doc()
+  delete plainDeck.deck.slides.s03.slots
+  const q = mount(plainDeck)
+  q.click({ slide: 's03' })
+  assert.equal(q.app.innerHTML.includes('Pictures on this slide'), false)
 })
