@@ -77,6 +77,7 @@ ACTION_MAP: dict = {
     "layout_repeat": {"rungs": ("switch_layout",)},
     "line_length": {"rungs": ("switch_layout",)},
     "mostly_empty": {"rungs": ("switch_layout", "left_for_person")},
+    "mock_text_overflow": {"rungs": ("shorten", "switch_layout", "left_for_person")},
     "one_corner": {"rungs": ("switch_layout", "left_for_person")},
     "title_drift": {"rungs": ("engine_fault",)},
     "image_style_mixed": {"rungs": _CONTENT},
@@ -92,7 +93,7 @@ for _c in spec.ISSUE_CHECKS:   # content and evidence checks: a fact, a source, 
         ACTION_MAP[_c] = {"rungs": _CONTENT}
 #: The sentences a person reads, never a model's (the report's fixed table).
 SENTENCES = {
-    "text_overflow": "the text ran past its box", "slot_limit": "the text did not fit its slot", "word_budget": "the slide held more words than its budget",
+    "text_overflow": "the text ran past its box", "mock_text_overflow": "text inside a mock-up ran out of its frame", "slot_limit": "the text did not fit its slot", "word_budget": "the slide held more words than its budget",
     "text_overlap": "two pieces of text overlapped", "text_collision": "text ran out of its box into other text",
     "word_break": "a large word broke across two lines", "off_slide": "something ran off the slide", "margin": "text sat too close to the edge",
     "min_font": "the type was under the readable floor", "contrast": "the text was hard to read against its background",
