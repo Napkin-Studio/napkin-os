@@ -106,6 +106,20 @@ def deck_type_of(inputs: dict) -> dict | None:
 SIZES = ("16:9", "4:3", "a4")
 
 
+#: A part of a built slide, as the page names it (render_web's data-part): a title, a block or an item of one.
+_PART_ID = re.compile(r"s[0-9]{2,3}\.(?:title|b[0-9]{1,3}(?:\.i[0-9]{1,3})?)")
+
+
+def vouched_of(data: dict) -> dict:
+    """Editable Deck slides (package 65): the lines the person vouched for, ``{<part id>: {by, at}}``, read from the document's
+    ``intake.verified`` (I vouch for it writes ``intake.verified.<part id>``, the way a confirm item is verified). Only keys that name a
+    part of a slide; {} when there is none. The engine reads them as ``review.vouched``: a figure on such a line is the person's word."""
+    intake = data.get("intake") if isinstance(data.get("intake"), dict) else {}
+    ver = intake.get("verified") if isinstance(intake.get("verified"), dict) else {}
+    return {k: {"by": str(v.get("by") or ""), "at": str(v.get("at") or "")} for k, v in ver.items()
+            if isinstance(k, str) and _PART_ID.fullmatch(k) and isinstance(v, dict)}
+
+
 def size_of(data: dict) -> str | None:
     """The person's slide size: ``look.size.canvas`` (Start, Review), else their answer to the intake's ``q_pref_size`` card
     (``intake.answers.q_pref_size.option_id``, not a skip); None when neither names one of the three (the engine then uses the recipe's or 16:9)."""
@@ -435,6 +449,9 @@ def start(req, caps, settings, jid):
         body["review"] = data["review"]
         if data["review"].get("pinned"):   # the slides the person pinned: the repair loop leaves them alone
             body["inputs"]["review"] = {"pinned": data["review"]["pinned"]}
+    vouched = vouched_of(data)
+    if vouched:   # editable Deck slides (package 65): I vouch for it on a line, carried in the review so the engine's checks read it
+        body["review"] = {**(body.get("review") or {}), "vouched": vouched}
     approver = str((((inputs.get("pictures") or {}).get("approval") or {}).get("user")) or "")
     if approver:
         body["approver"] = approver

@@ -1904,13 +1904,23 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   `discard` / `delete` {version}, `replace` {source, key}, `remove`), one row per slot, which the app replaces whole with a merge patch
   (unused fields null). The engine applies each action once and writes what happened, the versions with thumbnails and the spend line to
   `pictures.json`, which `fetch_deck_file` serves. No new route.
-- **Slide edits (editable Deck slides, package 64, 2026-12-06).** The person's changes on built slides travel inside `review` as
-  `review.edits`, an append-only log the app writes whole: `[{id, part, op, before?, after?, base_sha?, note?, undoes?, by, at}]`, op
-  `words` | `rewrite` | `slide_again` | `undo`. `part` is the web deck's `data-part` id (`s04.title`, `s04.b2`, `s04.b2.i3`, `s04`).
-  `build_deck` passes `review` whole, so the log needs no handling of its own here; the document schema (`review.edits`) checks each
-  entry's shape. The engine writes it into the run's review file, keys the out folder by a hash of the log (an edit rebuilds from the
-  cached stages, never a paid stage), and applies it before the layout plan (`engine/deck/slide_edit.py`). An entry it cannot apply is
-  one line on `meta.needs_you`, never a failed segment. No new route.
+- **Slide edits (editable Deck slides, packages 64 to 67, 2026-12-06).** The person's changes on built slides travel inside `review` as
+  `review.edits`, an append-only log the app writes whole: `[{id, part, op, before?, after?, base_sha?, note?, undoes?, refs?, asked_by?,
+  by, at}]`, op `words` | `rewrite` | `slide_again` | `undo`. `part` is the web deck's `data-part` id (`s04.title`, `s04.b2`,
+  `s04.b2.i3`, counted from 0), `s04` for the whole slide and `s04.notes` for its speaker notes. An undo names its entry (`undoes`) and
+  carries that entry's `before` as its `after`. `refs` on a words entry are the sources the person attached (Attach a source); a
+  `rewrite` entry is `by: agent:deck` with the line's `refs` and `asked_by`. `base_sha` is one rule on both sides: the first 12 hex of
+  the sha256 of the part's value as the page showed it, as canonical JSON (keys sorted, no spaces; `slide_edit.fingerprint`, a shared
+  test vector in the engine's and the app's tests); empty for a whole-slide or notes entry. A stale entry is refused in words on
+  `meta.needs_you`. The asks to write one line again are `review.rewrites` (`[{id, part, before, refs, slide, base_sha, note?, by,
+  at}]`): the engine acts on each once with Claude (`engine/deck/slide_rewrite.py`) and adds the done ones to `review.edits` for that
+  build (the page records them). Move to appendix is `review.appendix` (`[{id, slide, title, to: appendix|story, by, at}]`); a
+  `slide_again` without its words, and its undo, are written by `engine/deck/slide_level.py`, not `slide_edit`. `build_deck` passes
+  `review` whole and adds `review.vouched` (`{<part id>: {by, at}}`): the document's `intake.verified` entries that name a part (I
+  vouch for it), which the engine's numbers checks read for that line. The document schema checks each entry's shape. The engine writes
+  them into the run's review file, keys the out folder by a hash of the edits, the moves and the vouches (a change rebuilds from the
+  cached stages, never a paid stage), and applies them before the layout plan (`engine/deck/slide_edit.py`). An entry it cannot apply
+  is one line on `meta.needs_you`, never a failed segment. No new route.
 - **Production pictures (deck-prod-picker).** `attach_production@1` (short, writes nothing) takes `input {name, data_b64}`: a Production
   `.clan` or export `.zip` the person attached, base64, at most 64 MB (`413 too_large` above; `400` for any other name or bad base64). It
   sends the bytes to the engine's `POST /production {doc, name, data_b64}`, which checks the file as its picker reads it and keeps it by
