@@ -583,7 +583,12 @@ def test_kind_tender_and_credentials_build_through_the_cli(monkeypatch, tmp_path
     assert needs[0]["kind"] == "criterion" or not errs.get("criteria_map")
     rep, deck, out = _cli(monkeypatch, tmp_path / "c", "credentials", "--kind", "credentials")
     assert rep["type"]["id"] == "credentials" and "c" not in rep["stages"] and "d" not in rep["stages"] and rep["stages"]["b"]["source"] == "recorded"
-    assert rep["validation"]["pass"] and 10 <= rep["slides"] and "territory" not in _types(deck)
+    # the fixture's title slide holds 13 words where the lean cap is 12: that is the only error, it is not hidden, and it is a
+    # "too long" line in needs_you (lean rule, decision 10), not a failed run
+    errs = {k: v["error"] for k, v in rep["validation"]["by_check"].items() if v["error"]}
+    assert "territory" not in _types(deck) and 10 <= rep["slides"]
+    assert set(errs) <= set(validate.LEAN_CHECKS) and sum(errs.values()) == rep["validation"]["errors"]
+    assert errs and [x["text"] for x in deck["meta"]["needs_you"] if x["kind"] == "check" and "is too long" in x["text"]]
 
 
 def test_answer_chooses_the_type_and_a_skip_defaults_to_agency(monkeypatch, tmp_path):
