@@ -489,11 +489,12 @@ def _strings(v) -> list:
 
 
 def vouched_texts(deck: dict, verified, held: dict | None = None) -> dict:
-    """``{slide id: {words}}``: the words of each part a person vouched for (I vouch for it on the page writes ``intake.verified.<part
-    id>`` = ``{by, at}``, the way a confirm item is verified). A number in those words is the person's, on their word: numbers_trace
-    and numbers_uncited do not hold it against the slide. Only that part's words, as the slide holds them now: words written after the
-    vouch are not vouched for. A key that names no part of this deck vouches for nothing."""
-    from .slide_edit import EditRefused, value_of   # noqa: PLC0415
+    """``{slide id: {words}}``: the words of each part a person vouched for (I vouch for it on the page writes ``review.vouched.<part
+    id>`` = ``{by, at, sha}``, the way a confirm item is verified). A number in those words is the person's, on their word: numbers_trace
+    and numbers_uncited do not hold it against the slide. Only that part's words, as the slide holds them now: a vouch whose words the
+    part no longer holds (slide_edit.vouch_holds: its sha, or for an older {by, at} the words as built) is void. A key that names no part
+    of this deck vouches for nothing."""
+    from .slide_edit import EditRefused, value_of, vouch_holds   # noqa: PLC0415
     out: dict = {}
     for key, v in (verified or {}).items() if isinstance(verified, dict) else ():
         m = _VOUCH_KEY.fullmatch(str(key))
@@ -504,6 +505,8 @@ def vouched_texts(deck: dict, verified, held: dict | None = None) -> dict:
         if not isinstance(sl, dict):
             continue
         try:
+            if not vouch_holds({"slides": {sid: sl}}, str(key), v):
+                continue
             words = _strings(value_of({"slides": {sid: sl}}, str(key)))
         except EditRefused:
             continue

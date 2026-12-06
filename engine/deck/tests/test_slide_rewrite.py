@@ -7,6 +7,7 @@ Run from ``engine/``: ``PYTHONPATH=. python3 -m pytest -q deck/tests/test_slide_
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -70,6 +71,30 @@ def test_guard_reads_figures_as_numbers_so_a_comma_or_order_change_passes():
     assert sr.guard("Reach 1,200 runners.", "  Reach   1200 runners.  ") == "Reach 1200 runners."
     with pytest.raises(sr.EditRefused, match="dropped 1,200"):
         sr.guard("Reach 1,200 runners.", "Reach runners.")
+
+
+@pytest.mark.parametrize("before, after, words", [
+    ("Sales reached £1.2m last year.", "Sales reached £1.2bn last year.", "the new words changed £1.2m to £1.2bn"),
+    ("We reached 2 million people.", "We reached 2 people.", "the new words changed 2 million to 2"),
+    ("Share rose 10% in a year.", "Share rose 10 points in a year.", "the new words changed 10% to 10 points"),
+    ("Grew 25% since launch.", "Fell 25% since launch.", "the new words say the figures went down where the line says they went up"),
+    ("Spend was $40k, now $40k again.", "Spend was $40k.", "the new words gave $40k fewer times than the line does"),
+    ("Spend was $40k.", "Spend was $40k, then $40k again.", "the new words gave $40k more times than the line does"),
+    ("Basket size up 12% this spring.", "Basket size is 12% this spring.", "the new words no longer say the figures went up"),
+])
+def test_guard_reads_each_figure_with_its_currency_scale_unit_and_direction(before, after, words):
+    with pytest.raises(sr.EditRefused, match=re.escape(words)):
+        sr.guard(before, after)
+
+
+def test_guard_passes_a_rewrite_that_keeps_every_figure_as_written_and_moves_words_around():
+    assert sr.guard("Sales reached £1.2m last year.", "Last year, sales reached £1.2m.") == "Last year, sales reached £1.2m."
+    assert sr.guard("Grew 25% to GBP 1,200 a week.", "A 25% rise: 1200 pounds a week.") == "A 25% rise: 1200 pounds a week."
+    assert sr.guard("Reach 4.1 million runners, 10 per cent more.", "10% more: 4.1m runners reached.")
+    assert sr.figures_in("£1.2m and 2 million people, 10 points") == [("£1.2m", ("GBP", 1.2, "m", "")), ("2 million", (None, 2.0, "m", "")),
+                                                                     ("10 points", (None, 10.0, "", "pt"))]
+    from deck.refs import numbers_in
+    assert numbers_in("£1.2m") == numbers_in("£1.2bn") == {1.2}, "refs.numbers_in is unchanged for its other users"
 
 
 def test_each_ask_is_acted_on_once(tmp_path):

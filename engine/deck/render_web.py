@@ -41,12 +41,18 @@ _STRIKE = re.compile(r"~~(.+?)~~", re.S)
 
 
 def _a(t) -> str:
-    """Escape text for an HTML attribute or the page title: money as people write it, a ``~~struck~~`` word plain (no markup in an attribute)."""
+    """Escape text for an HTML attribute or the page title: money as people write it, a ``~~struck~~`` word plain (no markup in an attribute).
+    A person's own words (numfmt.is_verbatim) are escaped only."""
+    if numfmt.is_verbatim(t):
+        return html.escape(t, quote=True)
     return _STRIKE.sub(r"\1", html.escape(numfmt.format_text(str(t)), quote=True))
 
 
 def _e(t) -> str:
-    """Escape text for HTML. A ``~~word~~`` the copy wrote is a real strike-through (``<s>``), never the tildes."""
+    """Escape text for HTML. A ``~~word~~`` the copy wrote is a real strike-through (``<s>``), never the tildes. A person's own words
+    (numfmt.is_verbatim) are escaped only: tildes, figures and all, as they typed them."""
+    if numfmt.is_verbatim(t):
+        return html.escape(t, quote=True)
     return _STRIKE.sub(r"<s>\1</s>", html.escape(numfmt.format_text(str(t)), quote=True)).replace("~~", "")   # money as people write it, at render time only
 
 
@@ -1430,6 +1436,7 @@ def _brand_css(meta: dict) -> dict:
     return {k: v for k, v in (("head", b.get("head")), ("body", b.get("body")), ("colors", b.get("colors"))) if v}
 
 
+@numfmt.keeps_person_words
 def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | None = None, placed: set | None = None, look: bool = True,
            icons: dict | None = None, clean: bool = False) -> Path:
     """Write the deck as one self-contained HTML file at ``out`` (pictures, when given, inline as data URIs). ``icons``: the icons the

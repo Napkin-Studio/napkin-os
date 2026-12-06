@@ -265,6 +265,15 @@
       }
      }
     },
+    "slide_edits": {
+     "type": "object",
+     "$comment": "package 64 (slide_edit.apply, run_deck._apply_slide_edits): which review.edits entries this build applied, left to slide_level (theirs) or skipped, by id. The page shows a skipped entry as not applied (never its words on the slide) and hashes the next edit of that part from deck.json. A quiet skip needs nothing (an undo of an entry that was not applied; a stale line edit a later Make this slide again replaced) and is no Needs-you line.",
+     "properties": {
+      "applied": {"type": "array", "items": {"type": "string"}},
+      "theirs": {"type": "array", "items": {"type": "string"}},
+      "skipped": {"type": "array", "items": {"type": "object", "required": ["id", "why"], "properties": {"id": {"type": "string"}, "part": {"type": ["string", "null"]}, "why": {"type": "string"}, "quiet": {"type": "boolean"}}}}
+     }
+    },
     "needs_you": {
      "type": "array",
      "$comment": "the reserve rule (spec.RESERVE): what still needs a person, as data the Deck page lists, never a slide in the client's file (pitch_ready.add_needs). kind: cover, slide, figure_removed, requirement, held, message_unplaced, figure_check, criterion, open_point, check",

@@ -5245,7 +5245,7 @@ def _strike_runs(prs) -> None:
     for el in parts:
         for r in list(el.iter(f"{{{A}}}r")):
             t = r.find(f"{{{A}}}t")
-            if t is None or not t.text or "~~" not in t.text:
+            if t is None or not t.text or "~~" not in t.text or numfmt.is_verbatim(t.text):   # a person's tildes are theirs
                 continue
             segs = t.text.split("~~")
             if len(segs) % 2 == 0:   # unmatched marker: plain text without the tildes
@@ -5269,10 +5269,11 @@ def _strike_runs(prs) -> None:
     for sl in prs.slides:
         if sl.has_notes_slide:
             for r in sl.notes_slide._element.iter(f"{{{A}}}t"):
-                if r.text and "~~" in r.text:
+                if r.text and "~~" in r.text and not numfmt.is_verbatim(r.text):
                     r.text = r.text.replace("~~", "")
 
 
+@numfmt.keeps_person_words
 def render(deck, inp, out: Path, master: Path | None = None, findings: list | None = None, animate=False, theme=themes.DEFAULT,
            layouts_out: Path | None = None, pictures: dict | None = None, picture_findings: list | None = None, placed: set | None = None,
            notes: bool = True, no_plan: bool = False, icons: dict | None = None, protect: dict | None = None, clean: bool = False) -> Path:
