@@ -840,9 +840,10 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
     handlers.click.forEach(h => h({ target: { closest: () => ({ dataset: attrs, id }) } }))
   const fire = (t: string, e: Record<string, unknown>) => (handlers['win:' + t] || []).forEach(h => h(e))
   const change = (dataset: Record<string, string>, id = '') => (handlers.change || []).forEach(h => h({ target: { dataset, id } }))
-  const key = (k: string, target: Record<string, unknown> = {}) => (handlers.keydown || []).forEach(h => h({ key: k, target, preventDefault() {} }))
+  const key = (k: string, target: Record<string, unknown> = {}, mods: Record<string, unknown> = {}) => (handlers.keydown || []).forEach(h => h({ key: k, target, preventDefault() {}, ...mods }))
+  const docFire = (t: string, e: Record<string, unknown> = {}) => (handlers[t] || []).forEach(h => h(e))   // present-hero: fullscreenchange
   const input = (target: Record<string, unknown>) => (handlers.input || []).forEach(h => h({ target }))   // package 39: a keystroke in a Start field
-  return { app, writes, click, toastEl, doc, timers, fire, win, change, key, input }
+  return { app, writes, click, toastEl, doc, timers, fire, win, change, key, input, docFire }
 }
 
 const hostile = '<img src=x onerror=alert(1)>'
@@ -2158,8 +2159,10 @@ test('no cost is ever shown: a stale run.cost_usd or report.cost_usd in an older
 const leftCol = (h: string) => /<main class="review[^"]*">([\s\S]*?)<section class="stagecol"/.exec(h)?.[1] ?? ''
 const reviewAgent = (h: string) => /<div class="booth-sw" role="group" aria-label="View">[\s\S]*?<\/div>(<div class="side-agent"[^>]*>[\s\S]*?<\/div>)<section class="bbody"/.exec(h)?.[1] ?? ''
 const head = (h: string) => /<section class="stagecol"[^>]*><div class="u-row rhead">([\s\S]*?)<\/div><div class="about" data-about>/.exec(h)?.[1].replace(/<div class="rtools"[\s\S]*$/, '') ?? ''
-const exportCard = (h: string) => /<div class="frost u-pad">(<div class="u-row"><span class="u-strong">Export[\s\S]*?)<\/div><\/aside><\/main>/.exec(h)?.[1] ?? ''
-const middle = (h: string) => /<\/section><aside class="stack"><div class="eyebrow">Next<\/div>([\s\S]*?)<\/aside><aside class="stack">/.exec(h)?.[1] ?? ''
+// present-hero (package 46): the Export card sits in the Downloads fold, the last thing on the page; what the old Next column held
+// (the appendix line and the deck's status) runs from the controls bar to the Before you present fold's end
+const exportCard = (h: string) => /<div class="pfold-body" id="pfold-files" role="region" aria-label="Downloads" hidden><div class="frost u-pad">(<div class="u-row"><span class="u-strong">Export[\s\S]*?)<\/div><\/div><\/div><\/div><\/section><\/main>/.exec(h)?.[1] ?? ''
+const middle = (h: string) => /<div class="controls">([\s\S]*?)<\/div><\/div><div class="pfold" data-pfold-box="files">/.exec(h)?.[1] ?? ''
 const present = (n: string | Fx) => { const m = review(n); m.click({ go: 'present' }); return m }
 
 test('appendixOf: the named appendix slides, else the marked ones, else only a count; junk never throws', () => {
@@ -2370,6 +2373,132 @@ test('Present: with no files every row is Not built yet, and an unapproved deck 
   assert.ok(ex.includes('The deck is not approved yet.') && ex.includes('<button class="btn tall" data-go="review">Approve it on Review</button>'))
   m.click({ go: 'review' })
   assert.ok(m.app.innerHTML.includes('id="approve-deck"'))
+})
+
+// ── present-hero (package 46): the slide is the hero; the Next strip, the appendix line, then two shut folds under the notes ──
+test('present-hero: one column, the slide first and nothing beside it; controls with Next and Full screen, the appendix in one line, notes, then shut folds', () => {
+  const h = present('export-ready').app.innerHTML
+  const main = /<main class="present">[\s\S]*<\/main>/.exec(h)![0]
+  assert.equal(main.includes('<aside'), false, 'no side column takes the slide\'s width')
+  assert.match(main, /^<main class="present"><section class="pstage" data-pstage><div class="pslide/, 'the slide comes first')
+  const at = (needle: string) => { const i = main.indexOf(needle); assert.ok(i > -1, needle); return i }
+  const order = ['<div class="pslide', '<div class="controls">', 'data-next>', 'data-act="fullscreen"', 'data-appendix-line>', 'Notes for this slide', 'data-pfold="before"', 'Confirm list', 'data-pfold="files"', '>Export<']
+  order.reduce((prev, n) => { const i = at(n); assert.ok(i > prev, `${n} comes after what is before it`); return i }, -1)
+  // the Next strip sits inside the controls bar, after the progress, before Full screen
+  const controls = /<div class="controls">([\s\S]*?)<\/div><p class="note pappx"/.exec(main)![1]
+  assert.match(controls, /<div class="prog"><span style="width:\d+%"><\/span><\/div><div class="pnext" data-next><span class="eyebrow">Next<\/span><span class="k">[^<]+<\/span><span class="t">[^<]+<\/span><\/div><button type="button" class="btn sm pfull" data-act="fullscreen"[^>]*>Full screen<\/button>$/)
+  assert.match(main, /<p class="note pappx" data-appendix-line><span class="mono eyebrow">Appendix<\/span>5 backup slides are hidden\. They keep their sources\.<\/p>/)
+  // both folds shut: their buttons say so and their bodies are hidden; the lines say the gist
+  assert.match(main, /<button type="button" class="pfold-t" data-act="pfold" data-pfold="before" aria-expanded="false" aria-controls="pfold-before"><svg class="chev"[\s\S]*?<\/svg><span>Before you present<\/span><span class="pfold-sum">Approved · \d+ of \d+ verified<\/span><\/button><div class="pfold-body" id="pfold-before" role="region" aria-label="Before you present" hidden>/)
+  assert.match(main, /data-pfold="files" aria-expanded="false" aria-controls="pfold-files">[\s\S]*?<span>Downloads<\/span><span class="pfold-sum">3 of 4 ready<\/span><\/button><div class="pfold-body" id="pfold-files" role="region" aria-label="Downloads" hidden><div class="frost u-pad">/)
+  // the status card and Checked so far went with the Confirm list into Before you present
+  const before = /id="pfold-before"[^>]*>([\s\S]*?)<\/div><div class="pfold" data-pfold-box="files">/.exec(main)![1]
+  assert.match(before, /^<div class="card status u-pad"[^>]*data-deck="approved"[\s\S]*Checked so far[\s\S]*<div class="card u-pad" id="confirm">/)
+  // the last slide says so in the strip; a deck with no backup slides has no appendix line
+  const m = present('export-ready')
+  for (let i = 0; i < 20; i++) m.click({ pres: '1' })
+  assert.match(m.app.innerHTML, /<div class="pnext" data-next><span class="eyebrow">Next<\/span><span class="t">That is the last presented slide\.<\/span><\/div>/)
+  const f = fixture('export-ready'); f.deck.appendix_ids = []; f.deck.appendix_count = 0
+  for (const id of Object.keys(f.deck.slides)) delete f.deck.slides[id].appendix
+  assert.equal(L.appendixOf(f.deck).count, 0)
+  assert.equal(present(f).app.innerHTML.includes('data-appendix-line'), false)
+})
+
+test('present-hero: a fold opens and shuts on its button, keeps its state through a slide step, and keeps the keyboard', () => {
+  const m = present('export-ready')
+  m.click({ act: 'pfold', pfold: 'files' })
+  let h = m.app.innerHTML
+  assert.ok(h.includes('data-pfold="files" aria-expanded="true"') && h.includes('aria-label="Downloads">') && !h.includes('aria-label="Downloads" hidden'))
+  assert.ok(h.includes('aria-label="Before you present" hidden'), 'the other fold stays shut')
+  m.click({ pres: '1' })
+  h = m.app.innerHTML
+  assert.ok(h.includes('data-pfold="files" aria-expanded="true"'), 'still open on the next slide')
+  m.click({ act: 'pfold', pfold: 'before' })
+  assert.ok(m.app.innerHTML.includes('data-pfold="before" aria-expanded="true"'))
+  m.click({ act: 'pfold', pfold: 'files' })
+  assert.ok(m.app.innerHTML.includes('aria-label="Downloads" hidden'))
+  m.click({ act: 'pfold', pfold: '__proto__' })
+  assert.ok(m.app.innerHTML.includes('data-pfold="before" aria-expanded="true"'), 'an unknown fold changes nothing')
+  assert.match(html, /if \(ac === 'pfold' && pf != null\) return '\[data-pfold="' \+ cssEsc\(pf\) \+ '"\]'/)
+})
+
+test('present-hero: → ← Space Shift+Space Page Down and Page Up step through the presented slides, kept to the ends; not while a person writes', () => {
+  const m = present('export-ready'), n = L.presented(fixture('export-ready').deck).length
+  const at = () => Number(/<span class="mono">(\d+) \/ \d+<\/span>/.exec(m.app.innerHTML)![1])
+  assert.equal(at(), 1)
+  m.key('ArrowRight'); assert.equal(at(), 2)
+  m.key(' '); assert.equal(at(), 3)
+  m.key('PageDown'); assert.equal(at(), 4)
+  m.key(' ', {}, { shiftKey: true }); assert.equal(at(), 3)
+  m.key('PageUp'); assert.equal(at(), 2)
+  m.key('ArrowLeft'); m.key('ArrowLeft'); m.key('ArrowLeft'); assert.equal(at(), 1)
+  m.key('ArrowRight'); assert.equal(at(), 2, 'presses before the first slide never pile up')
+  for (let i = 0; i < n + 5; i++) m.key('ArrowRight')
+  assert.equal(at(), n)
+  m.key('ArrowLeft'); assert.equal(at(), n - 1, 'nor past the last')
+  m.click({ pres: '1' }); m.click({ pres: '1' }); m.click({ pres: '-1' }); assert.equal(at(), n - 1, 'the arrow buttons keep to the ends too')
+  m.key(' ', { tagName: 'BUTTON' }); assert.equal(at(), n - 1, 'Space on a focused button presses the button')
+  m.key('ArrowLeft', { tagName: 'INPUT' }); m.key('ArrowLeft', { tagName: 'TEXTAREA' }); m.key('ArrowLeft', { isContentEditable: true })
+  assert.equal(at(), n - 1, 'not while a person writes')
+  m.key('ArrowLeft', {}, { metaKey: true }); assert.equal(at(), n - 1, 'a shortcut is the browser\'s')
+})
+
+test('present-hero: Full screen shows only the slide (the browser\'s full screen when allowed, else the window), arrows move it, Esc leaves', async () => {
+  // the shell's frame does not allow full screen: the slide fills the window and says how to leave
+  const m = present('export-ready')
+  m.click({ act: 'fullscreen' })
+  assert.match(m.app.innerHTML, /<main class="present full" aria-label="Full screen\. Arrow keys or Space move, Esc leaves\."><section class="pstage"/)
+  assert.match(m.toastEl.textContent, /fills the window\. Press Esc to leave/)
+  m.key(' ', { tagName: 'BUTTON' }); assert.match(m.app.innerHTML, /<span class="mono">2 \/ /, 'in Full screen Space always moves')
+  m.key('ArrowLeft'); assert.match(m.app.innerHTML, /<span class="mono">1 \/ /)
+  m.key('Escape')
+  assert.ok(m.app.innerHTML.includes('<main class="present">'), 'Esc leaves')
+  m.key('Escape'); assert.ok(m.app.innerHTML.includes('<main class="present">'), 'Esc outside Full screen does nothing')
+  // allowed: the browser's full screen on the whole page; the browser leaving it (its own Esc) leaves Full screen
+  const asked: string[] = []
+  const root = { requestFullscreen: () => { asked.push('in'); return Promise.resolve() }, style: { setProperty() {} }, setAttribute() {}, getAttribute: () => null }
+  const r = mount(fixture('export-ready'), undefined, {}, { root })
+  ;(r.doc as Record<string, unknown>).fullscreenEnabled = true
+  r.click({ go: 'review' }); r.click({ go: 'present' })
+  r.toastEl.textContent = ''
+  r.click({ act: 'fullscreen' })
+  await new Promise(res => setTimeout(res, 5))
+  assert.deepEqual(asked, ['in'])
+  assert.ok(r.app.innerHTML.includes('<main class="present full"'))
+  assert.equal(r.toastEl.textContent, '', 'the browser says how to leave its own full screen')
+  ;(r.doc as Record<string, unknown>).fullscreenElement = root
+  r.docFire('fullscreenchange'); assert.ok(r.app.innerHTML.includes('<main class="present full"'), 'going in changes nothing')
+  ;(r.doc as Record<string, unknown>).fullscreenElement = null
+  r.docFire('fullscreenchange'); assert.ok(r.app.innerHTML.includes('<main class="present">'))
+  // refused by the browser: the window instead
+  const no = mount(fixture('export-ready'), undefined, {}, { root: { ...root, requestFullscreen: () => Promise.reject(new Error('denied')) } })
+  ;(no.doc as Record<string, unknown>).fullscreenEnabled = true
+  no.click({ go: 'review' }); no.click({ go: 'present' }); no.click({ act: 'fullscreen' })
+  await new Promise(res => setTimeout(res, 5))
+  assert.ok(no.app.innerHTML.includes('<main class="present full"') && /Press Esc to leave/.test(no.toastEl.textContent))
+  // leaving Present leaves Full screen
+  no.click({ go: 'review' }); no.click({ go: 'present' })
+  assert.ok(no.app.innerHTML.includes('<main class="present">'))
+})
+
+test('present-hero: the slide takes the page\'s width at its shape, capped by the window\'s height; its words scale with it; Full screen hides all but the slide', () => {
+  // the last rule for a selector: the one that wins
+  const rule = (sel: string) => [...css.matchAll(new RegExp(`(?:^|[\\n}])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`, 'g'))].pop()?.[1] ?? ''
+  const pres = rule('.present')
+  assert.ok(pres, '.present has its rule')
+  assert.doesNotMatch(pres, /grid-template-columns|max-width/, 'no columns beside the slide and no cap on the page')
+  assert.match(css, /\.pstage\{--ar:1\.7778;--stage-w:min\(100%,max\(480px,calc\(\(100vh - var\(--barh\) - 168px\) \* var\(--ar\)\)\)\);/)
+  assert.match(rule('.pstage>*'), /^width:var\(--stage-w\);max-width:100%;margin-left:auto;margin-right:auto$/)
+  assert.match(rule('.pslide'), /aspect-ratio:var\(--ar\);container-type:inline-size;/)
+  assert.match(rule('.pslide h2'), /font-size:clamp\(20px,calc\(7\.4cqw \* var\(--fit,1\)\),150px\)/)
+  assert.match(rule('.pslide li'), /font-size:clamp\(11px,calc\(2\.4cqw \* var\(--fit,1\)\),46px\)/, 'a long slide steps its words down together (fitPresentText)')
+  assert.match(html, /if \(scr === 'present'\) fitPresentText\(\);/)
+  assert.ok(css.lastIndexOf('.pslide li{') > css.indexOf('.pslide li{'), 'the scaled words come after the older fixed ones, so they win')
+  assert.match(rule('.present.full'), /position:fixed;inset:0;/)
+  assert.match(rule('.present.full .pstage'), /--stage-w:min\(100vw,calc\(100vh \* var\(--ar\)\)\)/)
+  assert.equal(rule('.present.full .pstage>:not(.pslide)'), 'display:none')
+  for (const sel of ['.circ', '.pfull', '.pfold-t']) assert.match(rule(sel), /(?:min-height|height):44px/, sel)
+  assert.equal(/\.mini\{/.test(css), false, 'the Next column\'s thumbnail is gone')
 })
 
 test('Present: a deck whose files the engine no longer holds says Build deck on Start, never a dead end (UAT 2026-11-26)', async () => {
