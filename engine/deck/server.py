@@ -74,7 +74,8 @@ ORDER = {"agency": ["a0", "a", "b", "c", "d", "final"], "investor": ["a0", "i", 
 #: The gate after each stage, per deck kind.
 PLAN = {"agency": [("b", "storyline"), ("c", "territories"), ("d", "idea")], "investor": [("i", "storyline")]}
 KINDS = tuple(PLAN)
-SERVED = ("deck.html", "deck.pptx", "deck.pdf", "report.json", "pictures.json")   # pictures.json: Review's picture panel (deck-picture-controls)
+SERVED = ("deck.html", "deck.pptx", "deck.pdf", "report.json", "pictures.json",   # pictures.json: Review's picture panel (deck-picture-controls)
+          "working_notes.md", "coverage.json")   # the Deck page's Working notes and Coverage downloads (run_deck._write_working_files)
 #: A document's last run, written beside its run folders after every segment (``<data>/<doc>/current.json``): which folder it ran in and
 #: what the screens read. A restarted engine (a deploy, a crash) holds nothing in memory; it reads this to find the document again, so a
 #: finished deck's files and run are still served (UAT 2026-11-26: a deploy made a built deck's Export say "no deck.pptx").
@@ -93,7 +94,7 @@ SEGMENT_MAX_S = 3600.0
 #: The request a running segment came from, kept beside the document (without its secrets) so a restarted engine resumes it once.
 RESUME = "resume.json"
 CONTENT = {".html": "text/html; charset=utf-8", ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-           ".pdf": "application/pdf", ".json": "application/json"}
+           ".pdf": "application/pdf", ".json": "application/json", ".md": "text/markdown; charset=utf-8"}
 
 
 class Refused(Exception):

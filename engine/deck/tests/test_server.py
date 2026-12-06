@@ -322,6 +322,26 @@ def test_a_built_deck_is_still_served_after_the_engine_restarts(engine, monkeypa
     assert again["run"]["done"] == v["run"]["done"]
 
 
+def test_the_working_notes_and_the_coverage_are_listed_and_served_by_name(engine, monkeypatch):
+    """The Deck page's Working notes and Coverage downloads: the engine lists the two working files with the exports (names and sizes) and
+    serves them by name, the notes as markdown; a name that is not on the list is still refused. (run_deck._write_working_files writes them
+    under the reserve rule; here they are put beside a built deck as it would.)"""
+    from deck import run_state as rs
+    v = _built_web_deck(engine, monkeypatch)
+    assert v["state"] == "done" and "notes" not in v["payload"]["exports"], "a file that does not exist is not listed"
+    out = next(p.parent for p in (engine.dir / "doc1").rglob("deck.html"))
+    (out / "working_notes.md").write_text("# Working notes: Fernley\n\nFor the team, not the client.\n")
+    (out / "coverage.json").write_text(json.dumps({"rows": [], "answered": 0, "open": 0}))
+    ex = rs.exports_for(out)
+    assert ex["notes"] == {"file": "working_notes.md", "bytes": (out / "working_notes.md").stat().st_size}
+    assert ex["coverage"] == {"file": "coverage.json", "bytes": (out / "coverage.json").stat().st_size}
+    data, ctype = srv.Server(engine.cfg).file("doc1", "working_notes.md")
+    assert data.startswith(b"# Working notes") and ctype.startswith("text/markdown")
+    status, cov = call(engine.base, "/file/doc1/coverage.json")
+    assert status == 200 and cov == {"rows": [], "answered": 0, "open": 0}
+    assert call(engine.base, "/file/doc1/deck.json")[0] == 404, "only the listed files are served"
+
+
 def test_a_build_the_restart_cut_short_says_build_again(engine):
     """A segment the restart killed was 'building' on disk: after the restart it is a failed step that may be run again, never a run
     that looks under way forever."""
