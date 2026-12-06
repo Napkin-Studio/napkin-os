@@ -241,7 +241,7 @@ def test_config_reaches_the_planner_on_the_relay_and_its_model_is_the_one_booked
 def test_more_than_six_sizes_a_job_is_refused_and_one_image_goes_whatever_the_count():
     class StrictPort(FakePort):
         def call(self, purpose, system, payload, schema, **kw):
-            assert len(kw.get("images") or []) <= 1 and len(payload["sizes"]) <= sizeplan.MAX_SIZES
+            assert len(kw.get("images") or []) <= 1 and len(payload["sizes"]) <= sizeplan.JOB_MAX
             return super().call(purpose, system, payload, schema, **kw)
 
     h = paid_harness()
@@ -546,3 +546,12 @@ def test_no_picture_no_poster_words_and_the_words_are_held_to_the_truth():
     req = {"input": {"resize": {"masterSize": {"w": 1, "h": 1}, "sizes": [a_size(2, rule="regenerate", methods=("regenerate",))]}}}
     out = sizeplan.SizePlanner(FakePort(answer)).plan(req, None, {"regenerate": ["gemini_image3_pro"]})
     assert "masterCopy" not in out and sizeplan.NO_LINE in out["sizes"][0]["words"]
+
+
+def test_the_web_sends_two_sizes_a_plan_job_as_measured_and_the_relay_takes_up_to_six():
+    import re
+    from contracts_dir import contracts_dir
+    web = (contracts_dir().parent / "web" / "src" / "campaign" / "make.ts").read_text()
+    assert int(re.search(r"export const PLAN_CHUNK = (\d+)", web).group(1)) == sizeplan.MAX_SIZES == 2
+    rz = json.loads((contracts_dir() / "relay-api.schema.json").read_text())["$defs"]["JobInput"]["properties"]["resize"]
+    assert rz["properties"]["sizes"]["maxItems"] == sizeplan.JOB_MAX

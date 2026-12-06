@@ -252,14 +252,16 @@ export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _b
 }
 
 // ── The size planner (features/art-director.clan, slice C) ─────────────────────────────────────────────────────
-// Before the sizes are made, each channel's sizes (at most 6 a job, the jobs in parallel) go to the relay's planner
+// Before the sizes are made, each channel's sizes (PLAN_CHUNK a job, the jobs in parallel) go to the relay's planner
 // (resize step plan, free): Claude looks at the master and plans each size (method, model, scene words, where the line,
 // the logo and the product go, the plan in words), or the rules answer when Claude is off. The plan lands on the sizes
 // (Size.plan) through the document, so a reload loses nothing, and each size is then sent with it. A size waiting on its
 // plan names the plan job (job_id), so a failed plan shows on it, with Try again (made by the rules).
 
-/** At most this many sizes in one plan job (relay-api input.resize.sizes maxItems). */
-export const PLAN_CHUNK = 6
+/** Sizes in one plan job (relay sizeplan.py MAX_SIZES): Claude Opus 5.5 at medium plans two of a finished poster in
+ *  22-30 s, inside the relay's 45 s a call; three took up to 43 s, six up to 70 s (scripts/size_plan_try.py, 2026-12-06).
+ *  The relay takes up to 6 (relay-api input.resize.sizes maxItems). */
+export const PLAN_CHUNK = 2
 /** Redo with words: the person's words by plan job, kept on the size's plan when it lands (shown in the Booth). */
 const askedNotes = new Map<string, string>()
 

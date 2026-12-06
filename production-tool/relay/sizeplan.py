@@ -45,7 +45,12 @@ PLAN_MODEL = "eu.anthropic.claude-opus-5-5"
 PLAN_EFFORT = "medium"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 PLAN_MAX_TOKENS = 16000
-MAX_SIZES = 6         # sizes per plan job (one channel's; the web sends the chunks in parallel; web PLAN_CHUNK)
+# Sizes per plan job: the web sends each channel in chunks of this many, in parallel (web PLAN_CHUNK). Measured on Opus
+# 5.5 at medium with scripts/size_plan_try.py (2026-12-06, Bedrock eu-west-1): a finished poster took 19-24 s for one
+# size, 22-30 s for two, 33-43 s for three and 44-70 s for six, against PLAN_S 45; a photograph 14-21 s for one or two,
+# 27-31 s for three, 28-38 s for six. Two keeps the busiest master about 15 s inside PLAN_S.
+MAX_SIZES = 2
+JOB_MAX = 6           # what one plan job may carry (relay-api input.resize.sizes maxItems): an older web sent six
 PLAN_S = 45.0         # one try of up to this, inside the relay Lambda's 60 s
 ROOM_S = 52.0
 MASTER_PX = 768       # the master's longer side as Claude sees it: enough to place a subject and a product
@@ -107,7 +112,7 @@ def output_schema() -> dict:
                 "support": {"type": "array", "maxItems": 40, "items": words},  # the relay keeps SUPPORT_MAX
                 "legal": {"type": "string", "maxLength": ANSWER_MAX},
             }, "required": ["designed"], "additionalProperties": False},
-            "sizes": {"type": "array", "maxItems": MAX_SIZES, "items": {
+            "sizes": {"type": "array", "maxItems": JOB_MAX, "items": {
                 "type": "object",
                 "properties": {
                     "sizeId": {"type": "string"},
