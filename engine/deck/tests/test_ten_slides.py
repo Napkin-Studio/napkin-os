@@ -275,6 +275,80 @@ def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
     assert "why_now" in [it["type"] for it in deck["reserve"]] and "why_now" in assemble.investor_gaps(deck)
 
 
+# ---------------------------------------------------------------- one presented cut in every output
+
+def _reserve_deck():
+    """The Lumen pitch with the cap: ten presented, then (no Appendix divider) the needs-a-person list, the trace and the sources."""
+    from deck import pitch_ready
+    deck = _build()
+    pitch_ready.needs_person(deck, ["Who presents, and the date"])
+    pres = validate.presented(deck)
+    behind = [deck["slides"][x] for x in deck["order"][len(pres):]]
+    assert len(pres) == deck["meta"]["present"]["presented"] == 10 and "appendix" not in _types(deck)
+    assert behind and behind[0].get("role") == "needs_person" and {"requirement_trace", "appendix_sources"} <= {x["type"] for x in behind}
+    return deck, pres
+
+
+def test_every_slide_past_the_presented_story_is_hidden_in_the_pptx(cap_on, tmp_path):
+    """With the reserve there is no Appendix divider, so the old cut (hide from the first 'appendix' slide on) hid nothing and the client PDF
+    carried the needs-a-person list, the trace and the sources. Now the pptx hides exactly the slides validate.presented leaves out."""
+    from pptx import Presentation
+
+    from deck import render_pptx
+    deck, pres = _reserve_deck()
+    render_pptx.render(deck, _inp(), tmp_path / "deck.pptx")
+    shown = [sl._element.get("show") != "0" for sl in Presentation(str(tmp_path / "deck.pptx")).slides]
+    assert shown == [sid in pres for sid in deck["order"]] and sum(shown) == deck["meta"]["present"]["presented"]
+    assert len(deck["order"]) > len(pres)   # nothing was deleted: the slides behind the cut stay in the file
+
+
+def test_the_web_deck_and_the_hyperframes_show_stop_at_the_same_cut(cap_on, tmp_path):
+    """The web deck's story is S[0..M), M the first slide marked data-cut (the first slide validate.presented leaves out); the HyperFrames
+    show holds the presented slides only, the rest in its appendix branch."""
+    import re
+
+    from deck import render_hyperframes, render_web
+    deck, pres = _reserve_deck()
+    html = render_web.render(deck, _inp(), tmp_path / "deck.html").read_text()
+    ids = re.findall(r'<section class="slide[^"]*" id="(s\d+)"', html)
+    cut = re.findall(r'<section class="slide[^"]*" id="(s\d+)"[^>]*\sdata-cut[\s>]', html)
+    assert ids == deck["order"] and cut == [deck["order"][len(pres)]]
+    assert "s.hasAttribute('data-cut')" in html and "t-appendix')));" not in html
+    _, island, _ = render_hyperframes.build(deck, _inp())
+    assert [s["sceneId"] for s in island["slides"]] == pres
+    assert [s["sceneId"] for s in island["slideSequences"][0]["slides"]] == deck["order"][len(pres):]
+
+
+def test_the_export_scrub_and_the_app_read_the_same_cut(cap_on):
+    """export_clean.scrub keeps a card a person fills on a slide behind the cut (it is not presented); the app's order is the presented
+    story and the slides behind it are its appendix ids."""
+    from deck import export_clean, run_state
+    deck, pres = _reserve_deck()
+    need = next(x for x in deck["order"] if deck["slides"][x].get("role") == "needs_person")
+    deck["slides"][need]["blocks"].append({"kind": "text", "text": "To confirm: the venue for the launch", "human": True})
+    export_clean.scrub(deck)
+    assert any(b.get("human") for b in deck["slides"][need]["blocks"])
+    moved = [i["text"] for x in deck["order"] if deck["slides"][x]["title"].startswith(export_clean.OPEN_TITLE)
+             for b in deck["slides"][x]["blocks"] for i in b.get("items") or []]
+    assert not [t for t in moved if "venue for the launch" in t]   # the card stayed: it was not moved to the open items as a presented one
+    ad = run_state.app_deck(deck)
+    assert ad["order"] == pres and ad["appendix_ids"] == deck["order"][len(pres):]
+
+
+@pytest.mark.skipif(not any(__import__("shutil").which(c) or Path(c).exists() for c in ("soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"))
+                    or not __import__("shutil").which("pdfinfo"), reason="LibreOffice or pdfinfo is not on this machine")
+def test_the_pdf_has_one_page_per_presented_slide(cap_on, tmp_path):
+    """LibreOffice skips hidden slides: the client PDF has exactly meta.present.presented pages."""
+    import subprocess
+
+    from deck import render_pptx, run_deck
+    deck, pres = _reserve_deck()
+    render_pptx.render(deck, _inp(), tmp_path / "deck.pptx")
+    run_deck.to_pdf(tmp_path / "deck.pptx", tmp_path)
+    info = subprocess.run(["pdfinfo", str(tmp_path / "deck.pdf")], check=True, capture_output=True, text=True).stdout
+    assert int(next(ln.split()[-1] for ln in info.splitlines() if ln.startswith("Pages:"))) == len(pres) == deck["meta"]["present"]["presented"]
+
+
 # ---------------------------------------------------------------- the CLI and the server
 
 def test_run_deck_writes_the_reserve_and_builds_a_slide_on_request(cap_on, demo_stages, build_demo, tmp_path):

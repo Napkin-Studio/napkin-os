@@ -1005,8 +1005,8 @@ def _free(im: dict | None, mine: tuple = ()) -> bool:
 def presented(deck: dict) -> list:
     """The presented slides (validate.presented's cut: before the Appendix divider or the trace). The spare pictures go there only: a backup
     slide is hidden in the show, so a picture pulled for it is seldom seen."""
-    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
-    return deck["order"][:cut]
+    from .validate import presented as _presented   # noqa: PLC0415
+    return _presented(deck)
 
 
 def fill_spare(deck: dict, prod: dict, names=(), brief_document_id: str | None = None, reuse: bool = True) -> list:

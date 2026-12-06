@@ -1063,9 +1063,9 @@ JS = r"""
 (()=>{
 const app=document.getElementById('app'),stage=document.getElementById('stage'),view=document.getElementById('view');
 const S=[...stage.querySelectorAll('.slide')],N=S.length,meta=JSON.parse(document.getElementById('deck-meta').textContent);
-const M=(k=>k<0?N:k)(S.findIndex(s=>s.classList.contains('t-appendix')));   // the presented story is S[0..M); the appendix is for questions
+const M=(k=>k<0?N:k)(S.findIndex(s=>s.hasAttribute('data-cut'))),D=M<N&&S[M].classList.contains('t-appendix')?1:0;   // the presented story is S[0..M) (validate.presented); the rest is for questions, D: led by its divider
 let back=null;
-const label=n=>n<M?`${n+1} / ${M}`:n===M?'Appendix':`Appendix ${n-M} / ${N-M-1}`;
+const label=n=>n<M?`${n+1} / ${M}`:n===M&&D?'Appendix':`Appendix ${n-M+1-D} / ${N-M-D}`;
 const qs=new URLSearchParams(location.search);let i=0,f=0,build=qs.get('build')==='step',peer=null,quiet=false;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 if(qs.has('audience'))document.body.classList.add('audience');
@@ -1120,7 +1120,7 @@ function presenter(){if(qs.has('audience'))return;if(window.name==='napkin-audie
   peer=window.open(location.pathname+'?audience'+(build?'&build=step':'')+'#'+(i+1),'napkin-audience');layout();side();setTimeout(sync,600);}
 function overview(){const ov=document.getElementById('ov');document.body.classList.toggle('overview');if(!document.body.classList.contains('overview'))return;
   ov.innerHTML='';S.forEach((s,k)=>{if(k===M){const h=document.createElement('div');h.className='ov-head';h.textContent='Appendix: for questions, not presented';ov.appendChild(h);}
-    const t=document.createElement('div');t.className='thumb'+(k===i?' cur':'');t.innerHTML=`<span class="n">${k<M?k+1:k===M?'A':'A'+(k-M)}</span>`;
+    const t=document.createElement('div');t.className='thumb'+(k===i?' cur':'');t.innerHTML=`<span class="n">${k<M?k+1:k===M&&D?'A':'A'+(k-M+1-D)}</span>`;
     ov.appendChild(t);const c=s.cloneNode(true);c.classList.add('still');c.classList.remove('cur','past','on');t.appendChild(c);scale(t,c);
     t.onclick=()=>{document.body.classList.remove('overview');go(k)};});
   ov.querySelector('.cur')?.scrollIntoView({block:'center'});}
@@ -1298,9 +1298,11 @@ def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | 
     pptx drew (deck-graphics), drawn here as inline SVG at the same items; None or empty draws none and changes nothing."""
     views = slide_views(deck, inp, findings, Path(out).parent, pictures, placed=placed, icons=icons, clean=clean)
     m = deck["meta"]
+    shown = set(pitch_ready.presented(deck))   # the one presented cut (validate.presented): the first slide past it opens the part for questions
+    cut = next((v["id"] for v in views if v["id"] not in shown), None)
     cv = themes.canvas_of(deck)   # deck-slide-size: the stage at the deck's size (16:9: nothing added)
     slides = "\n".join(
-        f'<section class="slide t-{v["type"]}{" dark" if v["dark"] else ""}{" " + v["cls"] if v["cls"] else ""}{" l-" + v["layout"] if (spec.LOOK_V2 and v["layout"]) else ""}" id="{v["id"]}" data-steps="{v["steps"]}"{" data-layout=" + chr(34) + v["layout"] + chr(34) if (spec.LOOK_V2 and v["layout"]) else ""}{v["tpt"]} '
+        f'<section class="slide t-{v["type"]}{" dark" if v["dark"] else ""}{" " + v["cls"] if v["cls"] else ""}{" l-" + v["layout"] if (spec.LOOK_V2 and v["layout"]) else ""}" id="{v["id"]}" data-steps="{v["steps"]}"{" data-layout=" + chr(34) + v["layout"] + chr(34) if (spec.LOOK_V2 and v["layout"]) else ""}{v["tpt"]}{" data-cut" if v["id"] == cut else ""} '
         f'aria-label="Slide {v["n"]}: {_a(v["title"])}">{v["html"]}</section>' for v in views)
     meta = json.dumps([{"id": v["id"], "section": v["section"], "notes": v["notes"]} for v in views], ensure_ascii=False)
     page = f"""<!doctype html>
