@@ -328,6 +328,9 @@ describe('size and time, worst case', () => {
     const doc = s.documentId()
     const sizes = ['wide', 'medium', 'close']
     for (let i = 0; i < 300; i++) {
+      // Let the worker answer vitest's heartbeat: 300 validated writes can run past its 60 s RPC limit on a loaded machine (a pass was
+      // reported as "Timeout calling onTaskUpdate"). A macrotask turn every 10 writes changes nothing the test measures.
+      if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0))
       const sid = id('shot', i % SHOTS)
       await s.patch({ shots: { [sid]: { camera: { size: sizes[i % 3] } } } }, {
         action: `set shots[${sid}].camera.size`, agent: i % 2 ? 'human:p_maya001' : 'dex', rationale: words(120),
@@ -336,9 +339,14 @@ describe('size and time, worst case', () => {
     }
     const bytes = await s.exportClan()
     problems(s.get()) // compiled once, as on every write after the first
-    const t = performance.now()
-    const p = problems(s.get())
-    const ms = performance.now() - t
+    // The fastest of five: one slow turn on a busy machine is not the validator getting slower, a real slowdown shows in all five.
+    let p = problems(s.get())
+    let ms = Infinity
+    for (let k = 0; k < 5; k++) {
+      const t = performance.now()
+      p = problems(s.get())
+      ms = Math.min(ms, performance.now() - t)
+    }
     console.log(`\n[clan-store worst case] ${SHOTS} shots, ${Object.keys(beats).length} beats, ${Object.keys(frames).length} frames, ${Object.keys(jobs).length} jobs: ${bytes.byteLength} bytes, validate ${ms.toFixed(1)} ms\n`)
     expect(p).toEqual([])
     expect(bytes.byteLength).toBeLessThan(3.5 * 1024 * 1024)
