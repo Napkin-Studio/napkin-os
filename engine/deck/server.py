@@ -64,7 +64,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from . import inputs as inputs_mod
-from . import autopick, gate_edit, profiles, prod_picker, spec, storyline_edit
+from . import autopick, gate_edit, profiles, prod_picker, slide_rewrite, spec, storyline_edit
 from . import slide_level
 from . import run_deck, run_state as rs, runlog
 
@@ -997,7 +997,7 @@ class Server:
             run = {**run, "documents": d.documents}
         if d.req:   # deck-gate-edits: replay or live, so the page can say what needs a live run before it is asked
             run = {**run, "mode": d.req["mode"]}
-        human = gate_edit.view(d.stages)
+        human = {**gate_edit.view(d.stages), **slide_rewrite.view(d.stages)}   # package 65: and each line the person asked to be written again
         if human:   # deck-gate-edits: what the engine did with each retry or own idea the person asked for
             run = {**run, "human": human}
         auto = autopick.view(d.stages)
@@ -1106,6 +1106,7 @@ class Server:
         if not d.summary.get("docs"):   # the summary loads no document (that would read a scan with the model): it names the attached ones
             d.summary["docs"] = [{"name": x.get("name"), "pages": None} for x in req.get("documents") or [] if isinstance(x, dict) and "skipped" not in x]
         d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
+        self.apply_rewrites(d, req)   # package 65: Write it again, before the build reads the person's edits
         rep = self.call_engine(d, req, until)
         gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
         while until:
@@ -1295,6 +1296,22 @@ class Server:
         led = gate_edit.read_ledger(d.stages)["requests"]   # straight-through: a gate the person asked about now is theirs to pass
         req["acted"] = {led[i].get("gate") for i in got["handled"] if (led.get(i) or {}).get("status") == "done"}
         return bool(got["dropped"])
+
+    def apply_rewrites(self, d: Doc, req: dict) -> None:
+        """Package 65: the lines the person asked to be written again (``review.rewrites``), each acted on once by Claude (slide_rewrite: every
+        figure kept, the refs carried over, else refused in words). The done ones not yet in ``review.edits`` join it for this build, as
+        ``rewrite`` entries after the person's own; the page then records them in the document, so a later build finds them there."""
+        rv = req.get("review") if isinstance(req.get("review"), dict) else {}
+        asks = rv.get("rewrites")
+        if not isinstance(asks, list) or not asks:
+            return
+        got = slide_rewrite.act(d.stages, asks, live=req["mode"] == "live")
+        with self.lock:
+            d.notices += got["notices"]
+        have = [e.get("id") for e in rv.get("edits") or [] if isinstance(e, dict)]
+        new = slide_rewrite.entries(d.stages, have)
+        if new:
+            req["review"] = {**rv, "edits": [*(e for e in rv.get("edits") or [] if isinstance(e, dict)), *new]}
 
     # -- the straight-through run (autopick): the engine's choices at gates 2 and 3 --
     def auto(self, d: Doc, req: dict) -> frozenset:

@@ -4347,6 +4347,66 @@
             }
           }
         },
+        "rewrites": {
+          "type": "array",
+          "maxItems": 400,
+          "description": "Package 65 (editable slides): the person's asks to write one line of a built slide again (Write it again), each with an optional note. The engine acts on each once with Claude: the new words keep every figure of the line and its refs, else the ask is refused in words (run.human.rewrites says which). A done one is appended to review.edits as a rewrite entry. Written by the app.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "part",
+              "before",
+              "by",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "part": {
+                "type": "string",
+                "pattern": "^s[0-9]{2,3}\\.(title|b[0-9]{1,3}(\\.i[0-9]{1,3})?)$"
+              },
+              "before": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              },
+              "refs": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "slide": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "base_sha": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "by": {
+                "type": "string",
+                "pattern": "^human:.+$"
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "production": {
           "type": "object",
           "description": "A person's swaps in the Production picker (deck-prod-picker P6): for a slide's slot, the candidate key they chose instead of the rule's pick. The engine honours one only while the key is still a candidate for that slot, and records it in its stages (production_choices.json). Written by the app.",
