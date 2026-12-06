@@ -48,7 +48,7 @@ const mapOf = (d: Doc, map: MapName) => d[map] as unknown as Record<string, Enti
 /** Take the entity `id` out of `map`, remembering it. */
 function takeOut(d: Doc, r: Removal, map: MapName, id: string) {
   const m = mapOf(d, map)
-  if (!m[id]) return
+  if (!m?.[id]) return
   r.removed.push({ map, value: structuredClone(m[id]) })
   delete m[id]
 }
@@ -76,6 +76,23 @@ function takeOutAbout(d: Doc, r: Removal, kind: Target['kind'], ids: Set<string>
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/** Whether anything but `exceptFrame` still names the stack: the Art Director's master (format_set.master.stack_id),
+ *  a relaid size (Size.placed) or another frame version. */
+function stackInUse(d: Doc, stackId: string, exceptFrame: string): boolean {
+  return Object.values(d.format_sets).some((f) => f.master.stack_id === stackId)
+    || Object.values(d.sizes).some((z) => z.placed?.stack_id === stackId)
+    || Object.values(d.frames).some((f) => f.id !== exceptFrame && f.stack_id === stackId)
+}
+
+/** A frame's layers go with it (features/delayering.clan): its stack and every layer of it, unless something else still
+ *  reads that stack. Pixels stay until Clean up (gc.ts), as every picture's do. */
+function takeFrameStackOut(d: Doc, r: Removal, frameId: string) {
+  const stackId = d.frames[frameId]?.stack_id
+  if (!stackId || !d.layer_stacks?.[stackId] || stackInUse(d, stackId, frameId)) return
+  for (const l of Object.values(d.stack_layers ?? {})) if (l.stack_id === stackId) takeOut(d, r, 'stack_layers', l.id)
+  takeOut(d, r, 'layer_stacks', stackId)
+}
+
 /** A shot, with its frames, clips, beats, its place in the cut, and the notes and marks on them. The
  *  shots after it are numbered by rank, so nothing renumbers. */
 export function removeShot(d: Doc, shotId: string): Removal {
@@ -95,7 +112,10 @@ function takeShotOut(d: Doc, r: Removal, shotId: string): { frames: string[]; ta
   const takeIds = new Set(Object.values(d.generations).filter((g) => g.shot_ids.length === 1 && g.shot_ids[0] === shotId).map((g) => g.id))
   const beatIds = new Set(Object.values(d.beats).filter((b) => b.shot_id === shotId).map((b) => b.id))
   takeOut(d, r, 'shots', shotId)
-  for (const id of frameIds) takeOut(d, r, 'frames', id)
+  for (const id of frameIds) {
+    takeFrameStackOut(d, r, id)
+    takeOut(d, r, 'frames', id)
+  }
   for (const id of takeIds) takeGenerationOut(d, r, id)
   for (const g of shared) {
     modify(r, 'generations', g, (x) => {
@@ -196,6 +216,7 @@ export function removeFrame(d: Doc, frameId: string): Removal {
   if (!frame) throw new Error('That frame is already gone.')
   const shot = frame.shot_id ? d.shots[frame.shot_id] : undefined
   const r = blank('frame', frameId, `frame ${frameId} (${shotName(d, frame.shot_id)}, v${frame.version})`)
+  takeFrameStackOut(d, r, frameId)
   takeOut(d, r, 'frames', frameId)
   reparent(d, r, 'frames', frameId, frame.parent_id)
   const wasCurrent = shot?.pick?.current === frameId
