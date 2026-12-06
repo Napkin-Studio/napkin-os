@@ -248,11 +248,10 @@ def test_the_recorded_fizzwell_deck_puts_r20_on_the_needs_a_person_list(monkeypa
     need = rep["needs_you"]
     assert [(n["kind"], n["req"], n["line"]) for n in need] == [("message_unplaced", "r20", R20_LINE)]
     deck = json.loads((out / "deck.json").read_text())
-    page = next(deck["slides"][x] for x in deck["order"] if deck["slides"][x].get("role") == "needs_person")
-    shown = [i["text"] for b in page["blocks"] for i in b.get("items") or []] + [page.get("notes") or ""]
-    assert any("r20" in t and R20_LINE in t for t in shown)
+    listed = [x for x in deck["meta"]["needs_you"] if x["kind"] == "message_unplaced"]   # the reserve rule: the list is data (meta.needs_you)
+    assert [x["text"] for x in listed] == [need[0]["text"]] and "r20" in listed[0]["text"] and R20_LINE in listed[0]["text"]
     assert "proudly from Northern Ireland" in need[0]["text"] and "TBC" not in need[0]["text"]
     errs = [f for f in json.loads((out / "validation.json").read_text()) if f["check"] == "message_carried" and f["level"] == "error"]
     assert [f["message"].split(":")[0] for f in errs] == ["r20"]
-    assert page["slides" if False else "type"] == "questions" and validate.presented(deck)[-1] != next(
-        x for x in deck["order"] if deck["slides"][x].get("role") == "needs_person"), "the list is not a presented slide"
+    assert "needs_person" not in [deck["slides"][x].get("role") for x in deck["order"]], "the list is never a slide in the client's file"
+    assert need[0]["text"] in (out / "working_notes.md").read_text()

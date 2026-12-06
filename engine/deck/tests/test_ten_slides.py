@@ -278,14 +278,16 @@ def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
 # ---------------------------------------------------------------- one presented cut in every output
 
 def _reserve_deck():
-    """The Lumen pitch with the cap: ten presented, then (no Appendix divider) the needs-a-person list, the trace and the sources."""
+    """The Lumen pitch with the cap and the coverage table asked for: ten presented, then (no Appendix divider) the coverage table and the
+    sources. The needs-a-person list is data (meta.needs_you), never a slide."""
     from deck import pitch_ready
-    deck = _build()
+    deck = _build(present={"add": [assemble.COVERAGE_ID]})
     pitch_ready.needs_person(deck, ["Who presents, and the date"])
     pres = validate.presented(deck)
     behind = [deck["slides"][x] for x in deck["order"][len(pres):]]
     assert len(pres) == deck["meta"]["present"]["presented"] == 10 and "appendix" not in _types(deck)
-    assert behind and behind[0].get("role") == "needs_person" and {"requirement_trace", "appendix_sources"} <= {x["type"] for x in behind}
+    assert behind and behind[0]["type"] == "requirement_trace" and {"requirement_trace", "appendix_sources"} == {x["type"] for x in behind}
+    assert "needs_person" not in [x.get("role") for x in deck["slides"].values()]
     return deck, pres
 
 
@@ -324,13 +326,13 @@ def test_the_export_scrub_and_the_app_read_the_same_cut(cap_on):
     story and the slides behind it are its appendix ids."""
     from deck import export_clean, run_state
     deck, pres = _reserve_deck()
-    need = next(x for x in deck["order"] if deck["slides"][x].get("role") == "needs_person")
+    need = deck["order"][len(pres)]   # the first slide behind the cut (the coverage table)
     deck["slides"][need]["blocks"].append({"kind": "text", "text": "To confirm: the venue for the launch", "human": True})
     export_clean.scrub(deck)
     assert any(b.get("human") for b in deck["slides"][need]["blocks"])
-    moved = [i["text"] for x in deck["order"] if deck["slides"][x]["title"].startswith(export_clean.OPEN_TITLE)
-             for b in deck["slides"][x]["blocks"] for i in b.get("items") or []]
+    moved = [x["text"] for x in deck["meta"].get("needs_you") or [] if x["kind"] == "open_point"]
     assert not [t for t in moved if "venue for the launch" in t]   # the card stayed: it was not moved to the open items as a presented one
+    assert not [x for x in deck["order"] if deck["slides"][x]["title"].startswith(export_clean.OPEN_TITLE)]   # the reserve rule: open points are data, no slide
     ad = run_state.app_deck(deck)
     assert ad["order"] == pres and ad["appendix_ids"] == deck["order"][len(pres):]
 
@@ -432,12 +434,15 @@ def test_live_decks_land_within_the_target_and_validate(name, client, project, g
     before, was counted as presented), message_carried for lines whose only slide the build moved to the reserve, and unknown_ref on a
     reserve slide citing an insight candidate's id ('c1'). Now: the story is at most the target and the list is not counted; a message
     held in the reserve is a warning naming the slide; every reserve ref resolves. The one error left is a stage d gap: a message line
-    (r20) that no slide, presented or held, carries."""
+    (r20) that no slide, presented or held, carries. The needs-a-person list and the requirement coverage are data (meta.needs_you,
+    coverage.json), never slides behind the story."""
     deck, F, rv = _replay_live(name, client, project, tmp_path)
     pres = validate.presented(deck)
     pr = deck["meta"]["present"]
     assert len(pres) == pr["presented"] <= pr["target"] == 10 and pr["limit"] == 15
-    assert "needs_person" in [deck["slides"][x].get("role") for x in deck["order"]]   # the list is still built, after the story
+    assert "needs_person" not in [deck["slides"][x].get("role") for x in deck["order"]]   # the list is data, never a slide (package 2)
+    assert deck["meta"]["needs_you"] and {x["kind"] for x in deck["meta"]["needs_you"]} >= {"cover"}
+    assert "requirement_trace" not in [deck["slides"][x]["type"] for x in deck["order"]]   # the coverage is data: not a tender, not asked for
     assert not [f for f in F if f["check"] in ("pitch_length", "pitch_cap")]
     assert not [f for f in F if f["check"] == "unknown_ref" and f["level"] == "error"]   # ('brief:<field>' with no brief object stays a warning, as before)
     held = [f for f in F if f["check"] == "message_carried" and f["level"] == "warn"]
@@ -450,3 +455,111 @@ def test_live_decks_land_within_the_target_and_validate(name, client, project, g
     bad = {**deck, "reserve": [{**rv["reserve"][0], "held": "lost"}]}
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, json.loads((HERE.parent / "deck.schema.json").read_text()))
+
+
+# ---------------------------------------------------------------- package 2: the tail is data, not slides (clean client file)
+
+def test_under_the_reserve_the_needs_list_and_the_trace_are_data_not_slides(cap_on):
+    """A blind judge marked decks down for a 'What still needs a person' slide and trace rows reading 'NOT MAPPED'. Under the reserve rule
+    neither is built: every line goes to meta.needs_you (the cover's to-do, the extra lines, each slide held until it is filled, each
+    requirement no presented slide answers) and the coverage is meta.requirement_coverage; nothing honest is lost."""
+    from deck import pitch_ready
+    deck = _build()
+    deck["slides"][deck["order"][0]]["notes"] = "To confirm before this is shown: who presents, and the date."
+    got = pitch_ready.needs_person(deck, ["Who presents, and the date"])
+    assert got and "needs_person" not in [deck["slides"][x].get("role") for x in deck["order"]]
+    assert [deck["slides"][x]["type"] for x in deck["order"][len(_presented(deck)):]] == ["appendix_sources"]   # no trace, no list
+    assert "NOT MAPPED" not in json.dumps(deck) and pitch_ready.NEEDS_PERSON_TITLE not in json.dumps(deck["slides"])
+    need = deck["meta"]["needs_you"]
+    texts = [x["text"] for x in need]
+    assert "Cover: who presents, and the date" in texts and "Who presents, and the date" in texts
+    assert all(set(x) >= {"kind", "text"} and x["kind"] in pitch_ready.NEEDS_KINDS for x in need) and len(texts) == len(set(texts))
+    held = [it for it in deck["reserve"] if it["held"] == "to_supply"]
+    assert held and all(any(x.get("reserve") == it["id"] and x["kind"] == "held" for x in need) for it in held)
+    cov = deck["meta"]["requirement_coverage"]
+    assert cov["table_id"] == assemble.COVERAGE_ID and cov["table"] is False
+    assert {r["id"] for r in cov["rows"]} == set(deck["requirements"])
+    pres = set(_presented(deck))
+    for r in cov["rows"]:
+        on = [sid for sid in pres if r["id"] in deck["slides"][sid]["requirements"]]
+        assert (r["status"] == "answered") == bool(on) or r["status"] == "rule"
+        if r["status"] in ("unanswered", "held"):
+            assert [x for x in need if x["kind"] == "requirement" and x.get("req") == r["id"]]
+    assert any(r["status"] in ("unanswered", "held") for r in cov["rows"])
+    before = json.dumps(deck["meta"]["needs_you"])
+    pitch_ready.needs_person(deck, ["Who presents, and the date"])
+    assert json.dumps(deck["meta"]["needs_you"]) == before   # a second pass adds nothing twice
+    import jsonschema
+    jsonschema.validate(deck, json.loads((HERE.parent / "deck.schema.json").read_text()))
+
+
+def test_a_tender_builds_one_coverage_table_of_what_the_story_answers(cap_on):
+    """The tender exception: its coverage table is built, listing ONLY the requirements a presented slide answers (every row names its
+    slides); the unanswered ones are on meta.needs_you, never printed as unmapped."""
+    deck, _ = _type_build("tender_response")
+    trace = [deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "requirement_trace"]
+    assert trace and trace[0]["title"] == assemble.COVERAGE_TITLE and deck["meta"]["requirement_coverage"]["table"] is True
+    rows = [r for sl in trace for r in sl["blocks"][0]["rows"][1:]]
+    answered = {r["text"] for r in deck["meta"]["requirement_coverage"]["rows"] if r["status"] in ("answered", "rule")}
+    assert rows and all(r[1].strip() for r in rows) and {r[0] for r in rows} <= answered
+    opened = [r for r in deck["meta"]["requirement_coverage"]["rows"] if r["status"] in ("unanswered", "held")]
+    assert all(r["text"] not in {x[0] for x in rows} for r in opened)
+    assert all([x for x in deck["meta"].get("needs_you") or [] if x.get("req") == r["id"]] for r in opened)
+
+
+def test_any_deck_builds_the_coverage_table_when_asked(cap_on):
+    """--add-slide with the table's id (meta.requirement_coverage.table_id) builds the coverage table; the id passes the ask's check and
+    is never refused as an id the reserve does not hold."""
+    assert assemble.check_present_ask(add=[assemble.COVERAGE_ID]) == {"add": [assemble.COVERAGE_ID]}
+    deck = _build(present={"add": [assemble.COVERAGE_ID]})
+    assert "requirement_trace" in _types(deck) and deck["meta"]["requirement_coverage"]["table"] is True
+    assert len(_presented(deck)) == 10   # the table is behind the story: it never takes a presented slot
+
+
+def test_the_sources_page_names_the_clients_brief_and_needs_a_footnote(cap_on):
+    """The Sources line of a brief ref reads 'The client's brief' (never the tool or 'engine run'); under the reserve rule a Sources page
+    is built only when a presented slide carries a footnote, and the first footnote added later brings it."""
+    from deck import pitch_ready
+    from deck.refs import BRIEF_SOURCE, Resolver
+    inp = _inp()
+    assert Resolver(inp, []).source_key("brief:audience")[1] == BRIEF_SOURCE == "The client's brief"
+    deck = _build()
+    src = [deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "appendix_sources"]
+    assert src and "engine run" not in json.dumps(src)
+    bare = _build()
+    for sid in bare["order"]:   # no presented slide cites anything
+        for b in bare["slides"][sid]["blocks"]:
+            b.pop("refs", None)
+            for it in b.get("items") or []:
+                if isinstance(it, dict):
+                    it.pop("refs", None)
+        bare["slides"][sid]["claims"] = []
+    from deck.refs import Resolver as R_
+    assert assemble._sources_slides(bare, R_(inp, list(bare["requirements"].values()))) == []
+    bare["order"] = [x for x in bare["order"] if bare["slides"][x]["type"] != "appendix_sources"]
+    sid = _presented(bare)[2]
+    bare["slides"][sid]["blocks"].append({"kind": "small", "text": "Water use is up", "refs": ["brief:audience"], "basis": "sourced"})
+    pitch_ready.refresh_sources(bare, inp)
+    page = [bare["slides"][x] for x in bare["order"] if bare["slides"][x]["type"] == "appendix_sources"]
+    assert len(page) == 1 and page[0]["blocks"][0]["rows"][1] == ["[1]", BRIEF_SOURCE] and bare["slides"][sid]["footnotes"] == [1]
+
+
+def test_run_deck_writes_the_coverage_and_the_working_notes(cap_on, demo_stages, build_demo, tmp_path):
+    """coverage.json (meta.requirement_coverage with its counts) and working_notes.md (every needs-you item and every requirement no
+    presented slide answers) are written beside deck.json under the reserve rule, and removed by a build without it."""
+    import shutil
+    st = tmp_path / "st"
+    shutil.copytree(demo_stages, st)
+    out = build_demo(st, tmp_path / "one", "--until", "deck")
+    deck = json.loads((out / "deck.json").read_text())
+    cov = json.loads((out / "coverage.json").read_text())
+    assert cov["rows"] == deck["meta"]["requirement_coverage"]["rows"] and cov["open"] == sum(1 for r in cov["rows"] if r["status"] in ("unanswered", "held"))
+    notes = (out / "working_notes.md").read_text()
+    assert all(x["text"] in notes for x in deck["meta"].get("needs_you") or [] if x["kind"] != "requirement")   # those: as coverage rows below
+    assert all(r["text"] in notes for r in cov["rows"] if r["status"] in ("unanswered", "held")) and cov["open"]
+    spec.RESERVE = False
+    try:
+        build_demo(st, out, "--until", "deck")
+    finally:
+        spec.RESERVE = True
+    assert not (out / "coverage.json").exists() and not (out / "working_notes.md").exists()

@@ -1446,8 +1446,10 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                            asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()],
                            date=_decision_of(S))
     S = _beat_order(S, beat_order)   # deck-beat-editor: the person's order, within the beats' slots
+    want_table = False
     if present is not None:   # the ten-slide cap: the backup is data, not slides; a slide asked for comes back into the story
-        S, deck["reserve"], present = hold_reserve(S, present, ask.get("add") or [], built,
+        want_table = coverage_table_by_default(profile) or COVERAGE_ID in (ask.get("add") or [])   # the coverage table: a tender's, or asked for
+        S, deck["reserve"], present = hold_reserve(S, present, [x for x in ask.get("add") or [] if x != COVERAGE_ID], built,
                                                    mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
                                                    scoring=scoring or [])
         deck["meta"]["present"] = present
@@ -1483,9 +1485,20 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         sl.pop("beat", None), sl.pop("beat_kept", None), sl.pop("person_words", None)   # the gate-1 beat a slide told: arrangement only, not the deck contract
         deck["slides"][sid] = sl
         deck["order"].append(sid)
-    if reqs:
+    shown_reqs = reqs
+    if reqs and present is not None:   # the reserve rule: the coverage is data (coverage.json, working_notes.md); what no presented slide answers needs a person
+        cov = requirement_coverage(deck)
+        deck["meta"]["requirement_coverage"] = {"table_id": COVERAGE_ID, "table": want_table, "rows": cov}
+        for row in cov:
+            if row["status"] in ("unanswered", "held"):
+                _needs(deck, "requirement", f"Not answered on a presented slide: {row['text']}"
+                       + (f" (the reserve holds “{row['held_in'][0]['title']}”: ask for it to be built in)" if row.get("held_in") else ""),
+                       req=row["id"])
+        answered = {row["id"] for row in cov if row["status"] == "answered"}
+        shown_reqs = [r for r in reqs if r["id"] in answered] if want_table else []   # the table lists only what the presented story answers: never 'NOT MAPPED'
+    if shown_reqs:
         chunk = TABLE_DATA_ROWS
-        parts = [reqs[i:i + chunk] for i in range(0, len(reqs), chunk)]
+        parts = [shown_reqs[i:i + chunk] for i in range(0, len(shown_reqs), chunk)]
         for i in range(len(parts)):
             _add(deck, None)  # reserve numbers first so the trace can cite later slides
         base = len(deck["order"]) - len(parts)
@@ -2614,15 +2627,58 @@ def _guardrails(inp, st):
     return _slide("guardrails", "What the work must never do", blocks, status="from_source",
                   notes=("Rules we hold, not for the slide: " + " / ".join(x["text"] for x in held)) if held else "")
 
+def coverage_table_by_default(profile: dict | None) -> bool:
+    """A type whose requirements are a hard rule (its strict requirement_map is an error: a buyer scores a tender against them) builds the
+    coverage table by default; any other deck builds it only when asked (--add-slide COVERAGE_ID). Under the reserve rule the table lists
+    only what the presented story answers."""
+    return ((profile or {}).get("strict") or {}).get("requirement_map") == "error"
+
+
+TRACE_TITLE = "Every requirement, and where this deck answers it"
+COVERAGE_TITLE = "Your requirements, and where this deck answers them"
+
+
+def _coverage_id() -> str:
+    return reserve_id({"type": "requirement_trace", "title": COVERAGE_TITLE, "role": "coverage"})
+
+
+#: The id a person asks for the coverage table by (--add-slide; the Deck page reads it from meta.requirement_coverage.table_id).
+COVERAGE_ID = _coverage_id()
+
+
+def requirement_coverage(deck: dict) -> list:
+    """Each requirement against the presented story (the reserve rule's coverage, written as data: coverage.json and working_notes.md):
+    ``{id, kind, text, status, slides, held_in?}``. status: ``answered`` (a presented slide carries it; ``slides`` their numbers),
+    ``rule`` (a rule for the whole deck), ``held`` (only a reserve slide carries it; ``held_in`` those items) or ``unanswered``."""
+    from .validate import presented as _presented   # noqa: PLC0415
+    pres = _presented(deck)
+    num = {sid: i for i, sid in enumerate(deck["order"], 1)}
+    out = []
+    for rid, r in (deck.get("requirements") or {}).items():
+        on = [num[sid] for sid in pres if rid in ((deck["slides"].get(sid) or {}).get("requirements") or [])]
+        held = [{"id": it["id"], "title": it.get("title") or ""} for it in deck.get("reserve") or [] if rid in (it.get("requirements") or [])]
+        status = "rule" if r.get("kind") == "rule" else "answered" if on else "held" if held else "unanswered"
+        out.append({"id": rid, "kind": r.get("kind") or "", "text": str(r.get("text") or ""), "status": status, "slides": on,
+                    **({"held_in": held} if held and status == "held" else {})})
+    return out
+
+
+def _needs(deck: dict, kind: str, text: str, **extra) -> None:
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    add_needs(deck, kind, text, **extra)
+
+
 def _trace_slide(deck, reqs):
-    """Every requirement and the slide numbers that carry it (validated: none unmapped)."""
+    """Every requirement and the slide numbers that carry it. A requirement no slide carries is never printed as unmapped: under the
+    reserve rule the table lists only what the presented story answers (the rest is on meta.needs_you); otherwise validate's
+    requirement_map reports it and the cell is left empty."""
     num = {sid: i for i, sid in enumerate(deck["order"], 1)}
     rows = [["Requirement", "Slides"]]
     for r in reqs:
         where = [str(num[sid]) for sid in deck["order"] if deck["slides"][sid] and r["id"] in deck["slides"][sid]["requirements"]]
-        rows.append([r["text"], "a rule for the whole deck" if r.get("kind") == "rule" else (", ".join(where) or "NOT MAPPED")])
-    return _slide("requirement_trace", "Every requirement, and where this deck answers it",
-                  [{"kind": "table", "rows": rows, "small": True, "basis": "meta"}], status="from_source")
+        rows.append([r["text"], "a rule for the whole deck" if r.get("kind") == "rule" else ", ".join(where)])
+    title = COVERAGE_TITLE if isinstance(deck["meta"].get("present"), dict) else TRACE_TITLE
+    return _slide("requirement_trace", title, [{"kind": "table", "rows": rows, "small": True, "basis": "meta"}], status="from_source")
 
 
 #: The most data rows a table block holds besides its header: the deck contract caps ``table.rows`` at 8 (app/templates/deck-maker/schema.json),
@@ -2658,6 +2714,8 @@ def _sources_slides(deck, R):
         sl["footnotes"] = sorted(foot)
         sl["notes"] = (sl.get("notes", "") + "\n\nEvidence:\n" + "\n".join(R.describe(r) for r in slide_refs(sl))).strip()
     rows = [[f"[{i}]", labels[k]] for i, k in enumerate(keys, 1)]
+    if not rows and isinstance((deck.get("meta") or {}).get("present"), dict):   # the reserve rule: a Sources page only when a presented slide carries a footnote
+        return []
     parts = [rows[i:i + TABLE_DATA_ROWS] for i in range(0, len(rows), TABLE_DATA_ROWS)] or [[]]
     return [_slide("appendix_sources", "Sources", [{"kind": "table", "rows": [["#", "Source"]] + part, "small": True, "basis": "meta"}], status="from_source")
             for part in parts]

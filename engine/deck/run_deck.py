@@ -769,6 +769,45 @@ def _optional(a, rep: dict, step: str, call):
     return None
 
 
+COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"
+
+
+def working_notes(deck: dict) -> str:
+    """working_notes.md: the agency's own page beside the deck (never sent): every item on meta.needs_you and every requirement no presented
+    slide answers, in plain words."""
+    m = deck.get("meta") or {}
+    cov = (m.get("requirement_coverage") or {}).get("rows") or []
+    need = [x for x in m.get("needs_you") or [] if isinstance(x, dict) and not (cov and x.get("kind") == "requirement")]   # those are listed below
+    open_ = [r for r in cov if r["status"] in ("unanswered", "held")]
+    head = " · ".join(str(x) for x in (m.get("client"), m.get("project")) if str(x or "").strip() and not str(x).startswith("["))
+    lines = [f"# Working notes{': ' + head if head else ''}", "", "For the team, not the client: what the deck still needs before it is sent.", ""]
+    lines += [f"## What needs you ({len(need)})", ""] + ([f"- {x['text']}" for x in need] or ["- Nothing."]) + [""]
+    if cov:
+        n_ans = sum(1 for r in cov if r["status"] == "answered")
+        lines += [f"## Requirements no presented slide answers ({len(open_)})", ""]
+        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
+                  for r in open_] or ["- None."]
+        lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
+                      + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else
+                         f"Ask for the coverage table ({(m.get('requirement_coverage') or {}).get('table_id')}) to build it."), ""]
+    return "\n".join(lines)
+
+
+def _write_working_files(out: Path, deck: dict) -> None:
+    """coverage.json and working_notes.md beside deck.json under the reserve rule (pitch_ready.reserve_rule); an earlier build's are removed
+    otherwise, so they are always this deck's."""
+    m = deck.get("meta") or {}
+    if isinstance(m.get("present"), dict):
+        cov = m.get("requirement_coverage") or {"rows": []}
+        rows = cov.get("rows") or []
+        (out / COVERAGE_FILE).write_text(json.dumps({**cov, "answered": sum(1 for r in rows if r["status"] == "answered"),
+                                                     "open": sum(1 for r in rows if r["status"] in ("unanswered", "held"))}, indent=1, ensure_ascii=False))
+        (out / NOTES_FILE).write_text(working_notes(deck))
+        return
+    for fn in (COVERAGE_FILE, NOTES_FILE):
+        (out / fn).unlink(missing_ok=True)
+
+
 def _unplaced_needs(st: dict) -> list:
     """Package 19 (the message-carry pass): each message requirement whose line no work in stage d carries (stages.unplaced_messages, which
     stage d already asked again for once when it was written live), as ``{req, line, text}`` with the needs-a-person line in agency words.
@@ -1626,7 +1665,7 @@ def main(argv=None):
     if needs:
         rep["needs_you"] = [*rep.get("needs_you", []), *({"kind": "message_unplaced", **n} for n in needs)]
         if spec.PITCH_READY:   # on the needs-a-person list (the appendix slide and the cover's notes)
-            pitch_ready.list_lines(deck, [n["text"] for n in needs])
+            pitch_ready.list_lines(deck, [n["text"] for n in needs], kind="message_unplaced")
     from . import figures   # the figure guard: a number no input states never reaches a slide (stage b and d's figures rule, backstopped)
     cut = figures.guard(deck, inp)   # after pitch-ready, so a figure its evidence pass licenses stays
     if cut:
@@ -1843,6 +1882,7 @@ def main(argv=None):
         (a.out / "reserve.json").write_text(json.dumps({"present": deck["meta"].get("present"), "reserve": deck["reserve"]}, indent=1, ensure_ascii=False, default=str))
     elif (a.out / "reserve.json").exists():   # a full deck, or the cap off: an earlier build's reserve is not this deck's
         (a.out / "reserve.json").unlink()
+    _write_working_files(a.out, deck)   # the reserve rule: the requirement coverage and the needs-you list as files, never slides
     (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     if spec.SHOW_WORK and kind != "investor" and (st.get("d") or {}).get("campaign_line"):   # the concept pack beside the deck (deck/concept_pack.py)
         from . import concept_pack   # noqa: PLC0415

@@ -3,7 +3,7 @@
 A built deck is a working draft: its sentences that wait for a person say "To confirm: ...", a line the client never gave is a
 ``[bracketed blank]``, and an internal block explains how a slide was made. That is right in review and wrong in a file that is sent. This
 pass runs on the finished deck, before the layout plan, and moves every such open item OFF the slides and into one appendix slide, "Open
-items to confirm", beside the 'To supply' list. It never rewords: a sentence is kept word for word or moved word for word.
+items to confirm", beside the 'To supply' list (under the ten-slide target, onto meta.needs_you instead: no slide). It never rewords: a sentence is kept word for word or moved word for word.
 
 * A sentence that begins ``To confirm:`` keeps its content (the proposal) and loses the label; its content is listed as an open item.
   A sentence that begins ``To confirm`` with no colon is an open question: it moves to the list whole.
@@ -168,7 +168,11 @@ def scrub(deck: dict) -> dict:
             touched += 1
             on = str(s.get("title") or s.get("label") or sid)
             open_items += [{"text": f"On \"{on[:70]}\": {x[:_NOTE]}"} for x in found]
-    if open_items:
+    if open_items and isinstance(deck.get("meta", {}).get("present"), dict):   # the reserve rule: the open points are data (meta.needs_you), never a slide
+        from .pitch_ready import add_needs   # noqa: PLC0415
+        for x in open_items:
+            add_needs(deck, "open_point", x["text"])
+    elif open_items:
         from .assemble import LIST_ITEMS, _slide   # noqa: PLC0415
         shown, rest = open_items[:OPEN_MAX], open_items[OPEN_MAX:]
         chunks = [shown[i:i + LIST_ITEMS] for i in range(0, len(shown), LIST_ITEMS)]   # the host takes at most LIST_ITEMS a list

@@ -265,6 +265,71 @@
       }
      }
     },
+    "needs_you": {
+     "type": "array",
+     "$comment": "the reserve rule (spec.RESERVE): what still needs a person, as data the Deck page lists, never a slide in the client's file (pitch_ready.add_needs). kind: cover, slide, figure_removed, requirement, held, message_unplaced, figure_check, criterion, open_point, check",
+     "items": {
+      "type": "object",
+      "required": [
+       "kind",
+       "text"
+      ],
+      "properties": {
+       "kind": {
+        "enum": [
+         "cover",
+         "slide",
+         "figure_removed",
+         "requirement",
+         "held",
+         "message_unplaced",
+         "figure_check",
+         "criterion",
+         "open_point",
+         "check"
+        ]
+       },
+       "text": {
+        "type": "string"
+       },
+       "slide": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "requirement_coverage": {
+     "type": "object",
+     "$comment": "the reserve rule: each requirement against the presented story (assemble.requirement_coverage; run_deck writes it as coverage.json). table: the coverage table was built (a tender, or asked for by table_id with --add-slide)",
+     "properties": {
+      "table_id": {
+       "type": "string"
+      },
+      "table": {
+       "type": "boolean"
+      },
+      "rows": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "id",
+         "status"
+        ],
+        "properties": {
+         "status": {
+          "enum": [
+           "answered",
+           "rule",
+           "held",
+           "unanswered"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
     "present": {
      "type": "object",
      "required": [
