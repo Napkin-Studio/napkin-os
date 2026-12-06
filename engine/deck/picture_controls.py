@@ -124,7 +124,8 @@ def read_raise(raw) -> dict:
         raise ControlError("picture_cap_raise.by must be the person who raised the cap, human:<id>")
     if not (isinstance(at, str) and at.strip()):
         raise ControlError("picture_cap_raise.at must say when the cap was raised")
-    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not (0 < float(usd) <= CAP_RAISE_MAX_USD + 1e-9):
+    # above 0 once rounded to cents: a raise that records as $0.00 would use the deck's one raise for nothing
+    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not (0 < round(float(usd), 2) <= CAP_RAISE_MAX_USD + 1e-9):
         raise ControlError(f"picture_cap_raise.usd must be above 0 and at most {CAP_RAISE_MAX_USD:.2f}: the cap is raised once, by up to "
                            f"${CAP_RAISE_MAX_USD:.2f}, to ${CAP_CEILING_USD:.2f} at most")
     return {"by": by, "at": at.strip(), "usd": round(float(usd), 2)}
@@ -386,9 +387,10 @@ def pending(review: dict | None, refs: dict, store: Store) -> list:
     for ref, a in (rp.items() if isinstance(rp, dict) else []):
         if not (isinstance(a, dict) and REF.match(str(ref))):
             continue
-        act = ALIASES.get(a.get("action"), a.get("action"))
+        raw = a.get("action")
+        act = ALIASES.get(raw, raw) if isinstance(raw, str) else None   # a list or an object is no action (and must not fail the build)
         if act not in PAID + FREE:
-            store.messages[ref] = f"'{a.get('action')}' is not a picture action this engine knows"
+            store.messages[ref] = f"'{str(raw)[:40]}' is not a picture action this engine knows"
             continue
         if not (str(a.get("by") or "").strip() and str(a.get("at") or "").strip()):
             store.messages[ref] = "A picture action needs who asked and when"
@@ -487,7 +489,7 @@ def _replace(store, a, deck, lib, prod, brand, names, stages) -> dict:
     by = str(a["by"])
     if src == "version":
         v = _version(store.entry(a["slot_key"]), key)
-        if v is None:
+        if v is None or v.get("deleted") or v.get("discarded"):   # as pick and apply: a deleted or discarded version is not put back
             raise ControlError(f"There is no version {key} to put back")
         v.update(picked_at=_pick_time(store.entry(a["slot_key"]), now()), picked_by=by)
         v.pop("proposal", None)

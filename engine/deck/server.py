@@ -944,6 +944,9 @@ class Server:
         rep = self.call_engine(d, req, until)
         gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
         while until:
+            with self.lock:
+                if d.gen != gen or d.expired == gen:   # let go at its deadline, or a newer segment owns the document: no record, no next call
+                    return
             gate, nxt = self.gate_after(req, until)
             if until == "c" and "territories" in auto_gates(d.stages):   # one route from Territories: no gate 2, the idea starts from it
                 until = "d"
@@ -1439,9 +1442,10 @@ class Server:
         by side, so the model call is wrapped once while any live run is going, and the wrapper asks the cap of the run on the calling thread
         (deck stages call the model on the segment's own thread). Returns the undo for this run."""
         from . import stages
-        _RUN_CAP.cap = d.cap = Cap(self.s.max_usd, rs.spent(d.stages) + lost)   # lost: what this segment's failed tries spent (package 03)
+        cap = Cap(self.s.max_usd, rs.spent(d.stages) + lost)   # lost: what this segment's failed tries spent (package 03)
+        _RUN_CAP.cap = d.cap = cap
         if d.expired == d.gen:
-            d.cap.stopped = DEADLINE
+            cap.stopped = DEADLINE
         with _GUARD_LOCK:
             if _GUARD["users"] == 0 or stages._call is not _GUARD["wrapper"]:
                 orig = stages._call
@@ -1475,7 +1479,9 @@ class Server:
 
         def restore():
             _RUN_CAP.cap = None
-            d.cap = None
+            with self.lock:   # only the cap this segment put there: a segment let go at its deadline must not take a newer segment's cap
+                if d.cap is cap:
+                    d.cap = None
             with _GUARD_LOCK:
                 _GUARD["users"] -= 1
                 if _GUARD["users"] == 0:
