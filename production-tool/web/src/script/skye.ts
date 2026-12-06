@@ -20,6 +20,8 @@ import { ModelStore } from '../model/store'
 import { keyViews } from '../lib/names'
 import { beatsOf, keysList, scenesOf } from '../model/selectors'
 import { composeScript } from './compose'
+import { assetRef } from '../jobs/assets'
+import type { Relay } from '../relay'
 import { refNames } from './extensions'
 
 type Doc = ProductionDocument
@@ -203,6 +205,38 @@ export function writeRefs(d: Doc): WriteInput['context']['refs'] {
   return [...keys, ...views]
 }
 
+/** At most this many refs carry their front picture to Skye (relay-api WriteInput context.refs[].asset). */
+export const WRITE_PICTURES_MAX = 14
+
+/**
+ * The refs the item's words name, with their front picture (features/claude-layer.clan item 7): only the names said in
+ * the lines, the instruction or the neighbours (a key by its bare name sends its front view), at most
+ * WRITE_PICTURES_MAX. The relay cards them for Skye, and on a draft or a Tell Skye ask sends the first four
+ * characters' pictures too, so she writes the cast as they look. Without a relay (tests, no network): the names only.
+ */
+export async function withPictures(d: Doc, refs: WriteInput['context']['refs'], words: string, relay?: Relay): Promise<WriteInput['context']['refs']> {
+  if (!relay) return refs
+  const said = (name: string) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9_])`, 'i').test(words)
+  const front = (name: string): string | undefined => {
+    const k = keysList(d).find((x) => x.key === name)
+    if (k) return keyViews(d, k.key).views.find((v) => v.asset)?.asset
+    return Object.values(d.refs).find((r) => `${r.key}_${r.variant}` === name && r.asset)?.asset
+  }
+  let sent = 0
+  const out: WriteInput['context']['refs'] = []
+  for (const r of refs) {
+    const sha = sent < WRITE_PICTURES_MAX && said(r.name) ? front(r.name) : undefined
+    if (!sha) { out.push(r); continue }
+    sent++
+    try {
+      out.push({ ...r, asset: await assetRef(relay, sha, d) })
+    } catch {
+      out.push(r) // the name still goes; its picture could not be sent
+    }
+  }
+  return out
+}
+
 /** Whether Skye leaves this item alone unless asked (Keep mine put skye in its hands_off). */
 export function handsOff(d: Doc, target: WriteTarget): boolean {
   const map = { scene: d.scenes, shot: d.shots, beat: d.beats }[target.kind] as Record<string, { hands_off?: string[] }>
@@ -211,7 +245,7 @@ export function handsOff(d: Doc, target: WriteTarget): boolean {
 
 /** The write request for one press. `instruction` carries a draft's brief or a free 'Tell Skye' ask;
  *  it is never planted in the document, so the item's `lines` stay the writer's own. */
-export async function writeInput(store: ModelStore, scriptId: Id, asked: WriteTarget, intent: WriteIntent, opts: { mode?: WriteMode; instruction?: string; selection?: { from: number; to: number; text: string }; seconds?: number; name?: string; explicit?: boolean } = {}): Promise<WriteInput> {
+export async function writeInput(store: ModelStore, scriptId: Id, asked: WriteTarget, intent: WriteIntent, opts: { mode?: WriteMode; instruction?: string; selection?: { from: number; to: number; text: string }; seconds?: number; name?: string; explicit?: boolean; relay?: Relay } = {}): Promise<WriteInput> {
   const d = store.get()
   // A free ask on a scene whose words Plan shots made into shots goes to the shot or line it is about (R3-F3).
   const planned = asked.kind === 'scene' && intent === 'instruct' && !opts.selection && !!opts.instruction?.trim()
@@ -223,8 +257,10 @@ export async function writeInput(store: ModelStore, scriptId: Id, asked: WriteTa
   const prose = store.text.prose(KIND[target.kind], target.id)
   const script = d.scripts[scriptId]
   const sceneId = target.kind === 'scene' ? target.id : target.kind === 'shot' ? d.shots[target.id]?.scene_id : d.shots[d.beats[target.id]?.shot_id ?? '']?.scene_id
-  const refs = writeRefs(d)
   const mode = writeMode({ intent, mode: opts.mode })
+  const lines = target.kind === 'scene' ? sceneLines(d, scriptId, target.id, prose) : linesOf(d, prose)
+  const around = neighbours(d, scriptId, target)
+  const refs = await withPictures(d, writeRefs(d).slice(0, 64), [lines.map((l) => l.text).join('\n'), opts.instruction ?? '', opts.selection?.text ?? '', around].join('\n'), opts.relay)
   return {
     intent,
     mode,
@@ -232,7 +268,7 @@ export async function writeInput(store: ModelStore, scriptId: Id, asked: WriteTa
     base_hash: await proseHash(prose),
     ...(opts.instruction?.trim() ? { instruction: opts.instruction.trim().slice(0, 4000) } : {}),
     // A scene Plan shots made into shots reads as its shots and their lines (R4-F3).
-    lines: target.kind === 'scene' ? sceneLines(d, scriptId, target.id, prose) : linesOf(d, prose),
+    lines,
     ...(opts.selection ? { selection: { ...opts.selection, text: opts.selection.text.slice(0, 4000) } } : {}),
     ...(opts.seconds ? { seconds: Math.min(60, Math.max(0.5, opts.seconds)) } : {}),
     ...(opts.name ? { name: opts.name.slice(0, 60) } : {}),
@@ -241,15 +277,15 @@ export async function writeInput(store: ModelStore, scriptId: Id, asked: WriteTa
       ...(script?.title ? { script_title: script.title.slice(0, 200) } : {}),
       target_s: composeScript(d, scriptId)?.storyboard?.target_s ?? script?.target_s ?? 15,
       ...(sceneId && d.scenes[sceneId]?.heading ? { scene_heading: d.scenes[sceneId].heading.slice(0, 200) } : {}),
-      neighbours: neighbours(d, scriptId, target),
-      refs: refs.slice(0, 64),
+      neighbours: around,
+      refs,
     },
   }
 }
 
 /** Start Skye on one item: one `write` job on the script. Resolves its id. */
 export async function startWrite(deps: FrameDeps & { doc: ModelStore | DocumentStore }, store: ModelStore, scriptId: Id, target: WriteTarget, intent: WriteIntent, opts: Parameters<typeof writeInput>[4] = {}): Promise<string> {
-  const input = await writeInput(store, scriptId, target, intent, opts)
+  const input = await writeInput(store, scriptId, target, intent, { ...opts, relay: opts.relay ?? deps.relay })
   return deps.runner.submit('write', { write: input }, [], { for: 'write', scriptId })
 }
 
