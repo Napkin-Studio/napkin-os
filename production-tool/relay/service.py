@@ -206,6 +206,8 @@ UNBUILT_OPS = set(QUOTA_CLASS) - BUILT_OPS
 # Ops whose models the capability sheets list for the Make all sizes method table (features/campaign-formats.clan)
 # but no adapter builds yet: none since phase 6 (cutdown's outpaint runs on Aleph 2).
 NO_ADAPTER_YET: set[str] = set()
+RELAYOUT_NOT_OURS = ("A layer of this size is not one of this project's pictures. Split the master again, then make the "
+                     "size again.")
 NOT_YET_METHOD = ("{method} comes with a later build of Make all sizes. Change this size's method to Crop, Extend "
                   "or Regenerate, or keep it for when {method} lands.")
 
@@ -225,7 +227,9 @@ def free_request(req: dict) -> bool:
         return (inp.get("cutdown") or {}).get("step", "render") in ("plan", "render")
     rz = inp.get("resize") or {}
     # The size planner's step (features/art-director.clan, slice C) is free the same way: Claude's cost is booked after.
-    return req.get("op") == "resize" and (rz.get("step") == "plan" or rz.get("method") in formats.FREE_METHODS)
+    # A relaid size (features/delayering.clan, phase 2c) is composed here from the master's layers: free the same way; its
+    # redrawn background, when the plan asks for one, is its own paid resize (source background) before it.
+    return req.get("op") == "resize" and (rz.get("step") == "plan" or rz.get("method") in (*formats.FREE_METHODS, "relayout"))
 
 
 free_resize = free_request  # the name the size steps knew it by
@@ -2401,6 +2405,8 @@ class Relay:
         inp = saved["_req"]["input"]
         rz = inp["resize"]
         start = self.clock()
+        if rz["method"] == "relayout":
+            return self._run_relayout(saved, start)
         try:
             data = self.blobs.fetch(inp["image"]["url"])
             ms = rz["masterSize"]
@@ -2426,6 +2432,42 @@ class Relay:
         log.info("job %s: %s size %dx%d in %d ms", saved["jobId"], rz["method"], out_w, out_h, int((self.clock() - start) * 1000))
         result = {"method": rz["method"], "crop": crop, "previewPx": {"width": out_w, "height": out_h}, "layers": drawn,
                   "plate": self._keep_png(saved, plate, out_w, out_h)}
+        return self._finish(saved, "completed", outputs=[out], kind="generated", paid=False, resize=result)
+
+    def _run_relayout(self, saved: dict, start: float) -> dict:
+        """A size re-laid from the master's layers (relayout.py; features/delayering.clan, phase 2c): the stack drawn as the
+        size places it on its own background, the type layers over it. Every picture it reads is one the agency holds (the
+        split's layers, the size's redrawn background). No provider, no spend, nothing counted."""
+        import formats
+        import relayout
+        inp = saved["_req"]["input"]
+        rz = inp["resize"]
+        tenant = saved.get("_tenant")
+        stack, placed = rz.get("stack") or {}, rz.get("placed")
+        wanted = [((w.get("asset") or {}).get("sha256")) for w in stack.get("layers") or [] if w.get("visible", True) is not False]
+        if (placed or {}).get("background"):
+            wanted.append(placed["background"])
+        if any(not sha or self._held_key(tenant, sha) is None for sha in wanted):
+            return self._fail(saved, "invalid_input", RELAYOUT_NOT_OURS, paid=False, refund=True)
+
+        def open_asset(sha: str) -> bytes:
+            data = self.blobs.get(self._held_key(tenant, sha) or "")
+            if data is None:
+                raise ValueError("a layer is gone")
+            return data
+        try:
+            out_w, out_h = formats.preview_size(inp["delivery"], rz.get("previewMaxPx"))
+            plate, png, drawn = relayout.render(stack, placed, inp["delivery"], (out_w, out_h), open_asset,
+                                                rz.get("layers"), self.blobs.fetch)
+        except Exception as e:
+            log.exception("relayout of %s failed", saved["jobId"])
+            return self._fail(saved, "internal", f"Wren could not lay this size out from the layers ({type(e).__name__}).",
+                              retryable=True, paid=False, refund=True)
+        out = self._keep_png(saved, png, out_w, out_h)
+        log.info("job %s: relayout size %dx%d in %d ms", saved["jobId"], out_w, out_h, int((self.clock() - start) * 1000))
+        ms = rz["masterSize"]
+        result = {"method": "relayout", "crop": {"x": 0, "y": 0, "w": ms["w"], "h": ms["h"]},
+                  "previewPx": {"width": out_w, "height": out_h}, "layers": drawn, "plate": self._keep_png(saved, plate, out_w, out_h)}
         return self._finish(saved, "completed", outputs=[out], kind="generated", paid=False, resize=result)
 
     def _run_cutdown_plan(self, job: dict) -> dict:
@@ -2808,7 +2850,8 @@ class Relay:
         else:  # regenerate
             ratio = self._resize_ratio(sheet, model, inp)
             # The model's own wrapping when its card has one (image-model-guide.json; decision C), else the house's.
-            prompt = formats.regenerate_prompt(model, formats.shape_words(aw, ah), sketch=rz.get("source") == "sketch")
+            prompt = formats.regenerate_prompt(model, formats.shape_words(aw, ah), sketch=rz.get("source") == "sketch",
+                                               background=rz.get("source") == "background")
             prompt += formats.keep_words(rz.get("protect"), rz.get("masterSize") or {})
             refs = [{"sha256": inp["image"]["sha256"], "name": "master", "role": "object"}]
             prompt += formats.scene_words(rz, model)  # the planner's scene and product place, the no-type rule again last

@@ -65,6 +65,15 @@ REGENERATE_SKETCH_PROMPT = ("Turn the sketch @master into a finished, photograph
                             + ONE_SCENE + " No text, no letters, no logos.")
 
 
+# A relaid size's own background (features/delayering.clan, phase 2c): the split master's background layer, the clean
+# plate with what was lifted off it filled in, drawn again alone at the shape. Its objects, people and words go back on as
+# layers afterwards, so none may be drawn here, nor a shadow of one.
+REGENERATE_BACKGROUND_PROMPT = ("Recreate @master, an empty background, as one new picture for a {shape} format: the same "
+                                "place, surfaces, light and colours, recomposed for the shape. Keep it empty: no objects, no "
+                                "people, no words, no shadows of objects that are not there. " + ONE_SCENE +
+                                " No text, no letters, no logos.")
+
+
 def _wrap(model: str | None) -> dict:
     """A model's own wording from its card in contracts/image-model-guide.json (features/art-director.clan, decision C;
     the model research of 2026-12-06): how it names the master, and how it is told about type, in its own way."""
@@ -74,11 +83,13 @@ def _wrap(model: str | None) -> dict:
     return (((sizeplan.model_guide().get("models") or {}).get(model) or {}).get("wrap")) or {}
 
 
-def regenerate_prompt(model: str | None, shape: str, sketch: bool = False) -> str:
+def regenerate_prompt(model: str | None, shape: str, sketch: bool = False, background: bool = False) -> str:
     """The fixed wording of a redraw for `shape`: the model's own when its card has one (wrap.regenerate, a template with
     {shape} and @master: "@master (the first image)" for Gemini, whose tags may not reach the model; a spec with
     Constraints for GPT Image; plain sentences for Seedream), else REGENERATE_PROMPT (or the sketch's). The provider then
     names @master in the model's own way (its tagSyntax: "the first image", "Figure 1")."""
+    if background:  # never the model's own redraw wording: that one keeps the master's objects
+        return REGENERATE_BACKGROUND_PROMPT.format(shape=shape)
     own = _wrap(model).get("regenerate") if not sketch else None
     if own and "@master" in own and "{shape}" in own:
         return own.replace("{shape}", shape)
