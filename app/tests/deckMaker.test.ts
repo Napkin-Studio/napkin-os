@@ -109,7 +109,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   appendixOf(deck: unknown): { ids: string[]; count: number; selectable: boolean }
   deckApproval(data: unknown): DeckApproval | null
   approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
-  exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown }): { key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string }[]
+  exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown; data?: unknown }): { why?: string; key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string }[]
   needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
   NEEDS_TOP: number
   needRank(item: unknown): number
@@ -130,6 +130,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   miniLook(deck: unknown): { ink: string; paper: string; accent: string; muted: string; tint: string; on: string }
   miniForm(slide: unknown): { form: string; dark: boolean; pic: boolean; title: number; lines: number[] }
   miniSlide(slide: unknown, look?: unknown): string
+  miniDark(slide: unknown, look: unknown): boolean
   changedSinceBuilt(changes: unknown): Record<string, boolean>
 }
 type TypeCard = {
@@ -2349,7 +2350,7 @@ test('Present, exported: Approved in the Export head, the file rows, the report 
   assert.equal(ex.includes('class="chip'), false)
   assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open index.html">Open</button>'))
   assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
-  assert.ok(ex.includes('>Not built yet</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'))
+  assert.ok(ex.includes('>Not built yet: build the deck first</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'))
   assert.ok(ex.includes('data-export="pdf" aria-label="Download better-with-ballymaloe.pdf"'))
   assert.ok(ex.includes('<p class="note rep" data-report><span class="mono eyebrow">Report</span>0 errors, every number traced, placeholders none</p>'))
   assert.ok(ex.includes('9 of 9 to confirm verified · 1 supplied by you · 10 counted as sourced'))
@@ -2362,7 +2363,8 @@ test('Present, exported: Approved in the Export head, the file rows, the report 
 
 test('Present: with no files every row is Not built yet, and an unapproved deck points to Review', () => {
   const none = exportCard(present('export-none').app.innerHTML)
-  assert.equal((none.match(/>Not built yet</g) || []).length, 4)
+  assert.equal((none.match(/>Not built yet: build the deck first</g) || []).length, 4, 'each says why, in words')
+  assert.equal(none.includes('data-deck="approved"') || !none.includes('>Checked<'), true, 'no Checked badge beside Not built yet')
   assert.equal((none.match(/data-export="\w+" disabled/g) || []).length, 4)
   assert.ok(none.includes('data-deck="approved"'))
   const m = present('review-ready'), ex = exportCard(m.app.innerHTML)
@@ -4652,8 +4654,8 @@ test('deck-rail-previews: each slide is sketched from its own data: its layout, 
 
 test('deck-rail-previews: the sketch is one 16:9 svg of shapes in the deck’s colours: no words, its tone from the slide, its shape from the form', () => {
   const look = L.miniLook({ meta: { theme: { colors: { ink: '0B2545', accent: 'F2A541', on_dark: 'FAFAF7', paper: 'not a colour' } } } })
-  assert.deepEqual(plain(look), { ink: '#0B2545', paper: '#FFFFFF', accent: '#F2A541', muted: '#5B6773', tint: '#EEF1F4', on: '#FAFAF7' }, 'the deck’s theme, junk ignored')
-  assert.deepEqual(plain(L.miniLook(null)), { ink: '#1B2430', paper: '#FFFFFF', accent: '#E8A33D', muted: '#5B6773', tint: '#EEF1F4', on: '#F5F3EE' }, 'else render_pptx’s THEME')
+  assert.deepEqual(plain(look), { ink: '#0B2545', paper: '#FFFFFF', accent: '#F2A541', muted: '#5B6773', tint: '#EEF1F4', on: '#FAFAF7', cover: true }, 'the deck’s theme, junk ignored')
+  assert.deepEqual(plain(L.miniLook(null)), { ink: '#1B2430', paper: '#FFFFFF', accent: '#E8A33D', muted: '#5B6773', tint: '#EEF1F4', on: '#F5F3EE', cover: false }, 'else render_pptx’s THEME')
   const words = 'Corrib Oat Co. reaches club runners at 7am'
   const slides: Record<string, unknown> = {
     cover: { type: 'title', title: words, blocks: [{ kind: 'text', text: words }] },
@@ -4704,13 +4706,13 @@ test('deck-rail-previews: with no render here, every rail item has one sketch in
   }
   assert.ok(h.includes('<button class="thumb has-pv" data-slide="s01"'), 'the preview layout: 128px, the title on one line')
   // the box is the real thumbnail's: .pv (16:9) in the 128px column; the svg fills it
-  assert.match(css, /\.thumb\.has-pv>span\{width:min\(100%,128px\)\}/)
+  assert.match(css, /\.thumb\.has-pv>span\{width:100%\}/, 'the sketch fills the rail’s width')
   assert.match(css, /(?:^|\n)\.pv\{position:relative;display:block;width:100%;aspect-ratio:16\/9;/)
   assert.match(css, /\.pv\.drawn svg\{display:block;width:100%;height:100%\}/)
-  // dark and light, from the slide: the cover, the idea and the next step dark; the brief, the insight, the team on paper
+  // light for every slide here: dark is the cover of a deck that records its colours (the sketch test above), as the big slide
   const tone = (id: string) => new RegExp(`data-drawn="${id}" data-form="\\w+" data-tone="(\\w+)"`).exec(h)![1]
-  assert.deepEqual(['s01', 's02', 's03', 's04', 's05', 's06', 's07'].map(tone), ['dark', 'light', 'light', 'dark', 'light', 'light', 'dark'])
-  assert.ok(items[0].body.includes('<rect width="160" height="90" fill="#1B2430"/>') && items[2].body.includes('<rect width="160" height="90" fill="#FFFFFF"/>'))
+  assert.deepEqual(['s01', 's02', 's03', 's04', 's05', 's06', 's07'].map(tone), ['light', 'light', 'light', 'light', 'light', 'light', 'light'], 'package 43: this deck records no colours, so its cover is white on the big slide and in the rail')
+  assert.ok(items[0].body.includes('<rect width="160" height="90" fill="#FFFFFF"/>') && items[2].body.includes('<rect width="160" height="90" fill="#FFFFFF"/>'))
   assert.equal(new RegExp('data-drawn="s06" data-form="(\\w+)"').exec(h)![1], 'people', 'the team slide is its people')
   // the quiet line, once, at the top of the rail, in plain words
   const nav = /<nav class="frost rail" aria-label="Slides">([\s\S]*?)<\/nav>/.exec(h)![1]
@@ -4721,7 +4723,7 @@ test('deck-rail-previews: with no render here, every rail item has one sketch in
   // the appendix is sketched too
   m.click({ appendix: 'show' })
   const ax = railItems(m.app.innerHTML).filter(x => /^a\d/.test(x.id))
-  assert.ok(ax.length > 0 && ax.every(x => x.body.includes('class="pv drawn"') && x.body.includes('data-tone="dark"')))
+  assert.ok(ax.length > 0 && ax.every(x => x.body.includes('class="pv drawn"') && x.body.includes('data-tone="light"')))
 })
 
 test('deck-rail-previews: the real render replaces each sketch in the same box; the quiet line shows on failure only, never while it asks, and a failure is not asked for in a loop', async () => {
@@ -6158,4 +6160,19 @@ test('Review, History: shows "chosen by the deck builder" where the deck builder
   // with no engine choice, History reads as it did
   const p = mount(fixture('done')); p.click({ go: 'review' }); p.click({ tab: 'who' })
   assert.ok(p.app.innerHTML.includes('What a person did to this deck, from its record.') && !p.app.innerHTML.includes('data-chosen-by'))
+})
+
+test('package 43: a format that is off says why from the real state; the sketch is dark only where the big slide is', () => {
+  const rows = (data: unknown) => plain(L.exportRows({}, { hostPdf: true, data }).map(r => r.why))
+  assert.deepEqual(rows(undefined), Array(4).fill('Not built yet: build the deck first'))
+  assert.deepEqual(rows({ validation: { errors: 2 } }), Array(4).fill('Held: a number has no source'))
+  const ex = exportCard(present('review-ready').app.innerHTML)   // finished, nothing built, not yet signed off
+  assert.equal((ex.match(/>Waiting for your sign-off</g) || []).length, 4)
+  assert.equal(ex.includes('>Checked<'), false, 'no Checked badge when nothing is built')
+  assert.equal(L.exportRows({ web: true }, { data: undefined })[0].why, '', 'a ready one has no reason')
+  const themed = L.miniLook({ meta: { theme: { colors: { ink: '0B2545' } } } }), plainLook = L.miniLook(null)
+  assert.equal(L.miniDark({ type: 'title' }, themed), true)
+  assert.equal(L.miniDark({ type: 'idea' }, themed), false, 'the idea is white on the big slide')
+  assert.equal(L.miniDark({ type: 'close' }, themed), false)
+  assert.equal(L.miniDark({ type: 'title' }, plainLook), false, 'no recorded colours: the cover is white too')
 })
