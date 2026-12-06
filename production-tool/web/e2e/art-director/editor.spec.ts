@@ -82,19 +82,19 @@ test('a size planned, opened in the image editor, edited, and back on the screen
   const screen = page.getByRole('dialog', { name: 'Art Director' })
   await expect(screen).toBeVisible()
   await screen.getByRole('button', { name: /^Feed 1:1|^Meta feed image 1:1|1:1/ }).first().click().catch(() => undefined)
-  await expect(screen.locator('.ad-plan h4')).toHaveText('Plan for this size')
-  await expect(screen.locator('.ad-planwords')).not.toBeEmpty()
-  await shots(page, 'ad-screen')
+  await expect(screen.locator('.artdir-plan h4')).toHaveText('Plan for this size')
+  await expect(screen.locator('.artdir-planwords')).not.toBeEmpty()
+  await shots(page, 'artdir-screen')
 
   const before = await sizes(page)
-  const pos = await screen.locator('.ad-pos').textContent()
+  const pos = await screen.locator('.artdir-pos').textContent()
   const first = before[Number(/^(\d+)/.exec(pos ?? '1')?.[1] ?? 1) - 1]
   await screen.getByRole('button', { name: 'Edit in image editor' }).click()
-  const editor = page.locator('.ad-editor [data-image-editor]')
+  const editor = page.locator('.artdir-editor [data-image-editor]')
   await expect(editor).toBeVisible()
   await expect(editor.locator('[data-size-overlay]')).toBeVisible()
   await expect(editor.locator('.ie-meta')).toContainText('without type')
-  await shots(page, 'ad-editor')
+  await shots(page, 'artdir-editor')
 
   // › to the next size and back.
   const next = editor.locator('.ie-foot button', { hasText: '›' })
@@ -122,7 +122,7 @@ test('a size planned, opened in the image editor, edited, and back on the screen
   // Back: the screen, on that size, which says it was edited by hand.
   await editor.locator('.band-back, button', { hasText: 'Art Director' }).first().click()
   await expect(screen).toBeVisible()
-  await expect(screen.locator('.ad-made')).toContainText('edited by hand')
+  await expect(screen.locator('.artdir-made')).toContainText('edited by hand')
 
   // Redo with words: to the planner for this size only (the mock echoes the words in the plan).
   await screen.getByRole('textbox', { name: 'Tell it what to change on this size…' }).fill('the line at the top')
@@ -130,5 +130,5 @@ test('a size planned, opened in the image editor, edited, and back on the screen
   const tray = page.getByRole('dialog').filter({ hasText: 'Redo with your words' })
   if (await tray.count()) await tray.getByRole('button', { name: /Send|Make|Redo/ }).last().click()
   await expect.poll(async () => (await sizes(page)).find((s) => s.id === first.id)?.plan?.notes, { timeout: 30_000 }).toBe('the line at the top')
-  await expect(screen.locator('.ad-asked')).toContainText('the line at the top')
+  await expect(screen.locator('.artdir-asked')).toContainText('the line at the top')
 })

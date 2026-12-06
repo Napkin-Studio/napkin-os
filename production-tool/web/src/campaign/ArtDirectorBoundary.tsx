@@ -35,12 +35,12 @@ export class ArtDirectorBoundary extends Component<Props, { error: Error | null 
     const { error } = this.state
     if (!error) return this.props.children
     return createPortal(
-      <div className="ov ad ad-failed" role="alertdialog" aria-label="Art Director could not open">
-        <div className="ad-failbox pt-panel">
+      <div className="ov artdir artdir-failed" role="alertdialog" aria-label="Art Director could not open">
+        <div className="artdir-failbox pt-panel">
           <b>Art Director could not open this</b>
           <p>Something in this project stopped the screen drawing. Nothing was lost or changed. The error has been sent so it can be fixed.</p>
-          <p className="pt-mono ad-failmsg">{error.message}</p>
-          <div className="ad-acts">
+          <p className="pt-mono artdir-failmsg">{error.message}</p>
+          <div className="artdir-acts">
             <button type="button" className="btn sm primary" onClick={() => { this.setState({ error: null }); this.props.onBack() }}>Back to the canvas</button>
             <button type="button" className="btn sm" onClick={() => this.setState({ error: null })}>Try again</button>
           </div>

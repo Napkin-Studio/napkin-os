@@ -92,7 +92,7 @@ export function BriefsFromNapkin({ env, src: given }: { env: NodeEnv | null; src
           )
         })}
       </div>
-      {said && <p className="ad-meta" role="status">{said}{busy && waited >= 3 ? ` Napkin is still sending it (${waited} s).` : ''}</p>}
+      {said && <p className="assetd-meta" role="status">{said}{busy && waited >= 3 ? ` Napkin is still sending it (${waited} s).` : ''}</p>}
       <p className="hint">A linked brief is a frozen copy: it stays as it is until you update it from its Booth. Research comes here in a later version.</p>
     </section>
   )

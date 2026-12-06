@@ -71,14 +71,14 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
     <div className="assets-lib" aria-label="Assets">
       <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>Assets</b>
         <button type="button" className="x" aria-label="Close the assets" title="Close (Esc)" onClick={onClose}>×</button></div>
-      <div className="seg-row ad-tabs" role="tablist" aria-label="Where from">
+      <div className="seg-row assetd-tabs" role="tablist" aria-label="Where from">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} aria-pressed={tab === t.id} title={t.label} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
       {tab === 'project' && (
         <>
-          <label className="ad-search">
+          <label className="assetd-search">
             <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M9.3 9.3 L12.5 12.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
             <input aria-label="Search pictures, characters, places" placeholder="Search pictures, characters, places" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
           </label>
@@ -105,7 +105,7 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
         </>
       )}
       {tab === 'napkin' && <BriefsFromNapkin env={env ?? null} />}
-      <div className="ad-foot">{ui.me?.team ? `Shared with everyone at ${ui.me.team}` : 'Your library is yours until you sign in with your agency'}</div>
+      <div className="assetd-foot">{ui.me?.team ? `Shared with everyone at ${ui.me.team}` : 'Your library is yours until you sign in with your agency'}</div>
     </div>
   )
 }
@@ -143,12 +143,12 @@ function CleanUp({ onCanvas }: { onCanvas: string[] }) {
     setNote(`Removed ${gone.length} unused ${gone.length === 1 ? 'picture' : 'pictures'}.`)
   }
   return (
-    <section className="ad-clean bsec" aria-label="Unused pictures">
+    <section className="assetd-clean bsec" aria-label="Unused pictures">
       {/* Its own labelled place, not a lone button under the last group (live test 2026-11-16). */}
       <h4>Unused pictures<span className="r"><button type="button" className="side-link" onClick={start} title="Remove pictures nothing uses any more">Clean up</button></span></h4>
       <p className="hint">Pictures nothing uses any more stay in this browser until you clean them up.</p>
       {cleaning && <InlineConfirm text={`Remove ${cleaning.length} unused ${cleaning.length === 1 ? 'picture' : 'pictures'} from this browser? Named images and anything on the canvas or in the storyboard stay.`} yes="Remove" onYes={() => void clean(cleaning)} onNo={() => setCleaning(null)} />}
-      {note && <span className="ad-meta">{note}</span>}
+      {note && <span className="assetd-meta">{note}</span>}
     </section>
   )
 }
@@ -174,20 +174,20 @@ function Library({ ctrl }: { ctrl: CanvasController }) {
     }
   }
   return (
-    <div className="ad-body">
-      {error && <div role="alert" className="ad-error">{error}</div>}
-      {!index && !error && <p className="ad-empty">Loading…</p>}
-      {index && !index.keys.length && <p className="ad-empty">Nothing yet. Publish a reference from This project to use it in your other projects.</p>}
+    <div className="assetd-body">
+      {error && <div role="alert" className="assetd-error">{error}</div>}
+      {!index && !error && <p className="assetd-empty">Loading…</p>}
+      {index && !index.keys.length && <p className="assetd-empty">Nothing yet. Publish a reference from This project to use it in your other projects.</p>}
       {index?.keys.map((k) => {
         const mine = keyNamed(doc, k.key)
         const newer = mine?.library && mine.library.ver < k.ver
         return (
-          <div key={k.key} className="ad-key">
-            <div className="ad-thumbs"><LibraryCover url={k.cover?.url} sha={k.cover?.sha256} /></div>
-            <div className="ad-keytext">
+          <div key={k.key} className="assetd-key">
+            <div className="assetd-thumbs"><LibraryCover url={k.cover?.url} sha={k.cover?.sha256} /></div>
+            <div className="assetd-keytext">
               <span className="pt-ref">@{k.key}</span>
-              <span className="ad-meta">v{k.ver} · published by @{k.by}{k.variants?.length ? ` · ${k.variants.length} views` : ''}</span>
-              <span className="ad-actions">
+              <span className="assetd-meta">v{k.ver} · published by @{k.by}{k.variants?.length ? ` · ${k.variants.length} views` : ''}</span>
+              <span className="assetd-actions">
                 <button type="button" className="btn xs" disabled={!!busy || (!!mine?.library && !newer)} onClick={() => void importKey(k.key)}>
                   {busy === k.key ? 'Bringing in…' : mine?.library ? (newer ? `Update to v${k.ver}` : 'Up to date') : mine ? 'Bring in (replaces yours)' : 'Bring in'}
                 </button>
@@ -202,5 +202,5 @@ function Library({ ctrl }: { ctrl: CanvasController }) {
 
 function LibraryCover({ url, sha }: { url?: string; sha?: string }) {
   const local = useBlobUrl(sha)
-  return <span className="ad-thumb">{(local ?? url) && <img src={local ?? url} alt="" />}</span>
+  return <span className="assetd-thumb">{(local ?? url) && <img src={local ?? url} alt="" />}</span>
 }

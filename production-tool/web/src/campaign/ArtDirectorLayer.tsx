@@ -113,9 +113,9 @@ export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick
         const top = (el.y + (off?.dy ?? 0) + view.scrollY) * view.zoom
         const failed = (z: (typeof sizes)[number]) => !!z.job_id && (services.runner.liveInfo(z.job_id)?.state ?? doc.jobs[z.job_id]?.state) === 'failed'
         return (
-          <div key={el.id} className="adc-box" data-set={id} style={{ left, top, width: el.width, height: el.height, transform: `scale(${view.zoom})` }}>
+          <div key={el.id} className="artcard-box" data-set={id} style={{ left, top, width: el.width, height: el.height, transform: `scale(${view.zoom})` }}>
             <ArtDirectorCard title={masterLabel(doc, doc.format_sets[id]!.master)} sizes={sizes} counts={boardCounts(sizes, failed)}
-              stale={staleSizes(doc, els, id).length} selected={view.selectedIds.includes(el.id)} onOpen={() => { void services.relay.log({ level: 'info', message: `Art Director: Open clicked on ${id} (set in document: ${!!doc.format_sets?.[id]}, sizes ${sizes.length})`, browser: navigator.userAgent.slice(0, 300) }).catch(() => undefined); campaignSheet.openDirector(id) }} />
+              stale={staleSizes(doc, els, id).length} selected={view.selectedIds.includes(el.id)} onOpen={() => campaignSheet.openDirector(id)} />
           </div>
         )
       })}
@@ -128,7 +128,7 @@ export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick
         </ArtDirectorBoundary>
       )}
       {openSet && editing && doc.sizes?.[editing]?.set_id === openSet.id && createPortal(
-        <div className="ad-editor" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="artdir-editor" onPointerDown={(e) => e.stopPropagation()}>
           <ArtDirectorBoundary what="image editor" report={(e) => services.relay.log(e)} onBack={() => campaignSheet.editSize(null)}>
           <ImageEditor key="size-editor" target={{ kind: 'size', sizeId: editing }} onBack={() => campaignSheet.editSize(null)}
             onTarget={(t) => { if (t.kind === 'size') campaignSheet.editSize(t.sizeId) }} onCanvas={() => campaignSheet.closeDirector()} />

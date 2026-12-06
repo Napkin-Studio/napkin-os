@@ -50,10 +50,10 @@ function Thumb({ size, on, onPick }: { size: Size; on: boolean; onPick(): void }
   const b = miniBox(size, 56, 120)
   const f = formatById(size.format.format_id)
   return (
-    <button type="button" className={`ad-thumb ${on ? 'on' : ''} ${size.status ?? 'notmade'}`} style={{ width: b.w, height: b.h }} onClick={onPick}
+    <button type="button" className={`artdir-thumb ${on ? 'on' : ''} ${size.status ?? 'notmade'}`} style={{ width: b.w, height: b.h }} onClick={onPick}
       aria-label={f ? shortName(f.format) : size.format.format_id} aria-current={on ? 'true' : undefined}>
-      {url ? <img src={url} alt="" draggable={false} /> : size.media === 'video' ? <span className="adc-film">▶</span> : null}
-      <i className={`adc-dot ${size.status === 'ready' ? 'ok' : size.status === 'look' ? 'look' : size.status === 'making' ? 'run' : 'none'}`} />
+      {url ? <img src={url} alt="" draggable={false} /> : size.media === 'video' ? <span className="artcard-film">▶</span> : null}
+      <i className={`artcard-dot ${size.status === 'ready' ? 'ok' : size.status === 'look' ? 'look' : size.status === 'making' ? 'run' : 'none'}`} />
     </button>
   )
 }
@@ -63,9 +63,9 @@ function LayoutBoxes({ size, set, w, h }: { size: Size; set: FormatSet; w: numbe
   const doc = useDoc()
   const laid = layoutType(layoutInput(doc, set, size))
   return (
-    <div className="ad-boxes" aria-hidden="true">
+    <div className="artdir-boxes" aria-hidden="true">
       {laid.map((l, i) => (
-        <span key={i} className="ad-box" style={{ left: l.box.x * w, top: l.box.y * h, width: l.box.w * w, height: l.box.h * h }}>
+        <span key={i} className="artdir-box" style={{ left: l.box.x * w, top: l.box.y * h, width: l.box.w * w, height: l.box.h * h }}>
           <i>{l.kind === 'line' ? 'Line' : l.kind === 'logo' ? 'Logo' : l.kind === 'legal' ? 'Legal' : l.kind}</i>
         </span>
       ))}
@@ -125,68 +125,6 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   // The top bar reads "› Canvas › Art Director" while this is open; Canvas closes it.
   useCanvasPage('Art Director', onClose)
 
-  // Guard (UAT 2026-12-06): in the owner's sessions the screen's two blocks (its band and its row) came out with
-  // display: none while the screen itself showed, so nothing was drawn. Whatever hides them, they are switched back on
-  // and what hid them is logged once (the style attribute, and any style rule that matches with display: none).
-  useLayoutEffect(() => {
-    const ad = root.current
-    if (!ad) return
-    let told = false
-    const fix = () => {
-      for (const el of Array.from(ad.children) as HTMLElement[]) {
-        if (!el.classList.contains('ov-head') && !el.classList.contains('booth-row')) continue
-        if (getComputedStyle(el).display !== 'none') continue
-        if (!told) {
-          told = true
-          const rules: string[] = []
-          for (const sheet of Array.from(document.styleSheets)) {
-            let list: CSSRuleList
-            try { list = sheet.cssRules } catch { continue }
-            for (const rule of Array.from(list)) {
-              const st = rule as CSSStyleRule
-              if (st.selectorText && /display\s*:\s*none/.test(st.cssText)) { try { if (el.matches(st.selectorText)) rules.push(`${(sheet.href ?? 'inline').split('/').pop()}: ${st.selectorText}`.slice(0, 120)) } catch { /* a selector this browser cannot match */ } }
-            }
-          }
-          void services.relay.log({ level: 'error', message: `Art Director: a block was hidden and is shown again: ${String(el.className)} style="${el.getAttribute('style') ?? ''}" hidden=${el.hidden} rules=[${rules.join(' | ')}] animations=${el.getAnimations().length}`.slice(0, 2000) }).catch(() => undefined)
-        }
-        el.style.setProperty('display', 'flex', 'important')
-      }
-    }
-    fix()
-    const mo = new MutationObserver(fix)
-    mo.observe(ad, { attributes: true, subtree: false, childList: true, attributeFilter: ['style', 'class', 'hidden'] })
-    for (const el of Array.from(ad.children)) mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] })
-    const t = setInterval(fix, 1000)
-    return () => { mo.disconnect(); clearInterval(t) }
-    // Once, as it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Temporary diagnostic (UAT 2026-12-06: the screen showed blank in one browser only): what was drawn, 1.5 s after it
-  // opened, to the relay's log. Remove once that is understood.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const r = (el: Element | null | undefined) => { const b = el?.getBoundingClientRect(); return b ? [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)] : null }
-      const at = (x: number, y: number) => { const el = document.elementFromPoint(x, y); return el ? `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 36)}` : null }
-      const ad = root.current
-      const info = {
-        inBody: !!ad && document.body.contains(ad), style: ad ? (() => { const c = getComputedStyle(ad); return [c.display, c.visibility, c.opacity, c.zIndex] })() : null,
-        screen: r(ad), stage: r(stageRef.current), pic: r(ad?.querySelector('.ad-pic')), booth: r(ad?.querySelector('.booth')),
-        centre: at(innerWidth / 2, innerHeight / 2), left: at(innerWidth * 0.3, innerHeight / 2),
-        thumbs: ad?.querySelectorAll('.ad-thumb').length ?? 0, win: [innerWidth, innerHeight, devicePixelRatio], sizes: sizes.length, list: list.length, cur: cur?.format.format_id ?? null,
-      }
-      void services.relay.log({ level: 'info', message: `Art Director opened: ${JSON.stringify(info)}`.slice(0, 2000), browser: navigator.userAgent.slice(0, 300) }).catch(() => undefined)
-      // The chain from the screen down to the stage, and the screen's children: display, box, class (blank-screen hunt).
-      const d = (el: Element | null | undefined) => el ? `${String(el.className).slice(0, 18)}:${getComputedStyle(el).display}:${r(el)?.slice(2).join('x')}` : '-'
-      const chain: string[] = []
-      for (let el: Element | null = stageRef.current; el && el !== ad?.parentElement; el = el.parentElement) chain.push(d(el))
-      const kids = ad ? [...ad.children].map(d) : []
-      void services.relay.log({ level: 'info', message: `Art Director layout: screens=${document.querySelectorAll('.ad').length} kids=[${kids.join(' | ')}] chain=[${chain.join(' < ')}]`.slice(0, 2000) }).catch(() => undefined)
-    }, 1500)
-    return () => clearTimeout(t)
-    // Once, as it opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // The stage's room: the picture is as large as fits beside the arrows.
   useLayoutEffect(() => {
@@ -343,11 +281,11 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const groups = LANES.map((l) => ({ ...l, sizes: list.filter((s) => channelOfSize(s) === l.channel) })).filter((g) => g.sizes.length)
 
   return createPortal(
-    <div ref={root} className="ov ad" role="dialog" aria-label="Art Director" onPointerDown={(e) => e.stopPropagation()}>
-      <header className="ov-head ad-head">
+    <div ref={root} className="ov artdir" role="dialog" aria-label="Art Director" onPointerDown={(e) => e.stopPropagation()}>
+      <header className="ov-head artdir-head">
         <BandBack label="Canvas" onClick={onClose} />
         <span className="band-sep" aria-hidden="true" />
-        <div className="ad-filters" role="group" aria-label="Show">
+        <div className="artdir-filters" role="group" aria-label="Show">
           <button type="button" className={`btn xs ${filter === 'all' ? 'on' : ''}`} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All <span className="pt-mono">{sizes.length}</span></button>
           {channels.map((l) => {
             const n = sizes.filter((s) => channelOfSize(s) === l.channel).length
@@ -361,13 +299,13 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
         <button type="button" className="btn xs" onClick={() => void exportAll()}>Export zip</button>
       </header>
 
-      <div className="booth-row ad-row">
-        <div className="ad-surface">
-          <div className="ad-pos pt-mono">{cur ? `${index + 1} / ${list.length} · ${LANES.find((l) => l.channel === channelOfSize(cur))?.label ?? ''}` : ''}</div>
-          <div ref={stageRef} className="ad-stage">
-            {list.length > 1 && <button type="button" className="ad-arrow prev" aria-label="Previous size" onClick={() => step(-1)}>‹</button>}
+      <div className="booth-row artdir-row">
+        <div className="artdir-surface">
+          <div className="artdir-pos pt-mono">{cur ? `${index + 1} / ${list.length} · ${LANES.find((l) => l.channel === channelOfSize(cur))?.label ?? ''}` : ''}</div>
+          <div ref={stageRef} className="artdir-stage">
+            {list.length > 1 && <button type="button" className="artdir-arrow prev" aria-label="Previous size" onClick={() => step(-1)}>‹</button>}
             {cur ? (
-              <div className="ad-pic" style={{ width: box.w, height: box.h }}>
+              <div className="artdir-pic" style={{ width: box.w, height: box.h }}>
                 <Tile bare size={cur} set={set} box={{ x: 0, y: 0, w: box.w, h: box.h }} masterUrl={masterUrl} safe={safe} stale={staleIds.has(cur.id)} zoom={1}
                   picked={false} flagsOpen={false} adjusting={adjustingNow?.crop ?? null} typing={typing === cur.id}
                   onPick={() => setView('size')}
@@ -380,20 +318,20 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                 {boxes && cur.media === 'image' && <LayoutBoxes size={cur} set={set} w={box.w} h={box.h} />}
               </div>
             ) : <p className="faint">{filter === 'look' ? 'Nothing needs a look.' : 'No sizes yet.'}</p>}
-            {list.length > 1 && <button type="button" className="ad-arrow next" aria-label="Next size" onClick={() => step(1)}>›</button>}
+            {list.length > 1 && <button type="button" className="artdir-arrow next" aria-label="Next size" onClick={() => step(1)}>›</button>}
           </div>
           {cur && (
-            <div className="ad-cap">
+            <div className="artdir-cap">
               <b>{f ? shortName(f.format) : cur.format.format_id}{sizeSeconds(doc, cur) ? ` · ${sizeSeconds(doc, cur)} s` : ''}</b>
               <span className="pt-mono faint">{f ? sizeWords(f.format) : `${cur.delivery.width}×${cur.delivery.height}`}</span>
-              <span className={`ad-status ${status ?? 'notmade'}`}>{statusWord}</span>
+              <span className={`artdir-status ${status ?? 'notmade'}`}>{statusWord}</span>
             </div>
           )}
-          <div className="ad-strip" aria-label="Every size">
+          <div className="artdir-strip" aria-label="Every size">
             {groups.map((g) => (
-              <div key={g.channel} className="ad-sgroup">
-                <span className="ad-slabel">{g.label}</span>
-                <div className="ad-sthumbs">{g.sizes.map((s) => <Thumb key={s.id} size={s} on={s.id === cur?.id} onPick={() => go(s.id)} />)}</div>
+              <div key={g.channel} className="artdir-sgroup">
+                <span className="artdir-slabel">{g.label}</span>
+                <div className="artdir-sthumbs">{g.sizes.map((s) => <Thumb key={s.id} size={s} on={s.id === cur?.id} onPick={() => go(s.id)} />)}</div>
               </div>
             ))}
           </div>
@@ -404,40 +342,40 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
             <>
               <div className="sp-crumb"><button type="button" onClick={() => setView('set')}>← Art Director</button><span>›</span><b>{f ? shortName(f.format) : cur.format.format_id}</b>
                 <button type="button" className="x" onClick={onClose} title="Back to the canvas (Esc)" aria-label="Close Art Director">×</button></div>
-              <div className="ad-bhead">
+              <div className="artdir-bhead">
                 <b>{f ? shortName(f.format) : cur.format.format_id}</b>
                 <span className="faint">{f ? sizeWords(f.format) : `${cur.delivery.width}×${cur.delivery.height}`} · {LANES.find((l) => l.channel === channelOfSize(cur))?.label}</span>
-                {failed && job?.error?.message && <span className="ad-fail" role="note">{job.error.message}</span>}
+                {failed && job?.error?.message && <span className="artdir-fail" role="note">{job.error.message}</span>}
               </div>
               {cur.media === 'image' && (
-                <div className="bsec ad-plan">
+                <div className="bsec artdir-plan">
                   <h4>Plan for this size</h4>
-                  {cur.plan ? <p className="ad-planwords">{cur.plan.words}</p> : <p className="faint">{cur.status === 'making' && !cur.asset ? 'Planning…' : 'No plan: made by the house rules for this shape.'}</p>}
-                  {cur.plan?.notes && <p className="faint ad-asked">You asked: “{cur.plan.notes}”</p>}
+                  {cur.plan ? <p className="artdir-planwords">{cur.plan.words}</p> : <p className="faint">{cur.status === 'making' && !cur.asset ? 'Planning…' : 'No plan: made by the house rules for this shape.'}</p>}
+                  {cur.plan?.notes && <p className="faint artdir-asked">You asked: “{cur.plan.notes}”</p>}
                   {cur.plan && cur.plan.method !== cur.method && !isSuggestion(cur) && <p className="faint">Its method was changed by hand since: the type follows the house layout.</p>}
                   {cur.plan?.by === 'rules' && <p className="faint">From the house rules.</p>}
                 </div>
               )}
               {suggestions.some((s) => s.id === cur.id) && (
-                <div className="bsec ad-suggest">
+                <div className="bsec artdir-suggest">
                   <h4>Suggested</h4>
                   <p>The plan would make this size by {METHOD_WORD[cur.plan!.method].toLowerCase()}{cur.plan!.model ? ` on ${modelLabel(cur.plan!.model)}` : ''}; it is {METHOD_WORD[cur.method].toLowerCase()} for now.</p>
-                  <div className="ad-acts"><button type="button" className="btn sm primary" onClick={() => suggestTray([cur])}>Make it so…</button></div>
+                  <div className="artdir-acts"><button type="button" className="btn sm primary" onClick={() => suggestTray([cur])}>Make it so…</button></div>
                 </div>
               )}
               <div className="bsec">
                 <h4>Made with</h4>
-                <p className="ad-made">{cur.media === 'video' ? filmWords(set, cur) : madeWith(cur)}{isEdited(cur) ? ' · edited by hand' : ''}</p>
+                <p className="artdir-made">{cur.media === 'video' ? filmWords(set, cur) : madeWith(cur)}{isEdited(cur) ? ' · edited by hand' : ''}</p>
               </div>
               <div className="bsec">
                 <h4>Checks</h4>
                 {checks.length === 0 ? <p className="faint">Nothing flagged on this size.</p> : (
-                  <div className="ad-checks">
+                  <div className="artdir-checks">
                     {checks.map(([code, c]) => (
-                      <div key={code} className={`ad-check ${c!.result}`}>
-                        <span className="ad-ck" aria-hidden="true">!</span>
-                        <span className="ad-cktext">{c!.result === 'unverified' ? <><b>Cannot verify.</b> {c!.note}</> : c!.note}</span>
-                        <span className="ad-ckacts">
+                      <div key={code} className={`artdir-check ${c!.result}`}>
+                        <span className="artdir-ck" aria-hidden="true">!</span>
+                        <span className="artdir-cktext">{c!.result === 'unverified' ? <><b>Cannot verify.</b> {c!.note}</> : c!.note}</span>
+                        <span className="artdir-ckacts">
                           {c!.result === 'flag' && !c!.ignored && code === 'look_match' && PAID.has(cur.method) && !cur.locked && (
                             <button type="button" className="btn xs" onClick={() => paidTray(cur, cur.method, 'Redo to match', () => redoSize(deps, cur.id, by))}>Redo</button>
                           )}
@@ -455,7 +393,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                 <div className="bsec">
                   <h4>Adjust crop</h4>
                   <p className="faint">Drag the picture to move it · scroll to zoom</p>
-                  <div className="ad-acts">
+                  <div className="artdir-acts">
                     <button type="button" className="btn sm ghost" onClick={() => setAdjusting({ id: cur.id, crop: zoomCrop(adjustingNow.crop, 1 / 1.15, master) })} aria-label="Closer">+</button>
                     <button type="button" className="btn sm ghost" onClick={() => setAdjusting({ id: cur.id, crop: zoomCrop(adjustingNow.crop, 1.15, master) })} aria-label="Wider">−</button>
                     <button type="button" className="btn sm ghost" onClick={() => { setAdjusting(null); void adjustCrop(deps, cur.id, null, by) }}>Reset</button>
@@ -464,12 +402,12 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                   </div>
                 </div>
               ) : typing === cur.id ? (
-                <div className="bsec ad-type">
+                <div className="bsec artdir-type">
                   <h4>Edit type</h4>
                   <TypeEditor size={cur} set={set} deps={deps} by={by} zoom={1} onClose={() => setTyping(null)} />
                 </div>
               ) : cur.media === 'video' ? (
-                <div className="bsec ad-film">
+                <div className="bsec artdir-film">
                   <FilmTools size={cur} set={set} deps={deps} by={by} say={say} onTray={setTray} onLock={(on) => void setLocked(services.doc, cur.id, on)} />
                 </div>
               ) : (
@@ -477,13 +415,13 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                   <BoothBox key={cur.id} placeholder="Tell it what to change on this size…" button="Redo" scope={<span className="faint">This size only</span>}
                     disabled={status === 'making' || !!cur.locked} hint={cur.locked ? 'Unlock it first.' : undefined}
                     onSend={(words) => redoWords(cur, words)} />
-                  <div className="ad-acts ad-editor-go">
+                  <div className="artdir-acts artdir-editor-go">
                     <button type="button" className="btn sm primary" disabled={!cur.plate || status === 'making'}
                       title={!cur.plate ? 'Make this size first: the editor opens its picture without type' : status === 'making' ? 'It is being made' : 'Its picture without type, with the type and the safe area drawn over it'}
                       onClick={() => campaignSheet.editSize(cur.id)}>Edit in image editor</button>
                   </div>
                   <h4>Change it</h4>
-                  <div className="ad-acts">
+                  <div className="artdir-acts">
                     <button type="button" className="btn sm" disabled={!cur.crop || cur.method !== 'crop' || isEdited(cur)} title={isEdited(cur) ? 'Edited by hand: change it in the image editor' : cur.method !== 'crop' ? 'Only a crop is moved by hand' : undefined}
                       onClick={() => setAdjusting({ id: cur.id, crop: cur.crop! })}>Adjust crop</button>
                     <button type="button" className="btn sm" onClick={() => setTyping(cur.id)}>Edit type</button>
@@ -498,7 +436,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                       <button type="button" className="btn sm" onClick={() => void sendSize(deps, set.id, cur.id, by, { retype: isEdited(cur) }).then(() => say('Making it again'))}>Try again</button>
                     )}
                   </div>
-                  <div className="ad-acts">
+                  <div className="artdir-acts">
                     <button type="button" className="btn sm" onClick={() => void setLocked(services.doc, cur.id, !cur.locked)}>{cur.locked ? 'Unlock' : 'Lock'}</button>
                     {(status === 'ready' || status === 'look') && (
                       <FinalToggle of={{ kind: 'size', id: cur.id }} asset={sizeFinalAsset(cur)} extra={{ set_id: cur.set_id, format: cur.format, channel: channelOfSize(cur) }} />
@@ -507,51 +445,51 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                   </div>
                 </div>
               )}
-              <p className="faint ad-keys">← → move between sizes · S safe areas</p>
+              <p className="faint artdir-keys">← → move between sizes · S safe areas</p>
             </>
           ) : (
             <>
               <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>Art Director</b>
                 <button type="button" className="x" onClick={onClose} title="Back to the canvas (Esc)" aria-label="Close Art Director">×</button></div>
-              <div className="ad-bhead">
+              <div className="artdir-bhead">
                 <b>{title} · {sizes.length} {sizes.length === 1 ? 'size' : 'sizes'}</b>
                 <span className="faint">{countLine(sizes.length, counts)}</span>
               </div>
               {suggestions.length > 0 && (
-                <div className="bsec ad-suggest">
+                <div className="bsec artdir-suggest">
                   <h4>Suggested by the plan · {suggestions.length}</h4>
                   <p>{suggestions.length === 1 ? 'One size the plan would make' : `${suggestions.length} sizes the plan would make`} by extending or redrawing; for now they are free crops or layouts.</p>
-                  <div className="ad-acts"><button type="button" className="btn sm primary" onClick={() => suggestTray(suggestions)}>Review…</button></div>
+                  <div className="artdir-acts"><button type="button" className="btn sm primary" onClick={() => suggestTray(suggestions)}>Review…</button></div>
                 </div>
               )}
               {stale.length > 0 && (
                 <div className="bsec">
                   <h4>Out of date</h4>
                   <p>{stale.length} {stale.length === 1 ? 'size was' : 'sizes were'} made from an earlier master.</p>
-                  {staleRemake.length > 0 && <div className="ad-acts"><button type="button" className="btn sm primary" onClick={update}>Update sizes</button></div>}
+                  {staleRemake.length > 0 && <div className="artdir-acts"><button type="button" className="btn sm primary" onClick={update}>Update sizes</button></div>}
                   {staleEdited.length > 0 && (
                     <>
                       <p className="faint">{staleEdited.length} edited by hand {staleEdited.length === 1 ? 'stays' : 'stay'} as {staleEdited.length === 1 ? 'it is' : 'they are'}: Update sizes skips {staleEdited.length === 1 ? 'it' : 'them'}.</p>
-                      <div className="ad-acts"><button type="button" className="btn sm" onClick={remakeEdited}>Remake those too</button></div>
+                      <div className="artdir-acts"><button type="button" className="btn sm" onClick={remakeEdited}>Remake those too</button></div>
                     </>
                   )}
                 </div>
               )}
               <div className="bsec">
                 <h4>Formats</h4>
-                <div className="ad-acts">
+                <div className="artdir-acts">
                   {channels.map((l) => <button key={l.channel} type="button" className="btn xs" onClick={() => { setFilter(l.channel); setView('size') }}>{l.label} · {sizes.filter((s) => channelOfSize(s) === l.channel).length}</button>)}
                 </div>
               </div>
               {sizes.some((z) => z.media === 'image') && (
                 <div className="bsec">
                   <h4>On every size</h4>
-                  <div className="ad-rows">
+                  <div className="artdir-rows">
                     <div><span className="faint">Line</span><span>{set.copy?.line ?? 'none'}</span></div>
                     <div><span className="faint">Legal</span><span>{set.copy?.legal ?? 'none'}</span></div>
                     <div><span className="faint">Must stay</span><span>{set.protect?.boxes?.length ? set.protect.boxes.map((b) => b.label || b.role).join(' · ') : set.protect?.keep_middle ? 'the middle' : 'nothing marked'}</span></div>
                   </div>
-                  <div className="ad-acts">
+                  <div className="artdir-acts">
                     <button type="button" className="btn sm" onClick={() => setProtectOpen(true)}>What must stay…</button>
                     {noLogoYet.length > 0 && !!brandKit(doc, set.id).logo && (
                       <button type="button" className="btn sm" onClick={() => { for (const z of noLogoYet) void sendSize(deps, set.id, z.id, by, { retype: true }); say(`Drawing the logo on ${noLogoYet.length} ${noLogoYet.length === 1 ? 'size' : 'sizes'}`) }}>
@@ -563,7 +501,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
               )}
               <div className="bsec">
                 <h4>Deliver</h4>
-                <div className="ad-acts">
+                <div className="artdir-acts">
                   <button type="button" className="btn sm" onClick={() => void exportAll()}>Export zip</button>
                   {upscaling.length > 0
                     ? <span className="faint" role="status">Upscaling {upscaling.length} for delivery…</span>
@@ -577,7 +515,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
           )}
         </Booth>
       </div>
-      {note && <div className="cb-note ad-note" role="status">{note}</div>}
+      {note && <div className="cb-note artdir-note" role="status">{note}</div>}
       {protectOpen && (
         <ProtectSheet set={set} onClose={() => setProtectOpen(false)} onSave={(p) => {
           setProtectOpen(false)
