@@ -189,7 +189,7 @@ test('the slide view: actions, Built from, Why this slide, Layout, notes and His
   const v = view(m.app.innerHTML)!
   assert.equal(v[1], 'slide')
   const b = v[2]
-  assert.ok(b.includes('<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="s02" aria-expanded="false">Make this slide again…</button><button type="button" class="btn sm" data-slide-act="appendix" data-sid="s02">Move to appendix</button></div>'))
+  assert.ok(b.includes('<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="s02" aria-expanded="false">Make this slide again…</button><button type="button" class="btn sm" data-slide-act="appendix" data-sid="s02" title="Builds the deck again; your hand edits are kept">Move to appendix</button></div>'))
   const order = ['data-slide-acts', '<h4>What it says</h4>', '<h4>Built from</h4>', '<h4>Why this slide</h4>', '<h4>Layout</h4>', '<h4>Speaker notes</h4>'].map(x => b.indexOf(x))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), order.join(','))
   assert.ok(b.includes('<p class="note" data-built-figures>2 figures on this slide; 1 with no source: “Refills up 20% in a year.”. Check it before the deck goes out.</p>'))
@@ -215,7 +215,7 @@ test('Move to appendix writes the person\'s move; the head\'s button is the same
   const w = m.writes.find(x => x.action === 'move to appendix s03')!
   assert.ok(w, m.writes.map(x => x.action).join())
   assert.deepEqual(plain(w.obj.review.appendix.map((x: Fx) => [x.slide, x.title, x.to, x.by])), [['s03', 'People who keep things', 'appendix', 'human:ann']])
-  assert.match(m.toastEl.textContent, /Moved to the appendix\. The deck builds again without it in the presented story; Bring back undoes it\./)
+  assert.match(m.toastEl.textContent, /^Moves to the appendix when the deck next builds\. Your hand edits are kept; Bring back undoes it\.$/, 'no deck builder here: said as waiting for the next build')
   // the head's Move to appendix (it was a 'not built yet' toast) moves the slide on screen
   const h = mount(doc(), { me: { actor: 'human:ann', id: 'ann' } })
   h.click({ slide: 's02' })
@@ -236,11 +236,37 @@ test('Move to appendix writes the person\'s move; the head\'s button is the same
   const b = mount(moved, { me: { actor: 'human:ann', id: 'ann' } })
   b.click({ slide: 's03' })
   const v = view(b.app.innerHTML)![2]
-  assert.ok(v.includes('<span class="sv-name">Appendix A1</span>') && v.includes('data-slide-act="bring" data-sid="s03">Bring back</button>') && !v.includes('data-slide-act="appendix"'))
+  assert.ok(v.includes('<span class="sv-name">Appendix A1</span>') && v.includes('data-slide-act="bring" data-sid="s03" title="Builds the deck again; your hand edits are kept">Bring back</button>') && !v.includes('data-slide-act="appendix"'))
   assert.ok(v.includes('<h4>History</h4><div class="sv-hist" data-slide-history><div>Moved to the appendix<small>By ann · 6 Dec 2026</small></div></div>'))
   b.click({ slideAct: 'bring', sid: 's03' })
   await tick()
   assert.deepEqual(plain(b.writes[0].obj.review.appendix.map((x: Fx) => x.to)), ['appendix', 'story'])
+})
+
+test('UX review 3: while a move waits for its build, the head over the slide and the slide view read ONE state and say the same', async () => {
+  // asked, not built yet: the slide is still presented, the person's latest move is to the appendix
+  const waiting = doc({ review: { appendix: [{ id: 'ax1', slide: 's03', title: 'People who keep things', to: 'appendix', by: BY, at: AT }] } })
+  const m = mount(waiting, { me: { actor: 'human:ann', id: 'ann' } })
+  m.click({ slide: 's03' })
+  const h = m.app.innerHTML
+  const head = /<div class="u-row rhead">([\s\S]*?)<div class="about"/.exec(h)![1]
+  assert.ok(head.includes('<button type="button" class="btn sm" data-act="bring" title="Builds the deck again; your hand edits are kept">Bring back</button>'), head)
+  assert.equal(head.includes('Move to appendix'), false, 'never Move to appendix over a slide the Booth offers to bring back')
+  const v = view(h)![2]
+  assert.ok(v.includes('data-slide-act="bring" data-sid="s03" title="Builds the deck again; your hand edits are kept">Bring back</button>'))
+  assert.ok(v.includes('<p class="note" role="status" data-slide-state>Moves to the appendix when the deck next builds.</p>'), 'the Booth line, in the toast’s own words')
+  // the head's Bring back is the slide view's: the person's story entry
+  m.click({ act: 'bring' })
+  await tick()
+  assert.deepEqual(plain(m.writes.at(-1)!.obj.review.appendix.map((x: Fx) => x.to)), ['appendix', 'story'])
+  assert.equal(m.toastEl.textContent, 'Comes back into the presented story when the deck next builds. Your hand edits are kept.')
+  // the cover: neither button, in the head or the Booth
+  const c = mount(doc())
+  c.click({ slide: 's01' })
+  const ch = /<div class="u-row rhead">([\s\S]*?)<div class="about"/.exec(c.app.innerHTML)![1]
+  assert.equal(/data-act="(appendix|bring)"/.test(ch), false)
+  // the move's build is the usual one (startBuild after the write): no second path that could drop the hand edits
+  assert.match(html, /if \(rebuild && mwOn\(\)\) Promise\.resolve\(wrote\)\.then\(startBuild\);/)
 })
 
 test('Make this slide again: the note box, then the person\'s ask with the note; off on a recorded run', async () => {

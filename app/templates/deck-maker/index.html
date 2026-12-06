@@ -7277,7 +7277,7 @@ var DeckSources = (function () {
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
-        (inAx ? '' : '<button class="btn sm" data-act="appendix">Move to appendix</button>') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
+        moveButton(s, id, 'act') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
       stage + notesStrip(sl, id, real) + checksStrip(s, id, sl) + '<div class="pfolds">' + downloadsFold(s) + '</div></section>' +   // package 59: the downloads Present held (package 65: the Evidence line is the Booth's Built from)
       boothAside(sideHtml(sideJob = boothJob('review', s.run, L.runView(s.run, s.deck), L.agentState(s.run))), panel, bm || picPart ? 'What you picked' : 'The whole deck') + '</main>';   // booth-agent: an agent at work on this deck (a build under way), else hidden
@@ -7467,6 +7467,26 @@ var DeckSources = (function () {
   // the speaker notes written by hand, and History with Undo. No keep-lock and no ask-first (owner, 2026-12-06): each change is the
   // person's, recorded (DeckSlide) and done as told; the deck builds again for those that change what is drawn. ──
   var SV_REPLAY = 'Writing a slide again needs a live run: this deck is a recorded run.';
+  // ── Move to appendix / Bring back: ONE state (DeckSlide.appendixState: the built deck and the person's latest move, net of later ones)
+  // for the head over the slide and the slide view, so the two never disagree while a move waits for its build. A move builds the deck
+  // again (startBuild, the same run as Update the files): review.edits is applied in order at every build (engine/deck/slide_edit.py),
+  // so the person's hand edits already written go into it; a line still being written is saved first (the click handler commits it). ──
+  var MOVE_KEEPS = 'Builds the deck again; your hand edits are kept';
+  /** The one button: Bring back once the person moved it (built or not), Move to appendix for a presented slide, none for the cover. */
+  function moveButton(s, sid, where) {
+    var st = DeckSlide.appendixState(s.raw, sid), busy = picBusy();
+    var k = st.canBring ? 'bring' : st.canMove ? 'appendix' : '';
+    if (!k) return '';
+    var attr = where === 'act' ? ' data-act="' + k + '"' : ' data-slide-act="' + k + '" data-sid="' + esc(sid) + '"';
+    return '<button type="button" class="btn sm"' + attr + ' title="' + esc(busy ? 'The deck builder is still working on this deck' : MOVE_KEEPS) + '"' + (busy ? ' disabled' : '') + '>' + (k === 'bring' ? 'Bring back' : 'Move to appendix') + '</button>';
+  }
+  /** What a move says, the same in the slide view's line and the toast; the toast adds that hand edits are kept and how to undo it. */
+  function moveWords(toAppendix, said) {
+    var live = mwOn();
+    var head = toAppendix ? (live ? 'Moving to the appendix: the deck builds again.' : 'Moves to the appendix when the deck next builds.')
+      : (live ? 'Coming back into the presented story: the deck builds again.' : 'Comes back into the presented story when the deck next builds.');
+    return said ? head + ' Your hand edits are kept' + (toAppendix ? '; Bring back undoes it.' : '.') : head;
+  }
   function slideView(s, sid) {
     var m = DB.model(s.raw, { kind: 'slide', id: sid, at: 0 }), SL = DeckSlide;
     if (!m || m.kind !== 'slide') return '';
@@ -7476,14 +7496,13 @@ var DeckSources = (function () {
     var off = busy ? ' disabled title="The deck builder is still working on this deck"' : '';
     var acts = '<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="' + esc(sid) + '" aria-expanded="' + (view.again === sid) + '"' +
         (busy || replay ? ' disabled title="' + esc(busy ? 'The deck builder is still working on this deck' : SV_REPLAY) + '"' : '') + '>Make this slide again…</button>' +
-      (st.canBring ? '<button type="button" class="btn sm" data-slide-act="bring" data-sid="' + esc(sid) + '"' + off + '>Bring back</button>'
-        : st.canMove ? '<button type="button" class="btn sm" data-slide-act="appendix" data-sid="' + esc(sid) + '"' + off + '>Move to appendix</button>' : '') + '</div>';
+      moveButton(s, sid, 'slide') + '</div>';
     var box = view.again === sid ? '<div class="stack" data-again-box><p class="note u-small">A note for the writer (optional)</p>' +
       inedField('slAgainNote', 'A note for the writer (optional)', view.againNote || '', 'What should change: warmer, shorter, lead with the figure') +
       '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="again-go" data-sid="' + esc(sid) + '">Make it again</button><button type="button" class="btn sm" data-slide-act="again-x">Cancel</button></div>' +
       '<p class="note u-small">The words on this slide are written again when the deck builds again. Its title, figures and sources stay; History can undo it.</p></div>' : '';
     var lines = [];
-    if (st.waiting) lines.push(st.moved ? 'Moves to the appendix when the deck builds again.' : 'Comes back into the presented story when the deck builds again.');
+    if (st.waiting) lines.push(moveWords(st.moved, false));
     else if (st.refused) lines.push(st.refused);
     if (last && !last.undone) lines.push(last.status === 'waiting' ? 'Written again when the deck builds again.' : last.message);
     var state = lines.length ? '<p class="note" role="status" data-slide-state>' + lines.map(esc).join(' ') + '</p>' : '';
@@ -7640,7 +7659,7 @@ var DeckSources = (function () {
       if (k === 'appendix' || k === 'bring') {
         p = SL.appendixPatch(data(), sid, k === 'appendix' ? 'appendix' : 'story', by, at);
         act = (k === 'appendix' ? 'move to appendix ' : 'bring back ') + sid; why = label;
-        said = k === 'appendix' ? 'Moved to the appendix. The deck builds again without it in the presented story; Bring back undoes it.' : 'Brought back. The deck builds again with it in the presented story.';
+        said = moveWords(k === 'appendix', true);
         if (!p) { toast(SL.appendixState(data(), sid).cover ? 'The cover stays at the front of the deck.' : 'This slide is already where you asked.'); return render(); }
       } else if (k === 'again-go') {
         p = SL.againPatch(data(), sid, note, by, at); act = 'make slide again ' + sid; why = note ? 'note: ' + note : 'no note';
@@ -8851,7 +8870,7 @@ var DeckSources = (function () {
       toast(asks ? 'Queued: the agents rewrite the storyline around your edits the next time the deck is built. Nothing has changed yet.' : QUEUED_GATE);
       return;
     }
-    if (a.act === 'appendix' || a.slideAct) return slideAct(s, a.slideAct ? a : { slideAct: 'appendix', sid: view.slide });   // package 67: the slide view's actions
+    if (a.act === 'appendix' || a.act === 'bring' || a.slideAct) return slideAct(s, a.slideAct ? a : { slideAct: a.act, sid: view.slide });   // package 67: the slide view's actions (the head's Move to appendix / Bring back too)
     if (a.change) { toast(CHANGE_NOT_BUILT); return; }   // nothing reads change_requests (package 64 found it): package 65 writes review.edits instead
     if (a.act === 'exportmenu') { view.exportMenu = !view.exportMenu; return render(); }
     if (a.act === 'about') { view.about = !view.about; return render(); }   // deck-big-slide: the thin line over the slide
