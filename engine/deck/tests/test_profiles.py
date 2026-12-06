@@ -571,7 +571,16 @@ def test_kind_tender_and_credentials_build_through_the_cli(monkeypatch, tmp_path
     rep, deck, out = _cli(monkeypatch, tmp_path / "t", "tender_response", "--kind", "tender")
     assert rep["type"]["id"] == "tender_response" and deck["meta"]["profile"] == deck["meta"]["built_from"]["profile"]
     assert deck["meta"]["built_from"]["type"] == "tender_response" and deck["meta"]["built_from"]["profile"]["source"] == "flag"
-    assert rep["validation"]["pass"] and "scoring" in _types(deck)
+    # a scored criterion nobody has answered yet is held back, not faked, and a presented slide still over the lean cap is a
+    # "too long" line: the only errors are criteria_map and the lean checks, and each criterion is a criterion line at the top of
+    # meta.needs_you (owner decision 3); everything else passes
+    by = rep["validation"]["by_check"]
+    errs = {k: v["error"] for k, v in by.items() if v["error"]}
+    assert set(errs) <= {"criteria_map", *validate.LEAN_CHECKS} and "scoring" in _types(deck)
+    assert sum(errs.values()) == rep["validation"]["errors"]
+    needs = deck["meta"]["needs_you"]
+    assert len([x for x in needs if x["kind"] == "criterion"]) == errs.get("criteria_map", 0)
+    assert needs[0]["kind"] == "criterion" or not errs.get("criteria_map")
     rep, deck, out = _cli(monkeypatch, tmp_path / "c", "credentials", "--kind", "credentials")
     assert rep["type"]["id"] == "credentials" and "c" not in rep["stages"] and "d" not in rep["stages"] and rep["stages"]["b"]["source"] == "recorded"
     assert rep["validation"]["pass"] and 10 <= rep["slides"] and "territory" not in _types(deck)
