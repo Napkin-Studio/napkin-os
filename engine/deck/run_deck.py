@@ -781,6 +781,11 @@ def working_notes(deck: dict) -> str:
     open_ = [r for r in cov if r["status"] in ("unanswered", "held")]
     head = " · ".join(str(x) for x in (m.get("client"), m.get("project")) if str(x or "").strip() and not str(x).startswith("["))
     lines = [f"# Working notes{': ' + head if head else ''}", "", "For the team, not the client: what the deck still needs before it is sent.", ""]
+    crit = [x for x in need if x.get("kind") == "criterion"]
+    if crit:   # owner decision 3: the deck is not held back for it, but nobody should send it without knowing
+        lines += [f"## Scored criteria with no answer yet ({len(crit)})", "",
+                  "The buyer scores these and no presented slide answers them: the deck can go, but each scores as missing until it is filled.", ""]
+        lines += [f"- {x['text']}" for x in crit] + [""]
     lines += [f"## What needs you ({len(need)})", ""] + ([f"- {x['text']}" for x in need] or ["- Nothing."]) + [""]
     if cov:
         n_ans = sum(1 for r in cov if r["status"] == "answered")

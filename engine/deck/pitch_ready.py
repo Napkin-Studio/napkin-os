@@ -679,7 +679,7 @@ def needs_person(deck: dict, extra: list | None = None) -> list:
             k, sid = kinds.get(it, ("check", None))
             add_needs(deck, k, it, sid)
         for it in deck.get("reserve") or []:   # a slide held back until a person fills it says what it waits for
-            if isinstance(it, dict) and it.get("held") == "to_supply":
+            if isinstance(it, dict) and it.get("held") == "to_supply" and not any(x.get("reserve") == it["id"] for x in deck["meta"].get("needs_you") or []):
                 add_needs(deck, "held", f"{it.get('title') or it.get('type')}: held back until it is filled; then ask for it to be built in",
                           reserve=it["id"])
         return items

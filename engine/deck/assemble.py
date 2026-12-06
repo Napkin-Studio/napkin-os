@@ -1485,6 +1485,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         sl.pop("beat", None), sl.pop("beat_kept", None), sl.pop("person_words", None)   # the gate-1 beat a slide told: arrangement only, not the deck contract
         deck["slides"][sid] = sl
         deck["order"].append(sid)
+    if present is not None:   # a scored criterion no presented slide answers (its answer waits for a person): the top line of what needs you
+        _criteria_needs(deck)   # (owner decision 3: the deck is not held back for it)
     shown_reqs = reqs
     if reqs and present is not None:   # the reserve rule: the coverage is data (coverage.json, working_notes.md); what no presented slide answers needs a person
         cov = requirement_coverage(deck)
@@ -2102,6 +2104,49 @@ def _say_once_block(b: dict, said: dict, said_words: list, finish) -> tuple:
     return b, ""
 
 
+def _answers_criterion(x: dict, c: dict) -> bool:
+    """True when slide ``x`` is a written answer to scored criterion ``c`` or of a type that answers one of its concepts (spec.CRITERIA_HOME)."""
+    if x.get("criterion") == c["criterion"]:
+        return True
+    for t in [p["text"] for p in c.get("parts") or []] or [c["criterion"]]:
+        for pat, homes, _mention, only in spec.CRITERIA_HOME:
+            if re.search(rf"\w*(?:{pat})\w*", t, re.I):
+                if x["type"] in homes:
+                    return True
+                if only:
+                    break
+    return False
+
+
+def _criteria_needs(deck: dict) -> None:
+    """Each scored criterion the presented story leaves unanswered (criteria_coverage), or whose written answer waits in the reserve for a
+    person, goes first on meta.needs_you with what to supply (the waiting slide's own ask)."""
+    cov = {c["criterion"]: c for c in criteria_coverage(deck)}
+    for c in deck.get("scoring") or []:
+        hold = next((it for it in deck.get("reserve") or [] if it["held"] == "to_supply" and _answers_criterion(it["slide"], c)), None)
+        own_held = bool(hold and hold["slide"].get("criterion") == c["criterion"])
+        if not ((cov.get(c["criterion"]) or {}).get("missing") or own_held):
+            continue
+        ask = _supply_ask(hold["slide"]) if hold else "no presented slide answers " + ", ".join(cov[c["criterion"]]["missing"])
+        _needs(deck, "criterion", f"Criterion “{c['criterion']}” has no answer yet: {ask}", top=True, **({"reserve": hold["id"]} if hold else {}))
+
+
+def _supply_ask(x: dict) -> str:
+    """What a placeholder slide asks a person for: 'supply the team', 'supply two case studies' (finish.SUPPLY_WORDS), else the first sentence
+    of its first card in its own words, without the placeholder label."""
+    from .finish import SUPPLY_WORDS   # noqa: PLC0415
+    if x["type"] in SUPPLY_WORDS:
+        return f"supply {SUPPLY_WORDS[x['type']]}"
+    for b in x.get("blocks") or []:
+        for t in [i.get("text") for i in b.get("items") or [] if isinstance(i, dict)] + [b.get("text")]:
+            t = re.sub(r"\s*\[[^\]]*\]", "", str(t or "").replace(spec.PLACEHOLDER_PREFIX, "")).strip()
+            if t:
+                first = re.split(r"(?<=[.!?])\s+", t)[0].strip()
+                first = first if len(first) <= 200 else first[:200].rsplit(" ", 1)[0] + "…"
+                return first[:1].lower() + first[1:] if first[:2] != first[:2].upper() else first
+    return "a person writes or supplies this answer"
+
+
 def _unfilled(x: dict) -> bool:
     """A placeholder slide still waiting for a person: needs_human, and every item and text it shows is a labelled placeholder (a
     competition, risks, team or credentials slide nobody has filled). One sourced line on it and it is not unfilled."""
@@ -2456,7 +2501,19 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             continue
         held[id(x)] = ("client_asks" if x.get("role") == "client_asks" else "to_supply" if supply or _unfilled(x) or _is_gap(x)
                        else "over_cap" if full and x["type"] not in spec.PITCH_APPENDIX_TYPES and x["type"] not in STRUCTURAL_TYPES else "backup")
-    pool = [y for y in tail if held.get(id(y)) in ("backup", "over_cap")] + [y for y in tail if held.get(id(y)) == "to_supply"]   # content first, then a placeholder
+    blank = [x for x in story if x["type"] != "title" and _unfilled(x)]   # a slide that is only dashed 'to supply' cards never reaches the client
+    for x in blank:   # file: it waits in the reserve (to_supply) and meta.needs_you says what it needs
+        story.remove(x)
+        held[id(x)] = "to_supply"
+    if blank:   # the room it left goes back to content held for length: the slides the trim would move last come back first
+        trim = list(spec.TRIM_ORDER)
+        back = sorted((y for y in tail if held.get(id(y)) == "over_cap"), key=lambda y: -trim.index(y["type"]) if y["type"] in trim else -len(trim))
+        for x in back:
+            if len(story) >= target:
+                break
+            story.insert(_reserve_place(x, story, built), x)
+            del held[id(x)]
+    pool = [y for y in tail if held.get(id(y)) in ("backup", "over_cap")]   # content only: a placeholder is never brought back to answer a criterion
     sole, wanted = _criterion_homes(story, pool, scoring or [])
     for x in wanted:   # a scored criterion is answered on a presented slide, never only in the reserve (the buyer scores the deck)
         if len(story) >= limit:
@@ -2468,7 +2525,7 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     for x in over:
         held[id(x)] = "over_cap"
     items, seen = [], {}
-    for x in [y for y in tail if id(y) in held] + over:
+    for x in [y for y in tail if id(y) in held] + blank + over:
         rid = reserve_id(x)
         seen[rid] = seen.get(rid, 0) + 1
         rid = rid if seen[rid] == 1 else f"{rid}-{seen[rid]}"

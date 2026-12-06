@@ -145,17 +145,22 @@ def test_a_full_deck_has_no_reserve(cap_on):
 
 def test_asking_for_more_raises_the_target_never_past_fifteen(cap_on):
     """A request's max_slides replaces the ten as the target; a deck that has more to present presents up to it, and it validates. An ask
-    past 15 is held to 15 with a note (the Lumen deck has 16 to give: 15 are presented)."""
-    deck = _build(present={"max_slides": 14})
-    assert len(_presented(deck)) == 14 and deck["meta"]["present"]["target"] == 14 and deck["meta"]["present"]["asked"] == 14
+    past 15 is held to 15 with a note. The Lumen deck has 16 slides, 3 of them only 'to supply' cards (package 4: those wait in the reserve),
+    so it has 13 to give: asked for 12 it presents 12, asked for 14 or 40 it presents all 13."""
+    deck = _build(present={"max_slides": 12})
+    assert len(_presented(deck)) == 12 and deck["meta"]["present"]["target"] == 12 and deck["meta"]["present"]["asked"] == 12
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length"]
+    more = _build(present={"max_slides": 14})
+    assert len(_presented(more)) == 13 and more["meta"]["present"]["target"] == 14
+    assert sorted(it["held"] for it in more["reserve"] if it["held"] == "to_supply") == ["to_supply"] * 3
     most = _build(present=assemble.check_present_ask(40))
-    assert len(_presented(most)) == 15 and most["meta"]["present"]["target"] == 15 and "never presents more than 15" in most["meta"]["present"]["note"]
+    assert len(_presented(most)) == 13 and most["meta"]["present"]["target"] == 15 and "never presents more than 15" in most["meta"]["present"]["note"]
     assert len(_presented(_build(present={"max_slides": 8}))) == 8   # fewer is an ask too
-    short = _build(present={"max_slides": 6})   # but the spine (cover, objective, insight, idea, team, investment...) never leaves:
-    F = [f for f in validate.run(short, _inp()) if f["check"] in ("pitch_length", "pitch_cap")]   # past the target, a warning that says why
-    assert len(_presented(short)) == 8 and short["meta"]["present"]["why"].startswith("8 slides cannot move")
-    assert [(f["check"], f["level"]) for f in F] == [("pitch_cap", "warn")] and "8 slides cannot move" in F[0]["message"]
+    short = _build(present={"max_slides": 6})   # but the spine (cover, objective, insight, idea...) never leaves; a placeholder-only
+    F = [f for f in validate.run(short, _inp()) if f["check"] in ("pitch_length", "pitch_cap")]   # spine slide waits in the reserve (package 4):
+    assert len(_presented(short)) == 7 and short["meta"]["present"]["why"].startswith("7 slides cannot move")   # past the target, a warning that says why
+    assert [(f["check"], f["level"]) for f in F] == [("pitch_cap", "warn")] and "7 slides cannot move" in F[0]["message"]
+    assert not [x for x in _presented(short) if assemble._unfilled(short["slides"][x])]
 
 
 def test_a_length_in_the_persons_own_words_is_an_ask():
@@ -236,10 +241,12 @@ def test_a_slide_asked_for_is_built_into_the_deck(cap_on):
 def test_an_id_the_reserve_does_not_hold_or_past_the_ceiling_is_refused(cap_on):
     with pytest.raises(assemble.ReserveError, match="not in this deck's reserve"):
         _build(present={"add": ["rv-audience-00000000"]})
-    full = _build(present={"max_slides": 15})   # 15 presented: no slide more, whatever is asked
-    assert len(_presented(full)) == 15 and full["reserve"]
+    full = _build(present={"max_slides": 15})   # 13 presented (all it has to give) and 3 waiting to be filled: 16 is past the ceiling
+    blanks = [it["id"] for it in full["reserve"] if it["held"] == "to_supply"]
+    assert len(_presented(full)) == 13 and len(blanks) == 3
+    assert len(_presented(_build(present={"max_slides": 15, "add": blanks[:2]}))) == 15   # a person may ask for a placeholder: it is built in
     with pytest.raises(assemble.ReserveError, match="never more than 15"):
-        _build(present={"max_slides": 15, "add": [full["reserve"][0]["id"]]})
+        _build(present={"max_slides": 15, "add": blanks})
 
 
 # ---------------------------------------------------------------- the types: mandatory requirements, scored criteria, investor gaps
@@ -258,12 +265,18 @@ def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
     shown = {r for x in pres for r in x.get("requirements", [])}
     assert mandatory and not {r for it in deck["reserve"] for r in it["requirements"] if r in mandatory} - shown   # never answered only in the reserve
     F = validate.run(deck, inp)
-    assert not [f for f in F if f["check"] == "criteria_map"]
+    team = next(it for it in deck["reserve"] if it["type"] == "team")   # the fixture's team slide is only 'to supply' cards: it waits (package 4)
+    assert team["held"] == "to_supply" and "team" not in [x["type"] for x in pres]
+    assert [f["message"].split("'")[1] for f in F if f["check"] == "criteria_map"] == ["Team and personnel"]   # every other criterion is presented
+    top = deck["meta"]["needs_you"][0]   # owner decision 3: the deck is not held back; the unanswered criterion is the top line of what needs you
+    assert top["kind"] == "criterion" and "Team and personnel" in top["text"] and "supply the team" in top["text"] and top["reserve"] == team["id"]
     pr = deck["meta"]["present"]
     assert pr["target"] == 10 and pr["limit"] == 15 and 10 < len(pres) <= 15 and pr["why"]
     assert not [f for f in F if f["check"] == "pitch_length"] and [f["level"] for f in F if f["check"] == "pitch_cap"] == ["warn"]   # the tender's strict error is for its limit
     asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": len(pres)})
-    assert validate.summary(validate.run(asked, inp2))["pass"]
+    assert {f["check"] for f in validate.run(asked, inp2) if f["level"] == "error"} == {"criteria_map"}   # only the criterion that waits for a person
+    filled, inp3 = _type_build("tender_response", st=st, present={"max_slides": len(pres) + 1, "add": [team["id"]]})
+    assert validate.summary(validate.run(filled, inp3))["pass"]   # asked for, the team slide is built in and every criterion is answered
 
 
 def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
@@ -563,3 +576,31 @@ def test_run_deck_writes_the_coverage_and_the_working_notes(cap_on, demo_stages,
     finally:
         spec.RESERVE = True
     assert not (out / "coverage.json").exists() and not (out / "working_notes.md").exists()
+
+
+# ---------------------------------------------------------------- package 4: a placeholder-only slide waits in the reserve
+
+def test_a_slide_of_only_to_supply_cards_waits_in_the_reserve_and_says_what_it_needs(cap_on):
+    """A blind judge counted nine dashed 'TO SUPPLY' boxes and a note to self as a headline. A slide that is only placeholder cards never
+    goes in the presented story: it is held as to_supply (with its whole slide, so it can be asked for once filled), its room goes to
+    content held for length, and meta.needs_you says what it needs; a written criterion answer that waits names its criterion first."""
+    from deck import pitch_ready
+    deck = _build()
+    pres = [deck["slides"][x] for x in _presented(deck)]
+    assert len(pres) == 10 and not [x for x in pres if assemble._unfilled(x)]
+    waiting = [it for it in deck["reserve"] if it["held"] == "to_supply"]
+    assert waiting and all(assemble._unfilled(it["slide"]) for it in waiting)
+    pitch_ready.needs_person(deck)
+    assert all(any(x.get("reserve") == it["id"] for x in deck["meta"]["needs_you"]) for it in waiting)
+    st = _st(TYPES / "tender_response")
+    deck2, _ = _type_build("tender_response", st=st)
+    slide = assemble._slide("criterion_answer", "Our case studies need writing before this can be shown.",
+                            [{"kind": "bullets", "items": [{"text": spec.PLACEHOLDER_PREFIX + " Supply two transport campaigns with measured results. "
+                                                                    "To confirm: which.", "human": True}]}], status="needs_human")
+    slide["criterion"] = deck2["scoring"][0]["criterion"]
+    S = [{"type": "title", "title": "T", "blocks": [], "status": "drafted", "requirements": []}, slide]
+    story, items, _ = assemble.hold_reserve(S, {"target": 10, "limit": 15}, [], {id(x): i for i, x in enumerate(S)}, scoring=deck2["scoring"][:1])
+    assert story == S[:1] and [(it["held"], it["type"]) for it in items] == [("to_supply", "criterion_answer")]
+    d = {"meta": {"present": {}}, "order": ["s01"], "slides": {"s01": S[0]}, "reserve": items, "scoring": deck2["scoring"][:1]}
+    assemble._criteria_needs(d)
+    assert d["meta"]["needs_you"][0]["kind"] == "criterion" and "supply two transport campaigns" in d["meta"]["needs_you"][0]["text"]
