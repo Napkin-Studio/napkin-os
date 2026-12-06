@@ -38,6 +38,7 @@ from . import picture_controls as pc
 from . import assemble, export_clean, from_production, from_territory, imagegen, images, inputs, intake, look, profiles, qa_render, render_hyperframes, render_pptx, render_web, repair, spec, validate
 from . import theme as themes
 from . import lean_cap
+from . import runlog
 
 #: Stage a0 (intake) comes first: it fills the brief fields the brief does not supply.
 STAGE_FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.json", "c": "c_territories.json", "d": "d_idea.json"}
@@ -1184,6 +1185,7 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
                      "spent_usd": vjobs.spent_usd(ctx.manifest, ctx.ledger), "cap_usd": ctx.cap,
                      "client_to_runway": res["plan"].get("client_to_runway"),   # the policy that applied, said in the report too
                      "made": (res["made"] or {}).get("created", 0), "stopped": (res["made"] or {}).get("stopped"),
+                     "failed": list((res["made"] or {}).get("failed") or []), "unknown": list((res["made"] or {}).get("unknown") or []),   # Runway jobs (the run log reads their errors)
                      "held": [f"{r['slide']}.{r['slot']}: {r.get('reason')}" for r in res["plan"]["slots"].values() if r["status"] in ("held", "rejected")],
                      "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": _refusal_used(r)}
                                   for r in res["plan"]["slots"].values() if r.get("subject_refused")]}
@@ -1446,7 +1448,7 @@ def main(argv=None):
     images.wipe_stale(a.out)   # every build, --until deck included: no repair round, repair.json, issues.json or qa.json from an earlier build
     if a.live:
         a.stages.mkdir(parents=True, exist_ok=True)   # a live run writes each stage here as it goes; a missing folder used to fail after the first paid call
-    rep = {"stages": {}, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    rep = {"stages": runlog.StageRows(), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}   # each row set is a line in the service log (server runs)
     t0 = time.time()
 
     t = time.time()

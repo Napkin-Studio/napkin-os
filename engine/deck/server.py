@@ -65,7 +65,7 @@ from urllib.parse import unquote, urlparse
 
 from . import inputs as inputs_mod
 from . import autopick, gate_edit, profiles, prod_picker, spec, storyline_edit
-from . import run_deck, run_state as rs
+from . import run_deck, run_state as rs, runlog
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
 STAGE_FILES = {"a0": ("a0_intake.json",), "a": ("a_requirements.json",), "b": ("b_storyline.json", "insight_judge.json"),
@@ -153,6 +153,10 @@ class _ThreadStream(io.TextIOBase):
     def __getattr__(self, name):   # fileno, encoding, isatty, buffer ...: the real stream's
         return getattr(self.real, name)
 
+    def runlog_passthrough(self):
+        """The stream underneath: the run log (runlog) writes there, past a building run's buffer, so the service log gets its lines."""
+        return self.real
+
 
 _CAPTURE = threading.local()
 _STREAM_LOCK = threading.Lock()
@@ -163,10 +167,11 @@ TAIL_LINES = 40
 
 
 def log_engine_tail(name: str, text: str) -> None:
-    """Write the last TAIL_LINES lines the engine said during a failed run to the service log (stderr), named by run."""
+    """Write the last TAIL_LINES lines the engine said during a failed run to the service log (stderr), named by run. Package 35: with the
+    secrets and the run's client text scrubbed (runlog.redact), as every line the service log keeps."""
     tail = [ln for ln in text.strip().splitlines() if ln.strip()][-TAIL_LINES:]
     if tail:
-        sys.stderr.write(f"deck-server: run {name} failed; the engine said:\n" + "\n".join("  " + ln for ln in tail) + "\n")
+        sys.stderr.write(f"deck-server: run {name} failed; the engine said:\n" + runlog.redact("\n".join("  " + ln for ln in tail)) + "\n")
 
 
 @contextlib.contextmanager
@@ -179,7 +184,7 @@ def capture():
                 setattr(sys, slot, _ThreadStream(cur, slot))
     err = io.StringIO()
     prev = (getattr(_CAPTURE, "stdout", None), getattr(_CAPTURE, "stderr", None))
-    _CAPTURE.stdout, _CAPTURE.stderr = io.StringIO(), err
+    _CAPTURE.stdout, _CAPTURE.stderr = io.StringIO(), runlog.LineTap(err)   # the model layer's retry lines also go to the run log
     try:
         yield err
     finally:
@@ -615,9 +620,14 @@ class Server:
                 d.state, d.held, d.current = "gate", held, None
                 d.cost = rs.spent(d.stages)
                 self.write_status(d)
+                runlog.emit(d.name, "held", gate=held, kind=req["kind"], mode=req["mode"])
                 return self.view(d)
             if req["mode"] == "live":
-                Cap(self.s.max_usd, rs.spent(d.stages)).check()
+                try:
+                    Cap(self.s.max_usd, rs.spent(d.stages)).check()
+                except Refused as e:
+                    runlog.emit(d.name, "refused", kind=e.kind, spent_usd=rs.spent(d.stages), cap_usd=self.s.max_usd)
+                    raise
             if until is None and req["render"] and not run_deck.web_render() and not (shutil.which("soffice") and shutil.which("pdftoppm")):
                 raise Refused(409, "no_renderer", "the last step builds the PowerPoint, the web deck and the PDF and needs LibreOffice (soffice) and "
                                                   "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
@@ -828,9 +838,15 @@ class Server:
     def segment(self, d: Doc, req: dict, until: str | None, gen: int | None = None) -> None:
         """Run one segment. Package 03: a segment whose model call failed on the transport after every retry is picked up again ONCE, by
         itself, from the stage files (inside the cost cap, counting what the failed tries spent); a segment past its deadline is let go
-        (expire); only this document's current segment ever writes its state."""
+        (expire); only this document's current segment ever writes its state. Package 35: everything it does is in the run log (runlog)."""
         gen = d.gen if gen is None else gen   # read before any wait: run() set it, and no newer segment starts while this one owns the document
+        with runlog.bind(d.name, runlog.private_of(req)):
+            self._segment(d, req, until, gen)
+
+    def _segment(self, d: Doc, req: dict, until: str | None, gen: int) -> None:
+        waited = time.time()
         if not self.slots.acquire(blocking=False):   # at the limit: wait for another document's segment to end, then start by itself
+            runlog.event("waiting", max_runs=self.s.max_runs)
             with self.lock:
                 self.waiting.add(d.name)
                 self.write_status(d)
@@ -838,6 +854,7 @@ class Server:
             with self.lock:
                 self.waiting.discard(d.name)
                 d.started = time.time()
+        self.log_start(d, req, until, gen, time.time() - waited)
         timer = threading.Timer(self.s.segment_max_s, self.expire, args=(d, gen))
         timer.daemon = True
         timer.start()
@@ -849,19 +866,22 @@ class Server:
                     break
                 except Refused as e:
                     self.fail(d, e.message, retryable=e.kind != "cost_cap", gen=gen)
+                    runlog.event("failed", **{"class": "Refused"}, kind=e.kind, msg=e.message, **self.log_where(d, e), retryable=e.kind != "cost_cap")
                     break
                 except BaseException as e:   # noqa: BLE001 - a failing engine ends the job as failed with its message, never a mock success
                     lost += float((getattr(e, "usage", None) or {}).get("usd") or 0)
                     if attempt == 0 and self.may_resume(d, req, e, gen, lost):
-                        print(f"deck-server: {d.name}: resuming once after a transport fault: {e}"[:400], file=sys.stderr)
+                        print(runlog.redact(f"deck-server: {d.name}: resuming once after a transport fault: {e}"[:400]), file=sys.stderr)
+                        runlog.event("resume", **{"class": type(e).__name__}, **self.log_where(d, e), lost_usd=lost)
                         with self.lock:
                             d.notices.append(RESUMED)
                         continue
-                    traceback.print_exc()
+                    sys.stderr.write(runlog.redact(traceback.format_exc()))   # the service log keeps no secret and no client text
                     if isinstance(e, run_deck.RenderFailed):   # the run wrote its report before the files failed: its skipped lines still show
                         with self.lock:
                             self.note_skips(d, rs.read_json(d.out / "report.json"))
                     self.fail(d, self.failure_message(e), retryable=True, gen=gen)
+                    runlog.failed(e, **self.log_where(d, e), retryable=True, usd=self.log_spent(), wall_s=runlog.elapsed())
                     break
         finally:
             timer.cancel()
@@ -886,6 +906,7 @@ class Server:
                 until = "d"
             elif self.engine_goes_on(d, req, gate, nxt):   # straight-through: the engine chose at this gate and goes on
                 autopick.record(d.stages, gate)
+                runlog.event("goes_on", gate=gate, until=nxt or "end")
                 until = nxt
                 self.seed(d, req, until)   # a replay copies in the recorded stages of the step it now goes on to
                 with self.lock:
@@ -906,6 +927,7 @@ class Server:
                 d.state, d.held = "done", None
             d.error, d.cost = None, rs.spent(d.stages)
             d.images = self.images_view(d)
+            self.log_end(d, req, rep, until)
 
     @staticmethod
     def note_skips(d: Doc, rep) -> None:
@@ -948,6 +970,7 @@ class Server:
             self.fail(d, DEADLINE, retryable=True)
             self.write_status(d)
         print(f"deck-server: {d.name}: segment past its deadline ({self.s.segment_max_s:.0f} s), let go", file=sys.stderr)
+        runlog.emit(d.name, "deadline", limit_s=self.s.segment_max_s, gen=gen)
 
     # -- a restarted engine picks a cut segment up again, once --
     def keep_resume(self, d: Doc, body: dict, resumed: int = 0) -> None:
@@ -1367,7 +1390,13 @@ class Server:
                 def call(stage, user, system):
                     cap = getattr(_RUN_CAP, "cap", None)
                     if cap:
-                        cap.check()
+                        try:
+                            cap.check()
+                        except Refused as e:
+                            runlog.event("cost_cap" if e.kind == "cost_cap" else "stopped", stage=stage, kind=e.kind, spent_usd=cap.spent, cap_usd=cap.max_usd)
+                            raise
+                    part = getattr(stages._PART, "check", None)   # stage d is written in parts (package 19): which one
+                    runlog.call_start(stage, part)
                     try:
                         obj, usage = orig(stage, user, system)
                     except Exception as e:   # package 03: a call that failed still spent (bad replies, a repair call): the cap counts it
@@ -1375,9 +1404,11 @@ class Server:
                             u = float((getattr(e, "usage", None) or {}).get("usd") or 0)
                             cap.add(u)
                             cap.lost += u
+                        runlog.call_failed(stage, e, part)
                         raise
                     if cap:
                         cap.add((usage or {}).get("usd"))
+                    runlog.call_end(stage, usage, part)
                     return obj, usage
                 _GUARD.update(orig=orig, wrapper=call)
                 stages._call = call
@@ -1393,6 +1424,72 @@ class Server:
                         stages._call = _GUARD["orig"]
                     _GUARD.update(orig=None, wrapper=None)
         return restore
+
+    # -- the run log (package 35): what CloudWatch keeps of a run --
+    def picture_mode(self, req: dict, until: str | None) -> tuple[str, str]:
+        """What the picture step does on this segment and why, as image_args decides it (the log's words; nothing is decided here)."""
+        if until:
+            return "none", "not_last_step"
+        if not self.s.images:
+            return "off", "images_off"
+        if not self.s.runway_key:
+            return "off", "no_runway_key"
+        if ((req.get("approvals") or {}).get("images") or {}).get("card"):
+            return "yes", "persons_yes"
+        return ("auto", "switch_on") if req.get("make_pictures", True) else ("plan", "switch_off")
+
+    def log_start(self, d: Doc, req: dict, until: str | None, gen: int, waited: float) -> None:
+        mode, why = self.picture_mode(req, until)
+        live = req["mode"] == "live"
+        runlog.event("start", kind=req["kind"], type=picked_type(req["inputs"]), mode=req["mode"], until=until or "end", format=req.get("format"),
+                     render=bool(req.get("render")), images=mode, images_why=why, cap_usd=self.s.max_usd if live else None,
+                     spent_usd=rs.spent(d.stages) if live else None, segment=gen, waited_s=round(waited, 1) if waited >= 0.5 else None)
+
+    @staticmethod
+    def log_where(d: Doc, e: BaseException) -> dict:
+        """Where a failure happened: the engine step (the model call under way, else the stage the error names) and the Build row."""
+        r = runlog.current()
+        return {"step": getattr(e, "stage", None) or (r.stage if r else None), "row": (d.error or {}).get("stage")}
+
+    @staticmethod
+    def log_spent() -> float:
+        r = runlog.current()
+        return round(r.spent, 4) if r else 0.0
+
+    def log_end(self, d: Doc, req: dict, rep, until: str | None) -> None:
+        """A segment's end: on the last segment the pictures, the checks and the needs-you count; always the status, cost and time."""
+        rep = rep if isinstance(rep, dict) else {}
+        live = req["mode"] == "live"
+        if not until:
+            self.log_pictures(d, req, rep)
+            v = rep.get("validation") or (d.pay or {}).get("validation") or {}
+            runlog.event("validation", errors=v.get("errors"), warnings=v.get("warnings"))
+            need = ((((d.pay or {}).get("deck") or {}).get("meta") or {}).get("needs_you"))
+            runlog.event("needs_you", count=len(need) if isinstance(need, list) else 0)
+        runlog.event("end", status=d.state, held=d.held, usd=self.log_spent(), deck_usd=d.cost if live else None, wall_s=runlog.elapsed(),
+                     engine_s=rep.get("wall_secs"), skipped=len(rep.get("skipped") or []), withheld=True if rep.get("withheld") else None,
+                     slides=rep.get("slides"))
+
+    def log_pictures(self, d: Doc, req: dict, rep: dict) -> None:
+        """The picture step's outcome: made, planned (cards wait for a yes), skipped (pictures off) or none, why, and spend against the cap;
+        a Runway job that failed or went unknown in this build, with its error (Runway's words, secrets scrubbed by visuals.runway and here)."""
+        mode, why = self.picture_mode(req, None)
+        im, pics = rep.get("images") or {}, rep.get("pictures") or {}
+        made = im.get("made") if im else pics.get("made")
+        cards = sorted((im.get("cards") or {}).keys())
+        outcome = "made" if made else "planned" if cards else "skipped" if mode in ("off", "none") else "none"
+        held = im.get("held") if im else pics.get("held")
+        runlog.event("pictures", outcome=outcome, mode=im.get("mode") or mode, why=why, made=made, cards=cards or None,
+                     wanted=pics.get("wanted"), short=pics.get("short"), held=len(held) if isinstance(held, list) else None,
+                     refused=len(im.get("refusals") or []) or None, failed=len(im.get("failed") or []) or None,
+                     unknown=len(im.get("unknown") or []) or None, spent_usd=im.get("spent_usd", pics.get("spent_usd")),
+                     cap_usd=im.get("cap_usd", pics.get("cap_usd")), stopped=im.get("stopped") or im.get("stopped_fill") or pics.get("stopped"))
+        bad = list(im.get("failed") or [])[:3] + list(im.get("unknown") or [])[:3]
+        if bad:
+            jobs = (rs.read_json(d.root / "images" / "manifest.json") or {}).get("jobs") or {}
+            for key in bad:
+                row = jobs.get(key) or {}
+                runlog.event("runway_error", job=key, state=row.get("state"), status=row.get("status"), msg=row.get("error"))
 
     def fail(self, d: Doc, message: str, retryable: bool, gen: int | None = None) -> None:
         with self.lock:
