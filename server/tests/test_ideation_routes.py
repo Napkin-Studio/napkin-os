@@ -85,7 +85,7 @@ def sendable(host):
 def test_bad_input_is_a_400_before_any_job(srv):
     host = IdeaHost(greenlight_open())
     for inp in ({"step": "dance"}, {"step": "steer", "crew_id": "c", "kind": "further"}, {"step": "undo", "action_id": "a"}, {"step": "run"},
-                {"step": "more"}, {"step": "frames_status"}):
+                {"step": "more"}, {"step": "frames", "ids": "t_started"}, {"step": "frames_approve"}):     # Make pictures is run_ideation's: its bad input
         st, body = post(srv, "run_ideation", inp, host.clan())
         assert st == 400, (inp, body)
 
