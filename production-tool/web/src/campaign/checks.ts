@@ -23,6 +23,7 @@ import { CLEAR, OOH_WORDS, MIN_CAP, layoutInput, layoutType } from './layout'
 import { rowFracs } from './rules'
 import { spokenOf } from './film'
 import { LOOK_FLAG } from './look'
+import { lineCapMin, masterStack, sizeSpace, smallOnSize } from './relayout'
 
 type Checks = Partial<Record<FormatCheckCode, FormatCheck>>
 
@@ -92,6 +93,15 @@ export function checksFor(size: Size, set: FormatSet, d: ProductionDocument): Ch
     const small = typed.filter((l) => l.kind !== 'legal' && (l.capPx ?? 0) + 0.01 < Math.max(min.frac * inp.h, min.px))
     out.type_size = small.length ? flag(`The ${small[0].kind} is under the smallest size this format reads at.`) : pass('Type is at least this format\'s smallest size.')
   }
+  // A relaid size (features/delayering.clan, phase 2c): lettering kept as pixels under the format guide's least cap height
+  // where it sits on this size (the planner flags it; the rule finds it again as the person moves or scales it).
+  const ms = size.method === 'relayout' && size.media === 'image' ? masterStack(d, set) : undefined
+  if (ms) {
+    const small = smallOnSize(ms, size.placed?.stack_id === ms.stack.id ? size.placed : undefined, sizeSpace(size), lineCapMin(size.format.format_id, inp.channel))
+    if (small.length) out.type_size = flag(`The ${small[0].name.toLowerCase()} is lettering too small to read on this size: set it as type or hide it.`)
+    else if (!out.type_size) out.type_size = pass('The lettering reads at this size.')
+    if (set.protect?.boxes?.length) out.subject_safe = pass('Re-laid from the layers: what must stay is kept exactly, placed whole.')
+  }
   const line = size.layers?.line?.text ?? set.copy?.line
   if (inp.channel === 'ooh' && line && !size.layers?.line?.hidden) {
     const n = words(line)
@@ -99,7 +109,7 @@ export function checksFor(size: Size, set: FormatSet, d: ProductionDocument): Ch
       ? flag(`The line is ${n} words; a poster is read in 3 to 5 seconds, so 7 or fewer. Write a shorter line for this size in Edit type.`)
       : pass(`The line is ${n} words.`)
   }
-  if (set.copy?.line) {
+  if (set.copy?.line && !ms) {
     out.line_present = laid.some((l) => l.kind === 'line') ? pass('The brand line is on this size.') : flag('The brand line is not on this size.')
   }
   if (size.media === 'video') {

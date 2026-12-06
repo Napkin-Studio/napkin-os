@@ -53,8 +53,9 @@ describe('class names ad blockers hide', () => {
   // writes can take an ad-blocked shape; it reuses only the app's shared classes besides.
   it('the layer files write lyr- classes (and the shared ones), never an ad-blocked shape', () => {
     const SHARED = new Set(['bsec', 'r', 'faint', 'on', 'off', 'btn', 'sm', 'xs', 'dark', 'ghost', 'icon', 'input', 'textarea', 'pt-mono', 'pt-seg', 'pt-menu', 'pt-menurow',
-      'sp-crumb', 'x', 'spacer', 'row', 'ie-error', 'ie-note', 'ie-action', 'ie-layers'])
-    const own = [join(SRC, 'layers'), join(SRC, 'stages', 'imageEditor', 'LayerBooth.tsx')]
+      'sp-crumb', 'x', 'spacer', 'row', 'ie-error', 'ie-note', 'ie-action', 'ie-layers', 'primary'])
+    // phase 2c: the Art Director's master's layers and the layers on one size
+    const own = [join(SRC, 'layers'), join(SRC, 'stages', 'imageEditor', 'LayerBooth.tsx'), join(SRC, 'campaign', 'MasterLayers.tsx'), join(SRC, 'campaign', 'SizeLayers.tsx')]
     const found: string[] = []
     for (const f of own.flatMap((p) => (statSync(p).isDirectory() ? files(p) : [p]))) {
       for (const n of classNames(readFileSync(f, 'utf8'), f.endsWith('.css'))) {

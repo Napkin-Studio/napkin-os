@@ -5,6 +5,7 @@ import type { Aspect, JobRequest, KeyframeRef, Ratio, StitchTransition, View } f
 import { aspectOfRatio, centreCrop, sameShape } from '../canvas/core/sketch'
 import { runwaySize } from '../lib/runwaySizes'
 import type { MockRenderer, RenderedOutput } from './mock'
+import { compose as composeSteps, drawPlan } from '../layers/compose'
 
 const ACCENT = '#FF4F2E'
 const INK = '#14161B'
@@ -234,6 +235,20 @@ async function renderImage(req: JobRequest, input: Input): Promise<RenderedOutpu
     const h = Math.max(1, Math.round(inp.delivery.height * k))
     const { c, ctx } = canvas(w, h)
     paper(ctx, w, h, n)
+    if (inp.resize.method === 'relayout' && inp.resize.stack) {
+      // A relaid size (features/delayering.clan, phase 2c): the stack drawn as the size places it, by the shared
+      // compositor (layers/compose.ts, the relay's layercompose.py arithmetic); a layer set as type or off is not drawn.
+      const st = inp.resize.stack
+      const layers = st.layers.filter((l) => l.asset).map((l) => ({ id: l.id, rank: l.rank, kind: l.kind, asset: l.asset!.sha256, box: l.box,
+        rotation: l.rotation ?? 0, opacity: l.opacity ?? 1, visible: l.visible !== false && !l.as_type }))
+      const steps = drawPlan(st, layers, { w, h }, inp.resize.placed ?? { layers: {} }, { w: inp.delivery.width, h: inp.delivery.height })
+      const pics = new Map<string, ImageBitmap>()
+      for (const sha of new Set(steps.map((x) => x.asset))) { const b = await bitmap(input, sha); if (b) pics.set(sha, b) }
+      const layer = canvas(w, h)
+      composeSteps(layer.ctx, steps, { w, h }, (sha) => pics.get(sha))
+      ctx.drawImage(layer.c, 0, 0)
+      return { blob: await toBlob(c), mime: 'image/png', w, h }
+    }
     const img = await bitmap(input, inp.image?.sha256)
     const crop = inp.resize.crop
     const ms = inp.resize.masterSize

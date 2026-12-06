@@ -23,6 +23,7 @@ import { cropBox, type Fracs } from './crop'
 import { formatById } from './formats'
 import { rowFracs } from './rules'
 import { channelOfSize } from './make'
+import { keepsOwnLogo, masterStack, relayoutCopy } from './relayout'
 
 export interface BrandKit {
   /** The logo's asset and its shape. */
@@ -225,10 +226,15 @@ export function layoutInput(d: ProductionDocument, set: FormatSet, size: Size): 
   const f = formatById(size.format.format_id)
   const fracs: Fracs = f ? rowFracs({ format: f.format }) : [0, 0, 0, 0]
   const master = { w: set.master.w ?? 16, h: set.master.h ?? 9 }
+  // A relaid size (features/delayering.clan, phase 2c): the poster's lettering stays pixels, so the type engine lays only
+  // the words a person set as type; the master's own logo layer is kept, so the Brand logo is laid only without one.
+  const ms = size.method === 'relayout' ? masterStack(d, set) : undefined
+  const brand = brandKit(d, set.id)
+  if (ms && keepsOwnLogo(ms)) delete brand.logo
   return {
     w: size.delivery.width, h: size.delivery.height, channel: channelOfSize(size), kind: f?.format.kind,
     fracs: size.method === 'layout' ? besidePanel(fracs, layoutPanel({ w: size.delivery.width, h: size.delivery.height }, master)) : fracs,
-    copy: set.copy ?? {}, brand: brandKit(d, set.id), overrides: size.layers, keep: keepOf(set, size),
+    copy: ms ? relayoutCopy(ms) : set.copy ?? {}, brand, overrides: size.layers, keep: keepOf(set, size),
     // The plan's boxes only for the method it planned (a method changed by hand is laid out by the rule).
     ...(size.plan?.boxes && size.plan.method === size.method ? { plan: size.plan.boxes } : {}),
   }

@@ -29,6 +29,7 @@ import { resolveQuality, sizeLabel } from '../capabilities'
 import { hexOf } from '../lib/hash'
 import { mockFrameEdit, mockRecasts, recastQuestion } from '../jobs/frameWords'
 import type { DelayerResult, LayerKind, LayerRead } from '../layers/types'
+import { lineCapMin, smallOnSize, type MasterStack } from '../campaign/relayout'
 import probeB from '../../../contracts/examples/delayer-result.probe-b.json'
 import delayerJob from '../../../contracts/examples/job.delayer.json'
 import type { AnswerResult, Relay, UploadResult } from './types'
@@ -692,6 +693,7 @@ const MOCK_METHOD_WORDS: Record<string, string> = {
   layout: 'The master sits in a panel on the brand colour, with the type beside it.',
   extend: 'The master is kept exactly and new picture is drawn round its edges.',
   regenerate: 'The scene is drawn again at this shape from the master.',
+  relayout: "Re-laid from the master's layers: each kept exactly and fitted whole in the size, on the master's background scaled to cover it.",
 }
 
 /** The mock's size plan: the rules for each size, in words (the relay's PassthroughPlanner); a person's words are echoed
@@ -707,10 +709,20 @@ export function mockLineText(notes: string | undefined): string | undefined {
 export function mockSizePlan(input: JobRequest['input']): NonNullable<Job['sizePlan']> {
   const sizes = input.resize?.sizes ?? []
   const hasLine = !!input.resize?.copy?.line?.trim()
+  const stack = input.resize?.stack
   return {
     by: 'rules',
     sizes: sizes.map((s) => {
-      const method = s.methods.includes(s.rule) ? s.rule : s.methods[0]!
+      const can = s.methods.filter((m) => m !== 'relayout' || !!stack)
+      const method = can.includes(s.rule) ? s.rule : can[0] ?? 'crop'
+      if (method === 'relayout' && stack) {
+        // The relay's rules relayout (sizeplan.rules_plan): the stack fitted whole, its background covering, the lettering
+        // under the format guide's least cap height flagged and said (relayout.small_text: the same rule as campaign/relayout.ts).
+        const ms = { stack: { ...stack, id: stack.stack_id }, layers: stack.layers.map((l) => ({ ...l, visible: l.visible !== false, text: l.words ? { words: l.words, as_type: !!l.as_type } : undefined })) } as unknown as MasterStack
+        const small = smallOnSize(ms, undefined, { w: s.delivery.width, h: s.delivery.height }, lineCapMin(s.formatId, s.channel)).map((l) => l.id)
+        return { sizeId: s.sizeId, method, relayout: { layers: {}, background: { method: 'cover' as const }, ...(small.length ? { small } : {}) },
+          words: `${MOCK_METHOD_WORDS.relayout} ${small.length ? 'The lettering is too small to read on this size; set it as type or hide it.' : ''}`.trim() }
+      }
       const notes = input.resize?.notes?.trim()
       // Every redraw on the sheet's own redraw model, Gemini 3 Pro, as the relay's rules plan (owner, 2026-12-06: quality
       // first, never a model picked by its ratios alone).

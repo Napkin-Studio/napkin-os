@@ -88,7 +88,8 @@ export interface WireLayer {
   visible?: boolean
   words?: string
   as_type?: boolean
-  asset?: { sha256: string; url: string; mime: 'image/png' | 'image/jpeg' | 'image/webp' }
+  /** contracts AssetRef (common assetRef): the layer's pixels as the relay reads them. */
+  asset?: { sha256: string; url: string; mime: string }
 }
 
 /** input.resize.stack ($defs.wireStack): the master's stack as the size planner and the relayout step read it. */

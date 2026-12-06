@@ -35,6 +35,8 @@
 .lyr-lockbtn.on, .lyr-row:hover .lyr-lockbtn, .lyr-lockbtn:focus-visible { opacity: 1; }
 .lyr-eye:hover, .lyr-lockbtn:hover { background: var(--soft); }
 .lyr-note { font-size: 11px; margin: 6px 4px 0; }
+.lyr-row:has(.lyr-extra) { flex-wrap: wrap; }
+.lyr-extra { position: relative; z-index: 1; flex-basis: 100%; padding-left: 48px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 11.5px; color: var(--ink2); }
 .lyr-multi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; margin-bottom: 6px; border-radius: 8px; background: var(--tool-soft); font-size: 12px; }
 .lyr-multi b { margin-right: auto; }
 
@@ -78,3 +80,20 @@
 .lyr-stepper output { min-width: 28px; text-align: center; font-family: var(--mono, 'Geist Mono', monospace); font-size: 12px; }
 
 .lyr-count { align-self: center; font-size: 11px; color: var(--ink2); margin-left: 4px; white-space: nowrap; }
+
+/* ── the Art Director (phase 2c): the master's layers, the layers on one size ── */
+.lyr-does { font-size: 11.5px; color: var(--ink2); }
+.lyr-small { font-size: 10.5px; line-height: 15px; padding: 0 6px; border-radius: 999px; background: #FBEBDD; color: #8A4A12; }
+.lyr-split { display: flex; flex-direction: column; gap: 8px; }
+.lyr-split textarea { width: 100%; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.lyr-count input { width: 72px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.lyr-again { margin: -4px 0 8px; }
+.lyr-typeconfirm { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px; }
+.lyr-typeconfirm textarea { width: 100%; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.lyr-cropsm { height: 64px; }
+.lyr-where { margin: 0; font-size: 12px; }
+.lyr-sizestage { position: absolute; inset: 0; z-index: 4; outline: none; cursor: default; touch-action: none; }
+.lyr-sizestage:focus-visible { box-shadow: 0 0 0 2px var(--tool); }
+.lyr-sizeboxes { position: absolute; inset: 0; pointer-events: none; }
+.lyr-sizebox { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in srgb, var(--tool, #2F64F5) 70%, transparent); }
+.lyr-sizebox.on { border-style: solid; border-color: transparent; }

@@ -9,7 +9,7 @@
 // one undo step (updateDoc); a landing is Wren's (landUpdate), never an undo step.
 
 import { newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, MasterCopy, ModelChoice, PersonRef, PlanPicture, PlanSize, ProductionDocument, ProtectBox, PxBox, RefRole, Sha256, Size, SizeMethod, SizePlanEntry, SizePlanner } from '../contracts/types'
+import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, LayerBox, MasterCopy, Placement, RelayoutPlan, ModelChoice, PersonRef, PlanPicture, PlanSize, ProductionDocument, ProtectBox, PxBox, RefRole, Sha256, Size, SizeMethod, SizePlanEntry, SizePlanner } from '../contracts/types'
 import { scopeOf } from '../model/scope'
 import { refName } from '../model/selectors'
 import { SHEETS } from '../contracts/load'
@@ -35,6 +35,7 @@ import { fitOfSize, methodOffered, methodWhy } from './fit'
 import { checksFor, flagged } from './checks'
 import { lookOf } from './look'
 import { brandKit, layersFor, layoutPanel, panelCrop } from './layout'
+import { layeredStack, masterStack, personHidden, personPlaced, placementFromPlan, resetToPlan, wireStack } from './relayout'
 
 export const FRAME_PAD = 32
 export const FRAME_TOP = 48
@@ -69,6 +70,8 @@ export interface MakeRequest {
   available?: ReadonlySet<SizeMethod>
   /** The size planner the person chose (features/art-director.clan, decision A), kept on the set. */
   planner?: SizePlanner
+  /** flags.layers (features/delayering.clan): a split master's sizes may be re-laid from its layers. */
+  layers?: boolean
 }
 
 type Box = { x: number; y: number; w: number; h: number }
@@ -165,7 +168,7 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
   // The master goes up once before the sizes fan out (QA 2026-11-17).
   if (set.master.asset) await assetRef(deps.relay, set.master.asset, doc.get()).catch(() => undefined)
   // Each size is planned first (slice C: Claude, or the rules), then made with its plan when the plan lands.
-  await planThenSend(deps, setId, sizes.filter((s) => s.status === 'making').map((s) => s.id), by, req.available)
+  await planThenSend(deps, setId, sizes.filter((s) => s.status === 'making').map((s) => s.id), by, req.available, req.layers)
   return { setId, el }
 }
 
@@ -235,7 +238,8 @@ export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _b
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   const size = d.sizes[sizeId]
-  if (!set || !size || size.media !== 'image' || !['crop', 'layout', 'extend', 'regenerate'].includes(size.method)) return null
+  if (!set || !size || size.media !== 'image' || !['crop', 'layout', 'extend', 'regenerate', 'relayout'].includes(size.method)) return null
+  if (size.method === 'relayout') return sendRelayout(deps, set, size)
   // A size edited by hand (slice B) is always drawn again on its edited plate, whatever its method: a crop made again
   // from the master would wipe the edit.
   const retype = !!opts.retype && !!size.plate && (PAID.has(size.method) || !!size.edited)
@@ -253,6 +257,52 @@ export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _b
   const model = !retype && size.plan?.model && size.plan.method === size.method && PAID.has(size.method) ? size.plan.model : undefined
   const provider = model ? resizeProviderOf(model) : undefined
   await deps.runner.submit('resize', input, [], { for: 'size', setId, sizeId }, jobId, model && provider ? { provider, model } : undefined)
+  return jobId
+}
+
+/**
+ * A size re-laid from the master's layers (features/delayering.clan, phase 2c): composed on the relay for free from the
+ * master's stack as the size places it (Size.placed), with the type engine's layers over it. When its plan asks for the
+ * background redrawn at its shape and the size has none yet, that goes first: a paid resize of the background layer alone
+ * (source background), which lands as Size.placed.background and then sends the size again (landSize).
+ */
+async function sendRelayout(deps: SendDeps, set: FormatSet, size: Size): Promise<string | null> {
+  const d = deps.doc.get()
+  const ms = masterStack(d, set)
+  if (!ms) return null
+  const placed = size.placed?.stack_id === ms.stack.id ? size.placed : undefined
+  const bg = size.plan?.method === 'relayout' ? size.plan.relayout?.background : undefined
+  const back = ms.layers.find((l) => l.kind === 'background')
+  const jobId = newUlidId('job')
+  await systemUpdate(deps.doc, (x) => {
+    const s = x.sizes[size.id]
+    if (!s) return
+    s.job_id = jobId
+    s.status = 'making'
+    delete s.edited
+  }, 'sync')
+  const shape = { aspect: { w: size.delivery.width, h: size.delivery.height }, delivery: size.delivery, ...(size.safe_area ? { safeArea: size.safe_area } : {}) }
+  const purpose = { for: 'size' as const, setId: set.id, sizeId: size.id }
+  if (bg && bg.method !== 'cover' && back && !placed?.background) {
+    const model = size.plan?.model
+    const provider = model ? resizeProviderOf(model) : undefined
+    await deps.runner.submit('resize', {
+      ...shape, image: await plainRef(deps.relay, back.asset, d),
+      resize: { method: bg.method, source: 'background', masterSize: { w: ms.stack.w, h: ms.stack.h }, previewMaxPx: 2048, ...(bg.scene ? { scene: bg.scene } : {}) },
+    }, [], purpose, jobId, model && provider ? { provider, model } : undefined)
+    return jobId
+  }
+  const refs = new Map<string, AssetRef>()
+  for (const l of ms.layers) if (l.visible !== false && !refs.has(l.asset)) refs.set(l.asset, await plainRef(deps.relay, l.asset, deps.doc.get()))
+  const layers = await layersFor(deps, set, size)
+  await deps.runner.submit('resize', {
+    ...shape, image: await assetRef(deps.relay, set.master.asset!, deps.doc.get()),
+    resize: {
+      method: 'relayout', masterSize: { w: set.master.w ?? ms.stack.w, h: set.master.h ?? ms.stack.h }, previewMaxPx: 2048,
+      stack: wireStack(ms, (sha) => refs.get(sha) ?? { sha256: sha, url: '', mime: 'image/png' }),
+      ...(placed ? { placed } : {}), ...(layers.length ? { layers } : {}),
+    },
+  }, [], purpose, jobId)
   return jobId
 }
 
@@ -274,9 +324,16 @@ const askedNotes = new Map<string, string>()
  *  size made by redraw is offered regenerate alone, so the planner picks only its model. An older size made another way
  *  keeps its own method beside regenerate: a redraw planned for it is a suggestion the Booth offers through the send
  *  tray, never sent on its own (isSuggestion). Only what fits and the agency runs. */
-export function planMethods(set: FormatSet, size: Size, available: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])): SizeMethod[] {
+export function planMethods(set: FormatSet, size: Size, available: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate']), layered = false): SizeMethod[] {
   const fit = fitOfSize(set, size, available)
   const redraw = available.has('regenerate') && (!fit || methodOffered(fit, 'regenerate'))
+  // A layered master (features/delayering.clan, owner Q3): Claude picks per size, re-laid from the layers or redrawn; a
+  // method the person chose over the plan's stays the size's only one.
+  if (layered && size.media === 'image') {
+    if (size.method_by === 'person' && (size.method === 'relayout' || size.method === 'regenerate')) return [size.method]
+    return redraw ? ['relayout', 'regenerate'] : ['relayout']
+  }
+  if (size.method === 'relayout') return redraw ? ['regenerate'] : ['crop']
   if (size.method === 'regenerate' && redraw) return ['regenerate']
   const out = new Set<SizeMethod>([size.method])
   if (redraw) out.add('regenerate')
@@ -284,15 +341,22 @@ export function planMethods(set: FormatSet, size: Size, available: ReadonlySet<S
 }
 
 /** One size as the planner reads it: its format, shape, safe area (0-1), how far away it is read, what it may use. */
-export function planSize(set: FormatSet, size: Size, available?: ReadonlySet<SizeMethod>): PlanSize {
+export function planSize(set: FormatSet, size: Size, available?: ReadonlySet<SizeMethod>, layered = false): PlanSize {
   const f = formatById(size.format.format_id)
   const [l, t, r, b] = f ? rowFracs({ format: f.format }) : [0, 0, 0, 0]
   const readAt = f?.format.read_at
   return {
     sizeId: size.id, formatId: size.format.format_id, ...(f ? { name: shortName(f.format) } : {}), channel: channelOfSize(size) as PlanSize['channel'],
     delivery: { ...size.delivery }, safe: { x: l, y: t, w: Math.max(0.01, 1 - l - r), h: Math.max(0.01, 1 - t - b) },
-    ...(readAt ? { readAt } : {}), methods: planMethods(set, size, available), rule: size.method,
+    ...(readAt ? { readAt } : {}), ...methodsAndRule(planMethods(set, size, available, layered), size, layered),
   }
+}
+
+/** The rule for a planned size: relayout for a layered master's (unless the person chose), else its own method, always
+ *  one of the methods it lists. */
+function methodsAndRule(methods: SizeMethod[], size: Size, layered: boolean): { methods: SizeMethod[]; rule: SizeMethod } {
+  const want: SizeMethod = layered && size.method_by !== 'person' ? 'relayout' : size.method
+  return { methods, rule: methods.includes(want) ? want : methods[0]! }
 }
 
 /** The provider whose sheet runs `model` for resize (the plan names a model; the request names its provider). */
@@ -309,10 +373,12 @@ export function resizeProviderOf(model: string): ModelChoice['provider'] | undef
  * size is marked making and names its plan job until the plan lands (landSizePlan sends it). `notes`: Redo with words,
  * one size; the words go to the planner only. Returns the plan jobs' ids.
  */
-export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly string[], opts: { notes?: string; available?: ReadonlySet<SizeMethod> } = {}): Promise<string[]> {
+export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly string[], opts: { notes?: string; available?: ReadonlySet<SizeMethod>; layers?: boolean } = {}): Promise<string[]> {
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   if (!set?.master.asset || !set.master.w || !set.master.h) return []
+  // The master's layers (features/delayering.clan, phase 2c; behind flags.layers): the planner may re-lay each size.
+  const ms = layeredStack(d, set, !!opts.layers)
   const sizes = sizeIds.map((id) => d.sizes[id]).filter((s): s is Size => !!s && s.set_id === setId && s.media === 'image')
   if (!sizes.length) return []
   const byChannel = new Map<string, Size[]>()
@@ -342,7 +408,8 @@ export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly
     resize: {
       step: 'plan', masterSize: master,
       ...(set.protect?.boxes?.length ? { protect: set.protect.boxes } : {}),
-      sizes: chunk.map((s) => planSize(set, s, opts.available)),
+      sizes: chunk.map((s) => planSize(set, s, opts.available, !!ms)),
+      ...(ms ? { stack: wireStack(ms) } : {}),
       ...(set.copy?.line || set.copy?.legal ? { copy: { ...set.copy } } : {}),
       ...(opts.notes?.trim() && chunk.length === 1 ? { notes: opts.notes.trim().slice(0, 600) } : {}),
       ...(set.planner ? { planner: set.planner } : {}),
@@ -384,13 +451,21 @@ export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry
   const s = d.sizes[e.sizeId]
   const set = s && d.format_sets[s.set_id]
   if (!s || !set || s.job_id !== jobId || s.media !== 'image') return undefined
+  const prevRelayout = s.plan?.relayout
   s.plan = {
     words: e.words, method: e.method, ...(e.model ? { model: e.model } : {}), ...(e.scene ? { scene: e.scene } : {}),
     ...(e.boxes && (e.boxes.line || e.boxes.logo) ? { boxes: e.boxes } : {}), ...(e.product ? { product: e.product } : {}),
+    ...(e.relayout ? { relayout: e.relayout } : {}),
     ...(notes ? { notes } : {}), by, at,
   }
-  // A paid plan for a size sent free is a suggestion: the size stays free until the person sends it (isSuggestion).
-  if (e.method !== s.method && !isSuggestion(s) && ['crop', 'layout', 'extend', 'regenerate'].includes(e.method)) {
+  // A relayout (features/delayering.clan, phase 2c): the plan's placements on the size, the person's kept (person > plan).
+  const ms = e.relayout ? masterStack(d, set) : undefined
+  if (e.relayout && ms) s.placed = placementFromPlan(s.placed, e.relayout, ms.stack.id, prevRelayout)
+  // A method the person chose over the plan's stays (owner Q3: the method is overridable per size); a relayout needs the
+  // master's stack. A paid plan for a size sent free is a suggestion: the size stays free until the person sends it
+  // (isSuggestion).
+  const takes = s.method_by !== 'person' && (e.method !== 'relayout' || !!ms)
+  if (takes && e.method !== s.method && !isSuggestion(s) && ['crop', 'layout', 'extend', 'regenerate', 'relayout'].includes(e.method)) {
     const master = { w: set.master.w ?? 1, h: set.master.h ?? 1 }
     const shape = { w: s.delivery.width, h: s.delivery.height }
     const row = formatById(s.format.format_id)
@@ -415,10 +490,10 @@ export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry
 
 /** Plan these sizes, then make them; when the plan cannot be asked for (the relay is not reached), each is made by the
  *  rules at once, as before the planner. */
-export async function planThenSend(deps: SendDeps, setId: string, ids: readonly string[], by?: PersonRef, available?: ReadonlySet<SizeMethod>) {
+export async function planThenSend(deps: SendDeps, setId: string, ids: readonly string[], by?: PersonRef, available?: ReadonlySet<SizeMethod>, layers?: boolean) {
   if (!ids.length) return
   try {
-    if ((await planSizes(deps, setId, ids, { available })).length) return
+    if ((await planSizes(deps, setId, ids, { available, layers })).length) return
   } catch (e) {
     console.warn('the sizes could not be planned; made by the rules', e)
   }
@@ -427,10 +502,10 @@ export async function planThenSend(deps: SendDeps, setId: string, ids: readonly 
 
 /** Redo with words (slice E): the person's words go to the planner for this one size only, which rewrites its plan; the
  *  size is then made again with it. The words never reach the image model. */
-export async function redoWithWords(deps: SendDeps, sizeId: string, words: string, available?: ReadonlySet<SizeMethod>): Promise<string | null> {
+export async function redoWithWords(deps: SendDeps, sizeId: string, words: string, available?: ReadonlySet<SizeMethod>, layers?: boolean): Promise<string | null> {
   const size = deps.doc.get().sizes[sizeId]
   if (!size || size.media !== 'image' || !words.trim()) return null
-  const [job] = await planSizes(deps, size.set_id, [sizeId], { notes: words, available })
+  const [job] = await planSizes(deps, size.set_id, [sizeId], { notes: words, available, layers })
   return job ?? null
 }
 
@@ -524,10 +599,26 @@ async function keepPlate(relay: CampaignDeps['relay'] | undefined, job: Job): Pr
   return a
 }
 
-export async function landSize(store: DocumentStore, job: Job, ctx: Extract<JobCtx, { for: 'size' }>, relay?: CampaignDeps['relay']) {
+export async function landSize(store: DocumentStore, job: Job, ctx: Extract<JobCtx, { for: 'size' }>, relay?: CampaignDeps['relay'], send?: SendDeps) {
   const d = store.get()
   const s = d.sizes[ctx.sizeId]
   if (!s || (job.op === 'upscale' ? s.full?.job_id !== job.jobId : s.job_id !== job.jobId)) return d
+  // A relaid size's own background (features/delayering.clan, phase 2c): kept as Size.placed.background, then the size is
+  // composed from the layers on it (free).
+  if (job.op === 'resize' && s.method === 'relayout' && job.resize && job.resize.method !== 'relayout') {
+    const plate = await keepPlate(relay, job)
+    const ms = masterStack(d, d.format_sets[s.set_id] ?? { master: { kind: 'picture', id: '' } } as FormatSet)
+    const sha = plate?.sha256 ?? job.outputs?.[0]?.sha256
+    if (!sha || !ms) return d
+    const out = await landUpdate(store, (x) => {
+      const z = x.sizes[ctx.sizeId]
+      if (!z) return
+      if (plate && !x.assets[plate.sha256]) x.assets[plate.sha256] = plate
+      z.placed = { ...(z.placed?.stack_id === ms.stack.id ? z.placed : { stack_id: ms.stack.id, layers: {} }), background: sha }
+    }, landingWhy(store, job.jobId, 'the background of the size'))
+    if (send) await sendSize(send, s.set_id, s.id)
+    return out
+  }
   const f = formatById(s.format.format_id)
   const what = job.op === 'upscale' ? `the ${f?.format.name ?? s.format.format_id} file at full size` : `the ${f?.format.name ?? s.format.format_id} size`
   const plate = await keepPlate(relay, job)
@@ -551,7 +642,7 @@ export function staleSizes(d: ProductionDocument, els: readonly CanvasElement[],
  * (a person's crop kept), as one write, then sent. Locked sizes never change. A size edited by hand is
  * skipped (owner 2026-12-05) unless `withEdited` (Remake those too): the caller says how many were kept.
  */
-export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonRef, only?: readonly string[], opts: { withEdited?: boolean; available?: ReadonlySet<SizeMethod> } = {}): Promise<number> {
+export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonRef, only?: readonly string[], opts: { withEdited?: boolean; available?: ReadonlySet<SizeMethod>; layers?: boolean } = {}): Promise<number> {
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   if (!set) return 0
@@ -593,7 +684,7 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
   // UnidentifiedImageError while the others raced to upload it; jobs/assets.ts also shares an upload on the way).
   if (now) await assetRef(deps.relay, now, deps.doc.get()).catch(() => undefined)
   // A new master: each size is planned again from it (slice C), then made.
-  await planThenSend(deps, setId, stale.map((s) => s.id), by, opts.available)
+  await planThenSend(deps, setId, stale.map((s) => s.id), by, opts.available, opts.layers)
   return stale.length
 }
 
@@ -657,6 +748,36 @@ export async function adjustCrop(deps: CampaignDeps, sizeId: string, crop: PxBox
   await sendSize(deps, size.set_id, sizeId, by)
 }
 
+// ── Layers on a relaid size (features/delayering.clan, phase 2c): the person's placements ──────────────────────────
+// Each is one undo step on Size.placed (by: person), then the size is composed again from the layers, free.
+
+async function editPlaced(deps: SendDeps, sizeId: string, edit: (prev: Placement | undefined, stackId: string, plan?: RelayoutPlan) => Placement, action: string): Promise<string | null> {
+  const d = deps.doc.get()
+  const size = d.sizes[sizeId]
+  const set = size && d.format_sets[size.set_id]
+  const ms = set && masterStack(d, set)
+  if (!size || !set || !ms || size.method !== 'relayout' || size.locked) return null
+  await updateDoc(deps.doc, (x) => {
+    const s = x.sizes[sizeId]
+    if (!s) return
+    s.placed = edit(s.placed, ms.stack.id, s.plan?.relayout)
+    s.checks = checksFor(s, set, x)
+  }, action)
+  return sendSize(deps, size.set_id, sizeId)
+}
+
+/** A layer dragged or scaled on a size (the layer stage's Moved; the angle stays the master's). */
+export const placeLayersOnSize = (deps: SendDeps, sizeId: string, moved: readonly { id: string; box: LayerBox }[]) =>
+  editPlaced(deps, sizeId, (p, id) => personPlaced(p, id, moved), `place ${moved.length} ${moved.length === 1 ? 'layer' : 'layers'} on sizes[${sizeId}]`)
+
+/** The eye on "Layers on this size": hidden or shown on this size alone. */
+export const hideLayerOnSize = (deps: SendDeps, sizeId: string, layerId: string, hidden: boolean) =>
+  editPlaced(deps, sizeId, (p, id, plan) => personHidden(p, id, layerId, hidden, plan), `${hidden ? 'hide' : 'show'} stack_layers[${layerId}] on sizes[${sizeId}]`)
+
+/** Reset to plan: one layer, or every layer the person placed, back to the plan's place (the rule's where it has none). */
+export const resetSizeToPlan = (deps: SendDeps, sizeId: string, layerId?: string) =>
+  editPlaced(deps, sizeId, (p, id, plan) => resetToPlan(p, plan, id, layerId), `reset ${layerId ? `stack_layers[${layerId}]` : 'the layers'} of sizes[${sizeId}] to the plan`)
+
 /** Lock or unlock a size (one undo step). */
 export function setLocked(store: DocumentStore, sizeId: string, locked: boolean) {
   return updateDoc(store, (x) => {
@@ -678,8 +799,10 @@ export async function changeMethod(deps: CampaignDeps, sizeId: string, method: S
   const set = size && d.format_sets[size.set_id]
   if (!size || !set || size.media !== 'image' || size.method === method) return null
   // Never send a method that will fail (UAT 2026-11-22: Extend at 4:1 from a 4:5 master was refused by the relay after it was chosen).
-  const fit = fitOfSize(set, size)
+  const fit = method === 'relayout' ? undefined : fitOfSize(set, size)
   if (fit && !methodOffered(fit, method)) throw new Error(methodWhy(fit, method) ?? `${method} cannot run for this size.`)
+  const ms = method === 'relayout' ? masterStack(d, set) : undefined
+  if (method === 'relayout' && !ms) throw new Error('Split the master into layers first.')
   const master = { w: set.master.w!, h: set.master.h! }
   const shape = { w: size.delivery.width, h: size.delivery.height }
   const row = formatById(size.format.format_id)
@@ -694,6 +817,12 @@ export async function changeMethod(deps: CampaignDeps, sizeId: string, method: S
       s.crop = cropBox(master, shape, set.protect?.boxes, row ? rowFracs({ format: row.format }) : undefined).crop
       s.crop_by = 'rule'
     }
+    if (ms && s.placed?.stack_id !== ms.stack.id) {
+      s.placed = s.plan?.relayout ? placementFromPlan(undefined, s.plan.relayout, ms.stack.id) : { stack_id: ms.stack.id, layers: {} }
+    }
+    // The person's choice over the plan's (owner Q3): a new plan keeps it. Back to the plan's own method: the plan's again.
+    if (s.plan && s.plan.method !== method) s.method_by = 'person'
+    else delete s.method_by
     s.from_asset = set.master.asset
     s.checks = checksFor(s, set, x)
   }, `change the method of sizes[${sizeId}] to ${method}`)

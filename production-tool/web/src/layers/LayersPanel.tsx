@@ -25,13 +25,18 @@ export interface PanelLayer {
 /** How long a click waits for a second one (a rename) before it opens the layer alone. */
 const OPEN_AFTER_MS = 260
 
-export function LayersPanel({ layers = [], picked = [], top, className = 'bsec lyr-panel', onPick, onOpen, onVisible, onLock, onRename, onMove }: {
+export function LayersPanel({ layers = [], picked = [], top, className = 'bsec lyr-panel', title = 'Layers', hint = 'top is front', extra, onPick, onOpen, onVisible, onLock, onRename, onMove }: {
   /** The picture's layers, front first. */
   layers?: readonly PanelLayer[]
   picked?: readonly string[]
   /** The tool's own rows, above the picture's layers (the editor's edit layers). */
   top?: ReactNode
   className?: string
+  /** The section's heading and its hint (the Art Director: "The master's layers", "Layers on this size"). */
+  title?: string
+  hint?: string
+  /** A tool's own line under a row (the Art Director: what the layer does on every size, its actions). */
+  extra?: (l: PanelLayer) => ReactNode
   onPick?: (id: string, add: boolean) => void
   onOpen?: (id: string) => void
   onVisible?: (id: string, visible: boolean) => void
@@ -59,7 +64,7 @@ export function LayersPanel({ layers = [], picked = [], top, className = 'bsec l
 
   return (
     <section className={className} aria-label="Layers">
-      <h4>Layers <span className="r faint">top is front</span></h4>
+      <h4>{title} {hint && <span className="r faint">{hint}</span>}</h4>
       {top}
       {layers.length > 0 && (
         <div className="lyr-list" role="list" aria-label="The picture's layers">
@@ -130,6 +135,7 @@ export function LayersPanel({ layers = [], picked = [], top, className = 'bsec l
                   <button type="button" className="lyr-eye" aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} aria-pressed={!l.visible}
                     onClick={() => onVisible(l.id, !l.visible)}><EyeIcon hidden={!l.visible} /></button>
                 )}
+                {extra && <div className="lyr-extra">{extra(l)}</div>}
               </div>
             )
           })}
