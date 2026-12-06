@@ -72,7 +72,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   docRead(x: unknown): boolean
   builtFrom(inputs: unknown, upstream: unknown, documents: unknown, type?: string | null, projection?: unknown): { tier: string; documents: string[]; brief: boolean; research: boolean }
   describeBuiltFrom(bf: unknown, hasPrompt?: boolean): { line: string; missing: string[] }
-  canBuild(inputs: unknown, upstream: unknown, documents: unknown, projection?: unknown): { ok: boolean; message: string }
+  canBuild(inputs: unknown, upstream: unknown, documents: unknown, projection?: unknown): { ok: boolean; message: string; line: string }
   gapView(intake: unknown): { brief_fields: unknown[]; slide_types: unknown[]; questions: { id: string; state: string; options: { id: string }[] }[]; hasGaps: boolean }
   answerPatch(qid: string, answer: unknown, at: string): unknown
   researchRequest(at: string): unknown
@@ -690,7 +690,8 @@ test('the Build guard refuses only when there is no text, no document and no ups
   assert.equal(L.canBuild({ prompt: { text: '  ' } }, {}, []).ok, false)
   assert.match(L.canBuild({ prompt: {} }, {}, []).message, /something to build from/)
   assert.equal(L.canBuild({ prompt: { text: 'a line' } }, {}, []).ok, true)
-  assert.equal(L.canBuild({ prompt: {} }, {}, [{ name: 'a' }]).ok, true)
+  assert.equal(L.canBuild({ prompt: {} }, {}, [{ name: 'a', text: 'words' }]).ok, true)   // package 60: a document the deck can read
+  assert.equal(L.canBuild({ prompt: {} }, {}, [{ name: 'a' }]).ok, false, 'a file whose words are not kept gives nothing to build from')
   assert.equal(L.canBuild({ prompt: {} }, { d1: briefDoc }, []).ok, true)
 })
 
@@ -1097,6 +1098,67 @@ test('Start says which attached files the deck cannot read, and the Built from l
     'Built from: your prompt, 1 document (zestcrate-brief.txt)')
   assert.equal(L.describeBuiltFrom({ tier: 'prompt+documents', documents: ['a', 'b', 'c', 'd'], brief: false, research: false }, true).line,
     'Built from: your prompt, 4 documents', 'past three the line counts them')
+})
+
+// Package 60 (owner decision): no prompt but a readable document builds a polished deck of the document; a PDF or Word file alone
+// cannot be read yet, and Build stays off with that reason.
+const ZC_DOC = { name: 'zestcrate-brief.txt', text: 'Client: Zestcrate\nProject: Citrus at work 2027\nZestcrate delivers 14,000 citrus boxes a month.\n' }
+
+test('canBuild: a readable document alone builds and says so; a PDF alone or nothing at all says why not', () => {
+  const one = L.canBuild({ prompt: { text: ' ' } }, {}, [ZC_DOC, { name: 'rate-card.pdf' }])
+  assert.equal(one.ok, true)
+  assert.equal(one.line, 'No prompt given: building a polished deck from zestcrate-brief.txt.')
+  assert.equal(L.canBuild({ prompt: {} }, {}, [ZC_DOC, { name: 'b.md', text: 'x' }]).line, 'No prompt given: building a polished deck from zestcrate-brief.txt and b.md.')
+  assert.equal(L.canBuild({ prompt: { text: 'Pitch for Zestcrate' } }, {}, [ZC_DOC]).line, '', 'a given line leads: no document-only line')
+  const pdf = L.canBuild({ prompt: {} }, {}, [{ name: 'rate-card.pdf' }])
+  assert.equal(pdf.ok, false)
+  assert.equal(pdf.message, 'The deck cannot read rate-card.pdf yet: PDF and Word files are not read here. Write a line about what you are pitching, or attach the words as a .txt or .md file.')
+  assert.doesNotMatch(L.canBuild({ prompt: {} }, {}, [{ name: 'notes.txt' }]).message, /PDF/, 'a text file whose copy was lost is not called a PDF')
+  assert.match(L.canBuild({ prompt: {} }, {}, []).message, /something to build from/)
+})
+
+test('Start with no prompt and a readable document: Build is on, the line says what it builds, and the chips read the document', () => {
+  const h = mount({ inputs: { prompt: {}, documents: [ZC_DOC] } }).app.innerHTML
+  assert.doesNotMatch(h, /id="build"[^>]*disabled/)
+  assert.match(h, /data-doc-only>No prompt given: building a polished deck from zestcrate-brief\.txt\.<\/p>/)
+  assert.match(h, /id="client" value="Zestcrate"/)
+  assert.match(h, /id="project" value="Citrus at work 2027"/)
+  assert.match(h, /id="client_from">Read from the document</)
+  const chips = L.promptChips({ stored: {}, text: 'Pitch for Tessaly Health, Calmora Night launch', doc: ZC_DOC.text })
+  assert.deepEqual([chips.client.value, chips.client.from], ['Tessaly Health', 'line'], 'a line, when given, leads the chips')
+})
+
+test('Start with only a PDF, or with nothing, keeps Build off and says why', () => {
+  const pdf = mount({ inputs: { prompt: {}, documents: [{ name: 'rate-card.pdf' }] } }).app.innerHTML
+  assert.match(pdf, /id="build"[^>]*disabled[^>]*>Build deck/)
+  assert.match(pdf, /data-build-gate>The deck cannot read rate-card\.pdf yet: PDF and Word files are not read here\./)
+  const none = mount({ inputs: { prompt: {} } }).app.innerHTML
+  assert.match(none, /id="build"[^>]*disabled[^>]*>Build deck/)
+  assert.match(none, /data-build-gate>Give the deck something to build from/)
+  assert.doesNotMatch(mount(startData()).app.innerHTML, /data-build-gate>[^<]/, 'with a line there is nothing to say under Build')
+})
+
+test('Build with a document alone writes an empty line and the names the document gave', () => {
+  const m = mount({ inputs: { prompt: {}, documents: [ZC_DOC] } })
+  m.click({}, 'build')
+  assert.deepEqual(m.writes.map(w => w.action), ['start deck'])
+  const prompt = (m.writes[0].obj as { inputs: { prompt: Record<string, string> } }).inputs.prompt
+  assert.deepEqual(plain(prompt), { client: 'Zestcrate', project: 'Citrus at work 2027', agency: '', text: '' })
+})
+
+test('typing a line turns Build on without drawing the page again', () => {
+  const build = { disabled: true, attrs: {} as Record<string, string>, setAttribute(k: string, v: string) { this.attrs[k] = v } }
+  const gate = { textContent: 'Give the deck something to build from' }
+  const ptext = { id: 'ptext', value: '' }
+  const m = mount({ inputs: { prompt: {} } }, undefined, { build, build_gate: gate, ptext })
+  ptext.value = 'Pitch for Zestcrate'
+  m.input(ptext)
+  assert.equal(build.disabled, false); assert.equal(build.attrs['aria-disabled'], 'false')
+  assert.equal(gate.textContent, '')
+  ptext.value = ''
+  m.input(ptext)
+  assert.equal(build.disabled, true)
+  assert.match(gate.textContent, /something to build from/)
 })
 
 // ── deck types ────────────────────────────────────────────────────────────────
