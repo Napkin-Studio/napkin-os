@@ -2678,8 +2678,10 @@
                                     "upload",
                                     "brand",
                                     "generated",
-                                    "production"
-                                  ]
+                                    "production",
+                                    "panel"
+                                  ],
+                                  "description": "panel (package 47): a designed panel from the deck's look on a slot no picture could fill; no key, no run."
                                 },
                                 "key": {
                                   "type": "string",
