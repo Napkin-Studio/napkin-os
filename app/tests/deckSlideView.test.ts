@@ -159,7 +159,7 @@ test('a click on the big slide\'s empty area or its title bar opens the slide vi
   m.press({ '#rslide': { id: 'rslide' }, 'main.review': {} })
   const v = view(m.app.innerHTML)!
   assert.equal(v[1], 'slide')
-  assert.ok(v[2].startsWith('<div class="sv-crumb"><button type="button" class="booth-back" data-booth="whole" title="Back to the whole deck (Esc)">← Deck</button><span aria-hidden="true">›</span><span class="sv-name">Slide 04</span></div><h3>Thank you</h3>'))
+  assert.ok(v[2].startsWith('<div class="pcrumb"><button type="button" class="pback" data-booth="whole" title="Back to the whole deck. Esc goes back one step.">← Deck</button><span aria-hidden="true">›</span><span class="pname">Slide 04</span></div><h3>Thank you</h3>'))
   // a click outside the slide (the column around it, no control): back to the whole deck
   m.press({ 'main.review': {} })
   assert.equal(view(m.app.innerHTML), null)
@@ -236,7 +236,7 @@ test('Move to appendix writes the person\'s move; the head\'s button is the same
   const b = mount(moved, { me: { actor: 'human:ann', id: 'ann' } })
   b.click({ slide: 's03' })
   const v = view(b.app.innerHTML)![2]
-  assert.ok(v.includes('<span class="sv-name">Appendix A1</span>') && v.includes('data-slide-act="bring" data-sid="s03" title="Builds the deck again; your hand edits are kept">Bring back</button>') && !v.includes('data-slide-act="appendix"'))
+  assert.ok(v.includes('<span class="pname">Appendix A1</span>') && v.includes('data-slide-act="bring" data-sid="s03" title="Builds the deck again; your hand edits are kept">Bring back</button>') && !v.includes('data-slide-act="appendix"'))
   assert.ok(v.includes('<h4>History</h4><div class="sv-hist" data-slide-history><div>Moved to the appendix<small>By ann · 6 Dec 2026</small></div></div>'))
   b.click({ slideAct: 'bring', sid: 's03' })
   await tick()

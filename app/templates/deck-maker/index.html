@@ -722,8 +722,6 @@ body:has(.present.full) #toast{z-index:2147483001}
 .bview .bv-acts{display:flex;gap:8px;flex-wrap:wrap}
 .bview .bv-acts .btn{min-height:44px}
 /* package 67: the slide view (the Booth keeps its one width) */
-.sv-crumb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2)}
-.sv-crumb .sv-name{font-weight:600;color:var(--ink)}
 #slNotesEd,#slAgainNote{min-height:72px;white-space:pre-wrap}
 .sv-hist{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.4}
 .sv-hist small{display:block;color:var(--ink3);font-size:11.5px}
@@ -767,6 +765,11 @@ body:has(.present.full) #toast{z-index:2147483001}
 .dsrc.inert,.dsrc.inert .nsrc-main{cursor:default}
 .bv-fig .dsrc-list{margin-top:6px}
 .dsrc-pick b{font-size:12.5px}
+.dsrc-pick.on{cursor:default;border-color:var(--ok-fg)}
+.dsrc-pick.on b span{color:var(--ok-fg)}
+/* the slide view's list of cards is the line view's card, at the line view's size (the shared .nsrc-list.many enlarges them) */
+.dsrc-list.many .dsrc .nsrc-t{font-size:13.5px}
+.dsrc-list.many .dsrc.nsrc-brief .nsrc-t{font-size:15px}
 .dsrc-states{font:600 11px var(--font-mono);color:var(--ok-fg)}
 .bprov .clf-insp-b{display:grid;gap:10px}
 .phist{display:grid;gap:4px;font-size:13px;line-height:1.45}
@@ -4309,9 +4312,9 @@ var DeckBooth = (function () {
     var p = parsePart(pid);
     if (!p || !isObj(slide)) return null;
     if (p.kind === 'title') {
-      var t = str(slide.title), tr = [];
-      arr(slide.claims).filter(isObj).forEach(function (c) { if (cleanLine(c.text) === cleanLine(t)) tr = tr.concat(arr(c.refs)); });
-      return { kind: 'title', label: 'Headline', text: t, refs: tr, basis: '', chart: false };
+      var t = str(slide.title), tr = [], tb = '';
+      arr(slide.claims).filter(isObj).forEach(function (c) { if (cleanLine(c.text) === cleanLine(t)) { tr = tr.concat(arr(c.refs)); tb = tb || str(c.basis); } });
+      return { kind: 'title', label: 'Headline', text: t, refs: tr, basis: tb, chart: false };
     }
     var b = arr(slide.blocks)[p.b];
     if (!isObj(b) || L.isPlaceholder(b)) return null;
@@ -4429,6 +4432,13 @@ var DeckBooth = (function () {
     });
     return out;
   }
+  /** What the whole slide cites, as its footer says it ('[1] [2]', the engine's footnotes), else how many sources; '' for none. */
+  function slideCites(sl) {
+    var fn = arr(isObj(sl) ? sl.footnotes : null).filter(function (k) { return typeof k === 'number' || (typeof k === 'string' && /^\w{1,6}$/.test(k)); }).slice(0, 14);
+    if (fn.length) return fn.map(function (k) { return '[' + k + ']'; }).join(' ');
+    var n = L.refsOf(sl).length;
+    return n === 1 ? 'one source' : n ? n + ' sources' : '';
+  }
   var WHO = { 'agent:deck': 'The Deck agent' };
   function whoSays(by) { by = str(by); return WHO[by] || (/^human:/.test(by) ? 'You' : by || 'You'); }
   var DID = { words: 'Changed the words', rewrite: 'Written again', undo: 'Undone', slide_again: 'Slide made again' };
@@ -4458,7 +4468,8 @@ var DeckBooth = (function () {
       : last.op === 'words' && arr(last.refs).length && cleanLine(last.after) === cleanLine(last.before) ? 'source' : last.op === 'words' ? 'words' : '';
     var basis = BASIS[bp.basis] ? BASIS[bp.basis][0] : bp.basis === 'sourced' || src.list.length ? 'From its sources' : '';
     return { kind: 'part', id: p.id, slide: { id: p.slide, label: where, title: str(sl.title || sl.section) }, eyebrow: '', title: text, label: bp.label,
-      text: text, built: bp.text, changed: diff.changed, unbuilt: diff.unbuilt, lastDid: lastDid, basis: str(bp.basis), canEdit: !bp.chart, chart: bp.chart,
+      text: text, built: bp.text, changed: diff.changed, unbuilt: diff.unbuilt, lastDid: lastDid, basis: str(bp.basis), canEdit: !bp.chart, chart: bp.chart, kindOf: bp.kind,
+      slideCites: slideCites(sl),
       sources: src.list, missing: src.missing, figures: figs, unsourced: unsourced, verified: verified,
       why: { basis: basis, requirements: requirementsOf(deck, sl.requirements) }, history: hist, rewrite: rewriteOf(data, p.id),
       // package 68: the line's sources as cards (DeckSources), its figures each with what backs it, and what Attach a source offers
@@ -4736,6 +4747,11 @@ var DeckSources = (function () {
   var NOT_TEXT = /\.(pdf|docx|doc|pptx|ppt|xlsx|xls|key|pages|numbers|eml|png|jpg|jpeg|webp|gif|bmp)$/i;   // engine/deck/server.py _NOT_TEXT
   function words(k) { var t = str(k).replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
   function clip(t, n) { t = str(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t; }
+  /** A sentence of the person's prompt by its first words, quoted, as Brief titles a line ('“A launch deck for the…”'), not 'Sentence 1'. */
+  function firstWords(t, n) {
+    var w = str(t).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean), k = n || 6;
+    return w.length ? '“' + w.slice(0, k).join(' ').replace(/[.,;:!?]+$/, '') + (w.length > k ? '…' : '') + '”' : '';
+  }
   /** A value in words: a list joined, a record as "do: …; feel: …". */
   function textOf(v) {
     v = val(v);
@@ -4877,7 +4893,7 @@ var DeckSources = (function () {
         });
       });
       var pt = isObj(x.inputs) && isObj(x.inputs.prompt) ? x.inputs.prompt.text : '';
-      sentences(pt).forEach(function (t, i) { out.push(entry('prompt:' + (i + 1), 'prompt', 'prompt', 'Your prompt', 'Sentence ' + (i + 1), t, { line: i + 1 })); });
+      sentences(pt).forEach(function (t, i) { out.push(entry('prompt:' + (i + 1), 'prompt', 'prompt', 'Your prompt', firstWords(t) || 'Sentence ' + (i + 1), t, { line: i + 1 })); });
     } catch (e) { /* junk in the document: the sources read so far */ }
     return out;
   }
@@ -4916,7 +4932,7 @@ var DeckSources = (function () {
     var ev = isObj(data) && isObj(data.evidence) && isObj(data.evidence[ref]) ? data.evidence[ref] : null;
     if (ev) {
       var pe = L.plainEvidence(ref, ev), bm = /^brief:([a-z_.]+)$/.exec(ref), pm = /^prompt:(\d+)$/.exec(ref);
-      var title = bm ? words(bm[1].replace(/\./g, ' · ')) : pm ? 'Sentence ' + pm[1] : str(ev.kind) === 'research finding' ? 'A finding' : TITLE[kind] || 'A source';
+      var title = bm ? words(bm[1].replace(/\./g, ' · ')) : pm ? firstWords(pe.text) || 'Sentence ' + pm[1] : str(ev.kind) === 'research finding' ? 'A finding' : TITLE[kind] || 'A source';
       return entry(ref, kind, TOOL[kind], pe.where, title, pe.text);
     }
     return entry(ref, kind, TOOL[kind], 'A source', 'Not in this deck any more', 'This deck no longer holds the source this names, so nothing backs the line here.', { missing: true });
@@ -7113,7 +7129,7 @@ var DeckSources = (function () {
     var stLine = said ? '<div class="pstat" role="status" data-part-status="' + did + '"><span class="note">' + said + '</span>' +
       (top && top.undo && !E ? '<button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (top.redo ? 'Redo' : 'Undo') + '</button>' : '') + '</div>' : '';
     var one = m.unsourced.length === 1, nAttach = m.attach.reduce(function (n, g) { return n + g.items.length; }, 0);
-    var attachBtn = '<button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (nAttach ? '' : ' disabled title="This deck holds no other source yet: bring in a brief or research, or attach a document, on Start"') + '>Attach a source</button>';
+    var attachBtn = '<button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (nAttach ? '' : ' disabled title="This deck holds no other source yet: bring in a brief or research, or attach a document, on Start"') + '>' + (view.psrc === m.id && nAttach ? 'Close' : 'Attach a source') + '</button>';
     var fix = m.unsourced.length ? '<div class="pfix" data-part-unsourced><p class="note"><b>' + esc(m.unsourced.join(', ')) + '</b> ' + (one ? 'was' : 'were') + ' typed by hand and nothing in this deck’s sources says ' + (one ? 'it' : 'them') + ', so ' + (one ? 'it stays' : 'they stay') + ' in Needs you. A figure goes to the client only with its source: attach the source that states ' + (one ? 'it' : 'them') + ', or vouch for ' + (one ? 'it' : 'them') + ' yourself.</p>' +
       '<div class="bv-acts">' + attachBtn + '<button type="button" class="btn sm" data-part-vouch="' + esc(m.id) + '">I vouch for it</button></div></div>'
       : m.verified ? bnote('You vouched for the figures on this line. It stays marked as yours, not as sourced.') : '';
@@ -7431,7 +7447,10 @@ var DeckSources = (function () {
   }
   function bpick(ref, label, note) { return '<button type="button" class="bpick" data-sel="' + esc(ref) + '"><b>' + esc(label) + '</b>' + (note ? '<span>' + esc(note) + '</span>' : '') + '</button>'; }
   function bpills(list) { return list.length ? '<div class="u-row">' + list.map(function (p) { return '<span class="pill ' + p[1] + '">' + esc(p[0]) + '</span>'; }).join('') + '</div>' : ''; }
-  var NO_CITE = 'It cites nothing: its lines are labelled creative, opinion or proposal.';
+  var NO_CITE = 'No source is cited on this slide.';   // said of any slide with none (not every one is labelled creative, opinion or proposal)
+  // a line the engine labelled as our own (spec.CLAIM_BASES: creative, opinion, proposal) needs no source, said as Brief derives it
+  var OWN_BASIS = { creative: 'creative', opinion: 'opinion', proposal: 'proposal' };
+  function ownLine(basis) { return OWN_BASIS[basis] ? 'Our own line (' + OWN_BASIS[basis] + '), no source needed.' : ''; }
   // A slide or a line whose words differ from the built deck: neutral grey (amber is for problems and Assumed), in the same words everywhere.
   var NOT_IN_FILES = 'Not in the files yet';
   function chgChip() { return '<span class="pv-chg" data-changed-since-built title="The slide shows your change. The downloads get it when you update the files.">Not in the files yet</span>'; }
@@ -7456,7 +7475,7 @@ var DeckSources = (function () {
         bsec('Where it applies', bpick('slide:' + m.slide.id, m.slide.label, 'Open the slide')) +
         bsec('What the slide rests on', m.figures.map(function (f) {
           return '<div class="bv-fig"><div class="eyebrow dark">' + (f.number ? 'A figure' : 'A claim') + '</div><p class="bv-p">' + esc(f.text) + '</p>' +
-            (f.traced ? bsources(f.sources, f.missing) : bnote(f.basis && f.basis !== 'sourced' ? 'Labelled ' + f.basis + ', so it carries no source.' : 'No source named: check it before the deck goes out.')) + '</div>';
+            (f.traced ? bsources(f.sources, f.missing) : bnote(f.basis && f.basis !== 'sourced' ? ownLine(f.basis) || 'Our own line (' + f.basis + '), no source needed.' : 'No source named: check it before the deck goes out.')) + '</div>';
         }).join('') || bnote('No figure or claim on this slide.'));
     } else if (m.kind === 'confirm') {
       var qs = L.gapView(s.intake).questions.filter(function (q) { return m.supply.indexOf(q.id) >= 0; });
@@ -7561,7 +7580,7 @@ var DeckSources = (function () {
       '<div data-slide-notes-sec><h4>Speaker notes</h4>' + notesBody + '</div>' +
       bsec('On the confirm list', m.open.map(function (x) { return bpick('confirm:' + x.ref, x.text, x.kind); }).join('')) +
       bsec('History', hist.length ? '<div class="sv-hist" data-slide-history>' + hist.map(function (h) { return '<div>' + esc(h.text) + '<small>' + esc(h.when) + '</small></div>'; }).join('') + '</div>' : '');
-    var crumb = '<div class="sv-crumb"><button type="button" class="booth-back" data-booth="whole" title="Back to the whole deck (Esc)">← Deck</button><span aria-hidden="true">›</span><span class="sv-name">' + esc(SL.label(s.raw, sid) || 'A slide') + '</span></div>';
+    var crumb = '<div class="pcrumb"><button type="button" class="pback" data-booth="whole" title="Back to the whole deck. Esc goes back one step.">← Deck</button><span aria-hidden="true">›</span><span class="pname">' + esc(SL.label(s.raw, sid) || 'A slide') + '</span></div>';   // one crumb style: the part's and the picture's
     return '<section class="bview" data-booth-view="slide" aria-label="What you picked">' + crumb + '<h3>' + esc(m.title) + '</h3>' + body + '</section>';
   }
   /** Why this slide: the slide view in the Booth (a hidden Booth comes back for it), with the keyboard on Why this slide. */
@@ -7597,7 +7616,7 @@ var DeckSources = (function () {
     var more = c.missing ? bnote('Attach a source the deck holds, or vouch for the line yourself.')
       : c.kind === 'brief' ? bnote('From the brief “' + (c.docName || 'the brief') + '”, as it came into this deck.') + (up ? '<div class="bv-acts"><button type="button" class="btn sm" data-src-up="' + esc(c.doc) + '">Open the brief ↗</button></div>' : '')
       : c.kind === 'doc' ? bnote('From “' + (c.docName || c.title) + '”' + (c.line ? ', line ' + c.line : '') + ', a document you attached to this deck.')
-      : c.kind === 'prompt' ? bnote('Sentence ' + (c.line || '') + ' of your prompt, as the deck builder numbers it.')
+      : c.kind === 'prompt' ? bnote('From your prompt' + (c.line ? ', sentence ' + c.line : '') + ', as you wrote it.')
       : c.kind === 'finding' ? bnote(c.state && c.state.tone === 'ok' ? 'Checked by a person.' : 'Not checked by a person yet: open the deck in Napkin to check it before the deck goes out.')
       : bnote(c.where + '.');
     return '<div class="clf-insp" role="region" aria-label="Where this came from"><div class="clf-ibar"><button type="button" class="clf-ibtn back" data-prov-x="back" title="' + esc('Back to ' + root) + '" aria-label="Back">←</button>' +
@@ -7630,11 +7649,21 @@ var DeckSources = (function () {
   }
   /** The part's Built from: its source cards (or, plainly, none yet), Attach a source with the document's sources, then each figure on it. */
   function partBuiltFrom(m, attachBtn) {
-    var open = view.psrc === m.id && !m.chart;
-    var none = m.cards.length ? '' : '<p class="note" data-part-no-source>No source is attached to this line yet.</p>';
+    var open = view.psrc === m.id && !m.chart, what = m.kindOf === 'title' ? 'headline' : m.kindOf === 'item' ? 'point' : 'line';
+    // a line that cites nothing: our own (the engine's label) needs none; otherwise say what the slide around it cites, with Attach
+    var none = m.cards.length ? '' : ownLine(m.basis) ? '<p class="note" data-part-no-source="own">' + ownLine(m.basis) + '</p>'
+      : m.slideCites ? '<p class="note" data-part-no-source="slide">This ' + what + ' cites no source. The slide cites ' + esc(m.slideCites) + '; attach one here?</p>'
+      : '<p class="note" data-part-no-source>No source is attached to this line yet.</p>';
     var unchecked = m.cards.some(function (c) { return c.kind === 'finding' && c.state && c.state.tone === 'warn'; });
-    var list = open ? '<div class="psrc" role="group" aria-label="The sources this deck holds" data-part-attach>' + m.attach.map(function (g) {
-      return '<div class="eyebrow dark">' + esc(g.head) + '</div>' + g.items.map(function (c) {
+    // the picker as Brief's: the sources already on the line first in each group, ticked, then the rest to attach
+    var heads = { brief: 'The brief', research: 'Research', doc: 'Documents you attached', prompt: 'Your prompt' }, groups = ['brief', 'research', 'doc', 'prompt'].map(function (tool) {
+      var g = m.attach.filter(function (x) { return x.tool === tool; })[0];
+      return { head: heads[tool], on: m.cards.filter(function (c) { return c.tool === tool && !c.missing; }), items: g ? g.items : [] };
+    }).filter(function (g) { return g.on.length || g.items.length; });
+    var list = open ? '<div class="psrc" role="group" aria-label="The sources this deck holds" data-part-attach>' + groups.map(function (g) {
+      return '<div class="eyebrow dark">' + esc(g.head) + '</div>' + g.on.map(function (c) {
+        return '<div class="bpick dsrc-pick dsrc-' + esc(c.tool) + ' on" data-part-attached="' + esc(c.ref) + '"><b><span aria-hidden="true">✓ </span>' + esc(c.title) + '</b><span>Attached to this line</span></div>';
+      }).join('') + g.items.map(function (c) {
         return '<button type="button" class="bpick dsrc-pick dsrc-' + esc(c.tool) + '" data-part-ref="' + esc(c.ref) + '"><b>' + esc(c.title) + (c.state ? ' · ' + esc(c.state.label) : '') + '</b><span>' + esc(DeckSources.clip(c.text, 160)) + '</span>' +
           (c.states.length ? '<span class="dsrc-states">States ' + esc(c.states.join(', ')) + '</span>' : '') + '</button>';
       }).join('');

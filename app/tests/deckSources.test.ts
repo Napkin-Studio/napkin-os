@@ -83,7 +83,7 @@ test('source cards render for each ref kind, each in its tool’s identity, and 
     ['fi_NO2', 'finding', 'research', 'A finding'],
     ['f_AB12', 'fact', 'research', 'Refill share'],
     ['doc:wave_3_tracker_pdf#l4', 'doc', 'doc', 'Wave 3 Tracker.pdf, line 4'],
-    ['prompt:2', 'prompt', 'prompt', 'Sentence 2'],
+    ['prompt:2', 'prompt', 'prompt', '“Refills cost 40% less than a…”'],
     ['req:r1', 'req', 'brief', 'A requirement'],
     ['f_GONE', 'fact', 'research', 'Not in this deck any more'],
   ])
@@ -99,7 +99,7 @@ test('source cards render for each ref kind, each in its tool’s identity, and 
   assert.ok(DS.cardHtml(DS.cardOf(d, 'fi_OK1')).includes('<span class="nsrc-chip ok">Checked by a person</span>'))
   // a document the person attached, and their prompt: the same frame, their own kicker
   assert.ok(h[3].includes('<div class="nsrc nsrc-doc dsrc" data-src-card="doc:wave_3_tracker_pdf#l4" data-src-tool="doc">') && h[3].includes('Document</span><span class="nsrc-t">Wave 3 Tracker.pdf, line 4</span><span class="dsrc-x">Repeat purchase up 18% since spring.</span>'))
-  assert.ok(h[4].includes('<div class="nsrc nsrc-prompt dsrc" data-src-card="prompt:2" data-src-tool="prompt">') && h[4].includes('Your prompt</span><span class="nsrc-t">Sentence 2</span><span class="dsrc-x">Refills cost 40% less than a new jar.</span>'))
+  assert.ok(h[4].includes('<div class="nsrc nsrc-prompt dsrc" data-src-card="prompt:2" data-src-tool="prompt">') && h[4].includes('Your prompt</span><span class="nsrc-t">“Refills cost 40% less than a…”</span><span class="dsrc-x">Refills cost 40% less than a new jar.</span>'))
   assert.ok(h[5].includes('<span class="dsrc-x">Make refills the habit</span>'), 'what the build spelled out (a requirement) from its evidence')
   // shown inside the provenance frame: not a way in again
   assert.equal(DS.cardHtml(cards[0], { inert: true }).includes('data-src-open'), false)
