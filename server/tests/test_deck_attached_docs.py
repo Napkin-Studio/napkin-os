@@ -50,7 +50,7 @@ def test_an_empty_prompt_with_only_an_unreadable_document_is_refused(deck, monke
     host.data["inputs"]["prompt"]["text"] = ""
     host.data["inputs"]["documents"] = [{"name": "rate-card.pdf"}]
     st, err = post(deck, "build_deck", {}, host.clan())
-    assert st == 400 and err["error"]["type"] == "invalid_input" and "no readable document" in err["error"]["message"]
+    assert st == 400 and err["error"]["type"] == "invalid_input" and "attach a document it can read" in err["error"]["message"]
     assert fake.posts == [], "nothing reaches the engine"
 
 
