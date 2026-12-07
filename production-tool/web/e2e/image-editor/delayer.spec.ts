@@ -57,7 +57,7 @@ async function split(page: Page) {
   await page.locator('#lyr-words').fill('the carton, the headline, the logo')
   await page.locator('.lyr-split').getByRole('button', { name: 'Split', exact: true }).click()
   const tray = page.getByRole('dialog')
-  await expect(tray).toContainText('Up to 12 layers')
+  await expect(tray).toContainText('Up to 7 layers')
   await expect(tray).not.toContainText('$')
   await tray.getByRole('button', { name: 'Split', exact: true }).click()
   await expect(page.locator('.ie-elist li', { hasText: 'Split into' })).toContainText('Split into 6 layers', { timeout: 30_000 })
