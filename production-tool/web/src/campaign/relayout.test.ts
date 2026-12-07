@@ -15,7 +15,7 @@ import { SnapshotDocumentStore, systemUpdate } from '../doc/store'
 import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { changeMethod, hideLayerOnSize, landSize, landSizePlan, placeLayersOnSize, planSizes, resetSizeToPlan, sendSize } from './make'
 import { landMasterStack, masterJobs, masterSplitState, setMasterLayerAsType, setMasterLayerVisible } from './masterLayers'
-import { layoutInput } from './layout'
+import { contrast, CONTRAST_MIN, freeArea, inkOn, layoutInput, layoutType } from './layout'
 import { checksFor } from './checks'
 import { boxOnSize, letteringCap, lineCapMin, masterStack, personPlaced, placementFromPlan, relayoutCopy, resetToPlan, ruleBox, smallOnSize, sizeStageLayers } from './relayout'
 import { mockSizePlan } from '../relay/mock'
@@ -219,6 +219,60 @@ describe('what the type engine lays on a relaid size', () => {
     expect(inp.copy).toEqual({ line: 'Oat milk that tastes like morning' })
     expect(inp.brand.logo?.sha256).toBe(sha('8'))
     expect(relayoutCopy(masterStack(d, SET)!).legal).toBeUndefined()
+  })
+})
+
+describe('the line on a relaid size reads and keeps off the kept layers (UAT 2026-12-07, round 2)', () => {
+  // The 728x90 of 09-leader-after.png: the carton at the left end, the logo at the right, the headline lettering hidden by
+  // the plan (so the engine sets the line), on a plain cream; the brand's light colour is white.
+  const LEADER = { format: { pack_id: 'display', pack_version: 'x', format_id: 'iab-728x90' }, aspect: { w: 728, h: 90 }, delivery: { width: 728, height: 90 } }
+  const CREAM = '#F1E9DC'
+  const placed = { stack_id: STACK, fill: CREAM, layers: {
+    [L('0PK')]: { box: { x: 17, y: 4, w: 54, h: 83 }, by: 'plan' as const },
+    [L('0MK')]: { box: { x: 560, y: 25, w: 150, h: 40 }, by: 'plan' as const },
+    [L('0HD')]: { hidden: true, by: 'plan' as const }, [L('0SM')]: { hidden: true, by: 'plan' as const }, [L('0BG')]: { hidden: true, by: 'plan' as const } } }
+  const px = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.x * 728, y: b.y * 90, w: b.w * 728, h: b.h * 90 })
+  const hit = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+  it('the line is set in the free part between the carton and the logo, dark on the cream', () => {
+    const d = doc([size(1, { ...LEADER, method: 'relayout', placed })])
+    d.refs = { r_pal: { id: 'r_pal', role: 'palette', swatches: [{ hex: '#FFFFFF' }, { hex: '#1F3B2D' }] } } as never
+    const inp = layoutInput(d, d.format_sets[SET.id]!, d.sizes[ID(1)]!)
+    expect(inp.copy.line).toBe('Oat milk that tastes like morning')
+    expect(inp.ground).toBe(CREAM)
+    expect(inp.kept).toHaveLength(2)
+    const line = layoutType(inp).find((l) => l.kind === 'line')!
+    expect(line.colour).toBe('#1F3B2D') // the brand's dark, not its white
+    expect(contrast(line.colour!, CREAM)).toBeGreaterThanOrEqual(CONTRAST_MIN)
+    const box = px(line.box)
+    expect(hit(box, placed.layers[L('0PK')].box)).toBe(false)
+    expect(hit(box, placed.layers[L('0MK')].box)).toBe(false)
+    expect(box.x).toBeGreaterThan(71)
+    expect(box.x + box.w).toBeLessThan(560)
+    expect(line.sizeFrac! * 90).toBeLessThanOrEqual((box.h / 1.18) * 0.72 + 1e-6) // shrunk to its box
+  })
+
+  it('the headline layer\'s own colour wins when it reads on the ground; else the best of near black and white', () => {
+    expect(inkOn(CREAM, ['#B03A2E', '#1F3B2D'])).toBe('#B03A2E')
+    expect(inkOn(CREAM, ['#FFFFFF', '#F5F0E0'])).toBe('#141414')
+    expect(inkOn('#102030', ['#203040', undefined])).toBe('#FFFFFF')
+    expect(contrast('#FFFFFF', CREAM)).toBeLessThan(CONTRAST_MIN)
+  })
+
+  it('a line a person placed stays where they put it; with no free part, the line stays where it was', () => {
+    const d = doc([size(1, { ...LEADER, method: 'relayout', placed, layers: { line: { box: { x: 0, y: 0, w: 0.5, h: 1 } } } })])
+    const line = layoutType(layoutInput(d, d.format_sets[SET.id]!, d.sizes[ID(1)]!)).find((l) => l.kind === 'line')!
+    expect(line.box).toEqual({ x: 0, y: 0, w: 0.5, h: 1 })
+    expect(freeArea({ x: 0, y: 0, w: 1, h: 1 }, [{ x: -0.1, y: -0.1, w: 1.2, h: 1.2 }])).toBeNull()
+    expect(freeArea({ x: 0, y: 0, w: 1, h: 1 }, [{ x: 0, y: 0, w: 0.3, h: 1 }])).toEqual({ x: 0.3, y: 0, w: 0.7, h: 1 })
+  })
+
+  it('a size on a cover background keeps the brand\'s colour (its ground is a picture)', () => {
+    const d = doc([size(1, { ...LEADER, method: 'relayout', placed: { ...placed, fill: undefined } })])
+    const inp = layoutInput(d, d.format_sets[SET.id]!, d.sizes[ID(1)]!)
+    expect(inp.ground).toBeUndefined()
+    expect(layoutType(inp).find((l) => l.kind === 'line')!.colour).toBe(inp.brand.colour)
   })
 })
 
