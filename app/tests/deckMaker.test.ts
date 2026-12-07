@@ -1824,12 +1824,12 @@ test('the hand-off sphere names both agents and carries who takes over', () => {
 })
 
 for (const n of RUNNING) {
-  test(`Build, ${n}: the working agent is the sphere in the middle, as Brief's and Research's runs draw it, not in the Booth; the content box shows what is being done`, () => {
-    const f = fixture(n), h = mount(f).app.innerHTML, who = L.agentState(f.run)
+  test(`Build, ${n}: the working agent is the sphere in the middle, as Brief's and Research's runs draw it, not in the Booth; its work is the boxes either side`, () => {
+    const f = fixture(n), h = mount(f).app.innerHTML, who = L.agentState(f.run), rv = L.runView(f.run, f.deck)
     const aside = rightAside(h), [i, of] = stepIn(f.run)
     assert.ok(i > 0 && of === 8, 'the step and the count are Build’s own list (package 42)')
     // the middle: the run's stage, one pressable sphere that names the agent, the line under it, then the title and the content box
-    assert.ok(h.includes('<div class="dkstage" data-nk-stage'), 'the stage is drawn, not asking')
+    assert.ok(h.includes('<div class="dkstage dkrun" data-nk-stage'), 'the run\'s stage is drawn, not asking')
     assert.equal((h.match(/data-orb/g) || []).length, 1, 'one sphere to press, in the middle')
     assert.ok(h.includes(`aria-label="${L.AGENTS[who.agent].name}`), 'the sphere names the working agent')
     assert.ok(h.includes('<p class="say" data-say aria-live="polite">Press the circle to ask what is happening.</p>'))
@@ -1843,11 +1843,13 @@ for (const n of RUNNING) {
     assert.ok(boothBody(h).startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip plain">Building</span></b>'), 'the one body opens with where the build is, in the bar’s words')
     assert.match(boothBody(h), /<button type="button" class="bmain" data-booth-main disabled>Review the deck<\/button><p class="bwhy" data-booth-why>The agents stop at the next sign-off, or when the deck is ready\.<\/p><\/div><details class="bfold" data-checked><summary>Checked so far<small>\d+ of \d+ passed<\/small><\/summary>/, 'greyed, with why; then what was checked')
     assert.equal((rightAside(h).match(/<section class="bbody"/g) || []).length, 1, 'one body, not stacked cards')
-    const b = box(h)!
-    assert.equal(b[1], 'running')
-    const items = f.run.stages.find((s: Fx) => s.status === 'now').items.filter((x: Fx) => !/^Appendix/.test(x.text))
-    assert.equal((b[2].match(/class="(crow|cslide) /g) || []).length, items.length)
-    assert.equal((b[2].match(/class="mk now"|class="cslide now"/g) || []).length, 1, 'one thing is being done now')
+    // the boxes either side of the sphere (Brief's rails): what is done on the left, what is under way and next on the right, at most four of each
+    assert.equal(h.includes('class="card cbox'), false, 'no content box under a running build: its items are the boxes')
+    const rows = rv.items as Fx[], done = rows.filter(x => x.status === 'done').length, rest = rows.filter(x => x.status !== 'done').length
+    assert.equal((h.match(/<div class="wcard" data-status="/g) || []).length, Math.min(4, done) + Math.min(4, rest), 'the boxes, four a rail at most')
+    assert.equal((h.match(/<div class="rail" data-rail="(done|next)">/g) || []).length, 2, 'a rail either side of the sphere')
+    assert.ok(h.indexOf('data-rail="done"') < h.indexOf('data-orb') && h.indexOf('data-orb') < h.indexOf('data-rail="next"'), 'left rail, sphere, right rail')
+    assert.equal((h.match(/<div class="wcard" data-status="now"/g) || []).length, Math.min(4, rows.filter(x => x.status === 'now').length), 'what is under way is on the right, first')
     assert.equal(/\d\s?%/.test(h.replace(/<[^>]*>/g, ' ')), false)
     assert.equal(/\d+\s?(min|sec|hours?)\b/i.test(h), false)
     assert.equal(h.includes('Waiting for the deck builder'), false)
@@ -2002,10 +2004,13 @@ test('Build, slow: the state word says it takes longer, the line says nothing is
 })
 
 test('Build, deck: a grid of slides with the one being built marked, and the appendix line under it', () => {
-  const b = box(mount(fixture('deck')).app.innerHTML)!
-  assert.equal((b[2].match(/class="cslide /g) || []).length, 7)
-  assert.ok(b[2].includes('class="cslide now"') && b[2].includes('Building now'))
-  assert.ok(b[2].includes('<div class="ctail">Appendix: 5 slides to follow</div>'))
+  const h = mount(fixture('deck')).app.innerHTML
+  // the seven slides are the boxes either side of the sphere (the built on the left, the one being built and the rest on the right): four a rail at most
+  const seven = L.runView(fixture('deck').run, fixture('deck').deck).items as Fx[]
+  assert.equal(seven.length, 7)
+  assert.equal((h.match(/<div class="wcard" data-status="/g) || []).length, Math.min(4, seven.filter(x => x.status === 'done').length) + Math.min(4, seven.filter(x => x.status !== 'done').length))
+  assert.ok(h.includes('<div class="wcard" data-status="now"') && h.includes('Building now'))
+  assert.ok(h.includes('<div class="dkruntail"><div class="ctail">Appendix: 5 slides to follow</div></div>'))
 })
 
 test('Build, failed: a failed run opens on Build with the failure, the failed row and a retry that writes nothing', () => {

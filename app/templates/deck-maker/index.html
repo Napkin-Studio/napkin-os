@@ -356,6 +356,23 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dkstage.nk-asking .aglbox{height:calc(var(--dk-sph,184px) * .45)}
 .dkstage .orbb{appearance:none;display:block;height:100%;aspect-ratio:1;max-width:100%;border:0;background:none;padding:0;margin:0;border-radius:999px;line-height:0;cursor:pointer;touch-action:none}
 .dkstage .orbb>.nk-ag{width:100%;height:100%}
+.dkrun .dkgrid{display:grid;grid-template-columns:minmax(0,1fr) var(--dk-sph,184px) minmax(0,1fr);gap:16px;align-items:start}
+.dkrun .rail{display:flex;flex-direction:column;gap:8px;min-width:0}
+.dkrun .score{display:flex;flex-direction:column;align-items:center}
+.dkrun .wsec{display:flex;flex-direction:column;gap:8px}
+.dkrun .wsec-h{font-family:var(--f-mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);padding:2px 2px 0}
+.dkrun .wcard{position:relative;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:8px 11px;box-shadow:0 1px 2px rgba(20,20,19,.06),0 4px 12px -4px rgba(20,20,19,.1);transition:transform .15s,border-color .15s}
+.dkrun .wcard:hover{transform:translateY(-1.5px);border-color:var(--ink)}
+.dkrun .wlab{font-family:var(--f-mono);font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink3);padding-right:16px}
+.dkrun .wsnip{font-size:13.5px;line-height:1.4;margin-top:3px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.dkrun .wsnip.wait{color:var(--ink3);font-style:italic}
+.dkrun .wsub{font-size:12px;line-height:1.4;color:var(--ink3);margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+.dkrun .wchk{position:absolute;top:7px;right:8px;font-size:12px;font-weight:800;color:var(--ok-fg)}
+.dkrun .wchk.now{color:var(--create)} .dkrun .wchk.bad{color:var(--warn-fg)}
+.dkrun .dkask{margin-top:22px}
+.dkrun .dkruntail{margin-top:6px;font-size:13px;color:var(--ink3)}
+@media (max-width:1100px){.dkrun .dkgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"s s" "l r"}.dkrun .score{grid-area:s}.dkrun .rail:first-child{grid-area:l}.dkrun .rail:last-child{grid-area:r}}
+@media (prefers-reduced-motion:reduce){.dkrun .wcard{transition:none}.dkrun .wcard:hover{transform:none}}
 .dkstage .say{margin:4px auto 0;min-height:40px;max-width:420px;text-align:center;font-size:13px;line-height:1.5;color:var(--ink3)}
 .dkstage .say.on{color:var(--ink)}
 .dkstage.nk-asking .say{display:none}
@@ -6781,7 +6798,7 @@ var DeckSources = (function () {
       main = askStage(who, false, '<h1 class="sm u-mb">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
         '<p class="note">' + (rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
         waitingCard() + stopRow(run));
-    } else if (live) main = rv.kind === 'running' ? askStage(who, false, runBody(rv)) : runBody(rv);   // a build under way: the agent's sphere in the middle, as Brief's and Research's runs draw it
+    } else if (live) main = rv.kind === 'running' ? askStage(who, false, runBody(rv, true), runRails(rv)) : runBody(rv);   // a build under way: the agent's sphere in the middle, as Brief's and Research's runs draw it
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
     var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedFold(list) : '';
@@ -6950,14 +6967,35 @@ var DeckSources = (function () {
   // to what it is now (NapkinRoles.ask toggles nk-asking): the sphere rises and shrinks when a gate opens and comes back
   // down once it is approved. A render that changes nothing replays nothing.
   var askedLast = null, askWant = null; // nk-asking at the last render (null: no stage drawn) and now
-  function askStage(who, asking, inner) {
+  function askStage(who, asking, inner, rails) {
     var n = nameOf(who), px = L.circleCentreSize(window.innerWidth, window.innerHeight);
     var on = askedLast === null ? asking : askedLast, change = askedLast !== null && askedLast !== asking;
     askWant = asking;
-    return '<div class="dkstage' + (on ? ' nk-asking' : '') + '" data-nk-stage style="--dk-sph:' + px + 'px">' +
-      '<div class="aglbox"><button type="button" class="orbb" data-orb aria-label="' + esc(n.name + ', ' + who.word + '. Press to ask what is happening.') + '">' +
+    var sphere = '<div class="aglbox"><button type="button" class="orbb" data-orb aria-label="' + esc(n.name + ', ' + who.word + '. Press to ask what is happening.') + '">' +
       L.circleSvg({ agent: who.agent, to: who.to, activity: who.activity, word: who.word, size: 'fill', aria: 'hidden', progress: stepsDone(who) }) + '</button></div>' +
-      '<p class="say" data-say aria-live="polite">' + HINT + '</p><div class="dkask' + (change ? ' enter' : '') + '">' + inner + '</div></div>';
+      '<p class="say" data-say aria-live="polite">' + HINT + '</p>';
+    // rails: a build under way, as Brief's and Research's runs draw it: what the agent has put on the desk in boxes either side of the sphere
+    var stage = rails ? '<div class="dkgrid"><div class="rail" data-rail="done">' + rails[0] + '</div><div class="score">' + sphere + '</div><div class="rail" data-rail="next">' + rails[1] + '</div></div>' : sphere;
+    return '<div class="dkstage' + (rails ? ' dkrun' : '') + (on ? ' nk-asking' : '') + '" data-nk-stage style="--dk-sph:' + (rails ? Math.min(px, 232) : px) + 'px">' + stage +
+      '<div class="dkask' + (change ? ' enter' : '') + '">' + inner + '</div></div>';
+  }
+  /** One box on a rail (Brief's wcard): what it is, in words, the thing itself, and a mark: done, under way, or needing a person. */
+  function wcard(x) {
+    var mark = x.status === 'done' ? ['', '✓'] : x.status === 'now' ? [' now', '…'] : x.status === 'failed' || x.status === 'supply' ? [' bad', '!'] : null;
+    return '<div class="wcard" data-status="' + esc(x.status) + '"><div class="wlab"><span>' + esc((x.n ? x.n + ' · ' : '') + x.pill) + '</span></div>' +
+      '<div class="wsnip' + (x.status === 'pending' ? ' wait' : '') + '">' + esc(x.title) + '</div>' + (x.sub ? '<div class="wsub">' + esc(x.sub) + '</div>' : '') +
+      (mark ? '<span class="wchk' + mark[0] + '" aria-hidden="true">' + mark[1] + '</span>' : '') + '</div>';
+  }
+  /** A rail section: its head with the count, at most four boxes (the ones at work first), then what is said when there are none. */
+  function wsec(head, items) {
+    var now = items.filter(function (x) { return x.status === 'now'; }), rest = items.filter(function (x) { return x.status !== 'now'; }), shown = now.concat(rest).slice(0, 4);
+    return '<div class="wsec"><div class="wsec-h">' + esc(head + (items.length > 4 ? ' · ' + items.length : '')) + '</div>' +
+      (shown.length ? shown.map(wcard).join('') : '<div class="wcard"><div class="wlab"><span>Nothing yet</span></div><div class="wsnip wait">It fills as the agents work.</div></div>') + '</div>';
+  }
+  /** The two rails of a running step: what is done on the left, what is being done and what is next on the right. */
+  function runRails(v) {
+    var done = v.items.filter(function (x) { return x.status === 'done'; }), next = v.items.filter(function (x) { return x.status !== 'done'; });
+    return [wsec('Done', done), wsec(v.head || 'Now and next', next)];
   }
   // ── booth-agent (package 31): the working agent in the Booth, exactly as Brief's side tab and Research's inspector show it ──
   // One block, <div class="side-agent" id="sideAgent">, at the top of the Booth, drawn by the shared engine (NapkinRoles.side /
@@ -7022,7 +7060,7 @@ var DeckSources = (function () {
   };
 
   /** The running, failed and done views: title, the line under it, the content box of what is being done, then the action. */
-  function runBody(v) {
+  function runBody(v, inStage) {
     var rows = v.grid
       ? '<div class="cgrid">' + v.items.map(function (x) {
           return '<div class="cslide ' + x.status + '"><div class="u-row"><span class="mono u-small">' + esc(x.n) + '</span><div class="spacer"></div>' +
@@ -7040,6 +7078,9 @@ var DeckSources = (function () {
       : v.kind === 'failed' ? '<div class="u-row u-mt"><button class="btn tall' + (v.retryable ? '' : ' go') + '" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
         (v.changeType ? '<button type="button" class="btn tall go" data-dask="1">Change deck type</button>' : '') +
         '<span class="note">Nothing you approved is lost. Try again starts from the step that failed.</span></div>' : '';
+    // a build under way: the items are the boxes either side of the sphere (runRails), so what is left here is the words and the action
+    if (inStage) return '<h1 class="sm u-mb">' + esc(v.title) + '</h1><p class="note">' + esc(v.lede) + '</p>' +
+      (rows ? '' : '<p class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</p>') + (tail ? '<div class="dkruntail">' + tail + '</div>' : '') + act;
     return '<h1 class="sm u-mb">' + esc(v.title) + '</h1>' +
       '<p class="note">' + esc(v.lede) + '</p>' +
       '<div class="card cbox' + (v.kind === 'failed' ? ' failed' : '') + '" data-run="' + esc(v.kind) + '"><div class="cbox-h eyebrow">' + esc(v.head) + '</div>' + (rows || '<div class="crow pending"><span class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</span></div>') + tail + '</div>' + act;
@@ -9786,7 +9827,7 @@ var DeckSources = (function () {
     if (document.readyState === 'complete') setTimeout(start, 0); else if (window.addEventListener) window.addEventListener('load', start);
   })();
   // Every circle on the page is the one agent engine's sphere: live where the browser can draw it, its still frame where not.
-  if (Roles) Roles.auto();
+  if (Roles) { Roles.auto(); try { if (Roles.thread) Roles.thread(); } catch (e) { /* no threads: the boxes still show */ } }   // hovering a box on a run's rail draws its thread to the sphere, as Brief's does
   render();
   checkMiddleware();
 })();
