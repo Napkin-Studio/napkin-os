@@ -2142,6 +2142,51 @@ Who may sign in under `NAPKIN_AUTH=roster`, changed from the shell's People
 page (features/people-admin.clan). Not tenant-addressed: under `/api`, on the
 cookie session. Errors keep the `{ok:false, error:"message"}` shape.
 
+**Password mode with the list kept** (features/uat-password-sign-in.clan). Under
+`NAPKIN_AUTH=local` or `cognito`, setting `NAPKIN_AUTH_ROSTER` keeps the People
+list as the gate: the same store, seeded the same way, and every route below
+(`/admin/*`, `/agency-looks`) exists exactly as under `roster`. Only an
+*active* person on the list may sign in, with their password from the provider;
+a name not active on the list is refused with the wrong-password words ("That
+name and password do not match.") without asking the provider, and a removed
+person's session is `401` at its next request. Without `NAPKIN_AUTH_ROSTER`,
+`local` and `cognito` behave as before: every `/admin/*` route `404`,
+`/agency-looks` `[]`. Terraform sets it with `web_people_list` on the services
+module (UAT; infra/README.md).
+
+*The claim (first sign-in with a blank password).* The first time a password-mode
+server starts with the list kept and there is no marker file
+`<NAPKIN_WEB_DATA>/_people/claims-opened`, every active person except the admins
+(`PEOPLE_ADMINS`, who get a random temporary password from
+`create-users.sh --out`) is marked `claimable`, and the marker is written
+(its content the RFC 3339 time; logged as `claims opened`). The marker is its
+own file, not a field of `people.json`, so an older image rewriting the store
+cannot reset it. This never happens again, never under `roster`, and people
+added later are never marked. A claimable person may sign in once with a blank
+password: when `NAPKIN_CLAIM_SECRET` is set, napkin-web signs in to the provider
+with the temporary password derived from it (`"Napkin-"` + the first 16 hex
+characters of HMAC-SHA256(key = the secret, message = the trimmed, lower-case
+handle) + `"7"`; `infra/scripts/create-users.sh --claim` makes the accounts with
+the same derivation) and answers `{ok:false, step:"new_password", session}`, so
+the person chooses their own. The claim closes at their first completed
+sign-in (`claimable` false, `claimed_at`, `claim_ip`) or when an admin closes it
+(`close-claim` below). A blank password for anyone else, after the claim, or
+with no secret set, is the same `401` and words as a wrong password. A
+protected route's `401` body says whether this server takes claims at all
+(`claims: bool`: password mode, the list kept and the secret set; never per
+name), and the sign-in card shows "First time? Leave the password blank." only
+then. Failed and blank attempts are limited per account-and-IP pair (10 in 15
+minutes) with a looser per-IP ceiling (50 in 15 minutes), the IP being the
+right-most `X-Forwarded-For` entry; a blank attempt that reaches the
+new-password step does not count, and a success clears its pair. Over the
+limit: `429 {ok:false, error:"Too many tries. Wait a few minutes and try again."}`.
+
+*The session cookie's mark.* The cookie's claims carry `pw: bool` (absent reads
+`false`), set when the provider proved a password at issue. In password mode a
+cookie without `pw: true` is no session (`401`), so a roster-era cookie does not
+survive the switch; `roster` accepts both, so switching back keeps people
+signed in. An unknown extra field in the claims still reads.
+
 **Store.** `<NAPKIN_WEB_DATA>/_people/people.json` (`{people, agencies, names}`) on the
 web data volume, replaced whole (tmp + rename) and re-read when its mtime or
 length changes (checked at most every 2 s, so a second web task sees a change
@@ -2153,7 +2198,7 @@ starts without the store; after that the file is not read.
 
 **Admins.** `crates/napkin-web/src/people.rs` `PEOPLE_ADMINS` (`engineer@napkin`).
 Every `/admin/*` route is `403` for anyone else (`401` with no session), and `404`
-on a server without the roster. The shell's `PEOPLE_ADMINS`
+on a server without the list (no `NAPKIN_AUTH_ROSTER`, in any mode). The shell's `PEOPLE_ADMINS`
 (`app/src/shell/people/model.ts`) only hides the menu entry.
 
 **Recognising an agency.** An id, a name or an alias, any case: the shell
@@ -2180,9 +2225,10 @@ agency without them reads and is stored exactly as before. Each agency has a `re
 
 | Route | Does |
 |---|---|
-| `GET /admin/people` | `{people: [Person], agencies: [Agency], admins: [id]}`. `people` includes the removed (`removed_at` set). |
+| `GET /admin/people` | `{people: [Person], agencies: [Agency], admins: [id], passwords: bool}`. `people` includes the removed (`removed_at` set). `passwords` is `true` when the provider uses passwords (`local`, `cognito`): the shell then says a person added needs a temporary password from an admin before they can sign in, and shows the claim column. |
 | `POST /admin/people {name, agency, username?}` | `201` + the Person. `agency` is recognised as above (`400` when nothing matches: add the agency first). `username` defaults to `firstname@agency`; its agency must be the recognised id (`400`). `409` when they can already sign in; a removed person is brought back. |
 | `PATCH /admin/people/{id} {name}` | The Person, renamed (the sign-in name stays). `404`. |
+| `POST /admin/people/{id}/close-claim` | Closes an active person's open claim by hand: `claimable` false, `claimed_at` now, `claim_closed_by` the admin. `200` + the Person; `404` "{id} is not on the list." for an unknown or removed id; `409` "{id} has no open claim." when not claimable. |
 | `DELETE /admin/people/{id}` | The Person with `removed_at`. They cannot sign in, and a session they hold is answered `401` at its next request; their documents and decisions stay. `409` for an admin, `404`. |
 | `GET /admin/agencies` | `[Agency]`: every agency in code, then every basic agency (published or not). |
 | `POST /admin/agencies {name, base, accent, aliases?}` | `201` + the Agency, a basic agency as a draft (`published: false`). Its id is the name, lower case, `+`/`&` as "and", letters and digits only, fixed from then on. Unknown keys, a missing field or a colour that is not `#rrggbb` are `400`; `409` when the id, name or an alias is an agency's already. Not on `/agency-looks`, and people cannot be added to it, until published. |
@@ -2195,8 +2241,10 @@ agency without them reads and is stored exactly as before. Each agency has a `re
 | `GET /admin/agencies/{id}/export` | Copy to code, from the published look: `{palette_ts, svg, agency_logos_files, people_rs}` (the `AGENCY_COLOURS` entry and `AGENCY_ALIASES` lines; the cleaned SVG or `null`; the `agency-logos.mjs` `FILES` line or `null`; the `CODE_AGENCIES` tuple, still four fields, and `CODE_ALIASES` lines). The `AGENCY_COLOURS` entry's first line adds `pill: 'base'`, `accentUse: 'line'`, `surface: 'mono'`, `accentInk: '#RRGGBB'` for each switch not the default, e.g. `name: 'ACNE', base: '#000000', accent: '#86BC25', pill: 'base', accentUse: 'line', surface: 'mono',`. `409` for an agency in code or one not published yet. |
 | `GET /agency-looks` | Public (no session). Published looks only, never a draft: basic agencies `{id, name, base, accent, aliases, logo?, pill?, accent_use?, surface?, accent_ink?, rev}` (`logo` the wordmark as a `data:image/svg+xml,` URI) and agencies in code with a published display name `{id, name, rev}` (`rev` as published). Weak `ETag` of the body, `Cache-Control: private, no-cache`, `304` on `If-None-Match`. The shell registers them (`palette.ts` `registerAgencyLooks`) before the sign-in card or the studio shows. |
 
-`Person` is `{id, name?, agency, admin, added_by, added_at, removed_at?}`
-(`added_by` is `roster` for the seed). `Agency` (admin list), basic: `{id,
+`Person` is `{id, name?, agency, admin, added_by, added_at, removed_at?,
+claimable, claimed_at?, claim_ip?, claim_closed_by?}` (`added_by` is `roster`
+for the seed; `claimable` is always sent, `false` when absent from the store; the
+claim fields as above). `Agency` (admin list), basic: `{id,
 kind: "basic", name, aliases, base, accent, wordmark (data: URI | null),
 pill?, accent_use?, surface?, accent_ink?, published, draft: {name, aliases,
 base, accent, wordmark, pill?, accent_use?, surface?, accent_ink?} | null, people, rev,
@@ -2205,6 +2253,11 @@ added_by, added_at, changed_by, changed_at, published_by, published_at}`, where
 "code", name, code_name, aliases, draft: {name} | null, people, rev,
 changed_by, changed_at, published_by, published_at}`. `GET /admin/people`'s
 `agencies` are the same rows.
+
+The one-time claim marking is recorded in `_people/claims-opened`, beside
+`people.json` (a `claims_opened_at` in `people.json`, if present, is never relied
+on). Every claim field of a Person is additive with a default, so a store
+written before them reads unchanged.
 
 In `people.json`, a basic agency (`agencies[]`) adds to `{id, name, base,
 accent, aliases}`: `wordmark: {file, bytes} | null`, the style switches when

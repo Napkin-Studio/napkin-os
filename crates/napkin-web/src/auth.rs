@@ -20,14 +20,34 @@
 //!   the person is who they type, so every sign-in is logged with its source
 //!   IP; see features/no-password-sign-in.clan.
 //!
+//! A password provider may keep the People list as a gate ([`Gate`],
+//! features/uat-password-sign-in.clan): then a name must be active on the list
+//! as well as hold a password. A name that is not is refused with the same
+//! words as a wrong password, and the provider is not asked, so the answer
+//! says nothing about who exists. The name shown is the list's; a person
+//! removed from the People page is signed out at their next request.
+//!
+//! The claim: the people on the list when passwords were turned on, but the
+//! people admins, are flagged once ([`crate::people::People::open_claims`]). Such a person may
+//! sign in once with a blank password: the server signs in for them with a
+//! temporary password derived from the claim secret ([`claim_password`]),
+//! which an admin gave their account, and only the choose-your-password step
+//! may follow. Their first proven sign-in, or an admin, closes the claim.
+//! Refused attempts are counted ([`Limiter`]): ten in fifteen minutes for
+//! one account from one address, fifty for one address, and the next is
+//! answered 429.
+//!
 //! A signed-in person carries a session cookie: their account and its expiry,
 //! signed with the server's secret (HMAC-SHA256). It is stateless, so any of
 //! several servers behind a load balancer reads it, and nothing is stored.
+//! It is marked `pw` when a password proved it; a password server takes only
+//! marked cookies, so a roster-era cookie is no session after the switch
+//! (the roster takes both, so a rollback keeps people in).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine as _;
@@ -35,7 +55,17 @@ use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
+use crate::people::People;
+
 pub const SESSION_COOKIE: &str = "napkin_session";
+/// The one answer to a wrong password, a name not on the list and a claim
+/// that cannot be made: byte for byte the same, so it tells nobody who exists.
+pub const NO_MATCH: &str = "That name and password do not match.";
+/// A Cognito temporary password past its seven days.
+pub const TEMPORARY_EXPIRED: &str =
+    "Your temporary password has run out. Ask your studio admin for a new one.";
+/// The answer once [`Limiter`] has counted too many tries.
+pub const TOO_MANY: &str = "Too many tries. Wait a few minutes and try again.";
 /// How long a sign-in lasts.
 pub const SESSION_SECS: u64 = 7 * 24 * 3600;
 
@@ -95,37 +125,302 @@ impl Provider {
         !matches!(self, Provider::Roster(_))
     }
 
-    /// Whether a signed-in session still stands: under the roster, a person
-    /// removed from the People page is signed out at their next request.
+    /// The People list a password provider keeps as its gate.
+    fn gate(&self) -> Option<&Gate> {
+        match self {
+            Provider::Local(l) => l.gate.as_ref(),
+            Provider::Cognito(c) => c.gate.as_ref(),
+            Provider::Roster(_) => None,
+        }
+    }
+
+    /// The people store behind sign-in, for the People routes: the roster's
+    /// own, or the list a password provider keeps. None without one.
+    pub fn people(&self) -> Option<&People> {
+        match self {
+            Provider::Roster(r) => Some(r.people()),
+            _ => self.gate().map(|g| &*g.people),
+        }
+    }
+
+    /// Whether a blank password can claim an account here: the list is kept
+    /// and the claim secret is set.
+    pub fn takes_claims(&self) -> bool {
+        self.gate().is_some_and(|g| g.claim_secret.is_some())
+    }
+
+    /// The count of refused and blank tries, where there are passwords.
+    pub fn limiter(&self) -> Option<&Limiter> {
+        match self {
+            Provider::Local(l) => Some(&l.limiter),
+            Provider::Cognito(c) => Some(&c.limiter),
+            Provider::Roster(_) => None,
+        }
+    }
+
+    /// Whether a signed-in session still stands: a person removed from the
+    /// People page is signed out at their next request, under the roster and
+    /// wherever a password provider keeps the list.
     pub fn still_allowed(&self, username: &str) -> bool {
         match self {
             Provider::Roster(r) => r.people.active(username).is_some(),
-            _ => true,
+            _ => match self.gate() {
+                Some(g) => g.people.active(username).is_some(),
+                None => true,
+            },
         }
     }
 
-    pub async fn sign_in(&self, username: &str, password: &str) -> SignIn {
+    /// The password provider itself, without the gate.
+    async fn ask(&self, username: &str, password: &str) -> SignIn {
+        match self {
+            Provider::Local(l) => l.sign_in(username, password),
+            Provider::Cognito(c) => c.sign_in(username, password).await,
+            Provider::Roster(r) => r.sign_in(username),
+        }
+    }
+
+    /// `ip` is the client the sign-in log names; a claim closed by this
+    /// sign-in records it.
+    pub async fn sign_in(&self, username: &str, password: &str, ip: &str) -> SignIn {
         let Some((username, _)) = Account::parse_username(username) else {
             return SignIn::Refused("Use your user name and your agency's name.".into());
         };
-        match self {
-            Provider::Local(l) => l.sign_in(&username, password),
-            Provider::Cognito(c) => c.sign_in(&username, password).await,
-            Provider::Roster(r) => r.sign_in(&username),
+        if let Provider::Roster(r) = self {
+            return r.sign_in(&username);
         }
+        let Some(gate) = self.gate() else {
+            return self.ask(&username, password).await;
+        };
+        // not on the list: the provider is not asked
+        let Some(person) = gate.people.active(&username) else {
+            return no_match();
+        };
+        let out = if password.is_empty() {
+            // the claim: only the choose-your-password step may follow
+            let Some(temporary) = gate.temporary(&person) else {
+                return no_match();
+            };
+            match self.ask(&username, &temporary).await {
+                SignIn::NewPassword { session } => SignIn::NewPassword { session },
+                _ => return no_match(),
+            }
+        } else {
+            self.ask(&username, password).await
+        };
+        gate.finish(out, ip)
     }
 
-    pub async fn new_password(&self, username: &str, session: &str, new: &str) -> SignIn {
+    pub async fn new_password(&self, username: &str, session: &str, new: &str, ip: &str) -> SignIn {
         let Some((username, _)) = Account::parse_username(username) else {
             return SignIn::Refused("Use your sign-in name, like name@agency.".into());
         };
         if let Some(why) = weak(new) {
             return SignIn::Refused(why.into());
         }
-        match self {
+        if let Some(gate) = self.gate() {
+            if gate.people.active(&username).is_none() {
+                return no_match();
+            }
+        }
+        let out = match self {
             Provider::Local(l) => l.new_password(&username, session, new),
             Provider::Cognito(c) => c.new_password(&username, session, new).await,
             Provider::Roster(_) => SignIn::Refused("This studio has no passwords.".into()),
+        };
+        match self.gate() {
+            Some(gate) => gate.finish(out, ip),
+            None => out,
+        }
+    }
+}
+
+fn no_match() -> SignIn {
+    SignIn::Refused(NO_MATCH.into())
+}
+
+// ── the People list as a gate, and the claim ────────────────────────────────
+
+/// The People list a password provider keeps (`NAPKIN_AUTH_ROSTER` under
+/// `NAPKIN_AUTH=local|cognito`), and the claim secret when one is set.
+pub struct Gate {
+    people: Arc<People>,
+    claim_secret: Option<Vec<u8>>,
+}
+
+impl Gate {
+    pub fn new(people: Arc<People>) -> Self {
+        Self {
+            people,
+            claim_secret: None,
+        }
+    }
+
+    /// The claim secret (`NAPKIN_CLAIM_SECRET`): without it, a blank password
+    /// claims nothing.
+    pub fn claims(mut self, secret: &[u8]) -> Self {
+        self.claim_secret = Some(secret.to_vec());
+        self
+    }
+
+    /// The temporary password a flagged person's blank sign-in uses.
+    fn temporary(&self, person: &crate::people::PersonRec) -> Option<String> {
+        let secret = self.claim_secret.as_deref()?;
+        if !person.claimable {
+            return None;
+        }
+        Some(claim_password(secret, &person.id))
+    }
+
+    /// After the provider: a proven sign-in must still be on the list, takes
+    /// the list's name, and closes the person's claim if one was open.
+    fn finish(&self, out: SignIn, ip: &str) -> SignIn {
+        let SignIn::Done(mut account) = out else {
+            return out;
+        };
+        let Some(person) = self.people.active(&account.username) else {
+            return no_match();
+        };
+        if person.name.is_some() {
+            account.name = person.name.clone();
+        }
+        if person.claimable {
+            if let Err(e) = self.people.claimed(&account.username, ip) {
+                tracing::error!(target: "napkin_web::people", account = %account.username, error = ?e, "the claim could not be closed");
+            }
+        }
+        SignIn::Done(account)
+    }
+}
+
+/// The temporary password a claim signs in with: `Napkin-` and the first 16
+/// lower-case hex characters of HMAC-SHA256(secret, the lower-case handle),
+/// then `7` (24 characters; a letter and a number, as the pool asks).
+/// `infra/scripts/create-users.sh` makes the same one with openssl.
+pub fn claim_password(secret: &[u8], handle: &str) -> String {
+    let mut m = Hmac::<Sha256>::new_from_slice(secret).expect("any key length");
+    m.update(handle.trim().to_lowercase().as_bytes());
+    let digest = m.finalize().into_bytes();
+    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("Napkin-{hex}7")
+}
+
+// ── counting tries ──────────────────────────────────────────────────────────
+
+/// Refused tries one account may have from one address in [`TRY_WINDOW`].
+pub const TRY_LIMIT: usize = 10;
+/// Refused tries one address may have in [`TRY_WINDOW`], whatever the names.
+pub const IP_LIMIT: usize = 50;
+pub const TRY_WINDOW: Duration = Duration::from_secs(15 * 60);
+/// The most names and addresses kept; past it the oldest go.
+const MAX_KEYS: usize = 10_000;
+/// How often old tries are swept out.
+const PRUNE_EVERY: Duration = Duration::from_secs(60);
+/// Longer names and addresses are cut to this before they are kept.
+const KEY_MAX: usize = 120;
+
+/// Refused sign-in tries, in this server's memory (each task behind the load
+/// balancer counts its own): per account and address together, so nobody can
+/// lock someone else out from elsewhere, and per address, more loosely. A
+/// blank password that reaches the choose-your-password step is not refused.
+#[derive(Default)]
+pub struct Limiter {
+    tries: Mutex<Tries>,
+}
+
+#[derive(Default)]
+struct Tries {
+    by_key: HashMap<String, Vec<Instant>>,
+    pruned: Option<Instant>,
+}
+
+impl Tries {
+    /// Sweep out tries older than the window, at most once a [`PRUNE_EVERY`].
+    fn prune(&mut self) {
+        let due = match self.pruned {
+            Some(at) => at.elapsed() >= PRUNE_EVERY,
+            None => true,
+        };
+        if due {
+            self.pruned = Some(Instant::now());
+            self.by_key.retain(|_, v| {
+                v.retain(|at| at.elapsed() < TRY_WINDOW);
+                !v.is_empty()
+            });
+        }
+    }
+
+    /// The recent tries under `key`.
+    fn count(&mut self, key: &str) -> usize {
+        match self.by_key.get_mut(key) {
+            Some(v) => {
+                v.retain(|at| at.elapsed() < TRY_WINDOW);
+                v.len()
+            }
+            None => 0,
+        }
+    }
+
+    fn push(&mut self, key: String) {
+        if !self.by_key.contains_key(&key) && self.by_key.len() >= MAX_KEYS {
+            // full: the key whose last try is oldest goes
+            let oldest = self
+                .by_key
+                .iter()
+                .min_by_key(|(_, v)| v.last().copied())
+                .map(|(k, _)| k.clone());
+            if let Some(k) = oldest {
+                self.by_key.remove(&k);
+            }
+        }
+        self.by_key.entry(key).or_default().push(Instant::now());
+    }
+}
+
+fn cut(s: &str) -> &str {
+    match s.char_indices().nth(KEY_MAX) {
+        Some((i, _)) => &s[..i],
+        None => s,
+    }
+}
+
+impl Limiter {
+    /// The account-and-address key; None for a name that is not `user@agency`.
+    fn pair(account: &str, ip: &str) -> Option<String> {
+        let (account, _) = Account::parse_username(cut(account))?;
+        Some(format!("pair:{account} {}", cut(ip)))
+    }
+
+    fn ip(ip: &str) -> String {
+        format!("ip:{}", cut(ip))
+    }
+
+    /// Whether this account from this address, or this address, has used up its tries.
+    pub fn blocked(&self, account: &str, ip: &str) -> bool {
+        let mut t = self.tries.lock().unwrap();
+        t.prune();
+        if let Some(k) = Self::pair(account, ip) {
+            if t.count(&k) >= TRY_LIMIT {
+                return true;
+            }
+        }
+        t.count(&Self::ip(ip)) >= IP_LIMIT
+    }
+
+    /// One refused try.
+    pub fn failed(&self, account: &str, ip: &str) {
+        let mut t = self.tries.lock().unwrap();
+        t.prune();
+        if let Some(k) = Self::pair(account, ip) {
+            t.push(k);
+        }
+        t.push(Self::ip(ip));
+    }
+
+    /// A sign-in that went through clears this account's tries from this address.
+    pub fn succeeded(&self, account: &str, ip: &str) {
+        if let Some(k) = Self::pair(account, ip) {
+            self.tries.lock().unwrap().by_key.remove(&k);
         }
     }
 }
@@ -154,6 +449,9 @@ struct Claims {
     #[serde(flatten)]
     account: Account,
     exp: u64,
+    /// A password proved this sign-in (absent in a cookie from before the mark: false).
+    #[serde(default)]
+    pw: bool,
 }
 
 fn now() -> u64 {
@@ -181,24 +479,28 @@ impl Sessions {
         B64.encode(m.finalize().into_bytes())
     }
 
-    pub fn issue(&self, account: &Account) -> String {
+    /// A cookie for `account`; `proven` when a password proved the sign-in
+    /// (the provider uses passwords).
+    pub fn issue(&self, account: &Account, proven: bool) -> String {
         let claims = Claims {
             account: account.clone(),
             exp: now() + SESSION_SECS,
+            pw: proven,
         };
         let body = B64.encode(serde_json::to_vec(&claims).unwrap_or_default());
         let sig = self.mac(&body);
         format!("{body}.{sig}")
     }
 
-    /// The account a cookie names, when its signature holds and it has not run out.
-    pub fn read(&self, cookie: &str) -> Option<Account> {
+    /// The account a cookie names, and whether a password proved it, when its
+    /// signature holds and it has not run out.
+    pub fn read(&self, cookie: &str) -> Option<(Account, bool)> {
         let (body, sig) = cookie.split_once('.')?;
         let mut m = Hmac::<Sha256>::new_from_slice(&self.key).ok()?;
         m.update(body.as_bytes());
         m.verify_slice(&B64.decode(sig).ok()?).ok()?;
         let claims: Claims = serde_json::from_slice(&B64.decode(body).ok()?).ok()?;
-        (claims.exp > now()).then_some(claims.account)
+        (claims.exp > now()).then_some((claims.account, claims.pw))
     }
 }
 
@@ -209,6 +511,8 @@ impl Sessions {
 pub struct Local {
     path: PathBuf,
     lock: Mutex<()>,
+    gate: Option<Gate>,
+    limiter: Limiter,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -250,7 +554,15 @@ impl Local {
         Self {
             path,
             lock: Mutex::new(()),
+            gate: None,
+            limiter: Limiter::default(),
         }
+    }
+
+    /// Keep the People list as the gate.
+    pub fn listed(mut self, gate: Gate) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     fn load(&self) -> BTreeMap<String, LocalUser> {
@@ -313,7 +625,7 @@ impl Local {
                     SignIn::Done(Self::account(username, user))
                 }
             }
-            _ => SignIn::Refused("That name and password do not match.".into()),
+            _ => no_match(),
         }
     }
 
@@ -321,7 +633,7 @@ impl Local {
         let _g = self.lock.lock().unwrap();
         let mut users = self.load();
         let Some(user) = users.get_mut(username) else {
-            return SignIn::Refused("That name and password do not match.".into());
+            return no_match();
         };
         if !user.must_change || user.challenge.as_deref() != Some(session) {
             return SignIn::Refused("Sign in again with your temporary password.".into());
@@ -379,12 +691,14 @@ impl Roster {
 }
 
 /// Where a request came from, for the sign-in log: the client the load
-/// balancer saw (the first `X-Forwarded-For` entry), else `direct`.
+/// balancer saw, else `direct`. The load balancer appends the peer it saw to
+/// `X-Forwarded-For`, so that is the right-most entry; the ones before it are
+/// whatever the caller sent.
 pub fn client_ip(headers: &axum::http::HeaderMap) -> String {
     headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
+        .and_then(|v| v.rsplit(',').next())
         .map(|ip| ip.trim().to_string())
         .filter(|ip| !ip.is_empty())
         .unwrap_or_else(|| "direct".into())
@@ -400,6 +714,8 @@ pub struct Cognito {
     endpoint: String,
     client_id: String,
     http: reqwest::Client,
+    gate: Option<Gate>,
+    limiter: Limiter,
 }
 
 impl Cognito {
@@ -411,7 +727,15 @@ impl Cognito {
                 .timeout(std::time::Duration::from_secs(15))
                 .build()
                 .unwrap_or_default(),
+            gate: None,
+            limiter: Limiter::default(),
         }
+    }
+
+    /// Keep the People list as the gate.
+    pub fn listed(mut self, gate: Gate) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     async fn call(
@@ -447,10 +771,12 @@ impl Cognito {
     }
 
     fn refused((kind, msg): (String, String)) -> SignIn {
+        // Cognito: "Temporary password has expired and must be reset by an administrator."
+        let lower = msg.to_ascii_lowercase();
+        let expired = lower.contains("temporary password has expired");
         SignIn::Refused(match kind.as_str() {
-            "NotAuthorizedException" | "UserNotFoundException" => {
-                "That name and password do not match.".into()
-            }
+            "NotAuthorizedException" if expired => TEMPORARY_EXPIRED.into(),
+            "NotAuthorizedException" | "UserNotFoundException" => NO_MATCH.into(),
             "InvalidPasswordException" => format!("That password is not allowed: {msg}"),
             "PasswordResetRequiredException" => "Your password has to be reset by an admin.".into(),
             "TooManyRequestsException" | "LimitExceededException" => {
@@ -550,8 +876,8 @@ mod tests {
             agency: "napkin".into(),
             name: Some("Shrey".into()),
         };
-        let c = s.issue(&a);
-        assert_eq!(s.read(&c), Some(a.clone()));
+        let c = s.issue(&a, true);
+        assert_eq!(s.read(&c), Some((a.clone(), true)));
         // a cookie edited to name someone else fails its signature
         let (body, sig) = c.split_once('.').unwrap();
         let mut forged: serde_json::Value =
@@ -651,11 +977,12 @@ mod tests {
         let p = Provider::Roster(Roster::open(dir.path().join("_people"), &path).unwrap());
         assert!(!p.uses_passwords());
         assert!(matches!(
-            p.sign_in(" Engineer@Napkin ", "").await,
+            p.sign_in(" Engineer@Napkin ", "", "direct").await,
             SignIn::Done(_)
         ));
         assert!(matches!(
-            p.new_password("engineer@napkin", "x", "Whatever-123").await,
+            p.new_password("engineer@napkin", "x", "Whatever-123", "direct")
+                .await,
             SignIn::Refused(_)
         ));
     }
@@ -664,8 +991,17 @@ mod tests {
     fn the_sign_in_log_names_the_client_the_load_balancer_saw() {
         let mut h = axum::http::HeaderMap::new();
         assert_eq!(client_ip(&h), "direct");
-        h.insert("x-forwarded-for", "203.0.113.7, 10.0.1.5".parse().unwrap());
+        h.insert("x-forwarded-for", "203.0.113.7".parse().unwrap());
         assert_eq!(client_ip(&h), "203.0.113.7");
+        // the load balancer appends the peer it saw; what the caller sent comes before
+        h.insert("x-forwarded-for", "10.0.1.5, 203.0.113.7".parse().unwrap());
+        assert_eq!(client_ip(&h), "203.0.113.7");
+        h.insert("x-forwarded-for", "1.2.3.4, 203.0.113.7".parse().unwrap());
+        assert_eq!(
+            client_ip(&h),
+            "203.0.113.7",
+            "a spoofed first entry is not the client"
+        );
     }
 
     #[test]
@@ -673,5 +1009,249 @@ mod tests {
         assert!(weak("short1").is_some());
         assert!(weak("onlyletterslong").is_some());
         assert!(weak("letters-and-1-number").is_none());
+    }
+
+    // ── the list as a gate, the claim, the cookie mark ──────────────────────
+
+    const SECRET: &[u8] = b"test-claim-secret-not-real";
+
+    fn account(username: &str) -> Account {
+        let (u, agency) = Account::parse_username(username).unwrap();
+        Account {
+            username: u,
+            agency,
+            name: None,
+        }
+    }
+
+    /// A store seeded with engineer@napkin (Shrey Listed) and ann@napkin, and
+    /// the path of a Local accounts file.
+    fn listed(dir: &std::path::Path) -> (Arc<People>, PathBuf) {
+        let seed = dir.join("accounts.tsv");
+        std::fs::write(&seed, "engineer@napkin\tShrey Listed\nann@napkin\tAnn\n").unwrap();
+        let people = Arc::new(People::open(dir.join("_people"), &seed).unwrap());
+        (people, dir.join("users.json"))
+    }
+
+    /// Through the first sign-in with `temporary` to a cookie-worthy `Done`.
+    async fn settle(p: &Provider, username: &str, temporary: &str, own: &str) -> SignIn {
+        let session = match p.sign_in(username, temporary, "direct").await {
+            SignIn::NewPassword { session } => session,
+            other => return other,
+        };
+        p.new_password(username, &session, own, "direct").await
+    }
+
+    fn refused_with(out: &SignIn) -> &str {
+        match out {
+            SignIn::Refused(why) => why,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_password_provider_with_the_list_lets_in_only_the_people_on_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (people, users) = listed(dir.path());
+        let l = Local::new(users.clone());
+        l.add("engineer@napkin", "Temporary-1234", Some("Shrey"))
+            .unwrap();
+        l.add("ann@napkin", "Temporary-5678", None).unwrap();
+        l.add("visitor@napkin", "Visitor-123", None).unwrap();
+        let p = Provider::Local(l.listed(Gate::new(people.clone())));
+        assert!(p.uses_passwords());
+        assert!(p.people().is_some());
+        assert!(!p.takes_claims());
+
+        // on the list: in, under the list's name
+        match settle(&p, "engineer@napkin", "Temporary-1234", "MyOwnPassword9").await {
+            SignIn::Done(a) => assert_eq!(a.name.as_deref(), Some("Shrey Listed")),
+            other => panic!("{other:?}"),
+        }
+        assert!(p.still_allowed("engineer@napkin"));
+
+        // an account not on the list: the generic words, and the provider is not asked
+        let out = p.sign_in("visitor@napkin", "Visitor-123", "direct").await;
+        assert_eq!(refused_with(&out), NO_MATCH);
+        let kept = Local::new(users.clone()).load();
+        assert!(kept["visitor@napkin"].challenge.is_none());
+        assert!(!p.still_allowed("visitor@napkin"));
+
+        // removed: the session stops, and the right password is refused
+        assert!(matches!(
+            settle(&p, "ann@napkin", "Temporary-5678", "AnnsOwnPassword1").await,
+            SignIn::Done(_)
+        ));
+        people.remove("engineer@napkin", "ann@napkin").unwrap();
+        assert!(!p.still_allowed("ann@napkin"));
+        let out = p.sign_in("ann@napkin", "AnnsOwnPassword1", "direct").await;
+        assert_eq!(refused_with(&out), NO_MATCH);
+
+        // without the list, as before: no store, every session stands
+        let bare = Provider::Local(Local::new(users));
+        assert!(bare.people().is_none());
+        assert!(bare.still_allowed("anyone@anywhere"));
+        assert!(bare.limiter().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_flagged_person_claims_their_account_once_with_a_blank_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let (people, users) = listed(dir.path());
+        assert_eq!(people.open_claims(), Ok(1), "not the admin");
+        let l = Local::new(users.clone());
+        l.add("ann@napkin", &claim_password(SECRET, "ann@napkin"), None)
+            .unwrap();
+        let p = Provider::Local(l.listed(Gate::new(people.clone()).claims(SECRET)));
+        assert!(p.takes_claims());
+
+        let session = match p.sign_in("ann@napkin", "", "203.0.113.7").await {
+            SignIn::NewPassword { session } => session,
+            other => panic!("expected the new-password step, got {other:?}"),
+        };
+        assert!(
+            people.active("ann@napkin").unwrap().claimable,
+            "not before Done"
+        );
+        match p
+            .new_password("ann@napkin", &session, "AnnsOwnPassword1", "203.0.113.7")
+            .await
+        {
+            SignIn::Done(a) => assert_eq!(a.name.as_deref(), Some("Ann")),
+            other => panic!("{other:?}"),
+        }
+        let ann = people.active("ann@napkin").unwrap();
+        assert!(!ann.claimable);
+        assert!(ann.claimed_at.is_some());
+        assert_eq!(ann.claim_ip.as_deref(), Some("203.0.113.7"));
+
+        // once only
+        let out = p.sign_in("ann@napkin", "", "203.0.113.7").await;
+        assert_eq!(refused_with(&out), NO_MATCH);
+        assert!(matches!(
+            p.sign_in("ann@napkin", "AnnsOwnPassword1", "direct").await,
+            SignIn::Done(_)
+        ));
+        // the admin is never flagged: the same words
+        let out = p.sign_in("engineer@napkin", "", "direct").await;
+        assert_eq!(refused_with(&out), NO_MATCH);
+    }
+
+    #[tokio::test]
+    async fn a_proven_password_sign_in_closes_an_open_claim() {
+        let dir = tempfile::tempdir().unwrap();
+        let (people, users) = listed(dir.path());
+        people.open_claims().unwrap();
+        let l = Local::new(users);
+        l.add("ann@napkin", "Temporary-5678", None).unwrap();
+        let p = Provider::Local(l.listed(Gate::new(people.clone()).claims(SECRET)));
+        assert!(matches!(
+            settle(&p, "ann@napkin", "Temporary-5678", "AnnsOwnPassword1").await,
+            SignIn::Done(_)
+        ));
+        let ann = people.active("ann@napkin").unwrap();
+        assert!(!ann.claimable);
+        assert_eq!(ann.claim_ip.as_deref(), Some("direct"));
+    }
+
+    #[test]
+    fn the_claim_password_is_the_fixed_vector() {
+        let want = "Napkin-daa8bdb1a95430517";
+        assert_eq!(claim_password(SECRET, "mock@napkin"), want);
+        assert_eq!(claim_password(SECRET, "Mock@Napkin"), want);
+        assert_eq!(claim_password(SECRET, " mock@napkin "), want);
+        assert_eq!(want.len(), 24);
+        assert!(weak(want).is_none(), "the pool's rule takes it");
+        assert_ne!(claim_password(b"another-secret", "mock@napkin"), want);
+    }
+
+    #[test]
+    fn the_cookie_is_marked_when_a_password_proved_it() {
+        let s = Sessions::new(&[7u8; 32]).unwrap();
+        let a = account("engineer@napkin");
+        assert_eq!(s.read(&s.issue(&a, true)), Some((a.clone(), true)));
+        assert_eq!(s.read(&s.issue(&a, false)), Some((a.clone(), false)));
+        let signed = |claims: serde_json::Value| {
+            let body = B64.encode(serde_json::to_vec(&claims).unwrap());
+            let sig = s.mac(&body);
+            format!("{body}.{sig}")
+        };
+        // a cookie from before the mark reads as unproven
+        let old = signed(serde_json::json!({
+            "username": "engineer@napkin", "agency": "napkin", "exp": now() + 60,
+        }));
+        assert_eq!(s.read(&old), Some((a.clone(), false)));
+        // a field this build does not know still reads (a newer cookie after a rollback)
+        let newer = signed(serde_json::json!({
+            "username": "engineer@napkin", "agency": "napkin", "exp": now() + 60,
+            "pw": true, "later": "ignored",
+        }));
+        assert_eq!(s.read(&newer), Some((a, true)));
+    }
+
+    #[test]
+    fn an_expired_temporary_password_says_so() {
+        let out = Cognito::refused((
+            "NotAuthorizedException".into(),
+            "Temporary password has expired and must be reset by an administrator.".into(),
+        ));
+        assert_eq!(refused_with(&out), TEMPORARY_EXPIRED);
+        let out = Cognito::refused((
+            "NotAuthorizedException".into(),
+            "Incorrect username or password.".into(),
+        ));
+        assert_eq!(refused_with(&out), NO_MATCH);
+        let out = Cognito::refused(("UserNotFoundException".into(), String::new()));
+        assert_eq!(refused_with(&out), NO_MATCH);
+    }
+
+    #[test]
+    fn ten_refused_tries_block_that_account_from_that_address_only() {
+        let l = Limiter::default();
+        let (ann, here, there) = ("ann@napkin", "203.0.113.7", "198.51.100.1");
+        for _ in 0..TRY_LIMIT - 1 {
+            l.failed(ann, here);
+        }
+        assert!(!l.blocked(ann, here));
+        l.failed(ann, here);
+        assert!(l.blocked(ann, here));
+        assert!(l.blocked(" Ann@Napkin ", here), "the name as parsed");
+        // nobody locks ann out from elsewhere, nor others out from here
+        assert!(!l.blocked(ann, there));
+        assert!(!l.blocked("someone@napkin", here));
+        // a sign-in that went through clears the pair
+        l.succeeded(ann, here);
+        assert!(!l.blocked(ann, here));
+    }
+
+    #[test]
+    fn an_address_has_a_looser_ceiling_whatever_the_names() {
+        let l = Limiter::default();
+        let here = "203.0.113.7";
+        for i in 0..IP_LIMIT {
+            let who = format!("person{i}@napkin");
+            assert!(!l.blocked(&who, here), "{who}");
+            l.failed(&who, here);
+        }
+        assert!(l.blocked("fresh@napkin", here));
+        assert!(!l.blocked("fresh@napkin", "198.51.100.1"));
+        // a name that is not user@agency is not kept, but still counts for the address
+        let l = Limiter::default();
+        l.failed("not a name", here);
+        assert_eq!(l.tries.lock().unwrap().by_key.len(), 1);
+    }
+
+    #[test]
+    fn the_count_keeps_at_most_ten_thousand_names_and_addresses() {
+        let l = Limiter::default();
+        for i in 0..MAX_KEYS + 50 {
+            l.failed("not a name", &format!("10.0.{}.{}", i / 256, i % 256));
+        }
+        assert!(l.tries.lock().unwrap().by_key.len() <= MAX_KEYS);
+        // a long address is cut before it is kept
+        let l = Limiter::default();
+        l.failed("not a name", &"9".repeat(1000));
+        let t = l.tries.lock().unwrap();
+        assert!(t.by_key.keys().all(|k| k.len() <= KEY_MAX + 3));
     }
 }

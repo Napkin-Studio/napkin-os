@@ -24,7 +24,8 @@ resource "aws_cognito_user_pool" "studio" {
 
   admin_create_user_config {
     allow_admin_create_user_only = true
-    # the temporary password an admin hands over stays good for a week
+    # the temporary password an admin hands over stays good for a week by
+    # default (temporary_password_validity_days; UAT keeps 90)
   }
 
   password_policy {
@@ -33,7 +34,7 @@ resource "aws_cognito_user_pool" "studio" {
     require_uppercase                = false
     require_numbers                  = true
     require_symbols                  = false
-    temporary_password_validity_days = 7
+    temporary_password_validity_days = var.temporary_password_validity_days
   }
 
   # the person's display name (`Laurance`), shown in the studio
@@ -93,4 +94,29 @@ resource "aws_secretsmanager_secret" "session" {
 resource "aws_secretsmanager_secret_version" "session" {
   secret_id     = aws_secretsmanager_secret.session.id
   secret_string = random_password.session.result
+}
+
+# The claim secret (features/uat-password-sign-in.clan): people already on the
+# People list when passwords were turned on sign in once with a blank password.
+# napkin-web then signs in to the pool with a temporary password derived from
+# this secret and the handle (HMAC-SHA256), and Cognito asks for their own.
+# scripts/create-users.sh --claim makes those accounts with the same derivation.
+# Only for a stack that keeps the People list under cognito (claim_secret).
+resource "random_password" "claim" {
+  count   = var.claim_secret ? 1 : 0
+  length  = 48
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "claim" {
+  count       = var.claim_secret ? 1 : 0
+  name        = "${var.name}/web/claim-secret"
+  description = "Derives the first-sign-in temporary passwords (NAPKIN_CLAIM_SECRET)"
+  kms_key_id  = var.kms_key_arn
+}
+
+resource "aws_secretsmanager_secret_version" "claim" {
+  count         = var.claim_secret ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.claim[0].id
+  secret_string = random_password.claim[0].result
 }

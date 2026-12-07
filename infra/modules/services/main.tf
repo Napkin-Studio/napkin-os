@@ -98,7 +98,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns)
+    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns)
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -470,9 +470,15 @@ locals {
     { name = "NAPKIN_COGNITO_REGION", value = var.region },
     { name = "NAPKIN_COGNITO_CLIENT_ID", value = var.cognito_client_id },
   ]
+  # Passwords with the People list kept as the gate: the same roster file seeds
+  # the list once (features/uat-password-sign-in.clan). Empty unless asked for.
+  web_people_list = var.web_auth == "cognito" && var.web_people_list
+  web_people_env  = local.web_people_list ? [{ name = "NAPKIN_AUTH_ROSTER", value = "/srv/napkin/accounts.tsv" }] : []
+  web_claim       = local.web_people_list # known at plan; claim_secret_arn is required with the list
   web_environment = concat(
     [{ name = "PORT", value = "8080" }],
     local.web_auth_env,
+    local.web_people_env,
     [
       { name = "NAPKIN_PROXY_MIDDLEWARE_URL", value = local.mw_url },
       { name = "NAPKIN_AGENT_CAP", value = "400" }, # task submissions per agency per server start (meter.rs)
@@ -488,8 +494,11 @@ locals {
   )
   production             = var.production_relay_url != ""
   production_secret_arns = local.production ? [var.production_relay_secret_arn, var.production_service_key_arn] : []
+  claim_secret_arns      = local.web_claim ? [var.claim_secret_arn] : []
   web_secrets = concat(
     [{ name = "NAPKIN_SESSION_SECRET", valueFrom = var.session_secret_arn }],
+    # derives the first-sign-in temporary passwords of people already on the list
+    local.web_claim ? [{ name = "NAPKIN_CLAIM_SECRET", valueFrom = var.claim_secret_arn }] : [],
     # the key napkin-web signs the Deck's read-only picture pass with (X-Napkin-Identity, aud assets)
     local.production ? [{ name = "NAPKIN_PRODUCTION_RELAY_SECRET", valueFrom = var.production_relay_secret_arn }] : [],
     # napkin-web's credential for every other relay call: bearer plus the signed user claim

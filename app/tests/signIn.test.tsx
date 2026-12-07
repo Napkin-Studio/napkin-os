@@ -6,6 +6,7 @@
 // when the server has passwords (features/no-password-sign-in.clan).
 
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -13,8 +14,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { SignIn } from '../src/shell/SignIn.tsx'
 import { accountName, isAccountName } from '../src/shell/accountName.ts'
 
-const render = (asksPassword: boolean) =>
-  renderToStaticMarkup(createElement(SignIn, { asksPassword, onDone: () => {} }))
+const render = (asksPassword: boolean, claims?: boolean) =>
+  renderToStaticMarkup(createElement(SignIn, { asksPassword, ...(claims === undefined ? {} : { claims }), onDone: () => {} }))
 
 test('a roster studio asks for one name, name@agency, and no password', () => {
   const html = render(false)
@@ -29,6 +30,25 @@ test('a studio with passwords still asks for one', () => {
   assert.match(html, /name="username"/)
   assert.match(html, /type="password"/)
   assert.equal((html.match(/<input/g) || []).length, 2, 'name and password')
+})
+
+test('a studio with passwords lets the first sign-in go with a blank password, and says so', () => {
+  const html = render(true, true)
+  assert.match(html, /First time\? Leave the password blank\./)
+  assert.doesNotMatch(html, /name="password"[^>]*(required|minlength)/i)
+  assert.doesNotMatch(render(false), /Leave the password blank/)
+  assert.doesNotMatch(render(false, true), /Leave the password blank/)
+  // the hint shows only when the 401 says claims; the password field shows either way
+  for (const h of [render(true, false), render(true)]) {
+    assert.match(h, /type="password"/)
+    assert.doesNotMatch(h, /Leave the password blank/)
+  }
+  // the guard that refused an empty password is gone from the first sign-in
+  // the test runs bundled from a temporary folder (tests/run.mjs): find app/ by its package.json
+  let root = new URL('.', import.meta.url)
+  while (!existsSync(new URL('package.json', root))) root = new URL('..', root)
+  const src = readFileSync(new URL('src/shell/SignIn.tsx', root), 'utf8')
+  assert.doesNotMatch(src, /Enter your password\./)
 })
 
 test('the account name is name@agency, trimmed and lower case', () => {
