@@ -246,8 +246,8 @@ describe('the line on a relaid size reads and keeps off the kept layers (UAT 202
     expect(line.colour).toBe('#1F3B2D') // the brand's dark, not its white
     expect(contrast(line.colour!, CREAM)).toBeGreaterThanOrEqual(CONTRAST_MIN)
     const box = px(line.box)
-    expect(hit(box, placed.layers[L('0PK')].box)).toBe(false)
-    expect(hit(box, placed.layers[L('0MK')].box)).toBe(false)
+    expect(hit(box, placed.layers[L('0PK')].box!)).toBe(false)
+    expect(hit(box, placed.layers[L('0MK')].box!)).toBe(false)
     expect(box.x).toBeGreaterThan(71)
     expect(box.x + box.w).toBeLessThan(560)
     expect(line.sizeFrac! * 90).toBeLessThanOrEqual((box.h / 1.18) * 0.72 + 1e-6) // shrunk to its box
