@@ -2050,3 +2050,45 @@ fn a_document_whose_look_alone_changed_is_still_blank() {
     assert_eq!(post(&f, "/patch-data", edit).status, 200);
     assert!(!blank(), "a field is work");
 }
+
+// A dotted append key (`review.edits`) appends to the array inside the object,
+// so two tabs that each send only their new entry keep both (the Deck's edit
+// log: a whole-array write from a stale tab used to drop the other tab's).
+#[test]
+fn patch_data_appends_at_a_dotted_key() {
+    let f = fixture();
+    let path = f.session.current_id().unwrap().as_str().to_string();
+    let data = || -> serde_json::Value {
+        let clan = clan_sdk::ClanFile::from_bytes(std::fs::read(&path).unwrap()).unwrap();
+        let y: serde_yaml::Value =
+            serde_yaml::from_slice(&clan.read_entry("shared/data.yaml").unwrap()).unwrap();
+        serde_json::to_value(y).unwrap()
+    };
+    let write = |id: &str| {
+        let body = format!(
+            r#"{{"patch":{{"review":{{"edits":[{{"id":"{id}"}}],"note":"kept"}}}},"append_keys":["review.edits"],"agent":"human"}}"#
+        );
+        let resp = post(&f, "/patch-data", &body);
+        assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
+    };
+    write("ed_a");
+    write("ed_b");
+    // a whole object beside it still merges: review.rewrites is left alone
+    let resp = post(
+        &f,
+        "/patch-data",
+        r#"{"patch":{"review":{"rewrites":[{"id":"rw_1"}]}},"agent":"human"}"#,
+    );
+    assert_eq!(resp.status, 200);
+    write("ed_c");
+    let d = data();
+    let ids: Vec<&str> = d["review"]["edits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["ed_a", "ed_b", "ed_c"]);
+    assert_eq!(d["review"]["rewrites"][0]["id"], "rw_1");
+    assert_eq!(d["review"]["note"], "kept");
+}

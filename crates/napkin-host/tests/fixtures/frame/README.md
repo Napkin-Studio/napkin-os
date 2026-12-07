@@ -43,3 +43,9 @@ Re-recorded the 60 authored pages on 2026-12-04, when the structured bridge's
 (features/ideation-board.clan: a person's write names the leaf it set, so an
 agent step can tell which paths that person holds). Each authored page grew by
 exactly 432 bytes, the bridge's change; the legacy pages did not move.
+
+Re-recorded the 60 authored pages on 2026-12-06, when the structured bridge's
+`patchData` began forwarding `append_keys` to the host and adding those arrays'
+entries on the page's copy as the host does (the Deck's edit log: a stale tab
+dropped another tab's edits). Each authored page grew by exactly 1343 bytes,
+the bridge's change; the legacy pages did not move.

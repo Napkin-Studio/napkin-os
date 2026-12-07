@@ -445,7 +445,9 @@ test('Deck wears the same paper as Brief and Research: its resolved surface, ink
     }
     // Brief's old names sit on the panel-v3 tokens in light; in dark its older paper-desk rule outranks them (a more specific
     // selector), so there Deck's old names follow the panel-v3 dark that Brief's new parts and Research both wear
-    for (const t of ['paper', 'card', 'soft', 'ink', 'ink2', 'ink3', 'line', 'line-soft']) {
+    // --ink3 is Brief's own faint words (#71675A in light, #9A9082 on dark): the panel-v3 faint read 3.1:1 (Review D, item 6)
+    assert.equal(resolveToken(d, 'ink3'), scheme === 'light' ? '#71675A' : '#9A9082')
+    for (const t of ['paper', 'card', 'soft', 'ink', 'ink2', 'line', 'line-soft']) {
       assert.equal(resolveToken(d, t), resolveToken(d, ({ paper: 'nd-paper', card: 'nd-card', soft: 'nd-paper-2', ink: 'nd-ink', ink2: 'nd-muted', ink3: 'nd-faint', line: 'nd-line', 'line-soft': 'nd-line' } as Record<string, string>)[t]), `--${t} is an alias`)
       if (scheme === 'light') assert.equal(resolveToken(d, t), resolveToken(b, t), `light: --${t} is Brief's`)
     }
@@ -1112,9 +1114,9 @@ test('Start says which attached files the deck cannot read, and the Built from l
   const after = mount({ inputs: { prompt: { text: 'Pitch' }, documents: [{ name: 'rate-card.pdf' }, { name: 'locked.pdf' }, { name: 'board.pptx' }] },
     run: { documents: [{ name: 'rate-card.pdf', read: true }, { name: 'locked.pdf', read: false, why: 'it is password-protected: save a copy without the password' },
       { name: 'board.pptx', read: true, note: 'it is over 10 MB, so only its words are read' }] } }).app.innerHTML
-  assert.match(after, /rate-card\.pdf<\/div><div class="note" data-doc-read>Read<\/div>/)
-  assert.match(after, /locked\.pdf<\/div><div class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password<\/div>/)
-  assert.match(after, /board\.pptx<\/div><div class="note" data-doc-read>Read: it is over 10 MB, so only its words are read<\/div>/)
+  assert.match(after, /rate-card\.pdf<\/div><div class="note" data-doc-read>Read\.<\/div>/)
+  assert.match(after, /locked\.pdf<\/div><div class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password\.<\/div>/)
+  assert.match(after, /board\.pptx<\/div><div class="note" data-doc-read>Read: it is over 10 MB, so only its words are read\.<\/div>/)
   assert.equal(L.canReadDoc('Brief.DOCX'), true); assert.equal(L.canReadDoc('rates.xlsx'), true); assert.equal(L.canReadDoc('old.doc'), false)
   assert.equal(L.docStatus({ run: { documents: [{ name: 'a.pdf', read: false, why: 'x' }] } }, 'a.pdf')?.why, 'x')
   assert.equal(L.docStatus({}, 'a.pdf'), null)
@@ -2378,14 +2380,14 @@ test('approveDeck records the approval like a gate: approvals.deck, a decision, 
 test('exportRows: absent is Not built yet, `true` is ready, an object or a string names its file; the animated deck reads the same', () => {
   const none = L.exportRows(undefined)
   assert.deepEqual(plain(none.map(r => [r.key, r.ready, r.note, r.action])), [
-    ['web', false, 'Not built yet', 'Open'], ['pptx', false, 'Not built yet', 'Download'], ['anim', false, 'Not built yet', 'Get project'], ['pdf', false, 'Not built yet', 'Download']])
+    ['web', false, 'Not built yet', 'Open'], ['pptx', false, 'Not built yet', 'Download'], ['anim', false, 'Not available yet', 'Get project'], ['pdf', false, 'Not built yet', 'Download']])
   const old = L.exportRows({ web: true, pptx: true, anim: true, pdf: true })
   assert.deepEqual(plain(old.map(r => [r.ready, r.file, r.note])), [[true, '', 'Ready to open'], [true, '', 'Notes kept, appendix hidden'], [true, '', 'Project ready'], [true, '', 'Presented slides only']])
   // the older file-name string: ready, by its last path part
   const str = L.exportRows({ web: 'out/index.html', pptx: 'better-with-ballymaloe.pptx', anim: { file: '/x/deck.hf.json' }, pdf: '  ' })
   assert.deepEqual(plain(str.map(r => [r.ready, r.file, r.note])), [[true, 'index.html', 'Ready to open'], [true, 'better-with-ballymaloe.pptx', 'better-with-ballymaloe.pptx'], [true, 'deck.hf.json', 'deck.hf.json'], [false, '', 'Not built yet']])
   const ex = L.exportRows(fixture('export-ready').exports)
-  assert.deepEqual(plain(ex.map(r => [r.ready, r.file, r.note])), [[true, 'index.html', 'Ready to open'], [true, 'better-with-ballymaloe.pptx', 'better-with-ballymaloe.pptx'], [false, '', 'Not built yet'], [true, 'better-with-ballymaloe.pdf', 'better-with-ballymaloe.pdf']])
+  assert.deepEqual(plain(ex.map(r => [r.ready, r.file, r.note])), [[true, 'index.html', 'Ready to open'], [true, 'better-with-ballymaloe.pptx', 'better-with-ballymaloe.pptx'], [false, '', 'Not available yet'], [true, 'better-with-ballymaloe.pdf', 'better-with-ballymaloe.pdf']])
   assert.equal(L.exportRows({ pptx: { file: '/tmp/out/deck.pptx' } })[1].file, 'deck.pptx', 'only the file name, never a path')
   assert.equal(L.exportRows({ pptx: { file: 'x'.repeat(300) } })[1].file.length, 120)
   assert.equal(L.exportRows({ pptx: { file: '  ' } })[1].ready, false)
@@ -2529,7 +2531,7 @@ test('Downloads on Review, exported: Approved in the Export head, the file rows,
   assert.equal(ex.includes('class="chip') || ex.includes('data-nk-agent'), false)
   assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open index.html">Open</button>'))
   assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
-  assert.ok(ex.includes('>Not built yet: build the deck first</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'))
+  assert.ok(ex.includes('>Not available yet</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'), 'the engine does not build it yet: never Not built yet on a built deck (Review D, item 8)')
   assert.ok(ex.includes('data-export="pdf" aria-label="Download better-with-ballymaloe.pdf"'))
   assert.ok(ex.includes('<p class="note rep" data-report><span class="mono eyebrow">Report</span>0 errors, every number traced, placeholders none</p>'))
   assert.ok(ex.includes('9 of 9 to confirm verified · 1 supplied by you · 10 counted as sourced'))
@@ -2548,7 +2550,8 @@ test('Downloads on Review, exported: Approved in the Export head, the file rows,
 
 test('Downloads on Review: with no files every row is Not built yet, and an unapproved deck offers Approve the deck there', () => {
   const none = exportCard(downloads('export-none').app.innerHTML)
-  assert.equal((none.match(/>Not built yet: build the deck first</g) || []).length, 4, 'each says why, in words')
+  assert.equal((none.match(/>Not built yet: build the deck first</g) || []).length, 3, 'each says why, in words')
+  assert.equal((none.match(/>Not available yet</g) || []).length, 1, 'the animated deck: not available yet')
   assert.equal(none.includes('data-deck="approved"') || !none.includes('>Checked<'), true, 'no Checked badge beside Not built yet')
   assert.equal((none.match(/data-export="\w+" disabled/g) || []).length, 4)
   assert.ok(none.includes('data-deck="approved"'))
@@ -2716,7 +2719,7 @@ test('Present: a deck whose files the engine no longer holds says Build deck on 
   await new Promise(r => setTimeout(r, 20))
   assert.match(m.toastEl.textContent, /Export failed/)
   assert.match(m.toastEl.textContent, /Build deck on Start/)
-  assert.match(m.toastEl.textContent, /nothing already paid for is paid again/)
+  assert.match(m.toastEl.textContent, /the finished steps are kept, so only the files are made again/)
 })
 
 test('Present: an export click fetches the file from the engine, the web deck and the PDF go to the host export; a run not yet done keeps the old Checked chip', async () => {
@@ -2895,7 +2898,7 @@ test('the new targets are 44px, and the waiting words and pending rows meet 4.5:
   const darkRule = /\n:root\[data-color-scheme="dark"\]\{([^}]*)\}/.exec(css)![1]
   assert.equal(osDark.replace(/\s+/g, ''), darkRule.replace(/\s+/g, ''), 'OS dark and data-color-scheme dark are the same tokens')
   for (const [name, t] of Object.entries(themes)) {
-    for (const fg of ['ink2', 'warn-fg', 'ok-fg']) {
+    for (const fg of ['ink2', 'ink3', 'warn-fg', 'ok-fg']) {
       for (const bg of ['card', 'canvas', 'soft']) {
         const f = colourHex(resolveToken(t, fg)), b = colourHex(resolveToken(t, bg))
         assert.ok(f && b, `${name}: --${fg} and --${bg} resolve to colours`)
@@ -2903,7 +2906,7 @@ test('the new targets are 44px, and the waiting words and pending rows meet 4.5:
       }
     }
   }
-  assert.ok(ratio(colourHex(resolveToken(themes.light, 'ink3'))!, colourHex(resolveToken(themes.light, 'card'))!) < 4.5, 'why --ink3 is not used for these words')
+  // Review D, item 6: --ink3 (the small print, eyebrows, the rail's notes) meets 4.5:1 too, in every theme, on every surface above
 })
 
 
@@ -3258,7 +3261,7 @@ test('a host that refuses (no engine, a run already going) is said plainly and n
   await settle()
   m.click({}, 'approve')
   await settle()
-  assert.match(m.toastEl.textContent, /no deck engine is configured/)
+  assert.equal(m.toastEl.textContent, 'This workspace is not connected to the deck builder, so it cannot build yet.', 'plain words: no setting name, no status (Review D, major 3)')
   assert.equal(m.timers.length, 0)
 })
 
@@ -3269,8 +3272,9 @@ test('a deck the host refuses to land is said on the Build screen, not left as "
   await settle()
   m.click({}, 'approve'); await settle()
   m.timers.shift()!.fn(); await settle()
-  assert.match(m.toastEl.textContent, /did not accept what it wrote: rows has 15 items, at most 8/)
-  assert.ok(m.app.innerHTML.includes('rows has 15 items, at most 8'), 'the screen carries the reason')
+  assert.match(m.toastEl.textContent, /did not take what it wrote, so the slides did not change/)
+  assert.ok(m.app.innerHTML.includes('did not take what it wrote'), 'the screen says so')
+  assert.equal(m.app.innerHTML.includes('rows has 15 items'), false, 'never the schema’s words (Review D, major 3)')
   assert.equal(m.timers.length, 0, 'no more polling')
 })
 
@@ -4499,23 +4503,23 @@ test('gate edits: on a replay, Build the work around my idea and Try again are o
   m.click({ ideaEdit: 'line' })
   m.click({ ideaDone: 'line' })
   const h = m.app.innerHTML
-  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs a live run: this deck is a recorded run\.">/)
-  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs a live run: this deck is a recorded run\.">/)
-  assert.ok(h.includes('Build the work around my idea and Try again need a live run: this deck is a recorded run.'))
+  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs the deck builder, and this deck is a saved example that does not change\.">/)
+  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs the deck builder, and this deck is a saved example that does not change\.">/)
+  assert.ok(h.includes('Build the work around my idea and Try again need the deck builder, and this deck is a saved example that does not change.'))
   const before = m.writes.length
   m.click({ ownIdea: '1' })
   m.click({ retry: 'idea' })
   assert.equal(m.writes.length, before, 'nothing is asked on a replay')
   assert.equal(m.app.innerHTML.includes('data-retry-panel'), false)
-  assert.match(m.toastEl.textContent, /needs a live run/)
+  assert.match(m.toastEl.textContent, /needs the deck builder, and this deck is a saved example/)
   m.click({}, 'approve')
   assert.equal((runOf(m.writes.at(-1)!).idea_edit as { line: string }).line, 'My line.', 'the words still go in with Approve')
   for (const [name, base, gate] of [['gate2', BASE2, 'territories']] as const) {
     const g = mount(editable(name, base, { mode: 'replay' }))
-    assert.match(g.app.innerHTML, new RegExp(`data-retry="${gate}" disabled title="Asking the Deck agent to try again needs a live run`))
+    assert.match(g.app.innerHTML, new RegExp(`data-retry="${gate}" disabled title="Asking the Deck agent to try again needs the deck builder, and this deck is a saved example`))
   }
   const s1 = mount(buildData({ ...storyRun(), mode: 'replay' }))
-  assert.match(s1.app.innerHTML, /data-retry="storyline" disabled title="Asking the Deck agent to try again needs a live run/)
+  assert.match(s1.app.innerHTML, /data-retry="storyline" disabled title="Asking the Deck agent to try again needs the deck builder, and this deck is a saved example/)
   const live = await connected(gate3({ mode: 'live' }), els)
   assert.equal(/data-retry="idea" disabled/.test(live.app.innerHTML), false, 'a live run offers Try again')
 })
@@ -4739,9 +4743,9 @@ test('pictures: the panel view lists the versions, the proposal and the other pi
   assert.deepEqual(plain(p.library.map((x: { key: string }) => x.key)), ['img_4038500d6db6'], 'never the slot\'s own picture')
   assert.equal(Lp.picturePanel(v, 's09.picture'), null)
   const t = Lp.pictureTray(p, 'change', 'Make the light warmer', 'parts')
-  assert.equal(t.model, 'Gemini 3 Pro on Runway')
+  assert.equal(t.model, 'The picture tool', 'what it goes to, in agency words: no vendor or model name (Review D)')
   assert.deepEqual(plain(t.items.map((x: { what: string }) => x.what)), ['This picture (v1)', 'Your words', '2 reference frames'])
-  assert.equal(Lp.pictureTray(p, 'final').model, 'Magnific Precision Upscaler v2 on Runway')
+  assert.equal(Lp.pictureTray(p, 'final').model, 'The picture tool, at twice the size')
   assert.doesNotMatch(JSON.stringify([t, Lp.pictureTray(p, 'try_again'), Lp.pictureTray(p, 'final')]), /\$|credit|USD/i)
 })
 
@@ -4771,13 +4775,14 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
     assert.ok(panel.includes(w), w)
   assert.doesNotMatch(panel.replace(/data:image[^"]+/g, ''), /\$\d/, 'no price on any button (owner, 2026-10-13)')
   m.click({ pictray: 'final' })
-  assert.match(m.app.innerHTML, /data-pic-tray[\s\S]*Magnific Precision Upscaler v2 on Runway[\s\S]*Cancel/)
+  assert.match(m.app.innerHTML, /data-pic-tray[\s\S]*The picture tool, at twice the size[\s\S]*Cancel/)
   m.click({ pictraycancel: '1' })
   assert.doesNotMatch(m.app.innerHTML, /data-pic-tray/)
   m.click({ picact: 'apply', picver: '2' })
   const w = m.writes.find(x => x.action.startsWith('picture apply'))!
   assert.deepEqual(plain((w.obj as any).review.pictures[`${sid}.picture`]).version, 2) // eslint-disable-line @typescript-eslint/no-explicit-any
   assert.equal((w.obj as any).review.pictures[`${sid}.picture`].by, 'human:you', 'no signed-in person: still a person, never a bare word') // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (let i = 0; i < 6; i++) await Promise.resolve()   // once the host has the action (a refused one starts nothing)
   assert.ok(asked.includes('build_deck'), 'the build is asked for at once')
   m.click({ act: 'fullscreen' })
   assert.ok(m.app.innerHTML.startsWith('<main class="present full"'))
@@ -6390,7 +6395,7 @@ test('the PDF the host prints holds the presented slides only: the slides from t
 
 test('picture limit: stopped at $2.00 offers the one-time raise to $3.00; the raise is a recorded decision; after it a line records it', async () => {
   const stopped = { report: { pictures: { slots: 4, drawn: 2, made: 2, short: ['s03.picture'], spent_usd: 1.96, cap_usd: 2, raise_offer: { from_usd: 2, to_usd: 3 } } } }
-  assert.deepEqual(plain(L.pictureLimit(stopped)), { state: 'offer', from: 2, to: 3, usd: 1, line: 'Pictures stopped at $2.00.', button: 'Raise the limit to $3.00 (one time)' })
+  assert.deepEqual(plain(L.pictureLimit(stopped)), { state: 'offer', from: 2, to: 3, usd: 1, line: 'Pictures stopped at this deck’s limit.', button: 'Allow more pictures (one time)' }, 'no price anywhere people read (Review D, blocker 1)')
   // no offer from the engine, or one past the $3.00 ceiling or by more than $1.00: nothing to raise
   for (const o of [undefined, null, { from_usd: 2, to_usd: 3.5 }, { from_usd: 1, to_usd: 2.5 }, { from_usd: 2, to_usd: 2 }, { from_usd: 'x', to_usd: 3 }])
     assert.equal(L.pictureLimit({ report: { pictures: { raise_offer: o } } }), null, JSON.stringify(o))
@@ -6400,29 +6405,29 @@ test('picture limit: stopped at $2.00 offers the one-time raise to $3.00; the ra
   assert.equal(L.pictureLimitPatch(stopped, 'You', 't'), null, 'the engine records a person: human:<id>')
   // raised: the control is gone. Before the next build records it, the person's raise is the line; after, the engine's
   const asked = { ...stopped, run: { state: 'done', stages: [], gate: null, approvals: {}, picture_cap_raise: { by: 'human:ann', at: 't', usd: 1, from_usd: 2, to_usd: 3 } } }
-  assert.deepEqual(plain(L.pictureLimit(asked)), { state: 'raised', line: 'Picture limit raised once, from $2.00 to $3.00. The deck builds again to make the pictures still missing.' })
+  assert.deepEqual(plain(L.pictureLimit(asked)), { state: 'raised', line: 'More pictures allowed, once. The deck builds again to make the pictures still missing.' })
   assert.equal(L.pictureLimitPatch(asked, 'human:ann', 't2'), null, 'one raise per deck')
   const recorded = { ...asked, report: { pictures: { cap_usd: 3, cap_raise: { by: 'human:ann', at: '2026-12-06T10:00:00Z', usd: 1, from_usd: 2, to_usd: 3 },
     cap_raise_line: 'Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-06' } } }
-  assert.deepEqual(plain(L.pictureLimit(recorded)), { state: 'raised', line: 'Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-06.' })
+  assert.deepEqual(plain(L.pictureLimit(recorded)), { state: 'raised', line: 'Picture limit raised once, by ann on 2026-12-06.' }, 'the engine’s line, without its amounts')
   const refused = { ...asked, report: { pictures: { cap_raise: { usd: 0, refused: "Not raised: $2.50 plus $1.00 would pass this deck's ceiling of $3.00" } } } }
   assert.equal(L.pictureLimit(refused)!.state, 'refused')
   // the Booth on Review: the offer with its button, then the line and no button
   const m = mount(keptData(stopped), undefined, {}, { me: { actor: 'human:ann', id: 'ann', name: 'Ann' } })
   const h = boothBody(m.app.innerHTML)
-  assert.ok(h.includes('<div class="callout" data-pic-limit><p class="note u-small">Pictures stopped at $2.00.</p><button type="button" class="btn sm dark" data-pic-raise="1">Raise the limit to $3.00 (one time)</button></div>'), h)
+  assert.ok(h.includes('<div class="callout" data-pic-limit><p class="note u-small">Pictures stopped at this deck’s limit.</p><button type="button" class="btn sm dark" data-pic-raise="1">Allow more pictures (one time)</button></div>'), h)
   m.click({ picRaise: '1' })
   await new Promise(r => setTimeout(r, 0))
-  const w = m.writes.find(x => x.action === 'raise picture limit')
+  const w = m.writes.find(x => x.action === 'allow more pictures')
   assert.ok(w, 'the raise is written as the person\'s decision')
   const cr = (w!.obj as { run: { picture_cap_raise: Record<string, unknown> } }).run.picture_cap_raise
   assert.deepEqual(plain({ ...cr, at: 't' }), { by: 'human:ann', at: 't', usd: 1, from_usd: 2, to_usd: 3 })
   const after = boothBody(mount(keptData(recorded)).app.innerHTML)
   assert.equal(after.includes('data-pic-raise'), false)
-  assert.ok(after.includes('<p class="note u-small" data-pic-limit-line>Picture limit raised once, from $2.00 to $3.00, by ann on 2026-12-06.</p>'))
+  assert.ok(after.includes('<p class="note u-small" data-pic-limit-line>Picture limit raised once, by ann on 2026-12-06.</p>'))
   const pending = boothBody(mount(keptData(asked)).app.innerHTML)
   assert.equal(pending.includes('data-pic-raise'), false)
-  assert.ok(pending.includes('data-pic-limit-line>Picture limit raised once, from $2.00 to $3.00. The deck builds again'))
+  assert.ok(pending.includes('data-pic-limit-line>More pictures allowed, once. The deck builds again'))
   assert.equal(boothBody(mount(keptData()).app.innerHTML).includes('data-pic-limit'), false)
 })
 
@@ -6560,7 +6565,7 @@ test('needsTop: the eight that matter most, in rank then slide order, grouped; t
   assert.equal(L.NEEDS_TOP, 8)
   assert.deepEqual(plain(textsOf(t.top)), [
     ['figures', ['Insight: a figure was taken off this slide', '40% uplift']],   // rank 1, slide 01 before slide 03
-    ['checks', ['Insight: a number has no source']],                             // rank 1 too: a number check
+    ['checks', ['Insight: a figure here has no source behind it yet: attach one, or vouch for it yourself.']],                             // rank 1 too: a number check
     ['criteria', ['Criterion “Credentials” has no answer yet']],                 // rank 2, in the groups' own order
     ['cover', ['Cover: who presents, and the date']],
     ['slides', ['Team: the people who would work on this']],
@@ -6569,7 +6574,7 @@ test('needsTop: the eight that matter most, in rank then slide order, grouped; t
   ])
   assert.deepEqual(plain(textsOf(t.rest)), [
     ['messages', ['The brief asks for “Made for every season”']],                // rank 3, past the eight
-    ['checks', ['Close: the next step reads as a list', 'Insight: the headline is 14 words', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
+    ['checks', ['Close: the next step reads as a list', 'Insight: the headline is longer than a headline should be.', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
     ['open', ['The launch date moves with the retailer']],                       // anything else last
   ])
   assert.equal(t.top.every(g => !g.shut), true, 'a group in the top eight is open, the requirements too')
@@ -6619,8 +6624,8 @@ test('Review: Needs you shows the top eight, the rest under More (n) shut until 
   m.click({ needFold: 'more:checks' })
   h = m.app.innerHTML
   assert.ok(h.includes('data-need-fold="more:checks" aria-expanded="false"') && h.includes('data-need-fold="checks" aria-expanded="true"'))
-  assert.equal(h.includes('Insight: the headline is 14 words'), false)
-  assert.ok(h.includes('Insight: a number has no source'))
+  assert.equal(h.includes('Insight: the headline is longer than a headline should be.'), false)
+  assert.ok(h.includes('Insight: a figure here has no source behind it yet: attach one, or vouch for it yourself.'))
   m.click({ needMore: 'toggle' })
   assert.equal(m.app.innerHTML.includes('The launch date moves with the retailer'), false, 'shut again')
   assert.equal(m.writes.length, 0, 'opening and shutting writes nothing')
@@ -6833,10 +6838,11 @@ test('Review, History: shows "chosen by the deck builder" where the deck builder
 
 test('package 43: a format that is off says why from the real state; the sketch is dark only where the big slide is', () => {
   const rows = (data: unknown) => plain(L.exportRows({}, { hostPdf: true, data }).map(r => r.why))
-  assert.deepEqual(rows(undefined), Array(4).fill('Not built yet: build the deck first'))
-  assert.deepEqual(rows({ validation: { errors: 2 } }), Array(4).fill('Held: a number has no source'))
+  const anim = (why: string) => [why, why, 'Not available yet', why]   // the animated deck is not built by the engine yet (Review D, item 8)
+  assert.deepEqual(rows(undefined), anim('Not built yet: build the deck first'))
+  assert.deepEqual(rows({ validation: { errors: 2 } }), anim('Held: a number has no source'))
   const ex = exportCard(downloads('review-ready').app.innerHTML)   // finished, nothing built, not yet signed off
-  assert.equal((ex.match(/>Waiting for your sign-off</g) || []).length, 4)
+  assert.equal((ex.match(/>Waiting for your sign-off</g) || []).length, 3)
   assert.equal(ex.includes('>Checked<'), false, 'no Checked badge when nothing is built')
   assert.equal(L.exportRows({ web: true }, { data: undefined })[0].why, '', 'a ready one has no reason')
   const themed = L.miniLook({ meta: { theme: { colors: { ink: '0B2545' } } } }), plainLook = L.miniLook(null)
@@ -7146,7 +7152,8 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   assert.equal(DB65.editPatch(f, 's04.picture', 'words', { after: 'x' }, 'human:ana', 't', 'ed_x'), null, 'a picture is not a text part')
   const f1 = { ...f, review: one.review, deck: { ...f.deck, meta: { ...(f.deck.meta as object), sha256: 'b'.repeat(64) } } }
   const two = DB65.editPatch(f1, 's04.b0', 'words', { before: 'A relish for every Tuesday.', after: 'Tuesday tea, up 23% in joy.' }, 'human:ana', 't2', 'ed_2')
-  assert.equal(two.review.edits.length, 2, 'append only: the earlier entry stays')
+  assert.equal(two.review.edits.length, 1, 'append only: the patch names only its new entry; the host adds it to the log (append_keys)')
+  two.review.edits = [...one.review.edits, ...two.review.edits]   // the document's log, as the host leaves it
   assert.equal(two.review.edits[1].base_sha, 'e6cac1d4d21c', 'made against the words the person saw (their own, after ed_1), never a deck-wide hash')
   const f2 = { ...f1, review: two.review }
   assert.equal(DB65.partNow(f2, 's04.b0').text, 'Tuesday tea, up 23% in joy.', 'latest wins')
@@ -7157,16 +7164,18 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   assert.deepEqual(plain(m.history.map((r: { did: string; undo: boolean }) => [r.did, r.undo])), [['Changed the words', true], ['Changed the words', false]], 'newest first; undo on the newest')
   assert.deepEqual(plain(DB65.editedSlides(f2)), { s04: true })
   const u = DB65.undoPatch(f2, 's04.b0', built, 'human:ana', 't3', 'ed_3')
+  u.review.edits = [...two.review.edits, ...u.review.edits]
   assert.deepEqual(plain(u.review.edits[2]), { id: 'ed_3', part: 's04.b0', op: 'undo', before: 'Tuesday tea, up 23% in joy.', after: 'A relish for every Tuesday.', base_sha: '0500a5220ef0', note: '', by: 'human:ana', at: 't3', undoes: 'ed_2' })
   const f3 = { ...f1, review: u.review }
   assert.equal(DB65.partNow(f3, 's04.b0').text, 'A relish for every Tuesday.')
-  const back = { ...f1, review: DB65.undoPatch(f3, 's04.b0', built, 'h', 't4', 'ed_4').review }
+  const back = { ...f1, review: { edits: [...u.review.edits, ...DB65.undoPatch(f3, 's04.b0', built, 'h', 't4', 'ed_4').review.edits] } }
   assert.equal(DB65.partNow(back, 's04.b0').text, 'Tuesday tea, up 23% in joy.', 'an undo can itself be undone: it is an entry like any other')
   // vouched, or a source attached: no longer unsourced
   m = DB65.model({ ...f2, intake: { verified: { 's04.b0': { by: 'human', at: 't' } } } }, DB65.parseRef('part:s04.b0'))!
   assert.deepEqual(plain(m.unsourced), [])
   const src = DB65.editPatch(f2, 's04.b0', 'words', { before: 'Tuesday tea, up 23% in joy.', after: 'Tuesday tea, up 23% in joy.', refs: ['brief:objectives'] }, 'human:ana', 't5', 'ed_5')
-  assert.deepEqual(plain(src.review.edits[2].refs), ['brief:objectives'], 'Attach a source writes refs on a words entry; the words stay')
+  assert.deepEqual(plain(src.review.edits[0].refs), ['brief:objectives'], 'Attach a source writes refs on a words entry; the words stay')
+  src.review.edits = [...two.review.edits, ...src.review.edits]
   m = DB65.model({ ...f2, review: src.review }, DB65.parseRef('part:s04.b0'))!
   assert.ok(m.sources.some((x: { where: string }) => x.where === 'The brief, objectives'), 'the attached source is in Built from')
   // package 68: a source that does not state 23 does not back it (the engine's numbers check reads what the source says): still Needs you
@@ -7174,7 +7183,7 @@ test('package 65: review.edits folds in order, latest wins; an undo puts back wh
   // the source that states it does: a line of a document the person attached (doc:<key>#l<n>, the engine's own key for it)
   const withDoc = { ...f2, inputs: { ...(f2.inputs as object), documents: [{ name: 'Tracker.txt', text: 'Wave 3 tracker\nTea-time joy up 23% in a year.' }] } }
   const src2 = DB65.editPatch(withDoc, 's04.b0', 'words', { before: 'Tuesday tea, up 23% in joy.', after: 'Tuesday tea, up 23% in joy.', refs: ['doc:tracker#l2'] }, 'human:ana', 't6', 'ed_6')
-  m = DB65.model({ ...withDoc, review: src2.review }, DB65.parseRef('part:s04.b0'))!
+  m = DB65.model({ ...withDoc, review: { edits: [...two.review.edits, ...src2.review.edits] } }, DB65.parseRef('part:s04.b0'))!
   assert.deepEqual(plain(m.unsourced), [])
   assert.deepEqual(plain(m.numbers.map((r: { figure: string; state: string; cards: { ref: string }[] }) => [r.figure, r.state, r.cards.map(c => c.ref)])), [['23', 'cited', ['doc:tracker#l2']]], 'the figure, with the source that states it')
   for (const junk of [null, 5, { review: 'x' }, { review: { edits: [null, 4, { id: 1 }] } }]) assert.doesNotThrow(() => DB65.partNow(junk, 's04.b0'))
@@ -7351,8 +7360,8 @@ test('package 65: Edit writes on the slide; Done saves one words entry by the pe
   // Undo appends an undo entry that puts back what the edit replaced
   t.p.m.click({ partUndo: 's04.b0' })
   const u = edits65(t.p.m.writes.at(-1)!)
-  assert.equal(u.length, 2, 'append only')
-  assert.deepEqual({ ...u[1], id: '', at: '' }, { id: '', part: 's04.b0', op: 'undo', before: 'A relish for every Tuesday.', after: t.built, base_sha: 'e6cac1d4d21c', note: '', by: 'human:ana', at: '', undoes: e.id })
+  assert.equal(u.length, 1, 'append only: the write names only the undo; the host adds it to the log')
+  assert.deepEqual({ ...u[0], id: '', at: '' }, { id: '', part: 's04.b0', op: 'undo', before: 'A relish for every Tuesday.', after: t.built, base_sha: 'e6cac1d4d21c', note: '', by: 'human:ana', at: '', undoes: e.id })
   assert.equal(t.el.textContent, t.built, 'the slide shows the built words again')
   assert.equal(boothViewOf(t.h())![2].includes('Not in the files yet'), false)
   // Esc puts back what was there and writes nothing
@@ -7386,7 +7395,7 @@ test('package 65: a figure the person types with no source: Attach a source writ
   let v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<div class="pfix" data-part-unsourced><p class="note"><b>23</b> was typed by hand and nothing in this deck’s sources says it, so it stays in Needs you.'), 'why it is in Needs you, in words')
   t.p.m.click({ partVouch: 's04.b0' })
-  assert.deepEqual(plain(t.p.m.writes.at(-1)!.obj), { intake: { verified: { 's04.b0': { by: 'human', at: (t.p.m.writes.at(-1)!.obj as { intake: { verified: Record<string, { at: string }> } }).intake.verified['s04.b0'].at } } } }, 'reuses verify: intake.verified')
+  assert.deepEqual(plain(t.p.m.writes.at(-1)!.obj), { intake: { verified: { 's04.b0': { by: 'human', at: (t.p.m.writes.at(-1)!.obj as { intake: { verified: Record<string, { at: string }> } }).intake.verified['s04.b0'].at, sha: DB65.fingerprint('Tuesday tea, 23% more joy.').slice(0, 12) } } } }, 'reuses verify: intake.verified, tied to the words vouched for (sha, as the engine reads it)')
   t.p.m.click({ partSrc: 's04.b0' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<div class="psrc" role="group" aria-label="The sources this deck holds" data-part-attach><div class="eyebrow dark">The brief</div><div class="bpick dsrc-pick dsrc-brief on" data-part-attached="brief:single_minded_proposition"><b><span aria-hidden="true">✓ </span>Single minded proposition</b><span>Attached to this line</span></div><button type="button" class="bpick dsrc-pick dsrc-brief" data-part-ref="brief:background"><b>Background</b>'), 'package 68: the document’s own sources (the one already on the line ticked first, as Brief’s picker) (the carried brief’s fields first), in plain words')
@@ -7646,13 +7655,17 @@ test('UX review 1-2: after Undo the line reads as built (no chips, no rewrite li
   assert.equal(/Not in the files yet|Your words|pill plain">Written again|Written again by the Deck agent/.test(v[2]), false, 'no stale chip and no stale rewrite line')
   assert.ok(v[2].includes('<div class="pstat" role="status" data-part-status="undo"><span class="note">Back as built.</span><button type="button" class="btn sm" data-part-undo="s04.b0">Redo</button></div>'), 'after an undo: Back as built, and the undo itself can be taken back (Redo)')
   assert.equal(/data-changed-since-built/.test(t.h()), false, 'neither the slide nor its thumbnail keeps the chip')
+  // every toast said from here (the build the rewrite asked for answers on its own time: this host has no deck builder)
+  const said: string[] = []
+  Object.defineProperty(t.p.m.toastEl, 'textContent', { configurable: true, get() { return said.at(-1) ?? '' }, set(v: string) { said.push(v) } })
   // two edits, one undone: the line still says the person's first words, so it is still not in the files
   t.p.m.click({ partEdit: 's04.b0' }); t.el.textContent = 'First words.'; t.p.m.click({ partDone: '1' })
   t.p.m.click({ partEdit: 's04.b0' }); t.el.textContent = 'Second words.'; t.p.m.click({ partDone: '1' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<span class="note">Saved. The slide shows your words.</span><button type="button" class="btn sm" data-part-undo="s04.b0">Undo</button>'))
-  assert.match(boothCol(t.h()), /<\/section><div class="bupd-foot" data-update-files-foot="ready"><span class="note">\d+ changes not in the downloads yet<\/span><span aria-hidden="true">·<\/span><button type="button" class="btn sm go" data-update-files-go="1"[^>]*>Update the files<\/button><\/div>/, 'item 4: the part view’s foot carries Update the files')
-  assert.equal(t.p.m.toastEl.textContent, 'Saved. The slide shows your words now.', 'no trip back to the whole deck')
+  assert.match(boothCol(t.h()), /<\/section><div class="bupd-foot" data-update-files-foot="ready"><span class="note">(?:1 change|\d+ changes) not in the downloads yet<\/span><span aria-hidden="true">·<\/span><button type="button" class="btn sm go" data-update-files-go="1"[^>]*>Update the files<\/button><\/div>/, 'item 4: the part view’s foot carries Update the files')
+  for (let i = 0; i < 6; i++) await Promise.resolve()   // 'Saved' only once the host has saved it
+  assert.ok(said.includes('Saved. The slide shows your words now.'), 'no trip back to the whole deck')
   t.p.m.click({ partUndo: 's04.b0' })
   v = boothViewOf(t.h())!
   assert.ok(v[2].includes('<p class="ptext" data-part-text>First words.</p>') && v[2].includes('<span class="pill plain">Not in the files yet</span><span class="pill plain">Your words</span>'))

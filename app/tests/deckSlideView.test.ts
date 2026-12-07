@@ -64,7 +64,7 @@ test('Move to appendix and Bring back: the person\'s move, the latest per slide 
   const asked = doc({ review: S.appendixPatch(d, 's03', 'appendix', BY, AT).review })
   assert.deepEqual(plain(S.appendixState(asked, 's03')), { presented: true, inAppendix: false, cover: false, moved: true, mine: true, canMove: false, canBring: true, waiting: true, refused: '' })
   const back = S.appendixPatch(asked, 's03', 'story', BY, AT).review.appendix
-  assert.deepEqual(plain(back.map((m: Fx) => m.to)), ['appendix', 'story'])
+  assert.deepEqual(plain(back.map((m: Fx) => m.to)), ['story'], 'append only: the write names only its new move; the host adds it (append_keys)')
   // built: it sits behind the divider, by the person's hand; the build's refusal is said
   const built = doc({ review: { appendix: [{ id: 'ax1', slide: 's03', title: 'People who keep things', to: 'appendix', by: BY, at: AT }] } })
   built.deck.order = ['s01', 's02', 's04']; built.deck.appendix_ids = ['s03', 's05']
@@ -91,7 +91,7 @@ test('Make this slide again: a slide_again entry with the note; the build\'s rec
   assert.equal(S.undoAgainPatch(asked, 's02', BY, AT), null, 'nothing written yet: nothing to undo')
   asked.deck.meta.slide_again = [{ id: 'ed_20261206100000000_1', slide: 's02', status: 'done', message: 'Written again', before: { b1: 'Old' }, after: { b1: 'New' }, applied: 1, undone: false }]
   assert.equal(S.againRows(asked, 's02').undoable, 'ed_20261206100000000_1')
-  const u = S.undoAgainPatch(asked, 's02', BY, '2026-12-06T11:00:00Z').review.edits
+  const u = [...p.review.edits, ...S.undoAgainPatch(asked, 's02', BY, '2026-12-06T11:00:00Z').review.edits]   // the log, as the host leaves it
   assert.deepEqual(plain(u[1]), { id: 'ed_20261206110000_2', part: 's02', op: 'undo', undoes: 'ed_20261206100000000_1', before: '', after: 'People keep jars', base_sha: '', note: 'Make this slide again, undone', by: BY, at: '2026-12-06T11:00:00Z' },
     'an undo names its entry and puts back its before, as every undo of review.edits does (slide_edit, slide_level); a whole slide names no version')
   const undone = doc({ review: { edits: u }, deck: asked.deck })
@@ -107,7 +107,7 @@ test('the speaker notes by hand: a words entry on sNN.notes with what was there;
   assert.deepEqual(plain(p.review.edits), [{ id: 'ed_20261206100000000_1', part: 's02.notes', op: 'words', before: 'Say it plainly.', after: 'Open on the jar.\nThen the figure.', base_sha: '', note: '', by: BY, at: AT }])
   const mine = doc({ review: p.review })
   assert.deepEqual(plain(S.notesNow(mine, 's02')), { text: 'Open on the jar.\nThen the figure.', mine: true, entry: 'ed_20261206100000000_1' })
-  const u = S.undoNotesPatch(mine, 's02', BY, AT).review.edits[1]
+  const u = S.undoNotesPatch(mine, 's02', BY, AT).review.edits[0]   // the write names only its new entry (append_keys)
   assert.deepEqual(plain([u.part, u.op, u.undoes, u.before, u.after, u.base_sha]), ['s02.notes', 'undo', 'ed_20261206100000000_1', 'Open on the jar.\nThen the figure.', 'Say it plainly.', ''])
   assert.equal(S.notesNow(doc({ review: { edits: [...p.review.edits, u] } }), 's02').text, 'Say it plainly.')
 })
@@ -240,7 +240,7 @@ test('Move to appendix writes the person\'s move; the head\'s button is the same
   assert.ok(v.includes('<h4>History</h4><div class="sv-hist" data-slide-history><div>Moved to the appendix<small>By ann · 6 Dec 2026</small></div></div>'))
   b.click({ slideAct: 'bring', sid: 's03' })
   await tick()
-  assert.deepEqual(plain(b.writes[0].obj.review.appendix.map((x: Fx) => x.to)), ['appendix', 'story'])
+  assert.deepEqual(plain(b.writes[0].obj.review.appendix.map((x: Fx) => x.to)), ['story'], 'only the new move: the host appends it')
 })
 
 test('UX review 3: while a move waits for its build, the head over the slide and the slide view read ONE state and say the same', async () => {
@@ -258,7 +258,7 @@ test('UX review 3: while a move waits for its build, the head over the slide and
   // the head's Bring back is the slide view's: the person's story entry
   m.click({ act: 'bring' })
   await tick()
-  assert.deepEqual(plain(m.writes.at(-1)!.obj.review.appendix.map((x: Fx) => x.to)), ['appendix', 'story'])
+  assert.deepEqual(plain(m.writes.at(-1)!.obj.review.appendix.map((x: Fx) => x.to)), ['story'], 'only the new move: the host appends it')
   assert.equal(m.toastEl.textContent, 'Comes back into the presented story when the deck next builds. Your hand edits are kept.')
   // the cover: neither button, in the head or the Booth
   const c = mount(doc())
@@ -266,7 +266,7 @@ test('UX review 3: while a move waits for its build, the head over the slide and
   const ch = /<div class="u-row rhead">([\s\S]*?)<div class="about"/.exec(c.app.innerHTML)![1]
   assert.equal(/data-act="(appendix|bring)"/.test(ch), false)
   // the move's build is the usual one (startBuild after the write): no second path that could drop the hand edits
-  assert.match(html, /if \(rebuild && mwOn\(\)\) Promise\.resolve\(wrote\)\.then\(startBuild\);/)
+  assert.match(html, /if \(rebuild && mwOn\(\)\) thenBuild\(wrote\);/)
 })
 
 test('Make this slide again: the note box, then the person\'s ask with the note; off on a recorded run', async () => {
@@ -288,7 +288,7 @@ test('Make this slide again: the note box, then the person\'s ask with the note;
   // on a recorded run the button is off, with why, and nothing is written
   const r = mount(doc({ run: { state: 'done', stages: [], gate: null, approvals: {}, mode: 'replay' } }), { me: { actor: 'human:ann', id: 'ann' } })
   r.click({ slide: 's02' })
-  assert.ok(view(r.app.innerHTML)![2].includes('data-slide-act="again" data-sid="s02" aria-expanded="false" disabled title="Writing a slide again needs a live run: this deck is a recorded run.">'))
+  assert.ok(view(r.app.innerHTML)![2].includes('data-slide-act="again" data-sid="s02" aria-expanded="false" disabled title="Writing a slide again needs the deck builder, and this deck is a saved example that does not change.">'))
   r.click({ slideAct: 'again-go', sid: 's02' })
   await tick()
   assert.equal(r.writes.length, 0)
@@ -320,4 +320,32 @@ test('Why this slide opens the slide view at Why this slide and Built from (the 
   assert.equal(view(m.app.innerHTML)?.[1], 'slide')
   assert.ok(m.focused.includes('#svWhy'))
   assert.equal(m.app.innerHTML.includes('id="revidence"'), false)
+})
+
+// ── Review D, items 7, 9, 12-15: menus close on Esc and a click outside; the Booth comes into view on a narrow screen; no smooth scroll
+// for a person who asked for less motion; only steps not reached yet fade; why a button is off is in sight; the shortcut is the platform's ──
+test('the Export menu closes on Esc and on a click outside it', () => {
+  const m = mount(doc())
+  m.click({ act: 'exportmenu' })
+  assert.ok(m.app.innerHTML.includes('data-export-menu'))
+  m.key('Escape')
+  assert.equal(m.app.innerHTML.includes('data-export-menu'), false, 'Esc closes it')
+  assert.ok(m.focused.includes('[data-act="exportmenu"]'), 'the keyboard goes back to Export')
+  m.click({ act: 'exportmenu' })
+  m.press({ 'main.review': {} })   // a click on nothing in particular, outside the menu
+  assert.equal(m.app.innerHTML.includes('data-export-menu'), false, 'a click outside closes it')
+})
+
+test('the page’s small rules: narrow Booth, reduced motion, fading steps, visible reasons, platform shortcuts', () => {
+  assert.match(html, /function boothIntoView\(\) \{[\s\S]{0,200}window\.innerWidth <= 1100/)
+  assert.equal(/behavior: 'smooth'/.test(html), false, 'every smooth scroll asks reducedMotion() first')
+  assert.match(html, /\.flow \.fl-st:not\(\.on\):not\(\.done\)\{opacity:\.45\}/, 'a finished step does not fade')
+  assert.match(html, /data-why-off>' \+ esc\(RW_LIVE\)/)
+  assert.equal(/recorded run/.test(html.replace(/\/\/[^\n]*/g, '')), false, 'no engine word for a saved example')
+  assert.match(html, /var MOD = \/Mac\|iPhone\|iPad\/\.test/)
+  assert.equal(/'[^'\n]*⌘↵/.test(html.split('<script>').pop()!.replace(/\/\/[^\n]*/g, '')), false, 'no Mac-only ⌘↵ in the page’s words')
+  // a recorded run: Make this slide again is off, and says why in sight
+  const r = mount(doc({ run: { state: 'done', stages: [], gate: null, approvals: {}, mode: 'replay' } }))
+  r.click({ slide: 's02' })
+  assert.ok(view(r.app.innerHTML)![2].includes('<p class="note u-small" data-why-off>Writing a slide again needs the deck builder, and this deck is a saved example that does not change.</p>'))
 })

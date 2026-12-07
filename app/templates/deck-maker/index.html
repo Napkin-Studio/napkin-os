@@ -35,7 +35,8 @@
   --canvas:var(--nd-desk); --paper:var(--nd-paper); --card:var(--nd-card); --soft:var(--nd-paper-2); --soft-2:var(--nd-paper-2);
   --frost:color-mix(in srgb,var(--nd-paper) 85%,transparent);
   --line:var(--nd-line); --line-soft:var(--nd-line); --dots:var(--nd-line);
-  --ink:var(--nd-ink); --ink2:var(--nd-muted); --ink3:var(--nd-faint);
+  /* --ink3 is Brief's faint words (#71675A, 4.6:1 or more on the desk, the paper and a card; Review D: #9A9082 read 3.1:1); dark sets its own */
+  --ink:var(--nd-ink); --ink2:var(--nd-muted); --ink3:#71675A;
   --create:var(--ag-act); --create-fg:var(--ag-act-ink); --on-fill:#FFFFFF;
   --tool:var(--ag-base); --tool-ink:color-mix(in oklab,var(--tool) 78%,var(--ink)); --tool-soft:color-mix(in oklab,var(--tool) 10%,transparent);
   /* words in the state colours sit on the desk and cards too: Brief's warn and ok, a little deeper, keep them at 4.5:1 (the deckMaker contrast test) */
@@ -50,7 +51,7 @@
     --nd-desk:color-mix(in srgb,var(--ag-base) 12%,#121110);
     --nd-paper:color-mix(in srgb,var(--ag-base) 9%,#1B1A18);
     --nd-paper-2:#262320; --nd-card:color-mix(in srgb,var(--ag-base) 7%,#201E1B);
-    --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367;
+    --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367; --ink3:#9A9082;
     --nd-line:color-mix(in srgb,var(--ag-base) 16%,#34302A); --nd-line-strong:#CFC6B6;
     --nd-warn:#E09A4B; --nd-warn-soft:#3A2A18; --nd-ok:#5DBB83; --nd-ok-soft:#1C2E23;
     --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
@@ -62,7 +63,7 @@
   --nd-desk:color-mix(in srgb,var(--ag-base) 12%,#121110);
   --nd-paper:color-mix(in srgb,var(--ag-base) 9%,#1B1A18);
   --nd-paper-2:#262320; --nd-card:color-mix(in srgb,var(--ag-base) 7%,#201E1B);
-  --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367;
+  --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367; --ink3:#9A9082;
   --nd-line:color-mix(in srgb,var(--ag-base) 16%,#34302A); --nd-line-strong:#CFC6B6;
   --nd-warn:#E09A4B; --nd-warn-soft:#3A2A18; --nd-ok:#5DBB83; --nd-ok-soft:#1C2E23;
   --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
@@ -125,7 +126,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 .flow .fl-st.on{color:var(--nd-ink)}
 .flow .fl-st.on i{background:var(--ag-act);border-color:var(--ag-act);color:var(--ag-act-ink)}
 .flow .fl-st.done i{background:var(--nd-ink);border-color:var(--nd-ink);color:var(--nd-paper)}
-.flow .fl-st:not(.on){opacity:.45}
+.flow .fl-st:not(.on):not(.done){opacity:.45}
 /* the one way between the screens (.flow-go) is Brief's quiet link (.side-link), where the other tools put theirs: under the working
    agents in Brief's run bar ('← Back to the ask'), over the ask as Research's 'Back to where it stopped →', and beside Review's steps */
 .side-link{all:unset;box-sizing:border-box;cursor:pointer;font:600 13px var(--font-ui);color:var(--nd-ink);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ag-base) 55%,transparent);text-underline-offset:3px}
@@ -1011,10 +1012,64 @@ var DeckLogic = (function () {
   };
 
   /** A slide's checks (its Checks line under the big slide, package 42): what the validators found, then what the view can see for itself. */
+  // ── Review D, major 2: what the engine's checks found, in plain words. By the check's kind (engine/deck/spec.py CHECKS) one agency
+  // sentence; the engine's message keeps only a quoted line or figure it names. A kind not listed here says the engine's message with its
+  // ids (req_03, f_ab12, s07, brief:audience) and code words (snake_case keys, 'block', 'render') taken out. ──
+  var CHECK_WORDS = {
+    numbers_trace: 'A figure here has no source behind it yet: attach one, or vouch for it yourself',
+    numbers_uncited: 'A figure here does not say where it comes from',
+    unverified_fig: 'A figure here comes from research nobody has checked yet: check it, or take it out',
+    rejected_used: 'This slide uses research a person marked as wrong',
+    proposed_used: 'This slide uses research still waiting for a person\u2019s check',
+    unknown_ref: 'A line points to a source this deck does not hold',
+    bare_claim: 'A claim here has no source and is not marked as opinion',
+    source_required: 'A line here needs a source',
+    thin_evidence: 'The evidence behind this slide is thin',
+    word_budget: 'This slide has more words than it can hold',
+    lean_words: 'This slide has more words than it can hold',
+    paragraph: 'A block of text here reads as a paragraph: break it into short lines',
+    title_words: 'The headline is longer than a headline should be',
+    empty_slot: 'A part of this slide is empty',
+    placeholder: 'A part only a person can fill is waiting for you',
+    requirement_map: 'Something the brief asks for is not answered on any slide yet',
+    criteria_map: 'A scored criterion is not answered on any slide yet',
+    banned_phrase: 'A phrase here is one the brief says not to use',
+    watch_word: 'A word here is on the watch list: read it once more',
+    message_carried: 'The deck\u2019s main message is not carried on this slide',
+    action_title: 'The headline does not say what the slide shows',
+    repeated_line: 'A line here repeats one on another slide',
+    internal_leak: 'A line here reads as an internal note, not for the client',
+    code_leak: 'A line here reads like code, not words',
+    quote_source: 'A quote here does not say who said it',
+    objective_quant: 'The objective has no number to measure it by',
+    image_missing: 'A picture is missing from this slide',
+    image_unapproved: 'A picture here is waiting for your yes',
+    image_flagged: 'A picture here was flagged for a second look',
+    image_rights: 'The rights to a picture here are not settled',
+    notes_unread: 'The speaker notes say something the slide does not',
+    proposition_line: 'The proposition is not said on the slide meant for it',
+    proposition_copied: 'The proposition is copied word for word from the brief',
+    work_in_first_ten: 'The work does not show in the first ten slides',
+    pitch_length: 'The deck is longer than this pitch allows',
+    pitch_cap: 'The deck is longer than this pitch allows',
+    weight_share: 'A heavily weighted criterion gets few words in the deck'
+  };
+  /** Ids and code words out of an engine message: req_03, f_ab12cd, s07, brief:audience, doc:key#l2, (snake_key), snake_case words. */
+  function stripIds(t) {
+    return str(t).replace(/\(\s*[a-z]+_[a-z0-9_]+\s*\)/g, '').replace(/\b(?:req|f|fi|t|d|src|ed|rw|ax)_[A-Za-z0-9_]+\b\s*(?:\([^)]*\))?/g, '')
+      .replace(/\b(?:brief|doc|prompt|research|f):[\w#.-]+/g, '').replace(/\bs\d{2,3}\b/g, 'this slide').replace(/\b([a-z]+)_([a-z_]+)\b/g, function (m) { return m.replace(/_/g, ' '); })
+      .replace(/\s*\((?:dropped at render|at render)\)/gi, '').replace(/\b(\w+) block\b/g, '$1').replace(/^[\s:,;.-]+/, '').replace(/\s+([,;:.])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
+  /** One check's finding as a person reads it: { check, message } (a validation finding, or a needs-you line with its check). */
+  function plainCheck(check, message) {
+    var m = str(message), q = /[\u201c"]([^\u201d"]{2,120})[\u201d"]/.exec(m), base = own(CHECK_WORDS, check) ? CHECK_WORDS[check] : '';
+    if (base) return base + (q && !/_/.test(q[1]) ? ': \u201c' + q[1] + '\u201d' : '') + '.';
+    return stripIds(m) || 'A check found something to look at on this slide.';
+  }
   function checksFor(id, slide, validation) {
     var out = [];
     var found = (validation && validation.findings && validation.findings[id]) || [];
-    found.forEach(function (f) { out.push({ ok: false, text: f.message }); });
+    found.forEach(function (f) { var t = plainCheck(f && f.check, f && f.message); out.push({ ok: false, text: t.charAt(0).toUpperCase() + t.slice(1) }); });
     var blocks = (slide && slide.blocks) || [];
     var ph = blocks.filter(isPlaceholder).length;
     if (ph && !found.length) out.push({ ok: false, text: ph + ' placeholder' + (ph > 1 ? 's' : '') + ' to supply' });
@@ -1780,8 +1835,8 @@ var DeckLogic = (function () {
    */
   function exportFailed(msg) {
     var m = String(msg || 'unknown error');
-    if (/\bno_file\b|\bno_run\b/.test(m)) return 'Export failed: the deck builder no longer holds this deck\u2019s files. Press Build deck on Start to make them again; nothing already paid for is paid again.';
-    return 'Export failed: ' + m;
+    if (/\bno_file\b|\bno_run\b|no longer holds/.test(m)) return 'Export failed: the deck builder no longer holds this deck\u2019s files. Press Build deck on Start to make them again; the finished steps are kept, so only the files are made again.';
+    return 'Export failed: ' + plainError(m, false);
   }
 
   function brandLook(data, targets) {
@@ -2192,6 +2247,25 @@ var DeckLogic = (function () {
     return null;
   }
 
+  /**
+   * What the Documents list says of one attached file after a build, in plain words (run.documents [{name, read, why?, note?}]):
+   * { read, line } or null before a build. The engine's own sentence when it is one ('Only the first 40 of 300 pages of plan.pdf were
+   * read.', 'plan.pdf could not be read and was left out.'); a bare reason gets the file's name; a program error never shows.
+   */
+  function docLine(data, name) {
+    var st = docStatus(data, name);
+    if (!st) return null;
+    var sentence = function (t) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t && !/[.!?]$/.test(t) ? t + '.' : t; };
+    var code = /Traceback|\b[A-Za-z]*(Error|Exception)\b|\b[a-z_]+\.[a-z_]+\.[a-z_]+\b|NoneType/;
+    if (st.read === false) {
+      var why = String(st.why || '').trim();
+      if (!why || code.test(why)) return { read: false, line: name + ' could not be read and was left out.' };
+      return { read: false, line: why.indexOf(name) >= 0 || /^[A-Z]/.test(why) ? sentence(why) : 'Could not read ' + name + ': ' + sentence(why) };
+    }
+    var note = String(st.note || '').trim();
+    return { read: true, line: !note || code.test(note) ? 'Read.' : note.indexOf(name) >= 0 || /^[A-Z]/.test(note) ? sentence(note) : 'Read: ' + sentence(note) };
+  }
+
   /** The documents a person attached, as a name list: inputs.documents, else the document's materials. A kept text stays with its entry. */
   function documentsOf(data) {
     var inp = (data && data.inputs) || {};
@@ -2397,10 +2471,12 @@ var DeckLogic = (function () {
     return { items: items, total: items.length, verified: verified, open: items.length - verified };
   }
 
-  /** The patch that records a verify decision: { intake: { verified: { <ref>: { by: 'human', at } } } }. Null for an unsafe ref. Written with put(). */
-  function verifyPatch(ref, at) {
+  /** The patch that records a verify decision: { intake: { verified: { <ref>: { by: 'human', at, sha? } } } }. Null for an unsafe ref. Written with put(). */
+  function verifyPatch(ref, at, sha) {
     if (!validRef(ref)) return null;
     var v = {}; v[ref] = { by: 'human', at: at };
+    // the words vouched for: the first 12 hex of their fingerprint (slide_edit.fingerprint), so an edit after the vouch is not covered by it
+    if (typeof sha === 'string' && /^[0-9a-f]{12,64}$/.test(sha)) v[ref].sha = sha;
     return { intake: { verified: v } };
   }
 
@@ -2436,6 +2512,7 @@ var DeckLogic = (function () {
   function needText(kind, t) {
     t = str(t).replace(/\s+/g, ' ').trim().replace(NEED_LEAD[kind] || /^$/, '');
     t = t.replace(/^(?:To confirm|TBC)\b[\s:.,-]*/i, '').replace(/\s*\((?:to confirm|TBC)\)/gi, '').trim();   // no placeholder words in text people read
+    t = t.replace(/^s\d{2,3}\b[\s:.,-]*/, '').replace(/\bs\d{2,3}\b/g, 'this slide');   // never a bare slide id (Review D, item 18)
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   /**
@@ -2478,6 +2555,13 @@ var DeckLogic = (function () {
     meta.needs_you.forEach(function (x, idx) {
       if (!isObj(x)) return;
       var kind = typeof x.kind === 'string' && own(byKind, x.kind) ? x.kind : 'check', text = needText(kind, x.text);
+      if (text && kind === 'check' && typeof x.check === 'string') {   // Review D, major 2: the engine's 'Slide title: message', the message in plain words
+        var tt = isObj(slides[x.slide]) ? str(slides[x.slide].title).trim() : '', lead = tt && text.indexOf(tt + ': ') === 0 ? tt + ': ' : '';
+        var pre = !lead && /^([^:]{1,80}): /.exec(text), rest = lead ? text.slice(lead.length) : pre ? text.slice(pre[0].length) : text;
+        if (pre) lead = stripIds(pre[1]) ? stripIds(pre[1]) + ': ' : '';
+        var pc = plainCheck(x.check, rest);
+        text = lead ? lead + (own(CHECK_WORDS, x.check) ? pc.charAt(0).toLowerCase() + pc.slice(1) : pc) : pc.charAt(0).toUpperCase() + pc.slice(1);
+      }
       if (!text) return;
       var sid = typeof x.slide === 'string' && own(slides, x.slide) && isObj(slides[x.slide]) ? x.slide : '', at = sid ? pres.indexOf(sid) : -1;
       var rv = typeof x.reserve === 'string' && held[x.reserve] ? x.reserve : (typeof x.req === 'string' && own(heldIn, x.req) ? heldIn[x.req] : '');
@@ -2706,7 +2790,13 @@ var DeckLogic = (function () {
 
   // ── the picture limit's one raise (package 38, decision 14): $2.00 a deck, raisable once, as a recorded decision, to $3.00 at most ──
   var PIC_LIMIT_CEILING = 3, PIC_LIMIT_STEP = 1;
-  function picMoney(v) { return '$' + v.toFixed(2); }
+  /** Owner rule (Review D, blocker 1): no price anywhere people read. The engine's own line about the limit is shown without its amounts. */
+  function noMoney(t) {
+    var A = '[$£€]\\s?\\d[\\d,]*(?:\\.\\d+)?';
+    return str(t).replace(new RegExp('\\s*\\b(?:from|to|at|of|up to|by|plus)\\s+' + A, 'gi'), '').replace(new RegExp(A + '\\s+(?:spent|left|used)\\b', 'gi'), '')
+      .replace(new RegExp('\\s*' + A, 'g'), '').replace(/\(\s*[,;:]?\s*\)/g, '').replace(/\s*[,;:]\s*\)/g, ')').replace(/\(\s*[,;:]\s*/g, '(')
+      .replace(/\s+([.,;:])/g, '$1').replace(/([,;:])(?:\s*[,;:])+/g, '$1').replace(/:\s*([.]|$)/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
   /**
    * What Review says about the deck's picture limit, from report.pictures (the engine's raise_offer, cap_raise, cap_raise_line) and the
    * person's run.picture_cap_raise. { state: 'offer', from, to, usd, line, button } when pictures stopped at the limit and the one raise
@@ -2719,17 +2809,13 @@ var DeckLogic = (function () {
     var num = function (v) { return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0; };
     var dot = function (t) { t = str(t).replace(/\s+/g, ' ').trim(); return t && !/[.!?]$/.test(t) ? t + '.' : t; };
     var cr = isObj(p.cap_raise) ? p.cap_raise : null;
-    if (str(p.cap_raise_line).trim()) return { state: 'raised', line: dot(p.cap_raise_line) };
-    if (asked && cr && !num(cr.usd) && str(cr.refused).trim()) return { state: 'refused', line: dot(cr.refused) };
-    if (asked) {
-      var af = num(asked.from_usd), at = num(asked.to_usd);
-      return { state: 'raised', line: 'Picture limit raised once' + (af && at > af ? ', from ' + picMoney(af) + ' to ' + picMoney(at) : '') +
-        '. The deck builds again to make the pictures still missing.' };
-    }
+    if (str(p.cap_raise_line).trim()) return { state: 'raised', line: dot(noMoney(p.cap_raise_line)) };
+    if (asked && cr && !num(cr.usd) && str(cr.refused).trim()) return { state: 'refused', line: dot(noMoney(cr.refused)) };
+    if (asked) return { state: 'raised', line: 'More pictures allowed, once. The deck builds again to make the pictures still missing.' };
     var o = isObj(p.raise_offer) ? p.raise_offer : null, from = o ? num(o.from_usd) : 0, to = o ? num(o.to_usd) : 0;
     var usd = Math.round((to - from) * 100) / 100;
     if (!from || !(to > from) || to > PIC_LIMIT_CEILING + 1e-9 || usd > PIC_LIMIT_STEP + 1e-9) return null;
-    return { state: 'offer', from: from, to: to, usd: usd, line: 'Pictures stopped at ' + picMoney(from) + '.', button: 'Raise the limit to ' + picMoney(to) + ' (one time)' };
+    return { state: 'offer', from: from, to: to, usd: usd, line: 'Pictures stopped at this deck\u2019s limit.', button: 'Allow more pictures (one time)' };
   }
   /**
    * Raise the limit: the person's one recorded decision, run.picture_cap_raise { by: human:<id>, at, usd, from_usd, to_usd }. The build sends
@@ -3252,8 +3338,11 @@ var DeckLogic = (function () {
    */
   function isCostCap(err) {
     var e = isObj(err) ? err : {};
-    return e.type === 'cost_cap' || e.code === 'cost_cap' || /cost cap|spend limit/i.test(String(e.message || ''));
+    return e.kind === 'cost_cap' || e.type === 'cost_cap' || e.code === 'cost_cap' || /cost cap|spend limit|spending limit/i.test(String(e.message || ''));
   }
+  /** A run a person stopped (Stop, the engine's run.error.kind 'stopped'): failed in the run's state, but nothing went wrong. */
+  function isStopped(err) { var e = isObj(err) ? err : {}; return e.kind === 'stopped' || e.type === 'stopped'; }
+  var STOPPED_LEDE = 'Stopped. What was finished is kept.';
   var COST_CAP_LEDE = 'This deck reached its spend limit, so the run stopped. What was written is kept, and nothing more will be spent on it without a person\u2019s go-ahead.';
   function plainError(message, retry) {
     var m = String(message == null ? '' : message).trim();
@@ -3272,7 +3361,7 @@ var DeckLogic = (function () {
   function runView(run, deck) {
     var r = isObj(run) ? run : {}, dk = isObj(deck) && isObj(deck.slides) ? deck : { order: [], slides: {} };
     var stages = Array.isArray(r.stages) ? r.stages.filter(isObj) : [];
-    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false, costCap: false };
+    var base = { kind: 'waiting', title: '', lede: '', head: '', grid: false, items: [], tail: [], stage: '', retryable: false, changeType: false, costCap: false, stopped: false };
     var fill = function (o) { Object.keys(o).forEach(function (k) { base[k] = o[k]; }); return base; };
     try {
       if (isObj(r.gate)) return fill({ kind: 'gate', stage: String(r.gate.id || '') });
@@ -3284,11 +3373,11 @@ var DeckLogic = (function () {
         var fs = failed || byId(err.stage) || byId(r.stage);
         var fc = copyFor(fs, who.agent);
         var rows = itemRows(fs, fc, dk, 'Failed');
-        var cap = isCostCap(err);
+        var cap = isCostCap(err), stop = !cap && isStopped(err);
         return fill({
-          kind: 'failed', title: cap ? 'The deck reached its spend limit' : 'Something failed', head: fc.head, grid: !!fc.grid, retryable: cap ? false : retry, costCap: cap,
+          kind: 'failed', title: cap ? 'The deck reached its spend limit' : stop ? 'Stopped' : 'Something failed', head: fc.head, grid: !!fc.grid, retryable: cap ? false : stop ? true : retry, costCap: cap, stopped: stop,
           changeType: /type picker/i.test(String(err.message || '')),   // the engine refused a type change that needs the person's yes: the Change sheet is where it is given
-          lede: cap ? COST_CAP_LEDE : plainError(err.message, retry),
+          lede: cap ? COST_CAP_LEDE : stop ? STOPPED_LEDE : plainError(err.message, retry),
           stage: fs ? String(fs.id) : String(err.stage || r.stage || ''),
           items: rows.filter(function (x) { return !x.tail; }), tail: rows.filter(function (x) { return x.tail; }).map(function (x) { return x.title; })
         });
@@ -3485,7 +3574,9 @@ var DeckLogic = (function () {
     var hostPdf = !!(opts && opts.hostPdf);
     var deck = opts && isObj(opts.deck) ? opts.deck : null, pages = deck ? presented(deck).length : 0;
     var rows = exportRowsOf(ex, hostPdf), why = exportWhy(opts && opts.data);
-    rows.forEach(function (r) { r.why = r.ready ? '' : why; });   // package 43: every item that is off says why
+    // package 43: every item that is off says why. Review D, item 8: the engine does not build the animated deck yet, so until one is there
+    // it says Not available yet, never 'Not built yet: build the deck first' on a deck that is built
+    rows.forEach(function (r) { r.why = r.ready ? '' : r.key === 'anim' ? 'Not available yet' : why; if (r.key === 'anim' && !r.ready) r.note = 'Not available yet'; });
     var cc = clientCopyOf(ex, opts && opts.data);
     if (cc.on) {   // package 54: drafts are in these files, so they are named the working copy, and the client copy follows them
       rows.forEach(function (r) { if (r.key !== 'anim') { r.name += WORKING_COPY; r.copy = 'working'; r.copyNote = 'Draft pictures included: for your team, not the client'; } });
@@ -3830,10 +3921,11 @@ var DeckLogic = (function () {
       thumb: str(x.thumb), versions: shown, proposal: prop ? { version: prop.version, thumb: str(prop.thumb), words: prop.words ? str(prop.words) : '' } : null,
       can: { tryAgain: !!can.try_again, change: !!can.change, final: !!can.final, replace: can.replace !== false, remove: !!can.remove },
       message: x.message ? str(x.message) : '', label: x.label ? str(x.label) : '', library: lib,
-      models: { tryAgain: str(models.try_again) || 'Gemini 3 Pro on Runway', change: str(models.change) || 'Gemini 3 Pro on Runway', final: str(models.final) || 'Magnific Precision Upscaler v2 on Runway' },
-      line: str(view.line), stopped: view.stopped ? str(view.stopped) : '', on: view.on !== false, refs: Number(view.refs) || 0 };
+      // what the send tray says it goes to: the picture tool, in agency words (Review D: no vendor or model names)
+      models: { tryAgain: 'The picture tool', change: 'The picture tool', final: 'The picture tool, at twice the size' },
+      line: noMoney(view.line).replace(/\(\s*(?:drafts|finals?)?\s*(?:of)?\s*\)/g, '').replace(/\(\s*(\w+)\s*,?\s*\)/g, '($1)').replace(/\s+\./g, '.'), stopped: view.stopped ? noMoney(view.stopped) : '', on: view.on !== false, refs: Number(view.refs) || 0 };
   }
-  /** The send tray before a paid action (Production's EditTray): what goes, "<model> on Runway", Cancel and Send. No price. */
+  /** The send tray before a paid action (Production's EditTray): what goes, to the picture tool, Cancel and Send. No price, no vendor name. */
   function pictureTray(panel, action, words, mode) {
     if (!panel) return null;
     var cur = panel.current ? 'This picture (v' + panel.current + ')' : 'This picture';
@@ -3855,8 +3947,8 @@ var DeckLogic = (function () {
   return {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
-    AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -3867,7 +3959,7 @@ var DeckLogic = (function () {
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
-    statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
+    statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, plainCheck: plainCheck, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
     handledAt: handledAt, terrView: terrView, terrOf: terrOf, terrPatch: terrPatch, terrMine: terrMine, ownRouteId: ownRouteId, ideaView: ideaView, ideaOf: ideaOf,
     ideaPatch: ideaPatch, OWN_ROUTES_MAX: OWN_ROUTES_MAX, WORDS_MAX: WORDS_MAX,
@@ -3889,21 +3981,21 @@ var DeckProd = (function () {
   var SLIDE = /^s[0-9]{2,3}$/, SLOT = /^[a-z][a-z0-9_]{1,23}$/, KEY = /^[A-Za-z0-9_#]{6,80}$/;
   /** Where a picture comes from, as a badge: [tone, word]. Only these words: idb, s3 and nowhere are not reachable. A project spun off from
    *  Production keeps its pictures in Production and links them: 'Linked from Production'. */
-  var REACH = { embedded: ['ok', 'Embedded'], relay: ['ok', 'Linked from Production'], https: ['plain', 'https link'], zip: ['ok', 'Export zip'] };
+  var REACH = { embedded: ['ok', 'In the file'], relay: ['ok', 'Linked from Production'], https: ['plain', 'Web link'], zip: ['ok', 'Export zip'] };
   var NOT_REACHABLE = ['warn', 'Not reachable'];
   var RIGHTS = { generated: ['ok', 'Made in Production'], own: ['ok', 'Own'], licensed: ['ok', 'Licensed'], client_supplied: ['ok', 'Client supplied'],
     reference_only: ['warn', 'Rights to supply'] };
-  var BY = { final: 'Marked final in Production', rule: 'Picked by the rules', claude: 'Tie broken by Claude', person: 'Your swap' };
+  var BY = { final: 'Marked final in Production', rule: 'Best match for this slide', claude: 'Chosen between two close matches', person: 'Your swap' };
   var ROLE = { key_visual: 'Key visual', size: 'Channel size', storyboard_frame: 'Storyboard frame' };
-  /** What the vision check costs and where the pictures go: said wherever it can be turned on. */
-  var HAIKU_NOTE = 'It uses the local Ollama model first; when that is not running it falls back to Claude Haiku, which sends the pictures ' +
-    'to Anthropic and is paid (about a cent a picture, 8 at most). While it is on, it runs on every build.';
+  /** Where the pictures go when the picture check is on: said wherever it can be turned on. No price (owner rule), no vendor names. */
+  var HAIKU_NOTE = 'It looks at the pictures on this computer first; when it cannot, an outside picture checker looks at them (8 at most), ' +
+    'so they leave this workspace. While it is on, it runs on every build.';
 
   /** A candidate's badge: where its bytes could come from (inventory reach). */
   function reachBadge(reach) { return REACH[reach] || NOT_REACHABLE; }
   /** The picked picture's badge: where it was pulled from on the last build; a picture held for its rights shows its reach instead. */
   function pulledBadge(from, reach) {
-    if (from === 'https') return ['ok', 'Fetched link'];
+    if (from === 'https') return ['ok', 'Fetched from the web'];
     if (from === 'embedded' || from === 'zip' || from === 'relay') return REACH[from];
     if (from === 'rights') return reachBadge(reach);
     return NOT_REACHABLE;
@@ -3937,15 +4029,15 @@ var DeckProd = (function () {
     var f = isObj(p.fetch) ? p.fetch : {}, empty = f.allow_list_empty !== false;
     var carried = isObj(p.source) && p.source.kind === 'upstream';   // the project this deck was spun off from: its pictures come from Production by hash
     var fetchLine = carried
-      ? 'The pictures stay in Production: each one was fetched by its hash for this build, checked, and nothing was generated.'
+      ? 'The pictures stay in Production: each one was brought in for this build, checked to be the same picture, and nothing was generated.'
       : f.on
-      ? (empty ? 'Fetching links was on, but no provider host is on the fetch allow-list yet, so nothing was fetched. Your admin adds the hosts once they are named.'
-        : 'Fetching links was on: only the picked pictures, only from the allowed hosts, each checked against its hash.')
-      : 'Fetching links is off (opt-in): pictures came from the .clan or its export zip only.' +
-        (empty ? ' Turning it on would fetch nothing yet: the host allow-list is empty until the provider hosts are named.' : '');
+      ? (empty ? 'Fetching pictures from the web was on, but no picture site is approved yet, so nothing was fetched. Your admin approves the sites once they are named.'
+        : 'Fetching pictures from the web was on: only the picked pictures, only from approved sites, each checked to be the same picture.')
+      : 'Fetching pictures from the web is off until you turn it on: pictures came from the Production file or its export zip only.' +
+        (empty ? ' Turning it on would fetch nothing yet: no picture site is approved until they are named.' : '');
     var look = isObj(p.look) && p.look.on;
-    var lookLine = look ? 'The vision check ran. It only flags a picture for you; it never places or removes one. ' + HAIKU_NOTE
-      : 'The vision check is off (opt-in). It would only flag pictures, never place or remove one. ' + HAIKU_NOTE;
+    var lookLine = look ? 'The picture check ran. It only flags a picture for you; it never places or removes one. ' + HAIKU_NOTE
+      : 'The picture check is off until you turn it on. It would only flag pictures, never place or remove one. ' + HAIKU_NOTE;
     return { card: str(p.card, 200), slots: slots, fetchLine: fetchLine, lookLine: lookLine, fetchOn: !!f.on, allowListEmpty: empty, lookOn: !!look,
       notReachable: slots.filter(function (s) { return s.notReachable; }).length };
   }
@@ -3980,11 +4072,11 @@ var DeckProd = (function () {
     var built = isObj(x.production) && isObj(x.production.fetch) ? x.production.fetch : null;
     var emptyKnown = built ? built.allow_list_empty !== false : null;
     var fetchNote = cur && cur.fetch
-      ? (emptyKnown === false ? 'On: the next build fetches only the picked pictures, only from the allowed hosts, each checked against its hash.'
-        : 'On, but no provider host is on the fetch allow-list yet, so nothing will be fetched until the hosts are named.')
-      : 'Off: pictures come from the file itself (or its export zip). Nothing is downloaded unless you turn this on, and only from hosts on the allow-list.';
-    var lookNote = (cur && cur.look ? 'On: a vision check may flag a pulled picture for you. It never places or removes one. '
-      : 'Off: no vision check. It would only flag pictures, never place or remove one. ') + HAIKU_NOTE;
+      ? (emptyKnown === false ? 'On: the next build fetches only the picked pictures, only from approved sites, each checked to be the same picture.'
+        : 'On, but no picture site is approved yet, so nothing will be fetched until they are named.')
+      : 'Off: pictures come from the file itself (or its export zip). Nothing is downloaded unless you turn this on, and only from approved sites.';
+    var lookNote = (cur && cur.look ? 'On: a picture check may flag a picture for you. It never places or removes one. '
+      : 'Off: no picture check. It would only flag pictures, never place or remove one. ') + HAIKU_NOTE;
     return { files: names.map(function (n) { return { name: str(n, 200), inUse: !!cur && cur.name === n }; }),
       current: cur ? { name: str(cur.name, 200), rows: Number(cur.rows) || 0, eligible: Number(cur.eligible) || 0, fetch: cur.fetch === true, look: cur.look === true } : null,
       fetchNote: fetchNote, lookNote: lookNote };
@@ -4094,7 +4186,7 @@ var DeckBooth = (function () {
   };
   function capital(t) { t = str(t); return t.charAt(0).toUpperCase() + t.slice(1); }
 
-  function deckOf(data) { var dk = isObj(data) && isObj(data.deck) ? data.deck : {}; return { order: arr(dk.order), slides: isObj(dk.slides) ? dk.slides : {}, raw: dk }; }
+  function deckOf(data) { var dk = isObj(data) && isObj(data.deck) ? data.deck : {}; return { order: arr(dk.order), slides: isObj(dk.slides) ? dk.slides : {}, meta: isObj(dk.meta) ? dk.meta : {}, raw: dk }; }
   function slideLabel(deck, id) {
     var i = L.presented(isObj(deck.raw.slides) ? deck.raw : { order: [], slides: {} }).indexOf(id);
     if (i >= 0) return 'Slide ' + pad(i + 1);
@@ -4333,11 +4425,38 @@ var DeckBooth = (function () {
     var rv = isObj(data) && isObj(data.review) ? data.review : {};
     return arr(rv.edits).filter(function (e) { return isObj(e) && typeof e.id === 'string' && typeof e.part === 'string' && OPS[e.op]; });
   }
-  /** One part's entries, oldest first; what it says now (null: as built) and the refs the person attached to it. */
+  /**
+   * What the last build did with the person's entries (engine/deck/slide_edit.apply, on deck.meta.slide_edits, and
+   * deck.meta.built_review.skipped): { known (the deck says), skipped: { id: { why, quiet } } }. An entry the build skipped is not on the
+   * slide: the page never lays it over the built words (Review B, blocker 1: one skipped edit made every later edit and Undo stale too).
+   */
+  function editRecord(data) {
+    var meta = deckOf(data).meta, rec = isObj(meta.slide_edits) ? meta.slide_edits : null, br = isObj(meta.built_review) ? meta.built_review : null, skipped = {};
+    arr(rec && rec.skipped).concat(arr(br && br.skipped)).forEach(function (x) {
+      if (!isObj(x) || typeof x.id !== 'string' || !x.id) return;
+      var was = skipped[x.id];
+      skipped[x.id] = { why: str(x.why) || (was ? was.why : ''), quiet: was ? was.quiet && !!x.quiet : !!x.quiet };
+    });
+    return { known: !!rec, skipped: skipped };
+  }
+  /** A skip's why for the part view: the engine's own plain words, without its ', so it was not applied' (the line says Not applied). */
+  function skipWhy(why) {
+    var t = str(why).replace(/^edit \S+ (?=(?:the|a|an|this|its)\b)/i, '').replace(/^edit \S+ /, 'it ').replace(/,?\s*so it was not applied:?/i, ':').replace(/\s+:/, ':').replace(/:\s*$/, '').trim();
+    t = t.replace(/\b[a-z]{1,4}_[A-Za-z0-9_.:-]+\b/g, '').replace(/\s{2,}/g, ' ').trim();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/[.\s]+$/, '') + '.' : 'The last build could not put it on the slide.';
+  }
+  /**
+   * One part's entries, oldest first; what it says now (null: as built) and the refs the person attached to it. An entry the last build
+   * skipped is left out: from it on the part holds the built words (deck.json), so the next edit's base_sha is taken from them. `last` is
+   * the newest entry in force (the one Undo takes back); `skipped` the newest entry's skip when the build left it out loudly.
+   */
   function partNow(data, pid) {
-    var list = editsOf(data).filter(function (e) { return e.part === pid; }), byId = {}, text = null, refs = [];
+    var list = editsOf(data).filter(function (e) { return e.part === pid; }), byId = {}, text = null, refs = [], rec = editRecord(data), live = [];
     list.forEach(function (e) {
+      var sk = rec.skipped[e.id];
+      if (sk) { text = null; refs = []; return; }   // the slide holds what the build left there: the built words
       byId[e.id] = e;
+      live.push(e);
       if (e.op === 'undo') {
         var u = byId[str(e.undoes)];
         text = typeof e.after === 'string' ? e.after : u ? str(u.before) : text;
@@ -4347,26 +4466,33 @@ var DeckBooth = (function () {
       if (e.op === 'words' || e.op === 'rewrite') text = str(e.after);
       arr(e.refs).forEach(function (r) { if (typeof r === 'string' && refs.indexOf(r) < 0) refs.push(r); });
     });
-    return { list: list, text: text, refs: refs, last: list.length ? list[list.length - 1] : null };
+    var newest = list.length ? list[list.length - 1] : null, sk = newest ? rec.skipped[newest.id] : null;
+    return { list: list, text: text, refs: refs, last: live.length ? live[live.length - 1] : null, skips: rec.skipped,
+      skipped: sk && !sk.quiet ? { id: newest.id, why: skipWhy(sk.why) } : null };
   }
   /**
-   * The patch that appends one entry to review.edits: { review: { edits: [...the document's, entry] } }. o: { before, after, note, refs, undoes }.
+   * The patch that appends one entry to review.edits: { review: { edits: [entry] } }, written with append_keys ['review.edits'] so the
+   * host adds it to the document's log (never a whole log a stale tab would put back: Review B, blocker 2). o: { before, after, note,
+   * refs, undoes, open }; open: { value, sha }, the part as the person saw it when they opened it to write (base_sha is then that one, so
+   * another tab's change while they typed is refused by the engine as stale, never laid over in silence).
    * Null for a part that is not a text part, words that are empty, too long or unchanged (with no source attached), or an undo naming nothing.
    */
   function editPatch(data, pid, op, o, by, at, id) {
     o = isObj(o) ? o : {};
     if (!parsePart(pid) || !OPS[op] || !/^[A-Za-z0-9_.:-]{1,80}$/.test(str(id))) return null;
     var refs = arr(o.refs).filter(function (r) { return typeof r === 'string' && r.length > 0 && r.length <= 200; });
-    var pv = partValue(data, pid);   // what the person saw: base_sha is its fingerprint, and a words entry's before is it, as the deck holds it
+    var open = isObj(o.open) && typeof o.open.sha === 'string' ? o.open : null;
+    var pv = open ? open.value : partValue(data, pid);   // what the person saw: base_sha is its fingerprint, and a words entry's before is it, as the deck holds it
     var e = { id: str(id), part: pid, op: op, before: op !== 'undo' && typeof pv === 'string' && cleanLine(pv) === cleanLine(o.before) ? pv : str(o.before), after: cleanLine(o.after),
-      base_sha: partSha(data, pid), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
+      base_sha: open ? open.sha : partSha(data, pid), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
     if (!e.after || e.after.length > LINE_MAX) return null;
     if (op === 'words' && e.after === cleanLine(e.before) && !refs.length) return null;
     if (op === 'undo') { if (!o.undoes) return null; e.undoes = str(o.undoes); }
     if (refs.length) e.refs = refs;
-    var rv = isObj(data) && isObj(data.review) ? data.review : {};
-    return { review: { edits: arr(rv.edits).concat([e]) } };
+    return { review: { edits: [e] } };
   }
+  /** The part as the person sees it now, to keep when they open it to write: { value, sha } (editPatch's o.open). */
+  function partOpen(data, pid) { var v = partValue(data, pid); return { value: v, sha: v === undefined ? '' : fingerprint(v).slice(0, 12) }; }
   /** Undo the part's newest entry: an undo entry that puts back what that entry replaced. Null when the part has no entry. */
   function undoPatch(data, pid, built, by, at, id) {
     var now = partNow(data, pid), last = now.last;
@@ -4399,8 +4525,7 @@ var DeckBooth = (function () {
     var ask = { id: str(id), part: pid, before: text, refs: bp.refs.concat(now.refs).filter(function (r, i, a) { return typeof r === 'string' && a.indexOf(r) === i; }),
       slide: cleanLine(sl.title), base_sha: partSha(data, pid), by: str(by), at: str(at) };
     if (cleanLine(note)) ask.note = cleanLine(note).slice(0, 600);
-    var rv = isObj(data.review) ? data.review : {};
-    return { review: { rewrites: arr(rv.rewrites).concat([ask]) } };
+    return { review: { rewrites: [ask] } };   // appended by the host (append_keys), as an edit is
   }
   /** The lines the engine wrote again that the document's review.edits does not hold yet, as rewrite entries for the page to append. */
   function rewritesToRecord(data) {
@@ -4459,17 +4584,20 @@ var DeckBooth = (function () {
     var unsourced = typed.filter(function (v) { return nums.some(function (r) { return r.figure === v && r.state === 'none'; }); });
     var where = slideLabel(deck, p.slide);   // 'Slide 04', as the rail, the stage's head and the slide view say it
     if (where === 'A slide') where = 'The slide';
-    var hist = now.list.slice().reverse().map(function (e, i) {
-      // the newest entry is the one Undo takes back; when it is itself an undo, taking it back puts the change back (Redo)
-      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: i === 0, redo: i === 0 && e.op === 'undo' };
+    var hist = now.list.slice().reverse().map(function (e) {
+      // the newest entry in force is the one Undo takes back; when it is itself an undo, taking it back puts the change back (Redo). An
+      // entry the last build skipped is not on the slide: it says so (Not applied, with why), and Undo never names it.
+      var sk = now.skips[e.id], top = !!now.last && now.last.id === e.id;
+      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: top, redo: top && e.op === 'undo',
+        skipped: sk && !sk.quiet ? skipWhy(sk.why) : '', quiet: !!(sk && sk.quiet) };
     });
     // what the newest entry did, for the line under the words (and its Undo): words, a source attached, written again, an undo
     var diff = partDiff(data, p.id, bp), last = now.last;
-    var lastDid = !last ? '' : last.op === 'undo' ? 'undo' : last.op === 'rewrite' ? 'rewrite'
+    var lastDid = !last || now.skipped || (now.list.length && now.skips[now.list[now.list.length - 1].id]) ? '' : last.op === 'undo' ? 'undo' : last.op === 'rewrite' ? 'rewrite'
       : last.op === 'words' && arr(last.refs).length && cleanLine(last.after) === cleanLine(last.before) ? 'source' : last.op === 'words' ? 'words' : '';
     var basis = BASIS[bp.basis] ? BASIS[bp.basis][0] : bp.basis === 'sourced' || src.list.length ? 'From its sources' : '';
     return { kind: 'part', id: p.id, slide: { id: p.slide, label: where, title: str(sl.title || sl.section) }, eyebrow: '', title: text, label: bp.label,
-      text: text, built: bp.text, changed: diff.changed, unbuilt: diff.unbuilt, lastDid: lastDid, basis: str(bp.basis), canEdit: !bp.chart, chart: bp.chart, kindOf: bp.kind,
+      text: text, built: bp.text, changed: diff.changed, unbuilt: diff.unbuilt, lastDid: lastDid, skipped: now.skipped ? now.skipped.why : '', basis: str(bp.basis), canEdit: !bp.chart, chart: bp.chart, kindOf: bp.kind,
       slideCites: slideCites(sl),
       sources: src.list, missing: src.missing, figures: figs, unsourced: unsourced, verified: verified,
       why: { basis: basis, requirements: requirementsOf(deck, sl.requirements) }, history: hist, rewrite: rewriteOf(data, p.id),
@@ -4511,7 +4639,7 @@ var DeckBooth = (function () {
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS,
     parsePart: parsePart, builtPart: builtPart, partNow: partNow, editPatch: editPatch, undoPatch: undoPatch, rewritePatch: rewritePatch, rewriteOf: rewriteOf,
     rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, partDiff: partDiff, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf,
-    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha };
+    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha, partOpen: partOpen, editRecord: editRecord };
 })();
 
 // ── package 67: the slide view's whole-slide actions (Make this slide again, Move to appendix, Built from, Why, Layout, notes) ──────
@@ -4527,7 +4655,7 @@ var DeckSlide = (function () {
   function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
   function str(v) { return v == null ? '' : String(v); }
   function arr(v) { return Array.isArray(v) ? v : []; }
-  var SID = /^s\d{2,3}$/, NOTE_MAX = 600, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var SID = /^s\d{2,3}$/, NOTE_MAX = 600, NOTES_MAX = 2000, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function deckOf(data) { var dk = isObj(data) && isObj(data.deck) ? data.deck : {}; return { order: arr(dk.order), slides: isObj(dk.slides) ? dk.slides : {}, meta: isObj(dk.meta) ? dk.meta : {}, raw: dk }; }
   function reviewOf(data) { return isObj(data) && isObj(data.review) ? data.review : {}; }
   function day(at) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(at)), mo = m ? Number(m[2]) : 0; return m && mo >= 1 && mo <= 12 ? Number(m[3]) + ' ' + MONTHS[mo - 1] + ' ' + m[1] : ''; }
@@ -4542,6 +4670,7 @@ var DeckSlide = (function () {
   }
   function editsOf(data) { return arr(reviewOf(data).edits).filter(isObj); }
   function movesOf(data) { return arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }); }
+  // an entry's id: the time to the millisecond and the count, so two tabs (each appending) share one only when both write in the same millisecond
   function newId(kind, at, n) { return kind + '_' + str(at).replace(/\D/g, '').slice(0, 17) + '_' + n; }
   /** A whole-slide or notes entry names no version (base_sha ''): the slide's blocks and notes after the lean cut and the repair loop are
    *  not what the engine sees when it applies them; a slide that changed is found by its title (slide_level), notes are done as told. */
@@ -4572,8 +4701,8 @@ var DeckSlide = (function () {
   function appendixPatch(data, sid, to, by, at) {
     var sl = deckOf(data).slides[sid], st = appendixState(data, sid);
     if (!isObj(sl) || !okWho(by, at) || (to === 'appendix' ? !st.canMove : to === 'story' ? !st.canBring : true)) return null;
-    var list = movesOf(data);
-    return { review: { appendix: list.concat([{ id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) }]) } };
+    var list = movesOf(data);   // appended by the host (append_keys ['review.appendix']): only the new move is sent
+    return { review: { appendix: [{ id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) }] } };
   }
 
   // ── Make this slide again ──
@@ -4582,8 +4711,8 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid];
     if (!isObj(sl) || !SID.test(sid) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
-      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) }]) } };
+    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
+      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) }] } };
   }
   /**
    * Each Make this slide again on a slide, oldest first: the build's record when it has one ({status, message, before, after, applied,
@@ -4613,29 +4742,34 @@ var DeckSlide = (function () {
     var top = againRows(data, sid).undoable;
     if (!top || !okWho(by, at)) return null;
     var list = editsOf(data), was = list.filter(function (e) { return e.id === top; })[0] || {};
-    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }]) } };
+    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }] } };
   }
 
   // ── Speaker notes, by hand ──
+  /** The notes entries the last build did not skip (an entry it refused is not in the notes: DeckBooth.editRecord). */
+  function notesEntries(data, sid) {
+    var sk = DeckBooth.editRecord(data).skipped;
+    return editsOf(data).filter(function (e) { return e.part === sid + '.notes' && (e.op === 'words' || e.op === 'undo') && !sk[str(e.id)]; });
+  }
   /** The notes as the person last wrote them (the latest words or undo on 'sNN.notes'), else the slide's own notes as built. */
   function notesNow(data, sid) {
-    var sl = deckOf(data).slides[sid], mine = editsOf(data).filter(function (e) { return e.part === sid + '.notes' && (e.op === 'words' || e.op === 'undo'); });
+    var sl = deckOf(data).slides[sid], mine = notesEntries(data, sid);
     var last = mine[mine.length - 1];
     return last ? { text: str(last.after), mine: true, entry: str(last.id) } : { text: L.plainNotes(isObj(sl) ? sl.notes : ''), mine: false, entry: '' };
   }
-  /** A notes edit: a words entry on 'sNN.notes' with what was there before. Null when nothing changed. */
+  /** A notes edit: a words entry on 'sNN.notes' with what was there before. Null when nothing changed, or for notes over NOTES_MAX (the engine's cap). */
   function notesPatch(data, sid, text, by, at) {
     var sl = deckOf(data).slides[sid], was = notesNow(data, sid).text, now = str(text).replace(/\s+$/, '');
-    if (!isObj(sl) || !okWho(by, at) || now === was) return null;
+    if (!isObj(sl) || !okWho(by, at) || now === was || now.length > NOTES_MAX) return null;
     var list = editsOf(data);
-    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) }]) } };
+    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) }] } };
   }
   /** Undo the person's latest notes change: an undo entry that puts back what was there before it. */
   function undoNotesPatch(data, sid, by, at) {
-    var mine = editsOf(data).filter(function (e) { return e.part === sid + '.notes' && e.op === 'words'; }), last = mine[mine.length - 1];
+    var mine = notesEntries(data, sid).filter(function (e) { return e.op === 'words'; }), last = mine[mine.length - 1];
     if (!last || notesNow(data, sid).entry !== str(last.id) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: list.concat([{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }]) } };
+    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }] } };
   }
 
   // ── Built from, Why this slide, Layout ──
@@ -4707,20 +4841,50 @@ var DeckSlide = (function () {
    * Returns { total, edits, rewrites, appendix, stamped }. Never throws.
    */
   function unbuilt(data) {
-    var b = deckOf(data).meta.built_review, done = {}, seen = {}, n = { edits: 0, rewrites: 0, appendix: 0 };
+    var b = deckOf(data).meta.built_review, done = {}, seen = {}, n = { edits: 0, rewrites: 0, appendix: 0 }, skips = DeckBooth.editRecord(data).skipped;
     if (isObj(b)) ['edits', 'rewrites', 'appendix'].forEach(function (k) { arr(b[k]).forEach(function (id) { done[str(id)] = true; }); });
+    // an entry the last build skipped loudly is not built (and not counted here: building again would skip it again): notApplied counts
+    // them, and the part view says why on each (Not applied)
+    var notApplied = 0;
+    Object.keys(skips).forEach(function (id) { if (!skips[id].quiet && editsOf(data).some(function (e) { return str(e.id) === id; })) notApplied++; });
     var count = function (k, list) {
-      list.forEach(function (e) { var id = str(e.id); if (!id || seen[id]) return; seen[id] = true; if (!done[id]) n[k]++; });
+      list.forEach(function (e) { var id = str(e.id); if (!id || seen[id]) return; seen[id] = true; if (!done[id] && !skips[id]) n[k]++; });
     };
-    count('edits', editsOf(data));
+    // UX caveat (item 9): the line changes count net, by part: an edit and its undo that leave the line as built are no change
+    var parts = {}, other = [];
+    editsOf(data).forEach(function (e) {
+      var id = str(e.id);
+      if (!id || done[id] || skips[id]) return;
+      var p = DeckBooth.parsePart(str(e.part));
+      if (p && p.kind !== 'notes' && e.op !== 'slide_again') { parts[e.part] = p; seen[id] = true; } else other.push(e);
+    });
+    Object.keys(parts).forEach(function (pid) {
+      var p = parts[pid], bp = DeckBooth.builtPart(deckOf(data).slides[p.slide], pid);
+      if (!bp || DeckBooth.partDiff(data, pid, bp).unbuilt) n.edits++;
+    });
+    var notes = {}, again = {};
+    other.forEach(function (e) {
+      var part = str(e.part), id = str(e.id);
+      if (/\.notes$/.test(part)) { seen[id] = true; notes[part.slice(0, -6)] = true; return; }
+      if (SID.test(part) && (e.op === 'slide_again' || e.op === 'undo')) { seen[id] = true; again[part] = true; return; }
+      count('edits', [e]);
+    });
+    Object.keys(notes).forEach(function (sid) {   // the notes now against the notes as built
+      var sl = deckOf(data).slides[sid];
+      if (notesNow(data, sid).text !== L.plainNotes(isObj(sl) ? sl.notes : '')) n.edits++;
+    });
+    Object.keys(again).forEach(function (sid) {   // a Make this slide again still asked for, or an undo of a built one; an ask undone before a build is none
+      var rows = againRows(data, sid).rows;
+      rows.forEach(function (r) { if (!done[r.id] && !skips[r.id] && !r.undone) n.edits++; else if (done[r.id] && r.undone) n.edits++; });
+    });
     count('rewrites', arr(reviewOf(data).rewrites).filter(isObj));
     count('appendix', movesOf(data));
-    return { total: n.edits + n.rewrites + n.appendix, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, stamped: isObj(b) };
+    return { total: n.edits + n.rewrites + n.appendix, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, stamped: isObj(b), notApplied: notApplied };
   }
 
   return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
     notesNow: notesNow, notesPatch: notesPatch, undoNotesPatch: undoNotesPatch, builtFrom: builtFrom, whyOf: whyOf, layoutOf: layoutOf, layoutPatch: layoutPatch,
-    history: history, unbuilt: unbuilt, NOTE_MAX: NOTE_MAX };
+    history: history, unbuilt: unbuilt, NOTE_MAX: NOTE_MAX, NOTES_MAX: NOTES_MAX };
 })();
 
 // ── package 68: where each line comes from, from the clan lineage the page holds (owner, 2026-12-06: "it for sure needs a source") ──
@@ -5029,7 +5193,17 @@ var DeckSources = (function () {
   // ── host contract (same as the other apps) ────────────────────────────
   function data() { return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); t._drawn = DRAWN; clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 3200); }
+  function plainError(m, retry) { return L.plainError(m, retry); }
+  // Review D, item 15: the shortcut as this computer writes it (⌘ on a Mac, Ctrl elsewhere); the keys take both
+  var MOD = /Mac|iPhone|iPad/.test(String((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '')) ? '\u2318' : 'Ctrl+';
+  /** A short message at the foot of the page. bad: something went wrong, so it is announced at once (role=alert) and stays 6.5 s; else 3.2 s. */
+  function toast(m, bad) {
+    var t = document.getElementById('toast');
+    t.textContent = m;
+    if (typeof t.setAttribute === 'function') { t.setAttribute('role', bad ? 'alert' : 'status'); t.setAttribute('aria-live', bad ? 'assertive' : 'polite'); }
+    t.classList.add('on'); if (bad) t.classList.add('bad'); else t.classList.remove('bad');
+    t._drawn = DRAWN; clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, bad ? 6500 : 3200);
+  }
   /**
    * A toast belongs to where it was said: moving to another place (another screen, slide, Booth view or picture) takes away one said before
    * the last drawing, so 'Saved…' on a line does not sit over the picture view. One said by the action that moves (drawn since) stays.
@@ -5048,11 +5222,52 @@ var DeckSources = (function () {
     var up = reply && reply.clan && reply.clan.data && reply.clan.data.upstream;
     if (up && typeof up === 'object' && !Array.isArray(up) && window.__CLAN__ && window.__CLAN__.data && typeof window.__CLAN__.data === 'object') window.__CLAN__.data.upstream = up;
   }
+  // The person's logs (review.edits, review.rewrites, review.appendix) are appended by the host, never sent whole (Review B, blocker 2):
+  // a write names only its new entries with append_keys, so a stale tab or two saves landing out of order never drop another's entry.
+  var APPEND_KEYS = ['edits', 'rewrites', 'appendix'];
+  function appendKeys(obj) {
+    var rv = obj && typeof obj === 'object' && obj.review;
+    return rv && typeof rv === 'object' ? APPEND_KEYS.filter(function (k) { return Array.isArray(rv[k]); }).map(function (k) { return 'review.' + k; }) : [];
+  }
+  /** Why a write was not saved, in plain words (Review B, major 5: the log's 500-entry cap, a refused or lost write). */
+  function notSaved(res) {
+    var why = String((res && (res.error && (res.error.message || res.error)) || (res && res.message)) || res || '');
+    if (/at most \d+|maxItems|too many|holds \d+ entries/i.test(why)) return 'Not saved: this deck holds as many changes as it can keep. Update the files, then ask Napkin to make room for more.';
+    return 'Not saved: the change did not reach the document, so it is not on the slide. Try again; if it fails again, reload the page.';
+  }
+  /**
+   * Write a patch to the document. Resolves true once the host saved it, false when it did not: then the person is told in plain words,
+   * the entries it carried leave PENDING (the slide stops showing them) and nothing is said as Saved. Never rejects.
+   */
   function put(obj, action, rationale) {
-    if (!window.clan || !window.clan.patchData) { toast('No host bridge: changes are not being saved.'); return Promise.resolve(); }
-    var w = window.clan.patchData(obj, { actor: 'human', action: action, rationale: rationale || '', pinned: false });
-    LAST_PUT = Promise.resolve(w).catch(function () { /* a refused write says so itself */ });   // Update the files starts after it
-    return w;
+    if (!window.clan || !window.clan.patchData) { toast('This page cannot save here: open the deck from Napkin to keep your changes.'); return Promise.resolve(false); }
+    var o = { actor: 'human', action: action, rationale: rationale || '', pinned: false }, ak = appendKeys(obj);
+    if (ak.length) o.append_keys = ak;
+    var w;
+    try { w = window.clan.patchData(obj, o); } catch (e) { w = Promise.reject(e); }
+    var done = Promise.resolve(w).then(function (res) {
+      if (res && typeof res === 'object' && (res.ok === false || res.error)) throw res;
+      return true;
+    }).catch(function (res) { saveFailed(obj, res); return false; });
+    LAST_PUT = done;   // Update the files starts after it
+    return done;
+  }
+  function saveFailed(obj, res) {
+    var rv = obj && obj.review;
+    if (rv && typeof rv === 'object') ['edits', 'rewrites'].forEach(function (k) {
+      var ids = {};
+      (Array.isArray(rv[k]) ? rv[k] : []).forEach(function (e) { if (e && e.id) { ids[e.id] = true; delete RW_SENT[e.id]; } });
+      PENDING[k] = PENDING[k].filter(function (e) { return !ids[e.id]; });
+    });
+    toast(notSaved(res), true);
+    render();
+  }
+  /** After a write: start the deck builder only when it was saved; a refused one leaves nothing half started (Review A, item 2). */
+  function thenBuild(w) {
+    Promise.resolve(w).then(function (ok) {
+      if (ok !== false) { startBuild(); return; }
+      if (view.starting) { view.starting = null; STARTING_FROM = null; render(); }
+    }, function () { toast('Not sent: the deck builder was not asked, because the change was not saved. Try again.', true); });
   }
   var LAST_PUT = null;
 
@@ -5087,7 +5302,7 @@ var DeckSources = (function () {
     var c = b && b.change;
     if (!c || typeof c !== 'object' || c.applied !== false) return null;
     if (c.reason === 'already applied' || c.noop) return null;
-    return 'The deck builder finished, but the document did not accept what it wrote' + (c.reason ? ': ' + c.reason : '.') + ' Build it again; if it fails the same way, tell Napkin.';
+    return 'The deck builder finished, but the document did not take what it wrote, so the slides did not change. Build it again; if it fails the same way, tell Napkin.';
   }
   function mwOn() { return MW.configured === true; }
   // UAT round 4 (a01c5e33): the one check at load could answer late or not at all, and a Build pressed meanwhile was skipped for good
@@ -5101,6 +5316,7 @@ var DeckSources = (function () {
     render();
     if (!configured) return;
     if (stored()) { PENDING_BUILD = false; resumeBuild(); return; }   // a job this page started before a reload: follow it
+    if (HOST_JOBS.length) { PENDING_BUILD = false; resumeHostJobs(HOST_JOBS); return; }   // one the host says is running on this document
     if (PENDING_BUILD || approvedWaiting(d().run)) { PENDING_BUILD = false; startBuild(); }
   }
   /** A gate the person approved that the engine never picked up (UAT round 4 F37: approved before the page reached the engine, the
@@ -5143,16 +5359,32 @@ var DeckSources = (function () {
   }
   function mwBody(res) { return (res && typeof res === 'object' && 'ok' in res && 'data' in res) ? res.data : res; }
   /** What went wrong with a reply, in words, or null when it is a good napkin.middleware/1 reply. */
+  // Review D, major 3: every error a person reads is in plain words: no type, no status code, no API name, no Python.
+  var HOST_WORDS = {
+    no_file: 'The deck builder no longer holds this deck\u2019s files. Build deck on Start makes them again.',
+    no_run: 'The deck builder no longer holds this deck\u2019s run. Build deck on Start picks it up again.',
+    engine_timeout: 'The deck builder took too long to answer. Try again.',
+    engine_unreachable: 'The deck builder could not be reached. Try again in a moment.',
+    engine_unavailable: 'This workspace is not connected to the deck builder, so it cannot build yet.',
+    engine_garbage: 'The deck builder answered something this page cannot read, so nothing changed. Try again.',
+    job_state: 'This deck is already building.',
+    invalid_input: 'The deck builder was given nothing to build from: write a prompt or attach a document.',
+    unknown_task: 'This page asked the deck builder for something it does not do yet.',
+    not_found: 'The deck builder no longer knows this build. Build deck on Start picks it up again.'
+  };
+  /** What went wrong with a reply, in plain words, or null when it is a good napkin.middleware/1 reply. */
   function hostErr(res) {
-    if (!res) return 'Empty reply from the host.';
+    if (!res) return 'The deck builder did not answer. Try again.';
     if (res.error) {
-      var e = res.error, st = res.status && res.status !== 200 ? ' (' + res.status + ')' : '';
-      if (e && e.type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
-      return typeof e === 'string' ? e + st : (e.message || e.type || JSON.stringify(e)) + (e.type && e.message ? ' [' + e.type + st + ']' : '');
+      var e = res.error, type = e && typeof e === 'object' ? String(e.type || e.code || '') : /^[a-z_]+$/.test(String(e)) ? String(e) : '';
+      if (type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
+      if (HOST_WORDS[type]) return HOST_WORDS[type];
+      var msg = typeof e === 'string' ? e : String(e.message || '');
+      return msg && !/^[a-z_]+$/.test(msg) ? plainError(msg, false) : 'The deck builder could not do that, so nothing changed. Try again.';
     }
-    if (res.ok === false) return 'The host could not complete the call' + (res.status ? ' (status ' + res.status + ')' : '') + '. Nothing was applied.';
+    if (res.ok === false) return 'The deck builder could not do that, so nothing changed. Try again.';
     var b = mwBody(res);
-    if (!b || typeof b !== 'object' || b.api !== MW_API) return 'Not a ' + MW_API + ' reply. Nothing was applied.';
+    if (!b || typeof b !== 'object' || b.api !== MW_API) return 'The deck builder answered something this page cannot read, so nothing changed.';
     return null;
   }
   function docId() { var m = (window.__CLAN__ && window.__CLAN__.manifest) || {}; return m.document_id || m.id || ''; }
@@ -5171,32 +5403,49 @@ var DeckSources = (function () {
   function ownJob(j) { return !!j && j.doc === docId(); }
   /** Start the next segment of this document's run. Safe to call when one is already going: it says so and does nothing. */
   function startBuild() {
-    if (!(window.clan && window.clan.apiProxy)) { toast('Building runs through the host.'); return; }
+    if (!(window.clan && window.clan.apiProxy)) { toast('Building needs the deck builder, and this page cannot reach it: open the deck from Napkin.', true); return; }
     if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
     LANDING_ERROR = null;
     JOB = { id: null, state: 'sending', delay: 900, t: 0, error: null, doc: docId() };
     window.clan.apiProxy('middleware', { task: 'build_deck', input: {} }).then(onBuildReply, buildUnreachable);
   }
+  /** The middleware's 409 job_state names the build already under way (error.job_id): that job is the one to follow. */
+  function runningJobOf(res) {
+    var e = res && typeof res === 'object' ? res.error : null;
+    return e && typeof e === 'object' && e.type === 'job_state' && typeof e.job_id === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(e.job_id) ? e.job_id : null;
+  }
   function onBuildReply(res) {
-    var j = JOB, err = hostErr(res);
+    var j = JOB;
     if (!j) return;
     j.pollFails = 0;   // a reply, good or bad, means the engine answered: an earlier lost poll is forgiven
-    if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err); return; }
+    var running = runningJobOf(res);
+    if (running) {   // already building (another tab, a lost answer): follow that build instead of saying Building with no job
+      j.id = running; j.state = 'running'; j.error = null; store(running);
+      clearTimeout(j.t); j.t = setTimeout(pollBuild, j.delay);
+      render(); return;
+    }
+    var err = hostErr(res);
+    if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err, true); return; }
     var b = mwBody(res);
     var refused = landingRefusal(b);
-    if (refused) { LANDING_ERROR = refused; j.state = 'failed'; j.error = refused; endBuild(); toast(refused); return; }
+    if (refused) { LANDING_ERROR = refused; j.state = 'failed'; j.error = refused; endBuild(); toast(refused, true); return; }
     if (b.change && b.change.applied === true) LANDING_ERROR = null;
     if (b.job && typeof b.job === 'object') {
       j.id = b.job.id || j.id; j.state = b.job.state || j.state;
       if (b.job.error) j.error = b.job.error.message || b.job.error.type || String(b.job.error);
     }
     if (j.id) store(BUSY_JOB[j.state] ? j.id : null);
+    if (j.state === 'cancelled') {   // Stop: keep reading until the run leaves building (the engine ends the step under way first)
+      if (d().run.state === 'building') { view.stopping = true; clearTimeout(j.t); j.t = setTimeout(pollBuild, j.delay); j.delay = Math.min(Math.round(j.delay * 1.4), 2500); render(); return; }
+      view.stopping = false; endBuild(); return;
+    }
     if (j.state === 'queued' || j.state === 'running') {
       clearTimeout(j.t);
       j.t = setTimeout(pollBuild, j.delay);
       j.delay = Math.min(Math.round(j.delay * 1.4), 2500);
     } else {
-      if (j.state === 'failed' && j.error) toast('The deck builder stopped: ' + j.error);
+      if (j.state === 'failed' && d().run.state === 'building') toast('This page lost track of the build, which may still be running. Press Check on the build to follow it.', true);   // the job failed, not the run
+      else if (j.state === 'failed' && j.error) toast('The deck builder stopped: ' + plainError(j.error, true), true);
       endBuild();
     }
   }
@@ -5222,12 +5471,12 @@ var DeckSources = (function () {
     }
     j.pollFails = 0; j.state = 'failed';
     j.error = 'This page lost touch with the deck builder, so it cannot say how the build is going. The deck may still be building: reload the page to pick it up again.';
-    render(); toast(j.error);   // the job id stays stored: a reload resumes it
+    render(); toast(j.error, true);   // the job id stays stored: a reload resumes it
   }
   function buildUnreachable(e) {
     if (!JOB) return;
-    JOB.state = 'failed'; JOB.error = 'The deck builder could not be reached: ' + (e && e.message || e);
-    endBuild(); toast(JOB.error);
+    JOB.state = 'failed'; JOB.error = 'The deck builder could not be reached. Try again in a moment.';
+    endBuild(); toast(JOB.error, true);
   }
   function endBuild() { store(null); render(); }
   /** A page reloaded while a job ran: pick it up again by its id. */
@@ -5237,6 +5486,22 @@ var DeckSources = (function () {
     JOB = { id: id, state: 'running', delay: 900, t: 0, error: null, doc: docId() };
     pollBuild();
   }
+  // Review A, item 2: a second tab (or the document opened again mid-build) has no job id of its own: the frame is sandboxed without
+  // allow-same-origin, so sessionStorage holds nothing there, and the page said Building forever. The shell hands the page this
+  // document's unsettled jobs, from the host's RunTracker (clan:jobs {jobs}, src/shell/openJobs.ts, as Brief takes them), on every load
+  // and whenever they change: a tab following no job picks up the newest and polls it as its own, so the build lands here too.
+  var HOST_JOBS = [];
+  function resumeHostJobs(ids) {
+    HOST_JOBS = (Array.isArray(ids) ? ids : []).filter(function (x) { return typeof x === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(x); });
+    if (!HOST_JOBS.length || (JOB && BUSY_JOB[JOB.state]) || !mwOn() || !(window.clan && window.clan.apiProxy)) return;
+    JOB = { id: HOST_JOBS[HOST_JOBS.length - 1], state: 'running', delay: 900, t: 0, error: null, doc: docId(), resumed: true };
+    pollBuild();
+  }
+  window.addEventListener('message', function (e) {
+    var m = e && e.data;
+    if (!m || m.type !== 'clan:jobs' || (window.parent && e.source !== window.parent)) return;
+    resumeHostJobs(m.jobs);
+  });
 
   /** A run as the screens read it: stages and approvals are always there, whatever a write or the engine left (UAT 2026-11-22:
    *  after an Edit or a Retry at a gate the page threw "reading 'map'" in Build and Approve did nothing until a reload). */
@@ -5742,7 +6007,7 @@ var DeckSources = (function () {
   /** package 62: Build deck where Brief has Write the brief: at the foot of what you give, on the right, with its line on the left and,
    *  under them, why it cannot build yet (the same button, id and gate as before; syncBuild finds them by id). */
   function buildFoot(s, guard) {
-    return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
+    return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the saved example. Building a new deck needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
       '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
       buildGate(guard) + '</div>';
   }
@@ -5767,10 +6032,10 @@ var DeckSources = (function () {
       return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') +
         // package 61: the build reads PDF, Word, PowerPoint, Excel, email, pictures and text; after a build, what it read and why it could not
         (function (st) {
-          if (st && st.read === false) return '<div class="note" data-doc-unread>Could not read ' + esc(x.name) + ': ' + esc(st.why || 'the deck could not open it') + '</div>';
-          if (st && st.read) return '<div class="note" data-doc-read>Read' + (st.note ? ': ' + esc(st.note) : '') + '</div>';
+          if (st && !st.read) return '<div class="note" data-doc-unread>' + esc(st.line) + '</div>';
+          if (st) return '<div class="note" data-doc-read>' + esc(st.line) + '</div>';
           return L.docRead(x) || L.canReadDoc(x.name) ? '' : '<div class="note" data-doc-unread>The deck cannot read this kind of file. Save it as PDF, Word (.docx) or PowerPoint (.pptx), or paste what matters into the prompt.</div>';
-        })(L.docStatus(s.raw, x.name)) + '</div></div>';
+        })(L.docLine(s.raw, x.name)) + '</div></div>';
     }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
     return '<main class="start"><div>' +
       unback(s) + '<h2 class="isec">What are we pitching?</h2>' +   // package 62: New deck and the tool's name are the head's; the question is Brief's (.isec)
@@ -5791,7 +6056,6 @@ var DeckSources = (function () {
         builtLine(bf, hasText) + '<div class="rule"></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Web deck</b> to present in a browser, with a presenter view</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
-        '<div class="li"><span class="dot"></span><span><b class="u-strong">Animated deck</b> you can present from HyperFrames</span></div>' +
         '<div class="rule"></div>' + stopAllSwitch(stopAll) + '</div>' +
       library(s) + '</aside></main>';
   }
@@ -5867,7 +6131,7 @@ var DeckSources = (function () {
     return '<div class="beat" draggable="' + (!busy) + '" data-beat-row="' + i + '"><span class="n">' + n + '</span><div class="u-grow">' +
       (ed ? '<div class="ined" id="beatEd" role="textbox" aria-label="Write beat ' + (i + 1) + '" data-ph="Write the beat" contenteditable="plaintext-only" spellcheck="true">' + esc(b.title) + '</div>' +
             '<div class="edbar"><button class="btn sm go" type="button" data-beat-done="' + i + '">Done</button><button class="btn sm" type="button" data-beat-cancel="' + i + '">Cancel</button>' +
-            '<span class="k">⌘↵ Done · Esc Cancel</span><span class="err" id="beatErr" role="alert">' + esc(st.err || '') + '</span></div>'
+            '<span class="k">' + MOD + '↵ Done · Esc Cancel</span><span class="err" id="beatErr" role="alert">' + esc(st.err || '') + '</span></div>'
           : '<button class="bt" type="button" data-beat-edit="' + i + '"' + (busy ? ' disabled' : '') + ' aria-label="Edit beat ' + (i + 1) + ': ' + esc(b.title) + '">' + esc(b.title) + '</button>' +
             '<div class="src' + (b.key === null || b.words === 'yours' ? ' mine' : '') + '">' + esc(src) + '</div>') +
       (st.warn === i && carry ? '<div class="warnbox" role="alert">This beat states a mandatory: “' + esc(carry.text) + '”. Taking it out moves it to ' + esc(carry.to) + '.' +
@@ -5898,7 +6162,7 @@ var DeckSources = (function () {
   /** Approve, Ask the agents, Undo and Reset for an editable gate 1, each disabled with its reason. */
   function storyActions(st) {
     var view_ = L.storyOf(st.base, st.beats, st.agents, false, st.prop, st.propOrig), busy = st.editing !== null;
-    var why = busy ? (st.editing === 'prop' ? 'Finish the proposition you are writing (⌘↵) before you approve.' : 'Finish the beat you are writing (⌘↵) before you approve.') : !st.beats.length ? 'The storyline needs at least one beat.' : '';
+    var why = busy ? (st.editing === 'prop' ? 'Finish the proposition you are writing (' + MOD + '↵) before you approve.' : 'Finish the beat you are writing (' + MOD + '↵) before you approve.') : !st.beats.length ? 'The storyline needs at least one beat.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (view_.changed ? 'Approve my storyline and continue' : 'Approve and continue') + '</button>' +
@@ -6007,7 +6271,7 @@ var DeckSources = (function () {
   }
   function edbar(done, cancel, err) {
     return '<div class="edbar"><button class="btn sm go" type="button" ' + done + '>Done</button><button class="btn sm" type="button" ' + cancel + '>Cancel</button>' +
-      '<span class="k">⌘↵ Done · Esc Cancel</span><span class="err" role="alert">' + esc(err || '') + '</span></div>';
+      '<span class="k">' + MOD + '↵ Done · Esc Cancel</span><span class="err" role="alert">' + esc(err || '') + '</span></div>';
   }
   function stashFields() {
     Object.keys(FIELD_EDS).forEach(function (id) { var el = document.getElementById(id); if (el) fdraft[id] = typeof el.innerText === 'string' ? el.innerText : el.textContent; });
@@ -6119,14 +6383,14 @@ var DeckSources = (function () {
   }
   function terrActions(x, gv) {
     var v = L.terrOf(x.base, x.items, x.agents, false), busy = x.editing !== null;
-    var why = busy ? 'Finish the route you are writing (⌘↵) before you pick.' : !gv.picked ? 'Pick a territory first.' : '';
+    var why = busy ? 'Finish the route you are writing (' + MOD + '↵) before you pick.' : !gv.picked ? 'Pick a territory first.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + esc(gv.approve) + '</button>' +
       '<button class="btn tall" data-terr-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
       '<button class="btn tall" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
-      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs a live run: this deck is a recorded run.' : '')) + '</div></div>' + gstatus(x) +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs the deck builder, and this deck is a saved example that does not change.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('Every route goes back to how the agents wrote it, and your own routes are taken out.') : '');
   }
   function terrDone() {
@@ -6178,7 +6442,7 @@ var DeckSources = (function () {
   }
   function ideaActions(x, gv) {
     var v = L.ideaOf(x.base, x, x.agents, false), busy = x.editing !== null;
-    var why = busy ? 'Finish the words you are writing (⌘↵) before you approve.' : '';
+    var why = busy ? 'Finish the words you are writing (' + MOD + '↵) before you approve.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (v.changed ? 'Approve my idea and continue' : esc(gv.approve)) + '</button>' +
@@ -6186,7 +6450,7 @@ var DeckSources = (function () {
       '<button class="btn tall" data-idea-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
       '<button class="btn tall" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
-      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need a live run: this deck is a recorded run. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need the deck builder, and this deck is a saved example that does not change. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('The line and the sentence go back to how the agents wrote them.') : '');
   }
   function ideaDone() {
@@ -6223,8 +6487,8 @@ var DeckSources = (function () {
     return o;
   }
   // Owner (Sai, 2026-11-29): on a replay the asks that need the model are off, said in words; the engine refuses one that arrives anyway.
-  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs a live run: this deck is a recorded run.',
-    own: 'Building the work around your idea needs a live run: this deck is a recorded run.' };
+  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs the deck builder, and this deck is a saved example that does not change.',
+    own: 'Building the work around your idea needs the deck builder, and this deck is a saved example that does not change.' };
   function isReplay() { var s = d(); return !!(s && s.run && s.run.mode === 'replay'); }
   /** A button that needs a live run: off on a replay, with the reason as its title. */
   function liveBtn(attrs, label, off, kind) {
@@ -6237,7 +6501,7 @@ var DeckSources = (function () {
   function retryPanel(gv) {
     if (!view.retry || view.retry !== gv.id) return '';
     return '<div class="card u-pad u-mt" data-retry-panel><div class="eyebrow">Ask the Deck agent to try again</div>' +
-      '<p class="note">It writes this step once more, from what came before it. It needs a live run: a recorded run says it cannot. Your note goes with it.</p>' +
+      '<p class="note">It writes this step once more, from what came before it. It needs the deck builder: on a saved example it says it cannot. Your note goes with it.</p>' +
       '<div class="u-mt">' + inedField('retryNote', 'Your note for the Deck agent (optional)', '', 'Your note (optional): what to do differently') + '</div>' +
       '<div class="u-row u-mt"><button class="btn go" type="button" data-retry-send="1">Try again</button><button class="btn" type="button" data-retry-cancel="1">Cancel</button></div></div>';
   }
@@ -6252,7 +6516,7 @@ var DeckSources = (function () {
     if (!req) { toast(kind === 'own' ? 'Write the line and the sentence first.' : 'That cannot be sent at this sign-off.'); return; }
     var wrote = put({ run: req }, kind + ' ' + gid, 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ': sent to the engine');
     toast(said);
-    Promise.resolve(wrote).then(startBuild);
+    thenBuild(wrote);
   }
 
 
@@ -6347,7 +6611,7 @@ var DeckSources = (function () {
     if (rv && !live) {
       main = askStage(who, false, '<h1 class="sm u-mb">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
         '<p class="note">' + (rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
-        waitingCard());
+        waitingCard() + stopRow(run));
     } else if (live) main = runBody(rv);
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
@@ -6563,7 +6827,7 @@ var DeckSources = (function () {
   }
   /** Build's job block, pressed: the content box of what is being done into view. */
   function boothToWork() {
-    try { var b = document.querySelector('main.build .cbox'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* nothing to scroll */ }
+    try { var b = document.querySelector('main.build .cbox'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (e) { /* nothing to scroll */ }
   }
 
   /** Under the stage's sphere while the engine is not connected: a short honest prompt, no time and no progress. */
@@ -6601,13 +6865,61 @@ var DeckSources = (function () {
         }).join('');
     var tail = v.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
     var act = v.kind === 'done' ? '<div class="u-mt"><button class="btn go big" data-go="review">Open the deck</button></div>'
-      : v.kind === 'failed' && v.costCap ? '<div class="u-mt" data-cost-cap><span class="note">Nothing you approved is lost. Ask a person on your team who can approve more spend to go ahead.</span></div>'
+      : v.kind === 'failed' && v.costCap ? spendAsk()
+      : v.kind === 'failed' && v.stopped ? '<div class="u-row u-mt" data-stopped><button class="btn tall go" data-retry="' + esc(v.stage) + '">Build again</button><span class="note">It picks up from the last finished step.</span></div>'
+      : v.kind === 'running' ? stopRow(d().run)
       : v.kind === 'failed' ? '<div class="u-row u-mt"><button class="btn tall' + (v.retryable ? '' : ' go') + '" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
         (v.changeType ? '<button type="button" class="btn tall go" data-dask="1">Change deck type</button>' : '') +
         '<span class="note">Nothing you approved is lost. Try again starts from the step that failed.</span></div>' : '';
     return '<h1 class="sm u-mb">' + esc(v.title) + '</h1>' +
       '<p class="note">' + esc(v.lede) + '</p>' +
       '<div class="card cbox' + (v.kind === 'failed' ? ' failed' : '') + '" data-run="' + esc(v.kind) + '"><div class="cbox-h eyebrow">' + esc(v.head) + '</div>' + (rows || '<div class="crow pending"><span class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</span></div>') + tail + '</div>' + act;
+  }
+
+  // ── Stop (Review A, item 7): the person stops a build. The middleware's cancel_job {job_id} (cancel_deck {} when this page holds no job
+  // id) ends the job 'cancelled' and asks the engine to stop at its next safe point; the run reads building ('Stopping') until the step
+  // under way ends, then failed with run.error.kind 'stopped', every finished step kept. The page keeps polling job_status until
+  // run.state leaves building, then says Stopped and offers Build again. ──
+  function stoppingNow(run) {
+    if (!run || run.state !== 'building') { view.stopping = false; return false; }
+    return !!view.stopping || (Array.isArray(run.notices) && run.notices.some(function (n) { return /^Stopping\b/i.test(String(n && (n.text || n.message) || n)); }));
+  }
+  function stopRow(run) {
+    if (!run || run.state !== 'building' || !mwOn() || isReplay()) return '';
+    if (stoppingNow(run)) return '<div class="u-row u-mt" data-stop-build="stopping" role="status"><span class="note">Stopping. The step under way finishes first; what was finished is kept.</span></div>';
+    var lost = !(JOB && BUSY_JOB[JOB.state]);   // this page follows no job: the build may still be running (Review A, item 1)
+    return '<div class="u-row u-mt" data-stop-build="ready"><button type="button" class="btn tall" data-stop-build-go="1">Stop</button>' +
+      (lost ? '<button type="button" class="btn tall" data-build-attach="1">Check on the build</button>' : '') +
+      '<span class="note">' + (lost ? 'This page is not following the build; it may still be running. ' : '') + 'Stop ends it after the step under way; what was finished is kept.</span></div>';
+  }
+  function stopBuild() {
+    if (view.stopping) return;
+    if (!(window.clan && window.clan.apiProxy)) { toast('Stopping a build needs the deck builder, and this page cannot reach it.', true); return; }
+    var id = JOB && JOB.id && ownJob(JOB) ? JOB.id : null;
+    if (JOB) clearTimeout(JOB.t);
+    view.stopping = true; render();
+    var call = id ? { task: 'cancel_job', input: { job_id: id } } : { task: 'cancel_deck', input: {} };
+    window.clan.apiProxy('middleware', call).then(function (res) {
+      var err = hostErr(res);
+      if (err) { view.stopping = false; render(); toast('Not stopped: ' + err, true); if (JOB && BUSY_JOB[JOB.state]) JOB.t = setTimeout(pollBuild, JOB.delay); return; }
+      var b = mwBody(res), jid = (b.job && b.job.id) || id;
+      if (!jid || d().run.state !== 'building') { view.stopping = false; render(); toast(String((b.result && b.result.summary) || 'Nothing is building on this document.')); return; }
+      JOB = { id: jid, state: 'cancelled', delay: 900, t: 0, error: null, doc: docId() };
+      toast('Stopping. The step under way finishes first; what was finished is kept.');
+      JOB.t = setTimeout(pollBuild, JOB.delay);
+    }, function () { view.stopping = false; render(); toast('Not stopped: the deck builder could not be reached. Try Stop again.', true); });
+  }
+  /**
+   * The spend-limit stop's way out (Review D, item 5): no Try again (the engine would stop again), and one action that says exactly who can
+   * let it go on. There is no approval in Napkin yet, so the page says so rather than offering a button that does nothing.
+   */
+  function spendAsk() {
+    var open = !!view.spendAsk, dk = d().deck && d().deck.meta ? d().deck.meta : {}, p = d().inputs.prompt || {};
+    var name = [p.client || dk.client, p.project || dk.project].filter(Boolean).join(' · ') || 'this deck';
+    return '<div class="u-mt" data-cost-cap><div class="u-row"><button type="button" class="btn tall go" data-spend-ask="1" aria-expanded="' + open + '">Ask for more spend</button>' +
+      '<span class="note">Nothing you approved is lost.</span></div>' +
+      (open ? '<div class="callout" data-spend-ask-how role="region" aria-label="Ask for more spend"><p class="note u-small">Ask your workspace owner, the person who runs Napkin for your agency, to approve more spend for <b>' + esc(name) +
+        '</b>. Approving it is not in Napkin yet: they ask the Napkin team, who raise this deck\u2019s limit. Then press Build again here; it picks up from the last finished step.</p></div>' : '') + '</div>';
   }
 
   // ── the deck's own status, on Review and Present (phase 4): the Approval agent asks for sign-off ──
@@ -6884,7 +7196,7 @@ var DeckSources = (function () {
   // appends a words entry to review.edits; the slide shows the person's words at once (Changed since built) and Update the files, in the
   // whole-deck Booth, puts them in the downloads (updateRow). Owner (2026-12-06): no keep-lock, no ask-first: every change is logged and done as told, and History can undo it.
   var PEDIT = null, PENDING = { edits: [], rewrites: [] }, RW_SENT = {}, ME = '', editSeq = 0;
-  var RW_LIVE = 'Writing a line again needs a live run: this deck is a recorded run.';
+  var RW_LIVE = 'Writing a line again needs the deck builder, and this deck is a saved example that does not change.';
   // :host raises these over the shared sheet's .slide{pointer-events:none!important} (an adopted sheet comes after a <style> in the cascade)
   var PART_CSS = ':host .slide,:host [data-part],:host figure[data-slot]{pointer-events:auto!important}[data-part],figure[data-slot]{cursor:pointer;border-radius:6px;transition:box-shadow .12s}' +
     '[data-part]:hover,figure[data-slot]:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--ag-base,#515BFF) 45%,transparent)}' +
@@ -7041,13 +7353,23 @@ var DeckSources = (function () {
       view.sel = null;
       boothSet({ t: 'pick' });
       render();
+      boothIntoView();
       boothFocus('[data-picback]');
       return true;
     }
     if (view.picPart) picPartClose();
     boothSelect(hit.kind === 'part' ? 'part:' + hit.id : 'slide:' + sid, true);
     render();
+    boothIntoView();
     return true;
+  }
+  /** Review D, item 7: at 1100px and narrower the Booth sits under the slide, so a pick there scrolls it into view (no motion when asked). */
+  function boothIntoView() {
+    try {
+      if (!(typeof window.innerWidth === 'number' && window.innerWidth <= 1100)) return;
+      var b = document.getElementById('booth');
+      if (b && typeof b.scrollIntoView === 'function') b.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    } catch (e) { /* nothing to scroll */ }
   }
   /**
    * A press that is not a control, off the big slide: the title bar or the sketched slide open the slide view (package 67); anywhere else
@@ -7081,7 +7403,9 @@ var DeckSources = (function () {
     var bp = DB.builtPart((s.deck.slides || {})[p.slide], pid), el = partEl(pid);
     if (!el || !bp || bp.chart || !textLeaf(el)) { toast('This part cannot be written by hand on the slide. Write it again, with a note, instead.'); return; }
     if (el.getAttribute('data-built') == null) el.setAttribute('data-built', el.textContent);   // the built words, to put back on an undo
-    PEDIT = { part: pid, el: el, before: elText(el), html: el.innerHTML, label: bp.label };
+    // the part as the person sees it now: base_sha is taken here, when they open it, not when they press Done (Review B: a change
+    // another tab made while they typed is refused as stale by the engine, never laid over in silence)
+    PEDIT = { part: pid, el: el, before: elText(el), html: el.innerHTML, label: bp.label, open: DB.partOpen(s.raw, pid) };
     try { el.setAttribute('contenteditable', 'plaintext-only'); if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true'; } catch (e) { /* the attribute stays */ }
     el.setAttribute('role', 'textbox'); el.setAttribute('aria-label', 'Write the ' + bp.label.toLowerCase()); el.setAttribute('spellcheck', 'true');
     if (typeof el.addEventListener === 'function') el.addEventListener('paste', partPaste);
@@ -7119,12 +7443,19 @@ var DeckSources = (function () {
     var after = elText(E.el);
     if (!after) { toast('A line needs words. Write some, or press Esc to put back what was there.'); focusEdit(); return false; }
     if (after.length > 600) { toast('Keep a line under 600 characters.'); focusEdit(); return false; }
+    var nowSha = DB.partOpen(d().raw, E.part).sha;
+    if (E.open && E.open.sha && nowSha !== E.open.sha && !E.warned) {   // another tab (or a build) changed this line while it was being written
+      E.warned = true; E.open = DB.partOpen(d().raw, E.part);
+      toast('This line changed somewhere else while you were writing it. Your words are still here: press Done again to put them over it, or Esc to keep the other.', true);
+      focusEdit(); return false;
+    }
     endPartEdit();
-    var pp = after === DB.cleanLine(E.before) ? null : DB.editPatch(d().raw, E.part, 'words', { before: E.before, after: after }, meNow(), now(), editId('ed'));
+    var pp = after === DB.cleanLine(E.before) ? null : DB.editPatch(d().raw, E.part, 'words', { before: E.before, after: after, open: E.open }, meNow(), now(), editId('ed'));
     if (pp) {
       PENDING.edits.push(pp.review.edits[pp.review.edits.length - 1]);
-      put(pp, 'edit ' + E.part, E.label + ': the person’s own words on the slide');
-      toast('Saved. The slide shows your words now.');   // Update the files is at the foot of this view (updateFoot): no trip back to the whole deck
+      put(pp, 'edit ' + E.part, E.label + ': the person’s own words on the slide').then(function (ok) {
+        if (ok) toast('Saved. The slide shows your words now.');   // Update the files is at the foot of this view (updateFoot): no trip back to the whole deck
+      });
     }
     render();
     return true;
@@ -7142,6 +7473,31 @@ var DeckSources = (function () {
     if (e.key === 'Escape') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); cancelPartEdit(); }
     else if (e.key === 'Enter') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); commitPartEdit(); }
   });
+  // Review D, items 9-10: the Export menu and the re-theme menu close on Esc (the keyboard goes back to the button that opened it) and on
+  // a click outside them. Capture phase, so Esc closes the menu and goes no further (it does not also step the Booth back).
+  function closeMenus() {
+    var back = view.exportMenu ? '[data-act="exportmenu"]' : BCL.open ? '[data-bclook="open"]' : '';
+    if (!back) return false;
+    view.exportMenu = false; BCL.open = false; BCL.pick = null;
+    render();
+    try { var b = document.querySelector(back); if (b && typeof b.focus === 'function') b.focus(); } catch (e) { /* the button is gone */ }
+    return true;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!e || e.key !== 'Escape' || !((view.exportMenu && !view.full) || BCL.open)) return;
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else if (e.stopPropagation) e.stopPropagation();
+    closeMenus();
+  }, true);
+  /** A click outside an open menu closes it (the page's one click listener asks first; the click then does what it does). */
+  function menusOutside(e) {
+    var t = e && e.target;
+    if (!(view.exportMenu || BCL.open) || !t || typeof t.closest !== 'function') return;
+    var was = !!view.exportMenu || !!BCL.open;
+    if (view.exportMenu && !t.closest('.expw')) view.exportMenu = false;
+    if (BCL.open && !t.closest('.bclook')) { BCL.open = false; BCL.pick = null; }
+    if (was && !view.exportMenu && !BCL.open && !t.closest('button')) render();   // a button's own action draws the page anyway
+  }
   // A double-click on a part writes it in place, as Edit does.
   document.addEventListener('dblclick', function (e) {
     var p = onStage(e), el = p && partsOn() ? partIn(p) : null, pid = el ? String(el.getAttribute('data-part')) : '';
@@ -7151,9 +7507,8 @@ var DeckSources = (function () {
   function recordRewrites(s) {
     var add = DB.rewritesToRecord(s.raw).filter(function (e) { return !RW_SENT[e.id]; });
     if (!add.length) return;
-    var rv = L.isObj(s.raw.review) ? s.raw.review : {};
     add.forEach(function (e) { RW_SENT[e.id] = true; PENDING.edits.push(e); });
-    put({ review: { edits: (Array.isArray(rv.edits) ? rv.edits : []).concat(add) } }, 'record line written again', add.length === 1 ? add[0].part : add.length + ' lines');
+    put({ review: { edits: add } }, 'record line written again', add.length === 1 ? add[0].part : add.length + ' lines');   // appended by the host
   }
   /** One part's view in the Booth (DeckBooth.model), as Brief's part view: crumb, chips, Edit, Write it again, Built from, Why, History. */
   function partView(m, s) {
@@ -7168,6 +7523,7 @@ var DeckSources = (function () {
       ? '<div class="bv-acts"><button type="button" class="btn go" data-part-done="1">Done</button><button type="button" class="btn" data-part-cancel="1">Cancel</button><span class="pkeys">↵ Done · Esc Cancel</span></div>'
       : '<div class="bv-acts">' + (m.canEdit ? '<button type="button" class="btn go" data-part-edit="' + esc(m.id) + '" title="Write it here, on the slide (or double-click it)">Edit</button>' : '') +
         (m.chart ? '' : '<button type="button" class="btn" data-part-rw="' + esc(m.id) + '" aria-expanded="' + (view.prw === m.id) + '"' + (live ? '' : ' disabled title="' + esc(RW_LIVE) + '"') + '>Write it again…</button>') + '</div>' +
+        (m.chart || live ? '' : '<p class="note u-small" data-why-off>' + esc(RW_LIVE) + '</p>') +   // Review D, item 14: why it is off, in sight
         (m.chart ? bnote(m.label === 'List' ? 'Its lines are written one at a time: click one on the slide.' : 'It is drawn from its figures, so it is read here and not written by hand.') : '');
     var rwOpen = !E && live && view.prw === m.id && !m.chart;
     var rwPanel = rwOpen ? '<div class="prw" data-part-rw-panel><label for="rwNote">Anything for the Deck agent? <span class="note">optional</span></label>' +
@@ -7181,6 +7537,8 @@ var DeckSources = (function () {
       : did === 'undo' ? (m.unbuilt ? 'Undone. It says what it said before.' : 'Back as built.') : '';
     var stLine = said ? '<div class="pstat" role="status" data-part-status="' + did + '"><span class="note">' + said + '</span>' +
       (top && top.undo && !E ? '<button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (top.redo ? 'Redo' : 'Undo') + '</button>' : '') + '</div>' : '';
+    // Review B, blocker 1: the last build could not put the newest change on the slide; the slide shows what the build left there
+    if (m.skipped && !E) stLine = '<div class="pstat bad" role="status" data-part-status="skipped"><span class="note">Not applied: ' + esc(m.skipped) + ' The slide shows the line as the deck was built; your words are in History.</span></div>';
     var one = m.unsourced.length === 1, nAttach = m.attach.reduce(function (n, g) { return n + g.items.length; }, 0);
     var attachBtn = '<button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" aria-expanded="' + (view.psrc === m.id) + '"' + (nAttach ? '' : ' disabled title="This deck holds no other source yet: bring in a brief or research, or attach a document, on Start"') + '>' + (view.psrc === m.id && nAttach ? 'Close' : 'Attach a source') + '</button>';
     var fix = m.unsourced.length ? '<div class="pfix" data-part-unsourced><p class="note"><b>' + esc(m.unsourced.join(', ')) + '</b> ' + (one ? 'was' : 'were') + ' typed by hand and nothing in this deck’s sources says ' + (one ? 'it' : 'them') + ', so ' + (one ? 'it stays' : 'they stay') + ' in Needs you. A figure goes to the client only with its source: attach the source that states ' + (one ? 'it' : 'them') + ', or vouch for ' + (one ? 'it' : 'them') + ' yourself.</p>' +
@@ -7191,8 +7549,8 @@ var DeckSources = (function () {
       (m.why.requirements.length ? bnote('What it answers in the brief:') + blist(m.why.requirements.map(esc)) : bnote('No requirement of the brief rests on this line alone.')));
     // History is open while it holds anything, so Undo is in sight (it is also on the line under the words, right after a change)
     var hist = bFold('data-part-history' + (m.history.length ? ' open' : ''), 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
-      return '<div class="check"><span class="tick ok" aria-hidden="true">✓</span><span><b>' + esc(r.who) + '</b> · ' + esc(r.did) + (r.note ? ' <span class="note">(“' + esc(r.note) + '”)</span>' : '') +
-        '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span></span></div>' +
+      return '<div class="check"' + (r.skipped ? ' data-part-skipped' : '') + '><span class="tick ' + (r.skipped ? 'warn' : 'ok') + '" aria-hidden="true">' + (r.skipped ? '!' : '✓') + '</span><span><b>' + esc(r.who) + '</b> · ' + esc(r.did) + (r.note ? ' <span class="note">(“' + esc(r.note) + '”)</span>' : '') +
+        '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span>' + (r.skipped ? '<br><span class="note">Not applied: ' + esc(r.skipped) + '</span>' : r.quiet ? '<br><span class="note">Not on the slide: a later change took its place.</span>' : '') + '</span></div>' +
         (r.undo && !E ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (r.redo ? 'Redo' : 'Undo') + '</button></div>' : '');
     }).join('') : bnote('Nothing changed on this line yet.')) + '</div>');
     return '<section class="bview" data-booth-view="part" data-part-view="' + esc(m.id) + '" aria-label="What you picked">' + crumb + chips +
@@ -7209,8 +7567,8 @@ var DeckSources = (function () {
     if (a.partRw) { view.prw = view.prw === p.id ? null : p.id; view.psrc = null; render(); boothFocus('#rwNote'); return true; }
     if (a.partSrc) { view.psrc = view.psrc === p.id ? null : p.id; render(); return true; }
     if (a.partVouch) {
-      var vp = L.verifyPatch(p.id, now());
-      if (vp) { put(vp, 'vouch for ' + p.id, 'the person stands behind the figures they wrote on this line'); toast('Recorded: you vouch for it. It stays marked as yours, not as sourced.'); }
+      var vp = L.verifyPatch(p.id, now(), DB.partSha(s.raw, p.id));   // tied to the words vouched for (Review B, major 3)
+      if (vp) put(vp, 'vouch for ' + p.id, 'the person stands behind the figures they wrote on this line').then(function (ok) { if (ok) toast('Recorded: you vouch for it. It stays marked as yours, not as sourced.'); });
       return true;
     }
     var bp = DB.builtPart((s.deck.slides || {})[p.slide], p.id), cur = DB.partNow(s.raw, p.id);
@@ -7243,7 +7601,7 @@ var DeckSources = (function () {
       PENDING.rewrites.push(wp.review.rewrites[wp.review.rewrites.length - 1]);
       view.prw = null; view.prwNote = '';
       var wrote = put(wp, 'write a line again: ' + p.id, note.trim() ? 'with the person’s note' : 'no note');
-      if (mwOn()) { toast('Asked. The Deck agent writes this line again, keeping its figures and sources.'); Promise.resolve(wrote).then(startBuild); }
+      if (mwOn()) { toast('Asked. The Deck agent writes this line again, keeping its figures and sources.'); thenBuild(wrote); }
       else toast('Asked. The line is written again when the deck builder next builds this deck.');
       render();
       return true;
@@ -7418,25 +7776,32 @@ var DeckSources = (function () {
     return '<div class="bupd-foot" data-update-files-foot="ready"><span class="note">' + changesShort(n) + ' not in the downloads yet</span><span aria-hidden="true">·</span>' +
       '<button type="button" class="btn sm go" data-update-files-go="1"' + (off ? ' disabled title="' + esc(UPD_OFF) + '"' : '') + '>Update the files</button></div>';
   }
+  /** Review B, blocker 1: the changes the last build could not put on their slides (a loud skip), said apart: building again would not put them in. */
+  function notAppliedLine(s) {
+    var k = DeckSlide.unbuilt(s.raw).notApplied || 0;
+    return k ? '<p class="note" data-not-applied>' + (k === 1 ? '1 change of yours is' : k + ' changes of yours are') + ' not on the slides: the last build could not apply ' + (k === 1 ? 'it' : 'them') +
+      '. Pick the line to see why, and edit it again.</p>' : '';
+  }
   function updateRow(s) {
-    var u0 = updState(s), n = u0.n;
-    if (!n) return '';
+    var u0 = updState(s), n = u0.n, na = notAppliedLine(s);
+    if (!n) return na ? '<div class="bupd" data-update-files="not-applied">' + na + '</div>' : '';
     var busy = u0.busy, failed = u0.failed;
     if (busy) {
       var ds = L.deckStatus(s.run);
       return '<div class="bupd" data-update-files="running" role="status" aria-live="polite"><p class="bupd-h">Putting your ' + (n === 1 ? 'change' : n + ' changes') + ' into the files…</p>' +
-        '<p class="note">' + esc(ds.key === 'building' && ds.step ? 'Step ' + ds.step + ' of ' + ds.of + '. ' : '') + 'The deck stays here while it builds; the downloads change when it is done.</p></div>';
+        '<p class="note">' + esc(ds.key === 'building' && ds.step ? 'Step ' + ds.step + ' of ' + ds.of + '. ' : '') + 'The deck stays here while it builds; the downloads change when it is done.</p>' + stopRow(s.run) + '</div>';
     }
     if (failed) {
       var why = (JOB && JOB.state === 'failed' && JOB.error) || (s.run.error && s.run.error.message) || '';
       return '<div class="bupd bad" data-update-files="failed" role="alert"><p class="bupd-h">The files could not be updated</p>' +
         '<p class="note">Your ' + (n === 1 ? 'change is' : n + ' changes are') + ' kept: the slides show ' + (n === 1 ? 'it' : 'them') + ' and nothing was lost. The downloads still hold the last build.</p>' +
-        (why ? '<p class="note u-small" data-update-why>What stopped it: ' + esc(String(why).slice(0, 300)) + '</p>' : '') +
+        (why ? '<p class="note u-small" data-update-why>What stopped it: ' + esc(plainError(String(why), true).slice(0, 300)) + '</p>' : '') +
         '<div class="bv-acts"><button type="button" class="btn go" data-update-files-go="1">Try again</button></div></div>';
     }
     var off = MW.configured === false;
     return '<div class="bupd" data-update-files="ready"><p class="bupd-h">' + changesWord(n) + ' not in the downloads yet</p>' +
       '<p class="note">The slides show ' + (n === 1 ? 'it' : 'them') + '. The PowerPoint, the web deck and the client copy still hold the last build.</p>' +
+      na +
       '<div class="bv-acts"><button type="button" class="btn go" data-update-files-go="1"' + (off ? ' disabled title="' + esc(UPD_OFF) + '"' : '') + '>Update the files</button></div></div>';
   }
   /** Update the files, pressed (or Try again): the deck builds again through the usual run, once every change this page wrote has reached the document. */
@@ -7564,7 +7929,7 @@ var DeckSources = (function () {
   // a note), Move to appendix or Bring back, Built from (every source on the slide, so no line needs opening), Why this slide, Layout,
   // the speaker notes written by hand, and History with Undo. No keep-lock and no ask-first (owner, 2026-12-06): each change is the
   // person's, recorded (DeckSlide) and done as told; the deck builds again for those that change what is drawn. ──
-  var SV_REPLAY = 'Writing a slide again needs a live run: this deck is a recorded run.';
+  var SV_REPLAY = 'Writing a slide again needs the deck builder, and this deck is a saved example that does not change.';
   // ── Move to appendix / Bring back: ONE state (DeckSlide.appendixState: the built deck and the person's latest move, net of later ones)
   // for the head over the slide and the slide view, so the two never disagree while a move waits for its build. A move builds the deck
   // again (startBuild, the same run as Update the files): review.edits is applied in order at every build (engine/deck/slide_edit.py),
@@ -7594,7 +7959,7 @@ var DeckSources = (function () {
     var off = busy ? ' disabled title="The deck builder is still working on this deck"' : '';
     var acts = '<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="' + esc(sid) + '" aria-expanded="' + (view.again === sid) + '"' +
         (busy || replay ? ' disabled title="' + esc(busy ? 'The deck builder is still working on this deck' : SV_REPLAY) + '"' : '') + '>Make this slide again…</button>' +
-      moveButton(s, sid, 'slide') + '</div>';
+      moveButton(s, sid, 'slide') + '</div>' + (busy || replay ? '<p class="note u-small" data-why-off>' + esc(busy ? 'The deck builder is still working on this deck.' : SV_REPLAY) + '</p>' : '');
     var box = view.again === sid ? '<div class="stack" data-again-box><p class="note u-small">A note for the writer (optional)</p>' +
       inedField('slAgainNote', 'A note for the writer (optional)', view.againNote || '', 'What should change: warmer, shorter, lead with the figure') +
       '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="again-go" data-sid="' + esc(sid) + '">Make it again</button><button type="button" class="btn sm" data-slide-act="again-x">Cancel</button></div>' +
@@ -7618,7 +7983,7 @@ var DeckSources = (function () {
     var noteEd = view.notesEd === sid;
     var notesBody = noteEd
       ? inedField('slNotesEd', 'Speaker notes: what the presenter says on this slide', view.notesDraft != null ? view.notesDraft : nn.text, 'What the presenter says on this slide') +
-        '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="notes-save" data-sid="' + esc(sid) + '">Save</button><button type="button" class="btn sm" data-slide-act="notes-x">Cancel</button></div><p class="note u-small">⌘↵ save · Esc cancel</p>'
+        '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="notes-save" data-sid="' + esc(sid) + '">Save</button><button type="button" class="btn sm" data-slide-act="notes-x">Cancel</button></div><p class="note u-small">' + MOD + '↵ save · Esc cancel</p>'
       : (nn.text ? '<p class="bv-p" data-slide-notes>' + esc(nn.text) + '</p>' : bnote('No notes for this slide.')) +
         (nn.mine ? bnote('Your words: they go into the speaker notes when the deck builds again.') : '') +
         '<div class="bv-acts"><button type="button" class="btn sm" data-slide-act="notes" data-sid="' + esc(sid) + '">Edit the notes</button>' +
@@ -7762,6 +8127,7 @@ var DeckSources = (function () {
     if (k === 'again-go' && isReplay()) { toast(SV_REPLAY); return; }
     var note = k === 'again-go' ? svText('slAgainNote', view.againNote).trim().slice(0, SL.NOTE_MAX) : '', text = k === 'notes-save' ? svText('slNotesEd', view.notesDraft != null ? view.notesDraft : SL.notesNow(s.raw, sid).text) : '';
     var label = SL.label(s.raw, sid) || sid;
+    if (k === 'notes-save' && text.replace(/\s+$/, '').length > SL.NOTES_MAX) { toast('Keep the speaker notes under 2,000 characters: these are ' + text.replace(/\s+$/, '').length.toLocaleString('en-GB') + '.', true); return; }
     asPerson(function (by) {
       var at = now(), p = null, act = '', why = '', said = '';
       if (k === 'appendix' || k === 'bring') {
@@ -7788,9 +8154,9 @@ var DeckSources = (function () {
       }
       if (!p) return render();
       var wrote = put(p, act, why);
-      toast(said);
+      if (rebuild) toast(said); else wrote.then(function (ok) { if (ok) toast(said); });   // never 'Saved' for a write the host refused
       render();
-      if (rebuild && mwOn()) Promise.resolve(wrote).then(startBuild);
+      if (rebuild && mwOn()) thenBuild(wrote);
     });
   }
   // package 67: the slide view's two boxes keep what is typed while the page is drawn again; ⌘↵ does the box's action, Esc closes it
@@ -8296,7 +8662,7 @@ var DeckSources = (function () {
         '<div class="row u-row" title="Nothing is sent until you press ' + esc(t.send) + '."><span class="mono u-small u-grow">' + esc(t.model) + '</span>' +
         '<button type="button" class="btn sm" data-pictraycancel="1">Cancel</button><button type="button" class="btn sm dark" data-picact="' + esc(view.picTray) + '"' + dis + '>' + esc(t.send) + '</button></div></div>';
     }
-    var status = busy && view.picSent ? '<p class="note u-mt" role="status" data-pic-busy>Working on it on Runway. The deck builds again when it is back.</p>'
+    var status = busy && view.picSent ? '<p class="note u-mt" role="status" data-pic-busy>The picture tool is working on it. The deck builds again when it is back.</p>'
       : (pv.message ? '<p class="note u-mt" role="status" data-pic-message>' + esc(pv.message) + '</p>' : '');
     var removed = pv.removed ? '<p class="note" data-pic-removed>Removed: the slide uses its text layout. Pick a version to bring a picture back.</p>' : '';
     return '<div class="card u-pad" data-pic-panel="' + esc(ref) + '" role="region" aria-label="Picture" aria-busy="' + busy + '">' + head + removed + vers + prop + change + more + repl + tray + status + '</div>';
@@ -8328,12 +8694,12 @@ var DeckSources = (function () {
       var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
       var pt = L.pictureActionPatch(ref, a.picact, picOpts, 'human:' + (id || 'you'), picAt);
       if (!pt) { toast(a.picact === 'change' ? 'Say what to change.' : 'That cannot be done to this picture.'); return render(); }
-      put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
+      var picSaved = put(pt, 'picture ' + a.picact.replace('_', ' ') + ' ' + ref, 'review');
       view.picTray = null; view.picReplace = false; view.picSent = a.picact;
       if (a.picact === 'change') view.picWords = '';
       PICS_KEY = null;
       toast({ try_again: 'Sent. A new picture is on its way.', change: 'Sent. The changed picture comes back to apply or discard.', final: 'Sent. The final picture is on its way.' }[a.picact] || 'Done. The deck builds again with it.');
-      startBuild();
+      thenBuild(picSaved);
       return render();
     };
     if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(sendWith, function () { sendWith(null); });
@@ -8395,7 +8761,7 @@ var DeckSources = (function () {
       toast(one ? 'Approved. It goes into the client file when the deck builds again.' : refs.length + ' pictures approved. They go into the client file when the deck builds again.');
       PICS_KEY = null;
       render();
-      if (mwOn()) Promise.resolve(wrote).then(startBuild);
+      if (mwOn()) thenBuild(wrote);
     };
     if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(approveWith, function () { approveWith(null); });
     else approveWith(null);
@@ -8453,7 +8819,7 @@ var DeckSources = (function () {
   }
   function prodSwap(s, a) {
     var pt = typeof DeckProd !== 'undefined' ? DeckProd.swapPatch(DeckProd.prodView(s.raw), a.prodSwap, a.prodKey, 'You', now()) : null;
-    if (!pt) { toast('That picture is not a candidate for this slot.'); return render(); }
+    if (!pt) { toast('That picture cannot go in this place on the slide.'); return render(); }
     put(pt, 'swap production picture ' + a.prodSwap, 'review');
     toast('Recorded. The next build uses your swap; rights and reach are checked again then.');
     return render();
@@ -8468,7 +8834,7 @@ var DeckSources = (function () {
       };
       body = '<p class="note">Using <b>' + esc(c.name) + '</b>' + (c.rows ? ': ' + c.rows + ' assets, ' + c.eligible + ' the deck could place.' : '.') +
         ' Each build picks from it by the rules; you can swap a picture on Review.</p>' +
-        '<div class="chips u-mt">' + sw('fetch', c.fetch, 'Fetch picked links') + sw('look', c.look, 'Vision check') + '</div>' +
+        '<div class="chips u-mt">' + sw('fetch', c.fetch, 'Fetch picked links') + sw('look', c.look, 'Picture check') + '</div>' +
         '<p class="note u-mt u-small" data-prod-fetch-note>' + esc(sv.fetchNote) + '</p>' +
         '<p class="note u-mt u-small">' + esc(sv.lookNote) + '</p>' +
         '<button class="btn sm u-mt" data-prod-drop="1">Stop using it</button>';
@@ -8514,7 +8880,7 @@ var DeckSources = (function () {
   function focusPicker() {
     if (typeof document.querySelector !== 'function') return;
     try {
-      var sec = document.getElementById('deck-type'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      var sec = document.getElementById('deck-type'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
       var c = document.querySelector('#deck-type [role="radio"][tabindex="0"]'); if (c && c.focus) c.focus({ preventScroll: true });
     } catch (e) { /* nothing to focus */ }
   }
@@ -8539,6 +8905,7 @@ var DeckSources = (function () {
   });
 
   document.addEventListener('click', function (e) {
+    menusOutside(e);   // Review D, items 9-10
     if (stageDispatch(e)) return;   // packages 65, 66, 67: one dispatcher for the big slide (a picture, a part, the slide) and the way back
     var t0 = realTarget(e), t = t0 && typeof t0.closest === 'function' ? t0.closest('button') : null;
     if (PEDIT && !(t && t.dataset && (t.dataset.partDone || t.dataset.partCancel || t.dataset.partEdit)) && !commitPartEdit()) return;   // a click elsewhere saves the words
@@ -8562,7 +8929,7 @@ var DeckSources = (function () {
         st.ask = null; snapBeats(st, 'reset'); st.hist[st.hist.length - 1].prop = st.prop; st.beats = st.agents.map(copyBeat); st.prop = st.propOrig; st.warn = null;
         return saveStory('reset to the agents’ version');
       }
-      if (st.editing !== null) { toast('Finish what you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (st.editing !== null) { toast('Finish what you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       if (a.propEdit) { st.editing = 'prop'; st.perr = ''; st.warn = null; clearFields(); return render(); }
       if (a.beatEdit) { st.editing = Number(a.beatEdit); st.draft = null; st.err = ''; st.warn = null; boothSelect('beat:' + st.editing, false); return render(); }
       if (a.beatUp) return beatMove(Number(a.beatUp), Number(a.beatUp) - 1);
@@ -8592,7 +8959,7 @@ var DeckSources = (function () {
       var tx = view.terr;   // gate 2's routes (deck-gate-edits): each change is saved as the person's run.territories_edit
       if (a.terrDone) return terrDone();
       if (a.terrCancel) return terrCancel();
-      if (tx.editing !== null) { toast('Finish the route you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (tx.editing !== null) { toast('Finish the route you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       if (a.terrEdit) { tx.editing = Number(a.terrEdit); tx.err = ''; clearFields(); return render(); }
       if (a.terrAdd) {
         if (tx.items.filter(function (t) { return t.own; }).length >= L.OWN_ROUTES_MAX) { toast('Bring at most ' + L.OWN_ROUTES_MAX + ' routes of your own.'); return; }
@@ -8623,7 +8990,7 @@ var DeckSources = (function () {
       var ix = view.idea;   // gate 3's idea (deck-gate-edits): each change is saved as the person's run.idea_edit
       if (a.ideaDone) return ideaDone();
       if (a.ideaCancel) return ideaCancel();
-      if (ix.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (ix.editing !== null) { toast('Finish the words you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       if (a.ideaEdit) { ix.editing = a.ideaEdit === 'idea' ? 'idea' : 'line'; ix.err = ''; clearFields(); return render(); }
       if (a.ideaUndo) {
         var ih = ix.hist.pop();
@@ -8658,7 +9025,7 @@ var DeckSources = (function () {
     }
     if (a.ownIdea && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.own); return; }   // owner, 2026-11-29: off on a replay
     if (a.ownIdea && view.idea && s.run.gate) {   // #264: your own idea; the work is written again around it (a replay puts the words in only)
-      if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       var own = { line: view.idea.line, idea: view.idea.idea };
       if (!mwOn()) {
         var oq = L.gateRequest(s.run, s.run.gate.id, 'own', 'You', now(), { id: requestId(), own: own });
@@ -8713,12 +9080,11 @@ var DeckSources = (function () {
         var id = String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '');
         var rp = L.pictureLimitPatch(data(), 'human:' + (id || 'you'), raiseAt);
         if (!rp) { toast('The picture limit can be raised only once, and only when pictures have stopped at it.'); return render(); }
-        var cr = rp.run.picture_cap_raise;
-        var wrote = put(rp, 'raise picture limit', 'from $' + cr.from_usd.toFixed(2) + ' to $' + cr.to_usd.toFixed(2) + ', one time');
-        toast('Picture limit raised to $' + cr.to_usd.toFixed(2) + '. The deck builds again to make the pictures still missing.');
+        var wrote = put(rp, 'allow more pictures', 'one time, at the deck\u2019s picture limit');   // the decision chain is read by people too: no amount
+        toast('More pictures allowed, once. The deck builds again to make the pictures still missing.');
         PICS_KEY = null;
         render();
-        if (mwOn()) Promise.resolve(wrote).then(startBuild);
+        if (mwOn()) thenBuild(wrote);
       };
       if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(raiseWith, function () { raiseWith(null); });
       else raiseWith(null);
@@ -8735,7 +9101,7 @@ var DeckSources = (function () {
         var wrote = put(mp, 'make slide from held back', title);
         toast('Asked for “' + title + '”. The deck builds again with it in.');
         render();
-        if (mwOn()) Promise.resolve(wrote).then(startBuild);
+        if (mwOn()) thenBuild(wrote);
       };
       if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(askWith, function () { askWith(null); });
       else askWith(null);
@@ -8791,17 +9157,23 @@ var DeckSources = (function () {
       if (mwOn()) {
         // The inputs are in the document before the engine reads it; the engine is started once they are.
         toast('Saved. The deck is starting: it stops at the first sign-off and waits for you.');
-        Promise.resolve(saved).then(startBuild);
+        Promise.resolve(saved).then(function (ok) {   // a refused save never leaves the person on Build with nothing running
+          if (ok === false) { view.screen = 'start'; render(); toast('Not started: your prompt was not saved, so the deck builder was not asked. Press Build deck again.', true); return; }
+          startBuild();
+        });
         return;
       }
       if (!mwKnown()) {   // asked before the engine answered (UAT round 4): it starts the moment the engine is on, never skipped
         PENDING_BUILD = true;
-        Promise.resolve(saved).then(function () { if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); } });
+        Promise.resolve(saved).then(function (ok) {
+          if (ok === false) { PENDING_BUILD = false; view.screen = 'start'; render(); toast('Not started: your prompt was not saved, so the deck builder was not asked. Press Build deck again.', true); return; }
+          if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); }
+        });
         toast('Saved. Connecting to the deck builder: the build starts as soon as it answers.');
         render();
         return;
       }
-      toast(s.run.stages.length ? 'Showing the recorded run. Live building needs the deck builder.' : 'Saved. Live building needs the deck builder.');
+      toast(s.run.stages.length ? 'Showing the saved example. Building a new deck needs the deck builder.' : 'Saved. Live building needs the deck builder.');
       return;
     }
     if (a.verify) {
@@ -8861,7 +9233,7 @@ var DeckSources = (function () {
             // The host says why in words (a locked deck keeps what it was made from; nothing changed since): say that.
             Promise.resolve(r && r.json ? r.json() : null).then(function (b) {
               var why = b && (b.message || b.error);
-              toast(why ? 'Could not update: ' + String(why) : 'Could not update.');
+              toast(why ? 'Could not update: ' + plainError(String(why), false) : 'Could not update.', true);
             }, function () { toast('Could not update.'); });
           }, function () { toast('Could not update.'); });
       } catch (err) { toast('Could not update.'); }
@@ -8908,18 +9280,18 @@ var DeckSources = (function () {
       if (gv.body === 'territories' && !gv.picked) { toast('Pick a territory first.'); return; }
       var story = gv.id === 'storyline' ? storyNow(s) : null, sp = null;   // deck-beat-editor: Approve carries the person's storyline with it
       if (story) {
-        if (story.editing !== null) { toast('Finish the beat you are writing (⌘↵) before you approve.'); return; }
+        if (story.editing !== null) { toast('Finish the beat you are writing (' + MOD + '↵) before you approve.'); return; }
         sp = L.storyPatch(story, 'You', now());
         if (!sp) { toast('Every beat needs words before you approve.'); return; }
       }
       var tx2 = gv.id === 'territories' ? view.terr : null, ix2 = gv.id === 'idea' ? view.idea : null, gp = null;   // deck-gate-edits: gates 2 and 3 too
       if (tx2) {
-        if (tx2.editing !== null) { toast('Finish the route you are writing (⌘↵) before you pick.'); return; }
+        if (tx2.editing !== null) { toast('Finish the route you are writing (' + MOD + '↵) before you pick.'); return; }
         gp = L.terrPatch(tx2, 'You', now());
         if (!gp) { toast('Every route needs a name, and your own a thought, before you pick.'); return; }
       }
       if (ix2) {
-        if (ix2.editing !== null) { toast('Finish the words you are writing (⌘↵) before you approve.'); return; }
+        if (ix2.editing !== null) { toast('Finish the words you are writing (' + MOD + '↵) before you approve.'); return; }
         gp = L.ideaPatch(ix2, 'You', now());
         if (!gp) { toast('The idea needs its line before you approve.'); return; }
       }
@@ -8938,14 +9310,14 @@ var DeckSources = (function () {
         var wrote = put({ run: human }, 'approve ' + s.run.gate.id, why);
         if (!mwKnown()) {   // UAT round 4 F37: approved before the engine answered: the decision is kept and the next step starts once it is on
           PENDING_BUILD = true;
-          Promise.resolve(wrote).then(function () { if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); } });
+          Promise.resolve(wrote).then(function (ok) { if (ok === false) { PENDING_BUILD = false; return; } if (mwOn() && PENDING_BUILD) { PENDING_BUILD = false; startBuild(); } });
           toast('Approved. Connecting to the deck builder: the next step starts as soon as it answers.');
           return;
         }
         toast('Approved. The deck builder is working on the next step.');
         view.starting = gv.id; STARTING_FROM = JOB;   // the Build screen shows the next step under way at once (startingRun), not the gate it just closed
         render();
-        Promise.resolve(wrote).then(startBuild);
+        thenBuild(wrote);
         return;
       }
       var next = L.approveGate(runNow(s.run), gv.id, 'You', now(), choice);
@@ -8956,6 +9328,9 @@ var DeckSources = (function () {
       put({ run: next }, 'approve ' + s.run.gate.id, why);
       return;
     }
+    if (a.stopBuildGo) { stopBuild(); return; }
+    if (a.buildAttach) { if (JOB && BUSY_JOB[JOB.state]) return; startBuild(); return; }   // build_deck attaches to the build under way
+    if (a.spendAsk) { view.spendAsk = !view.spendAsk; return render(); }
     if (a.retry && !s.run.gate) {
       // Try again now on a failed run (UAT 2026-12-01: it only said this and did nothing): with the engine on, the run starts again
       // from the failed step, as Build deck does. It acts only on this document's own job; anything else is left to Build deck on Start.
@@ -8974,7 +9349,7 @@ var DeckSources = (function () {
       var kind = a.edit ? 'edit' : 'retry', req = s.run.gate ? L.gateRequest(s.run, s.run.gate.id, kind, 'You', now()) : null;
       var asks = kind === 'edit' && s.run.gate && s.run.gate.id === 'storyline' ? storyNow(s) : null;   // deck-beat-editor: the person's beats are the agents' brief
       if (asks) {
-        if (asks.editing !== null) { toast('Finish the beat you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+        if (asks.editing !== null) { toast('Finish the beat you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
         var asp = L.storyPatch(asks, 'You', now());
         if (req && asp && asp.storyline_edit) req.storyline_edit = asp.storyline_edit;
       }
@@ -9020,7 +9395,7 @@ var DeckSources = (function () {
   // host saves html, pdf, pptx and json); the coverage as JSON.
   var WORKING_FILE = { notes: 'working_notes.md', coverage: 'coverage.json' };
   function exportWorking(key, s) {
-    if (!(window.clan && window.clan.exportDoc)) { toast('Export needs the Napkin host.'); return; }
+    if (!(window.clan && window.clan.exportDoc)) { toast('Export needs Napkin: open the deck from Napkin to download it.', true); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
     var base = exportBase(s), ex = s.exports && s.exports[key];
@@ -9038,7 +9413,7 @@ var DeckSources = (function () {
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
     if (WORKING_FILE[key]) { exportWorking(key, s); return; }
-    if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs the Napkin host and the deck builder.'); return; }
+    if (!(window.clan && window.clan.apiProxy && window.clan.exportDoc)) { toast('Export needs Napkin and its deck builder: open the deck from Napkin to download it.', true); return; }
     if (EXPORTING) { toast('An export is already running.'); return; }
     EXPORTING = true;
     var client = Object.prototype.hasOwnProperty.call(CLIENT_FILE, key), two = L.clientCopyOf(s.exports, s.raw).on;
