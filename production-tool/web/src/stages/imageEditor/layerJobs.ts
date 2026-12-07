@@ -9,10 +9,12 @@ import { ingestSplit } from '../../layers/model'
 import type { DelayerInput, DelayerResult, LayerMaps, LayerStack } from '../../layers/types'
 import type { Edit } from './edits'
 
-/** The fewest and most layers a person can ask for (besides the background); the relay's default is 12. */
+/** The fewest and most layers a person can ask for (besides the background), and the default: 7, as the relay's
+ *  (delayer.DEFAULT_MAX_LAYERS). Runway bills every image a split returns and fills what it is allowed (UAT 2026-12-07:
+ *  13 of 13 at 12 layers, 53 credits); a poster needed 6 in the probe. */
 export const MIN_LAYERS = 2
 export const MAX_LAYERS = 24
-export const DEFAULT_LAYERS = 12
+export const DEFAULT_LAYERS = 7
 
 export const clampLayers = (n: number) => Math.max(MIN_LAYERS, Math.min(MAX_LAYERS, Math.round(n)))
 

@@ -121,10 +121,10 @@ def test_a_split_runs_through_runway_and_lands_the_layers():
     _, job = h.call("POST", "/jobs", split_request(image, words=WORDS), tok, expect=200)
     assert job["state"] == "submitted" and job["crew"] == "rhea" and job["quotaClass"] == "image"
     assert job["model"] == "seedream5.5_layers" and job["inputHashes"] == [image]
-    assert job["cost"]["reserved"] == 0.53  # 13 images at 2k plus the source, what Runway holds (owner Q4)
+    assert job["cost"]["reserved"] == 0.33  # 8 images at 2k plus the source, what Runway holds (UAT 2026-12-07)
     (body,) = h.runway.bodies
     assert body == {"model": "seedream5.5_layers", "referenceImages": [{"uri": f"{CDN}/in/{image}"}], "resolution": "2k",
-                    "promptText": WORDS, "maxImages": 13}
+                    "promptText": WORDS, "maxImages": 8}
     for _ in range(4):
         h.clock.tick(10)
         job = h.poll(tok, job["jobId"])
@@ -215,7 +215,7 @@ def test_auto_is_ignored_the_split_runs_on_its_own_model():
     h = relay()
     tok = h.as_person()
     _, job = h.call("POST", "/jobs", {**split_request(upload(h, picture())), "autoModel": True}, tok, expect=200)
-    assert job["model"] == "seedream5.5_layers" and "autoModel" not in job and job["cost"]["reserved"] == 0.53
+    assert job["model"] == "seedream5.5_layers" and "autoModel" not in job and job["cost"]["reserved"] == 0.33
 
 
 # ── the guards ────────────────────────────────────────────────────────────────────────────────────
@@ -259,7 +259,7 @@ def test_a_moderated_split_fails_billed_and_is_never_sent_again():
     job = run(h, tok, split_request(upload(h, picture())))
     assert job["state"] == "failed" and job["error"]["code"] == "moderated" and job["error"]["retryable"] is False
     assert job["error"].get("providerCode") == "SAFETY.INPUT.IMAGE"
-    assert job["cost"]["reserved"] == 0.53  # billed: the hold stays spent
+    assert job["cost"]["reserved"] == 0.33  # billed: the hold stays spent
     for _ in range(3):
         h.clock.tick(30)
         h.poll(tok, job["jobId"])

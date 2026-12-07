@@ -105,13 +105,13 @@ describe('the Layers action', () => {
     act(() => byText(el, 'Layers')!.click())
     expect(el.textContent).toContain('Split this picture into layers')
     expect(el.querySelector<HTMLTextAreaElement>('#lyr-words')!.placeholder).toBe('Which parts? e.g. the bottle, the headline, the logo')
-    expect(el.querySelector('.lyr-stepper output')!.textContent).toBe('12')
+    expect(el.querySelector('.lyr-stepper output')!.textContent).toBe('7') // UAT 2026-12-07: Runway bills every layer it returns
     act(() => byLabel(el, 'More layers')!.click())
-    expect(el.querySelector('.lyr-stepper output')!.textContent).toBe('13')
+    expect(el.querySelector('.lyr-stepper output')!.textContent).toBe('8')
     act(() => byText(el, 'Split')!.click())
     const tray = document.querySelector('[role="dialog"]')!
     expect(tray.textContent).toContain('Seedream 5.5 Layers on Runway')
-    expect(tray.textContent).toContain('Up to 13 layers')
+    expect(tray.textContent).toContain('Up to 8 layers')
     expect(tray.textContent).not.toMatch(/\$|credit/i)
   })
 })

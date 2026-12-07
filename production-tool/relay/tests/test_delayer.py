@@ -45,8 +45,10 @@ def test_the_probe_costs_are_what_the_price_rules_say():
         assert credits_for(call["model"], images, call["resolution"]) == probe["cost_credits"]
 
 
-def test_the_default_split_holds_53_credits_and_pro_holds_85():
-    assert hold_credits("seedream5.5_layers") == 53           # 13 images at 2k, plus the source
+def test_the_default_split_holds_33_credits_and_pro_holds_85():
+    # UAT 2026-12-07: Runway returned (and billed) all 13 images twice at 12 layers; the default is 7 (maxImages 8).
+    assert hold_credits("seedream5.5_layers") == 33           # 8 images at 2k, plus the source
+    assert hold_credits("seedream5.5_layers", 12, "2k") == 53  # owner Q4's 12 layers, still allowed
     assert hold_credits("seedream5.5_layers", 4, "1k") == 11  # probe A's hold
     assert hold_credits("seedream5_pro_layers", 12, "2k") == 85  # Pro takes no maxImages: 17 are held
 
@@ -54,7 +56,7 @@ def test_the_default_split_holds_53_credits_and_pro_holds_85():
 def test_the_body_sends_the_persons_words_as_they_are_and_the_house_words_otherwise():
     body = split_body("runway://abc", "the bottle, the headline")
     assert body == {"model": "seedream5.5_layers", "referenceImages": [{"uri": "runway://abc"}], "resolution": "2k",
-                    "promptText": "the bottle, the headline", "maxImages": 13}
+                    "promptText": "the bottle, the headline", "maxImages": 8}
     assert split_body("runway://abc")["promptText"] == HOUSE_WORDS
     assert split_body("runway://abc", "   ")["promptText"] == HOUSE_WORDS
     pro = split_body("runway://abc", model="seedream5_pro_layers")

@@ -60,7 +60,11 @@ from providers.types import ProviderError
 DEFAULT_MODEL = "seedream5.5_layers"
 RESOLUTIONS = ("1k", "1.5k", "2k")  # what we send (Runway's auto bills as 2k and follows the source)
 DEFAULT_RESOLUTION = "2k"   # owner Q4, 2026-12-06
-DEFAULT_MAX_LAYERS = 12     # owner Q4: up to 12 layers besides the background
+# Owner Q4 said up to 12 layers. UAT 2026-12-07: Runway bills every image a split returns, and seedream5.5_layers returned
+# all 13 it was allowed both times (53 credits; the relay settled to Runway's own task cost, 0.53 each), where the probe's
+# poster needed 6 (25 credits). The default is now 7 layers (maxImages 8, 33 credits); a person may still ask for up to
+# MAX_LAYERS in the editor. One constant, with the web's DEFAULT_LAYERS (stages/imageEditor/layerJobs.ts).
+DEFAULT_MAX_LAYERS = 7
 MAX_LAYERS = 24             # the most a person may ask for (contracts delayerInput.max_layers)
 WORDS_MAX = 4000            # Runway's promptText limit
 HOUSE_WORDS = ("Separate each product, person, logo, headline, block of text, button and graphic as its own "
