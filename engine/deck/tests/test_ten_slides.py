@@ -12,13 +12,28 @@ from pathlib import Path
 
 import pytest
 
-from deck import assemble, inputs, profiles, spec, validate
+from deck import assemble, inputs, less_text, profiles, spec, validate
 
 HERE = Path(__file__).parent
 BRIEF = HERE / "fixtures" / "lumen_water"
 TYPES = HERE / "fixtures" / "types"
 FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.json", "c": "c_territories.json",
          "d": "d_idea.json", "i": "i_investor.json"}
+
+
+#: The production flags other than the cap. The counts below (16 presented before the cap, the type caps, the reserve's contents) were made with only
+#: the cap in play; the other production flags (show the work, pitch ready, less text, recipes, ...) merge and move slides themselves, so each test pins
+#: them off and turns the cap on itself. ``test_with_every_production_flag_on_...`` at the end holds the whole production build to the cap.
+_OTHER_FLAGS = ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "MOCKUPS", "AUTOPICK")
+
+
+@pytest.fixture(autouse=True)
+def _cap_alone(request, monkeypatch):
+    if "every_production_flag" in request.node.name:
+        return
+    for flag in _OTHER_FLAGS:
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
 
 
 @pytest.fixture
@@ -672,3 +687,13 @@ def test_the_headline_counts_cover_presented_slides_only(cap_on):
     assert app["errors"] == sum(f["level"] == "error" for f in shown) and it["id"] not in app["findings"]
     assert run_state.validation_summary(F)["errors"] == app["errors"] + len(held)
     assert f"found {app['errors']} error" in run_state.done_line(deck, {"validation": validate.summary(F, deck)})["summary"]
+
+
+def test_with_every_production_flag_on_the_lumen_pitch_holds_to_the_cap_and_loses_nothing(monkeypatch):
+    """The cap alone is tested above. Here no flag is pinned (under DECK_FLAGS=prod the whole production look is in play: show the work, pitch ready,
+    less text, recipes): the Lumen pitch still presents at most ten, builds no Appendix divider, and holds what left the story as reserve data."""
+    monkeypatch.setattr(spec, "RESERVE", True)
+    deck = _build()
+    assert len(_presented(deck)) <= spec.PRESENT_MAX and "appendix" not in _types(deck)
+    assert deck.get("reserve") and all(it.get("slide", {}).get("title") for it in deck["reserve"])
+    assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length" and f["level"] == "error"]

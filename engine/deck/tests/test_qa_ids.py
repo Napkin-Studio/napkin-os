@@ -61,6 +61,11 @@ def reserve_build(monkeypatch, demo_stages, build_demo, tmp_path):
     monkeypatch.setattr(spec, "RESERVE", True)
     st = tmp_path / "st"
     shutil.copytree(demo_stages, st)
+    # the shipped look leaves the held audience slide clean (its empty blocks are gone), so these guards would prove nothing: a reference that
+    # resolves to nothing raises unknown_ref on a held slide in any mode (the file copy is this test's own)
+    b = json.loads((st / "b_storyline.json").read_text())
+    b["audience"]["refs"] = [*b["audience"]["refs"], "brief:no_such_field"]
+    (st / "b_storyline.json").write_text(json.dumps(b))
     out = build_demo(st, tmp_path / "one")
     return st, out, inputs.load(st / "brief_object.json")
 

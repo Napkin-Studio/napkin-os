@@ -191,6 +191,7 @@ def test_the_trim_removes_by_identity_not_by_equal_content():
 def test_the_flag_off_builds_as_before(monkeypatch):
     for f in ("FINISH", "BRIEF_GAPS", "LOOK_V3"):
         monkeypatch.setattr(spec, f, True)
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # the flag at production default is on: this test is about it off
     d, _ = _brief_deck()
     assert not any(d["slides"][x]["type"] == "territory_choice" and d["slides"][x]["title"].endswith("one recommendation") for x in d["order"])
     assert next(d["slides"][x] for x in d["order"] if d["slides"][x]["type"] == "proposition").get("proposition_source") is None

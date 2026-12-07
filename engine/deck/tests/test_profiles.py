@@ -24,6 +24,15 @@ FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.j
          "d": "d_idea.json", "i": "i_investor.json"}
 
 
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it asserts the pre-19 Nov look (the same as the suite's default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 def _stages(pid: str) -> dict:
     """The recorded stage outputs in fixtures/types/<pid>/."""
     return {k: json.loads((TYPES / pid / f).read_text()) for k, f in FILES.items() if (TYPES / pid / f).exists()}
@@ -221,6 +230,7 @@ def test_a_single_weak_hint_is_not_enough_and_a_tie_lowers_confidence():
 
 # ---------------------------------------------------------------- the question card
 
+@pytest.mark.usefixtures("old_look")
 def test_type_question_card_shape():
     """The card is middleware-api 8.3's: id, text, options {id,label,value,origin,source?}, allow_text, address;
     the inferred type is first and 'proposed' with the quoted words as its source; the other three follow;
@@ -312,6 +322,7 @@ def test_answer_selects_the_profile_and_flag_wins():
     assert intake.chosen_type(inp, "credentials") == {"type": "credentials", "source": "flag", "note": "--kind credentials"}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_skipped_type_question_defaults_to_agency_and_says_so():
     """Skipped, unrecognised or never asked: agency_pitch, with a note that records why."""
     skipped = intake.chosen_type(_inputs("credentials", answers={"q_deck_type": {"skipped": True}}))
@@ -326,6 +337,7 @@ def test_a_skipped_type_question_defaults_to_agency_and_says_so():
 
 # ---------------------------------------------------------------- legacy types build exactly as before
 
+@pytest.mark.usefixtures("old_look")
 def test_agency_pitch_profile_builds_the_golden_deck():
     """The agency_pitch profile changes nothing: the golden brief-only deck, byte for byte, apart from the keys the profile stamps."""
     st = {k: json.loads((BRIEF / f).read_text()) for k, f in (("a", "a_requirements.json"), ("b", "b_storyline.json"), ("c", "c_territories.json"), ("d", "d_idea.json"))}
@@ -351,6 +363,7 @@ def test_legacy_profiles_build_the_same_deck_as_no_profile(pid):
         assert validate.run(typed, inp2) == validate.run(plain, inp1)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_investor_deck_is_the_recorded_golden():
     """The invented investor fixture builds the recorded golden deck and validation (recorded from the investor build as it stands:
     the original engine is not in version control here, so this pins it from now on)."""
@@ -363,6 +376,7 @@ def test_investor_deck_is_the_recorded_golden():
 
 # ---------------------------------------------------------------- every profile builds
 
+@pytest.mark.usefixtures("old_look")
 @pytest.mark.parametrize("pid", ["agency_pitch", "tender_response", "investor_seed", "credentials"])
 def test_every_profile_builds_a_valid_deck_from_its_fixture(pid):
     """Each type builds a deck from invented stage outputs, offline; the deck passes the gate and records its type."""
@@ -373,6 +387,7 @@ def test_every_profile_builds_a_valid_deck_from_its_fixture(pid):
     assert set(_types(deck)) <= set(spec.SLIDE_TYPES)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_tender_response_is_compliance_first_and_in_the_buyers_order():
     """The response map comes straight after the title, then the objective; slides answering a scored criterion follow the buyer's
     order (team, then insight and strategy, then measurement); routes not chosen sit behind the divider; the weights are the
@@ -421,6 +436,7 @@ def test_tender_routes_asked_are_presented():
     assert _presented(deck).count("territory") == 2
 
 
+@pytest.mark.usefixtures("old_look")
 def test_credentials_deck_is_short_and_team_and_proof_led():
     """Ten to fourteen slides; team and credentials right after the title (the objective, when there is one, is slide 2); questions and the next step close;
     no territories, idea, execution, price or measurement; no c or d stage was needed; 'how we work' is a labelled placeholder."""
@@ -466,6 +482,7 @@ def _unmapped(deck: dict) -> dict:
     return deck
 
 
+@pytest.mark.usefixtures("old_look")
 def test_strict_switches_change_error_and_warning_levels():
     """The same unmapped requirement is an error for a tender and an agency pitch and a warning for a credentials deck;
     a stated slide limit is an error for a tender and a warning for an agency pitch."""
@@ -480,6 +497,7 @@ def test_strict_switches_change_error_and_warning_levels():
     assert "at most 5 (the buyer's stated limit)" in next(f["message"] for f in validate.run(short, inp) if f["check"] == "pitch_length")
 
 
+@pytest.mark.usefixtures("old_look")
 def test_credentials_length_floor_and_ceiling_are_errors():
     """Fewer than ten or more than fourteen presented slides is a pitch_length error for a credentials deck."""
     deck, inp = _build("credentials")
@@ -565,6 +583,7 @@ def _cli(monkeypatch, tmp_path, pid, *extra):
     return rep, json.loads((out / "deck.json").read_text()), out
 
 
+@pytest.mark.usefixtures("old_look")
 def test_kind_tender_and_credentials_build_through_the_cli(monkeypatch, tmp_path):
     """--kind tender and --kind credentials pick their profiles; the deck records type, profile and how it was chosen;
     a credentials run asks for no c or d stage file."""
@@ -694,6 +713,7 @@ def _capped(pid: str, cap: int):
     return _build(pid, prof, inp=_no_sketch(_inputs(pid)))
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_tender_over_its_own_cap_is_trimmed_behind_the_divider_not_failed():
     """A tender's length is a hard rule (pitch_length is an error): over its profile max the assembler moves the lowest-priority presented
     slides behind the Appendix divider, in the built order, and the deck no longer fails pitch_length."""

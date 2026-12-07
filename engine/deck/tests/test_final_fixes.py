@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import run_deck
+from deck import run_deck, spec
 
 FX = Path(__file__).with_name("fixtures") / "lumen_water"
 BASE = ["--stages", str(FX), "--brief", str(FX / "brief_object.json"), "--client", "Lumen Water", "--project", "National awareness campaign", "--no-qa"]
@@ -77,10 +77,13 @@ def test_two_concurrent_conversions_both_make_a_pdf(tmp_path):
 
 # ---------------------------------------------------------------- 2: every build starts from a clean out folder
 
+#: The layout slide s06 of the Lumen fixture is drawn in (the repair's layout swap clears it): the v3 look draws its proposition as a shift line.
+_S06_LAYOUT = "shift_line" if spec.LOOK_V3 else "comparison"
+
 def test_a_client_build_leaves_no_stale_repair_output_from_an_earlier_review_build(tmp_path):
     import test_repair as TR
     out = tmp_path / "o"
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     assert (out / "repair.json").exists() and (out / "repair").is_dir() and (out / "issues.json").exists() and (out / "qa.json").exists()
     TR.build(out, None, "--audience", "client", "--no-repair", "--no-qa")
     for name in ("repair", "repair.json", "issues.json", "qa.json"):
@@ -90,7 +93,7 @@ def test_a_client_build_leaves_no_stale_repair_output_from_an_earlier_review_bui
 def test_an_until_deck_build_also_wipes_them(tmp_path):
     import test_repair as TR
     out = tmp_path / "o"
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     TR.build(out, None, "--until", "deck")
     for name in ("repair", "repair.json", "issues.json", "qa.json"):
         assert not (out / name).exists(), name
@@ -99,9 +102,9 @@ def test_an_until_deck_build_also_wipes_them(tmp_path):
 def test_the_repair_record_survives_the_wipe(tmp_path):
     import test_repair as TR
     out = tmp_path / "o"
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     assert (out / "repair_record.json").exists()
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     assert (out / "repair.json").exists()   # the replay still ran its round
 
 
@@ -230,6 +233,10 @@ from test_images_gen import hermetic, stages as image_stages  # noqa: E402,F401 
 
 def test_no_layout_plan_resets_planned_slots_and_their_prompts(monkeypatch, image_stages, tmp_path):
     import test_images_gen as TG
+    from deck import less_text
+    monkeypatch.setattr(less_text, "ON", False)
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS"):   # the lookless path (--no-layout-plan) draws the old story: with the production look its execution slide has no copy block and the renderer stops
+        monkeypatch.setattr(spec, flag, False)
     TG.with_subjects(monkeypatch, image_stages, tmp_path)
     d, text = TG.go(image_stages, tmp_path / "o", "--images", "plan", "--no-layout-plan")
     assert "card" in text

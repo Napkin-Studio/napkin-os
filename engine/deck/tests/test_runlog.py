@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import runlog, server as srv, stages
+from deck import runlog, server as srv, spec, stages
 from deck.tests.test_fault_matrix import INPUTS as LIVE_INPUTS, Rig
 
 FERN = Path(__file__).parent / "fixtures" / "fernley"
@@ -159,7 +159,8 @@ def test_a_replay_build_logs_each_segment_in_order_with_ids_stages_and_cost(tmp_
     starts = [i for i, e in enumerate(seq) if e == "start"]
     last = got[starts[-1]:]
     assert in_order(events(last), ["start", "stage_end", "pictures", "validation", "needs_you", "end"])
-    assert last[0]["f"]["until"] == "end" and last[0]["f"]["mode"] == "replay" and last[0]["f"]["kind"] == "agency"
+    # straight through (autopick): the last segment starts at stage c and the engine takes gates 2 and 3 itself; otherwise it runs from the last gate to the end
+    assert last[0]["f"]["until"] == ("c" if spec.AUTOPICK else "end") and last[0]["f"]["mode"] == "replay" and last[0]["f"]["kind"] == "agency"
     rows = [x["f"] for x in got if x["event"] == "stage_end"]
     assert {"a", "b", "c", "d", "fit", "e", "red_team", "validate"} <= {r["stage"] for r in rows}
     assert all("usd" in r and r.get("source") for r in rows if r["stage"] in ("a", "b", "c", "d")), "each model stage's row says its cost and source"
@@ -180,7 +181,8 @@ def test_a_picture_step_that_makes_nothing_says_why(tmp_path, capsys):
     out = capsys.readouterr().out
     pics = [x["f"] for x in lines(out, "doc2") if x["event"] == "pictures"]
     assert pics[-1]["outcome"] == "skipped" and pics[-1]["why"] == "no_runway_key"
-    assert [x["f"] for x in lines(out, "doc2") if x["event"] == "start"][-1]["images_why"] == "no_runway_key"
+    # under autopick the last segment is not the last step (stage c): the pictures step reports no_runway_key on its own line, above
+    assert [x["f"] for x in lines(out, "doc2") if x["event"] == "start"][-1]["images_why"] == ("not_last_step" if spec.AUTOPICK else "no_runway_key")
 
 
 # ── live runs on the scripted transport ───────────────────────────────────────────────────────────────────────────────
@@ -261,6 +263,7 @@ def test_the_cost_cap_stop_names_the_stage_it_stopped_before(tmp_path, monkeypat
 
 
 def test_a_build_refused_at_the_cap_before_it_starts_is_logged(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(spec, "AUTOPICK", False)   # a straight-through run fails mid-run instead (the test above); "refused before it starts" is the gate-by-gate flow
     r = Rig(tmp_path, monkeypatch, fault="cost_cap", stage="d")   # the territories step spends the whole cap: the next segment never starts
     v = r.go()
     assert v["state"] == "refused"

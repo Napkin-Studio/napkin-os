@@ -143,7 +143,8 @@ def test_each_shot_shows_its_final_else_its_pick_and_the_strip_shows_every_shot(
 
 
 # ================================================================================================ decision 3: spare slides
-def test_the_audience_and_the_proposition_take_unused_pictures_first(prod):
+def test_the_audience_and_the_proposition_take_unused_pictures_first(prod, monkeypatch):
+    monkeypatch.setattr(spec, "GRAPHICS", False)   # deck-graphics fills the spare slots with its own frame groups; this is the plain spare rule
     d = _deck("title", "audience", "idea", "proposition")
     got = images.bind_production(d, prod, "creative_cover")
     stills = images.hero_stills(prod)
@@ -167,8 +168,9 @@ def test_a_spare_picture_repeats_only_when_every_one_is_used(prod):
 
 def test_a_backup_slide_and_an_evidence_slide_take_no_spare_picture(prod):
     d = _deck("title", "insight", "chart", backup=("audience", "real_question"))
+    built = list(d["order"])   # deck-graphics may add Production execution slides of its own; the slides built here are what this checks
     images.bind_production(d, prod, "creative_cover")
-    assert all(_im(d, sid) is None for sid in d["order"][1:])
+    assert all(_im(d, sid) is None for sid in built[1:])
 
 
 def test_a_persons_own_picture_and_a_held_production_slot_are_kept(prod):

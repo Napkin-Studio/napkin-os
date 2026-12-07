@@ -151,7 +151,9 @@ def test_the_part_checks_name_the_missing_piece():
 
 def _live_args(st: Path, out: Path) -> list[str]:
     return ["--prompt-file", str(LIVE / "prompt.txt"), "--doc", f"brief={LIVE / 'brief.md'}", "--stages", str(st), "--client", "Fizzwell",
-            "--project", "Lemon and lime relaunch", "--agency", "Napkin", "--images", "off", "--out", str(out), "--no-qa", "--live", "--until", "d"]
+            "--project", "Lemon and lime relaunch", "--agency", "Napkin", "--images", "off", "--out", str(out), "--no-qa", "--live",
+            "--confirm-stages",   # the recipes (on in production) read a stages folder with a-c but not d as a type change that needs new writing
+            "--until", "d"]
 
 
 @pytest.fixture

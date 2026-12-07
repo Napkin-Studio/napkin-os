@@ -126,7 +126,9 @@ def test_the_finished_run_is_every_row_done_and_review_next_with_the_deck_and_it
     valid_in_the_app(run)
     assert [r["status"] for r in run["stages"]] == ["done"] * 7 + ["now"] and run["stage"] == "review"
     assert run["agent"]["activity"] == "complete" and run["done"]["slides"] > 0
-    assert pay["exports"] == {"pdf": {"file": "deck.pdf", "bytes": 4}}, "names and sizes only; a file that does not exist is not listed"
+    assert pay["exports"]["pdf"] == {"file": "deck.pdf", "bytes": 4}, "names and sizes only"
+    # a file that does not exist is not listed; the shipped look also lists the coverage and working-notes files it writes
+    assert all(set(e) == {"file", "bytes"} and (out / e["file"]).stat().st_size == e["bytes"] for e in pay["exports"].values())
     assert pay["report"]["cost_usd"] == 0 and pay["report"]["mode"] == "replay"
     assert pay["deck"]["appendix_count"] == len(pay["deck"]["appendix_ids"]) and pay["evidence"]
     assert set(pay["validation"]) == {"errors", "warnings", "findings"}

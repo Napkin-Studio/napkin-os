@@ -2,6 +2,7 @@
 fixture, n/a is never a pass, the renderer sidecar leaves the pptx byte-identical, and the baseline holds."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import socket
@@ -428,11 +429,33 @@ def test_compare_cli_exit_codes(tmp_path):
 
 # ---------------------------------------------------------------- baseline, no network
 
+@contextlib.contextmanager
+def _old_look():
+    """Every deck feature switch OFF inside the block (the suite's default flags-off look): a baseline recorded at the old look, or a demo built
+    with the old slide types and slots, means nothing against the shipped look (merged slides, A4 documents, new layout ids)."""
+    from deck import less_text
+    mp = pytest.MonkeyPatch()
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        mp.setattr(spec, flag, False)
+    mp.setattr(less_text, "ON", False)
+    try:
+        yield
+    finally:
+        mp.undo()
+
+
+@pytest.fixture
+def old_look():
+    with _old_look():
+        yield
+
+
 @pytest.fixture(scope="module")
 def rebuilt(tmp_path_factory):
     root = tmp_path_factory.mktemp("fx")
-    runs = fx.build_all(root, geometry_only=True)
-    return cl.run_all(list(runs.values()))
+    with _old_look():
+        runs = fx.build_all(root, geometry_only=True)
+        return cl.run_all(list(runs.values()))
 
 
 #: Items that were n/a in slice 2's baseline and that deck-layout-library now answers (the plan writes layouts, alternatives and slots).
@@ -755,7 +778,7 @@ def _demo_run(demo_stages, build_demo, out, *args):
     return run
 
 
-def test_the_frames_demo_answers_every_picture_item_with_a_real_value(demo_stages, build_demo, tmp_path):
+def test_the_frames_demo_answers_every_picture_item_with_a_real_value(demo_stages, build_demo, tmp_path, old_look):   # the demo's picture slots are the old look's: pinned
     run = _demo_run(demo_stages, build_demo, tmp_path / "o", "--image", f"s05.picture={DEMO_FX / 'small.png'}", "--image-rights", "s05.picture=own")
     r = cl.run_checklist(run)["results"]
     assert r["p_where_asked"]["answer"] == "no" and r["p_where_asked"]["slides"] == ["s12", "s13"]   # the two executions have no frame to show: still asked for, still empty
@@ -768,14 +791,14 @@ def test_the_frames_demo_answers_every_picture_item_with_a_real_value(demo_stage
     assert r["p_client_approved"]["answer"] == "n/a" and "not for the client" in r["p_client_approved"]["reason"]
 
 
-def test_the_demo_assets_resolve_in_the_run_folder_for_the_drawn_pictures(demo_stages, build_demo, tmp_path):
+def test_the_demo_assets_resolve_in_the_run_folder_for_the_drawn_pictures(demo_stages, build_demo, tmp_path, old_look):   # the demo's picture slots are the old look's: pinned
     run = _demo_run(demo_stages, build_demo, tmp_path / "o")
     got = cl.run_checklist(run)["results"]["p_assets_resolve"]
     # review draws made, flagged and approved pictures: every filled slot's file is in the folder, except none is missing
     assert got["answer"] == "yes", got
 
 
-def test_p_all_approved_is_a_number_in_review_and_the_client_item_is_yes_or_no(demo_stages, build_demo, tmp_path):
+def test_p_all_approved_is_a_number_in_review_and_the_client_item_is_yes_or_no(demo_stages, build_demo, tmp_path, old_look):   # the demo's picture slots are the old look's: pinned
     rev = _demo_run(demo_stages, build_demo, tmp_path / "a")
     assert cl.run_checklist(rev)["results"]["p_all_approved"]["value"] == 0.0
     review = tmp_path / "r.json"

@@ -100,7 +100,10 @@ def test_a_brief_with_many_open_questions_keeps_every_list_inside_the_schema_cap
     inp.open_questions = [{"question": f"Open question number {i}?", "why": "", "priority": "high"} for i in range(14)]
     deck = _build(inp)
     assert all(len(b["items"]) <= cap for _, b in _bullets(deck))
-    q = [deck["slides"][sid] for sid in deck["order"] if deck["slides"][sid]["type"] == "questions"]
+    # the production look (reserve on) holds the questions slide in the reserve behind the presented story: look in both
+    q = [deck["slides"][sid] for sid in deck["order"] if deck["slides"][sid]["type"] == "questions"] \
+        + [r["slide"] for r in deck.get("reserve") or [] if r.get("slide", {}).get("type") == "questions"]
+    assert all(len(b["items"]) <= cap for r in deck.get("reserve") or [] for b in r.get("slide", {}).get("blocks", []) if b.get("kind") == "bullets")
     assert q and len(q[0]["blocks"][0]["items"]) == assemble.LIST_ITEMS
     assert all(f"Open question number {i}?" in q[0]["notes"] for i in range(assemble.LIST_ITEMS, 14))   # the rest, word for word
 

@@ -164,7 +164,7 @@ def test_the_idea_and_cover_pictures_take_a_proper_share_of_the_slide(demo_stage
     for sid, n in ((deck["order"][0], 0), (next(i for i, s in deck["slides"].items() if s["type"] == "idea"), None)):
         n = deck["order"].index(sid)
         pics = [sh for sh in prs.slides[n].shapes if sh.shape_type == 13]
-        assert lay[sid]["id"] in ("cover_image", "image_text") and len(pics) == 1, (sid, lay[sid]["id"])
+        assert lay[sid]["id"] in ("cover_image", "image_text", "cover_bleed", "full_bleed_statement") and len(pics) == 1, (sid, lay[sid]["id"])
         assert pics[0].width * pics[0].height / area >= 0.27, sid   # was about 0.07
         assert pics[0].name == "Picture"
         checked += 1

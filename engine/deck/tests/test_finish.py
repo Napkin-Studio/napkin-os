@@ -73,9 +73,10 @@ def test_a_client_file_carries_no_review_lines():
         lines = spec.review_lines(s, "review", ["bare_claim"])
         assert lines[0].startswith("Check failed") and "Internal note: Ranked by: a stand-in." in lines and lines[-1].startswith("Image prompt")
         assert not [b for b in spec.shown_blocks(s, "review") if b.get("internal")]   # an agency note never sits on a slide
+        spec.FINISH = False
+        assert spec.review_lines(s, "review", ["bare_claim"]) == []   # the flag off: the old renders, unchanged
     finally:
         spec.FINISH = spec_finish
-    assert spec.review_lines(s, "review", ["bare_claim"]) == []   # the flag off: the old renders, unchanged
 
 
 # ---------------------------------------------------------------- 1b. prompt:<n> refs of a brief-only run resolve to the brief's own sentences
@@ -106,9 +107,14 @@ def test_placeholder_slides_go_to_to_supply_and_the_client_asks_are_one_appendix
     d = _lumen()
     pres = [d["slides"][x] for x in validate.presented(d)]
     assert not [s for s in pres if finish.placeholder_only(s)] and {"team", "credentials", "investment"}.isdisjoint(s["type"] for s in pres)
-    back = [d["slides"][x] for x in d["order"][len(pres):]]
-    at = next(i for i, s in enumerate(back) if s["title"] == spec.TO_SUPPLY_TITLE)
-    assert {"team", "credentials", "investment"} <= {s["type"] for s in back[at:]}
+    if spec.RESERVE:   # the reserve (production): the placeholder slides are data held as 'to_supply', not built behind a divider
+        back = [r["slide"] for r in d["reserve"]]
+        assert {"team", "credentials", "investment"} <= {r["type"] for r in d["reserve"] if r["held"] == "to_supply"}
+        assert not {"team", "credentials", "investment"} & {d["slides"][x]["type"] for x in d["order"]}
+    else:
+        back = [d["slides"][x] for x in d["order"][len(pres):]]
+        at = next(i for i, s in enumerate(back) if s["title"] == spec.TO_SUPPLY_TITLE)
+        assert {"team", "credentials", "investment"} <= {s["type"] for s in back[at:]}
     # the close is a clean ask (blind re-judge, 19 Nov 2026): no 'What we need from you' line asking the client for the agency's own team
     lines = [i["text"] for s in pres for b in s["blocks"] for i in b.get("items") or [] if isinstance(i, dict) and str(i.get("text", "")).startswith("What we need from you")]
     assert lines == []

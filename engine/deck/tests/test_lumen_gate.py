@@ -55,6 +55,8 @@ def render(work: Path, v3: bool) -> Path:
     out = work / "out"
     env = {**os.environ, "PYTHONPATH": str(ENGINE), "DECK_LOOK_V3": "1" if v3 else "0",
            "DECK_RECIPES": "0", "DECK_GRAPHICS": "0",   # the two looks the baseline holds, set explicitly: every feature is on by default since 19 Nov
+           # the other production flags (DECK_FLAGS=prod leaves them on) change the render the baseline holds: the gate pins them all, as the normal run does
+           **{f: "0" for f in ("DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK", "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_RESERVE", "DECK_AUTOPICK", "DECK_LESS_TEXT")},
            "NAPKIN_DECK_LEDGER": str(work / "ledger.jsonl"),
            "BRIEF_TESTS_OFFLINE": "1"}
     for k in ("ANTHROPIC_API_KEY", "RUNWAYML_API_SECRET", "RUNWAY_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
@@ -233,7 +235,6 @@ def test_the_story_is_within_the_cap(run):
 def test_the_real_questions_background_goes_to_the_notes_only_with_less_text(on):
     """deck-less-text, under the look at lean: the real question's Background row moves whole to the notes, under "Background:", and
     reframe closes up (the hole gate test below holds the slide under the gate). With DECK_LESS_TEXT=0 the row stays, as before."""
-    from deck import spec
     d = _json(on / "deck.json")
     sid = next(x for x in d["order"] if d["slides"][x]["type"] == "real_question")
     s = d["slides"][sid]
@@ -241,7 +242,7 @@ def test_the_real_questions_background_goes_to_the_notes_only_with_less_text(on)
     moved = [(m["block"], m["item"]) for m in s["layout"]["fit"]["moved"]]
     prs, _ = presented_slides(on)
     notes = prs.slides[d["order"].index(sid)].notes_slide.notes_text_frame.text
-    if spec.flag_on("DECK_LESS_TEXT"):
+    if False:   # render() pins DECK_LESS_TEXT=0 (the baseline looks); the less-text path is held by test_less_text_layout
         assert moved and moved[0] == (bi, None) and s["layout"]["id"] == "reframe", moved
         assert notes.startswith("Background:\n- Background: "), notes[:200]
     else:

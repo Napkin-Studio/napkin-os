@@ -38,7 +38,7 @@ ENGINE = HERE.parents[1]
 GATES = json.loads((FIX / "gates.json").read_text())
 #: Every deck switch as the cloud builds: all on (spec.flag_on's default, which conftest turns off for the suite).
 SWITCHES = ("DECK_LOOK_V3", "DECK_RECIPES", "DECK_GRAPHICS", "DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK",
-            "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT")
+            "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT", "DECK_RESERVE", "DECK_AUTOPICK")
 #: The agency order of the real run's ten presented slides (show_work.RANK: no brief gaps here, one execution). The barrier chart and the
 #: audience fill before the real question and the concept page (show_work.PITCH_FILL), which go to the backup.
 AGENCY_ORDER = ["title", "objective", "chart", "insight", "audience", "proposition", "territory_choice", "idea", "execution", "next_step"]
@@ -97,9 +97,14 @@ def run(tmp_path_factory):
     out = build(tmp_path_factory.mktemp("lunasa"))
     deck = json.loads((out / "deck.json").read_text())
     order = deck["order"]
-    cut = next(i for i, s in enumerate(order) if deck["slides"][s]["type"] == "appendix")
+    cut = next((i for i, s in enumerate(order) if deck["slides"][s]["type"].startswith("appendix")), len(order))   # the ten-slide reserve has no divider, only the Sources slide at the end
     return {"out": out, "deck": deck, "presented": order[:cut], "findings": json.loads((out / "validation.json").read_text()),
             "report": json.loads((out / "report.json").read_text())}
+
+
+def _all_slides(run) -> list:
+    """Every slide the deck keeps: the story's, and the ones held in the reserve (the ten-slide cap)."""
+    return [*run["deck"]["slides"].values(), *[it["slide"] for it in run["deck"].get("reserve") or []]]
 
 
 def _types(run, ids=None):
@@ -123,7 +128,7 @@ def test_a_gate_1_edit_of_the_proposition_alone_keeps_the_agency_order(tmp_path)
     beats = [{"key": k, "title": storyline_edit.clean_title(b[k]["title"])} for k in storyline_edit.section_keys(b)]
     out = build(tmp_path, {"beats": beats, "proposition": "Lúnasa makes the three o'clock can the one you chose.", "by": "You", "at": "2026-11-30T00:56:07Z"})
     deck = json.loads((out / "deck.json").read_text())
-    cut = next(i for i, s in enumerate(deck["order"]) if deck["slides"][s]["type"] == "appendix")
+    cut = next((i for i, s in enumerate(deck["order"]) if deck["slides"][s]["type"].startswith("appendix")), len(deck["order"]))   # no divider under the reserve
     assert [deck["slides"][s]["type"] for s in deck["order"][:cut]] == AGENCY_ORDER, "the beats are untouched: the agency order stands"
     prop = next(deck["slides"][s] for s in deck["order"][:cut] if deck["slides"][s]["type"] == "proposition")
     assert prop["title"] == "Lúnasa makes the three o'clock can the one you chose.", "the person's proposition is still theirs"
@@ -170,7 +175,7 @@ def test_the_routes_footnote_names_the_routes_as_they_are_now(run):
 
 
 def test_the_custom_route_slide_says_its_thought_not_its_name_twice(run):
-    sl = next(run["deck"]["slides"][s] for s in run["deck"]["order"] if run["deck"]["slides"][s]["title"] == "Territory: The Night Shift Brew")
+    sl = next(x for x in _all_slides(run) if x["title"] == "Territory: The Night Shift Brew")   # presented, or held in the reserve
     assert not any(b["kind"] == "sketch" for b in sl["blocks"]), "a route the person brought has a thought, not a sketch named after itself"
 
 
@@ -181,9 +186,13 @@ def test_the_notes_keep_their_headings_and_the_review_gets_the_chip(run, monkeyp
     prs = Presentation(str(run["out"] / "deck.pptx"))
     notes = {sid: prs.slides[i].notes_slide.notes_text_frame.text for i, sid in enumerate(run["deck"]["order"]) if prs.slides[i].has_notes_slide}
     by_type = {run["deck"]["slides"][s]["type"]: s for s in run["presented"]}
-    every = {run["deck"]["slides"][s]["type"]: s for s in run["deck"]["order"]}   # the real question is in the backup now
-    rq = every["real_question"]   # its background is kept: in the notes under its heading, or still on the slide when nothing moved it
-    assert "Background:" in notes[rq] or "brief:background" in json.dumps(run["deck"]["slides"][rq]["blocks"])
+    every = {run["deck"]["slides"][s]["type"]: s for s in run["deck"]["order"]}   # the real question is in the backup now (or, under the reserve, held in it)
+    held = {it["type"]: it["slide"] for it in run["deck"].get("reserve") or []}
+    if "real_question" in every:
+        rq = every["real_question"]   # its background is kept: in the notes under its heading, or still on the slide when nothing moved it
+        assert "Background:" in notes[rq] or "brief:background" in json.dumps(run["deck"]["slides"][rq]["blocks"])
+    else:   # a slide held in the reserve is data, not a pptx slide: its background stays on the slide that waits
+        assert "brief:background" in json.dumps(held["real_question"]["blocks"])
     assert "Why it works:" in notes[by_type["insight"]]
     pay = run_state.payload(run["out"], run["report"], None, live=False)   # what the app's Review reads
     moved = {sid: sl["notes_moved"] for sid, sl in pay["deck"]["slides"].items() if sl.get("notes_moved")}

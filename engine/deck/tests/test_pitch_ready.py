@@ -143,7 +143,7 @@ def test_codes_come_off_a_shown_text(raw, want):
 def test_no_code_reaches_a_slide_and_one_left_is_an_error(tmp_path, on):
     inp = _inp(tmp_path, evidence=False)
     d = _deck(inp)
-    terr = next(s for s in d["slides"].values() if s["type"] == "territory")
+    terr = next(s for s in d["slides"].values() if s["type"] in ("territory", "territory_choice"))   # the ten-slide target holds the territory slides in the reserve
     terr["blocks"].append({"kind": "bullets", "items": [{"text": "Fits the insight (brief:insight, prompt:2) and T1."}, "Plain line (req:R4)."]})
     terr["notes"] = "Rests on prompt:2."
     assert PR.scrub_deck(d) >= 2
@@ -199,13 +199,25 @@ def test_a_job_id_client_label_still_reads_as_a_pitch_cover(tmp_path, on):
 
 def test_the_draft_is_a_quiet_footer_tag_and_the_list_is_in_the_notes_and_appendix(tmp_path, on):
     inp = _inp(tmp_path, evidence=False)
-    d = _deck(inp)
-    PR.apply(d, inp, _st(), client="Lumen Water", project="Water saving", agency="[Agency]")
-    lst = next(d["slides"][x] for x in d["order"] if d["slides"][x].get("role") == "needs_person")
-    assert lst["title"] == PR.NEEDS_PERSON_TITLE and d["order"].index(next(x for x in d["order"] if d["slides"][x] is lst)) > len(validate.presented(d))
-    assert "What still needs a person:" in d["slides"][d["order"][0]]["notes"]
-    hum = next(s for s in d["slides"].values() if s["type"] == "team")
-    assert "Needs a person:" in hum["notes"]
+    st = _st()
+    st["d"]["executions"][0]["copy"] = ["Read your own tap."]   # not the campaign line: the said-once rule would take a repeated line off the execution, and this render reads its copy
+    d = _deck(inp, st=st)
+    PR.apply(d, inp, st, client="Lumen Water", project="Water saving", agency="[Agency]")
+    lst = next((d["slides"][x] for x in d["order"] if d["slides"][x].get("role") == "needs_person"), None)
+    if spec.RESERVE:   # the ten-slide target: the list is data (meta.needs_you), with no slide at all
+        assert lst is None and d["meta"]["needs_you"]
+    else:
+        assert lst["title"] == PR.NEEDS_PERSON_TITLE and d["order"].index(next(x for x in d["order"] if d["slides"][x] is lst)) > len(validate.presented(d))
+    if spec.RESERVE:   # the list is meta.needs_you (the cover's to-do, the held slides); nothing presented is marked needs a person, so no tag is drawn
+        assert {x["kind"] for x in d["meta"]["needs_you"]} >= {"cover", "held"} and all(x.get("text") for x in d["meta"]["needs_you"])
+        assert PR.draft_tag(d) == ""
+        for sid in validate.presented(d)[:1]:
+            d["slides"][sid]["status"] = "needs_human"   # a presented slide that needs a person brings the quiet tag
+        assert PR.draft_tag(d) == PR.DRAFT_TAG
+    else:
+        assert "What still needs a person:" in d["slides"][d["order"][0]]["notes"]
+        hum = next(s for s in d["slides"].values() if s["type"] == "team")
+        assert "Needs a person:" in hum["notes"]
     out = render_pptx.render(d, inp, tmp_path / "d.pptx", findings=[])
     prs = Presentation(str(out if isinstance(out, (str, Path)) else tmp_path / "d.pptx"))
     marks = [(sh.top / 914400, sh.text_frame.text) for sl in prs.slides for sh in sl.shapes if sh.name == "Watermark"]
@@ -274,7 +286,9 @@ def test_the_draft_tag_reads_the_presented_story_and_never_reaches_a_clean_or_cl
 
     from deck import render_web
     inp = _inp(tmp_path, evidence=False)
-    d = _deck(inp)
+    st = _st()
+    st["d"]["executions"][0]["copy"] = ["Read your own tap."]   # not the campaign line: the said-once rule would take a repeated line off the execution, and this render reads its copy
+    d = _deck(inp, st=st)
     pres = validate.presented(d)
     for sid in d["order"]:
         d["slides"][sid]["status"] = "drafted" if sid in pres else d["slides"][sid]["status"]

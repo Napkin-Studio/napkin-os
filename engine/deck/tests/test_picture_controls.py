@@ -446,7 +446,9 @@ def test_the_check_runs_on_a_build_with_images_off_and_touches_nothing(monkeypat
     p = _report(out)["pictures"]
     assert p["wanted"] > 0 and p["short"] and p["made"] == 0 and p["spent_usd"] == 0 and p["cap_usd"] == 2.0 and p["auto"] is False
     assert p["line"] == f"Pictures: {p['wanted']} places, {len(p['short'])} still without a picture (making pictures is off)"
-    assert p["slots"] == 0 and not any(isinstance(v, dict) and v.get("kind") == "image" for s in d["slides"].values() for v in (s.get("slots") or {}).values())
+    # nothing is written for the check: no picture slot exists, or (the shipped picture plan) it is an empty placeholder with no picture in it
+    held = [v for s in d["slides"].values() for v in (s.get("slots") or {}).values() if isinstance(v, dict) and v.get("kind") == "image"]
+    assert p["slots"] == len(held) and p["drawn"] == 0 and all((v.get("image") or {}).get("status") == "empty" for v in held)
     assert "images" not in _report(out) and not (stages.parent / "ledger.jsonl").exists() and "COST CARD" not in text
     assert not (stages.parent / "ledger.raises.jsonl").exists()
 

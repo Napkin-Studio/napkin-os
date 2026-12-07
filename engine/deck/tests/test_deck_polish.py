@@ -223,7 +223,10 @@ def test_a_storyboard_heading_that_says_what_it_shows_keeps_its_words(prod):
     d = {"meta": {}, "order": ["s3"], "slides": {"s3": {"type": "execution", "title": "Storyboard frames: six stills as a carousel (frame 2 of 6)",
                                                      "notes": "", "blocks": []}}}
     images.bind_production(d, prod)
-    assert d["slides"]["s3"]["title"] == "Storyboard frames: six stills as a carousel"
+    if spec.GRAPHICS:   # deck-graphics draws the demo's three shots as a strip and fits the count word to them; the heading keeps its words otherwise
+        assert d["slides"]["s3"]["title"] == "Storyboard frames: three stills as a carousel"
+    else:
+        assert d["slides"]["s3"]["title"] == "Storyboard frames: six stills as a carousel"
 
 
 def test_a_storyboard_with_only_the_default_title_takes_the_name_the_film_goes_by(prod):

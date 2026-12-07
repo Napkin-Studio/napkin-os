@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import layouts, run_deck
+from deck import layouts, run_deck, spec
 
 FERNLEY = Path(__file__).parent / "fixtures" / "fernley"
 CLIENT = "Fernley Drinks Ltd (FICTIONAL, Cork sparkling iced tea brand)"
@@ -59,6 +59,11 @@ def written(out: Path) -> tuple[dict, list, dict]:
 
 
 def test_the_recording_replays_to_the_golden(tmp_path, monkeypatch):
+    # the golden is the pre-19 Nov look: pin every feature switch off (the suite's default flags-off run) so a production-flags run reads it the same
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
     _, out = replay(tmp_path, monkeypatch)
     deck, validation, report = written(out)
     gold = FERNLEY / "golden"

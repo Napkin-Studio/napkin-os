@@ -15,6 +15,7 @@ import pytest
 
 from deck import run_state as rs
 from deck import server as srv
+from deck import spec
 from deck.tests.test_fault_matrix import INPUTS, Rig
 from deck.tests.test_server import call, engine, start, wait   # noqa: F401  (engine is a fixture)
 
@@ -97,6 +98,7 @@ def test_an_overshoot_on_the_last_call_reaches_the_page(tmp_path, monkeypatch):
 
 
 def test_a_stopped_build_ends_stopped_keeps_its_stages_and_builds_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(spec, "AUTOPICK", False)   # this walks the three gates by hand; the straight-through run would pass gate 2 and 3 itself
     r = Rig(tmp_path, monkeypatch)
     entered, release = threading.Event(), threading.Event()
     real = r._call

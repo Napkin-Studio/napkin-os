@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import server as srv
+from deck import server as srv, spec
 
 FERN = Path(__file__).parent / "fixtures" / "fernley"
 PROMPT = (FERN / "prompt.txt").read_text().strip()
@@ -53,7 +53,7 @@ def wait(base: str, doc: str, until=("gate", "done", "failed")) -> dict:
 
 
 def start(e, doc="doc1", approvals=None, **kw):
-    return call(e.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": approvals or {}, "mode": "replay", "render": False, **kw})
+    return call(e.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": approvals or {}, "mode": "replay", "render": False, "stop_at_every_step": True, **kw})   # all three gates held, as before the straight-through run (DECK_AUTOPICK)
 
 
 def stage_files(e, doc="doc1") -> set[str]:
@@ -97,7 +97,7 @@ def test_after_the_last_gate_the_deck_is_built_and_the_document_gets_everything_
     assert v["state"] == "done" and v["run"]["stage"] == "review" and v["run"]["done"]["slides"] > 0
     p = v["payload"]
     assert set(p) == {"deck", "validation", "evidence", "report", "exports", "done"} and p["deck"]["order"] and p["evidence"]
-    assert p["report"]["cost_usd"] == 0 and p["report"]["mode"] == "replay" and p["exports"] == {}
+    assert p["report"]["cost_usd"] == 0 and p["report"]["mode"] == "replay" and p["exports"] == ({"notes": p["exports"]["notes"], "coverage": p["exports"]["coverage"]} if spec.RESERVE else {})   # under the reserve rule the run writes the working notes and the coverage
     assert call(engine.base, "/file/doc1/deck.pdf")[0] == 404, "a file that was not written is not served"
 
 
@@ -175,7 +175,7 @@ def test_the_last_step_without_a_renderer_is_refused_before_it_starts(engine, mo
     start(engine, approvals={"storyline": done["storyline"]}); wait(engine.base, "doc1")
     start(engine, approvals={k: done[k] for k in ("storyline", "territories")}); wait(engine.base, "doc1")
     monkeypatch.setattr(srv.shutil, "which", lambda name: None)
-    status, err = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay"})
+    status, err = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay", "stop_at_every_step": True})
     assert status == 409 and err["error"]["type"] == "no_renderer" and "soffice" in err["error"]["message"]
 
 
@@ -188,14 +188,14 @@ def test_web_render_builds_the_pptx_and_the_web_deck_with_no_libreoffice(engine,
     start(engine, approvals={k: done[k] for k in ("storyline", "territories")}); wait(engine.base, "doc1")
     monkeypatch.setattr(srv.shutil, "which", lambda name: None)
     monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
-    status, _ = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay"})
+    status, _ = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay", "stop_at_every_step": True})
     assert status == 202
     v = wait(engine.base, "doc1")
     assert v["state"] == "done", v
     files = {p.name for p in (engine.dir / "doc1").rglob("*") if p.is_file()}
     assert {"deck.pptx", "deck.html"} <= files and "deck.pdf" not in files
     assert "not visually checked" in v["payload"]["report"]["qa"]
-    assert set(v["payload"]["exports"]) == {"web", "pptx"}
+    assert set(v["payload"]["exports"]) == {"web", "pptx"} | ({"notes", "coverage"} if spec.RESERVE else set())   # the reserve rule writes the two working files
 
 
 def test_a_territory_picked_in_a_replay_is_said_not_applied(engine):
@@ -306,7 +306,7 @@ def _built_web_deck(engine, monkeypatch, doc="doc1"):
     start(engine, doc=doc, approvals={k: done[k] for k in ("storyline", "territories")}); wait(engine.base, doc)
     monkeypatch.setattr(srv.shutil, "which", lambda name: None)
     monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
-    call(engine.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": done, "mode": "replay"})
+    call(engine.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": done, "mode": "replay", "stop_at_every_step": True})
     return wait(engine.base, doc)
 
 
@@ -329,7 +329,7 @@ def test_the_working_notes_and_the_coverage_are_listed_and_served_by_name(engine
     under the reserve rule; here they are put beside a built deck as it would.)"""
     from deck import run_state as rs
     v = _built_web_deck(engine, monkeypatch)
-    assert v["state"] == "done" and "notes" not in v["payload"]["exports"], "a file that does not exist is not listed"
+    assert v["state"] == "done" and ("notes" in v["payload"]["exports"]) is bool(spec.RESERVE), "a file that does not exist is not listed"
     out = next(p.parent for p in (engine.dir / "doc1").rglob("deck.html"))
     (out / "working_notes.md").write_text("# Working notes: Fernley\n\nFor the team, not the client.\n")
     (out / "coverage.json").write_text(json.dumps({"rows": [], "answered": 0, "open": 0}))

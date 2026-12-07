@@ -84,7 +84,8 @@ def test_the_key_visual_slide_never_prints_the_legal_line_as_its_copy():
     kv = next(s for s in deck["slides"].values() if s["type"] == "execution" and s["title"] == "Key visual")
     lines = [ln for b in kv["blocks"] if b["kind"] == "copy" for ln in b["lines"]]
     assert LEGAL not in lines and "Drop. Shake. Now judge us." in lines   # round 4: printed beside the headline, at its size
-    assert LEGAL in kv["notes"]
+    # the legal line is kept, as small print: in the notes, or (the shipped look) as the copy block's own legal_lines, drawn small beside it
+    assert LEGAL in kv["notes"] or any(LEGAL in (b.get("legal_lines") or []) for b in kv["blocks"] if b["kind"] == "copy")
 
 
 # ================================================================================================ F29 an agency pitch holds to its cap
@@ -101,13 +102,20 @@ def test_a_pitch_with_no_stated_limit_holds_to_its_types_cap_by_folding_first():
     words = {b["text"] for s in S for b in s["blocks"] if "text" in b}
     out = assemble._arrange_pitch(S, production=True, target=10, cap=12)   # round 4: 19 presented slides, Start said 'usually at most 12'
     story = out[:next(i for i, x in enumerate(out) if x["type"] == "appendix")]
-    assert len(story) == 12
     types = [x["type"] for x in story]
-    for keep in ("title", "objective", "real_question", "insight", "audience", "proposition", "idea", "investment"):
-        assert keep in types
-    assert types.count("execution") == 3   # the executions Production's pictures fill never move
-    folded = next(x for x in story if x["type"] == "investment")
-    assert any(m["type"] == "timeline" for m in folded.get("merged", []))
+    if spec.SHOW_WORK:   # show the work: the story is the first ten (the soft target), the idea and the executions inside it; the rest waits in the appendix
+        assert len(story) == 10
+        for keep in ("title", "objective", "insight", "audience", "proposition", "idea"):
+            assert keep in types
+        assert types.count("execution") == 3
+        assert "real_question" not in types and "investment" not in types   # moved behind the story, never dropped: the words check below
+    else:
+        assert len(story) == 12
+        for keep in ("title", "objective", "real_question", "insight", "audience", "proposition", "idea", "investment"):
+            assert keep in types
+        assert types.count("execution") == 3   # the executions Production's pictures fill never move
+        folded = next(x for x in story if x["type"] == "investment")
+        assert any(m["type"] == "timeline" for m in folded.get("merged", []))
     after = {b["text"] for s in out for b in s["blocks"] if "text" in b}
     assert words <= after   # nothing dropped: every slide's words are on a presented slide or in the appendix
 
@@ -125,7 +133,12 @@ def test_a_story_of_only_what_never_moves_stays_over_the_cap():
     S += [assemble._slide("investment", "What it costs", [{"kind": "text", "text": "Budget", "basis": "sourced"}])]
     out = assemble._arrange_pitch(S, routes=3, cap=12)
     story = out[:next((i for i, x in enumerate(out) if x["type"] == "appendix"), len(out))]
-    assert len(story) == 14   # routes asked for and three executions: the cap never takes them (validate's pitch_cap still warns)
+    types = [x["type"] for x in story]
+    if spec.SHOW_WORK:   # show the work: the first ten hold the routes asked for and the idea; the executions beyond the second wait in the appendix
+        assert len(story) == 10 and types.count("territory") == 3 and "idea" in types and types.count("execution") >= 2
+        assert {x["title"] for x in S} <= {x["title"] for x in out}   # nothing dropped
+    else:
+        assert len(story) == 14   # routes asked for and three executions: the cap never takes them (validate's pitch_cap still warns)
 
 
 # ================================================================================================ F30 the idea line keeps the brief's case

@@ -25,6 +25,10 @@ import make_bundle as mb   # noqa: E402
 
 sys.path.remove(str(HERE / "fixtures" / "production_demo"))
 
+#: These runs draw without the layout plan only under the old look: the shipped look says each sentence once, so a poster whose line the idea slide
+#: already carries has no copy block, which the plan-less drawing of an execution cannot draw (the plan draws it).
+LEGACY_DRAW = () if spec.LOOK_V3 else ("--no-layout-plan",)
+
 MASTER_NEW, MASTER_OLD = f"{mb.FSET_NEW}#master", f"{mb.FSET_OLD}#master"
 SOURCE_ID = "doc-lumen-production-0001"
 
@@ -225,6 +229,7 @@ def test_a_final_of_a_size_that_was_removed_still_stands_and_the_marked_picture_
 def test_a_still_frame_marked_final_stands_in_for_its_shots_pick_and_every_other_shot_keeps_its_pick(tmp_path, pics, monkeypatch):
     """Owner 2026-12-01 (deck-more-pictures) reversed 'only finals reach the film slide': per shot, the final where a shot has one, else its
     pick, so one final no longer drops the other shots from the strip."""
+    monkeypatch.setattr(spec, "GRAPHICS", False)   # the first two builds are the film's one frame; the strip is the third, with graphics on
     d, res, st, _ = build(tmp_path, pics, [("frame", mb.F1_OLD, "f1_old", {})])   # an alternate of shot 1, not the pick
     assert im(d, "s05")["from"]["key"] == mb.F1_OLD   # the film's one frame (no strip without graphics): shot 1's final
     prod = json.loads((st / "production.json").read_text())
@@ -348,7 +353,7 @@ def test_run_deck_builds_from_the_carried_project_with_no_key_and_no_spend(tmp_p
     up = tmp_path / "up.json"
     stated = lambda d: d["assets"][mb.sha(pics["upload_master"])].update(rights="licensed")   # noqa: E731
     up.write_text(json.dumps({"id": SOURCE_ID, "data": carried_doc(pics, [("picture", "pic_up_0002", "upload_master", {})], stated)}))
-    run = build_demo(st, tmp_path / "out", "--production-upstream", str(up), "--no-layout-plan")
+    run = build_demo(st, tmp_path / "out", "--production-upstream", str(up), *LEGACY_DRAW)
     rep = json.loads((run / "report.json").read_text())
     assert rep["production"]["usd"] == 0 and rep.get("usd_total", 0) == 0 and rep["production"]["picker"]["source"]["kind"] == "upstream"
     deck_ = json.loads((run / "deck.json").read_text())
@@ -371,7 +376,7 @@ def test_an_explicit_production_file_beats_the_carried_project(tmp_path, demo_st
     mb.build_clan(c, embed=("master",))
     up = tmp_path / "up.json"
     up.write_text(json.dumps({"id": SOURCE_ID, "data": carried_doc(pics)}))
-    run = build_demo(st, tmp_path / "out", "--production", str(c), "--production-upstream", str(up), "--no-layout-plan")
+    run = build_demo(st, tmp_path / "out", "--production", str(c), "--production-upstream", str(up), *LEGACY_DRAW)
     assert json.loads((run / "deck.json").read_text())["meta"]["production"]["how"] == "clan"
 
 

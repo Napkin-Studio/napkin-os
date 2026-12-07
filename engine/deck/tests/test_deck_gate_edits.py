@@ -347,7 +347,7 @@ def test_an_idea_ask_sent_while_the_run_holds_gate_two_waits_and_is_acted_on_at_
     monkeypatch.setattr(run_deck, "main", fake_main)
     s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_LIVE": "1"}))
     body = {"doc": "w1", "inputs": {"prompt": {"text": (FERN / "prompt.txt").read_text()}, "kind": "agency"}, "mode": "live", "render": False,
-            "requests": [req("rq9", "idea", "retry", note="Warmer")]}
+            "stop_at_every_step": True, "requests": [req("rq9", "idea", "retry", note="Warmer")]}
     d = s.docs.setdefault("w1", srv.Doc(s.s.data / "w1", "w1"))
     d.folder = s.s.data / "w1" / srv.inputs_key(body["inputs"])
     d.stages.mkdir(parents=True)
@@ -391,7 +391,7 @@ def call(base, path, body=None):
 
 
 def go(e, approvals=None, **kw):
-    st, v = call(e.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": approvals or {}, "mode": "replay", "render": False, **kw})
+    st, v = call(e.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": approvals or {}, "mode": "replay", "render": False, "stop_at_every_step": True, **kw})   # all three gates held (DECK_AUTOPICK passes them otherwise)
     assert st == 202, v
     end = time.time() + 20
     while time.time() < end:
@@ -421,7 +421,7 @@ def test_over_http_gate_two_and_three_edits_apply_on_approval_and_a_retry_in_rep
     v = go(engine, approvals={"storyline": YES}, requests=[req("rq1", "territories", "retry", note="sharper")])
     assert v["run"]["human"]["requests"]["rq1"]["status"] == "refused" and any("live run" in n for n in v["notices"])
     st, bad = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": {"storyline": YES, "territories": YES}, "mode": "replay",
-                                          "render": False, "territories_edit": {**te, "base": "b" * 64}})
+                                          "render": False, "stop_at_every_step": True, "territories_edit": {**te, "base": "b" * 64}})
     assert st == 409 and bad["error"]["type"] == "territories_changed"
     v = go(engine, approvals={"storyline": YES, "territories": {**YES, "picked": "T1"}}, territories_edit=te)
     assert v["run"]["gate"]["id"] == "idea" and any("Replay: your routes' words" in n for n in v["notices"])

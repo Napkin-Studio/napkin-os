@@ -14,11 +14,22 @@ import copy
 import json
 from pathlib import Path
 
+import pytest
 from pptx import Presentation
 
-from deck import images, server as srv
+from deck import images, server as srv, spec
 
 APPROVER = "human:demo-approver"
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it reads the territory frames slide (slots frame_1..4), which the production look holds
+    in the reserve (one routes slide is presented), so it asserts the pre-19 Nov look (the same as the suite's default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
 
 
 def _jdeck(run: Path) -> dict:
@@ -38,6 +49,7 @@ def _yes(review_deck: dict, sid: str, slot: str, by: str = APPROVER) -> dict:
     return {"images": {sid: {slot: {"asset": asset, "decision": "approve", "by": by, "at": "2026-12-06T10:00:00Z"}}}}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_one_picture_approved_in_place_is_drawn_in_the_client_render_and_its_neighbours_are_not(demo_stages, build_demo, tmp_path):
     rev = build_demo(demo_stages, tmp_path / "r", "--pictures", "creative_cover")
     d = _jdeck(rev)
@@ -72,6 +84,7 @@ def test_without_the_yes_the_client_render_draws_no_picture_and_the_report_holds
     assert ap["approved"] == 0 and ap["held"] == ap["of"] > 0 and ap["not_taken"] == {}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_yes_the_build_cannot_take_is_said_with_its_reason_and_never_drawn(demo_stages, build_demo, tmp_path):
     rev = build_demo(demo_stages, tmp_path / "r", "--pictures", "creative_cover")
     d = _jdeck(rev)
@@ -90,6 +103,7 @@ def test_a_yes_the_build_cannot_take_is_said_with_its_reason_and_never_drawn(dem
     assert images.approval_counts(copy.deepcopy(d), other, APPROVER)["not_taken"] == {}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_designed_panel_needs_no_yes_and_is_not_counted(demo_stages, build_demo, tmp_path):
     d = _jdeck(build_demo(demo_stages, tmp_path / "r", "--pictures", "creative_cover"))
     before = images.approval_counts(d)

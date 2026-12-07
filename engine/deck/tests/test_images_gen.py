@@ -42,6 +42,16 @@ def hermetic(monkeypatch):
     monkeypatch.setattr(imagegen, "SLEEP", lambda s: None)
 
 
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it runs the demo's picture step on the pre-19 Nov look (territory frame slides, an audience
+    slide, the old slot set), the same as the suite's default flags-off run. The production look's picture plan is covered in test_picture_plan."""
+    from deck import less_text, spec
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 class FakeRunway:
     """A recorded Runway: flat colour tiles made by Pillow (no words). Echoes the key in its error bodies, so a leak would show."""
     def __init__(self, est=7, fail=None):
@@ -182,6 +192,7 @@ def test_plan_prints_the_card_and_writes_every_prompt_in_full_with_no_network(mo
     assert plan["cards"]["pictures"]["prompts"]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_live_makes_exactly_the_jobs_on_the_card_and_a_rerun_makes_none(monkeypatch, stages, tmp_path):
     fake = with_subjects(monkeypatch, stages, tmp_path)
     d, text = go(stages, tmp_path / "o", "--images", "plan")
@@ -275,6 +286,7 @@ def test_territory_spend_is_shown_for_information_only(monkeypatch, stages, tmp_
 MARKS = [{"path": "budget_and_scope", "text": "Project Nightjar launches with oat milk in a blue kettle for 2027", "kind": "confidential_field"}]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_with_no_mark_data_pictures_are_still_planned(monkeypatch, stages, tmp_path):
     """Owner, 26 Nov 2026: Confidential only keeps a part out of Napkin's own knowledge, so no mark data is not a reason to refuse pictures."""
     with_subjects(monkeypatch, stages, tmp_path)
@@ -338,6 +350,7 @@ def test_marked_text_reaches_the_stage_g_request():
     assert "Nightjar dawn" in req["setting"] and "Project Nightjar launches" in blob and "blue kettle" in blob
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_subject_with_a_name_a_spelled_number_or_a_style_is_not_sent(monkeypatch, stages, tmp_path):
     rec = []
     with_subjects(monkeypatch, stages, tmp_path, rec)
@@ -394,6 +407,7 @@ def test_a_sensitive_deck_makes_nothing_until_a_person_reviews_and_one_edited_wo
     assert all(r["status"] == "held" for r in plan["slots"].values()) and fake.posts == []
 
 
+@pytest.mark.usefixtures("old_look")
 def test_on_a_sensitive_deck_an_unreachable_guard_flags_and_an_unchecked_picture_cannot_be_approved(monkeypatch, stages, tmp_path):
     safe_stages(stages)
     fake = with_subjects(monkeypatch, stages, tmp_path)
@@ -422,6 +436,7 @@ def made(monkeypatch, stages, tmp_path, fake=None):
     return f, d
 
 
+@pytest.mark.usefixtures("old_look")
 def test_made_pictures_are_labelled_assets_with_the_record_slice_three_reads(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     gen = json.loads((stages / "generated.json").read_text())
@@ -435,6 +450,7 @@ def test_made_pictures_are_labelled_assets_with_the_record_slice_three_reads(mon
     assert not any(im["status"] == "approved" for _, _, im in images.image_slots(d))      # a picture is never evidence: nothing is approved by itself
 
 
+@pytest.mark.usefixtures("old_look")
 def test_territory_slides_with_no_frames_get_one_mood_picture_slot_never_four_and_it_is_held_until_a_layout_draws_it(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     plan = json.loads((stages / "images" / "plan.json").read_text())
@@ -448,6 +464,7 @@ def test_territory_slides_with_no_frames_get_one_mood_picture_slot_never_four_an
     assert not any(k.startswith("frame_") and v["image"].get("from", {}).get("kind") == "generated" for s in d["slides"].values() for k, v in (s.get("slots") or {}).items() if v.get("kind") == "image")
 
 
+@pytest.mark.usefixtures("old_look")
 def test_only_the_approvers_decision_on_the_slots_own_asset_approves_and_replace_goes_on_the_next_card(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     ims = [(sid, n, im) for sid, n, im in images.image_slots(d) if (im.get("from") or {}).get("kind") == "generated" and im["status"] == "made"]
@@ -466,6 +483,7 @@ def test_only_the_approvers_decision_on_the_slots_own_asset_approves_and_replace
     assert d3["slides"][sid1]["slots"][n1]["image"]["status"] == "made"
 
 
+@pytest.mark.usefixtures("old_look")
 def test_remove_empties_the_slot_for_good_and_the_layout_falls_back(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     sid, n, a = next((s, n, im) for s, n, im in images.image_slots(d) if (im.get("from") or {}).get("kind") == "generated")
@@ -476,6 +494,7 @@ def test_remove_empties_the_slot_for_good_and_the_layout_falls_back(monkeypatch,
     assert im["status"] in ("empty", "rejected") and d2["slides"][sid]["layout"]["id"] not in ("cover_image", "image_text", "execution_visual", "full_bleed_statement")
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_second_replace_is_not_automatic_two_pictures_is_the_limit(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     sid, n, a = next((s, n, im) for s, n, im in images.image_slots(d) if (im.get("from") or {}).get("kind") == "generated" and im["status"] == "made")
@@ -503,6 +522,7 @@ def approve_cover(stages, tmp_path, d):
     return sid, rv, a
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_hero_needs_an_approved_clean_draft_a_person_asking_and_a_card_of_its_own(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     sid = next(s for s in d["order"] if d["slides"][s]["type"] == "title")
@@ -522,6 +542,7 @@ def test_a_hero_needs_an_approved_clean_draft_a_person_asking_and_a_card_of_its_
     assert f.posts[-1]["promptText"] == next(p for p in f.posts[:before] if p["ratio"] == "1344:768" and p["promptText"] == f.posts[-1]["promptText"])["promptText"]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_hero_is_a_candidate_beside_the_draft_and_only_an_approval_promotes_it(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     sid, rv, a = approve_cover(stages, tmp_path, d)
@@ -552,6 +573,7 @@ def test_a_hero_is_a_candidate_beside_the_draft_and_only_an_approval_promotes_it
     assert im3["asset"] == cand and im3["status"] == "approved" and im3["approval"]["asset"] == cand and "candidate" not in im3
 
 
+@pytest.mark.usefixtures("old_look")
 def test_at_most_three_heroes_per_deck(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     m = jobs.load_manifest(stages / "images")
@@ -565,6 +587,7 @@ def test_at_most_three_heroes_per_deck(monkeypatch, stages, tmp_path):
 
 # ------------------------------------------------------------------------------------------------ style changes, images-only, the layout hook
 
+@pytest.mark.usefixtures("old_look")
 def test_a_changed_style_pack_never_remakes_a_picture_by_itself(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     n = len(f.posts)
@@ -657,6 +680,7 @@ def _drive(base, **extra):
     return wait(base, "doc1")
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_server_passes_the_picture_cards_through_and_never_makes_a_picture_without_a_yes(monkeypatch, tmp_path):
     """With the switch off (look.make_pictures false) nothing is made without a yes to a card, as before."""
     fake = wire(monkeypatch)
@@ -748,6 +772,7 @@ def refused_stage_g(monkeypatch, stages, tmp_path):
     return key
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_refused_subject_shows_on_the_card_and_in_report_json(monkeypatch, stages, tmp_path):
     key = refused_stage_g(monkeypatch, stages, tmp_path)
     d, text = go(stages, tmp_path / "o", "--images", "plan")
@@ -758,6 +783,7 @@ def test_a_refused_subject_shows_on_the_card_and_in_report_json(monkeypatch, sta
     assert len(ref) == 1 and "style" in ref[0]["reason"] and ref[0]["slot"].endswith(slot.split(".")[-1])
 
 
+@pytest.mark.usefixtures("old_look")
 def test_generated_json_records_the_template_source_and_the_refusal(monkeypatch, stages, tmp_path):
     key = refused_stage_g(monkeypatch, stages, tmp_path)
     fake = wire(monkeypatch)
@@ -768,6 +794,7 @@ def test_generated_json_records_the_template_source_and_the_refusal(monkeypatch,
     assert all(p.get("subject_source") in ("template", "stage_g") for p in gen["pictures"].values())
 
 
+@pytest.mark.usefixtures("old_look")
 def test_remake_puts_made_slots_on_a_new_card_with_their_stage_g_prompt_and_is_never_automatic(monkeypatch, stages, tmp_path):
     f, d = made(monkeypatch, stages, tmp_path)
     d1, text1 = go(stages, tmp_path / "o", "--images", "plan")

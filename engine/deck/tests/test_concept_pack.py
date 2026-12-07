@@ -81,6 +81,11 @@ def test_the_concept_slide_goes_first_in_the_appendix_when_the_ten_are_full(monk
     d = assemble.build(inp, _st(), client="Lumen Water", project="Water saving", fmt="pitch", profile=profiles.load("agency_pitch"))
     pres = validate.presented(d)
     assert len(pres) == 10 and not any(d["slides"][x]["type"] == "concept" for x in pres)
+    if spec.RESERVE:   # the reserve (production): a slide past the ten is data held back, not built behind the Appendix divider
+        held = [r for r in d["reserve"] if r["type"] == "concept"]
+        assert len(held) == 1 and held[0]["title"] == concept_pack.TITLE and held[0]["held"] == "over_cap"
+        assert not any(d["slides"][x]["type"] == "concept" for x in d["order"])
+        return
     after = d["order"][len(pres) + 1]   # the first slide behind the Appendix divider
     assert d["slides"][after]["type"] == "concept" and d["slides"][after]["title"] == concept_pack.TITLE
 
@@ -88,7 +93,8 @@ def test_the_concept_slide_goes_first_in_the_appendix_when_the_ten_are_full(monk
 def test_the_concept_slide_is_presented_when_there_is_room(monkeypatch):
     for f in ("SHOW_WORK", "FINISH", "BRIEF_GAPS", "LOOK_V3"):
         monkeypatch.setattr(spec, f, True)
-    monkeypatch.setattr(spec, "PITCH_TARGET", 14)   # room after the pitch fill (show_work.PITCH_FILL: the chart and the audience come first)
+    monkeypatch.setattr(spec, "PITCH_TARGET", 14)
+    monkeypatch.setattr(spec, "PRESENT_MAX", 14)   # the reserve (on in production) aims a pitch at PRESENT_MAX: room after the pitch fill (show_work.PITCH_FILL: the chart and the audience come first)
     inp = inputs.load(FIX / "brief_object.json")
     inp.brief_issues = []
     prof = profiles.load("agency_pitch")

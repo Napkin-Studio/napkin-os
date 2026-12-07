@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent / "fixtures" / "images"))
 from make_brief_marked import build  # noqa: E402,F401
 
-from deck import imagegen, images, inputs, run_deck  # noqa: E402
+from deck import imagegen, images, inputs, run_deck, spec  # noqa: E402
 from test_images_gen import (FakeRunway, KEY, card_id, clean_guard, fake_subjects, go, made, stages, wire, with_subjects, hermetic)  # noqa: E402,F401
 from visuals import jobs, lint, runway  # noqa: E402
 
@@ -174,6 +174,11 @@ def test_a_marked_path_that_resolves_to_nothing_is_refused_not_skipped():
 # ---------------------------------------------------------------------------------------------- 5. stale generated.json
 
 def test_pictures_made_for_other_words_are_not_bound(monkeypatch, stages, tmp_path):
+    # the made pictures are bound to the old look's cover and territory slots; the shipped picture plan binds them differently (merged slides, new slot names)
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
     f, d = made(monkeypatch, stages, tmp_path)
     assert any((im.get("from") or {}).get("kind") == "generated" for _, _, im in images.image_slots(d))
     dj = json.loads((stages / "d_idea.json").read_text())

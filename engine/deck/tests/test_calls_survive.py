@@ -217,7 +217,8 @@ def _to_idea_gate(r):
     for gate in (None, "storyline", "territories"):
         if gate:
             given[gate] = GATES[gate]
-        r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": dict(given), "mode": "live", "render": False})
+        r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": dict(given), "mode": "live", "render": False,
+                     "stop_at_every_step": True})   # the engine's own autopick (on in production) would take the idea gate itself
         end = time.time() + 60
         while r.s.docs["doc1"].running() and time.time() < end:
             time.sleep(0.02)

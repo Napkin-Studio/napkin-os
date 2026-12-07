@@ -12,7 +12,7 @@ import pytest
 from pptx import Presentation
 from pptx.util import Emu
 
-from deck import imagegen, render_pptx, run_deck
+from deck import imagegen, render_pptx, run_deck, spec
 
 FX = Path(__file__).with_name("fixtures") / "lumen_water"
 BASE = ["--stages", str(FX), "--brief", str(FX / "brief_object.json"), "--client", "Lumen Water", "--project", "National awareness campaign", "--no-qa"]
@@ -22,6 +22,17 @@ BASE = ["--stages", str(FX), "--brief", str(FX / "brief_object.json"), "--client
 def _withhold_failing_clients(monkeypatch):
     """This module tests the withholding itself: it is on here, off for the rest of the suite (conftest)."""
     monkeypatch.setattr(run_deck, "WITHHOLD_FAILING_CLIENT", True, raising=False)
+
+
+OLD_LOOK = ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS")
+
+
+def pin_old_look(monkeypatch):
+    """The look the test was written for: every production switch off for this test (the lookless --no-layout-plan path, the old cover and slide set)."""
+    from deck import less_text
+    for flag in OLD_LOOK:
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
 
 
 def build(out: Path, *extra) -> Path:
@@ -55,8 +66,11 @@ def test_the_cover_moves_unresolved_placeholder_lines_to_the_notes_and_drops_not
     face, notes = slide_words(prs, 0), notes_of(prs, 0)
     for gone in ("Proposed (not given", "[presenter and date]", "[Agency]", "A response from"):
         assert gone not in face, f"{gone!r} is still on the cover"
-    assert "Moved from the slide" in notes and "[presenter and date]" in notes and "A response from [Agency]" in notes   # labelled, verbatim, not dropped
     s = jdeck(out)["slides"]["s01"]
+    if spec.PITCH_READY:   # production: a real cover has no placeholder block at all; what is still to settle is the cover's note
+        assert s["blocks"] == [] and "To confirm before this is shown: who presents, and the date." in notes
+        return
+    assert "Moved from the slide" in notes and "[presenter and date]" in notes and "A response from [Agency]" in notes   # labelled, verbatim, not dropped
     assert [b["text"] for b in s["blocks"]][0] == "A response from [Agency]" and "Proposed (not given" in s["blocks"][1]["text"]   # deck.json is unchanged
 
 
@@ -64,15 +78,22 @@ def test_a_known_agency_keeps_its_line_on_the_cover(tmp_path):
     out = build(tmp_path / "o", "--agency", "Fernley & Co")
     prs = Presentation(str(out / "deck.pptx"))
     assert "A response from Fernley & Co" in slide_words(prs, 0)
-    assert "Proposed (not given" not in slide_words(prs, 0) and "Proposed (not given" in notes_of(prs, 0)
+    assert "Proposed (not given" not in slide_words(prs, 0)
+    # the placeholder line is in the note: verbatim in the old look, as a "to confirm" line in the production cover
+    assert ("who presents, and the date" if spec.PITCH_READY else "Proposed (not given") in notes_of(prs, 0)
 
 
 def test_with_no_notes_nothing_leaves_the_cover(tmp_path):
     out = build(tmp_path / "o", "--no-notes")
-    assert "Proposed (not given" in slide_words(Presentation(str(out / "deck.pptx")), 0)
+    prs = Presentation(str(out / "deck.pptx"))
+    if spec.PITCH_READY:   # production: the cover never carries the placeholder, so with no notes there is nothing to leave and nothing to lose
+        assert "Proposed (not given" not in slide_words(prs, 0) and not notes_of(prs, 0).strip()
+        return
+    assert "Proposed (not given" in slide_words(prs, 0)
 
 
-def test_the_words_sha_does_not_move_with_the_cover_fix(tmp_path):
+def test_the_words_sha_does_not_move_with_the_cover_fix(tmp_path, monkeypatch):
+    pin_old_look(monkeypatch)   # --no-layout-plan is the lookless path
     a, b = jdeck(build(tmp_path / "a")), jdeck(build(tmp_path / "b", "--no-layout-plan"))
     assert imagegen.words_sha(a) == imagegen.words_sha(b)
 
@@ -86,7 +107,12 @@ def test_a_client_render_never_prints_check_ids_but_a_review_render_keeps_them(t
         deck = TL._deck()
         deck["meta"]["audience"] = aud
         out = render_pptx.render(deck, TL._inp(), tmp_path / f"{aud}.pptx", findings=findings)
-        text = "\n".join(slide_words(Presentation(str(out)), i) for i in range(len(deck["order"])))
+        prs = Presentation(str(out))
+        text = "\n".join(slide_words(prs, i) for i in range(len(deck["order"])))
+        if spec.FINISH:   # production: no check id is ever on a slide; a review render keeps it in the slide's speaker notes
+            assert "CHECK FAILED" not in text and "internal_leak" not in text, aud
+            assert ("internal_leak" in notes_of(prs, deck["order"].index("s05"))) is shown, aud
+            continue
         assert ("CHECK FAILED" in text) is shown, aud
         assert "internal_leak" not in text or shown
 
@@ -121,7 +147,11 @@ def test_a_client_build_failing_only_other_checks_is_written_and_lists_them_as_n
     out = build(tmp_path / "o", "--audience", "client")
     assert (out / "deck.pptx").exists() and "withheld" not in json.loads((out / "report.json").read_text())
     errs = [f for f in json.loads((out / "validation.json").read_text()) if f["level"] == "error"]
-    assert "internal_leak" in {f["check"] for f in errs} and not {f["check"] for f in errs} & set(run_deck.GATE_CHECKS)
+    if spec.FINISH:   # production: nothing for the agency is printed on a slide, so the Lumen client build no longer fails internal_leak
+        assert "internal_leak" not in {f["check"] for f in errs}
+    else:
+        assert "internal_leak" in {f["check"] for f in errs}
+    assert not {f["check"] for f in errs} & set(run_deck.GATE_CHECKS)
     need = jdeck(out)["meta"]["needs_you"]
     assert {f["check"] for f in errs} <= {x.get("check") for x in need if x["kind"] == "check"}
     assert all(x["slide"] in jdeck(out)["slides"] for x in need if x.get("slide"))
@@ -187,7 +217,8 @@ def _content_span(prs, n: int):
     return tb, min(a for a, _ in spans), max(b for _, b in spans)
 
 
-def test_a_sparse_slide_is_centred_in_the_body(tmp_path):
+def test_a_sparse_slide_is_centred_in_the_body(tmp_path, monkeypatch):
+    pin_old_look(monkeypatch)   # the fixture's sparse "cards" slides are the old look's (the production look merges and re-lays them)
     out = build(tmp_path / "o")
     prs = Presentation(str(out / "deck.pptx"))
     d = jdeck(out)
@@ -223,7 +254,8 @@ def test_a_one_row_table_and_a_one_step_timeline_fall_back_to_a_big_statement(ki
 
 @pytest.mark.parametrize("sid,words", [("s12", ["What we measure", "Household use", "Baseline", "None in the brief: set before launch", "How", "Utility meter data"]),
                                        ("s13", ["Plan", "Month 1"])])
-def test_the_thin_slides_of_the_fixture_are_drawn_big_with_every_word_and_the_same_words_sha(tmp_path, sid, words):
+def test_the_thin_slides_of_the_fixture_are_drawn_big_with_every_word_and_the_same_words_sha(tmp_path, monkeypatch, sid, words):
+    pin_old_look(monkeypatch)   # s12 and s13 are the old look's measurement and timeline slides; the production look merges them
     out = build(tmp_path / "o")
     d = jdeck(out)
     assert json.loads((out / "layouts.json").read_text())["slides"][sid]["id"] == "big_statement"
@@ -243,7 +275,8 @@ def _picture_of(prs, n: int):
     return [sh for sh in prs.slides[n].shapes if sh.shape_type == MSO_SHAPE_TYPE.PICTURE]
 
 
-def test_the_execution_picture_takes_half_the_slide_at_full_content_height(demo_stages, build_demo, tmp_path):
+def test_the_execution_picture_takes_half_the_slide_at_full_content_height(demo_stages, build_demo, tmp_path, monkeypatch):
+    pin_old_look(monkeypatch)   # s12 is the old look's execution slide; the production look draws the work as a mock-up
     from deck import theme
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative", "--image", f"s12.picture={DEMO / 'cover.png'}", "--image-rights", "s12.picture=own")
     prs = Presentation(str(run / "deck.pptx"))

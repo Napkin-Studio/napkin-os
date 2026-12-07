@@ -32,6 +32,20 @@ S, SLOT, BLOCK, CAP = "s08", "text", 1, 223   # the fake QA flags s08's text whi
 
 
 # ---------------------------------------------------------------------------------------------------- helpers
+def _pin_old_look(monkeypatch):
+    """Every deck feature switch OFF (the suite's flags-off default look). The Lumen fixtures here (slide ids s05 / s08, their slots, the layout the swap
+    and the shrink rungs move, the old story order) are written for the old look; the shipped look merges and holds slides, so those tests pin it."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    _pin_old_look(monkeypatch)
+
+
 def fake_qa(rules: dict, check: str = "text_overflow"):
     """A QA stand-in: ``rules`` is ``{slide id: fn(slide) -> message or None}``; a message is an error of ``check`` on that slide, naming its shape."""
     def qa(pptx, pdf, folder, findings):
@@ -183,6 +197,7 @@ def _tamper(folder: Path, old: str, new: str) -> None:
     prs.save(str(folder / "deck.pptx"))
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_ledger_passes_an_untouched_slide_and_refuses_every_adversarial_row(tmp_path):
     base, deck, folder = _one_slide(tmp_path, BASE_TEXT)
     assert [d for d in repair.read_ledger(base, deck, folder, "review") if d["slide"] == "s05"] == []
@@ -230,6 +245,7 @@ def test_mutation_every_single_ledger_token_changed_is_refused():
     assert mutants > 60 and survivors == 0
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_ledger_reads_moved_points_from_the_notes_and_refuses_a_line_that_differs_by_one_character(tmp_path):
     out = tmp_path / "m"
     build(out, None, "--no-qa", "--density", "lean")
@@ -319,6 +335,7 @@ def test_evidence_on_a_judged_slide_is_never_moved_to_the_notes():
 
 
 # ---------------------------------------------------------------------------------------------------- the loop, with real rounds
+@pytest.mark.usefixtures("old_look")
 def test_a_layout_swap_round_is_kept_and_the_rounds_are_real(tmp_path):
     out = tmp_path / "o"
     rep = build(out, fake_qa({"s06": layout_is("pair", "comparison")}))
@@ -332,6 +349,7 @@ def test_a_layout_swap_round_is_kept_and_the_rounds_are_real(tmp_path):
     assert rep["repair"]["rounds"][0]["seconds"] >= 0 and "repair" in rep["stages"]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_ladder_goes_shrink_then_switch_across_rounds_and_a_rung_is_never_tried_twice(tmp_path):
     out = tmp_path / "o"
     build(out, fake_qa({"s06": layout_is("pair", "comparison")}))
@@ -341,6 +359,7 @@ def test_the_ladder_goes_shrink_then_switch_across_rounds_and_a_rung_is_never_tr
     assert len(r["rounds"]) <= 2
 
 
+@pytest.mark.usefixtures("old_look")
 def test_at_most_two_rounds_and_a_stop_is_named(tmp_path):
     out = tmp_path / "o"
     build(out, fake_qa({"s06": lambda s: "'slot:pair' text is about 5.2 in tall in a 4.4 in frame: \"x\""}))   # nothing ever clears it
@@ -364,6 +383,7 @@ def test_selection_order_is_fixed_whatever_order_the_findings_come_in(tmp_path):
         assert [i["id"] for i in repair.select(shuffled, POLICY, deck["order"], state, set())] == first
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_pinned_slide_is_left_alone_and_a_persons_layout_is_never_switched(tmp_path):
     review = tmp_path / "review.json"
     review.write_text(json.dumps({"pinned": {"s06": {"by": "human:sai", "at": "2026-11-17"}}}))
@@ -467,6 +487,7 @@ def test_planning_twice_gives_the_same_bytes_and_cumulative_fixes_equal_the_same
     assert json.dumps(one_pass, sort_keys=True) == json.dumps(again, sort_keys=True)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_every_round_plans_from_the_base_deck_never_from_the_last_planned_deck(tmp_path, monkeypatch):
     seen = []
     real = layouts.plan
@@ -480,6 +501,7 @@ def test_every_round_plans_from_the_base_deck_never_from_the_last_planned_deck(t
 
 
 # ---------------------------------------------------------------------------------------------------- FIX 9: deck_sha in every folder
+@pytest.mark.usefixtures("old_look")
 def test_qa_json_carries_the_hash_of_its_own_deck_json_in_out_and_every_round_folder_and_the_checklist_reads_it(tmp_path):
     out = tmp_path / "o"
     build(out, fake_qa({"s06": layout_is("pair", "comparison")}))
@@ -500,6 +522,7 @@ def _shorten_run(tmp_path, monkeypatch, stages_dir, edits_for=None):
     return out, rep, seen
 
 
+@pytest.mark.usefixtures("old_look")
 def test_shorten_is_a_guarded_deleting_edit_kept_with_the_words_still_in_the_ledger_and_the_notes(tmp_path, monkeypatch, stages_copy):
     out, rep, seen = _shorten_run(tmp_path, monkeypatch, stages_copy)
     r = jload(out / "repair.json")
@@ -520,6 +543,7 @@ def test_a_reply_that_swaps_a_word_or_a_number_is_refused_and_listed_and_the_dec
     assert any("edit refused" in s["why"] and "number" in s["why"] for s in jload(out / "repair.json")["skipped"])
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_lean_error_on_a_presented_slide_is_taken_by_the_loop_up_to_its_shorten_rung_then_listed_for_a_person(tmp_path, monkeypatch, stages_copy):
     """Package 33 (owner decision 10): the lean caps are hard on presented slides. The idea slide's long line is a lean error the repair loop
     acts on with its own ladder (no parallel loop): the shorten request for the slide's slot goes through the loop's paid rung (a stub here),
@@ -674,6 +698,7 @@ def _normal(rep: dict) -> dict:
     return r
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_recorded_repair_replays_byte_for_byte_without_measuring_and_the_replay_ran_real_rounds(tmp_path, monkeypatch, stages_copy):
     # run once: the stand-in model answers through get_reply, the run records e_repair_1.json from its request, and repair_record.json offline
     (stages_copy / "e_repair_1.json").write_text("{}")
@@ -683,6 +708,7 @@ def test_a_recorded_repair_replays_byte_for_byte_without_measuring_and_the_repla
     record = jload(first / "repair_record.json")
     # the replay: the recording is read (the model is never asked), the record's fixes and verdicts are applied, and render and QA decide nothing
     monkeypatch.undo()
+    _pin_old_look(monkeypatch)   # undo() also lifted the old-look pins
     shutil.copy(first / "repair_record.json", stages_copy / "repair_record.json")
     recording(stages_copy, 1, seen[0], _edit(seen[0], SHORT))
     monkeypatch.setattr(stages, "_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("a replay never calls the model")))
@@ -708,6 +734,7 @@ def test_a_recorded_repair_replays_byte_for_byte_without_measuring_and_the_repla
     assert jload(second / "repair_record.json")["base_sha"] == record["base_sha"]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_stale_record_is_listed_and_the_run_decides_afresh(tmp_path, stages_copy):
     (stages_copy / "repair_record.json").write_text(json.dumps({"base_sha": "x", "policy_sha": "y", "rounds": [], "stopped": "clean"}))
     out = tmp_path / "o"
@@ -758,6 +785,7 @@ def test_until_never_starts_the_loop(tmp_path):
     assert not (out / "repair.json").exists() and not (out / "issues.json").exists()
 
 
+@pytest.mark.usefixtures("old_look")
 def test_repair_writes_no_key_under_review_look_or_inputs(tmp_path):
     out = tmp_path / "o"
     build(out, fake_qa({"s06": layout_is("pair", "comparison")}))
@@ -770,6 +798,7 @@ def test_repair_writes_no_key_under_review_look_or_inputs(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------------- adapters
+@pytest.mark.usefixtures("old_look")
 def test_adapters_map_slides_and_slots_keep_ids_stable_and_validate(tmp_path):
     import jsonschema
     out = build(tmp_path / "o", fake_qa({"s06": layout_is("pair", "comparison")}))
@@ -887,6 +916,7 @@ def test_colour_belongs_to_the_look_a_contrast_finding_is_left_and_a_furniture_l
     assert repair.available("switch_layout", _issue("slot_limit", "lead"), cover)[0] is False
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_overlap_fixture_is_cleared_by_the_free_rungs_and_the_shrink_floor_is_the_policys(tmp_path):
     out = tmp_path / "o"
     build(out, fake_qa({"s10": layout_is("roles", "role_grid")}))   # a seeded overlap: only a layout swap clears it (role_grid offers native_table and cards)
@@ -1035,6 +1065,7 @@ def test_an_approval_is_bound_to_the_exact_words_and_a_bare_flag_is_not_a_yes(tm
     assert seen == []
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_replay_is_refused_without_the_clients_approval_and_a_hand_edited_record_is_refused(tmp_path, monkeypatch, stages_copy):
     (stages_copy / "e_repair_1.json").write_text("{}")
     seen = capture_request(monkeypatch, lambda r: _edit(r, SHORT))
@@ -1044,6 +1075,7 @@ def test_a_replay_is_refused_without_the_clients_approval_and_a_hand_edited_reco
     record = jload(tmp_path / "first" / "repair_record.json")
     assert record["key"]["audience"] == "client" and record["key"]["approval"] == approval and record["key"]["guard"] == repair.GUARD_VERSION and record["sig"]
     monkeypatch.undo()
+    _pin_old_look(monkeypatch)   # undo() also lifted the old-look pins
     monkeypatch.setattr(stages, "repair_copy", lambda *a, **k: (_ for _ in ()).throw(AssertionError("a replay never calls the model")))
     shutil.copy(tmp_path / "first" / "repair_record.json", stages_copy / "repair_record.json")
     recording(stages_copy, 1, record["rounds"][0]["request"], _edit(record["rounds"][0]["request"], SHORT))

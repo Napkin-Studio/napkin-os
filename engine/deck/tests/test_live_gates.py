@@ -37,7 +37,7 @@ def test_a_live_build_passes_all_three_gates_without_a_type_change(tmp_path, mon
                                        "NAPKIN_DECK_PORT": "0"}))
 
     def go(approvals):
-        v = s.run({"doc": "doc1", "inputs": INPUTS, "approvals": approvals, "mode": "live", "render": False})
+        v = s.run({"doc": "doc1", "inputs": INPUTS, "approvals": approvals, "mode": "live", "render": False, "stop_at_every_step": True})
         end = time.time() + 120
         while s.docs["doc1"].running() and time.time() < end:
             time.sleep(0.05)

@@ -86,8 +86,12 @@ def test_three_to_five_pictures_cover_idea_hero_and_audience():
         "s5": {"type": "execution"}, "s6": {"type": "audience"}, "s7": {"type": "appendix"}}}
     cands = [{"sid": s, "slot": "picture"} for s in deck["order"]]
     got = [c["sid"] for c in scene.slots_for(deck, cands)]
-    assert got == ["s1", "s3", "s4"] or got == ["s1", "s3", "s4", "s6"]
-    assert "s2" not in got and "s5" not in got and "s7" not in got
+    if spec.MOCKUPS:   # execution mock-ups: a slot per presented execution (each fills its ad's visual area), within the five-picture cap
+        assert got == ["s1", "s3", "s4", "s5", "s6"]
+        assert "s2" not in got and "s7" not in got
+    else:
+        assert got == ["s1", "s3", "s4"] or got == ["s1", "s3", "s4", "s6"]
+        assert "s2" not in got and "s5" not in got and "s7" not in got
     assert scene.MIN_PICTURES <= len(got) <= scene.MAX_PICTURES
 
 

@@ -55,10 +55,11 @@ def _render_both(d: dict, tmp_path: Path, pic: Path, column: bool = False) -> tu
 
 
 def _figures(html: str) -> dict:
-    """``{slide id: number of picture figures}`` in a deck.html."""
+    """``{slide id: number of picture figures}`` in a deck.html (a mock-up scene's <image> counts as the figure)."""
     out = {}
     for sec in re.finditer(r'<section class="slide[^"]*" id="([^"]+)".*?</section>', html, re.S):
-        out[sec.group(1)] = sec.group(0).count('<figure class="pic')
+        # an execution drawn as a mock-up (spec.MOCKUPS) carries its picture as an <image> inside the scene's SVG, not as a figure
+        out[sec.group(1)] = sec.group(0).count('<figure class="pic') + (sec.group(0).count("<image") if "mock-scene" in sec.group(0) else 0)
     return out
 
 

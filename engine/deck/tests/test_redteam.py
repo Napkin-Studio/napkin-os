@@ -135,8 +135,9 @@ def test_objections_are_stored_capped_and_one_wording_change_applied():
     assert deck["slides"][_sid(deck, new)]["title"] == new and all(not d["applied"] and d["why"] == "left for the person" for d in dec[1:])
 
 
-def test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_objective():
+def test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_objective(monkeypatch):
     """Order: the slide moves after the named slide; the cover and the objective are refused."""
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # with show the work on, the presented story keeps the agency order (next test)
     deck, _ = _deck()
     ins, rq, tp = "Water is loved and ignored in the same breath", REAL_Q, "Lumen Water: National awareness campaign"
     cover = next(s["title"] for s in deck["slides"].values() if s["type"] == "title")
@@ -152,12 +153,37 @@ def test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_object
     assert dec[0]["applied"] is True and pos.index(ins) == pos.index("Each channel has one job") + 1 and dec[0]["from"] != dec[0]["to"]
 
 
-def test_a_change_is_never_applied_to_a_placeholder_a_number_or_a_non_claim():
+def test_with_show_the_work_on_the_presented_story_keeps_the_agency_order(monkeypatch):
+    """Production look: the red team's order change is left for the person (the story keeps the agency order), and nothing moves."""
+    monkeypatch.setattr(spec, "SHOW_WORK", True)
+    deck, _ = _deck()
+    deck["meta"]["show_work"] = {"mode": "pitch"}
+    before = list(deck["order"])
+    dec = assemble.apply_red_team(deck, {"objections": [_o("Water is loved and ignored in the same breath", "order", after="Each channel has one job")]})
+    assert dec[0]["applied"] is False and "keeps the agency order" in dec[0]["why"] and deck["order"] == before
+
+
+def test_a_reserve_slide_is_not_named_by_an_objection_and_nothing_changes(monkeypatch):
+    """Production look (reserve on): the team and the investment wait in the reserve, behind the presented story. An objection naming one is
+    left for the person, and the deck is untouched."""
+    monkeypatch.setattr(spec, "RESERVE", True)
+    deck, _ = _deck()
+    held = {r["slide"]["type"]: r["slide"]["title"] for r in deck.get("reserve") or []}
+    if "team" not in held:
+        return   # reserve off by the build: the placeholder test below covers the slides in the story
+    before = {x: s["title"] for x, s in deck["slides"].items()}
+    dec = assemble.apply_red_team(deck, {"objections": [_o(held["team"], "wording", kind="price_unclear", text="A team of 12 experts")]})
+    assert dec[0]["applied"] is False and {x: s["title"] for x, s in deck["slides"].items()} == before
+
+
+def test_a_change_is_never_applied_to_a_placeholder_a_number_or_a_non_claim(monkeypatch):
     """A needs_human slide, a headline that adds a number, a fixed-label slide and a placeholder/ask suggestion are all left for the person."""
+    monkeypatch.setattr(spec, "RESERVE", False)   # the reserve holds team, investment and guardrails out of the story (test above)
     deck, _ = _deck({REAL_Q: ("supported", "ok")})
     team = next(s["title"] for s in deck["slides"].values() if s["type"] == "team")
     inv = next(s["title"] for s in deck["slides"].values() if s["type"] == "investment")
-    guard = next(s["title"] for s in deck["slides"].values() if s["type"] == "guardrails")
+    # a fixed-label slide (a type no headline is judged on): the guardrails slide in the old look; look v3 folds it away, so the next step stands in
+    guard = next(s["title"] for t in ("guardrails", "next_step") for s in deck["slides"].values() if s["type"] == t and t not in stages.JUDGED)
     before = {x: s["title"] for x, s in deck["slides"].items()}
     dec = assemble.apply_red_team(deck, {"objections": [
         _o(team, "wording", kind="price_unclear", text="A team of 12 experts"),

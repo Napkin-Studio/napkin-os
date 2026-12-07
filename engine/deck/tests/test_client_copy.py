@@ -30,6 +30,11 @@ def _report(run: Path) -> dict:
     return json.loads((run / "report.json").read_text())
 
 
+def _terr(d: dict) -> str:
+    """The first territory slide that holds the four frames (s08 in the old look; the ten-slide target moves it up)."""
+    return next(x for x in d["order"] if d["slides"][x]["type"] == "territory" and "frame_4" in (d["slides"][x].get("slots") or {}))
+
+
 def _pics(prs, n):
     return [sh for sh in prs.slides[n - 1].shapes if sh.shape_type == 13 and sh.name == "Picture"]
 
@@ -38,7 +43,7 @@ def test_a_review_build_with_drafts_writes_a_client_copy_that_leaves_them_out(de
     cc = tmp_path / "r" / "client"
     rev = build_demo(demo_stages, tmp_path / "r", "--pictures", "creative_cover", "--client-copy", str(cc))
     d = _jdeck(rev)
-    n = d["order"].index("s08") + 1
+    n = d["order"].index(_terr(d)) + 1
     assert len(_pics(Presentation(str(rev / "deck.pptx")), n)) == 4, "the review files keep every draft (Review and Present approve in place)"
     assert d["meta"]["audience"] == "review"
     rc = _report(rev)["client_copy"]
@@ -54,18 +59,19 @@ def test_a_review_build_with_drafts_writes_a_client_copy_that_leaves_them_out(de
 
 def test_an_approved_picture_is_in_the_client_copy_and_its_unapproved_neighbours_are_not(demo_stages, build_demo, tmp_path):
     first = _jdeck(build_demo(demo_stages, tmp_path / "r0", "--pictures", "creative_cover"))
-    asset = first["slides"]["s08"]["slots"]["frame_1"]["image"]["asset"]
+    sid = _terr(first)
+    asset = first["slides"][sid]["slots"]["frame_1"]["image"]["asset"]
     rj = tmp_path / "review.json"
-    rj.write_text(json.dumps({"images": {"s08": {"frame_1": {"asset": asset, "decision": "approve", "by": APPROVER, "at": "2026-12-06T10:00:00Z"}}}}))
+    rj.write_text(json.dumps({"images": {sid: {"frame_1": {"asset": asset, "decision": "approve", "by": APPROVER, "at": "2026-12-06T10:00:00Z"}}}}))
     cc = tmp_path / "r" / "client"
     rev = build_demo(demo_stages, tmp_path / "r", "--pictures", "creative_cover", "--review", str(rj), "--approver", APPROVER, "--client-copy", str(cc))
     d = _jdeck(rev)
-    n = d["order"].index("s08") + 1
+    n = d["order"].index(sid) + 1
     assert len(_pics(Presentation(str(rev / "deck.pptx")), n)) == 4
     assert len(_pics(Presentation(str(cc / "deck.pptx")), n)) == 1, "the one approved picture, not its three neighbours"
     html = (cc / "deck.html").read_text()
     assert html.count('data-slot="frame_1"') == 1 and 'data-slot="frame_2"' not in html
-    assert "s08.frame_1" not in _report(rev)["client_copy"]["slots"]
+    assert f"{sid}.frame_1" not in _report(rev)["client_copy"]["slots"]
 
 
 def test_with_nothing_held_back_no_copy_is_written_and_an_old_one_is_removed(demo_stages, build_demo, tmp_path):
@@ -87,13 +93,14 @@ def test_a_build_that_stops_early_leaves_no_earlier_client_copy(demo_stages, bui
 
 def test_a_designed_panel_is_drawn_in_the_client_copy_and_never_held(demo_stages, build_demo, tmp_path):
     d = _jdeck(build_demo(demo_stages, tmp_path / "r", "--pictures", "creative_cover"))
+    sid = _terr(d)
     panel = copy.deepcopy(d)
-    panel["slides"]["s08"]["slots"]["frame_1"]["image"]["from"] = {"kind": "panel"}
-    assert ("s08", "frame_1") not in images.drawn(d, "client")
-    assert ("s08", "frame_1") in images.drawn(panel, "client"), "a designed panel needs no yes: the client copy draws it"
-    assert "s08.frame_1" in run_deck.held_from_client(d) and "s08.frame_1" not in run_deck.held_from_client(panel)
+    panel["slides"][sid]["slots"]["frame_1"]["image"]["from"] = {"kind": "panel"}
+    assert (sid, "frame_1") not in images.drawn(d, "client")
+    assert (sid, "frame_1") in images.drawn(panel, "client"), "a designed panel needs no yes: the client copy draws it"
+    assert f"{sid}.frame_1" in run_deck.held_from_client(d) and f"{sid}.frame_1" not in run_deck.held_from_client(panel)
     for k in ("frame_2", "frame_3", "frame_4"):
-        assert ("s08", k) not in images.drawn(panel, "client")
+        assert (sid, k) not in images.drawn(panel, "client")
 
 
 def test_a_number_with_no_source_holds_the_client_copy_back(demo_stages, build_demo, tmp_path, monkeypatch):

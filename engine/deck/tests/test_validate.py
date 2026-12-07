@@ -1,6 +1,6 @@
 """Offline tests for the deck validators (no client material, no model calls)."""
 from deck.inputs import Inputs
-from deck import validate
+from deck import spec, validate
 
 
 def _inp():
@@ -112,7 +112,11 @@ def test_illustrative_quote_is_labelled_and_internal_dropped_for_client():
     from deck.spec import ILLUSTRATIVE_QUOTE, shown_blocks
     s = _sl(blocks=[{"kind": "quote", "text": "a line", "basis": "creative"}, {"kind": "small", "text": "note", "internal": True}])
     assert [b["text"] for b in shown_blocks(s, "client")] == ["a line", ILLUSTRATIVE_QUOTE]
-    assert shown_blocks(s, "review")[-1]["text"] == "Internal note: note"
+    if spec.FINISH:   # finish: an internal note is never printed on the slide, in a review too; it is a speaker-notes line (spec.review_lines)
+        assert [b["text"] for b in shown_blocks(s, "review")] == ["a line", ILLUSTRATIVE_QUOTE]
+        assert spec.review_lines(s, "review") == ["Internal note: note"] and spec.review_lines(s, "client") == []
+    else:
+        assert shown_blocks(s, "review")[-1]["text"] == "Internal note: note"
 
 
 def test_banned_imagery_in_an_image_prompt_fails():
@@ -177,9 +181,14 @@ def test_pitch_arrangement_presents_the_story_and_backs_up_the_rest():
     out = _arrange_pitch(S)
     types = [x["type"] for x in out]
     cut = types.index("appendix")
-    assert types[:cut] == ["title", "chart", "idea", "execution", "execution", "execution", "team", "investment"]
-    assert set(types[cut + 1:]) == {"scoring", "chart", "territory", "execution", "questions"}
-    assert "credentials" in out[cut - 2]["requirements"] and "next_step" in out[cut - 1]["requirements"]
+    if spec.SHOW_WORK:   # show the work: the agency order, the idea and the executions, then the ask; the money and the team are backup (credentials ride with the team)
+        assert types[:cut] == ["title", "chart", "idea", "execution", "execution", "execution", "next_step"]
+        assert set(types[cut + 1:]) == {"scoring", "chart", "territory", "execution", "investment", "team", "questions"}
+        assert "next_step" in out[cut - 1]["requirements"] and any("credentials" in x["requirements"] for x in out[cut + 1:] if x["type"] == "team")
+    else:
+        assert types[:cut] == ["title", "chart", "idea", "execution", "execution", "execution", "team", "investment"]
+        assert set(types[cut + 1:]) == {"scoring", "chart", "territory", "execution", "questions"}
+        assert "credentials" in out[cut - 2]["requirements"] and "next_step" in out[cut - 1]["requirements"]
     assert cut <= PITCH_MAX
 
 
@@ -214,8 +223,10 @@ def test_pitch_presents_as_many_routes_as_the_brief_asks():
     S = [sl("title", "t"), sl("territory", "A"), sl("territory", "B"), sl("territory", "C"), sl("territory_choice", "pick"), sl("idea", "i")]
     two = routes_asked([{"text": "Deliver 2 creative directions as launch platforms"}])
     shown = lambda out: [x["title"] for x in out[:[x["type"] for x in out].index("appendix")]]
-    assert two == 2 and shown(_arrange_pitch(S, routes=two)) == ["t", "A", "B", "i"]
-    assert shown(_arrange_pitch(S)) == ["t", "i"]
+    # show the work keeps the recommendation slide in the story beside the routes asked for
+    pick = ["pick"] if spec.SHOW_WORK else []
+    assert two == 2 and shown(_arrange_pitch(S, routes=two)) == ["t", *pick, "A", "B", "i"]
+    assert shown(_arrange_pitch(S)) == ["t", *pick, "i"]
 
 
 def test_figures_in_copy_must_come_from_the_inputs():
@@ -262,9 +273,12 @@ def test_copy_edits_apply_by_title_and_field_and_skip_stale_ones():
                                           {"kind": "copy", "lines": ["ad copy"], "answer": "z"}])
     assert [f for f, _ in copy_fields(sl)] == ["b0", "b1.i0", "b2.r1.c0", "b2.r1.c1"]   # no placeholder, no ad copy, no header
     d = _deck(sl)
-    n = apply_copy(d, [{"slide": "Measure it.", "field": "b0", "text": "Short."}, {"slide": "Measure it.", "field": "b2.r1.c1", "text": "B"},
+    n = apply_copy(d, [{"slide": "Measure it.", "field": "b0", "text": "A sentence that says little."}, {"slide": "Measure it.", "field": "b2.r1.c1", "text": "B"},
                        {"slide": "Gone", "field": "b0", "text": "x"}, {"slide": "Measure it.", "field": "b3", "text": "no"}])
-    assert n == 2 and sl["blocks"][0]["text"] == "Short." and sl["blocks"][2]["rows"][1][1] == "B" and sl["blocks"][3]["lines"] == ["ad copy"]
+    # a tightening of the same point (finish also refuses an edit whose words are not the field's: the field moved since the edit was written)
+    assert n == 2 and sl["blocks"][0]["text"] == "A sentence that says little." and sl["blocks"][2]["rows"][1][1] == "B" and sl["blocks"][3]["lines"] == ["ad copy"]
+    if spec.FINISH:
+        assert apply_copy(d, [{"slide": "Measure it.", "field": "b0", "text": "Budgets, dates and owners differ."}]) == 0   # another point: stale, skipped
 
 
 def test_brief_rules_are_checked_across_the_deck_not_answered_by_a_slide():
