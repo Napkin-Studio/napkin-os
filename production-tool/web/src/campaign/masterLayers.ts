@@ -20,7 +20,7 @@ import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { readInput, splitInput } from '../stages/imageEditor/layerJobs'
 import { checksFor } from './checks'
-import { planThenSend, sizesOf, splitFell, type SendDeps } from './make'
+import { planThenSend, sizesOf, splitFell, staleByLayers, type SendDeps } from './make'
 
 export interface MasterSplitDeps { doc: DocumentStore; runner: JobRunner; relay: Relay; ui: Pick<UiStore, 'get' | 'update'> }
 
@@ -171,14 +171,20 @@ export async function landMasterStack(doc: DocumentStore, setId: string, result:
   }, landingWhy(doc, jobId, 'the layers of the master'))
 }
 
-/** The relaid sizes are out of date after a change to the master's layers (a layer off, Set as type). */
+/** The relaid sizes are out of date after a change to the master's layers (a layer off, Set as type). The master picture
+ *  the planner read is the same, so their plans still hold: Update sizes lays them out again without planning
+ *  (make.planHolds). */
 function staleRelaid(x: ProductionDocument, setId: string) {
   const set = x.format_sets[setId]
+  const ids: string[] = []
   for (const s of sizesOf(x, setId)) {
     if (s.method !== 'relayout' || s.locked || !s.asset || s.status === 'making') continue
+    // Out of date already for another reason (a new master, What must stay): that reason stands.
+    if (s.status !== 'stale') ids.push(s.id)
     s.status = 'stale'
     if (set) s.checks = checksFor(s, set, x)
   }
+  staleByLayers(ids)
 }
 
 /** A layer of the master on or off for every size (the panel's eye); Use the Brand logo is the logo layer off. */

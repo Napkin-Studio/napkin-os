@@ -27,7 +27,7 @@ export function SizeLayerStage({ ms, size, w, h, picked, onPick, onMoved }: {
   const space = sizeSpace(size)
   const layers = useMemo(() => sizeStageLayers(ms, size), [ms, size])
   const [live, setLive] = useState(false)
-  const pendingFor = useRef<string | undefined>(undefined)
+  const pendingFor = useRef<{ asset: string; placed: string } | undefined>(undefined)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overRef = useRef<HTMLCanvasElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -64,8 +64,14 @@ export function SizeLayerStage({ ms, size, w, h, picked, onPick, onMoved }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, key])
   useEffect(() => { if (picked.join() !== scene.picked().join()) scene.pick(picked) }, [scene, picked])
-  // The new picture landed: the live layers give way to it.
-  useEffect(() => { if (pendingFor.current && size.asset !== pendingFor.current && size.status !== 'making') { pendingFor.current = undefined; setLive(false) } }, [size.asset, size.status])
+  // The move is the size's placement now: the live layers give way to the size's picture, composed in the browser at once
+  // (SizeCompose, with its type) until the relay's lands; or the new picture landed.
+  const placedKey = JSON.stringify(size.placed ?? null)
+  useEffect(() => {
+    const p = pendingFor.current
+    if (p === undefined) return
+    if (p.placed !== placedKey || (size.asset !== p.asset && size.status !== 'making')) { pendingFor.current = undefined; setLive(false) }
+  }, [placedKey, size.asset, size.status])
 
   useEffect(() => {
     let raf = 0
@@ -131,7 +137,7 @@ export function SizeLayerStage({ ms, size, w, h, picked, onPick, onMoved }: {
   }
   const done = (moved: Moved[]) => {
     if (!moved.length) return
-    pendingFor.current = size.asset ?? ''
+    pendingFor.current = { asset: size.asset ?? '', placed: JSON.stringify(size.placed ?? null) }
     setLive(true)
     onMoved(moved)
   }
