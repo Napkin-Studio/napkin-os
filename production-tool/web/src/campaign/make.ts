@@ -35,7 +35,7 @@ import { fitOfSize, methodOffered, methodWhy } from './fit'
 import { checksFor, flagged } from './checks'
 import { lookOf } from './look'
 import { brandKit, layersFor, layoutPanel, panelCrop } from './layout'
-import { layeredStack, masterStack, personHidden, personPlaced, placementFromPlan, resetToPlan, wireStack } from './relayout'
+import { layeredStack, masterStack, personHidden, personPlaced, placementFromPlan, redrawsBackground, resetToPlan, wireStack } from './relayout'
 
 export const FRAME_PAD = 32
 export const FRAME_TOP = 48
@@ -285,7 +285,7 @@ async function sendRelayout(deps: SendDeps, set: FormatSet, size: Size): Promise
   }, 'sync')
   const shape = { aspect: { w: size.delivery.width, h: size.delivery.height }, delivery: size.delivery, ...(size.safe_area ? { safeArea: size.safe_area } : {}) }
   const purpose = { for: 'size' as const, setId: set.id, sizeId: size.id }
-  if (bg && bg.method !== 'cover' && back && !placed?.background) {
+  if (redrawsBackground(bg) && back && !placed?.background) {
     const model = size.plan?.model
     const provider = model ? resizeProviderOf(model) : undefined
     await deps.runner.submit('resize', {
@@ -456,7 +456,8 @@ export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry
   const prevRelayout = s.plan?.relayout
   s.plan = {
     words: e.words, method: e.method, ...(e.model ? { model: e.model } : {}), ...(e.scene ? { scene: e.scene } : {}),
-    ...(e.boxes && (e.boxes.line || e.boxes.logo) ? { boxes: e.boxes } : {}), ...(e.product ? { product: e.product } : {}),
+    ...(e.boxes && (e.boxes.line || e.boxes.logo) ? { boxes: e.boxes } : {}), ...(e.legalOff ? { legalOff: true } : {}),
+    ...(e.product ? { product: e.product } : {}),
     ...(e.relayout ? { relayout: e.relayout } : {}),
     ...(notes ? { notes } : {}), by, at,
   }

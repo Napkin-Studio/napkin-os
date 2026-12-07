@@ -2089,6 +2089,7 @@
                   "scene": { "type": "string", "maxLength": 600 },
                   "words": { "type": "string", "minLength": 1, "maxLength": 600 },
                   "lineText": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The size's own line, set only when the person's words on this one size (Redo with words) asked for words on it; the web writes it as the size's line text (layers.line.text) and our type engine lays it in the plan's line box, never the image model. Added 2026-12-06 (additive, features/art-director.clan)." },
+                  "legalOff": { "type": "boolean", "description": "true: the plan leaves the set's legal off this size (unreadable at its distance or shape); the web does not lay it unless a person writes it on this size. Added 2026-12-07 (additive)." },
                   "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
                   "product": { "$ref": "common.schema.json#/$defs/productPlace" },
                   "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout: which layers show, each one's box in the size's delivery pixels, the background's method and the text layers too small to read here (features/delayering.clan, owner Q3 2026-12-06). Added 2026-12-06 (additive)." }

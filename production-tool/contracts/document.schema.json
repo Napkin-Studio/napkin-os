@@ -2922,6 +2922,7 @@
             "model": { "type": "string", "maxLength": 120 },
             "scene": { "type": "string", "maxLength": 600 },
             "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
+            "legalOff": { "type": "boolean", "description": "The plan left the set's legal off this size (Job.sizePlan.sizes[].legalOff): the type engine does not lay it unless a person writes it on this size. Added 2026-12-07 (additive)." },
             "product": { "$ref": "common.schema.json#/$defs/productPlace" },
             "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout (features/delayering.clan, phase 2c): the plan's own placement of the master's layers on this size, its background method and the lettering too small here. Kept beside Size.placed so Reset to plan brings back the plan's box after a person moved a layer. Added 2026-12-06 (additive)." },
             "notes": { "type": "string", "maxLength": 600 },

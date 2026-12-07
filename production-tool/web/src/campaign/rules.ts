@@ -135,6 +135,21 @@ export function methodWords(method: SizeMethod, models: Partial<Record<SizeMetho
   return METHOD_WORD[method]
 }
 
+/** What Update sizes will do to one size, in its send tray's words (UAT 2026-12-07: the tray said "Regenerate · Gemini 3
+ *  Pro" for sizes that were then re-laid free). With a layered master the planner picks per size before anything is
+ *  made: re-laid from the layers or redrawn, unless the person chose the size's method. `paid`: it may spend (the
+ *  tray's paid mark; no cost words in the tray, noPrices.test.ts). */
+export function updateWords(size: { method: SizeMethod; method_by?: 'plan' | 'person'; media?: string }, layered: boolean,
+  models: Partial<Record<SizeMethod, MethodModel>>): { words: string; paid: boolean } {
+  if (layered && size.media === 'image' && size.method_by !== 'person') {
+    const redraw = models.regenerate
+    return redraw
+      ? { words: `Planned first: ${METHOD_WORD.relayout}, or ${METHOD_WORD.regenerate} · ${redraw.label}`, paid: true }
+      : { words: METHOD_WORD.relayout, paid: false }
+  }
+  return { words: methodWords(size.method, models), paid: PAID.has(size.method) }
+}
+
 /** The share of the size the master fills when extended to it (1: same shape). */
 export function filled(master: Aspect, target: Aspect): number {
   const m = master.w / master.h

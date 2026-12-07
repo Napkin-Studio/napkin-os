@@ -5,6 +5,8 @@ lists relayout may be re-laid from those layers instead of redrawn: Claude picks
 words; for a relayout it places each layer in the size (0-1 of the size; the relay keeps each layer's shape and turns the
 boxes into the size's pixels), says how the background is made (covered, or redrawn or extended alone, empty) and flags
 lettering too small to read there. Without layers it is v4. size_plan.v4 stays bundled for a rollback.
+2026-12-07 (UAT: the plan's choices were not what was drawn): a plain background (one colour, free) besides cover,
+regenerate and extend; legalOff, the set's legal left off a size; a hidden headline is set by our type engine.
 
 size_plan.v4 (2026-12-06, decisions B and C): v3, with what is linked to the set (the brief's whole spine, the brand
 with its imagery and logo, linked notes and documents, up to four linked reference pictures after the master, for the
@@ -113,13 +115,18 @@ A relayout (method relayout, then relayout in the answer):
   background drawn again alone at the size's shape, empty, on the model you name in model (for shapes far from the
   master's); extend: the background's edges grown out to the shape (when its middle must stay as it is). With regenerate
   or extend, scene: one or two plain sentences of what the empty background shows at this shape (the surface, the
-  place, the light), never an object, a person, a word, or a shadow of something that is not there.
+  place, the light), never an object, a person, a word, or a shadow of something that is not there. plain: one flat
+  colour behind the layers, free (good on a small banner, or where the master's scene would only add clutter), with
+  colour its hex value (#RRGGBB, for example a cream from the master like #F1E6D2); the master's background is not drawn.
+  Say a plain colour only with plain: a cover shows the master's own background, whatever the words say.
 - small: the ids of the text layers whose lettering would fall under the guide's least cap height (lineCapMin of the
   size's height) where you placed them, at the largest size that still fits. Say so in the words, naming the layer and
   the size: "The headline is too small on the 728x90; set it as type or hide it." Never shrink a headline silently.
 With a relayout give no scene for the size itself and no product place: the layers are the picture. The line and logo
 boxes still say where our type engine lays the set's line and the brand's logo, when the set has them; keep them clear
-of the layers you placed.
+of the layers you placed. When you hide the master's headline lettering on a size (it would be too small, or the shape
+needs it on one line), our type engine sets the set's line (or the headline's own words) in your line box instead:
+give the line box. Hidden small print is not set again.
 
 The model. Pick, for each size, the model that will give the best picture for that size: quality first, never the
 cheapest, and never by habit. No model is right for every shape. Each model's about says its real limits: the shapes it
@@ -156,6 +163,11 @@ Where things go, in 0-1 of the size, inside safe and clear of the parts the plat
   bottom-right) and the share of the size's height it fills (scale, 0.05 to 1), at least the guide's productMin.
   Only when the master has a product.
 Leave a box out when the size has nothing to put there.
+
+legalOff: true when this size should not carry the set's legal (the small print in copy, or the legal you read in
+masterCopy), because it cannot be read at the size's distance or shape. Our type engine then leaves it off this size;
+without legalOff it lays the legal on every size. Never say the small print is left off without legalOff true, and
+never set it when the brief makes the small print a mandatory.
 
 lineText (one size, only when its notes ask for words on it): when the person asks for words to be added or changed
 on this size ("add 'Throw it like you mean it' in bold"), give those words as lineText, exactly as they asked, and a

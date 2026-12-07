@@ -242,6 +242,8 @@ async function renderImage(req: JobRequest, input: Input): Promise<RenderedOutpu
       const layers = st.layers.filter((l) => l.asset).map((l) => ({ id: l.id, rank: l.rank, kind: l.kind, asset: l.asset!.sha256, box: l.box,
         rotation: l.rotation ?? 0, opacity: l.opacity ?? 1, visible: l.visible !== false && !l.as_type }))
       const steps = drawPlan(st, layers, { w, h }, inp.resize.placed ?? { layers: {} }, { w: inp.delivery.width, h: inp.delivery.height })
+      // A plain background (the plan's, UAT 2026-12-07): the size drawn on its colour, as relay/relayout.py paper().
+      if (inp.resize.placed?.fill) { ctx.fillStyle = inp.resize.placed.fill; ctx.fillRect(0, 0, w, h) }
       const pics = new Map<string, ImageBitmap>()
       for (const sha of new Set(steps.map((x) => x.asset))) { const b = await bitmap(input, sha); if (b) pics.set(sha, b) }
       const layer = canvas(w, h)

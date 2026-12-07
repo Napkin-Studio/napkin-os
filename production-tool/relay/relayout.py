@@ -6,7 +6,8 @@ typeset.py, as every other method's are. The result is the size's plate (the lay
 
 The size's own background is placement.background when the plan asked for one redrawn: that is a paid resize of the
 background layer alone (source background, before this step), whose plate the web keeps as Size.placed.background.
-Without it the background layer covers the size (the rule). A text layer a person set as type (as_type) is not drawn
+Without it the background layer covers the size (the rule). A plan whose background is plain (UAT 2026-12-07) hides the
+background layer on the size and draws it on its colour (placement.fill), free. A text layer a person set as type (as_type) is not drawn
 as lettering: the type engine lays its words. A layer ticked off for every size (visible false) is not drawn either.
 
 Boxes are in the size's delivery pixels (the space Size.placed uses); the output is the preview, scaled from them.
@@ -30,6 +31,17 @@ ONE_LINE = 0.72       # a single line's cap height, a share of its box (typeset.
 NO_WORDS = 0.6        # lettering with no words read: its cap height, a share of its box
 CHAR_AREA = 1.12      # one character's area in cap heights squared (0.8 wide x 1.4 apart)
 PAPER = (255, 255, 255, 255)
+
+
+def paper(fill: Optional[str]) -> tuple[int, int, int, int]:
+    """What the size is drawn on: its plain background colour (placement.fill, the plan's background plain), else white."""
+    f = str(fill or "")
+    if len(f) == 7 and f[0] == "#":
+        try:
+            return (int(f[1:3], 16), int(f[3:5], 16), int(f[5:7], 16), 255)
+        except ValueError:
+            pass
+    return PAPER
 
 
 def lettering_cap(w: float, h: float, words: Optional[str] = None) -> float:
@@ -102,7 +114,7 @@ def render(stack: dict, placement: Optional[dict], delivery: dict, out: tuple[in
     if (placement or {}).get("background"):
         place["background"] = placement["background"]
     steps = layercompose.draw_steps(stack, layers_of(stack), out[0], out[1], place, size)
-    flat = layercompose.compose(steps, out[0], out[1], open_asset, background=PAPER)
+    flat = layercompose.compose(steps, out[0], out[1], open_asset, background=paper((placement or {}).get("fill")))
     piece = Image.open(io.BytesIO(flat)).convert("RGB")
     plate = io.BytesIO()
     piece.save(plate, format="PNG", optimize=False)

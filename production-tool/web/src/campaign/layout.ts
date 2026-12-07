@@ -221,6 +221,15 @@ function besidePanel(fr: Fracs, panel: Region): Fracs {
   return panel.h >= 0.999 ? [Math.max(l, panel.x + panel.w), t, r, b] : [l, Math.max(t, panel.y + panel.h), r, b]
 }
 
+/** The copy without the set's legal where the size's plan left it off (UAT 2026-12-07: a 96-sheet planned without its
+ *  small print had it laid in large type), unless a person wrote the legal on this size. */
+function withoutLegal(copy: { line?: string; legal?: string }, size: Size): { line?: string; legal?: string } {
+  if (!copy.legal || !size.plan?.legalOff || size.plan.method !== size.method || size.layers?.legal?.text) return copy
+  const { legal: _legal, ...rest } = copy
+  void _legal
+  return rest
+}
+
 /** The layout input for a size of a set. */
 export function layoutInput(d: ProductionDocument, set: FormatSet, size: Size): LayoutIn {
   const f = formatById(size.format.format_id)
@@ -234,7 +243,7 @@ export function layoutInput(d: ProductionDocument, set: FormatSet, size: Size): 
   return {
     w: size.delivery.width, h: size.delivery.height, channel: channelOfSize(size), kind: f?.format.kind,
     fracs: size.method === 'layout' ? besidePanel(fracs, layoutPanel({ w: size.delivery.width, h: size.delivery.height }, master)) : fracs,
-    copy: ms ? relayoutCopy(ms) : set.copy ?? {}, brand, overrides: size.layers, keep: keepOf(set, size),
+    copy: withoutLegal(ms ? relayoutCopy(ms, size.placed, set.copy?.line) : set.copy ?? {}, size), brand, overrides: size.layers, keep: keepOf(set, size),
     // The plan's boxes only for the method it planned (a method changed by hand is laid out by the rule).
     ...(size.plan?.boxes && size.plan.method === size.method ? { plan: size.plan.boxes } : {}),
   }

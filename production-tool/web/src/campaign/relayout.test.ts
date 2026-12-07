@@ -11,7 +11,7 @@ vi.mock('../jobs/assets', () => ({ assetRef: async (_r: unknown, sha: string) =>
 vi.mock('../lib/blobs', () => ({ getBlob: async () => undefined, putBlobAs: async () => undefined }))
 
 import type { DelayerResult, FormatSet, Job, JobInput, LayerStack, ModelChoice, ProductionDocument, Size, StackLayer } from '../contracts/types'
-import { SnapshotDocumentStore } from '../doc/store'
+import { SnapshotDocumentStore, systemUpdate } from '../doc/store'
 import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { changeMethod, hideLayerOnSize, landSize, landSizePlan, placeLayersOnSize, planSizes, resetSizeToPlan, sendSize } from './make'
 import { landMasterStack, masterJobs, masterSplitState, setMasterLayerAsType, setMasterLayerVisible } from './masterLayers'
@@ -19,6 +19,7 @@ import { layoutInput } from './layout'
 import { checksFor } from './checks'
 import { boxOnSize, letteringCap, lineCapMin, masterStack, personPlaced, placementFromPlan, relayoutCopy, resetToPlan, ruleBox, smallOnSize, sizeStageLayers } from './relayout'
 import { mockSizePlan } from '../relay/mock'
+import { updateWords } from './rules'
 
 const sha = (c: string) => `sha256:${c.repeat(64)}`
 const STACK = 'lstack_01JF8Z6Q000000000000000MST'
@@ -310,3 +311,58 @@ describe('the mock relay\'s plan of a layered master', () => {
   })
 })
 
+
+// UAT 2026-12-07: the plan's choices are what is drawn. A 728x90 whose plan hid the headline lettering and said "the
+// engine sets the line" showed no line; its plain cream background showed the kitchen; a 96-sheet whose plan left the
+// small print off had it laid in large type; the Update sizes tray said Regenerate for sizes then re-laid free.
+describe('the plan\'s choices are what is drawn', () => {
+  const LEADER = { format: { pack_id: 'display', pack_version: 'x', format_id: 'iab-728x90' }, aspect: { w: 728, h: 90 }, delivery: { width: 728, height: 90 } }
+  it('a headline the plan hides on a relaid size is set by the type engine: the set\'s line, else its own words', () => {
+    const placed = { stack_id: STACK, layers: { [L('0HD')]: { hidden: true, by: 'plan' as const }, [L('0SM')]: { hidden: true, by: 'plan' as const } } }
+    const d = doc([size(1, { ...LEADER, method: 'relayout', placed })])
+    const ms = masterStack(d, SET)!
+    expect(relayoutCopy(ms, placed, 'Oat milk, really.')).toEqual({ line: 'Oat milk, really.' })
+    expect(relayoutCopy(ms, placed)).toEqual({ line: 'Oat milk that tastes like morning' })  // small print is not set again
+    d.format_sets[SET.id] = { ...SET, copy: { line: 'Oat milk, really.' } }
+    expect(layoutInput(d, d.format_sets[SET.id]!, d.sizes[ID(1)]!).copy).toEqual({ line: 'Oat milk, really.' })
+    // Shown as lettering, or hidden by the person rather than the plan: never typed twice, never typed unasked.
+    expect(relayoutCopy(ms, { stack_id: STACK, layers: {} }, 'Oat milk, really.')).toEqual({})
+    expect(relayoutCopy(ms, { stack_id: STACK, layers: { [L('0HD')]: { hidden: true, by: 'person' } } }, 'x')).toEqual({})
+  })
+  it('a plain background hides the master\'s background and draws the size on its colour, with no paid job', async () => {
+    const plain = { layers: { [L('0BG')]: { hidden: true }, [L('0PK')]: { box: { x: 10, y: 4, w: 60, h: 82 } } }, background: { method: 'plain' as const, colour: '#F1E6D2' } }
+    const placed = placementFromPlan(undefined, plain, STACK)
+    expect(placed.fill).toBe('#F1E6D2')
+    expect(placed.layers[L('0BG')]).toEqual({ hidden: true, by: 'plan' })
+    expect(sizeStageLayers(masterStack(doc([]), SET)!, size(1, { ...LEADER, method: 'relayout', placed })).map((l) => l.id)).not.toContain(L('0BG'))
+    const { store, sent, deps } = harness([size(1, { ...LEADER, job_id: 'job_P' })])
+    await landSizePlan(deps, planJob('job_P', [{ sizeId: ID(1), method: 'relayout', words: 'Re-laid on a plain cream background.', relayout: plain }]), { setId: SET.id })
+    await tick()
+    expect(store.get().sizes[ID(1)]!.placed?.fill).toBe('#F1E6D2')
+    const jobs = sent.filter((j) => j.ctx.sizeId === ID(1))
+    expect(jobs).toHaveLength(1)
+    expect(jobs[0]!.input.resize).toMatchObject({ method: 'relayout', placed: { fill: '#F1E6D2' } })
+    expect(jobs[0]!.pick).toBeUndefined()
+  })
+  it('the set\'s legal is not laid on a size whose plan left it off, unless a person wrote it there', async () => {
+    const { store, deps } = harness([size(1, { ...BILL, job_id: 'job_P' })])
+    await updateSet(store, { line: 'Oat milk that tastes like morning', legal: 'Shake well. Keep refrigerated.' })
+    await landSizePlan(deps, planJob('job_P', [{ sizeId: ID(1), method: 'regenerate', model: 'gemini_image3_pro', words: 'Small print left off.', legalOff: true }]), { setId: SET.id })
+    const d = store.get()
+    expect(d.sizes[ID(1)]!.plan?.legalOff).toBe(true)
+    expect(layoutInput(d, d.format_sets[SET.id]!, d.sizes[ID(1)]!).copy).toEqual({ line: 'Oat milk that tastes like morning' })
+    const asked = { ...d.sizes[ID(1)]!, layers: { legal: { text: 'Shake well.' } } } as Size
+    expect(layoutInput(d, d.format_sets[SET.id]!, asked).copy.legal).toBe('Shake well. Keep refrigerated.')
+  })
+  it('the Update sizes tray says what each size will be: planned first with layers, else its method', () => {
+    const models = { regenerate: { provider: 'runway', model: 'gemini_image3_pro', label: 'Gemini 3 Pro' } } as never
+    expect(updateWords({ method: 'regenerate', media: 'image' }, true, models)).toEqual({ words: 'Planned first: Re-lay layers, or Regenerate · Gemini 3 Pro', paid: true })
+    expect(updateWords({ method: 'relayout', media: 'image' }, true, {})).toEqual({ words: 'Re-lay layers', paid: false })
+    expect(updateWords({ method: 'regenerate', method_by: 'person', media: 'image' }, true, models)).toEqual({ words: 'Regenerate · Gemini 3 Pro', paid: true })
+    expect(updateWords({ method: 'regenerate', media: 'image' }, false, models)).toEqual({ words: 'Regenerate · Gemini 3 Pro', paid: true })
+  })
+})
+
+async function updateSet(store: SnapshotDocumentStore, copy: { line?: string; legal?: string }) {
+  await systemUpdate(store, (x) => { x.format_sets[SET.id]!.copy = copy }, 'sync')
+}

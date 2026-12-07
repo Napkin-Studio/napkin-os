@@ -419,6 +419,11 @@
         "background": {
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's own background, remade at its shape from the stack's background layer."
+        },
+        "fill": {
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$",
+          "description": "The size's plain background colour (the plan's background method plain): the relay draws the size on it instead of white paper. Added 2026-12-07 (additive)."
         }
       },
       "required": [
@@ -520,7 +525,7 @@
     },
     "relayoutPlan": {
       "type": "object",
-      "description": "The size planner's relayout of one size (Job.sizePlan.sizes[].relayout and Size.plan.relayout; owner Q3, 2026-12-06). layers: per layer, its box in the size's own delivery pixels (the space Size.placed uses) or hidden on this size; a layer left out is placed by the rule (contain-fit; the background covers). background: how the size's background is made: cover (the background layer scaled to cover the size, free), regenerate or extend (a paid resize of the background layer alone at the size's shape: no objects, no words, no shadows of objects that are not there; scene its words). small: the text layers whose lettering falls under the format guide's least cap height on this size (the plan's words say so: set it as type or hide it). Added 2026-12-06 (additive).",
+      "description": "The size planner's relayout of one size (Job.sizePlan.sizes[].relayout and Size.plan.relayout; owner Q3, 2026-12-06). layers: per layer, its box in the size's own delivery pixels (the space Size.placed uses) or hidden on this size; a layer left out is placed by the rule (contain-fit; the background covers). background: how the size's background is made: cover (the background layer scaled to cover the size, free), regenerate or extend (a paid resize of the background layer alone at the size's shape: no objects, no words, no shadows of objects that are not there; scene its words). plain (added 2026-12-07): one flat colour (colour), free; the relay hides the master's background layer on the size. small: the text layers whose lettering falls under the format guide's least cap height on this size (the plan's words say so: set it as type or hide it). Added 2026-12-06 (additive).",
       "properties": {
         "layers": {
           "type": "object",
@@ -548,12 +553,18 @@
               "enum": [
                 "cover",
                 "regenerate",
-                "extend"
+                "extend",
+                "plain"
               ]
             },
             "scene": {
               "type": "string",
               "maxLength": 600
+            },
+            "colour": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}$",
+              "description": "method plain: the size's flat background colour (the master's background layer is hidden on the size). Added 2026-12-07 (additive, UAT: a plain cream background was planned and the kitchen was drawn)."
             }
           },
           "required": [

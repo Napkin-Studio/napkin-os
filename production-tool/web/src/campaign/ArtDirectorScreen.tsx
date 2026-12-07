@@ -33,7 +33,7 @@ import { advanceMasterSplit, masterSplitState, type MasterSplitDeps } from './ma
 import { MasterLayers } from './MasterLayersSection'
 import { masterStack, placedMoves, stackFresh } from './relayout'
 import { SizeLayerOne, SizeLayersPanel, SizeLayerStage } from './SizeLayers'
-import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, type MethodModel } from './rules'
+import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, updateWords, type MethodModel } from './rules'
 import { BoothBox } from '../ui/booth/BoothParts'
 import { MethodMenu } from './MethodMenu'
 import { campaignSheet } from './sheet'
@@ -217,12 +217,12 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const staleRemake = stale.filter((s) => !isEdited(s))
   const keptWords = staleEdited.length ? ` · ${staleEdited.length} edited by hand ${staleEdited.length === 1 ? 'stays' : 'stay'} as ${staleEdited.length === 1 ? 'it is' : 'they are'}` : ''
   const update = () => {
-    const paid = staleRemake.filter((s) => PAID.has(s.method))
+    const paid = staleRemake.filter((s) => updateWords(s, !!layered, models).paid)
     const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only, { available: availableMethods(models), layers: layersOn }).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
     if (!paid.length) return go2()
     setTray({
       who: 'wren', title: 'Update sizes',
-      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
+      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), ...updateWords(s, !!layered, models) })),
       note: `Locked sizes stay as they are. An unticked size stays out of date.${staleEdited.length ? ' Sizes edited by hand stay as they are.' : ''}${layered ? ' The master has layers: the planner may re-lay a size from them instead of redrawing it, and keeps what you placed.' : ''}`,
       send: async (ids) => go2(ids),
     })

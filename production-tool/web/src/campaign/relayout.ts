@@ -73,6 +73,11 @@ export function placedBy(placed: Placement | undefined, id: string): 'person' | 
   return placed?.layers?.[id]?.by ?? 'rule'
 }
 
+/** The plan's background is a paid redraw of the background layer at the size's shape (regenerate or extend); cover and
+ *  plain are free and made in the relayout step itself. */
+export const redrawsBackground = (bg: RelayoutPlan['background'] | undefined): bg is RelayoutPlan['background'] =>
+  !!bg && (bg.method === 'regenerate' || bg.method === 'extend')
+
 /** A new plan on a size (Update sizes, Redo with words): the person's placements kept, the plan's rewritten; the size's
  *  redrawn background kept only while the plan asks for the same one. */
 export function placementFromPlan(prev: Placement | undefined, plan: RelayoutPlan, stackId: string, prevPlan?: RelayoutPlan): Placement {
@@ -81,8 +86,10 @@ export function placementFromPlan(prev: Placement | undefined, plan: RelayoutPla
   if (same) for (const [id, v] of Object.entries(prev!.layers)) if (v.by === 'person') layers[id] = v
   for (const [id, v] of Object.entries(plan.layers)) if (!layers[id]) layers[id] = { ...(v.box ? { box: { ...v.box } } : {}), ...(v.hidden ? { hidden: true } : {}), by: 'plan' }
   const bg = plan.background
-  const keepBg = same && !!prev!.background && bg.method !== 'cover' && !!prevPlan && prevPlan.background.method === bg.method && (prevPlan.background.scene ?? '') === (bg.scene ?? '')
-  return { stack_id: stackId, layers, ...(keepBg ? { background: prev!.background } : {}) }
+  const keepBg = same && !!prev!.background && redrawsBackground(bg) && !!prevPlan && prevPlan.background.method === bg.method && (prevPlan.background.scene ?? '') === (bg.scene ?? '')
+  // A plain background (UAT 2026-12-07): the plan hides the master's background layer; the size is drawn on its colour.
+  const fill = bg.method === 'plain' && bg.colour ? bg.colour : undefined
+  return { stack_id: stackId, layers, ...(keepBg ? { background: prev!.background } : {}), ...(fill ? { fill } : {}) }
 }
 
 /** A person moved or scaled layers on a size (the layer stage's Moved, the angle is the master's): their boxes. */
@@ -145,15 +152,33 @@ export function smallOnSize(ms: MasterStack, placed: Placement | undefined, size
 
 // ── what the type engine lays on a relaid size ───────────────────────────────────────────────────────────────────
 
-/** A relaid size's words for our type engine: only text layers a person set as type (their lettering is not drawn); the
- *  tallest is the line, the rest the legal. The poster's own lettering stays pixels (owner Q2), never typed twice. */
-export function relayoutCopy(ms: MasterStack): { line?: string; legal?: string } {
+/** The master's headline lettering: of its text layers shown as lettering, the one with the largest cap height. */
+export function headlineLayer(ms: MasterStack): StackLayer | undefined {
+  let best: StackLayer | undefined
+  let cap = 0
+  for (const l of ms.layers) {
+    if (l.kind !== 'text' || l.visible === false || l.text?.as_type || !l.text?.words.trim()) continue
+    const c = letteringCap(l.box.w, l.box.h, l.text.words)
+    if (c > cap) { cap = c; best = l }
+  }
+  return best
+}
+
+/** A relaid size's words for our type engine: the text layers a person set as type (their lettering is not drawn), the
+ *  tallest the line, the rest the legal. The poster's own lettering stays pixels (owner Q2), never typed twice. When the
+ *  plan hides the master's headline lettering on this size (UAT 2026-12-07: a 728x90 said "the engine sets the line"
+ *  and showed none), the engine sets the line instead: the set's line, else the headline's own words. Small print the
+ *  plan hides is not set again. */
+export function relayoutCopy(ms: MasterStack, placed?: Pick<Placement, 'stack_id' | 'layers'>, setLine?: string): { line?: string; legal?: string } {
   const typed = ms.layers.filter((l) => l.kind === 'text' && l.text?.as_type && l.text.words.trim() && l.visible !== false)
     .sort((a, b) => b.box.h - a.box.h)
-  if (!typed.length) return {}
-  const [line, ...rest] = typed
+  const [first, ...rest] = typed
   const legal = rest.map((l) => l.text!.words.trim()).join(' ')
-  return { line: line.text!.words.trim().slice(0, 300), ...(legal ? { legal: legal.slice(0, 600) } : {}) }
+  let line = first?.text!.words.trim()
+  const head = !line && placed?.stack_id === ms.stack.id ? headlineLayer(ms) : undefined
+  const own = head ? placed!.layers[head.id] : undefined
+  if (head && own?.hidden && own.by === 'plan') line = setLine?.trim() || head.text!.words.trim()
+  return { ...(line ? { line: line.slice(0, 300) } : {}), ...(legal ? { legal: legal.slice(0, 600) } : {}) }
 }
 
 /** The master's own logo is kept exactly on every relaid size while its layer shows; the Brand logo is laid only when it

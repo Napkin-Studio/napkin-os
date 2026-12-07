@@ -999,7 +999,7 @@ export interface Size extends EntityBase {
   edited?: { frame: Id; by?: PersonRef; at: string }
   /** The size planner's plan (features/art-director.clan, slice C): the plan in words for the Booth, the method and model,
    *  the scene words, where the line, the logo and the product go; by claude or the rules. notes: Redo with words. */
-  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; product?: ProductPlace; relayout?: RelayoutPlan; notes?: string; by: 'claude' | 'rules'; at: string }
+  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; legalOff?: boolean; product?: ProductPlace; relayout?: RelayoutPlan; notes?: string; by: 'claude' | 'rules'; at: string }
   /** person: the person chose the method over the plan's (features/delayering.clan, owner Q3), so a new plan keeps it. */
   method_by?: 'plan' | 'person'
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
@@ -1341,6 +1341,8 @@ export interface SizePlanEntry {
   /** The size's own line, only when the person's words on it asked for words (Redo with words): written as the size's
    *  line text (layers.line.text) and laid by our type engine (features/art-director.clan, 2026-12-06). */
   lineText?: string
+  /** The plan left the set's legal off this size (UAT 2026-12-07): the type engine does not lay it there. */
+  legalOff?: boolean
   /** method relayout (features/delayering.clan, phase 2c): the plan's placement of the master's layers on this size. */
   relayout?: RelayoutPlan
 }

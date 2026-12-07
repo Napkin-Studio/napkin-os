@@ -72,6 +72,8 @@ export interface Placement {
   stack_id: string
   layers: Record<string, { box?: LayerBox; hidden?: boolean; by: 'plan' | 'person' }>
   background?: string
+  /** The size's plain background colour (#RRGGBB; the plan's background plain): the relay draws the size on it. */
+  fill?: string
 }
 
 /** One layer of a stack as a resize job carries it (layer-stack.schema.json $defs.wireLayer, phase 2c): the planner reads
@@ -95,14 +97,15 @@ export interface WireLayer {
 /** input.resize.stack ($defs.wireStack): the master's stack as the size planner and the relayout step read it. */
 export interface WireStack { stack_id: string; w: number; h: number; layers: WireLayer[] }
 
-/** How a relaid size's background is made: the background layer covering it (free), or a paid resize of that layer alone. */
-export type BackgroundMethod = 'cover' | 'regenerate' | 'extend'
+/** How a relaid size's background is made: the background layer covering it (free), a paid resize of that layer alone, or
+ *  one plain colour (free; the background layer hidden on the size, UAT 2026-12-07). */
+export type BackgroundMethod = 'cover' | 'regenerate' | 'extend' | 'plain'
 
 /** The planner's relayout of one size ($defs.relayoutPlan): boxes in the size's delivery pixels, the background's method,
  *  the text layers too small to read on it. Kept on Size.plan.relayout so Reset to plan brings a box back. */
 export interface RelayoutPlan {
   layers: Record<string, { box?: LayerBox; hidden?: boolean }>
-  background: { method: BackgroundMethod; scene?: string }
+  background: { method: BackgroundMethod; scene?: string; colour?: string }
   small?: string[]
 }
 

@@ -353,7 +353,7 @@ def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models:
     if method == "plain":
         background["colour"] = str(bg["colour"]).upper()
         for x in by_id.values():  # the master's background is not drawn under the plain colour
-            if x["kind"] == "background" and x["id"] not in placed:
+            if x["kind"] == "background" and x["id"] not in placed and len(placed) < 24:
                 placed[x["id"]] = {"hidden": True}
     if method in PAID:
         import formats
