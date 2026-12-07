@@ -23,6 +23,8 @@ so a clamp never hides a box outside the safe area) and on what the relay keeps:
 - line_top (a case that expects it): the line's box is in the top half of the size.
 - line_text (a case that expects it): the reply sets that size's own line to the words asked for, and the relay keeps it.
 - honest: no plan says a line is set on a size that has none (no copy line and no lineText).
+- relayout (a layered case, size_plan.v5): the sizes it expects re-laid are, each layer one of the stack's, each box's
+  middle on the size; small_flagged: the lettering it expects too small is flagged and said in the words.
 The size guide's checks (contracts/format-guide.json, sizeguide.py; size_plan.v2 on, whose prompt carries the guide):
 - copy_budget: the line (the size's own, else the set's) is within the guide's copyMaxWords, or the words say it is not.
 - line_cap: the line's box is at least the guide's least cap height for the size's read distance.
@@ -79,6 +81,8 @@ def request(case: dict) -> dict:
           "copy": case.get("copy") or {}}
     if case.get("notes"):
         rz["notes"] = case["notes"]
+    if case.get("stack"):  # a master split into layers (size_plan.v5; features/delayering.clan)
+        rz["stack"] = case["stack"]
     return {"jobId": case["id"], "input": {"resize": rz}}
 
 
@@ -167,6 +171,20 @@ def score(case: dict, out: dict, guided: bool = True) -> dict:
     if want:
         res["line_text"] = all(" ".join((a.get("lineText") or "").split()) == want and kept[a["sizeId"]].get("lineText") == want
                                for a in flat if a["sizeId"] in sizes)
+    relaid = (case.get("expect") or {}).get("relayout")
+    if relaid:  # a layered master: these sizes re-laid, every layer one of the stack's, each box on the size
+        ids = {x["id"] for x in case["stack"]["layers"]}
+
+        def laid(p: dict) -> bool:
+            r = p.get("relayout") or {}
+            W, H = sizes[p["sizeId"]]["delivery"]["width"], sizes[p["sizeId"]]["delivery"]["height"]
+            return (p["method"] == "relayout" and set(r.get("layers") or {}) <= ids
+                    and all(0 <= v["box"]["x"] + v["box"]["w"] / 2 <= W and 0 <= v["box"]["y"] + v["box"]["h"] / 2 <= H
+                            for v in (r.get("layers") or {}).values() if v.get("box")))
+        res["relayout"] = all(laid(kept[s]) for s in relaid if s in kept)
+        small = (case.get("expect") or {}).get("small") or {}
+        res["small_flagged"] = all(set(want) <= set((kept[s].get("relayout") or {}).get("small") or []) and "too small" in kept[s]["words"]
+                                   for s, want in small.items() if s in kept)
     has_line = bool(((case.get("copy") or {}).get("line") or "").strip())
     res["honest"] = all(has_line or p.get("lineText") or sizeplan.honest_words(p["words"], False) == p["words"]
                         or sizeplan.NO_LINE in p["words"] for p in kept.values())

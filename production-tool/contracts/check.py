@@ -46,10 +46,12 @@ def link_problem(link: dict, kinds_of_board: dict) -> str | None:
     return f"no link rule lets a {fk} feed a {tk} as {role}"
 
 
-def document_rules(doc: dict) -> list[str]:
+def document_rules(doc: dict, layers: bool = True) -> list[str]:
     problems = []
     if not isinstance(doc, dict):
         return problems
+    if layers:
+        problems += layer_rules(doc)
     for name, value in doc.items():
         if not isinstance(value, dict) or name in ("project", "upstream"):
             continue
@@ -118,6 +120,41 @@ def timeline_rules(doc: dict) -> list[str]:
         for (_, end, a), (start, _, b) in zip(v1, v1[1:]):
             if start < end - 1e-3:
                 problems.append(f"videos[{vid}].timeline: {b} starts inside {a} (V1 never overlaps)")
+    return problems
+
+
+def layer_stack_rules(doc: dict) -> list[str]:
+    """Layer stacks (features/delayering.clan): each map's keys are ids (document_rules), and layer_rules."""
+    return document_rules(doc, layers=False) + layer_rules(doc)
+
+
+def layer_rules(doc: dict) -> list[str]:
+    """Every layer's stack is there, a stack holds 25 layers at most (the background and 24) and no two of its layers
+    share a rank. In a document, every stack an owner names (Frame.stack_id, format_set.master.stack_id, Size.placed)
+    is there too."""
+    problems = []
+    stacks = doc.get("layer_stacks") or {}
+    seen: dict[str, dict[str, str]] = {}
+    for lid, layer in (doc.get("stack_layers") or {}).items():
+        sid = layer.get("stack_id")
+        if sid not in stacks:
+            problems.append(f"stack_layers[{lid}]: its stack {sid} is not in the document")
+            continue
+        ranks = seen.setdefault(sid, {})
+        if layer.get("rank") in ranks:
+            problems.append(f"stack_layers[{lid}]: rank {layer['rank']} is also {ranks[layer['rank']]}'s")
+        ranks[layer.get("rank")] = lid
+    for sid, ranks in seen.items():
+        if len(ranks) > 25:
+            problems.append(f"layer_stacks[{sid}]: {len(ranks)} layers, over the 25 a stack holds")
+    named = [(f"frames[{k}]", f.get("stack_id")) for k, f in (doc.get("frames") or {}).items() if isinstance(f, dict)]
+    named += [(f"format_sets[{k}].master", (f.get("master") or {}).get("stack_id")) for k, f in (doc.get("format_sets") or {}).items()
+              if isinstance(f, dict)]
+    named += [(f"sizes[{k}].placed", (z.get("placed") or {}).get("stack_id")) for k, z in (doc.get("sizes") or {}).items()
+              if isinstance(z, dict)]
+    for where, sid in named:
+        if sid and sid not in stacks:
+            problems.append(f"{where}: its stack {sid} is not in the document")
     return problems
 
 
@@ -218,6 +255,10 @@ CASES = [
     ("examples/director.*.json", "director.schema.json", "", None),
     ("examples/customdata.*.json", "customdata.schema.json", "", None),
     ("examples/document*.json", "document.schema.json", "", document_rules),
+    ("examples/layer-stack.*.json", "layer-stack.schema.json", "", layer_stack_rules),
+    ("examples/layer-placement.*.json", "layer-stack.schema.json", "#/$defs/placement", None),
+    ("examples/delayer-input.*.json", "layer-stack.schema.json", "#/$defs/delayerInput", None),
+    ("examples/delayer-result.*.json", "layer-stack.schema.json", "#/$defs/delayerResult", None),
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
@@ -236,6 +277,9 @@ INVALID_TARGETS = {
     "question": ("common.schema.json", "#/$defs/question", None),
     "director": ("director.schema.json", "", None),
     "config": ("config.schema.json", "", None),
+    "layer-stack": ("layer-stack.schema.json", "", layer_stack_rules),
+    "layer-placement": ("layer-stack.schema.json", "#/$defs/placement", None),
+    "delayer-input": ("layer-stack.schema.json", "#/$defs/delayerInput", None),
 }
 
 failures = 0

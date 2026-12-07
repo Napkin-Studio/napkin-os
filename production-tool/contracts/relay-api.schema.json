@@ -154,7 +154,7 @@
     },
     "JobRequest": {
       "type": "object",
-      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan).",
+      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan).",
       "properties": {
         "contractVersion": {
           "$ref": "common.schema.json#/$defs/contractVersion"
@@ -756,6 +756,48 @@
         {
           "if": {
             "properties": {
+              "op": {
+                "const": "delayer"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "delayer"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "required": [
+                  "delayer"
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "delayer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
               "input": {
                 "anyOf": [
                   {
@@ -1278,7 +1320,7 @@
         },
         "resize": {
           "type": "object",
-          "description": "resize (Make all sizes; features/campaign-formats.clan): one size of a format set, made from the master's clean plate (input.image: the picture with no type and no logo). method crop and layout are free: the relay crops (subject-aware: the crop keeps every protected box, as much of the safe area as the shape allows), scales to the preview and draws the type layers itself; no provider, no spend, not counted in a quota. extend and regenerate run on the op's models (phase 4): extend an Ideogram 4.5 mask on the relay's padded canvas of the master, regenerate Gemini 3 Pro with the master as @master at the nearest ratio (and, when input.refs carries a named picture's other views, up to 4 of them as tagged references so a character stays itself; extend and crop ignore input.refs; added 2026-10-16, features/resize-selection.clan); both cropped to the exact shape. reedit, reframe and nearest answer capability_missing. Never carries words for a model: layers are drawn by the relay.",
+          "description": "resize (Make all sizes; features/campaign-formats.clan): one size of a format set, made from the master's clean plate (input.image: the picture with no type and no logo). method crop and layout are free: the relay crops (subject-aware: the crop keeps every protected box, as much of the safe area as the shape allows), scales to the preview and draws the type layers itself; no provider, no spend, not counted in a quota. extend and regenerate run on the op's models (phase 4): extend an Ideogram 4.5 mask on the relay's padded canvas of the master, regenerate Gemini 3 Pro with the master as @master at the nearest ratio (and, when input.refs carries a named picture's other views, up to 4 of them as tagged references so a character stays itself; extend and crop ignore input.refs; added 2026-10-16, features/resize-selection.clan); both cropped to the exact shape. relayout (features/delayering.clan, phase 2c) is free: the relay composes the master's layer stack (stack) as the size places it (placed), on the size's own background, and draws the type layers; a redrawn background is its own paid resize (source background) before it. reedit, reframe and nearest answer capability_missing. Never carries words for a model: layers are drawn by the relay.",
           "properties": {
             "method": {
               "$ref": "common.schema.json#/$defs/sizeMethod"
@@ -1314,8 +1356,8 @@
               "description": "regenerate: another size of the same ad, already made (the clean plate of the nearest-shaped extend or regenerate size of the set), sent as @sibling so the new picture matches its colour, light and style. For the look only. extend and crop ignore it. Added 2026-11-03 (art-director, additive)."
             },
             "source": {
-              "enum": ["picture", "sketch"],
-              "description": "regenerate: what input.image is. sketch (a scamp: a Drawing or a sketch area's picture; features/resize-selection.clan) is drawn as a finished picture at the shape, the sketch as its layout. Absent: picture. Added 2026-10-16 (additive)."
+              "enum": ["picture", "sketch", "background"],
+              "description": "regenerate: what input.image is. sketch (a scamp: a Drawing or a sketch area's picture; features/resize-selection.clan) is drawn as a finished picture at the shape, the sketch as its layout. background (features/delayering.clan, phase 2c): the background layer of a split master, redrawn at the shape with no objects, no people, no words and no shadows of objects that are not there (a relaid size's own background). Absent: picture. Added 2026-10-16 (additive); background added 2026-12-06 (additive)."
             },
             "panel": {
               "$ref": "common.schema.json#/$defs/region",
@@ -1395,6 +1437,14 @@
             "product": {
               "$ref": "common.schema.json#/$defs/productPlace",
               "description": "regenerate: where the size planner put the product; said to the model in the relay's fixed words."
+            },
+            "stack": {
+              "$ref": "layer-stack.schema.json#/$defs/wireStack",
+              "description": "The master's layer stack (features/delayering.clan, phase 2c). step plan: the planner reads its layers (names, kinds, boxes, which are text, their words; assets may be left out) and may plan relayout for a size that lists it. method relayout: what the relay composes, each layer's asset included. Added 2026-12-06 (additive)."
+            },
+            "placed": {
+              "$ref": "layer-stack.schema.json#/$defs/placement",
+              "description": "method relayout: how this size shows the stack (Size.placed: a person's boxes over the plan's; a layer left out goes by the rule) and its own background (placement.background, the plate of the paid background resize; absent: the background layer covers the size). Added 2026-12-06 (additive)."
             }
           },
           "required": [
@@ -1410,6 +1460,17 @@
           "else": {
             "required": ["method"]
           },
+          "allOf": [
+            {
+              "if": {
+                "properties": { "method": { "const": "relayout" } },
+                "required": ["method"]
+              },
+              "then": {
+                "required": ["stack"]
+              }
+            }
+          ],
           "additionalProperties": false
         },
         "cutdown": {
@@ -1795,6 +1856,10 @@
           ],
           "additionalProperties": false
         },
+        "delayer": {
+          "$ref": "layer-stack.schema.json#/$defs/delayerInput",
+          "description": "delayer (features/delayering.clan): split (the paid Runway call on a picture this agency holds, by its hash) or read (the free Claude step that names a split job's layers). Added 2026-12-06 (additive)."
+        },
         "document": {
           "type": "object",
           "description": "read: the file Nell reads (application/pdf or text/plain).",
@@ -2024,8 +2089,10 @@
                   "scene": { "type": "string", "maxLength": 600 },
                   "words": { "type": "string", "minLength": 1, "maxLength": 600 },
                   "lineText": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The size's own line, set only when the person's words on this one size (Redo with words) asked for words on it; the web writes it as the size's line text (layers.line.text) and our type engine lays it in the plan's line box, never the image model. Added 2026-12-06 (additive, features/art-director.clan)." },
+                  "legalOff": { "type": "boolean", "description": "true: the plan leaves the set's legal off this size (unreadable at its distance or shape); the web does not lay it unless a person writes it on this size. Added 2026-12-07 (additive)." },
                   "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
-                  "product": { "$ref": "common.schema.json#/$defs/productPlace" }
+                  "product": { "$ref": "common.schema.json#/$defs/productPlace" },
+                  "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout: which layers show, each one's box in the size's delivery pixels, the background's method and the text layers too small to read here (features/delayering.clan, owner Q3 2026-12-06). Added 2026-12-06 (additive)." }
                 },
                 "required": ["sizeId", "method", "words"],
                 "additionalProperties": false
@@ -2474,6 +2541,10 @@
             "words"
           ],
           "additionalProperties": false
+        },
+        "layers": {
+          "$ref": "layer-stack.schema.json#/$defs/delayerResult",
+          "description": "delayer: the layers a split landed (bottom first, the background at z 0, each a PNG we hold, boxes in the source picture's pixels), and after the read step their names, kinds and words (read, read_by). outputs carries the same layers' assetRefs, bottom first. Added 2026-12-06 (additive, features/delayering.clan)."
         },
         "excerpt": {
           "type": "object",

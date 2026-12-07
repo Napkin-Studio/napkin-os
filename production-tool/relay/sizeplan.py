@@ -17,8 +17,9 @@ the method goes, boxes are clamped into the safe area, and scene words that ask 
 (formats.scene_clause). Claude writes scene words only; formats.py wraps them in its fixed rules.
 
 Owner, UAT 2026-12-06 (a finished poster came back with every size wrong): the planner runs on Claude Opus 5.5 at effort
-medium (PLAN_MODEL, PLAN_EFFORT; config.json director.sizePlanModel and director.sizePlanEffort override them), in one
-call per chunk of MAX_SIZES sizes that stays inside PLAN_S (scripts/size_plan_try.py measures it). It reads the poster's
+medium (PLAN_MODEL, PLAN_EFFORT; config.json director.sizePlanModel and director.sizePlanEffort override them). Since UAT
+2026-12-07 each size of a job (the web sends MAX_SIZES a job) is its own call, the calls together in threads, each until
+the request's deadline less SETTLE_S (scripts/size_plan_try.py measures it). It reads the poster's
 own words (masterCopy: the headline, supporting copy and legal of a master that is a finished design), which the web lays
 with our type engine when the set has no words yet; and it weighs each model's real limits (MODEL_NOTES) and the share
 the crop takes off, instead of defaulting to the one model we have checked. No look-and-fix loop: one plan, one draw.
@@ -35,6 +36,21 @@ B. The planner sees what is linked to the set: the brief's whole spine (brief.py
 C. Each image model allowed in the job comes with its card from contracts/image-model-guide.json (modelGuide, only the
    job's models), and the playbook (model_playbook.v1) is part of the system prompt, so Claude writes the scene in the
    chosen model's own way; formats.regenerate_prompt may wrap a model's redraw in its own words.
+
+Owner, 2026-12-06 (Q3, features/delayering.clan phase 2c): when the master has been split into layers, the request carries
+its stack (input.resize.stack) and a size may list relayout. Claude decides per size whether it is re-laid from the
+layers or redrawn, saying why in its words (size_plan.v5). For a relayout it places each layer in 0-1 of the size; the
+relay keeps each layer's own shape (fitted, centred, in the box), turns the boxes into the size's delivery pixels (the
+space Size.placed uses), keeps the background's method to one the agency can run (cover, else a redraw or an extend of
+the background layer alone, on a model of the sheet's) and adds to Claude's flags every lettering layer the rule finds
+under the guide's least cap height (relayout.small_text), saying so in the words. With Claude off or failing, the rules
+re-lay every size that lists relayout: the stack fitted whole, the background covering (layercompose's rule).
+
+UAT 2026-12-07, round 2 (a 96-sheet's one-size plan timed out at about 50 s): the answer is compact. The layers a size
+takes off are a list of ids (relayout.hide), the plan's words at most 40 words, no rationale asked for, and the models
+are weighed only for a size or a background that is redrawn; each layer carries its own aspect so the boxes need no
+arithmetic. The input is trimmed: the master at MASTER_PX 640, a model's about only once (on its card when it has one).
+The calls' room is the request's own (the Lambda's remaining time, handler.py), never a fixed 52 s.
 """
 
 from __future__ import annotations
@@ -50,11 +66,12 @@ import brief as briefs
 import job_context
 import model_cards
 import pictures as linked_pictures
+import relayout
 import sizeguide
 
 log = logging.getLogger("relay.sizeplan")
 
-PROMPT_VERSION = "size_plan.v4"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
+PROMPT_VERSION = "size_plan.v5"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
 PURPOSE = "size_plan"
 PROMPTS = Path(__file__).parent / "prompts"
 SKILL_VERSION = "size_skill.v1"  # the craft skill the planner applies to every size (features/art-director.clan, 2026-12-06)
@@ -78,7 +95,12 @@ PLANNER_WORDS = {"opus": "Opus 5.5", "fable": "Fable 5.2"}
 # A failed Fable call falls back to Opus only with at least this much of the Lambda's room left (an Opus plan of two sizes
 # took 19-30 s); with less, the sizes go to the rules, said plainly.
 FALLBACK_MIN_S = 20.0
-PLAN_MAX_TOKENS = 16000
+# One size a call (UAT 2026-12-07: two sizes with the layer stack took 35.7-45 s a call, one timed out at 45 s): the answer
+# for one size is a few hundred tokens after medium thinking. Measured with scripts/size_plan_try.py --stack on the
+# Kestrel poster split into layers (probe B; Opus 5.5 medium, Bedrock eu-west-1, 2026-12-07): before the compact answer a
+# 96-sheet took 2,384 output tokens with its thinking (32.7 s) and a 728x90 2,610 (38.3 s); after it 1,731 (25.5 s) and
+# 1,394 (20.2 s). 4000 leaves room for a stack of 13 layers and stops a runaway answer before it outruns the request.
+PLAN_MAX_TOKENS = 4000
 # Sizes per plan job: the web sends each channel in chunks of this many, in parallel (web PLAN_CHUNK). Measured on Opus
 # 5.5 at medium with scripts/size_plan_try.py (2026-12-06, Bedrock eu-west-1): a finished poster took 19-24 s for one
 # size, 22-30 s for two, 33-43 s for three and 44-70 s for six, against PLAN_S 45; a photograph 14-21 s for one or two,
@@ -86,8 +108,16 @@ PLAN_MAX_TOKENS = 16000
 MAX_SIZES = 2
 JOB_MAX = 6           # what one plan job may carry (relay-api input.resize.sizes maxItems): an older web sent six
 PLAN_S = 45.0         # one try of up to this, inside the relay Lambda's 60 s
-ROOM_S = 52.0
-MASTER_PX = 768       # the master's longer side as Claude sees it: enough to place a subject and a product
+ROOM_S = 52.0         # the room with no request room given (the local server, the tests): the 60 s Lambda's
+# Owner, UAT 2026-12-07 (size_plan took 35.7 s, 44.0 s and 45.0 s a call; one hit APITimeoutError and its size fell to the
+# rules): each size of a job is planned in its own call, the calls run together in threads inside the plan step, and every
+# call has until the request's deadline (the service's request clock: the Lambda's own remaining time, else ROOM_S from the
+# plan's start) less SETTLE_S for
+# the relay to settle and save the plan. A size whose call still fails gets the rules, saying why; the others keep
+# Claude's plan. Never fewer than MIN_CALL_S a call (a deadline already gone fails at once, plainly).
+SETTLE_S = 3.0
+MIN_CALL_S = 5.0
+MASTER_PX = 640       # the master's longer side as Claude sees it: enough to place a subject, a product and the layers
 # The reference pictures linked to the set, for Claude to look at besides the master (decision B): at most PICTURES_MAX,
 # each at most PICTURE_PX on its longer side (about 350 input tokens each, so four add about 1,400 to a call of 6-18k:
 # a few hundred milliseconds of reading against 19-30 s of thinking and writing, so a call keeps two sizes).
@@ -96,6 +126,7 @@ PICTURE_PX = 512
 PICTURES_BUDGET_S = 6.0  # fetched together (pictures.py), within the cards' budget
 WORDS_MAX = 600
 SCENE_MAX = 600
+LAYER_WORDS_MAX = 160  # a lettering layer's words as the planner reads them (the small print need not ride whole)
 # What the model may answer is looser than what the relay keeps (an answer over a limit is a whole second call, about as
 # long as the first, on Opus at medium): the relay cuts words at a sentence within WORDS_MAX (fit_words).
 ANSWER_MAX = 1200
@@ -151,7 +182,14 @@ METHOD_WORDS = {
     "layout": "The master sits in a panel on the brand colour, with the type beside it.",
     "extend": "The master is kept exactly and new picture is drawn round its edges to fill the shape.",
     "regenerate": "The scene is drawn again at this shape from the master, so nothing important is cut off.",
+    "relayout": "Re-laid from the master's layers: each kept exactly and fitted whole in the size, on the master's background "
+                "scaled to cover it.",
 }
+BACKGROUNDS = ("cover", "regenerate", "extend", "plain")
+# A relaid size's plain background (UAT 2026-12-07: a 728x90 planned on "a plain cream background" showed the kitchen,
+# because cover was the only free choice): one flat colour, free, the master's background layer hidden on the size.
+_HEX = re.compile(r"\A#[0-9A-Fa-f]{6}\Z")
+SMALL_SAID = "The {name} is too small to read on this size; set it as type or hide it."
 
 
 def output_schema() -> dict:
@@ -173,7 +211,7 @@ def output_schema() -> dict:
                 "type": "object",
                 "properties": {
                     "sizeId": {"type": "string"},
-                    "method": {"enum": ["crop", "layout", "extend", "regenerate"]},
+                    "method": {"enum": ["crop", "layout", "extend", "regenerate", "relayout"]},
                     "model": {"type": "string", "maxLength": 120},
                     "scene": {"type": "string", "maxLength": ANSWER_MAX},
                     "line": box,
@@ -183,6 +221,21 @@ def output_schema() -> dict:
                                 "required": ["anchor", "scale"], "additionalProperties": False},
                     "words": {"type": "string", "maxLength": ANSWER_MAX},
                     "lineText": {"type": "string", "maxLength": LINE_TEXT_MAX},
+                    # the set's legal left off this size (UAT 2026-12-07: a 96-sheet planned without its small print had it laid)
+                    "legalOff": {"type": "boolean"},
+                    # method relayout (size_plan.v5): where each layer goes in 0-1 of the size, the background, the lettering too small
+                    "relayout": {"type": "object", "properties": {
+                        "layers": {"type": "array", "maxItems": 25, "items": {"type": "object", "properties": {
+                            "layer": {"type": "string", "maxLength": 40},
+                            **{k: {"type": "number", "minimum": -1, "maximum": 2} for k in "xywh"},
+                            "hidden": {"type": "boolean"}}, "required": ["layer"], "additionalProperties": False}},
+                        # the layers taken off this size, by id (compact: UAT 2026-12-07, round 2)
+                        "hide": {"type": "array", "maxItems": 25, "items": {"type": "string", "maxLength": 40}},
+                        "background": {"type": "object", "properties": {"method": {"enum": list(BACKGROUNDS)}, "scene": words,
+                                                                         "colour": {"type": "string", "maxLength": 7}},
+                                       "required": ["method"], "additionalProperties": False},
+                        "small": {"type": "array", "maxItems": 24, "items": {"type": "string", "maxLength": 40}},
+                    }, "required": ["layers", "background"], "additionalProperties": False},
                 },
                 "required": ["sizeId", "method", "words"],
                 "additionalProperties": False}},
@@ -237,18 +290,109 @@ def fit(model_ratios: list[str], delivery: dict) -> dict | None:
 
 
 def rules_plan(size: dict, models: dict[str, list[str]], note: str | None = None, ratios: dict[str, list[str]] | None = None,
-               has_line: bool = True) -> dict:
+               has_line: bool = True, stack: dict | None = None) -> dict:
     """The rules for one size: the rule's method (regenerate for a new size), the house layout (no boxes), and for a paid
     method the sheet's first model for it: Gemini 3 Pro for a redraw (owner, 2026-12-06: quality first, never a model
     picked by its ratios alone; Claude picks per size when it plans). `ratios` is kept for the callers' shape."""
-    method = size["rule"] if size["rule"] in size["methods"] else size["methods"][0]
+    method = rule_method(size, stack)
     out = {"sizeId": size["sizeId"], "method": method,
            "words": f"{METHOD_WORDS.get(method, 'Made by the house rules for this shape.')} "
                     f"{'The line and the logo are set' if has_line else 'The logo is set'} by the house layout for this "
                     f"shape.{'' if has_line else ' ' + NO_LINE}{(' ' + note) if note else ''}"[:WORDS_MAX]}
     if method in PAID and models.get(method):
         out["model"] = models[method][0]
+    if method == "relayout":  # the stack fitted whole, the background covering (layercompose's rule)
+        out["relayout"], said = settle_relayout(size, None, stack, models, out["words"])
+        if said:
+            out["words"] = f"{fit_words(out['words'], WORDS_MAX - len(' '.join(said)) - 1)} {' '.join(said)}"
     return out
+
+
+def rule_method(size: dict, stack: dict | None) -> str:
+    """The rule's method for a size: its own, else the first it can run; relayout only with a stack to lay out."""
+    can = [m for m in size["methods"] if m != "relayout" or stack]
+    if size["rule"] in can:
+        return size["rule"]
+    return can[0] if can else "crop"
+
+
+def _fitted(layer_box: dict, x: float, y: float, w: float, h: float) -> dict:
+    """The layer's own shape, as large as fits in the box (x, y, w, h), centred: a layer is never stretched."""
+    k = min(w / layer_box["w"], h / layer_box["h"])
+    fw, fh = layer_box["w"] * k, layer_box["h"] * k
+    return {"x": round(x + (w - fw) / 2, 2), "y": round(y + (h - fh) / 2, 2), "w": round(fw, 2), "h": round(fh, 2)}
+
+
+def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models: dict[str, list[str]], words: str,
+                    ) -> tuple[dict, list[str]]:
+    """Claude's relayout of one size made safe (or the rule's, with no answer): each placed layer is one of the stack's,
+    never the background, fitted in its box at its own shape and turned into the size's delivery pixels, its middle kept
+    on the size; the background's method one the agency can run (extend only where it reaches the shape); the lettering
+    too small here, Claude's and the rule's (relayout.small_text). Returns (relayoutPlan, sentences to add to the words)."""
+    W, H = int(size["delivery"]["width"]), int(size["delivery"]["height"])
+    by_id = {x["id"]: x for x in relayout.layers_of(stack or {})}
+    placed: dict = {}
+    for lid in ((answer or {}).get("hide") or [])[:25]:
+        layer = by_id.get(lid) if isinstance(lid, str) else None
+        if layer and layer["kind"] != "background":
+            placed[layer["id"]] = {"hidden": True}
+    for item in ((answer or {}).get("layers") or [])[:25]:
+        if not isinstance(item, dict):
+            continue
+        layer = by_id.get(item.get("layer"))
+        if not layer or layer["kind"] == "background" or layer["id"] in placed:
+            continue
+        if item.get("hidden") is True:
+            placed[layer["id"]] = {"hidden": True}
+            continue
+        try:
+            x, y, w, h = (float(item[k]) for k in "xywh")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if w < 0.005 or h < 0.005 or layer["box"]["w"] <= 0 or layer["box"]["h"] <= 0:
+            continue
+        box = _fitted(layer["box"], x * W, y * H, w * W, h * H)
+        cx = min(max(box["x"] + box["w"] / 2, 0), W)
+        cy = min(max(box["y"] + box["h"] / 2, 0), H)
+        box["x"], box["y"] = round(cx - box["w"] / 2, 2), round(cy - box["h"] / 2, 2)
+        placed[layer["id"]] = {"box": box}
+    bg = (answer or {}).get("background") or {}
+    method = bg.get("method") if bg.get("method") in BACKGROUNDS else "cover"
+    sw, sh = int((stack or {}).get("w") or 1), int((stack or {}).get("h") or 1)
+    if method == "extend" and (not models.get("extend") or not _extend_reaches(sw, sh, W, H)):
+        method = "regenerate"
+    if method in PAID and not models.get(method):
+        method = "cover"
+    if method == "plain" and not _HEX.match(str(bg.get("colour") or "")):
+        method = "cover"  # a plain background with no colour to lay: the rule's
+    background: dict = {"method": method}
+    if method == "plain":
+        background["colour"] = str(bg["colour"]).upper()
+        for x in by_id.values():  # the master's background is not drawn under the plain colour
+            if x["kind"] == "background" and x["id"] not in placed and len(placed) < 24:
+                placed[x["id"]] = {"hidden": True}
+    if method in PAID:
+        import formats
+        scene = formats.scene_clause(bg.get("scene"))
+        if scene:
+            background["scene"] = scene[:SCENE_MAX]
+    cap_min = (sizeguide.for_size(size) or {}).get("lineCapMin", 0)
+    shown = {k: v for k, v in by_id.items() if v["kind"] == "text" and v["visible"] and not (placed.get(k) or {}).get("hidden")}
+    small = [x for x in dict.fromkeys((answer or {}).get("small") or []) if x in shown]
+    if stack:
+        small += [x for x in relayout.small_text(stack, {"layers": placed}, {"w": W, "h": H}, cap_min) if x not in small]
+    out: dict = {"layers": placed, "background": background}
+    said: list[str] = []
+    if small:
+        out["small"] = small[:24]
+        if "too small" not in (words or "").lower():
+            said.append(SMALL_SAID.format(name=by_id[small[0]]["name"].lower() if len(small) == 1 else "lettering"))
+    return out, said
+
+
+def _extend_reaches(mw: int, mh: int, aw: int, ah: int) -> bool:
+    import formats
+    return formats.extend_fits(mw, mh, aw, ah)
 
 
 # A plan's words that say a line is set: never true when the size has no line to set (UAT 2026-12-06: "Add text ... in
@@ -344,7 +488,7 @@ def master_copy(answer: dict) -> dict | None:
 
 
 def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios: dict[str, list[str]] | None = None,
-           copy: dict | None = None, notes: dict | None = None) -> list[dict]:
+           copy: dict | None = None, notes: dict | None = None, stack: dict | None = None) -> list[dict]:
     """The planner's answer made safe for every size asked for, in their order: one the answer left out gets the rules.
     A redraw keeps the model Claude picked when the sheet has it for the method (no ratio rule moves it). `notes`: the
     person's words on one size ({sizeId, words}), the only size that may get its own line text."""
@@ -356,17 +500,21 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
     for size in sizes:
         a = given.get(size["sizeId"])
         if not a or not str(a.get("words") or "").strip():
-            out.append(rules_plan(size, models, ratios=ratios, has_line=set_line))
+            out.append(rules_plan(size, models, ratios=ratios, has_line=set_line, stack=stack))
             continue
-        method = a.get("method") if a.get("method") in size["methods"] else rules_plan(size, models)["method"]
+        method = a.get("method") if a.get("method") in size["methods"] else rule_method(size, stack)
+        if method == "relayout" and not stack:
+            method = rule_method(size, None)  # nothing to lay out: the rule's other method
         if method in PAID and not models.get(method) and method != size["rule"]:
-            method = rules_plan(size, models)["method"]  # a paid method the agency has no model for: the rule's
+            method = rule_method(size, stack)  # a paid method the agency has no model for: the rule's
         asked = (notes or {}).get("words") if (notes or {}).get("sizeId") == size["sizeId"] else None
         text = line_text(a.get("lineText"), asked)
         words = honest_words(fit_words(a["words"]), set_line or bool(text))
         plan: dict = {"sizeId": size["sizeId"], "method": method, "words": words}
         if text:
             plan["lineText"] = text
+        if a.get("legalOff") is True and ((copy or {}).get("legal") or (master_copy(answer) or {}).get("legal")):
+            plan["legalOff"] = True  # the plan left the set's legal off this size: the web does not lay it
         if method in PAID:
             allowed = models.get(method) or []
             if a.get("model") in allowed:
@@ -376,6 +524,16 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
             scene = formats.scene_clause(a.get("scene"))
             if scene:
                 plan["scene"] = scene[:SCENE_MAX]
+        if method == "relayout":
+            plan["relayout"], said_small = settle_relayout(size, a.get("relayout") if isinstance(a.get("relayout"), dict) else None,
+                                                           stack, models, plan["words"])
+            bg = plan["relayout"]["background"]["method"]
+            if bg in PAID:  # the background's redraw runs on Claude's pick when the sheet has it for that method
+                allowed = models.get(bg) or []
+                plan["model"] = a["model"] if a.get("model") in allowed else allowed[0]
+            if said_small:
+                extra = " ".join(said_small)
+                plan["words"] = f"{fit_words(plan['words'], WORDS_MAX - len(extra) - 1)} {extra}"
         boxes = {k: b for k in ("line", "logo") if (b := clamp_box(a.get(k), size.get("safe")))}
         # The size's guide (sizeguide.py): boxes grown to what reads at its distance; what cannot be met is said.
         boxes, said = guide_notes(size, sizeguide.for_size(size), boxes,
@@ -387,7 +545,7 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
         if boxes:
             plan["boxes"] = boxes
         p = a.get("product")
-        if isinstance(p, dict) and p.get("anchor") in ANCHORS and isinstance(p.get("scale"), (int, float)):
+        if method != "relayout" and isinstance(p, dict) and p.get("anchor") in ANCHORS and isinstance(p.get("scale"), (int, float)):
             plan["product"] = {"anchor": p["anchor"], "scale": round(min(1.0, max(0.05, float(p["scale"]))), 3)}
         out.append(plan)
     return out
@@ -396,7 +554,7 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
 def model_offer(model: str, model_ratios: list[str], delivery: dict) -> dict:
     """One model as the planner is offered it for one size: what we know of it, and how it would draw this size."""
     out: dict = {"model": model}
-    if MODEL_NOTES.get(model):
+    if MODEL_NOTES.get(model) and not card_for(model):  # a card carries its about (modelGuide): said once
         out["about"] = MODEL_NOTES[model]
     f = fit(model_ratios, delivery)
     if f:
@@ -419,7 +577,7 @@ class PassthroughPlanner:
         line = ((rz.get("copy") or {}).get("line") or "").strip()
         out = []
         for s in rz["sizes"]:
-            plan = rules_plan(s, models or {}, note, ratios, bool(line))
+            plan = rules_plan(s, models or {}, note, ratios, bool(line), rz.get("stack"))
             _, said = guide_notes(s, sizeguide.for_size(s), {}, line)  # a line over this size's budget is said
             if said:
                 extra = " ".join(said)
@@ -496,12 +654,14 @@ class SizePlanner:
                                    for b in rz.get("protect") or [] if b.get("w") and b.get("h")]},
             "sizes": [{**{k: v for k, v in s.items() if k != "rule"}, "rule": s["rule"],
                        "models": {m: [model_offer(x, (ratios or {}).get(x, []), s["delivery"]) for x in models.get(m, [])]
-                                  for m in s["methods"] if m in PAID},
+                                  for m in _offered(s, rz.get("stack"))},
                        # only this job's sizes' entries (the guide stays small enough for the call)
                        **({"guide": g} if (g := sizeguide.for_size(s)) else {})} for s in rz["sizes"]],
         }
         if pictures:
             payload["pictures"] = pictures
+        if rz.get("stack"):  # the master's layers (size_plan.v5; features/delayering.clan): Claude may re-lay a size from them
+            payload["layers"] = layers_payload(rz["stack"])
         # The cards of the models this job may pick (decision C), once each: never the whole guide.
         offered = [x for s in payload["sizes"] for opts in s["models"].values() for x in (o["model"] for o in opts)]
         guide = {m: c for m in dict.fromkeys(offered) if (c := card_for(m))}
@@ -520,12 +680,12 @@ class SizePlanner:
         return payload, images
 
     def _call(self, req: dict, payload: dict, images: list[dict], route: dict, room_s: float) -> tuple[dict, dict]:
-        """One plan call on `route`: the answer, and what it spent. A failure carries what it spent (e.usage)."""
-        from cutdowns import plan_port
+        """One plan call on `route`, with a timeout of `room_s` (never less than MIN_CALL_S): the answer, and what it
+        spent. A failure carries what it spent (e.usage)."""
         from director.model import Usage
 
         usage = Usage()
-        port = plan_port(self.port, room_s)
+        port = call_port(self.port, room_s)
         try:
             answer = port.call(PURPOSE, self.system, payload, self.schema, usage=usage,
                                attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
@@ -538,60 +698,176 @@ class SizePlanner:
             raise
         return answer, {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
 
+    def _one(self, req: dict, payload: dict, images: list[dict], route: dict, director: dict | None, deadline: float) -> dict:
+        """One size's call, inside the shared deadline: {answer, spend, used, note} or {error, spend, note}. A Fable call
+        that fails is made again on Opus when FALLBACK_MIN_S is left before the deadline. Never raises."""
+        spend: list[tuple[dict, str]] = []
+        left = deadline - self.clock() - SETTLE_S
+        try:
+            answer, spent = self._call(req, payload, images, route, left)
+            spend.append((spent, route["model"]))
+            return {"answer": answer, "spend": spend, "used": route, "note": None}
+        except Exception as e:
+            spend.append((getattr(e, "usage", None) or {}, route["model"]))
+            first = e
+        left = deadline - self.clock() - SETTLE_S
+        if route["planner"] != "fable" or left < FALLBACK_MIN_S:
+            note = (f"{PLANNER_WORDS['fable']} could not answer ({type(first).__name__}), so this size is made by the house "
+                    "rules." if route["planner"] == "fable" else
+                    f"Claude could not plan this size in time ({type(first).__name__}), so it is made by the house rules.")
+            return {"error": first, "spend": spend, "note": note}
+        used = planner_route("opus", director)
+        log.warning("size plan %s: Fable failed (%s); planning on Opus", req.get("jobId"), type(first).__name__)
+        try:
+            answer, spent = self._call(req, payload, images, used, left)
+        except Exception as e2:
+            spend.append((getattr(e2, "usage", None) or {}, used["model"]))
+            return {"error": e2, "spend": spend,
+                    "note": f"Neither {PLANNER_WORDS['fable']} nor {PLANNER_WORDS['opus']} could answer "
+                            f"({type(e2).__name__}), so this size is made by the house rules."}
+        spend.append((spent, used["model"]))
+        return {"answer": answer, "spend": spend, "used": used,
+                "note": f"Planned on {PLANNER_WORDS['opus']}: {PLANNER_WORDS['fable']} could not answer ({type(first).__name__})."}
+
     def plan(self, req: dict, fetch=None, models: dict[str, list[str]] | None = None, ratios: dict[str, list[str]] | None = None,
-             route: dict | None = None, director: dict | None = None) -> dict:
+             route: dict | None = None, director: dict | None = None, room_s: float | None = None) -> dict:
         """`route`: the planner the set asked for (planner_route); absent, this planner's own model and effort (Opus).
-        A Fable call that fails is made again on Opus (`director`'s Opus) when FALLBACK_MIN_S of the room is left, and
-        each size's words say so; with less, the failure is raised with what it spent (e.usage, e.spend) for the rules."""
+        `room_s`: what is left of the request's room (the service's request clock, from the Lambda's own remaining time);
+        absent, ROOM_S from now.
+        Each size is planned in its own call, the calls together in threads, all inside one deadline (UAT 2026-12-07).
+        A size whose call fails gets the rules, its words saying why; when every call fails, the failure is raised with
+        what was spent (e.usage, e.spend) and the words (e.planner_note) for the rules."""
+        import concurrent.futures as cf
+        import contextvars
+
         started = self.clock()
+        deadline = started + (ROOM_S if room_s is None else float(room_s))
         rz = req["input"]["resize"]
+        sizes_in = rz["sizes"]
         models = models or {}
         route = route or {"planner": "opus", "model": self.plan_model, "effort": self.effort, "headers": {}}
         payload, images = self.payload(req, fetch, models, ratios)
         t0 = self.clock()
-        spend: list[tuple[dict, str]] = []
-        note = None
-        used = route
-        try:
-            answer, spent = self._call(req, payload, images, route, ROOM_S - (t0 - started))
-        except Exception as e:
-            spend.append((getattr(e, "usage", None) or {}, route["model"]))
-            left = ROOM_S - (self.clock() - started)
-            if route["planner"] != "fable" or left < FALLBACK_MIN_S:
-                e.spend = spend
-                e.planner_note = (f"{PLANNER_WORDS['fable']} could not answer ({type(e).__name__}), so "
-                                  "this size is made by the house rules." if route["planner"] == "fable" else None)
-                raise
-            used = planner_route("opus", director)
-            note = f"Planned on {PLANNER_WORDS['opus']}: {PLANNER_WORDS['fable']} could not answer ({type(e).__name__})."
-            log.warning("size plan %s: Fable failed (%s); planning on Opus", req.get("jobId"), type(e).__name__)
+        jobs = [one_size(payload, i) for i in range(len(sizes_in))]
+        results: list[dict | None] = [None] * len(jobs)
+        if len(jobs) == 1:
+            results[0] = self._one(req, jobs[0], images, route, director, deadline)
+        else:
+            pool = cf.ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix="size-plan")
             try:
-                answer, spent = self._call(req, payload, images, used, left)
-            except Exception as e2:
-                spend.append((getattr(e2, "usage", None) or {}, used["model"]))
-                e2.spend = spend
-                e2.planner_note = (f"Neither {PLANNER_WORDS['fable']} nor {PLANNER_WORDS['opus']} could answer "
-                                   f"({type(e2).__name__}), so this size is made by the house rules.")
-                raise
-        spend.append((spent, used["model"]))
-        notes = {"sizeId": rz["sizes"][0]["sizeId"], "words": rz["notes"]} if rz.get("notes") and len(rz["sizes"]) == 1 else None
+                futures = {pool.submit(contextvars.copy_context().run, self._one, req, p, images, route, director, deadline): i
+                           for i, p in enumerate(jobs)}
+                done, _ = cf.wait(futures, timeout=max(0.0, deadline - self.clock()))
+                for f in done:
+                    results[futures[f]] = f.result()
+            finally:
+                pool.shutdown(wait=False)  # a call past the deadline is left to its own timeout, never waited on
+        late = TimeoutError("no answer before the deadline")
+        results = [r if r is not None else {"error": late, "spend": [],
+                                            "note": "Claude could not plan this size in time (TimeoutError), so it is made "
+                                                    "by the house rules."} for r in results]
+        spend = [x for r in results for x in r["spend"]]
+        if all("error" in r for r in results):
+            e = results[0]["error"]
+            e.spend = spend
+            e.planner_note = results[0]["note"]
+            raise e
+        notes = {"sizeId": sizes_in[0]["sizeId"], "words": rz["notes"]} if rz.get("notes") and len(sizes_in) == 1 else None
         has_master = (payload["master"].get("picture") == 1)
-        read = master_copy(answer) if has_master else None  # read off the picture, never guessed from the words alone
-        sizes = settle(rz["sizes"], {**answer, "masterCopy": answer.get("masterCopy") if has_master else None},
-                       models, ratios, rz.get("copy"), notes)
-        if note:
-            for p in sizes:
-                p["words"] = f"{fit_words(p['words'], WORDS_MAX - len(note) - 1)} {note}"
+        answers = [r.get("answer") or {} for r in results]
+        # The master's own words, read off the picture (never guessed from the words alone): the first size's that read them.
+        read = next((c for a in answers if has_master and (c := master_copy(a))), None)
+        set_copy = {"designed": True, **read} if read else None
+        line = bool(((rz.get("copy") or {}).get("line") or "").strip()) or bool(read)
+        sizes = []
+        for size, r, a in zip(sizes_in, results, answers):
+            if "error" in r:
+                log.warning("size plan %s: size %s fell to the rules (%s)", req.get("jobId"), size["sizeId"], type(r["error"]).__name__)
+                sizes.append(rules_plan(size, models, r["note"], ratios, line, rz.get("stack")))
+                continue
+            (p,) = settle([size], {**a, "masterCopy": set_copy}, models, ratios, rz.get("copy"), notes, rz.get("stack"))
+            if r["note"]:
+                p["words"] = f"{fit_words(p['words'], WORDS_MAX - len(r['note']) - 1)} {r['note']}"
+            sizes.append(p)
         total = {"input_tokens": sum(int(u.get("input_tokens") or 0) for u, _ in spend),
                  "output_tokens": sum(int(u.get("output_tokens") or 0) for u, _ in spend)}
+        used = next((r["used"] for r in results if r.get("used")), route)
+        said = next((r["note"] for r in results if r.get("note")), None)
+        rationale = " ".join(dict.fromkeys(str(a.get("rationale") or "").strip() for a in answers if a.get("rationale")))
         return {"sizes": sizes,
                 **({"masterCopy": read} if read else {}),
-                "rationale": ((f"{note} " if note else "") + (answer.get("rationale") or ""))[:2000],
-                "_planner": {"asked": route["planner"], "used": used["planner"], **({"note": note} if note else {})},
+                "rationale": ((f"{said} " if said else "") + rationale)[:2000],
+                "_planner": {"asked": route["planner"], "used": used["planner"], **({"note": said[:300]} if said else {})},
                 "_model": used["model"],
                 "_spend": spend,
                 "_latencyMs": round((self.clock() - t0) * 1000),
                 "_usage": total}
+
+
+def one_size(payload: dict, i: int) -> dict:
+    """The job's payload for its i-th size alone: that size, the cards of its own models, the person's words when they
+    are on it (they always are on the first size of a one-size job)."""
+    size = payload["sizes"][i]
+    out = {**payload, "sizes": [size]}
+    mine = {o["model"] for opts in size.get("models", {}).values() for o in opts}
+    if payload.get("modelGuide"):
+        guide = {m: c for m, c in payload["modelGuide"].items() if m in mine}
+        if guide:
+            out["modelGuide"] = guide
+        else:
+            out.pop("modelGuide")
+    if payload.get("notes") and payload["notes"].get("sizeId") != size.get("sizeId"):
+        out.pop("notes")
+    return out
+
+
+def call_port(port, room_s: float):
+    """The model port for one size's call: a timeout of `room_s` (never under MIN_CALL_S), no retry (a retry would run past
+    the deadline). A port with no timeout of its own (a test double) is used as it is."""
+    import copy
+
+    from director.model import AnthropicWire
+    base = getattr(port, "timeout", None)
+    if not isinstance(base, (int, float)):
+        return port
+    out = copy.copy(port)
+    out.timeout = max(MIN_CALL_S, float(room_s))
+    wire = getattr(port, "wire", None)
+    client = getattr(wire, "client", None)
+    if isinstance(wire, AnthropicWire) and client is not None and hasattr(client, "with_options"):
+        one = copy.copy(wire)
+        one.client = client.with_options(max_retries=0)
+        out.wire = one
+    return out
+
+
+def _offered(size: dict, stack: dict | None) -> list[str]:
+    """The paid methods a size is offered models for: its own, and for a relayout the background's redraw and extend."""
+    own = [m for m in size["methods"] if m in PAID]
+    return own + [m for m in PAID if stack and "relayout" in size["methods"] and m not in own]
+
+
+def layers_payload(stack: dict) -> list[dict]:
+    """The master's layers as Claude reads them, bottom first: id, name, kind, box in 0-1 of the master, and for lettering
+    its words and estimated cap height (a share of the master's height). Never a layer's pixels."""
+    w, h = float(stack.get("w") or 1), float(stack.get("h") or 1)
+    out = []
+    for x in sorted(stack.get("layers") or [], key=lambda x: (x.get("rank") or "", x.get("id") or "")):
+        b = x["box"]
+        item = {"layer": x["id"], "name": x.get("name") or x["kind"], "kind": x["kind"],
+                "box": {"x": round(b["x"] / w, 3), "y": round(b["y"] / h, 3), "w": round(b["w"] / w, 3), "h": round(b["h"] / h, 3)}}
+        if x["kind"] != "background" and b["w"] > 0 and b["h"] > 0:
+            item["aspect"] = round(b["w"] / b["h"], 2)  # its width over its height in pixels: a box at this shape fits it
+        if x["kind"] == "text":
+            if x.get("words"):
+                item["words"] = str(x["words"])[:LAYER_WORDS_MAX]
+            item["cap"] = round(relayout.lettering_cap(b["w"], b["h"], x.get("words")) / h, 4)
+        if x.get("as_type"):
+            item["asType"] = True
+        if x.get("visible") is False:
+            item["off"] = True
+        out.append(item)
+    return out
 
 
 def make(director) -> PassthroughPlanner | SizePlanner:

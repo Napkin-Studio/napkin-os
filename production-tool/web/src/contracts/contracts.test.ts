@@ -55,7 +55,7 @@ describe('contract 3 examples', () => {
   const SCHEMA_REFUSED = ['document.v2', 'document.action-601', 'document.role-feel', 'document.rank-space', 'document.ambiguity-recommended',
     'job-request.contract-2', 'job-request.frame_edit-anchor', 'job-request.quality-frame', 'job-answer.both', 'patch-batch.no-why', 'customdata.pin',
     'question.ambiguity-recommended', 'director.frame_edit-movement-job', 'document.rights-unknown-word', 'document.final-size-not-size',
-    'job-request.edit-plan-one-mask']
+    'job-request.edit-plan-one-mask', 'job-request.delayer-no-input', 'job-request.delayer-wrong-op']
   const target: Record<string, string> = {
     document: SCHEMA('document'),
     'job-request': `${SCHEMA('relay-api')}#/$defs/JobRequest`,
@@ -85,6 +85,7 @@ describe('the tables in common.schema.json', () => {
     expect(quotaClassOf('clip_patch')).toBe('video')
     expect(quotaClassOf('shot_list')).toBe('text')
     expect(quotaClassOf('read')).toBe('text') // Nell reads a document (features/claude-layer.clan)
+    expect(quotaClassOf('delayer')).toBe('image') // Rhea splits a picture into layers (features/delayering.clan)
   })
   it('says every camera value, and the frameEdit types match director.schema.json', () => {
     const common = loadJson('common.schema.json') as { $defs: Record<string, { enum?: string[]; properties?: Record<string, unknown> }> }

@@ -5,6 +5,12 @@
 // types and the schemas shows up as a failing test. Do not change a type here
 // without the contract changing first.
 
+import type { DelayerInput, DelayerResult, LayerStack, Placement, RelayoutPlan, StackLayer, WireStack } from '../layers/types'
+
+// Picture layer stacks (features/delayering.clan): contracts/layer-stack.schema.json's types live in src/layers/types.ts
+// (the layer base every tool shares) and are named here beside the document's other entities.
+export type { BackgroundMethod, DelayerInput, DelayerResult, LayerBox, LayerKind, LayerRead, LayerStack, Placement, RelayoutPlan, SplitLayer, StackLayer, WireLayer, WireStack } from '../layers/types'
+
 // ── common.schema.json ──────────────────────────────────────────────────────
 
 export type ContractVersion = '3'
@@ -114,7 +120,9 @@ export interface PxBox { x: number; y: number; w: number; h: number }
 export interface ProtectBox extends PxBox { role: 'subject' | 'product' | 'other'; label?: string }
 export const FORMAT_CHANNELS = ['film', 'social', 'ooh', 'print', 'display'] as const
 export type FormatChannel = (typeof FORMAT_CHANNELS)[number]
-export const SIZE_METHODS = ['crop', 'extend', 'nearest', 'reframe', 'regenerate', 'layout', 'reedit'] as const
+/** relayout (features/delayering.clan): a size re-laid from the master's layer stack (Size.placed); free on the relay except its
+ *  background. */
+export const SIZE_METHODS = ['crop', 'extend', 'nearest', 'reframe', 'regenerate', 'layout', 'reedit', 'relayout'] as const
 export type SizeMethod = (typeof SIZE_METHODS)[number]
 export const TYPE_LAYER_KINDS = ['line', 'logo', 'supers', 'legal', 'captions'] as const
 export type TypeLayerKind = (typeof TYPE_LAYER_KINDS)[number]
@@ -211,7 +219,7 @@ export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer'] as const
 export type Op = (typeof OPS)[number]
 
 export type QuotaClass = 'image' | 'video' | 'render' | 'text'
@@ -457,6 +465,9 @@ export interface Flags {
   /** Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan;
    *  default on, false is the kill switch: the routed default). */
   autoModel?: boolean
+  /** Split into layers in the Image editor and the Art Director (features/delayering.clan; default off until the owner's
+   *  UAT walk; off, a delayer job answers flag_off). */
+  layers?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -472,6 +483,7 @@ export interface ClipPatchSettings {
 /** How hard a Claude step thinks (config.schema director.efforts; features/claude-layer.clan). */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type EffortStep = 'generate' | 'view' | 'frame' | 'frame_edit' | 'region_edit' | 'clip' | 'clip_edit' | 'clip_patch' | 'shot_list' | 'write' | 'cutdown' | 'edit_plan' | 'read'
+  | 'delayer' | 'layer_read'
 
 /** config.json as uploaded: routing, director and flags optional (config.schema.json). */
 export type ConfigFile = Omit<Config, 'routing' | 'flags' | 'allow'> & {
@@ -687,6 +699,8 @@ export interface Frame extends EntityBase {
   provider?: MadeBy
   edits?: FrameEdit[]
   cropped_to?: { from: Aspect; to: Aspect }
+  /** This version's layers (features/delayering.clan): asset stays the composite; never changed after Apply. */
+  stack_id?: Id
 }
 /** Where a take ends: on the next shot's storyboard frame (frame_id, the version it was sent), or nowhere given. */
 export interface TakeEnd {
@@ -940,7 +954,9 @@ export interface BriefNode extends EntityBase {
 }
 export interface FormatSet extends EntityBase {
   /** picture: a canvas picture node (its id is the node's). asset, w, h: the master's picture when the set was made. */
-  master: { kind: 'frame' | 'ref' | 'render' | 'video' | 'picture'; id: string; asset?: Sha256; w?: number; h?: number }
+  master: { kind: 'frame' | 'ref' | 'render' | 'video' | 'picture'; id: string; asset?: Sha256; w?: number; h?: number
+    /** The master split into layers (features/delayering.clan): the stack every relaid size reads. */
+    stack_id?: Id }
   pack: { pack_id: string; pack_version: string; client_id?: string }
   plan?: { kind: 'pack' | 'plan'; id: string; lengths_s?: number[] }
   protect?: { boxes?: ProtectBox[]; generations?: Record<Id, ProtectBox[]>; keep_middle?: boolean }
@@ -983,11 +999,15 @@ export interface Size extends EntityBase {
   edited?: { frame: Id; by?: PersonRef; at: string }
   /** The size planner's plan (features/art-director.clan, slice C): the plan in words for the Booth, the method and model,
    *  the scene words, where the line, the logo and the product go; by claude or the rules. notes: Redo with words. */
-  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; product?: ProductPlace; notes?: string; by: 'claude' | 'rules'; at: string }
+  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; legalOff?: boolean; product?: ProductPlace; relayout?: RelayoutPlan; notes?: string; by: 'claude' | 'rules'; at: string }
+  /** person: the person chose the method over the plan's (features/delayering.clan, owner Q3), so a new plan keeps it. */
+  method_by?: 'plan' | 'person'
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
   render?: { drawn?: number; look?: number; product?: 'kept' | 'restored' | 'changed' }
   /** The delivery-size file Export at full size made, for the asset it was made for (from). */
   full?: { asset?: Sha256; job_id?: Id; from: Sha256; scale?: 4 | 8 }
+  /** method relayout (features/delayering.clan): how this size shows its master's layer stack. */
+  placed?: Placement
 }
 export interface Check extends EntityBase {
   target: Target
@@ -1113,10 +1133,14 @@ export interface EntityMaps {
   jobs: Record<Id, DocJob>
   stale: Record<Id, StaleMark>
   exports: Record<Id, ExportEntry>
+  /** Optional: picture layer stacks and their layers (features/delayering.clan); a document made before them has none. */
+  layer_stacks?: Record<Id, LayerStack>
+  stack_layers?: Record<Id, StackLayer>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
-  'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports']
+  'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
+  'layer_stacks', 'stack_layers']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1279,6 +1303,8 @@ export interface JobInput {
   editPlan?: EditPlanRequest
   /** read: the file Nell reads (application/pdf or text/plain). */
   document?: { asset: AssetRef; fileName: string; title?: string }
+  /** delayer (features/delayering.clan): split a picture the agency holds, or read a split job's layers. */
+  delayer?: DelayerInput
 }
 
 /** relay-api JobInput.editPlan (features/claude-layer.clan). */
@@ -1315,6 +1341,10 @@ export interface SizePlanEntry {
   /** The size's own line, only when the person's words on it asked for words (Redo with words): written as the size's
    *  line text (layers.line.text) and laid by our type engine (features/art-director.clan, 2026-12-06). */
   lineText?: string
+  /** The plan left the set's legal off this size (UAT 2026-12-07): the type engine does not lay it there. */
+  legalOff?: boolean
+  /** method relayout (features/delayering.clan, phase 2c): the plan's placement of the master's layers on this size. */
+  relayout?: RelayoutPlan
 }
 /** The master's own words as the planner read them off a finished design (features/art-director.clan, UAT 2026-12-06):
  *  written as the set's copy only when the set has none, so our type engine lays the poster's headline on every size. */
@@ -1356,9 +1386,13 @@ export interface ResizeInput {
   panel?: Region
   layers?: TypeLayer[]
   /** regenerate: what the picture is; a sketch (a scamp) is drawn as a finished picture. */
-  source?: 'picture' | 'sketch'
+  source?: 'picture' | 'sketch' | 'background'
   /** regenerate: another size of the same ad, made already, whose look the new picture matches (art-director). */
   look?: AssetRef
+  /** The master's layer stack (features/delayering.clan, phase 2c): the planner reads it (step plan); relayout composes it. */
+  stack?: WireStack
+  /** relayout: how this size shows the stack (Size.placed). */
+  placed?: Placement
 }
 /** A shot of the master as Dex's plan reads it (cutdown step plan). */
 export interface CutdownShot {
@@ -1555,6 +1589,8 @@ export interface Job {
   editPlan?: EditPlan
   /** read: what Nell kept of the document. */
   excerpt?: DocumentExcerpt
+  /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
+  layers?: DelayerResult
   createdAt: string
   updatedAt: string
 }

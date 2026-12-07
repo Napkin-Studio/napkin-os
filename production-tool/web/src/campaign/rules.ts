@@ -20,6 +20,7 @@ import type { PlanRow } from './formats'
 const RUNNABLE: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])
 const WAITS_FOR: Partial<Record<SizeMethod, string>> = {
   nearest: 'a later build', reedit: 'the Film node\'s Make all sizes', reframe: 'the Film node\'s Make all sizes',
+  relayout: 'the Art Director\'s layers (a later build)',
 }
 /** The methods a still can be changed to on its tile. */
 export const STILL_METHODS = ['crop', 'extend', 'regenerate', 'layout'] as const
@@ -28,6 +29,7 @@ export const PAID: ReadonlySet<SizeMethod> = new Set(['extend', 'regenerate'])
 
 export const METHOD_WORD: Record<SizeMethod, string> = {
   crop: 'Crop', extend: 'Extend', regenerate: 'Regenerate', layout: 'Layout', nearest: 'Nearest ratio', reedit: 'Re-edit', reframe: 'Reframe',
+  relayout: 'Re-lay layers',
 }
 
 /** Below this share of the size filled by the master, an extend leaves the subject small: regenerate (Resize on canvas pictures). */
@@ -131,6 +133,21 @@ export function availableMethods(models: Partial<Record<SizeMethod, MethodModel>
 export function methodWords(method: SizeMethod, models: Partial<Record<SizeMethod, MethodModel>>): string {
   if (PAID.has(method)) return models[method] ? `${METHOD_WORD[method]} · ${models[method]!.label}` : `${METHOD_WORD[method]} · off for your agency`
   return METHOD_WORD[method]
+}
+
+/** What Update sizes will do to one size, in its send tray's words (UAT 2026-12-07: the tray said "Regenerate · Gemini 3
+ *  Pro" for sizes that were then re-laid free). With a layered master the planner picks per size before anything is
+ *  made: re-laid from the layers or redrawn, unless the person chose the size's method. `paid`: it may spend (the
+ *  tray's paid mark; no cost words in the tray, noPrices.test.ts). */
+export function updateWords(size: { method: SizeMethod; method_by?: 'plan' | 'person'; media?: string }, layered: boolean,
+  models: Partial<Record<SizeMethod, MethodModel>>): { words: string; paid: boolean } {
+  if (layered && size.media === 'image' && size.method_by !== 'person') {
+    const redraw = models.regenerate
+    return redraw
+      ? { words: `Planned first: ${METHOD_WORD.relayout}, or ${METHOD_WORD.regenerate} · ${redraw.label}`, paid: true }
+      : { words: METHOD_WORD.relayout, paid: false }
+  }
+  return { words: methodWords(size.method, models), paid: PAID.has(size.method) }
 }
 
 /** The share of the size the master fills when extended to it (1: same shape). */

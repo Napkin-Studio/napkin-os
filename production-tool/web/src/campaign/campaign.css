@@ -123,14 +123,16 @@
 .cb-tick { display: inline-flex; align-items: center; gap: 4px; }
 .cb-warn { margin: 0; font-size: 12px; color: var(--warn); }
 /* The tile's and the board's send tray (phase 4): method and model per size, never a price. */
-.cb-tray { position: fixed; z-index: 30; width: 380px; max-height: 60vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; pointer-events: auto; }
+.cb-tray { position: fixed; z-index: 30; width: min(440px, calc(100vw - 32px)); max-height: 60vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; pointer-events: auto; }
 .cb-trayhead { display: flex; align-items: baseline; gap: 8px; }
 .cb-trayrows { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .cb-trayrow { display: flex; align-items: baseline; gap: 6px; }
 .cb-trayrow.off { opacity: .5; }
 .cb-trayrow input { margin: 0; align-self: center; }
-.cb-trayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.cb-traywords { white-space: nowrap; color: var(--ink2); }
+/* The method words wrap rather than run past the tray (UAT 2026-12-07: "Regenerate · Gemini 3 Pro" was cut off); the name
+   keeps one line, cut with an ellipsis. */
+.cb-trayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4em; max-width: 48%; }
+.cb-traywords { flex: 0 1 auto; min-width: 0; color: var(--ink2); text-align: right; overflow-wrap: anywhere; }
 /* The picked tile's bar and Jude's flag list (pick.ts): on the page, one at a time, placed like the
    canvas's floating toolbars (above the tile, below only without room), never scaled with the canvas. */
 .cb-float { position: fixed; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
@@ -330,6 +332,11 @@
 .artdir-failbox > b { font-size: 16px; }
 .artdir-failbox p { margin: 0; }
 .artdir-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--danger); font-size: 12.5px; word-break: break-word; }
+
+/* Split the master into layers first (UAT 2026-12-07, finding 3): the Make sheet's tray, above the planner. */
+.cf-splitfirst { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.cf-splitfirst input { margin-top: 3px; flex: none; }
+.cf-splitfirst .faint { display: block; font-size: 12px; }
 
 /* The size planner's choice (features/art-director.clan, decision A): the sheet's tray and the Booth's set view. */
 .cf-planner { display: flex; flex-direction: column; gap: 8px; }

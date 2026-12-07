@@ -23,6 +23,7 @@ import { cropBox, type Fracs } from './crop'
 import { formatById } from './formats'
 import { rowFracs } from './rules'
 import { channelOfSize } from './make'
+import { boxOnSize, headlineLayer, keepsOwnLogo, masterStack, relayoutCopy, sizeSpace, type MasterStack } from './relayout'
 
 export interface BrandKit {
   /** The logo's asset and its shape. */
@@ -48,6 +49,15 @@ export interface LayoutIn {
   /** The size planner's boxes for the line and the logo (features/art-director.clan, slice C): they win over the rule's,
    *  a person's override wins over them, and keepOff may still move the line's off what must stay. */
   plan?: PlanBoxes
+  /** A relaid size (UAT 2026-12-07, round 2: the 728x90's line was white on cream, over the carton): the boxes of the
+   *  master's layers the size keeps, in 0-1 of the size. The line and the legal are set clear of them, in the largest
+   *  free part of the safe area, and shrunk to fit it. */
+  kept?: Region[]
+  /** The size's plain background colour (#RRGGBB, the plan's background plain): the words take a colour that reads on
+   *  it (WCAG contrast at least CONTRAST_MIN), the headline layer's own colour first, then the brand's. */
+  ground?: string
+  /** The master's headline lettering's own colour, when it was read. */
+  ink?: string
 }
 
 /** A laid-out layer: the wire TypeLayer, with the logo's asset still a hash. */
@@ -66,6 +76,36 @@ const clamp01 = (b: Region): Region => {
   const x = Math.max(0, Math.min(1, b.x))
   const y = Math.max(0, Math.min(1, b.y))
   return { x, y, w: Math.max(0.001, Math.min(1 - x, b.w)), h: Math.max(0.001, Math.min(1 - y, b.h)) }
+}
+
+/** The least WCAG contrast ratio of the words on a plain background (AA for normal text). */
+export const CONTRAST_MIN = 4.5
+
+/** WCAG relative luminance of #RRGGBB (sRGB linearised); null for anything else. */
+function relLum(hex: string): number | null {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim())
+  if (!m) return null
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => {
+    const c = parseInt(x, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** The WCAG contrast ratio of two #RRGGBB colours (1 to 21); 1 when either is not a colour. */
+export function contrast(a: string, b: string): number {
+  const la = relLum(a)
+  const lb = relLum(b)
+  if (la === null || lb === null) return 1
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/** The words' colour on a plain ground: the first of `prefer` (the headline layer's own colour, the brand's dark, the
+ *  brand's light) with at least CONTRAST_MIN against it, else near black or white, whichever reads better. */
+export function inkOn(ground: string, prefer: readonly (string | undefined)[]): string {
+  const hex = (x: string) => (x.startsWith('#') ? x : `#${x}`).toUpperCase()
+  for (const c of prefer) if (c && relLum(c) !== null && contrast(c, ground) >= CONTRAST_MIN) return hex(c)
+  return contrast('#141414', ground) >= contrast('#FFFFFF', ground) ? '#141414' : '#FFFFFF'
 }
 
 function luminance(hex: string): number {
@@ -129,10 +169,12 @@ export function layoutType(inp: LayoutIn): Laid[] {
   }
   // Precedence: a person's override (push) > the plan's box > the rule's box.
   const planned = inp.plan
+  // On a plain ground the words take a colour that reads on it (UAT 2026-12-07, round 2: white on cream).
+  const ink = inp.ground ? inkOn(inp.ground, [inp.ink, brand.field, brand.colour]) : brand.colour
   const lineLayer = (box: Region, align: TypeLayer['align']) =>
-    push('line', planned?.line ?? box, { text: line, sizeFrac: lineCap, colour: brand.colour, align, weight: 'bold' })
+    push('line', planned?.line ?? box, { text: line, sizeFrac: lineCap, colour: ink, align, weight: 'bold' })
   const legalLayer = (box: Region, align: TypeLayer['align']) =>
-    push('legal', box, { text: legal, sizeFrac: legalCap, colour: brand.colour, align })
+    push('legal', box, { text: legal, sizeFrac: legalCap, colour: ink, align })
   const logoLayer = (rule: Region, align: TypeLayer['align']) => {
     if (!brand.logo) return
     const box = planned?.logo ?? rule
@@ -165,7 +207,58 @@ export function layoutType(inp: LayoutIn): Laid[] {
     lineLayer({ x: S.x, y: S.y + S.h - foot - lineH * 1.1, w: S.w, h: lineH }, 'centre')
     if (legal) legalLayer({ x: S.x, y: S.y + S.h - foot, w: S.w, h: foot }, 'centre')
   }
-  return keepOff(out, S, inp.keep, overrides)
+  const laid = keepOff(out, S, inp.keep, overrides)
+  return inp.kept?.length ? clearOfKept(laid, S, inp.kept, overrides, w, h) : laid
+}
+
+/** The largest part of the safe box S clear of every blocker (all in 0-1), or null when none is at least `least` of S's
+ *  width and height. Candidates are the rectangles between the blockers' edges, so the answer is a maximal free one. */
+export function freeArea(S: Region, blockers: readonly Region[], least = 0.08): Region | null {
+  const inS = blockers.map((b) => ({ x: Math.max(S.x, b.x), y: Math.max(S.y, b.y), x2: Math.min(S.x + S.w, b.x + b.w), y2: Math.min(S.y + S.h, b.y + b.h) }))
+    .filter((b) => b.x2 > b.x && b.y2 > b.y)
+    .sort((a, b) => (b.x2 - b.x) * (b.y2 - b.y) - (a.x2 - a.x) * (a.y2 - a.y)).slice(0, 16)
+  const xs = [...new Set([S.x, S.x + S.w, ...inS.flatMap((b) => [b.x, b.x2])])].sort((a, b) => a - b)
+  const ys = [...new Set([S.y, S.y + S.h, ...inS.flatMap((b) => [b.y, b.y2])])].sort((a, b) => a - b)
+  let best: Region | null = null
+  let area = 0
+  for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
+    const x = xs[i], x2 = xs[j]
+    if (x2 - x < S.w * least) continue
+    for (let k = 0; k < ys.length; k++) for (let m = k + 1; m < ys.length; m++) {
+      const y = ys[k], y2 = ys[m]
+      const a = (x2 - x) * (y2 - y)
+      if (y2 - y < S.h * least || a <= area) continue
+      if (inS.some((b) => b.x < x2 && x < b.x2 && b.y < y2 && y < b.y2)) continue
+      best = { x, y, w: x2 - x, h: y2 - y }
+      area = a
+    }
+  }
+  return best
+}
+
+/** A relaid size's line and legal clear of the layers it keeps (and of the laid logo): a box the rule or the plan put
+ *  over a kept layer moves to the largest free part of the safe area (the line above, the legal under it when both
+ *  move), its cap shrunk to the box; a box a person placed stays. With no free part, it stays where it was (the checks
+ *  flag it). */
+export function clearOfKept(laid: Laid[], S: Region, kept: readonly Region[], overrides: LayoutIn['overrides'] = {}, w = 1, h = 1): Laid[] {
+  const moving = laid.filter((l) => (l.kind === 'line' || l.kind === 'legal') && !overrides?.[l.kind]?.box && kept.some((k) => hits(l.box, k)))
+  if (!moving.length) return laid
+  const pad = 0.02 * Math.min(1, w / h) // a small gap from the kept layers, in 0-1 of the width's share
+  const blockers = [...kept, ...laid.filter((l) => !moving.includes(l)).map((l) => l.box)]
+    .map((b) => ({ x: b.x - pad, y: b.y - pad * (w / h), w: b.w + 2 * pad, h: b.h + 2 * pad * (w / h) }))
+  const free = freeArea(S, blockers)
+  if (!free) return laid
+  const both = moving.length === 2
+  const boxOf = (kind: TypeLayerKind): Region => !both ? free
+    : kind === 'line' ? { ...free, h: free.h * 0.72 } : { ...free, y: free.y + free.h * 0.74, h: free.h * 0.26 }
+  return laid.map((l) => {
+    if (!moving.includes(l)) return l
+    const box = boxOf(l.kind)
+    // One line at most the box's height (cap 0.72 of the em, 1.18 leading); the relay shrinks it further to fit the width.
+    const most = (box.h / 1.18) * 0.72
+    const sizeFrac = l.sizeFrac ? Math.min(l.sizeFrac, most) : undefined
+    return { ...l, box, ...(sizeFrac ? { sizeFrac, capPx: sizeFrac * h } : {}) }
+  })
 }
 
 const hits = (a: Region, b: Region) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -220,18 +313,47 @@ function besidePanel(fr: Fracs, panel: Region): Fracs {
   return panel.h >= 0.999 ? [Math.max(l, panel.x + panel.w), t, r, b] : [l, Math.max(t, panel.y + panel.h), r, b]
 }
 
+/** The copy without the set's legal where the size's plan left it off (UAT 2026-12-07: a 96-sheet planned without its
+ *  small print had it laid in large type), unless a person wrote the legal on this size. */
+function withoutLegal(copy: { line?: string; legal?: string }, size: Size): { line?: string; legal?: string } {
+  if (!copy.legal || !size.plan?.legalOff || size.plan.method !== size.method || size.layers?.legal?.text) return copy
+  const { legal: _legal, ...rest } = copy
+  void _legal
+  return rest
+}
+
 /** The layout input for a size of a set. */
 export function layoutInput(d: ProductionDocument, set: FormatSet, size: Size): LayoutIn {
   const f = formatById(size.format.format_id)
   const fracs: Fracs = f ? rowFracs({ format: f.format }) : [0, 0, 0, 0]
   const master = { w: set.master.w ?? 16, h: set.master.h ?? 9 }
+  // A relaid size (features/delayering.clan, phase 2c): the poster's lettering stays pixels, so the type engine lays only
+  // the words a person set as type; the master's own logo layer is kept, so the Brand logo is laid only without one.
+  const ms = size.method === 'relayout' ? masterStack(d, set) : undefined
+  const brand = brandKit(d, set.id)
+  if (ms && keepsOwnLogo(ms)) delete brand.logo
   return {
     w: size.delivery.width, h: size.delivery.height, channel: channelOfSize(size), kind: f?.format.kind,
     fracs: size.method === 'layout' ? besidePanel(fracs, layoutPanel({ w: size.delivery.width, h: size.delivery.height }, master)) : fracs,
-    copy: set.copy ?? {}, brand: brandKit(d, set.id), overrides: size.layers, keep: keepOf(set, size),
+    copy: withoutLegal(ms ? relayoutCopy(ms, size.placed, set.copy?.line) : set.copy ?? {}, size), brand, overrides: size.layers, keep: keepOf(set, size),
     // The plan's boxes only for the method it planned (a method changed by hand is laid out by the rule).
     ...(size.plan?.boxes && size.plan.method === size.method ? { plan: size.plan.boxes } : {}),
+    ...(ms ? relaidGround(ms, size) : {}),
   }
+}
+
+/** A relaid size's kept layers (0-1 of the size), its plain ground and the headline lettering's own colour. */
+export function relaidGround(ms: MasterStack, size: Size): Pick<LayoutIn, 'kept' | 'ground' | 'ink'> {
+  const sz = sizeSpace(size)
+  const placed = size.placed?.stack_id === ms.stack.id ? size.placed : undefined
+  const kept: Region[] = []
+  for (const l of ms.layers) {
+    if (l.kind === 'background' || l.visible === false || l.text?.as_type) continue
+    const b = boxOnSize(ms.stack, l, placed, sz)
+    if (b && b.w > 0 && b.h > 0) kept.push({ x: b.x / sz.w, y: b.y / sz.h, w: b.w / sz.w, h: b.h / sz.h })
+  }
+  const ink = headlineLayer(ms)?.text?.style?.colour
+  return { ...(kept.length ? { kept } : {}), ...(placed?.fill ? { ground: placed.fill } : {}), ...(ink ? { ink } : {}) }
 }
 
 /** The wire layers for a size's resize job: the logo as an asset the relay can read. */

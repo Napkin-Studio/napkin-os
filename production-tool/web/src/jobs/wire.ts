@@ -10,6 +10,7 @@ import { continueDrawing, type FrameDeps } from './frames'
 import { landFrame, landRead, landRemake, landRender, landRunTake, landTake } from './handlers'
 import { readFailed } from '../doc/documents'
 import { landEditPlan } from '../stages/imageEditor/editPlan'
+import { landLayers } from '../stages/imageEditor/layerJobs'
 import { landShotList } from './plan'
 import { makeClip } from './clips'
 import type { JobLocal } from '../doc/ui'
@@ -20,6 +21,7 @@ import type { Job } from '../contracts/types'
 import { landWrites } from '../script/skye'
 import { landSize, landSizePlan } from '../campaign/make'
 import { landFilmPlan, landReframe } from '../campaign/filmJobs'
+import { advanceMasterSplit, planAfterFailedSplits } from '../campaign/masterLayers'
 import { placeJoinedTake } from '../rooms/editOps'
 
 const warn = (what: string) => (e: unknown) => console.warn(`${what} stopped`, e)
@@ -71,11 +73,22 @@ export function wireJobs(deps: FrameDeps) {
   })
   // The Image editor's actions land nowhere: the editor shows each result as a layer until Apply.
   // An edit plan (features/claude-layer.clan item 11) keeps its plan for the editor to run, and says it once in History.
-  runner.onComplete('image_edit', (job) => { if (job.editPlan) void landEditPlan(deps, job).catch(warn('the edit plan')) })
+  // A split (or its read) keeps its layers for the editor, which ingests them as the picture's layers (features/delayering.clan).
+  runner.onComplete('image_edit', (job) => {
+    if (job.editPlan) void landEditPlan(deps, job).catch(warn('the edit plan'))
+    if (job.layers) landLayers(deps.ui, job)
+  })
   runner.onComplete('write', (job) => void landWrites(doc, job).catch(warn("The Script agent's draft")))
   // Make all sizes: a crop lands as its size's picture (features/campaign-formats.clan).
   runner.onComplete('size', (job, ctx) => {
-    if (ctx.for === 'size') void landSize(doc, job, ctx, deps.relay).catch(warn('the size'))
+    if (ctx.for === 'size') void landSize(doc, job, ctx, deps.relay, deps).catch(warn('the size'))
+  })
+  // The master of a set split into layers (features/delayering.clan, phase 2c): the split sends its read, the read lands
+  // the layers as the set's master stack.
+  runner.onComplete('master_layers', (job, ctx) => {
+    if (ctx.for !== 'master_layers') return
+    landLayers(deps.ui, job)
+    void advanceMasterSplit(deps, ctx.setId).catch(warn("the master's layers"))
   })
   // The size planner's plan lands on the sizes waiting on it, which are then made with it (features/art-director.clan).
   runner.onComplete('size_plan', (job, ctx) => {
@@ -94,6 +107,8 @@ export function wireJobs(deps: FrameDeps) {
     if (ctx.for === 'read') void landRead(doc, job, ctx).catch(warn('the read'))
   })
   const failing = new Set<string>()
+  // Make's split first (UAT 2026-12-07, finding 3): a split that failed or was stopped plans its waiting sizes without it.
+  doc.onChange?.((d) => { void planAfterFailedSplits(deps, d).catch(warn("the sizes after the master's split")) })
   doc.onChange?.((d) => {
     for (const j of Object.values(d.jobs ?? {})) {
       if (j.op !== 'read' || (j.state !== 'failed' && j.state !== 'cancelled') || j.node?.kind !== 'document' || failing.has(j.id)) continue

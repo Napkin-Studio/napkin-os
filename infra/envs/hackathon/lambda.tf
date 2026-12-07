@@ -117,16 +117,23 @@ resource "aws_iam_role_policy" "relay" {
 }
 
 resource "aws_lambda_function" "relay" {
-  function_name                  = "${local.name}-relay"
-  role                           = aws_iam_role.relay.arn
-  runtime                        = "python3.12"
-  architectures                  = ["x86_64"]
-  handler                        = "handler.handler"
-  filename                       = data.archive_file.placeholder.output_path
-  source_code_hash               = data.archive_file.placeholder.output_base64sha256
-  publish                        = true
-  memory_size                    = var.relay_memory_mb
-  timeout                        = 60
+  function_name    = "${local.name}-relay"
+  role             = aws_iam_role.relay.arn
+  runtime          = "python3.12"
+  architectures    = ["x86_64"]
+  handler          = "handler.handler"
+  filename         = data.archive_file.placeholder.output_path
+  source_code_hash = data.archive_file.placeholder.output_base64sha256
+  publish          = true
+  memory_size      = var.relay_memory_mb
+  # 120 s (UAT 2026-12-07, round 2): a one-size Claude plan of a 96-sheet ran past 50 s on a slow Bedrock minute and fell
+  # to the rules inside the old 60 s. The relay takes each request's room from the Lambda's own remaining time
+  # (production-tool/relay/handler.py, service.use_lambda_room), so this number alone sets it. napkin-web waits 125 s for
+  # the relay (crates/napkin-web/src/production.rs TIMEOUT). The Function URL has no 29 s cap; the hackathon site's
+  # CloudFront /api/* origin still reads for 60 s (storage.tf), so a call through it is cut there as before.
+  # The Function URL calls the `live` alias, whose version Terraform leaves alone: the new timeout is live once the next
+  # relay deploy publishes a version and moves `live`.
+  timeout                        = 120
   reserved_concurrent_executions = var.relay_reserved_concurrency
 
   environment {

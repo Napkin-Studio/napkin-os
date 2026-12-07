@@ -77,6 +77,15 @@ class FakePort:
         ], "rationale": "Three shapes, three answers."}
 
 
+def by_size(port) -> dict:
+    """The planner's calls by the one size each carries (one call per size, UAT 2026-12-07)."""
+    out = {}
+    for c in port.calls:
+        (s,) = c["payload"]["sizes"]
+        out[s["sizeId"]] = c
+    return out
+
+
 def test_the_rules_plan_is_free_uncounted_and_names_every_size():
     h = paid_harness()
     token = h.as_person()
@@ -107,17 +116,24 @@ def test_claude_looks_at_the_master_and_the_relay_settles_the_answer():
     _, job = h.post_job(token, op="resize", expect=200, brief=brief,
                         context=[{"kind": "brand_rule", "title": "Rules", "text": "Don't: put type on faces"}], **plan_input(h, sizes))
     assert job["state"] == "completed", job.get("error")
-    call = port.calls[0]
+    # One call per size, together (UAT 2026-12-07): each sees the master and its own size alone.
+    calls = by_size(port)
+    assert len(port.calls) == 3 and set(calls) == {SIZE.format(i) for i in (1, 2, 3)}
+    call = calls[SIZE.format(1)]
     assert call["purpose"] == "size_plan" and len(call["images"]) == 1 and call["kw"]["vision"]
+    assert all(len(c["images"]) == 1 for c in port.calls)
     assert "<!--" not in call["system"] and "Wren" not in call["system"]
-    sent = call["payload"]
+    sent = {**call["payload"], "sizes": [calls[SIZE.format(i)]["payload"]["sizes"][0] for i in (1, 2, 3)]}
     assert sent["sizes"][1]["readAt"] == "50m"
     offered = sent["sizes"][1]["models"]["regenerate"]
     assert offered[0]["model"] == "gemini_image3_pro"
-    # Each model comes with what we know of it and how it would draw this size (4:1): Pro at its widest, cropped.
-    assert "product" in offered[0]["about"] and offered[0]["drawsAt"] == "3168:1344" and offered[0]["cropped"] > 0.4
+    # Each model comes with how it would draw this size (4:1): Pro at its widest, cropped. What we know of it is said once,
+    # on its card (UAT 2026-12-07, round 2: the about rode twice in every call).
+    assert offered[0]["drawsAt"] == "3168:1344" and offered[0]["cropped"] > 0.4 and "about" not in offered[0]
+    assert "product" in calls[SIZE.format(2)]["payload"]["modelGuide"]["gemini_image3_pro"]["about"]
     flash = next(m for m in offered if m["model"] == "gemini_image3.1_flash")
-    assert flash["drawsAt"] == "4096:1024" and flash["cropped"] == 0 and "broke the product" in flash["about"]
+    assert flash["drawsAt"] == "4096:1024" and flash["cropped"] == 0
+    assert "broke the product" in calls[SIZE.format(2)]["payload"]["modelGuide"]["gemini_image3.1_flash"]["about"]
     # The size's guide goes with it (only this job's sizes'), and the skill is in the system prompt.
     assert sent["sizes"][1]["guide"]["copyMaxWords"] == 7 and sent["sizes"][1]["guide"]["shape"] == "very-wide"
     assert sent["sizes"][0]["guide"]["leads"] == "picture"
@@ -202,15 +218,19 @@ def test_a_failed_plan_falls_back_to_the_rules_said_so_and_keeps_what_claude_spe
     token = h.as_person()
     _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(1), a_size(2, rule="regenerate")]))
     assert job["state"] == "completed" and job["director"]["model"] == "passthrough"
-    assert job["director"]["rationale"].startswith("The planner could not answer (TimeoutError)")
+    assert job["director"]["rationale"].startswith("Claude could not plan this size in time (TimeoutError)")
     assert [p["method"] for p in job["sizePlan"]["sizes"]] == ["crop", "regenerate"]
+    # Never to the rules silently: each size says why.
+    assert all("could not plan this size in time" in p["words"] for p in job["sizePlan"]["sizes"])
     assert job["cost"].get("agentUsd", 0) > 0
 
 
 def test_one_long_try_inside_the_lambda():
     port = SlowPort(fail=False)
     sizeplan.SizePlanner(port).plan({"input": {"resize": {"masterSize": {"w": 1, "h": 1}, "sizes": [a_size(1)]}}})
-    assert port.seen == [(cutdowns.CUT_PLAN_S, "medium")] and port.timeout == 20.0
+    # No request clock: ROOM_S from the plan's start, less the time to settle (never a fixed 45 s).
+    assert len(port.seen) == 1 and port.seen[0][1] == "medium" and port.timeout == 20.0
+    assert port.seen[0][0] == pytest.approx(sizeplan.ROOM_S - sizeplan.SETTLE_S, abs=1.0)
     assert port.models == [sizeplan.PLAN_MODEL] and port.caps == [sizeplan.PLAN_MAX_TOKENS]
 
 
@@ -266,7 +286,7 @@ def test_the_planner_schema_is_one_the_port_accepts():
     schema = sizeplan.output_schema()
     assert schema["required"] == ["sizes"] and schema["additionalProperties"] is False
     item = schema["properties"]["sizes"]["items"]
-    assert item["required"] == ["sizeId", "method", "words"] and set(item["properties"]["method"]["enum"]) == {"crop", "layout", "extend", "regenerate"}
+    assert item["required"] == ["sizeId", "method", "words"] and set(item["properties"]["method"]["enum"]) == {"crop", "layout", "extend", "regenerate", "relayout"}
 
 
 def test_the_prompt_is_our_own_words_with_its_sources_listed():

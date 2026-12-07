@@ -844,6 +844,16 @@
           "items": {"enum": ["tag", "subject"]},
           "uniqueItems": true,
           "description": "The fields besides uri each referenceImages item takes in this model's request (Gemini: tag and subject; GPT Image and Nano Banana 2.1: tag; Seedream: none). Absent: tag and subject. Added 2026-12-06 (additive, features/art-director.clan)."
+        },
+        "layerSplit": {
+          "type": "object",
+          "description": "A model that splits one picture into layers (features/delayering.clan): the most layers it returns besides the base, and whether its request takes maxImages (the images it may return, the base counted, which Runway holds credits for up front). Without maxImages a split holds its most images. Added 2026-12-06 (additive).",
+          "properties": {
+            "mostLayers": { "type": "integer", "minimum": 1 },
+            "maxImages": { "type": "boolean" }
+          },
+          "required": ["mostLayers", "maxImages"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -979,6 +989,11 @@
           "type": "number",
           "minimum": 0,
           "description": "Added to each image's price per reference picture the call carries (settings.refs), so charged once per output (GPT Image 2.6: 1; Seedream 5.5: 0.8, the total rounded up). Added 2026-12-06 (additive, features/art-director.clan)."
+        },
+        "perRequest": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Added once per call to an image price, before rounding: a charge for the call itself, whatever it returns (Seedream 5.5 Layers: 0.8 credits for the source image). Added 2026-12-06 (additive, features/delayering.clan)."
         }
       },
       "required": [

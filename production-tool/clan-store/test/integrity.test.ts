@@ -104,3 +104,28 @@ describe('integrity', () => {
     for (const c of cases) expect([c.from, c.to, c.role, 'rule' in linkRuleFor(c.from, c.to, c.role, c.board_purpose)]).toEqual([c.from, c.to, c.role, c.ok])
   })
 })
+
+// Layer stacks (features/delayering.clan): every layer in a stack that is there, every stack an owner names there,
+// ranks valid and keys their ids, like every map.
+describe('integrity of layer stacks', () => {
+  const layered = () => structuredClone(example<Doc>('document.layers.json'))
+  const d0 = layered() as unknown as Record<string, Record<string, Entity>>
+  it('passes the layered example', () => {
+    expect(integrity(layered())).toEqual([])
+  })
+  const cases: [string, (d: Record<string, Record<string, Entity>>) => void, RegExp][] = [
+    ['a layer whose stack is gone', (d) => { Object.values(d.stack_layers)[0].stack_id = 'lstack_01JF8Z6Q000000000000000ZZZ' }, /stack_layers\[.*its stack .* is not in the document/],
+    ['a frame whose stack is gone', (d) => { delete d.layer_stacks[Object.values(d.frames).find((f) => f.stack_id)!.stack_id as string] }, /frames\[.*its stack/],
+    ['a master whose stack is gone', (d) => { (Object.values(d.format_sets)[0].master as Record<string, unknown>).stack_id = 'lstack_01JF8Z6Q000000000000000ZZZ' }, /master: its stack/],
+    ['a relaid size whose stack is gone', (d) => { (Object.values(d.sizes).find((z) => z.placed)!.placed as Record<string, unknown>).stack_id = 'lstack_01JF8Z6Q000000000000000ZZZ' }, /placed: its stack/],
+    ['a layer with a bad rank', (d) => { Object.values(d.stack_layers)[0].rank = 'a00' }, /stack_layers\[.*not an order key/],
+    ['a layer whose key is not its id', (d) => { Object.values(d.stack_layers)[0].id = 'layer_01JF8Z6Q000000000000000ZZZ' }, /stack_layers\[.*not its key/],
+  ]
+  for (const [name, mutate, want] of cases) {
+    it(`refuses ${name}`, () => {
+      const d = structuredClone(d0)
+      mutate(d)
+      expect(integrity(d as unknown as Doc).join('\n')).toMatch(want)
+    })
+  }
+})

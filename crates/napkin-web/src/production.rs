@@ -53,8 +53,9 @@ pub use crate::relay_client::body_hash;
 /// The largest body the proxy forwards: a Function URL takes 6 MB, and binary
 /// bodies arrive base64-encoded (4.5 MB becomes 6 MB).
 pub const BODY_MAX: usize = 4_500_000;
-/// Above the relay Lambda's 60 s timeout (infra/envs/hackathon/lambda.tf).
-pub const TIMEOUT: Duration = Duration::from_secs(65);
+/// Above the relay Lambda's 120 s timeout (infra/envs/hackathon/lambda.tf): the relay
+/// plans within the Lambda's own remaining time, so the proxy must wait past it.
+pub const TIMEOUT: Duration = Duration::from_secs(125);
 /// How long an assets pass is good for: a deck build's picture step, with room
 /// (docs/contracts/production-tool-identity.md, "The assets pass"). The relay
 /// refuses any pass that lives past an hour.

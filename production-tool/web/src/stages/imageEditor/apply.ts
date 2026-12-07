@@ -10,8 +10,36 @@ import { markStale } from '../../doc/remove'
 import { nameOf } from '../../lib/names'
 import { systemUpdate, updateDoc } from '../../doc/store'
 import type { DocumentStore } from '../../doc/types'
+import { stackFrom } from '../../layers/model'
+import type { LayerMaps, StackLayer } from '../../layers/types'
 
-export interface Edited { sha: string; bytes: number; w: number; h: number; edits: Frame['edits'] }
+export interface Edited {
+  sha: string; bytes: number; w: number; h: number; edits: Frame['edits']
+  /** The picture's working layers (features/delayering.clan): kept as the new version's own stack, hidden ones too. */
+  stack?: KeptStack
+}
+
+export interface KeptStack {
+  maps: LayerMaps
+  stackId: string
+  /** The layers as the editor's rows left them, bottom first. */
+  layers: StackLayer[]
+  /** composed_from (layers/compose.ts composedFrom) when the picture saved is the layers alone, with nothing drawn over. */
+  composedFrom?: string
+}
+
+/** The new version's own stack: a copy of the working layers, its composite the picture saved (one write with the frame,
+ *  so one undo step). */
+function keepStack(d: ProductionDocument, frame: Frame, out: Edited) {
+  if (!out.stack) return
+  const kept = stackFrom(out.stack.maps, out.stack.stackId, { kind: 'frame', id: frame.id }, out.stack.layers)
+  const stack = Object.values(kept.layer_stacks)[0]
+  stack.composite = out.sha
+  if (out.stack.composedFrom) stack.composed_from = out.stack.composedFrom
+  d.layer_stacks = { ...(d.layer_stacks ?? {}), [stack.id]: stack }
+  d.stack_layers = { ...(d.stack_layers ?? {}), ...kept.stack_layers }
+  frame.stack_id = stack.id
+}
 
 function applyEdited(d: ProductionDocument, shotId: string, parentId: string, out: Edited): Frame | undefined {
   const shot = d.shots[shotId]
@@ -34,6 +62,7 @@ function applyEdited(d: ProductionDocument, shotId: string, parentId: string, ou
     ...(out.edits?.length ? { edits: out.edits } : {}),
   }
   d.frames[frame.id] = frame
+  keepStack(d, frame, out)
   const alternates = shot.pick?.alternates?.filter((a) => a !== frame.id) ?? [] // as selectFrame keeps them
   shot.pick = { current: frame.id, ...(alternates.length ? { alternates } : {}) }
   return frame
@@ -105,6 +134,7 @@ function applyPictureEdited(d: ProductionDocument, pic: CanvasPicture, out: Edit
     ...(out.edits?.length ? { edits: out.edits } : {}),
   }
   d.frames[frame.id] = frame
+  keepStack(d, frame, out)
   followPicture(d, pic.nodeId, parent.asset, frame, now)
   return frame
 }
@@ -174,6 +204,7 @@ export function applySizeEdited(d: ProductionDocument, sizeId: string, out: Edit
     ...(out.edits?.length ? { edits: out.edits } : {}),
   }
   d.frames[frame.id] = frame
+  keepStack(d, frame, out)
   size.plate = out.sha
   size.edited = { frame: frame.id, ...(by ? { by } : {}), at: now }
   return frame

@@ -14,6 +14,9 @@ export interface Entity {
 export const MAP_NAMES = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
   'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports'] as const
 export type MapName = (typeof MAP_NAMES)[number]
+/** The layer maps (features/delayering.clan): optional, so a new document is made without them and an older build
+ *  opens it as before (schemaUnion.ts); checked like every map (integrity.ts). */
+export const LAYER_MAPS = ['layer_stacks', 'stack_layers'] as const
 
 export interface Project {
   id: string

@@ -28,6 +28,10 @@ import { getBlob, putBlob } from '../lib/blobs'
 import { resolveQuality, sizeLabel } from '../capabilities'
 import { hexOf } from '../lib/hash'
 import { mockFrameEdit, mockRecasts, recastQuestion } from '../jobs/frameWords'
+import type { DelayerResult, LayerKind, LayerRead } from '../layers/types'
+import { lineCapMin, smallOnSize, type MasterStack } from '../campaign/relayout'
+import probeB from '../../../contracts/examples/delayer-result.probe-b.json'
+import delayerJob from '../../../contracts/examples/job.delayer.json'
 import type { AnswerResult, Relay, UploadResult } from './types'
 import { RelayError } from './types'
 
@@ -44,6 +48,11 @@ export interface RenderedOutput {
 /** Makes the mock's pictures and clips. The browser one draws on a canvas; tests pass a stub. */
 export interface MockRenderer {
   render(req: JobRequest, input: (sha: string) => Promise<Blob | undefined>): Promise<RenderedOutput[]>
+  /** A split's layer drawn at its own pixel size (features/delayering.clan): the background opaque, the rest transparent
+   *  round a shape. Absent (tests): a placeholder blob, the probe's sizes kept. */
+  layer?(px: { w: number; h: number }, kind: LayerKind, name: string, z: number): Promise<Blob>
+  /** A picture's pixel size, for a split's boxes. Absent or unreadable: the probe's 1080x1350. */
+  size?(blob: Blob): Promise<{ w: number; h: number } | null>
 }
 
 export interface MockOptions {
@@ -73,6 +82,8 @@ interface LedgerItem {
     state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize']
     /** features/claude-layer.clan: a shot list's continuity sheet, an edit plan, a document's excerpt. */
     continuity?: Continuity; editPlan?: EditPlan; excerpt?: DocumentExcerpt
+    /** features/delayering.clan: a split's layers, and after the read step their names. */
+    layers?: DelayerResult
   }
 }
 
@@ -304,6 +315,12 @@ export class MockRelay implements Relay {
     if (req.op === 'write' && this.opts.writeOff) throw new RelayError({ code: 'capability_missing', message: "The Script agent isn't available here yet.", retryable: false }, 422)
     // A read needs its file, as the relay's create_job refuses one without (features/claude-layer.clan).
     if (req.op === 'read' && !req.input.document) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
+    // A split names its picture, a read a finished split (the relay's _check_delayer; features/delayering.clan).
+    if (req.op === 'delayer' && !this.ledger.has(req.jobId)) {
+      const dl = req.input.delayer
+      if (!dl || (dl.step === 'split' && !dl.image)) throw new RelayError({ code: 'invalid_input', message: 'A split says what to split (input.delayer).', retryable: false }, 400)
+      if (dl.step === 'read' && !this.ledger.get(dl.split_job ?? '')?.done?.layers) throw new RelayError({ code: 'invalid_input', message: MOCK_READ_NO_SPLIT, retryable: false }, 400)
+    }
     const existing = this.ledger.get(req.jobId)
     if (!existing) {
       this.ledger.set(req.jobId, { req, createdAt: this.opts.now(), startPos: 1 + Math.floor(Math.random() * 3) })
@@ -441,7 +458,7 @@ export class MockRelay implements Relay {
       const req = item.req.op === 'stitch'
         ? { ...item.req, input: { ...item.req.input, clips: (item.req.input.clips ?? []).filter((c) => !c.endCard) } }
         : item.req
-      const text = `${req.input.text ?? ''} ${req.input.script ?? ''}`
+      const text = `${req.input.text ?? ''} ${req.input.script ?? ''} ${req.input.delayer?.words ?? ''}`
       try {
         if (/#moderate/i.test(text)) {
           item.done = { state: 'failed', at: this.opts.now(), error: { code: 'moderated', message: 'This request was blocked by the safety check.', retryable: false, providerCode: 'SAFETY.INPUT.TEXT' } }
@@ -462,6 +479,16 @@ export class MockRelay implements Relay {
         } else if (req.op === 'read' && req.input.document) {
           // Nell reads the file: a canned excerpt (the relay's docread; a text file is read in the browser, never here).
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], excerpt: { text: `Mock excerpt of ${req.input.document.fileName}: the product, the audience and the mandatories, in a few lines.`, pages: 3 } }
+        } else if (req.op === 'delayer' && req.input.delayer?.step === 'read') {
+          // The read step (relay layerread.py): the split's layers named, free.
+          const split = this.ledger.get(req.input.delayer.split_job ?? '')?.done?.layers
+          item.done = split
+            ? { state: 'completed', at: this.opts.now(), outputs: [], layers: mockLayerRead(split) }
+            : { state: 'failed', at: this.opts.now(), error: { code: 'invalid_input', message: MOCK_READ_NO_SPLIT, retryable: false } }
+        } else if (req.op === 'delayer' && req.input.delayer) {
+          // A split (relay delayer op): the slice 0 probe's split B, its boxes scaled to the picture, each layer a picture.
+          const { layers, outputs } = await this.mockSplit(req.input.delayer.image ?? '')
+          item.done = { state: 'completed', at: this.opts.now(), outputs, layers }
         } else if (req.op === 'region_edit' && req.input.editPlan) {
           // The edit plan, free (relay editplan.py): the passthrough's one step per mask with the person's words, or one pass
           // on the whole picture when the words say #onepass (so the e2e can walk both).
@@ -491,6 +518,28 @@ export class MockRelay implements Relay {
       this.save()
     })()
     this.running.set(jobId, p)
+  }
+
+  /** The probe's split B as this picture's layers: boxes scaled from the probe's 1080x1350 to the picture's size, each
+   *  layer drawn by the renderer at the probe's pixel size and kept like any output. */
+  private async mockSplit(image: string): Promise<{ layers: DelayerResult; outputs: Output[] }> {
+    const probe = probeB as DelayerResult
+    const blob = image ? await this.opts.getInput(image) : undefined
+    const size = (blob && this.opts.renderer.size ? await this.opts.renderer.size(blob).catch(() => null) : null) ?? { w: probe.w, h: probe.h }
+    const kx = size.w / probe.w
+    const ky = size.h / probe.h
+    const r2 = (x: number) => Math.round(x * 100) / 100
+    const outputs: Output[] = []
+    const layers = []
+    for (const l of probe.layers) {
+      const pic = this.opts.renderer.layer
+        ? await this.opts.renderer.layer(l.px, l.kind, l.name, l.z)
+        : new Blob([`mock layer ${l.z} ${l.name}`], { type: 'image/png' })
+      const sha256 = await this.opts.putOutput(pic)
+      outputs.push({ sha256, url: `${MOCK_HOST}/out/${sha256}`, mime: 'image/png', bytes: pic.size, w: l.px.w, h: l.px.h })
+      layers.push({ ...l, asset: sha256, box: { x: r2(l.box.x * kx), y: r2(l.box.y * ky), w: r2(l.box.w * kx), h: r2(l.box.h * ky) } })
+    }
+    return { layers: { ...probe, w: size.w, h: size.h, source: image || probe.source, layers }, outputs }
   }
 
   private snapshot(jobId: string): Job {
@@ -576,6 +625,7 @@ export class MockRelay implements Relay {
     if (item.done?.continuity) job.continuity = item.done.continuity
     if (item.done?.editPlan) job.editPlan = item.done.editPlan
     if (item.done?.excerpt) job.excerpt = item.done.excerpt
+    if (item.done?.layers) job.layers = item.done.layers
     if (item.done?.writes) job.writes = item.done.writes
     if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
     if (item.done?.resize) job.resize = item.done.resize
@@ -596,6 +646,20 @@ export class MockRelay implements Relay {
     }
     return job
   }
+}
+
+const MOCK_READ_NO_SPLIT = "Rhea reads the layers of a finished split of this project's. Split the picture first."
+
+/** The mock's read of a split (the relay's layerread.py): the names, kinds and words of contracts/examples/job.delayer.json
+ *  by z where the split is the probe's, else the split's own (by rule, as the relay's passthrough). */
+export function mockLayerRead(split: DelayerResult): DelayerResult {
+  const named = new Map(((delayerJob.layers as DelayerResult).read ?? []).map((r) => [r.z, r]))
+  const probe = split.layers.length === (probeB as DelayerResult).layers.length
+  const read: LayerRead[] = split.layers.map((l) => {
+    const r = probe ? named.get(l.z) : undefined
+    return r ?? { z: l.z, name: l.name, kind: l.kind, confidence: 'low' as const, ...(l.words ? { words: l.words } : {}) }
+  })
+  return { ...split, read, read_by: probe ? 'claude' : 'rules' }
 }
 
 /** The mock's continuity sheet from the script (the relay's comes from the shot list's same call): each person whose look the
@@ -629,6 +693,7 @@ const MOCK_METHOD_WORDS: Record<string, string> = {
   layout: 'The master sits in a panel on the brand colour, with the type beside it.',
   extend: 'The master is kept exactly and new picture is drawn round its edges.',
   regenerate: 'The scene is drawn again at this shape from the master.',
+  relayout: "Re-laid from the master's layers: each kept exactly and fitted whole in the size, on the master's background scaled to cover it.",
 }
 
 /** The mock's size plan: the rules for each size, in words (the relay's PassthroughPlanner); a person's words are echoed
@@ -644,10 +709,20 @@ export function mockLineText(notes: string | undefined): string | undefined {
 export function mockSizePlan(input: JobRequest['input']): NonNullable<Job['sizePlan']> {
   const sizes = input.resize?.sizes ?? []
   const hasLine = !!input.resize?.copy?.line?.trim()
+  const stack = input.resize?.stack
   return {
     by: 'rules',
     sizes: sizes.map((s) => {
-      const method = s.methods.includes(s.rule) ? s.rule : s.methods[0]!
+      const can = s.methods.filter((m) => m !== 'relayout' || !!stack)
+      const method = can.includes(s.rule) ? s.rule : can[0] ?? 'crop'
+      if (method === 'relayout' && stack) {
+        // The relay's rules relayout (sizeplan.rules_plan): the stack fitted whole, its background covering, the lettering
+        // under the format guide's least cap height flagged and said (relayout.small_text: the same rule as campaign/relayout.ts).
+        const ms = { stack: { ...stack, id: stack.stack_id }, layers: stack.layers.map((l) => ({ ...l, visible: l.visible !== false, text: l.words ? { words: l.words, as_type: !!l.as_type } : undefined })) } as unknown as MasterStack
+        const small = smallOnSize(ms, undefined, { w: s.delivery.width, h: s.delivery.height }, lineCapMin(s.formatId, s.channel)).map((l) => l.id)
+        return { sizeId: s.sizeId, method, relayout: { layers: {}, background: { method: 'cover' as const }, ...(small.length ? { small } : {}) },
+          words: `${MOCK_METHOD_WORDS.relayout} ${small.length ? 'The lettering is too small to read on this size; set it as type or hide it.' : ''}`.trim() }
+      }
       const notes = input.resize?.notes?.trim()
       // Every redraw on the sheet's own redraw model, Gemini 3 Pro, as the relay's rules plan (owner, 2026-12-06: quality
       // first, never a model picked by its ratios alone).
