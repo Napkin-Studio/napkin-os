@@ -301,7 +301,10 @@ agent; the pool id is `terraform output -raw cognito_user_pool_id`):
   again on an existing one. The person then signs in once with a **blank**
   password and chooses their own. The server still has the last word: someone
   whose claim on the People list is closed (they signed in once already) is
-  refused a blank password and needs `--reset --out` below.
+  refused a blank password and needs `--reset --out` below. It will not make an
+  account for a handle missing from `accounts.uat.tsv` (someone added on the
+  People page later is never claimable; use `--out`), unless
+  `NAPKIN_CLAIM_UNLISTED=1`.
 - *People already on the list* when passwords were turned on (flagged
   claimable once, at the first start in password mode):
   `AWS_PROFILE=napkin ./create-users.sh --claim --claim-secret-id napkin-uat/web/claim-secret <pool-id> accounts.tsv`.

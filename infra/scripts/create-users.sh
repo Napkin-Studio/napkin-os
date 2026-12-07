@@ -244,6 +244,16 @@ case "$mode" in
     for user in "$@"; do
       user="$(printf '%s' "$user" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
       valid_handle "$user" || continue
+      # The People list is the gate: someone who is not on it (or was added after
+      # passwords came in, so was never flagged claimable) is refused whatever the
+      # pool holds. accounts.uat.tsv is what the list was seeded from.
+      if [[ "$(name_for "$user")" == "$user" && -z "${NAPKIN_CLAIM_UNLISTED:-}" ]]; then
+        echo "not made: $user is not in accounts.uat.tsv, so the server will most likely refuse a blank password:" >&2
+        echo "  only people on the People list when passwords came in are claimable. For someone new, add them on" >&2
+        echo "  the People page, then ./create-users.sh --out <file> <pool-id> <tsv> and hand over the temporary password." >&2
+        echo "  (Added on the People page before passwords came in? Rerun with NAPKIN_CLAIM_UNLISTED=1.)" >&2
+        continue
+      fi
       temp="$(derive_temp "$secret" "$user")"
       if exists "$user"; then
         aws cognito-idp admin-set-user-password \
