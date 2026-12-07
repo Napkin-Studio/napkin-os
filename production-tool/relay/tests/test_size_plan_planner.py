@@ -95,15 +95,16 @@ def test_the_chosen_planner_is_carried_to_the_call_and_fable_names_the_bedrock_p
     assert kw["headers"] == {"X-Amzn-Bedrock-ProjectIdentifier": "proj_eu6ovs7konpcx6hbbxir"}
     assert job["sizePlan"]["planner"] == {"asked": "fable", "used": "fable"}
     assert job["director"]["model"] == "global.anthropic.claude-fable-5-2"
-    assert job["cost"]["agentUsd"] == pytest.approx((10_000 * FABLE_PRICE["inputPerMTok"] + 1_000 * FABLE_PRICE["outputPerMTok"]) / 1e6)
+    # Two sizes, two calls (one per size, UAT 2026-12-07), each booked.
+    assert job["cost"]["agentUsd"] == pytest.approx(2 * (10_000 * FABLE_PRICE["inputPerMTok"] + 1_000 * FABLE_PRICE["outputPerMTok"]) / 1e6)
     # Opus sends no project header; the set's choice wins over the agency's default.
     h.cfg["director"] = {**(h.cfg.get("director") or {}), "sizePlanner": "fable"}
     _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(1)], planner="opus"))
-    assert port.calls[1]["kw"]["model"] == "eu.anthropic.claude-opus-5-5" and "headers" not in port.calls[1]["kw"]
+    assert port.calls[2]["kw"]["model"] == "eu.anthropic.claude-opus-5-5" and "headers" not in port.calls[2]["kw"]
     assert job["sizePlan"]["planner"] == {"asked": "opus", "used": "opus"}
     # No choice on the set: the agency's default.
     _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(1)]))
-    assert port.calls[2]["kw"]["model"] == "global.anthropic.claude-fable-5-2" and job["sizePlan"]["planner"]["asked"] == "fable"
+    assert port.calls[3]["kw"]["model"] == "global.anthropic.claude-fable-5-2" and job["sizePlan"]["planner"]["asked"] == "fable"
 
 
 def test_the_project_header_reaches_the_wire_as_extra_headers():
@@ -141,9 +142,12 @@ def test_a_failed_fable_call_is_made_again_on_opus_said_plainly_and_both_are_boo
     token = h.as_person()
     _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(1), a_size(2, 4800, 1200, rule="regenerate")], planner="fable"))
     assert job["state"] == "completed", job.get("error")
-    assert [c["kw"]["model"] for c in port.calls] == ["global.anthropic.claude-fable-5-2", "eu.anthropic.claude-opus-5-5"]
-    assert port.calls[1]["payload"] == port.calls[0]["payload"]  # the same plan asked again
-    assert "headers" not in port.calls[1]["kw"]  # the Opus call names no Fable project
+    # One call per size: each size's Fable call, then the same size asked again on Opus.
+    assert sorted(c["kw"]["model"] for c in port.calls) == ["eu.anthropic.claude-opus-5-5"] * 2 + ["global.anthropic.claude-fable-5-2"] * 2
+    for sid in (SIZE.format(1), SIZE.format(2)):
+        fable, opus = sorted((c for c in port.calls if c["payload"]["sizes"][0]["sizeId"] == sid), key=lambda c: "opus" in c["kw"]["model"])
+        assert opus["payload"] == fable["payload"]  # the same plan asked again
+        assert "headers" not in opus["kw"]  # the Opus call names no Fable project
     plan = job["sizePlan"]
     assert plan["by"] == "claude" and plan["planner"]["asked"] == "fable" and plan["planner"]["used"] == "opus"
     assert "Fable 5.2 could not answer" in plan["planner"]["note"]
@@ -152,7 +156,7 @@ def test_a_failed_fable_call_is_made_again_on_opus_said_plainly_and_both_are_boo
     assert job["director"]["rationale"].startswith("Planned on Opus 5.5")
     fable = (10_000 * FABLE_PRICE["inputPerMTok"] + 1_000 * FABLE_PRICE["outputPerMTok"]) / 1e6
     opus = (10_000 * OPUS_PRICE["inputPerMTok"] + 1_000 * OPUS_PRICE["outputPerMTok"]) / 1e6
-    assert job["cost"]["agentUsd"] == pytest.approx(fable + opus)
+    assert job["cost"]["agentUsd"] == pytest.approx(2 * (fable + opus))
 
 
 def test_a_fable_failure_with_no_time_left_goes_to_the_rules_and_says_so():
@@ -180,7 +184,7 @@ def test_a_fable_failure_with_no_time_left_goes_to_the_rules_and_says_so():
     assert plan["by"] == "rules" and plan["planner"]["asked"] == "fable" and "used" not in plan["planner"]
     assert all("Fable 5.2 could not answer" in p["words"] and "house rules" in p["words"] for p in plan["sizes"])
     assert job["director"]["model"] == "passthrough"
-    assert job["cost"]["agentUsd"] == pytest.approx((10_000 * FABLE_PRICE["inputPerMTok"] + 1_000 * FABLE_PRICE["outputPerMTok"]) / 1e6)
+    assert job["cost"]["agentUsd"] == pytest.approx(2 * (10_000 * FABLE_PRICE["inputPerMTok"] + 1_000 * FABLE_PRICE["outputPerMTok"]) / 1e6)
 
 
 def test_fable_has_a_price_row():

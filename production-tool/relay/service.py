@@ -2688,7 +2688,9 @@ class Relay:
             if isinstance(planner, sizeplan.PassthroughPlanner):
                 out = dict(planner.plan(req, fetch, models, note, ratios))
             else:
-                out = dict(planner.plan(req, fetch, models, ratios, route=route, director=director_cfg))
+                # Each size its own call, together, inside what is left of this request's room (UAT 2026-12-07).
+                out = dict(call_with(planner.plan, req, fetch, models, ratios, route=route, director=director_cfg,
+                                     room_s=self._room()))
         except Exception as e:
             log.exception("size plan of %s failed", saved["jobId"])
             if planner is self.planner and not isinstance(planner, sizeplan.PassthroughPlanner):
@@ -2696,8 +2698,8 @@ class Relay:
                 for usage, model in getattr(e, "spend", None) or [(getattr(e, "usage", None), getattr(e, "model", None) or route["model"])]:
                     self._agent_spend(saved, usage, model)
                 fell = getattr(e, "planner_note", None) or f"The planner could not answer ({type(e).__name__}), so this size is made by the house rules."
-                # Never to the rules silently when the person chose Fable (decision A): each size's words say so.
-                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell if notes or route["planner"] == "fable" else None, ratios))
+                # Never to the rules silently (decision A; UAT 2026-12-07): each size's words say why.
+                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell, ratios))
                 out["rationale"] = fell
                 said["note"] = fell[:300]
                 planner = sizeplan.PassthroughPlanner()

@@ -88,7 +88,7 @@ def test_the_sizes_are_built_as_the_web_builds_them():
 
 def test_plans_only_prints_each_size_and_writes_the_contact_sheet(tmp_path):
     code, lines, port = run(tmp_path, "--chunk", "3", "--serial")
-    assert code == 0 and len(port.calls) == 4
+    assert code == 0 and len(port.calls) == 9  # one call per size inside each chunk (UAT 2026-12-07)
     call = port.calls[0]["kw"]
     assert call["model"] == "eu.anthropic.claude-opus-5-5" and call["effort"] == "medium" and len(call["images"]) == 1
     text = "\n".join(lines)
