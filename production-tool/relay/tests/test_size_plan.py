@@ -127,10 +127,13 @@ def test_claude_looks_at_the_master_and_the_relay_settles_the_answer():
     assert sent["sizes"][1]["readAt"] == "50m"
     offered = sent["sizes"][1]["models"]["regenerate"]
     assert offered[0]["model"] == "gemini_image3_pro"
-    # Each model comes with what we know of it and how it would draw this size (4:1): Pro at its widest, cropped.
-    assert "product" in offered[0]["about"] and offered[0]["drawsAt"] == "3168:1344" and offered[0]["cropped"] > 0.4
+    # Each model comes with how it would draw this size (4:1): Pro at its widest, cropped. What we know of it is said once,
+    # on its card (UAT 2026-12-07, round 2: the about rode twice in every call).
+    assert offered[0]["drawsAt"] == "3168:1344" and offered[0]["cropped"] > 0.4 and "about" not in offered[0]
+    assert "product" in calls[SIZE.format(2)]["payload"]["modelGuide"]["gemini_image3_pro"]["about"]
     flash = next(m for m in offered if m["model"] == "gemini_image3.1_flash")
-    assert flash["drawsAt"] == "4096:1024" and flash["cropped"] == 0 and "broke the product" in flash["about"]
+    assert flash["drawsAt"] == "4096:1024" and flash["cropped"] == 0
+    assert "broke the product" in calls[SIZE.format(2)]["payload"]["modelGuide"]["gemini_image3.1_flash"]["about"]
     # The size's guide goes with it (only this job's sizes'), and the skill is in the system prompt.
     assert sent["sizes"][1]["guide"]["copyMaxWords"] == 7 and sent["sizes"][1]["guide"]["shape"] == "very-wide"
     assert sent["sizes"][0]["guide"]["leads"] == "picture"

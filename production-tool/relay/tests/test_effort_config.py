@@ -78,6 +78,40 @@ def test_the_relay_measures_the_room_from_the_start_of_the_request():
     assert h.relay._room() is None
 
 
+def test_the_room_is_the_lambdas_own_remaining_time_less_its_reserve():
+    """UAT 2026-12-07, round 2: handler.py gives the request the Lambda's remaining time, so raising the Lambda's timeout
+    (infra/envs/hackathon/lambda.tf) reaches every step with no code change."""
+    import handler
+    import service
+
+    h = Harness(base_config())
+
+    class Ctx:
+        def __init__(self, ms):
+            self.ms = ms
+
+        def get_remaining_time_in_millis(self):
+            return self.ms
+
+    try:
+        assert handler._remaining_ms(Ctx(119_500)) == 119_500 and handler._remaining_ms(object()) is None
+        assert service.use_lambda_room(handler._remaining_ms(Ctx(120_000))) == 120 - service.LAMBDA_RESERVE_S
+        REQUEST_T0.set(h.clock())
+        h.clock.tick(10)
+        assert h.relay._room() == 120 - service.LAMBDA_RESERVE_S - 10
+        assert h.relay._room_left() == 120 - service.LAMBDA_RESERVE_S - 10
+        # The 60 s Lambda of today keeps today's room.
+        service.use_lambda_room(60_000)
+        assert h.relay._room() == ROOM_S - 10
+        # No context (the local server): director.ROOM_S.
+        service.use_lambda_room(None)
+        assert h.relay._room() == ROOM_S - 10
+        assert service.use_lambda_room("soon") is None
+    finally:
+        REQUEST_T0.set(None)
+        service.REQUEST_ROOM.set(None)
+
+
 def test_a_job_late_in_its_request_goes_as_written(monkeypatch):
     h = Harness(base_config())
     d, wire = claude(GEN["reply"])

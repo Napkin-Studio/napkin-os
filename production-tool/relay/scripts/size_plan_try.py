@@ -72,6 +72,11 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--chunk", type=int, default=sizeplan.MAX_SIZES, help="sizes per plan call")
     ap.add_argument("--max-tokens", type=int, default=sizeplan.PLAN_MAX_TOKENS)
     ap.add_argument("--copy-line", default=None, help="the set's own line (default: none)")
+    ap.add_argument("--room-s", type=float, default=sizeplan.ROOM_S,
+                    help="the request's room each plan call has (default: the 60 s Lambda's); more to see a slow call end")
+    ap.add_argument("--stack", type=Path, default=None,
+                    help="the master's layer stack: a wire stack JSON, or a delayer probe fixture (tests/fixtures/delayer/"
+                         "probe-B.json); every size then offers relayout and redraw, as the web sends a layered master's")
     ap.add_argument("--wire", choices=("bedrock", "local"), default="bedrock")
     ap.add_argument("--out", type=Path, default=None, help="where the contact sheet and plan.json go")
     ap.add_argument("--serial", action="store_true", help="one call after another (default: in parallel, as the web)")
@@ -128,13 +133,15 @@ def size_id(i: int) -> str:
     return f"size_01KTRY{i:020d}"
 
 
-def plan_size(row: dict, i: int) -> dict:
-    """One size as the planner reads it (web campaign/make.ts planSize): every new size is a redraw."""
+def plan_size(row: dict, i: int, layered: bool = False) -> dict:
+    """One size as the planner reads it (web campaign/make.ts planSize): every new size is a redraw; with a layered
+    master, re-laid or redrawn (the rule relayout)."""
     import re
     channel = row.get("channel") if row.get("channel") in ("social", "ooh", "print", "display") else "social"
     out = {"sizeId": size_id(i), "formatId": row["id"], "name": re.sub(r"\s+", " ", re.sub(r"\s*\([^)]*\)\s*", " ", row["name"])).strip(),
            "channel": channel, "delivery": {"width": row["delivery_px"]["width"], "height": row["delivery_px"]["height"]},
-           "safe": safe_of(row), "methods": ["regenerate"], "rule": "regenerate"}
+           "safe": safe_of(row), "methods": ["relayout", "regenerate"] if layered else ["regenerate"],
+           "rule": "relayout" if layered else "regenerate"}
     if row.get("read_at"):
         out["readAt"] = row["read_at"]
     return out
@@ -146,6 +153,22 @@ def chunks(sizes: list[dict], n: int) -> list[list[dict]]:
     for s in sizes:
         by.setdefault(s["channel"], []).append(s)
     return [g[i:i + n] for g in by.values() for i in range(0, len(g), n)]
+
+
+def load_stack(path: Path) -> dict:
+    """A wire stack ({w, h, layers: [{id, rank, kind, name, box, words, visible}]}) from its JSON, or from a delayer probe
+    fixture (the probe's recorded task, normalised as the relay lands it)."""
+    data = json.loads(path.read_text())
+    if "layers" in data and "w" in data:
+        return data
+    from delayer import MockSplitter, normalise
+    m = MockSplitter(data)
+    st = m.status(m.submit({}))
+    w, h = data["source"]["w"], data["source"]["h"]
+    got = normalise(st.layers, [x.data for x in st.layers], w, h)
+    return {"id": "stack_try", "w": w, "h": h, "layers": [
+        {"id": f"layer_{i:02d}", "rank": f"a{i:02d}", "kind": x.kind, "name": x.name, "box": x.box,
+         "visible": True, **({"words": x.words} if x.words else {})} for i, x in enumerate(got)]}
 
 
 def master_info(path: Path) -> tuple[bytes, int, int]:
@@ -193,14 +216,17 @@ def plan_all(port, master: bytes, mw: int, mh: int, sizes: list[dict], args, clo
     route = route_of(args)
     planner = sizeplan.SizePlanner(port, model=route["model"], effort=route["effort"], max_tokens=args.max_tokens)
     copy = {"line": args.copy_line} if args.copy_line else None
+    stack = load_stack(args.stack) if getattr(args, "stack", None) else None
 
     def one(i_chunk: tuple[int, list[dict]]) -> dict:
         i, chunk = i_chunk
         req = {"jobId": f"try-{i}", "input": {"image": {"url": "file://master"}, "resize": {
-            "step": "plan", "masterSize": {"w": mw, "h": mh}, "sizes": chunk, **({"copy": copy} if copy else {})}}}
+            "step": "plan", "masterSize": {"w": mw, "h": mh}, "sizes": chunk, **({"copy": copy} if copy else {}),
+            **({"stack": stack} if stack else {})}}}
         t0 = clock()
         try:
-            plan = planner.plan(req, lambda _url: master, models, ratios, route=route)
+            plan = planner.plan(req, lambda _url: master, models, ratios, route=route,
+                                room_s=getattr(args, "room_s", None))
         except Exception as e:  # said, never hidden: the relay would fall back to the rules here
             return {"sizes": chunk, "plan": None, "seconds": round(clock() - t0, 1), "error": f"{type(e).__name__}: {str(e)[:300]}"}
         return {"sizes": chunk, "plan": plan, "seconds": round(clock() - t0, 1), "latencyMs": plan.get("_latencyMs"),
@@ -422,7 +448,7 @@ def main(argv: Optional[list[str]] = None, port_factory: Callable[[str], object]
     route = route_of(args)
     args.model, args.effort = route["model"], route["effort"]
     master, mw, mh = master_info(args.master)
-    sizes = [plan_size(row, i) for i, row in enumerate(resolve_formats(args.formats))]
+    sizes = [plan_size(row, i, bool(args.stack)) for i, row in enumerate(resolve_formats(args.formats))]
     out(f"Planning {len(sizes)} sizes of {args.master.name} ({mw}x{mh}) on {args.model} at {args.effort}, "
         f"{args.chunk} a call, wire {args.wire}{' (plans only, no pictures)' if not args.make else ''}.")
     runs = plan_all(port_factory(args.wire), master, mw, mh, sizes, args)

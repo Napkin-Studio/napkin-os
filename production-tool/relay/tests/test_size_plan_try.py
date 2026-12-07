@@ -158,3 +158,16 @@ def test_planner_fable_uses_the_relays_mapping_and_the_project_header(tmp_path):
     assert port.calls[0]["kw"]["model"] == "eu.anthropic.claude-opus-5-5" and "headers" not in port.calls[0]["kw"]
     with pytest.raises(SystemExit):
         tryit.parser().parse_args(["--master", "m.png", "--planner", "gpt"])
+
+
+def test_a_layered_master_from_a_probe_fixture_offers_relayout_on_every_size():
+    """--stack (UAT 2026-12-07, round 2): the delayer probe's recorded split, normalised as the relay lands it, is the
+    master's stack; every size then lists relayout and redraw, the rule relayout, as the web sends a layered master's."""
+    from pathlib import Path
+    stack = tryit.load_stack(Path(__file__).parent / "fixtures" / "delayer" / "probe-B.json")
+    assert (stack["w"], stack["h"]) == (1080, 1350) and len(stack["layers"]) == 6
+    assert stack["layers"][0]["kind"] == "background" and any(x.get("words") for x in stack["layers"])
+    assert tryit.load_stack.__doc__ and tryit.parser().parse_args(["--master", "m.png", "--room-s", "170"]).room_s == 170
+    rows = {r["id"]: r for r in tryit.resolve_formats(["uk-96-sheet"])}
+    size = tryit.plan_size(rows["uk-96-sheet"], 0, layered=True)
+    assert size["methods"] == ["relayout", "regenerate"] and size["rule"] == "relayout"

@@ -97,6 +97,26 @@ def test_a_background_the_agency_cannot_run_falls_back_and_hidden_layers_are_nev
     assert L.format("0SM") not in plan.get("small", [])
 
 
+def test_the_compact_answer_hides_layers_by_id_and_the_planner_reads_each_layers_aspect():
+    """UAT 2026-12-07, round 2 (a 96-sheet's plan ran past the Lambda): the layers a size takes off come as one list of ids
+    (relayout.hide), never the background or a layer not the stack's; each layer the planner reads carries its aspect, so
+    a box needs no arithmetic; the answer's budget is the compact one."""
+    size = a_size(1, **BILLBOARD)
+    ans = {"layers": [{"layer": L.format("0PK"), "x": 0.05, "y": 0.05, "w": 0.2, "h": 0.9}],
+           "hide": [L.format("0SM"), L.format("0HD"), L.format("0BG"), "layer_nope", 7], "background": {"method": "cover"}}
+    plan, _ = sizeplan.settle_relayout(size, ans, STACK, {}, "")
+    assert plan["layers"][L.format("0SM")] == {"hidden": True} and plan["layers"][L.format("0HD")] == {"hidden": True}
+    assert L.format("0BG") not in plan["layers"] and "layer_nope" not in plan["layers"]
+    assert plan["layers"][L.format("0PK")]["box"]["h"] > 0
+    schema = sizeplan.output_schema()["properties"]["sizes"]["items"]["properties"]["relayout"]["properties"]
+    assert schema["hide"]["items"]["type"] == "string"
+    read = {x["layer"]: x for x in sizeplan.layers_payload(STACK)}
+    assert read[L.format("0PK")]["aspect"] == round(400 / 616, 2) and "aspect" not in read[L.format("0BG")]
+    assert sizeplan.PLAN_MAX_TOKENS <= 4000 and sizeplan.MASTER_PX == 640
+    system = sizeplan.SizePlanner(FakePort({})).system
+    assert "hide: the ids of the layers taken off this size" in system and "Give no rationale." in system
+
+
 def test_with_claude_off_the_rules_re_lay_every_layered_size():
     h = paid_harness()
     token = h.as_person()

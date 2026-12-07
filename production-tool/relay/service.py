@@ -140,9 +140,27 @@ STALE_BUILD = "This build reads contract 3; reload the page."
 QUOTA_CLASS = dict(_COMMON["opQuotaClass"]["const"])
 # No provider: the director, the stitch Lambda, Skye (writer.py) or Nell reading a document (docread.py).
 INTERNAL_OPS = {"shot_list", "stitch", "write", "read"}
-# The start of the request a job is being worked in (features/claude-layer.clan): every POST /jobs runs in one 60 s
-# Lambda, so each Claude step gets what is left of director.ROOM_S. None: no request clock (the deadline is the cap).
+# The start of the request a job is being worked in (features/claude-layer.clan): every POST /jobs runs in one Lambda, so
+# each Claude step gets what is left of the request's room (REQUEST_ROOM, else director.ROOM_S). None: no request clock.
 REQUEST_T0: contextvars.ContextVar[float | None] = contextvars.ContextVar("relay_request_t0", default=None)
+# The room of the request being worked, in seconds from its start (UAT 2026-12-07, round 2): the Lambda's own remaining
+# time less LAMBDA_RESERVE_S, set by handler.py from the invocation's context (use_lambda_room), so raising the Lambda's
+# timeout gives every Claude step more room with no code change. None: director.ROOM_S (the local server, the tests).
+REQUEST_ROOM: contextvars.ContextVar[float | None] = contextvars.ContextVar("relay_request_room", default=None)
+# What the handler keeps of the Lambda's time for itself: the answer to write and log, after the steps' own reserves
+# (60 s less this is director.ROOM_S, the room before the room came from the context).
+LAMBDA_RESERVE_S = 8.0
+
+
+def use_lambda_room(remaining_ms: float | int | None) -> float | None:
+    """This request's room from the Lambda's remaining milliseconds (context.get_remaining_time_in_millis()), less
+    LAMBDA_RESERVE_S; None (no context, a bad value) keeps director.ROOM_S. Returns the room set."""
+    try:
+        room = max(0.0, float(remaining_ms) / 1000.0 - LAMBDA_RESERVE_S) if remaining_ms is not None else None
+    except (TypeError, ValueError):
+        room = None
+    REQUEST_ROOM.set(room)
+    return room
 
 
 def call_with(fn, *args, **kw):
@@ -2229,9 +2247,13 @@ class Relay:
         return self.blobs.fetch(url)
 
     def _room(self) -> float | None:
-        """What is left of this request's room for Dex and the submit (director.ROOM_S), or None with no request clock."""
+        """What is left of this request's room for Dex and the submit (the Lambda's own remaining time, REQUEST_ROOM, else
+        director.ROOM_S), or None with no request clock."""
         t0 = REQUEST_T0.get()
-        return None if t0 is None else ROOM_S - (self.clock() - t0)
+        if t0 is None:
+            return None
+        room = REQUEST_ROOM.get()
+        return (ROOM_S if room is None else room) - (self.clock() - t0)
 
     def _pictures_for(self, job: dict, inp: dict) -> tuple[list, list, str | None]:
         """The pictures a job is about, for Dex to look at (features/claude-layer.clan, items 8-10), from our own store
@@ -2945,7 +2967,10 @@ class Relay:
 
     def _room_left(self) -> float:
         room = self._room()
-        return ROOM_S if room is None else room
+        if room is not None:
+            return room
+        whole = REQUEST_ROOM.get()
+        return ROOM_S if whole is None else whole
 
     def _land_later(self, job: dict, stage: str, **changes) -> dict:
         """A split's land paused before the request's room ran out: what is done is kept on the job, and the next poll

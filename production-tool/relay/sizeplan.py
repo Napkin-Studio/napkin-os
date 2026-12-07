@@ -45,6 +45,12 @@ space Size.placed uses), keeps the background's method to one the agency can run
 the background layer alone, on a model of the sheet's) and adds to Claude's flags every lettering layer the rule finds
 under the guide's least cap height (relayout.small_text), saying so in the words. With Claude off or failing, the rules
 re-lay every size that lists relayout: the stack fitted whole, the background covering (layercompose's rule).
+
+UAT 2026-12-07, round 2 (a 96-sheet's one-size plan timed out at about 50 s): the answer is compact. The layers a size
+takes off are a list of ids (relayout.hide), the plan's words at most 40 words, no rationale asked for, and the models
+are weighed only for a size or a background that is redrawn; each layer carries its own aspect so the boxes need no
+arithmetic. The input is trimmed: the master at MASTER_PX 640, a model's about only once (on its card when it has one).
+The calls' room is the request's own (the Lambda's remaining time, handler.py), never a fixed 52 s.
 """
 
 from __future__ import annotations
@@ -90,8 +96,11 @@ PLANNER_WORDS = {"opus": "Opus 5.5", "fable": "Fable 5.2"}
 # took 19-30 s); with less, the sizes go to the rules, said plainly.
 FALLBACK_MIN_S = 20.0
 # One size a call (UAT 2026-12-07: two sizes with the layer stack took 35.7-45 s a call, one timed out at 45 s): the answer
-# for one size is a few hundred tokens after medium thinking, so 8000 leaves thinking room and stops a runaway answer early.
-PLAN_MAX_TOKENS = 8000
+# for one size is a few hundred tokens after medium thinking. Measured with scripts/size_plan_try.py --stack on the
+# Kestrel poster split into layers (probe B; Opus 5.5 medium, Bedrock eu-west-1, 2026-12-07): before the compact answer a
+# 96-sheet took 2,384 output tokens with its thinking (32.7 s) and a 728x90 2,610 (38.3 s); after it 1,731 (25.5 s) and
+# 1,394 (20.2 s). 4000 leaves room for a stack of 13 layers and stops a runaway answer before it outruns the request.
+PLAN_MAX_TOKENS = 4000
 # Sizes per plan job: the web sends each channel in chunks of this many, in parallel (web PLAN_CHUNK). Measured on Opus
 # 5.5 at medium with scripts/size_plan_try.py (2026-12-06, Bedrock eu-west-1): a finished poster took 19-24 s for one
 # size, 22-30 s for two, 33-43 s for three and 44-70 s for six, against PLAN_S 45; a photograph 14-21 s for one or two,
@@ -99,15 +108,16 @@ PLAN_MAX_TOKENS = 8000
 MAX_SIZES = 2
 JOB_MAX = 6           # what one plan job may carry (relay-api input.resize.sizes maxItems): an older web sent six
 PLAN_S = 45.0         # one try of up to this, inside the relay Lambda's 60 s
-ROOM_S = 52.0
+ROOM_S = 52.0         # the room with no request room given (the local server, the tests): the 60 s Lambda's
 # Owner, UAT 2026-12-07 (size_plan took 35.7 s, 44.0 s and 45.0 s a call; one hit APITimeoutError and its size fell to the
 # rules): each size of a job is planned in its own call, the calls run together in threads inside the plan step, and every
-# call has until the request's deadline (the service's request clock, else ROOM_S from the plan's start) less SETTLE_S for
+# call has until the request's deadline (the service's request clock: the Lambda's own remaining time, else ROOM_S from the
+# plan's start) less SETTLE_S for
 # the relay to settle and save the plan. A size whose call still fails gets the rules, saying why; the others keep
 # Claude's plan. Never fewer than MIN_CALL_S a call (a deadline already gone fails at once, plainly).
 SETTLE_S = 3.0
 MIN_CALL_S = 5.0
-MASTER_PX = 768       # the master's longer side as Claude sees it: enough to place a subject and a product
+MASTER_PX = 640       # the master's longer side as Claude sees it: enough to place a subject, a product and the layers
 # The reference pictures linked to the set, for Claude to look at besides the master (decision B): at most PICTURES_MAX,
 # each at most PICTURE_PX on its longer side (about 350 input tokens each, so four add about 1,400 to a call of 6-18k:
 # a few hundred milliseconds of reading against 19-30 s of thinking and writing, so a call keeps two sizes).
@@ -219,6 +229,8 @@ def output_schema() -> dict:
                             "layer": {"type": "string", "maxLength": 40},
                             **{k: {"type": "number", "minimum": -1, "maximum": 2} for k in "xywh"},
                             "hidden": {"type": "boolean"}}, "required": ["layer"], "additionalProperties": False}},
+                        # the layers taken off this size, by id (compact: UAT 2026-12-07, round 2)
+                        "hide": {"type": "array", "maxItems": 25, "items": {"type": "string", "maxLength": 40}},
                         "background": {"type": "object", "properties": {"method": {"enum": list(BACKGROUNDS)}, "scene": words,
                                                                          "colour": {"type": "string", "maxLength": 7}},
                                        "required": ["method"], "additionalProperties": False},
@@ -320,6 +332,10 @@ def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models:
     W, H = int(size["delivery"]["width"]), int(size["delivery"]["height"])
     by_id = {x["id"]: x for x in relayout.layers_of(stack or {})}
     placed: dict = {}
+    for lid in ((answer or {}).get("hide") or [])[:25]:
+        layer = by_id.get(lid) if isinstance(lid, str) else None
+        if layer and layer["kind"] != "background":
+            placed[layer["id"]] = {"hidden": True}
     for item in ((answer or {}).get("layers") or [])[:25]:
         if not isinstance(item, dict):
             continue
@@ -538,7 +554,7 @@ def settle(sizes: list[dict], answer: dict, models: dict[str, list[str]], ratios
 def model_offer(model: str, model_ratios: list[str], delivery: dict) -> dict:
     """One model as the planner is offered it for one size: what we know of it, and how it would draw this size."""
     out: dict = {"model": model}
-    if MODEL_NOTES.get(model):
+    if MODEL_NOTES.get(model) and not card_for(model):  # a card carries its about (modelGuide): said once
         out["about"] = MODEL_NOTES[model]
     f = fit(model_ratios, delivery)
     if f:
@@ -716,7 +732,8 @@ class SizePlanner:
     def plan(self, req: dict, fetch=None, models: dict[str, list[str]] | None = None, ratios: dict[str, list[str]] | None = None,
              route: dict | None = None, director: dict | None = None, room_s: float | None = None) -> dict:
         """`route`: the planner the set asked for (planner_route); absent, this planner's own model and effort (Opus).
-        `room_s`: what is left of the request's room (the service's request clock); absent, ROOM_S from now.
+        `room_s`: what is left of the request's room (the service's request clock, from the Lambda's own remaining time);
+        absent, ROOM_S from now.
         Each size is planned in its own call, the calls together in threads, all inside one deadline (UAT 2026-12-07).
         A size whose call fails gets the rules, its words saying why; when every call fails, the failure is raised with
         what was spent (e.usage, e.spend) and the words (e.planner_note) for the rules."""
@@ -724,7 +741,7 @@ class SizePlanner:
         import contextvars
 
         started = self.clock()
-        deadline = started + (ROOM_S if room_s is None else min(ROOM_S, float(room_s)))
+        deadline = started + (ROOM_S if room_s is None else float(room_s))
         rz = req["input"]["resize"]
         sizes_in = rz["sizes"]
         models = models or {}
@@ -839,6 +856,8 @@ def layers_payload(stack: dict) -> list[dict]:
         b = x["box"]
         item = {"layer": x["id"], "name": x.get("name") or x["kind"], "kind": x["kind"],
                 "box": {"x": round(b["x"] / w, 3), "y": round(b["y"] / h, 3), "w": round(b["w"] / w, 3), "h": round(b["h"] / h, 3)}}
+        if x["kind"] != "background" and b["w"] > 0 and b["h"] > 0:
+            item["aspect"] = round(b["w"] / b["h"], 2)  # its width over its height in pixels: a box at this shape fits it
         if x["kind"] == "text":
             if x.get("words"):
                 item["words"] = str(x["words"])[:LAYER_WORDS_MAX]

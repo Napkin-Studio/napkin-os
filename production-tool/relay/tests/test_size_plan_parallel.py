@@ -60,9 +60,14 @@ def test_every_call_has_until_the_requests_deadline_less_the_settle_time():
     for t in port.timeouts.values():
         assert t == pytest.approx(30.0 - sizeplan.SETTLE_S, abs=0.5)  # derived from the room, never a fixed 45 s
     assert port.timeout == 20.0  # the shared port is never changed
-    # A room larger than the Lambda's is held to ROOM_S; a room all but gone still gives a call MIN_CALL_S, said plainly.
+    # The room is the request's own (the Lambda's remaining time, UAT 2026-12-07 round 2), never held to the 60 s Lambda's
+    # ROOM_S: a Lambda given 120 s gives each call about 109 s with no code change.
     port = TimedPort()
-    sizeplan.SizePlanner(port).plan(REQ, None, MODELS, room_s=500.0)
+    sizeplan.SizePlanner(port).plan(REQ, None, MODELS, room_s=112.0)
+    assert max(port.timeouts.values()) == pytest.approx(112.0 - sizeplan.SETTLE_S, abs=0.5)
+    # No room given (the local server, the tests): ROOM_S.
+    port = TimedPort()
+    sizeplan.SizePlanner(port).plan(REQ, None, MODELS)
     assert max(port.timeouts.values()) == pytest.approx(sizeplan.ROOM_S - sizeplan.SETTLE_S, abs=0.5)
 
 
