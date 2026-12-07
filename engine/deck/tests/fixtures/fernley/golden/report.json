@@ -402,9 +402,13 @@
   "line": "Pictures: 3 places, 3 still without a picture (making pictures is off)"
  },
  "validation": {
-  "errors": 1,
+  "errors": 4,
   "warnings": 18,
   "by_check": {
+   "bare_claim": {
+    "error": 3,
+    "warn": 0
+   },
    "word_budget": {
     "error": 0,
     "warn": 2

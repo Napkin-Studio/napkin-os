@@ -381,6 +381,24 @@
   "needs_you": [
    {
     "kind": "check",
+    "text": "Young adults may know tea well but not think of it for summer, so Fernley can make tea the cold, sparkling choice. This must be confirmed.: claim with no source and no basis: \"No audience research was supplied, so this insight is a hypothesis to \"",
+    "slide": "s04",
+    "check": "bare_claim"
+   },
+   {
+    "kind": "check",
+    "text": "The single thought: claim with no source and no basis: \"Further reasons to believe must come from the client. None were suppli\"",
+    "slide": "s05",
+    "check": "bare_claim"
+   },
+   {
+    "kind": "check",
+    "text": "Risks: an untested insight and no baseline, and what we would do about them: claim with no source and no basis: \"The whole plan rests on an untested hypothesis that tea feels like a h\"",
+    "slide": "s08",
+    "check": "bare_claim"
+   },
+   {
+    "kind": "check",
     "text": "The likely barrier to trial is uncertainty about what the drink is, not dislike of it. This must be tested.: headline not supported: Evidence says nothing on audience perception or barriers; insight and competitor fields are missing. Only the trial goal is supported. The barrier is pure hypothesis.",
     "slide": "s13",
     "check": "claim_fit"
@@ -680,9 +698,7 @@
     {
      "kind": "small",
      "text": "No research supplied: hypothesis.",
-     "refs": [
-      "brief:insight"
-     ]
+     "refs": []
     }
    ],
    "claims": [
@@ -720,9 +736,7 @@
     },
     {
      "text": "No audience research was supplied, so this insight is a hypothesis to confirm.",
-     "refs": [
-      "brief:insight"
-     ],
+     "refs": [],
      "basis": "sourced"
     }
    ],
@@ -730,7 +744,7 @@
     "kind": "layout",
     "hint": "insight"
    },
-   "notes": "Insight IC5 of 3, chosen by writer. Why: It is the only candidate that just a tea brand could own, and the cheapest to test early. All three are unproven until research is supplied. Judge: Young adults know tea as a homely, indoor drink, so Fernley has to move it outdoors into summer as something cold and sparkling. Every candidate failed the judge: IC4: Swap in \"[client]\" and \"[category]\": \"young adults may not be able to tell whether a [category] drink is a tea or a soft drink\" reads true for any new drink in a hard-to-place category. Nothing ties it to Fernley or Cork.; A rival in another new-drink category could say \"a drink they cannot place is one they cannot picture tasting\"; it says nothing about Fernley's situation.; The cited text only says Fernley is a Cork sparkling iced tea brand seeking a campaign (brief:background, prompt:1). Nothing there says people cannot tell tea from soft drink at the chiller; the candidate itself says \"No finding or verbatim was supplied.\" | IC5: The cited text gives only the brand, Cork, sparkling iced tea, and the 18 to 34 audience. Nothing says young adults grew up with tea at home or do not think of it for summer; the candidate admits \"No verbatim or finding was supplied.\" | IC6: \"Assume [category] is a sugary drink with a [category] label\" and \"lead with the sparkle and the tea\" could be said of any flavoured or iced drink. Nothing is tied to Fernley or Ireland.; Any iced tea or soft drink rival could claim that people assume the category is sweet and still; it does not rest on Fernley's situation.; The only cited ref says Fernley is a Cork sparkling iced tea brand. It says nothing about expecting iced tea to be sweet and still; the candidate says \"No category research was supplied.\"\n\nEvidence:\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)\n[brief:audience] brief field (intake): 18 to 34 year olds in Ireland. (rests on prompt:1)\n[req:R4]\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among \n[req:R1]\n[req:R2]\n[brief:insight] brief field (missing)",
+   "notes": "Insight IC5 of 3, chosen by writer. Why: It is the only candidate that just a tea brand could own, and the cheapest to test early. All three are unproven until research is supplied. Judge: Young adults know tea as a homely, indoor drink, so Fernley has to move it outdoors into summer as something cold and sparkling. Every candidate failed the judge: IC4: Swap in \"[client]\" and \"[category]\": \"young adults may not be able to tell whether a [category] drink is a tea or a soft drink\" reads true for any new drink in a hard-to-place category. Nothing ties it to Fernley or Cork.; A rival in another new-drink category could say \"a drink they cannot place is one they cannot picture tasting\"; it says nothing about Fernley's situation.; The cited text only says Fernley is a Cork sparkling iced tea brand seeking a campaign (brief:background, prompt:1). Nothing there says people cannot tell tea from soft drink at the chiller; the candidate itself says \"No finding or verbatim was supplied.\" | IC5: The cited text gives only the brand, Cork, sparkling iced tea, and the 18 to 34 audience. Nothing says young adults grew up with tea at home or do not think of it for summer; the candidate admits \"No verbatim or finding was supplied.\" | IC6: \"Assume [category] is a sugary drink with a [category] label\" and \"lead with the sparkle and the tea\" could be said of any flavoured or iced drink. Nothing is tied to Fernley or Ireland.; Any iced tea or soft drink rival could claim that people assume the category is sweet and still; it does not rest on Fernley's situation.; The only cited ref says Fernley is a Cork sparkling iced tea brand. It says nothing about expecting iced tea to be sweet and still; the candidate says \"No category research was supplied.\"\n\nEvidence:\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)\n[brief:audience] brief field (intake): 18 to 34 year olds in Ireland. (rests on prompt:1)\n[req:R4]\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among \n[req:R1]\n[req:R2]",
    "status": "needs_human",
    "requirements": [],
    "footnotes": [
@@ -772,9 +786,7 @@
       },
       {
        "text": "Further reasons to believe must come from the client.",
-       "refs": [
-        "brief:reasons_to_believe"
-       ]
+       "refs": []
       }
      ]
     },
@@ -798,16 +810,14 @@
     },
     {
      "text": "Further reasons to believe must come from the client. None were supplied.",
-     "refs": [
-      "brief:reasons_to_believe"
-     ]
+     "refs": []
     }
    ],
    "visual": {
     "kind": "layout",
     "hint": "proposition"
    },
-   "notes": "Evidence:\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)\n[brief:reasons_to_believe] brief field (missing)\n[req:R2]",
+   "notes": "Evidence:\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)\n[req:R2]",
    "status": "drafted",
    "requirements": [],
    "footnotes": [
@@ -878,7 +888,6 @@
      ],
      "refs": [
       "brief:desired_response",
-      "brief:insight",
       "req:R1",
       "req:R2",
       "req:R3",
@@ -907,9 +916,7 @@
     },
     {
      "text": "Tea seen as a cold summer choice, not only a home drink baseline None in the brief: set before launch",
-     "refs": [
-      "brief:insight"
-     ],
+     "refs": [],
      "basis": "proposal"
     }
    ],
@@ -917,7 +924,7 @@
     "kind": "layout",
     "hint": "measurement"
    },
-   "notes": "Evidence:\n[req:R1]\n[req:R3]\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)\n[brief:insight] brief field (missing)\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among",
+   "notes": "Evidence:\n[req:R1]\n[req:R3]\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among",
    "status": "drafted",
    "requirements": [
     "R1",
@@ -952,7 +959,6 @@
       ]
      ],
      "refs": [
-      "brief:insight",
       "req:R1",
       "req:R2",
       "req:R3"
@@ -962,9 +968,7 @@
    "claims": [
     {
      "text": "The whole plan rests on an untested hypothesis that tea feels like a home-only drink.",
-     "refs": [
-      "brief:insight"
-     ],
+     "refs": [],
      "basis": "evidence"
     },
     {
@@ -987,12 +991,11 @@
     "kind": "layout",
     "hint": "risks"
    },
-   "notes": "Evidence:\n[brief:insight] brief field (missing)\n[req:R3]\n[req:R1]\n[req:R2]",
+   "notes": "Evidence:\n[req:R3]\n[req:R1]\n[req:R2]",
    "status": "drafted",
    "requirements": [],
    "footnotes": [
-    2,
-    3
+    2
    ]
   },
   "s09": {
@@ -1150,7 +1153,8 @@
      "kind": "callout",
      "text": "Success: Fernley makes tea something to try cold and sparkling this summer.",
      "refs": [
-      "brief:objectives.attitudinal"
+      "brief:background",
+      "req:R2"
      ]
     }
    ],
@@ -1159,7 +1163,7 @@
     "kind": "layout",
     "hint": "brief_restated"
    },
-   "notes": "Evidence:\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among \n[req:R1]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)\n[req:R2]\n[brief:objectives.attitudinal] brief field (missing)",
+   "notes": "Evidence:\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among \n[req:R1]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)\n[req:R2]\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)",
    "status": "drafted",
    "requirements": [
     "R1",
@@ -1182,10 +1186,7 @@
      "items": [
       {
        "text": "The brief says nothing yet about how the audience sees iced tea. That is a research question, not a known fact.",
-       "refs": [
-        "brief:insight",
-        "brief:competitor_context"
-       ]
+       "refs": []
       },
       {
        "text": "A new drink that is hard to place may be hard to picture tasting. This is a hypothesis to confirm.",
@@ -1204,10 +1205,7 @@
    "claims": [
     {
      "text": "The brief says nothing yet about how the audience sees iced tea. That is a research question, not a known fact.",
-     "refs": [
-      "brief:insight",
-      "brief:competitor_context"
-     ],
+     "refs": [],
      "basis": "opinion"
     },
     {
@@ -1227,7 +1225,7 @@
    "visual": {
     "kind": "chart"
    },
-   "notes": "Evidence:\n[brief:insight] brief field (missing)\n[brief:competitor_context] brief field (missing)\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)",
+   "notes": "Evidence:\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)",
    "status": "drafted",
    "requirements": [],
    "footnotes": [
@@ -1686,9 +1684,7 @@
      "items": [
       {
        "text": "It is research-first. The insight is tested before a frame is shot, so the money backs a confirmed truth rather than a guess.",
-       "refs": [
-        "brief:insight"
-       ],
+       "refs": [],
        "basis": "proposal"
       },
       {
@@ -1721,9 +1717,7 @@
    "claims": [
     {
      "text": "It is research-first. The insight is tested before a frame is shot, so the money backs a confirmed truth rather than a guess.",
-     "refs": [
-      "brief:insight"
-     ],
+     "refs": [],
      "basis": "proposal"
     },
     {
@@ -1755,7 +1749,7 @@
     "kind": "layout",
     "hint": "innovation"
    },
-   "notes": "Evidence:\n[brief:insight] brief field (missing)\n[req:R1]\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)",
+   "notes": "Evidence:\n[req:R1]\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)",
    "status": "drafted",
    "requirements": [],
    "footnotes": [
@@ -1917,7 +1911,6 @@
       ]
      ],
      "refs": [
-      "brief:insight",
       "prompt:1",
       "req:R1",
       "req:R2",
@@ -1929,9 +1922,7 @@
    "claims": [
     {
      "text": "Before creative development; dates to agree",
-     "refs": [
-      "brief:insight"
-     ],
+     "refs": [],
      "basis": "proposal"
     },
     {
@@ -1970,13 +1961,12 @@
     "kind": "layout",
     "hint": "timeline"
    },
-   "notes": "Evidence:\n[brief:insight] brief field (missing)\n[req:R3]\n[req:R1]\n[req:R2]\n[req:R4]\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among",
+   "notes": "Evidence:\n[req:R3]\n[req:R1]\n[req:R2]\n[req:R4]\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among",
    "status": "drafted",
    "requirements": [],
    "footnotes": [
     1,
-    2,
-    3
+    2
    ]
   },
   "s29": {
