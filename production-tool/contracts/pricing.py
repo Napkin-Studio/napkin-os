@@ -107,6 +107,8 @@ def credits(sheet: dict, model: str, settings: dict | None = None) -> float | in
         # A reference picture charged on every image made (GPT Image 2.6: 1; Seedream 5.5: 0.8, rounded up below).
         each += price.get("perRefPerImage", 0) * int(settings.get("refs") or 0)
         total = each * int(settings.get("outputs") or 1)
+        # A charge for the call itself, once whatever it returns (Seedream 5.5 Layers: 0.8 for the source image).
+        total += price.get("perRequest", 0)
     elif unit == "second":
         # An edit's output is as long as its input; a generated clip is as long as asked.
         seconds = settings.get("inputS") if "inputS" in spec else settings.get("durationS", settings.get("inputS"))

@@ -13,8 +13,16 @@ type Doc = ProductionDocument
 /** The ops that read a node's words: making from it, planning it, writing it. */
 const READS_WORDS: readonly Op[] = ['generate', 'shot_list', 'frame', 'clip', 'write']
 
-/** The nodes whose linked texts a job on `node` reads: the node, and for a shot its storyboard and the videos it renders to. */
-export function readers(d: Doc, node: LinkEndpoint): Id[] {
+/** The nodes whose linked texts a job on `node` reads: the node, and for a shot its storyboard and the videos it renders to.
+ *  `from`: the selection a canvas Generate is made from (features/claude-layer.clan item 1): its job runs on a node nothing
+ *  links into, so what is linked into the selected pictures, notes and sketch is read instead, after the node's own. */
+export function readers(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[] = []): Id[] {
+  const extra = from.map((e) => e.id)
+  const own = ownReaders(d, node)
+  return [...own, ...extra.filter((id, i) => !own.includes(id) && extra.indexOf(id) === i)]
+}
+
+function ownReaders(d: Doc, node: LinkEndpoint): Id[] {
   if (node.kind !== 'shot') return [node.id]
   const sb = d.shots[node.id]?.storyboard_id
   if (!sb) return [node.id]
@@ -29,17 +37,17 @@ export function readers(d: Doc, node: LinkEndpoint): Id[] {
 const OWN_WORDS_ONLY: readonly Op[] = ['frame']
 
 /** The linked texts a job on `node` reads, each once, in link order. `op`: a frame on a shot reads the shot's own. */
-export function linkedTexts(d: Doc, node: LinkEndpoint, op?: Op): { id: Id; linkId?: Id; words: string }[] {
+export function linkedTexts(d: Doc, node: LinkEndpoint, op?: Op, scopeFrom: readonly LinkEndpoint[] = []): { id: Id; linkId?: Id; words: string }[] {
   const out = new Map<Id, { id: Id; linkId?: Id; words: string }>()
-  const from = op && node.kind === 'shot' && OWN_WORDS_ONLY.includes(op) ? [node.id] : readers(d, node)
+  const from = op && node.kind === 'shot' && OWN_WORDS_ONLY.includes(op) ? [node.id] : readers(d, node, scopeFrom)
   for (const n of from) for (const t of linkedWords(scopeOf(d, n))) if (!out.has(t.id)) out.set(t.id, t)
   return [...out.values()]
 }
 
 /** The input with the node's linked texts' words added after the person's (words it already has are not said twice), and their rows. */
-export function withLinkedText(d: Doc, op: Op, node: LinkEndpoint, input: JobInput): { input: JobInput; rows: JobInputRow[] } {
+export function withLinkedText(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, from: readonly LinkEndpoint[] = []): { input: JobInput; rows: JobInputRow[] } {
   if (!READS_WORDS.includes(op)) return { input, rows: [] }
-  const texts = linkedTexts(d, node, op)
+  const texts = linkedTexts(d, node, op, from)
   if (!texts.length) return { input, rows: [] }
   const have = input.text ?? ''
   const add = texts.filter((t) => !have.includes(t.words))

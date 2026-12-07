@@ -1132,7 +1132,7 @@ async fn a_body_over_four_and_a_half_megabytes_is_refused_in_the_relay_shape() {
 
 #[tokio::test]
 async fn a_relay_that_is_down_is_a_502_and_one_too_slow_a_504() {
-    // Test adaptation: the 65 s timeout is set to 1 s here, and the stub sleeps 2 s.
+    // Test adaptation: the 125 s timeout is set to 1 s here, and the stub sleeps 2 s.
     let s = server(Some(dead_relay().await), Duration::from_secs(1));
     let p = me(&s, "visionary@napkin").await;
     let r = send(&s, get(&p.free("/me"), Some(&p.cookie))).await;

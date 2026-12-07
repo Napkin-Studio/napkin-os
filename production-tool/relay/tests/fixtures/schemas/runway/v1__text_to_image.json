@@ -2343,6 +2343,188 @@
     ],
     "title": "seedream5.5",
     "type": "object"
+   },
+   {
+    "title": "seedream5_pro_layers",
+    "type": "object",
+    "properties": {
+     "referenceImages": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "uri": {
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg",
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 2048,
+           "pattern": "^https:\\/\\/.*"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5000,
+           "pattern": "^runway:\\/\\/.*"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5242880,
+           "pattern": "^data:image\\/.*"
+          }
+         ]
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "additionalProperties": false
+      },
+      "description": "The image to split into editable layers. Layer ordering and positioning are returned in the completed task’s layers field."
+     },
+     "resolution": {
+      "description": "Output resolution tier. Defaults to auto, which adapts to the input image. The base image and layers preserve their respective aspect ratios.",
+      "type": "string",
+      "enum": [
+       "auto",
+       "1k",
+       "1.5k",
+       "2k"
+      ]
+     },
+     "outputFormat": {
+      "description": "Base image format; defaults to png. Separated layers always use PNG with transparency.",
+      "type": "string",
+      "enum": [
+       "png",
+       "jpeg"
+      ]
+     },
+     "optimizePromptMode": {
+      "description": "Prompt optimization: standard prioritizes quality; fast reduces generation time. Defaults to standard.",
+      "type": "string",
+      "enum": [
+       "standard",
+       "fast"
+      ]
+     },
+     "promptText": {
+      "description": "Optional instructions describing which elements to separate. Omit to split the image automatically.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "model": {
+      "type": "string",
+      "const": "seedream5_pro_layers"
+     }
+    },
+    "required": [
+     "referenceImages",
+     "model"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "title": "seedream5.5_layers",
+    "type": "object",
+    "properties": {
+     "referenceImages": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "uri": {
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg",
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 2048,
+           "pattern": "^https:\\/\\/.*"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5000,
+           "pattern": "^runway:\\/\\/.*"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5242880,
+           "pattern": "^data:image\\/.*"
+          }
+         ]
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "additionalProperties": false
+      },
+      "description": "The image to split into editable layers. Layer ordering and positioning are returned in the completed task’s layers field."
+     },
+     "resolution": {
+      "description": "Output resolution tier. Defaults to auto, which adapts to the input image. The base image and layers preserve their respective aspect ratios.",
+      "type": "string",
+      "enum": [
+       "auto",
+       "1k",
+       "1.5k",
+       "2k"
+      ]
+     },
+     "outputFormat": {
+      "description": "Base image format; defaults to png. Separated layers always use PNG with transparency.",
+      "type": "string",
+      "enum": [
+       "png",
+       "jpeg"
+      ]
+     },
+     "maxImages": {
+      "description": "The most images the task may return, counting the base image. Each returned image is billed separately. Defaults to 30.",
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 100
+     },
+     "promptText": {
+      "description": "Optional instructions describing which elements to separate. Omit to split the image automatically.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "model": {
+      "type": "string",
+      "const": "seedream5.5_layers"
+     }
+    },
+    "required": [
+     "referenceImages",
+     "model"
+    ],
+    "additionalProperties": false
    }
   ]
  },

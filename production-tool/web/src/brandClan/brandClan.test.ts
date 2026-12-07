@@ -101,12 +101,13 @@ describe('the nearest link up the canvas wins (DESIGN 4a, mock d3)', () => {
     const frameBrand = { ...newBrandClan(read(), 'pick'), id: 'bclan_01K7A0000000000000000000F1' }
     const d = withClans(ex, [frameBrand], link(frameBrand.id, { kind: 'frame', id: frameId }))
     const { input } = withContext(d, 'region_edit', { kind: 'frame', id: frameId }, { text: 'fill the mask' })
+    // A picture op reads the imagery and the palette before the tone (features/claude-layer.clan item 2).
     expect(input.context!.filter((item) => item.title?.startsWith('Zero ·'))).toEqual([
+      { kind: 'imagery', title: 'Zero · imagery', text: "Don't: people drinking in cars" },
+      { kind: 'imagery', title: 'Zero · imagery', text: 'Imagery: Daylight, cold metal and water.' },
+      { kind: 'palette', title: expect.any(String), text: 'Accents: Silver #9AA7B1, Mint #7FD6BD' },
       { kind: 'brand_rule', title: expect.any(String), text: 'Tone: Clear, cool, a little dry.' },
       { kind: 'brand_rule', title: expect.any(String), text: "Don't: Mint only as an accent." },
-      { kind: 'brand_rule', title: expect.any(String), text: "Don't: people drinking in cars" },
-      { kind: 'brand_rule', title: expect.any(String), text: 'Imagery: Daylight, cold metal and water.' },
-      { kind: 'palette', title: expect.any(String), text: 'Accents: Silver #9AA7B1, Mint #7FD6BD' },
       { kind: 'typography', title: expect.any(String), text: 'Tidewell Serif (headlines), Tidewell Sans' },
     ])
   })
@@ -120,12 +121,12 @@ describe('the nearest link up the canvas wins (DESIGN 4a, mock d3)', () => {
 
 describe('what a job reads: its words and its look, only when linked', () => {
   const zero = { ...newBrandClan(read(), 'pick'), id: 'bclan_01K7A0000000000000000000ZE' }
-  it('tone, rules and imagery bans as brand rules, the colours as a palette, the type', () => {
+  it('tone and rules as brand rules, imagery bans and style as imagery, the colours as a palette, the type', () => {
     expect(brandClanWords(zero).map((w) => [w.kind, w.text])).toEqual([
       ['brand_rule', 'Tone: Clear, cool, a little dry.'],
       ['brand_rule', "Don't: Mint only as an accent."],
-      ['brand_rule', "Don't: people drinking in cars"],
-      ['brand_rule', 'Imagery: Daylight, cold metal and water.'],
+      ['imagery', "Don't: people drinking in cars"],
+      ['imagery', 'Imagery: Daylight, cold metal and water.'],
       ['palette', 'Silver #9AA7B1, Mint #7FD6BD'],
       ['typography', 'Tidewell Serif (headlines), Tidewell Sans'],
     ])
@@ -147,8 +148,8 @@ describe('what a job reads: its words and its look, only when linked', () => {
     const d = withClans(ex, [zero], link(zero.id, { kind: 'storyboard', id: SB }))
     const rows = brandRows(d, 'frame', { kind: 'shot', id: S15 }, { text: 'a calm morning' })
     const mine = rows.filter((r) => r.ref === zero.id)
-    expect(mine.map((r) => [r.kind, r.on])).toEqual([['brand_rule', true], ['brand_rule', true], ['brand_rule', true], ['brand_rule', true], ['palette', true], ['typography', true]])
-    expect(mine[0]).toMatchObject({ from: 'Zero v2', label: 'Zero · rule' })
+    expect(mine.map((r) => [r.kind, r.on])).toEqual([['imagery', true], ['imagery', true], ['palette', true], ['brand_rule', true], ['brand_rule', true], ['typography', true]])
+    expect(mine[0]).toMatchObject({ from: 'Zero v2', label: 'Zero · imagery' })
     const left = brandRows(d, 'frame', { kind: 'shot', id: S15 }, { text: 'a calm morning' }, { leave: [`${zero.id}#palette`] })
     expect(left.find((r) => r.ref === zero.id && r.kind === 'palette')?.on).toBe(false)
   })
@@ -368,7 +369,7 @@ describe('acceptance A41, A48, A49, A50, A55', () => {
     const rows = sendRows(d, SB, [], 'Redraw', 'frame')
     const row = rows.find((r) => r.key === `brand_clan:${c.id}`)
     expect(row).toMatchObject({ label: 'Brand Clan · Copperell Original v2' })
-    expect(row!.detail).toMatch(/^tone, 3 rules, colours, type · from (the Script|Script · .+)$/)
+    expect(row!.detail).toMatch(/^tone, 1 rule, imagery, colours, type · from (the Script|Script · .+)$/)
     expect(rows.at(-1)!.key).toBe('promise')
     // placed but not linked: nothing about it goes, and the list says nothing
     expect(sendRows(withClans(ex, [c]), SB, [], 'Redraw', 'frame').some((r) => r.key.startsWith('brand_clan:'))).toBe(false)

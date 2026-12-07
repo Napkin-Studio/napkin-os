@@ -42,6 +42,8 @@ import { liveGet } from '../../model/live'
 import { BriefCard } from '../../brief/BriefCard'
 import { BrandClanCard, BrandClanTip } from '../../brandClan/BrandClanCard'
 import { brandClanOfElement } from '../../brandClan/canvas'
+import { addDocuments, documentFiles, documentOfElement } from '../../doc/documents'
+import { DocumentCard } from './cards'
 import { linkedLabel } from '../../brandClan/model'
 import { briefOpenUrl } from '../../brief/feedWords'
 import { ROUTE_CARD } from '../../brief/routeNode'
@@ -167,10 +169,18 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     }
     const onDrop = (e: DragEvent) => {
       const files = imageFiles(e.dataTransfer?.files)
-      if (!files.length) return
+      // A PDF or a text file dropped becomes a Document node there (features/claude-layer.clan item 5).
+      const docs = documentFiles(e.dataTransfer?.files)
+      if (!files.length && !docs.length) return
       e.preventDefault()
       e.stopPropagation()
-      place(files, canvas.viewportToScene({ x: e.clientX, y: e.clientY }, canvas.view()))
+      const at = canvas.viewportToScene({ x: e.clientX, y: e.clientY }, canvas.view())
+      place(files, at)
+      if (docs.length) {
+        void addDocuments({ doc: services.doc, relay: services.relay, runner: services.runner, canvas }, docs, at)
+          .then((r) => { for (const why of r.refused) console.warn(why) })
+          .catch((err) => console.warn('the documents were not added', err))
+      }
     }
     const onPaste = (e: ClipboardEvent) => {
       const t = e.target as { closest?: (s: string) => unknown } | null
@@ -641,6 +651,18 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
           <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
             <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id)} compact={e.height < ROUTE_CARD.h - 40} />
+          </div>
+        )
+      })}
+      {/* A Document node's card (features/claude-layer.clan item 5): how its read stands, and what linking it does. */}
+      {els.filter((e) => documentOfElement(e)).map((e) => {
+        const id = documentOfElement(e)!
+        const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
+        const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
+        return (
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="document" data-id={id}
+            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
+            <DocumentCard id={id} />
           </div>
         )
       })}

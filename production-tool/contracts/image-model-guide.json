@@ -110,13 +110,12 @@
     "seedream5.5_layers": {
       "label": "Seedream 5.5 Layers",
       "kind": "layers",
-      "routed": false,
-      "about": "Splits one finished picture into a base picture and transparent layers (each with a name, an order and a box): a way to take a poster apart and lay it out again for another shape. Not routed by us yet, and not a way to draw a size.",
-      "seenLive": false,
+      "about": "Splits one finished picture into a base picture and transparent layers (each with a name, an order and a box): a way to take a poster apart and lay it out again for another shape. Routed on the delayer op only (features/delayering.clan), never offered to the size planner, and not a way to draw a size.",
+      "seenLive": true,
       "inputs": "One PNG or JPEG source of 0.26 to 36 MP, between 1:16 and 16:1; an optional prompt naming the parts to separate. Each returned picture is charged, and the call reserves credits for its most pictures up front, so that count is set low.",
-      "references": { "syntax": "order_figure", "master": "the source picture" },
+      "references": { "syntax": "none", "master": "the source picture" },
       "dialect": "Name the parts to separate ('the headline, the bottle, the logo bottom right'), say each layer keeps its look and place, and that the base is filled in naturally behind them.",
-      "failures": ["If one layer fails, the whole request fails (ByteDance says so)."],
+      "failures": ["If one layer fails, the whole request fails (ByteDance says so).", "Without words it names its layers 'Layer N'; a text layer may repeat its line, and a contact shadow can stay in the base (our probe, 2026-12-06)."],
       "sources": ["Runway openapi.json, guides/pricing.md and assets/inputs.md; BytePlus ModelArk Seedream 5.5 doc."]
     }
   }

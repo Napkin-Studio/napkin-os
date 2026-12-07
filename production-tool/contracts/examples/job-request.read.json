@@ -1,0 +1,24 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000RD01",
+  "op": "read",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_claudelayer01",
+  "purpose": "read",
+  "node": {
+    "kind": "document",
+    "id": "doc_01K7F00000000000000000DC01"
+  },
+  "parentIds": [],
+  "input": {
+    "document": {
+      "asset": {
+        "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "url": "https://cdn.napkin.test/in/sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "mime": "application/pdf"
+      },
+      "fileName": "Brand book.pdf",
+      "title": "Brand book"
+    }
+  }
+}

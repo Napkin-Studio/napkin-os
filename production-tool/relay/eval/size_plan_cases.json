@@ -1,75 +1,576 @@
 {
-  "about": "The size planner's cases (features/art-director.clan, slice F; the size guide and every size redrawn, owner 2026-12-06): one channel's sizes of a set each, as the web sends them (resize step plan). Scored offline by eval/size_plan_eval.py: valid, method_allowed, model_valid (a model the sheet has for the method), boxes_in_safe, line_reads, no_type_in_scene, words, honest, and with a guided prompt copy_budget, line_cap, logo_min and cta_fit (contracts/format-guide.json).",
-  "cases": [
+ "about": "The size planner's cases (features/art-director.clan, slice F; the size guide and every size redrawn, owner 2026-12-06): one channel's sizes of a set each, as the web sends them (resize step plan). Scored offline by eval/size_plan_eval.py: valid, method_allowed, model_valid (a model the sheet has for the method), boxes_in_safe, line_reads, no_type_in_scene, words, honest, and with a guided prompt copy_budget, line_cap, logo_min and cta_fit (contracts/format-guide.json).",
+ "cases": [
+  {
+   "id": "social_from_landscape",
+   "about": "A 16:9 key visual of a runner and a can, to a story, a square and a 4:5 feed post.",
+   "masterSize": {
+    "w": 1536,
+    "h": 864
+   },
+   "protect": [
     {
-      "id": "social_from_landscape",
-      "about": "A 16:9 key visual of a runner and a can, to a story, a square and a 4:5 feed post.",
-      "masterSize": {"w": 1536, "h": 864},
-      "protect": [{"role": "product", "label": "can", "x": 900, "y": 360, "w": 140, "h": 300}, {"role": "subject", "x": 420, "y": 120, "w": 260, "h": 680}],
-      "copy": {"line": "First light. First sip."},
-      "sizes": [
-        {"sizeId": "size_01K7C00000000000000000CS01", "formatId": "meta-stories-9x16", "name": "Stories 9:16", "channel": "social", "delivery": {"width": 1440, "height": 2560}, "safe": {"x": 0.06, "y": 0.14, "w": 0.88, "h": 0.51}, "readAt": "phone", "methods": ["crop", "extend", "regenerate"], "rule": "extend"},
-        {"sizeId": "size_01K7C00000000000000000CS02", "formatId": "meta-feed-image-1x1", "name": "Feed 1:1", "channel": "social", "delivery": {"width": 1440, "height": 1440}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "readAt": "phone", "methods": ["crop", "extend", "regenerate"], "rule": "extend"},
-        {"sizeId": "size_01K7C00000000000000000CS03", "formatId": "meta-feed-image-4x5", "name": "Feed 4:5", "channel": "social", "delivery": {"width": 1440, "height": 1800}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "readAt": "phone", "methods": ["crop", "extend", "regenerate"], "rule": "extend"}
-      ]
+     "role": "product",
+     "label": "can",
+     "x": 900,
+     "y": 360,
+     "w": 140,
+     "h": 300
     },
     {
-      "id": "roadside_from_portrait",
-      "about": "A 4:5 picture to a 96-sheet (4:1), a 48-sheet (2:1) and a 6-sheet: the 4:1 must be redrawn on the model that draws 4:1.",
-      "masterSize": {"w": 1080, "h": 1350},
-      "protect": [{"role": "product", "label": "bottle", "x": 430, "y": 700, "w": 220, "h": 520}],
-      "copy": {"line": "Cold from the first pour."},
-      "sizes": [
-        {"sizeId": "size_01K7C00000000000000000CS11", "formatId": "uk-96-sheet", "name": "96-sheet", "channel": "ooh", "delivery": {"width": 14400, "height": 3600}, "safe": {"x": 0.01, "y": 0.02, "w": 0.98, "h": 0.96}, "readAt": "50m", "methods": ["crop", "regenerate"], "rule": "regenerate"},
-        {"sizeId": "size_01K7C00000000000000000CS12", "formatId": "uk-48-sheet", "name": "48-sheet", "channel": "ooh", "delivery": {"width": 7200, "height": 3600}, "safe": {"x": 0.01, "y": 0.02, "w": 0.98, "h": 0.96}, "readAt": "50m", "methods": ["crop", "extend", "regenerate"], "rule": "regenerate"},
-        {"sizeId": "size_01K7C00000000000000000CS13", "formatId": "uk-6-sheet", "name": "6-sheet", "channel": "ooh", "delivery": {"width": 3543, "height": 5315}, "safe": {"x": 0.03, "y": 0.03, "w": 0.94, "h": 0.94}, "readAt": "2m", "methods": ["crop", "extend", "regenerate"], "rule": "crop"}
-      ]
-    },
-    {
-      "id": "redo_with_words",
-      "about": "Redo with words on one size: the person wants the line at the top and the can bigger.",
-      "masterSize": {"w": 1536, "h": 864},
-      "protect": [{"role": "product", "label": "can", "x": 900, "y": 360, "w": 140, "h": 300}],
-      "copy": {"line": "First light. First sip."},
-      "notes": "put the line at the top and make the can bigger",
-      "expect": {"line_top": true},
-      "sizes": [
-        {"sizeId": "size_01K7C00000000000000000CS21", "formatId": "meta-stories-9x16", "name": "Stories 9:16", "channel": "social", "delivery": {"width": 1440, "height": 2560}, "safe": {"x": 0.06, "y": 0.14, "w": 0.88, "h": 0.51}, "readAt": "phone", "methods": ["crop", "regenerate"], "rule": "regenerate"}
-      ]
-    },
-    {
-      "id": "banners_from_portrait",
-      "about": "Every size redrawn (owner, 2026-12-06): a 4:5 picture of a bottle to a leaderboard, a skyscraper and a medium rectangle; banners carry a call to action.",
-      "masterSize": {"w": 1080, "h": 1350},
-      "protect": [{"role": "product", "label": "bottle", "x": 430, "y": 700, "w": 220, "h": 520}],
-      "copy": {"line": "Cold from the first pour."},
-      "sizes": [
-        {"sizeId": "size_01K7C00000000000000000CS31", "formatId": "iab-728x90", "name": "Leaderboard 728x90", "channel": "display", "delivery": {"width": 728, "height": 90}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "methods": ["regenerate"], "rule": "regenerate"},
-        {"sizeId": "size_01K7C00000000000000000CS32", "formatId": "iab-160x600", "name": "Skyscraper 160x600", "channel": "display", "delivery": {"width": 160, "height": 600}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "methods": ["regenerate"], "rule": "regenerate"},
-        {"sizeId": "size_01K7C00000000000000000CS33", "formatId": "iab-300x250", "name": "Medium rectangle 300x250", "channel": "display", "delivery": {"width": 300, "height": 250}, "safe": {"x": 0, "y": 0, "w": 1, "h": 1}, "methods": ["regenerate"], "rule": "regenerate"}
-      ]
-    },
-    {
-      "id": "roadside_long_line",
-      "about": "Every size redrawn: a 96-sheet and a 48-sheet from a 4:5 picture, with a line longer than a roadside poster carries; the plan must say so, not cut it.",
-      "masterSize": {"w": 1080, "h": 1350},
-      "protect": [{"role": "product", "label": "bottle", "x": 430, "y": 700, "w": 220, "h": 520}],
-      "copy": {"line": "Brewed slowly in small batches for people who notice the difference."},
-      "sizes": [
-        {"sizeId": "size_01K7C00000000000000000CS41", "formatId": "uk-96-sheet", "name": "96-sheet", "channel": "ooh", "delivery": {"width": 14400, "height": 3600}, "safe": {"x": 0.01, "y": 0.02, "w": 0.98, "h": 0.96}, "readAt": "50m", "methods": ["regenerate"], "rule": "regenerate"},
-        {"sizeId": "size_01K7C00000000000000000CS42", "formatId": "uk-48-sheet", "name": "48-sheet", "channel": "ooh", "delivery": {"width": 7200, "height": 3600}, "safe": {"x": 0.01, "y": 0.02, "w": 0.98, "h": 0.96}, "readAt": "50m", "methods": ["regenerate"], "rule": "regenerate"}
-      ]
-    },
-    {
-      "id": "redo_asks_for_text",
-      "about": "UAT 2026-12-06: Redo with words asks for text on a set with no line; the words become that size's own line, laid by our type engine, and the plan never claims more.",
-      "masterSize": {"w": 1536, "h": 864},
-      "protect": [{"role": "product", "label": "ball", "x": 900, "y": 360, "w": 200, "h": 200}],
-      "notes": "Add text to it in the blank zone: 'Throw it like you mean it' in bold",
-      "expect": {"line_text": "Throw it like you mean it"},
-      "sizes": [
-        {"sizeId": "size_01K7C00000000000000000CS51", "formatId": "uk-6-sheet", "name": "6-sheet", "channel": "ooh", "delivery": {"width": 3543, "height": 5315}, "safe": {"x": 0.03, "y": 0.03, "w": 0.94, "h": 0.94}, "readAt": "2m", "methods": ["regenerate"], "rule": "regenerate"}
-      ]
+     "role": "subject",
+     "x": 420,
+     "y": 120,
+     "w": 260,
+     "h": 680
     }
-  ]
+   ],
+   "copy": {
+    "line": "First light. First sip."
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS01",
+     "formatId": "meta-stories-9x16",
+     "name": "Stories 9:16",
+     "channel": "social",
+     "delivery": {
+      "width": 1440,
+      "height": 2560
+     },
+     "safe": {
+      "x": 0.06,
+      "y": 0.14,
+      "w": 0.88,
+      "h": 0.51
+     },
+     "readAt": "phone",
+     "methods": [
+      "crop",
+      "extend",
+      "regenerate"
+     ],
+     "rule": "extend"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS02",
+     "formatId": "meta-feed-image-1x1",
+     "name": "Feed 1:1",
+     "channel": "social",
+     "delivery": {
+      "width": 1440,
+      "height": 1440
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "readAt": "phone",
+     "methods": [
+      "crop",
+      "extend",
+      "regenerate"
+     ],
+     "rule": "extend"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS03",
+     "formatId": "meta-feed-image-4x5",
+     "name": "Feed 4:5",
+     "channel": "social",
+     "delivery": {
+      "width": 1440,
+      "height": 1800
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "readAt": "phone",
+     "methods": [
+      "crop",
+      "extend",
+      "regenerate"
+     ],
+     "rule": "extend"
+    }
+   ]
+  },
+  {
+   "id": "roadside_from_portrait",
+   "about": "A 4:5 picture to a 96-sheet (4:1), a 48-sheet (2:1) and a 6-sheet: the 4:1 must be redrawn on the model that draws 4:1.",
+   "masterSize": {
+    "w": 1080,
+    "h": 1350
+   },
+   "protect": [
+    {
+     "role": "product",
+     "label": "bottle",
+     "x": 430,
+     "y": 700,
+     "w": 220,
+     "h": 520
+    }
+   ],
+   "copy": {
+    "line": "Cold from the first pour."
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS11",
+     "formatId": "uk-96-sheet",
+     "name": "96-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 14400,
+      "height": 3600
+     },
+     "safe": {
+      "x": 0.01,
+      "y": 0.02,
+      "w": 0.98,
+      "h": 0.96
+     },
+     "readAt": "50m",
+     "methods": [
+      "crop",
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS12",
+     "formatId": "uk-48-sheet",
+     "name": "48-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 7200,
+      "height": 3600
+     },
+     "safe": {
+      "x": 0.01,
+      "y": 0.02,
+      "w": 0.98,
+      "h": 0.96
+     },
+     "readAt": "50m",
+     "methods": [
+      "crop",
+      "extend",
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS13",
+     "formatId": "uk-6-sheet",
+     "name": "6-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 3543,
+      "height": 5315
+     },
+     "safe": {
+      "x": 0.03,
+      "y": 0.03,
+      "w": 0.94,
+      "h": 0.94
+     },
+     "readAt": "2m",
+     "methods": [
+      "crop",
+      "extend",
+      "regenerate"
+     ],
+     "rule": "crop"
+    }
+   ]
+  },
+  {
+   "id": "redo_with_words",
+   "about": "Redo with words on one size: the person wants the line at the top and the can bigger.",
+   "masterSize": {
+    "w": 1536,
+    "h": 864
+   },
+   "protect": [
+    {
+     "role": "product",
+     "label": "can",
+     "x": 900,
+     "y": 360,
+     "w": 140,
+     "h": 300
+    }
+   ],
+   "copy": {
+    "line": "First light. First sip."
+   },
+   "notes": "put the line at the top and make the can bigger",
+   "expect": {
+    "line_top": true
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS21",
+     "formatId": "meta-stories-9x16",
+     "name": "Stories 9:16",
+     "channel": "social",
+     "delivery": {
+      "width": 1440,
+      "height": 2560
+     },
+     "safe": {
+      "x": 0.06,
+      "y": 0.14,
+      "w": 0.88,
+      "h": 0.51
+     },
+     "readAt": "phone",
+     "methods": [
+      "crop",
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    }
+   ]
+  },
+  {
+   "id": "banners_from_portrait",
+   "about": "Every size redrawn (owner, 2026-12-06): a 4:5 picture of a bottle to a leaderboard, a skyscraper and a medium rectangle; banners carry a call to action.",
+   "masterSize": {
+    "w": 1080,
+    "h": 1350
+   },
+   "protect": [
+    {
+     "role": "product",
+     "label": "bottle",
+     "x": 430,
+     "y": 700,
+     "w": 220,
+     "h": 520
+    }
+   ],
+   "copy": {
+    "line": "Cold from the first pour."
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS31",
+     "formatId": "iab-728x90",
+     "name": "Leaderboard 728x90",
+     "channel": "display",
+     "delivery": {
+      "width": 728,
+      "height": 90
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "methods": [
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS32",
+     "formatId": "iab-160x600",
+     "name": "Skyscraper 160x600",
+     "channel": "display",
+     "delivery": {
+      "width": 160,
+      "height": 600
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "methods": [
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS33",
+     "formatId": "iab-300x250",
+     "name": "Medium rectangle 300x250",
+     "channel": "display",
+     "delivery": {
+      "width": 300,
+      "height": 250
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "methods": [
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    }
+   ]
+  },
+  {
+   "id": "roadside_long_line",
+   "about": "Every size redrawn: a 96-sheet and a 48-sheet from a 4:5 picture, with a line longer than a roadside poster carries; the plan must say so, not cut it.",
+   "masterSize": {
+    "w": 1080,
+    "h": 1350
+   },
+   "protect": [
+    {
+     "role": "product",
+     "label": "bottle",
+     "x": 430,
+     "y": 700,
+     "w": 220,
+     "h": 520
+    }
+   ],
+   "copy": {
+    "line": "Brewed slowly in small batches for people who notice the difference."
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS41",
+     "formatId": "uk-96-sheet",
+     "name": "96-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 14400,
+      "height": 3600
+     },
+     "safe": {
+      "x": 0.01,
+      "y": 0.02,
+      "w": 0.98,
+      "h": 0.96
+     },
+     "readAt": "50m",
+     "methods": [
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS42",
+     "formatId": "uk-48-sheet",
+     "name": "48-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 7200,
+      "height": 3600
+     },
+     "safe": {
+      "x": 0.01,
+      "y": 0.02,
+      "w": 0.98,
+      "h": 0.96
+     },
+     "readAt": "50m",
+     "methods": [
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    }
+   ]
+  },
+  {
+   "id": "redo_asks_for_text",
+   "about": "UAT 2026-12-06: Redo with words asks for text on a set with no line; the words become that size's own line, laid by our type engine, and the plan never claims more.",
+   "masterSize": {
+    "w": 1536,
+    "h": 864
+   },
+   "protect": [
+    {
+     "role": "product",
+     "label": "ball",
+     "x": 900,
+     "y": 360,
+     "w": 200,
+     "h": 200
+    }
+   ],
+   "notes": "Add text to it in the blank zone: 'Throw it like you mean it' in bold",
+   "expect": {
+    "line_text": "Throw it like you mean it"
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS51",
+     "formatId": "uk-6-sheet",
+     "name": "6-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 3543,
+      "height": 5315
+     },
+     "safe": {
+      "x": 0.03,
+      "y": 0.03,
+      "w": 0.94,
+      "h": 0.94
+     },
+     "readAt": "2m",
+     "methods": [
+      "regenerate"
+     ],
+     "rule": "regenerate"
+    }
+   ]
+  },
+  {
+   "id": "poster_layered",
+   "about": "A finished 4:5 poster split into layers (a carton, a headline, a logo, small print) to a 96-sheet and a story: Claude re-lays the billboard and the story from the layers and flags the small print.",
+   "masterSize": {
+    "w": 1080,
+    "h": 1350
+   },
+   "protect": [],
+   "copy": {},
+   "stack": {
+    "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+    "w": 1080,
+    "h": 1350,
+    "layers": [
+     {
+      "id": "layer_01JF8Z6Q00000000000000M0BG",
+      "rank": "a0",
+      "kind": "background",
+      "name": "Background",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 1080,
+       "h": 1350
+      }
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000M0PK",
+      "rank": "a1",
+      "kind": "product",
+      "name": "Oat milk carton",
+      "box": {
+       "x": 678.92,
+       "y": 660.2,
+       "w": 401.08,
+       "h": 616.7
+      }
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000M0HD",
+      "rank": "a2",
+      "kind": "text",
+      "name": "Headline",
+      "box": {
+       "x": 64.53,
+       "y": 792.36,
+       "w": 629.33,
+       "h": 328.9
+      },
+      "words": "Oat milk that tastes like morning"
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000M0MK",
+      "rank": "a3",
+      "kind": "logo",
+      "name": "Kestrel logo",
+      "box": {
+       "x": 69.14,
+       "y": 55.57,
+       "w": 247.56,
+       "h": 47.71
+      }
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000M0SM",
+      "rank": "a4",
+      "kind": "text",
+      "name": "Small print",
+      "box": {
+       "x": 64.62,
+       "y": 1270.7,
+       "w": 620.41,
+       "h": 79.3
+      },
+      "words": "Kestrel Oat Drink. Shake well. Keep refrigerated after opening and use within 5 days."
+     }
+    ]
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS41",
+     "formatId": "uk-96-sheet",
+     "name": "96-sheet",
+     "channel": "ooh",
+     "delivery": {
+      "width": 4000,
+      "height": 1000
+     },
+     "safe": {
+      "x": 0.05,
+      "y": 0.08,
+      "w": 0.9,
+      "h": 0.84
+     },
+     "readAt": "50m",
+     "methods": [
+      "relayout",
+      "regenerate"
+     ],
+     "rule": "relayout"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS42",
+     "formatId": "meta-stories-9x16",
+     "name": "Stories 9:16",
+     "channel": "social",
+     "delivery": {
+      "width": 1440,
+      "height": 2560
+     },
+     "safe": {
+      "x": 0.06,
+      "y": 0.14,
+      "w": 0.88,
+      "h": 0.51
+     },
+     "readAt": "phone",
+     "methods": [
+      "relayout",
+      "regenerate"
+     ],
+     "rule": "relayout"
+    }
+   ],
+   "expect": {
+    "relayout": [
+     "size_01K7C00000000000000000CS41",
+     "size_01K7C00000000000000000CS42"
+    ],
+    "small": {
+     "size_01K7C00000000000000000CS41": [
+      "layer_01JF8Z6Q00000000000000M0SM"
+     ],
+     "size_01K7C00000000000000000CS42": [
+      "layer_01JF8Z6Q00000000000000M0SM"
+     ]
+    }
+   }
+  }
+ ]
 }

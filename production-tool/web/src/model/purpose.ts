@@ -56,11 +56,16 @@ export type JobPurpose =
   /** The size planner's plan of some sizes of a set (features/art-director.clan, slice C): it lands on each size still
    *  waiting on it (Size.plan), which is then made with it. */
   | { for: 'size_plan'; setId: Id }
+  /** The master of a set split into layers (features/delayering.clan, phase 2c): the paid split, then its free read; the
+   *  read (or the split, when the read fails) lands as the set's master stack (format_set.master.stack_id). */
+  | { for: 'master_layers'; setId: Id; step: 'split' | 'read' }
   /** Dex's plan of a film's lengths and shapes (phases 5 and 6): it lands nowhere; the sheet shows it. */
   | { for: 'film_plan'; videoId: Id }
   /** A film's shot made again for a shape (phase 6: Aleph 2's new edges, or Remake for vertical), kept in
    *  format_sets[setId].reframes[key]; the sizes that use it render again. */
   | { for: 'reframe'; setId: Id; key: string }
+  /** Nell reads a document once (features/claude-layer.clan item 5): it lands its excerpt on the document. */
+  | { for: 'read'; documentId: Id }
 
 export type Purpose = JobPurpose['for']
 
@@ -73,6 +78,7 @@ const HOWS: readonly string[] = ['first', 'next', 'rest', 'chain', 'again', 'upd
 export function purposeWords(p: JobPurpose): string {
   if (p.for === 'size') return `size ${p.sizeId}`
   if (p.for === 'reframe') return `reframe ${p.key}`
+  if (p.for === 'master_layers') return `master_layers ${p.step}`
   if (p.for === 'run') return `run ${p.runId}`
   if (p.for === 'remake') return `remake ${p.parentId}`
   if (p.for === 'image_edit' && p.target.kind === 'size') return `image_edit ${p.target.sizeId}`  // its node is the set
@@ -100,12 +106,15 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
       return { kind: 'script', id: p.scriptId ?? mainScript(d)!.id }
     case 'size':
     case 'size_plan':
+    case 'master_layers':
     case 'reframe':
       return { kind: 'format_set', id: p.setId }
     case 'film_plan':
     case 'run':
     case 'remake':
       return { kind: 'video', id: p.videoId }
+    case 'read':
+      return { kind: 'document', id: p.documentId }
     default:
       // A Generate on today's canvas runs for the selection; its result is the canvas node named by the job's id.
       return { kind: 'group', id: jobId }
@@ -146,8 +155,12 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return j.node?.kind === 'format_set' && how ? { for: 'reframe', setId: j.node.id, key: how } : null
     case 'size_plan':
       return j.node?.kind === 'format_set' ? { for: 'size_plan', setId: j.node.id } : null
+    case 'master_layers':
+      return j.node?.kind === 'format_set' && (how === 'split' || how === 'read') ? { for: 'master_layers', setId: j.node.id, step: how } : null
     case 'film_plan':
       return j.node?.kind === 'video' ? { for: 'film_plan', videoId: j.node.id } : null
+    case 'read':
+      return j.node?.kind === 'document' ? { for: 'read', documentId: j.node.id } : null
     case 'run':
       return j.node?.kind === 'video' && how ? { for: 'run', videoId: j.node.id, runId: how } : null
     case 'remake':

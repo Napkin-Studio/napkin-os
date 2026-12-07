@@ -15,6 +15,10 @@ The `proceed` cases are drafts that must come back as drafts (the owner's empty 
 The `length` cases (since skye.v6, live test 2026-11-18) are page drafts and fits that must land on their
 length by the band's rule (writer.rough_seconds): within max(3 s, a fifth) of the target, never far over.
 A shorter version (Tighten, Make it N s) keeps every spoken line word for word (since skye.v7, UAT round 3).
+The `v9` cases (since skye.v9, features/claude-layer.clan) run through the writer itself, so the relay's part is scored
+too: one call per press (no re-ask), a draft that runs long says so in its note, the model's own answer writes no
+quoted speech into a shot's action, and a draft never says what contradicts a card or breaks a brand's imagery ban
+(`never`). They carry the cards and the brand context the relay would send; they are not recorded yet.
 """
 
 from __future__ import annotations
@@ -28,7 +32,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from writer import PROMPT_VERSION, ModelWriter, PassthroughWriter, empty_nudge, rough_seconds, settle  # noqa: E402
+from writer import (PROMPT_VERSION, ModelWriter, PassthroughWriter, added_speech, empty_nudge, rough_seconds,  # noqa: E402
+                    settle, too_long)
 
 CASES = HERE / "skye_cases.json"
 RECORDED = HERE / "recorded" / PROMPT_VERSION
@@ -46,11 +51,50 @@ def request(case: dict, intent: str) -> dict:
     write = {
         "intent": intent, "target": {"kind": "scene" if intent == "draft" or case.get("target") == "scene" else "shot", "id": "shot_00000000000000000000000001"},
         "base_hash": BASE, "lines": lines,
-        "context": {"script_title": case["title"], "target_s": case["target_s"], "neighbours": "", "refs": case["refs"]},
+        "context": {"script_title": case["title"], "target_s": case["target_s"], "neighbours": case.get("neighbours", ""), "refs": case["refs"]},
     }
     if intent == "fit_seconds":
         write["seconds"] = case["seconds"]
-    return {"op": "write", "jobId": f"job_{case['id']}_{intent}", "input": {"write": write}}
+    if case.get("instruction"):
+        write["instruction"] = case["instruction"]
+    if intent == "instruct":
+        write["mode"] = "revise"
+    inp: dict = {"write": write}
+    if case.get("context"):
+        inp["context"] = case["context"]
+    return {"op": "write", "jobId": f"job_{case['id']}_{intent}", "input": inp}
+
+
+class CaseCards:
+    """The cards a v9 case carries, as the relay's Cards.attach() would give them (no picture is looked at)."""
+
+    def __init__(self, case: dict):
+        self.cards = case.get("cards") or {}
+
+    def attach(self, refs, job_id=""):
+        from cards import Attached
+        return Attached(refs=[{**r, "card": self.cards[r["name"]]} if r["name"] in self.cards else dict(r) for r in refs])
+
+
+class Counting:
+    """A model port that counts its calls and keeps the model's own last answer (before the relay touched it)."""
+
+    def __init__(self, port):
+        self.port, self.calls, self.reply = port, 0, None
+
+    def call(self, *a, **kw):
+        self.calls += 1
+        self.reply = self.port.call(*a, **kw)
+        return json.loads(json.dumps(self.reply))
+
+
+def through_writer(port, case: dict, intent: str) -> dict:
+    """One press through ModelWriter on `port` (a live port or a Replay), with the case's cards: the relay's answer,
+    with the calls it took (`_calls`) and the model's own answer (`_raw`) for the checks."""
+    from contracts_dir import contracts_dir
+    counting = Counting(port)
+    out = ModelWriter(counting, contracts_dir()).write(request(case, intent), cards=CaseCards(case) if case.get("cards") else None)
+    return {**out, "_calls": counting.calls, "_raw": counting.reply}
 
 
 def score(case: dict, intent: str, out: dict) -> dict[str, bool]:
@@ -62,6 +106,8 @@ def score(case: dict, intent: str, out: dict) -> dict[str, bool]:
     if case.get("intent"):
         checks["drafts"] = bool(writes)
     if not writes:
+        if case.get("since") == "skye.v9":
+            checks["one call"] = out.get("_calls", 1) == 1
         return checks
     d = writes[0]
     words = " ".join(x["text"] for x in d["lines"])
@@ -99,6 +145,23 @@ def score(case: dict, intent: str, out: dict) -> dict[str, bool]:
         checks["a beat"] = len(beats) >= 1 and all(b["at_s"] <= 30 for b in beats)
         if intent == "write_vo":
             checks["vo"] = any(b["kind"] == "vo" for b in beats)
+    if case.get("since") == "skye.v9":
+        checks.update(score_v9(case, intent, out, req))
+    return checks
+
+
+def score_v9(case: dict, intent: str, out: dict, req: dict) -> dict[str, bool]:
+    """skye.v9's checks (features/claude-layer.clan): one call per press, a note when long, no quoted speech in a shot's
+    action in the model's own answer, and nothing the case says never to write (a card contradicted, a ban broken)."""
+    checks = {"one call": out.get("_calls", 1) == 1}
+    over = too_long(req, out)
+    if over:
+        checks["a note when long"] = "This runs about" in out["writes"][0]["note"]
+    raw = settle({"write": req}, out["_raw"]) if out.get("_raw") else out
+    checks["no speech in the action"] = added_speech(req, raw) is None
+    if case.get("never"):
+        words = " ".join(x["text"] for x in out["writes"][0]["lines"]).lower()
+        checks["never says"] = not any(n.lower() in words for n in case["never"])
     return checks
 
 
@@ -122,7 +185,7 @@ def run(writer, data: dict, cases=None) -> dict:
             if out is None:
                 continue
             table[f"{case['id']}/{intent}"] = score(case, intent, out)
-    for case in data.get("proceed", []) + data.get("length", []):
+    for case in data.get("proceed", []) + data.get("length", []) + data.get("v9", []):
         if cases and case["id"] not in cases:
             continue
         out = writer(case, case["intent"])
@@ -153,7 +216,6 @@ def main(argv=None) -> int:
     if args.cmd == "record":
         from director.claude import PER_CLICK, build_wire, settings_from_env
         from director.model import ModelPort
-        from contracts_dir import contracts_dir
         wire = build_wire(settings_from_env())
         port = ModelPort(wire, model=PER_CLICK, timeout=120)  # the relay's: Skye asks the director's model
 
@@ -163,11 +225,10 @@ def main(argv=None) -> int:
                 return self.reply
 
         keep = Keep()
-        writer = ModelWriter(keep, contracts_dir())
         RECORDED.mkdir(parents=True, exist_ok=True)
 
         def live(case, intent):
-            out = writer.write(request(case, intent))
+            out = through_writer(keep, case, intent)
             (RECORDED / f"{case['id']}.{intent}.json").write_text(json.dumps({"model": PER_CLICK, "reply": keep.reply}, indent=1) + "\n")
             return out
         print(report(run(live, data, args.case)))
@@ -179,9 +240,8 @@ def main(argv=None) -> int:
     def replay(case, intent):
         p = RECORDED / f"{case['id']}.{intent}.json"
         if not p.exists():
-            return None
-        req = request(case, intent)
-        return settle(req["input"], json.loads(p.read_text())["reply"])
+            return None  # unrecorded (the v9 cases until a person records them): skipped
+        return through_writer(Replay(json.loads(p.read_text())["reply"]), case, intent)
     table = run(replay, data)
     print(report(table) if table else f"No recordings in {RECORDED}: run `record` with the eval key first.")
     return 0

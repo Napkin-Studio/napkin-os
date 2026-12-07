@@ -9,8 +9,12 @@
 // into that script): the person's introduction only (an apposition, a Fountain parenthetical, "X is a …", "X wears …"),
 // never a beat. It goes in the frame's shot direction as one "Look:" line per person seen, as the Cast line does
 // (jobs/cast.ts), so no prompt changes and no whole note comes back.
+//
+// The shot list's continuity sheet (features/claude-layer.clan item 12: storyboards[id].continuity, from the same call)
+// comes first: each person the shot names gets "Look: Leo, <look>; wears <wardrobe>; carries <props>." and the shot's
+// place gets "Light: <light>." The script-read looks are the fallback for a person the sheet has no entry for.
 
-import type { Id, JobShot, ProductionDocument, Shot } from '../contracts/types'
+import type { Continuity, Id, JobShot, ProductionDocument, Shot } from '../contracts/types'
 import { linkedWords, scopeOf } from '../model/scope'
 import { scriptOfStoryboard, scriptText } from '../model/selectors'
 import { namesPerson, unnamedPerson } from './cast'
@@ -88,9 +92,53 @@ function looksFor(d: Doc, storyboardId: Id | undefined, shot: Shot): { name: str
  *  the script says it ("Look: Leo, a man in his forties with a short grey beard and a red knitted beanie."). */
 export const lookLine = (name: string, look: string) => `Look: ${name}, ${look}${/[.!?…]$/.test(look) ? '' : '.'}`
 
-/** The shot as a frame sends it, with a Look line for each person it shows whose look the script gives. */
+const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** Whether the shot's words name this person: their whole name, their first name, or its @key ("@leo"). */
+const names = (shot: Shot, name: string) => {
+  const first = name.trim().split(/\s+/)[0]
+  return [name.trim(), first].some((n) => n.length > 1 && says(shot, escape(n)))
+}
+
+/** A sheet person's line: "Look: Leo, a man in his forties; wears a red beanie; carries a bike lock." Undefined: nothing said. */
+function sheetLine(p: NonNullable<Continuity['people']>[number]): string | undefined {
+  const parts = [p.look?.trim(), p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : '', p.props?.trim() ? `carries ${p.props.trim()}` : ''].filter(Boolean)
+  return parts.length ? lookLine(p.name.trim(), parts.join('; ')) : undefined
+}
+
+/** The sheet's place for this shot: its scene heading names it ("EXT. HARBOUR - DAWN" and "Harbour"), else its words do. */
+function placeOf(d: Doc, sheet: Continuity, shot: Shot) {
+  const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
+  const words = `${shot.action ?? ''} ${shot.direction ?? ''}`.toLowerCase()
+  const places = (sheet.places ?? []).filter((p) => p.light?.trim() && p.name.trim().length > 1)
+  return places.find((p) => heading.includes(p.name.trim().toLowerCase())) ?? places.find((p) => new RegExp(`\\b${escape(p.name.trim().toLowerCase())}\\b`).test(words))
+}
+
+/** The lines the continuity sheet gives this shot, and the people it covered (by lower-case name). */
+function sheetLines(d: Doc, storyboardId: Id | undefined, shot: Shot): { lines: string[]; covered: Set<string>; people: number } {
+  const sheet = storyboardId ? d.storyboards?.[storyboardId]?.continuity : undefined
+  const covered = new Set<string>()
+  if (!sheet) return { lines: [], covered, people: 0 }
+  const lines: string[] = []
+  for (const p of sheet.people ?? []) {
+    if (lines.length >= LOOKS_MAX || !names(shot, p.name)) continue
+    const line = sheetLine(p)
+    if (!line) continue
+    lines.push(line)
+    covered.add(p.name.trim().toLowerCase())
+    covered.add(p.name.trim().split(/\s+/)[0].toLowerCase())
+  }
+  const people = lines.length
+  const place = placeOf(d, sheet, shot)
+  if (place) lines.push(`Light: ${place.light!.trim()}${/[.!?…]$/.test(place.light!.trim()) ? '' : '.'}`)
+  return { lines, covered, people }
+}
+
+/** The shot as a frame or clip sends it, with a Look line for each person it shows (from the continuity sheet, else the
+ *  look the script gives) and the light of its place (from the sheet). */
 export function lookShot(d: Doc, storyboardId: Id | undefined, shot: Shot, js: JobShot): JobShot {
-  const lines = looksFor(d, storyboardId, shot).map((l) => lookLine(l.name, l.look))
+  const sheet = sheetLines(d, storyboardId, shot)
+  const fromScript = looksFor(d, storyboardId, shot).filter((l) => !sheet.covered.has(l.name.toLowerCase())).slice(0, LOOKS_MAX - sheet.people)
+  const lines = [...sheet.lines, ...fromScript.map((l) => lookLine(l.name, l.look))]
   if (!lines.length) return js
   return { ...js, direction: [js.direction, ...lines].filter(Boolean).join('\n').slice(0, 4000) }
 }

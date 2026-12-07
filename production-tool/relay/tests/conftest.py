@@ -71,6 +71,9 @@ class FakeBlobs:
         return True
 
     def fetch(self, url):
+        if url.startswith("data:"):  # the mock provider's inline bytes (providers/_seam.py), as blobs.http_fetch reads them
+            import base64
+            return base64.b64decode(url.split(",", 1)[1])
         key = self.key_for_url(url)
         return self.objects[key][0] if key in self.objects else self.remote[url]
 

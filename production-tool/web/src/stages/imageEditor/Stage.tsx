@@ -20,6 +20,8 @@ import { edges, rasterize, RasterCache } from './mask'
 import { compose, type Plan } from './compose'
 import { cropRect, type ToolId } from './tools'
 import { endsTyping, finishesTyping } from './textTool'
+import { HANDLE_PAD } from '../../../../canvas-engine/src'
+import { handlesOf, knobOf, type LayerScene, type Moved } from '../../layers/LayerStage'
 
 const BLUE = [47, 100, 245]
 const OVERLAY_MAX = 1100
@@ -27,6 +29,20 @@ const OVERLAY_MAX = 1100
 const UI = 'button, a, input, textarea, select, [data-ie-ui]'
 
 export interface Brush { size: number; soft: number; mode: 'add' | 'sub' }
+
+/** The picture's layers on the stage (features/delayering.clan): drawn live under the edits, picked and moved with
+ *  Select (V) through the shared layer stage (layers/LayerStage.ts). */
+export interface StageLayers {
+  scene: LayerScene
+  /** The stack's pixels (its w and h): the scene's units. */
+  size: { w: number; h: number }
+  /** The layers are the picture's base now (no Change or Upscale replaced them, no crop): drawn here, live. */
+  live: boolean
+  /** A gesture ended: what it moved (nothing for a click that only picked). */
+  onRelease: (moved: Moved[]) => void
+}
+
+const TOOL_BLUE = '#2F64F5'
 
 /** The marching ants on the rim's pixels only, then just the rim's box put back on the canvas (or all of it, once). */
 function antsOn(ctx: CanvasRenderingContext2D, s: { img: ImageData; rim: Int32Array; box: [number, number, number, number] }, ants: number, all: boolean) {
@@ -43,7 +59,7 @@ function antsOn(ctx: CanvasRenderingContext2D, s: { img: ImageData; rim: Int32Ar
 type Live = { id: number; op: Extract<MaskOp, { t: 'brush' | 'lasso' }>; drawn: number }
 
 export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush, zoom, pan, onPan, before, onAfter, motion, onDrawn,
-  onMaskOp, onAddText, onText, onCrop, pending, progress, settled, over, children }: {
+  onMaskOp, onAddText, onText, onCrop, pending, progress, settled, over, layers, children }: {
   /** The frame as saved, shown while the preview draws. */
   src?: string
   /** What Before shows: the version as saved while there are edits, else the version before it. */
@@ -77,6 +93,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   progress?: boolean
   /** Drawn over the picture, scaled and panned with it, never part of the edits (a size's type and safe area). */
   over?: ReactNode
+  layers?: StageLayers
   children?: ReactNode
 }) {
   const frame = useRef<HTMLDivElement>(null)
@@ -96,24 +113,27 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   }, [])
   const modeFor = (altKey: boolean): Brush['mode'] => (altKey ? (brush.mode === 'add' ? 'sub' : 'add') : brush.mode)
   const [drawn, setDrawn] = useState(false)
-  const live = useRef<Live | null>(null)
+  const liveStroke = useRef<Live | null>(null)
   const raf = useRef(0)
   const [redraw, setRedraw] = useState(0)
   const [cropDrag, setCropDrag] = useState<{ a: Pt; b: Pt } | null>(null)
-  const drag = useRef<{ kind: 'pan' | 'text'; from: Pt; start: Pt; id?: string } | null>(null)
+  const drag = useRef<{ kind: 'pan' | 'text' | 'layer'; from: Pt; start: Pt; id?: string; pointer?: number } | null>(null)
   const [ants, setAnts] = useState(0)
   // Committed masks, drawn incrementally: a new stroke draws only itself (features/image-editor-masks-layers.clan).
   const [cache] = useState(() => new RasterCache())
   const shown = useRef<{ img: ImageData; rim: Int32Array; box: [number, number, number, number] } | null>(null)
 
-  // The picture as the edits make it (no text or crop: those are drawn over it here).
-  const planKey = JSON.stringify(plan)
+  // The picture as the edits make it (no text or crop: those are drawn over it here). Live layers are drawn under it
+  // by the layer stage, so a move shows as it is dragged; this canvas then holds only what is over them.
+  const live = !!layers?.live
+  const shownPlan = live ? { ...plan, steps: plan.steps.filter((x) => x.kind !== 'layers') } : plan
+  const planKey = JSON.stringify(shownPlan)
   useEffect(() => {
     let alive = true
     const c = pic.current
     if (!c || before) return
     // A fill is cut by its own mask as sent (in the plan), so the stage and Apply draw the same picture.
-    void compose(plan, image, (key, ops, mw, mh) => cache.get(key, ops, mw, mh)).then((out) => {
+    void compose(shownPlan, image, (key, ops, mw, mh) => cache.get(key, ops, mw, mh)).then((out) => {
       if (!alive) return
       c.width = out.width
       c.height = out.height
@@ -129,13 +149,102 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planKey, before])
 
+  // The layers, live (the engine's Renderer), and the picked layers' outlines, handles, knob and marquee over everything.
+  const layerCanvas = useRef<HTMLCanvasElement>(null)
+  const layerOver = useRef<HTMLCanvasElement>(null)
+  const layerRaf = useRef(0)
+  const scene = layers?.scene
+  const lsize = layers?.size
+  useEffect(() => {
+    if (!scene || !lsize) return
+    scene.keepOn(lsize)
+    const paint = () => {
+      layerRaf.current = 0
+      const c = layerCanvas.current
+      const ctx = c?.getContext('2d')
+      if (c && ctx && live && !before) {
+        const k = Math.min(1, 2048 / Math.max(lsize.w, lsize.h))
+        const pw = Math.max(1, Math.round(lsize.w * k)), ph = Math.max(1, Math.round(lsize.h * k))
+        if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph }
+        scene.draw(ctx as never, lsize, { w: pw, h: ph })
+      }
+      const o = layerOver.current
+      const octx = o?.getContext('2d')
+      if (!o || !octx) return
+      const fw = Math.max(1, frame.current?.offsetWidth ?? 0) * (window.devicePixelRatio || 1) * zoom
+      const ow2 = Math.min(4096, Math.round(fw)), oh2 = Math.max(1, Math.round((ow2 * lsize.h) / lsize.w))
+      if (o.width !== ow2 || o.height !== oh2) { o.width = ow2; o.height = oh2 }
+      octx.setTransform(1, 0, 0, 1, 0, 0)
+      octx.clearRect(0, 0, o.width, o.height)
+      if (before) return
+      const k = ow2 / lsize.w
+      const px = (window.devicePixelRatio || 1)
+      octx.setTransform(k, 0, 0, k, 0, 0)
+      octx.lineWidth = (1.5 * px) / k
+      octx.strokeStyle = TOOL_BLUE
+      for (const pts of scene.outlines()) {
+        octx.beginPath()
+        pts.forEach((p, i) => (i ? octx.lineTo(p.x, p.y) : octx.moveTo(p.x, p.y)))
+        octx.closePath()
+        octx.stroke()
+      }
+      const f = scene.frame()
+      if (f) {
+        const { x, y, w, h } = f.box
+        const pad = (HANDLE_PAD * px) / k
+        if (scene.picked().length > 1) {
+          octx.setLineDash([(5 * px) / k, (4 * px) / k])
+          octx.strokeRect(x - pad, y - pad, w + pad * 2, h + pad * 2)
+          octx.setLineDash([])
+        }
+        if (f.handles) {
+          const hs = (8 * px) / k
+          octx.fillStyle = '#FFFFFF'
+          for (const hd of handlesOf(f.box, k / px, lsize)) {
+            octx.fillRect(hd.x - hs / 2, hd.y - hs / 2, hs, hs)
+            octx.strokeRect(hd.x - hs / 2, hd.y - hs / 2, hs, hs)
+          }
+          // The knob that turns them, on a short stem above the top middle (below it at the picture's top edge).
+          const kn = knobOf(f.box, k / px, lsize)
+          octx.beginPath()
+          octx.moveTo(x + w / 2, kn.y < y ? y - pad : y + h + pad)
+          octx.lineTo(kn.x, kn.y)
+          octx.stroke()
+          octx.beginPath()
+          octx.arc(kn.x, kn.y, (5 * px) / k, 0, Math.PI * 2)
+          octx.fill()
+          octx.stroke()
+        }
+      }
+      const m = scene.marquee()
+      if (m) {
+        octx.fillStyle = 'rgba(47,100,245,0.08)'
+        octx.fillRect(m.x, m.y, m.w, m.h)
+        octx.setLineDash([(4 * px) / k, (3 * px) / k])
+        octx.strokeRect(m.x, m.y, m.w, m.h)
+        octx.setLineDash([])
+      }
+      o.dataset.drawn = String(Number(o.dataset.drawn ?? 0) + 1)
+    }
+    const ask = () => { if (!layerRaf.current) layerRaf.current = requestAnimationFrame(paint) }
+    ask()
+    const off = scene.onChange(ask)
+    return () => { off(); cancelAnimationFrame(layerRaf.current); layerRaf.current = 0 }
+  }, [scene, lsize, live, before, zoom])
+  /** The scene point under the pointer, and how many screen pixels one stack pixel is now. */
+  const layerAt = (e: { clientX: number; clientY: number }) => {
+    const r = frame.current!.getBoundingClientRect()
+    const S = lsize!
+    return { p: { x: ((e.clientX - r.left) / r.width) * S.w, y: ((e.clientY - r.top) / r.height) * S.h }, zoom: r.width / S.w }
+  }
+
   // The masks, as overlay pixels: committed steps once per change.
   const ow = Math.min(w, OVERLAY_MAX)
   const oh = Math.max(1, Math.round((ow * h) / w))
   const masks = useMemo(() => session.edits.filter((e) => e.kind === 'mask' && !session.hidden.includes(e.id)), [session])
   const settledKey = (settled ?? []).join(' ')
   const { raster, paint } = useMemo(() => {
-    cache.retain(new Set(session.edits.filter((e) => e.kind === 'mask' || e.kind === 'fill').map((e) => e.id)))
+    cache.retain(new Set(session.edits.filter((e) => e.kind === 'mask' || e.kind === 'fill' || (e.kind === 'whole' && !!e.keepOps)).map((e) => e.id)))
     const done = new Set(settledKey.split(' ').filter(Boolean))
     const union = (ms: typeof masks) => {
       const drawn = ms.flatMap((m) => (m.kind === 'mask' ? [cache.get(m.id, m.ops, ow, oh)] : []))
@@ -157,7 +266,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
       // A stage taken off the page without unmounting (a test DOM torn down under a second editor) stops here: a state
       // set after that threw "window is not defined" in react-dom and failed the hook's production-tool suite.
       if (typeof window === 'undefined' || (overlay.current && !overlay.current.isConnected)) { clearInterval(t); return }
-      if (!live.current) setAnts((a) => (a + 1) % 8)
+      if (!liveStroke.current) setAnts((a) => (a + 1) % 8)
     }, 140)
     return () => clearInterval(t)
   }, [motion])
@@ -207,7 +316,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   // or, subtracting, out of the committed one); a lasso redraws its outline.
   const paintLive = () => {
     raf.current = 0
-    const s = live.current
+    const s = liveStroke.current
     const c = liveCanvas.current
     if (!s || !c) return
     if (c.width !== ow || c.height !== oh) { c.width = ow; c.height = oh }
@@ -263,9 +372,9 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
 
   /** The stroke ends: kept (pointerup, or the pointer gone without one) or dropped (pointercancel). */
   const finish = (keep: boolean) => {
-    const s = live.current
+    const s = liveStroke.current
     if (!s) return
-    live.current = null
+    liveStroke.current = null
     if (raf.current) { cancelAnimationFrame(raf.current); raf.current = 0 }
     const c = liveCanvas.current
     c?.getContext('2d')?.clearRect(0, 0, c.width, c.height)
@@ -276,7 +385,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   }
 
   const onDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || live.current) return // a second pointer during a stroke adds nothing
+    if (e.button !== 0 || liveStroke.current) return // a second pointer during a stroke adds nothing
     if ((e.target as Element).closest?.(UI)) return
     if (before) onAfter?.()
     const raw = rel(e)
@@ -299,13 +408,20 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
       window.getSelection()?.removeAllRanges()
     }
     ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+    if (tool === 'select' && layers?.live && scene) {
+      // Select picks and moves the picture's layers (the shared layer stage); a press off every layer marquees.
+      const { p: sp, zoom: z } = layerAt(e)
+      scene.press(sp, { shift: e.shiftKey || e.metaKey || e.ctrlKey, zoom: z, by: e.pointerType === 'pen' ? 'pen' : e.pointerType === 'touch' ? 'touch' : 'mouse' })
+      drag.current = { kind: 'layer', from: raw, start: raw, pointer: e.pointerId }
+      return
+    }
     if (tool === 'hand') drag.current = { kind: 'pan', from: { x: e.clientX, y: e.clientY }, start: pan }
     else if (tool === 'brush') {
-      live.current = { id: e.pointerId, drawn: 0, op: { t: 'brush', mode: modeFor(e.altKey), r, soft: brush.soft / 100, pts: [p] } }
+      liveStroke.current = { id: e.pointerId, drawn: 0, op: { t: 'brush', mode: modeFor(e.altKey), r, soft: brush.soft / 100, pts: [p] } }
       liveCanvas.current?.setAttribute('data-mode', 'brush')
       schedule()
     } else if (tool === 'lasso') {
-      live.current = { id: e.pointerId, drawn: 0, op: { t: 'lasso', mode: modeFor(e.altKey), pts: [p] } }
+      liveStroke.current = { id: e.pointerId, drawn: 0, op: { t: 'lasso', mode: modeFor(e.altKey), pts: [p] } }
       liveCanvas.current?.setAttribute('data-mode', 'lasso')
       schedule()
     } else if (tool === 'text') onAddText(p)
@@ -320,7 +436,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
       cur.style.left = `${raw.x * 100}%`
       cur.style.top = `${raw.y * 100}%`
     }
-    const s = live.current
+    const s = liveStroke.current
     if (s) {
       if (e.pointerId !== s.id) return
       if (!(e.buttons & 1)) return finish(true) // the button came up where we did not hear it
@@ -331,13 +447,25 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
     }
     const p = clamp(raw)
     const dr = drag.current
+    if (dr?.kind === 'layer' && scene) {
+      if (e.pointerId !== dr.pointer) return
+      scene.drag(layerAt(e).p, { shift: e.shiftKey })
+      return
+    }
     if (dr?.kind === 'pan') onPan({ x: dr.start.x + (e.clientX - dr.from.x) / zoom, y: dr.start.y + (e.clientY - dr.from.y) / zoom })
     else if (dr?.kind === 'text' && dr.id) onText(dr.id, { x: Math.min(0.98, Math.max(0, dr.start.x + p.x - dr.from.x)), y: Math.min(0.98, Math.max(0, dr.start.y + p.y - dr.from.y)) })
     if (cropDrag) setCropDrag({ ...cropDrag, b: p })
   }
   const onUp = (e: React.PointerEvent) => {
-    const s = live.current
+    const s = liveStroke.current
     if (s && e.pointerId !== s.id) return
+    const dr = drag.current
+    if (dr?.kind === 'layer' && scene && layers) {
+      if (e.pointerId !== dr.pointer) return
+      drag.current = null
+      layers.onRelease(scene.release(layerAt(e).p, { shift: e.shiftKey }))
+      return
+    }
     drag.current = null
     if (s) finish(true)
     if (cropDrag) {
@@ -346,11 +474,12 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
     }
   }
   const onCancel = (e: React.PointerEvent) => {
-    if (live.current?.id === e.pointerId) finish(false)
+    if (liveStroke.current?.id === e.pointerId) finish(false)
+    if (drag.current?.kind === 'layer' && scene) layers?.onRelease(scene.release(layerAt(e).p))
     drag.current = null
     setCropDrag(null)
   }
-  const onLost = (e: React.PointerEvent) => { if (live.current?.id === e.pointerId) finish(true) }
+  const onLost = (e: React.PointerEvent) => { if (liveStroke.current?.id === e.pointerId) finish(true) }
 
   const kept = session.edits.find((e) => e.kind === 'crop' && !session.hidden.includes(e.id))
   const crop = cropDrag ? cropRect(cropDrag.a, cropDrag.b) : kept && kept.kind === 'crop' ? kept : undefined
@@ -397,9 +526,11 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
       <div ref={frame} className={`ie-frame tool-${tool}`} style={{ transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)` }}>
         {before ? beforeSrc && <img className="ie-pic" src={beforeSrc} alt="" draggable={false} />
           : src && !drawn && <img className="ie-pic" src={src} alt="" draggable={false} />}
+        {layers && <canvas ref={layerCanvas} className="lyr-stage" hidden={before || !live} aria-hidden="true" data-layers="" />}
         <canvas ref={pic} className="ie-pic" hidden={before || !drawn} />
         {over}
         <canvas ref={overlay} className="ie-mask" aria-hidden="true" />
+        {layers && <canvas ref={layerOver} className="lyr-over" aria-hidden="true" />}
         <canvas ref={liveCanvas} className="ie-live" aria-hidden="true" />
         {pendingBox && <div className="ie-pending pending" style={pendingBox} aria-hidden="true" />}
         {!before && texts.map((t) => t.kind === 'text' && (

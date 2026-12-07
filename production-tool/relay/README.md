@@ -149,6 +149,28 @@ the provider reports one. A sheet with no price reserves $1. A job that falls
 back after its first provider may have charged keeps that reservation, and the
 spend stop applies again to Runway's price.
 
+## The Claude steps (features/claude-layer.clan)
+
+Every Claude step runs on Opus 5.5 (`director/claude.py` PER_CLICK and SHOT_LIST) at effort medium, unless
+`config.json director.efforts.<step>` says otherwise (`generate`, `frame`, …, `shot_list`, `write`, `cutdown`,
+`edit_plan`, `read`; no deploy). The picture cards keep their own model (`cards.py` CARD_MODEL, Sonnet 5.5, or
+`director.cardModel`). Rolling back is config too: `perClickModel`/`shotListModel` to Sonnet, `promptVersion`
+`director.v18`, `flags.autoModel` false.
+
+- **One call per job, inside the request.** POST /jobs runs in one 60 s Lambda, so Dex gets what is left of
+  `director.ROOM_S` (52 s) less the submit's 6 s, at most 40 s (45 s for a plan), in one try. With under 12 s left
+  the words go as written ("Dex ran out of time…"). The cards (6 s) and the pictures (3 s) are fetched in parallel.
+- **What Dex sees.** A region_edit's picture with the area tinted (`region/image_ops.mask_overlay`), a clip's first
+  frame (and the frame it lands on), a frame's @anchor and @previous: our own store only, never with Claude off.
+  The routed model's card (`model_cards.py`, the image and video guides) is in the sheet Dex reads.
+- **Auto.** With `autoModel` and no pick, the dearest candidate is reserved; Dex picks (`autoModels`), the checks
+  run on that model's sheet, and the reservation settles to it before the submit (`Job.autoModel`).
+- **New steps.** `read` (Nell reads a PDF or text file once, `docread.py`, the excerpt kept by hash under
+  `excerpts/`), the free edit plan (a region_edit with `input.editPlan`, `editplan.py`) whose steps run on the
+  passthrough, and the shot list's continuity sheet.
+- `scripts/director_try.py --go` times each step on the real model (a person runs it; it calls nothing without
+  `--go`).
+
 ## Logs
 
 One JSON line per request: `method route participant jobId op provider model

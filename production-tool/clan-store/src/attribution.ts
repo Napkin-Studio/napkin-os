@@ -55,8 +55,11 @@ export function opVerb(op: string): string {
   switch (op) {
     case 'shot_list': return 'plan'
     case 'write': return 'write'
-    case 'cutout': case 'upscale': case 'region_edit': return 'retouch'
+    // Rhea splits a picture into layers (features/delayering.clan): a retouch, like a cut-out.
+    case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'retouch'
     case 'clip_patch': case 'stitch': return 'edit'
+    // Nell reads a document once and keeps its excerpt (features/claude-layer.clan).
+    case 'read': return 'read'
     default: return 'render'
   }
 }
@@ -66,8 +69,9 @@ export function crewFor(op: string): (typeof CREW)[number] {
   switch (op) {
     case 'shot_list': case 'frame_edit': return 'dex'
     case 'write': return 'skye'
-    case 'cutout': case 'upscale': case 'region_edit': return 'rhea'
+    case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'rhea'
     case 'clip_patch': case 'stitch': case 'cutdown': return 'edie'
+    case 'read': return 'ellis'
     default: return 'wren'
   }
 }

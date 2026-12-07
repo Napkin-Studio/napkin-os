@@ -1,0 +1,86 @@
+{
+ "contractVersion": "3",
+ "jobId": "job_01K7B00000000000000000RP05",
+ "participantId": "p_a1b2c3",
+ "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+ "projectId": "proj_01K7A00000000000000000PR01",
+ "startedBy": "human:p_a1b2c3",
+ "crew": "wren",
+ "node": {
+  "kind": "format_set",
+  "id": "fset_01K7C00000000000000000CF01"
+ },
+ "nonce": "n_7Hq2Lx9Pw4",
+ "purpose": "size_plan",
+ "op": "resize",
+ "quotaClass": "image",
+ "state": "completed",
+ "inputHashes": [
+  "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+ ],
+ "kind": "generated",
+ "cost": {
+  "estimate": 0,
+  "reserved": 0,
+  "confirmed": 0,
+  "currency": "USD",
+  "unknown": false
+ },
+ "createdAt": "2026-10-07T10:12:03Z",
+ "updatedAt": "2026-10-07T10:12:31Z",
+ "outputs": [],
+ "sizePlan": {
+  "by": "claude",
+  "planner": {
+   "asked": "opus",
+   "used": "opus"
+  },
+  "masterCopy": {
+   "line": "Oat milk that tastes like morning"
+  },
+  "sizes": [
+   {
+    "sizeId": "size_01K7C00000000000000000CS04",
+    "method": "relayout",
+    "words": "Re-laid from the master's layers: the carton and the headline are kept exactly; the background is redrawn wide with nothing on it. The small print is too small on the 96-sheet; set it as type or hide it.",
+    "relayout": {
+     "layers": {
+      "layer_01JF8Z6Q000000000000000MPK": {
+       "box": {
+        "x": 2600,
+        "y": 80,
+        "w": 547.5,
+        "h": 841.8
+       }
+      },
+      "layer_01JF8Z6Q000000000000000MHD": {
+       "box": {
+        "x": 200,
+        "y": 260,
+        "w": 1530,
+        "h": 800
+       }
+      },
+      "layer_01JF8Z6Q000000000000000MSM": {
+       "hidden": true
+      }
+     },
+     "background": {
+      "method": "regenerate",
+      "scene": "The pale kitchen counter runs the full width, morning light from the left."
+     },
+     "small": [
+      "layer_01JF8Z6Q000000000000000MSM"
+     ]
+    }
+   },
+   {
+    "sizeId": "size_01K7C00000000000000000CS05",
+    "method": "regenerate",
+    "model": "gemini_image3_pro",
+    "scene": "The carton on the counter in tall morning light.",
+    "words": "Redrawn at 9:16 on Gemini 3 Pro: the master's wide counter would leave the story mostly empty if re-laid."
+   }
+  ]
+ }
+}

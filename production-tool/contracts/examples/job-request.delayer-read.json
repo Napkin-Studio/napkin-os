@@ -1,0 +1,21 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000DY02",
+  "op": "delayer",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_delayer000002",
+  "purpose": "layers",
+  "node": {
+    "kind": "frame",
+    "id": "frame_01K7F00000000000000000FR01"
+  },
+  "parentIds": [
+    "job_01K7F00000000000000000DY01"
+  ],
+  "input": {
+    "delayer": {
+      "step": "read",
+      "split_job": "job_01K7F00000000000000000DY01"
+    }
+  }
+}

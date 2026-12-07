@@ -2,14 +2,16 @@
 // or a pack and the film lengths, Wren's ask "What must stay in every size?" (once per master), and the
 // send tray: every format with the method the rule table picked, no prices, untick any, Send.
 
-import { sheetLine } from './boardWords'
+import { sheetLine, stageWords } from './boardWords'
 import { useMemo, useState } from 'react'
 import type { PersonRef, ProtectBox } from '../contracts/types'
 import { useConfig, useDoc } from '../app/context'
 import { AgentFigure } from '../ui/agents/AgentFigure'
 import { sayer } from '../ui/agents/cast'
 import { choicesFor, DEFAULT_LENGTHS, FILMS_FROM_VIDEO, LANES, rowsFor, shortName, sizeWords } from './formats'
-import { makeAllSizes, type CampaignDeps, type TrayRow } from './make'
+import { makeAllSizes, type CampaignDeps, type MakeStage, type TrayRow } from './make'
+import { modelChoicesFor, modelWhere } from '../capabilities'
+import { DEFAULT_LAYERS } from '../stages/imageEditor/layerJobs'
 import { setsOf, type MasterInfo } from './master'
 import { ProtectEditor } from './ProtectEditor'
 import { PlannerChoice } from './PlannerChoice'
@@ -43,6 +45,7 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
   const [step, setStep] = useState<Step>('plan')
   const [off, setOff] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
+  const [stage, setStage] = useState<MakeStage | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const { config } = useConfig()
@@ -55,19 +58,27 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
   // The planner (decision A, 2026-12-06): this person's last choice here, else the agency's default; Fable only after its warning.
   const [planner, setPlanner] = useState(() => startingPlanner(by, config))
   const choosePlanner = (p: typeof planner) => { setPlanner(p); rememberPlanner(by, p) }
+  // Split the master into layers first (UAT 2026-12-07, finding 3; behind flags.layers): on by default, so the planner
+  // gets the master's layers and picks re-lay or redraw per size at Make. A new set's master has no stack yet.
+  const layersOn = config?.flags?.layers === true
+  const splitter = layersOn && master.media === 'image' && master.asset && config ? modelChoicesFor('delayer', config)[0] : undefined
+  const [splitFirst, setSplitFirst] = useState(true)
+  const splitting = !!splitter && splitFirst
   const rows: TrayRow[] = useMemo(() => rowsFor(choice, master.media, lengths).map((r) => {
     const pick = setMethodFor(r, master, keepMiddle ? [] : boxes, available, master.length_s)
     return { ...r, pick, on: !pick.unavailable && !off.has(r.key) }
   }), [choice, lengths, master, boxes, keepMiddle, available, off])
   const makeable = rows.filter((r) => r.on)
-  const paidCount = makeable.filter((r) => r.pick.now && PAID.has(r.pick.now)).length
+  const paidCount = makeable.filter((r) => r.pick.now && PAID.has(r.pick.now)).length + (splitting && makeable.length ? 1 : 0)
 
   const send = async () => {
     setBusy(true)
+    setStage(null)
     setError(null)
     try {
       const plan = { kind: choice.kind, id: choice.id, lengths_s: rows.some((r) => r.media === 'video') ? lengths : undefined }
-      const { el } = await makeAllSizes(deps, { master, plan, protect: { boxes: keepMiddle ? [] : boxes, keep_middle: keepMiddle }, copy: { line, legal }, rows, near, available: availableMethods(models), ...(planned && master.media === 'image' ? { planner } : {}) }, by)
+      const { el } = await makeAllSizes(deps, { master, plan, protect: { boxes: keepMiddle ? [] : boxes, keep_middle: keepMiddle }, copy: { line, legal }, rows, near, available: availableMethods(models), ...(planned && master.media === 'image' ? { planner } : {}),
+        layers: layersOn, ...(splitting ? { splitFirst: { max: DEFAULT_LAYERS } } : {}), onStage: setStage }, by)
       onMade(el)
       onClose()
     } catch (e) {
@@ -171,6 +182,13 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
                 )
               })}
             </div>
+            {splitter && (
+              <label className="cf-splitfirst">
+                <input type="checkbox" checked={splitFirst} disabled={busy} onChange={(e) => setSplitFirst(e.target.checked)} />
+                <span><b>Split the master into layers first</b> · {modelWhere(splitter.provider, splitter.model)} · on a model
+                  <span className="faint"> Its product, logo and lettering are kept exactly; each size is then re-laid from the layers or redrawn, as the plan picks.</span></span>
+              </label>
+            )}
             {planned && master.media === 'image' && <PlannerChoice value={planner} onChange={choosePlanner} disabled={busy} />}
             {error && <p className="cf-error" role="alert">{error}</p>}
             <footer className="cf-foot">
@@ -178,7 +196,7 @@ export function MakeSizesSheet({ master, deps, by, near, onClose, onMade }: {
               <span className="pt-grow" />
               <button type="button" className="btn ghost" onClick={() => setStep(master.media === 'image' ? 'protect' : 'plan')}>Back</button>
               <button type="button" className="btn primary" disabled={busy || !makeable.length} onClick={() => void send()}>
-                {busy ? 'Starting…' : `Make ${makeable.length} ${makeable.length === 1 ? 'size' : 'sizes'}`}
+                {busy ? stageWords(stage) : `Make ${makeable.length} ${makeable.length === 1 ? 'size' : 'sizes'}`}
               </button>
             </footer>
           </div>

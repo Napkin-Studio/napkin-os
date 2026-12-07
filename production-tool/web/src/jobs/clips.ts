@@ -20,6 +20,7 @@ import { liveGet } from '../model/live'
 import { checkFronts } from '../lib/names'
 import { startPicture } from './startFrame'
 import { castShot, withoutOfferedCast } from './cast'
+import { lookShot } from './looks'
 
 export { jobShot }
 
@@ -102,7 +103,8 @@ export async function makeClip(
   const input: JobInput = {
     // Every beat, spoken lines too: the relay says them in a clip made with sound and keeps them from Dex and from
     // a silent clip (relay/sound.py, director _without_dialogue; features/pt-film-r1.clan).
-    shot: castShot(d, shot, jobShot(d, shot, false), offered), ...(image ? { image } : {}), ...(refs.length ? { refs } : {}), ...(ratio ? { ratio } : {}), ...(text ? { text: clipText(text, 1000) } : {}),
+    // The shot's Look and Light lines from the continuity sheet (features/claude-layer.clan item 12), as a frame carries them.
+    shot: lookShot(d, shot.storyboard_id, shot, castShot(d, shot, jobShot(d, shot, false), offered)), ...(image ? { image } : {}), ...(refs.length ? { refs } : {}), ...(ratio ? { ratio } : {}), ...(text ? { text: clipText(text, 1000) } : {}),
     ...(lastFrame ? { mode: 'frames' as const, lastFrame } : {}),
   }
   const purpose: JobPurpose = {
@@ -177,7 +179,8 @@ export async function makeTake(
   const chars = refs.filter((r) => r.role === 'character').sort((a, b) => sheet(a) - sheet(b))
   const ordered = [...chars, ...refs.filter((r) => r.role !== 'character')]
   const input: JobInput = {
-    shot: jobShot(d, shots[0], false), shots: shots.map((s) => jobShot(d, s, false)), mode, cuts,
+    // Each shot carries its Look and Light lines (features/claude-layer.clan item 12).
+    shot: lookShot(d, shots[0].storyboard_id, shots[0], jobShot(d, shots[0], false)), shots: shots.map((s) => lookShot(d, s.storyboard_id, s, jobShot(d, s, false))), mode, cuts,
     ...(image ? { image } : {}), ...(ordered.length ? { refs: ordered.slice(0, max) } : {}), ...(ratio ? { ratio } : {}),
   }
   const parents = frames.map((f) => f?.job_id).filter(Boolean) as string[]
@@ -243,7 +246,10 @@ export async function changeFeel(
   const refs = await Promise.all(pictures.map((r) => namedInput(deps.relay, d, r)))
   // The clip's shape, so an edit that takes a size (Omni Flash 1.1) keeps it (features/clip-quality.clan).
   const ratio = ratioOf(d, videoOfShot(d, shotId)?.id, d.shots[shotId]?.storyboard_id)
-  const input: JobInput = { video, text, ...(feel ? { feel } : {}), ...(refs.length ? { refs } : {}), ...(ratio ? { ratio } : {}) }
+  // The shot goes too (features/claude-layer.clan item 6), so Dex keeps what it is for: its action and camera.
+  const s = d.shots[shotId]
+  const shot = s ? lookShot(d, s.storyboard_id, s, jobShot(d, s, false)) : undefined
+  const input: JobInput = { video, text, ...(feel ? { feel } : {}), ...(refs.length ? { refs } : {}), ...(ratio ? { ratio } : {}), ...(shot ? { shot } : {}) }
   return deps.runner.submit('clip_edit', input, [take.job_id], { for: 'clip', shotId, parentTakeId: take.id }, undefined, modelChoice,
     { quality: quality ?? shotQuality(d, shotId) })
 }

@@ -10,7 +10,7 @@ import { BandBack } from '../ui/shell/ShellBar'
 import { useCanvasPage } from '../ui/chrome/canvasPage'
 import { escapeStep, leaveText } from '../ui/chrome/escapeBack'
 import { useConfig, useDoc, useServices, useUi } from '../app/context'
-import { modelChoicesFor } from '../capabilities'
+import { modelChoicesFor, modelWhere } from '../capabilities'
 import type { CanvasAdapter } from '../canvas/core/canvasAdapter'
 import type { FormatCheckCode, FormatSet, PersonRef, PxBox, Size, SizeMethod } from '../contracts/types'
 import { updateDoc } from '../doc/store'
@@ -28,8 +28,12 @@ import { zoomCrop } from './crop'
 import { fullPlan } from './delivery'
 import { exportSizes } from './exportZip'
 import { formatById, LANES, shortName, sizeWords } from './formats'
-import { adjustCrop, changeMethod, channelOfSize, isEdited, isSuggestion, redoSize, redoWithWords, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
-import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, type MethodModel } from './rules'
+import { adjustCrop, changeMethod, channelOfSize, hideLayerOnSize, isEdited, isSuggestion, placeLayersOnSize, redoSize, redoWithWords, resetSizeToPlan, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
+import { advanceMasterSplit, masterSplitState, type MasterSplitDeps } from './masterLayers'
+import { MasterLayers } from './MasterLayersSection'
+import { masterStack, placedMoves, stackFresh } from './relayout'
+import { SizeLayerOne, SizeLayersPanel, SizeLayerStage } from './SizeLayers'
+import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, updateWords, type MethodModel } from './rules'
 import { BoothBox } from '../ui/booth/BoothParts'
 import { MethodMenu } from './MethodMenu'
 import { campaignSheet } from './sheet'
@@ -88,6 +92,10 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const deps: CampaignDeps = { canvas, doc: services.doc, runner: services.runner, relay: services.relay }
   const models = methodModels(config)
   const upscaler = modelChoicesFor('upscale', config)[0]
+  // The master's layers (features/delayering.clan, phase 2c; behind flags.layers): split here, re-laid per size.
+  const layersOn = config?.flags?.layers === true
+  const splitDeps: MasterSplitDeps = { doc: services.doc, runner: services.runner, relay: services.relay, ui: services.ui }
+  const splitter = config ? modelChoicesFor('delayer', config)[0] : undefined
   const booth = useBooth('room')
   const safe = useSyncExternalStore(campaignSheet.subscribe, campaignSheet.safeAreas)
   const root = useRef<HTMLDivElement>(null)
@@ -95,6 +103,15 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
 
   const sizes = sizesOf(doc, set.id)
   const stale = staleSizes(doc, canvas.elements(), set.id)
+  const ms = layersOn ? masterStack(doc, set) : undefined
+  const layered = ms && stackFresh(set, ms) && ms.layers.length > 1 ? ms : undefined
+  // The split found the master's own logo (UAT 2026-12-07): it counts as the set's logo when the Brand board has none.
+  const masterLogo = !!layered?.layers.some((l) => l.kind === 'logo' && l.visible !== false)
+  const splitState = layersOn ? masterSplitState(doc, set.id, (id) => services.runner.liveInfo(id)?.state) : { kind: 'none' as const }
+  // A split whose read landed or failed while this browser was away: its layers land now (each step goes once).
+  useEffect(() => {
+    if (splitState.kind === 'reading') void advanceMasterSplit(splitDeps, set.id).catch(() => undefined)
+  })
   const staleIds = useMemo(() => new Set(stale.map((s) => s.id)), [stale])
   const masterUrl = useBlobUrl(set.master.asset)
   const failedNow = (z: Size) => !!z.job_id && (services.runner.liveInfo(z.job_id)?.state ?? doc.jobs[z.job_id]?.state) === 'failed'
@@ -112,11 +129,13 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const [fullWanted, setFullWanted] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [room, setRoom] = useState({ w: 800, h: 420 })
+  const [showLayers, setShowLayers] = useState(false)
+  const [lyrPicked, setLyrPicked] = useState<string[]>([])
 
   const list = filtered(sizes, filter)
   const index = Math.max(0, list.findIndex((s) => s.id === currentId))
   const cur: Size | undefined = list[index]
-  const go = (id: string) => { setCurrentId(id); setView('size'); setAdjusting(null); setTyping(null); setMethodOpen(false) }
+  const go = (id: string) => { setCurrentId(id); setView('size'); setAdjusting(null); setTyping(null); setMethodOpen(false); setLyrPicked([]) }
   const step = (d: number) => { if (list.length) go(list[(index + d + list.length) % list.length]!.id) }
 
   const say = useCallback((t: string) => {
@@ -147,6 +166,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
       if (e.key === 'Escape') {
         if (tray || protectOpen) return
         if (adjusting) { setAdjusting(null); return }
+        if (lyrPicked.length) { setLyrPicked([]); return }
         if (typing) { setTyping(null); return }
         if (methodOpen) { setMethodOpen(false); return }
         const s = escapeStep(e.target, document, root.current)
@@ -199,13 +219,13 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const staleRemake = stale.filter((s) => !isEdited(s))
   const keptWords = staleEdited.length ? ` · ${staleEdited.length} edited by hand ${staleEdited.length === 1 ? 'stays' : 'stay'} as ${staleEdited.length === 1 ? 'it is' : 'they are'}` : ''
   const update = () => {
-    const paid = staleRemake.filter((s) => PAID.has(s.method))
-    const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only, { available: availableMethods(models) }).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
+    const paid = staleRemake.filter((s) => updateWords(s, !!layered, models).paid)
+    const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only, { available: availableMethods(models), layers: layersOn }).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
     if (!paid.length) return go2()
     setTray({
       who: 'wren', title: 'Update sizes',
-      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
-      note: `Locked sizes stay as they are. An unticked size stays out of date.${staleEdited.length ? ' Sizes edited by hand stay as they are.' : ''}`,
+      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), ...updateWords(s, !!layered, models) })),
+      note: `Locked sizes stay as they are. An unticked size stays out of date.${staleEdited.length ? ' Sizes edited by hand stay as they are.' : ''}${layered ? ' The master has layers: the planner may re-lay a size from them instead of redrawing it, and keeps what you placed.' : ''}`,
       send: async (ids) => go2(ids),
     })
   }
@@ -213,7 +233,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
     who: 'wren', title: 'Remake those too',
     rows: staleEdited.map((s) => ({ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) })),
     note: EDITED_NOTE,
-    send: async (ids) => { if (ids.length) void updateSizes(deps, set.id, by, ids, { withEdited: true, available: availableMethods(models) }).then((n) => say(`Making ${n} ${n === 1 ? 'size' : 'sizes'} again from the master`)) },
+    send: async (ids) => { if (ids.length) void updateSizes(deps, set.id, by, ids, { withEdited: true, available: availableMethods(models), layers: layersOn }).then((n) => say(`Making ${n} ${n === 1 ? 'size' : 'sizes'} again from the master`)) },
   })
   const ignore = (s: Size, code: FormatCheckCode) => void updateDoc(services.doc, (x) => {
     const c = x.sizes[s.id]?.checks?.[code]
@@ -256,7 +276,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   // Redo with words (slice E): to the planner for this size only, which rewrites its plan; then it is made again. A paid
   // size, or one edited by hand, says so in the tray first.
   const redoWords = (s: Size, words: string) => {
-    const go3 = () => redoWithWords(deps, s.id, words, availableMethods(models)).then(() => say('Planning it again with your words'))
+    const go3 = () => redoWithWords(deps, s.id, words, availableMethods(models), layersOn).then(() => say('Planning it again with your words'))
     if (PAID.has(s.method) || isEdited(s)) {
       setTray({
         who: 'wren', title: 'Redo with your words', rows: [{ id: s.id, name: tileName(s), words: methodWords(s.method, models), paid: PAID.has(s.method) }],
@@ -298,6 +318,8 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
         <span className="pt-grow" />
         <button type="button" className={`btn xs ${safe ? 'on' : ''}`} aria-pressed={safe} title="Safe areas (S)" onClick={() => campaignSheet.toggleSafeAreas()}>Safe areas <kbd>S</kbd></button>
         <button type="button" className={`btn xs ${boxes ? 'on' : ''}`} aria-pressed={boxes} title="Where the line, the logo and the legal go" onClick={() => setBoxes(!boxes)}>Layout boxes</button>
+        {layered && <button type="button" className={`btn xs ${showLayers ? 'on' : ''}`} aria-pressed={showLayers} title="Each of the master's layers on a re-laid size: click one to move or scale it on this size"
+          onClick={() => { setShowLayers(!showLayers); setLyrPicked([]) }}>Layers</button>}
         <button type="button" className="btn xs" onClick={() => void exportAll()}>Export zip</button>
       </header>
 
@@ -318,6 +340,10 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                   onIgnore={(code) => ignore(cur, code)}
                   models={models} onTray={setTray} deps={deps} by={by} say={say} />
                 {boxes && cur.media === 'image' && <LayoutBoxes size={cur} set={set} w={box.w} h={box.h} />}
+                {showLayers && layered && cur.media === 'image' && cur.method === 'relayout' && (
+                  <SizeLayerStage key={cur.id} ms={layered} size={cur} w={box.w} h={box.h} picked={lyrPicked} onPick={(ids) => setLyrPicked((was) => (was.join() === ids.join() ? was : ids))}
+                    onMoved={(moved) => void placeLayersOnSize(deps, cur.id, placedMoves(moved)).then(() => say('Placed on this size · laying it out again'))} />
+                )}
               </div>
             ) : <p className="faint">{filter === 'look' ? 'Nothing needs a look.' : 'No sizes yet.'}</p>}
             {list.length > 1 && <button type="button" className="artdir-arrow next" aria-label="Next size" onClick={() => step(1)}>›</button>}
@@ -340,7 +366,11 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
         </div>
 
         <Booth state={booth} earned>
-          {view === 'size' && cur ? (
+          {view === 'size' && cur && layered && showLayers && lyrPicked.length === 1 && cur.method === 'relayout' ? (
+            <SizeLayerOne ms={layered} size={cur} id={lyrPicked[0]!} onBack={() => setLyrPicked([])}
+              onHide={(hidden) => void hideLayerOnSize(deps, cur.id, lyrPicked[0]!, hidden)}
+              onReset={() => void resetSizeToPlan(deps, cur.id, lyrPicked[0]!).then(() => say('Back to the plan'))} />
+          ) : view === 'size' && cur ? (
             <>
               <div className="sp-crumb"><button type="button" onClick={() => setView('set')}>← Art Director</button><span>›</span><b>{f ? shortName(f.format) : cur.format.format_id}</b>
                 <button type="button" className="x" onClick={onClose} title="Back to the canvas (Esc)" aria-label="Close Art Director">×</button></div>
@@ -357,6 +387,25 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                   {cur.plan && cur.plan.method !== cur.method && !isSuggestion(cur) && <p className="faint">Its method was changed by hand since: the type follows the house layout.</p>}
                   {cur.plan?.by === 'rules' && <p className="faint">From the house rules.</p>}
                 </div>
+              )}
+              {layered && cur.media === 'image' && (
+                <div className="bsec lyr-method">
+                  <h4>Method</h4>
+                  <div className="lyr-row2" role="group" aria-label="Method for this size">
+                    <button type="button" className={`btn xs ${cur.method === 'relayout' ? 'on' : ''}`} aria-pressed={cur.method === 'relayout'} disabled={!!cur.locked || status === 'making'}
+                      onClick={() => cur.method !== 'relayout' && pickMethod(cur, 'relayout')}>Re-lay layers</button>
+                    <button type="button" className={`btn xs ${cur.method === 'regenerate' ? 'on' : ''}`} aria-pressed={cur.method === 'regenerate'} disabled={!!cur.locked || status === 'making' || !models.regenerate}
+                      onClick={() => cur.method !== 'regenerate' && pickMethod(cur, 'regenerate')}>Redraw</button>
+                  </div>
+                  <p className="faint">{cur.method_by === 'person' && cur.plan ? `Your choice; the plan said ${METHOD_WORD[cur.plan.method].toLowerCase()}. A new plan keeps yours.`
+                    : cur.plan ? `As the plan chose.` : 'The plan chooses per size.'}</p>
+                </div>
+              )}
+              {layered && cur.media === 'image' && cur.method === 'relayout' && (
+                <SizeLayersPanel ms={layered} size={cur} picked={lyrPicked}
+                  onPick={(id) => { setShowLayers(true); setLyrPicked([id]) }}
+                  onHide={(id, hidden) => void hideLayerOnSize(deps, cur.id, id, hidden).then(() => say(hidden ? 'Hidden on this size' : 'Shown on this size'))}
+                  onReset={(id) => void resetSizeToPlan(deps, cur.id, id).then(() => say('Back to the plan'))} />
               )}
               {suggestions.some((s) => s.id === cur.id) && (
                 <div className="bsec artdir-suggest">
@@ -467,7 +516,9 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
               {stale.length > 0 && (
                 <div className="bsec">
                   <h4>Out of date</h4>
-                  <p>{stale.length} {stale.length === 1 ? 'size was' : 'sizes were'} made from an earlier master.</p>
+                  <p>{layered && stale.every((z) => z.status === 'stale')
+                    ? `${stale.length} ${stale.length === 1 ? 'size was' : 'sizes were'} made before the master's layers changed: Update sizes plans ${stale.length === 1 ? 'it' : 'them'} again from its layers.`
+                    : `${stale.length} ${stale.length === 1 ? 'size was' : 'sizes were'} made from an earlier master.`}</p>
                   {staleRemake.length > 0 && <div className="artdir-acts"><button type="button" className="btn sm primary" onClick={update}>Update sizes</button></div>}
                   {staleEdited.length > 0 && (
                     <>
@@ -476,6 +527,10 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                     </>
                   )}
                 </div>
+              )}
+              {layersOn && set.master.asset && sizes.some((z) => z.media === 'image') && (
+                <MasterLayers set={set} ms={ms} state={splitState} deps={splitDeps} by={by} brandLogo={!!brandKit(doc, set.id).logo}
+                  model={splitter ? modelWhere(splitter.provider, splitter.model) : undefined} onTray={setTray} say={say} />
               )}
               {sizes.some((z) => z.media === 'image') && config?.allow?.claude !== false && config?.flags?.artDirectorPlan !== false && (
                 <div className="bsec">
@@ -510,7 +565,9 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                         Draw the logo again · {noLogoYet.length}</button>
                     )}
                   </div>
-                  {!brandKit(doc, set.id).logo && <p className="faint">No logo on the Brand board or a linked Brand Clan: no size has one.</p>}
+                  {!brandKit(doc, set.id).logo && (masterLogo
+                    ? <p className="faint">The logo is the master's own Logo layer: kept exactly on every size re-laid from the layers.</p>
+                    : <p className="faint">No logo on the Brand board or a linked Brand Clan: no size has one.</p>)}
                 </div>
               )}
               <div className="bsec">

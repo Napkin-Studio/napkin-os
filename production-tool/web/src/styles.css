@@ -360,6 +360,9 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .pmark { width: 16px; height: 16px; border-radius: 5px; display: inline-grid; place-items: center; flex-shrink: 0; font: 700 9px var(--f-mono); color: #fff; background: var(--produce); }
 .pmark-runway { background: #14161B; }
 .pmark-mock { background: var(--produce); }
+/* Auto (features/claude-layer.clan): a plain lowercase "a", in the tool's own soft colours. */
+.pmark-auto { background: var(--tool-soft); color: var(--tool-ink); font-size: 10px; }
+.mmi-auto { border-bottom: 1px solid var(--line-soft); }
 .modelmenu { width: 340px; }
 .mmi { align-items: flex-start; padding: 8px 10px; }
 .mmi .pmark { width: 18px; height: 18px; margin-top: 1px; }
