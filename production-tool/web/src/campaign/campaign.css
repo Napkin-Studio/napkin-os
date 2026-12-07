@@ -123,14 +123,16 @@
 .cb-tick { display: inline-flex; align-items: center; gap: 4px; }
 .cb-warn { margin: 0; font-size: 12px; color: var(--warn); }
 /* The tile's and the board's send tray (phase 4): method and model per size, never a price. */
-.cb-tray { position: fixed; z-index: 30; width: 380px; max-height: 60vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; pointer-events: auto; }
+.cb-tray { position: fixed; z-index: 30; width: min(440px, calc(100vw - 32px)); max-height: 60vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; pointer-events: auto; }
 .cb-trayhead { display: flex; align-items: baseline; gap: 8px; }
 .cb-trayrows { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .cb-trayrow { display: flex; align-items: baseline; gap: 6px; }
 .cb-trayrow.off { opacity: .5; }
 .cb-trayrow input { margin: 0; align-self: center; }
-.cb-trayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.cb-traywords { white-space: nowrap; color: var(--ink2); }
+/* The method words wrap rather than run past the tray (UAT 2026-12-07: "Regenerate · Gemini 3 Pro" was cut off); the name
+   keeps one line, cut with an ellipsis. */
+.cb-trayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4em; max-width: 48%; }
+.cb-traywords { flex: 0 1 auto; min-width: 0; color: var(--ink2); text-align: right; overflow-wrap: anywhere; }
 /* The picked tile's bar and Jude's flag list (pick.ts): on the page, one at a time, placed like the
    canvas's floating toolbars (above the tile, below only without room), never scaled with the canvas. */
 .cb-float { position: fixed; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
