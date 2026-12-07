@@ -6,17 +6,16 @@
 // The frame is shared by the shell and the Production Tool, so this folder
 // imports nothing from the host or the shell: plain data and plain words.
 
-export type ToolKey = 'research' | 'brief' | 'ideation' | 'territories' | 'prod' | 'deck'
+export type ToolKey = 'research' | 'brief' | 'ideation' | 'prod' | 'deck'
 
 /** The order the frame lists the tools in, everywhere (Deck last). */
-export const TOOL_ORDER: readonly ToolKey[] = ['research', 'brief', 'ideation', 'territories', 'prod', 'deck']
+export const TOOL_ORDER: readonly ToolKey[] = ['research', 'brief', 'ideation', 'prod', 'deck']
 
 /** Each tool's name, as the plate and Portals say it. */
 export const TOOL_NAME: Record<ToolKey, string> = {
   research: 'Research',
   brief: 'Brief',
   ideation: 'Ideation',
-  territories: 'Territories',
   prod: 'Production',
   deck: 'Deck',
 }
@@ -25,7 +24,6 @@ const APP_TOOL: Record<string, ToolKey> = {
   'ie.napkin.campaign-research': 'research',
   'ie.napkin.brief-maker': 'brief',
   'ie.napkin.ideation': 'ideation',
-  'ie.napkin.territories': 'territories',
   'ie.napkin.production': 'prod',
   // The retired Advertising Studio: its films are Production's work.
   'ie.napkin.film': 'prod',
@@ -48,7 +46,6 @@ export function docNoun(tool: ToolKey | null): { one: string; this: string } {
     case 'brief': return { one: 'brief', this: 'this brief' }
     case 'research': return { one: 'research', this: 'this research' }
     case 'ideation': return { one: 'board', this: 'this board' }
-    case 'territories': return { one: 'set of routes', this: 'these routes' }
     case 'prod': return { one: 'production', this: 'this production' }
     case 'deck': return { one: 'deck', this: 'this deck' }
     default: return { one: 'document', this: 'this document' }
@@ -67,13 +64,12 @@ export function shortTool(name: string): string {
  */
 export function spinHint(t: { app_id: string; name: string; map?: string | null }, noun: string): string {
   const id = `${t.app_id} ${t.name}`
-  // From Territories and Ideation, the tools take the greenlit routes (their pages say so).
+  // From Ideation, the tools take the greenlit routes (its page says so).
   if (noun === 'routes') {
     if (/deck/i.test(id)) return 'A board deck of the greenlit routes'
     if (/advertising|film|production/i.test(id)) return 'Films and stills of the greenlit routes'
   }
   if (/ideation/i.test(id)) return noun === 'report' ? 'Ideas on a board, from these findings' : `Ideas on a board, from this ${noun}`
-  if (/territor/i.test(id)) return noun === 'report' ? 'Routes for a campaign, from these findings' : `Routes for a campaign, from this ${noun}`
   if (/deck/i.test(id)) return `A board deck from this ${noun}`
   if (/advertising|film|production/i.test(id)) return noun === 'report' ? 'A film treatment from the findings' : `Films and stills from this ${noun}`
   if (/research/i.test(id)) return noun === 'brief' ? 'A follow-up question from its open questions' : `Research from this ${noun}`
@@ -83,5 +79,5 @@ export function spinHint(t: { app_id: string; name: string; map?: string | null 
 
 /** The open document's kind as {@link spinHint} says it. */
 export function hintNoun(tool: ToolKey | null): string {
-  return tool === 'brief' ? 'brief' : tool === 'research' ? 'report' : tool === 'territories' || tool === 'ideation' ? 'routes' : 'one'
+  return tool === 'brief' ? 'brief' : tool === 'research' ? 'report' : tool === 'ideation' ? 'routes' : 'one'
 }

@@ -29,12 +29,8 @@ def idea_choice(fable_ok: bool) -> tuple[str, str | None]:
         return IDEA_MODEL, None
     return (IDEA_MODEL, FABLE_PROJECT) if fable_ok else (IDEA_FALLBACK, None)
 IDEA_STAGES = ("board_seed", "board_push", "board_combine", "board_thin")
-STAGE_MODEL = {"assumed_brief": "claude-sonnet-5-5", "tensions": "claude-sonnet-5-5",
-               "seeds": "claude-opus-5-5", "kill": "claude-sonnet-5-5", "sort": "claude-sonnet-5-5", "score": "claude-sonnet-5-5", "propositions": "claude-opus-5-5", "baseline": "claude-opus-5-5",
+STAGE_MODEL = {"sort": "claude-sonnet-5-5", "distance": "claude-sonnet-5-5",
                "frames_plan": "claude-sonnet-5-5", "frames_repair": "claude-sonnet-5-5", "insights": "claude-sonnet-5-5",
-               # the crew (territories-engine-routes): one stage per heading so each is cached, timed and re-run alone
-               **{f"route_{d}": "claude-opus-5-5" for d in ("core", "feel", "opposite", "adjacent", "outside", "yours", "custom")},
-               "distance": "claude-sonnet-5-5", "spread_repair": "claude-sonnet-5-5",
                # develop (territories-engine-develop): the writer and the blind judge are different models, on purpose
                "world": "claude-opus-5-5", "world_more": "claude-opus-5-5", "world_checks": "claude-sonnet-5-5", "judge": "claude-sonnet-5-5",
                # Ideation's board (ideation-board, engine/territory/board.py): the idea model writes cards; Opus finds, redesigns and builds

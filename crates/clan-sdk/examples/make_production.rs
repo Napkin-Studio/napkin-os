@@ -8,7 +8,7 @@
 //! A Production project is a library document like any other (features/production-in-library.clan): the
 //! Production Tool edits it, the shell opens it at `/production/?doc=<id>`, and it takes part in spin-offs
 //! through the host's one plain route. The app declares
-//! `spinoff { accepts: [Brief Maker, Research Tool, Territories], upstream }` (the source is carried whole
+//! `spinoff { accepts: [Brief Maker, Research Tool, Ideation], upstream }` (the source is carried whole
 //! under `data.upstream.<source id>`), and it is the source app of a Production to Deck spin-off (the Deck
 //! declares that it accepts it).
 //!
@@ -33,7 +33,6 @@ use std::path::{Path, PathBuf};
 const APP_ID: &str = "ie.napkin.production";
 const BRIEF_APP_ID: &str = "ie.napkin.brief-maker";
 const RESEARCH_APP_ID: &str = "ie.napkin.campaign-research";
-const TERRITORIES_APP_ID: &str = "ie.napkin.territories";
 /// An Ideation board (docs/contracts/ideation.md): its campaigns are routes of Territories' shape, which the tool's brief reader takes.
 const IDEATION_APP_ID: &str = "ie.napkin.ideation";
 const VERSION: &str = "1.0.0";
@@ -124,7 +123,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 accepts: vec![
                     BRIEF_APP_ID.into(),
                     RESEARCH_APP_ID.into(),
-                    TERRITORIES_APP_ID.into(),
                     IDEATION_APP_ID.into(),
                 ],
                 upstream: true,
@@ -145,7 +143,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         vec![
             BRIEF_APP_ID.to_string(),
             RESEARCH_APP_ID.to_string(),
-            TERRITORIES_APP_ID.to_string(),
             IDEATION_APP_ID.to_string()
         ]
     );

@@ -84,7 +84,7 @@ test('the desk, add a client, reload, open a client, start work', async ({ page 
   await expect(client.getByRole('heading', { name: 'Client A', level: 1 })).toBeVisible()
   for (const t of ['brief', 'research']) await expect(page.getByTestId(`tool-${t}`)).toBeVisible()
   await expect(page.getByTestId('tool-brief')).not.toHaveAttribute('aria-disabled', 'true')
-  await page.keyboard.press('5') // Production (after Ideation and Territories): Soon, said, and the page stays
+  await page.keyboard.press('4') // Production (after Ideation): Soon, said, and the page stays
   await expect(page.getByTestId('live')).toContainText('Production Tool is coming soon')
   await expect(page).toHaveURL(new RegExp(`#client-${a}$`))
   await expect(page.getByTestId('work-item')).toHaveCount(1)

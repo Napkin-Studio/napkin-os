@@ -28,7 +28,7 @@ export const HOW_IT_WORKS: Record<ToolKey, HowItWorks> = {
       ['Find', 'They work the facts into findings. Where sources disagree, you make the call.'],
       ['Lock', 'When the calls are settled, lock the report. That version is the one others build on.'],
     ],
-    next: 'From Portals, a locked report becomes a brief, Territories, a production or a deck.',
+    next: 'From Portals, a locked report becomes a brief, an Ideation board, a production or a deck.',
   },
   brief: {
     lead: 'Brief turns client notes, calls and research into a one-page creative brief.',
@@ -38,7 +38,7 @@ export const HOW_IT_WORKS: Record<ToolKey, HowItWorks> = {
       ['Shape', 'Click a part to work on it, or double-click to write it yourself. Your words are kept.'],
       ['Lock', 'Lock it for handoff. Send the client copy from Share, and record their answer there.'],
     ],
-    next: 'From Portals, a brief becomes research, Territories, a production or a deck.',
+    next: 'From Portals, a brief becomes research, an Ideation board, a production or a deck.',
   },
   ideation: {
     lead: 'Ideation holds the room’s ideas on one board, groups them into themes and builds a campaign from each theme.',
@@ -49,16 +49,6 @@ export const HOW_IT_WORKS: Record<ToolKey, HowItWorks> = {
       ['Build', 'One campaign per theme, checked and judged blind. You greenlight the ones worth making.'],
     ],
     next: 'From Portals, the greenlit campaigns go on to a production or a deck.',
-  },
-  territories: {
-    lead: 'Territories finds the campaign routes worth making, from a brief or research.',
-    steps: [
-      ['Pick', 'Choose the insights to work from.'],
-      ['Explore', 'A crew of agents takes each insight a different way and develops the routes.'],
-      ['Judge', 'A blind judge ranks the routes and says what each one rests on.'],
-      ['Greenlight', 'You greenlight the routes worth making. Compare them, or present them one by one.'],
-    ],
-    next: 'From Portals, the greenlit routes go on to a production or a deck.',
   },
   prod: {
     lead: 'Production makes the work itself: scripts, storyboards, frames and films, on one canvas.',

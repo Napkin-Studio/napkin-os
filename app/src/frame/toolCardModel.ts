@@ -7,9 +7,8 @@
 // tool, not this one document. Its name and one line on what it does; this
 // client's five latest documents in it ("This one" on the open one, amber on
 // one that needs the person, red on one that failed), a find field when there
-// are more; New <noun> for <client> (Territories: New Territories from…, a
-// picker of the client's briefs and research; Ideation: both, an empty board or
-// New from a brief or research…); All <nouns> for <client>; and
+// are more; New <noun> for <client> (Ideation: an empty board, or New from a
+// brief or research…, a picker of the client's briefs and research); All <nouns> for <client>; and
 // How <Tool> works. It never lists other tools: that is Portals' job.
 //
 // Pure: plain rows in, plain rows out.
@@ -37,10 +36,10 @@ export interface ToolCardInput {
   /** "8 days ago", in the host's own words. */
   ago: (iso: string) => string
   onOpen: (path: string) => void
-  /** A new document of this tool for this client; absent for Territories, which starts from a source. */
+  /** A new document of this tool for this client. */
   onNew?: () => void
   onAll?: () => void
-  /** Territories and Ideation: the client's briefs and research they can start from, and the way to start. */
+  /** Ideation: the client's briefs and research it can start from, and the way to start. */
   sources?: { briefs: CardDoc[]; research: CardDoc[] }
   onNewFrom?: (path: string) => void
   onHow: () => void
@@ -68,9 +67,9 @@ export interface ToolCard {
   total: number
   newLabel: string
   onNew: (() => void) | null
-  /** Territories' and Ideation's picker; null for the others. */
+  /** Ideation's picker; null for the others. */
   picker: { briefs: CardRow[]; research: CardRow[] } | null
-  /** The picker's button and its heading: "New Territories from…", "New from a brief or research…". */
+  /** The picker's button and its heading: "New from a brief or research…". */
   pickLabel: string
   /** The picker's line under its heading. */
   pickLine: string
@@ -86,7 +85,6 @@ export const TOOL_LINE: Record<ToolKey, string> = {
   research: 'Ask one question. Every fact comes back with its source.',
   brief: 'Client notes, calls and research, turned into a one-page brief.',
   ideation: 'The room’s ideas, grouped into themes and built into campaigns.',
-  territories: 'Insights in, campaign routes out. You greenlight the ones worth making.',
   prod: 'Scripts, storyboards and films on one canvas.',
   deck: 'A board deck from a brief and its facts.',
 }
@@ -96,7 +94,6 @@ export const TOOL_NOUN: Record<ToolKey, [string, string]> = {
   research: ['research', 'research'],
   brief: ['brief', 'briefs'],
   ideation: ['board', 'boards'],
-  territories: ['Territories', 'Territories'],
   prod: ['production', 'productions'],
   deck: ['deck', 'decks'],
 }
@@ -136,22 +133,21 @@ export function toolCardOf(p: ToolCardInput): ToolCard {
   const [one, many] = TOOL_NOUN[p.tool]
   const all = [...p.docs].sort(newest)
   const rows = all.map(d => rowOf(d, p))
-  const terr = p.tool === 'territories'
   // Ideation starts empty or from a source (ideation-board): New Ideation for <client>, and the picker beside it.
   const idea = p.tool === 'ideation'
   const pick = (docs: CardDoc[]) => [...docs].sort(newest).map(d => rowOf(d, p, path => p.onNewFrom?.(path)))
   return {
     name: TOOL_NAME[p.tool],
     description: TOOL_LINE[p.tool],
-    listTitle: `${terr ? 'Territories' : idea ? 'Ideation' : many.charAt(0).toUpperCase() + many.slice(1)} for ${p.client}`,
+    listTitle: `${idea ? 'Ideation' : many.charAt(0).toUpperCase() + many.slice(1)} for ${p.client}`,
     rows,
     find: all.length > CARD_ROWS,
     total: all.length,
-    newLabel: terr ? 'New Territories from…' : idea ? `New Ideation for ${p.client}` : `New ${one} for ${p.client}`,
-    onNew: terr ? null : p.onNew ?? null,
-    picker: (terr || idea) && p.sources && p.onNewFrom ? { briefs: pick(p.sources.briefs), research: pick(p.sources.research) } : null,
-    pickLabel: idea ? 'New from a brief or research…' : 'New Territories from…',
-    pickLine: idea ? 'A board with the brief or research on it, and its insights. Pick one of this client’s.' : 'Territories start from a brief or research. Pick one of this client’s.',
+    newLabel: idea ? `New Ideation for ${p.client}` : `New ${one} for ${p.client}`,
+    onNew: p.onNew ?? null,
+    picker: idea && p.sources && p.onNewFrom ? { briefs: pick(p.sources.briefs), research: pick(p.sources.research) } : null,
+    pickLabel: 'New from a brief or research…',
+    pickLine: 'A board with the brief or research on it, and its insights. Pick one of this client’s.',
     allLabel: all.length > CARD_ROWS ? `All ${all.length} ${many} for ${p.client}` : `All ${many} for ${p.client}`,
     onAll: p.onAll ?? null,
     howLabel: `How ${TOOL_NAME[p.tool]} works`,

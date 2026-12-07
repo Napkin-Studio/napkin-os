@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Production in the spin-off chain (features/production-in-library.clan, stage 1): a brief, research or
-//! territories become a Production project, and a project a deck, through the one plain route
+//! an Ideation board become a Production project, and a project a deck, through the one plain route
 //! `POST /t/{tenant}/d/{doc}/spinoff`. A Production project is a library document like any other: it lists
 //! under its client, carries the whole upstream, and there is no bridge to the relay.
 
@@ -27,7 +27,7 @@ use tower::ServiceExt;
 const KEY: &str = "a-dev-identity-secret-of-32-bytes-or-more";
 const BRIEF: &str = "ie.napkin.brief-maker";
 const RESEARCH: &str = "ie.napkin.campaign-research";
-const TERRITORIES: &str = "ie.napkin.territories";
+const IDEATION: &str = "ie.napkin.ideation";
 const PRODUCTION: &str = "ie.napkin.production";
 const DECK: &str = "ie.napkin.deck-maker";
 const CHECKPOINT: &str = "human/assets/canvas.ybin.zst";
@@ -110,8 +110,8 @@ fn server_apps(
     )
     .unwrap();
     std::fs::write(
-        seed.join("territories.app.clan"),
-        template(TERRITORIES, "Territories", None),
+        seed.join("ideation.app.clan"),
+        template(IDEATION, "Ideation", None),
     )
     .unwrap();
     std::fs::write(
@@ -120,7 +120,7 @@ fn server_apps(
             PRODUCTION,
             "Production",
             Some(SpinoffSpec {
-                accepts: vec![BRIEF.into(), RESEARCH.into(), TERRITORIES.into()],
+                accepts: vec![BRIEF.into(), RESEARCH.into(), IDEATION.into()],
                 upstream: true,
                 ..Default::default()
             }),
@@ -412,7 +412,7 @@ async fn a_production_project_lists_under_its_client_or_under_none() {
     assert!(library_item(&s, &me, &none).await["client"].is_null());
 }
 
-// ── Brief, research, territories to Production (S1-2, S1-3, S1-5, S1-20, S1-21) ──
+// ── Brief, research, Ideation to Production (S1-2, S1-3, S1-5, S1-20, S1-21) ──
 
 #[tokio::test]
 async fn a_brief_continues_in_production_under_its_client_and_carries_every_field() {
@@ -471,10 +471,10 @@ async fn a_brief_continues_in_production_under_its_client_and_carries_every_fiel
 }
 
 #[tokio::test]
-async fn production_is_a_target_for_brief_research_and_territories_and_never_for_itself() {
+async fn production_is_a_target_for_brief_research_and_ideation_and_never_for_itself() {
     let s = server(None);
     let me = sign_in(&s, "visionary", "napkin").await;
-    for app in [BRIEF, RESEARCH, TERRITORIES] {
+    for app in [BRIEF, RESEARCH, IDEATION] {
         let doc = a_document(&s, &me, app, "Source", "note: x\n");
         let t = get(&s, &me, &format!("/d/{doc}/spinoff-targets")).await;
         assert_eq!(t.status, StatusCode::OK);
@@ -504,12 +504,12 @@ async fn production_is_a_target_for_brief_research_and_territories_and_never_for
 }
 
 #[tokio::test]
-async fn territories_continue_in_production_through_the_plain_spinoff() {
+async fn an_ideation_board_continues_in_production_through_the_plain_spinoff() {
     let s = server(None);
     let me = sign_in(&s, "visionary", "napkin").await;
     let data =
         "territories:\n- name: The quiet orchard\n  idea: Still, in every glass\nchosen: 0\n";
-    let terr = a_document(&s, &me, TERRITORIES, "Hollow Oak territories", data);
+    let terr = a_document(&s, &me, IDEATION, "Hollow Oak board", data);
     let source = stored(&s, &me, &terr);
     let prod = path_of(&spinoff(&s, &me, &terr, PRODUCTION).await);
     let data = yaml(&stored(&s, &me, &prod), "shared/data.yaml");
@@ -518,14 +518,14 @@ async fn territories_continue_in_production_through_the_plain_spinoff() {
     assert_eq!(carried["territories"][0]["name"], "The quiet orchard");
 }
 
-/// Picture bytes a Territories route holds as a frame: the heavy media a spin-off links, never copies.
+/// Picture bytes an Ideation route holds as a frame: the heavy media a spin-off links, never copies.
 const FRAME: &[u8] = b"\x89PNG a generated frame the route holds, stored once per agency";
 
-/// A Territories document as the example holds it (greenlit routes, worlds, checks, sources), plus one picture by link: a
+/// An Ideation document as the example holds it (greenlit routes, worlds, checks, sources), plus one picture by link: a
 /// frame with the hash of `FRAME` and its stated rights, and one whose rights nobody stated.
-fn territories_with_frames() -> String {
+fn ideation_with_frames() -> String {
     let mut d: Value = serde_json::from_str(include_str!(
-        "../../../app/templates/territories/example/data.json"
+        "../../../app/templates/ideation/example/data.json"
     ))
     .unwrap();
     let want = clan_sdk::hash::sha256_prefixed(FRAME);
@@ -552,13 +552,13 @@ async fn greenlit_routes_continue_in_production_whole_under_their_client_with_pi
         &s,
         &me,
         "/documents",
-        serde_json::json!({ "app_id": TERRITORIES, "title": "Rail territories", "client_id": client }),
+        serde_json::json!({ "app_id": IDEATION, "title": "Rail campaigns", "client_id": client }),
     )
     .await;
     let terr = made.json()["path"].as_str().unwrap().to_string();
-    let data = territories_with_frames();
+    let data = ideation_with_frames();
     set_data(&s, &me, &DocId::new(terr.clone()), &data);
-    // The picture the frame links to is uploaded through the host the way the Territories page does it.
+    // The picture the frame links to is uploaded through the host the way the Ideation page does it.
     let ws = s.ctx.workspace(&me.tenant);
     let session = napkin_host::Session::with_ctx(ws.store.clone(), me.tenant.ctx());
     session.open(DocId::new(terr.clone())).unwrap();
@@ -598,10 +598,18 @@ async fn greenlit_routes_continue_in_production_whole_under_their_client_with_pi
         ids(&want, "greenlit", "territory_id")
     );
     assert!(!ids(&carried, "greenlit", "by").is_empty());
-    for key in ["territories", "greenlit", "crew", "sends", "run", "review"] {
+    for key in [
+        "board",
+        "territories",
+        "greenlit",
+        "crew",
+        "sends",
+        "run",
+        "review",
+    ] {
         assert_eq!(carried[key], want[key], "{key} arrived whole");
     }
-    // What the Territories document had carried (its brief and research) is hoisted beside it, not lost.
+    // What the Ideation document had carried (its brief and research) is hoisted beside it, not lost.
     let all = serde_json::to_value(&yaml(&clan, "shared/data.yaml")["upstream"]).unwrap();
     for (id, held) in want["upstream"].as_object().unwrap() {
         assert_eq!(&all[id], held, "{id} stays in the project's upstream");
@@ -1015,7 +1023,7 @@ async fn the_sweep_is_for_admins_and_keeps_what_a_project_links() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
-// A Territories frame the host stored is found by its hash alone, as Production's route nodes
+// A route's frame the host stored is found by its hash alone, as Production's route nodes
 // draw it (owner, 2026-11-26): pictures only, this workspace's only.
 #[tokio::test]
 async fn a_stored_picture_is_served_by_its_hash_to_its_own_workspace_only() {
@@ -1060,18 +1068,24 @@ async fn a_stored_picture_is_served_by_its_hash_to_its_own_workspace_only() {
     );
 }
 
-// ── A Territories run is sent the brief it was made from (territories-live-walk) ──
+// ── An Ideation step is sent the brief it was made from (built for Territories, territories-live-walk) ──
 
 #[tokio::test]
-async fn a_forwarded_run_territories_carries_the_brief_whole_beside_the_upstream_index() {
+async fn a_forwarded_run_ideation_carries_the_brief_whole_beside_the_upstream_index() {
     let (mw, seen) = capturing_middleware().await;
     let s = server_with(None, Arc::new(Capture(mw)));
     let me = sign_in(&s, "visionary", "napkin").await;
     let data = "upstream:\n  doc-brief:\n    background: Sales have been flat since a supermarket opened.\n    insight: Real beats shiny.\nterritories: []\ngreenlit: []\ncrew: []\n";
-    let doc = a_document(&s, &me, TERRITORIES, "Routes", data);
+    let doc = a_document(&s, &me, IDEATION, "Board", data);
     let doc = napkin_host::DocId::new(doc);
     let token = s.ctx.tokens.mint(&me.tenant, "visionary@napkin", &doc);
-    let r = proxy(&s, &token, "run_territories", serde_json::json!({})).await;
+    let r = proxy(
+        &s,
+        &token,
+        "run_ideation",
+        serde_json::json!({"step": "insights"}),
+    )
+    .await;
     assert_eq!(
         r.status,
         StatusCode::OK,

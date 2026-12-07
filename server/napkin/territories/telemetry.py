@@ -1,4 +1,4 @@
-"""The Territories run log record (feature territories-telemetry): one ``note`` event, ``what: "territory_run"``, written into the job's own
+"""The run log record of a run_ideation step (built for Territories, feature territories-telemetry): one ``note`` event, ``what: "territory_run"``, written into the job's own
 run log (server/napkin/runlog.py) when a step ends, however it ends (done, failed, cancelled).
 
 What it holds, per step: the document id, a hash of the carried inputs' ids, each stage's seconds and calls, the spend by provider and by stage
@@ -152,7 +152,7 @@ def write(rl, job, res=None):
 
 # -- the report: spend against outcome, per step ---------------------------------------------------
 def _records(path: Path):
-    files = sorted(path.rglob("run_territories-*.jsonl")) if path.is_dir() else [path]
+    files = sorted(path.rglob("run_ideation-*.jsonl")) if path.is_dir() else [path]
     for f in files:
         for line in f.read_text(encoding="utf-8").splitlines():
             try:

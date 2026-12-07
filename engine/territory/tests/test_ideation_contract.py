@@ -99,12 +99,6 @@ def test_the_board_look_is_appearance_where_the_host_reads_it():
     assert "look" not in s["definitions"]["board"]["properties"]
 
 
-def test_territories_is_untouched_by_board_mode():
-    assert "board" not in contract.schema()["properties"]
-    assert contract.enum("gate_id") == ("pick", "greenlight")
-    assert contract.lock_problems() == []
-
-
 # ------------------------------------------------------------ the fixtures
 
 
@@ -340,8 +334,6 @@ def test_snapshot_walks_the_maps_into_a_card():
         assert p in paths, p
     assert sorted(paths["board.ideas.*.kind"]["enum"]) == sorted(contract.enum("idea_kind", board=True))
     assert snap["required"]["board.ideas.*"] == ["at", "by", "kind", "state", "text"]
-    # Territories' lock is unchanged by the walk: it has no maps
-    assert not [p for p in contract.snapshot()["paths"] if ".*" in p]
 
 
 def test_the_greenlight_inputs_do_not_read_the_board():

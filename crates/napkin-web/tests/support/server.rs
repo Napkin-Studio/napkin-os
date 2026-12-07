@@ -25,7 +25,7 @@ pub const APPS: &[(&str, &str)] = &[
     ("ie.napkin.brief-maker", "Brief Maker"),
     ("ie.napkin.campaign-research", "Research"),
     ("ie.napkin.deck-maker", "Deck Maker"),
-    ("ie.napkin.territories", "Territories"),
+    ("ie.napkin.ideation", "Ideation"),
     (big_doc::PRODUCTION, "Production"),
 ];
 

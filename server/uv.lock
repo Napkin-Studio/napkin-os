@@ -314,6 +314,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pypdf" },
     { name = "pypdfium2" },
+    { name = "pyyaml" },
     { name = "typesafe-sdk" },
     { name = "uvicorn" },
 ]
@@ -321,7 +322,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
-    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -333,15 +333,13 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pypdf", specifier = ">=5.0" },
     { name = "pypdfium2", specifier = "==5.14.0" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "typesafe-sdk", specifier = "==0.7.1" },
     { name = "uvicorn", specifier = ">=0.30" },
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8" },
-    { name = "pyyaml", specifier = ">=6" },
-]
+dev = [{ name = "pytest", specifier = ">=8" }]
 
 [[package]]
 name = "packaging"

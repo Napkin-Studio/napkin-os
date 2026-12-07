@@ -241,12 +241,12 @@ class Middleware:
             first = {**job.view(), "state": "queued", "progress": {"done": 0, "total": 1}, "stage": "build", "finished_at": None, "error": None}
             return self.envelope(job.task, job.handler, first, {**job.result(), "summary": "queued"}, None, job.caps)
         if mod.KIND == "territories":
-            # Territories (§13): a step of a run, in this process. A model step is a job thread; a quick move is finished when it replies.
+            # Ideation (§13a): a step of a board, in this process. A model step is a job thread; a quick move is finished when it replies.
             caps = self.caps(handler)
             jid = self.jobs.new_id()
             caps.bind_job(jid)
             job = mod.start(req, caps, self.settings, jid)  # validates: a 400 or 503 before a 409
-            running = self.jobs.unfinished(scope, doc, ("run_territories", "run_ideation"))
+            running = self.jobs.unfinished(scope, doc, ("run_ideation",))
             if running and getattr(job, "move", None) is not None:
                 # a person's choice about a world while a step runs: it waits inside that step and is applied to the document the step returns
                 from .doc import ctx_data

@@ -1,5 +1,5 @@
-"""Step 1 of Territories (feature territories-engine-insights): read what was carried (a brief, research pins and findings) and propose
-ranked, cited insights in ONE model call.
+"""The insights (feature territories-engine-insights, now Ideation's): read what was carried (a brief, research pins and findings) and
+propose ranked, cited insights in ONE model call.
 
     out = insights.run(doc, llm, facts=facts, findings=findings, sources=sources)
     out["insights"]   # members of ``focus.insights`` (id, kind, text, evidence, strength, ticked, by, rank, derived)
@@ -11,7 +11,7 @@ ranked, cited insights in ONE model call.
 The model writes ``kind``, ``text``, ``cites`` and an optional ``theme`` (a few words for the chip) only. The CODE does the rest: it drops an insight that cites an id not in play (and
 says why in ``dropped``), computes ``strength`` from the cited items, sets ``derived`` when a cited finding is not verified, ranks, and
 ticks the top five. An insight that cites nothing is Napkin's own idea (a provocation or a borrowed move): it is never ``strong`` and
-never ``derived``; a provocation or borrowed move is ``thin`` even when it cites what sparked it. Dev harness: ``python -m territory.insights --doc data.json [--facts f.json --findings fi.json] [--live]``.
+never ``derived``; a provocation or borrowed move is ``thin`` even when it cites what sparked it.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import re
 from . import carried, contract, intake
 from .llm import prompt
 
-#: kinds the model may write; ``yours`` is the planner's own (``append_planner``)
+#: kinds the model may write; ``yours`` is a person's own
 MODEL_KINDS = ("tension", "truth", "provocation", "borrowed")
 NEEDS_CITE = ("tension", "truth")
 TICKED = 5
@@ -146,37 +146,12 @@ def build(raw: list, inp: dict) -> tuple[list[dict], list[dict]]:
     return out, dropped
 
 
-def append_planner(rows: list[dict], text: str, cites: list[str] | None = None, *, by: str, inp: dict | None = None, tick: bool = True) -> list[dict]:
-    """The planner's own insight, appended at the end (kind ``yours``, ``by`` their name) with no model call. Strength is computed when
-    ``inp`` (the carried input) says what its cites hold, else thin."""
-    text = _plain(text)
-    if not text or not by.strip():
-        raise ValueError("A planner's insight needs its words and a name.")
-    if len(rows) >= contract.limit("focus", "insights"):
-        raise ValueError("The pick holds at most 25 insights.")
-    cites = list(dict.fromkeys(cites or []))
-    ix = _index(inp) if inp else {}
-    if any(c not in ix for c in cites):
-        raise ValueError("An insight can only cite a source that is in play.")
-    s, derived, _ = strength_of(cites, ix)
-    new = {"id": contract.mint("insight", f"{by}:{text}"), "kind": "yours", "text": text, "evidence": cites[:8], "strength": s, "ticked": tick,
-           "by": by.strip()[:80], "rank": len(rows) + 1, "derived": derived}
-    return [*rows, new]
-
-
 def ask_words(gate: dict) -> str:
     """What is missing, in words (never a field name)."""
     need = [w for w, v in (("the category", gate.get("category")), ("the market", gate.get("market"))) if not v]
     if gate["action"] == "refuse":
         return "There is not enough to work from, so no insights were made."
     return "To start I need " + " and ".join(need or ["a brief"]) + ". Add a brief or research, or tell me these two."
-
-
-def estimate_usd() -> float:
-    """What the one call is expected to cost (advisory), for ``Spend.ask``."""
-    import price_table
-    from . import cost
-    return round(price_table.usd("claude-sonnet-5-5", 8000, 2500) * cost.CALIBRATION, 4)
 
 
 def run(doc: dict, llm, *, facts=None, findings=None, sources=None, category: str | None = None, market: str | None = None,
@@ -204,35 +179,3 @@ def run(doc: dict, llm, *, facts=None, findings=None, sources=None, category: st
     if ps:
         return {"error": contract.refusal_error(ps, "insights"), "insights": [], "dropped": dropped}
     return {"insights": rows, "dropped": dropped}
-
-
-def main(argv=None) -> int:
-    import argparse
-    from pathlib import Path
-    from .spend import Spend
-    ap = argparse.ArgumentParser(prog="territory.insights", description="Dev harness: insights from a spun-off document.")
-    ap.add_argument("--doc", required=True, help="data.json of a spun-off Territories document (holds upstream)")
-    ap.add_argument("--facts"), ap.add_argument("--findings"), ap.add_argument("--category"), ap.add_argument("--market")
-    ap.add_argument("--live", action="store_true", help="a paid call through the model backend the environment names")
-    ap.add_argument("--max-usd", type=float, default=0.5)
-    ap.add_argument("--out", help="where to write the result (and the spend log beside it)")
-    a = ap.parse_args(argv)
-    load = lambda p: json.loads(Path(p).read_text()) if p else None
-    if not a.live:
-        print("Dry run: no model call made. Estimated about $%.2f for one call." % estimate_usd())
-        return 0
-    from .llm import LiveLLM
-    sp = Spend(cap_usd=a.max_usd, store=Path(a.out).with_suffix(".spend.json") if a.out else None)
-    sp.ask({"est_usd": estimate_usd(), "calls": 1})
-    out = run(load(a.doc), sp.wrap(LiveLLM(approved=True)), facts=load(a.facts), findings=load(a.findings), category=a.category, market=a.market)
-    out["spent_usd"] = sp.total()
-    if a.out:
-        Path(a.out).write_text(json.dumps(out, indent=1, ensure_ascii=False))
-    for i in out.get("insights", []):
-        print(f"{i['rank']:>2}. [{i['kind']}/{i['strength']}{'/derived' if i['derived'] else ''}{'/ticked' if i['ticked'] else ''}] {i['text']}  {i['evidence']}")
-    print(out.get("error") or out.get("words") or "", f"spent ${sp.total():.3f}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

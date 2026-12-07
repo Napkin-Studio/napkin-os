@@ -11,7 +11,7 @@
 //! and findings into them. What this packer guards:
 //!
 //! 1. The id, version and spin-off contract are asserted (`accepts` Brief Maker and the Research Tool, `upstream` true, no map and no
-//!    lift), as `make_territories` does; a brief or research can also be linked later (`attach`).
+//!    lift), as the other packers do; a brief or research can also be linked later (`attach`).
 //! 2. The template's seed data (`seed.json`) is a valid blank document (the crew and the room, an empty board, no approvals), and the
 //!    sample session is valid against `schema.json`: both are checked here against the schema the document carries.
 //! 3. The pipeline contract, the member schemas and the two empty members travel into an instance under their roles.

@@ -119,7 +119,7 @@ def parse_request(raw: bytes) -> dict:
         raise bad(f"lens must be one of: {', '.join(LENSES)}")
     market = req.get("market")
     out = {"query": query, "lens": lens}
-    if market != "":  # "" is an open look-up that names no market (a Territories look-up on a brief with none); absent is still a 400
+    if market != "":  # "" is an open look-up that names no market (an Ideation look-up on a brief with none); absent is still a 400
         if not isinstance(market, str) or not MARKET_RE.match(market.strip().upper()):
             raise bad("market must be an ISO 3166-1 alpha-2 code, e.g. IE")
         market = market.strip().upper()

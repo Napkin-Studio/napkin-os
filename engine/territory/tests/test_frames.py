@@ -74,12 +74,14 @@ def slots(doc, tid):
 
 def test_only_greenlit_routes_and_the_words_when_not(rig):
     with pytest.raises(frames.Refuse, match="not greenlit"):
-        rig.make().ask(["t_sitdown"])
+        rig.make().ask(["t_mixtape"])
     with pytest.raises(frames.Refuse, match="not a developed, live route"):
         d = copy.deepcopy(rig.doc)
-        d["greenlit"].append({"territory_id": "t_breakfast", "by": "Shrey", "at": "2026-11-18T10:05:00Z", "rests_on_derived": [], "derived_resolution": "verified"})
+        t = next(x for x in d["territories"] if x["id"] == "t_mixtape")
+        t["status"] = "parked"
+        d["greenlit"].append({"territory_id": "t_mixtape", "by": "Shrey", "at": "2026-11-18T10:05:00Z", "rests_on_derived": [], "derived_resolution": "verified"})
         rig.doc = d
-        rig.make().ask(["t_breakfast"])
+        rig.make().ask(["t_mixtape"])
     d = copy.deepcopy(rig.doc)
     d["greenlit"] = []
     rig.doc = d

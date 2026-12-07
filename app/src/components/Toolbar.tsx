@@ -637,7 +637,7 @@ export function DocLine({ doc, needs, onDecisions, decisionsOpen, powered, lineR
     <>
       <BottomLine
         lineRef={lineRef}
-        plate={tool ? <Plate tool={tool} onOpen={onPlate} open={!!cardAt} dot={doc.card ? plateDot({ tool, current: doc.card.current, docs: doc.card.docs }) : null} title={card ? `${card.name}: this client’s ${card.name === 'Territories' ? 'Territories' : 'documents'} in it, a new one, and how it works` : doc.onToolPage?.label} /> : null}
+        plate={tool ? <Plate tool={tool} onOpen={onPlate} open={!!cardAt} dot={doc.card ? plateDot({ tool, current: doc.card.current, docs: doc.card.docs }) : null} title={card ? `${card.name}: this client’s documents in it, a new one, and how it works` : doc.onToolPage?.label} /> : null}
         items={items}
         end={<>{powered}<DecisionsTab count={count} said={said} open={decisionsOpen} onOpen={onDecisions} /></>}
       />

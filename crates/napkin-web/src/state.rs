@@ -196,11 +196,35 @@ impl AppCtx {
         if let Some(seed) = &self.seed {
             seed_library(&*store, seed);
         }
+        retire_removed_tools(&tenant_store, tenant);
         let mut workspace = Workspace::new(store, tenant.ctx());
         workspace.tenant_store = Some(tenant_store);
         let workspace = Arc::new(workspace);
         workspaces.insert(tenant.clone(), workspace.clone());
         workspace
+    }
+}
+
+/// Tools Napkin no longer has. Their documents go to the Trash (restorable for 30
+/// days, like any delete) and their installed template is removed, the first time
+/// each tenant's workspace opens in a process (features/territories-removal.clan:
+/// the owner, 2026-12-06, "remove the territory tool, completely"; its documents
+/// to Trash). Ideation replaced Territories.
+pub const REMOVED_TOOLS: &[&str] = &["ie.napkin.territories"];
+
+/// Who the Trash page says moved a retired tool's document.
+pub const REMOVED_BY: &str = "Napkin (Territories removed)";
+
+/// Move the documents of [`REMOVED_TOOLS`] to the tenant's trash and uninstall
+/// those tools. Best effort and idempotent: a trashed document is no longer in
+/// the library, so the next open finds nothing to move.
+fn retire_removed_tools(store: &TenantStore, tenant: &TenantId) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let moved = store.retire_apps(REMOVED_TOOLS, now, REMOVED_BY);
+    if !moved.is_empty() {
+        tracing::info!(tenant = %tenant.as_str(), documents = moved.len(), "a removed tool's documents moved to the trash");
     }
 }
 

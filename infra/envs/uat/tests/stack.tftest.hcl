@@ -187,12 +187,16 @@ run "uat_keeps_the_territories_store_on_efs" {
   }
 }
 
-run "uat_territory_pictures_stay_off_and_use_no_middleware_runway_secret" {
+run "uat_ideation_pictures_can_be_turned_off_with_no_middleware_runway_secret" {
   command = plan
+
+  variables {
+    territory_images = false
+  }
 
   assert {
     condition     = !contains(keys(module.services.middleware_environment), "NAPKIN_TERRITORY_IMAGES") && !contains(keys(module.services.middleware_secret_arns), "RUNWAYML_API_SECRET")
-    error_message = "Territories stays off and the Runway key is not added to the middleware"
+    error_message = "territory_images=false turns Make pictures off and the Runway key is not added to the middleware"
   }
   assert {
     condition     = length(data.aws_secretsmanager_secret.runway) == 1 && module.services.deck_secret_arns["RUNWAYML_API_SECRET"] == data.aws_secretsmanager_secret.runway[0].arn
@@ -200,16 +204,12 @@ run "uat_territory_pictures_stay_off_and_use_no_middleware_runway_secret" {
   }
 }
 
-run "uat_territories_pictures_on_use_the_relays_runway_key" {
+run "uat_ideation_pictures_are_on_by_default_and_use_the_relays_runway_key" {
   command = plan
-
-  variables {
-    territory_images = true
-  }
 
   assert {
     condition     = module.services.middleware_environment["NAPKIN_TERRITORY_IMAGES"] == "1" && module.services.middleware_environment["NAPKIN_TERRITORY_IMAGES_MAX_USD"] == "2.00"
-    error_message = "pictures on, USD 2.00 per document (owner, 2026-11-26)"
+    error_message = "Make pictures on, USD 2.00 per document (owner, 2026-11-26 and 2026-12-06)"
   }
   assert {
     condition     = !contains(keys(module.services.middleware_environment), "VISUALS_CLIENT_TO_RUNWAY")

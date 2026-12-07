@@ -339,7 +339,7 @@ export default function App() {
     } catch (e) { setError(String(e)) } finally { setLoading(false) }
   }, [runArtifact])
 
-  // The plate's card › New Territories from… (os-bar-portals): the host spins off the document it opened last, so
+  // The plate's card › New from a brief or research… (os-bar-portals): the host spins off the document it opened last, so
   // open the chosen brief or research there, then spin it off; the new document opens as any spin-off does.
   const newFrom = useCallback(async (sourcePath: string, appId: string) => {
     const n = nextOpen()
@@ -646,7 +646,7 @@ export default function App() {
           toolKey={toolOfApp(running.open.manifest.app?.app_id)?.id ?? null}
           onToolPage={docRoute?.level === 'tool' && docClient ? {
             // "All briefs for Client A" (os-bar-portals: ⋯ holds it until the plate's card does).
-            label: `All ${docRoute.tool === 'territories' ? 'Territories' : toolById(docRoute.tool)?.noun[1] ?? 'its documents'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
+            label: `All ${toolById(docRoute.tool)?.noun[1] ?? 'its documents'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
             run: () => leaveTo(docRoute),
           } : null}
           agency={agency}
