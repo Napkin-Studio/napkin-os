@@ -139,6 +139,10 @@ def approval_id(base_deck: dict) -> str:
     return "apv_" + sha(rows)
 
 
+#: The skipped shorten's reason when the run's cap (run_cap) stops it. It can reach the page's notices, so it names no setting.
+RUN_CAP_WHY = "the deck reached its spending limit"
+
+
 def run_cap() -> float:
     """The engine's own cap on a run's spend, ``NAPKIN_DECK_MAX_USD`` (default 2.00): a CLI run is capped too, not only a server run."""
     import os
@@ -736,7 +740,7 @@ def get_reply(ctx: dict, n: int, request: list, skipped: list) -> tuple:
         left_run = ctx["run_cap"] - ctx["spent"]() - ctx["usd"][0]
         card.update(policy_left=round(left_policy, 4), run_left=round(left_run, 4))
         if card["usd_upper"] > left_policy or card["usd_upper"] > left_run:
-            why = "the estimated cost would pass the deck's cap" if card["usd_upper"] > left_policy else "the estimated cost would pass the run's cap (NAPKIN_DECK_MAX_USD)"
+            why = "the estimated cost would pass the deck's cap" if card["usd_upper"] > left_policy else RUN_CAP_WHY   # plain words: the reason can reach the notices
             skipped.append({"slide": None, "slot": None, "rung": "shorten", "why": why})
             row["why"] = why
             return None, row
