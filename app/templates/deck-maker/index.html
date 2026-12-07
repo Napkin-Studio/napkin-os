@@ -1052,8 +1052,172 @@ var DeckLogic = (function () {
     work_in_first_ten: 'The work does not show in the first ten slides',
     pitch_length: 'The deck is longer than this pitch allows',
     pitch_cap: 'The deck is longer than this pitch allows',
-    weight_share: 'A heavily weighted criterion gets few words in the deck'
+    weight_share: 'A heavily weighted criterion gets few words in the deck',
+    // second pass: every other kind spec.CHECKS, the layout plan, the render check, the critic and the reserved names can carry
+    copy_number: 'A figure in the copy has no source behind it',
+    rule_broken: 'The deck says something the brief rules out',
+    imagery: 'A picture shows something the brief says not to show',
+    copy_spec: 'A piece of copy is longer than its channel allows',
+    budget_spread: 'The budget is spread over more paid channels than it can carry',
+    claim_fit: 'The headline goes further than the evidence on the slide',
+    insight_shape: 'The insight is not yet three short lines: what people do, the tension, and what it means for us',
+    idea_single: 'The idea is not one clear thought',
+    chain_links: 'A phrase the story depends on is not on the slide it belongs to',
+    style_pack_held: 'The style guide could not be read, so the pictures keep the style they were made in',
+    role_words: 'This slide carries more or fewer words than a slide like it should',
+    slot_limit: 'A line here is longer than the slide fits: shorten it, or move part to the notes',
+    slot_missing: 'A part this slide’s design needs is empty',
+    slot_unknown: 'A part of this slide has no place in its design',
+    slot_stale: 'This slide is out of step with its design: build it again',
+    block_unbound: 'A part of this slide has no place in its design, so it is not shown',
+    layout_unknown: 'The design asked for does not hold this slide, so the usual one is used',
+    text_on_image_fallback: 'The words sit beside the picture, not on it, because no part of the picture is calm enough to read them on',
+    off_slide: 'Something runs off the edge of the slide',
+    margin: 'Something sits too close to the edge of the slide',
+    text_overlap: 'Two pieces of text overlap',
+    text_overflow: 'Words run out of the space they have',
+    min_font: 'Some text is too small to read comfortably',
+    contrast: 'Some text is hard to read against what is behind it',
+    mostly_empty: 'This slide is mostly empty',
+    one_corner: 'Everything on this slide sits in one corner',
+    qa_internal: 'This slide could not be checked',
+    unreadable: 'The file could not be checked',
+    picture_stretch: 'A picture is stretched out of shape',
+    picture_lowres: 'A picture is too low in quality for the size it is shown at',
+    text_on_image_contrast: 'Words on a picture are hard to read',
+    q_no_hole: 'A large area of this slide is empty',
+    mock_text_overflow: 'Words run out of their space on a mock-up',
+    text_collision: 'Text runs into other text',
+    word_break: 'A large word is broken across two lines',
+    golden_echo: 'This slide copies an example too closely',
+    layout_repeat: 'Three slides in a row look the same: vary one',
+    title_drift: 'The headline has drifted from what the slide shows',
+    line_length: 'A line of text runs too long to read easily',
+    image_style_mixed: 'The pictures are in mixed styles',
+    export_failed: 'The file could not be made',
+    v_one_focus: 'Nothing on this slide stands out as the thing to look at first',
+    v_balance: 'This slide looks lopsided',
+    v_not_crowded: 'This slide looks crowded',
+    v_looks_finished: 'This slide does not look finished',
+    v_image_fits: 'The picture does not suit this slide',
+    v_image_clean: 'The picture has flaws to fix',
+    v_text_on_image: 'Words on the picture are hard to read',
+    v_crop_ok: 'The picture is cropped badly',
+    v_one_style: 'This slide mixes styles',
+    v_rhythm: 'The slides around this one need more variety'
   };
+  /** The first double-quoted line an engine message names (a person's words, never a key), or ''. */
+  function quoted(m) { var q = /[“"]([^”"]{2,120})[”"]/.exec(str(m)); return q && !/_/.test(q[1]) ? q[1].trim() : ''; }
+  function sq(m) { var q = /'([^']{2,120})'/.exec(str(m)); return q && !/_/.test(q[1]) ? q[1].trim() : ''; }
+  function withQuote(t, q) { return t + (q ? ': “' + q + '”' : '') + '.'; }
+  /** Kinds whose engine message carries numbers or a sub-case worth keeping: the plain sentence built from the message's own figures
+   *  (the format strings in engine/deck/validate.py, layouts.py, qa_render.py, show_work.py). '' when the message is not one of them:
+   *  the kind's CHECK_WORDS line is said instead. */
+  var CHECK_SAY = {
+    slot_limit: function (m) {
+      var t = /^the title takes (\d+) lines\b.*limit is (\d+)/.exec(m);
+      if (t) return 'The headline runs to ' + t[1] + ' lines at this slide size; it fits ' + t[2] + '. Shorten it.';
+      var x = /^(\S+) holds (\d+) (chars in an item|chars|items)\b.*?limit(?: at \S+)? is (\d+)/.exec(m);
+      if (!x) return '';
+      var bySize = / at \S+ is \d+/.test(m) ? ' at this slide size' : '';
+      if (x[3] === 'items') return 'This part lists ' + x[2] + ' points; the slide fits ' + x[4] + bySize + '. Cut some, or move them to the notes.';
+      if (x[3] === 'chars in an item') return 'A point here is ' + x[2] + ' characters; the slide fits about ' + x[4] + ' a point' + bySize + '. Shorten it, or move part to the notes.';
+      return (x[1] === 'title' ? 'The headline is ' : 'This line is ') + x[2] + ' characters; the slide fits about ' + x[4] + bySize + '. Shorten it, or move part to the notes.';
+    },
+    word_budget: function (m) { var x = /(\d+) words on screen, budget (\d+)/.exec(m); return x ? 'This slide has ' + x[1] + ' words; it holds about ' + x[2] + '. Cut some, or move them to the notes.' : ''; },
+    lean_words: function (m) { var x = /(\d+) words on screen, lean budget (\d+)/.exec(m); return x ? 'This slide has ' + x[1] + ' words; it holds about ' + x[2] + '. Cut some, or move them to the notes.' : ''; },
+    title_words: function (m) { var x = /(\d+) title words, lean cap (\d+)/.exec(m); return x ? 'The headline is ' + x[1] + ' words; keep it to ' + x[2] + ' or fewer.' : ''; },
+    paragraph: function (m) { var x = /has (\d+) words in one run, lean cap (\d+)/.exec(m); return x ? 'A block of text here runs ' + x[1] + ' words without a break; break it into lines of ' + x[2] + ' words or fewer.' : ''; },
+    role_words: function (m) {
+      var x = /(\d+) words on screen; an? [\w ]+? slide carries (\d+)-(\d+)/.exec(m);
+      if (!x) return '';
+      var lead = 'This slide has ' + x[1] + ' words; a slide like this carries ' + x[2] + ' to ' + x[3] + '.';
+      return lead + (+x[1] < +x[2] ? ' Say more from the brief, never the same line twice.' : ' The rest can go to the speaker notes.');
+    },
+    insight_shape: function (m) {
+      var n = /insight truth is (\d+) sentences/.exec(m);
+      if (n) return 'The insight reads as ' + n[1] + ' sentences; it works as three short lines: what people do, the tension, and what it means for us.';
+      if (/second line .*no tension/.test(m)) return 'The insight’s second line has no tension: turn it with a word like but, yet or still.';
+      if (/third line .*what it means/.test(m)) return 'The insight’s third line does not say what it means for us: start it with so, or which means.';
+      if (/a number in the insight/.test(m)) return 'The insight has a number in it: numbers belong in the evidence under it.';
+      if (/truth cites no input/.test(m)) return 'The insight has no source behind it, so it reads as our own opinion.';
+      if (/no evidence line/.test(m)) return 'The insight slide has no line of evidence with a source.';
+      return '';
+    },
+    idea_single: function (m) {
+      var x = /^(\d+) idea slides are presented/.exec(m);
+      if (x) return x[1] + ' ideas are shown and the brief asked for one: recommend one.';
+      x = /the idea is (\d+) words; one idea in (\d+)/.exec(m);
+      if (x) return 'The idea is ' + x[1] + ' words; say it in ' + x[2] + ' or fewer.';
+      x = /the idea names (\d+) channels/.exec(m);
+      if (x) return 'The idea names ' + x[1] + ' channels; an idea is one thought, not a list of channels.';
+      return '';
+    },
+    chain_links: function (m) {
+      var q = quoted(m), x = /is not on the (\w+) slide/.exec(m);
+      if (/proof_phrase .* on no measurement/.test(m)) return withQuote('The results do not point back to the idea; this phrase is on no results or work slide', q);
+      if (/is under \d+ words/.test(m)) return withQuote('A phrase that links the story is too short to carry the link', q).replace(/\.$/, '. Quote a longer one.');
+      if (/there is no (\w+) slide to hold/.test(m)) return withQuote('No slide carries a phrase the story depends on', q);
+      if (x) return withQuote('A phrase the story depends on is not on the ' + x[1] + ' slide', q);
+      return '';
+    },
+    claim_fit: function (m) {
+      if (/^stale verdict/.test(m)) return 'The headline check is out of date: check the headline against its evidence again.';
+      if (/reworded without being judged/.test(m)) return 'The headline was reworded and has not been checked again.';
+      if (/has been narrowed/.test(m)) return 'The headline was narrowed to fit its evidence: read it once more.';
+      var why = /^headline (?:not|partly) supported: (.+)$/.exec(m), r = why ? stripIds(why[1]).replace(/[.\s]+$/, '') : '';
+      r = r && !ENGINE_WORDS.test(r) && !/[()]/.test(r) ? ': ' + r + '.' : '.';   // the fit judge's own reason, in its words
+      if (/^headline partly supported/.test(m)) return 'The evidence on the slide only partly supports the headline' + r;
+      if (/^headline not supported/.test(m)) return 'The evidence on the slide does not support the headline' + r;
+      return '';
+    },
+    copy_spec: function (m) {
+      var x = /search headline is (\d+) characters: .*? up to (\d+)/.exec(m);
+      if (x) return 'A search headline is ' + x[1] + ' characters; search ads show up to ' + x[2] + '. Shorten it.';
+      x = /search ad text is (\d+) characters/.exec(m);
+      if (x) return 'A search ad line is ' + x[1] + ' characters, longer than search ads show. Shorten it.';
+      x = /poster line has (\d+) words \(rule of thumb: (\d+)/.exec(m);
+      if (x) return withQuote('A poster line is ' + x[1] + ' words; a poster reads best at about ' + x[2], quoted(m));
+      x = /(\d+) spoken words for a (\d+)-second spot \(rule of thumb: (\d+)/.exec(m);
+      if (x) return 'The script is ' + x[1] + ' spoken words for a ' + x[2] + '-second spot; about ' + x[3] + ' fit. Cut some.';
+      return '';
+    },
+    budget_spread: function (m) { var x = /^(\d+) paid channels on (\S+) gross/.exec(m); return x ? 'The budget of ' + x[2] + ' is spread over ' + x[1] + ' paid channels, too thin to work in each.' : ''; },
+    pitch_length: function (m) {
+      var x = /^(\d+) presented slides; this deck never presents more than (\d+)/.exec(m);
+      if (x) return 'The deck shows ' + x[1] + ' slides; it may show no more than ' + x[2] + '. Hold the rest back.';
+      x = /^(\d+) presented slides; .*?presents at least (\d+)/.exec(m);
+      if (x) return 'The deck shows ' + x[1] + ' slides; a deck like this shows at least ' + x[2] + '. Give it more to work from: a brief, documents or answers.';
+      x = /^(\d+) presented slides; .*?presents at most (\d+)/.exec(m);
+      if (x) return 'The deck shows ' + x[1] + ' slides; a deck like this shows at most ' + x[2] + '. Move the rest behind the appendix.';
+      return '';
+    },
+    pitch_cap: function (m) {
+      var x = /^(\d+) presented slides; .*?(?:usually at most|aims at) (\d+)/.exec(m), y = /usually at most (\d+)/.exec(m);
+      return x ? 'The deck shows ' + x[1] + ' slides; a pitch like this usually shows ' + (y ? 'at most ' + y[1] : 'about ' + x[2]) + '.' : '';
+    },
+    notes_unread: function (m) {
+      var x = /^(\d+) points? moved to the speaker notes/.exec(m);
+      return x ? (x[1] === '1' ? 'One point went' : x[1] + ' points went') + ' to the speaker notes, and a deck sent to be read is not presented: bring what matters back onto the slide.' : '';
+    },
+    thin_evidence: function (m) { var x = /^(\d+) of (\d+) presented slides cite nothing/.exec(m); return x ? x[1] + ' of the ' + x[2] + ' slides shown cite no source: answer the questions, or add a brief or research.' : ''; },
+    weight_share: function (m) {
+      var x = /^'([^']+)' carries (\d+)% of the weight but (\d+)% of the presented words/.exec(m);
+      return x && !/_/.test(x[1]) ? 'A criterion worth ' + x[2] + '% of the score gets only ' + x[3] + '% of the deck’s words: “' + x[1] + '”.' : '';
+    },
+    criteria_map: function (m) { var x = /scored criterion '([^']+)'/.exec(m); return x && !/_/.test(x[1]) ? withQuote(CHECK_WORDS.criteria_map, x[1]) : ''; },
+    banned_phrase: function (m) { var q = sq(m); return q ? withQuote(CHECK_WORDS.banned_phrase, q) : ''; },
+    watch_word: function (m) { var q = sq(m); return q ? 'A word here is on the watch list, so read it once more: \u201c' + q + '\u201d.' : ''; },
+    numbers_trace: function (m) { var q = quoted(m); return q ? 'A figure here has no source behind it yet: \u201c' + q + '\u201d. Attach one, or vouch for it yourself.' : ''; },
+    q_no_hole: function (m) { var x = /largest empty rectangle is (\d+)(?:\.\d+)?% of the slide/.exec(m); return x ? 'An empty area takes about ' + x[1] + '% of this slide.' : ''; },
+    layout_repeat: function () { return 'Three slides in a row look the same: vary one.'; }
+  };
+  /** Needs-you lines the engine already writes in plain words (pitch_ready's fit lines, lean_cap's 'too long', slide_edit, the picture
+   *  panel): said as written. */
+  var PLAIN_NEEDS = { words_fit: 1, person_overfill: 1, lean_cap: 1, slide_edit: 1, picture_panel: 1 };
+  /** Words a person never reads: an unknown kind whose message still holds one is said in general terms. */
+  var ENGINE_WORDS = /\b[a-z]+_[a-z0-9_]+\b|\bchars\b|\blayouts?\b|\bslots?\b|\bblocks?\b|\brender\b|\bpins?\b|\brefs?\b|\bfixture\b|\bpitch.ready\b|\bstage [a-z]\b|\bgate\b|\(advisory/i;
+  function knownCheck(check) { return own(CHECK_WORDS, check) || own(CHECK_SAY, check); }
   /** Ids and code words out of an engine message: req_03, f_ab12cd, s07, brief:audience, doc:key#l2, (snake_key), snake_case words. */
   function stripIds(t) {
     return str(t).replace(/\(\s*[a-z]+_[a-z0-9_]+\s*\)/g, '').replace(/\b(?:req|f|fi|t|d|src|ed|rw|ax)_[A-Za-z0-9_]+\b\s*(?:\([^)]*\))?/g, '')
@@ -1062,9 +1226,12 @@ var DeckLogic = (function () {
   }
   /** One check's finding as a person reads it: { check, message } (a validation finding, or a needs-you line with its check). */
   function plainCheck(check, message) {
-    var m = str(message), q = /[\u201c"]([^\u201d"]{2,120})[\u201d"]/.exec(m), base = own(CHECK_WORDS, check) ? CHECK_WORDS[check] : '';
-    if (base) return base + (q && !/_/.test(q[1]) ? ': \u201c' + q[1] + '\u201d' : '') + '.';
-    return stripIds(m) || 'A check found something to look at on this slide.';
+    var m = str(message).trim(), byMsg = own(CHECK_SAY, check) ? CHECK_SAY[check](m) : '';
+    if (byMsg) return byMsg;
+    if (own(CHECK_WORDS, check)) return withQuote(CHECK_WORDS[check], quoted(m));
+    if (own(PLAIN_NEEDS, check) && m) return /[.!?]$/.test(m) ? m : m + '.';
+    var t = stripIds(m);
+    return t && !ENGINE_WORDS.test(t) ? t : 'A check found something to look at on this slide.';
   }
   function checksFor(id, slide, validation) {
     var out = [];
@@ -2555,12 +2722,14 @@ var DeckLogic = (function () {
     meta.needs_you.forEach(function (x, idx) {
       if (!isObj(x)) return;
       var kind = typeof x.kind === 'string' && own(byKind, x.kind) ? x.kind : 'check', text = needText(kind, x.text);
-      if (text && kind === 'check' && typeof x.check === 'string') {   // Review D, major 2: the engine's 'Slide title: message', the message in plain words
+      if (text && kind === 'check' && typeof x.check === 'string' && !own(PLAIN_NEEDS, x.check)) {   // Review D, major 2: the engine's 'Slide title: message', the message in plain words (by the same mapper as a slide's Checks)
         var tt = isObj(slides[x.slide]) ? str(slides[x.slide].title).trim() : '', lead = tt && text.indexOf(tt + ': ') === 0 ? tt + ': ' : '';
-        var pre = !lead && /^([^:]{1,80}): /.exec(text), rest = lead ? text.slice(lead.length) : pre ? text.slice(pre[0].length) : text;
-        if (pre) lead = stripIds(pre[1]) ? stripIds(pre[1]) + ': ' : '';
+        var pre = !lead && /^([^:]{1,80}): /.exec(text), say = own(CHECK_SAY, x.check) ? CHECK_SAY[x.check] : null;
+        if (pre && say && !say(text.slice(pre[0].length)) && say(text)) pre = null;   // the message alone (no title before it): its own colon is not a title's
+        var rest = lead ? text.slice(lead.length) : pre ? text.slice(pre[0].length) : text;
+        if (pre) lead = stripIds(pre[1]) && !ENGINE_WORDS.test(stripIds(pre[1])) ? stripIds(pre[1]) + ': ' : '';
         var pc = plainCheck(x.check, rest);
-        text = lead ? lead + (own(CHECK_WORDS, x.check) ? pc.charAt(0).toLowerCase() + pc.slice(1) : pc) : pc.charAt(0).toUpperCase() + pc.slice(1);
+        text = lead ? lead + (knownCheck(x.check) ? pc.charAt(0).toLowerCase() + pc.slice(1) : pc) : pc.charAt(0).toUpperCase() + pc.slice(1);
       }
       if (!text) return;
       var sid = typeof x.slide === 'string' && own(slides, x.slide) && isObj(slides[x.slide]) ? x.slide : '', at = sid ? pres.indexOf(sid) : -1;
@@ -6048,7 +6217,7 @@ var DeckSources = (function () {
         '<div class="three u-mt">' + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div></section>' +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
         docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
-        '<p class="note u-mt">Attaching needs the host. Files stay in this document.</p></div></section>' +
+        '<p class="note u-mt">Attaching works when the deck is open in Napkin. Files stay in this document.</p></div></section>' +
       upstreamCards(s) +
       checkPanel(s) + buildFoot(s, guard) + '</div></div>' +
       '<aside class="stack">' + prodSourceCard(s) +
@@ -8591,12 +8760,12 @@ var DeckSources = (function () {
     if (!pv) return '';
     var mine = DeckProd.slideSlots(pv, slideId);
     var body = mine.length ? mine.map(function (x) {
-      return '<div class="u-mt" data-prod-slot="' + esc(x.id) + '"><div class="mono eyebrow u-plain">Slot ' + esc(x.slot) + ' · ' + esc(x.by) + '</div>' +
+      return '<div class="u-mt" data-prod-slot="' + esc(x.id) + '"><div class="mono eyebrow u-plain">' + esc(x.slot === 'picture' ? 'Picture' : 'Picture: ' + x.slot.replace(/_/g, ' ')) + ' · ' + esc(x.by) + '</div>' +
         prodTile(x.chosen, null, (PICS[x.slide] || {})[x.slot]) +
-        (x.notReachable ? '<p class="note u-mt">Not reachable: re-save or export it in Production. The slot stays empty; nothing is generated in its place.</p>' : '') +
+        (x.notReachable ? '<p class="note u-mt">Not reachable: re-save or export it in Production. This picture stays empty; nothing is made in its place.</p>' : '') +
         (x.note ? '<p class="note u-mt">' + esc(x.note) + '</p>' : '') +
         (x.pending ? '<p class="note u-mt" data-prod-pending>Your swap is recorded. The next build uses it.</p>' : '') +
-        (x.candidates.length ? '<div class="eyebrow u-mt">Other candidates for this slot</div>' + x.candidates.map(function (c) { return prodTile(c, x.id); }).join('') : '') + '</div>';
+        (x.candidates.length ? '<div class="eyebrow u-mt">Other pictures that fit here</div>' + x.candidates.map(function (c) { return prodTile(c, x.id); }).join('') : '') + '</div>';
     }).join('') : '<p class="note u-mt">No Production picture was picked for this slide.</p>';
     return '<div class="card u-pad" data-prod-panel><div class="u-strong u-mb">From Production</div>' +
       '<p class="note">' + esc(pv.card) + '</p>' + body +
@@ -8850,7 +9019,7 @@ var DeckSources = (function () {
   }
   /** Hand the engine an attached Production file (attach_production), then record what it holds. Local: the host serves the bytes. */
   function prodUse(name) {
-    if (!(window.clan && window.clan.apiProxy) || typeof fetch !== 'function') { toast('Using a Production file needs the Napkin host and the deck builder.'); return; }
+    if (!(window.clan && window.clan.apiProxy) || typeof fetch !== 'function') { toast('Using a Production file works when the deck is open in Napkin.'); return; }
     toast('Sending ' + name + ' to the deck builder…');
     fetch(clanScheme + '/assets/' + encodeURIComponent(name)).then(function (r) {
       if (!r || !r.ok) throw new Error('This file is no longer in the deck: attach it again.');
@@ -9466,7 +9635,7 @@ var DeckSources = (function () {
     if (!el || el.id !== 'attach') return;
     var files = Array.prototype.slice.call(el.files || []);
     if (!files.length) return;
-    if (!(window.clan && window.clan.uploadAsset && window.clan.patchData)) { toast('Attaching files needs the host.'); return; }
+    if (!(window.clan && window.clan.uploadAsset && window.clan.patchData)) { toast('Attaching files works when the deck is open in Napkin.'); return; }
     var have = L.documentsOf(d().raw), added = [], failed = [];
     // Each file is tried on its own: one that fails does not drop the ones that went in.
     files.reduce(function (p, f) {

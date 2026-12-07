@@ -600,7 +600,7 @@ def test_a_call_over_the_deck_cap_or_the_run_cap_is_skipped_not_attempted():
     fn = lambda r: called.append(r) or ({"edits": []}, {"usd": 0.01})
     s1, s2 = [], []
     assert repair.get_reply(_ctx(fn, policy={**POLICY, "max_usd": 0.001}), 1, REQ, s1)[0] is None and "deck's cap" in s1[0]["why"]
-    assert repair.get_reply(_ctx(fn, cap=0.002), 1, REQ, s2)[0] is None and "NAPKIN_DECK_MAX_USD" in s2[0]["why"]
+    assert repair.get_reply(_ctx(fn, cap=0.002), 1, REQ, s2)[0] is None and s2[0]["why"] == "the deck reached its spending limit"
     assert called == []
     assert repair.get_reply(_ctx(fn, spent=1.99999), 1, REQ, [])[0] is None   # what the run's stages already spent counts
     assert repair.get_reply(_ctx(fn), 1, REQ, [])[0] == [] and len(called) == 1
@@ -614,7 +614,8 @@ def test_the_engine_reads_napkin_deck_max_usd_for_a_cli_run(monkeypatch):
     called = []
     skipped = []
     ctx = _ctx(lambda r: called.append(r) or ({"edits": []}, {"usd": 0.01}), cap=repair.run_cap())
-    assert repair.get_reply(ctx, 1, REQ, skipped)[0] is None and called == [] and "NAPKIN_DECK_MAX_USD" in skipped[0]["why"]
+    assert repair.get_reply(ctx, 1, REQ, skipped)[0] is None and called == [] and skipped[0]["why"] == repair.RUN_CAP_WHY
+    assert "NAPKIN" not in skipped[0]["why"] and "_" not in skipped[0]["why"]   # a reason that can reach the notices names no setting
 
 
 def test_a_stale_recording_is_listed_and_never_applied(tmp_path):
