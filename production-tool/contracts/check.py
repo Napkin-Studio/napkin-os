@@ -223,6 +223,7 @@ CASES = [
     ("format-packs.json", "format-packs.schema.json", "", None),
     ("format-guide.json", "format-guide.schema.json", "", None),
     ("image-model-guide.json", "image-model-guide.schema.json", "", None),
+    ("video-model-guide.json", "video-model-guide.schema.json", "", None),
 ]
 # Each examples/invalid/<schema stem>.<case>.json must be refused by that schema (or its rules).
 INVALID_TARGETS = {
@@ -360,11 +361,12 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # The relay bundles director.v18 (the default) and director.v17 for a rollback (features/pt-cleanup.clan,
-    # 2026-12-02). Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
-    # rolling back is naming v17.
-    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in ("director.v17", "director.v18"):
-        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles director.v17 and director.v18")
+    # The relay bundles director.v19 (the default, features/claude-layer.clan) and director.v17 and v18 for a
+    # rollback. Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
+    # rolling back is naming an older one.
+    BUNDLED = ("director.v17", "director.v18", "director.v19")
+    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
+        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 
 # Runway is the only paid provider (features/drop-hackathon-extras.clan): the live config routes
 # every op to ['runway'] (or nothing), and no sheet or example names a provider that is gone.
@@ -533,6 +535,33 @@ for mid, card in model_guide["models"].items():
         if specs and syntax != card["references"]["syntax"]:
             fail(f"✗ image-model-guide.json: {mid} reads its pictures as {card['references']['syntax']}, the {p} sheet says {syntax}")
 print("✓ image-model-guide.json names only models of the sheets, with their own reference syntax")
+# The video model guide (features/claude-layer.clan): every card names a model of a video op (clip, clip_edit,
+# clip_patch, cutdown) on a capability sheet, unless it is kept for later (routed false, on no sheet yet).
+VIDEO_OPS = ("clip", "clip_edit", "clip_patch", "cutdown")
+video_guide = json.loads((HERE / "video-model-guide.json").read_text())
+video_models = {s["model"] for sh in sheets.values() for op in VIDEO_OPS if sh["ops"].get(op)
+                for s in [sh["ops"][op], *sh["ops"][op].get("alternates", [])]}
+for mid, card in video_guide["models"].items():
+    if card.get("routed") is False:
+        if mid in video_models:
+            fail(f"✗ video-model-guide.json: {mid} is on a sheet's video op, so its card is routed")
+        continue
+    if mid not in video_models:
+        fail(f"✗ video-model-guide.json: {mid} is not a model of a video op (clip, clip_edit, clip_patch, cutdown) on any sheet")
+print("✓ video-model-guide.json names only models of the sheets' video ops")
+# And the other way (features/claude-layer.clan, lane C): every model a sheet routes on a video op has a card, so Dex
+# always writes for a video model in its own dialect. The mock models (maker napkin) take no prompt worth a card.
+for p, sh in sheets.items():
+    for op in VIDEO_OPS:
+        spec = sh["ops"].get(op)
+        for s in ([spec, *spec.get("alternates", [])] if spec else []):
+            maker = ((sh.get("models") or {}).get(s["model"]) or {}).get("maker")
+            if maker == "napkin":
+                continue
+            card = video_guide["models"].get(s["model"])
+            if not card or card.get("routed") is False:
+                fail(f"✗ video-model-guide.json: capabilities/{p}.json routes {s['model']} on {op}, but it has no card")
+print("✓ every video-op model of the sheets has a card in video-model-guide.json")
 # Make all sizes reads the method each resize and cutdown model serves from the sheet (the method table).
 for provider, sheet in sheets.items():
     for op in ("resize", "cutdown"):

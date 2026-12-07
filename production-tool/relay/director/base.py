@@ -175,7 +175,9 @@ class PassthroughDirector:
     prompt_version = "director.v0"
     sees_images = False  # never sent a picture (a frame_edit's frame goes only to a model that reads it)
 
-    def direct(self, job_request: dict, sheet: dict | None, images: list | None = None) -> dict:
+    def direct(self, job_request: dict, sheet: dict | None, images: list | None = None, **_) -> dict:
+        """The words as written. What a model director reads besides (pictures, Auto's candidates, the clip model,
+        the deadline: features/claude-layer.clan) is ignored: the routed model makes it."""
         op = job_request["op"]
         inp = job_request.get("input", {})
         if ASK_HOOK in (inp.get("text") or inp.get("script") or "") and not inp.get("answer"):

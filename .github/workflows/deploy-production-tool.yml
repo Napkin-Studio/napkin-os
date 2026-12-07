@@ -106,6 +106,8 @@ jobs:
           cp production-tool/contracts/format-guide.json "$build/pkg/contracts/"
           # one card per image model, for the size planner (features/art-director.clan, decision C)
           cp production-tool/contracts/image-model-guide.json "$build/pkg/contracts/"
+          # one card per video model, for Dex (features/claude-layer.clan)
+          cp production-tool/contracts/video-model-guide.json "$build/pkg/contracts/"
           (cd "$build/pkg" && zip -qr9 "$build/relay.zip" .)
           ls -lh "$build/relay.zip"
           prev=$(aws lambda get-alias --function-name "$RELAY_FN" --name live --query FunctionVersion --output text)

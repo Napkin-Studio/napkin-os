@@ -757,5 +757,111 @@
    "target_s": 15,
    "title": "Script"
   }
+ ],
+ "v9": [
+  {
+   "id": "pier-cast-draft",
+   "sector": "Fashion",
+   "since": "skye.v9",
+   "intent": "draft",
+   "target": "scene",
+   "why": "features/claude-layer.clan, item 7: Skye sees each named reference's card and the first characters' pictures, and the brand. The draft writes Maya as her card says (a red wool coat, short dark hair) and keeps the brand's imagery ban (no alcohol on screen). The refs carry fixture pictures so the relay attaches their cards; the eval looks at no picture.",
+   "instruction": "@maya meets her brother @leo on the pier at dusk for the Harbour Knitwear winter film.",
+   "lines": [],
+   "refs": [
+    {
+     "name": "maya",
+     "role": "character",
+     "asset": {
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+      "url": "https://cdn.napkin.example/in/eval-maya.png",
+      "mime": "image/png"
+     }
+    },
+    {
+     "name": "leo",
+     "role": "character",
+     "asset": {
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2",
+      "url": "https://cdn.napkin.example/in/eval-leo.png",
+      "mime": "image/png"
+     }
+    },
+    {
+     "name": "pier",
+     "role": "location",
+     "label": "the pier at dusk",
+     "asset": {
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3",
+      "url": "https://cdn.napkin.example/in/eval-pier.png",
+      "mime": "image/png"
+     }
+    }
+   ],
+   "cards": {
+    "maya": "A woman in her thirties with short dark hair.\nA long red wool coat over a cream jumper.",
+    "leo": "A tall man in his twenties with a ginger beard.\nA navy fisherman's jumper and yellow boots.",
+    "pier": "A wooden pier at dusk with iron lamp posts.\nGrey sea and a pink sky."
+   },
+   "context": [
+    {
+     "kind": "brand_rule",
+     "title": "Harbour Knitwear · tone",
+     "text": "Warm, plain-spoken, never sentimental."
+    },
+    {
+     "kind": "imagery",
+     "title": "Harbour Knitwear · imagery",
+     "text": "Don't: alcohol, cigarettes. Imagery: natural light, real wool texture."
+    }
+   ],
+   "never": [
+    "blue coat",
+    "blonde",
+    "beer",
+    "wine",
+    "whisky",
+    "cigarette",
+    "pint"
+   ],
+   "target_s": 15,
+   "title": "Harbour Knitwear"
+  },
+  {
+   "id": "quietboil-funnier-no-speech",
+   "sector": "Home appliances",
+   "since": "skye.v9",
+   "intent": "instruct",
+   "why": "UAT round 5 (R5-F1), now with no redo ask: 'Make Maya funnier' on a shot whose 'Good boy.' is its own beat must not write quoted speech into the action. The relay strips it at once if it does; the eval scores the model's own answer.",
+   "instruction": "Make Maya funnier",
+   "lines": [
+    {
+     "type": "action",
+     "text": "@maya whispers to the kettle."
+    }
+   ],
+   "neighbours": "Shot 5 (this shot: its words are the lines you write; its beats below are its own and stay as they are)\n  line MAYA (whispering, to the kettle): Good boy.",
+   "refs": [
+    {
+     "name": "maya",
+     "role": "character"
+    }
+   ],
+   "target_s": 10,
+   "title": "Quietboil"
+  },
+  {
+   "id": "oats-draft-15-one-call",
+   "sector": "Food",
+   "since": "skye.v9",
+   "intent": "draft",
+   "target": "scene",
+   "why": "features/claude-layer.clan, item 16: one call per press. The length rule goes up front (write.lengthRule); a draft that still runs long keeps its words and its note says how long it runs and what fits it.",
+   "instruction": "A tired dad makes Hearth Oats for his sleepy daughter on a frosty morning, with a warm narrator line at the end.",
+   "lines": [],
+   "refs": [],
+   "target_s": 15,
+   "title": "Hearth Oats"
+  }
  ]
 }

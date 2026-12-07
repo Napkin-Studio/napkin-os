@@ -77,6 +77,7 @@ export const MAKER_OF: Readonly<Record<DocJob['op'], CastKey>> = {
   generate: 'wren', view: 'wren', frame: 'wren', clip: 'wren', resize: 'wren', cutdown: 'wren',
   region_edit: 'rhea', cutout: 'rhea', upscale: 'rhea',
   clip_edit: 'edie', clip_patch: 'edie', stitch: 'edie',
+  read: 'ellis', // Nell reads a document (features/claude-layer.clan)
 }
 
 /** The loader's department for a job (ui-behaviour 6.3): it follows the work, not the agent. */
@@ -106,13 +107,14 @@ export function jobWhat(job: Pick<DocJob, 'op'>, ctx: JobPurpose | undefined, sh
     case 'clip': case 'clip_edit': return 'a clip'
     case 'view': return 'a view'
     case 'region_edit': return 'a change in a box'
+    case 'read': return 'a document' // Nell reads it once (features/claude-layer.clan)
     // A film's version (features/campaign-formats.clan): Dex's plan, a cut, or a shot's new edges.
     case 'cutdown': return ctx?.for === 'film_plan' ? 'the cuts' : ctx?.for === 'reframe' ? 'a shot for a new shape' : 'a version of the film'
     default: return 'a picture'
   }
 }
 
-const VERB: Partial<Record<DocJob['op'], string>> = { write: 'writing', shot_list: 'planning', generate: 'drawing', view: 'drawing', frame: 'drawing', stitch: 'putting together', clip: 'making', clip_edit: 'changing', cutdown: 'cutting' }
+const VERB: Partial<Record<DocJob['op'], string>> = { write: 'writing', shot_list: 'planning', generate: 'drawing', view: 'drawing', frame: 'drawing', stitch: 'putting together', clip: 'making', clip_edit: 'changing', cutdown: 'cutting', read: 'reading' }
 
 /**
  * Who is shown for a job, and the line under them: Dex for planning, the job's crew member

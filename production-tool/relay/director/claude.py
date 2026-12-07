@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import jobtrace
 from director import record
 from director.base import PassthroughDirector, require_prompt
-from director.director import Director, load_prompt
+from director.director import OUT_OF_TIME, Director, OutOfTime, load_prompt
 from director.model import ModelPort, build_wire
 from providers import load_sheets
 
@@ -33,12 +33,15 @@ log = logging.getLogger(__name__)
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 # What runs when config.json's director block does not say (features/config-defaults.clan); a value
 # there overrides it per job, and removing the value comes back here.
-PER_CLICK = "eu.anthropic.claude-sonnet-5-5"  # Sonnet per click (features/director-v5.clan)
-SHOT_LIST = "eu.anthropic.claude-sonnet-5-5"
-# The newest director prompt bundled (tests/test_config_defaults.py keeps it so); director.v17 stays for a pin.
-PROMPT_VERSION = "director.v18"
-# Lambda runs 60 s: one model call (and its one retry) must leave room for the provider submit. A job with
-# many pictures gets longer, in one try (director.call_timeout, Director._port_for; features/pt-canvas-r2.clan).
+# Opus 5.5 at effort medium for every Claude step (features/claude-layer.clan, owner 2026-12-06); config.json's
+# director.perClickModel / shotListModel roll back to Sonnet with no deploy, and director.efforts per step.
+PER_CLICK = "eu.anthropic.claude-opus-5-5"
+SHOT_LIST = "eu.anthropic.claude-opus-5-5"
+# The newest director prompt bundled (tests/test_config_defaults.py keeps it so); director.v17 and v18 stay for a pin.
+PROMPT_VERSION = "director.v19"
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Lambda runs 60 s: one model call must leave room for the provider submit. Each call gets the job's own deadline, in
+# one try (Director._port_for; features/claude-layer.clan); this is the floor of a call with room to spare.
 TIMEOUT_S = float(os.environ.get("DIRECTOR_TIMEOUT_S", "20"))
 
 
@@ -73,6 +76,8 @@ class ClaudeDirector:
         per_click, shot_list, default_version = self.defaults
         d.per_click_model = cfg.get("perClickModel") or per_click
         d.shot_list_model = cfg.get("shotListModel") or shot_list
+        # How hard each step thinks (config director.efforts; absent: medium for every step).
+        d.efforts = {k: v for k, v in (cfg.get("efforts") or {}).items() if v in EFFORTS}
         version = cfg.get("promptVersion") or default_version
         require_prompt(version)  # an older prompt under contract 3 is refused, loudly
         if version != d.prompt_version:
@@ -82,14 +87,26 @@ class ClaudeDirector:
             else:
                 log.warning("config names prompt %s, which is not bundled; keeping %s", version, d.prompt_version)
 
-    def direct(self, job_request: dict, sheet: dict | None, images: list | None = None) -> dict:
+    def direct(self, job_request: dict, sheet: dict | None, images: list | None = None, *,
+               pictures: list | None = None, auto_models: list | None = None, clip_model: dict | None = None,
+               room_s: float | None = None) -> dict:
+        """`images` and `pictures`: what Dex sees and what each picture is; `auto_models`: Auto's candidates
+        ([{model, label, relativeCost}]); `clip_model`: the shot list's clip model; `room_s`: the seconds this request
+        has left for Dex and the submit after it (features/claude-layer.clan)."""
         op = job_request["op"]
         provider = sheet["provider"] if sheet else None
         if sheet:
             self.director.sheets[provider] = sheet  # the relay's copy is the one routing used
         try:
             result = self.director.run(op, job_request.get("input") or {}, provider_name=provider,
-                                       job_id=job_request.get("jobId", ""), images=images)
+                                       job_id=job_request.get("jobId", ""), images=images, pictures=pictures,
+                                       auto_models=auto_models, clip_model=clip_model, room_s=room_s)
+        except OutOfTime as e:
+            if op == "shot_list":
+                raise
+            out = self._fall_back(job_request, sheet, e)
+            out["rationale"] = OUT_OF_TIME
+            return out
         except Exception as e:
             if op == "shot_list":  # a plan split by sentences would stand in for a real one unseen
                 raise

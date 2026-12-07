@@ -11,7 +11,7 @@
 // script's words into the document (features/contract-v3.clan).
 
 import type { SerializedUndo } from '../../../clan-store/src'
-import type { ClipQuality, DirectorCard, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
+import type { ClipQuality, DirectorCard, EditPlan, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
 import type { ConfigChoice, ProviderChoice } from '../capabilities'
 import type { JobPurpose } from '../model/purpose'
 import type { EditSession } from '../stages/imageEditor/edits'
@@ -48,6 +48,10 @@ export interface JobLocal {
   fixModelChoice?: ModelChoice
   /** …and the quality picked for it (features/clip-quality.clan). */
   fixQuality?: ClipQuality
+  /** The relay ran it on Auto (Job.autoModel; features/claude-layer.clan): its model is the one Dex picked. */
+  autoModel?: boolean
+  /** An Image editor plan job's answer (Job.editPlan; features/claude-layer.clan item 11): the editor runs its steps. */
+  editPlan?: EditPlan
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */

@@ -92,22 +92,43 @@ def test_each_op_reads_its_kinds_in_order_and_a_view_reads_none():
     inp = {"text": "x", "context": CONTEXT}
     def kinds(op):
         return [c["kind"] for c in job_context.for_op(op, inp).get("context", [])]
-    assert kinds("frame") == ["brand_rule", "palette", "typography", "document"]
-    assert kinds("region_edit") == ["brand_rule", "palette", "typography"]
+    # Picture ops read the palette before the brand's rules (features/claude-layer.clan); writing ops the rules first.
+    assert kinds("frame") == ["palette", "brand_rule", "typography", "document"]
+    assert kinds("region_edit") == ["palette", "brand_rule", "typography"]
     assert kinds("clip") == ["brand_rule", "palette"]
     assert kinds("clip_patch") == ["brand_rule"]
     assert kinds("shot_list") == ["brand_rule", "document"]
+    assert kinds("write") == ["brand_rule", "document"]
+    assert kinds("cutdown") == ["brand_rule"]
     # The size planner (art-director, slice C; decision B 2026-12-06): the brand, then the linked notes and documents.
     assert kinds("resize") == ["brand_rule", "palette", "typography", "document"]
     assert [c["kind"] for c in job_context.for_op("resize", {"context": [*CONTEXT, {"kind": "note", "text": "Keep it calm"}]})["context"]] == [
         "brand_rule", "palette", "typography", "note", "document"]
-    for op in ("view", "upscale", "cutdown", "write"):
+    for op in ("view", "upscale"):
         assert "context" not in job_context.for_op(op, inp), op
+
+
+def test_an_edit_keeps_the_bans_the_imagery_and_the_palette_past_a_long_tone():
+    """UAT audit (features/claude-layer.clan, item 2): on region_edit a 321-character tone crowded out the rest. The
+    imagery (bans and style) and the palette now come first, the tone after, cut to what is left."""
+    tone = {"kind": "brand_rule", "title": "Lumen", "text": "Tone: " + "calm, practical and a little dry, " * 9}
+    assert len(tone["text"]) >= 300
+    items = [tone,
+             {"kind": "imagery", "title": "Lumen", "text": "Don't: never show the light in a hand"},
+             {"kind": "imagery", "title": "Lumen", "text": "Imagery: night city, wet streets, one warm accent"},
+             {"kind": "palette", "title": "@brand_palette", "text": "Ink #101820, Amber #FFB000"}]
+    cut = job_context.for_op("region_edit", {"text": "x", "context": items})["context"]
+    texts = [c["text"] for c in cut]
+    assert texts[:3] == [items[1]["text"], items[2]["text"], items[3]["text"]]
+    assert sum(len(c.get("title", "")) + len(c["text"]) for c in cut) <= job_context.BUDGET["region_edit"][0]
+    # An edit's notes (the Review flag, the size plan's words) come before the brand.
+    note = {"kind": "note", "title": "Review flag", "text": "The cup shows a rival's logo."}
+    assert job_context.for_op("region_edit", {"context": [*items, note]})["context"][0] == note
 
 
 @pytest.mark.parametrize("op", sorted(job_context.BUDGET))
 def test_every_op_holds_its_budget_with_the_longest_context(op):
-    longest = [{"kind": k, "title": "T" * 200, "text": "word " * 800} for k in ("brand_rule", "palette", "typography", "document")] * 4
+    longest = [{"kind": k, "title": "T" * 200, "text": "word " * 800} for k in ("brand_rule", "imagery", "palette", "typography", "note", "document")] * 2
     cut = job_context.for_op(op, {"context": longest}).get("context", [])
     assert sum(len(c.get("title", "")) + len(c["text"]) for c in cut) <= job_context.BUDGET[op][0]
 
@@ -118,7 +139,7 @@ def test_context_reaches_dex_cut_to_the_op():
     d, wire = make(f["reply"])
     d.run("generate", {**to_wire("generate", f["input"]), "context": CONTEXT}, "runway")
     sent = json.loads(wire.calls[0]["turns"][0]["text"].split("<input>\n", 1)[1].rsplit("\n</input>", 1)[0])
-    assert [c["kind"] for c in sent["input"]["context"]] == ["brand_rule", "palette", "typography", "document"]
+    assert [c["kind"] for c in sent["input"]["context"]] == ["palette", "brand_rule", "typography", "document"]
     assert sum(len(c.get("title", "")) + len(c["text"]) for c in sent["input"]["context"]) <= job_context.BUDGET["generate"][0]
 
 
@@ -138,9 +159,11 @@ SPINE = {"proposition": "Lumen is what the day starts with.", "audience": "Adult
          "feel": "Calm and ready", "mandatories": ["Lumen name first"], "donts": ["Don't show a gym"]}
 
 
-def test_generate_reads_donts_tone_and_feel_and_region_edit_only_the_donts():
+def test_generate_reads_donts_mandatories_tone_and_feel_and_region_edit_only_the_donts():
     gen = briefs.for_op("generate", {"brief": {"title": "B", "spine": SPINE}})["brief"]["spine"]
-    assert list(gen) == ["donts", "tone", "feel"]
+    # Mandatories since features/claude-layer.clan (item 6).
+    assert [p for p in gen if p != "mandatories"] == ["donts", "tone", "feel"]
+    assert list(gen) == [p for p in ("donts", "mandatories", "tone", "feel") if SPINE.get(p)]
     edit = briefs.for_op("region_edit", {"brief": {"title": "B", "spine": SPINE}})["brief"]["spine"]
     assert edit == {"donts": ["Don't show a gym"]}
     assert "brief" not in briefs.for_op("view", {"brief": {"title": "B", "spine": SPINE}})
@@ -149,13 +172,13 @@ def test_generate_reads_donts_tone_and_feel_and_region_edit_only_the_donts():
 def test_the_web_and_the_relay_send_the_brief_on_the_same_ops():
     src = (WEB / "src" / "brief" / "model.ts").read_text()
     web = re.search(r"export const BRIEF_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
-    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(briefs.BRIEF_OPS) == sorted(briefs.BUDGET)
+    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(briefs.BRIEF_OPS) == sorted(set(briefs.BUDGET) - set(briefs.NOT_OPS))
 
 
 def test_the_web_sends_context_on_the_ops_the_relay_cuts():
     src = (WEB / "src" / "jobs" / "context.ts").read_text()
     web = re.search(r"export const CONTEXT_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
-    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(job_context.BUDGET)
+    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(set(job_context.BUDGET) - set(job_context.NOT_OPS))
 
 
 def test_the_web_mirrors_each_ops_context_budget_and_kinds():

@@ -367,3 +367,27 @@ export function landRender(store: DocumentStore, job: Job, ctx?: Extract<JobCtx,
   const what = `the ad v${nextVersion(rendersOf(d, ctx?.videoId ?? mainVideo(d)?.id))}`
   return landUpdate(store, (x) => { applyStitch(x, job, ctx) }, landingWhy(store, job.jobId, what, cardsOf(job, ctx)))
 }
+
+/** Nell's read of a document (features/claude-layer.clan item 5): its excerpt and pages on the document, state read, one
+ *  decision ("read Brand book.pdf, 12 pages"). Undefined: the document is gone or the job kept nothing. */
+export function applyRead(d: ProductionDocument, job: Pick<Job, 'excerpt'>, documentId: string): boolean {
+  const doc = d.documents?.[documentId]
+  const text = job.excerpt?.text?.trim()
+  if (!doc || !text) return false
+  doc.excerpt = text.slice(0, 2000)
+  doc.pages = Math.max(0, Math.round(job.excerpt!.pages ?? 0))
+  doc.read = { state: 'read', pages_read: doc.pages }
+  return true
+}
+
+export function landRead(store: DocumentStore, job: Job, ctx: Extract<JobCtx, { for: 'read' }>) {
+  const doc = store.get().documents?.[ctx.documentId]
+  const pages = job.excerpt?.pages ?? 0
+  const what = `${doc?.file_name ?? 'a document'}, ${pages} ${pages === 1 ? 'page' : 'pages'}`
+  return landUpdate(store, (x) => {
+    if (!applyRead(x, job, ctx.documentId)) {
+      const d = x.documents?.[ctx.documentId]
+      if (d) d.read = { state: 'failed', pages_read: 0 }
+    }
+  }, landingWhy(store, job.jobId, what, cardsOf(job, ctx)))
+}

@@ -7,7 +7,9 @@ import { continueFix, resumeFixes } from './fix'
 import { continueFollow } from './follow'
 import { landFrameEditIn } from './frameEdit'
 import { continueDrawing, type FrameDeps } from './frames'
-import { landFrame, landRemake, landRender, landRunTake, landTake } from './handlers'
+import { landFrame, landRead, landRemake, landRender, landRunTake, landTake } from './handlers'
+import { readFailed } from '../doc/documents'
+import { landEditPlan } from '../stages/imageEditor/editPlan'
 import { landShotList } from './plan'
 import { makeClip } from './clips'
 import type { JobLocal } from '../doc/ui'
@@ -68,7 +70,8 @@ export function wireJobs(deps: FrameDeps) {
     void landRemake(doc, job, ctx).catch(warn('the new take'))
   })
   // The Image editor's actions land nowhere: the editor shows each result as a layer until Apply.
-  runner.onComplete('image_edit', () => {})
+  // An edit plan (features/claude-layer.clan item 11) keeps its plan for the editor to run, and says it once in History.
+  runner.onComplete('image_edit', (job) => { if (job.editPlan) void landEditPlan(deps, job).catch(warn('the edit plan')) })
   runner.onComplete('write', (job) => void landWrites(doc, job).catch(warn("The Script agent's draft")))
   // Make all sizes: a crop lands as its size's picture (features/campaign-formats.clan).
   runner.onComplete('size', (job, ctx) => {
@@ -85,6 +88,20 @@ export function wireJobs(deps: FrameDeps) {
   })
   runner.onComplete('stitch', (job, ctx) => void landRender(doc, job, ctx.for === 'stitch' ? ctx : undefined)
     .then(() => continueFollow(deps)).catch(warn('update what follows')))
+  // Nell's read of a document lands its excerpt; one that failed or was stopped says so on the document
+  // (features/claude-layer.clan item 5).
+  runner.onComplete('read', (job, ctx) => {
+    if (ctx.for === 'read') void landRead(doc, job, ctx).catch(warn('the read'))
+  })
+  const failing = new Set<string>()
+  doc.onChange?.((d) => {
+    for (const j of Object.values(d.jobs ?? {})) {
+      if (j.op !== 'read' || (j.state !== 'failed' && j.state !== 'cancelled') || j.node?.kind !== 'document' || failing.has(j.id)) continue
+      if (d.documents?.[j.node.id]?.read.state !== 'reading') continue
+      failing.add(j.id)
+      void readFailed(doc, j.node.id).catch(warn('the read'))
+    }
+  })
 }
 
 /** A box's Make drew the frame first (a character reaches a clip only through a frame): the clip is made from it

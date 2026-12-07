@@ -74,7 +74,7 @@ import { REF_ROLES, type Ask, type CustomData, type ModelChoice, type NamedRef, 
 import { REF_ROLE_TABLE } from '../contracts/load'
 import { LinkNotice } from '../LinkNotice'
 import { currentPictureFrame, keyNamed, keysList, mainScript, mainStoryboard, pictureVersions, refsList, videoOfStoryboard } from '../model/selectors'
-import { choiceToSend, modelChoicesFor, modelWhere } from '../capabilities'
+import { autoOffered, choiceToSend, modelChoicesFor, modelWhere, shownPick, type ModelPickValue } from '../capabilities'
 import { lastWorkedModel } from '../jobs/follow'
 import { ModelPick } from '../ui/ModelPick'
 import { isActive } from '../jobs/runner'
@@ -103,6 +103,9 @@ import { resizableIn, resizePictures } from '../campaign/resizeSelection'
 import { assetRef } from '../jobs/assets'
 import { namedInput } from '../jobs/select'
 import { FrontButtons, FrontChooser } from './FrontsNeeded'
+import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
+import { boardInHand } from '../canvas/boards/inHand'
+import { addDocuments } from '../doc/documents'
 
 type Pt = { x: number; y: number }
 /** A Generate waiting for its spot (Place…): what it sends, its model's picture budget and who is marked a person. */
@@ -152,6 +155,19 @@ export function Character({ initial, active, onPictureEditor }: {
   const ctrl = useMemo(() => (canvas ? new CanvasController(canvas, services) : null), [canvas, services])
   // The e2e harness reads the canvas's elements and positions (web/e2e/README.md); never in a build.
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __canvas?: Canvas | null }).__canvas = canvas }, [canvas])
+  // The Upload tab: pictures as the Picture tool places them (on the board in hand or selected), and a PDF or a text file
+  // as a Document node (features/claude-layer.clan item 5). Resolves what could not be added, in words.
+  const onUpload = async (): Promise<string[]> => {
+    if (!canvas) return []
+    const ids = canvas.view().selectedIds
+    const target = boardInHand.get() ?? (ids.length === 1 ? ids[0] : null)
+    const files = await pickPictureFiles(UPLOAD_ACCEPT)
+    const pics = imageFiles(files)
+    if (pics.length) await placePictures(canvas, docStore, pics, undefined, target)
+    const rest = files.filter((f) => !/^image\//.test(f.type))
+    if (!rest.length) return []
+    return (await addDocuments({ doc: docStore, relay: services.relay, runner, canvas }, rest)).refused
+  }
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __ctrl?: CanvasController | null }).__ctrl = ctrl }, [ctrl])
   // Show (the tray) or Open (Decisions) on a question that waits on a canvas result: the canvas comes to the result,
   // at once, so its card mounts beside it and takes the focus (UAT round 1 IMG-1).
@@ -921,7 +937,7 @@ export function Character({ initial, active, onPictureEditor }: {
           tabs stacked on the right edge). */}
       {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief, library: panels.assets })}>
         {selBrief ? <BriefBooth briefId={selBrief} onClose={() => canvas?.select([])} />
-          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={() => chrome?.setTool('image')}
+          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={onUpload}
               onCanvas={els.map((e) => imageOf(e)?.asset).filter((x): x is string => !!x)} onScript={() => open('script', mainScript(docStore.get())?.id)} />
           : null}
       </Booth>}
@@ -1233,7 +1249,7 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
         )}
         {named?.variant === 'front' && controls.views && toMake.length > 0 && (
           <>
-            <ModelPick op="view" value={viewChoice} onChange={setViewPick} />
+            <ModelPick op="view" value={viewChoice} onChange={(c) => { if (c !== 'auto') setViewPick(c) }} />
             <PaidButton className="btn sm dark" label="Make the other views" busy={busy === 'views'} disabled={!!busy}
               what={viewsWhat(named.key, toMake)} yes={`Make ${toMake.length}`}
               onYes={() => run('views', () => ctrl.makeViews(named.key, toMake, choiceToSend('view', config, viewChoice)))} />
@@ -1362,7 +1378,7 @@ const KIND_WORD = { pic: 'picture', drawn: 'drawing', gen: 'result' } as const
 /** The brand's own refs: sent (or not) by the tray's brand rows, never offered as names to type. */
 const BRAND_ONLY_ROLES: readonly string[] = ['palette', 'typography', 'brand_rule']
 /** A brand row's kind, as the Generate tray says it. */
-const BRAND_WORD: Record<BrandRow['kind'], string> = { brand_rule: 'brand rule', palette: 'palette', typography: 'typography' }
+const BRAND_WORD: Record<BrandRow['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'palette', typography: 'typography' }
 
 function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   ctrl: CanvasController
@@ -1373,10 +1389,12 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
 }) {
   const doc = useDoc()
   const { controls, config } = useConfig()
-  // The model for this Generate: the last that worked for pictures, or the one picked here.
-  const [pick, setPick] = useState<ModelChoice | undefined>()
-  const choice = pick ?? lastWorkedModel(doc, 'generate', config)
-  const modelChoice = choiceToSend('generate', config, choice)
+  // The model for this Generate: Auto where it is offered (Dex picks; features/claude-layer.clan item 13), else the last that
+  // worked for pictures; or the one picked here, which is sent as picked.
+  const [pick, setPick] = useState<ModelPickValue | undefined>()
+  const isAuto = shownPick(pick, autoOffered('generate', config)) === 'auto'
+  const choice = isAuto ? undefined : (pick as ModelChoice | undefined) ?? lastWorkedModel(doc, 'generate', config)
+  const modelChoice = isAuto ? undefined : choiceToSend('generate', config, choice)
   // The picked model's picture budget (refBudget): counted here, before anything is uploaded.
   const limits = refLimits('generate', choice, config)
   const preview = ctrl.preview(ids, choice?.model ?? modelChoicesFor('generate', config)[0]?.model)
@@ -1444,6 +1462,8 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   // The brand this Generate reads, each with its tick (UAT round 3 R3-2, UX 1): rules by default, the palette (as
   // accents) and the type only for brand work; the person can leave one out or put one in.
   const brand = ctrl.brandFor(ids, text, brandChoice)
+  // The brief the job reads from the selection's scope, or why none goes (features/claude-layer.clan item 1).
+  const briefRow = ctrl.briefFor(ids)
   const brandTick = (b: BrandRow) => {
     const flip = (set: Set<string>, on: boolean) => { const n = new Set(set); if (on) n.add(b.ref); else n.delete(b.ref); return n }
     if (b.on) { setBrandAdd((a) => flip(a, false)); setBrandLeave((l) => flip(l, b.byDefault)) } else { setBrandLeave((l) => flip(l, false)); setBrandAdd((a) => flip(a, !b.byDefault)) }
@@ -1490,7 +1510,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   const hintRefs = refsList(doc).filter((r) => !BRAND_ONLY_ROLES.includes(r.role))
   // "<model> on Runway" (ui-behaviour 3.7), the pick or the first routed model.
   const shown = choice ?? modelChoicesFor('generate', config)[0]
-  const model = shown ? modelWhere(shown.provider, shown.model) : undefined
+  const model = isAuto ? 'Auto: Dex picks the model' : shown ? modelWhere(shown.provider, shown.model) : undefined
   const tick = (id: string, label: React.ReactNode, on: boolean, change?: () => void, extra?: React.ReactNode) => (
     <div key={id} className="tray-rowline">
       <label className="tray-row">
@@ -1523,6 +1543,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
           {linked.map((r) => tick(r.key, <>{r.item.kind === 'ref' || r.item.kind === 'key' ? <span className="pt-ref">{r.label.split(' · ')[0]}</span> : <b>{r.label.split(' · ')[0]}</b>} <span className="faint">· {r.label.split(' · ').slice(1).join(' · ')}{r.off ? ` · ${r.off}` : r.goes ? ` · ${r.goes}` : ''}</span></>,
             r.elIds.length > 0 ? !off.has(r.key) : !!r.goes, r.elIds.length ? () => setOff((o) => { const n = new Set(o); if (n.has(r.key)) n.delete(r.key); else n.add(r.key); return n }) : undefined,
             r.elIds.length > 0 ? <span className={`tray-kind ${kindOfRole(r.item.role)}`}>{kindOfRole(r.item.role)}</span> : undefined))}
+          {briefRow && tick(briefRow.key, <><b>{briefRow.label}</b> <span className="faint">· {briefRow.detail}</span></>, briefRow.on)}
           {brand.map((b) => tick(`brand:${b.ref}`, <><b>{BRAND_WORD[b.kind][0].toUpperCase() + BRAND_WORD[b.kind].slice(1)}</b> <span className="faint">· {b.label}{b.kind === 'palette' && b.on ? ` · ${strict ? 'only these colours' : 'as accents'}` : ''}{!b.on && !b.byDefault ? ' · only for brand work: tick to send' : ''}</span></>,
             b.on, () => brandTick(b),
             b.kind === 'palette' && b.on ? <button type="button" className={`btn xs ${strict ? 'on' : ''}`} aria-pressed={strict} title={strict ? 'Only these colours: click to use them as accents' : 'Used as accents: click to make them the only colours'} onClick={() => setStrict((x) => !x)}>{strict ? 'Strict' : 'Accents'}</button> : undefined))}
@@ -1563,7 +1584,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
       {error && <div role="alert" className="tray-error">{error}</div>}
       {slow && <div role="status" className="faint tray-slow">{sendingLine(counted.total)}</div>}
       <div className="tray-foot">
-        <ModelPick op="generate" value={choice} onChange={setPick} />
+        <ModelPick op="generate" value={isAuto ? 'auto' : choice} onChange={setPick} />
         {controls.moreOptions && <button className={`btn xs ${more ? 'on' : ''}`} title="Ask for 4 options instead of 1" onClick={() => setMore(!more)}>4 options</button>}
         <span className="spacer" />
         <button className="btn xs ghost" disabled={busy || !oneArea || blocked} title="Click on the canvas where it should land" onClick={() => { onClose(); onPlace({ ids: sent(ids), text, more, modelChoice, limits, people: [...people] }) }}>Place…</button>

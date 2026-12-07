@@ -135,12 +135,17 @@ export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, f
   return placed
 }
 
-/** Ask the person for picture files (the Picture tool): resolves with what they picked, [] for none. */
-export function pickPictureFiles(): Promise<File[]> {
+/** What the Assets drawer's Upload tab takes: pictures, and a PDF or a text file as a Document node (features/claude-layer.clan
+ *  item 5). A Word file is taken only to be told to save it as a PDF. */
+export const UPLOAD_ACCEPT = 'image/*,application/pdf,text/plain,.txt,.md,.fountain,.docx'
+
+/** Ask the person for picture files (the Picture tool; `accept`: the Upload tab's wider list): resolves with what they
+ *  picked, [] for none. */
+export function pickPictureFiles(accept = 'image/*'): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = 'image/*'
+    input.accept = accept
     input.multiple = true
     input.style.display = 'none'
     input.addEventListener('change', () => {

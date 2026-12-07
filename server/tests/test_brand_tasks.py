@@ -260,12 +260,14 @@ def test_the_bible_never_reaches_a_run_log_body(srv, writer, tmp_path):
         assert secret not in text                                                                                     # ... the bible is not
 
 
-def test_detection_is_haiku_on_bedrock_by_default_and_a_routes_file_wins():
+def test_detection_is_haiku_and_the_build_opus_on_bedrock_by_default_and_a_routes_file_wins():
     from napkin.model_routes import Routes
     r = Routes("bedrock", "global.anthropic.claude-opus-5-5")
     h = r.resolve("brand_identify")
     assert h.model == "global.anthropic.claude-haiku-4-5-20251001-v1:0" and h.effort is None
-    assert r.resolve("brand_build_piece").model == "global.anthropic.claude-sonnet-5-5"
+    build = r.resolve("brand_build_piece")                                             # Opus 5.5 at medium (claude-layer)
+    assert build.model == "global.anthropic.claude-opus-5-5" and build.effort == "medium"
+    assert r.resolve("brand_build_pictures").model == "global.anthropic.claude-opus-5-5"
     assert r.resolve("extract").model == "global.anthropic.claude-opus-5-5"          # nothing else moved
     routed = Routes("bedrock", "x", source='{"purposes": {"brand_identify": {"model": "sonnet-5.5"}}}')
     assert routed.resolve("brand_identify").model == "global.anthropic.claude-sonnet-5-5"

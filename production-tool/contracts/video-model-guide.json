@@ -1,0 +1,369 @@
+{
+  "version": "2026-12-06",
+  "sources": [
+    "Runway API documentation (docs.dev.runwayml.com: openapi.json, api.md, guides/models.md, guides/pricing.md, assets/inputs.md, llms-full.txt and the changelog), read 2026-12-06; facts restated in our own words.",
+    "Runway's 'Edit and finish video' API guide (dev.runway.com/learn, 2026-10-22), read 2026-12-06.",
+    "Google: the Veo 3.1 prompting guide (Google Cloud blog, 2025-10-16), Vertex AI's video prompt guide and Veo 3.1 page, AI Studio's video and Omni docs, DeepMind's Gemini Omni prompt guide, the Google blog on Gemini Omni 1.1 Flash (2026-08-27) and Vertex's Omni 1.1 Flash page, read 2026-12-06.",
+    "Kuaishou: Kling API docs (kling.ai/document-api), the Kling 3.0 and 3.0 Omni user guides and Kling's prompt guide (2026-08-07), read 2026-12-06.",
+    "MiniMax: platform.minimax.io video generation guide, API reference and video prompt guide, read 2026-12-06.",
+    "Alibaba Cloud Model Studio: WAN 3 video generation guide, API reference and video prompt guide (help.aliyun.com), read 2026-12-06.",
+    "ByteDance BytePlus ModelArk: Seedance 2.5 prompt guide (2026-12-05), Seedance 2.5 tutorial, portrait asset guide and Seedance 2.0 prompt guide (docs.byteplus.com), read 2026-12-06.",
+    "Third-party guides and reviews, used only where a fact says 'reported': fal.ai, kittl.com, genra.ai, atlascloud.ai, jxp.com, fuser.studio, discuss.ai.google.dev, technologyreview.com.",
+    "Our own live checks: docs/production-tool/pathway-tests-2026-10-13.md, connected-video-tests-2026-10-15.md, audio-and-models-plan.md, runway-catalogue-2026-10-15.md, delayering-sweeps/video-layers.md.",
+    "Collected by the model research of 2026-12-06 for features/claude-layer.clan (lane C); no licence statement found on the makers' pages, so nothing is copied."
+  ],
+  "models": {
+    "veo3.1": {
+      "label": "Veo 3.1",
+      "kind": "clip",
+      "about": "Google's Veo 3.1 on Runway: the house's default clip model. Best for a single shot of up to 8 s that starts on a storyboard frame, with native speech and sound. In our checks it held the frame, spoke the line word for word and kept lip sync; it took about three minutes a clip.",
+      "seenLive": true,
+      "inputs": "A prompt of at most 1,000 characters, and an optional negative prompt (at most 1,000). A first frame, or a first and a last frame (never a last frame alone); no reference pictures at all, so a character travels in the frame and in words. Makes 4, 6 or 8 s at 1280:720, 720:1280, 1920:1080 or 1080:1920. Native sound is on unless turned off; a seed is accepted.",
+      "dialect": "Google's order: camera and shot first, then the subject, the action, the setting, then style and mood. Name camera moves plainly (dolly in, tracking shot, crane up, slow pan, static, handheld, arc, rack focus) and keep zoom (the lens) apart from dolly (the camera moving). With a start frame, say what moves and how the camera travels; with a last frame too, describe the transition from the first to the last. Put each sound cue in its own sentence. Say what you want rather than 'no …': unwanted things go in the negative prompt as plain nouns.",
+      "motion": "Lands on the frames it is given: an 8 s clip matched its first frame and its last closely in our check. Clips chained end to start join cleanly, but the shots drift from their own storyboard frames by the second link, so each clip should start on its own frame. The makers' pages say nothing specific about its physics or crowds.",
+      "audio": "Native sound: speech with lip sync, effects and ambience. A line is a sentence naming who speaks, then the words in quotes (A woman says, \"We have to leave now.\"). Effects start with 'SFX:' and background with 'Ambient noise:'. In our check it spoke the line word for word, in sync.",
+      "strengths": [
+        "Speech and sound cues are the best documented of any model here (Google's guide).",
+        "Lands on a first and last frame pair (seen live).",
+        "Speaks a quoted line word for word, in sync (seen live).",
+        "Takes a negative prompt and a seed."
+      ],
+      "failures": [
+        "Stops at 8 s: a longer shot holds its last frame.",
+        "No reference pictures: a character is held only by the start frame and the words.",
+        "Refused a frame of a child (seen live); similar refusals on children are reported.",
+        "Unwanted or garbled subtitles on spoken clips are reported for Veo 3."
+      ],
+      "sources": [
+        "Runway openapi.json, api.md, guides/pricing.md, assets/inputs.md and changelog (docs.dev.runwayml.com), read 2026-12-06.",
+        "Google Cloud blog, 'Ultimate prompting guide for Veo 3.1' (2025-10-16), and Vertex AI video prompt guide and Veo 3.1 model page, read 2026-12-06.",
+        "Our live checks: docs/production-tool/pathway-tests-2026-10-13.md, connected-video-tests-2026-10-15.md, audio-and-models-plan.md."
+      ]
+    },
+    "veo3.1_fast": {
+      "label": "Veo 3.1 Fast",
+      "kind": "clip",
+      "about": "The faster, cheaper Veo 3.1 on Runway: the same inputs, lengths and prompt form as Veo 3.1. In our checks it made a clip in about a minute against three for Veo 3.1, with the same lip sync, and landed on a first and last frame. Prefer it for drafts and plain shots; Veo 3.1 for a final.",
+      "seenLive": true,
+      "inputs": "A prompt of at most 1,000 characters, and an optional negative prompt (at most 1,000). A first frame, or a first and a last frame (never a last frame alone); no reference pictures at all, so a character travels in the frame and in words. Makes 4, 6 or 8 s at 1280:720, 720:1280, 1920:1080 or 1080:1920. Native sound is on unless turned off; a seed is accepted.",
+      "dialect": "Google's order: camera and shot first, then the subject, the action, the setting, then style and mood. Name camera moves plainly (dolly in, tracking shot, crane up, slow pan, static, handheld, arc, rack focus) and keep zoom (the lens) apart from dolly (the camera moving). With a start frame, say what moves and how the camera travels; with a last frame too, describe the transition from the first to the last. Put each sound cue in its own sentence. Say what you want rather than 'no …': unwanted things go in the negative prompt as plain nouns.",
+      "motion": "Lands on the frames it is given: an 8 s clip matched its first frame and its last closely in our check. Clips chained end to start join cleanly, but the shots drift from their own storyboard frames by the second link, so each clip should start on its own frame. The makers' pages say nothing specific about its physics or crowds.",
+      "audio": "Native sound: speech with lip sync, effects and ambience. A line is a sentence naming who speaks, then the words in quotes (A woman says, \"We have to leave now.\"). Effects start with 'SFX:' and background with 'Ambient noise:'. In our check it spoke the line word for word, in sync.",
+      "strengths": [
+        "Speech and sound cues are the best documented of any model here (Google's guide).",
+        "Lands on a first and last frame pair (seen live).",
+        "Speaks a quoted line word for word, in sync (seen live).",
+        "Takes a negative prompt and a seed."
+      ],
+      "failures": [
+        "Stops at 8 s: a longer shot holds its last frame.",
+        "No reference pictures: a character is held only by the start frame and the words.",
+        "Refused a frame of a child (seen live); similar refusals on children are reported.",
+        "Sound failures on image-to-video clips are reported for the Fast model."
+      ],
+      "sources": [
+        "Runway openapi.json, api.md, guides/pricing.md, assets/inputs.md and changelog (docs.dev.runwayml.com), read 2026-12-06.",
+        "Google Cloud blog, 'Ultimate prompting guide for Veo 3.1' (2025-10-16), and Vertex AI video prompt guide and Veo 3.1 model page, read 2026-12-06.",
+        "Our live checks: docs/production-tool/pathway-tests-2026-10-13.md, connected-video-tests-2026-10-15.md, audio-and-models-plan.md."
+      ]
+    },
+    "klingO3_pro": {
+      "label": "Kling O3 Pro",
+      "kind": "clip",
+      "about": "Kuaishou's Kling O3 (its 3.0 Omni family, by our reading of the docs) on Runway, at 1080p. The only clip model here that holds a character from reference pictures while also starting on a set frame, and it makes up to 6 shots in one clip. It also edits a clip of up to 10 s with pictures and keeps its sound. We have not tried it live yet.",
+      "seenLive": false,
+      "inputs": "A prompt of at most 2,500 characters. A first frame (or first and last) and, beside it, reference pictures: 7 pictures in all, so a first frame and 6 references, or first and last and 5. Makes 3-15 s in whole seconds. Native sound on unless turned off. No negative prompt, no seed. Up to 6 shots in one clip through multiPrompt, but not with a last frame. As an edit (clip_edit) it takes a clip of up to 10 s (each side 720-3840 px) and up to 4 pictures, and keeps the clip's sound.",
+      "dialect": "Subject, action, place, camera, then light and mood: a scene direction, never a list of things. With a start frame, say what changes and moves, not what the frame already shows; the frame sets the composition and the references the identity. Runway sends the references unnamed, so name each by what it shows ('the woman in the red coat'). Camera: wide, medium, close-up, extreme close-up, top-down; push in, dolly in, pan, tilt, tracking, orbit, follow, handheld. Unwanted things may be said in the prompt. For an edit, say what changes, then that everything else stays as it is.",
+      "motion": "Vague motion gives artefacts and uneven pacing, so say how the action unfolds (reported). Very fast moves (whip pans, crash zooms) warp for a moment, and crowds of more than five or six blur or merge faces (reported). How closely it lands on a last frame is untested.",
+      "audio": "Native speech, effects, ambience and music, in Chinese, English, Japanese, Korean and Spanish. A line is the speaker, how it is said in brackets, then the words in quotes: Mum (softly, surprised): \"…\". Give each speaker a distinct name and mark each change of speaker, or lines merge (reported). An edit keeps the clip's own sound or none; it makes no new sound.",
+      "takeForm": "Each shot is one multiPrompt segment (at most 6, 3-512 characters each, 1-15 s each, 3-15 s in all): its framing, the subject and the motion, as in 'Wide shot, …'. A shared style line may close the take. No last frame with a take.",
+      "strengths": [
+        "A first frame and up to 6 reference pictures in one clip: holds a character and a composition together.",
+        "Up to 6 shots in one clip.",
+        "Edits a clip of up to 10 s from up to 4 pictures and keeps its sound.",
+        "Keeps identity, layout and writing from the start frame (documented; reported).",
+        "Native speech in five languages."
+      ],
+      "failures": [
+        "Very fast camera moves warp briefly (reported).",
+        "Crowds of more than five or six people blur or merge faces (reported).",
+        "Unlabelled speakers get mixed up (reported).",
+        "A take cannot end on a set last frame.",
+        "Not yet tried by us: faces from references and last-frame landing are untested."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt (inputs and changelog), read 2026-12-06.",
+        "Kling API docs (kling.ai/document-api: 3.0 Omni video, image-to-video, video capability map), Kling 3.0 and 3.0 Omni user guides and Kling's prompt guide (2026-08-07), read 2026-12-06.",
+        "fal.ai's Kling 3.0 prompting guide and O3 model page; kittl.com and genra.ai reviews, for facts marked reported.",
+        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md, provider-reference.md (no live check of this model yet)."
+      ]
+    },
+    "klingO3_standard": {
+      "label": "Kling O3 Standard",
+      "kind": "clip",
+      "about": "Kling O3 on Runway at 720p, cheaper than Pro and the same in everything else: a set frame plus up to 6 reference pictures, up to 6 shots in one clip, edits of up to 10 s that keep the sound. For drafts and standard quality; Pro for a final. We have not tried it live yet.",
+      "seenLive": false,
+      "inputs": "A prompt of at most 2,500 characters. A first frame (or first and last) and, beside it, reference pictures: 7 pictures in all, so a first frame and 6 references, or first and last and 5. Makes 3-15 s in whole seconds. Native sound on unless turned off. No negative prompt, no seed. Up to 6 shots in one clip through multiPrompt, but not with a last frame. As an edit (clip_edit) it takes a clip of up to 10 s (each side 720-3840 px) and up to 4 pictures, and keeps the clip's sound.",
+      "dialect": "Subject, action, place, camera, then light and mood: a scene direction, never a list of things. With a start frame, say what changes and moves, not what the frame already shows; the frame sets the composition and the references the identity. Runway sends the references unnamed, so name each by what it shows ('the woman in the red coat'). Camera: wide, medium, close-up, extreme close-up, top-down; push in, dolly in, pan, tilt, tracking, orbit, follow, handheld. Unwanted things may be said in the prompt. For an edit, say what changes, then that everything else stays as it is.",
+      "motion": "Vague motion gives artefacts and uneven pacing, so say how the action unfolds (reported). Very fast moves (whip pans, crash zooms) warp for a moment, and crowds of more than five or six blur or merge faces (reported). How closely it lands on a last frame is untested.",
+      "audio": "Native speech, effects, ambience and music, in Chinese, English, Japanese, Korean and Spanish. A line is the speaker, how it is said in brackets, then the words in quotes: Mum (softly, surprised): \"…\". Give each speaker a distinct name and mark each change of speaker, or lines merge (reported). An edit keeps the clip's own sound or none; it makes no new sound.",
+      "takeForm": "Each shot is one multiPrompt segment (at most 6, 3-512 characters each, 1-15 s each, 3-15 s in all): its framing, the subject and the motion, as in 'Wide shot, …'. A shared style line may close the take. No last frame with a take.",
+      "strengths": [
+        "A first frame and up to 6 reference pictures in one clip: holds a character and a composition together.",
+        "Up to 6 shots in one clip.",
+        "Edits a clip of up to 10 s from up to 4 pictures and keeps its sound.",
+        "Keeps identity, layout and writing from the start frame (documented; reported).",
+        "Native speech in five languages."
+      ],
+      "failures": [
+        "Very fast camera moves warp briefly (reported).",
+        "Crowds of more than five or six people blur or merge faces (reported).",
+        "Unlabelled speakers get mixed up (reported).",
+        "A take cannot end on a set last frame.",
+        "Not yet tried by us: faces from references and last-frame landing are untested."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt (inputs and changelog), read 2026-12-06.",
+        "Kling API docs (kling.ai/document-api: 3.0 Omni video, image-to-video, video capability map), Kling 3.0 and 3.0 Omni user guides and Kling's prompt guide (2026-08-07), read 2026-12-06.",
+        "fal.ai's Kling 3.0 prompting guide and O3 model page; kittl.com and genra.ai reviews, for facts marked reported.",
+        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md, provider-reference.md (no live check of this model yet)."
+      ]
+    },
+    "kling3.0_pro": {
+      "label": "Kling 3.0 Pro",
+      "kind": "clip",
+      "about": "Kuaishou's Kling 3.0 on Runway at 1080p: a frame-to-motion model for 3-15 s, from a first frame (and a last), with native sound and up to 6 shots in one clip. It takes no reference pictures, unlike Kling O3. We have not tried it live yet.",
+      "seenLive": false,
+      "inputs": "A prompt of at most 2,500 characters. A first frame, or a first and a last (at least 300 px a side); no reference pictures on Runway, so a character is held by the frame and the words. Makes 3-15 s in whole seconds; the shape follows the frame. A prompt-strictness setting (cfgScale 0-1). Native sound on unless turned off. No negative prompt, no seed. Up to 6 shots in one clip through multiPrompt, a last frame allowed.",
+      "dialect": "Subject, action, place, camera, then light and mood, written as a scene direction. With a start frame, describe what changes, not what is there. For a long take, say how the action unfolds and how the camera answers it (reported); timing cues such as 'at the fourth second' or 'in the last three seconds' are in Kling's own examples. Camera: wide, medium, close-up, top-down; push in, dolly in, pan, tilt, tracking, orbit, follow, handheld; 'cut to' and shot-reverse-shot. Unwanted things may be said in the prompt.",
+      "motion": "Reviewers rate its motion realism highly (reported). Very fast moves warp for a moment and crowds of more than five or six merge faces (reported). How closely it lands on a last frame is untested.",
+      "audio": "Native speech, effects, ambience and music in five languages, in the same form as Kling O3: Speaker (how it is said): \"the words\". Kling says it handles three or more speakers better than its earlier model; reviewers rate its lip sync highly (reported).",
+      "takeForm": "Each shot is one multiPrompt segment (at most 6, 3-512 characters each, 3-15 s in all): its framing, subject and motion; shot-reverse-shot and cross-cutting are in Kling's examples. A last frame may close a take.",
+      "strengths": [
+        "A first and a last frame, 3-15 s.",
+        "Up to 6 shots in one clip, with a last frame allowed.",
+        "Keeps writing from the start frame (documented).",
+        "Motion realism and lip sync rated highly (reported)."
+      ],
+      "failures": [
+        "No reference pictures: a character is held only by the frame and the words.",
+        "Very fast camera moves warp briefly (reported).",
+        "Crowds of more than five or six people merge faces (reported).",
+        "Not yet tried by us: lip sync and last-frame landing are untested."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt (inputs and changelog), read 2026-12-06.",
+        "Kling API docs (kling.ai/document-api: 3.0 Omni video, image-to-video, video capability map), Kling 3.0 and 3.0 Omni user guides and Kling's prompt guide (2026-08-07), read 2026-12-06.",
+        "fal.ai's Kling 3.0 prompting guide and O3 model page; kittl.com and genra.ai reviews, for facts marked reported.",
+        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md, provider-reference.md (no live check of this model yet)."
+      ]
+    },
+    "kling3.0_standard": {
+      "label": "Kling 3.0 Standard",
+      "kind": "clip",
+      "about": "Kling 3.0 on Runway at 720p, cheaper than Pro and the same in everything else: 3-15 s from a first frame (and a last), native sound, up to 6 shots in one clip, no reference pictures. For drafts and standard quality; Pro for a final. We have not tried it live yet.",
+      "seenLive": false,
+      "inputs": "A prompt of at most 2,500 characters. A first frame, or a first and a last (at least 300 px a side); no reference pictures on Runway, so a character is held by the frame and the words. Makes 3-15 s in whole seconds; the shape follows the frame. A prompt-strictness setting (cfgScale 0-1). Native sound on unless turned off. No negative prompt, no seed. Up to 6 shots in one clip through multiPrompt, a last frame allowed.",
+      "dialect": "Subject, action, place, camera, then light and mood, written as a scene direction. With a start frame, describe what changes, not what is there. For a long take, say how the action unfolds and how the camera answers it (reported); timing cues such as 'at the fourth second' or 'in the last three seconds' are in Kling's own examples. Camera: wide, medium, close-up, top-down; push in, dolly in, pan, tilt, tracking, orbit, follow, handheld; 'cut to' and shot-reverse-shot. Unwanted things may be said in the prompt.",
+      "motion": "Reviewers rate its motion realism highly (reported). Very fast moves warp for a moment and crowds of more than five or six merge faces (reported). How closely it lands on a last frame is untested.",
+      "audio": "Native speech, effects, ambience and music in five languages, in the same form as Kling O3: Speaker (how it is said): \"the words\". Kling says it handles three or more speakers better than its earlier model; reviewers rate its lip sync highly (reported).",
+      "takeForm": "Each shot is one multiPrompt segment (at most 6, 3-512 characters each, 3-15 s in all): its framing, subject and motion; shot-reverse-shot and cross-cutting are in Kling's examples. A last frame may close a take.",
+      "strengths": [
+        "A first and a last frame, 3-15 s.",
+        "Up to 6 shots in one clip, with a last frame allowed.",
+        "Keeps writing from the start frame (documented).",
+        "Motion realism and lip sync rated highly (reported)."
+      ],
+      "failures": [
+        "No reference pictures: a character is held only by the frame and the words.",
+        "Very fast camera moves warp briefly (reported).",
+        "Crowds of more than five or six people merge faces (reported).",
+        "Not yet tried by us: lip sync and last-frame landing are untested."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt (inputs and changelog), read 2026-12-06.",
+        "Kling API docs (kling.ai/document-api: 3.0 Omni video, image-to-video, video capability map), Kling 3.0 and 3.0 Omni user guides and Kling's prompt guide (2026-08-07), read 2026-12-06.",
+        "fal.ai's Kling 3.0 prompting guide and O3 model page; kittl.com and genra.ai reviews, for facts marked reported.",
+        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md, provider-reference.md (no live check of this model yet)."
+      ]
+    },
+    "hailuo3": {
+      "label": "Hailuo 3",
+      "kind": "clip",
+      "about": "MiniMax's Hailuo 3 on Runway: 5-15 s at 768p or 2K, holding a character from up to 9 reference pictures when there is no set frame, and taking a voice from reference sound. Good at brand and product pieces with legible writing (documented; reported). We have not tried it live yet.",
+      "seenLive": false,
+      "inputs": "A prompt of up to 6,000 characters. Up to 9 pictures, either as a first frame (or first and last) or as references, never both; with references, up to 3 reference sounds (15 s in all) and on a text clip up to 3 reference videos. Makes 5-15 s at 768p or 2K; an adaptive shape follows the pictures. No sound switch, no negative prompt, no seed and no shot field on Runway; each picture, the start frame included, adds to the price.",
+      "dialect": "A director's brief: the length and shape, what each picture is for ('Image 2 is the character; Image 3 is the bag'), the story beat, the camera, then the sound. Name pictures and sounds by number in plain words ('her look follows reference images 1 and 2; her voice follows reference audio 1'). Camera cues go right after the description they belong to, as [pan], [zoom] or [static]; plain cinematography words (lens, focus, rack focus, handheld) also work (reported). Name what to leave out outright ('No soft dissolves').",
+      "motion": "A set first or last frame fully fixes the opening or the ending; use it when the composition is settled and only the motion is open (reported). Reported weaker on precise, subtle contact between things.",
+      "audio": "MiniMax makes sound by default and can follow a reference voice; write speech as 'Name speaks: …' and say each sound and when it happens. Runway documents no sound field and does not say whether its output carries sound, so check the result.",
+      "takeForm": "No shot field: several shots and hard cuts are described in the one prompt, with timed blocks such as '[0 to 2 seconds] …' (reported). No stated limit on the number of shots.",
+      "strengths": [
+        "Holds a character from up to 9 pictures when there is no frame.",
+        "Takes a voice or a performance from reference sound.",
+        "2K output.",
+        "Legible writing and screens on brand and product pieces (documented; reported)."
+      ],
+      "failures": [
+        "A set frame and reference pictures cannot be combined: no composed frame and a held character at once.",
+        "Weaker on precise, subtle contact between things (reported).",
+        "Whether Runway's output carries sound is undocumented.",
+        "Not yet tried by us: faces from references are untested."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt, read 2026-12-06.",
+        "MiniMax platform docs: video generation guide, video generation API reference and video prompt guide (platform.minimax.io), read 2026-12-06.",
+        "fal.ai's Hailuo 3 prompting guide and a jxp.com review, for facts marked reported.",
+        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md (no live check of this model yet)."
+      ]
+    },
+    "gemini_omni_flash_1.1": {
+      "label": "Gemini Omni Flash 1.1",
+      "kind": "clip",
+      "about": "Google's Gemini Omni Flash 1.1 on Runway: quick and cheap, 3-10 s, and it can cut between shots inside one clip. In our one-take check it cut within a few tenths of a second of each asked time, held the character across the shots and took about a minute. Its sound is always on. Google now steers new work to 1.2 and Vertex marks 1.1 deprecated.",
+      "seenLive": true,
+      "inputs": "A prompt of at most 4,000 characters, always required. A first frame, or a first and a last frame; or, with no frame, up to 5 reference pictures (and up to 3 reference videos). Frames and references cannot go together. Makes 3-10 s, from 360p to 4K. No negative prompt, no seed, no sound switch. As an edit (clip_edit) it takes a clip of up to 10 s and up to 5 pictures.",
+      "dialect": "Needs less spelling out than Veo. Cover framing and camera, style, light, place and action, in any order. With a start frame, describe the exact motion ('make it move' is weak); with a last frame too, say how the camera gets from the first to what the last reveals. References carry no tags: say in plain words what each picture is for. For an edit, keep it short and end with 'Keep everything else the same': long edit prompts change too much. Unwanted things go as short phrases ('No dialogue.') and may still leak.",
+      "motion": "Cuts on its own unless told not to: say 'one continuous shot, no scene cuts' for a single shot. Holds a character across its cuts (seen live). Google's examples lean on continuity words and orbit or zoom transitions between frames; no source describes its physics.",
+      "audio": "Always makes sound: speech, music and effects, with no way to switch it off on Runway. Describe the sound wanted, or it picks a track. A line is the speaker, a colon, then the words in double quotes. In our check it spoke the line word for word, in sync. As an extend it remade the whole soundtrack, the original part too.",
+      "takeForm": "One clip, several shots: each shot line names its time span and what we see in it, and the cuts land within a few tenths of a second of the asked times (seen live). Without shot lines it may still cut, so a single shot says so.",
+      "strengths": [
+        "Cuts between shots inside one clip, close to the asked times (seen live).",
+        "Fast: about a minute a clip (seen live).",
+        "Cheap 360p previews and native 4K finals.",
+        "Holds a character from up to 5 pictures when there is no frame.",
+        "Took a photoreal start frame (seen live)."
+      ],
+      "failures": [
+        "No sound switch: every clip has sound, and an extend rewrites all of it (seen live).",
+        "Frames and reference pictures cannot be combined.",
+        "Cuts into several shots when a single shot was meant, unless told.",
+        "Google's own API refuses recognisable real people; Runway's handling is unconfirmed.",
+        "Being replaced by 1.2: Google routes 1.1 requests to 1.2 on its own API."
+      ],
+      "sources": [
+        "Runway openapi.json, api.md, guides/models.md, guides/pricing.md, assets/inputs.md and changelog, read 2026-12-06.",
+        "Google AI Studio Omni docs, DeepMind's Gemini Omni prompt guide, the Google blog on building with Gemini Omni 1.1 Flash (2026-08-27) and Vertex's Omni 1.1 Flash page, read 2026-12-06.",
+        "Our live checks: docs/production-tool/pathway-tests-2026-10-13.md, connected-video-tests-2026-10-15.md."
+      ]
+    },
+    "wan3": {
+      "label": "WAN 3",
+      "kind": "clip",
+      "about": "Alibaba's WAN 3 on Runway: the longest clips here (2-30 s) and cuts between shots inside one clip exactly on the asked times. In our checks it landed on its first and last frames, followed the prompt most closely of the models tried, and took a photoreal face as a frame or a reference. It is slow: two to five minutes a clip.",
+      "seenLive": true,
+      "inputs": "A prompt of up to 20,000 characters. Up to 10 pictures, either as a first frame (or first and last) or as references, never both; a clip with a first frame must use an auto shape, a fixed shape is refused. Up to 5 reference clips and 5 reference sounds (15 s each in all) go with references, not with a pinned frame. Makes 2-30 s in whole seconds, at 480p, 720p or 1080p, 30 fps. No negative prompt and no seed on Runway.",
+      "dialect": "With a start frame, describe only the motion and the camera: the picture already sets the subject, place and look. Say 'fixed camera' for a locked shot; name moves plainly (pushes in, pulls out, pans, tilts up, orbits, aerial, fly-through). With references, call them Image 1, Image 2 … in the order sent and say who or what each is, then the action, the place, any lines and music. Name what must not change rather than writing negatives; avoid vague adjectives.",
+      "motion": "Holds the frames it is given very closely, first and last (seen live), and keeps to the prompt. The makers' pages say nothing specific about its physics or crowds.",
+      "audio": "Native speech, music and effects. Put a line in quotes and say how it is said (emotion, pace, voice, accent); an effect is its source, the action and the space. 'No dialogue.' or 'No background music.' turns them off. Given our voice-over as reference sound it used it exactly and the mouth followed; from the prompt alone its lip sync was the weakest we measured.",
+      "takeForm": "An overall line first, then one line per shot with its time span and what happens, what is said and the faces; about 4-6 s a shot reads best. 'Generate single shot.' keeps a clip to one shot. In our 15 s check it cut at exactly the asked times.",
+      "strengths": [
+        "Cuts exactly on the asked times inside one clip (seen live).",
+        "Lands on a first and last frame (seen live).",
+        "Up to 30 s in one clip.",
+        "Takes a photoreal face as a frame or a reference (seen live).",
+        "Lip-syncs to supplied voice-over (documented and seen live)."
+      ],
+      "failures": [
+        "Slow: two to five minutes a clip (seen live).",
+        "A pinned frame and reference pictures cannot be combined.",
+        "Weak lip sync from the prompt alone (seen live).",
+        "Continuity drifted on the lip-sync route (seen live).",
+        "Writing and numbers on screen need checking (reported).",
+        "From a front-only reference it invents the side of the face (reported)."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md, guides/pricing.md and assets/inputs.md, read 2026-12-06.",
+        "Alibaba Cloud Model Studio: WAN 3 video generation guide, API reference and video prompt guide (help.aliyun.com), read 2026-12-06.",
+        "fal.ai's WAN 3 guide, for facts marked reported.",
+        "Our live checks: docs/production-tool/connected-video-tests-2026-10-15.md, pathway-tests-2026-10-13.md, runway-catalogue-2026-10-15.md, audio-and-models-plan.md."
+      ]
+    },
+    "seedance2_5": {
+      "label": "Seedance 2.5",
+      "kind": "clip",
+      "about": "ByteDance's Seedance 2.5 on Runway: 4-30 s, up to 4K, many reference pictures and timed shots inside one clip. In our checks it made the most dramatic action, held a stylised character for 10 s from references and had the best lip sync we measured, on a stylised frame. It refuses photoreal human faces as a frame or a reference. Very slow: nine to eleven minutes a clip.",
+      "seenLive": true,
+      "inputs": "A prompt of up to 15,000 characters. A first frame (or first and last, both the same shape), or with no frame up to 30 reference pictures, never both; reference clips and sounds as well. Makes 4-30 s, from 480p to 4K; a seed is accepted. No negative prompt. A picture outside 0.4-2.5 in shape is padded with black bars.",
+      "dialect": "Subject, action, place, style, camera and cuts, then sound. Open with a one-sentence summary, then the timeline, then what stays the same throughout. References go by their order: Image 1, Image 2 …; bind each one in the words and say what it is for ('Image 1 is the woman'), and send characters in the order they first appear. Prefer positive wording; 'No subtitles.' and 'No music.' are understood. Camera: push in, pull out, pan, track, follow, orbit, tilt, handheld, one take, dolly zoom. Show feeling through what the face and body do.",
+      "motion": "Makes big, dramatic action (seen live) and held a stylised character across 10 s from references (seen live). Strong emotion words can make eyes glow (documented).",
+      "audio": "Sound on by default: speech, music and effects in several languages. Write a line as the speaker, the feeling in brackets, then the words. Its lip sync was the best we measured, on a stylised frame. An extend remakes the sound.",
+      "takeForm": "Shot lines or whole-second time spans ('0-3 s …', '3-7 s …') with no gaps between them and not too much packed into one span; give each cut its time and how it cuts. In our check the cuts landed within a few tenths of a second of the asked times.",
+      "strengths": [
+        "Up to 30 reference pictures.",
+        "4-30 s, up to 4K.",
+        "Timed shots inside one clip (documented and seen live).",
+        "Best lip sync we measured, on a stylised character (seen live).",
+        "Big, dramatic action (seen live)."
+      ],
+      "failures": [
+        "Refuses photoreal human faces as a frame or a reference (documented; seen live, refunded).",
+        "Very slow: nine to eleven minutes a clip (seen live).",
+        "Subtitles can appear even when told not to (documented).",
+        "Writing on screen can be misspelt (documented).",
+        "With many references, characters can swap (documented).",
+        "Strong emotion words can make eyes glow (documented)."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/models.md and assets/inputs.md, read 2026-12-06.",
+        "BytePlus ModelArk: Seedance 2.5 prompt guide (updated 2026-12-05), Seedance 2.5 tutorial and portrait asset guide (docs.byteplus.com), read 2026-12-06.",
+        "fal.ai's Seedance 2.5 guide, for facts marked reported.",
+        "Our live checks: docs/production-tool/connected-video-tests-2026-10-15.md, pathway-tests-2026-10-13.md, model-research-2026-10-13.md."
+      ]
+    },
+    "seedance2_fast": {
+      "label": "Seedance 2.0 Fast",
+      "kind": "clip",
+      "about": "ByteDance's Seedance 2.0 Fast on Runway: a cheap 4-15 s model at 480p or 720p, for drafts and stylised work. It does not follow timestamps, so it is for single shots. Like Seedance 2.5 it refuses photoreal human faces (documented for the 2.0 series; we saw it on 2.5). We have not tried this model ourselves.",
+      "seenLive": false,
+      "inputs": "A prompt of up to 3,500 characters as our sheet sends it (Runway now documents 10,000). A first frame (or first and last), or with no frame up to 9 reference pictures, never both; up to 3 reference sounds. Makes 4-15 s at 480p or 720p; a seed is accepted. No negative prompt.",
+      "dialect": "Subject, the action in detail, the place, light and colour, the camera, the style, then plain constraint lines (no subtitles, no logo, no watermark, no duplicate characters). Describe a body's motion with its range, speed and force. One camera move per shot. Fix each reference once ('the woman in Image 1, short dark hair and a red coat, is Subject 1') and call it that every time. Four or five pictures work better than the most allowed.",
+      "motion": "Best with slow, gentle, continuous movement: the makers advise against sprints, big jumps and rolls, and say it gets unstable with more than four people.",
+      "audio": "Sound on by default, speech included; it may click at the end when there is narration (documented).",
+      "strengths": [
+        "Cheap: the lowest price per second of the clip models here.",
+        "Holds a character from up to 9 pictures when there is no frame.",
+        "Native sound."
+      ],
+      "failures": [
+        "Does not follow timestamps: no timed shots inside a clip (documented).",
+        "Refuses photoreal human faces (documented for the 2.0 series).",
+        "Subtitles and logos can appear, more often in portrait (documented).",
+        "Duplicate characters from several views of one person (documented).",
+        "Big fast action goes wrong (documented)."
+      ],
+      "sources": [
+        "Runway openapi.json and guides/pricing.md, read 2026-12-06.",
+        "BytePlus ModelArk: Seedance 2.0 prompt guide, Seedance 2.5 prompt guide and tutorial (docs.byteplus.com), read 2026-12-06."
+      ]
+    },
+    "aleph2": {
+      "label": "Aleph 2",
+      "kind": "clip_edit",
+      "about": "Runway's own video-to-video editor, the house model for changing a made clip (clip_edit), redoing a window of it (clip_patch) and making a cutdown's new edges (cutdown). It changes what it is told and keeps the clip's framing, motion and timing; it makes no new motion of its own. In our check it kept the original sound exactly and took about four minutes for 6 s.",
+      "seenLive": true,
+      "inputs": "A clip of 2-30 s at 30 fps or less (the output keeps its size, up to 1080p) and an optional prompt of at most 1,000 characters. Up to 5 keyframes: edited stills placed by second, each optionally limited to a range of whole seconds (end excluded), and either all ranged or none. A new shape for outpainting: 16:9, 4:3, 3:2, 1:1, 2:3, 3:4, 9:16 or 21:9. No reference pictures, no negative prompt; a seed is accepted.",
+      "dialect": "Lead with a verb and the result: remove, change, replace, relight or restyle, then what it becomes. Point at the target as if on screen ('the red scooter by the green door'). Say what stays: 'Change nothing else.' Several edits may go in one prompt. Never describe the clip's motion: it is kept. A keyframe should be the clip's own first frame, edited, at the same shape and framing.",
+      "motion": "Keeps the source's camera, motion and timing. A keyframe framed differently from the clip makes it recompose the scene. A ranged edit changes only that time window; the rest comes back as it was. Edits carry across the cuts of a clip with several shots.",
+      "audio": "Returns the source clip's sound unchanged (seen live: identical), so a visual change such as heavier rain does not change the sound.",
+      "strengths": [
+        "Changes only what is asked and keeps the rest.",
+        "Keeps the clip's motion, framing and timing.",
+        "Edits a time window only, with the rest untouched.",
+        "Makes new edges for a new shape (outpaint).",
+        "Passes the original sound through exactly (seen live)."
+      ],
+      "failures": [
+        "No spatial mask: a range limits the edit in time only.",
+        "A keyframe with different framing makes it recompose the scene.",
+        "The sound stays the old one after a visual change (seen live).",
+        "Slow and dear: about four minutes and 168 credits for 6 s (seen live).",
+        "Takes no reference pictures."
+      ],
+      "sources": [
+        "Runway openapi.json, guides/pricing.md and assets/inputs.md, read 2026-12-06.",
+        "Runway's 'Edit and finish video' API guide (dev.runway.com/learn, 2026-10-22), read 2026-12-06; Runway's help-centre Aleph prompting article could not be read (403).",
+        "Our live checks: docs/production-tool/pathway-tests-2026-10-13.md; docs/production-tool/delayering-sweeps/video-layers.md."
+      ]
+    }
+  }
+}

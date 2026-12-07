@@ -36,7 +36,7 @@ export const BRIEF_OPS: readonly Op[] = ['write', 'shot_list', 'generate', 'fram
 const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
   write: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
   shot_list: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'format', 'insight'],
-  generate: ['donts', 'tone', 'feel'],
+  generate: ['donts', 'mandatories', 'tone', 'feel'],
   frame: ['donts', 'tone', 'feel', 'audience', 'mandatories'],
   frame_edit: ['donts', 'tone', 'feel'],
   region_edit: ['donts'],
@@ -44,6 +44,8 @@ const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
   clip_edit: ['donts', 'tone'],
   clip_patch: ['donts', 'tone'],
   cutdown: ['mandatories', 'donts', 'proposition', 'format', 'tone'],
+  // The edit planner (not an op: a region_edit with input.editPlan; features/claude-layer.clan).
+  edit_plan: ['donts', 'mandatories'],
   // The size planner reads the whole spine (features/art-director.clan, decision B, 2026-12-06).
   resize: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
 }
@@ -242,8 +244,20 @@ const jobBrief = (b: BriefNode): JobBrief => ({ title: b.title.slice(0, 200) || 
  * The job's input with the node's brief added (on the director-backed ops), and its inputs row. No brief, or
  * another op: the input as it was, byte for byte.
  */
-export function withBrief(d: Doc, op: Op, node: LinkEndpoint, input: JobInput): { input: JobInput; rows: JobInputRow[] } {
+export function withBrief(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, from: readonly LinkEndpoint[] = []): { input: JobInput; rows: JobInputRow[] } {
   if (!BRIEF_OPS.includes(op) || input.brief) return { input, rows: [] }
+  // A canvas Generate made from a selection (features/claude-layer.clan item 1) reads the briefs in the selection's scopes
+  // (a brief or a Territories route linked to a selected node, or upstream of one): exactly one goes; two or more, none,
+  // and a row says so. Nothing is guessed. With none, the rules below (the node's own, then the project's only brief).
+  const picked = selectionBrief(d, from)
+  if (picked?.clash) {
+    return { input, rows: [{ kind: 'brief', used_as: `no brief: the selection links ${picked.clash} briefs`, included: false }] }
+  }
+  if (picked?.brief) {
+    const p = picked.brief
+    const row: JobInputRow = { kind: 'brief', ref: p.brief.id, ...(p.linkId ? { link_id: p.linkId } : {}), used_as: 'brief (linked to the selection)', included: true, text: `${p.brief.title} v${p.brief.source.version}`.slice(0, 200) }
+    return { input: { ...input, brief: jobBrief(p.brief) }, rows: [row] }
+  }
   const b = briefForJob(d, node)
   // A Generate on the canvas runs for a group or a sketch area, which no brief links into: it reads the project's
   // brief when the project has exactly one (features/pt-dex-context.clan). Two or more: none, rather than a guess.
@@ -258,6 +272,18 @@ export function withBrief(d: Doc, op: Op, node: LinkEndpoint, input: JobInput): 
     text: `${b.brief.title} v${b.brief.source.version}`.slice(0, 200),
   }
   return { input: { ...input, brief: jobBrief(b.brief) }, rows: [row] }
+}
+
+/** The brief the selection's scopes hold (features/claude-layer.clan item 1): one, or how many when two or more.
+ *  Undefined: the selection holds none (or there is no selection). */
+export function selectionBrief(d: Doc, from: readonly LinkEndpoint[]): { brief?: BriefInScope; clash?: number } | undefined {
+  const found = new Map<Id, BriefInScope>()
+  for (const e of from) {
+    const b = briefOf(d, e.id)
+    if (b && !found.has(b.brief.id)) found.set(b.brief.id, b)
+  }
+  if (found.size > 1) return { clash: found.size }
+  return found.size ? { brief: [...found.values()][0] } : undefined
 }
 
 /** The project's Brief node when it has exactly one; undefined with none or several. */

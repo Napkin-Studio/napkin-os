@@ -23,11 +23,12 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 from providers import CapabilityMissing, ProviderJob, check_capabilities
-from providers.types import CONTRACTS, prompt_max, utf16_units
+from providers.types import CONTRACTS, effective_sheet, prompt_max, utf16_units
 from providers.tags import TAG as TAG_IN_TEXT, UnknownTag, rewrite_tags, unsent_in_words
 
 import brief as briefs
 import job_context
+import model_cards
 from . import record
 from .base import fit_duration, require_prompt, view_angle, view_subject
 from .model import AnthropicWire, ModelPort, Usage
@@ -65,12 +66,16 @@ KEYFRAME_MAX_S = 30  # Runway aleph2 keyframe seconds run 0 to 30
 # per op. The prompt states these; the code refuses past 1.5 times (the relay then makes the job as written).
 TAKE_LINE_BUDGET = 120
 ADD_BUDGET = {"generate": 250, "view": 200, "frame": 500, "region_edit": 250, "clip": 300, "clip_edit": 250, "clip_patch": 250}
-# How long Dex may take (features/pt-canvas-r2.clan, UAT round 2 R2-3: a 14-picture Generate timed out at 20 s, twice):
-# the port's own seconds for up to CALL_REFS_FREE pictures, CALL_S_PER_REF more for each one after, at most CALL_MAX_S
-# (one try when longer than the port's, Director._port_for: the relay's Lambda runs 60 s and the provider submit follows).
-CALL_REFS_FREE = 4
-CALL_S_PER_REF = 2.0
+# How long Dex may take (features/claude-layer.clan): every POST /jobs runs in one 60 s Lambda (napkin-web waits 65 s), so
+# a request has ROOM_S for Dex and the provider submit after it. Each call gets min(CALL_MAX_S, what is left of the room
+# less SUBMIT_RESERVE_S), in one try (no SDK retry: two long tries would outrun the Lambda). With under MIN_CALL_S left,
+# Dex is skipped and the words go as they are (OUT_OF_TIME). A plan has no submit after it and gets up to 45 s.
+ROOM_S = 52.0
+SUBMIT_RESERVE_S = 6.0
+MIN_CALL_S = 12.0
 CALL_MAX_S = 40.0
+LONG_CALL_MAX_S = {"shot_list": 45.0}
+OUT_OF_TIME = "Dex ran out of time, so your words went as they are."
 # The capability sheet Dex reads is cut to the op (R2-3: every job sent the whole 32 KB sheet, ~9k tokens): its own op
 # entry, the models that op can run on, and the sheet's small facts; never the sources, prices' notes or other ops.
 SHEET_DROP = ("sources", "concurrency", "checked", "usdPerCredit")
@@ -128,11 +133,16 @@ IMAGE_OPS = ("generate", "frame", "view", "region_edit")
 VIDEO_ONLY_FIELDS = ("firstFrame", "lastFrame", "keyframe", "keyframes", "video", "durationS", "audio", "strength")
 # The shared sections a job without that input never needs.
 SECTION_NEEDS = {"## Context: brand rules and documents": "context", "## The brief": "brief"}
-# How hard Dex thinks, and how much it may write, per op (round 3 R3-11: a 1-ref frame took 34.8 s and 2,091 output
-# tokens at the model's default effort, its thinking counted as output). A plan keeps the model's default.
-EFFORT = {"generate": "low", "frame": "low", "view": "low", "region_edit": "low"}
-MAX_TOKENS = {"shot_list": 6000, "frame": 2000, "view": 1500}
-MAX_TOKENS_DEFAULT = 3000
+# How hard Dex thinks, and how much it may write, per op (features/claude-layer.clan: Opus 5.5 at effort medium for every
+# step, owner 2026-12-06; config director.efforts lowers a step with no deploy). Opus's thinking counts against max_tokens,
+# so the caps leave it room: a truncated answer would fall to the passthrough.
+EFFORT_DEFAULT = "medium"
+MAX_TOKENS = {"generate": 6000, "view": 3000, "frame": 8000, "region_edit": 6000, "frame_edit": 8000, "clip": 8000,
+              "clip_edit": 6000, "clip_patch": 6000, "shot_list": 20000}
+MAX_TOKENS_DEFAULT = 8000
+# The ops whose request carries the pictures it is about (features/claude-layer.clan): a frame_edit's frame, a clip_patch's
+# moment, a region_edit's picture with the area tinted, a clip's first (and last) frame, a frame's @anchor and @previous.
+IMAGE_SEEN_OPS = ("frame_edit", "clip_patch", "region_edit", "clip", "frame")
 _PREVIOUS_SAID = re.compile(r"not a copy of @previous|@previous is the moment before", re.I)
 # A prompt file split by "<!-- ops: a b -->" markers: the part before the first is for every op.
 SECTION = re.compile(r"^<!-- ops: ([a-z_ ]+) -->\s*$", re.M)
@@ -289,15 +299,32 @@ def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict) -> 
         output.pop("added", None)
 
 
-def call_timeout(base: float, payload: dict) -> float:
-    """Dex's seconds for this job: more pictures, more to read (R2-3)."""
-    n = len(payload.get("refs") or [])
-    return min(CALL_MAX_S, max(base, base + CALL_S_PER_REF * max(0, n - CALL_REFS_FREE)))
+def call_seconds(op: str, room_s: float | None) -> float:
+    """Dex's seconds for this call: CALL_MAX_S (45 for a plan), or what is left of this request's room less the submit's
+    reserve when that is less. `room_s` None: no deadline known (the local server, the tests)."""
+    cap = LONG_CALL_MAX_S.get(op, CALL_MAX_S)
+    return cap if room_s is None else min(cap, room_s - SUBMIT_RESERVE_S)
 
 
-def sheet_for(op: str, sheet: dict, payload: dict) -> dict:
+class OutOfTime(Exception):
+    """Too little of the request's room is left for Dex: the words go as they are (OUT_OF_TIME)."""
+
+
+def model_guide(op: str, sheet: dict, auto: list | None = None) -> dict:
+    """The cards of the models this job may run on (features/claude-layer.clan): the routed model (and a related op's,
+    for a Change this frame), and on Auto each candidate. A model with no card is left out."""
+    want: list[str] = []
+    for o in (op, *RELATED_OPS.get(op, ())):
+        spec = (sheet.get("ops") or {}).get(o) or {}
+        want += [m for m in (spec.get("model"), spec.get("regionModel")) if m]
+    want += [a["model"] for a in auto or []]
+    return {m: c for m in dict.fromkeys(want) if (c := model_cards.card_for_op(op, m))}
+
+
+def sheet_for(op: str, sheet: dict, payload: dict, auto: list | None = None) -> dict:
     """The capability sheet as Dex reads it for one op (R2-3): the op's own entry and the models it can run on (its
-    model, region model, alternates and the one picked), without prices' notes; the checks still use the whole sheet."""
+    model, region model, alternates and the one picked), without prices' notes, and the cards of the models it may run on
+    (modelGuide, features/claude-layer.clan); the checks still use the whole sheet."""
     ops = {o: (sheet.get("ops") or {}).get(o) for o in (op, *RELATED_OPS.get(op, ()))}
     ops = {o: spec for o, spec in ops.items() if spec}
     want = {payload.get("model")}
@@ -309,6 +336,9 @@ def sheet_for(op: str, sheet: dict, payload: dict) -> dict:
     out["ops"] = ops
     if models:
         out["models"] = models
+    guide = model_guide(op, sheet, auto)
+    if guide:
+        out["modelGuide"] = guide
     return out
 
 
@@ -470,6 +500,7 @@ def schema_for(op: str, schema: dict, payload: Optional[dict] = None) -> dict:
             props.pop(k, None)
     else:
         props.pop("shots", None)
+        props.pop("continuity", None)
         if op != "frame_edit":
             props.pop("frameEdit", None)
     if not payload.get("brief"):
@@ -819,6 +850,26 @@ def _keep_script_names(payload: dict, shots: list) -> None:
             shot["refs"] = refs
 
 
+def _note_long_shots(output: dict, clip_model: Optional[dict]) -> None:
+    """A planned shot longer than the clip model makes stays as planned (the shots still add up to the target), and the
+    rationale says plainly what its clip will do (features/claude-layer.clan): no second call. In place."""
+    longest = (clip_model or {}).get("maxShotS")
+    if not longest:
+        return
+    label = clip_model.get("label") or clip_model.get("model") or "the clip model"
+    notes = [f"Shot {i} runs {s['duration_s']:g} s; {label} makes at most {longest:g} s, so its clip holds its last frame "
+             f"for {s['duration_s'] - longest:g} s."
+             for i, s in enumerate(output["shots"], 1) if s.get("kind") != "end_card" and s["duration_s"] > longest + 1e-9]
+    if not notes:
+        return
+    said = " ".join(notes)
+    if len(said) > 300:
+        said = said[:299].rsplit(" ", 1)[0] + "…"
+    own = (output.get("rationale") or "").strip()
+    room = 300 - len(said) - 1
+    output["rationale"] = (f"{own[:room].rstrip()} {said}" if room > 20 and own else said)[:300]
+
+
 class DirectorError(Exception):
     """The director's answer cannot be used: it breaks the routed sheet or the job's own facts."""
 
@@ -917,7 +968,7 @@ def _without_dialogue(op: str, payload: dict) -> dict:
 class Director:
     def __init__(self, model_port: ModelPort, prompt_dir: Path, sheets: dict, *,
                  per_click_model: Optional[str] = None, shot_list_model: Optional[str] = None,
-                 prompt_version: str = "director.v18", contracts: Path = CONTRACTS):
+                 prompt_version: str = "director.v19", contracts: Path = CONTRACTS):
         """No model ids: the port's own (its default route, resolved for its wire), never a bare id that one
         wire refuses (UAT 2026-11-18: "claude-sonnet-5-5" is not a Bedrock id). The relay passes its own
         (director/claude.py PER_CLICK, SHOT_LIST)."""
@@ -928,6 +979,7 @@ class Director:
         self.per_click_model = per_click_model or port_model
         self.shot_list_model = shot_list_model or port_model
         self.prompt_dir = Path(prompt_dir)
+        self.efforts: dict[str, str] = {}  # config director.efforts (ClaudeDirector.use_config); absent: medium
         require_prompt(prompt_version)
         self.prompt_version = prompt_version
         self.system = load_prompt(self.prompt_dir / f"{prompt_version}.md", contracts)
@@ -939,15 +991,19 @@ class Director:
         self._validate = lambda name, pointer="": Draft202012Validator(
             {"$ref": BASE + name + pointer}, registry=registry, format_checker=FormatChecker())
 
-    def _port_for(self, payload: dict):
-        """The model port for this job: the shared one, or for a job with many pictures (R2-3) a copy with more
-        seconds and no SDK retry, since two long tries would outrun the relay's Lambda (60 s). model.py is the
+    def effort_for(self, op: str) -> str:
+        """How hard Dex thinks on this op: config director.efforts, else medium (owner 2026-12-06)."""
+        return self.efforts.get(op) or EFFORT_DEFAULT
+
+    def _port_for(self, op: str, room_s: float | None = None):
+        """The model port for this call: a copy with this call's seconds (call_seconds) and no SDK retry, since two long
+        tries would outrun the relay's Lambda (60 s). Raises OutOfTime with under MIN_CALL_S left. model.py is the
         middleware's copy and stays as it is."""
+        seconds = call_seconds(op, room_s)
+        if seconds < MIN_CALL_S:
+            raise OutOfTime(f"{max(0.0, seconds):.0f} s left for Dex")
         base = getattr(self.port, "timeout", None)
         if not isinstance(base, (int, float)):
-            return self.port
-        seconds = call_timeout(base, payload)
-        if seconds <= base:
             return self.port
         port = copy.copy(self.port)  # shares the routes and what the endpoint refused
         port.timeout = seconds
@@ -985,12 +1041,16 @@ class Director:
         return common.rstrip() + ("\n\n" + body if body else "") + tail
 
     def run(self, op: str, payload: dict, provider_name: Optional[str] = None, job_id: str = "",
-            extra_hashes: tuple = (), images: Optional[list] = None) -> DirectorResult:
+            extra_hashes: tuple = (), images: Optional[list] = None, *, pictures: Optional[list] = None,
+            auto_models: Optional[list] = None, clip_model: Optional[dict] = None,
+            room_s: Optional[float] = None) -> DirectorResult:
         """`payload` is the job's input (relay-api.schema.json#/$defs/JobInput). shot_list needs
         no provider, so `provider_name` may be None for it. `extra_hashes` are artifacts the relay
         made itself and the job may name though the input does not (a clip_edit keyframe).
-        `images`: the pictures the model sees ({media_type, data}); only a frame_edit sends one, its
-        current frame (features/frame-change-edit.clan). Every other op sends none."""
+        `images`: the pictures the model sees ({media_type, data}), on IMAGE_SEEN_OPS only; `pictures`: what each one
+        is ([{picture, is}]), put in the ask. `auto_models`: Auto's candidates ([{model, label, relativeCost}]): Dex picks
+        one, and the checks run on its sheet. `clip_model`: the shot list's clip model ({model, label, durationsS?, minS?,
+        maxS?, maxShotS}). `room_s`: what this request has left for Dex and the submit (features/claude-layer.clan)."""
         sheet = None
         if op != "shot_list":
             sheet = self.sheets.get(provider_name)
@@ -1006,10 +1066,22 @@ class Director:
         # The project's brand rules and linked documents (features/pt-dex-context.clan), cut to this op's kinds and budget.
         payload = job_context.for_op(op, payload)
         ask = {"op": op, "input": payload}
+        auto = [a for a in auto_models or [] if a.get("model")] if sheet else []
         if sheet:
             ask["provider"] = provider_name
-            ask["sheet"] = sheet_for(op, _sheet_for_dex(sheet), payload)  # relay-only fields out, then cut to the op
-        given = record.for_record(payload)  # kept on the job even when Dex fails (R2-3)
+            # relay-only fields out, then cut to the op, with the cards of the models it may run on
+            ask["sheet"] = sheet_for(op, _sheet_for_dex(sheet), payload, auto)
+        if auto:
+            ask["autoModels"] = auto
+        seen = list(images or []) if op in IMAGE_SEEN_OPS else []
+        if seen and pictures:
+            ask["pictures"] = pictures
+        if op == "shot_list" and clip_model:
+            ask["clipModel"] = clip_model
+        # kept on the job even when Dex fails (R2-3): what Dex was given, with what each picture was (never its bytes)
+        given = record.for_record({**payload, **({"pictures": ask["pictures"]} if "pictures" in ask else {}),
+                                   **({"autoModels": auto} if auto else {}),
+                                   **({"clipModel": clip_model} if "clipModel" in ask else {})})
 
         usage = Usage()
         t0 = time.monotonic()
@@ -1017,11 +1089,11 @@ class Director:
         # name it, so a job's Dex call is found by its jobId. Metadata only (peripherals.md §0.2).
         headers = {"X-Napkin-Handler": "relay.director", "X-Napkin-Job": job_id} if job_id else None
         try:
-            output = self._port_for(payload).call(PURPOSE, self.system_for(op, payload), ask,
-                                                  self.schema_sent(op, payload), usage=usage,
-                                                  attribution=job_id or op, model=model, headers=headers,
-                                                  max_tokens=MAX_TOKENS.get(op, MAX_TOKENS_DEFAULT), effort=EFFORT.get(op),
-                                                  images=list(images or []) if op in ("frame_edit", "clip_patch") else None)
+            output = self._port_for(op, room_s).call(PURPOSE, self.system_for(op, payload), ask,
+                                                     self.schema_sent(op, payload), usage=usage,
+                                                     attribution=job_id or op, model=model, headers=headers,
+                                                     max_tokens=MAX_TOKENS.get(op, MAX_TOKENS_DEFAULT),
+                                                     effort=self.effort_for(op), images=seen or None)
         except Exception as e:
             e.given = given
             raise
@@ -1031,8 +1103,8 @@ class Director:
             output["providerJob"].setdefault("audio", False)  # explicit on every video request
         briefs.settle_flags(output, payload)  # only lines of the brief this job was given
         try:
-            self._check(op, payload, provider_name, sheet, output, set(extra_hashes),
-                        faces=briefs.no_real_faces(raw.get("brief")))
+            sheet = self._check(op, payload, provider_name, sheet, output, set(extra_hashes),
+                                faces=briefs.no_real_faces(raw.get("brief")), auto={a["model"] for a in auto})
         except DirectorError as e:
             e.answer = output  # what Dex wrote, for the relay's director_rejected line
             e.given = given
@@ -1043,6 +1115,8 @@ class Director:
             _no_overlays_in_picture(output["providerJob"], op, raw)
         if op == "clip" and "providerJob" in output:
             _sound(output["providerJob"], raw, sheet, sheet["ops"][op])
+        if op == "shot_list" and output.get("shots"):
+            _note_long_shots(output, clip_model)
         # What Dex was given, after the relay's cuts, kept small on the job record (features/pt-canvas-r1.clan).
         agent_block = {"model": model, "promptVersion": self.prompt_version, "output": output,
                        "rationale": output["rationale"], "latencyMs": latency_ms, "input": given}
@@ -1051,7 +1125,10 @@ class Director:
             raise DirectorError(f"agent block: {errs[0].message}")
         return DirectorResult(output, agent_block, usage.as_dict())
 
-    def _check(self, op, payload, provider_name, sheet, output, extra=frozenset(), faces: bool = False) -> None:
+    def _check(self, op, payload, provider_name, sheet, output, extra=frozenset(), faces: bool = False,
+               auto: frozenset | set = frozenset()) -> Optional[dict]:
+        """Holds the answer to what the schema cannot say; returns the sheet the job runs on (on Auto, the picked
+        model's: effective_sheet, features/claude-layer.clan)."""
         asked = op  # a frame_edit runs as frame below; its refs are Dex's to choose (frame-change-edit)
         errs = sorted(self._validate("director.schema.json").iter_errors(output), key=lambda e: list(e.path))
         if errs:
@@ -1064,18 +1141,18 @@ class Director:
             if output.get("question") is not None:
                 if "shots" in output:
                     raise DirectorError("answered with a question and shots; send one or the other")
-                return
+                return sheet
             self._check_shots(payload, output["shots"])
             _keep_script_names(payload, output["shots"])
             _no_overlays_in_shots(output["shots"])
-            return
+            return sheet
         if "shots" in output:
             raise DirectorError(f"shots belong to shot_list, not {op}")
         if op == "frame_edit":
             # Dex's reading resolves the op the provider job runs as; every check below runs under it.
             run_as = self._check_frame_edit(payload, output)
             if run_as is None:
-                return  # a question, or a change of camera movement only: nothing to draw
+                return sheet  # a question, or a change of camera movement only: nothing to draw
             if output["frameEdit"].get("maskUnused"):
                 payload = {k: v for k, v in payload.items() if k not in ("region", "mask")}
             op = run_as
@@ -1095,10 +1172,14 @@ class Director:
                           if isinstance(o.get("value"), dict)}
                 if not {"fix", "remake"} <= values:
                     raise DirectorError("a clip_patch asks only 'fix this moment or remake the clip': options fix and remake")
-            return  # a question for a person: the job waits in needs_input
+            return sheet  # a question for a person: the job waits in needs_input
         if "providerJob" not in output:
             raise DirectorError("answered with neither a job nor a question")
         job = output["providerJob"]
+        if auto and job.get("model") in auto:
+            # Auto (features/claude-layer.clan): Dex picked among the candidates; every check below reads that model's
+            # sheet (its durations, refs and video fields), as the relay will run it.
+            sheet = effective_sheet(sheet, op, job["model"])
         if "ratio" not in job and (payload.get("ratio") or payload.get("aspect")) and (job.get("provider"), op) not in NO_RATIO:
             # 2026-10-07: Haiku sometimes leaves out the ratio it was given ("frame needs a ratio").
             # Take it from the request; the nearest-size mapping below makes it fit the model.
@@ -1116,7 +1197,8 @@ class Director:
         models = {sheet["ops"][op]["model"], sheet["ops"][op].get("regionModel")}
         if job["model"] not in models:
             # The routing chose the model, not the director: a reply naming another one (an older
-            # default, a recorded answer) runs on the sheet's (features/default-models.clan).
+            # default, a recorded answer, an Auto pick outside the list) runs on the sheet's
+            # (features/default-models.clan).
             job["model"] = sheet["ops"][op]["model"]
         stray = _hashes(job) - _hashes(payload) - extra
         if stray:
@@ -1183,6 +1265,7 @@ class Director:
             raise DirectorError(str(e)) from e
         if op == "region_edit":
             self._check_region_edit(payload, sheet, job)
+        return sheet
 
     def _check_frame_edit(self, payload: dict, output: dict) -> Optional[str]:
         """Change this frame (features/frame-change-edit.clan): hold Dex's reading of the words to what

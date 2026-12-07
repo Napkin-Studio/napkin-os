@@ -4,7 +4,7 @@
 // checks a provider by name; everything goes through `controlsFor`.
 
 import { CONFIGS, SHEETS, SPEND_POLICY } from './contracts/load'
-import type { Allow, CapabilitySheet, ClipQuality, Config, Flags, ModelChoice, OpAlternate, OpSheet, Op, Provider, QualityEntry } from './contracts/types'
+import type { Allow, CapabilitySheet, ClipQuality, Config, Flags, JobInput, ModelChoice, OpAlternate, OpSheet, Op, Provider, QualityEntry } from './contracts/types'
 import { OPS, QUALITIES } from './contracts/types'
 
 export type Sheets = Partial<Record<Provider, CapabilitySheet>>
@@ -250,11 +250,38 @@ export function withAllow(config: Config, allow: Allow | undefined, sheets: Shee
   return { ...config, routing, allow }
 }
 
-/** The pick to send with a job: none for the routing's first model, which routes as before. */
-export function choiceToSend(op: Op, config: Config, choice: ModelChoice | undefined, sheets: Sheets = SHEETS): ModelChoice | undefined {
+/** The pick to send with a job: the person's pick as it is, even when it is the routing's first model (features/claude-
+ *  layer.clan item 13): with no pick a job goes on Auto, so an explicit default pick must stay explicit. None: no pick. */
+export function choiceToSend(_op: Op, _config: Config, choice: ModelChoice | undefined, _sheets: Sheets = SHEETS): ModelChoice | undefined {
   if (!choice) return undefined
-  const first = modelChoicesFor(op, config, sheets)[0]
-  return first && first.provider === choice.provider && first.model === choice.model && !first.members ? undefined : { provider: choice.provider, model: choice.model }
+  return { provider: choice.provider, model: choice.model }
+}
+
+// ── Auto: Dex picks the model (features/claude-layer.clan item 13) ──
+
+/** What a model menu holds: a model, or Auto. */
+export type ModelPickValue = ModelChoice | 'auto'
+
+/** The value a menu shows: the pick, else Auto where it is offered (undefined: the routed first model). */
+export function shownPick(value: ModelPickValue | undefined, auto: boolean): ModelPickValue | undefined {
+  if (value === 'auto') return auto ? 'auto' : undefined
+  return value ?? (auto ? 'auto' : undefined)
+}
+
+/** The ops Dex may pick the model for: the relay's AUTO_OPS. */
+export const AUTO_OPS: readonly Op[] = ['generate', 'frame', 'region_edit', 'clip']
+
+/** Whether a request can go on Auto: an Auto op, not an edit plan or one of its steps (their models are the plan's), and a
+ *  clip only with no mode or mode frames (a take, its refs or a window keep the rule's model). The relay has the last say. */
+export function autoEligible(op: Op, input: Pick<JobInput, 'mode' | 'editPlan' | 'planned'>): boolean {
+  if (!AUTO_OPS.includes(op) || input.editPlan || input.planned) return false
+  return op !== 'clip' || !input.mode || input.mode === 'frames'
+}
+
+/** Whether a menu offers Auto (and starts on it): an Auto op with two models or more to pick from, Claude on for the
+ *  agency, and the kill switch (config flags.autoModel) not off. */
+export function autoOffered(op: Op, config: Config, sheets: Sheets = SHEETS): boolean {
+  return AUTO_OPS.includes(op) && config.allow?.claude !== false && config.flags.autoModel !== false && modelChoicesFor(op, config, sheets).length >= 2
 }
 
 /** A model's menu name on any sheet ("Veo 3.1 Fast"), else its id. The provider may be a document's

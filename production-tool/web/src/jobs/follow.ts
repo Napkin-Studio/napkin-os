@@ -30,7 +30,7 @@
 import type { ClipQuality, Config, ModelChoice, Op, ProductionDocument } from '../contracts/types'
 import type { FollowItem, FollowRun, JobCtx } from '../doc/ui'
 import { describeFollow } from '../doc/describe'
-import { choiceToSend, modelChoicesFor, sameOption, type Sheets } from '../capabilities'
+import { autoOffered, choiceToSend, modelChoicesFor, sameOption, type Sheets } from '../capabilities'
 import { updateDoc } from '../doc/store'
 import { newId } from '../lib/ulid'
 import { jobsList, shotsOf } from '../model/selectors'
@@ -184,10 +184,13 @@ export function lastWorkedModel(d: ProductionDocument, op: Op, config: Config, s
   return first && { provider: first.provider, model: first.model }
 }
 
-/** What a run sends per step at the start: the last model that worked (none: the routed default). */
+/** What a run sends per step at the start: the last model that worked (none: the routed default). A step Auto is offered
+ *  for starts on Auto, with no model (features/claude-layer.clan item 13): the last that worked is not the person's pick.
+ *  A model picked in the update box is sent as picked. */
 function startModels(d: ProductionDocument, config: Config, sheets?: Sheets): NonNullable<FollowRun['models']> {
   const out: NonNullable<FollowRun['models']> = {}
   for (const op of ['frame', 'clip'] as const) {
+    if (autoOffered(op, config, sheets)) continue
     const send = choiceToSend(op, config, lastWorkedModel(d, op, config, sheets), sheets)
     if (send) out[op] = send
   }

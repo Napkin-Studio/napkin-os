@@ -14,7 +14,7 @@ from PIL import Image
 import formats
 from director.claude import ClaudeDirector
 from director.director import (BRAND_FREE_OPS, CALL_MAX_S, NO_OTHER_BRANDS, PREVIOUS_IS_NOT_A_COPY, Director,
-                               DirectorError, call_timeout, sheet_for, _add_line, _no_other_brands,
+                               DirectorError, call_seconds, sheet_for, _add_line, _no_other_brands,
                                _previous_is_not_a_copy, _within_budget)
 from director.model import AnthropicWire, ModelError, ModelPort
 from names import TAG, fit_tag, wire_tags
@@ -43,11 +43,12 @@ def test_the_sheet_dex_reads_is_its_op_and_that_ops_models_only():
     assert set(sheet_for("frame_edit", RUNWAY, {})["ops"]) == {"frame_edit", "frame", "region_edit"}
 
 
-def test_more_pictures_get_more_seconds_up_to_a_cap():
-    assert call_timeout(20, {"refs": refs(2)}) == 20
-    assert call_timeout(20, {"refs": refs(4)}) == 20
-    assert call_timeout(20, {"refs": refs(8)}) == 28
-    assert call_timeout(20, {"refs": refs(14)}) == 40 == CALL_MAX_S
+def test_a_call_gets_the_requests_room_up_to_a_cap():
+    """Since features/claude-layer.clan the seconds are the request's own deadline, not a count of pictures."""
+    assert call_seconds("generate", None) == 40 == CALL_MAX_S
+    assert call_seconds("generate", 52) == 40
+    assert call_seconds("generate", 30) == 24
+    assert call_seconds("shot_list", 52) == 45
 
 
 class Client:
@@ -84,13 +85,13 @@ def director(reply):
     return d, wire
 
 
-def test_a_long_call_runs_once_with_no_sdk_retry_and_a_short_one_as_before():
+def test_every_call_runs_once_with_no_sdk_retry_within_its_room():
     d, wire = director(GENERATE)
     d.run("generate", {"text": "a red coat", "ratio": "4:5"}, "runway")
-    d.run("generate", {"text": "a red coat", "ratio": "4:5", "refs": refs(14)}, "runway")
-    (short_opts, short_s), (long_opts, long_s) = wire.sent
-    assert short_s == 20 and "max_retries" not in short_opts
-    assert long_s == 40 and long_opts == {"max_retries": 0}
+    d.run("generate", {"text": "a red coat", "ratio": "4:5", "refs": refs(14)}, "runway", room_s=30)
+    (first_opts, first_s), (second_opts, second_s) = wire.sent
+    assert first_s == 40 and first_opts == {"max_retries": 0}
+    assert second_s == 24 and second_opts == {"max_retries": 0}
     assert d.port.timeout == 20  # the shared port is untouched
 
 

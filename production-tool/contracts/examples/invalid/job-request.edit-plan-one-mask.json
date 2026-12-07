@@ -1,0 +1,44 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000EP01",
+  "op": "region_edit",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_claudelayer01",
+  "purpose": "edit plan",
+  "node": {
+    "kind": "group",
+    "id": "job_01K7F00000000000000000EP01"
+  },
+  "parentIds": [],
+  "input": {
+    "image": {
+      "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "url": "https://cdn.napkin.test/out/sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "mime": "image/png"
+    },
+    "aspect": {
+      "w": 1344,
+      "h": 756
+    },
+    "editPlan": {
+      "step": "plan",
+      "masks": [
+        {
+          "n": 1,
+          "mask": {
+            "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "url": "https://cdn.napkin.test/in/sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "mime": "image/png"
+          },
+          "region": {
+            "x": 0.3,
+            "y": 0.2,
+            "w": 0.25,
+            "h": 0.3
+          },
+          "text": "a red wool scarf"
+        }
+      ]
+    }
+  }
+}

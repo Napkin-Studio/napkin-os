@@ -4,7 +4,9 @@
 //   base     the frame, or the latest Change whole frame / Upscale result, which replaces what came
 //            before (it was made from it)
 //   fill     a Fill area or Remove result, kept inside its mask (the mask as it was sent, carried in the
-//            step, so the stage and Apply cut it the same) only when "Keep everything outside the blue"
+//            step, so the stage and Apply cut it the same) only when "Keep everything outside the blue";
+//            an edit plan's one pass (a `whole` with keepOps, features/claude-layer.clan item 11) is a fill
+//            too: the whole-picture result pasted back only inside its masks' union, with a soft edge
 //   text     text layers, in front
 //   crop     the kept area, scaled back to the full size (the frame's ratio is kept)
 // A hidden layer is left out; hiding Frame leaves out only the original picture (fills and Change /
@@ -20,7 +22,7 @@ export type ResultOf = (e: Edit) => Pic | undefined
 export type Step =
   | { kind: 'base'; pic: Pic }
   /** `key`: the fill's id, for a raster cache; `ops`: its mask as it was sent. */
-  | { kind: 'fill'; pic: Pic; key: string; ops: MaskOp[]; keepOutside: boolean }
+  | { kind: 'fill'; pic: Pic; key: string; ops: MaskOp[]; keepOutside: boolean; feather?: true }
   | { kind: 'text'; text: string; x: number; y: number; size: number }
 
 export interface Plan { w: number; h: number; steps: Step[]; crop?: { x: number; y: number; w: number; h: number } }
@@ -33,7 +35,10 @@ export function plan(s: EditSession, frame: Pic, resultOf: ResultOf, opts: { tex
   for (const e of s.edits) {
     if (s.hidden.includes(e.id)) continue
     const pic = resultOf(e)
-    if ((e.kind === 'whole' || e.kind === 'upscale') && pic) {
+    if (e.kind === 'whole' && e.keepOps && pic) {
+      // An edit plan's one pass: only the masked areas change; every pixel outside is the picture's own.
+      steps.push({ kind: 'fill', pic, key: e.id, ops: e.keepOps, keepOutside: true, feather: true })
+    } else if ((e.kind === 'whole' || e.kind === 'upscale') && pic) {
       if (e.kind === 'upscale') ({ w, h } = pic)
       steps = [...steps.filter((x) => x.kind !== 'base' && x.kind !== 'fill'), { kind: 'base', pic }]
     } else if (e.kind === 'fill' && pic) steps.push({ kind: 'fill', pic, key: e.id, ops: e.ops ?? [], keepOutside: e.keepOutside })
@@ -73,9 +78,10 @@ export function applyProblem(s: EditSession, frame: Pic, resultOf: ResultOf): st
     if (s.hidden.includes(e.id) || (e.kind !== 'fill' && e.kind !== 'whole' && e.kind !== 'upscale')) continue
     const label = editLabel(e, s)
     if (!resultOf(e)) return `${label} has no result yet. Wait for it, or undo or hide it, then Apply.`
-    if (e.kind === 'fill' && e.keepOutside) {
+    const keep = e.kind === 'fill' && e.keepOutside ? e.ops : e.kind === 'whole' ? e.keepOps : undefined
+    if (keep) {
       const w = 256, h = Math.max(1, Math.round((256 * frame.h) / frame.w))
-      if (!bounds(rasterize(e.ops ?? [], w, h), w, h)) return `${label} has no area left to keep. Undo it and paint the area again.`
+      if (!bounds(rasterize(keep ?? [], w, h), w, h)) return `${label} has no area left to keep. Undo it and paint the area again.`
     }
   }
   if (untouched(sendPlan(s, frame, resultOf, 'apply').plan, frame)) {
@@ -112,7 +118,7 @@ export async function compose(p: Plan, image: (sha: string) => Promise<CanvasIma
       layer.width = p.w
       layer.height = p.h
       const lc = layer.getContext('2d')!
-      const m = raster(st.key, st.ops, p.w, p.h)
+      const m = st.feather ? feather(raster(st.key, st.ops, p.w, p.h), p.w, p.h) : raster(st.key, st.ops, p.w, p.h)
       const data = new ImageData(p.w, p.h)
       for (let i = 0; i < m.length; i++) data.data[i * 4 + 3] = m[i]
       lc.putImageData(data, 0, 0)
@@ -135,6 +141,32 @@ export async function compose(p: Plan, image: (sha: string) => Promise<CanvasIma
   out.width = p.w
   out.height = p.h
   out.getContext('2d')!.drawImage(c, p.crop.x * p.w, p.crop.y * p.h, p.crop.w * p.w, p.crop.h * p.h, 0, 0, p.w, p.h)
+  return out
+}
+
+/** The soft edge a one-pass paste-back is cut with (features/claude-layer.clan item 11): the mask blurred over about
+ *  0.6% of the picture's width, so the seam between the pass and the picture's own pixels does not show. Pure. */
+export function feather(m: Uint8Array, w: number, h: number, r = Math.max(1, Math.round(w * 0.006))): Uint8Array {
+  const tmp = new Float32Array(w * h)
+  const out = new Uint8Array(w * h)
+  const span = 2 * r + 1
+  // Two box passes (rows, then columns), clamped at the edges.
+  for (let y = 0; y < h; y++) {
+    let acc = 0
+    for (let k = -r; k <= r; k++) acc += m[y * w + Math.min(w - 1, Math.max(0, k))]
+    for (let x = 0; x < w; x++) {
+      tmp[y * w + x] = acc / span
+      acc += m[y * w + Math.min(w - 1, x + r + 1)] - m[y * w + Math.max(0, x - r)]
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0
+    for (let k = -r; k <= r; k++) acc += tmp[Math.min(h - 1, Math.max(0, k)) * w + x]
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = Math.round(acc / span)
+      acc += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]
+    }
+  }
   return out
 }
 
