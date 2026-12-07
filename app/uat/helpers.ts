@@ -27,6 +27,22 @@ export function measure(step: string, ms: number, budget?: number, extra: Record
 
 export const stamp = () => new Date().toISOString().slice(5, 16).replace(/[-:T]/g, '')
 
+/**
+ * Fill the password when the sign-in card shows one (a password server), from UAT_MOCK_PASSWORD
+ * (the mocks share one permanent password) or, for engineer@napkin, UAT_ADMIN_PASSWORD.
+ * Never prints a value. A card with a password field and no variable is a setup error.
+ */
+export async function fillPassword(page: Page, who?: string) {
+  const field = page.locator('input[name="password"]')
+  if (!(await field.isVisible())) return false
+  const name = who === 'engineer@napkin' ? 'UAT_ADMIN_PASSWORD' : 'UAT_MOCK_PASSWORD'
+  const secret = who === 'engineer@napkin' ? 'napkin-uat/uat-suite/admin-password' : 'napkin-uat/uat-suite/mock-password'
+  const value = process.env[name]
+  if (!value) throw new Error(`The sign-in card asks for a password, but ${name} is not set. scripts/uat-round reads it from the Secrets Manager secret ${secret}; when running by hand, export it first.`)
+  await field.fill(value)
+  return true
+}
+
 export async function signIn(page: Page, account: Mock) {
   if (!MOCKS.includes(account)) throw new Error(`not a UAT mock account: ${account}`)
   await page.goto('/')
@@ -34,6 +50,7 @@ export async function signIn(page: Page, account: Mock) {
   const box = page.getByPlaceholder('name@agency')
   await expect(box).toBeVisible({ timeout: 20_000 })
   await box.fill(account)
+  await fillPassword(page, account)
   await page.getByRole('button', { name: 'Sign in' }).click()
   // The beta notice is accepted for mock accounts (owner, 2026-11-12).
   const notice = page.getByRole('button', { name: 'I understand' })

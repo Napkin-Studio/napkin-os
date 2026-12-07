@@ -224,12 +224,13 @@ struct NewPasswordBody {
 }
 
 fn signed_in(identity: &crate::tenant::Identity, account: crate::auth::Account) -> Response {
-    let crate::tenant::Mode::Accounts { sessions, .. } = &identity.mode else {
+    let crate::tenant::Mode::Accounts { sessions, provider } = &identity.mode else {
         return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
     };
+    // marked when a password proved it: a password server takes no other cookie
     let cookie = identity.cookie(
         crate::auth::SESSION_COOKIE,
-        &sessions.issue(&account),
+        &sessions.issue(&account, provider.uses_passwords()),
         crate::auth::SESSION_SECS,
     );
     let mut r = Json(serde_json::json!({ "ok": true, "user": account })).into_response();
@@ -268,26 +269,48 @@ async fn sign_in(
         return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
     };
     let name = b.sign_in_name();
-    let out = provider.sign_in(&name, &b.password).await;
+    let account = name.trim().to_ascii_lowercase();
+    let ip = crate::auth::client_ip(&headers);
+    let blank = b.password.is_empty();
     // Every attempt, with where it came from: under the roster nothing else
     // proves who signed in, so this log is how a misuse would be traced.
-    let outcome = match &out {
+    // Never the password.
+    let log = |outcome: &str| {
+        tracing::info!(
+            target: "napkin_web::sign_in",
+            account = %account,
+            ip = %ip,
+            outcome,
+            "sign-in"
+        );
+    };
+    let limiter = provider.limiter();
+    if limiter.is_some_and(|l| l.blocked(&account, &ip)) {
+        log("too many");
+        return refused(StatusCode::TOO_MANY_REQUESTS, crate::auth::TOO_MANY);
+    }
+    let out = provider.sign_in(&name, &b.password, &ip).await;
+    log(match &out {
         crate::auth::SignIn::Done(_) => "signed in",
+        crate::auth::SignIn::NewPassword { .. } if blank => "claim asked",
         crate::auth::SignIn::NewPassword { .. } => "new password asked",
         crate::auth::SignIn::Refused(_) => "refused",
-    };
-    tracing::info!(
-        target: "napkin_web::sign_in",
-        account = %name.trim().to_ascii_lowercase(),
-        ip = %crate::auth::client_ip(&headers),
-        outcome,
-        "sign-in"
-    );
+    });
+    // refused tries count (a blank one that reaches the password step is not
+    // refused); one that goes through clears this account's from this address
+    if let Some(l) = limiter {
+        match &out {
+            crate::auth::SignIn::Done(_) => l.succeeded(&account, &ip),
+            crate::auth::SignIn::NewPassword { .. } => {}
+            crate::auth::SignIn::Refused(_) => l.failed(&account, &ip),
+        }
+    }
     answer(&identity, out)
 }
 
 async fn new_password(
     Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    headers: header::HeaderMap,
     Json(b): Json<NewPasswordBody>,
 ) -> Response {
     let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
@@ -296,9 +319,14 @@ async fn new_password(
     if !provider.uses_passwords() {
         return refused(StatusCode::NOT_FOUND, "this studio has no passwords");
     }
+    // a claim closed here records the address, as the sign-in log names it
+    let ip = crate::auth::client_ip(&headers);
     let out = provider
-        .new_password(&b.username, &b.session, &b.password)
+        .new_password(&b.username, &b.session, &b.password, &ip)
         .await;
+    if let (crate::auth::SignIn::Done(a), Some(l)) = (&out, provider.limiter()) {
+        l.succeeded(&a.username, &ip);
+    }
     answer(&identity, out)
 }
 

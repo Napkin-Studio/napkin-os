@@ -224,6 +224,7 @@ suite_terraform() {
   local cache="${XDG_CACHE_HOME:-$HOME/.cache}/napkin-check"
   mkdir -p "$cache/tf-plugins"
   deploy_paths_lint &&
+  bash infra/scripts/create-users.sh --self-test &&  # the claim derivation still matches napkin-web's vector
   ( cd infra && terraform fmt -check -recursive ) &&
   for env in staging hackathon; do
     ( cd "infra/envs/$env" && export TF_DATA_DIR="$cache/tfdata-$env" TF_PLUGIN_CACHE_DIR="$cache/tf-plugins" &&

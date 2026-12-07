@@ -9,7 +9,12 @@
 import type { AgencyAdminRow, CodeExport, NewBasicAgency, DraftPatch, Removed, WordmarkTaken } from './agencies/model'
 import type { PersonRow } from './model'
 
-export interface PeopleList { people: PersonRow[]; agencies: AgencyAdminRow[] }
+export interface PeopleList {
+  people: PersonRow[]
+  agencies: AgencyAdminRow[]
+  /** True when the server uses passwords: then a new person needs a temporary password, and claims show. */
+  passwords?: boolean
+}
 
 /** What the page asks the server; a test hands it a fake. */
 export interface PeopleApi {
@@ -17,6 +22,8 @@ export interface PeopleApi {
   add(body: { name: string; agency: string; username?: string }): Promise<PersonRow>
   rename(id: string, name: string): Promise<PersonRow>
   remove(id: string): Promise<PersonRow>
+  /** Close a person's open blank-password claim (POST /api/admin/people/{id}/close-claim); answers the person. */
+  closeClaim(id: string): Promise<PersonRow>
   /** Every agency, in code and basic, with its draft (GET /api/admin/agencies). */
   agencies(): Promise<AgencyAdminRow[]>
   /** A basic agency, made as a draft; its id is made from the name and fixed (POST /api/admin/agencies). */
@@ -72,6 +79,7 @@ export const httpPeopleApi: PeopleApi = {
   add: body => call('POST', '/admin/people', body),
   rename: (id, name) => call('PATCH', `/admin/people/${encodeURIComponent(id)}`, { name }),
   remove: id => call('DELETE', `/admin/people/${encodeURIComponent(id)}`),
+  closeClaim: id => call('POST', `/admin/people/${encodeURIComponent(id)}/close-claim`),
   agencies: async () => {
     const d = await call<AgencyAdminRow[] | { agencies: AgencyAdminRow[] }>('GET', '/admin/agencies')
     return Array.isArray(d) ? d : d.agencies
