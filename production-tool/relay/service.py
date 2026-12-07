@@ -56,6 +56,7 @@ import cutdowns
 import delayer
 import docread
 import editplan
+import layercompose
 import layerread
 import pictures
 import sizeplan
@@ -447,6 +448,8 @@ class Relay:
         self.cutter = cutter if cutter is not None else cutdowns.make(director)
         # The size planner (sizeplan.py; features/art-director.clan): the same port, or the rules without one.
         self.planner = planner if planner is not None else sizeplan.make(director)
+        # The layer bytes a relayout reads, kept while the Lambda is warm (layercompose.AssetCache; owner 2026-12-07).
+        self.layer_bytes = layercompose.AssetCache(layercompose.LAYER_CACHE_MB * 1024 * 1024)
         self.config = lambda: with_defaults(config())
         self.who = who
         self.contracts = contracts or Contracts()
@@ -2472,11 +2475,20 @@ class Relay:
         if any(not sha or self._held_key(tenant, sha) is None for sha in wanted):
             return self._fail(saved, "invalid_input", RELAYOUT_NOT_OURS, paid=False, refund=True)
 
-        def open_asset(sha: str) -> bytes:
+        def load(sha: str) -> bytes:
             data = self.blobs.get(self._held_key(tenant, sha) or "")
             if data is None:
                 raise ValueError("a layer is gone")
             return data
+
+        def open_asset(sha: str) -> bytes:  # every sha here is one the agency holds (checked above)
+            return self.layer_bytes.get(sha, load)
+        # The layers not yet in the cache are fetched together (a cold container read 6-8 PNGs one after another).
+        cold = [sha for sha in dict.fromkeys(wanted) if not self.layer_bytes.has(sha)]
+        if len(cold) > 1:
+            import concurrent.futures as cf
+            with cf.ThreadPoolExecutor(max_workers=min(8, len(cold)), thread_name_prefix="layer-fetch") as pool:
+                list(pool.map(lambda sha: self._prefetch_layer(sha, load), cold))
         try:
             out_w, out_h = formats.preview_size(inp["delivery"], rz.get("previewMaxPx"))
             plate, png, drawn = relayout.render(stack, placed, inp["delivery"], (out_w, out_h), open_asset,
@@ -2491,6 +2503,13 @@ class Relay:
         result = {"method": "relayout", "crop": {"x": 0, "y": 0, "w": ms["w"], "h": ms["h"]},
                   "previewPx": {"width": out_w, "height": out_h}, "layers": drawn, "plate": self._keep_png(saved, plate, out_w, out_h)}
         return self._finish(saved, "completed", outputs=[out], kind="generated", paid=False, resize=result)
+
+    def _prefetch_layer(self, sha: str, load) -> None:
+        """One layer into the cache before the render; a failure is left for the render to meet and report."""
+        try:
+            self.layer_bytes.get(sha, load)
+        except Exception:
+            pass
 
     def _run_cutdown_plan(self, job: dict) -> dict:
         """Dex's plan of a film's cutdowns and shapes (cutdowns.py; features/campaign-formats.clan): the beats

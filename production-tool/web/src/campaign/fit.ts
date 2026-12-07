@@ -11,6 +11,8 @@ import { extendFits, extendSteps, EXTEND_STEPS_MAX, rowFracs } from './rules'
 
 /** The most extreme shape a Redraw (Gemini) reaches, as a ratio either way (resizeSelection.ts MAX_RATIO is this). */
 export const REDRAW_MAX_RATIO = 8
+/** A shape a hair past 8:1 (728x90 is 8.09:1) is still redrawn: the relay draws at 8:1 and crops the ~1% left over. */
+export const REDRAW_RATIO_SLACK = 1.02
 /** A redraw puts the master whole inside the shape; the product must then show at least this share of the shape's long side. */
 const PRODUCT_MIN_SHARE = 0.08
 
@@ -61,7 +63,7 @@ export function fitFor(master: Aspect, target: Aspect, boxes: readonly ProtectBo
   if (!available.has('extend')) out.extend = { ok: false, why: 'Extend is off for your agency.' }
   else if (!extendFits(master, target)) out.extend = { ok: false, why: `${shape} is too far from this picture's shape to extend: it takes ${extendSteps(master, target)} steps and Extend makes at most ${EXTEND_STEPS_MAX}.` }
   if (!available.has('regenerate')) out.regenerate = { ok: false, why: 'Redraw is off for your agency.' }
-  else if (Math.max(target.w / target.h, target.h / target.w) > REDRAW_MAX_RATIO) out.regenerate = { ok: false, why: `${shape} is past the ${REDRAW_MAX_RATIO}:1 a redraw reaches.` }
+  else if (Math.max(target.w / target.h, target.h / target.w) > REDRAW_MAX_RATIO * REDRAW_RATIO_SLACK) out.regenerate = { ok: false, why: `${shape} is past the ${REDRAW_MAX_RATIO}:1 a redraw reaches.` }
   else if (product) {
     // The master laid whole in the shape, as large as it goes: how much of the shape's long side the product is.
     const k = Math.min(target.w / master.w, target.h / master.h)

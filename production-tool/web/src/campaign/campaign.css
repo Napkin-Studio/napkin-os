@@ -346,3 +346,7 @@
 .cf-planwarn p { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .cf-planwarnacts { display: flex; gap: 8px; justify-content: flex-end; }
 .cf-planon { color: var(--ink2); }
+/* A relaid size composed in this browser while the relay makes its file (make.browserPreview, SizeCompose.tsx). */
+.cb-composed { position: absolute; inset: 0; pointer-events: none; }
+.cb-compose { display: block; width: 100%; height: 100%; }
+.artdir-thumb .cb-composed .cb-tl { text-shadow: none; }

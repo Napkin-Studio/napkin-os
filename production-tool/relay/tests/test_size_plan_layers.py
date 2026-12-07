@@ -54,7 +54,7 @@ def test_claude_reads_the_layers_and_picks_per_size_and_the_relay_settles_the_re
     _, job = h.post_job(token, op="resize", expect=200, **layered_input(h, sizes))
     assert job["state"] == "completed", job.get("error")
     call = port.calls[0]
-    assert "Re-lay or redraw" in call["system"] and job["director"]["promptVersion"] == "size_plan.v5"
+    assert "Re-lay or redraw" in call["system"] and job["director"]["promptVersion"] == "size_plan.v6"
     sent = call["payload"]["layers"]
     assert [x["layer"] for x in sent] == [x["id"] for x in STACK["layers"]] and all("asset" not in x for x in sent)
     head = sent[2]
@@ -68,8 +68,10 @@ def test_claude_reads_the_layers_and_picks_per_size_and_the_relay_settles_the_re
     r = bill["relayout"]
     assert set(r["layers"]) == {L.format("0PK"), L.format("0HD"), L.format("0SM")}  # no background, nothing not the stack's
     pk = r["layers"][L.format("0PK")]["box"]
-    # The carton keeps its own shape (400:616), as tall as the box (900 px of the 1000), centred in it.
-    assert pk["h"] == 900 and abs(pk["w"] / pk["h"] - 400 / 616) < 0.001 and abs(pk["x"] + pk["w"] / 2 - 3000) < 0.01
+    # The carton keeps its own shape (400:616), as tall as the box (900 px of the 1000); the master's frame cuts it on the
+    # right (its box reaches 1080 of 1080), so it is moved onto the size's right edge (size_plan.v6) and the words say so.
+    assert pk["h"] == 900 and abs(pk["w"] / pk["h"] - 400 / 616) < 0.001 and abs(pk["x"] + pk["w"] - 4000) < 0.01
+    assert "The carton is cut by the master's frame, so it stays on the right edge of this size." in bill["words"]
     assert r["background"] == {"method": "regenerate", "scene": "The counter runs the full width."}
     # The small print, placed tiny on a 50 m billboard, is flagged by the rule though Claude did not, and said so.
     assert r["small"] == [L.format("0SM")] and "too small to read on this size" in bill["words"]
@@ -84,7 +86,8 @@ def test_claudes_own_flag_is_kept_and_not_said_twice():
     s0["relayout"]["small"] = [L.format("0HD"), L.format("0PK"), L.format("0SM")]  # a product is never lettering
     plan, said = sizeplan.settle_relayout(a_size(1, **BILLBOARD), s0["relayout"], STACK,
                                           {"regenerate": ["gemini_image3_pro"]}, s0["words"])
-    assert plan["small"] == [L.format("0HD"), L.format("0SM")] and said == []
+    # the small print is not said twice; the only sentence is the carton kept on the edge the frame cut (size_plan.v6)
+    assert plan["small"] == [L.format("0HD"), L.format("0SM")] and not any("too small" in x for x in said)
 
 
 def test_a_background_the_agency_cannot_run_falls_back_and_hidden_layers_are_never_flagged():
@@ -93,7 +96,8 @@ def test_a_background_the_agency_cannot_run_falls_back_and_hidden_layers_are_nev
     plan, _ = sizeplan.settle_relayout(size, ans, STACK, {"regenerate": ["gemini_image3_pro"]}, "")
     assert plan["background"]["method"] == "regenerate"  # no extend model: the redraw
     plan, _ = sizeplan.settle_relayout(size, ans, STACK, {}, "")
-    assert plan["background"] == {"method": "cover"} and plan["layers"] == {L.format("0SM"): {"hidden": True}}
+    assert plan["background"] == {"method": "cover"} and plan["layers"][L.format("0SM")] == {"hidden": True}
+    assert set(plan["layers"]) == {L.format("0SM"), L.format("0PK")}  # the carton, cut on the right, kept on that edge
     assert L.format("0SM") not in plan.get("small", [])
 
 
@@ -126,7 +130,11 @@ def test_with_claude_off_the_rules_re_lay_every_layered_size():
     plan = {p["sizeId"]: p for p in job["sizePlan"]["sizes"]}
     for i in (1, 2):
         p = plan[a_size(i)["sizeId"]]
-        assert p["method"] == "relayout" and p["relayout"]["layers"] == {} and p["relayout"]["background"] == {"method": "cover"}
+        # The rule's contain-fit, but the carton the master's frame cuts on the right is kept on the size's right edge.
+        assert p["method"] == "relayout" and set(p["relayout"]["layers"]) == {L.format("0PK")}
+        box = p["relayout"]["layers"][L.format("0PK")]["box"]
+        assert abs(box["x"] + box["w"] - a_size(i, **(BILLBOARD if i == 1 else STORY))["delivery"]["width"]) < 0.01
+        assert p["relayout"]["background"] == {"method": "cover"}
         assert "model" not in p and p["words"].startswith("Re-laid from the master's layers")
     # The rule's contain-fit leaves the small print unreadable on the billboard and the story: flagged, said.
     assert plan[a_size(1)["sizeId"]]["relayout"]["small"] == [L.format("0SM")]
@@ -163,7 +171,9 @@ def test_without_a_stack_relayout_is_never_planned():
     assert p["method"] == "regenerate" and "relayout" not in p and "layers" not in port.calls[0]["payload"]
 
 
-def test_v4_stays_bundled_for_a_rollback():
+def test_v4_and_v5_stay_bundled_for_a_rollback():
     planner = sizeplan.SizePlanner(FakePort(), prompt_version="size_plan.v4")
     assert planner.prompt_version == "size_plan.v4" and "Re-lay or redraw" not in planner.system
-    assert sizeplan.PROMPT_VERSION == "size_plan.v5"
+    v5 = sizeplan.SizePlanner(FakePort(), prompt_version="size_plan.v5")
+    assert "Re-lay or redraw" in v5.system and "Layers cut by the frame" not in v5.system
+    assert sizeplan.PROMPT_VERSION == "size_plan.v6"

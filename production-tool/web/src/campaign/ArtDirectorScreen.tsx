@@ -28,10 +28,12 @@ import { zoomCrop } from './crop'
 import { fullPlan } from './delivery'
 import { exportSizes } from './exportZip'
 import { formatById, LANES, shortName, sizeWords } from './formats'
-import { adjustCrop, changeMethod, channelOfSize, hideLayerOnSize, isEdited, isSuggestion, placeLayersOnSize, redoSize, redoWithWords, resetSizeToPlan, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type CampaignDeps } from './make'
+import { adjustCrop, browserPreview, changeMethod, channelOfSize, hideLayerOnSize, isEdited, isSuggestion, placeLayersOnSize, plansHolding, redoSize, redoWithWords, resetSizeToPlan, sendSize, setLocked, setProtect, sizeSeconds, sizesOf, staleSizes, updateSizes, upscaleForDelivery, type BrowserPreview, type CampaignDeps } from './make'
 import { advanceMasterSplit, masterSplitState, type MasterSplitDeps } from './masterLayers'
 import { MasterLayers } from './MasterLayersSection'
-import { masterStack, placedMoves, stackFresh } from './relayout'
+import { masterStack, placedMoves, stackFresh, type MasterStack } from './relayout'
+import { currentMasterAsset } from './master'
+import { SizeCompose } from './SizeCompose'
 import { SizeLayerOne, SizeLayersPanel, SizeLayerStage } from './SizeLayers'
 import { availableMethods, METHOD_WORD, methodModels, methodWords, modelLabel, PAID, updateWords, type MethodModel } from './rules'
 import { BoothBox } from '../ui/booth/BoothParts'
@@ -42,7 +44,7 @@ import { TypeEditor } from './TypeEditor'
 import { filmWords } from './film'
 import { sizeFileName } from './sizeWords'
 import { Tile } from './SizeTile'
-import { filtered, isLive, STATUS, stageBox, tileName, type Filter } from './artDirector'
+import { filtered, isLive, STATUS, stageBox, tileName, UPDATING, type Filter } from './artDirector'
 import { SendTray, type TrayOpen } from './SendTray'
 import { PlannerChoice } from './PlannerChoice'
 import { defaultPlanner, PLANNER_LABEL, rememberPlanner } from './planner'
@@ -51,14 +53,18 @@ import './campaign.css'
 
 const LOCAL_PERSON: PersonRef = 'human:p_local'
 
-function Thumb({ size, on, onPick }: { size: Size; on: boolean; onPick(): void }) {
+function Thumb({ size, set, on, onPick, preview, ms }: { size: Size; set: FormatSet; on: boolean; onPick(): void; preview: BrowserPreview | null; ms?: MasterStack }) {
   const url = useBlobUrl(size.media === 'image' ? size.asset : undefined)
   const b = miniBox(size, 56, 120)
   const f = formatById(size.format.format_id)
+  // A relaid size laid out again shows its preview composed here (make.browserPreview), not the old picture dimmed.
+  const composed = !!preview && !!ms
+  const cls = composed && size.status === 'making' ? 'updating' : size.status ?? 'notmade'
   return (
-    <button type="button" className={`artdir-thumb ${on ? 'on' : ''} ${size.status ?? 'notmade'}`} style={{ width: b.w, height: b.h }} onClick={onPick}
+    <button type="button" className={`artdir-thumb ${on ? 'on' : ''} ${cls}`} style={{ width: b.w, height: b.h }} onClick={onPick}
       aria-label={f ? shortName(f.format) : size.format.format_id} aria-current={on ? 'true' : undefined}>
       {url ? <img src={url} alt="" draggable={false} /> : size.media === 'video' ? <span className="artcard-film">▶</span> : null}
+      {composed && <SizeCompose ms={ms} size={size} set={set} w={b.w} h={b.h} />}
       <i className={`artcard-dot ${size.status === 'ready' ? 'ok' : size.status === 'look' ? 'look' : size.status === 'making' ? 'run' : 'none'}`} />
     </button>
   )
@@ -113,6 +119,11 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
     if (splitState.kind === 'reading') void advanceMasterSplit(splitDeps, set.id).catch(() => undefined)
   })
   const staleIds = useMemo(() => new Set(stale.map((s) => s.id)), [stale])
+  // Relaid sizes composed in this browser (owner, 2026-12-07): laid out again at once while the relay makes the file, and
+  // the ones out of date by the master's layers alone as Update sizes will lay them (they stay out of date).
+  const masterNow = currentMasterAsset(doc, canvas.elements(), set) ?? set.master.asset
+  const previewOf = (z: Size) => (failedNow(z) ? null : browserPreview(doc, set, z, layered, { stale: staleIds.has(z.id), now: masterNow, layers: layersOn }))
+  const holding = plansHolding(doc, canvas.elements(), set, stale, layersOn)
   const masterUrl = useBlobUrl(set.master.asset)
   const failedNow = (z: Size) => !!z.job_id && (services.runner.liveInfo(z.job_id)?.state ?? doc.jobs[z.job_id]?.state) === 'failed'
   const counts = boardCounts(sizes, failedNow)
@@ -218,14 +229,16 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const staleEdited = stale.filter(isEdited)
   const staleRemake = stale.filter((s) => !isEdited(s))
   const keptWords = staleEdited.length ? ` · ${staleEdited.length} edited by hand ${staleEdited.length === 1 ? 'stays' : 'stay'} as ${staleEdited.length === 1 ? 'it is' : 'they are'}` : ''
+  // A relaid size out of date by the master's layers alone keeps its plan: laid out again, free, never planned again.
+  const trayWords = (s: Size) => holding.has(s.id) ? { words: `${METHOD_WORD.relayout} · its plan kept`, paid: false } : updateWords(s, !!layered, models)
   const update = () => {
-    const paid = staleRemake.filter((s) => updateWords(s, !!layered, models).paid)
+    const paid = staleRemake.filter((s) => trayWords(s).paid)
     const go2 = (only?: string[]) => void updateSizes(deps, set.id, by, only, { available: availableMethods(models), layers: layersOn }).then((n) => say(`Updating ${n} ${n === 1 ? 'size' : 'sizes'}${keptWords}`))
     if (!paid.length) return go2()
     setTray({
       who: 'wren', title: 'Update sizes',
-      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), ...updateWords(s, !!layered, models) })),
-      note: `Locked sizes stay as they are. An unticked size stays out of date.${staleEdited.length ? ' Sizes edited by hand stay as they are.' : ''}${layered ? ' The master has layers: the planner may re-lay a size from them instead of redrawing it, and keeps what you placed.' : ''}`,
+      rows: staleRemake.map((s) => ({ id: s.id, name: tileName(s), ...trayWords(s) })),
+      note: `Locked sizes stay as they are. An unticked size stays out of date.${staleEdited.length ? ' Sizes edited by hand stay as they are.' : ''}${layered && staleRemake.some((s) => !holding.has(s.id)) ? ' The master has layers: the planner may re-lay a size from them instead of redrawing it, and keeps what you placed.' : ''}${staleRemake.some((s) => holding.has(s.id)) ? ' A size whose plan is kept is laid out again from the layers, free.' : ''}`,
       send: async (ids) => go2(ids),
     })
   }
@@ -249,7 +262,8 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const live = cur?.job_id ? services.runner.liveInfo(cur.job_id)?.state ?? job?.state : undefined
   const failed = live === 'failed'
   const status = !cur ? undefined : failed ? 'failed' : (cur.status === 'ready' || cur.status === 'look') && staleIds.has(cur.id) ? 'stale' : cur.status
-  const statusWord = status === 'failed' ? 'Failed' : status ? STATUS[status] : 'Not made'
+  const curPreview = cur ? previewOf(cur) : null
+  const statusWord = status === 'failed' ? 'Failed' : status === 'making' && curPreview && cur?.asset ? UPDATING : status ? STATUS[status] : 'Not made'
   const box = cur ? stageBox(cur, room) : { w: 0, h: 0 }
   const checks = cur ? Object.entries(cur.checks ?? {}).filter(([, c]) => c && (c.result === 'flag' || c.result === 'unverified')) : []
   const adjustingNow = adjusting && cur && adjusting.id === cur.id ? adjusting : null
@@ -330,7 +344,8 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
             {list.length > 1 && <button type="button" className="artdir-arrow prev" aria-label="Previous size" onClick={() => step(-1)}>‹</button>}
             {cur ? (
               <div className="artdir-pic" style={{ width: box.w, height: box.h }}>
-                <Tile bare size={cur} set={set} box={{ x: 0, y: 0, w: box.w, h: box.h }} masterUrl={masterUrl} safe={safe} stale={staleIds.has(cur.id)} zoom={1}
+                <Tile key={cur.id} bare size={cur} set={set} box={{ x: 0, y: 0, w: box.w, h: box.h }} masterUrl={masterUrl} safe={safe} stale={staleIds.has(cur.id)} zoom={1}
+                  preview={curPreview} ms={layered}
                   picked={false} flagsOpen={false} adjusting={adjustingNow?.crop ?? null} typing={typing === cur.id}
                   onPick={() => setView('size')}
                   onAdjust={(crop) => setAdjusting(crop ? { id: cur.id, crop } : null)}
@@ -359,7 +374,7 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
             {groups.map((g) => (
               <div key={g.channel} className="artdir-sgroup">
                 <span className="artdir-slabel">{g.label}</span>
-                <div className="artdir-sthumbs">{g.sizes.map((s) => <Thumb key={s.id} size={s} on={s.id === cur?.id} onPick={() => go(s.id)} />)}</div>
+                <div className="artdir-sthumbs">{g.sizes.map((s) => <Thumb key={s.id} size={s} set={set} on={s.id === cur?.id} onPick={() => go(s.id)} preview={previewOf(s)} ms={layered} />)}</div>
               </div>
             ))}
           </div>
@@ -517,7 +532,11 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                 <div className="bsec">
                   <h4>Out of date</h4>
                   <p>{layered && stale.every((z) => z.status === 'stale')
-                    ? `${stale.length} ${stale.length === 1 ? 'size was' : 'sizes were'} made before the master's layers changed: Update sizes plans ${stale.length === 1 ? 'it' : 'them'} again from its layers.`
+                    ? stale.every((z) => holding.has(z.id))
+                      ? `${stale.length} ${stale.length === 1 ? 'size was' : 'sizes were'} made before the master's layers changed: Update sizes lays ${stale.length === 1 ? 'it' : 'them'} out again from its layers, with ${stale.length === 1 ? 'its plan' : 'their plans'}, free.`
+                      : stale.some((z) => holding.has(z.id))
+                        ? `${stale.length} sizes were made before the master's layers changed: Update sizes lays out again the ${stale.filter((z) => holding.has(z.id)).length} whose plans still hold, free, and plans the rest again from its layers.`
+                        : `${stale.length} ${stale.length === 1 ? 'size was' : 'sizes were'} made before the master's layers changed: Update sizes plans ${stale.length === 1 ? 'it' : 'them'} again from its layers.`
                     : `${stale.length} ${stale.length === 1 ? 'size was' : 'sizes were'} made from an earlier master.`}</p>
                   {staleRemake.length > 0 && <div className="artdir-acts"><button type="button" className="btn sm primary" onClick={update}>Update sizes</button></div>}
                   {staleEdited.length > 0 && (

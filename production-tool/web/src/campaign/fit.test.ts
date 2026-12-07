@@ -48,6 +48,10 @@ describe('what holds', () => {
     expect(fit.product).toBe('none')
     expect(fit.say).toBeUndefined()
   })
+  it('a 728x90 leaderboard (8.09:1) is still redrawn: the relay draws at 8:1 and crops the rest', () => {
+    expect(fitFor({ w: 1365, h: 768 }, { w: 728, h: 90 }, [], ALL).methods.regenerate.ok).toBe(true)
+    expect(fitFor({ w: 1365, h: 768 }, { w: 970, h: 90 }, [], ALL).methods.regenerate.ok).toBe(false)
+  })
   it('a redraw past 8:1 is not offered; a product too small to read is not offered either', () => {
     expect(fitFor(MASTER_45, { w: 10, h: 1 }, [can], ALL).methods.regenerate.ok).toBe(false)
     const tiny = fitFor({ w: 4000, h: 3000 }, { w: 9, h: 16 }, [{ ...can, x: 0, y: 0, w: 60, h: 60 }], ALL)

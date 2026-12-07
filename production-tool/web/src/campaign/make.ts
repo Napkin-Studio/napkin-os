@@ -37,7 +37,8 @@ import { checksFor, flagged } from './checks'
 import { lookOf } from './look'
 import { brandKit, layersFor, layoutPanel, panelCrop } from './layout'
 import { splitThenPlan } from './masterLayers'
-import { layeredStack, masterStack, personHidden, personPlaced, placementFromPlan, redrawsBackground, resetToPlan, wireStack } from './relayout'
+import { layeredStack, masterStack, personHidden, personPlaced, placementFromPlan, redrawsBackground, resetToPlan, wireStack, type MasterStack } from './relayout'
+import { purposeOf } from '../model/purpose'
 
 export const FRAME_PAD = 32
 export const FRAME_TOP = 48
@@ -264,6 +265,7 @@ export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _b
   const set = d.format_sets[setId]
   const size = d.sizes[sizeId]
   if (!set || !size || size.media !== 'image' || !['crop', 'layout', 'extend', 'regenerate', 'relayout'].includes(size.method)) return null
+  layersOnly.delete(sizeId)
   // A relaid size is composed again from the layers, unless it was edited by hand and only its type changed: then, as for
   // any method, its type is drawn again on the edited plate.
   if (size.method === 'relayout' && !(opts.retype && size.edited && size.plate)) return sendRelayout(deps, set, size)
@@ -301,6 +303,8 @@ async function sendRelayout(deps: SendDeps, set: FormatSet, size: Size): Promise
   const bg = size.plan?.method === 'relayout' ? size.plan.relayout?.background : undefined
   const back = ms.layers.find((l) => l.kind === 'background')
   const jobId = newUlidId('job')
+  const paidFirst = redrawsBackground(bg) && !!back && !placed?.background
+  if (!paidFirst) composing.set(size.id, jobId)
   await systemUpdate(deps.doc, (x) => {
     const s = x.sizes[size.id]
     if (!s) return
@@ -310,7 +314,7 @@ async function sendRelayout(deps: SendDeps, set: FormatSet, size: Size): Promise
   }, 'sync')
   const shape = { aspect: { w: size.delivery.width, h: size.delivery.height }, delivery: size.delivery, ...(size.safe_area ? { safeArea: size.safe_area } : {}) }
   const purpose = { for: 'size' as const, setId: set.id, sizeId: size.id }
-  if (redrawsBackground(bg) && back && !placed?.background) {
+  if (paidFirst) {
     const model = size.plan?.model
     const provider = model ? resizeProviderOf(model) : undefined
     await deps.runner.submit('resize', {
@@ -433,6 +437,7 @@ export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly
       for (const st of chunk) {
         const s = x.sizes[st.id]
         if (!s) continue
+        layersOnly.delete(st.id)
         s.job_id = jobs[i]
         s.status = 'making'
       }
@@ -678,6 +683,38 @@ export async function landSize(store: DocumentStore, job: Job, ctx: Extract<JobC
   return landed
 }
 
+// ── Update sizes without planning again (owner, 2026-12-07) ───────────────────────────────────────────────────────
+// A layer of the master ticked off or on, or Set as type, changes what is drawn on each relaid size, not the master
+// picture the planner read: the plans still hold. Update sizes lays those sizes out again from the layers with their own
+// plans (free, no planner call), the redrawn background they have kept; a size whose master changed, or that has no plan,
+// or whose What must stay changed since, is planned again as before. Which sizes went out of date by the layers alone is
+// known in this browser (masterLayers.staleRelaid marks them); after a reload they are planned again, as before.
+
+const layersOnly = new Set<string>()
+
+/** These relaid sizes went out of date by a change to the master's layers alone (masterLayers.staleRelaid). */
+export function staleByLayers(ids: Iterable<string>) {
+  for (const id of ids) layersOnly.add(id)
+}
+
+/** An out-of-date relaid size whose plan still holds: made out of date by the master's layers alone, from the master the
+ *  set has now, with its plan's placements of the master's stack, and nothing paid to draw (its redrawn background, when
+ *  the plan asks for one, already its own). Update sizes lays it out again without planning. */
+export function planHolds(d: ProductionDocument, set: FormatSet, s: Size, now: Sha256 | undefined, layers: boolean): boolean {
+  if (s.media !== 'image' || s.method !== 'relayout' || s.locked || !layersOnly.has(s.id)) return false
+  if (!now || s.from_asset !== now || set.master.asset !== now) return false
+  const ms = layeredStack(d, set, layers)
+  const plan = s.plan?.method === 'relayout' ? s.plan.relayout : undefined
+  if (!ms || !plan || s.placed?.stack_id !== ms.stack.id) return false
+  return !(redrawsBackground(plan.background) && !s.placed.background && ms.layers.some((l) => l.kind === 'background'))
+}
+
+/** Of these out-of-date sizes, the ones whose plans still hold (planHolds), by id. */
+export function plansHolding(d: ProductionDocument, els: readonly CanvasElement[], set: FormatSet, sizes: readonly Size[], layers: boolean): Set<string> {
+  const now = currentMasterAsset(d, els, set) ?? set.master.asset
+  return new Set(sizes.filter((s) => planHolds(d, set, s, now, layers)).map((s) => s.id))
+}
+
 /** Sizes that are out of date: their master changed (and they are not locked), or they were marked stale. */
 export function staleSizes(d: ProductionDocument, els: readonly CanvasElement[], setId: string): Size[] {
   const set = d.format_sets[setId]
@@ -700,6 +737,8 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
   // `only`: the sizes the person left ticked in the tray; the rest stay out of date.
   const stale = staleSizes(d, els, setId).filter((s) => (!only || only.includes(s.id)) && (opts.withEdited || !isEdited(s)))
   if (!stale.length) return 0
+  // Relaid sizes out of date by the master's layers alone keep their plans: laid out again, never planned again.
+  const holds = new Set(stale.filter((s) => planHolds(d, set, s, now, !!opts.layers)).map((s) => s.id))
   let dims = { w: set.master.w!, h: set.master.h! }
   const a = now ? d.assets[now] : undefined
   if (a?.w && a?.h) dims = { w: a.w, h: a.h }
@@ -718,6 +757,10 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
     for (const st of stale) {
       const s = x.sizes[st.id]
       if (!s) continue
+      if (holds.has(st.id)) {
+        s.status = 'making'
+        continue
+      }
       const row = formatById(s.format.format_id)
       if (s.crop_by !== 'person' || !s.crop || s.crop.x + s.crop.w > dims.w + 0.5 || s.crop.y + s.crop.h > dims.h + 0.5) {
         const fr = row ? rowFracs({ format: row.format }) : undefined
@@ -732,8 +775,9 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
   // The new master goes up once before the sizes fan out (QA 2026-11-17: one of eight failed with
   // UnidentifiedImageError while the others raced to upload it; jobs/assets.ts also shares an upload on the way).
   if (now) await assetRef(deps.relay, now, deps.doc.get()).catch(() => undefined)
+  for (const id of holds) void sendSize(deps, setId, id, by).catch((e) => console.warn('the size was not sent', e))
   // A new master: each size is planned again from it (slice C), then made.
-  await planThenSend(deps, setId, stale.map((s) => s.id), by, opts.available, opts.layers)
+  await planThenSend(deps, setId, stale.filter((s) => !holds.has(s.id)).map((s) => s.id), by, opts.available, opts.layers)
   return stale.length
 }
 
@@ -771,6 +815,7 @@ export async function setProtect(deps: CampaignDeps, setId: string, protect: { b
       } else if (s.asset) {
         s.status = 'stale'
         stale.push(s.id)
+        layersOnly.delete(s.id) // the planner reads What must stay: a relaid size is planned again
       }
       s.checks = checksFor(s, set, x)
     }
@@ -797,6 +842,38 @@ export async function adjustCrop(deps: CampaignDeps, sizeId: string, crop: PxBox
   await sendSize(deps, size.set_id, sizeId, by)
 }
 
+// ── A relaid size shown at once, composed in this browser (owner, 2026-12-07) ────────────────────────────────────────
+// A relaid size is the master's layers drawn as it places them, then its type: the browser holds the layers and the same
+// compositor (layers/compose.ts, held to the relay's layercompose.py), so a hide, a show, a move or Reset to plan shows at
+// once, composed here, while the relay makes the real file; its picture replaces the preview when it lands. The type is
+// the relay's (typeset.py): the preview lays it with the browser's own type overlay (TypeOverlay, as Edit type does), the
+// same layout the relay is sent. A size waiting on its plan, or on a paid background redraw, is not previewed: the
+// browser cannot draw what is not decided or not made yet.
+
+/** The compose job each relaid size was last sent (this browser): a size naming it is being laid out from the layers. */
+const composing = new Map<string, string>()
+
+export type BrowserPreview = 'updating' | 'stale'
+
+/** What the browser shows for a relaid size: 'updating', composed here while the relay lays it out (the relay's picture
+ *  replaces it); 'stale', out of date by the master's layers alone, composed here as Update sizes will lay it (it stays
+ *  out of date); else null, its own picture. `ms`: the set's layered master stack (none: never previewed). */
+export function browserPreview(d: ProductionDocument, set: FormatSet, s: Size, ms: MasterStack | undefined, opts: { stale?: boolean; now?: Sha256; layers?: boolean } = {}): BrowserPreview | null {
+  if (!ms || s.media !== 'image' || s.method !== 'relayout' || isEdited(s)) return null
+  if (s.placed && s.placed.stack_id !== ms.stack.id) return null
+  const bg = s.plan?.method === 'relayout' ? s.plan.relayout?.background : undefined
+  if (redrawsBackground(bg) && !s.placed?.background && ms.layers.some((l) => l.kind === 'background')) return null
+  if (s.status === 'making') {
+    if (!s.job_id) return null
+    if (composing.get(s.id) === s.job_id) return 'updating'
+    // Sent before this browser knew (a reload), or just placed and about to be sent (the size names its last job).
+    const j = d.jobs?.[s.job_id]
+    return j && purposeOf(j)?.for === 'size' ? 'updating' : null
+  }
+  if (opts.stale && !s.locked && planHolds(d, set, s, opts.now ?? set.master.asset, opts.layers ?? true)) return 'stale'
+  return null
+}
+
 // ── Layers on a relaid size (features/delayering.clan, phase 2c): the person's placements ──────────────────────────
 // Each is one undo step on Size.placed (by: person), then the size is composed again from the layers, free.
 
@@ -811,7 +888,8 @@ async function editPlaced(deps: SendDeps, sizeId: string, edit: (prev: Placement
     if (!s) return
     s.placed = edit(s.placed, ms.stack.id, s.plan?.relayout)
     s.checks = checksFor(s, set, x)
-    s.status = 'making' // composed again at once (sendSize names the job): never shown ready with its old picture
+    // Laid out again at once: the browser composes the new placement (browserPreview) until the relay's picture lands.
+    s.status = 'making'
   }, action)
   return sendSize(deps, size.set_id, sizeId)
 }

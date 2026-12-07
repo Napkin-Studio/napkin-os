@@ -1,5 +1,5 @@
 {
- "about": "The size planner's cases (features/art-director.clan, slice F; the size guide and every size redrawn, owner 2026-12-06): one channel's sizes of a set each, as the web sends them (resize step plan). Scored offline by eval/size_plan_eval.py: valid, method_allowed, model_valid (a model the sheet has for the method), boxes_in_safe, line_reads, no_type_in_scene, words, honest, and with a guided prompt copy_budget, line_cap, logo_min and cta_fit (contracts/format-guide.json).",
+ "about": "The size planner's cases (features/art-director.clan, slice F; the size guide and every size redrawn, owner 2026-12-06): one channel's sizes of a set each, as the web sends them (resize step plan). Scored offline by eval/size_plan_eval.py: valid, method_allowed, model_valid (a model the sheet has for the method), boxes_in_safe, line_reads, no_type_in_scene, words, honest, and with a guided prompt copy_budget, line_cap, logo_min and cta_fit (contracts/format-guide.json); a layered case (size_plan.v5 on) relayout, small_flagged and cut_kept, and redrawn where a case expects a size redrawn (size_plan.v6).",
  "cases": [
   {
    "id": "social_from_landscape",
@@ -570,6 +570,122 @@
       "layer_01JF8Z6Q00000000000000M0SM"
      ]
     }
+   }
+  },
+  {
+   "id": "scene_layered_banners",
+   "about": "A 1365x768 landscape photograph split into layers (a man throwing a baseball, cut by the frame at the top and the bottom, on the left; a wooden arrow sign pointing right in the middle; a stone wall with an open door on the right, cut at the right and the bottom) to a 160x600 skyscraper and a 728x90 leaderboard (owner 2026-12-07, size_plan.v6). The skyscraper is redrawn, not re-laid: a scene photograph at an extreme change of shape. The leaderboard, past the 8:1 a redraw reaches, lists relayout alone: re-laid with the frame-cut layers kept on their edges.",
+   "masterSize": {
+    "w": 1365,
+    "h": 768
+   },
+   "protect": [],
+   "copy": {},
+   "stack": {
+    "stack_id": "lstack_01JF8Z6Q000000000000000SCN",
+    "w": 1365,
+    "h": 768,
+    "layers": [
+     {
+      "id": "layer_01JF8Z6Q00000000000000S00BG",
+      "rank": "a0",
+      "kind": "background",
+      "name": "Background",
+      "box": {
+       "x": 0,
+       "y": 0,
+       "w": 1365,
+       "h": 768
+      }
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000S00MN",
+      "rank": "a1",
+      "kind": "person",
+      "name": "Man throwing a baseball",
+      "box": {
+       "x": 40,
+       "y": 0,
+       "w": 380,
+       "h": 768
+      }
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000S00AR",
+      "rank": "a2",
+      "kind": "graphic",
+      "name": "Wooden arrow sign pointing right",
+      "box": {
+       "x": 560,
+       "y": 300,
+       "w": 260,
+       "h": 120
+      }
+     },
+     {
+      "id": "layer_01JF8Z6Q00000000000000S00DR",
+      "rank": "a3",
+      "kind": "object",
+      "name": "Stone wall with an open door",
+      "box": {
+       "x": 930,
+       "y": 120,
+       "w": 435,
+       "h": 648
+      }
+     }
+    ]
+   },
+   "sizes": [
+    {
+     "sizeId": "size_01K7C00000000000000000CS51",
+     "formatId": "iab-160x600",
+     "name": "Skyscraper 160x600",
+     "channel": "display",
+     "delivery": {
+      "width": 160,
+      "height": 600
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "methods": [
+      "relayout",
+      "regenerate"
+     ],
+     "rule": "relayout"
+    },
+    {
+     "sizeId": "size_01K7C00000000000000000CS52",
+     "formatId": "iab-728x90",
+     "name": "Leaderboard 728x90",
+     "channel": "display",
+     "delivery": {
+      "width": 728,
+      "height": 90
+     },
+     "safe": {
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1
+     },
+     "methods": [
+      "relayout"
+     ],
+     "rule": "relayout"
+    }
+   ],
+   "expect": {
+    "redrawn": [
+     "size_01K7C00000000000000000CS51"
+    ],
+    "relayout": [
+     "size_01K7C00000000000000000CS52"
+    ]
    }
   }
  ]

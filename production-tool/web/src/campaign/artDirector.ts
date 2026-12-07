@@ -22,6 +22,8 @@ export function tileName(s: Size): string {
 }
 
 export const STATUS: Record<NonNullable<Size['status']>, string> = { making: 'Making…', ready: 'Ready', look: 'Needs a look', stale: 'Out of date' }
+/** A relaid size laid out again, its preview composed in this browser while the relay makes the file. */
+export const UPDATING = 'Updating…'
 
 
 export const tagOf = (e: CanvasElement) => e.customData as { kind?: string; id?: string } | undefined
