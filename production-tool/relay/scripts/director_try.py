@@ -85,8 +85,7 @@ def write_step(director: ClaudeDirector, effort: str) -> dict:
     import writer
     from eval.skye_eval import request
     case = json.loads((RELAY / "eval" / "skye_cases.json").read_text())["cases"][0]
-    out = call_with(writer.make(director).write, {"op": "write", "jobId": "try_write", "input": {"write": request(case, "draft")}},
-                    effort=effort)
+    out = call_with(writer.make(director).write, request(case, "draft"), effort=effort)  # request() is the whole job
     return {"usage": out.get("_usage"), "writes": len(out.get("writes") or [])}
 
 
