@@ -16,13 +16,14 @@ dependencies = [
     "pypdf>=5.0",
     # brand_build: render a brand book page to cut a logo drawn as vectors out of it (licence reviewed: licences/policy.toml clarification)
     "pypdfium2==5.14.0",
+    # the engine the image carries (server/Dockerfile: engine/territory, engine/visuals) reads YAML at import: visuals.safety's packs and
+    # visuals.style (Ideation's Make pictures; tests/test_image_imports.py)
+    "pyyaml>=6",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8",
-    # only scripts/repair_sources.py reads YAML; napkin/ never imports it
-    "pyyaml>=6",
 ]
 
 [tool.uv]
