@@ -21,6 +21,7 @@ import { memoryStorage } from '../projects/storage'
 import { MockRelay } from '../relay/mock'
 import { addFrame, addShots, MAYA, seedStages, SHA, wasm } from '../test/model'
 import type { EditSession } from '../stages/imageEditor/edits'
+import type { Frame, ProductionDocument } from '../contracts/types'
 import { ImageEditor } from '../stages/ImageEditor'
 import { ingestSplit } from './model'
 import type { DelayerResult } from './types'
@@ -39,7 +40,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(session?: (frameId: string) => EditSession, configChoice: ConfigChoice = 'live') {
+async function open(session?: (frameId: string) => EditSession, configChoice: ConfigChoice = 'live', seed?: (d: ProductionDocument, v1: Frame) => Frame) {
   const storage = memoryStorage()
   const index = new ProjectIndex(storage, () => new Date('2026-10-15T10:00:00Z'))
   const app = new SnapshotStore<AppUi>({ ...initialAppUi(), configChoice, providerChoice: 'runway', me: ME }, null)
@@ -51,8 +52,9 @@ async function open(session?: (frameId: string) => EditSession, configChoice: Co
   let ids = { shots: [] as string[], frame: '' }
   await systemUpdate(services.doc, (d) => {
     const shots = addShots(d, 3, { camera: { size: 'insert' } })
-    const f = addFrame(d, shots[1], SHA('a'), { pick: true })
+    let f = addFrame(d, shots[1], SHA('a'), { pick: true })
     d.assets[SHA('a')] = { ...d.assets[SHA('a')], w: 1080, h: 1350 }
+    if (seed) f = seed(d, f)
     ids = { shots: shots.map((s) => s.id), frame: f.id }
   })
   await services.doc.flush()
@@ -124,7 +126,13 @@ describe('after a split', () => {
     expect(names.length).toBe((job.layers as DelayerResult).layers.length)
     expect(rows.at(-1)!.querySelector('.lyr-kind')!.textContent).toBe('Background')
     expect(rows.at(-1)!.querySelector('.lyr-guess')!.getAttribute('title')).toBe('Hidden areas are a guess')
-    expect(el.querySelector('.lyr-applyline')!.textContent).toBe(`Apply as v2 · keeps ${names.length} layers`)
+    // The text edit is drawn over the layers on Apply: they would no longer match the picture, so they stay behind.
+    expect(el.querySelector('.lyr-applyline')!.textContent).toBe('Apply as v2 · the layers stay behind: your edits change the picture over them')
+  })
+  it('with the split alone (layer rows only), Apply keeps the layers', async () => {
+    const { el } = await open((id) => ({ ...split(id), edits: split(id).edits.filter((e) => e.kind === 'split') }), 'allon')
+    const n = el.querySelectorAll('.lyr-row').length
+    expect(el.querySelector('.lyr-applyline')!.textContent).toBe(`Apply as v2 · keeps ${n} layers`)
   })
   it('a row\'s eye, lock and rename are Edits rows with their undo', async () => {
     const { el, services, ids } = await open(split, 'allon')
@@ -161,5 +169,39 @@ describe('after a split', () => {
     // The lettering hides, and its words are a text layer now.
     expect(byLabel(el, `Show ${name}`)).toBeTruthy()
     expect(el.querySelectorAll('.ie-text').length).toBe(2)
+  })
+})
+
+// UAT 2026-12-07: v3, made by Apply after pixel edits on a layered v2, has no stack of its own: it says its layers were left
+// behind, and Split again opens the split's send tray, never "keeps 13 layers".
+describe('a version whose layers were left behind', () => {
+  const leftBehind = (d: ProductionDocument, v1: Frame): Frame => {
+    let n = 0
+    const maps = ingestSplit(job.layers as DelayerResult, { of: { kind: 'frame', id: v1.id }, jobId: 'job_01M96F582X6CHMK6N9HQE0GB3Y', newId: (p) => `${p}_01M96F582X6CHMK6N9HQE1G${String(++n).padStart(3, '0')}` })
+    d.layer_stacks = maps.layer_stacks
+    d.stack_layers = maps.stack_layers
+    v1.stack_id = Object.keys(maps.layer_stacks)[0]
+    const shot = d.shots[v1.shot_id!]
+    const v2 = addFrame(d, shot, SHA('b'), { pick: true, parent: v1 })
+    v2.kind = 'edited'
+    d.assets[SHA('b')] = { ...d.assets[SHA('b')], w: 1080, h: 1350 }
+    return v2
+  }
+  it('says so with Split again, which opens the split tray; no layers are listed or claimed', async () => {
+    const { el } = await open(undefined, 'allon', leftBehind)
+    const note = el.querySelector('.lyr-left')!
+    expect(note.textContent).toBe('Layers were left behind because the picture changed · Split again')
+    expect(el.querySelectorAll('.lyr-row')).toHaveLength(0)
+    expect(el.textContent).not.toMatch(/keeps \d+ layers/)
+    act(() => byText(note as HTMLElement, 'Split again')!.click())
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)) })
+    const tray = document.querySelector('[role="dialog"]')!
+    expect(tray.textContent).toContain('What the Retouch agent will send to split the picture into layers')
+    expect(tray.textContent).toContain('v2')
+    expect(el.textContent).toContain('Layers were left behind because the picture changed: split v2 again to work in layers.')
+  })
+  it('a version that kept its layers says nothing of the kind', async () => {
+    const { el } = await open(undefined, 'allon', (d, v1) => { const v2 = leftBehind(d, v1); v2.stack_id = v1.stack_id; return v2 })
+    expect(el.querySelector('.lyr-left')).toBeNull()
   })
 })

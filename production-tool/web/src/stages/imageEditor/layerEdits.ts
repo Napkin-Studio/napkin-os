@@ -7,6 +7,7 @@
 import { frontFirst, layersOf, moveTo, normaliseAngle } from '../../layers/model'
 import type { LayerBox, LayerMaps, LayerStack, StackLayer } from '../../layers/types'
 import { addEdit, type Edit, type EditSession, type LayerOp, type LayerPatch } from './edits'
+import type { Plan } from './compose'
 
 export interface Working {
   maps: LayerMaps
@@ -220,6 +221,32 @@ export function typeEditFor(l: StackLayer, stack: { w: number; h: number }): { t
     y: Math.min(0.98, Math.max(0, l.box.y / stack.h)),
     size: Math.min(0.3, Math.max(0.02, (l.box.h / stack.h / lines) * 0.8)),
   }
+}
+
+/** What Apply does with the picture's layers (UAT 2026-12-07: a picture split into layers, then changed with Make N changes
+ *  and applied, came back as v3 with the edits in its picture and v2's 13 layers as its stack, and the next Apply said it
+ *  kept them). The layers become the new version's own stack only when the picture saved is the layers alone: layer rows
+ *  only (moves, hides, renames, merges, Fill behind, Regenerate this layer). A fill, a plan's change, Change whole picture,
+ *  Upscale, text or a crop changes the picture over them, so they no longer match it and stay behind. undefined: no layers. */
+export function layersFate(applied: Plan | undefined, working: Working | undefined): 'keep' | 'left' | undefined {
+  if (!working || !applied) return undefined
+  return applied.steps.length === 1 && applied.steps[0].kind === 'layers' && !applied.crop ? 'keep' : 'left'
+}
+
+/** What a version made by Apply whose layers stayed behind says, before "Split again". */
+export const LEFT_BEHIND = 'Layers were left behind because the picture changed'
+
+/** "Apply as v3 · the layers stay behind": the Apply line when the edits change the picture over the layers. */
+export function leftLine(next: number): string {
+  return `Apply as v${next} · the layers stay behind: your edits change the picture over them`
+}
+
+/** A version whose layers were left behind by its Apply: an edit with no stack of its own, made from a version that had
+ *  one. Its picture is not its parent's layers, so it has none until the person splits it again. */
+export function layersLeftBehind(doc: { frames: Record<string, { parent_id?: string; stack_id?: string; kind?: string }> }, frameId?: string): boolean {
+  const f = frameId ? doc.frames[frameId] : undefined
+  if (!f || f.kind !== 'edited' || f.stack_id || !f.parent_id) return false
+  return !!doc.frames[f.parent_id]?.stack_id
 }
 
 /** "Apply as v3 · keeps 9 layers". */

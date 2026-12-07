@@ -99,8 +99,14 @@
 .ie-elist li { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 4px; border: 1px solid var(--line-soft); border-radius: var(--r-pill); background: var(--card); font-size: 12px; }
 .ie-elist li.on { border-color: var(--tool); background: var(--tool-soft); color: var(--tool-ink); font-weight: 500; }
 .ie-ebody { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; font: inherit; padding: 3px 4px 3px 6px; cursor: pointer; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A row never runs past the Booth's edge (UAT 2026-12-07: "Step 1 · Mask 1: …" rows overflowed it at 1440): the row
+   is at most the list's width, its words shrink and end in an ellipsis (the whole label is the row's title). */
+.ie-elist li { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.ie-elist .ie-ebody { min-width: 0; flex: 0 1 auto; }
+.ie-elabel, .ie-mwords { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ie-elist .ie-n, .ie-elist .ie-ok, .ie-elist .ie-run, .ie-elist .ie-bad, .ie-elist .ie-wait { flex-shrink: 0; }
 .ie-n { color: var(--ink3); }
-.ie-undo { width: 28px; height: 28px; border: 0; border-radius: var(--r-pill); background: var(--soft-2); color: var(--ink); cursor: pointer; }
+.ie-undo { width: 28px; height: 28px; border: 0; border-radius: var(--r-pill); background: var(--soft-2); color: var(--ink); cursor: pointer; flex-shrink: 0; }
 .ie-elist li.on .ie-undo { background: var(--card); }
 .ie-elist li.ie-next { border-style: dashed; border-color: var(--line); color: var(--ink2); padding: 6px 12px; background: transparent; }
 .ie-elist li.ie-hasjob { flex-wrap: wrap; }
@@ -175,6 +181,9 @@
 .ie-vfoot { margin-top: 4px; padding: 8px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--ink2); display: flex; flex-direction: column; gap: 6px; }
 .ie-vacts { display: flex; gap: 6px; }
 .float.ie-tray { width: 360px; max-width: calc(100vw - 32px); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+/* The model (or method) line wraps beside Cancel and Send, never cut off. */
+.ie-tray .tray-model { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.ie-tray .tray-foot .btn { flex-shrink: 0; }
 .ie-tray-rows { margin: 0; padding: 0 0 0 4px; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
 
 @media (max-width: 760px) {

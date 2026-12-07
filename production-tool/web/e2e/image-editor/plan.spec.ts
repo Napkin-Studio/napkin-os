@@ -80,3 +80,30 @@ test('a removal marked with another worded mask goes in the plan, one pass when 
   await expect.poll(async () => (await editRows(page)).join('\n'), { timeout: 20_000 }).toContain('Plan · one pass on')
   await expect.poll(async () => (await editRows(page)).filter((r) => r.includes('One pass:') && r.includes('ready')).length, { timeout: 30_000 }).toBe(1)
 })
+
+// UAT 2026-12-07: step rows with long words ran past the Booth's edge at 1440. Each row stays inside the Edits section, its
+// words cut with an ellipsis (the whole label is its title), at the laptop and desktop widths.
+for (const width of [1280, 1440]) {
+  test(`step rows with long words stay inside the Booth at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+    await openEditor(page, { mockDelay: 300 })
+    await page.keyboard.press('b')
+    await page.locator('.ie-actseg').getByRole('button', { name: 'Fill area', exact: true }).click()
+    await maskWithWords(page, [0.15, 0.3], [0.35, 0.3], 'A tall cream gable-top oat milk carton, slightly turned, with the same green band and lettering as before')
+    await page.locator('.ie-strip').getByRole('button', { name: 'New mask' }).click()
+    await maskWithWords(page, [0.6, 0.7], [0.8, 0.7], 'Repaint this whole area so it clearly changes: a sprig of golden oat stalks lying across the cream panel')
+    await page.locator('.ie-action').getByRole('button', { name: 'Make 2 changes' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Make 2 changes' }).click()
+    await expect.poll(async () => (await editRows(page)).filter((r) => /Step \d · Mask \d/.test(r) && r.includes('ready')).length, { timeout: 40_000 }).toBe(2)
+    const box = (await page.locator('.ie-edits').boundingBox())!
+    for (const li of await page.locator('.ie-elist > li').all()) {
+      const b = (await li.boundingBox())!
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 1)
+    }
+    const step = page.locator('.ie-elist > li', { hasText: 'Step 1 · Mask 1' })
+    await expect(step.locator('.ie-ebody')).toHaveAttribute('title', /A tall cream gable-top oat milk carton/)
+    const undo = (await step.locator('.ie-undo').boundingBox())!
+    expect(undo.x + undo.width).toBeLessThanOrEqual(box.x + box.width + 1) // its undo is on the row, not past the edge
+    await page.locator('.ie-edits').screenshot({ path: test.info().outputPath(`edits-${width}.png`) })
+  })
+}

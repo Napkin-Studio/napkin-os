@@ -8,9 +8,12 @@ import { ingestSplit } from '../../layers/model'
 import type { DelayerResult, StackLayer } from '../../layers/types'
 import { EMPTY, editCount, editLabel, editsForFrame, layersOf as editLayers, undoEdit, undoLast, type EditSession } from './edits'
 import {
-  alignPatch, applyRows, confirmWords, gestureOp, gesturePatch, keepsLine, layerBelow, layerRow, MAX_VARIANTS, panelOrder, pickVariant,
-  reorderPatch, rowLabel, setAsTypePatch, setAsTypeProblem, typeEditFor, withVariant, wordsToConfirm, workingLayers,
+  alignPatch, applyRows, confirmWords, gestureOp, gesturePatch, keepsLine, layerBelow, layerRow, layersFate, layersLeftBehind, LEFT_BEHIND,
+  leftLine, MAX_VARIANTS, panelOrder, pickVariant, reorderPatch, rowLabel, setAsTypePatch, setAsTypeProblem, typeEditFor, withVariant,
+  wordsToConfirm, workingLayers,
 } from './layerEdits'
+import { sendPlan, type Pic } from './compose'
+import { drawPlan } from '../../layers/compose'
 
 let n = 0
 const ids = (p: string) => `${p}_${String(++n).padStart(26, '0')}`
@@ -189,5 +192,64 @@ describe('Set as type needs a person to confirm the words', () => {
   })
   it('the Apply line says what it keeps', () => {
     expect(keepsLine(3, 9)).toBe('Apply as v3 · keeps 9 layers')
+  })
+})
+
+// UAT 2026-12-07: a picture split into 13 layers, changed with Make N changes and applied, came back as v3 with the edits in
+// its picture and v2's layers as its stack ("Apply as v4 · keeps 13 layers"). The layers go with the new version only when
+// the picture saved is the layers alone; a pixel change over them leaves them behind, said with Split again.
+describe('what Apply does with the layers', () => {
+  const frame: Pic = { sha: `sha256:${'a'.repeat(64)}`, w: 1080, h: 1350 }
+  const filled: Pic = { sha: `sha256:${'f'.repeat(64)}`, w: 1080, h: 1350 }
+  const stroke = { t: 'brush' as const, mode: 'add' as const, r: 0.03, soft: 0.2, pts: [{ x: 0.5, y: 0.5 }] }
+  const applied = (s: EditSession) => {
+    const w = workingLayers(s, {})!
+    const p = sendPlan(s, frame, (e) => (e.kind === 'fill' || e.kind === 'whole' ? filled : undefined), 'apply', { steps: drawPlan(w.stack, w.layers, frame) }).plan
+    return { w, p }
+  }
+  it('layer rows only (a move, a hide): the layers are the new version\'s own stack', () => {
+    const base = withSplit()
+    const l = workingLayers(base, {})!.layers.at(-1)!
+    const moved = layerRow(base, { op: 'move', label: 'Moved it', patch: { [l.id]: { box: { ...l.box, x: l.box.x + 10 } } } }, 'r1')
+    const hidden = layerRow(moved, { op: 'hide', label: 'Hid it', patch: { [l.id]: { visible: false } } }, 'r2')
+    const { w, p } = applied(hidden)
+    expect(layersFate(p, w)).toBe('keep')
+    expect(keepsLine(3, w.layers.length)).toBe(`Apply as v3 · keeps ${w.layers.length} layers`)
+  })
+  it('a region edit (a fill, a plan\'s step) over them: the layers stay behind, never said as kept', () => {
+    const base = withSplit()
+    const s: EditSession = { ...base, edits: [...base.edits, { id: 'm1', kind: 'mask', name: 'Mask 1', ops: [stroke] },
+      { id: 'f1', kind: 'fill', maskId: 'm1', jobId: 'job_2', words: 'oat stalk', ops: [stroke], keepOutside: true }] } as EditSession
+    const { w, p } = applied(s)
+    expect(layersFate(p, w)).toBe('left')
+    expect(leftLine(3)).toBe('Apply as v3 · the layers stay behind: your edits change the picture over them')
+    expect(leftLine(3)).not.toMatch(/keeps/)
+  })
+  it('text or a crop over them leaves them behind too; Change whole picture replaces them', () => {
+    const base = withSplit()
+    const text = applied({ ...base, edits: [...base.edits, { id: 't1', kind: 'text', text: 'Hi', x: 0.1, y: 0.1, size: 0.05 }] })
+    expect(layersFate(text.p, text.w)).toBe('left')
+    const crop = applied({ ...base, edits: [...base.edits, { id: 'c1', kind: 'crop', x: 0, y: 0, w: 540, h: 675 }] } as EditSession)
+    expect(layersFate(crop.p, crop.w)).toBe('left')
+    const whole = applied({ ...base, edits: [...base.edits, { id: 'w1', kind: 'whole', jobId: 'job_3', words: 'at night' }] } as EditSession)
+    expect(layersFate(whole.p, whole.w)).toBe('left')
+  })
+  it('no layers: nothing to say', () => {
+    expect(layersFate(undefined, undefined)).toBeUndefined()
+  })
+  it('a version made from a layered one with no stack of its own says its layers were left behind', () => {
+    const frames = {
+      v2: { kind: 'edited', stack_id: 'stack_1' },
+      v3: { kind: 'edited', parent_id: 'v2' },
+      v4: { kind: 'edited', parent_id: 'v2', stack_id: 'stack_2' },
+      v5: { kind: 'edited', parent_id: 'v3' },
+      g: { kind: 'generated', parent_id: 'v2' },
+    }
+    expect(layersLeftBehind({ frames }, 'v3')).toBe(true)
+    expect(layersLeftBehind({ frames }, 'v4')).toBe(false) // it kept them
+    expect(layersLeftBehind({ frames }, 'v5')).toBe(false) // its parent had none
+    expect(layersLeftBehind({ frames }, 'g')).toBe(false)
+    expect(layersLeftBehind({ frames }, undefined)).toBe(false)
+    expect(LEFT_BEHIND).toBe('Layers were left behind because the picture changed')
   })
 })

@@ -71,7 +71,7 @@ import { LayersPanel, type PanelLayer } from '../layers/LayersPanel'
 import { alphaFrom, LayerScene, type AlphaGrid, type Moved } from '../layers/LayerStage'
 import { clippedTo, footprint, layersCanvas, merged, onWhite, png } from '../layers/pixels'
 import type { StackLayer } from '../layers/types'
-import { alignPatch, confirmWords as confirmedWords, gestureOp, gesturePatch, keepsLine, layerBelow, layerRow, panelOrder, pickVariant, reorderPatch, rowLabel, setAsTypePatch, typeEditFor, workingLayers } from './imageEditor/layerEdits'
+import { alignPatch, confirmWords as confirmedWords, gestureOp, gesturePatch, keepsLine, layerBelow, LEFT_BEHIND, layersFate, layersLeftBehind, leftLine, layerRow, panelOrder, pickVariant, reorderPatch, rowLabel, setAsTypePatch, typeEditFor, workingLayers } from './imageEditor/layerEdits'
 import { DEFAULT_LAYERS, ingestFor, MAX_LAYERS, MIN_LAYERS, readInput, splitInput, splitMove } from './imageEditor/layerJobs'
 import { LayerBooth, LayersPicked, type LayerAct, type LayerBoothActions } from './imageEditor/LayerBooth'
 import { addRef, logoFromLayer } from './imageEditor/layerRefs'
@@ -808,13 +808,13 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     const applied = sendPlan(session, framePic, resultOf, 'apply', planLayers).plan
     const c = await compose(applied, image)
     const blob = await toPng(c)
-    // The layers are kept as the new version's own stack while they are still its base (no Change or Upscale replaced
-    // them); composed_from only when nothing else is drawn over them.
-    const keeps = working && applied.steps.some((x) => x.kind === 'layers')
-    const alone = keeps && applied.steps.length === 1 && !applied.crop
+    // The layers are kept as the new version's own stack only when the picture saved is the layers alone (layer rows
+    // only, layerEdits.layersFate); a fill, a change, text or a crop over them leaves them behind, never carried as if
+    // they still matched the picture (UAT 2026-12-07). The new version then says so, with Split again.
+    const keeps = layersFate(applied, working) === 'keep'
     const out = {
       sha: await putBlob(blob), bytes: blob.size, w: c.width, h: c.height, edits: editsForFrame(session),
-      ...(keeps && working ? { stack: { maps: working.maps, stackId: working.stackId, layers: working.layers, ...(alone ? { composedFrom: composedFrom(working.layers) } : {}) } } : {}),
+      ...(keeps && working ? { stack: { maps: working.maps, stackId: working.stackId, layers: working.layers, composedFrom: composedFrom(working.layers) } } : {}),
     }
     // A frame: v(n+1) of the shot. A canvas picture: v(n+1) in place, its name following (one undo step each).
     // A size: v(n+1) is its plate now, and its type is laid again on it (free); no other size changes.
@@ -968,9 +968,14 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   const maskTool = MASK_TOOLS.includes(activeTool)
   const tip = TOOLS.find((t) => t.id === activeTool)!
   const applyWords = applyLine(n, version, applyLeftOut)
-  // "Apply as v3 · keeps 9 layers": while the layers are still the picture's base.
+  // "Apply as v3 · keeps 9 layers" when Apply would save the layers alone; when the edits change the picture over them,
+  // that the layers stay behind (layerEdits.layersFate, as apply decides).
   const nextVersion = Math.max(version, frames.at(-1)?.version ?? 0) + 1
-  const keeps = working && shownPlan?.steps.some((x) => x.kind === 'layers') ? keepsLine(nextVersion, working.layers.length) : undefined
+  const fate = n && working && framePic ? layersFate(sendPlan(session, framePic, resultOf, 'apply', planLayers).plan, working) : undefined
+  const keeps = fate === 'keep' && working ? keepsLine(nextVersion, working.layers.length) : fate === 'left' ? leftLine(nextVersion) : undefined
+  // A version whose Apply left its layers behind (its picture changed over them): said, with Split again.
+  const leftBehind = layersOn && !working && layersLeftBehind(doc, current?.id)
+  const splitAgain = () => { setAct('layers'); setTray('split') }
   const panelLayers: PanelLayer[] = working ? panelOrder(working.layers).map((l) => ({
     id: l.id, name: l.name, kind: l.kind, asset: l.asset, visible: l.visible, locked: l.locked, ...(l.guessed ? { guessed: true } : {}), ...(l.text?.as_type ? { asType: true } : {}),
   })) : []
@@ -1233,6 +1238,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
               <div className={`ie-action lyr-split ${working ? 'on' : ''}`}>
                 <b>Split this picture into layers</b>
                 {working && <span className="faint" role="status">{working.origin === 'split' ? `Split into ${working.layers.length} layers.` : `v${version} keeps ${working.layers.length} layers.`} Pick one on the picture with Select (V), or in Layers.</span>}
+                {leftBehind && <span className="faint" role="status">{LEFT_BEHIND}: split v{version} again to work in layers.</span>}
                 <label className="faint" htmlFor="lyr-words">Which parts? (optional)</label>
                 <textarea id="lyr-words" className="textarea" rows={2} maxLength={1000} placeholder="Which parts? e.g. the bottle, the headline, the logo" value={splitWords}
                   disabled={!framePic || running} onChange={(e) => setSplitWords(e.target.value)} />
@@ -1246,7 +1252,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                   <span className="faint">layers</span>
                   <span className="spacer" />
                   <button ref={splitBtn} type="button" className="btn sm dark" disabled={!framePic || running} onClick={() => setTray('split')}
-                    title="The model lifts each part off onto its own layer and fills the background behind them">{working ? 'Split again' : 'Split'}</button>
+                    title="The model lifts each part off onto its own layer and fills the background behind them">{working || leftBehind ? 'Split again' : 'Split'}</button>
                 </div>
               </div>
             )}
@@ -1258,6 +1264,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
             <h4>Edits · not applied yet</h4>
             <span className="faint ie-editsub">Nothing is sent until you run an action. v{version} is never changed.</span>
             {keeps && <span className="faint lyr-applyline" role="note">{keeps}</span>}
+            {leftBehind && <span className="faint lyr-applyline lyr-left" role="note">{LEFT_BEHIND} · <button type="button" className="linkbtn" disabled={!framePic || running} onClick={splitAgain}>Split again</button></span>}
             <ol className="ie-elist">
               {session.edits.filter((e) => !(e.kind === 'mask' && !e.ops.length && session.active !== e.id)).map((e, i) => {
                 const st = stateOf(e)
@@ -1273,8 +1280,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
                   : e.kind === 'split' && !e.maps && e.readJob && isActive(jobState(e.readJob) ?? 'completed') ? e.readJob : undefined
                 return (
                   <li key={e.id} className={`${session.active === e.id ? 'on' : ''} ${live || st === 'unsent' || st === 'same' ? 'ie-hasjob' : ''}`}>
-                    <button type="button" className="ie-ebody" onClick={() => { if (e.kind === 'mask') { setPicked(null); setSession((s) => ({ ...s, active: e.id })) } }}>
-                      <span className="pt-mono ie-n">{i + 1}</span> {label}
+                    <button type="button" className="ie-ebody" title={label} onClick={() => { if (e.kind === 'mask') { setPicked(null); setSession((s) => ({ ...s, active: e.id })) } }}>
+                      <span className="pt-mono ie-n">{i + 1}</span> <span className="ie-elabel">{label}</span>
                       {said && <span className="faint ie-mwords"> · {said} · not sent</span>}
                       {st === 'ready' && e.kind !== 'plan' && <span className="ie-ok">ready</span>}
                       {st === 'waiting' && <span className="faint ie-wait">waiting</span>}
