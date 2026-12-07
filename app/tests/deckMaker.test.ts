@@ -7543,7 +7543,7 @@ test('UX review 5 and 9: a line that cites nothing says what the slide cites, or
 test('UX review 9: one crumb style, the slide view’s cards at the line view’s size, prompt sentences by their first words', () => {
   assert.equal((html.match(/class="sv-crumb"/g) || []).length, 0, 'the slide view’s crumb is the part’s (.pcrumb)')
   assert.match(html, /\.dsrc-list\.many \.dsrc \.nsrc-t\{font-size:13\.5px\}/)
-  const DS = vm.runInNewContext(`${logicRun}; DeckSources`) as Record<string, (...a: any[]) => any>
+  const DS = vm.runInNewContext(`${logicRun}; DeckSources`) as Record<string, (...a: any[]) => any> // eslint-disable-line @typescript-eslint/no-explicit-any
   const d = { inputs: { prompt: { text: 'A deck for Larkfield Teas. Tuesday tea should feel like a small treat for the whole week ahead.' } } }
   const c = DS.cardOf(d, 'prompt:2')
   assert.equal(c.title, '“Tuesday tea should feel like a…”')
