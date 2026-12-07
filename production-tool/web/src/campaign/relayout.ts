@@ -75,7 +75,7 @@ export function placedBy(placed: Placement | undefined, id: string): 'person' | 
 
 /** The plan's background is a paid redraw of the background layer at the size's shape (regenerate or extend); cover and
  *  plain are free and made in the relayout step itself. */
-export const redrawsBackground = (bg: RelayoutPlan['background'] | undefined): bg is RelayoutPlan['background'] =>
+export const redrawsBackground = (bg: RelayoutPlan['background'] | undefined): bg is RelayoutPlan['background'] & { method: 'regenerate' | 'extend' } =>
   !!bg && (bg.method === 'regenerate' || bg.method === 'extend')
 
 /** A new plan on a size (Update sizes, Redo with words): the person's placements kept, the plan's rewritten; the size's
