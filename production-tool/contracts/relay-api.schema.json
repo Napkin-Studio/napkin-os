@@ -1271,12 +1271,89 @@
               "items": {
                 "$ref": "#/$defs/TypeLayer"
               }
+            },
+            "step": {
+              "enum": ["plan", "make"],
+              "description": "plan (features/art-director.clan, slice C): the size planner plans up to 6 sizes of a set from the master (input.image), each size's format, the brief, input.context and the line: per size a method, a model for it, scene words, where the line, the logo and the product go, and the plan in words (Job.sizePlan). Free and unreserved like a cutdown plan; Claude, or the rules when the agency has Claude off, flags.artDirectorPlan is false, or the call fails. Absent or make: one size is made. Added 2026-12-05 (additive)."
+            },
+            "sizes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "description": "step plan only: the sizes to plan, one channel's at most 6 per job.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sizeId": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" },
+                  "formatId": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "name": { "type": "string", "maxLength": 120 },
+                  "channel": { "enum": ["film", "social", "ooh", "print", "display"] },
+                  "delivery": { "$ref": "common.schema.json#/$defs/deliveryPx" },
+                  "safe": { "$ref": "common.schema.json#/$defs/region", "description": "The format's safe area in 0-1 of the size." },
+                  "readAt": { "$ref": "common.schema.json#/$defs/readAt" },
+                  "methods": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "description": "The methods that can run for this size (web campaign/fit.ts)." },
+                  "rule": { "$ref": "common.schema.json#/$defs/sizeMethod", "description": "The method the house rules pick (web campaign/rules.ts methodFor): what the rules plan keeps." }
+                },
+                "required": ["sizeId", "formatId", "channel", "delivery", "methods", "rule"],
+                "additionalProperties": false
+              }
+            },
+            "copy": {
+              "type": "object",
+              "description": "step plan only: the words every size lays (drawn by the relay, never sent to the image model), so the planner sizes the line's box.",
+              "properties": {
+                "line": { "type": "string", "maxLength": 300 },
+                "legal": { "type": "string", "maxLength": 600 }
+              },
+              "additionalProperties": false
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 600,
+              "description": "step plan only, one size: the person's words from Redo with words. Read by the planner only, which rewrites that size's plan; never sent to the image model."
+            },
+            "planner": {
+              "enum": ["opus", "fable"],
+              "description": "step plan only: the planner the person chose for the set (features/art-director.clan, owner 2026-12-06, decision A). opus: Claude Opus 5.5 on Bedrock's EU route; fable: Claude Fable 5.2 on Bedrock's global route (the master, the brief and the linked context may be processed outside the EU; the web warns before it takes effect). The relay maps it to a model through config.json director (an allow-list: any other value is refused before a call); a Fable call that fails falls back to Opus with a plain note in the plan. Absent: config director.sizePlanner, else opus. Added 2026-12-06 (additive)."
+            },
+            "pictures": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "step plan only: the reference pictures linked to the set (or to its master), for the planner to look at besides the master (features/art-director.clan, decision B): a mood, a place, the product's true form, the brand's look. Downscaled by the relay (sizeplan.PICTURE_PX) and labelled with their role and name. For the planner's understanding only: the image model still gets the master as its only reference. Added 2026-12-06 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+                  "role": { "$ref": "common.schema.json#/$defs/refRole" },
+                  "label": { "type": "string", "maxLength": 80 }
+                },
+                "required": ["asset", "role"],
+                "additionalProperties": false
+              }
+            },
+            "scene": {
+              "type": "string",
+              "maxLength": 600,
+              "description": "extend and regenerate: the size planner's scene words for this size. The relay wraps them in its fixed rules (no words or letters in the picture, keep the product and what must stay) and refuses words that ask for type in the picture."
+            },
+            "product": {
+              "$ref": "common.schema.json#/$defs/productPlace",
+              "description": "regenerate: where the size planner put the product; said to the model in the relay's fixed words."
             }
           },
           "required": [
-            "method",
             "masterSize"
           ],
+          "if": {
+            "properties": { "step": { "const": "plan" } },
+            "required": ["step"]
+          },
+          "then": {
+            "required": ["sizes"]
+          },
+          "else": {
+            "required": ["method"]
+          },
           "additionalProperties": false
         },
         "cutdown": {
@@ -1686,6 +1763,56 @@
             "$ref": "#/$defs/Write"
           },
           "description": "write only: Skye's drafts, each landing as a suggestion on its target (one job may draft several)."
+        },
+        "sizePlan": {
+          "type": "object",
+          "description": "resize step plan only (features/art-director.clan, slice C): one plan per size asked for. method is one the size can run; model one the agency's sheet has for that method (absent for crop and layout); scene the words the image model gets for extend and regenerate; boxes inside the size's safe area; words the plan in plain words, shown in the Booth. by: claude, or rules. Added 2026-12-05 (additive).",
+          "properties": {
+            "by": { "enum": ["claude", "rules"] },
+            "planner": {
+              "type": "object",
+              "description": "Which planner answered (features/art-director.clan, decision A): asked, the person's choice (input.resize.planner, else the config default); used, the one whose plan this is (absent with by rules); note, said when they differ (a Fable call that failed and fell back to Opus, or to the rules). Added 2026-12-06 (additive).",
+              "properties": {
+                "asked": { "enum": ["opus", "fable"] },
+                "used": { "enum": ["opus", "fable"] },
+                "note": { "type": "string", "maxLength": 300 }
+              },
+              "required": ["asked"],
+              "additionalProperties": false
+            },
+            "masterCopy": {
+              "type": "object",
+              "description": "The master's own words as the planner read them off the picture, present only when the master is a finished design with a headline set as type (owner, UAT 2026-12-06: a poster's type was dropped). The web writes line (and legal) as the set's copy only when the set has none yet, never over the person's words, so our type engine lays the poster's headline on every size; the image model never gets them. Added 2026-12-06 (additive).",
+              "properties": {
+                "line": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "support": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                "legal": { "type": "string", "minLength": 1, "maxLength": 600 }
+              },
+              "required": ["line"],
+              "additionalProperties": false
+            },
+            "sizes": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sizeId": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" },
+                  "method": { "$ref": "common.schema.json#/$defs/sizeMethod" },
+                  "model": { "type": "string", "maxLength": 120 },
+                  "scene": { "type": "string", "maxLength": 600 },
+                  "words": { "type": "string", "minLength": 1, "maxLength": 600 },
+                  "lineText": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The size's own line, set only when the person's words on this one size (Redo with words) asked for words on it; the web writes it as the size's line text (layers.line.text) and our type engine lays it in the plan's line box, never the image model. Added 2026-12-06 (additive, features/art-director.clan)." },
+                  "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
+                  "product": { "$ref": "common.schema.json#/$defs/productPlace" }
+                },
+                "required": ["sizeId", "method", "words"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["by", "sizes"],
+          "additionalProperties": false
         },
         "cutdownPlan": {
           "type": "object",

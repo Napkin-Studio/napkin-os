@@ -221,6 +221,8 @@ CASES = [
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
+    ("format-guide.json", "format-guide.schema.json", "", None),
+    ("image-model-guide.json", "image-model-guide.schema.json", "", None),
 ]
 # Each examples/invalid/<schema stem>.<case>.json must be refused by that schema (or its rules).
 INVALID_TARGETS = {
@@ -500,6 +502,37 @@ for plan in packs.get("plans", []):
         if item["format_id"] in seen:
             fail(f"✗ format-packs.json: plan {plan['id']} names {item['format_id']} twice")
         seen.add(item["format_id"])
+# The size planner's format guide (features/art-director.clan, 2026-12-06): every override names a format of the packs
+# that is not a film, and every shape band is a real band.
+guide = json.loads((HERE / "format-guide.json").read_text())
+all_formats = {fmt["id"]: fmt for pack in packs["packs"] for fmt in pack["formats"]}
+for fid in guide["formats"]:
+    if fid not in all_formats:
+        fail(f"✗ format-guide.json: {fid} is not a format of format-packs.json")
+    elif all_formats[fid].get("channel") not in guide["channels"]:
+        fail(f"✗ format-guide.json: {fid} is in the {all_formats[fid].get('channel')} lane, which the guide has no channel for")
+for band in guide["shapes"]:
+    if band["minRatio"] >= band["maxRatio"]:
+        fail(f"✗ format-guide.json: shape {band['id']} has an empty band")
+print("✓ format-guide.json names only formats of the packs")
+# The image model guide (features/art-director.clan, decision C): every card names a model of a capability sheet, and a
+# card's reference syntax is the sheet's own for that model (the provider rewrites @master to it).
+model_guide = json.loads((HERE / "image-model-guide.json").read_text())
+for mid, card in model_guide["models"].items():
+    if card.get("routed") is False:  # a card kept for later: never offered, so on no sheet yet
+        if any(mid in (sh.get("models") or {}) for sh in sheets.values()):
+            fail(f"✗ image-model-guide.json: {mid} is on a sheet, so its card is routed")
+        continue
+    homes = [(p, sh) for p, sh in sheets.items() if mid in (sh.get("models") or {})]
+    if not homes:
+        fail(f"✗ image-model-guide.json: {mid} is not a model of any capability sheet")
+        continue
+    for p, sh in homes:
+        specs = [s for s in [sh["ops"].get("resize") or {}, *((sh["ops"].get("resize") or {}).get("alternates") or [])] if s.get("model") == mid]
+        syntax = (specs[0].get("tagSyntax") if specs else None) or sh.get("tagSyntax")
+        if specs and syntax != card["references"]["syntax"]:
+            fail(f"✗ image-model-guide.json: {mid} reads its pictures as {card['references']['syntax']}, the {p} sheet says {syntax}")
+print("✓ image-model-guide.json names only models of the sheets, with their own reference syntax")
 # Make all sizes reads the method each resize and cutdown model serves from the sheet (the method table).
 for provider, sheet in sheets.items():
     for op in ("resize", "cutdown"):

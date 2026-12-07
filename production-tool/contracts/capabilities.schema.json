@@ -293,9 +293,11 @@
     "tagSyntax": {
       "enum": [
         "at_tag",
-        "none"
+        "none",
+        "order_image",
+        "order_figure"
       ],
-      "description": "How a prompt names references: at_tag '@hero' (Runway), none (refs by order only)."
+      "description": "How a prompt names references: at_tag '@hero' (Runway), none (refs by order only). order_image 'the first image' and order_figure 'Figure 1': a model that reads its pictures by their place in the request and ignores tags (GPT Image: tags are not sent to the model; Seedream: no tag field). Added 2026-12-06 (additive, features/art-director.clan)."
     },
     "refs": {
       "type": "object",
@@ -646,11 +648,16 @@
             "properties": {
               "ratio": {
                 "type": "string",
-                "pattern": "^([0-9]+:[0-9]+|auto|adaptive|auto_[0-9]+p)$"
+                "pattern": "^([0-9]+:[0-9]+|auto|adaptive|auto_[0-9]+p|auto_[0-9.]+k)$",
+                "description": "auto_<n>k (Seedream 5.5's auto_1k ... auto_4k: the model picks the shape at a tier) added 2026-12-06 (additive, features/art-director.clan)."
               },
               "tier": {
                 "type": "string",
-                "description": "The resolution tier the ratio's pixel count falls in: images 512, 1K, 2K, 4K; video 360p, 480p, 720p, 1080p, 4K (and an auto_<n>p ratio's own)."
+                "description": "The resolution tier the ratio's pixel count falls in: images 512, 1K, 1.5K, 2K, 4K; video 360p, 480p, 720p, 1080p, 4K (and an auto_<n>p ratio's own). Where the provider prices by its own named sizes (GPT Image: 1920:1920 is its 1K), the tier is the provider's."
+              },
+              "aspect": {
+                "enum": ["1:1", "4:5", "3:4", "2:3", "9:16", "21:9"],
+                "description": "The aspect column the provider prices this ratio by (GPT Image 2.5 and 2.6: a portrait size and its landscape twin share a column, so 1920:1088, which draws 16:9, is priced in the 9:16 column). A price column only, never the shape: the shape is the ratio itself. Read by pricing byTierQualityAspect. Added 2026-12-06 (additive, features/art-director.clan)."
               }
             },
             "required": [
@@ -831,6 +838,12 @@
         "draftPromote": {
           "type": "boolean",
           "description": "A draft (quality draft: true) can be made at 1080p later without making it again: POST /v1/text_to_video {model, draftTaskId}, within 7 days (Seedance 2.5). Added 2026-10-15 (additive, features/clip-quality.clan)."
+        },
+        "refFields": {
+          "type": "array",
+          "items": {"enum": ["tag", "subject"]},
+          "uniqueItems": true,
+          "description": "The fields besides uri each referenceImages item takes in this model's request (Gemini: tag and subject; GPT Image and Nano Banana 2.1: tag; Seedream: none). Absent: tag and subject. Added 2026-12-06 (additive, features/art-director.clan)."
         }
       },
       "required": [
@@ -950,6 +963,22 @@
             "minimum": 0
           },
           "description": "As perInputSecond, by the output's resolution tier (Seedance 2.5). Added 2026-10-15 (additive, features/runway-video-models.clan)."
+        },
+        "byTierQualityAspect": {
+          "type": "object",
+          "description": "Per image by resolution tier, then quality, then the ratio's aspect column (GPT Image 2.6). The quality is settings.quality, else defaultQuality. Added 2026-12-06 (additive, features/art-director.clan).",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {"type": "number", "minimum": 0}
+            }
+          }
+        },
+        "perRefPerImage": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Added to each image's price per reference picture the call carries (settings.refs), so charged once per output (GPT Image 2.6: 1; Seedream 5.5: 0.8, the total rounded up). Added 2026-12-06 (additive, features/art-director.clan)."
         }
       },
       "required": [

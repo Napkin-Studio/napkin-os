@@ -353,8 +353,8 @@
         },
         "promptVersion": {
           "type": "string",
-          "pattern": "^(director|skye|cutter)\\.v[0-9]+(\\.[0-9]+)?$",
-          "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive)."
+          "pattern": "^(director|skye|cutter|size_plan)\\.v[0-9]+(\\.[0-9]+)?$",
+          "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive)."
         },
         "output": {
           "type": "object"

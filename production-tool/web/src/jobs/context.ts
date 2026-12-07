@@ -8,20 +8,40 @@
 // - The documents linked into the node (and, for a shot, into its storyboard and the videos it renders), by their
 //   excerpt: background only.
 // Linked notes are already the person's words (linkedText.ts) and the brief is input.brief (brief/model.ts), so
-// neither is repeated here. The relay cuts this to each op's kinds and budget (relay/job_context.py) before Dex
-// reads it; this side only keeps the request small.
+// neither is repeated here, except for the size planner (resize step plan), which reads no input.text: its linked
+// notes go here as `note` items, and the logo is described as a brand rule (features/art-director.clan, decision B).
+// The relay cuts this to each op's kinds and budget (relay/job_context.py, mirrored here as CONTEXT_BUDGET) before
+// Dex reads it; this side only keeps the request small.
 
 import type { Id, JobContext, JobInput, JobInputRow, LinkEndpoint, NamedRef, Op, ProductionDocument } from '../contracts/types'
 import { scopeOf } from '../model/scope'
 import { refName, refsList } from '../model/selectors'
-import { readers } from './linkedText'
+import { linkedTexts, readers } from './linkedText'
 import { brandClanForJob, brandClanWords } from '../brandClan/model'
 
 type Doc = ProductionDocument
 
 /** The ops whose director reads input.context: the relay cuts it for exactly these (relay/job_context.py BUDGET; a
  *  relay test compares the lists). A view (the same character turned) reads none. */
-export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch']
+export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'resize']
+
+/** Per op: the characters of context its director reads in all, and the kinds it keeps, in order: the relay's
+ *  job_context.BUDGET, mirrored (a relay test compares them, op for op). The size planner reads the most (owner
+ *  2026-12-06, features/art-director.clan decision B): the brand, then the notes and documents linked to the set. */
+export const CONTEXT_BUDGET: Record<string, readonly [number, readonly JobContext['kind'][]]> = {
+  generate: [600, ['brand_rule', 'palette', 'typography', 'document']],
+  frame: [600, ['brand_rule', 'palette', 'typography', 'document']],
+  frame_edit: [300, ['brand_rule', 'palette', 'typography']],
+  region_edit: [300, ['brand_rule', 'palette', 'typography']],
+  clip: [300, ['brand_rule', 'palette']],
+  clip_edit: [240, ['brand_rule', 'palette']],
+  clip_patch: [160, ['brand_rule']],
+  shot_list: [900, ['brand_rule', 'document']],
+  resize: [2400, ['brand_rule', 'palette', 'typography', 'note', 'document']],
+}
+
+/** resize reads context only on the size planner's step (features/art-director.clan, slice C): a size made reads none. */
+const readsContext = (op: Op, input: Pick<JobInput, 'resize'>) => CONTEXT_OPS.includes(op) && (op !== 'resize' || input.resize?.step === 'plan')
 
 /** At most this many items (the contract allows 16), each text at most TEXT_MAX, all of them at most TOTAL_MAX. */
 export const ITEMS_MAX = 16
@@ -116,8 +136,8 @@ export interface BrandRow {
 }
 
 /** The project's brand refs as one job reads them: rules first, each with whether it goes (the tray's rows). */
-export function brandRows(d: Doc, op: Op, node: LinkEndpoint, input: Pick<JobInput, 'text' | 'brief' | 'refs'>, choice: BrandChoice = {}): BrandRow[] {
-  if (!CONTEXT_OPS.includes(op)) return []
+export function brandRows(d: Doc, op: Op, node: LinkEndpoint, input: Pick<JobInput, 'text' | 'brief' | 'refs' | 'resize'>, choice: BrandChoice = {}): BrandRow[] {
+  if (!readsContext(op, input)) return []
   const order: BrandRow['kind'][] = ['brand_rule', 'palette', 'typography']
   const work = !!choice.work || brandWork(d, node, input)
   // A brief with no Brand board linked: none of the project's brand by default, not even its rules (they are another
@@ -178,13 +198,46 @@ function documentItems(d: Doc, node: LinkEndpoint): Item[] {
   return out
 }
 
+/** The notes (texts) linked to the set, for the size planner only: a resize reads no input.text. */
+function noteItems(d: Doc, op: Op, node: LinkEndpoint): Item[] {
+  if (op !== 'resize') return []
+  return linkedTexts(d, node).map((t) => ({
+    ctx: { kind: 'note', title: 'Note', text: cut(t.words, TEXT_MAX) },
+    row: { kind: 'text', ref: t.id, ...(t.linkId ? { link_id: t.linkId } : {}), used_as: USED_AS.note, included: true, text: cut(t.words, 200) },
+  }))
+}
+
+/** The logo, described for the size planner (it plans where the logo goes; our engine lays it): the linked Brand Clan's
+ *  logos by variant and label, else the project's logo pictures by name. Undefined: no logo, so none is planned. */
+export function logoWords(d: Doc, node: LinkEndpoint): string | undefined {
+  const bc = brandClanForJob(d, node)
+  const logos = (bc?.node.bible.visual?.logos ?? []).filter((l) => l.asset || l.label || l.variant)
+  if (logos.length) {
+    const each = logos.slice(0, 4).map((l) => [l.label?.trim(), l.variant ? `${l.variant} version` : ''].filter(Boolean).join(', ')).filter(Boolean)
+    return `Logo: ${bc!.node.title}'s logo${each.length ? ` (${each.join('; ')})` : ''}, laid by our engine on every size: plan room for it.`
+  }
+  const refs = refsList(d).filter((r) => r.role === 'logo' && r.asset)
+  if (refs.length) return `Logo: ${refs.slice(0, 3).map((r) => r.label?.trim() || `@${refName(r)}`).join(', ')}, laid by our engine on every size: plan room for it.`
+  return undefined
+}
+
+function logoItems(d: Doc, op: Op, node: LinkEndpoint): Item[] {
+  if (op !== 'resize') return []
+  const text = logoWords(d, node)
+  if (!text) return []
+  const ref = brandClanForJob(d, node)?.node.id ?? refsList(d).find((r) => r.role === 'logo' && r.asset)?.id
+  return [{ ctx: { kind: 'brand_rule', title: 'Logo', text: cut(text, TEXT_MAX) }, row: { kind: 'brand', ...(ref ? { ref } : {}), used_as: 'logo described', included: true, text: cut(text, 200) } }]
+}
+
 /** The input with the project's context added (on the director ops), and a row for each item. Nothing to add, or
- *  another op: the input as it was. */
+ *  another op: the input as it was. The relay keeps the kinds each op reads (CONTEXT_BUDGET), in its order. */
 export function withContext(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, choice?: BrandChoice): { input: JobInput; rows: JobInputRow[] } {
-  if (!CONTEXT_OPS.includes(op) || input.context?.length) return { input, rows: [] }
+  if (!readsContext(op, input) || input.context?.length) return { input, rows: [] }
+  // The size planner's own: the logo described and the linked notes (logoItems, noteItems give none on another op).
+  const all = [...brandItems(d, op, node, input, choice), ...logoItems(d, op, node), ...noteItems(d, op, node), ...documentItems(d, node)]
   const kept: Item[] = []
   let total = 0
-  for (const it of [...brandItems(d, op, node, input, choice), ...documentItems(d, node)]) {
+  for (const it of all) {
     const size = (it.ctx.title?.length ?? 0) + it.ctx.text.length
     if (kept.length >= ITEMS_MAX || total + size > TOTAL_MAX) continue
     kept.push(it)

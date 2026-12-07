@@ -16,7 +16,7 @@ import { videoOfShot } from '../model/selectors'
 import type { DocumentStore } from '../doc/types'
 import type { Job } from '../contracts/types'
 import { landWrites } from '../script/skye'
-import { landSize } from '../campaign/make'
+import { landSize, landSizePlan } from '../campaign/make'
 import { landFilmPlan, landReframe } from '../campaign/filmJobs'
 import { placeJoinedTake } from '../rooms/editOps'
 
@@ -73,6 +73,10 @@ export function wireJobs(deps: FrameDeps) {
   // Make all sizes: a crop lands as its size's picture (features/campaign-formats.clan).
   runner.onComplete('size', (job, ctx) => {
     if (ctx.for === 'size') void landSize(doc, job, ctx, deps.relay).catch(warn('the size'))
+  })
+  // The size planner's plan lands on the sizes waiting on it, which are then made with it (features/art-director.clan).
+  runner.onComplete('size_plan', (job, ctx) => {
+    if (ctx.for === 'size_plan') void landSizePlan(deps, job, ctx).catch(warn('the size plan'))
   })
   // A film's plan lands nowhere (the sheet shows it); a shot made again for a shape renders its sizes again.
   runner.onComplete('film_plan', (job) => landFilmPlan(job))

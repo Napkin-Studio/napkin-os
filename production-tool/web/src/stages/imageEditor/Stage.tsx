@@ -43,7 +43,7 @@ function antsOn(ctx: CanvasRenderingContext2D, s: { img: ImageData; rim: Int32Ar
 type Live = { id: number; op: Extract<MaskOp, { t: 'brush' | 'lasso' }>; drawn: number }
 
 export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush, zoom, pan, onPan, before, onAfter, motion, onDrawn,
-  onMaskOp, onAddText, onText, onCrop, pending, progress, settled, children }: {
+  onMaskOp, onAddText, onText, onCrop, pending, progress, settled, over, children }: {
   /** The frame as saved, shown while the preview draws. */
   src?: string
   /** What Before shows: the version as saved while there are edits, else the version before it. */
@@ -75,6 +75,8 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
   settled?: readonly string[]
   /** A whole-frame job is running: a progress edge along the top. */
   progress?: boolean
+  /** Drawn over the picture, scaled and panned with it, never part of the edits (a size's type and safe area). */
+  over?: ReactNode
   children?: ReactNode
 }) {
   const frame = useRef<HTMLDivElement>(null)
@@ -396,6 +398,7 @@ export function Stage({ src, beforeSrc, plan, image, w, h, session, tool, brush,
         {before ? beforeSrc && <img className="ie-pic" src={beforeSrc} alt="" draggable={false} />
           : src && !drawn && <img className="ie-pic" src={src} alt="" draggable={false} />}
         <canvas ref={pic} className="ie-pic" hidden={before || !drawn} />
+        {over}
         <canvas ref={overlay} className="ie-mask" aria-hidden="true" />
         <canvas ref={liveCanvas} className="ie-live" aria-hidden="true" />
         {pendingBox && <div className="ie-pending pending" style={pendingBox} aria-hidden="true" />}

@@ -51,6 +51,7 @@ import names
 import writer as writers
 import connected
 import cutdowns
+import sizeplan
 import soften
 import sameness
 import sized
@@ -185,7 +186,9 @@ def free_resize(req: dict) -> bool:
     inp = req.get("input") or {}
     if req.get("op") == "cutdown":
         return (inp.get("cutdown") or {}).get("step", "render") in ("plan", "render")
-    return req.get("op") == "resize" and (inp.get("resize") or {}).get("method") in formats.FREE_METHODS
+    rz = inp.get("resize") or {}
+    # The size planner's step (features/art-director.clan, slice C) is free the same way: Claude's cost is booked after.
+    return req.get("op") == "resize" and (rz.get("step") == "plan" or rz.get("method") in formats.FREE_METHODS)
 
 
 def crew_for(op: str) -> str:
@@ -345,7 +348,7 @@ def public(job: dict) -> dict:
 class Relay:
     def __init__(self, *, store, blobs, registry: Registry, director: Director, config,
                  contracts: Contracts | None = None, clock=time.time, stitch=None, cards=None,
-                 who=identity.who, writer=None, cutter=None):
+                 who=identity.who, writer=None, cutter=None, planner=None):
         """config: () -> config.json dict (cached by the caller); read through runtime.with_defaults, so
         every op is routed and every flag set (features/config-defaults.clan).
         stitch: (payload dict) -> None, starts the stitch Lambda asynchronously.
@@ -358,6 +361,8 @@ class Relay:
         self.writer = writer if writer is not None else writers.make(director)
         # Dex's cutdown plans (cutdowns.py): on the director's model port, or the passthrough without one.
         self.cutter = cutter if cutter is not None else cutdowns.make(director)
+        # The size planner (sizeplan.py; features/art-director.clan): the same port, or the rules without one.
+        self.planner = planner if planner is not None else sizeplan.make(director)
         self.config = lambda: with_defaults(config())
         self.who = who
         self.contracts = contracts or Contracts()
@@ -541,8 +546,13 @@ class Relay:
             return spec["regionModel"] if self._model_on(provider, spec["regionModel"], allow) else None
         elif op == "resize":  # the size's method names the model (the op's own, or the alternate for it)
             method = (inp.get("resize") or {}).get("method")
-            model = next((s["model"] for s in [spec, *spec.get("alternates", [])] if s.get("method") == method), None)
-            return model if model and self._model_on(provider, model, allow) else None
+            models = [s["model"] for s in [spec, *spec.get("alternates", [])]
+                      if s.get("method") == method and s.get("model") and self._model_on(provider, s["model"], allow)]
+            if not models:
+                return None
+            # A redraw with no model named runs on the sheet's first for the method (Gemini 3 Pro): the model is picked
+            # for quality by the planner and sent as the pick, never chosen here by its ratios (owner, 2026-12-06).
+            return models[0]
         else:
             model = next((m for m in op_models(sheet, op) if self._model_on(provider, m, allow)), None)
         if model is None or op not in QUALITY_OPS:
@@ -831,14 +841,21 @@ class Relay:
         return [p for p in chain if self._run_model(p, op, pick, inp or {}, allow)]
 
     # ── a model the person picked (features/model-choice.clan) ──────────────
-    def _check_pick(self, cfg: dict, op: str, pick: dict | None) -> None:
-        """Refuse, before any spend or quota, a pick the routing or the sheet does not allow."""
+    def _check_pick(self, cfg: dict, op: str, pick: dict | None, inp: dict | None = None) -> None:
+        """Refuse, before any spend or quota, a pick the routing or the sheet does not allow. A size's pick must be a
+        model of its method (features/art-director.clan, slice D): a mask-less Gemini on an extend is refused."""
         if pick is None:
             return
         provider, model = pick["provider"], pick["model"]
         sheet = self.registry.sheet(provider) if provider in cfg["routing"].get(op, []) else None
         if op in INTERNAL_OPS or not sheet or model not in op_models(sheet, op):
             raise ApiError("invalid_input", f"{model} on {provider} cannot make this step. Pick another model.")
+        if op == "resize":
+            rz = (inp or {}).get("resize") or {}
+            spec = (sheet.get("ops") or {}).get("resize") or {}
+            methods = {s.get("method") for s in [spec, *spec.get("alternates", [])] if s.get("model") == model}
+            if rz.get("method") not in methods:
+                raise ApiError("invalid_input", f"{model} cannot make a size by {rz.get('method') or 'this method'}. Pick another model.")
 
     def _check_allowed(self, cfg: dict, req: dict, allow: dict) -> None:
         """Refuse up front, before any quota or spend, what the agency's allowlist rules out
@@ -908,6 +925,9 @@ class Relay:
             ratio = Relay._resize_ratio(sheet, spec.get("model"), inp)
             if ratio:
                 settings["ratio"] = ratio
+            price = ((sheet.get("models") or {}).get(spec.get("model")) or {}).get("pricing") or {}
+            if ratio and price.get("perRefPerImage"):  # GPT Image 2.6, Seedream 5.5: each picture sent is charged
+                settings["refs"] = 1  # the master alone (_resize_provider_job)
             return settings
         if op == "cutdown":  # an outpaint: Aleph 2 bills the seconds of the clip it reads (minimum on the sheet)
             clip = ((inp.get("cutdown") or {}).get("clips") or [{}])[0]
@@ -1071,7 +1091,7 @@ class Relay:
         qclass = QUOTA_CLASS[op]
         self._check_flags(cfg, req)
         pick = req.get("modelChoice")
-        self._check_pick(cfg, op, pick)
+        self._check_pick(cfg, op, pick, req["input"])
         tenant = who["tenant"]["id"]
         policy = self._policy(tenant)
         self._check_allowed(cfg, req, policy["allow"])
@@ -1486,6 +1506,8 @@ class Relay:
         if job.get("_free") and op == "cutdown":
             step = (job["_req"]["input"].get("cutdown") or {}).get("step", "render")
             return self._run_cutdown_plan(job) if step == "plan" else self._run_cutdown_render(job, cfg)
+        if job.get("_free") and op == "resize" and (job["_req"]["input"].get("resize") or {}).get("step") == "plan":
+            return self._run_size_plan(job, cfg)
         if job.get("_free"):
             return self._run_resize_free(job)
         if op == "stitch":
@@ -2108,6 +2130,102 @@ class Relay:
                  "rationale": rationale[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", cutdownPlan=plan, director=block, outputs=[], kind="generated", paid=False)
 
+    def _resize_models(self, cfg: dict, allow: dict) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+        """The models a paid size may run on for this agency, by method, from the routed providers' sheets (the op's own
+        and its alternates, each with its method), in the sheet's order; and the ratios each draws (1K and 2K tiers)."""
+        models: dict[str, list[str]] = {}
+        ratios: dict[str, list[str]] = {}
+        for provider in self._candidates(cfg, "resize"):
+            sheet = self.registry.sheet(provider) or {}
+            spec = (sheet.get("ops") or {}).get("resize") or {}
+            for s in [spec, *spec.get("alternates", [])]:
+                m, model = s.get("method"), s.get("model")
+                if not m or not model or not self._model_on(provider, model, allow) or model in models.get(m, []):
+                    continue
+                models.setdefault(m, []).append(model)
+                ratios[model] = sizeplan.sheet_ratios(sheet, model)
+        return models, ratios
+
+    def _run_size_plan(self, job: dict, cfg: dict) -> dict:
+        """The size planner (sizeplan.py; features/art-director.clan, slice C): up to 6 sizes of a set planned from the
+        master, the formats, the brief and the brand. Claude, or the rules when the agency has Claude off, the kill switch
+        flags.artDirectorPlan is false, the relay has no model, or the call fails (said so, with what Claude spent kept).
+        No provider, no spend on a maker, nothing counted: Claude's cost is booked on the job.
+        The planner is the one the set asked for (input.resize.planner, else config director.sizePlanner, else Opus;
+        decision A, 2026-12-06): an allow-list, refused before any call; a Fable call that fails is made again on Opus,
+        else the rules, and the plan says so."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
+        on = cfg.get("flags", {}).get("artDirectorPlan", True)
+        director_cfg = cfg.get("director") or {}
+        try:
+            route = sizeplan.planner_route((saved["_req"]["input"].get("resize") or {}).get("planner"), director_cfg)
+        except sizeplan.UnknownPlanner as e:
+            return self._fail(saved, "invalid_input", f"The sizes could not be planned: {e}.", paid=False, refund=True)
+        planner = self.planner if claude and on else sizeplan.PassthroughPlanner()
+        if hasattr(planner, "use_config"):  # director.sizePlanModel / sizePlanEffort, else Opus 5.5 at medium
+            planner.use_config(director_cfg)
+        allow = self._policy(saved.get("_tenant"))["allow"]
+        models, ratios = self._resize_models(cfg, allow)
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        notes = (req["input"].get("resize") or {}).get("notes")
+        start = self.clock()
+
+        def fetch(url: str) -> bytes:
+            if self.blobs.key_for_url(url) is None:
+                raise ValueError("not one of ours")
+            return self.blobs.fetch(url)
+        note = None
+        if notes and isinstance(planner, sizeplan.PassthroughPlanner):
+            note = ("Your words were not used: planning with Claude is off for your agency." if not claude
+                    else "Your words were not used: the size planner is switched off.")
+        said = {"asked": route["planner"]}
+        try:
+            if isinstance(planner, sizeplan.PassthroughPlanner):
+                out = dict(planner.plan(req, fetch, models, note, ratios))
+            else:
+                out = dict(planner.plan(req, fetch, models, ratios, route=route, director=director_cfg))
+        except Exception as e:
+            log.exception("size plan of %s failed", saved["jobId"])
+            if planner is self.planner and not isinstance(planner, sizeplan.PassthroughPlanner):
+                # What Claude spent before failing is still on the job (as the cut plan's, F21): each call at its model.
+                for usage, model in getattr(e, "spend", None) or [(getattr(e, "usage", None), getattr(e, "model", None) or route["model"])]:
+                    self._agent_spend(saved, usage, model)
+                fell = getattr(e, "planner_note", None) or f"The planner could not answer ({type(e).__name__}), so this size is made by the house rules."
+                # Never to the rules silently when the person chose Fable (decision A): each size's words say so.
+                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell if notes or route["planner"] == "fable" else None, ratios))
+                out["rationale"] = fell
+                said["note"] = fell[:300]
+                planner = sizeplan.PassthroughPlanner()
+            else:
+                return self._fail(saved, "internal", f"The sizes could not be planned ({type(e).__name__}).",
+                                  retryable=True, paid=False, refund=True)
+        latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
+        usage = out.pop("_usage", None)
+        spend = out.pop("_spend", None)
+        model = out.pop("_model", None) or getattr(planner, "model", "unknown")
+        said.update(out.pop("_planner", None) or {})
+        if spend is not None:
+            for u, m in spend:
+                self._agent_spend(saved, u, m)
+        else:
+            self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="resize", step="plan", model=model,
+                       promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage)
+        rationale = out.pop("rationale", "") or ""
+        plan = {"by": getattr(planner, "by", "rules"), "sizes": out["sizes"], "planner": said,
+                # the master's own words, read off the picture (a finished poster): the web lays them when the set has none
+                **({"masterCopy": out["masterCopy"]} if out.get("masterCopy") else {})}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/sizePlan", plan)
+        if errors:
+            return self._fail(saved, "internal", f"The size plan did not match its schema: {errors[0]}", paid=False, refund=True)
+        block = {"model": model, "promptVersion": getattr(planner, "prompt_version", sizeplan.PROMPT_VERSION),
+                 "output": {"sizes": len(plan["sizes"]), "by": plan["by"], **({"masterCopy": True} if plan.get("masterCopy") else {})},
+                 "rationale": rationale[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", sizePlan=plan, director=block, outputs=[], kind="generated", paid=False)
+
     def _run_cutdown_render(self, job: dict, cfg: dict) -> dict:
         """One length of the film at one shape (cutdowns.py, stitch cutdown.py): the windows of the same takes,
         cropped per clip, the type layers drawn here into PNGs at the film's size, the end card and the mix
@@ -2181,7 +2299,7 @@ class Relay:
         if rz.get("method") != "regenerate" or not a.get("w") or not a.get("h"):
             return None
         ratios = [r for r in (((sheet.get("models") or {}).get(model) or {}).get("ratios") or [])
-                  if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+                  if re.fullmatch(r"[0-9]+:[0-9]+", r.get("ratio") or "") and r.get("tier") in sizeplan.PREVIEW_TIERS]
         if not ratios:
             g = math.gcd(int(a["w"]), int(a["h"])) or 1
             return f"{int(a['w']) // g}:{int(a['h']) // g}"
@@ -2196,7 +2314,9 @@ class Relay:
         """The provider job for a paid size, built here from the master's clean plate (input.image), never
         with a word of the size's type. extend: the padded canvas as the picture to edit and our mask
         (white = fill); regenerate: the master as @master at the nearest ratio. (providerJob, the
-        relay's own assets it names)."""
+        relay's own assets it names). A regenerate sends the master and nothing else (owner, UAT 2026-12-06: a size
+        already made, a product crop or a character's views came back pasted into the scene); the protected product is
+        named in words and checked once when the picture lands (formats.keep_product)."""
         import formats
         from providers import ProviderJob, check_capabilities
         from providers.types import CapabilityMissing
@@ -2221,47 +2341,17 @@ class Relay:
             scratch = self._scratch(job)
             plate = self._put_made(f"{scratch}/canvas-{step + 1}.jpg", canvas, "image/jpeg")
             ours = self._put_made(f"{scratch}/mask-{step + 1}.png", mask, "image/png")
-            pjob.update(prompt=formats.EXTEND_PROMPT, refs=[{"sha256": plate["sha256"], "name": "current", "role": "current"}],
+            # The size planner's scene words, wrapped in the fixed rules (features/art-director.clan, slice C).
+            pjob.update(prompt=formats.extend_prompt(model) + formats.scene_words(rz, model), refs=[{"sha256": plate["sha256"], "name": "current", "role": "current"}],
                         mask=ours["sha256"])
             made = [plate, ours]
         else:  # regenerate
             ratio = self._resize_ratio(sheet, model, inp)
-            prompt = (formats.REGENERATE_SKETCH_PROMPT if rz.get("source") == "sketch" else formats.REGENERATE_PROMPT).format(
-                shape=formats.shape_words(aw, ah))
+            # The model's own wrapping when its card has one (image-model-guide.json; decision C), else the house's.
+            prompt = formats.regenerate_prompt(model, formats.shape_words(aw, ah), sketch=rz.get("source") == "sketch")
             prompt += formats.keep_words(rz.get("protect"), rz.get("masterSize") or {})
             refs = [{"sha256": inp["image"]["sha256"], "name": "master", "role": "object"}]
-            # A named picture's other views as tagged references, so a character stays itself
-            # (features/resize-selection.clan); extend and crop send the picture only.
-            views = [r for r in inp.get("refs") or [] if (r.get("asset") or {}).get("sha256") != inp["image"]["sha256"]]
-            views = views[:formats.REGENERATE_REFS_MAX]
-            # The protected product's own pixels as a hard reference (features/pt-final-and-fit.clan).
-            product = None
-            boxes = [] if rz.get("source") == "sketch" else formats.product_boxes(rz.get("protect"))
-            if boxes:
-                try:
-                    cut = formats.product_crop(self.blobs.fetch(inp["image"]["url"]), rz["masterSize"], boxes[0])
-                    product = self._put_made(f"{self._scratch(job)}/product.png", cut, "image/png")
-                    made.append(product)
-                except Exception:
-                    log.exception("job %s: could not cut the product from the master", job["jobId"])
-            look = rz.get("look")  # another size of this ad, already made: the look to match
-            if look:
-                refs.append({"sha256": look["sha256"], "name": "sibling", "role": "object"})
-                prompt += formats.REGENERATE_LOOK
-            if product:
-                ptag = names.wire_tags([{"id": "master", "name": "master"}, *([{"id": "sibling", "name": "sibling"}] if look else []),
-                                        {"id": "product", "name": "product"}, *views])["product"]
-                refs.append({"sha256": product["sha256"], "name": ptag, "role": "object"})
-                label = " ".join(str(boxes[0].get("label") or "").replace("@", "").split())[:40]
-                prompt += formats.REGENERATE_PRODUCT.format(tag=ptag, thing=label or "product")
-            if views:
-                tags = names.wire_tags([{"id": "master", "name": "master"}, *([{"id": "sibling", "name": "sibling"}] if look else []),
-                                        *([{"id": "product", "name": "product"}] if product else []), *views])
-                human = any(r.get("role") == "character" for r in views)
-                refs += [{"sha256": r["asset"]["sha256"], "name": tags[r["id"]],
-                          "role": "character" if r.get("role") == "character" else "object"} for r in views]
-                prompt += formats.REGENERATE_REFS.format(tags=", ".join(f"@{tags[r['id']]}" for r in views),
-                                                         what="character" if human else "subject")
+            prompt += formats.scene_words(rz, model)  # the planner's scene and product place, the no-type rule again last
             pjob.update(prompt=prompt, refs=refs, ratio=ratio)
         try:
             check_capabilities(sheet, ProviderJob.from_director("resize", pjob))

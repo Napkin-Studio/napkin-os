@@ -12,6 +12,7 @@
       "formats": [
         {
           "id": "meta-feed-image-4x5",
+          "read_at": "phone",
           "name": "Meta feed image 4:5 (Facebook / Instagram)",
           "kind": "image",
           "channel": "social",
@@ -29,6 +30,7 @@
         },
         {
           "id": "meta-feed-image-1x1",
+          "read_at": "phone",
           "name": "Meta feed image 1:1",
           "kind": "image",
           "channel": "social",
@@ -46,6 +48,7 @@
         },
         {
           "id": "meta-feed-video-4x5",
+          "read_at": "phone",
           "name": "Meta feed video 4:5",
           "kind": "video",
           "channel": "social",
@@ -63,6 +66,7 @@
         },
         {
           "id": "meta-stories-9x16",
+          "read_at": "phone",
           "name": "Meta Stories 9:16 (Facebook / Instagram)",
           "kind": "video",
           "channel": "social",
@@ -88,6 +92,7 @@
         },
         {
           "id": "meta-reels-9x16",
+          "read_at": "phone",
           "name": "Meta Reels 9:16 (Facebook / Instagram)",
           "kind": "video",
           "channel": "social",
@@ -113,6 +118,7 @@
         },
         {
           "id": "tiktok-infeed-9x16",
+          "read_at": "phone",
           "name": "TikTok In-Feed 9:16",
           "kind": "video",
           "channel": "social",
@@ -130,6 +136,7 @@
         },
         {
           "id": "youtube-16x9",
+          "read_at": "phone",
           "name": "YouTube 16:9 (long-form and in-stream)",
           "kind": "video",
           "channel": "social",
@@ -150,6 +157,7 @@
         },
         {
           "id": "youtube-shorts-9x16",
+          "read_at": "phone",
           "name": "YouTube Shorts / vertical ad 9:16",
           "kind": "video",
           "channel": "social",
@@ -170,6 +178,7 @@
         },
         {
           "id": "youtube-1x1",
+          "read_at": "phone",
           "name": "YouTube square 1:1",
           "kind": "video",
           "channel": "social",
@@ -187,6 +196,7 @@
         },
         {
           "id": "linkedin-image-1.91x1",
+          "read_at": "phone",
           "name": "LinkedIn single image 1.91:1",
           "kind": "image",
           "channel": "social",
@@ -203,6 +213,7 @@
         },
         {
           "id": "linkedin-image-1x1",
+          "read_at": "phone",
           "name": "LinkedIn single image 1:1",
           "kind": "image",
           "channel": "social",
@@ -219,6 +230,7 @@
         },
         {
           "id": "linkedin-image-4x5",
+          "read_at": "phone",
           "name": "LinkedIn single image 4:5 (mobile only)",
           "kind": "image",
           "channel": "social",
@@ -236,6 +248,7 @@
         },
         {
           "id": "linkedin-video-16x9",
+          "read_at": "phone",
           "name": "LinkedIn video 16:9",
           "kind": "video",
           "channel": "social",
@@ -253,6 +266,7 @@
         },
         {
           "id": "linkedin-video-4x5",
+          "read_at": "phone",
           "name": "LinkedIn video 4:5",
           "kind": "video",
           "channel": "social",
@@ -270,6 +284,7 @@
         },
         {
           "id": "linkedin-video-9x16",
+          "read_at": "phone",
           "name": "LinkedIn video 9:16",
           "kind": "video",
           "channel": "social",
@@ -287,6 +302,7 @@
         },
         {
           "id": "x-video-16x9",
+          "read_at": "phone",
           "name": "X video 16:9",
           "kind": "video",
           "channel": "social",
@@ -304,6 +320,7 @@
         },
         {
           "id": "x-video-1x1",
+          "read_at": "phone",
           "name": "X video 1:1",
           "kind": "video",
           "channel": "social",
@@ -321,6 +338,7 @@
         },
         {
           "id": "x-video-9x16",
+          "read_at": "phone",
           "name": "X vertical video 9:16",
           "kind": "video",
           "channel": "social",
@@ -338,6 +356,7 @@
         },
         {
           "id": "x-image-1.91x1",
+          "read_at": "phone",
           "name": "X single image 1.91:1",
           "kind": "image",
           "channel": "social",
@@ -355,6 +374,7 @@
         },
         {
           "id": "x-image-1x1",
+          "read_at": "phone",
           "name": "X single image 1:1",
           "kind": "image",
           "channel": "social",
@@ -372,6 +392,7 @@
         },
         {
           "id": "pinterest-standard-2x3",
+          "read_at": "phone",
           "name": "Pinterest standard pin 2:3",
           "kind": "image",
           "channel": "social",
@@ -389,6 +410,7 @@
         },
         {
           "id": "pinterest-fullscreen-9x16",
+          "read_at": "phone",
           "name": "Pinterest full-screen (Idea ad) 9:16",
           "kind": "video",
           "channel": "social",
@@ -420,6 +442,7 @@
       "formats": [
         {
           "id": "uk-48-sheet",
+          "read_at": "50m",
           "name": "48-sheet billboard (UK/IE roadside, paper)",
           "kind": "ooh",
           "channel": "ooh",
@@ -449,6 +472,7 @@
         },
         {
           "id": "uk-96-sheet",
+          "read_at": "50m",
           "name": "96-sheet billboard",
           "kind": "ooh",
           "channel": "ooh",
@@ -475,6 +499,7 @@
         },
         {
           "id": "uk-6-sheet",
+          "read_at": "2m",
           "name": "6-sheet (roadside / bus shelter / street furniture)",
           "kind": "ooh",
           "channel": "ooh",
@@ -501,6 +526,7 @@
         },
         {
           "id": "uk-adshel-6-sheet",
+          "read_at": "2m",
           "name": "Adshel 6-sheet (Bauer Media Outdoor, ex-Clear Channel)",
           "kind": "ooh",
           "channel": "ooh",
@@ -527,6 +553,7 @@
         },
         {
           "id": "uk-4-sheet",
+          "read_at": "2m",
           "name": "4-sheet",
           "kind": "ooh",
           "channel": "ooh",
@@ -553,6 +580,7 @@
         },
         {
           "id": "uk-d6",
+          "read_at": "2m",
           "name": "Digital 6-sheet (D6) / Adshel Live",
           "kind": "ooh",
           "channel": "ooh",
@@ -573,6 +601,7 @@
         },
         {
           "id": "uk-d48-jcdecaux",
+          "read_at": "50m",
           "name": "Digital 48-sheet (D48), JCDecaux UK roadside Drive",
           "kind": "ooh",
           "channel": "ooh",
@@ -590,6 +619,7 @@
         },
         {
           "id": "uk-d48-global",
+          "read_at": "50m",
           "name": "Digital 48-sheet (D48), Global UK Spec A",
           "kind": "ooh",
           "channel": "ooh",
@@ -610,6 +640,7 @@
         },
         {
           "id": "ie-d48-jcdecaux",
+          "read_at": "50m",
           "name": "Digital 48-sheet, JCDecaux Ireland Digi48",
           "kind": "ooh",
           "channel": "ooh",
@@ -627,6 +658,7 @@
         },
         {
           "id": "ie-d48-global",
+          "read_at": "50m",
           "name": "Digital 48-sheet, Global Ireland roadside",
           "kind": "ooh",
           "channel": "ooh",
@@ -644,6 +676,7 @@
         },
         {
           "id": "ie-48-sheet-hd",
+          "read_at": "50m",
           "name": "48-sheet HD (JCDecaux Ireland)",
           "kind": "ooh",
           "channel": "ooh",
@@ -669,6 +702,7 @@
         },
         {
           "id": "ie-retail-6-sheet",
+          "read_at": "2m",
           "name": "Retail 6-sheet (JCDecaux Ireland)",
           "kind": "ooh",
           "channel": "ooh",
@@ -796,6 +830,7 @@
       "formats": [
         {
           "id": "iso-a0",
+          "read_at": "arm",
           "name": "A0 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -814,6 +849,7 @@
         },
         {
           "id": "iso-a1",
+          "read_at": "arm",
           "name": "A1 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -832,6 +868,7 @@
         },
         {
           "id": "iso-a2",
+          "read_at": "arm",
           "name": "A2 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -850,6 +887,7 @@
         },
         {
           "id": "iso-a3",
+          "read_at": "arm",
           "name": "A3 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -868,6 +906,7 @@
         },
         {
           "id": "iso-a4",
+          "read_at": "arm",
           "name": "A4 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -886,6 +925,7 @@
         },
         {
           "id": "iso-a5",
+          "read_at": "arm",
           "name": "A5 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -904,6 +944,7 @@
         },
         {
           "id": "iso-a6",
+          "read_at": "arm",
           "name": "A6 (ISO 216)",
           "kind": "print",
           "channel": "print",
@@ -922,6 +963,7 @@
         },
         {
           "id": "mag-a4-full-page",
+          "read_at": "arm",
           "name": "Magazine full page (A4 trim)",
           "kind": "print",
           "channel": "print",
@@ -948,6 +990,7 @@
         },
         {
           "id": "mag-a4-dps",
+          "read_at": "arm",
           "name": "Magazine double-page spread (A4 trim)",
           "kind": "print",
           "channel": "print",
@@ -966,6 +1009,7 @@
         },
         {
           "id": "mag-a4-half-h",
+          "read_at": "arm",
           "name": "Magazine half page horizontal (A4 title)",
           "kind": "print",
           "channel": "print",
@@ -983,6 +1027,7 @@
         },
         {
           "id": "mag-a4-half-v",
+          "read_at": "arm",
           "name": "Magazine half page vertical (A4 title)",
           "kind": "print",
           "channel": "print",
@@ -1000,6 +1045,7 @@
         },
         {
           "id": "mag-230-full-page",
+          "read_at": "arm",
           "name": "Magazine full page (230 x 300 glossy)",
           "kind": "print",
           "channel": "print",
@@ -1018,6 +1064,7 @@
         },
         {
           "id": "mag-230-dps",
+          "read_at": "arm",
           "name": "Magazine DPS (460 x 300)",
           "kind": "print",
           "channel": "print",
@@ -1036,6 +1083,7 @@
         },
         {
           "id": "mag-230-half-h",
+          "read_at": "arm",
           "name": "Magazine half page horizontal (230 x 300 title)",
           "kind": "print",
           "channel": "print",
@@ -1053,6 +1101,7 @@
         },
         {
           "id": "mag-230-half-v",
+          "read_at": "arm",
           "name": "Magazine half page vertical (230 x 300 title)",
           "kind": "print",
           "channel": "print",

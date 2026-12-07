@@ -4,6 +4,8 @@
 // formats); it opens as the card at the board's place, and the board goes (the sizes are untouched).
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { ImageEditor } from '../stages/ImageEditor'
 import { useDoc, useServices } from '../app/context'
 import type { CanvasAdapter } from '../canvas/core/canvasAdapter'
 import { systemUpdate } from '../doc/store'
@@ -15,6 +17,7 @@ import { oldBoardOf, setElements, tagOf } from './artDirector'
 import { ArtDirectorCard } from './ArtDirectorCard'
 import { cardSize } from './card'
 import { ArtDirectorScreen } from './ArtDirectorScreen'
+import { ArtDirectorBoundary } from './ArtDirectorBoundary'
 import './campaign.css'
 
 export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
@@ -25,6 +28,7 @@ export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick
   const els = canvas.elements()
   const cards = setElements(els, doc)
   const open = useSyncExternalStore(campaignSheet.subscribe, campaignSheet.director)
+  const editing = useSyncExternalStore(campaignSheet.subscribe, campaignSheet.editing)
   const root = useRef<HTMLDivElement>(null)
 
   // Round-1 boards become cards, once, where the board stood; the set and its sizes stay as they are.
@@ -109,15 +113,28 @@ export function ArtDirectorLayer({ canvas, tick }: { canvas: CanvasAdapter; tick
         const top = (el.y + (off?.dy ?? 0) + view.scrollY) * view.zoom
         const failed = (z: (typeof sizes)[number]) => !!z.job_id && (services.runner.liveInfo(z.job_id)?.state ?? doc.jobs[z.job_id]?.state) === 'failed'
         return (
-          <div key={el.id} className="adc-box" data-set={id} style={{ left, top, width: el.width, height: el.height, transform: `scale(${view.zoom})` }}>
+          <div key={el.id} className="artcard-box" data-set={id} style={{ left, top, width: el.width, height: el.height, transform: `scale(${view.zoom})` }}>
             <ArtDirectorCard title={masterLabel(doc, doc.format_sets[id]!.master)} sizes={sizes} counts={boardCounts(sizes, failed)}
               stale={staleSizes(doc, els, id).length} selected={view.selectedIds.includes(el.id)} onOpen={() => campaignSheet.openDirector(id)} />
           </div>
         )
       })}
-      {openSet && (
-        <ArtDirectorScreen key={openSet.id} set={openSet} canvas={canvas} title={masterLabel(doc, openSet.master)}
-          onClose={() => campaignSheet.closeDirector()} />
+      {/* One at a time: the screen, or a size of it in the image editor (slice B; the screen's keys and Escape would
+          fight the editor's). Back from the editor opens the screen again on the size you were on. */}
+      {openSet && !(editing && doc.sizes?.[editing]?.set_id === openSet.id) && (
+        <ArtDirectorBoundary key={`b-${openSet.id}`} what="screen" report={(e) => services.relay.log(e)} onBack={() => campaignSheet.closeDirector()}>
+          <ArtDirectorScreen key={openSet.id} set={openSet} canvas={canvas} title={masterLabel(doc, openSet.master)} startAt={campaignSheet.focus() ?? undefined}
+            onClose={() => campaignSheet.closeDirector()} />
+        </ArtDirectorBoundary>
+      )}
+      {openSet && editing && doc.sizes?.[editing]?.set_id === openSet.id && createPortal(
+        <div className="artdir-editor" onPointerDown={(e) => e.stopPropagation()}>
+          <ArtDirectorBoundary what="image editor" report={(e) => services.relay.log(e)} onBack={() => campaignSheet.editSize(null)}>
+          <ImageEditor key="size-editor" target={{ kind: 'size', sizeId: editing }} onBack={() => campaignSheet.editSize(null)}
+            onTarget={(t) => { if (t.kind === 'size') campaignSheet.editSize(t.sizeId) }} onCanvas={() => campaignSheet.closeDirector()} />
+          </ArtDirectorBoundary>
+        </div>,
+        document.body,
       )}
     </div>
   )

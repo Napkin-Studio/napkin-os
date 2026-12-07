@@ -89,7 +89,7 @@ describe('capability gating', () => {
     expect(cfg.routing.stitch).toEqual([])
     expect(cfg.routing.cutout).toEqual([])
     expect(cfg.routing.write).toEqual(['runway']) // an op the default does not name
-    expect(cfg.flags).toEqual({ video: true, videoRegionEdit: false, feelEdit: false, moreOptions: false, dogfood: false, clipPatch: false, connectedVideo: true })
+    expect(cfg.flags).toEqual({ video: true, videoRegionEdit: false, feelEdit: false, moreOptions: false, dogfood: false, clipPatch: false, connectedVideo: true, artDirectorPlan: true })
     expect(withDefaults({ ...file, routing: { clip: [] }, flags: { video: false } }).routing.clip).toEqual([])
     expect(withDefaults(cfg)).toEqual(cfg) // idempotent: the relay's GET /config has them filled
     const c = controlsFor(cfg)

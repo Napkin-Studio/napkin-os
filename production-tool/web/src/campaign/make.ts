@@ -9,7 +9,10 @@
 // one undo step (updateDoc); a landing is Wren's (landUpdate), never an undo step.
 
 import { newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, PersonRef, ProductionDocument, ProtectBox, PxBox, Size, SizeMethod } from '../contracts/types'
+import type { AssetRef, DocAsset, FormatSet, InputMime, Job, JobInput, MasterCopy, ModelChoice, PersonRef, PlanPicture, PlanSize, ProductionDocument, ProtectBox, PxBox, RefRole, Sha256, Size, SizeMethod, SizePlanEntry, SizePlanner } from '../contracts/types'
+import { scopeOf } from '../model/scope'
+import { refName } from '../model/selectors'
+import { SHEETS } from '../contracts/load'
 import type { CanvasAdapter, CanvasElement } from '../canvas/core/canvasAdapter'
 import { isBoard } from '../canvas/boards/boards'
 import { landUpdate, systemUpdate, updateDoc } from '../doc/store'
@@ -25,7 +28,7 @@ import { PAD } from './board'
 import { cardSize } from './card'
 import { masterLink } from './artDirector'
 import { cropBox, previewSize } from './crop'
-import { channelOf, formatById, PACKS_VERSION, type PlanRow } from './formats'
+import { channelOf, formatById, PACKS_VERSION, shortName, type PlanRow } from './formats'
 import { currentMasterAsset, type MasterInfo } from './master'
 import { aspectOf, PAID, rowFracs, type MethodChoice } from './rules'
 import { fitOfSize, methodOffered, methodWhy } from './fit'
@@ -43,6 +46,13 @@ export interface CampaignDeps {
   relay: Relay
 }
 
+/** What sending a size needs (the image editor sends one without the canvas). */
+export type SendDeps = Pick<CampaignDeps, 'doc' | 'runner' | 'relay'>
+
+/** Edited by hand in the image editor (slice B): Update sizes, What must stay and the other remakes leave it alone
+ *  unless the person says so. */
+export const isEdited = (s: Pick<Size, 'edited'>) => !!s.edited
+
 /** A row of the send tray as Send makes it: the format, the rule's choice, ticked or not. */
 export interface TrayRow extends PlanRow { pick: MethodChoice; on: boolean }
 
@@ -55,6 +65,10 @@ export interface MakeRequest {
   rows: TrayRow[]
   /** The canvas element of the master, to place the board beside it. */
   near?: CanvasElement
+  /** The methods the agency can run (rules.availableMethods of its models): what the planner may choose from. */
+  available?: ReadonlySet<SizeMethod>
+  /** The size planner the person chose (features/art-director.clan, decision A), kept on the set. */
+  planner?: SizePlanner
 }
 
 type Box = { x: number; y: number; w: number; h: number }
@@ -131,6 +145,7 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
     plan: { kind: req.plan.kind, id: req.plan.id, ...(req.plan.lengths_s?.length ? { lengths_s: req.plan.lengths_s } : {}) },
     protect: { boxes: req.protect.boxes, ...(req.protect.keep_middle ? { keep_middle: true } : {}) },
     ...(req.copy?.line?.trim() || req.copy?.legal?.trim() ? { copy: { ...(req.copy.line?.trim() ? { line: req.copy.line.trim() } : {}), ...(req.copy.legal?.trim() ? { legal: req.copy.legal.trim() } : {}) } } : {}),
+    ...(req.planner ? { planner: req.planner } : {}),
   }
   const ranks = ranksBetween(null, null, rows.length)
   const sizes = rows.map((r, i) => sizeFromRow(r, setId, ranks[i], req.master, req.protect.boxes))
@@ -149,7 +164,8 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
   canvas.select([el.id])
   // The master goes up once before the sizes fan out (QA 2026-11-17).
   if (set.master.asset) await assetRef(deps.relay, set.master.asset, doc.get()).catch(() => undefined)
-  for (const s of sizes) if (s.status === 'making') void sendSize(deps, setId, s.id, by).catch((e) => console.warn('the size was not sent', e))
+  // Each size is planned first (slice C: Claude, or the rules), then made with its plan when the plan lands.
+  await planThenSend(deps, setId, sizes.filter((s) => s.status === 'making').map((s) => s.id), by, req.available)
   return { setId, el }
 }
 
@@ -164,22 +180,6 @@ async function plainRef(relay: CampaignDeps['relay'], sha: string, d: Pick<Produ
   if (!blob) return assetRef(relay, sha, d)
   const res = await relay.upload(blob, mime)
   return { sha256: res.sha256, url: res.url, mime }
-}
-
-/**
- * The size whose look a regenerate should match: the nearest-shaped other size of the set that was drawn by the
- * model (extend or regenerate), is made, and kept its clean plate. A crop is no use: it is the master's own pixels,
- * which the regenerate already has. None when no other size has been drawn yet.
- */
-export function lookSibling(d: ProductionDocument, size: Size): Size | undefined {
-  const r = Math.log(size.delivery.width / size.delivery.height)
-  let best: Size | undefined
-  for (const s of sizesOf(d, size.set_id)) {
-    if (s.id === size.id || s.media !== 'image' || !PAID.has(s.method) || !s.plate || !s.asset) continue
-    if (s.status !== 'ready' && s.status !== 'look') continue
-    if (!best || Math.abs(Math.log(s.delivery.width / s.delivery.height) - r) < Math.abs(Math.log(best.delivery.width / best.delivery.height) - r)) best = s
-  }
-  return best
 }
 
 /** The job input for one size: the master's clean plate, the shape, the crop (a layout's panel and
@@ -204,16 +204,18 @@ async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatS
   }
   const master = { w: set.master.w!, h: set.master.h! }
   const layout = size.method === 'layout'
-  // A regenerate draws a new picture: show it a size already made so the set looks like one campaign.
-  const sibling = size.method === 'regenerate' ? lookSibling(d, size) : undefined
-  const look = sibling?.plate ? await plainRef(deps.relay, sibling.plate, d).catch(() => undefined) : undefined
+  // A regenerate gets the master alone (owner, UAT 2026-12-06: a size already made sent beside it came back pasted into
+  // the scene); the look across the set is checked once when each size lands (look_match).
+  // The size planner's scene words and product place (slice C), for the method it planned: the relay wraps them.
+  const planned = size.plan && size.plan.method === size.method && PAID.has(size.method) ? size.plan : undefined
   return {
     ...base,
     image: await assetRef(deps.relay, set.master.asset!, d),
     resize: {
       method: size.method,
       masterSize: master,
-      ...(look ? { look } : {}),
+      ...(planned?.scene ? { scene: planned.scene } : {}),
+      ...(planned?.product && size.method === 'regenerate' ? { product: planned.product } : {}),
       ...(set.protect?.boxes?.length ? { protect: set.protect.boxes } : {}),
       ...(size.crop && (size.method === 'crop' || layout) ? { crop: size.crop } : {}),
       ...(layout ? { panel: layoutPanel({ w: size.delivery.width, h: size.delivery.height }, master), background: brandKit(d).field } : {}),
@@ -229,12 +231,14 @@ async function sizeInput(deps: Pick<CampaignDeps, 'relay' | 'doc'>, set: FormatS
  * drawn again on its plate for free; a free size is simply made again. The size is marked making and
  * names the job.
  */
-export async function sendSize(deps: CampaignDeps, setId: string, sizeId: string, _by?: PersonRef, opts: { retype?: boolean } = {}): Promise<string | null> {
+export async function sendSize(deps: SendDeps, setId: string, sizeId: string, _by?: PersonRef, opts: { retype?: boolean } = {}): Promise<string | null> {
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   const size = d.sizes[sizeId]
   if (!set || !size || size.media !== 'image' || !['crop', 'layout', 'extend', 'regenerate'].includes(size.method)) return null
-  const retype = !!opts.retype && PAID.has(size.method) && !!size.plate
+  // A size edited by hand (slice B) is always drawn again on its edited plate, whatever its method: a crop made again
+  // from the master would wipe the edit.
+  const retype = !!opts.retype && !!size.plate && (PAID.has(size.method) || !!size.edited)
   const input = await sizeInput(deps, set, size, retype)
   const jobId = newUlidId('job')
   await systemUpdate(deps.doc, (x) => {
@@ -242,9 +246,222 @@ export async function sendSize(deps: CampaignDeps, setId: string, sizeId: string
     if (!s) return
     s.job_id = jobId
     s.status = 'making'
+    // Made again from the master: the hand edit is no longer its picture (it stays among its versions).
+    if (!retype) delete s.edited
   }, 'sync')
-  await deps.runner.submit('resize', input, [], { for: 'size', setId, sizeId }, jobId)
+  // The model the plan chose for this shape (slice D): sent as the job's pick, which the relay checks against the method.
+  const model = !retype && size.plan?.model && size.plan.method === size.method && PAID.has(size.method) ? size.plan.model : undefined
+  const provider = model ? resizeProviderOf(model) : undefined
+  await deps.runner.submit('resize', input, [], { for: 'size', setId, sizeId }, jobId, model && provider ? { provider, model } : undefined)
   return jobId
+}
+
+// ── The size planner (features/art-director.clan, slice C) ─────────────────────────────────────────────────────
+// Before the sizes are made, each channel's sizes (PLAN_CHUNK a job, the jobs in parallel) go to the relay's planner
+// (resize step plan, free): Claude looks at the master and plans each size (method, model, scene words, where the line,
+// the logo and the product go, the plan in words), or the rules answer when Claude is off. The plan lands on the sizes
+// (Size.plan) through the document, so a reload loses nothing, and each size is then sent with it. A size waiting on its
+// plan names the plan job (job_id), so a failed plan shows on it, with Try again (made by the rules).
+
+/** Sizes in one plan job (relay sizeplan.py MAX_SIZES): Claude Opus 5.5 at medium plans two of a finished poster in
+ *  22-30 s, inside the relay's 45 s a call; three took up to 43 s, six up to 70 s (scripts/size_plan_try.py, 2026-12-06).
+ *  The relay takes up to 6 (relay-api input.resize.sizes maxItems). */
+export const PLAN_CHUNK = 2
+/** Redo with words: the person's words by plan job, kept on the size's plan when it lands (shown in the Booth). */
+const askedNotes = new Map<string, string>()
+
+/** The methods the planner may choose for a size (owner, 2026-12-06: every still size is redrawn at its own shape). A
+ *  size made by redraw is offered regenerate alone, so the planner picks only its model. An older size made another way
+ *  keeps its own method beside regenerate: a redraw planned for it is a suggestion the Booth offers through the send
+ *  tray, never sent on its own (isSuggestion). Only what fits and the agency runs. */
+export function planMethods(set: FormatSet, size: Size, available: ReadonlySet<SizeMethod> = new Set(['crop', 'layout', 'extend', 'regenerate'])): SizeMethod[] {
+  const fit = fitOfSize(set, size, available)
+  const redraw = available.has('regenerate') && (!fit || methodOffered(fit, 'regenerate'))
+  if (size.method === 'regenerate' && redraw) return ['regenerate']
+  const out = new Set<SizeMethod>([size.method])
+  if (redraw) out.add('regenerate')
+  return [...out].filter((m) => ['crop', 'layout', 'extend', 'regenerate'].includes(m))
+}
+
+/** One size as the planner reads it: its format, shape, safe area (0-1), how far away it is read, what it may use. */
+export function planSize(set: FormatSet, size: Size, available?: ReadonlySet<SizeMethod>): PlanSize {
+  const f = formatById(size.format.format_id)
+  const [l, t, r, b] = f ? rowFracs({ format: f.format }) : [0, 0, 0, 0]
+  const readAt = f?.format.read_at
+  return {
+    sizeId: size.id, formatId: size.format.format_id, ...(f ? { name: shortName(f.format) } : {}), channel: channelOfSize(size) as PlanSize['channel'],
+    delivery: { ...size.delivery }, safe: { x: l, y: t, w: Math.max(0.01, 1 - l - r), h: Math.max(0.01, 1 - t - b) },
+    ...(readAt ? { readAt } : {}), methods: planMethods(set, size, available), rule: size.method,
+  }
+}
+
+/** The provider whose sheet runs `model` for resize (the plan names a model; the request names its provider). */
+export function resizeProviderOf(model: string): ModelChoice['provider'] | undefined {
+  for (const [provider, sheet] of Object.entries(SHEETS)) {
+    const spec = (sheet?.ops as Record<string, { model?: string; alternates?: { model?: string }[] } | undefined> | undefined)?.resize
+    if (spec && [spec, ...(spec.alternates ?? [])].some((s) => s.model === model)) return provider as ModelChoice['provider']
+  }
+  return undefined
+}
+
+/**
+ * Plan these sizes of a set, then make them: one plan job per channel's chunk of at most PLAN_CHUNK, in parallel. Each
+ * size is marked making and names its plan job until the plan lands (landSizePlan sends it). `notes`: Redo with words,
+ * one size; the words go to the planner only. Returns the plan jobs' ids.
+ */
+export async function planSizes(deps: SendDeps, setId: string, sizeIds: readonly string[], opts: { notes?: string; available?: ReadonlySet<SizeMethod> } = {}): Promise<string[]> {
+  const d = deps.doc.get()
+  const set = d.format_sets[setId]
+  if (!set?.master.asset || !set.master.w || !set.master.h) return []
+  const sizes = sizeIds.map((id) => d.sizes[id]).filter((s): s is Size => !!s && s.set_id === setId && s.media === 'image')
+  if (!sizes.length) return []
+  const byChannel = new Map<string, Size[]>()
+  for (const s of sizes) byChannel.set(channelOfSize(s), [...(byChannel.get(channelOfSize(s)) ?? []), s])
+  const chunks: Size[][] = []
+  for (const group of byChannel.values()) for (let i = 0; i < group.length; i += PLAN_CHUNK) chunks.push(group.slice(i, i + PLAN_CHUNK))
+  const jobs = chunks.map(() => newUlidId('job'))
+  await systemUpdate(deps.doc, (x) => {
+    chunks.forEach((chunk, i) => {
+      for (const st of chunk) {
+        const s = x.sizes[st.id]
+        if (!s) continue
+        s.job_id = jobs[i]
+        s.status = 'making'
+      }
+    })
+  }, 'sync')
+  const image = await assetRef(deps.relay, set.master.asset, deps.doc.get())
+  const master = { w: set.master.w, h: set.master.h }
+  // The reference pictures linked to the set, for the planner's eyes only (decision B): uploaded once, a failed one left out.
+  const pictures = (await Promise.all(planPictures(deps.doc.get(), setId).map(async (p) => {
+    try { return { asset: await assetRef(deps.relay, p.sha, deps.doc.get()), role: p.role, ...(p.label ? { label: p.label } : {}) } } catch { return undefined }
+  }))).filter((p): p is PlanPicture => !!p)
+  if (opts.notes?.trim() && chunks.length === 1 && chunks[0].length === 1) askedNotes.set(jobs[0], opts.notes.trim().slice(0, 600))
+  await Promise.all(chunks.map((chunk, i) => deps.runner.submit('resize', {
+    image, aspect: master, delivery: { width: master.w, height: master.h },
+    resize: {
+      step: 'plan', masterSize: master,
+      ...(set.protect?.boxes?.length ? { protect: set.protect.boxes } : {}),
+      sizes: chunk.map((s) => planSize(set, s, opts.available)),
+      ...(set.copy?.line || set.copy?.legal ? { copy: { ...set.copy } } : {}),
+      ...(opts.notes?.trim() && chunk.length === 1 ? { notes: opts.notes.trim().slice(0, 600) } : {}),
+      ...(set.planner ? { planner: set.planner } : {}),
+      ...(pictures.length ? { pictures } : {}),
+    },
+  }, [], { for: 'size_plan', setId }, jobs[i])))
+  return jobs
+}
+
+/** At most this many linked reference pictures go to the planner (the relay keeps the same: sizeplan.PICTURES_MAX). */
+export const PLAN_PICTURES_MAX = 4
+
+/** The reference pictures linked to the set (its own links first, then a board's or a key's), each once, not the master
+ *  itself: what the planner looks at besides the master (features/art-director.clan, decision B). The image model never
+ *  gets them. */
+export function planPictures(d: ProductionDocument, setId: string): { sha: Sha256; role: RefRole; label?: string }[] {
+  const master = d.format_sets[setId]?.master.asset
+  const seen = new Set<string>(master ? [master] : [])
+  const out: { sha: Sha256; role: RefRole; label?: string }[] = []
+  const items = scopeOf(d, setId).filter((it) => it.kind === 'ref' && it.via !== 'mention' && !it.held)
+  for (const it of [...items.filter((x) => x.via === 'link'), ...items.filter((x) => x.via !== 'link')]) {
+    const r = d.refs?.[it.id]
+    if (!r?.asset || seen.has(r.asset) || d.assets?.[r.asset]?.kind === 'video') continue
+    seen.add(r.asset)
+    out.push({ sha: r.asset, role: r.role, label: (r.label?.trim() || `@${refName(r)}`).slice(0, 80) })
+    if (out.length >= PLAN_PICTURES_MAX) break
+  }
+  return out
+}
+
+/** A size whose plan would make it by a paid method while it was sent free: the plan's suggestion, offered in the
+ *  Booth through the send tray, never sent on its own (owner, 2026-12-06). */
+export function isSuggestion(s: Pick<Size, 'plan' | 'method' | 'media'>): boolean {
+  return s.media === 'image' && !!s.plan && PAID.has(s.plan.method) && !PAID.has(s.method)
+}
+
+/** A plan entry written on its size (one landing write): the plan, and the method it chose with the crop it needs. */
+export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry, by: 'claude' | 'rules', notes?: string, at = new Date().toISOString()): Size | undefined {
+  const s = d.sizes[e.sizeId]
+  const set = s && d.format_sets[s.set_id]
+  if (!s || !set || s.job_id !== jobId || s.media !== 'image') return undefined
+  s.plan = {
+    words: e.words, method: e.method, ...(e.model ? { model: e.model } : {}), ...(e.scene ? { scene: e.scene } : {}),
+    ...(e.boxes && (e.boxes.line || e.boxes.logo) ? { boxes: e.boxes } : {}), ...(e.product ? { product: e.product } : {}),
+    ...(notes ? { notes } : {}), by, at,
+  }
+  // A paid plan for a size sent free is a suggestion: the size stays free until the person sends it (isSuggestion).
+  if (e.method !== s.method && !isSuggestion(s) && ['crop', 'layout', 'extend', 'regenerate'].includes(e.method)) {
+    const master = { w: set.master.w ?? 1, h: set.master.h ?? 1 }
+    const shape = { w: s.delivery.width, h: s.delivery.height }
+    const row = formatById(s.format.format_id)
+    s.method = e.method
+    if (e.method === 'layout') { s.crop = panelCrop(master, shape, set.protect?.boxes); s.crop_by = 'rule' }
+    else if (e.method === 'crop' && (s.crop_by !== 'person' || !s.crop)) {
+      s.crop = cropBox(master, shape, set.protect?.boxes, row ? rowFracs({ format: row.format }) : undefined).crop
+      s.crop_by = 'rule'
+    }
+  }
+  // Redo with words that asked for words on this size (owner, 2026-12-06; UAT: "Add text ... in bold" was not drawn):
+  // the planner's words become this size's own line, laid by our type engine in the plan's line box, never drawn by the
+  // image model. A line the person had hidden on this size is shown again: they asked for it.
+  if (e.lineText?.trim()) {
+    const { hidden: _hidden, ...line } = s.layers?.line ?? {}
+    void _hidden
+    s.layers = { ...s.layers, line: { ...line, text: e.lineText.trim() } }
+  }
+  s.checks = checksFor(s, set, d)
+  return s
+}
+
+/** Plan these sizes, then make them; when the plan cannot be asked for (the relay is not reached), each is made by the
+ *  rules at once, as before the planner. */
+export async function planThenSend(deps: SendDeps, setId: string, ids: readonly string[], by?: PersonRef, available?: ReadonlySet<SizeMethod>) {
+  if (!ids.length) return
+  try {
+    if ((await planSizes(deps, setId, ids, { available })).length) return
+  } catch (e) {
+    console.warn('the sizes could not be planned; made by the rules', e)
+  }
+  for (const id of ids) void sendSize(deps, setId, id, by).catch((e) => console.warn('the size was not sent', e))
+}
+
+/** Redo with words (slice E): the person's words go to the planner for this one size only, which rewrites its plan; the
+ *  size is then made again with it. The words never reach the image model. */
+export async function redoWithWords(deps: SendDeps, sizeId: string, words: string, available?: ReadonlySet<SizeMethod>): Promise<string | null> {
+  const size = deps.doc.get().sizes[sizeId]
+  if (!size || size.media !== 'image' || !words.trim()) return null
+  const [job] = await planSizes(deps, size.set_id, [sizeId], { notes: words, available })
+  return job ?? null
+}
+
+/** The master's own words, read by the planner off a finished design (owner, UAT 2026-12-06: a poster's type was
+ *  dropped), become the set's line (and its legal, when the set has none) only when the set has no line yet: never over
+ *  the person's words. Our type engine then lays the headline on every size, with the logo from the brand kit as
+ *  before. True when it wrote. */
+export function adoptMasterCopy(d: ProductionDocument, setId: string, read: MasterCopy | undefined): boolean {
+  const set = d.format_sets[setId]
+  const line = read?.line?.trim()
+  if (!set || !line || set.copy?.line?.trim()) return false
+  const legal = read?.legal?.trim()
+  set.copy = { ...set.copy, line: line.slice(0, 200), ...(legal && !set.copy?.legal?.trim() ? { legal: legal.slice(0, 600) } : {}) }
+  return true
+}
+
+/** The plan landed: each size still waiting on it gets its plan and is sent with it. */
+export async function landSizePlan(deps: SendDeps, job: Job, ctx: { setId: string }, by?: PersonRef) {
+  const plan = job.sizePlan
+  if (!plan) return
+  const d = deps.doc.get()
+  const waiting = plan.sizes.filter((e) => d.sizes[e.sizeId]?.job_id === job.jobId)
+  if (!waiting.length) return
+  const asked = askedNotes.get(job.jobId)
+  askedNotes.delete(job.jobId)
+  await landUpdate(deps.doc, (x) => {
+    adoptMasterCopy(x, ctx.setId, plan.masterCopy)
+    for (const e of waiting) applyPlan(x, job.jobId, e, plan.by, waiting.length === 1 ? asked : undefined)
+  },
+    landingWhy(deps.doc, job.jobId, `the plan of ${waiting.length} ${waiting.length === 1 ? 'size' : 'sizes'}`))
+  for (const e of waiting) void sendSize(deps, ctx.setId, e.sizeId, by).catch((err) => console.warn('the size was not sent', err))
 }
 
 /** A size's result as its picture (Wren's landing): the typed preview, and the plate it was drawn on.
@@ -269,7 +486,9 @@ export function applySize(d: ProductionDocument, job: Job, sizeId: string, plate
       : { sha256: out.sha256, kind: 'video', mime: 'video/mp4', origin: job.kind === 'mock' ? 'mock' : 'generated', job_id: job.jobId, duration_s: out.durationS,
         ...(out.w ? { w: out.w } : {}), ...(out.h ? { h: out.h } : {}), ...(job.kind !== 'mock' ? { rights: 'generated' as const } : {}) }
   }
-  if (plate) {
+  // An edited size keeps its edited picture as its plate (the type was drawn again on it): the relay's copy is the same
+  // picture, and the size's version names this one.
+  if (plate && !size.edited) {
     if (!d.assets[plate.sha256]) d.assets[plate.sha256] = plate
     size.plate = plate.sha256
   }
@@ -329,16 +548,17 @@ export function staleSizes(d: ProductionDocument, els: readonly CanvasElement[],
 
 /**
  * Update sizes: every out-of-date size that is not locked is made again from the master as it is now
- * (a person's crop kept), as one write, then sent. Locked sizes never change.
+ * (a person's crop kept), as one write, then sent. Locked sizes never change. A size edited by hand is
+ * skipped (owner 2026-12-05) unless `withEdited` (Remake those too): the caller says how many were kept.
  */
-export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonRef, only?: readonly string[]): Promise<number> {
+export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonRef, only?: readonly string[], opts: { withEdited?: boolean; available?: ReadonlySet<SizeMethod> } = {}): Promise<number> {
   const d = deps.doc.get()
   const set = d.format_sets[setId]
   if (!set) return 0
   const els = deps.canvas.elements()
   const now = currentMasterAsset(d, els, set) ?? set.master.asset
   // `only`: the sizes the person left ticked in the tray; the rest stay out of date.
-  const stale = staleSizes(d, els, setId).filter((s) => !only || only.includes(s.id))
+  const stale = staleSizes(d, els, setId).filter((s) => (!only || only.includes(s.id)) && (opts.withEdited || !isEdited(s)))
   if (!stale.length) return 0
   let dims = { w: set.master.w!, h: set.master.h! }
   const a = now ? d.assets[now] : undefined
@@ -372,7 +592,8 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
   // The new master goes up once before the sizes fan out (QA 2026-11-17: one of eight failed with
   // UnidentifiedImageError while the others raced to upload it; jobs/assets.ts also shares an upload on the way).
   if (now) await assetRef(deps.relay, now, deps.doc.get()).catch(() => undefined)
-  for (const s of stale) void sendSize(deps, setId, s.id, by).catch((e) => console.warn('the size was not sent', e))
+  // A new master: each size is planned again from it (slice C), then made.
+  await planThenSend(deps, setId, stale.map((s) => s.id), by, opts.available)
   return stale.length
 }
 
@@ -381,9 +602,10 @@ export async function updateSizes(deps: CampaignDeps, setId: string, by: PersonR
  * boxes (a person's own crop is kept) and are made again, free. Extend and regenerate sizes are marked out of date: they
  * spend, so Update sizes asks first. Locked sizes never change. Jude's checks are worked out again for all of them.
  */
-export async function setProtect(deps: CampaignDeps, setId: string, protect: { boxes: ProtectBox[]; keep_middle?: boolean }, by: PersonRef): Promise<{ again: number; stale: number }> {
+export async function setProtect(deps: CampaignDeps, setId: string, protect: { boxes: ProtectBox[]; keep_middle?: boolean }, by: PersonRef): Promise<{ again: number; stale: number; kept: number }> {
   const again: string[] = []
   const stale: string[] = []
+  const kept: string[] = []
   await updateDoc(deps.doc, (x) => {
     const set = x.format_sets[setId]
     if (!set) return
@@ -391,6 +613,12 @@ export async function setProtect(deps: CampaignDeps, setId: string, protect: { b
     const dims = { w: set.master.w ?? 1, h: set.master.h ?? 1 }
     for (const s of sizesOf(x, setId)) {
       if (s.locked || s.media !== 'image') continue
+      // Edited by hand: kept as it is (never made again from the master here); Update sizes says so and can remake it.
+      if (isEdited(s)) {
+        kept.push(s.id)
+        s.checks = checksFor(s, set, x)
+        continue
+      }
       if (s.method === 'crop' || s.method === 'layout') {
         if (s.crop_by !== 'person' || !s.crop) {
           const row = formatById(s.format.format_id)
@@ -408,7 +636,7 @@ export async function setProtect(deps: CampaignDeps, setId: string, protect: { b
     }
   }, `change what must stay in format_sets[${setId}]: ${protect.boxes.length} marked`)
   for (const id of again) void sendSize(deps, setId, id, by).catch((e) => console.warn('the size was not sent', e))
-  return { again: again.length, stale: stale.length }
+  return { again: again.length, stale: stale.length, kept: kept.length }
 }
 
 /** Adjust crop: the person's crop for this size (one undo step), then the size is made again. */

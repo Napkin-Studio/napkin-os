@@ -137,7 +137,9 @@ def test_extend_sends_the_padded_canvas_and_a_mask_to_ideogram_at_high_never_the
     (sent,) = runway.submits
     assert job["provider"] == "runway" and job["model"] == "ideogram_4_5" and job["crew"] == "wren"
     assert job["cost"]["reserved"] == pytest.approx(0.75)  # Ideogram 4.5 at high: 25 credits a step, 3 steps
-    assert sent["prompt"] == formats.EXTEND_PROMPT and LINE not in json.dumps(sent)
+    # Ideogram's own words (its card): what the new area holds, never "no text", which can bring it in.
+    assert sent["prompt"] == formats.extend_prompt("ideogram_4_5") and LINE not in json.dumps(sent)
+    assert "no text" not in sent["prompt"].lower()
     assert [r["role"] for r in sent["refs"]] == ["current"] and sent["mask"] and "ratio" not in sent
     plan = formats.pad_plan(320, 180, 4, 5, [{"x": 40, "y": 30, "w": 40, "h": 120}], formats.safe_fracs(inp["safeArea"], inp["delivery"]))
     steps = formats.step_plans(plan)
@@ -210,16 +212,21 @@ def test_regenerate_is_told_what_must_stay_and_where():
     assert "@x" not in sent["prompt"]
 
 
-def test_regenerate_gets_a_made_size_as_sibling_to_match_its_look():
-    """A regenerate shown another size of the same ad, so the set looks like one campaign (art-director)."""
+def test_regenerate_sends_the_master_alone_and_asks_for_one_coherent_scene():
+    """Owner, UAT 2026-12-06: a second picture (a size already made, a product crop) came back pasted into the scene, so
+    a redraw carries the master and nothing else, and its words ask for one scene with nothing pasted or repeated."""
     h = paid_harness()
     token = h.as_person()
     look = stored(h, 7)
     h.post_job(token, op="resize", expect=200, **size_input(h, "regenerate", look=look))
     (sent,) = h.providers["runway"].submits
-    assert {"sha256": look["sha256"], "name": "sibling", "role": "object"} in sent["refs"]
-    assert "@sibling" in sent["prompt"] and "match its colour" in sent["prompt"]
-    assert sent["refs"][0]["name"] == "master"
+    assert sent["refs"] == [{"sha256": sent["refs"][0]["sha256"], "name": "master", "role": "object"}]
+    assert "@sibling" not in sent["prompt"]
+    # In Gemini 3 Pro's own words (its card, image-model-guide.json; model research 2026-12-06): the master named as
+    # "@master (the first image)", one scene with each thing once, and what is there instead of "no text".
+    assert sent["prompt"].startswith(formats.regenerate_prompt(sent["model"], "tall 9:16"))
+    assert "@master (the first image)" in sent["prompt"] and "each thing appears once" in sent["prompt"]
+    assert "never as a picture, a screen or a pasted copy" in sent["prompt"] and "No text" not in sent["prompt"]
 
 
 def test_keep_words_is_empty_with_nothing_marked_and_says_other_as_the_marked_area():
@@ -232,18 +239,15 @@ def view_ref(h, n, name, role="character"):
     return {"id": f"ref_{n:026d}"[:30], "name": name, "role": role, "kind": "picture", "asset": stored(h, n)}
 
 
-def test_regenerate_of_a_named_picture_sends_its_other_views_as_tagged_references():
-    """Resize selected pictures (features/resize-selection.clan): a character stays itself."""
+def test_regenerate_of_a_named_picture_sends_the_master_alone():
+    """A named picture's other views no longer go with a redraw (UAT 2026-12-06: the master is the only reference)."""
     h = paid_harness()
     token = h.as_person()
     inp = size_input(h, "regenerate")
     inp["refs"] = [view_ref(h, 11, "maya_side"), view_ref(h, 12, "maya_three-quarter"), view_ref(h, 13, "maya_back")]
-    _, job = h.post_job(token, op="resize", expect=200, **inp)
+    h.post_job(token, op="resize", expect=200, **inp)
     (sent,) = h.providers["runway"].submits
-    assert [r["name"] for r in sent["refs"]] == ["master", "maya_side", "maya_3q", "maya_back"]
-    assert [r["role"] for r in sent["refs"]] == ["object", "character", "character", "character"]
-    assert sent["refs"][1]["sha256"] == inp["refs"][0]["asset"]["sha256"]
-    assert "@master" in sent["prompt"] and "@maya_side, @maya_3q, @maya_back show the same character" in sent["prompt"]
+    assert [r["name"] for r in sent["refs"]] == ["master"] and "maya" not in sent["prompt"]
 
 
 def test_extend_and_a_picture_with_no_name_send_the_picture_only():
@@ -265,17 +269,6 @@ def test_regenerate_of_a_scamp_turns_the_sketch_into_a_picture():
     (sent,) = h.providers["runway"].submits
     assert sent["prompt"].startswith("Turn the sketch @master into a finished") and "tall 9:16" in sent["prompt"]
     assert [r["name"] for r in sent["refs"]] == ["master"]
-
-
-def test_at_most_four_views_go_with_a_regenerate_and_an_object_key_stays_an_object():
-    h = paid_harness()
-    token = h.as_person()
-    inp = size_input(h, "regenerate")
-    inp["refs"] = [view_ref(h, 20 + i, f"bottle_v{i}", "prop") for i in range(6)]
-    h.post_job(token, op="resize", expect=200, **inp)
-    (sent,) = h.providers["runway"].submits
-    assert len(sent["refs"]) == 1 + formats.REGENERATE_REFS_MAX
-    assert {r["role"] for r in sent["refs"][1:]} == {"object"} and "same subject" in sent["prompt"]
 
 
 def test_each_paid_size_reserves_its_own_price_and_the_spend_stop_refuses_the_one_over():
@@ -467,13 +460,13 @@ def product_job(h, token):
     return h.post_job(token, op="resize", expect=200, **inp)[1]
 
 
-def test_regenerate_sends_the_product_as_a_hard_reference_and_the_landing_checks_it():
+def test_regenerate_names_the_product_in_words_and_the_landing_checks_it_once():
     h = paid_harness()
     token = h.as_person()
     job = product_job(h, token)
     (sent,) = h.providers["runway"].submits
-    assert [r["name"] for r in sent["refs"]] == ["master", "product"]
-    assert "@product is the can itself" in sent["prompt"] and "every word on it" in sent["prompt"]
+    assert [r["name"] for r in sent["refs"]] == ["master"] and "@product" not in sent["prompt"]
+    assert "Keep the can (" in sent["prompt"]
     done = finish_job(h, token, job, wide_result(label=False))
     assert done["state"] == "completed" and done["resize"]["product"]["state"] == "restored"
     h2 = paid_harness()

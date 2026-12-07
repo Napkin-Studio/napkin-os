@@ -8,7 +8,7 @@
 // links, never by position.
 
 import type {
-  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, Link, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot,
+  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, Link, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot, Size,
   StaleMark, Storyboard, TimelineItem, Video,
 } from '../contracts/types'
 
@@ -222,6 +222,20 @@ export function currentPictureFrame(d: Doc, nodeId: string): Frame | undefined {
     if (!best || (f.picked_at ?? '') >= (best.picked_at ?? '')) best = f
   }
   return best
+}
+
+/** A size's versions in the image editor (features/art-director.clan, slice B): frames with its size_id, v1 first. */
+export function sizeVersions(d: Doc, sizeId: Id): Frame[] {
+  return values(d.frames).filter((f) => f.size_id === sizeId).sort((a, b) => a.version - b.version || byId(a, b))
+}
+
+/** The version a size's plate is now: the one it was edited to, else the latest whose picture is the plate; undefined when
+ *  the plate is newer than every version (the size was made again since, or never opened in the editor). */
+export function currentSizeFrame(d: Doc, size: Pick<Size, 'id' | 'plate' | 'edited'> | undefined): Frame | undefined {
+  if (!size) return undefined
+  const named = size.edited ? d.frames[size.edited.frame] : undefined
+  if (named?.size_id === size.id) return named
+  return size.plate ? sizeVersions(d, size.id).filter((f) => f.asset === size.plate).at(-1) : undefined
 }
 
 /** The asset of the frame in the shot now. */
