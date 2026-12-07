@@ -1956,7 +1956,8 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
 are no longer registered, so a request for either is `400 unknown_task` / `unknown_handler`; Territories documents are in the Trash. What
 follows is the machinery Territories built that **Ideation (§13a) still runs** on its campaigns, which keep Territories' route shape
 (`territories`, `greenlit`, `sends`); it is written here once and §13a points to it. The Territories-only steps (`run` with Pick and Explore,
-`steer`, `undo`, the crew in the job status, the `frames*` picture steps) went with the tool.
+`steer`, `undo`, the crew in the job status) went with the tool. The `frames*` picture steps moved to `run_ideation` (§13a, 2026-12-06,
+`features/ideation-pictures.clan`).
 
 It runs **inside the middleware**, like Brief and Research (owner, 2026-11-23): the handlers call `engine/territory` in this process. There
 is no engine URL, no sidecar and no second container. The document is the only state (a run's stage, gates and answers live in `data.run`),
@@ -1973,8 +1974,8 @@ so a step that dies resumes from the document.
   25 MB each; anything else refuses the change whole) and keeps it at `human/assets/<name>`: a link to the workspace's file store when it has one,
   embedded otherwise; one it already holds is not added again. The reply's `change` says `assets_saved`. The page draws a frame at
   `/assets/frames/<sha256>.png`; a spin-off carries the link. A page that knows a picture only by its hash (Production's route nodes) reads it from
-  napkin-web's `GET /api/t/{tenant}/blobs/{sha256}` (pictures only, the caller's workspace only). (Territories' `frames` steps wrote these; no
-  registered step writes them today. The engine keeps `engine/territory/frames.py`.)
+  napkin-web's `GET /api/t/{tenant}/blobs/{sha256}` (pictures only, the caller's workspace only). (`run_ideation`'s `frames` step writes these,
+  §13a; the engine is `engine/territory/frames.py`.)
 - **Pictures that arrive.** A document with pictures (an `assets` map, its own or its frozen source's at `upstream.<id>.assets`) has every one put on the
   workspace store (`NAPKIN_TERRITORY_BLOBS`, else the territory data root; `blobs/<aa>/<sha256>`) by `territory.pictures.rehome` before a step reads
   it, and `require_all` refuses a partial arrival in words (`job.error.type: refused`, "19 of 23 pictures arrived ..."). The bytes come from a
@@ -2037,6 +2038,15 @@ and the same envelope, errors and `409 job_state` (one step of a document at a t
   moves (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`,
   `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) are §13's, on the members Ideation keeps. A board's gates are `campaigns` and
   `greenlight` (`engine/territory/gates.py`, board mode).
+- **Make pictures** (*added 2026-12-06*, `features/ideation-pictures.clan`; the steps Territories had, now on `run_ideation`), for a greenlit, live,
+  developed campaign, through `engine/territory/frames.py`; off unless `NAPKIN_TERRITORY_IMAGES=1`. `frames` (`ids?`, `by`, `retry_flagged?`,
+  `retry_unknown?`, `retry_refused?`): without `card_id` it asks, answered at once with the cost card in `result.info.card` (no call; the price is
+  only in the ledger's history); with `card_id` and `ok: true` it is a long job that plans (one Claude call), makes the frames (Runway, under the
+  spend caps), checks each with the guard and places the clean ones; `ok: false` is "Not made.". `frames_approve` / `frames_leave` (`keys[]`, `by`: a
+  named person) place or leave out a held frame. `frames_material` (`origin`, `by`) records what the document's material is, once, before any frame
+  (until then `frames` fails with `job.error.need: material`). `frames_status` reads the held and refused frames (`result.info.frames`); with pictures
+  off it is `done` with `pictures: off`, never a failure. A refusal is the engine's, in words; `job.error.need` is `material` or `retry_refused` where
+  a person's answer unblocks it. The frames made ride back as `assets_put` (§13).
 - **Decisions.** One `edit` decision per card, theme, campaign, developed route or insight, by `run_ideation@1.x/<agent key>` (`core`, `feel`,
   `opposite`, `adjacent`, `outside`, `review`; `insights` for an insight, `engine` for the run's own state and the Territories machinery), with the
   engine record's `action`, `targets` (`<doc>#board.ideas.<id>`, a leaf, a theme, `territories[<id>]`), `cites` and reasoning. No decision covers a

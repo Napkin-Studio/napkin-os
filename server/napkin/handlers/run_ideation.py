@@ -16,6 +16,9 @@ One task with a ``step``, as the app calls it (app/templates/ideation/app/pipeli
     more, push, rerank_routes                      one route's lines, its world again, the blind judge again                         long
     greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final,
     set_rights, pin_quote, place_pictures          the gates' moves and a person's choices about a world (territories/moves.py)     quick
+    frames, frames_approve, frames_leave,          Make pictures on a greenlit campaign (territory/frames.py): ids alone asks (the   quick, or
+    frames_material, frames_status                 cost card, nothing is called); card_id + ok true makes them, paid through the     long
+                                                   spend module; a held frame placed by a named person; the material declared once
     lookup                                         the Booth's "Look it up": q alone asks (no call); lookup_id + ok true runs ONE   quick, or
                                                    search through the research port, paid through the spend module's caps          long
 
@@ -44,6 +47,8 @@ BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_
 ROUTE_STEPS = ("more", "push", "rerank_routes")
 MODEL_STEPS = BOARD_STEPS + ROUTE_STEPS
 QUICK_STEPS = (*moves.LIVE_STEPS, "lookup", "place_pictures", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve", "send_routes")
+#: Make pictures (engine/territory/frames.py; NAPKIN_TERRITORY_IMAGES=1 switches it on)
+FRAME_STEPS = ("frames", "frames_approve", "frames_leave", "frames_material", "frames_status")
 PUSH_KINDS = ("same", "opposite", "next", "rival", "words")
 #: what the Booth's status reads while a route step runs (contract §6)
 ROUTE_AGENT = "core"
@@ -59,6 +64,19 @@ class _Done:
     def __init__(self, doc, refusals=(), note=""):
         self.doc, self.refusals, self.note = doc, list(refusals), note
         self.decisions, self.info, self.busy, self.stopped = [], {}, False, False
+
+
+def make_transport():
+    """The Runway transport (None: the client's own https one). A test replaces this function with a fake Runway; nothing here is paid in a test."""
+    return None
+
+
+def make_guard_post():
+    """The guard's vision check, picked by config (``territory/cloud_guard.choose``): in the cloud one Claude Haiku call per frame through Bedrock,
+    under the Claude cap and in the spend ledger; otherwise None, the local Ollama guard. A failed or capped check holds the frame either way. A test
+    replaces this function with a fake."""
+    from territory import cloud_guard
+    return cloud_guard.choose()
 
 
 def _engine():
@@ -94,8 +112,8 @@ def start(req, caps, settings, jid):
     """Validate now (a 400 before any job, a 503 when the engine is missing); build the job (the caller starts it)."""
     inp = req.inp
     step = inp.get("step")
-    if step not in MODEL_STEPS + QUICK_STEPS:
-        raise bad(f"input.step must be one of {', '.join(MODEL_STEPS + QUICK_STEPS)}")
+    if step not in MODEL_STEPS + QUICK_STEPS + FRAME_STEPS:
+        raise bad(f"input.step must be one of {', '.join(MODEL_STEPS + QUICK_STEPS + FRAME_STEPS)}")
     data = ctx_data_carried(req.clan)
     if not isinstance(data, dict):
         raise bad("this document has no Ideation board to work on")
@@ -190,6 +208,8 @@ def start(req, caps, settings, jid):
         job = IdeationJob(jid, TASK, req.handler, req, caps, step=step, quick=True, owns_person_keys=True, call=lambda job: _Done(*mv(data), note="Saved."))
         job.move = mv
         return job
+    if step in FRAME_STEPS:
+        return _frames(step, inp, req, caps, jid, data, by, on_line)
     if step == "lookup":
         return _lookup(inp, req, caps, jid, data, by, on_line)
     if step == "place_pictures":
@@ -250,3 +270,85 @@ def _lookup(inp, req, caps, jid, data, by, on_line):
         finally:
             lock.release()
     return IdeationJob(jid, TASK, req.handler, req, caps, step="lookup", call=go)
+
+
+def _frames(step, inp, req, caps, jid, data, by, on_line):
+    """The Make pictures steps. Every refusal is the engine's, in words (``frames.Refuse``); the paid one runs in a job thread under the document's lock."""
+    from territory import frames as fr
+    runner = _engine()
+
+    def ids_of():
+        v = inp.get("ids")
+        if v is None:
+            return None
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            raise bad("input.ids must be a list of route ids")
+        return v
+
+    def keys_of():
+        v = inp.get("keys")
+        if not isinstance(v, list) or not v or not all(isinstance(x, str) for x in v):
+            raise bad("input.keys must be a list of picture keys")
+        return v
+
+    ids = ids_of() if step == "frames" else None
+    card_id = moves._s(inp, "card_id", 40)
+    ok = inp.get("ok", True)
+    if step == "frames" and not isinstance(ok, bool):
+        raise bad("input.ok must be true or false")
+    retry = inp.get("retry_flagged") or []
+    if not isinstance(retry, list) or not all(isinstance(x, str) for x in retry):
+        raise bad("input.retry_flagged must be a list of picture keys")
+    retry_unknown = inp.get("retry_unknown", False)
+    if not isinstance(retry_unknown, bool):
+        raise bad("input.retry_unknown must be true or false")
+    retry_refused = inp.get("retry_refused", False)      # Try again on frames the check refused: the planner rewrites them once more
+    if not isinstance(retry_refused, bool):
+        raise bad("input.retry_refused must be true or false")
+    keys = keys_of() if step in ("frames_approve", "frames_leave") else None
+    origin = moves._s(inp, "origin", 20)
+
+    def engine(llm=None):
+        store = runner.Store.for_doc(req.doc)
+        # the client's Brand Clan the document holds (host: clan.brand_clan), the look of its frames; none: the built-in look
+        return fr.Frames(data, store, arrival.blob_store(), doc_id=req.doc, llm=llm, transport=make_transport(), guard_post=make_guard_post(),
+                         on_line=on_line, brand=(req.clan or {}).get("brand_clan")), store
+
+    def run(job):
+        if not fr.enabled():
+            if step == "frames_status":      # the page asks on every open: a read with nothing held, never a failed job on the person's desk
+                done = _Done(data)
+                done.info = {"frames": {"pictures": "off", "frames": []}}     # the page shows Make pictures off, with why, before anyone presses it
+                return done
+            return _Done(data, ["Pictures are not switched on in this workspace."])
+        f, store = engine(J.make_llm() if step == "frames" and card_id and ok else None)
+        lock = runner._lock_of(store)
+        if not lock.acquire(blocking=False):
+            return runner._busy(data)
+        try:
+            if step == "frames":
+                if card_id and not ok:
+                    return _Done(data, [], "Not made.")
+                got = (f.make(ids, card_id, retry, retry_unknown, by or "a person", retry_refused) if card_id
+                       else f.ask(ids, retry, retry_unknown, by or "a person", retry_refused))
+            elif step == "frames_approve":
+                got = f.approve(keys, by)
+            elif step == "frames_leave":
+                got = f.leave(keys, by)
+            elif step == "frames_material":
+                got = f.declare(origin, by)
+            else:
+                got = f.status()
+        except fr.Refuse as e:
+            done = _Done(data, [str(e)])
+            done.need = e.need          # what a person can answer to unblock it (the material question), for the page
+            return done
+        finally:
+            lock.release()
+        doc, refusals, note, info, decisions = got
+        res = _Done(doc, refusals, note)
+        res.info, res.decisions = info, decisions
+        return res
+    paid = step == "frames" and bool(card_id) and ok
+    return IdeationJob(jid, TASK, req.handler, req, caps, step=step, quick=not paid,
+                       owns_person_keys=step in ("frames_approve", "frames_leave", "frames_material"), call=run)
