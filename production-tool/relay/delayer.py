@@ -22,8 +22,10 @@ later (phase 2) without a second design.
                       layer PNG is its box's region at its own, higher resolution. The visible pixels (alpha)
                       are mapped through that scale into the source picture's pixels, the PNG is cropped to
                       them, and the base becomes the guessed Background. Names that quote words give a text
-                      layer its words (read_by model, unconfirmed).
-  the read step       PassthroughReader: names and kinds by rule, for when Claude is off or fails. The
+                      layer its words (read_by model, unconfirmed). Then join_buttons: a button's words and
+                      its shape end as one layer, whether the split gave the shape its own layer or left it
+                      in the base (live check 2026-12-06).
+  the read step      PassthroughReader: names and kinds by rule, for when Claude is off or fails. The
                       Claude reader is layerread.py (layer_read.v1).
 
 Phase 2 (service.py) runs the op on the relay's job ledger through the provider path (providers/runway.py builds
@@ -38,6 +40,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import math
 import re
 import threading
 import time
@@ -529,14 +532,17 @@ def normalise_layer(r: RawLayer, png: bytes, base_px: tuple[int, int], source_w:
                        words=words, model_name=(r.name or None) and r.name[:400], model_box=list(r.box) if r.box else None)
 
 
-def normalise(raw: list[RawLayer], pictures: list[bytes], source_w: int, source_h: int) -> list[NormalLayer]:
+def normalise(raw: list[RawLayer], pictures: list[bytes], source_w: int, source_h: int,
+              source: Optional[bytes] = None) -> list[NormalLayer]:
     """The split as stack layers, bottom first, the background at z 0, boxes in the source's pixels.
 
     `pictures[i]` is the bytes of raw[i]. The base (the one with no box; else the lowest zIndex) sets the
     model's pixel space; every other PNG is its box's region at its own resolution, so its visible pixels
     (alpha) are mapped through box / PNG into the base, then into the source. A layer with nothing visible
-    is dropped; a layer with no box is taken as full-canvas. (The relay's land runs the same steps one layer
-    at a time, so it can resume across polls: layer_order, normalise_base, normalise_layer.)"""
+    is dropped; a layer with no box is taken as full-canvas. A button's words and its shape end as one layer
+    (join_buttons; `source`, the picture split, is where a pill the split left behind is found). (The relay's
+    land runs the same steps one layer at a time, so it can resume across polls: layer_order, normalise_base,
+    normalise_layer, then join_buttons.)"""
     if not raw or len(raw) != len(pictures):
         raise ValueError("the split returned no pictures, or not one per layer")
     base_i, others = layer_order(raw)
@@ -546,7 +552,335 @@ def normalise(raw: list[RawLayer], pictures: list[bytes], source_w: int, source_
         if layer is not None:
             layer.z = len(out)
             out.append(layer)
-    return out
+    return join_buttons(out, source_w, source_h, source)[0]
+
+
+# ── buttons: a button's words and its shape are one layer ────────────────────────────────────────
+# The live check (2026-12-06): Seedream put a button's words ("Now in Dunnes Stores, Cork") in one layer and left
+# its dark green pill in the base, so every re-laid size showed cream words on cream. Owner: keep a button's words
+# and its shape together as one layer. Two cases, both deterministic and offline:
+#   the shape is a layer   lettering whose box lies (INSIDE) within a small shape layer's box (a pill, badge or
+#                          button: not a band or a background) is drawn over it as one layer, the union box,
+#                          kind graphic, the words kept (Set as type still knows them).
+#   the shape stayed put   a words-only layer over a solid-colour region of the picture that closes within a
+#                          margin of the words (the pill) takes that region with it, cut from the picture split;
+#                          where the base still shows the pill, the base is filled with the colour around it.
+INSIDE = 0.85          # the share of the words' box that lies within the shape
+SMALL_SHARE = 0.12     # a button covers at most this share of the picture...
+WIDE_SHARE = 0.8       # ...and less than this share of its width (a band spans it)
+TALL_SHARE = 0.5
+LETTERING_FILL = 0.55  # words alone show less of their box than this; a shape with words more
+SHAPE_KINDS = ("graphic", "object")
+LETTERING_KINDS = ("text", "graphic", "object")
+PILL_MARGIN = 3.0      # how far round the words a pill is looked for, in the words' line heights
+PILL_FILL = 0.5        # a pill covers at least this share of its own box
+PILL_SAME = 0.6        # at least this share of the gaps between the letters is the pill's colour
+PILL_APART = 48        # the pill's colour differs from what is round it by at least this (in any channel)
+BUTTON_WORDS = re.compile(r"\b(button|cta|badge|sticker|pill|tag)", re.I)
+
+
+def _rgba(png: bytes) -> Image.Image:
+    img = Image.open(io.BytesIO(png))
+    img.load()
+    return img.convert("RGBA")
+
+
+def _seen(alpha: Image.Image) -> Image.Image:
+    return alpha.point(lambda v: 255 if v > ALPHA_SEEN else 0)
+
+
+def _fill_share(img: Image.Image) -> float:
+    return _seen(img.getchannel("A")).histogram()[255] / max(1, img.width * img.height)
+
+
+def _ltrb(box: dict) -> tuple[float, float, float, float]:
+    return box["x"], box["y"], box["x"] + box["w"], box["y"] + box["h"]
+
+
+def _within(a: tuple, b: tuple) -> float:
+    """The share of box a (left, top, right, bottom) that lies within box b."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    area = (a[2] - a[0]) * (a[3] - a[1])
+    return 0.0 if w <= 0 or h <= 0 or area <= 0 else w * h / area
+
+
+def _small(ltrb: tuple, sw: int, sh: int) -> bool:
+    w, h = ltrb[2] - ltrb[0], ltrb[3] - ltrb[1]
+    return w * h <= SMALL_SHARE * sw * sh and w < WIDE_SHARE * sw and h < TALL_SHARE * sh
+
+
+def _lettering(layer: NormalLayer) -> bool:
+    return layer.kind == "text" or (bool(layer.words) and layer.kind in LETTERING_KINDS)
+
+
+def _named(layer: NormalLayer) -> bool:
+    return bool(layer.name) and layer.name not in KIND_NAMES.values()
+
+
+def _button_name(*layers: NormalLayer) -> str:
+    for layer in layers:
+        if _named(layer) and BUTTON_WORDS.search(layer.name):
+            return layer.name
+    return "Button"
+
+
+def _scale_of(layer: NormalLayer) -> float:
+    return max(layer.px[0] / max(layer.box["w"], 1e-6), layer.px[1] / max(layer.box["h"], 1e-6))
+
+
+def _draw_together(parts: list[tuple[Image.Image, tuple]], k: float) -> tuple[Image.Image, dict]:
+    """The parts (an RGBA picture and its box in source pixels, bottom first) drawn into one picture over their union
+    box at k pixels per source pixel (at most OUT_LONG_SIDE). Returns the picture and the union box."""
+    left = min(b[0] for _, b in parts)
+    top = min(b[1] for _, b in parts)
+    right = max(b[2] for _, b in parts)
+    bottom = max(b[3] for _, b in parts)
+    k = min(max(k, 1e-6), OUT_LONG_SIDE / max(right - left, bottom - top, 1e-6))
+    canvas = Image.new("RGBA", (max(1, round((right - left) * k)), max(1, round((bottom - top) * k))), (0, 0, 0, 0))
+    for img, b in parts:
+        size = (max(1, round((b[2] - b[0]) * k)), max(1, round((b[3] - b[1]) * k)))
+        piece = img if img.size == size else img.resize(size, Image.LANCZOS)
+        layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        layer.paste(piece, (round((b[0] - left) * k), round((b[1] - top) * k)))
+        canvas = Image.alpha_composite(canvas, layer)
+    return canvas, {"x": _r(left), "y": _r(top), "w": _r(right - left), "h": _r(bottom - top)}
+
+
+def _words_of(*layers: NormalLayer) -> Optional[str]:
+    return "\n".join(w for w in (layer.words for layer in layers) if w)[:2000] or None
+
+
+def _model_name_of(*layers: NormalLayer) -> Optional[str]:
+    return " + ".join(n for n in (layer.model_name for layer in layers) if n)[:400] or None
+
+
+def _join(shape: NormalLayer, words: NormalLayer) -> NormalLayer:
+    """A shape layer and the lettering on it as one graphic layer: the lettering drawn over the shape (whichever the
+    split put higher), in the higher one's place."""
+    high = max(shape, words, key=lambda layer: layer.z)
+    img, box = _draw_together([(_rgba(shape.png), _ltrb(shape.box)), (_rgba(words.png), _ltrb(words.box))],
+                              max(_scale_of(shape), _scale_of(words)))
+    return NormalLayer(png=_png(img), px=img.size, box=box, z=high.z, name=_button_name(shape, words)[:200], kind="graphic",
+                       words=_words_of(shape, words), model_name=_model_name_of(shape, words))
+
+
+def _scene(base: NormalLayer, source: Optional[bytes], sw: int, sh: int) -> Image.Image:
+    """The picture split in source pixels (RGB): the source itself, else the base."""
+    img = None
+    if source:
+        try:
+            img = _rgba(source)
+        except Exception:
+            img = None
+    if img is None:
+        img = _rgba(base.png)
+    flat = Image.new("RGBA", img.size, (255, 255, 255, 255))
+    flat.alpha_composite(img)
+    flat = flat.convert("RGB")
+    return flat if flat.size == (sw, sh) else flat.resize((sw, sh), Image.BILINEAR)
+
+
+def _apart(a: tuple, b: tuple) -> int:
+    return max(abs(int(x) - int(y)) for x, y in zip(a[:3], b[:3]))
+
+
+def _near(img: Image.Image, colour: tuple, tol: int) -> Image.Image:
+    """255 where the RGB picture is within `tol` of `colour` in every channel."""
+    from PIL import ImageChops
+    diff = ImageChops.difference(img, Image.new("RGB", img.size, tuple(colour[:3])))
+    r, g, b = diff.split()
+    return ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v <= tol else 0)
+
+
+@dataclass
+class Pill:
+    """A solid-colour region of the picture round some words: its picture (RGBA, source pixels), its box
+    (left, top, right, bottom in source pixels), its colour and the colour round it."""
+    img: Image.Image
+    box: tuple[int, int, int, int]
+    colour: tuple
+    around: tuple
+
+
+def pill_around(scene: Image.Image, words: NormalLayer) -> Optional[Pill]:
+    """The pill a words-only layer sits on in `scene` (the picture split, RGB, source pixels), or None. The pill is
+    the colour of the gaps between the letters, flooded out from them; it must close within PILL_MARGIN line heights
+    of the words, cover PILL_FILL of its box, be small (not a band) and hold INSIDE of the words' box."""
+    from PIL import ImageDraw, ImageFilter, ImageStat
+    sw, sh = scene.size
+    x0, y0 = max(0, math.floor(words.box["x"])), max(0, math.floor(words.box["y"]))
+    x1 = min(sw, math.ceil(words.box["x"] + words.box["w"]))
+    y1 = min(sh, math.ceil(words.box["y"] + words.box["h"]))
+    tw, th = x1 - x0, y1 - y0
+    if tw < 4 or th < 4:
+        return None
+    m = max(16, round(PILL_MARGIN * min(tw, th)))
+    wx0, wy0, wx1, wy1 = max(0, x0 - m), max(0, y0 - m), min(sw, x1 + m), min(sh, y1 + m)
+    win = scene.crop((wx0, wy0, wx1, wy1))
+    ww, wh = win.size
+    tx, ty = x0 - wx0, y0 - wy0
+    ink = _seen(_rgba(words.png).getchannel("A").resize((tw, th), Image.BILINEAR)).filter(ImageFilter.MaxFilter(3))
+    gaps = ink.point(lambda v: 0 if v else 255)
+    if gaps.histogram()[255] < 0.05 * tw * th:
+        return None
+    under = win.crop((tx, ty, tx + tw, ty + th))
+    colour = tuple(round(v) for v in ImageStat.Stat(under, gaps).median)
+    frame = Image.new("L", win.size, 0)
+    ImageDraw.Draw(frame).rectangle((0, 0, ww - 1, wh - 1), outline=255, width=2)
+    around = tuple(round(v) for v in ImageStat.Stat(win, frame).median)
+    apart = _apart(colour, around)
+    if apart < PILL_APART:
+        return None  # the words sit on what is round them: no pill
+    tol = int(max(24, min(64, apart / 3)))
+    near = _near(win, colour, tol)
+    same = ImageStat.Stat(near.crop((tx, ty, tx + tw, ty + th)), gaps).mean[0] / 255
+    if same < PILL_SAME:
+        return None  # the gaps are not one colour (a photo, a gradient)
+    mask = near.copy()
+    mask.paste(255, (tx, ty), ink)  # the letters join the pill's pieces
+    # a seed: a gap pixel of the pill's colour
+    px, gp, seed = near.load(), gaps.load(), None
+    for yy in range(th):
+        for xx in range(tw):
+            if gp[xx, yy] and px[tx + xx, ty + yy]:
+                seed = (tx + xx, ty + yy)
+                break
+        if seed:
+            break
+    if seed is None:
+        return None
+    ImageDraw.floodfill(mask, seed, 128, thresh=0)
+    region = mask.point(lambda v: 255 if v == 128 else 0)
+    bb = region.getbbox()
+    if not bb or bb[0] == 0 or bb[1] == 0 or bb[2] == ww or bb[3] == wh:
+        return None  # it runs on past the margin (or off the picture): a band or a background, not a pill
+    box = (wx0 + bb[0], wy0 + bb[1], wx0 + bb[2], wy0 + bb[3])
+    if not _small(box, sw, sh) or _within((x0, y0, x1, y1), box) < INSIDE:
+        return None
+    # holes (the letters and what they enclose) filled: everything the outside cannot reach
+    pad = 2
+    sub = region.crop((bb[0] - 1, bb[1] - 1, bb[2] + 1, bb[3] + 1))
+    ImageDraw.floodfill(sub, (0, 0), 100, thresh=0)
+    filled = sub.point(lambda v: 0 if v == 100 else 255).crop((1, 1, sub.width - 1, sub.height - 1))
+    if filled.histogram()[255] < PILL_FILL * filled.width * filled.height:
+        return None
+    # a soft edge: the pixels just outside, as much pill as their colour is between the two
+    cx0, cy0 = max(0, bb[0] - pad), max(0, bb[1] - pad)
+    cx1, cy1 = min(ww, bb[2] + pad), min(wh, bb[3] + pad)
+    hard = Image.new("L", (cx1 - cx0, cy1 - cy0), 0)
+    hard.paste(filled, (bb[0] - cx0, bb[1] - cy0))
+    alpha = hard.copy()
+    ring = hard.filter(ImageFilter.MaxFilter(2 * pad + 1))
+    crop = win.crop((cx0, cy0, cx1, cy1))
+    cp, ap, rp, hp = crop.load(), alpha.load(), ring.load(), hard.load()
+    span = [c - a for c, a in zip(colour[:3], around[:3])]
+    norm = sum(v * v for v in span) or 1
+    for yy in range(hard.height):
+        for xx in range(hard.width):
+            if rp[xx, yy] and not hp[xx, yy]:
+                p = cp[xx, yy]
+                t = sum((p[i] - around[i]) * span[i] for i in range(3)) / norm
+                ap[xx, yy] = max(0, min(255, round(255 * t)))
+    rgb = Image.composite(crop, Image.new("RGB", crop.size, tuple(colour[:3])), hard)
+    img = rgb.convert("RGBA")
+    img.putalpha(alpha)
+    return Pill(img=img, box=(wx0 + cx0, wy0 + cy0, wx0 + cx1, wy0 + cy1), colour=colour[:3], around=around[:3])
+
+
+def _lift(pill: Pill, words: NormalLayer) -> NormalLayer:
+    """Words and the pill under them as one graphic layer, at the words' own resolution."""
+    img, box = _draw_together([(pill.img, pill.box), (_rgba(words.png), _ltrb(words.box))], _scale_of(words))
+    return NormalLayer(png=_png(img), px=img.size, box=box, z=words.z, name=_button_name(words)[:200],
+                       kind="graphic", words=words.words, model_name=words.model_name)
+
+
+def _fill_behind(img: Image.Image, pill: Pill, sw: int, sh: int) -> bool:
+    """The base (RGBA, its own pixels) with the pill filled with the colour round it, in place, when the base still
+    shows it. False when it does not (the split filled it away)."""
+    from PIL import ImageChops, ImageFilter, ImageStat
+    kx, ky = img.width / sw, img.height / sh
+    l, t = max(0, math.floor(pill.box[0] * kx)), max(0, math.floor(pill.box[1] * ky))
+    r, b = min(img.width, math.ceil(pill.box[2] * kx)), min(img.height, math.ceil(pill.box[3] * ky))
+    if r - l < 2 or b - t < 2:
+        return False
+    shape = _seen(pill.img.getchannel("A")).resize((r - l, b - t), Image.BILINEAR).point(lambda v: 255 if v else 0)
+    there = img.crop((l, t, r, b)).convert("RGB")
+    tol = int(max(24, min(64, _apart(pill.colour, pill.around) / 3)))
+    if ImageStat.Stat(_near(there, pill.colour, tol), shape).mean[0] / 255 < 0.4:
+        return False
+    grow = 2 * math.ceil(2 * max(kx, ky, 1)) + 1  # past the pill's soft edge, at the base's own scale
+    cover = shape.filter(ImageFilter.MaxFilter(grow))
+    # the colour round it as the base has it (its own resampling), from a ring just outside what is covered
+    gl, gt, gr, gb = max(0, l - grow), max(0, t - grow), min(img.width, r + grow), min(img.height, b + grow)
+    outer = Image.new("L", (gr - gl, gb - gt), 0)
+    outer.paste(cover, (l - gl, t - gt))
+    ring = ImageChops.subtract(outer.filter(ImageFilter.MaxFilter(grow)), outer)
+    fill = pill.around
+    if ring.getbbox():
+        fill = tuple(round(v) for v in ImageStat.Stat(img.crop((gl, gt, gr, gb)).convert("RGB"), ring).median)
+    img.paste((*fill, 255), (l, t, r, b), cover)
+    return True
+
+
+def join_buttons(layers: list[NormalLayer], source_w: int, source_h: int,
+                 source: Optional[bytes] = None) -> tuple[list[NormalLayer], int]:
+    """A button's words and its shape as one layer (owner, live check 2026-12-06). `layers` bottom first, the base at
+    z 0, each with its PNG; `source` the picture split (None: the base stands in, so a pill the split filled away is
+    not found). Lettering within a small shape layer is drawn over it; words-only lettering over a pill the base kept
+    takes the pill from the picture, and the base is filled behind. Returns the layers, z renumbered, and how many
+    buttons were joined. Deterministic: the same layers give the same pixels."""
+    if len(layers) < 2:
+        return layers, 0
+    out, joined = list(layers), 0
+    # the shape is a layer: lettering within a small shape layer goes over it
+    while True:
+        pair = None
+        for words in out[1:]:
+            if not _lettering(words):
+                continue
+            wb = _ltrb(words.box)
+            shapes = [s for s in out[1:] if s is not words and s.kind in SHAPE_KINDS and _small(_ltrb(s.box), source_w, source_h)
+                      and s.box["w"] * s.box["h"] > words.box["w"] * words.box["h"] and _within(wb, _ltrb(s.box)) >= INSIDE]
+            if shapes:
+                pair = (min(shapes, key=lambda s: (s.box["w"] * s.box["h"], s.z)), words)
+                break
+        if pair is None:
+            break
+        shape, words = pair
+        one = _join(shape, words)
+        high, low = (shape, words) if shape.z > words.z else (words, shape)
+        out = [one if layer is high else layer for layer in out if layer is not low]
+        joined += 1
+    # the shape stayed in the picture: words alone over a pill take it with them
+    scene = behind = None
+    filled = False
+    for i in range(1, len(out)):
+        words = out[i]
+        if not _lettering(words) or not _small(_ltrb(words.box), source_w, source_h):
+            continue
+        img = _rgba(words.png)
+        if _fill_share(img) >= LETTERING_FILL:
+            continue  # it already carries its shape
+        if scene is None:
+            scene = _scene(out[0], source, source_w, source_h)
+        pill = pill_around(scene, words)
+        if pill is None:
+            continue
+        out[i] = _lift(pill, words)
+        if behind is None:
+            behind = _rgba(out[0].png)
+        filled = _fill_behind(behind, pill, source_w, source_h) or filled
+        joined += 1
+    if filled:
+        base = out[0]
+        opaque = Image.open(io.BytesIO(base.png)).mode not in ("RGBA", "LA", "PA")
+        out[0] = NormalLayer(png=_png(behind.convert("RGB") if opaque else behind), px=base.px, box=base.box, z=0,
+                             name=base.name, kind=base.kind, guessed=base.guessed, words=base.words,
+                             model_name=base.model_name, model_box=base.model_box)
+    for z, layer in enumerate(out):
+        layer.z = z
+    return out, joined
 
 
 def result_of(layers: list[NormalLayer], shas: list[str], source_sha: str, source_w: int, source_h: int,
@@ -590,12 +924,14 @@ class PassthroughReader:
 
 
 def finish_split(raw: list[RawLayer], done: dict[int, Landed], get: Callable[[str], bytes],
-                 keep: Callable[[bytes, str], str], source_sha: str, source_w: int, source_h: int, model: str) -> dict:
-    """After land: read each landed picture back by hash, normalise, keep each layer's cropped PNG, and give the
-    job's result. Idempotent (the same bytes give the same hashes), so a retried step does no harm."""
+                 keep: Callable[[bytes, str], str], source_sha: str, source_w: int, source_h: int, model: str,
+                 source: Optional[bytes] = None) -> dict:
+    """After land: read each landed picture back by hash, normalise (buttons joined; `source` is the picture split),
+    keep each layer's cropped PNG, and give the job's result. Idempotent (the same bytes give the same hashes), so a
+    retried step does no harm."""
     if len(done) != len(raw):
         raise ValueError("not every picture has landed")
     pictures = [get(done[i].sha256) for i in range(len(raw))]
-    layers = normalise(raw, pictures, source_w, source_h)
+    layers = normalise(raw, pictures, source_w, source_h, source)
     shas = [keep(layer.png, "image/png") for layer in layers]
     return result_of(layers, shas, source_sha, source_w, source_h, model)

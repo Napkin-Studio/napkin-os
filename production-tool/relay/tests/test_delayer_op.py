@@ -147,6 +147,40 @@ def test_a_split_runs_through_runway_and_lands_the_layers():
     assert not h.contracts.errors(api("Job"), job)
 
 
+def test_a_button_split_from_its_pill_lands_as_one_layer_and_the_base_is_filled_behind():
+    """The live check (2026-12-06): Seedream gave the Kestrel button's words a layer of their own and left the green
+    pill in the base. The land joins them (delayer.join_buttons), finding the pill in the picture the agency holds."""
+    import copy
+
+    import test_delayer_buttons as tb
+
+    poster = tb.dp.kestrel_oat()
+    words_png, words_box = tb.layer_of(tb.button_words)
+    task = copy.deepcopy(PROBE["task"])
+    task["layers"][1]["name"] = tb.WORDS_ONLY  # output 1 was probe B's button, pill and words together
+    task["layers"][1]["boundingBox"]["absolute"] = words_box
+    pngs = [dict(p) for p in PROBE["pngs"]]
+    pngs[1] = {"data": words_png}
+    raw_base = tb.base_of(poster, "kept")
+    pngs[5] = {"data": raw_base}
+    h = relay(runway=Runway(task=task, running=0))
+    serve_pngs(h, task, pngs)
+    tok = h.as_person()
+    job = run(h, tok, split_request(upload(h, tb._jpeg(poster)), words=WORDS))
+    assert job["state"] == "completed", job
+    layers = job["layers"]["layers"]
+    button = next(x for x in layers if x.get("words") == tb.BUTTON)
+    assert (button["name"], button["kind"], button["z"]) == ("Button", "graphic", 4)
+    assert abs(button["box"]["x"] - tb.PILL[0]) <= 3 and abs(button["box"]["w"] - (tb.PILL[2] - tb.PILL[0])) <= 6
+    img = Image.open(io.BytesIO(h.blobs.objects[f"out/{button['asset']}"][0])).convert("RGBA")
+    assert tb.near(img.getpixel((round(img.width * 0.05), img.height // 2)), tb.GREEN)
+    base = layers[0]
+    assert base["asset"] != sha_of(raw_base) and f"out/{base['asset']}" in h.blobs.objects  # filled behind, kept
+    assert [o["sha256"] for o in job["outputs"]] == [x["asset"] for x in layers]
+    assert all(h.store.holds(tenant_id("blue"), x["asset"]) for x in layers)
+    assert not h.contracts.errors(api("Job"), job)
+
+
 def test_with_no_words_the_house_words_go():
     h = relay()
     tok = h.as_person()

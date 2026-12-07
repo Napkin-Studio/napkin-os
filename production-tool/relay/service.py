@@ -3016,6 +3016,16 @@ class Relay:
             raise ValueError(f"the landed picture {sha} is gone")
         return data
 
+    def _split_source(self, job: dict, info: dict) -> bytes | None:
+        """The picture a split was made from, as the agency holds it (where a button's pill the split left behind is
+        found), or None (the base stands in)."""
+        key = self._held_key(job.get("_tenant"), info.get("source"))
+        try:
+            return self.blobs.get(key) if key else None
+        except Exception:
+            log.warning("the source of split %s could not be read; the base stands in", job.get("jobId"))
+            return None
+
     def _land_layers(self, job: dict, outputs: list[dict], cost_usd: float | None) -> dict:
         """The copied pictures as the stack's layers (delayer.normalise, one layer at a time and marked on the job, so a
         poll short of room stops and the next carries on): the base as the guessed Background, each other layer cropped to
@@ -3040,11 +3050,21 @@ class Relay:
                     return self._land_later(job, "layers", _layerMade=made)
                 layer = delayer.normalise_layer(raw[i], self._out_bytes(copies[str(i)]["sha256"]), base_px, sw, sh)
                 made[str(i)] = None if layer is None else self._made_entry(layer, keep(layer.png, "image/png"))
+            if self._room_left() < LAND_RESERVE_S:
+                return self._land_later(job, "layers", _layerMade=made)
             entries = [made["base"], *(made[str(i)] for i in others if made.get(str(i)))]
-            layers = [delayer.NormalLayer(png=b"", px=(e["px"]["w"], e["px"]["h"]), box=e["box"], z=z, name=e["name"],
-                                          kind=e["kind"], guessed=bool(e.get("guessed")), words=e.get("words"),
-                                          model_name=e.get("model_name"), model_box=e.get("model_box"))
+            dropped = len(others) + 1 - len(entries)
+            layers = [delayer.NormalLayer(png=self._out_bytes(e["sha256"]), px=(e["px"]["w"], e["px"]["h"]), box=e["box"],
+                                          z=z, name=e["name"], kind=e["kind"], guessed=bool(e.get("guessed")),
+                                          words=e.get("words"), model_name=e.get("model_name"), model_box=e.get("model_box"))
                       for z, e in enumerate(entries)]
+            # a button's words and its shape as one layer (the live check, 2026-12-06): one go, deterministic, so a
+            # retried land gives the same layers
+            kept = {id(layer): e for layer, e in zip(layers, entries)}
+            layers, joined = delayer.join_buttons(layers, sw, sh, self._split_source(job, info))
+            entries = [kept.get(id(layer)) or self._made_entry(layer, keep(layer.png, "image/png")) for layer in layers]
+            if joined:
+                self._stage(job, "buttons_joined", joined=joined)
             result = delayer.result_of(layers, [e["sha256"] for e in entries], info["source"], sw, sh,
                                        info.get("model") or job.get("model") or "")
         except Exception as e:
@@ -3060,7 +3080,7 @@ class Relay:
             data_mime = "image/png"
             refs.append({"sha256": e["sha256"], "url": self.blobs.public_url(f"out/{e['sha256']}"), "mime": data_mime,
                          "bytes": e["bytes"], "w": e["px"]["w"], "h": e["px"]["h"]})
-        self._stage(job, "layers_landed", layers=len(entries), dropped=len(others) + 1 - len(entries) or None)
+        self._stage(job, "layers_landed", layers=len(entries), dropped=dropped or None)
         kind = "mock" if job.get("provider") == "mock" else "generated"
         return self._finish(job, "completed", outputs=refs, layers=result, kind=kind, confirmed=cost_usd,
                             _layerCopies=None, _layerMade=None)
