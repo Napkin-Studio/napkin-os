@@ -5384,7 +5384,7 @@ const boothDoc = (): Fx => ({
     'brief:objectives': { kind: 'brief', text: 'Grow oat drink sales in Connacht by a fifth.' },
     f_ab12cd: { kind: 'research finding', text: 'finding: 3 in 5 club runners drink an oat drink after a run.' },
   },
-  validation: { errors: 0, findings: { s02: [{ level: 'warn', message: 'The 3 in 5 figure rests on one source', check: 'claim_fit' }] } },
+  validation: { errors: 0, findings: { s02: [{ level: 'warn', message: 'headline partly supported: The 3 in 5 figure rests on one source', check: 'claim_fit' }] } },
   intake: { questions: [{ id: 'q_supply_team', text: 'Who presents, and who else is in the room?', kind: 'supply', fills: 'team' }] },
   deck: {
     order: ['s01', 's02', 's03'],
@@ -5451,7 +5451,7 @@ test('booth: a slide view says what it says, its sources, the requirement it ans
 test('booth: a check shows each figure and claim on its slide with what it traces to, or that it has no source', () => {
   const m = DB.model(boothDoc(), DB.parseRef('check:s02:0'))!
   assert.equal(m.kind, 'check')
-  assert.equal(m.title, 'The 3 in 5 figure rests on one source')
+  assert.equal(m.title, 'The evidence on the slide only partly supports the headline: The 3 in 5 figure rests on one source.')
   assert.equal(m.ok, false)
   const figs = plain(m.figures)
   assert.deepEqual(figs.map((f: BoothModel) => [f.text, f.number, f.traced]), [
@@ -6528,7 +6528,7 @@ test('Review: the slide built in from Held back is in the rail with its preview,
 // ── package 41 (owner decision 18): a finished deck's needs-you list shows the eight that matter most; the rest fold under More (n) ──
 // The rank: a number without a source, a missing required part, a held slide or message, a check, a lean line, anything else; slide order within.
 const rankedNeeds = [
-  { kind: 'check', text: 'Close: the next step reads as a list', slide: 's03', check: 'role_words' },
+  { kind: 'check', text: 'Close: 62 words on screen; a close slide carries 10-40 (advisory: the plan moves the rest to the notes)', slide: 's03', check: 'role_words' },
   { kind: 'check', text: 'Slide 3 is too long: a 40-word body', slide: 's03', check: 'lean_cap' },
   { kind: 'open_point', text: 'The launch date moves with the retailer' },
   { kind: 'figure_check', text: 'Figure to check: 40% uplift', slide: 's03' },
@@ -6574,7 +6574,7 @@ test('needsTop: the eight that matter most, in rank then slide order, grouped; t
   ])
   assert.deepEqual(plain(textsOf(t.rest)), [
     ['messages', ['The brief asks for “Made for every season”']],                // rank 3, past the eight
-    ['checks', ['Close: the next step reads as a list', 'Insight: the headline is longer than a headline should be.', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
+    ['checks', ['Close: this slide has 62 words; a slide like this carries 10 to 40. The rest can go to the speaker notes.', 'Insight: the headline is longer than a headline should be.', 'Slide 3 is too long: a 40-word body']],   // a check, then the lean lines in slide order
     ['open', ['The launch date moves with the retailer']],                       // anything else last
   ])
   assert.equal(t.top.every(g => !g.shut), true, 'a group in the top eight is open, the requirements too')
