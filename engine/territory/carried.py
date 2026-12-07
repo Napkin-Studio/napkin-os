@@ -1,4 +1,4 @@
-"""What a spin-off carried into a Territories document, and the one reading of it (feature territories-spinoff-in).
+"""What a spin-off carried into an Ideation board, and the one reading of it (feature territories-spinoff-in).
 
 A document spun off from a Brief Maker or a Research Tool document holds the source whole, frozen at ``data.upstream.<source document id>``
 (Contract 4 section 5: fields, decisions in the chain, asset links). The research's pins, findings and sources are merged into the
@@ -12,6 +12,9 @@ key (``single_minded_proposition``). ``BRIEF_KEYS`` maps one to the other, and `
 Brief Maker document and against a fixture alike. ``engine/deck/inputs.py`` CLAN_FIELDS is the same mapping; a test keeps them equal.
 """
 from __future__ import annotations
+
+import copy
+import re
 
 #: contract name (``brief:<name>``) -> Brief Maker's data key
 BRIEF_KEYS: dict[str, str] = {
@@ -63,6 +66,44 @@ def brief_value(src: dict, name: str):
     return None
 
 
+def _drop(node, parts: list) -> None:
+    """Remove the value at ``parts`` ((key, index|None) steps) from ``node`` in place; a path that is not there is ignored."""
+    key, idx = parts[0]
+    if not isinstance(node, dict) or key not in node:
+        return
+    if len(parts) == 1:
+        if idx is None:
+            del node[key]
+        elif isinstance(node[key], list) and 0 <= idx < len(node[key]):
+            del node[key][idx]
+        return
+    nxt = node[key]
+    if idx is not None:
+        nxt = nxt[idx] if isinstance(nxt, list) and 0 <= idx < len(nxt) else None
+    _drop(nxt, parts[1:])
+
+
+def without_internal(data):
+    """A brief's data without the parts marked Internal only (``internal_fields``, data paths like ``insight``, ``objectives.commercial``,
+    ``mandatories[0]``): they never reach a deck, the deck engine, the Production tool or a hand-off. A copy; the document itself is untouched.
+    Data without ``internal_fields`` is returned as it is. Confidential (``confidential_fields``) is a different mark and is not touched."""
+    marked = data.get("internal_fields") if isinstance(data, dict) else None
+    if not isinstance(marked, list) or not marked:
+        return data
+    out = copy.deepcopy(data)
+    for path in marked:
+        steps = []
+        for seg in str(path).split("."):
+            m = re.fullmatch(r"([^\[\]]+)(?:\[(\d+)\])?", seg)
+            if not m:
+                steps = []
+                break
+            steps.append((m.group(1), int(m.group(2)) if m.group(2) else None))
+        if steps:
+            _drop(out, steps)
+    return out
+
+
 def is_brief(src) -> bool:
     return isinstance(src, dict) and any(brief_value(src, n) is not None for n in BRIEF_KEYS)
 
@@ -83,7 +124,7 @@ def split(upstream: dict | None) -> tuple[tuple[str, dict] | None, tuple[str, di
         if not isinstance(src, dict) or not src or isinstance(src.get("kit"), dict):
             continue
         if brief is None and is_brief(src):
-            brief = (did, src)
+            brief = (did, without_internal(src))   # parts marked Internal only never reach the engine
         elif research is None and not is_brief(src):
             research = (did, src)
     return brief, research
@@ -155,12 +196,13 @@ def engine_input(doc: dict, facts=None, findings=None, sources=None) -> dict:
 
 
 def spunoff_dir():
+    """A brief and its research spun off into a new Ideation board, as the host writes it (crates/napkin-host's spin-off test)."""
     from pathlib import Path
-    return Path(__file__).resolve().parents[2] / "app" / "templates" / "territories" / "example" / "spunoff"
+    return Path(__file__).resolve().parent / "tests" / "fixtures" / "spunoff"
 
 
 if __name__ == "__main__":
-    # `python -m territory.carried write` refreshes example/spunoff/seen.json from data.json (the fixture the host test writes).
+    # `python -m territory.carried write` refreshes tests/fixtures/spunoff/seen.json from data.json (the fixture the host test writes).
     import json
     import sys
     d = spunoff_dir()

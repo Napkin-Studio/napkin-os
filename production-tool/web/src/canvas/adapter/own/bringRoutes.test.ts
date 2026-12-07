@@ -11,7 +11,8 @@ import type { ProductionDocument } from '../../../contracts/types'
 import { modelStore } from '../../../test/model'
 import { OwnAdapter } from './adapter'
 import { bringCarriedBrief } from '../../../brief/start'
-import { carriedRoutes, isTerritories, picturesLine, RIGHTS_TO_SUPPLY, territoriesVersion } from '../../../brief/routes'
+import { carriedRoutes, IDEATION_APP_ID, isTerritories, picturesLine, RIGHTS_TO_SUPPLY, routesAppId, TERRITORIES_APP_ID, territoriesVersion } from '../../../brief/routes'
+import { problems } from '../../../../../clan-store/src'
 import { briefApprovals, bringCarriedRoutes, carriedBeside } from '../../../brief/routeNode'
 import { briefForJob, withBrief } from '../../../brief/model'
 import { linkBrief } from '../../../brief/canvas'
@@ -20,7 +21,9 @@ import { scopeOf } from '../../../model/scope'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixture = () => new Uint8Array(readFileSync(join(here, '../../../../../clan-store/test/fixtures/brief-spun-off.clan')))
-const example = (): Record<string, unknown> => JSON.parse(readFileSync(join(here, '../../../../../../app/templates/territories/example/data.json'), 'utf8'))
+// The Territories example document (Linea), kept here when the Territories tool and its template were removed
+// (features/territories-removal.clan): projects made from Territories before then still carry a document of this shape.
+const example = (): Record<string, unknown> => JSON.parse(readFileSync(join(here, 'territories.example.json'), 'utf8'))
 const TERR_ID = '3f9c2d10-7a41-4b6e-9d52-0c8e1a7b5f33'
 const SHA = 'a'.repeat(64)
 
@@ -288,5 +291,43 @@ describe('the versions a Territories node names', () => {
       expect(b.carries!.brief!.v).toBe(2)
       expect(b.source.version).toBeGreaterThanOrEqual(1)
     }
+  })
+})
+
+// ideation-board: Ideation (ie.napkin.ideation, docs/contracts/ideation.md) is Territories' successor. Production accepts it
+// (make_production.rs); the reader tests the document's shape, not its id, so an Ideation board's campaigns come through as route
+// nodes, recorded as from Ideation (the contract's source.app_id enum keeps the Territories id beside it). The document is
+// Ideation's own sample session.
+describe('a project spun off from an Ideation board opens on its campaigns', () => {
+  const ideation = (): Record<string, unknown> => JSON.parse(readFileSync(join(here, '../../../../../../app/templates/ideation/example/data.json'), 'utf8'))
+
+  it('is read as a Territories-shaped document and named as Ideation', async () => {
+    const d = ideation()
+    expect(typeof d.board === 'object' && d.board !== null).toBe(true)
+    expect(isTerritories(d)).toBe(true)
+    expect(routesAppId(d)).toBe(IDEATION_APP_ID)
+    expect(routesAppId(example())).toBe(TERRITORIES_APP_ID)
+    const { s, env, doc } = await born(d)
+    const from = (await s.clan.spunOffFrom())!
+    expect(await bringCarriedBrief(env, from)).toBeNull()
+    const got = carriedRoutes(from, doc().upstream)!
+    expect(got.appId).toBe(IDEATION_APP_ID)
+    expect(got.routes.map((r) => r.name).sort()).toEqual(greenNames(d).sort())
+    expect(got.version).toBe(1)
+  })
+
+  it('puts one node per greenlit campaign on the canvas, its source the Ideation board, and the document stays valid', async () => {
+    const d = ideation()
+    const { s, env, doc } = await born(d)
+    const from = (await s.clan.spunOffFrom())!
+    const out = await bringCarriedRoutes(env, from)
+    expect(out!.made).toBe((d.greenlit as unknown[]).length)
+    const briefs = Object.values(doc().briefs!)
+    expect(briefs.map((b) => b.route!.name).sort()).toEqual(greenNames(d).sort())
+    expect(briefs.every((b) => b.source.app_id === IDEATION_APP_ID && b.source.document_id === from.document_id && b.source.how === 'spinoff')).toBe(true)
+    const spin = Object.values(doc().spin_ins!)
+    expect(spin[0]).toMatchObject({ state: 'brought_in', source: { document_id: from.document_id, app: IDEATION_APP_ID } })
+    // the store checked every write against the contract: the new id is one it accepts
+    expect(problems(doc())).toEqual([])
   })
 })

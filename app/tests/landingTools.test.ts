@@ -11,7 +11,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 
 import { formatRoute, parseRoute } from '../src/shell/route.ts'
-import { CLIENT_TOOL_ORDER, PRODUCTION_PATH, TOOLS, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolHref } from '../src/shell/landing/tools.ts'
+import { CLIENT_TOOL_ORDER, PRODUCTION_PATH, TOOLS, liveTools, newDocHref, toolHref } from '../src/shell/landing/tools.ts'
 
 // `npm test` runs from app/, and the bundled test does not sit where its source does.
 const examples = resolve(process.cwd(), '..', 'crates', 'clan-sdk', 'examples')
@@ -19,7 +19,7 @@ const MAKER: Record<string, string> = {
   brief: 'make_brief_maker.rs',
   research: 'make_campaign_research.rs',
   deck: 'make_deck_maker.rs',
-  territories: 'make_territories.rs',
+  ideation: 'make_ideation.rs',
 }
 
 test('every tool with an app names an id its maker really builds', () => {
@@ -32,8 +32,23 @@ test('every tool with an app names an id its maker really builds', () => {
   }
 })
 
-test('Idea and Prod have no app yet, and every other tool has one', () => {
-  assert.deepEqual(TOOLS.filter(t => !t.appId).map(t => t.id), ['prod', 'idea'])
+test('Prod has no app, and every other tool has one (Ideation took the dim Idea slot)', () => {
+  assert.deepEqual(TOOLS.filter(t => !t.appId).map(t => t.id), ['prod'])
+  assert.equal(TOOLS.some(t => (t.id as string) === 'idea'), false)
+})
+
+test('Ideation is a tool: its app, a page of its boards, a route that round-trips, and it may start empty', () => {
+  const t = TOOLS.find(x => x.id === 'ideation')!
+  assert.equal(t.appId, 'ie.napkin.ideation')
+  assert.equal(t.name, 'Ideation')
+  assert.deepEqual(t.noun, ['board', 'boards'])
+  assert.deepEqual([...liveTools([{ app_id: 'ie.napkin.ideation' }], false)], ['ideation'])
+  assert.deepEqual([...liveTools([{ app_id: 'ie.napkin.ideation' }, { app_id: 'ie.napkin.territories' }], false)], ['ideation'], 'an old Territories install is no tool')
+  assert.equal(toolHref(t), null)
+  assert.equal(newDocHref(t, 'cl_1'), null, 'the shell makes a new board')
+  const r = { level: 'tool', client: 'cli_0a1b2c3d', tool: 'ideation' } as const
+  assert.equal(formatRoute(r), '#tool-cli_0a1b2c3d-ideation')
+  assert.deepEqual(parseRoute('#tool-cli_0a1b2c3d-ideation'), r)
 })
 
 test('Prod opens the Production Tool at /production when the server serves it, and is Soon when not', () => {
@@ -45,32 +60,17 @@ test('Prod opens the Production Tool at /production when the server serves it, a
   for (const t of TOOLS.filter(t => t.id !== 'prod')) assert.equal(toolHref(t), null, `${t.id} opens as a page here`)
 })
 
-test('Territories is a tool: it has its app, opens as a page, and its route round-trips', () => {
-  const t = TOOLS.find(x => x.id === 'territories')!
-  assert.equal(t.appId, 'ie.napkin.territories')
-  assert.equal(TOOLS.length, 7)
-  assert.deepEqual([...liveTools([{ app_id: 'ie.napkin.territories' }], false)], ['territories'])
-  assert.equal(toolHref(t), null)
-  const r = { level: 'tool', client: 'cli_0a1b2c3d', tool: 'territories' } as const
-  assert.equal(formatRoute(r), '#tool-cli_0a1b2c3d-territories')
-  assert.deepEqual(parseRoute('#tool-cli_0a1b2c3d-territories'), r)
+test('Territories is no tool: it was removed, and an old link to it lands on its client\'s page (features/territories-removal.clan)', () => {
+  assert.equal(TOOLS.find(x => (x.id as string) === 'territories'), undefined)
+  assert.equal(TOOLS.length, 6)
+  assert.deepEqual([...liveTools([{ app_id: 'ie.napkin.territories' }], false)], [])
+  assert.deepEqual(parseRoute('#tool-cli_0a1b2c3d-territories'), { level: 'client', client: 'cli_0a1b2c3d' })
   assert.deepEqual(parseRoute('#tool-cli_0a1b2c3d-nothing'), { level: 'agency' })
 })
 
-test('a client lists its tools Brief, Research, Territories, Production, Deck', () => {
-  assert.deepEqual(CLIENT_TOOL_ORDER, ['brief', 'research', 'territories', 'prod', 'deck'])
+test('a client lists its tools Brief, Research, Ideation, Production, Deck', () => {
+  assert.deepEqual(CLIENT_TOOL_ORDER, ['brief', 'research', 'ideation', 'prod', 'deck'])
   assert.deepEqual(TOOLS.map(t => t.id).filter(id => (CLIENT_TOOL_ORDER as readonly string[]).includes(id)), [...CLIENT_TOOL_ORDER])
-})
-
-test('Territories with no documents goes to the Brief; with some it opens as its page; "+" always starts from a brief', () => {
-  const t = TOOLS.find(x => x.id === 'territories')!
-  assert.equal(sendsToBrief(t, 0), true)
-  assert.equal(sendsToBrief(t, 2), false)
-  assert.equal(startsFromBrief(t), true)
-  for (const o of TOOLS.filter(x => x.id !== 'territories')) {
-    assert.equal(sendsToBrief(o, 0), false, `${o.id} opens its own page when empty`)
-    assert.equal(startsFromBrief(o), false)
-  }
 })
 
 test('Prod from a client\'s dial opens that client\'s Production page; its "+" carries the client (features/prod-gallery.clan)', () => {

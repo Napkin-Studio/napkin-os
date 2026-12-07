@@ -42,7 +42,7 @@ fn the_packed_production_app_takes_a_brief_whole_and_its_example_carries_one() {
         vec![
             "ie.napkin.brief-maker".to_string(),
             "ie.napkin.campaign-research".to_string(),
-            "ie.napkin.territories".to_string()
+            "ie.napkin.ideation".to_string()
         ]
     );
     assert!(spin.upstream);

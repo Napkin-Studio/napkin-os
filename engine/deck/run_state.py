@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import assemble
+from . import assemble, validate
 
 #: The Build screen's rows: id, name, the line under it while it waits. The ids are the app's own (STAGE_AGENT).
 DISPLAY = [
@@ -58,7 +58,8 @@ SLOW_AFTER = {"a0": 62.7, "a": 49.5, "b": 136.4, "insight_judge": 12.4, "c": 56.
 
 KIND_WORD = {"prompt": "your prompt", "brief": "brief", "finding": "research finding", "fact": "research", "doc": "document",
              "docfig": "document", "answer": "your answer", "req": "requirement", "calc": "calculation"}
-FILES = (("web", "deck.html"), ("pptx", "deck.pptx"), ("pdf", "deck.pdf"))
+FILES = (("web", "deck.html"), ("pptx", "deck.pptx"), ("pdf", "deck.pdf"),
+         ("notes", "working_notes.md"), ("coverage", "coverage.json"))   # the agency's working notes and the requirement coverage (the reserve rule)
 
 
 def read_json(path: Path) -> dict | None:
@@ -212,6 +213,21 @@ def _item(text: str, status: str) -> dict:
     return {"text": text, "status": status}
 
 
+def skipped_reason(stages: Path, step: str) -> str | None:
+    """The reason an optional step was skipped (``skipped.json``, written by run_deck), in words, or None. A skip stands only while the
+    stage files it was skipped on are unchanged (a gate retry re-runs the step), the same test run_deck makes."""
+    held = ((read_json(stages / "skipped.json") or {}).get("steps") or {}).get(step)
+    if not isinstance(held, dict) or not held.get("reason"):
+        return None
+    from . import run_deck   # late: run_deck is the heavy module and the key's one definition
+    try:
+        if held.get("key") != run_deck._skip_key(stages, step):
+            return None
+    except Exception:   # noqa: BLE001
+        return None
+    return str(held["reason"]).rstrip(".")
+
+
 def items_for(row: str, stages: Path, summary: dict | None, current: str | None, validation: dict | None, written: list[str]) -> list[dict]:
     """The content box of the running row: what is done, what is under way, what is still to come."""
     s = summary or {}
@@ -282,7 +298,10 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
     elif row == "copy":
         for key, fn, label in (("fit", "fit.json", "Fit judge"), ("e", "e_copy.json", "Copy"), ("red_team", "red_team.json", "Red team")):
             f = stage_file(stages, fn)
-            if f is None:
+            why = skipped_reason(stages, key)
+            if f is None and why:   # package 37: an optional step that finished with a visible skipped line is skipped, never still pending
+                out.append(_item(f"{label} · Skipped: {why}", "skipped"))
+            elif f is None:
                 out.append(_item({"fit": "Fit judge · does each headline's evidence hold it up", "e": "Copy · tighten long slides, narrow weak headlines",
                                   "red_team": "Red team · a skeptical buyer reads the deck"}[key], "now" if current == key else "pending"))
             elif key == "fit":
@@ -306,6 +325,15 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
 # ── the run object ──────────────────────────────────────────────────────────────────────────────────────────────────
 #: The row under way while a run waits for a slot on the engine (it runs a few documents at once and starts this one by itself).
 WAITING_SUB = "Waiting for another deck to finish · starts automatically"
+
+
+def scans_sub(summary: dict) -> str:
+    """The detail under 'Read image-only pages', true to what the run read: no documents, none needing image reading, or some read."""
+    n = len(summary.get("docs") or [])
+    if not n:
+        return "No documents attached"
+    word = f"{n} document" + ("" if n == 1 else "s")
+    return f"Read from your {word}"   # a scan in it is read page by page by Claude; the summary does not open the file to count them
 
 
 def run_object(*, state: str, stages: Path, summary: dict | None = None, current: str | None = None, held: str | None = None,
@@ -339,8 +367,8 @@ def run_object(*, state: str, stages: Path, summary: dict | None = None, current
                 items = items_for(rid, stages, summary, current, validation, written or [])
                 if items:
                     row["items"] = items
-        if rid == "scans" and row["status"] in ("done", "now") and not (summary or {}).get("docs"):
-            row["sub"] = "No documents attached"
+        if rid == "scans" and row["status"] in ("done", "now") and isinstance(summary, dict) and "docs" in summary:
+            row["sub"] = scans_sub(summary)
         rows.append(row)
     agent = None
     if state == "building":
@@ -381,15 +409,89 @@ def spent(stages: Path) -> float:
     return round(total, 4)
 
 
+# ── the document's spend ledger: a running total that only goes up ────────────────────────────────────────────────────
+#: ``<data>/<doc>/spend.json``: what every paid call of the document's live runs cost, over its whole life. It sits beside the run folders,
+#: never in one: editing the prompt starts a new folder, and a retry or a pick at a gate deletes later stage files with their usage, so a sum
+#: over the stage files alone could be reset (review A, 2026-12-06). The cap reads the larger of this and the current folder's stage files.
+SPEND_LEDGER = "spend.json"
+_LEDGER_LOCK = __import__("threading").Lock()
+
+
+def _all_folders_spent(root: Path) -> float:
+    """What the stage files in every run folder of the document cost: the starting total of a document that ran before the ledger existed."""
+    return round(sum(spent(p) for p in Path(root).glob("*/stages") if p.is_dir()), 4)
+
+
+def _read_ledger(root: Path) -> dict | None:
+    rec = read_json(Path(root) / SPEND_LEDGER)
+    if not isinstance(rec, dict):
+        return None
+    try:
+        rec["usd"] = float(rec.get("usd") or 0)
+    except (TypeError, ValueError):
+        return None
+    return rec
+
+
+def _write_ledger(root: Path, rec: dict) -> None:
+    """Written whole beside the folders, then moved into place: a crash mid-write never leaves half a ledger (or a lower total)."""
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / (SPEND_LEDGER + f".{__import__('os').getpid()}.tmp")
+    tmp.write_text(json.dumps(rec, indent=1))
+    tmp.replace(root / SPEND_LEDGER)
+
+
+def ledger_total(root: Path) -> float:
+    """The document's spend so far (USD, every live run, failed calls and deleted stages included). A document with no ledger yet starts
+    from what its run folders' stage files cost, so turning the ledger on never forgets spend that is already on disk."""
+    rec = _read_ledger(root)
+    return round(rec["usd"], 4) if rec else _all_folders_spent(root)
+
+
+def ledger_add(root: Path, usd, what: str = "call", cap: float | None = None, over: float = 0.0) -> float:
+    """Add one paid call's cost to the document's ledger and return the new total. Never lowers it: a negative or unreadable figure adds
+    nothing. With ``cap``, a total that went past it is recorded (``over_cap_usd``, the most it went past) so an overshoot is on record;
+    ``over`` is how far past the caller's own sum went (it may count a folder's stage files the ledger had not seen)."""
+    try:
+        add = max(0.0, float(usd or 0))
+    except (TypeError, ValueError):
+        add = 0.0
+    with _LEDGER_LOCK:
+        rec = _read_ledger(root) or {"usd": _all_folders_spent(root)}
+        rec["usd"] = round(rec["usd"] + add, 6)
+        if add:
+            rec["calls"] = int(rec.get("calls") or 0) + 1
+            rec.setdefault("by", {})
+            rec["by"][what] = round(float(rec["by"].get(what) or 0) + add, 6)
+        past = max(float(over or 0), rec["usd"] - cap if cap is not None else 0.0)
+        if past > 0:
+            rec["over_cap_usd"] = round(max(float(rec.get("over_cap_usd") or 0), past), 6)
+        try:
+            _write_ledger(root, rec)
+        except OSError:
+            pass
+        return round(rec["usd"], 4)
+
+
+def total_spent(root: Path, stages: Path, lost: float = 0.0) -> float:
+    """What the cap checks and the spend line says: the larger of the document's ledger and this folder's stage files (plus what this
+    segment's failed calls spent, which the ledger already holds when it was written)."""
+    return round(max(ledger_total(root), spent(stages) + float(lost or 0)), 4)
+
+
 # ── a built deck ────────────────────────────────────────────────────────────────────────────────────────────────────
 def app_deck(deck: dict) -> dict:
-    """deck.json in the app's shape: ``order`` is the presented story (before the Appendix divider), ``appendix_ids`` the slides
-    behind it (the divider itself is neither), ``appendix_count`` their number. Slides and meta are the engine's own."""
+    """deck.json in the app's shape: ``order`` is the presented story (validate.presented: before the Appendix divider, the trace, the
+    sources or the needs-a-person list), ``appendix_ids`` the slides behind it (an Appendix divider itself is neither), ``appendix_count``
+    their number. Slides and meta are the engine's own."""
     order = list(deck.get("order") or [])
     slides = deck.get("slides") or {}
-    cut = next((i for i, sid in enumerate(order) if (slides.get(sid) or {}).get("type") == "appendix"), None)
-    shown = order if cut is None else order[:cut]
-    behind = [] if cut is None else order[cut + 1:]
+    from .validate import presented   # noqa: PLC0415
+    shown = presented({**deck, "order": order, "slides": slides}) if order else []
+    behind = order[len(shown):]
+    if behind and (slides.get(behind[0]) or {}).get("type") == "appendix":   # the divider opens the part for questions: not a slide of it
+        behind = behind[1:]
     out = {k: v for k, v in deck.items() if k != "order"}
     out.update(order=shown, appendix_ids=behind, appendix_count=len(behind))
     review = {sid: rv for sid, sl in slides.items() if isinstance(sl, dict) for rv in [notes_moved(sl)] if rv}
@@ -416,8 +518,11 @@ def notes_moved(sl: dict) -> dict | None:
     return {"words": n, "sections": sections, "off": off}
 
 
-def validation_summary(findings: list[dict]) -> dict:
-    """The validation the app reads: counts, and the findings by slide."""
+def validation_summary(findings: list[dict], deck: dict | None = None) -> dict:
+    """The validation the app reads: counts, and the findings by slide. With ``deck``, a finding on a slide held in the reserve is not
+    counted (it stays in validation.json as data), so the headline counts cover the slides that are presented."""
+    held = validate.reserve_slides(deck) if deck else {}
+    findings = [f for f in findings if f.get("slide") not in held]
     by_slide: dict = {}
     for f in findings:
         if f.get("slide"):
@@ -456,7 +561,8 @@ def evidence_for(deck: dict, inp) -> dict:
                             else "; ".join(map(str, val)) if isinstance(val, list) else str(val or "")).strip()
                     bf = inp.brief.get(r[6:].split(".")[0]) or {}
                     mark = bf.get("mark") or bf.get("kind")
-                    text = (text + (" (filled by the intake from what you gave)" if mark == "intake" else "")) if text \
+                    # the build cites no empty field (assemble.drop_empty_brief_refs); a ref a person attached since can still name one
+                    text = (text + (" (filled by the intake from what you gave)" if mark == "intake" else "")) if text and not R.brief_empty(r) \
                         else "This brief field is empty: nothing given states it."
                 else:
                     d = R.describe(r)
@@ -495,7 +601,7 @@ def payload(out: Path, rep: dict, inp, live: bool) -> dict:
                  for x in ("prompt_tokens", "completion_tokens", "cache_read_tokens", "cache_creation_tokens", "tokens_in", "tokens_out"))
     report = {"seconds": rep.get("wall_secs"), "tokens": tokens, "cost_usd": rep.get("usd_total") if live else 0,   # a replay spends nothing
               "engine_usd_total": rep.get("usd_total"), "usd_basis": rep.get("usd_basis"), "qa": rep.get("qa"), "mode": "live" if live else "replay"}
-    out_p = {"deck": app_deck(deck), "validation": validation_summary(findings), "evidence": evidence_for(deck, inp) if inp is not None else {},
+    out_p = {"deck": app_deck(deck), "validation": validation_summary(findings, deck), "evidence": evidence_for(deck, inp) if inp is not None else {},
              "report": report, "exports": exports_for(out), "done": done_line(deck, rep)}
     out_p.update(repair_payload(out, deck, rep))
     pv = production_payload(rep)
@@ -518,13 +624,24 @@ def production_payload(rep: dict) -> dict | None:
             "tie_break": {"on": bool((pk.get("tie_break") or {}).get("on"))}, "look": {"on": bool((pk.get("look") or {}).get("on"))}}
 
 
+def doc_issues(issues: list, deck: dict) -> list:
+    """The issues the document's qa.issues holds: those on a slide of the deck (presented, or behind the story) or on the deck itself.
+
+    A slide held in the reserve (the ten-slide cap: ``rv-<type>-<hash>``, never a key of deck.slides) is not presented, so its checks stay in
+    the working files (issues.json, validation.json, working_notes.md) and never reach the Review or the needs-you count; the template also
+    refuses its id (qa.issues slide is ``sNN`` or ``deck``), so writing it failed the whole document (Tessaly run, 2026-12-06: 13 reserve
+    issues, a 422). Asked for with Make this slide, it is built in under an ``sNN`` id and its issues count from that build on."""
+    slides = deck.get("slides") or {}
+    return [i for i in issues if i.get("slide") == "deck" or i.get("slide") in slides]
+
+
 def repair_payload(out: Path, deck: dict, rep: dict) -> dict:
     """``qa`` and ``repair`` for the document (template schema): the issues the checks raised, keyed by id, with the hash of the deck.json they read, and the
     rounds the repair loop ran. Present only when the loop wrote issues.json (it did not run under --no-repair or --no-qa); ``repair`` only when a round ran."""
     iss_p, qa_p = out / "issues.json", out / "qa.json"
     if not iss_p.exists() or not qa_p.exists():
         return {}
-    issues = json.loads(iss_p.read_text())
+    issues = doc_issues(json.loads(iss_p.read_text()), deck)
     qa = json.loads(qa_p.read_text())
     pres = set(app_deck(deck)["order"])
     counts = {"blocker": 0, "major": 0, "minor": 0}

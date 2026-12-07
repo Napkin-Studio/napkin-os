@@ -136,6 +136,11 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "internal_fields": {
+      "description": "Parts a person marked Internal only: the client copy leaves them out entirely. The agency views and exports still show them. Keyed by data path. Written by a person only. Optional: older documents without it stay valid.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "locked": { "type": "boolean", "$comment": "kept for older briefs: the lock is an approve on this document (middleware-api.md §10.5, os-layer.md §7.1), not this flag" },
     "materials": { "$ref": "#/definitions/materials", "$comment": "written only by the middleware (middleware-api.md §10.4)" },
     "capture": { "$ref": "#/definitions/capture", "$comment": "written only by the middleware (middleware-api.md §10.4)" },

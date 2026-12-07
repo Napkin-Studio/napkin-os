@@ -163,7 +163,7 @@ test('the keyboard: Tab to the tools, arrows move, 1 to 4 pick, Enter opens, Soo
   await page.keyboard.press('End')
   await expect(page.getByTestId('tool-research')).toBeFocused()
 
-  // 4 is Production: Soon, said in the live region, and the page does not move.
+  // 4 is Production (Brief, Research, Ideation, Production, Deck): Soon, said in the live region, and the page does not move.
   await page.keyboard.press('4')
   await expect(live).toContainText('Production Tool is coming soon')
   await expect(page).toHaveURL(new RegExp(`#client-${a}$`))
@@ -184,14 +184,14 @@ test('every tool says its name, its count and its state to a screen reader', asy
   const { a } = await seed(page)
   await page.goto(`/#client-${a}`)
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Brief Maker for Client A, 2 open (1 of 4)' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Research Tool for Client A, none open, start one \(2 of 4\)/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Brief Maker for Client A, 2 open (1 of 6)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Research Tool for Client A, none open, start one \(2 of 6\)/ })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Tools for Client A' })).toBeVisible()
   // On the desk's dial, each quadrant says the same, Production Soon and disabled.
   await page.goto('/#agency')
   await page.getByRole('button', { name: /^Client A:/ }).click()
-  await expect(page.getByRole('button', { name: 'Brief Maker for Client A, 2 briefs (1 of 4)' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Production Tool for Client A, coming soon (4 of 4)' })).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByRole('button', { name: 'Brief Maker for Client A, 2 briefs (1 of 6)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Production Tool for Client A, coming soon (5 of 6)' })).toHaveAttribute('aria-disabled', 'true')
   await expect(page.getByRole('group', { name: 'Client A: its tools' })).toBeVisible()
 })
 

@@ -439,8 +439,57 @@ class _BedrockClient:
         self._c = client
         self.messages = _BedrockMessages(client.messages)
 
+    def with_options(self, **kw):
+        """The SDK's per-call copy (timeout, max_retries), still mapping model ids: __getattr__ would hand back a bare client."""
+        return _BedrockClient(self._c.with_options(**kw))
+
     def __getattr__(self, name):
         return getattr(self._c, name)
+
+
+_CALL_OPTS_TL = threading.local()   # the SDK options a caller set for this thread's Anthropic calls (call_options)
+
+
+class call_options:
+    """``with call_options(timeout=600, max_retries=0):`` gives this thread's Anthropic calls those SDK options (a per-call copy of the
+    shared client, the pool kept). Only the Deck Maker's stages set it (engine/deck/stages.py: a bounded timeout, and the engine's own
+    retry in _json_call instead of the SDK's, so the worst case is known). Nobody else does: every other caller, the Brief tool among them,
+    keeps the SDK's own defaults, unchanged."""
+
+    def __init__(self, **opts):
+        self.opts = {k: v for k, v in opts.items() if v is not None}
+
+    def __enter__(self):
+        self.prev = getattr(_CALL_OPTS_TL, "opts", None)
+        _CALL_OPTS_TL.opts = self.opts or None
+        return self
+
+    def __exit__(self, *exc):
+        _CALL_OPTS_TL.opts = self.prev
+        return False
+
+
+#: HTTP statuses worth the same call again: request timeout, conflict, rate limit, and every 5xx (529 is Anthropic's 'overloaded').
+_TRANSIENT_STATUS = (408, 409, 429)
+
+
+def _is_transient(e: BaseException) -> bool:
+    """A transport fault that the same call may well survive a moment later: a timeout, a dropped connection, an HTTP 408/409/429 or 5xx.
+    A refusal, a cut-off reply, an auth or a bad-request error is not: the same call would get the same answer."""
+    if isinstance(e, (_Truncated, _Refused, _RateLimited)):
+        return False
+    if isinstance(e, (TimeoutError, ConnectionError)):
+        return True
+    name = type(e).__name__
+    if name in ("APITimeoutError", "APIConnectionError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError", "InternalServerError",
+                "OverloadedError", "ServiceUnavailableError"):
+        return True
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    try:
+        status = int(status) if status is not None else None
+    except (TypeError, ValueError):
+        status = None
+    return status is not None and (status in _TRANSIENT_STATUS or status >= 500)
 
 
 def _anthropic_client():
@@ -480,11 +529,20 @@ def _chat_anthropic(user, system=None, max_tokens=None, schema=None, model=None)
     client = _anthropic_client()
     _stats_call(f"anthropic:{model or model_for('anthropic')}", len(system or DEFAULT_SYSTEM) + len(user))
     kw = {}
+    opts = getattr(_CALL_OPTS_TL, "opts", None)   # set only by a caller that asked (call_options: the deck stages); else the SDK defaults
+    if opts:
+        wo = getattr(client, "with_options", None)
+        if callable(wo):
+            client = wo(**opts)
+        elif "timeout" in opts:
+            kw["timeout"] = opts["timeout"]
     if schema:
         kw["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
     effort = getattr(_EFFORT_TL, "effort", None)
     if effort and _thinking_headroom(model):          # effort exists only on thinking models
         kw.setdefault("output_config", {})["effort"] = effort
+    if project_headers():
+        kw["extra_headers"] = project_headers()
     # max_tokens was hardcoded at 4000, which ignored every caller's ceiling — a judge
     # call asking for 500 was allocated 4000.
     # `model` is the chain link's model. Before 2026-09-24 this always sent
@@ -676,6 +734,37 @@ class pinned_effort:
         return False
 
 
+_PROJECT_TL = threading.local()  # the Bedrock project a caller set for this thread's calls (pinned_project)
+#: The header a Bedrock invocation names its project in (bedrock-runtime InvokeModel projectIdentifier).
+BEDROCK_PROJECT_HEADER = "X-Amzn-Bedrock-ProjectIdentifier"
+
+
+class pinned_project:
+    """`with pinned_project("napkin-fable"):` sends this thread's Anthropic-link calls to that Bedrock project (a workload
+    boundary with its own data-retention mode), as the X-Amzn-Bedrock-ProjectIdentifier header. Only on Bedrock
+    (NAPKIN_MODEL_API=bedrock): the Anthropic API and the local model backend have no projects, and are sent nothing.
+    Ideation's idea stages set it for a client whose ideas may use Fable (features/ideation-fable-consent.clan)."""
+
+    def __init__(self, project):
+        """The project id or ARN, or None for the account's default project."""
+        self.project = project
+
+    def __enter__(self):
+        self.prev = getattr(_PROJECT_TL, "project", None)
+        _PROJECT_TL.project = self.project
+        return self
+
+    def __exit__(self, *exc):
+        _PROJECT_TL.project = self.prev
+        return False
+
+
+def project_headers() -> dict:
+    """The project header for the call in flight on this thread: on Bedrock with a project pinned, else none."""
+    p = getattr(_PROJECT_TL, "project", None)
+    return {BEDROCK_PROJECT_HEADER: p} if p and _bedrock_on() else {}
+
+
 def routes_active() -> bool:
     """True when calls are routed by job: BRIEF_ROUTES is not 0, no BRIEF_MODEL or
     BRIEF_MODEL_CHAIN pins the whole pipeline, and the lead provider is Anthropic."""
@@ -787,7 +876,7 @@ def _note_answer(provider: str, m: str):
 
 def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens=None,
                schema=None, parse=None, whole=False, only_model=False, info=None,
-               route=None, exclude=None):
+               route=None, exclude=None, transient_retries=0, backoff=(), failure=None):
     """Chat call that must return JSON, with provider juggling: each chain link gets up to
     `retries`+1 tries; unparseable output (or one rejected by `accept`) advances to the next
     link. Returns the first usable object, or None if the whole chain is exhausted.
@@ -799,8 +888,17 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
     link: the critic and the eval judges must answer on their own model or not at all.
     `info`, when a dict, receives {"link": "<provider:model>"} of the link that answered.
     A reply cut off at the output cap is retried once with 1.5x the cap on the same link,
-    then the next link; a refusal is logged and counted, then the next link."""
+    then the next link; a refusal is logged and counted, then the next link.
+    `transient_retries` (default 0: off, as every Brief call has it) gives a transport fault
+    (_is_transient: timeout, dropped connection, 408/409/429, 5xx) that many more tries on the
+    SAME link, waiting `backoff[i]` seconds first; it never counts against `retries`. Only the
+    deck stages turn it on. `failure`, when a dict, receives {"kind", "error"} of the last
+    failure (kind: transient, error, truncated, refused, unusable)."""
     _stats_logical()
+
+    def _failed(kind, e=None):
+        if isinstance(failure, dict):
+            failure.update(kind=kind, error=type(e).__name__ if e is not None else "")
     routed = None if (model or only_model) else route_models(route, exclude)
     if only_model and model:
         chain = [(_provider_for_model(model) or "anthropic", model)]
@@ -823,17 +921,19 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
         reader = parse or (functools.partial(_loads_lenient, whole=True) if whole else _loads_lenient)
         for provider, m in chain:
             cap, grew = max_tokens, False
-            attempt = 0
+            attempt, blips = 0, 0
             while attempt <= retries:
                 try:
                     raw = _call_link(provider, m, user, system=system, max_tokens=cap,
                                      json_mode=parse is None, schema=schema)
-                except _RateLimited:
+                except _RateLimited as e:
+                    _failed("transient", e)
                     _cooldown(provider, m)
                     print(f"[i] link {provider}:{m} rate-limited; cooling {int(_COOLDOWN_SECS)}s, next link…",
                           file=sys.stderr)
                     break
                 except _Truncated as e:
+                    _failed("truncated", e)
                     if not grew:
                         cap, grew = int((cap or MAXTOK_EXTRACT) * 1.5), True
                         print(f"[i] {e}; retrying once with {cap} tokens.", file=sys.stderr)
@@ -841,13 +941,27 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
                     print(f"[!] {e} again at {cap} tokens; next link…", file=sys.stderr)
                     break
                 except _Refused as e:
+                    _failed("refused", e)
                     print(f"[!] {e}; next link…", file=sys.stderr)
                     break
                 except Exception as e:
+                    transient = _is_transient(e)
+                    _failed("transient" if transient else "error", e)
+                    if transient and blips < transient_retries:   # opt-in (the deck stages): the same link again, after a pause
+                        wait = float(backoff[min(blips, len(backoff) - 1)]) if backoff else 0.0
+                        blips += 1
+                        _stats_bump("retries")
+                        print(f"[i] link {provider}:{m} failed ({e.__class__.__name__}); same link again in {wait:.0f}s "
+                              f"({blips}/{transient_retries}).", file=sys.stderr)
+                        if wait > 0:
+                            import time as _t
+                            _t.sleep(wait)
+                        continue
                     print(f"[i] link {provider}:{m} failed ({e.__class__.__name__}); next link…",
                           file=sys.stderr)
                     break                            # this link is down — go to the next one
                 if not raw:
+                    _failed("unusable")
                     break
                 raw = re.sub(r"^```(?:json|toon)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
                 obj = reader(raw)
@@ -856,6 +970,7 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
                     if isinstance(info, dict):
                         info["link"] = f"{provider}:{m}"
                     return obj
+                _failed("unusable")
                 attempt += 1
                 if attempt <= retries:
                     print(f"[i] {provider}:{m} unclean/unusable JSON; retrying once.", file=sys.stderr)

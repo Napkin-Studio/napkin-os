@@ -43,7 +43,7 @@ output "web_secrets" {
 
 output "execution_secret_arns" {
   description = "The secrets the execution role may read (GetSecretValue) to start the tasks"
-  value       = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns)
+  value       = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns)
 }
 
 output "deck_container" {

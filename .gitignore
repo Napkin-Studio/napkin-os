@@ -48,6 +48,7 @@ app/src/wasm/*
 
 # Templates packaged by `npm run apps` from app/templates/ — build output.
 app/public/apps/
+# Production's canvas engine, the slice the Ideation page inlines: built by app/scripts/canvas-engine.mjs (make_ideation runs it).
 
 # Middleware runtime data (default knowledge-layers database)
 server/var/
@@ -59,7 +60,7 @@ engine/rag/golden/labels/client/
 # Local secrets (RAG, NVIDIA, Qdrant keys)
 *.env
 
-# Territory tool outputs next to a saved run: pictures, frame plans and review records of real client runs (never commit)
+# The engine's (engine/territory) outputs next to a saved run: pictures, frame plans and review records of real client runs (never commit)
 *.frames/
 *.frames-plan.json
 *.safe-review.json
@@ -76,5 +77,5 @@ engine/deck-runs/
 
 # scripts/deck-local.sh: the local Deck Maker stack's runtime files
 .deck-local/
-# scripts/territories-local.sh: the local Territories stack runtime files
-.territories-local/
+# scripts/ideation-local.sh: the local Ideation stack's runtime files
+.ideation-local/

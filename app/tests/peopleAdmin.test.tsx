@@ -144,6 +144,60 @@ test('the list shows everyone who can sign in, and not the removed', () => {
   assert.doesNotMatch(shreyRow, />Remove</)
 })
 
+const claimPage = (passwords?: boolean) => renderToStaticMarkup(createElement(PeoplePage, {
+  user: 'engineer@napkin', onClose: noop,
+  initial: {
+    ...(passwords === undefined ? {} : { passwords }),
+    agencies: AGENCIES,
+    people: [
+      PEOPLE[0],
+      { ...PEOPLE[1], claimable: true },
+      { ...PEOPLE[2], claimed_at: '2026-12-02T10:00:00Z' },
+    ],
+  },
+}))
+
+test('a password server: the page note, a claim status per person and Close claim for open claims only', () => {
+  const html = claimPage(true)
+  assert.match(html, /People already on the list when passwords were turned on can sign in once with a blank password and choose their own\./)
+  assert.match(html, /data-testid="claim-ann@napkin"[^>]*><br\/>Claim open</)
+  assert.match(html, /data-testid="claim-plu@pluto"[^>]*><br\/>Claimed 2026-12-02</)
+  assert.doesNotMatch(html, /data-testid="claim-engineer@napkin"/)
+  assert.equal((html.match(/>Close claim</g) || []).length, 1)
+  assert.match(html, /aria-label="Close claim for ann@napkin"/)
+})
+
+test('no passwords (or not said): no claim note, no claim column, no Close claim', () => {
+  for (const html of [claimPage(false), claimPage()]) {
+    assert.doesNotMatch(html, /blank password/)
+    assert.doesNotMatch(html, /Claim open|Claimed 20|Close claim/)
+  }
+})
+
+test('Close claim posts to the close-claim route; the add confirmation wording follows the server', async () => {
+  const g = globalThis as Record<string, unknown>
+  const had = g.fetch
+  const seen: { url: string; method: string }[] = []
+  g.fetch = async (url: string, init?: { method?: string }) => {
+    seen.push({ url, method: init?.method ?? 'GET' })
+    return { ok: true, status: 200, json: async () => ({ id: 'ann@napkin', claimable: false }) }
+  }
+  try {
+    const { httpPeopleApi } = await import('../src/shell/people/api.ts')
+    const p = await httpPeopleApi.closeClaim('ann@napkin')
+    assert.equal(p.id, 'ann@napkin')
+    assert.deepEqual(seen, [{ url: '/api/admin/people/ann%40napkin/close-claim', method: 'POST' }])
+  } finally { g.fetch = had }
+  const fake = fakePeopleApi({ people: [{ ...PEOPLE[1], claimable: true }] })
+  const closed = await fake.closeClaim('ann@napkin')
+  assert.equal(closed.claimable, false)
+  assert.ok(closed.claimed_at && closed.claim_closed_by)
+  await assert.rejects(() => fake.closeClaim('ann@napkin'), /has no open claim/)
+  const src = readFileSync(join(repo(), 'app/src/shell/people/PeoplePage.tsx'), 'utf8')
+  assert.match(src, /On the list as <b>\{p\.id\}<\/b>\. They need a temporary password from an admin before they can sign in\./)
+  assert.match(src, /can sign in now as <b>\{p\.id\}<\/b>\. Nothing to deploy\./)
+})
+
 test('only engineer@napkin sees the People entry; anyone else is told to ask an admin', () => {
   assert.deepEqual(PEOPLE_ADMINS, ['engineer@napkin'])
   assert.ok(isPeopleAdmin('engineer@napkin'))

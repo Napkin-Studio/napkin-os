@@ -171,9 +171,9 @@ variable "territory_enabled" {
 }
 
 variable "territory_images" {
-  description = "Territories makes pictures (Runway frames for the greenlit routes) on UAT: NAPKIN_TERRITORY_IMAGES=1, a cap of USD 2.00 per document, and the Runway key as RUNWAYML_API_SECRET on the middleware (owner, 2026-11-26: on, $2 per document). Off until the frames reach the document's pictures in the browser (features/territories-cloud.clan open question)."
+  description = "Ideation's Make pictures (run_ideation's frames steps; Runway frames for the greenlit campaigns) on UAT: NAPKIN_TERRITORY_IMAGES=1, a cap of USD 2.00 per document, and the Runway key as RUNWAYML_API_SECRET on the middleware. The owner, 2026-11-26: on, $2 per document; 2026-12-06: turn it on for Ideation (features/ideation-pictures.clan). Set false to roll back."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "deck_images" {
@@ -192,4 +192,10 @@ variable "runway_secret_name" {
   description = "The Secrets Manager secret holding the Runway key, read by name: the Production Tool relay's own (infra/envs/hackathon/secrets.tf), so UAT keeps one Runway key and no second copy. Read only when territory_images or deck_images is on."
   type        = string
   default     = "napkin-hackathon/RUNWAY_API_KEY"
+}
+
+variable "ideation_fable_project" {
+  description = "The Bedrock project Ideation's Fable calls name (modules/services ideation_fable_project): napkin-fable in eu-west-1, aws_review retention, made by the owner 2026-12-06 (aws bedrock create-project). Empty: Fable calls fall back to Opus 5.5."
+  type        = string
+  default     = "proj_eu6ovs7konpcx6hbbxir"
 }

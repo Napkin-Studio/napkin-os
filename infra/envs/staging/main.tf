@@ -297,6 +297,7 @@ module "services" {
   github_repository_ids    = var.github_repository_ids
   certificate_arn          = var.certificate_arn
   middleware_count         = var.middleware_count
+  ideation_fable_project   = var.ideation_fable_project
   middleware_env = {
     NAPKIN_RESEARCH_WEB = "tavily" # Tavily, Nova grounding when it fails (server/napkin/websearch.py)
     # Until the middleware takes its scope from the signed-in person's agency,
@@ -304,7 +305,8 @@ module "services" {
     NAPKIN_DEV_ORG      = "org/sandbox"
     NAPKIN_MODEL_ROUTES = "/srv/napkin/server/model-routes.json"
     # As the local stack runs it (napkin-os-wt/stack/start-integrate.sh)
-    NAPKIN_BRIEF_JUDGE        = "jev"
+    # Decided 2026-12-04 by blind tests; a person applies Terraform.
+    NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
   }
   # The knowledge layers, in process (pg.py): the shared category database and

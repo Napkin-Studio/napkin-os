@@ -40,6 +40,7 @@ def test_the_key_visual_slide_takes_a_key_visual_final(tmp_path, monkeypatch):
 
 def test_a_production_deck_keeps_its_out_of_home_execution_on_its_own_slide(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # show the work keeps every hero execution on its own slide anyway; the fold is the case this guards
     S = lambda: _slides(("title", "Lumen"), ("idea", "Every drop"), ("execution", "Out of home"), ("channel_roles", "Each channel has one job"))   # noqa: E731
     merged = assemble._arrange_pitch(S(), set(), 1, [], None, target=None)
     assert not any(x["type"] == "execution" for x in merged)   # the old way: it folds into the channel slide, whose layout draws none of its frames
@@ -137,9 +138,12 @@ def test_a_clean_render_has_no_draft_mark_or_check_banner(tmp_path):
         h = tmp_path / f"d{clean}.html"
         render_web.render(deck, inp, h, findings, clean=clean)
         outs[(clean, "html")] = h.read_text()
-    assert "DRAFT" in outs[False] and "CHECK FAILED" in outs[False]
-    assert "DRAFT" not in outs[True] and "CHECK FAILED" not in outs[True]
-    assert "CHECK FAILED" in outs[(False, "html")] and "CHECK FAILED" not in outs[(True, "html")].split("</style>")[-1] and "DRAFT ·" not in outs[(True, "html")].split("</style>")[-1]
+    # pitch-ready draws the mark as a quiet footer tag ("Draft") and finish fixes keep the check ids off every slide (the notes say it)
+    assert "draft" in outs[False].lower() and (spec.FINISH or "CHECK FAILED" in outs[False])
+    assert "draft" not in outs[True].lower() and "CHECK FAILED" not in outs[True]
+    body = {k: outs[(k, "html")].split("</style>")[-1] for k in (False, True)}
+    assert (spec.FINISH or "CHECK FAILED" in body[False]) and "CHECK FAILED" not in body[True] and "DRAFT ·" not in body[True] and 'draft-tag' not in body[True]
+    assert not spec.PITCH_READY or 'draft-tag' in body[False]   # the review file carries the quiet tag, the clean one none
 
 
 def test_the_carried_research_is_the_decks_evidence():

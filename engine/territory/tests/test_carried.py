@@ -1,7 +1,7 @@
 """What a spin-off carried into a Territories document reaches the reader (feature territories-spinoff-in, LESSONS 7).
 
-The fixture is what the HOST produced: crates/napkin-host/tests/territories_spinoff.rs spins a real research document and a brief written
-in Brief Maker's own keys into the packed Territories template and writes example/spunoff/. These tests read it the way the engine does and
+The fixture is what the HOST produced: crates/napkin-host's spin-off test spins a real research document and a brief written in Brief
+Maker's own keys into a packed template and writes engine/territory/tests/fixtures/spunoff/. These tests read it the way the engine does and
 the way the screen counts it, and fail when a field that arrived is not read.
 
 Run from engine/: ``PYTHONPATH=. python -m pytest -q territory/tests/test_carried.py``.
@@ -130,14 +130,24 @@ def test_a_cite_of_a_brief_field_resolves_against_a_real_brief_makers_keys():
     assert {f["id"] for f in FACTS["facts"]} <= known
 
 
-def test_the_carried_document_is_valid_but_for_the_members_the_engine_writes_first():
-    """A just-spun-off document holds upstream and projection only. Schema-wise the only missing things are the engine's required members."""
-    problems = contract.problems(DATA)
-    words = [p.words if hasattr(p, "words") else str(p) for p in problems]
-    assert problems, "the contract requires the engine's members; a spin-off does not write them"
-    assert all(getattr(p, "rule", "") == "required" or "required" in str(p).lower() for p in problems), words
-    # and once the engine has written them, with the carried parts in place, it passes the whole contract
+def test_the_carried_document_is_valid_and_the_engine_fills_its_members_first():
+    """A just-spun-off document holds what was carried (and, from a packed template, its seed). The host takes it as it is (the schema
+    requires none of the engine's members); runner.prepare fills what the engine reads before its first write."""
+    from territory import runner
+    assert contract.problems(DATA) == [], [p.words for p in contract.problems(DATA)]
+    assert contract.check(runner.prepare(DATA), facts=FACTS, findings=FINDINGS) == []
+    # and once the engine has written its members, with the carried parts in place, it passes the whole contract
     full = contract.example("data")
     full["upstream"] = copy.deepcopy(DATA["upstream"])
     full["projection"] = copy.deepcopy(DATA["projection"])
     contract.validate(full)
+
+
+def test_a_part_marked_internal_only_never_reaches_the_engine_input():
+    secret = "ZZ-INTERNAL-PRICE-FLOOR"
+    doc = {"upstream": {"b1": {"insight": secret, "audience": "Adults 25 to 40.", "single_minded_proposition": "Lumen starts the day.",
+                               "internal_fields": ["insight"]}}}
+    seen = json.dumps([carried.read(doc), carried.engine_input(doc)])
+    assert secret not in seen and "Adults 25 to 40." in seen
+    plain = {"upstream": {"b1": {"insight": "kept", "audience": "x"}}}
+    assert "kept" in json.dumps(carried.engine_input(plain))

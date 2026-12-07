@@ -626,6 +626,14 @@
           "type": "number",
           "minimum": 0
         },
+        "poster": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "Optional JPEG still asset for a video."
+        },
+        "poster_of": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "Video hash this poster image was extracted from."
+        },
         "pages": {
           "type": "integer",
           "minimum": 1
@@ -673,6 +681,16 @@
         "kind",
         "mime",
         "origin"
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "poster": {} }, "required": ["poster"] },
+          "then": { "properties": { "kind": { "const": "video" } } }
+        },
+        {
+          "if": { "properties": { "poster_of": {} }, "required": ["poster_of"] },
+          "then": { "properties": { "kind": { "const": "image" }, "mime": { "enum": ["image/jpeg", "image/png"] } } }
+        }
       ],
       "additionalProperties": false
     },
@@ -2329,7 +2347,7 @@
               "description": "The brief's OS document id (its library path, doc-…): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)."
             },
             "app_id": {
-              "enum": ["ie.napkin.brief-maker", "ie.napkin.territories"]
+              "enum": ["ie.napkin.brief-maker", "ie.napkin.territories", "ie.napkin.ideation"]
             },
             "data_sha256": {
               "$ref": "common.schema.json#/$defs/sha256",
@@ -2378,7 +2396,7 @@
         },
         "route": {
           "type": "object",
-          "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.",
+          "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node; an Ideation board's campaign, ie.napkin.ideation, is one too): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.",
           "properties": {
             "id": { "type": "string", "minLength": 1, "maxLength": 128 },
             "version": { "type": "integer", "minimum": 1, "description": "The Territories document's version when the route was sent: its approvals at the Greenlight gate, at least 1." },

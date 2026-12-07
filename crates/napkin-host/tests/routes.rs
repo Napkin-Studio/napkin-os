@@ -1161,7 +1161,7 @@ mod upstream {
 
     #[test]
     fn an_ancestor_further_up_tells_its_own_lock() {
-        // Research locked, then Brief, then Territories (or a deck) from the brief: the research is not
+        // Research locked, then Brief, then Ideation (or a deck) from the brief: the research is not
         // the direct parent, and its lock must still read as locked (acceptance A11, 2026-11-25).
         let store = Arc::new(MemStore::default());
         let research = research(&store);
@@ -1586,12 +1586,13 @@ mod upstream {
         library::install_app(store, tpl).unwrap();
     }
 
-    // Brand Clan phase 2 (d): a Territories document's engine is sent the client's Brand Clan it
-    // holds, attached on the document or carried down from the brief by spin-off; none, nothing.
+    // Brand Clan phase 2 (d): an Ideation document's engine is sent the client's Brand Clan it holds,
+    // attached on the document or carried down from the brief by spin-off; none, nothing. (Written for
+    // Territories, removed in features/territories-removal.clan.)
     #[test]
-    fn a_territories_document_is_sent_the_brand_clan_it_holds() {
+    fn an_ideation_document_is_sent_the_brand_clan_it_holds() {
         const BRAND: &str = "ie.napkin.brand";
-        const TERRITORIES: &str = "ie.napkin.territories";
+        const IDEATION: &str = "ie.napkin.ideation";
         let store = Arc::new(MemStore::default());
         install(&*store, "Brand Clan", BRAND, None);
         let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
@@ -1601,9 +1602,9 @@ mod upstream {
             r##"{"patch":{"name":"Original","kit":{"version":2},"visual":{"colours":[{"id":"c1","name":"Red","hex":"#E30613","role":"accent"}]},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
         );
 
-        // attached on the Territories document itself (the client's default, started on)
-        install_accepting(&*store, "Territories", TERRITORIES, None, &[BRAND]);
-        let id = library::create_instance(&*store, TERRITORIES, Some("Routes".into())).unwrap();
+        // attached on the Ideation document itself (the client's default, started on)
+        install_accepting(&*store, "Ideation", IDEATION, None, &[BRAND]);
+        let id = library::create_instance(&*store, IDEATION, Some("Board".into())).unwrap();
         let terr = Doc::open(&store, id);
         assert!(terr
             .session
@@ -1637,15 +1638,58 @@ mod upstream {
         brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
         install_accepting(
             &*store,
-            "Territories",
-            TERRITORIES,
+            "Ideation",
+            IDEATION,
             Some(carries(BRIEF)),
             &[BRAND],
         );
-        let terr = spin(&store, &brief, TERRITORIES);
+        let terr = spin(&store, &brief, IDEATION);
         assert_eq!(
             terr.session.clan_context_for_agent()["brand_clan"]["document_id"],
             brand.doc
+        );
+    }
+
+    // Ideation (docs/contracts/ideation.md): spun off a brief that holds the client's Brand Clan, its engine is sent
+    // that Brand Clan and the brief whole.
+    #[test]
+    fn an_ideation_document_is_sent_the_brand_clan_and_the_brief_it_carries() {
+        const BRAND: &str = "ie.napkin.brand";
+        const IDEATION: &str = "ie.napkin.ideation";
+        let store = Arc::new(MemStore::default());
+        install(&*store, "Brand Clan", BRAND, None);
+        let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
+        let brand = Doc::open(&store, id);
+        brand.post(
+            "/patch-data",
+            r##"{"patch":{"name":"Original","kit":{"version":2},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
+        );
+        install_accepting(&*store, "Brief Maker", BRIEF, None, &[BRAND]);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"background":"Sales are flat."},"agent":"human"}"#,
+        );
+        brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
+        install_accepting(
+            &*store,
+            "Ideation",
+            IDEATION,
+            Some(carries(BRIEF)),
+            &[BRAND],
+        );
+        let board = spin(&store, &brief, IDEATION);
+        let ctx = board.session.clan_context_for_agent();
+        assert_eq!(ctx["brand_clan"]["document_id"], brand.doc, "{ctx}");
+        assert_eq!(ctx["brand_clan"]["data"]["imagery"]["bans"][0], "mascots");
+        assert_eq!(
+            ctx["carried_upstream"][&brief.doc]["background"], "Sales are flat.",
+            "{ctx}"
+        );
+        assert!(
+            ctx["carried_upstream"].get(&brand.doc).is_none(),
+            "a kit stays out of carried_upstream"
         );
     }
 
@@ -1815,6 +1859,50 @@ mod upstream {
         assert!(by(&research.doc)["client"].is_null(), "{targets}");
     }
 
+    // A client's models (features/ideation-fable-consent.clan): read and set from a document of that client, kept on
+    // the client's record with who and when, and sent to the middleware with every request as the host's word.
+    #[test]
+    fn a_clients_fable_setting_is_read_and_set_from_its_document_and_reaches_the_middleware_context(
+    ) {
+        use napkin_host::clients;
+        let store = Arc::new(MemStore::default());
+        install_linking_brief(&*store);
+        let ctx = Ctx::local();
+        let acme = clients::create_client(&*store, &ctx, "Acme", None).unwrap();
+        let id =
+            library::create_instance_for(&*store, BRIEF, Some("Spring brief".into()), Some(&acme))
+                .unwrap();
+        let brief = Doc::open(&store, id);
+
+        let read = brief.get("/client-models");
+        assert_eq!(read["client"]["id"], acme.id.as_str(), "{read}");
+        assert_eq!(
+            read["fable"],
+            json!({ "on": true }),
+            "on until someone turns it off: {read}"
+        );
+        assert_eq!(brief.session.client_models(), json!({ "fable": true }));
+
+        let set = brief.post("/client-models", r#"{"fable":false}"#);
+        assert_eq!(set["fable"]["on"], false, "{set}");
+        assert_eq!(set["fable"]["by"], "human:local");
+        assert!(set["fable"]["at"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(
+            !clients::get(&*store, &acme.id).unwrap().fable_on(),
+            "kept on the client's record"
+        );
+        assert_eq!(
+            brief.session.client_models(),
+            json!({ "fable": false }),
+            "the middleware reads it"
+        );
+
+        let other = library::create_instance(&*store, BRIEF, Some("No client".into())).unwrap();
+        let none = Doc::open(&store, other).get("/client-models");
+        assert!(none["client"].is_null(), "{none}");
+        assert_eq!(none["fable"]["on"], true);
+    }
+
     #[test]
     fn a_locked_brief_refuses_a_link_with_a_reason() {
         let store = Arc::new(MemStore::default());
@@ -1961,4 +2049,46 @@ fn a_document_whose_look_alone_changed_is_still_blank() {
     let edit = r#"{"patch":{"insight":"people forget"},"agent":"human","action":"edit field","rationale":""}"#;
     assert_eq!(post(&f, "/patch-data", edit).status, 200);
     assert!(!blank(), "a field is work");
+}
+
+// A dotted append key (`review.edits`) appends to the array inside the object,
+// so two tabs that each send only their new entry keep both (the Deck's edit
+// log: a whole-array write from a stale tab used to drop the other tab's).
+#[test]
+fn patch_data_appends_at_a_dotted_key() {
+    let f = fixture();
+    let path = f.session.current_id().unwrap().as_str().to_string();
+    let data = || -> serde_json::Value {
+        let clan = clan_sdk::ClanFile::from_bytes(std::fs::read(&path).unwrap()).unwrap();
+        let y: serde_yaml::Value =
+            serde_yaml::from_slice(&clan.read_entry("shared/data.yaml").unwrap()).unwrap();
+        serde_json::to_value(y).unwrap()
+    };
+    let write = |id: &str| {
+        let body = format!(
+            r#"{{"patch":{{"review":{{"edits":[{{"id":"{id}"}}],"note":"kept"}}}},"append_keys":["review.edits"],"agent":"human"}}"#
+        );
+        let resp = post(&f, "/patch-data", &body);
+        assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
+    };
+    write("ed_a");
+    write("ed_b");
+    // a whole object beside it still merges: review.rewrites is left alone
+    let resp = post(
+        &f,
+        "/patch-data",
+        r#"{"patch":{"review":{"rewrites":[{"id":"rw_1"}]}},"agent":"human"}"#,
+    );
+    assert_eq!(resp.status, 200);
+    write("ed_c");
+    let d = data();
+    let ids: Vec<&str> = d["review"]["edits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["ed_a", "ed_b", "ed_c"]);
+    assert_eq!(d["review"]["rewrites"][0]["id"], "rw_1");
+    assert_eq!(d["review"]["note"], "kept");
 }

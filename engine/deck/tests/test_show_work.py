@@ -39,6 +39,8 @@ def _rich(st: dict, line: str | None = LINE, n_exec: int = 4) -> dict:
     st = copy.deepcopy(st)
     if line is not None:
         st["b"].setdefault("proposition", {})["line"] = line
+    else:   # the recorded stage b holds a line (package 12): None means a stage b without one
+        st["b"].setdefault("proposition", {}).pop("line", None)
     st["c"] = {"stage": "c", "produced_by": "invented", "chosen": "t2", "chosen_by": "test",
                "territories": [{"id": f"t{i}", "name": n, "thought": f"{n} as a thought", "why": "Fits the insight", "mood": "Warm",
                                 "risks": "Twee", "sketch": s} for i, (n, s) in enumerate(
@@ -189,6 +191,7 @@ def test_the_trim_removes_by_identity_not_by_equal_content():
 def test_the_flag_off_builds_as_before(monkeypatch):
     for f in ("FINISH", "BRIEF_GAPS", "LOOK_V3"):
         monkeypatch.setattr(spec, f, True)
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # the flag at production default is on: this test is about it off
     d, _ = _brief_deck()
     assert not any(d["slides"][x]["type"] == "territory_choice" and d["slides"][x]["title"].endswith("one recommendation") for x in d["order"])
     assert next(d["slides"][x] for x in d["order"] if d["slides"][x]["type"] == "proposition").get("proposition_source") is None
@@ -257,3 +260,28 @@ def test_a_storyline_the_person_set_at_gate_1_keeps_its_beats(on):
     presented = out[:next((i for i, x in enumerate(out) if x["type"] == "appendix"), len(out))]
     assert any(x["type"] == "competition" for x in presented)
     assert not assemble._person_storyline([_sl("title"), _sl("idea")])
+
+
+def _S(*types):
+    return [{"type": t, "title": t} for t in types]
+
+
+def test_a_pitch_fills_with_the_numbers_and_the_audience_before_the_concept_page():
+    """Lúnasa UAT 2026-12-01: with one execution and no brief gaps, the routes and the concept tables took the places of the barrier's
+    numbers and the audience's picture. A pitch now fills with the chart and the audience first; the real question and the concept wait."""
+    S = _S("title", "objective", "real_question", "chart", "insight", "audience", "proposition", "territory_choice", "idea", "execution",
+           "concept", "measurement", "next_step")
+    shown = [x for x in S if x["type"] == "execution"]
+    story, backup = show_work.agency_story(S, shown, 10, mode="pitch")
+    assert [show_work.role(x) for x in story] == ["title", "objective", "chart", "insight", "audience", "proposition", "territory_choice",
+                                                  "idea", "execution", "next_step"]
+    assert [x["type"] for x in backup][:1] == ["concept"] and {"real_question", "measurement"} <= {x["type"] for x in backup}
+
+
+def test_a_work_session_keeps_its_own_fill():
+    S = _S("title", "objective", "real_question", "chart", "insight", "audience", "proposition", "territory_choice", "idea", "execution",
+           "concept", "next_step")
+    shown = [x for x in S if x["type"] == "execution"]
+    story, _ = show_work.agency_story(S, shown, 10, mode="tissue")
+    roles = [show_work.role(x) for x in story]
+    assert "concept" in roles and "audience" not in roles

@@ -63,6 +63,8 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `run.idea_edit` `{base, line, idea, by, at}` | the app | deck-gate-edits: the idea line and sentence in the person's words at gate 3; `base` is the sha256 of `d_idea.json`. Applied to `campaign_line` and `idea` when gate 3 is approved, before the final step, with no model call; the brief's stated line never replaces the person's (409 `idea_changed` when stale). Optional |
 | `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status, id?, by?, note?, own?}` | the app | every approve, edit, retry or own idea. Without an `id` an ask is recorded like `change_requests` and launches nothing. With an `id` (deck-gate-edits, an engine connected) a `retry` (with its `note`) or an `own` idea at gate 3 (`own: {line, idea}`) is sent to the engine by the next `build_deck` as `requests`; the engine acts on it once, at the gate it holds. Optional |
 | `run.human` `{requests: {<id>: {gate, kind, status: done\|refused, message}}}` | the engine | deck-gate-edits: what the engine did with each ask that had an id, said under the gate as Done / Not done. Optional |
+| `inputs.stop_at_every_step` `true\|false` | the app | the straight-through switch, sent to the engine as `stop_at_every_step` and passed on unchanged. Absent: not sent, and the engine passes gate 2 (the blind judge's first route) and gate 3 (the idea stage d wrote) by itself. `true`: all three gates wait for the person, as before. Anything but a boolean is a 400 `invalid_input` from `build_deck`, before the engine is asked (the engine's own check says the same) |
+| `run.auto` `{skipped, approvals, decisions}` | the engine | the gates it passed by itself, copied whole like the other engine keys (`engine/deck/autopick.py` `view`); absent when it passed none. `skipped` is the gate ids passed (`territories`, `idea`); `approvals.<gate>` is shaped like the app's `run.approvals.<gate>` (`by: engine`, `decision: approve`, `at`, `picked`/`line`, `reason`, `said`); `decisions[]` like `run.decisions[]` with the reason. A judge with no clear pick, or a gate the person touched, still stops. A person's pick, edit or ask at a passed gate rebuilds from there. The app never writes it |
 | `run.mode` `replay\|live` | the engine | deck-gate-edits: how the engine runs this deck; on a replay the asks that need the model (retry, own idea) are off. Optional |
 | `deck.appendix_ids[]`, `deck.slides.<id>.appendix` | the runner, or the app via `put` | the appendix; `appendix_count` stays the fallback. Optional |
 | `deck` | the runner | `deck.json` (+ `appendix_count`), with `meta.built_from` |
@@ -70,7 +72,11 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `evidence.<ref>` `{kind,text}` | the runner | what each cited ref says, resolved from the inputs |
 | `report` | the runner | `report.json`: `seconds`, `tokens`. No cost: costs are for the Napkin team only, never in the product (Sai, 19 Nov 2026); the middleware drops `cost_usd`, `engine_usd_total` and `usd_basis` |
 | `exports.web\|pptx\|anim\|pdf` | the runner | `{file, url?, bytes?}`, once written; the older shapes, `true` and the file name as a string, still read as written. Absent means "Not built yet". The app shows the file name (its last path part), never `url` or `bytes`. The animated deck reads the same way; the engine does not build it yet, so it shows Not built yet until a runner writes it |
-| `change_requests[]` | the app | an Ask-for-a-change click: `{slide, change, at, status}`. Words only; sources stay |
+| `change_requests[]` | the app (earlier versions) | an Ask-for-a-change click: `{slide, change, at, status}`. Nothing ever read it; the app no longer writes it and shows an old one as "Asked for earlier, not made" (package 64) |
+| `review.edits[]` | the app | the person's changes on built slides, append-only: `{id, part, op: words\|rewrite\|slide_again\|undo, before?, after?, base_sha?, note?, undoes?, refs?, asked_by?, by, at}`; part `sNN.title`, `sNN.bK`, `sNN.bK.iM` (from 0), `sNN`, `sNN.notes`; base_sha the first 12 hex of the sha256 of the part's value as shown (canonical JSON), empty for a whole slide or notes; the engine applies them in order before the layout plan and stamps the words `person {edit, at}` (`engine/deck/slide_edit.py`; a Make this slide again is `engine/deck/slide_level.py`'s) |
+| `review.rewrites[]` | the app | Write it again: `{id, part, before, refs, slide, base_sha, note?, by, at}`; the engine writes the line once with Claude, keeping every figure and its refs, and reports `run.human.rewrites`; a done one becomes a `rewrite` entry of `review.edits` |
+| `review.appendix[]` | the app | Move to appendix or Bring back: `{id, slide, title, to: appendix\|story, by, at}`; the latest for a slide wins (`engine/deck/slide_level.py`) |
+| `intake.verified.<part id>` | the app | I vouch for it on a line: `{by, at}`; the middleware carries it as `review.vouched` and the numbers checks take that line's figures on the person's word |
 
 On Build the app writes only the person's own inputs (`inputs.prompt`, `kind`, `format`). The Brief and
 Research cards are **derived** from `data.upstream` on every render (`DeckLogic.upstreamSummary`): a
@@ -139,9 +145,10 @@ The Deck never searches the web and never launches research on its own.
 ## Spin-off
 
 The Deck template declares `app.spinoff { accepts: [ie.napkin.brief-maker, ie.napkin.campaign-research,
-ie.napkin.production, ie.napkin.territories], upstream: true }`, no map and no lift, and its version is `0.6.0` (`crates/clan-sdk/examples/make_deck_maker.rs`,
+ie.napkin.production, ie.napkin.ideation], upstream: true }` (Territories was removed 2026-12-06), no map and no lift, and its version is `0.6.0` (`crates/clan-sdk/examples/make_deck_maker.rs`,
 which asserts both; `crates/clan-sdk/tests/spinoff.rs` runs it).
-A deck spun off from a Brief Maker, Research Tool, Production or Territories document carries that document whole, frozen, under
+A deck spun off from a Brief Maker, Research Tool, Production, Territories or Ideation document (an Ideation board has Territories'
+shape, `docs/contracts/ideation.md`, and is read the same way) carries that document whole, frozen, under
 `data.upstream.<source document id>`. A deck is a frozen snapshot of its brief and research: on Start and on
 Review the app shows "<title> changed since this deck" when the host reports a source changed since
 (`GET /upstream`, an entry with `status: changed`); the deck keeps the version it has, does not take the

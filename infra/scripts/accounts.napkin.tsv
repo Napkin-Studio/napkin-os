@@ -2,7 +2,10 @@
 # Staging's sign-in roster (NAPKIN_AUTH=roster, no passwords; the image carries
 # this file as /srv/napkin/accounts.tsv): a person added here can sign in after
 # the next deploy. create-users.sh makes the same accounts in the Cognito pool
-# for an environment that keeps passwords.
+# for an environment that keeps passwords. Under passwords with the People list
+# kept (web_people_list, features/uat-password-sign-in.clan) this file only seeds
+# the list once; the People page is the list after that, and each person also
+# needs a pool account (create-users.sh --claim, --out or --reset).
 visionary@napkin	Laurance
 engineer@napkin	Shrey
 developer@napkin	Sai

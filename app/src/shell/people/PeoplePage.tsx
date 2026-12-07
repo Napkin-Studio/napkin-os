@@ -20,7 +20,7 @@ import { isPublished, personLook, registerRows } from './agencies/model'
 import { httpPeopleApi, PeopleError, type PeopleApi, type PeopleList } from './api'
 import {
   PAGE_CLASS, addedLine, agencyColours, agencyFieldFromSignInName, agencySlug, findPeople, isPeopleAdmin,
-  napkinPageCss, newAgencyLook, pillStyle, recogniseAgency, signInNameOf, type AgencyRow, type PersonRow,
+  claimLine, napkinPageCss, newAgencyLook, pillStyle, recogniseAgency, signInNameOf, type AgencyRow, type PersonRow,
 } from './model'
 import './PeoplePage.css'
 import './agencies/agencies.css'
@@ -125,7 +125,12 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
       const p = await api.add({ name: draft.name.trim(), agency: agencyId, username })
       setDraft(null)
       setFresh(p.id)
-      setFlash({ kind: 'ok', text: <>{p.name} can sign in now as <b>{p.id}</b>. Nothing to deploy.</> })
+      setFlash({
+        kind: 'ok',
+        text: list?.passwords
+          ? <>On the list as <b>{p.id}</b>. They need a temporary password from an admin before they can sign in.</>
+          : <>{p.name} can sign in now as <b>{p.id}</b>. Nothing to deploy.</>,
+      })
       await reload()
     } catch (e) { failed(e) } finally { setBusy(false) }
   }
@@ -136,6 +141,15 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
       await api.remove(p.id)
       setRemoving(null)
       setFlash({ kind: 'ok', text: <>{p.name ?? p.id} can no longer sign in. Their documents and decisions stay.</> })
+      await reload()
+    } catch (e) { failed(e) } finally { setBusy(false) }
+  }
+
+  const closeClaim = async (p: PersonRow) => {
+    setBusy(true)
+    try {
+      await api.closeClaim(p.id)
+      setFlash({ kind: 'ok', text: <>The claim for <b>{p.name ?? p.id}</b> ({p.id}) is closed. They need a temporary password from an admin to sign in.</> })
       await reload()
     } catch (e) { failed(e) } finally { setBusy(false) }
   }
@@ -172,6 +186,9 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
         ) : (
           <>
             <p className="pa-lede">Who can sign in to Napkin Studio, and how each agency looks.</p>
+            {list?.passwords && tab === 'people' && (
+              <p className="pa-lede" data-testid="people-claim-note">People already on the list when passwords were turned on can sign in once with a blank password and choose their own.</p>
+            )}
             <div className="ag-tabs" role="tablist">
               <button type="button" role="tab" aria-selected={tab === 'people'} className={tab === 'people' ? 'on' : ''} onClick={() => go('people')}>People <small>{list ? people.length : ''}</small></button>
               <button type="button" role="tab" aria-selected={tab === 'agencies'} className={tab === 'agencies' ? 'on' : ''} onClick={() => go('agencies')}>Agencies <small>{list ? agencies.length : ''}</small></button>
@@ -228,8 +245,12 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
                           <td>{p.admin ? <span className="pa-tag pa-admin">ADMIN</span> : fresh === p.id ? <span className="pa-tag pa-new">NEW</span> : <small>member</small>}</td>
                           <td>
                             <small>{addedLine(p, fresh === p.id)}</small>
+                            {list?.passwords && claimLine(p) && <small className="pa-claim" data-testid={`claim-${p.id}`}><br />{claimLine(p)}</small>}
                             <span className="pa-act">
                               <button type="button" className="pa-link" onClick={() => setRenaming({ id: p.id, name: p.name ?? '' })}>Rename</button>
+                              {list?.passwords && p.claimable && (
+                                <button type="button" className="pa-link" aria-label={`Close claim for ${p.id}`} disabled={busy} onClick={() => { setFlash(null); void closeClaim(p) }}>Close claim</button>
+                              )}
                               {!p.admin && <button type="button" className="pa-link" onClick={() => { setFlash(null); setRemoving(p) }}>Remove</button>}
                             </span>
                           </td>

@@ -29,7 +29,17 @@ P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
 
 @pytest.fixture
-def v3(monkeypatch):
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF: these tests assert the pre-19 Nov look (the same as the default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
+@pytest.fixture
+def v3(old_look, monkeypatch):
+    """The look v3 on its own: every other switch off, as the flags-off run has them."""
     monkeypatch.setattr(spec, "LOOK_V3", True)
 
 
@@ -63,7 +73,8 @@ def _icons_on(sl) -> list:
 # ================================================================================================ the flag
 def test_the_flag_needs_look_v3_and_is_on_by_default(monkeypatch, capsys):
     """Sai, 19 Nov 2026: on by default; DECK_GRAPHICS=0 turns it off, and so does DECK_LOOK_V3=0 (with a warning only when graphics were asked
-    for by hand). The suite runs with both set to 0 explicitly (tests/conftest.py)."""
+    for by hand). The suite runs with both set to 0 explicitly (tests/conftest.py); with DECK_FLAGS=prod it leaves them at their defaults."""
+    at_start = spec.GRAPHICS
     try:
         monkeypatch.delenv("DECK_GRAPHICS", raising=False)
         monkeypatch.delenv("DECK_LOOK_V3", raising=False)
@@ -83,7 +94,7 @@ def test_the_flag_needs_look_v3_and_is_on_by_default(monkeypatch, capsys):
     finally:
         monkeypatch.undo()
         importlib.reload(spec)
-    assert spec.GRAPHICS is False
+    assert spec.GRAPHICS is at_start   # the environment is put back as the run found it (off in the default run, on under DECK_FLAGS=prod)
 
 
 def test_flag_off_draws_no_icon_and_reads_no_vendor_file(v3, tmp_path):

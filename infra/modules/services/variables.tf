@@ -85,6 +85,26 @@ variable "web_auth" {
   }
 }
 
+variable "web_people_list" {
+  description = "With web_auth = cognito, keep the People list as the gate (NAPKIN_AUTH_ROSTER=/srv/napkin/accounts.tsv seeds it once): only active people on the list may sign in, and the People page and agency looks stay (features/uat-password-sign-in.clan). Off: cognito alone, as before."
+  type        = bool
+  default     = false
+  validation {
+    condition     = !var.web_people_list || var.web_auth == "cognito"
+    error_message = "web_people_list needs web_auth = cognito (roster mode always keeps the list)"
+  }
+}
+
+variable "claim_secret_arn" {
+  description = "Secrets Manager ARN of the claim secret (NAPKIN_CLAIM_SECRET; the identity module's claim_secret_arn with claim_secret = true): people already on the list sign in once with a blank password. Required with web_auth = cognito and web_people_list, empty otherwise. The secret entry is added from that known pair, so the plan knows it even before the ARN exists."
+  type        = string
+  default     = ""
+  validation {
+    condition     = (var.claim_secret_arn != "") == (var.web_people_list && var.web_auth == "cognito")
+    error_message = "claim_secret_arn is set exactly when web_auth = cognito and web_people_list = true"
+  }
+}
+
 variable "web_dogfood" {
   description = "Record everything consenting accounts do in napkin-web (NAPKIN_DOGFOOD=1; features/dogfood-telemetry.clan). For a dogfood environment only, never production."
   type        = bool
@@ -237,4 +257,10 @@ variable "production_media_base" {
     condition     = var.production_media_base == "" || startswith(var.production_media_base, "https://")
     error_message = "production_media_base is empty or an https:// address"
   }
+}
+
+variable "ideation_fable_project" {
+  description = "The Bedrock project (id or ARN) Ideation's Claude Fable 5.2 calls name, for clients whose ideas may use Fable (features/ideation-fable-consent.clan). Made once by a person: aws bedrock create-project --name napkin-fable --data-retention mode=aws_review. Fable runs only under aws_review or provider_data_share retention, and a project keeps that to the calls that name it; the account's own mode is untouched. Empty: no project is named, and those calls fall back to Opus 5.5."
+  type        = string
+  default     = ""
 }

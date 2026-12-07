@@ -83,7 +83,18 @@ THIN_EVIDENCE_SHARE = 0.5
 #: DECK-CRAFT-PLAN 5.1): at most SKETCH_MAX_SLIDES presented, and its cover says so. Data, not code: a prompt-only
 #: tier is always a sketch; ``prompt+documents`` is one when the documents hold under SKETCH_DOC_CHARS characters
 #: in all (about one page of text: a note, not a pack). Napkin defaults, not sourced figures.
-SKETCH_MAX_SLIDES = 10
+#: Owner decision 2026-12-05 (RESERVE), revised the same day: a pitch AIMS at PRESENT_MAX presented slides (the cover and each mandatory
+#: requirement's slide counted) and NEVER presents more than PRESENT_CEILING, whatever is asked. When the slides that cannot move (the
+#: cover, a mandatory requirement's or a mandated message's only slide, a scored criterion's only answer, the routes the brief asks for,
+#: the story's spine) need more than the target, the build goes past it up to the ceiling and says why (meta.present). A request's
+#: max_slides (at least PRESENT_ASK_MIN; above the ceiling it is held to the ceiling, with a note) or the person's own words ("a 12-slide
+#: deck") move the target; a limit the buyer, the brief or a document states, and a type whose length is a hard rule, stays a lower
+#: ceiling. What would have been backup slides is kept as data (deck["reserve"], reserve.json) and one is built on request. A sketch's
+#: cap is the same target.
+PRESENT_MAX = 10
+PRESENT_CEILING = 15
+PRESENT_ASK_MIN = 3
+SKETCH_MAX_SLIDES = PRESENT_MAX
 SKETCH_DOC_CHARS = 1500
 #: The fixed label a sketch's cover carries (a small fixed label like DRAFT: no input words, no invention).
 SKETCH_LABEL = "SKETCH · built from a short prompt: to check and extend before use"
@@ -597,6 +608,11 @@ SHOW_WORK = flag_on("DECK_SHOW_WORK")
 #: never Gemini) asks whether the picture shows the idea in the setting, one retry, else drop; labels are Illustrative or Mock-up only,
 #: never Flagged, and a flagged picture is never drawn. ON by default; DECK_PICTURE_PLAN=0 builds exactly as before (the suite sets it to 0).
 PICTURE_PLAN = flag_on("DECK_PICTURE_PLAN")
+#: the ten-slide target and the reserve (owner decision 2026-12-05; PRESENT_MAX, PRESENT_CEILING): a pitch aims at PRESENT_MAX slides and
+#: never presents more than PRESENT_CEILING, the slides past the target and every backup slide are written as data (deck["reserve"]: id,
+#: type, title, refs, why) rather than built behind an Appendix divider, a slide is built from the reserve on request (run_deck
+#: --add-slide), and pitch_length is a warning past the target and an error past the ceiling. ON by default; DECK_RESERVE=0 builds exactly as before (the suite sets it to 0).
+RESERVE = flag_on("DECK_RESERVE")
 #: execution mock-ups in situ (round 4 blind judging: "the work is shown almost entirely as text"; deck/mockup.py): each presented
 #: execution is drawn as the work where it runs, picked by its channel (a poster in a street, a billboard, a phone with a social post, a
 #: shelf wobbler, a radio script card with a waveform, three or four storyboard frames), its headline and line typeset inside the ad, the
@@ -604,6 +620,12 @@ PICTURE_PLAN = flag_on("DECK_PICTURE_PLAN")
 #: generated scene card picture) filling the ad's visual area, else a typographic ad; labelled Mock-up; stage g gets a picture slot per
 #: presented execution (5 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
 MOCKUPS = flag_on("DECK_MOCKUPS")
+#: the straight-through run (owner decision 2026-12-05; deck/autopick.py): the person stops at the storyline only; at gate 2 the engine takes
+#: the blind judge's first route and at gate 3 the idea stage d wrote, each recorded like an approval (by: engine, with the judge's own
+#: reason) so the History says who chose and why, and the person can change the route or the idea later and rebuild from that step. A judge
+#: with no clear pick (a tie, needs_human) or a gate the person has touched still stops. A request's ``stop_at_every_step: true`` holds all
+#: three gates as before. ON by default; DECK_AUTOPICK=0 runs exactly as before (the suite sets it to 0).
+AUTOPICK = flag_on("DECK_AUTOPICK")
 #: The presented slide's title and the most issues it asks about (each a question for the client; the rest are in the appendix list).
 BRIEF_GAPS_TITLE = "What the brief doesn't tell us"
 BRIEF_GAPS_MAX = 5
@@ -680,7 +702,7 @@ IMAGE_KINDS = ("photo", "illustration", "frame", "screenshot", "logo")
 IMAGE_STATUSES = ("empty", "planned", "made", "flagged", "approved", "rejected", "failed")
 IMAGE_ASPECTS = ("16:9", "3:2", "4:3", "1:1", "4:5", "9:16")
 IMAGE_FITS = ("cover", "contain")
-IMAGE_SOURCES = ("territory_frame", "upload", "brand", "generated", "production")
+IMAGE_SOURCES = ("territory_frame", "upload", "brand", "generated", "production", "panel")
 IMAGE_RIGHTS = ("generated", "own", "licensed", "client_supplied", "reference_only")
 IMAGE_MIMES = ("image/png", "image/jpeg", "image/webp", "image/svg+xml")
 IMAGE_DECISIONS = ("approve", "replace", "remove")
@@ -692,6 +714,11 @@ PICTURE_STRETCH_TOL = 0.01
 PICTURE_LABEL = "Illustrative"
 #: deck-prod-assets (Q2): the fixed label of a Production Tool picture on a review render until approved, in place of PICTURE_LABEL. No digit.
 PRODUCTION_LABEL = "Production"
+#: deck-more-pictures (owner 2026-12-01): a Production picture flagged for a look is shown in a review with this word on its label, and left out
+#: of a client render and a clean export (images.hold_flagged_for_export), never dropped silently.
+CHECK_PICTURE = "Check this picture"
+#: deck-more-pictures (decision 4): the slides the client's logo signs besides the cover (the pptx and the web close layouts).
+CLOSE_LOGO_TYPES = ("close", "next_step")
 #: deck-prod-assets (Q4, fix 8): what an unplaced Production picture with no stated licence says (image_rights, the held list, the picker).
 RIGHTS_TO_SUPPLY = "Rights to supply"
 #: deck-graphics slice 2 (Q6): the fixed label on every drawn execution frame, in every build (client builds too). No digit.
@@ -727,7 +754,10 @@ PRODUCTION_NOT_REACHABLE = "not reachable — re-save or export in Production"
 PRODUCTION_FETCH_POLICY = "policy/production_fetch.yaml"
 #: Slide types that may carry a picture. Every other type is an evidence slide and takes none.
 PICTURE_SLIDE_TYPES = ("title", "appendix", "territory", "idea", "execution", "audience", "real_question", "close",
-                       "solution", "product")
+                       "solution", "product", "proposition")
+#: deck-more-pictures: picture types that take a picture only when Production or the Brand Clan gives one (never asked for, never generated):
+#: drawn by their own text layouts otherwise, and not counted as a creative slide missing its picture.
+OPTIONAL_PICTURE_TYPES = ("proposition",)
 
 
 def picture_of(slide: dict) -> tuple:
@@ -769,7 +799,7 @@ def lean_budget(type_: str, profile: dict | None = None) -> dict:
 #: The default density by ``inputs.format``: a presented pitch is lean, a leave-behind keeps today's budgets.
 DENSITY_DEFAULTS = {"pitch": "lean", "full": "detailed"}
 PICTURE_SOURCES = ("existing", "generated")
-PICTURE_CAP_USD_DEFAULT = 2.5
+PICTURE_CAP_USD_DEFAULT = 2.0   # deck-picture-controls (Sai, 1 Dec 2026): $2.00 a deck, the engine default and UAT
 PICTURE_CAP_USD_MAX = 10
 BRAND_WEARS = ("agency", "client", "co_branded")
 STYLE_PACK_USES = ("territory", "other")
@@ -787,7 +817,7 @@ ISSUE_STATUSES = ("open", "fixed", "unfixed", "rolled_back", "left_for_person")
 ISSUE_FIXES = ("shrink", "switch_layout", "shorten", "split", "overflow_to_notes", "add_scrim", "crop_image", "regen_image",
                "drop_image", "needs_human")
 QA_RENDER_CHECKS = ("off_slide", "margin", "text_overlap", "text_overflow", "min_font", "placeholder", "contrast", "mostly_empty",
-                    "one_corner", "qa_internal", "unreadable", "picture_stretch", "picture_lowres", "text_on_image_contrast", "q_no_hole",
+                    "one_corner", "qa_internal", "unreadable", "picture_stretch", "picture_lowres", "text_on_image_contrast", "q_no_hole", "mock_text_overflow",
                     "text_collision", "word_break")   # finish fixes: text running out of its frame into another's; a display word broken
 #: Raised by the layout plan (layouts.py) and the repair loop; once reserved, now live, so the checklist's l_slots_clean can answer.
 LAYOUT_CHECKS = ("slot_limit", "slot_missing", "slot_unknown", "slot_stale", "block_unbound", "layout_unknown", "text_on_image_fallback")

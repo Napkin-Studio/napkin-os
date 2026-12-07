@@ -5,7 +5,7 @@
 //! Who the request belongs to.
 //!
 //! Two modes ([`Identity`]):
-//! - **accounts** (`NAPKIN_AUTH=local|cognito`): a person signs in as
+//! - **accounts** (`NAPKIN_AUTH=local|cognito|roster`): a person signs in as
 //!   `user@agency` ([`crate::auth`]); the agency's workspace is the tenant and
 //!   the person is the actor every write records. A request to the API with
 //!   no valid session is answered 401 `{signin: true}`.
@@ -308,9 +308,13 @@ pub async fn layer(
             response
         }
         Mode::Accounts { sessions, provider } => {
+            // A password server takes only a cookie a password proved (a
+            // roster-era cookie is no session there); the roster takes both.
             // A person removed from the People page is signed out at their next request.
             let account = cookie_value(&parts, SESSION_COOKIE)
                 .and_then(|c| sessions.read(&c))
+                .filter(|(_, proven)| *proven || !provider.uses_passwords())
+                .map(|(a, _)| a)
                 .filter(|a| provider.still_allowed(&a.username));
             let path = parts.uri.path().to_string();
             match account {
@@ -326,12 +330,15 @@ pub async fn layer(
                     || path == "/healthz"
                     || path == "/agency-looks" => {}
                 None => {
-                    // `password` tells the sign-in screen whether to ask for one
+                    // `password` tells the sign-in screen whether to ask for one;
+                    // `claims`, whether a blank one can claim an account here
+                    // (never whether a given name can)
                     let body = serde_json::json!({
                         "ok": false,
                         "error": "sign in",
                         "signin": true,
                         "password": provider.uses_passwords(),
+                        "claims": provider.takes_claims(),
                     })
                     .to_string();
                     return Response::builder()

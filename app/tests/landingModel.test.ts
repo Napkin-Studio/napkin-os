@@ -161,13 +161,16 @@ test('who is signed in gives a first name and an agency, and says nothing it doe
   assert.deepEqual(whoIs(null), { first: null, agency: 'Napkin Studio' })
 })
 
-test('the tool table: seven tools, each live only with its app installed', () => {
-  assert.deepEqual(TOOLS.map(t => t.id), ['brief', 'research', 'territories', 'prod', 'deck', 'idea', 'ads'])
+test('the tool table: six tools, each live only with its app installed', () => {
+  assert.deepEqual(TOOLS.map(t => t.id), ['brief', 'research', 'ideation', 'prod', 'deck', 'ads'])
   const installed = [{ app_id: BRIEF }, { app_id: 'ie.napkin.deck-maker' }]
   assert.deepEqual(TOOLS.filter(t => isLive(t, installed)).map(t => t.id), ['brief', 'deck'])
-  // Idea and Prod have no app to install: they are Soon whatever is installed.
+  // Ideation took the dim Idea slot: live once its app is installed, Soon until then.
+  assert.deepEqual(TOOLS.filter(t => isLive(t, [...installed, { app_id: 'ie.napkin.ideation' }])).map(t => t.id), ['brief', 'ideation', 'deck'])
+  // Prod has no app to install: it is Soon whatever is installed.
   const all = TOOLS.filter(t => t.appId).map(t => ({ app_id: t.appId! }))
-  assert.deepEqual(TOOLS.filter(t => !isLive(t, all)).map(t => t.id), ['prod', 'idea'])
+  assert.deepEqual(TOOLS.filter(t => !isLive(t, all)).map(t => t.id), ['prod'])
+  assert.equal(toolOfApp('ie.napkin.ideation')?.id, 'ideation')
   assert.equal(toolOfApp(BRIEF)?.id, 'brief')
   assert.equal(toolOfApp('ie.napkin.film')?.id, 'ads')
   assert.equal(toolOfApp(null), undefined)
@@ -291,4 +294,13 @@ test('a refresh announces only what got worse', () => {
   assert.equal(newsOf(one, both), '1 more needs you, 1 more failed')
   assert.equal(newsOf(both, none), '', 'a job finishing is not announced')
   assert.equal(newsOf(one, one), '')
+})
+
+test('the desk says a brief\'s stage in agency words, not the engine\'s', async () => {
+  const { plainStage } = await import('../src/shell/landing/model.ts')
+  assert.equal(plainStage('Working: context (1 of 4)'), 'Working: Planning, step 2 of 4')
+  assert.equal(plainStage('Working: judge (3 of 4)'), 'Working: Checking, step 4 of 4')
+  assert.equal(plainStage('Working: extract (0 of 4)'), 'Working: Reading, step 1 of 4')
+  assert.equal(plainStage('Working: territories (1 of 3)'), 'Working: territories (1 of 3)')
+  assert.equal(plainStage('Rewriting'), 'Rewriting')
 })

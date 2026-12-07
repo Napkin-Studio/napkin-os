@@ -15,6 +15,9 @@ unknown_ref       a ref that resolves to nothing in this run's inputs (a warning
                   the run has no brief: there is nothing it could resolve against)
 bare_claim        a claim with no refs and no creative/opinion/proposal basis
 word_budget       on-screen words over the slide type's budget (error past 125%)
+lean_words, paragraph, title_words
+                  (a lean deck) a presented slide over its type's lean body, block or title cap: an error (owner decision 10;
+                  ``lean_findings``); the appendix, the backup and the reserve are never held to them
 empty_slot        a block with no text, or a title missing
 placeholder       a human-only slide whose text is not a labelled placeholder
 requirement_map   a requirement no slide answers
@@ -26,7 +29,10 @@ action_title      a presented slide whose title is a label, not a full-sentence 
 repeated_line     the same sentence on two presented slides (say it once)
 copy_number       a number (10 or more) in creative copy that appears nowhere in the inputs: ad copy that
                   states a figure must take it from the brief or the research
-pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX
+pitch_length      a pitch whose presented story (before the Appendix divider) runs past spec.PITCH_MAX; with spec.RESERVE, an ERROR
+                  past meta.present.limit (spec.PRESENT_CEILING, or the buyer's or the type's lower limit), and pitch_cap (a warning,
+                  never made an error by a type) past meta.present.target (spec.PRESENT_MAX unless asked); the reserve's slides (deck["reserve"]) are checked as backup (numbers,
+                  refs, claims), never as shown text, and a mandated message whose only carrier waits there is a warning
 pitch_cap         (spec.LOOK_V3) a pitch with no stated limit presenting more than spec.PITCH_CAP slides: ADVISORY, a warning
                   that never withholds a deck (its target is spec.PITCH_TARGET). With spec.RECIPES on, the deck type's own
                   cap and target (profiles.recipe: none for a tender), on spine types too
@@ -111,7 +117,8 @@ def packs_for(inp) -> list:
 
 def _texts(sl, with_notes=False, internal=True, human=True):
     """(text, basis) pairs of everything shown on a slide; ``internal``/``human``: include blocks
-    marked internal, and labelled placeholders."""
+    marked internal, and labelled placeholders. A person's own words (slide_edit's ``person`` stamp) carry no basis here: a creative or
+    proposal basis never lets a number they typed skip numbers_trace."""
     out = [(sl.get("title", ""), None)]
     moved = spec.moved_map(sl) if sl.get("layout") else {}   # points the layout plan moved to the notes are not on the slide
     for bi, bl in enumerate(sl.get("blocks", [])):
@@ -119,7 +126,7 @@ def _texts(sl, with_notes=False, internal=True, human=True):
             continue
         if (bl.get("internal") and not internal) or (bl.get("human") and not human):
             continue
-        basis = bl.get("basis")
+        basis = None if bl.get("person") else bl.get("basis")
         for k in ("text", "title", "from", "to", "answer"):
             if bl.get(k):
                 out.append((bl[k], basis))
@@ -131,7 +138,8 @@ def _texts(sl, with_notes=False, internal=True, human=True):
             if isinstance(it, dict):
                 if it.get("human") and not human:
                     continue
-                out.append((it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip(), it.get("basis") or ("proposal" if it.get("human") else basis)))
+                out.append((it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip(),
+                            None if it.get("person") else (it.get("basis") or ("proposal" if it.get("human") else basis))))
             elif isinstance(it, list):
                 out += [(x, basis) for x in it]
         for row in bl.get("rows", []) or []:
@@ -147,9 +155,18 @@ def _texts(sl, with_notes=False, internal=True, human=True):
 
 
 def presented(deck) -> list:
-    """Slide ids of the presented story: everything before the Appendix divider (or the trace)."""
-    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
+    """Slide ids of the presented story: everything before the Appendix divider (or the trace, or the needs-a-person list that pitch_ready
+    puts after the story: with the reserve there is no divider before it). The one cut every output uses: the pptx hides every later slide
+    (so the PDF has none), the web deck and the HyperFrames show stop before it, and the exports, the pictures and the app read it."""
+    kind = lambda x: deck["slides"].get(x) or {}   # noqa: E731
+    cut = next((i for i, x in enumerate(deck["order"]) if kind(x).get("type") in ("appendix", "requirement_trace", "appendix_sources")
+                or kind(x).get("role") == "needs_person"), len(deck["order"]))
     return deck["order"][:cut]
+
+
+def reserve_slides(deck) -> dict:
+    """The ten-slide cap (spec.RESERVE): the reserve's slides by reserve id, ``{id: slide}``; empty for a deck with no reserve."""
+    return {it["id"]: it["slide"] for it in deck.get("reserve") or [] if isinstance(it, dict) and it.get("id") and isinstance(it.get("slide"), dict)}
 
 
 def words(sl) -> int:
@@ -183,6 +200,104 @@ def _block_words(sl: dict, bi: int) -> int:
     texts.extend(x for row in bl.get("rows", []) or [] for x in row)
     texts.extend(x.get("label", "") for x in (bl.get("chart") or {}).get("series", []))
     return sum(len(str(t).split()) for t in texts)
+
+
+#: The lean checks: a presented slide's on-screen words, a text block's words and the title's words against the type's lean caps
+#: (spec.lean_budget). Owner decision 10 (2026-12-05): a HARD rule on presented slides, an error that the repair loop acts on (issues:
+#: major) and, when still over at the end of the build, one 'slide N is too long' line on meta.needs_you (lean_cap.py). Slides past the
+#: presented cut (the appendix, the backup) and the reserve are never held to them.
+LEAN_CHECKS = ("lean_words", "paragraph", "title_words")
+
+
+def lean_on(deck: dict) -> bool:
+    """True when the lean caps apply to a deck: density lean, not format full, not A4 (owner decision 7)."""
+    meta = deck.get("meta") or {}
+    prefs = meta.get("preferences") or {}
+    dens, size = prefs.get("density") or {}, prefs.get("size") or {}
+    level = dens.get("level") if isinstance(dens, dict) else dens
+    canvas = size.get("canvas") if isinstance(size, dict) else size
+    return level == "lean" and meta.get("format", "pitch") != "full" and canvas != "a4"
+
+
+def _slot_of_block(sl: dict, bi: int, audience: str = "review") -> str | None:
+    """The text slot of a planned slide that draws base block ``bi`` (None for an unplanned slide, or a block no text slot draws)."""
+    slots = sl.get("slots") or {}
+    if not slots or not sl.get("layout"):
+        return None
+    from . import ledger   # noqa: PLC0415
+    shown = ledger.shown_to_base(sl, audience)
+    for name, v in slots.items():
+        if isinstance(v, dict) and v.get("kind") not in ("image", "copy") and any(0 <= x < len(shown) and shown[x] == bi for x in v.get("blocks") or []):
+            return name
+    return None
+
+
+def _longest_run(sl: dict, bi: int) -> int:
+    """The words of the longest run of prose in one block as the slide shows it: its text or answer, one list item, one half of a from/to,
+    one table cell. A block's heading is a label, not prose, and a list is its items, one by one: the ``paragraph`` check reads this (a dense
+    paragraph is one run of words; a heading over two short points is not one)."""
+    bl = sl.get("blocks", [])[bi]
+    if bl.get("kind") == "copy" or bl.get("human"):
+        return 0
+    moved = spec.moved_map(sl)
+    if bi in moved and moved[bi] is None:
+        return 0
+    runs = [bl.get(k) for k in ("text", "from", "to", "answer") if bl.get(k)]
+    runs += list(bl.get("lines", []) or [])
+    for ii, it in enumerate(bl.get("items", []) or []):
+        if ii in (moved.get(bi) or ()):
+            continue
+        if isinstance(it, dict):
+            if not it.get("human"):
+                runs.append(it.get("text") or f"{it.get('value', '')} {it.get('label', '')}".strip())
+        elif isinstance(it, list):
+            runs.append(" ".join(map(str, it)))
+        else:
+            runs.append(it)
+    runs += [x for row in bl.get("rows", []) or [] for x in row]
+    return max((len(str(t).split()) for t in runs), default=0)
+
+
+def _block_chars(sl: dict, bi: int) -> int:
+    bl = sl.get("blocks", [])[bi]
+    return sum(len(str(t)) for t in [bl.get(k) for k in ("text", "title", "from", "to", "answer")] + [
+        (it.get("text") if isinstance(it, dict) else " ".join(map(str, it)) if isinstance(it, list) else it) for it in bl.get("items") or []] if t)
+
+
+def lean_findings(deck: dict, sid: str, profile: dict | None = None, audience: str = "review") -> list:
+    """The lean findings of one slide: ``lean_words`` (on-screen words over the body cap), ``title_words`` (the title over its cap) and
+    ``paragraph`` (one run of prose in a block, ``_longest_run``, over the block cap), each an ERROR. Only for a presented slide of a lean deck (``lean_on``) that is not
+    an appendix or a close; the caller checks the presented cut. A finding on a planned slide names the slot that draws the longest block
+    (or the block itself), with ``evidence`` in characters (measured, and the share of them the cap allows), so the repair loop's shorten
+    rung can take it (repair.build_request)."""
+    sl = deck["slides"][sid]
+    if not lean_on(deck) or sl["type"] in ("appendix", "close"):
+        return []
+    caps = spec.lean_budget(sl["type"], profile)
+    out = []
+
+    def add(check, msg, bi=None, n=0, cap=0):
+        f = {"check": check, "level": "error", "slide": sid, "message": msg}
+        slot = _slot_of_block(sl, bi, audience) if bi is not None else None
+        if slot:
+            ch = _block_chars(sl, bi)
+            f["slot"] = slot
+            f["evidence"] = {"measured": ch, "limit": max(1, int(ch * cap / max(n, 1))), "unit": "chars"}
+        out.append(f)
+    sizes = [(_block_words(sl, bi), bi) for bi in range(len(sl.get("blocks", [])))]
+    w = words(sl)
+    if w > caps["body"]:
+        n, bi = max(sizes) if sizes else (0, None)
+        add("lean_words", f"{w} words on screen, lean budget {caps['body']} for {sl['type']} ({w - caps['body']} over)", bi if n else None, n,
+            max(0, n - (w - caps["body"])))
+    title_words = 0 if spec.unresolved_line(sl.get("title")) else len(str(sl.get("title") or "").split())
+    if title_words > caps["title"]:
+        add("title_words", f"{title_words} title words, lean cap {caps['title']} for {sl['type']}")
+    for n, bi in sizes:
+        run = _longest_run(sl, bi)
+        if run > caps["block"]:   # the block shrinks by what its longest run is over the cap
+            add("paragraph", f"text block has {run} words in one run, lean cap {caps['block']} for {sl['type']}", bi, n, max(0, n - (run - caps["block"])))
+    return out
 
 
 def profile_of(deck: dict) -> dict | None:
@@ -338,6 +453,67 @@ def number_corpus(deck: dict, inp) -> set:
     return corpus
 
 
+#: A clock time or a duration's minutes: "1 hour 05", "2 hours 10 minutes", "9:05", "9.05 am". The leading hours figure stays a figure;
+#: the minutes (and the clock time as a whole) are the way a time is written, not a quantity someone must cite.
+_MINUTES_PART = re.compile(r"(?<=\bhours )\d{1,2}\b|(?<=\bhour )\d{1,2}\b|(?<=\bhrs )\d{1,2}\b|(?<=\bhr )\d{1,2}\b", re.I)
+_CLOCK = re.compile(r"\b\d{1,2}[:.]\d{2}\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b", re.I)
+_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+def _figure_text(text: str, sl: dict, meta: dict) -> str:
+    """The text a number is read from for numbers_uncited / numbers_trace: with the client's and project's names taken out
+    (digits in a name are not figures), the minutes of a time and clock times taken out, and on the cover a year (a title is a label).
+    Any other number stays, so a real unsourced figure is still found."""
+    for name in (meta.get("client"), meta.get("project")):
+        if name and len(str(name).strip()) >= 2:
+            text = re.sub(re.escape(str(name).strip()), " ", text, flags=re.I)
+    text = _CLOCK.sub(" ", text)
+    text = _MINUTES_PART.sub(" ", text)
+    if sl.get("type") == "title":
+        text = _YEAR.sub(" ", text)
+    return text
+
+
+#: A part id a person vouched for (``intake.verified.<part id>``, package 65's I vouch for it): a title, a block or an item of one.
+_VOUCH_KEY = re.compile(r"(s\d{2,3})\.(?:title|b\d{1,3}(?:\.i\d{1,3})?)")
+
+
+def _strings(v) -> list:
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, list):
+        return [x for y in v for x in _strings(y)]
+    if isinstance(v, dict):
+        return [x for y in v.values() for x in _strings(y)]
+    return []
+
+
+def vouched_texts(deck: dict, verified, held: dict | None = None) -> dict:
+    """``{slide id: {words}}``: the words of each part a person vouched for (I vouch for it on the page writes ``review.vouched.<part
+    id>`` = ``{by, at, sha}``, the way a confirm item is verified). A number in those words is the person's, on their word: numbers_trace
+    and numbers_uncited do not hold it against the slide. Only that part's words, as the slide holds them now: a vouch whose words the
+    part no longer holds (slide_edit.vouch_holds: its sha, or for an older {by, at} the words as built) is void. A key that names no part
+    of this deck vouches for nothing."""
+    from .slide_edit import EditRefused, value_of, vouch_holds   # noqa: PLC0415
+    out: dict = {}
+    for key, v in (verified or {}).items() if isinstance(verified, dict) else ():
+        m = _VOUCH_KEY.fullmatch(str(key))
+        if not m or not isinstance(v, dict):
+            continue
+        sid = m.group(1)
+        sl = (held or {}).get(sid) or (deck.get("slides") or {}).get(sid)
+        if not isinstance(sl, dict):
+            continue
+        try:
+            if not vouch_holds({"slides": {sid: sl}}, str(key), v):
+                continue
+            words = _strings(value_of({"slides": {sid: sl}}, str(key)))
+        except EditRefused:
+            continue
+        out.setdefault(sid, set()).update(w for w in words if w.strip())
+    return out
+
+
 def slide_allowed(sl: dict, R) -> set:
     """The numbers a slide's own refs license (a ref that resolves to nothing licenses none)."""
     allowed = set()
@@ -367,9 +543,17 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     num = {sid: i for i, sid in enumerate(deck["order"], 1)}
     story = presented(deck)
     backup = set(deck["order"]) - set(story) if deck["meta"].get("format", "pitch") == "pitch" else set()   # read, not presented
+    held = reserve_slides(deck)   # the ten-slide cap: the reserve is data, checked as backup (its numbers trace like any slide's), never shown
+    backup |= set(held)
     corpus = number_corpus(deck, inp)   # every number the inputs state, for figures in creative copy
-    for sid in deck["order"]:
-        sl = deck["slides"][sid]
+    vouched = vouched_texts(deck, getattr(inp, "verified", None), held)   # package 65: the lines a person vouched for, on their word
+    from . import render_web as _web   # noqa: PLC0415  (package 49: a mock-up's copy never runs out of its phone or poster)
+    for sid in story:
+        why = _web.mock_overflow(deck["slides"][sid])
+        if why:
+            add("mock_text_overflow", "warn", sid, why)
+    for sid in deck["order"] + list(held):
+        sl = held[sid] if sid in held else deck["slides"][sid]
         refs = slide_refs(sl)
         allowed = set()
         for r in refs:
@@ -388,9 +572,9 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
                 add("rejected_used", "error", sid, f"pin {r} was marked bad by a person")
         # numbers
         for text, basis in _texts(sl):
-            if basis in ("creative", "proposal", "meta"):
+            if basis in ("creative", "proposal", "meta") or str(text) in vouched.get(sid, ()):
                 continue
-            for n in numbers_in(text):
+            for n in numbers_in(_figure_text(str(text), sl, deck["meta"])):
                 if n in allowed or n in (0.0, 1.0) or round(n / 1000, 4) in allowed:   # $788K from a cited $0.788M
                     continue
                 if not untraced(n, allowed, corpus):
@@ -420,28 +604,14 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             if not cl.get("refs") and cl.get("basis") not in ("creative", "opinion", "proposal"):
                 add("bare_claim", "error", sid, f"claim with no source and no basis: \"{cl.get('text', '')[:70]}\"")
         # budget
-        prefs_density = (deck.get("meta", {}).get("preferences") or {}).get("density") or {}
-        prefs_size = (deck.get("meta", {}).get("preferences") or {}).get("size") or {}
-        lean = (prefs_density.get("level") == "lean" and deck.get("meta", {}).get("format", "pitch") != "full"
-                and prefs_size.get("canvas") != "a4")
-        # word_budget keeps the type's own budget (and its blocker past 125%) at every density for the first UAT round:
-        # the tighter lean budget is carried by lean_words, which is minor and never gates "ready" (owner decision 6,
-        # 2026-11-29). Once the round confirms the budgets, word_budget at lean can read lean.body as the design says.
+        # word_budget keeps the type's own budget (and its blocker past 125%) at every density: the tighter lean budget is carried
+        # by the lean checks (lean_findings), a hard rule on presented slides since owner decision 10 (2026-12-05).
         budget = sl.get("budget") or spec.SLIDE_TYPES[sl["type"]]["words"]   # a written answer's budget comes from its criterion's weight
         w = words(sl)
         if w > budget and sid not in backup:
             add("word_budget", "error" if w > budget * 1.25 else "warn", sid, f"{w} words on screen, budget {budget} for {sl['type']}")
-        if lean and sid in story and sl["type"] not in ("appendix", "close"):
-            caps = spec.lean_budget(sl["type"], profile)
-            if w > caps["body"]:
-                add("lean_words", "warn", sid, f"{w} words on screen, lean budget {caps['body']} for {sl['type']} ({w - caps['body']} over)")
-            title_words = 0 if spec.unresolved_line(sl.get("title")) else len(str(sl.get("title") or "").split())
-            if title_words > caps["title"]:
-                add("title_words", "warn", sid, f"{title_words} title words, lean cap {caps['title']} for {sl['type']}")
-            for bi, bl in enumerate(sl.get("blocks", [])):
-                n = _block_words(sl, bi)
-                if n > caps["block"]:
-                    add("paragraph", "warn", sid, f"text block has {n} words, lean cap {caps['block']} for {sl['type']}")
+        if sid in story:
+            F.extend(lean_findings(deck, sid, profile, audience))
         # empty slots
         if not sl.get("title"):
             add("empty_slot", "error", sid, "no title")
@@ -461,7 +631,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         # agency-only text reaching the room
         client = audience == "client"
         seen = set()
-        for text, _ in _texts(sl, internal=False, human=client):
+        for text, _ in ([] if sid in held else _texts(sl, internal=False, human=client)):   # the reserve is not on screen
             for pat, what in spec.INTERNAL_PATTERNS:
                 m = re.search(pat, str(text))
                 if m and (what, m.group(0)) not in seen:
@@ -483,7 +653,8 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         prompt = " ".join([str((sl.get("visual") or {}).get("prompt") or "")] + [
             str(v["image"].get(k) or "") for v in (sl.get("slots") or {}).values() if isinstance(v, dict) and v.get("kind") == "image"
             for k in ("prompt", "subject")]).lower().strip()   # an image slot's prompt and subject are read as well as slide.visual
-        _images(sl, sid, deck, audience, add)
+        if sid not in held:   # the reserve draws no picture
+            _images(sl, sid, deck, audience, add)
         for p in packs:
             for bi in p.get("banned_imagery", []):
                 if re.search(rf"\b{re.escape(bi['text'])}\b", prompt):
@@ -505,7 +676,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     if sp.get("hold") or mh:
         add("style_pack_held", "warn", None, f"the Style Pack could not be read ({str(sp.get('hold_reason') or mh.get('reason', ''))[:120]}): the build went on and the pictures keep the style they were made in")
     # requirements (a rule is kept across the deck, not answered by a slide: its quoted phrase must not appear)
-    mapped = {r for sl in deck["slides"].values() for r in sl.get("requirements", [])}
+    mapped = {r for sl in list(deck["slides"].values()) + list(held.values()) for r in sl.get("requirements", [])}   # a reserve slide answers it as the backup did
     deck_text = " ".join(str(t) for x in deck["order"] if deck["slides"][x]["type"] != "requirement_trace"   # the trace quotes the rules
                          for t, _ in _texts(deck["slides"][x], internal=False)).lower()
     for rid, r in deck.get("requirements", {}).items():
@@ -519,10 +690,21 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             add("requirement_map", "error", None, f"{rid} ({r['text'][:60]}) is answered by no slide")
     # pitch length: the presented story is everything before the Appendix divider
     length = deck["meta"].get("length") or {}   # a spine profile records its limit, or the buyer's stated one
-    if deck["meta"].get("format", "pitch") == "pitch" and len(story) > length.get("max_slides", spec.PITCH_MAX):
+    cap = deck["meta"].get("present") or {}   # the ten-slide target (spec.RESERVE): past the target a warning, past the ceiling an error
+    if cap and deck["meta"].get("format", "pitch") == "pitch":
+        lim, aim = cap.get("limit", spec.PRESENT_CEILING), cap.get("target", spec.PRESENT_MAX)
+        if len(story) > lim:
+            add("pitch_length", "error", None, f"{len(story)} presented slides; this deck never presents more than {lim} ({cap.get('limit_source', '')}): "
+                f"move slides to the reserve")
+        elif len(story) > aim:   # pitch_cap, the advisory check: a type's strict pitch_length (a tender's error) is for its limit, not the target
+            add("pitch_cap", "warn", None, f"{len(story)} presented slides; the deck aims at {aim} ({cap.get('source', '')})"
+                + (f": {cap['why']}" if cap.get("why") else ": move a slide to the reserve, or ask for more slides"))
+    elif deck["meta"].get("format", "pitch") == "pitch" and len(story) > length.get("max_slides", spec.PITCH_MAX):
         what = f"a {profile['label'].lower() if profile else 'deck'} presents at most {length['max_slides']} ({length['source']})" if length else f"an agency pitch presents at most {spec.PITCH_MAX}"
         add("pitch_length", "warn", None, f"{len(story)} presented slides; {what} (move the rest behind the Appendix divider)")
-    if profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)
+    if cap:   # the ten-slide target replaces the type's advisory cap (pitch_cap above)
+        pass
+    elif profiles.recipes_on():   # deck-types: the type's own target and cap (a spine type records its profile length: only a stated one silences the cap)
         rl = profiles.recipe(profile, deck["meta"].get("format", "pitch"))["length"]
         stated = bool(length) and length.get("source") != "profile"
         if deck["meta"].get("format", "pitch") == "pitch" and not stated and rl["cap"] is not None and len(story) > rl["cap"]:   # ADVISORY only
@@ -581,7 +763,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         if not ln:
             add("message_carried", "error", None, f"{rid} ({r['text'][:60]}): no line of the work carries it")
         elif not any(x and x in flat for x in parts):
-            add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
+            kept = [k for k, v in held.items() if any(x and x in spec.norm_text(" ".join(str(t) for t, _ in _texts(v, internal=False))) for x in parts)]
+            if kept:   # the ten-slide target: the slide that carries it waits in the reserve (as a requirement it answers stays mapped)
+                add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is on a slide held in the reserve ({kept[0]}): ask for that slide to show it")
+            else:
+                add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
     # titles are takeaways; a sentence is said once
     seen, said_by = {}, {}
     v3 = bool(spec.LOOK_V3)   # deck-look (fix 2, Q13): a sentence is said once, the titles and the campaign line included, from four words
@@ -756,8 +942,13 @@ def _images(sl: dict, sid: str, deck: dict, audience: str, add) -> None:
         add("image_rights", "warn", sid, "the territory run was not checked against this deck's brief (give --brief to from_territory)")
 
 
-def summary(F: list) -> dict:
-    """Counts by check and level, and whether the gate passes (no errors)."""
+def summary(F: list, deck: dict | None = None) -> dict:
+    """Counts by check and level, and whether the gate passes (no errors).
+
+    With ``deck``, the counts cover what is presented: a finding on a slide held in the reserve (never shown) stays in ``F`` (validation.json,
+    the needs-you list and the report keep it as data) but is not in the headline counts, so a deck never says 'N errors' for slides nobody sees."""
+    held = reserve_slides(deck) if deck else {}
+    F = [f for f in F if f.get("slide") not in held]
     out = {"errors": sum(f["level"] == "error" for f in F), "warnings": sum(f["level"] == "warn" for f in F), "by_check": {}}
     for f in F:
         out["by_check"].setdefault(f["check"], {"error": 0, "warn": 0})[f["level"]] += 1

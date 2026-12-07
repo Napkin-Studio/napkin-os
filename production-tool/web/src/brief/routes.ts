@@ -12,6 +12,10 @@ import type { SpunOffFrom } from '../../../clan-store/src'
 import type { JobRoute, RouteCopy, RoutePicture } from '../contracts/types'
 
 export const TERRITORIES_APP_ID = 'ie.napkin.territories' as const
+/** An Ideation board (docs/contracts/ideation.md), Territories' successor: its campaigns are routes of the same shape, so they come
+ *  through here the same way; only the source's app id (and the word for it) differs. */
+export const IDEATION_APP_ID = 'ie.napkin.ideation' as const
+export type RoutesAppId = typeof TERRITORIES_APP_ID | typeof IDEATION_APP_ID
 export const PRODUCTION_DESTINATION = 'production-tool'
 const RIGHTS: Record<string, string> = { generated: 'Generated', own: 'Own', licensed: 'Licensed' }
 export const RIGHTS_TO_SUPPLY = 'Rights to supply'
@@ -24,6 +28,13 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, '
 
 /** Is this carried entry a Territories document (the one test, as engine/deck/inputs.py is_territories makes it)? */
 export const isTerritories = (v: unknown): v is Rec => isRec(v) && ['territories', 'greenlit', 'crew'].every((k) => Array.isArray(v[k]))
+
+/** Which app a carried Territories-shaped document is from, by its shape as everything here is: an Ideation board holds `board` (a
+ *  required member of its schema, which Territories' does not have); any other is Territories. */
+export const routesAppId = (doc: Rec): RoutesAppId => (isRec(doc.board) ? IDEATION_APP_ID : TERRITORIES_APP_ID)
+
+/** What the source is called when it has no title of its own. */
+export const routesAppName = (id: RoutesAppId): string => (id === IDEATION_APP_ID ? 'Ideation' : 'Territories')
 
 export interface CarriedPictures {
   /** Sketches: palette drawings, not pictures; no rights needed. */
@@ -46,6 +57,8 @@ export interface CarriedRoute {
 }
 export interface CarriedRoutes {
   documentId: string
+  /** The app the routes came from: Territories, or an Ideation board's campaigns. */
+  appId: RoutesAppId
   title: string
   routes: CarriedRoute[]
   /** Routes the person did not choose to send. */
@@ -118,7 +131,8 @@ export function carriedRoutes(from: SpunOffFrom, upstream: Record<string, Record
   const { ids, notChosen, by } = sentIds(doc)
   const byId = new Map(arr(doc.territories).filter(isRec).map((t) => [str(t.id), t]))
   const live = [...new Set(ids)].map((i) => byId.get(i)).filter((t): t is Rec => !!t && t.status !== 'killed')
-  return { documentId: from.document_id, title: from.title.trim() || 'Territories', routes: live.map(routeOf), notChosen, version: territoriesVersion(doc), ...(by ? { by } : {}) }
+  const appId = routesAppId(doc)
+  return { documentId: from.document_id, appId, title: from.title.trim() || routesAppName(appId), routes: live.map(routeOf), notChosen, version: territoriesVersion(doc), ...(by ? { by } : {}) }
 }
 
 /** Pictures in words, never a finished picture that is not one: sketches are mock-ups; a frame is a link with its stated rights. */

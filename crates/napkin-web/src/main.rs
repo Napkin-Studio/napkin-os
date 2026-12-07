@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use napkin_host::FsConfig;
-use napkin_web::auth::{Cognito, Local, Provider, Roster, Sessions};
+use napkin_web::auth::{Cognito, Gate, Local, Provider, Roster, Sessions};
+use napkin_web::people::People;
 use napkin_web::state::AppCtx;
 use napkin_web::tenant::{Identity, Mode};
 
@@ -31,6 +32,12 @@ struct Settings {
 ///   NAPKIN_AUTH=roster   no passwords: a user name and agency in the people store
 ///                        (<data>/_people), seeded once from NAPKIN_AUTH_ROSTER
 ///                        (`user@agency<TAB>Display name` lines)
+/// Under local or cognito, NAPKIN_AUTH_ROSTER keeps the same people store as a
+/// gate: a password signs in only a person active on it, and the People page
+/// and the agencies' looks stay (features/uat-password-sign-in.clan). The
+/// first such start flags everyone on it to claim their account once with a
+/// blank password, which needs NAPKIN_CLAIM_SECRET (32+ bytes; unset, no claims).
+/// Without NAPKIN_AUTH_ROSTER, local and cognito keep no list.
 /// With accounts, NAPKIN_SESSION_SECRET (32+ bytes) signs the session cookies;
 /// every server behind one load balancer gets the same one.
 fn identity(data_root: &std::path::Path, secure: bool) -> Identity {
@@ -41,13 +48,25 @@ fn identity(data_root: &std::path::Path, secure: bool) -> Identity {
     let secret = env_string("NAPKIN_SESSION_SECRET").unwrap_or_default();
     let sessions = Sessions::new(secret.as_bytes()).unwrap_or_else(|e| panic!("{e}"));
     let provider = match mode.as_str() {
-        "local" => Provider::Local(Local::new(local_users(data_root))),
-        "cognito" => Provider::Cognito(Cognito::new(
-            &env_string("NAPKIN_COGNITO_REGION")
-                .expect("NAPKIN_COGNITO_REGION is required with NAPKIN_AUTH=cognito"),
-            &env_string("NAPKIN_COGNITO_CLIENT_ID")
-                .expect("NAPKIN_COGNITO_CLIENT_ID is required with NAPKIN_AUTH=cognito"),
-        )),
+        "local" => {
+            let local = Local::new(local_users(data_root));
+            Provider::Local(match people_gate(data_root) {
+                Some(gate) => local.listed(gate),
+                None => local,
+            })
+        }
+        "cognito" => {
+            let cognito = Cognito::new(
+                &env_string("NAPKIN_COGNITO_REGION")
+                    .expect("NAPKIN_COGNITO_REGION is required with NAPKIN_AUTH=cognito"),
+                &env_string("NAPKIN_COGNITO_CLIENT_ID")
+                    .expect("NAPKIN_COGNITO_CLIENT_ID is required with NAPKIN_AUTH=cognito"),
+            );
+            Provider::Cognito(match people_gate(data_root) {
+                Some(gate) => cognito.listed(gate),
+                None => cognito,
+            })
+        }
         // The people store on the data volume, seeded once from the roster file (features/people-admin.clan).
         "roster" => Provider::Roster(
             Roster::open(
@@ -65,6 +84,35 @@ fn identity(data_root: &std::path::Path, secure: bool) -> Identity {
         mode: Mode::Accounts { provider, sessions },
         secure,
     }
+}
+
+/// The people store kept as a password provider's gate, when NAPKIN_AUTH_ROSTER
+/// is set: the same store and the same refusal to start as the roster's. Its
+/// first start opens the claims (once ever); NAPKIN_CLAIM_SECRET, when set,
+/// lets a flagged person's blank password claim their account.
+fn people_gate(data_root: &std::path::Path) -> Option<Gate> {
+    let seed = PathBuf::from(env_string("NAPKIN_AUTH_ROSTER")?);
+    let store = data_root.join(PEOPLE_DIR);
+    let people = People::open(store, &seed).unwrap_or_else(|e| panic!("{e}"));
+    match people.open_claims() {
+        Ok(0) => {}
+        Ok(n) => {
+            tracing::info!(
+                target: "napkin_web::people",
+                people = n,
+                "claims opened: everyone on the list may sign in once with a blank password"
+            );
+        }
+        Err(e) => panic!("the people store could not be changed: {e:?}"),
+    }
+    let gate = Gate::new(Arc::new(people));
+    Some(match env_string("NAPKIN_CLAIM_SECRET") {
+        Some(secret) if secret.len() < 32 => {
+            panic!("NAPKIN_CLAIM_SECRET must be at least 32 bytes")
+        }
+        Some(secret) => gate.claims(secret.as_bytes()),
+        None => gate,
+    })
 }
 
 fn local_users(data_root: &std::path::Path) -> PathBuf {
@@ -244,20 +292,18 @@ async fn main() {
         return;
     }
     let identity = std::sync::Arc::new(identity(&settings.data_root, settings.secure_cookie));
-    let auth = match &identity.mode {
-        Mode::Anonymous => "anonymous",
-        Mode::Accounts {
-            provider: Provider::Local(_),
-            ..
-        } => "local accounts",
-        Mode::Accounts {
-            provider: Provider::Cognito(_),
-            ..
-        } => "cognito",
-        Mode::Accounts {
-            provider: Provider::Roster(_),
-            ..
-        } => "roster (no passwords)",
+    let (auth, claims) = match &identity.mode {
+        Mode::Anonymous => ("anonymous", false),
+        Mode::Accounts { provider, .. } => (
+            match (provider, provider.people().is_some()) {
+                (Provider::Local(_), false) => "local accounts",
+                (Provider::Local(_), true) => "local accounts + people list",
+                (Provider::Cognito(_), false) => "cognito",
+                (Provider::Cognito(_), true) => "cognito + people list",
+                (Provider::Roster(_), _) => "roster (no passwords)",
+            },
+            provider.takes_claims(),
+        ),
     };
 
     let dogfood = dogfood(&settings.data_root);
@@ -291,6 +337,7 @@ async fn main() {
         shell = %settings.static_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "(none built)".into()),
         agent_cap = settings.agent_cap,
         auth,
+        claims,
         dogfood = dogfood.is_some(),
         production = %production.as_ref().map(|p| p.config.relay_url.clone()).unwrap_or_else(|| "(off)".into()),
         seed = %settings.seed_dir.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "(none)".into()),

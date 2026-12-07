@@ -79,10 +79,19 @@ jobs:
         with:
           node-version-file: app/.nvmrc
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            production-tool/canvas-engine/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      # The Ideation page inlines a slice of our canvas engine, bundled from its sources by
+      # app/scripts/canvas-engine.mjs; tests/ideation.test.ts builds and runs it. Its runtime
+      # dependencies only (rbush, and the rest the bundle does not reach).
+      - name: Install the canvas engine's runtime dependencies
+        working-directory: production-tool/canvas-engine
+        run: npm ci --omit=dev --no-audit --no-fund
 
       - name: Lint
         run: npm run lint
@@ -196,7 +205,7 @@ jobs:
           BRIEF_TESTS_OFFLINE: "1"
         run: python -m pytest -q -p no:cacheprovider
 
-      # The shared Style Pack reader (engine/visuals): the hash both the Territory tool and the Deck use.
+      # The shared Style Pack reader (engine/visuals): the hash both Ideation's pictures and the Deck use.
       - name: Style Pack reader tests
         working-directory: engine
         run: PYTHONPATH=. python -m pytest -q -p no:cacheprovider -p pytest_skipguard visuals/tests
@@ -207,7 +216,7 @@ jobs:
           BRIEF_TESTS_OFFLINE: "1"
         run: python -m pytest -q -p no:cacheprovider
 
-      - name: Territory tool tests
+      - name: Ideation engine tests (engine/territory)
         working-directory: engine
         env:
           BRIEF_TESTS_OFFLINE: "1"
@@ -227,6 +236,34 @@ jobs:
           BRIEF_TESTS_OFFLINE: "1"
           PYTHONPATH: .
         run: python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests
+
+  # ADVISORY, never blocks a merge: the deck suite with the ten DECK_* flags at their production defaults (DECK_FLAGS=prod,
+  # engine/deck/tests/conftest.py). The default suite above forces them to 0, so it tests the old look. Triage:
+  # engine/deck/tests/FLAGS_ON_TRIAGE.md. When that list is empty, drop continue-on-error and fold this into the engine job.
+  deck-flags-on:
+    name: Deck flags-on (advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Keep identical to the pip line in the engine job and PY_ENGINE_DEPS in scripts/check.sh.
+      - name: Install dependencies
+        run: pip install numpy requests httpx pypdf pdfplumber python-docx PyYAML python-dotenv pytest python-pptx lxml jsonschema fonttools
+
+      - name: Deck Maker tests, flags at production defaults (advisory)
+        working-directory: engine
+        env:
+          BRIEF_TESTS_OFFLINE: "1"
+          PYTHONPATH: .
+          DECK_FLAGS: prod
+        run: python -m pytest -q -p no:cacheprovider -rf deck/tests
 
   conformance:
     name: CLI conformance harness
@@ -503,11 +540,11 @@ jobs:
         run: |
           docker run --rm --entrypoint test napkin-web:ci -f /srv/napkin/seed/deck-maker.app.clan
           docker run --rm --entrypoint test napkin-web:ci ! -f /srv/napkin/seed/deck-maker.example.clan
-      - name: Territories is in the seed (territories-spinoff-in)
+      - name: Ideation is in the seed (ideation-board)
         if: steps.changed.outputs.build == 'true'
         run: |
-          docker run --rm --entrypoint test napkin-web:ci -f /srv/napkin/seed/territories.app.clan
-          docker run --rm --entrypoint test napkin-web:ci ! -f /srv/napkin/seed/territories.example.clan
+          docker run --rm --entrypoint test napkin-web:ci -f /srv/napkin/seed/ideation.app.clan
+          docker run --rm --entrypoint test napkin-web:ci ! -f /srv/napkin/seed/ideation.example.clan
       - name: Image size
         if: steps.changed.outputs.build == 'true'
         run: docker image ls napkin-web:ci

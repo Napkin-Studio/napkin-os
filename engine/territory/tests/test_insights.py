@@ -146,16 +146,6 @@ def test_no_brief_asks_through_intake_without_a_call():
     assert llm.calls == ["insights"] or res.get("error")
 
 
-def test_planner_insight_appends_without_a_call():
-    res, llm = run(good())
-    n = len(llm.calls)
-    rows = insights.append_planner(res["insights"], "Aoife's own read of the table.", [PIN], by="Aoife", inp=INP)
-    assert len(llm.calls) == n and rows[-1]["kind"] == "yours" and rows[-1]["by"] == "Aoife" and rows[-1]["ticked"]
-    assert contract.validate_all("insight", rows) == []
-    with pytest.raises(ValueError):
-        insights.append_planner(rows, "x", ["f_ZZZZZZZZ"], by="Aoife", inp=INP)
-
-
 def test_live_mode_path_through_spend_wrapper_pays_once(tmp_path):
     """The same function the server calls, behind Spend.wrap: one paid call, a retry reads the recorded answer."""
     calls = []
@@ -165,7 +155,7 @@ def test_live_mode_path_through_spend_wrapper_pays_once(tmp_path):
         return good(), {"model": "claude-sonnet-5-5", "prompt_tokens": 8000, "completion_tokens": 2000, "calls": 1}
 
     s = sp.Spend(cap_usd=0.5, store=tmp_path / "s.json")
-    s.ask({"est_usd": insights.estimate_usd(), "calls": 1})
+    s.ask({"est_usd": sp.estimate_call("insights"), "calls": 1})
     for _ in range(2):
         res = insights.run(DOC, s.wrap(inner), facts=FACTS, findings=FINDINGS)
         assert len(res["insights"]) == 4

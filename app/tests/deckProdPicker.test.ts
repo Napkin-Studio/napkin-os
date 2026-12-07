@@ -72,16 +72,16 @@ test('no production, no panel; junk never throws', () => {
 test('tiles carry a reach badge (embedded, https, zip, not reachable) and a rights badge', () => {
   const v = P.prodView({ production: production('s01') })!
   const [kv, six] = v.slots
-  assert.deepEqual(plain(kv.chosen.reach), ['ok', 'Embedded'])
+  assert.deepEqual(plain(kv.chosen.reach), ['ok', 'In the file'])
   assert.deepEqual(plain(kv.chosen.rights), ['ok', 'Made in Production'])
-  assert.deepEqual(plain(kv.candidates[0].reach), ['plain', 'https link'])
+  assert.deepEqual(plain(kv.candidates[0].reach), ['plain', 'Web link'])
   assert.deepEqual(plain(kv.candidates[0].rights), ['warn', 'Rights to supply'])
   assert.equal(kv.candidates[0].placeable, false)
   assert.deepEqual(plain(six.chosen.reach), ['warn', 'Not reachable'])
   assert.deepEqual(plain(six.candidates[0].reach), ['ok', 'Export zip'])
   assert.equal(six.notReachable, true)
   const fetched = P.prodView({ production: production('s01', { picks: [{ ...production('s01').picks[0], from: 'https' }] }) })!
-  assert.deepEqual(plain(fetched.slots[0].chosen.reach), ['ok', 'Fetched link'])
+  assert.deepEqual(plain(fetched.slots[0].chosen.reach), ['ok', 'Fetched from the web'])
   for (const r of ['idb_only', 's3_only', 'none']) {
     const p = production('s01')
     p.picks[0].eligible[1].reach = r
@@ -103,14 +103,14 @@ test('a picture linked from Production and one marked final get their own words'
 
 test('fetch and the vision check are opt-in, and an empty allow-list is said plainly', () => {
   const off = P.prodView({ production: production('s01') })!
-  assert.match(off.fetchLine, /off \(opt-in\)/)
-  assert.match(off.fetchLine, /allow-list is empty/)
-  assert.match(off.lookLine, /off \(opt-in\).*never place or remove/)
-  assert.match(off.lookLine, /Claude Haiku, which sends the pictures to Anthropic and is paid.*every build/)
+  assert.match(off.fetchLine, /off until you turn it on/)
+  assert.match(off.fetchLine, /no picture site is approved until they are named/)
+  assert.match(off.lookLine, /off until you turn it on.*never place or remove/)
+  assert.match(off.lookLine, /an outside picture checker looks at them \(8 at most\), so they leave this workspace.*every build/, 'where the pictures go, in plain words; no price, no vendor name')
   const onEmpty = P.prodView({ production: production('s01', { fetch: { on: true, allow_list_empty: true, refused: 'fetch refused' } }) })!
-  assert.match(onEmpty.fetchLine, /no provider host is on the fetch allow-list.*production_fetch\.yaml/)
+  assert.match(onEmpty.fetchLine, /no picture site is approved yet, so nothing was fetched\. Your admin approves the sites once they are named\./)
   const onHosts = P.prodView({ production: production('s01', { fetch: { on: true, allow_list_empty: false }, look: { on: true } }) })!
-  assert.match(onHosts.fetchLine, /only the picked pictures, only from the allowed hosts/)
+  assert.match(onHosts.fetchLine, /only the picked pictures, only from approved sites/)
   assert.match(onHosts.lookLine, /only flags/)
 })
 
@@ -158,8 +158,8 @@ test('a deck spun off from Production says its pictures came from Production, no
   const m = mount(f)
   m.click({ slide: sid })
   const h = m.app.innerHTML
-  assert.ok(h.includes('data-prod-fetch>The pictures stay in Production: each one was fetched by its hash'))
-  assert.ok(!h.includes('Fetching links is off'))
+  assert.ok(h.includes('data-prod-fetch>The pictures stay in Production: each one was brought in for this build, checked to be the same picture'))
+  assert.ok(!h.includes('Fetching pictures from the web is off'))
 })
 
 test('the Review aside shows the slide\'s Production tiles, their badges and a swap per candidate', () => {
@@ -172,9 +172,9 @@ test('the Review aside shows the slide\'s Production tiles, their badges and a s
   assert.ok(h.includes('data-prod-panel'))
   assert.ok(h.includes('Production: 2 picked, 1 not reachable'))
   assert.equal((h.match(/data-prod-tile=/g) || []).length, 2)
-  assert.ok(h.includes('<span class="chip ok">Embedded</span>') && h.includes('<span class="chip warn">Rights to supply</span>'))
+  assert.ok(h.includes('<span class="chip ok">In the file</span>') && h.includes('<span class="chip warn">Rights to supply</span>'))
   assert.equal((h.match(/data-prod-swap="/g) || []).length, 1)
-  assert.ok(h.includes('data-prod-fetch>Fetching links is off (opt-in)'))
+  assert.ok(h.includes('data-prod-fetch>Fetching pictures from the web is off until you turn it on'))
   m.click({ prodSwap: `${sid}.picture`, prodKey: 'fset_01KB0000000000000000000001#master' })
   assert.equal(m.writes.length, 1)
   assert.equal(m.writes[0].action, `swap production picture ${sid}.picture`)
@@ -182,7 +182,7 @@ test('the Review aside shows the slide\'s Production tiles, their badges and a s
   assert.equal(m.writes[0].obj.review.production[sid].picture.key, 'fset_01KB0000000000000000000001#master')
   m.click({ prodSwap: `${sid}.picture`, prodKey: K(9) })
   assert.equal(m.writes.length, 1, 'a key that is not a candidate writes nothing')
-  assert.match(m.toastEl.textContent, /not a candidate/)
+  assert.match(m.toastEl.textContent, /cannot go in this place on the slide/)
 })
 
 test('without production the Review aside is unchanged, and every word the engine wrote is escaped', () => {
@@ -242,18 +242,18 @@ test('the Production file card shows only when a .clan or .zip is attached or in
 test('fetch and the vision check start off, and the card says what an empty allow-list means', () => {
   const cur = { name: 'lumen.clan', sha256: 'ab'.repeat(32), fetch: false, look: false, rows: 21, eligible: 12 }
   const off = P2.sourceView(startData(['lumen.clan'], cur))!
-  assert.match(off.fetchNote, /^Off: .*Nothing is downloaded unless you turn this on, and only from hosts on the engine's allow-list/)
+  assert.match(off.fetchNote, /^Off: .*Nothing is downloaded unless you turn this on, and only from approved sites/)
   assert.match(off.lookNote, /^Off: .*never place or remove/)
   for (const note of [off.lookNote, P2.sourceView(startData(['lumen.clan'], { ...cur, look: true }))!.lookNote]) {
-    assert.match(note, /falls back to Claude Haiku, which sends the pictures to Anthropic and is paid/)
+    assert.match(note, /an outside picture checker looks at them/)
     assert.match(note, /runs on every build/)
   }
   const on = P2.sourceView(startData(['lumen.clan'], { ...cur, fetch: true }))!
-  assert.match(on.fetchNote, /no provider host is on the engine's fetch allow-list yet/)
+  assert.match(on.fetchNote, /no picture site is approved yet/)
   const hosts = P2.sourceView({ ...startData(['lumen.clan'], { ...cur, fetch: true }), production: { fetch: { on: true, allow_list_empty: false } } })!
-  assert.match(hosts.fetchNote, /only from the allowed hosts/)
+  assert.match(hosts.fetchNote, /only from approved sites/)
   const h = mount(startData(['lumen.clan'], cur)).app.innerHTML
-  assert.ok(h.includes('Fetch picked links: Off') && h.includes('Vision check: Off') && h.includes('Using <b>lumen.clan</b>: 21 assets, 12 the deck could place.'))
+  assert.ok(h.includes('Fetch picked links: Off') && h.includes('Picture check: Off') && h.includes('Using <b>lumen.clan</b>: 21 assets, 12 the deck could place.'))
   assert.ok(!h.includes('data-prod-use="lumen.clan"'))
 })
 

@@ -411,6 +411,13 @@
               "note": {
                 "type": "string",
                 "maxLength": 200
+              },
+              "rights": {
+                "type": "string",
+                "enum": ["own", "licensed", "client_supplied", "generated", "unknown"],
+                "default": "unknown",
+                "title": "Picture rights",
+                "description": "Own, Licensed, Client supplied, Generated, or Unknown (reference only)."
               }
             }
           }

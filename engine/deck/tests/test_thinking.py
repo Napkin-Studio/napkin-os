@@ -175,8 +175,9 @@ def test_idea_single_fires_over_the_word_limit():
     assert any("70 words" in f["message"] for f in _checks(deck, inp, "idea_single"))
 
 
-def test_chain_links_pass_and_each_missing_phrase_fires():
+def test_chain_links_pass_and_each_missing_phrase_fires(monkeypatch):
     """The fixture's four phrases are found on the slides they name; a phrase on the wrong slide warns, and the proof must repeat the idea."""
+    monkeypatch.setattr(spec, "RESERVE", False)   # the measurement slide holds the proof phrase: the ten-slide target holds it in the reserve, where this check does not read
     deck, inp = _build(_st())
     assert deck["meta"]["chain"]["idea_phrase"] == "its own water story" and _checks(deck, inp, "chain_links") == []
     st = _st()
@@ -274,8 +275,9 @@ def test_live_all_fail_reruns_b_once_with_the_reasons_and_logs_it(monkeypatch, t
 
 # ---------------------------------------------------------------- evaluate
 
-def test_evaluate_reports_insight_idea_and_chain(tmp_path):
+def test_evaluate_reports_insight_idea_and_chain(tmp_path, monkeypatch):
     """The code-derived measures for a deck built from candidates, and None for the old shape."""
+    monkeypatch.setattr(spec, "RESERVE", False)   # the proof phrase is on the measurement slide, which the ten-slide target holds in the reserve
     deck, inp = _build(_st())
     F = validate.run(deck, inp)
     assert evaluate.thinking(deck, F) == {"insight": {"shape": "pass", "chosen_by": "writer and judge agree", "judge": "pass"}, "idea": "single",

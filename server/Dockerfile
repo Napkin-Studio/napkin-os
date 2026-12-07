@@ -14,22 +14,23 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY server/napkin ./napkin
 COPY app/templates/campaign-research/app/pipeline.yaml ../app/templates/campaign-research/app/pipeline.yaml
 COPY app/templates/brief-maker/app/pipeline.yaml ../app/templates/brief-maker/app/pipeline.yaml
-COPY app/templates/territories/app/pipeline.yaml ../app/templates/territories/app/pipeline.yaml
+COPY app/templates/ideation/app/pipeline.yaml ../app/templates/ideation/app/pipeline.yaml
 COPY layers-service/data/measures.json ../layers-service/data/measures.json
 # The one price table every tool reads (engine/prices.json; napkin/runlog.py prices model calls from it).
 COPY engine/prices.json ../engine/prices.json
-# Territories runs in this process (features/territories-engine-server): the engine package and the few files it reads, nothing else
-# of engine/ (no deck, no rag, no numpy). territory reads the schema, the seed and the one example document (contract.TEMPLATE), the
-# category safety packs (world.packs_dir: develop refuses without them), the price table above, and brief_llm.py, the one model transport
-# (Bedrock with NAPKIN_MODEL_API=bedrock, ids from napkin/model_routes.py). server/tests/test_territory_image.py holds this list.
+# Ideation runs in this process (features/ideation-board.clan): the engine package (engine/territory, in board mode) and the few files it
+# reads, nothing else of engine/ (no deck, no rag, no numpy): the category safety packs (world.packs_dir: develop refuses without them), the
+# price table above, and brief_llm.py, the one model transport (Bedrock with NAPKIN_MODEL_API=bedrock, ids from napkin/model_routes.py).
 COPY engine/territory ../engine/territory
 COPY engine/brief_llm.py engine/price_table.py ../engine/
 COPY engine/deck/packs ../engine/deck/packs
-# The pictures of the greenlit routes (features/territories-pictures-frames, behind NAPKIN_TERRITORY_IMAGES=1): the shared picture library the Deck also uses
-# (the Runway client and its no-double-pay rules, the prompt lint and its word lists, the policy, the style pack, the guard), read by territory/frames.py.
+# The shared picture library the Deck also uses (the Runway client and its no-double-pay rules, the prompt lint and its word lists, the
+# policy, the style pack, the guard), read by territory/frames.py and territory/pictures.py.
 COPY engine/visuals ../engine/visuals
-COPY app/templates/territories/schema.json app/templates/territories/seed.json ../app/templates/territories/
-COPY app/templates/territories/example/data.json ../app/templates/territories/example/data.json
+# Ideation's own schema (contract.IDEATION_TEMPLATE), the seed runner.prepare fills a spun-off board from, and its sample session.
+# server/tests/test_ideation_image.py holds this list.
+COPY app/templates/ideation/schema.json app/templates/ideation/seed.json ../app/templates/ideation/
+COPY app/templates/ideation/example/data.json ../app/templates/ideation/example/data.json
 # Which model each call uses (NAPKIN_MODEL_ROUTES; the deployment points at it).
 COPY server/model-routes.example.json ./model-routes.json
 # Aurora is reached with sslmode=verify-full: the RDS certificate authorities.

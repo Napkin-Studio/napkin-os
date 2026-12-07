@@ -84,8 +84,35 @@ function confidentialPart(rule: PartRule, marked: readonly string[]): boolean {
   return rule.from.some((p) => marked.some((m) => p === m || p.startsWith(`${m}.`) || m.startsWith(`${p}.`)))
 }
 
+/** A brief's data without the parts marked Internal only (`internal_fields`, data paths like `insight`, `objectives.commercial`, `mandatories[0]`):
+ *  they never reach the Production tool. A copy; data without `internal_fields` is returned as it is. Confidential is a different mark. */
+export function withoutInternal(data: unknown): unknown {
+  const marked = data && typeof data === 'object' ? (data as Record<string, unknown>).internal_fields : undefined
+  if (!Array.isArray(marked) || !marked.length) return data
+  const out = structuredClone(data) as Record<string, unknown>
+  for (const path of marked) {
+    if (typeof path !== 'string') continue
+    const steps = path.split('.').map((seg) => /^([^[\]]+)(?:\[(\d+)\])?$/.exec(seg))
+    if (steps.some((m) => !m)) continue
+    let node: unknown = out
+    steps.forEach((m, i) => {
+      if (!node || typeof node !== 'object') return
+      const key = m![1]
+      const idx = m![2] === undefined ? undefined : Number(m![2])
+      const rec = node as Record<string, unknown>
+      if (i === steps.length - 1) {
+        if (idx === undefined) delete rec[key]
+        else if (Array.isArray(rec[key])) (rec[key] as unknown[]).splice(idx, 1)
+        node = undefined
+      } else node = idx === undefined ? rec[key] : Array.isArray(rec[key]) ? (rec[key] as unknown[])[idx] : undefined
+    })
+  }
+  return out
+}
+
 /** The spine of a Brief Maker brief's data, and which spine parts carry Confidential brief parts. */
-export function projectSpine(data: unknown): { spine: BriefSpine; confidential: BriefSpinePart[] } {
+export function projectSpine(brief: unknown): { spine: BriefSpine; confidential: BriefSpinePart[] } {
+  const data = withoutInternal(brief)
   const spine: BriefSpine = {}
   for (const part of BRIEF_SPINE_PARTS) {
     const rule = BRIEF_SPINE[part]

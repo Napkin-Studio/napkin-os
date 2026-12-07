@@ -27,12 +27,31 @@ AFTER_10 = ["title", "objective", "real_question", "insight", "audience", "propo
 #: RE-RECORDED AGAIN at step 7 (fix 2, said once): the idea leads with its own stage text and the campaign line it repeated, and the poster's
 #: copy that repeated it, go to the notes after spec.SAID_ONCE_NOTE (92bc3896298c -> 54ab781d7dc5); the multiset tests still pass.
 #: RE-RECORDED AGAIN in UAT round 3 (54ab781d7dc5 -> 53330a0298a4): an agency pitch no longer carries the tender's "Scope check" note on its channel-roles slide.
-V3_WORDS_SHA = "53330a0298a4"
+#: RE-RECORDED AGAIN in the clean client file package (53330a0298a4 -> 7bdd1799c92f): the Sources line of a brief ref reads "The client's
+#: brief", no longer the tool's name and "engine run" (refs.BRIEF_SOURCE); no other word changed.
+V3_WORDS_SHA = "7bdd1799c92f"
+
+
+def _pin_the_rest_off(monkeypatch):
+    """Every switch but look v3 OFF, as the suite's default flags-off run has them: this file records what look v3 alone does to the story
+    (the production look adds the ten-slide reserve, show the work, graphics ..., which their own tests cover)."""
+    from deck import less_text
+    for flag in ("RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
 
 
 @pytest.fixture
 def v3(monkeypatch):
+    _pin_the_rest_off(monkeypatch)
     monkeypatch.setattr(spec, "LOOK_V3", True)
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    """Every switch OFF, look v3 too (the pre-19 Nov look)."""
+    _pin_the_rest_off(monkeypatch)
+    monkeypatch.setattr(spec, "LOOK_V3", False)
 
 
 def _st() -> dict:
@@ -89,7 +108,7 @@ def test_the_lumen_pitch_presents_ten_in_the_designed_order(v3):
     assert _types(d, validate.presented(d)) == AFTER_10
 
 
-def test_flag_off_keeps_sixteen():
+def test_flag_off_keeps_sixteen(old_look):
     d = _build()
     assert len(validate.presented(d)) == 16 and "merged" not in json.dumps(d)
 
@@ -207,7 +226,7 @@ def test_the_titled_merges_are_unchanged():
     assert k["title"] == spec.PITCH_MERGES[0][2] and k["blocks"][1]["title"] == "Work we have done" and "merged" not in k
 
 
-def test_the_merges_need_the_flag():
+def test_the_merges_need_the_flag(old_look):
     assert spec.PITCH_MERGES_V3 == (("channel_roles", "execution", None), ("measurement", "guardrails", None))
     d = _build()
     assert {"execution", "guardrails"} <= set(_types(d, d["order"]))

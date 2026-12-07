@@ -38,7 +38,8 @@ name the stand-in, its port, or branch on which implementation answered.
             "schema": {}, "data": {}, "facts": [], "findings": [], "pipeline": {},
             "decision_chain": {}, "context": "...", "lineage": {},
             "upstream_payload"?: {}, "upstream_skipped"?: [], "upstream_ask"?: {},
-            "workspace_client"?: { "id": "cli_…", "name": "..." } }
+            "workspace_client"?: { "id": "cli_…", "name": "..." },
+            "client_models": { "fable": true } }
 }
 ```
 
@@ -78,9 +79,14 @@ name the stand-in, its port, or branch on which implementation answered.
   brief (objectives, audience, mandatories, budget, timing; the spine `briefs` only when the project carries no brief) from it (no picture bytes: those are
   fetched from the relay by hash with the assets pass), puts it back under `data.upstream.<id>` for the Confidential marks, and sends it
   to the engine as `production_upstream`. Absent when the document carries no Production project.
-- **`carried_upstream`** (2026-11-23, features/territories): on a Territories document (app `ie.napkin.territories`), the frozen copies of
+- **`client_models`** (2026-12-06, features/ideation-fable-consent): the open document's client's model settings, from the host's
+  client registry, on every request: `fable` is whether that client's Ideation ideas may be written by Claude Fable 5.2 (absent on the
+  record: `true`; a document with no client: `true`). The host's word: a handler reads it here, never from `payload.input`.
+- **`carried_upstream`** (2026-11-23, features/territories; Territories removed 2026-12-06): on an Ideation document
+  (`ie.napkin.ideation`, since features/ideation-board, 2026-12-05; `CARRIES_UPSTREAM_APPS` in `ops/read.rs`, which also
+  sends both the Brand Clan they hold as `brand_clan`), the frozen copies of
   `data.upstream` that are a brief or research, whole, `{<document id>: copy}`, beside the index above (a kit and a Production project are
-  left out). `run_territories` reads the brief from them (`doc.ctx_data_carried` puts them back under `data.upstream`), because from the
+  left out). `run_ideation` reads the brief from them (`doc.ctx_data_carried` puts them back under `data.upstream`), because from the
   index alone the engine finds no brief and asks for a category and a market. The index still lists them. Absent when the document
   carries none, and on every other app.
 - **`brief_upstream`** (2026-11-25, UAT round 4 L2): on a Deck Maker document whose `data.upstream` holds a brief (the first entry with a
@@ -92,11 +98,19 @@ name the stand-in, its port, or branch on which implementation answered.
   chain holds on its research names that document, and `marks_of` and the engine's marks check read it there. A mark naming a document
   the Deck does not hold is still refused.
 - **`brand_upstream`** (2026-11-25, acceptance A60): on a Deck Maker document that wears a Brand Clan (its `lineage.attached[]` entry of app
-  `ie.napkin.brand`), the host sends `{id, version, data, logos}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
-  logo files as the host copied them in on attach or Update (`logos`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of files).
+  `ie.napkin.brand`), the host sends `{id, version, data, logos, examples}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
+  logo and example files as the host copied them in on attach or Update (`logos` and `examples`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of logo files and 24 MB of example files).
   `build_deck@1` forwards it to the engine as `brand_upstream` (anything else is dropped), and the engine dresses the deck from it as from a
   deck document (`run_deck --brand-upstream`): the Brand Clan's colours, type and logo. Absent when the Deck wears none. (Before it, a deck
   whose Start said it wore the client's Brand Clan was built in the default look: the middleware saw only the index.)
+- **`attached_documents`** (2026-12-06, package 61, `features/deck-maker-intake.clan`): on a Deck Maker document's **`build_deck`**
+  request only (never on `job_status` or any other task, never on another app), the files the person attached (`data.inputs.documents`)
+  whose words the page did not keep, in that order: `{name, data}` the file's bytes in base64 as uploaded (`human/assets/<name>`, read from
+  the workspace file store when it is a link); `{name, text, why}` for a file over a cap whose text the host extracted on upload
+  (`human/assets/.extracted/<name>.txt`, at most 120,000 characters): its words only; `{name, skipped}` a file not sent, with the reason
+  a person reads (over a cap with no extracted text, no longer in the document, past 20 files). Caps: **10 MB a file, 16 MB together**
+  (raw bytes; base64 adds a third). With a Brand Clan's 4 MB of logos and 24 MB of examples the body stays under the middleware's 64 MiB.
+  Absent when no attached file needs sending (`crates/napkin-host/src/ops/read.rs` `attach_deck_documents`).
 - **`upstream_ask`** (2026-11-09, features/spinoff-and-links): on a document
   whose pipeline declares `extract_ask`, the ask of the brief it carries:
   `{document_id, direct, fields: {<path>: text}}`, the paths drawn only from
@@ -1042,7 +1056,13 @@ never asked, and an answered question is never asked again.
 - `answer_question` with `{ job_id, questions_id, answers: { <question id>: text |
   null } }`. A `null`, a missing id and `answers: {}` each skip a question; the
   job runs again at once. It is `409 job_state` unless the job is `needs_input`.
-- **The wait is bounded** (`settings.brief_intake_wait`, 90 seconds; 0 turns
+- **The wait has a clock** (additive, WP07). While `needs_input`, the job also carries
+  `job.questions_left_s` (seconds left on the wait) and `job.questions_can_extend`.
+  `answer_question` with `{ job_id, questions_id, extend: true }` adds one wait (to a
+  ceiling of three) and leaves the questions open. `draft_brief` input may carry
+  `client` (the desk's client name): intake does not ask which client it is for.
+  A `draft_brief` job's reply carries `job.redraft` (true for a draft in place).
+- **The wait is bounded** (`settings.brief_intake_wait`, 600 seconds; 0 turns
   intake off). When it runs out the job goes on exactly as if every question
   were skipped, and says so; `cancel_job` ends the wait at once
   (`cancelled`, from `needs_input` as from `running`). The 60-minute stage
@@ -1065,7 +1085,7 @@ never asked, and an answered question is never asked again.
   the person's time is not counted as the model's.
 
 **The planned engine** (*added 2026-10-19*, brief-fact-provenance). The
-default flow (`NAPKIN_BRIEF_FLOW=planned`) runs `extract → context → draft →
+flow runs `extract → context → draft →
 judge`: the Strategy agent plans the brief and runs the research it lacks, the Brief agent drafts every
 part at once, and the Review agent (or jev's check loop) has the parts that need it
 rewritten. Capture stays RAG-free and research-free as above. What changes is
@@ -1687,84 +1707,12 @@ decision is refused for citing a marked id (*changed 2026-11-29*: a marked id
 may be cited like any other); every `fi_` cite resolves in
 `clan.findings` and is not rejected.
 
-### 10.14 Drafting through the brief engine
+### 10.14 Drafting through the brief engine (removed)
 
-*Added 2026-09-30* (owner: Sai's engine is the brief generator; we adapt to
-it and never change it). With `NAPKIN_BRIEF_ENGINE_URL` set, `draft_brief`
-is drafted by the engine's agent server (`engine/agent-server/server.py`),
-and the job turns its answer into the §10 change. Unset, nothing here
-applies. `regenerate_field` is unchanged either way. The adapter is
-`server/napkin/brief/engine.py`.
-
-1. **The request.** One `POST <url>/`, waiting at most 900 s:
-   `{request_kind: "agent", payload: {task: "draft_brief", input, attachments:
-   [{name, extracted_text}], upstream?}, clan: {data: {project_name?,
-   client?}}}`. `input` is the prompt's text (`""` when there is none). Each
-   other readable material is an attachment. A picture is transcribed
-   first (Contract 5 §1.6), and one that cannot be read is recorded unread
-   and not sent. *Changed 2026-09-30:* every material is the client's, so
-   `input` is the brief the engine captures: the prompt's text, then each
-   readable material's text under a plain heading of ours (`--- From the
-   client: <name> ---`), never the engine's `===== ATTACHMENT` header, whose
-   text it treats as supporting context, never as fact. Only a picture's
-   vision transcription goes in `attachments`. `loops37: true` is sent (the
-   engine's own switch for Loops 3–7: insight, SMP, reasons to believe);
-   `NAPKIN_BRIEF_ENGINE_LOOPS37=0` leaves it to the engine host's
-   `BRIEF_LOOPS37`. Confidential marks do not withhold `project_name` or `client` from inference; sink exclusions apply only at their respective Napkin destinations. `upstream` is `clan.upstream_payload` (the extract's
-   `upstream` printer, clan-extract.md §1.1, §11.2), narrowed to `brand`,
-   `category`, `competitors`, `facts` and `decisions`, and left out when it
-   is empty. Nothing else in the document is sent: the materials go whole
-   (they are the brief; a material mark is not read here yet, §10.13 item 6).
-2. **The reply** is mapped by the §10.3–§10.5 rules. Omitted, not blank. A
-   locked field is `kept`. A value equal to what the document holds is not
-   written, nor proposed (`map_brief` echoes the names sent). Otherwise a
-   field a person holds is proposed. Each written field (per
-   leaf) gets one `edit`, action `draft`, `agent draft_brief@1.x/drafter`
-   (the Brief agent), flatten `drafted_by: "brief-engine"`. Its cites are the `mat_` ids
-   the engine read and, for every `fact_ref` on that leaf, the fact id when
-   `clan.facts` holds it, or the research finding by its own id.
-   The refs themselves ride as flatten `fact_refs`. A ref the document holds
-   neither way is not cited, and the run decision says so. `certainty` is
-   `medium`, or `low` with `attention` for a draft the engine's rationale
-   names under "DRAFTS TO REVIEW".
-3. **Attention items.** `open_questions` is written whole (action
-   `questions`), and its `attention` lists them. Each `fact_conflicts` entry
-   is an `edit`, action `flag_conflict`, targeting `#facts[<id>]` (or the
-   finding), whose `attention` asks a person to settle which is current. The
-   engine picks no winner, and neither does the middleware.
-4. **The run decision** (action `draft_run`, targeting the materials)
-   records `material_read`, `unread`, `abstained`, the engine's `rationale`
-   as a point, `research_facts` and `research_decisions` when the reply
-   carries them (under `meta`), and the engine's `context` as
-   `engine_context`. Its `attention` names a degraded run, a non-Claude
-   answer, a capture without the model, research rows the engine skipped,
-   and values in a shape the field cannot hold.
-5. **No Judge.** The engine checks its own drafts, so the `judge` stage does
-   nothing: no verdicts, no `review`. The stages stay `extract | draft |
-   judge` for the view. The engine is called from `extract`, which reports
-   `job.stage: draft` and each field `drafting`/`drafter` while it waits.
-   `result.engine` is `{state: waiting | running | used | skipped,
-   reason?}` (display only).
-6. **Never a halt.** Any of these makes the job run the middleware's own
-   `extract → draft → judge`, exactly as without the setting: a timeout, an
-   unreachable engine, a non-2xx, a body that is not a JSON object or
-   carries `error`, a reply with no brief field, or a reply that cannot be
-   mapped. The reason (`result.engine.reason`) never carries request or
-   reply content. It is added to the capture decision's `attention` (or,
-   when the fallback's own capture does not finish either, to that stage's
-   gap decision, whose action is also `capture`, §10.11) and to
-   `result.summary`; the job still ends `done` with `result.gaps` (no stage
-   halts the brief, §8.4), unless nothing came of it at all (§10.9). A readable reply that is thin is not a failure:
-   what it has lands, and the rest is `absent` and named in `abstained`.
-   The engine call runs inside the `extract` stage, so that stage's time
-   limit (60 minutes) covers the engine's 900 s plus the fallback capture.
-7. **Rewrites are cleaned; the engine's draft is not** (*added
-   2026-10-19*, brief-fact-provenance). When the engine's draft is checked
-   and parts are rewritten (`EngineCheckedBriefJob`), each rewrite reads
-   `provenance.evidence` (the same facts the planned engine's Brief agent sees,
-   upstream headline cites included) and passes through `clean_parts`
-   (§10.3), so it carries `claims` (§10.7) and a derived basis. The engine's
-   own draft keeps item 2's cites and is not cleaned.
+*Removed 2026-12-04* (owner decision D2). `draft_brief` is never drafted by an external brief engine: the
+`NAPKIN_BRIEF_ENGINE_URL` and `NAPKIN_BRIEF_ENGINE_LOOPS37` settings, the adapter and the engine-checked job are gone.
+The middleware's own planned job (§10.1-§10.13) is the only drafter. Earlier text that cites this section describes
+the removed path.
 
 ---
 
@@ -1841,7 +1789,7 @@ contract, because client material is confidential.
 - **`provenance`**, one note per clean (§10.3):
 
   ```yaml
-  stage: draft | revise | check | fix | engine_checked
+  stage: draft | revise | check | fix
   parts:
     background:
       basis_said: client          # what the model labelled it
@@ -1889,26 +1837,45 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   An investor deck has the storyline gate only.
 - **The change.** Each poll that finds the engine's report changed carries one staged change. Its `data_patch` writes the run keys
   the engine owns (`run.state`, `run.stage`, `run.stages`, `run.gate`, `run.agent`, `run.checks`, `run.error`, `run.done`,
-  `run.images`, `run.human` and `run.mode` (deck-gate-edits), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
+  `run.images`, `run.human` and `run.mode` (deck-gate-edits), `run.auto`, `run.documents` (package 61), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
   is built `deck`, `validation`, `evidence`, `report` and `exports` (file names and sizes: the files stay on the engine's disk). It never writes
   `run.approvals`, `run.decisions` or `run.gate_requests`: the person writes those beside it, so the **read-set** names `run.<key>`, never
   the whole `run`, and a decision the person made while the job ran does not make the host judge the job's base stale. Each change
   carries one `edit` decision by `build_deck@1.x/engine` with its reasoning; its `targets` are the paths it writes. The merged data
   validates against the app's `schema.json`. A repeated poll of a finished job returns the same change, and the host skips it (§5).
+- **A dropped engine is asked again** (review A, 2026-12-06). A call that gets no answer, times out or gets a 5xx or 429 (the engine
+  being deployed or restarted, a load balancer's 502) is asked again with growing waits (1, 2, 4, 8, 15, then 30 s): a start for up to
+  2 minutes, a poll for up to 10. A refusal (another 4xx) is the engine's answer and is not asked again.
+- **Already building is not a failure.** The engine's own `409 job_state` on the start (another tab's job, a job the middleware lost in a
+  restart, a start whose answer was lost and asked again) attaches the job to the build under way: it reads that build to its end and
+  writes it as its own. When that build ends because a person stopped it (`error.kind: stopped`), the job then starts its own build once.
 - **Failure is shown as failure.** An engine that answers an error, does not answer in time, cannot be reached, or answers something that
-  is not a run ends the job `failed` with its message (`job.error.type`: the engine's own type, or `engine_timeout`, `engine_unreachable`,
-  `engine_garbage`), and the run is written `failed` with the same message in `run.error` (`retryable: true`, the running row marked
-  `failed`, the agent in its `error` state). Nothing is ever made up: no deck, no cost, no percentage. What the engine had already written
-  stays in its cache, so the next call resumes there.
-- **Errors at the call.** `400 invalid_input` when `inputs.prompt.text` is empty; `503 engine_unavailable` when no engine is configured
-  (`NAPKIN_DECK_ENGINE_URL` unset); `409 job_state` when a `build_deck` for this document is still running (one segment at a time). The
-  engine itself runs one segment at a time too: its own 409 ends this job `failed`, with its message.
-- **Cancel.** `cancel_job` stops the job at once. The engine's segment cannot be stopped from here: it finishes, and its stage outputs
-  stay in the engine's cache.
+  is not a run ends the job `failed` with its message (`job.error.type`: the engine's own type, its `error.kind` (`cost_cap`, `stopped`,
+  `deadline`) when the engine's run failed, or `engine_timeout`, `engine_unreachable`, `engine_garbage`), and the run is written `failed`
+  with the same message in `run.error` (the running row marked `failed`, the agent in its `error` state). `retryable` is `false` for a
+  spending-limit stop (`cost_cap`: a person approves more spend first) and `true` otherwise. **A `failed` is never written while the
+  engine's last answer was `building`**: then only the job fails (`job.error`), the run keeps the engine's own state, and the app builds
+  again, which attaches to the build (above). Nothing is ever made up: no deck, no cost, no percentage. What the engine had already
+  written stays in its cache, so the next call resumes there.
+- **Errors at the call.** `400 invalid_input` when the prompt is empty and no readable document is attached; `503 engine_unavailable`
+  when no engine is configured (`NAPKIN_DECK_ENGINE_URL` unset); `409 job_state` when a `build_deck` for this document is still running
+  (one segment at a time), with `error.job_id`: the running job, which the app reads with `job_status` (a new tab or a reload attaches
+  to it instead of showing Building with no job).
+- **Cancel.** `cancel_job` (by `job_id`) or `cancel_deck` (by the document: `input {}`, for an app that lost the job id) ends the job
+  `cancelled` at once and asks the engine to stop the segment (`POST /cancel/<doc>`). The engine stops it at its next safe point (its next
+  paid model call is refused; it checks between steps), so the run still reads `building` (with the notice "Stopping: ...") until the call
+  under way ends, then `failed` with `run.error.kind: stopped`, `retryable: true`, every finished stage kept. The cancelled job goes on
+  reading the engine (up to 15 minutes) and writes that end, so the app keeps polling `job_status` until `run.state` leaves `building`.
+  `cancel_deck` with no job running asks the engine directly and answers a finished short job: `result {summary, engine {state, mode,
+  notices}}`, change `null` (summary "Nothing is building on this document." when the engine has no run of it). Building again picks
+  up from the last finished step.
 - **Cost.** No cost reaches the document or the app: costs are for the Napkin team only, never in the product (Sai,
   19 Nov 2026). The engine's `run.cost_usd` and its report's `cost_usd`, `engine_usd_total` and `usd_basis` are dropped here, and
   an older document's `run.cost_usd` is set to `null`. The picture cards keep their prices: a yes to a spend names it. `trace.usage` reports
-  zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware.
+  zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware. Since review A
+  (2026-12-06) the cap is the document's whole life: the engine keeps a spend total per document that only goes up
+  (`<data>/<doc>/spend.json`; a prompt edit, a retry or a pick at a gate no longer resets it), scanned-page reads included. The person
+  reads "This deck has reached its spending limit. Ask a person on your team who can approve more spend." (`run.error.kind: cost_cap`).
 - **The person's words and asks at the gates** (deck-beat-editor 2026-11-25, deck-gate-edits 2026-11-29). Beside `run.approvals` the body
   carries, each only when the document has it, as the app wrote it (the middleware never writes these keys):
   - `storyline_edit {base, beats: [{key, title, words}], proposition?, by, at}` from `run.storyline_edit`: the person's storyline at
@@ -1924,8 +1891,22 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   each request once, at the gate the run holds; one for a gate the run has not reached waits, one for a gate it has passed is refused in
   words. A retry and an own idea need a live run: on a replay both are refused in words and change nothing. The engine reports
   `run.human {requests: {<id>: {gate, kind, status: done|refused, message}}}` and `run.mode` (`replay` | `live`), which this task writes.
-- **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`), the document's brief and
-  research as inputs, the person's intake answers, attached documents, acting on an `edit` decision without words, and a poll that survives a
+- **Attached documents** (package 58, 2026-12-06; package 61, 2026-12-06). The engine is sent `documents`, a list of at most 20 in the
+  person's order, each name once, each exactly one of: `{name, text}` (the words the page kept for a plain-text file,
+  `inputs.documents[].text`, at most 120,000 characters; or the host's extracted words of an oversized file, then with `why`),
+  `{name, data}` (the file's own bytes in base64 from `clan.attached_documents`, at most 10 MB decoded) or `{name, skipped}` (a file the host
+  did not send, and why). `build_deck` forwards only names that are in `inputs.documents`; a file the host sent nothing for (an older host)
+  is left out as before; a malformed entry is dropped. The engine refuses a malformed list with `400 bad_request` before any run. It writes
+  each file under its own name (bytes keep their suffix) and opens it first with no model call (`engine/deck/inputs.py` `check_doc`): PDF,
+  Word (.docx), PowerPoint (.pptx, slide by slide), Excel (.xlsx, sheet by sheet), email (.eml), pictures and plain text are read; a
+  password-protected, damaged or old-format file (.doc, .ppt, .xls, Keynote, Pages, Numbers) gets no `--doc`. Each readable file is a
+  source cited `doc:<key>#pN`. The engine reports **`run.documents`** `[{name, read, why?, note?, pages?}]`, one per document, which this
+  task writes (a run key it owns): `read: false` carries `why`, and the Documents list shows "Could not read <name>: <why>"; a partial read
+  carries `note`. Never a silent drop, never a read that did not happen. Attaching or changing a document starts a fresh run (it is part of
+  the engine's inputs key).
+- **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`; the app no longer writes
+  `change_requests`, which nothing read: package 65 writes `review.edits` instead), the document's brief and
+  research as inputs, the person's intake answers, acting on an `edit` decision without words, and a poll that survives a
   restart of the middleware (an in-memory job store, as everywhere here: the next `build_deck` resumes from the engine's cache).
 - **Pictures (deck-image-gen).** With `NAPKIN_DECK_IMAGES=1` on the engine, the request may carry `marks` (always sent by `build_deck`: the
   document's Confidential parts, `[]` when none), `review` and `approver`, and `run.approvals.images {decision approve, by human:<id>, at,
@@ -1934,6 +1915,31 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   over_cap, prompts {<slide>.<slot>: prompt}`. The app does no arithmetic and the middleware makes no picture: the engine plans, makes only
   for a yes naming an open card, and a yes for a card that is no longer open fails the segment with `stale_card`. The API key is the
   engine host's environment (`RUNWAYML_API_SECRET`) and never travels in a request.
+- **Picture controls (deck-picture-controls, 2026-12-01).** `build_deck` sends `look.make_pictures` (a boolean, from the document's
+  `look.make_pictures.on`; absent when never set, and the engine reads absent as on) beside `look.size`. On, the engine's last segment
+  makes draft pictures for the slides short of one within the deck's picture cap ($2.00 by default) with no card; off, the cards above
+  wait for a yes. The person's picture actions travel inside `review` as `review.pictures['<slide>.<slot>'] = {action, by, at, version?,
+  words?, mode?, source?, key?}` (action: `try_again`, `change` {words, mode parts|redraw}, `final`, `pick` / `apply` / `keep_both` /
+  `discard` / `delete` {version}, `replace` {source, key}, `remove`), one row per slot, which the app replaces whole with a merge patch
+  (unused fields null). The engine applies each action once and writes what happened, the versions with thumbnails and the spend line to
+  `pictures.json`, which `fetch_deck_file` serves. No new route.
+- **Slide edits (editable Deck slides, packages 64 to 67, 2026-12-06).** The person's changes on built slides travel inside `review` as
+  `review.edits`, an append-only log the app writes whole: `[{id, part, op, before?, after?, base_sha?, note?, undoes?, refs?, asked_by?,
+  by, at}]`, op `words` | `rewrite` | `slide_again` | `undo`. `part` is the web deck's `data-part` id (`s04.title`, `s04.b2`,
+  `s04.b2.i3`, counted from 0), `s04` for the whole slide and `s04.notes` for its speaker notes. An undo names its entry (`undoes`) and
+  carries that entry's `before` as its `after`. `refs` on a words entry are the sources the person attached (Attach a source); a
+  `rewrite` entry is `by: agent:deck` with the line's `refs` and `asked_by`. `base_sha` is one rule on both sides: the first 12 hex of
+  the sha256 of the part's value as the page showed it, as canonical JSON (keys sorted, no spaces; `slide_edit.fingerprint`, a shared
+  test vector in the engine's and the app's tests); empty for a whole-slide or notes entry. A stale entry is refused in words on
+  `meta.needs_you`. The asks to write one line again are `review.rewrites` (`[{id, part, before, refs, slide, base_sha, note?, by,
+  at}]`): the engine acts on each once with Claude (`engine/deck/slide_rewrite.py`) and adds the done ones to `review.edits` for that
+  build (the page records them). Move to appendix is `review.appendix` (`[{id, slide, title, to: appendix|story, by, at}]`); a
+  `slide_again` without its words, and its undo, are written by `engine/deck/slide_level.py`, not `slide_edit`. `build_deck` passes
+  `review` whole and adds `review.vouched` (`{<part id>: {by, at}}`): the document's `intake.verified` entries that name a part (I
+  vouch for it), which the engine's numbers checks read for that line. The document schema checks each entry's shape. The engine writes
+  them into the run's review file, keys the out folder by a hash of the edits, the moves and the vouches (a change rebuilds from the
+  cached stages, never a paid stage), and applies them before the layout plan (`engine/deck/slide_edit.py`). An entry it cannot apply
+  is one line on `meta.needs_you`, never a failed segment. No new route.
 - **Production pictures (deck-prod-picker).** `attach_production@1` (short, writes nothing) takes `input {name, data_b64}`: a Production
   `.clan` or export `.zip` the person attached, base64, at most 64 MB (`413 too_large` above; `400` for any other name or bad base64). It
   sends the bytes to the engine's `POST /production {doc, name, data_b64}`, which checks the file as its picker reads it and keeps it by
@@ -1941,38 +1947,38 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   passes `inputs.production {sha256, fetch, look}` on every segment (absent when the document names no file); the engine adds
   `--production FILE`, and `--production-fetch` / `--production-look` only when the person turned them on. The payload gains
   `production` (the picker's view, never a location). Nothing is fetched by the middleware.
-- **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html` or `deck.pptx`, and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
+- **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html`, `deck.pptx` or `pictures.json` (Review's picture panel, deck-picture-controls), and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
 
-## 13. Territories: `run_territories`, `fetch_territories_file`
+## 13. Route steps and moves (Territories' tasks, removed)
 
-*Added 2026-11-23* (`features/territories-handlers.clan`). Territories runs **inside the middleware**, like Brief and Research (owner,
-2026-11-23): the handlers call `engine/territory` in this process. There is no engine URL, no sidecar and no second container. The document
-is the only state (a run's stage, gates and answers live in `data.run`), so a step that dies resumes from the document. The Territories
-`app/pipeline.yaml` declares `request_kind: middleware`.
+*Added 2026-11-23* (`features/territories-handlers.clan`) for Territories (`ie.napkin.territories`). **Removed 2026-12-06**
+(`features/territories-removal.clan`, the owner: "remove the territory tool, completely"): `run_territories@1` and `fetch_territories_file@1`
+are no longer registered, so a request for either is `400 unknown_task` / `unknown_handler`; Territories documents are in the Trash. What
+follows is the machinery Territories built that **Ideation (§13a) still runs** on its campaigns, which keep Territories' route shape
+(`territories`, `greenlit`, `sends`); it is written here once and §13a points to it. The Territories-only steps (`run` with Pick and Explore,
+`steer`, `undo`, the crew in the job status) went with the tool. The `frames*` picture steps moved to `run_ideation` (§13a, 2026-12-06,
+`features/ideation-pictures.clan`).
 
-- **One task, many steps.** `run_territories@1` takes `input.step` (absent = `run`), the seam the app already uses:
-  - **Model steps** (long, one stage `run`; a job thread calls `engine/territory/runner.py`):
-    `run` (explore: the insights, then the gates, to the next stop; `runner.run`), `steer` (`crew_id`, `kind` one of `further`, `pull`,
-    `cross` with `with`, `stop`, `by`), `more` (`territory_id`, `steer?`, `n?`, `by`), `push` (`territory_id`, `instruction?`, `by`),
-    `rerank_routes` (`by`; one blind-judge call).
-  - **The crew in the job status** (2026-11-24, `features/territories-redesign.clan`). `job_status` for `run_territories` adds `job.crew`: `[]`
-    until explore sets off, then one entry per member `{id, name, short, role, colour, heading, state, routes}` with `state` `out` until that
-    member is back (`back` or `stopped`, `routes` its count). It lives only in the job (lost when the job is), never in the document, which
-    still gets `crew`, `expeditions` and `territories` only at the end. `progress.done` counts members back.
-  - **Quick moves** (no model; answered in the request: the first reply is already `done` with its change, or `failed` with the refusal in words):
-    `undo` (`action_id`, `by`), `greenlight_route` / `remove_route` (`territory_id`, `by`), `answer_ask` (`ask_id`, `answer`, `note?`, `by`),
-    `record_review` (`by`), `approve` (`gate`, default `greenlight`, `note?`, `by`), `send_routes` (`to` one of `deck-maker`,
-    `production-tool`, `territory_ids`, `not_chosen`, `by`). The rules are `engine/territory/gates.py`'s; an open gate is refreshed after a move so
-    `run.gate.blocked_by` and `asks` match the document.
-- **Pictures a step made** (2026-11-26, owner: the host stores the bytes; `features/territories-pictures-frames.clan`). A `frames` or `frames_approve`
-  step's change carries every picture it made, placed or held, as `assets_put: [{name, sha256, data_b64}]`, `name` = `frames/<sha256>.<png|jpg|webp>`.
-  The host checks each name against its bytes (at most 64, 25 MB each; anything else refuses the change whole) and keeps it at `human/assets/<name>`:
-  a link to the workspace's file store when it has one, embedded otherwise; one it already holds is not added again. The reply's `change` says
-  `assets_saved`. The page draws a frame at `/assets/frames/<sha256>.png`; a spin-off carries the link. A page that knows a picture only by its hash
-  (Production's route nodes) reads it from napkin-web's `GET /api/t/{tenant}/blobs/{sha256}` (pictures only, the caller's workspace only).
+It runs **inside the middleware**, like Brief and Research (owner, 2026-11-23): the handlers call `engine/territory` in this process. There
+is no engine URL, no sidecar and no second container. The document is the only state (a run's stage, gates and answers live in `data.run`),
+so a step that dies resumes from the document.
+
+- **Model steps on a route** (long, one stage `run`; a job thread calls `engine/territory/runner.py`): `more` (`territory_id`, `steer?`, `n?`,
+  `by`), `push` (`territory_id`, `instruction?`, `by`), `rerank_routes` (`by`; one blind-judge call).
+- **Quick moves** (no model; answered in the request: the first reply is already `done` with its change, or `failed` with the refusal in words):
+  `greenlight_route` / `remove_route` (`territory_id`, `by`), `answer_ask` (`ask_id`, `answer`, `note?`, `by`), `record_review` (`by`), `approve`
+  (`gate`, `note?`, `by`), `send_routes` (`to` one of `deck-maker`, `production-tool`, `territory_ids`, `not_chosen`, `by`). The rules are
+  `engine/territory/gates.py`'s; an open gate is refreshed after a move so `run.gate.blocked_by` and `asks` match the document.
+- **Pictures a step made** (2026-11-26, owner: the host stores the bytes). A step's change may carry pictures as
+  `assets_put: [{name, sha256, data_b64}]`, `name` = `frames/<sha256>.<png|jpg|webp>`. The host checks each name against its bytes (at most 64,
+  25 MB each; anything else refuses the change whole) and keeps it at `human/assets/<name>`: a link to the workspace's file store when it has one,
+  embedded otherwise; one it already holds is not added again. The reply's `change` says `assets_saved`. The page draws a frame at
+  `/assets/frames/<sha256>.png`; a spin-off carries the link. A page that knows a picture only by its hash (Production's route nodes) reads it from
+  napkin-web's `GET /api/t/{tenant}/blobs/{sha256}` (pictures only, the caller's workspace only). (`run_ideation`'s `frames` step writes these,
+  §13a; the engine is `engine/territory/frames.py`.)
 - **Pictures that arrive.** A document with pictures (an `assets` map, its own or its frozen source's at `upstream.<id>.assets`) has every one put on the
-  workspace store (`NAPKIN_TERRITORY_BLOBS`, else the territory data root; `blobs/<aa>/<sha256>`) by `territory.pictures.rehome` before `run` reads it,
-  and `require_all` refuses a partial arrival in words (`job.error.type: refused`, "19 of 23 pictures arrived ...", nothing runs). The bytes come from a
+  workspace store (`NAPKIN_TERRITORY_BLOBS`, else the territory data root; `blobs/<aa>/<sha256>`) by `territory.pictures.rehome` before a step reads
+  it, and `require_all` refuses a partial arrival in words (`job.error.type: refused`, "19 of 23 pictures arrived ..."). The bytes come from a
   reader the source's feature registers (`delivery.register_asset_reader`, the signed assets pass); with none, a picture not already on the store is
   named missing. The quick step `place_pictures` (`territory_id?`, and `slot_id` + `sha256` to name one) puts arrived pictures into slots by link:
   `pictures.fill` (once each, never one hash in two slots or on two routes) or `pictures.attach`; a refusal is words. A greenlit Final with no stated
@@ -1996,27 +2002,68 @@ is the only state (a run's stage, gates and answers live in `data.run`), so a st
 - **The change.** One staged change per step: the merge patch from the document the job read to the document the runner returned (arrays whole,
   a key that went `null`). A model step never writes `run.approvals`, `run.decisions` or `run.gate_requests` (the person's): the read-set names
   `run.<key>`, never the whole `run`. `approve`, `answer_ask`, `record_review` and a send that went write the person's own move, as the person asked.
-  One `edit` decision by `run_territories@1.x/engine` carries the reasoning; its `targets` are the paths it writes. The runner's ledger entries
-  (`ask`, one `spend` per paid call, `outcome`) become `edit` decisions by `run_territories@1.x/ledger` whose `action` is the entry's kind and whose
-  rationale says the figures in words: **the only place a price is written**, never the document (`contract.lint` holds that). An entry already in
-  the chain is not sent again.
+  The runner's ledger entries (`ask`, one `spend` per paid call, `outcome`) become `edit` decisions by `run_ideation@1.x/ledger` whose `action` is
+  the entry's kind and whose rationale says the figures in words: **the only place a price is written**, never the document (`contract.lint` holds
+  that). An entry already in the chain is not sent again.
 - **Failure is shown as failure.** A run the engine could not finish is a change that writes `run.state: failed` and `run.error` (words,
-  `retryable`) and a job that is `done`. A move the engine refuses (a steer with nobody named, a second undo, a route not greenlit) is a job
+  `retryable`) and a job that is `done`. A move the engine refuses (a route not greenlit, a review by nobody named) is a job
   `failed` with `error {type: refused, message}` (the engine's words) and no change. A runner that is busy with another run of the document is a
   job `failed` with `error.type: job_state`.
 - **Errors at the call.** `400 invalid_input` for an unknown `step` or a missing id; `503 engine_unavailable` when the engine package is not in the
-  middleware; `409 job_state` when a `run_territories` step on this document is still running (one step at a time per document).
+  middleware; `409 job_state` when a step on this document is still running (one step at a time per document).
 - **Cancel.** `cancel_job` stops the job at once: no further model call is made, what was already paid for is in the store (the next run reads it,
   never pays twice), and nothing the job computed is written.
 - **`send_routes` and a destination that is not built.** `sends[].status` is `sent` only when a destination was registered
   (`napkin/territories/delivery.py register_destination`) and returned; otherwise the send is written `not_built`, the run stays at its
   gate and the words say "<Destination> is not built yet, so nothing was sent. The choice is saved."
-- **`fetch_territories_file@1`** (short, writes nothing): `input.name` names a file a feature registered with
-  `delivery.register_file(name, media_type, make)` (territories-exports); the reply's `result` is
+- **The file delivery path** (`fetch_ideation_file@1`, short, writes nothing): `input.name` names a file a feature registered with
+  `delivery.register_file(name, media_type, make)` (the board, the one-pagers, the JSON: `napkin/territories/exports.py`); the reply's `result` is
   `{name, media_type, bytes, data_b64}`. `503 not_built` with words when nothing is registered, `400 unknown_file` for a name nobody registered,
-  `502 file_failed` (words, never a trace) when it could not be made, `413` over 24 MB. The PDF of a board is the exports feature's to register.
-- **Not yet.** `look_up@1` (territories-lookups), the picture steps, a poll that survives a restart of the middleware (an in-memory job store, as
-  everywhere here: the next step resumes from the document and the store).
+  `502 file_failed` (words, never a trace) when it could not be made, `413` over 24 MB.
+- **Not yet.** A poll that survives a restart of the middleware (an in-memory job store, as everywhere here: the next step resumes from the
+  document and the store).
+
+### 13a. Ideation: `run_ideation`, `fetch_ideation_file`
+
+*Added 2026-12-04* (`features/ideation-board.clan`). The contract is `docs/contracts/ideation.md` (§4 who writes what, §5 the steps, §6 the job
+status); this section says only how the middleware carries it. Ideation runs in this process
+(`server/napkin/handlers/run_ideation.py`, `server/napkin/ideation/`) on §13's machinery: the same per-document store, spend, lock and cancel,
+and the same envelope, errors and `409 job_state` (one step of a document at a time).
+
+- **One task, many steps.** `run_ideation@1` takes `input.step` (required). Board steps (long), each calling `engine/territory/board.py`:
+  `insights` (the engine's insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
+  `kind`, `instruction?`), `combine_ideas` (`cards[]`, `instruction?`), `suggest_sources`, `find_themes`, `file_ideas`, `redesign_theme` (`theme`),
+  `build_campaigns` (`by`: the press is the `campaigns` approval, recorded in `run.approvals` as any approval is; one campaign per theme with cards,
+  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes` and the quick
+  moves (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`,
+  `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) are §13's, on the members Ideation keeps. A board's gates are `campaigns` and
+  `greenlight` (`engine/territory/gates.py`, board mode).
+- **Make pictures** (*added 2026-12-06*, `features/ideation-pictures.clan`; the steps Territories had, now on `run_ideation`), for a greenlit, live,
+  developed campaign, through `engine/territory/frames.py`; off unless `NAPKIN_TERRITORY_IMAGES=1`. `frames` (`ids?`, `by`, `retry_flagged?`,
+  `retry_unknown?`, `retry_refused?`): without `card_id` it asks, answered at once with the cost card in `result.info.card` (no call; the price is
+  only in the ledger's history); with `card_id` and `ok: true` it is a long job that plans (one Claude call), makes the frames (Runway, under the
+  spend caps), checks each with the guard and places the clean ones; `ok: false` is "Not made.". `frames_approve` / `frames_leave` (`keys[]`, `by`: a
+  named person) place or leave out a held frame. `frames_material` (`origin`, `by`) records what the document's material is, once, before any frame
+  (until then `frames` fails with `job.error.need: material`). `frames_status` reads the held and refused frames (`result.info.frames`); with pictures
+  off it is `done` with `pictures: off`, never a failure. A refusal is the engine's, in words; `job.error.need` is `material` or `retry_refused` where
+  a person's answer unblocks it. The frames made ride back as `assets_put` (§13).
+- **Decisions.** One `edit` decision per card, theme, campaign, developed route or insight, by `run_ideation@1.x/<agent key>` (`core`, `feel`,
+  `opposite`, `adjacent`, `outside`, `review`; `insights` for an insight, `engine` for the run's own state and the Territories machinery), with the
+  engine record's `action`, `targets` (`<doc>#board.ideas.<id>`, a leaf, a theme, `territories[<id>]`), `cites` and reasoning. No decision covers a
+  step as a whole. A patch path no decision names makes the job fail (`internal`, words) with nothing written. The ledger is §13's.
+- **Held paths and proposals.** Before `suggest_sources`, `find_themes`, `file_ideas` and `redesign_theme`, the job reads the board's held leaf paths
+  from `clan.decision_chain` with `server/napkin/held.py` (§10.5's rule on dotted paths: a target names its path, a parent of it, or something under
+  it; with no targets, `fields_changed` and the `action` as §10.5 says; a leaf a person's write only surrounded and left empty is not held). A held
+  path is never patched: the change carries an `edit` decision with `action: propose`, `targets: [<doc>#<path>]` and `proposed_value`, and
+  `result.proposals` lists `{path, value, decision, agent}`.
+- **Leaf paths in the change.** The patch writes `board.ideas.<id>` whole for a new card and leaf paths for a change, and the read-set names the
+  same paths, so a card a person types while a step runs is neither lost nor contested.
+- **Job status** adds `job.agent` (the key at work, null when finished), `job.reading` (≤ 60 characters: the card, "the 6 insights", the theme)
+  and, while several agents work at once, `job.agents: [{key, state}]`; `progress` counts the five agents for `seed_ideas`.
+- **`fetch_ideation_file@1`** is §13's file delivery path on an Ideation document (the registered files, the errors).
+- **Not yet.** A person's `patchData` records only the top-level key it wrote (`fields_changed: [board]`); until the frame's bridge sends the leaf
+  path as `targets`, a person's write holds every filled board path, and an agent proposes where it would otherwise write.
+
 ## 14. Brand Clan: `brand_identify`, `brand_build`
 
 *Added 2026-11-23* (`features/brand-clan.clan`, lane B; the Brand Clan itself is `docs/contracts/brand-clan.md`, section 7 is what these write against). Two tasks, both per agency

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import layouts, look, theme
+from deck import layouts, look, spec, theme
 from visuals import style as vstyle
 
 FIX = Path(__file__).parent / "fixtures"
@@ -21,6 +21,25 @@ BRAND_TOKENS = {"name": "Lumen Water", "colours": {"accent": "0B7A75", "paper": 
                 "imagery_bans": ["stock handshake", "thumbs up"], "kit": {"document_id": "brand-1", "version": 5}}
 AGENCY = {"id": "demo-agency", "rev": 4, "accent": "#7A3FF2", "base": "#1E22AA", "accent_ink": "#5A22C8", "accent_use": "line", "surface": "mono",
           "wordmark": "data:image/svg+xml,demo"}
+
+
+_FLAGS = ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK")
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test (in this process and in a subprocess's environment): it compares a build with the golden
+    (recorded in the pre-19 Nov look) or holds the old default fonts. The same as the suite's default flags-off run, so a no-op there."""
+    from deck import less_text
+    for flag in _FLAGS:
+        monkeypatch.setattr(spec, flag, False)
+        monkeypatch.setenv("DECK_" + flag, "0")
+    monkeypatch.setattr(less_text, "ON", False)
+    monkeypatch.setenv("DECK_LESS_TEXT", "0")
+
+
+#: The default fonts of the look in force (the classic Cambria and Calibri with the flags off, the sans pair of the shipped look with them on).
+DEFAULT_FONTS = {"head": theme.get_theme("napkin").head, "body": theme.get_theme("napkin").body}
 
 
 def _pack(**deck):
@@ -83,7 +102,7 @@ def test_a_style_pack_literal_outranks_the_agency_look():
     got = look.resolve(style=_pack(colours={"accent": {"hex": "A8431D"}}, type={"head": {"family": "Georgia", "fallback": ["Cambria", "serif"]}}), agency=AGENCY)
     assert got.theme["colors"]["accent"] == "A8431D" and got.theme["from"]["accent"] == "style_pack" and got.theme["source"] == "style_pack"
     assert got.theme["from"]["accent_ink"] == "agency_look" and got.theme["colors"]["accent_ink"] == "5A22C8"   # token by token, not theme by theme
-    assert got.theme["fonts"] == {"head": "Georgia", "body": "Calibri", "fallback": ["Cambria", "serif"]} and got.theme["from"]["head"] == "style_pack"
+    assert got.theme["fonts"] == {"head": "Georgia", "body": DEFAULT_FONTS["body"], "fallback": ["Cambria", "serif"]} and got.theme["from"]["head"] == "style_pack"
 
 
 def test_a_pack_pointer_into_the_agency_look_picks_one_of_its_colours():
@@ -106,7 +125,7 @@ def test_a_brand_pointer_cannot_sidestep_wears_agency():
     for wears in ("agency",):
         got = look.resolve(style=pack, agency=AGENCY, brand=BRAND_TOKENS, wears=wears)
         assert got.theme["colors"]["accent"] == "7A3FF2" and got.theme["from"]["accent"] == "agency_look"
-        assert got.theme["fonts"]["head"] == "Cambria" and got.theme["from"]["head"] == "default"
+        assert got.theme["fonts"]["head"] == DEFAULT_FONTS["head"] and got.theme["from"]["head"] == "default"
     both = look.resolve(style=pack, brand=BRAND_TOKENS, wears="co_branded")
     assert both.theme["fonts"]["head"] == "Brand Serif" and both.theme["from"]["head"] in ("style_pack", "brand_clan")
 
@@ -114,7 +133,7 @@ def test_a_brand_pointer_cannot_sidestep_wears_agency():
 def test_a_client_brand_adds_only_its_logo_and_bans_when_the_deck_wears_the_agency():
     got = look.resolve(brand=BRAND_TOKENS, agency=AGENCY, client="Lumen Water")  # wears defaults to agency
     assert got.theme["colors"]["accent"] == "7A3FF2" and got.theme["from"]["accent"] == "agency_look"
-    assert got.theme["fonts"] == {"head": "Cambria", "body": "Calibri"}
+    assert got.theme["fonts"] == DEFAULT_FONTS
     assert got.imagery_bans == ["stock handshake", "thumbs up"] and got.logo["data"].startswith("<svg") and got.logo["placement"] == "cover_only"
     assert "logo_dark_svg" not in (got.brand or {}) and got.held == []
     assert "brand_clan" not in set(got.theme["from"].values())
@@ -249,19 +268,19 @@ def _write(tmp_path, name, obj) -> str:
     return str(p)
 
 
-def test_no_look_input_leaves_the_golden_and_the_report_untouched(monkeypatch, tmp_path):
+def test_no_look_input_leaves_the_golden_and_the_report_untouched(monkeypatch, tmp_path, old_look):
     deck, rep = _build(monkeypatch, tmp_path)
     assert deck == _golden() and "look" not in rep and "style_pack" not in rep
 
 
-def test_opting_out_or_having_no_agency_look_leaves_the_golden_untouched(monkeypatch, tmp_path):
+def test_opting_out_or_having_no_agency_look_leaves_the_golden_untouched(monkeypatch, tmp_path, old_look):
     deck, _ = _build(monkeypatch, tmp_path, "--agency-look", _write(tmp_path, "ag.json", AGENCY), "--no-agency-look")
     assert deck["meta"].pop("preferences") == {"agency_look": {"use": False, "source": "person"}} and deck == _golden()   # the opt-out is stamped, nothing else moves
     deck, _ = _build(monkeypatch, tmp_path, "--agency-look", _write(tmp_path, "none.json", {}))
     assert deck == _golden()
 
 
-def test_the_words_are_frozen_when_an_agency_look_and_a_style_pack_are_attached(monkeypatch, tmp_path):
+def test_the_words_are_frozen_when_an_agency_look_and_a_style_pack_are_attached(monkeypatch, tmp_path, old_look):
     """The Lumen Water golden built with an invented agency look and Style Pack differs from the golden only in meta.theme, meta.brand and meta.preferences."""
     pack = tmp_path / "pack"
     pack.mkdir()
@@ -278,7 +297,7 @@ def test_the_words_are_frozen_when_an_agency_look_and_a_style_pack_are_attached(
     jsonschema.validate(theme_rec, {**schema["properties"]["meta"]["properties"]["theme"], "definitions": schema.get("definitions", {})})
 
 
-def test_a_pack_that_breaks_its_rules_is_held_loudly_and_the_deck_still_builds(monkeypatch, tmp_path):
+def test_a_pack_that_breaks_its_rules_is_held_loudly_and_the_deck_still_builds(monkeypatch, tmp_path, old_look):
     pack = tmp_path / "pack"
     pack.mkdir()
     (pack / "style.yaml").write_text("look: [a]\nreferences:\n  a.png: {rights: own}\n".replace("\\n", "\n"))
@@ -302,7 +321,7 @@ def test_a_pack_that_cannot_be_read_is_held_too(monkeypatch, tmp_path):
     assert deck["meta"]["style_hold"]["reason"].startswith("style folder not found") and rep["style_pack"]["hold"] is True
 
 
-def test_a_brand_file_alone_is_applied_exactly_as_before(monkeypatch, tmp_path):
+def test_a_brand_file_alone_is_applied_exactly_as_before(monkeypatch, tmp_path, old_look):
     bf = {"name": "Demo", "colors": {"accent": "#112233"}, "head": "Georgia"}
     deck, _ = _build(monkeypatch, tmp_path, "--brand", _write(tmp_path, "brand.json", bf))
     assert deck["meta"].pop("brand") == bf and "theme" not in deck["meta"] and deck == _golden()
@@ -494,7 +513,7 @@ def test_with_the_library_off_the_pack_is_ignored_but_the_brand_pins_are_still_d
     assert "theme" not in deck["meta"] and "style_pack" not in rep
 
 
-def test_the_runner_path_reads_the_look_preferences_of_the_document(monkeypatch, tmp_path):
+def test_the_runner_path_reads_the_look_preferences_of_the_document(monkeypatch, tmp_path, old_look):
     doc = _deck_clan(tmp_path / "deck.clan", look={"agency_look": {"use": False, "by": "human:demo"}})
     deck, _ = _build_in(monkeypatch, tmp_path, tmp_path / "run", "--deck", str(doc), "--agency-look", _write(tmp_path, "ag.json", AGENCY), base=PROMPT_ARGS)
     assert deck["meta"]["preferences"]["agency_look"] == {"use": False, "source": "person"} and deck["meta"]["theme"]["from"]["accent"] == "style_pack"
@@ -551,7 +570,7 @@ def test_pale_accents_are_fills_only():
 
 @pytest.mark.skipif(not (__import__("shutil").which("soffice") or Path("/Applications/LibreOffice.app").exists()) or not __import__("shutil").which("pdftoppm"),
                     reason="no LibreOffice or pdftoppm: the rendered-slide QA cannot run")
-def test_every_agency_look_on_lumen_adds_no_qa_finding(tmp_path):
+def test_every_agency_look_on_lumen_adds_no_qa_finding(tmp_path, old_look):
     """The real pipeline (pptx, PDF, rendered-slide QA) on the Lumen golden, once per registry agency: no QA error or warning the default theme does not have."""
     import os
     import subprocess
@@ -583,7 +602,7 @@ def test_the_logo_gate_folds_accents_and_case_only():
     assert look.same_name("Nestl\u00e9", "NESTLE") and look.same_name("Lumen-Water", "lumen water") and not look.same_name("", "")
 
 
-def test_a_stale_update_request_does_not_reread_the_agency_look_on_every_build(monkeypatch, tmp_path):
+def test_a_stale_update_request_does_not_reread_the_agency_look_on_every_build(monkeypatch, tmp_path, old_look):
     """update_requested is a timestamp kept in the document: it counts only while newer than the look last applied (look.json applied_at)."""
     out = tmp_path / "run"
     doc = {"agency_look": {"update_requested": "2026-01-01T00:00:00Z"}}
@@ -674,7 +693,7 @@ def _brand_deck(tmp_path, name="Lumen Water", wears=None):
     return out
 
 
-def test_runner_path_a_brand_clan_with_no_wears_chosen_wears_the_client_over_the_agency_look(monkeypatch, tmp_path):
+def test_runner_path_a_brand_clan_with_no_wears_chosen_wears_the_client_over_the_agency_look(monkeypatch, tmp_path, old_look):
     # Owner 2026-11-23 (Brand Clan redesign, approved): the client's Brand Clan wins over the agency look; this reverses the
     # 17 Nov rule this test used to pin (a deck with a kit and no wears chosen wore the agency, never the client's colours).
     monkeypatch.setattr(look, "brand_tokens", _minimal_brand)

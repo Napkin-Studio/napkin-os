@@ -93,7 +93,7 @@
         },
         "documents": {
           "type": "array",
-          "description": "The files the person attached (display list).",
+          "description": "The files the person attached. A plain-text file (.txt, .md, .csv) keeps its words in text; any other file (PDF, Word, PowerPoint, Excel, email, picture) is read from the bytes the host sends with build_deck (middleware-api.md section 12). run.documents says which the deck read.",
           "items": {
             "type": "object",
             "required": [
@@ -105,6 +105,11 @@
               },
               "pages": {
                 "type": "integer"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 120000,
+                "description": "The file's words (UTF-8), kept so the deck can read it as a source."
               }
             }
           }
@@ -120,7 +125,7 @@
               "description": "Where may the pictures come from? existing: only pictures we already have (territory frames and uploads); generated: also make new ones, up to cap_usd for this deck (the amount can be changed). existing never calls a provider: nothing is sent out and nothing is spent.",
               "default": {
                 "allow": "existing",
-                "cap_usd": 2.5
+                "cap_usd": 2.0
               },
               "properties": {
                 "allow": {
@@ -134,7 +139,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 10,
-                  "default": 2.5
+                  "default": 2.0
                 },
                 "by": {
                   "type": "string",
@@ -218,6 +223,10 @@
               }
             }
           }
+        },
+        "stop_at_every_step": {
+          "type": "boolean",
+          "description": "Stop at every step (owner decision 2026-12-05): true holds the build at the storyline, the territory and the idea for the person. False or absent: the person approves the storyline and the deck builder may pick the territory and the idea itself when the choice is clear (run.auto says which and why). Written by the Start switch; build_deck sends it to the engine unchanged."
         },
         "text_mode": {
           "enum": [
@@ -328,7 +337,8 @@
                       "enum": [
                         "done",
                         "now",
-                        "pending"
+                        "pending",
+                        "skipped"
                       ]
                     }
                   }
@@ -1049,6 +1059,88 @@
             "live"
           ],
           "description": "deck-gate-edits (engine-owned): how the engine runs this deck. On a replay, Retry and Build the work around my idea are off: they need a live run (owner, 2026-11-29)."
+        },
+        "documents": {
+          "type": "array",
+          "description": "Engine-owned (package 61): each attached file and whether the deck read it. read false carries why, which the Documents list shows as 'Could not read <name>: <why>'.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "read"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "read": {
+                "type": "boolean"
+              },
+              "why": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string",
+                "description": "A partial read, said plainly (for example only an oversized file's words were read)."
+              },
+              "pages": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "auto": {
+          "type": "object",
+          "description": "The straight-through run (engine-owned, deck/autopick.py): the gates the engine passed by itself and why. History says each as chosen by the deck builder. Empty or absent when it passed none.",
+          "properties": {
+            "skipped": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "territories",
+                  "idea"
+                ]
+              }
+            },
+            "approvals": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string"
+                  },
+                  "who": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string"
+                  },
+                  "picked": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "said": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },
@@ -1059,6 +1151,32 @@
         "meta": {
           "type": "object",
           "properties": {
+            "built_review": {
+              "type": "object",
+              "description": "Update the files: the ids of the person's changes on built slides (review.edits, review.rewrites, review.appendix) the build that made these files took in. Written by the engine server on every finished build; the page counts the changes newer than the downloads against it.",
+              "properties": {
+                "edits": { "type": "array", "items": { "type": "string" } },
+                "rewrites": { "type": "array", "items": { "type": "string" } },
+                "appendix": { "type": "array", "items": { "type": "string" } },
+                "skipped": {
+                  "type": "array",
+                  "description": "The review.edits entries the build skipped (stale, an unknown part), with why in the person's words: not built, and not on the slide.",
+                  "items": { "type": "object", "required": ["id", "why"], "properties": { "id": { "type": "string" }, "why": { "type": "string" } } }
+                }
+              }
+            },
+            "slide_edits": {
+              "type": "object",
+              "description": "Package 64: which review.edits entries this build applied, left to Make this slide again (theirs) or skipped, by id (engine slide_edit.apply). Overlay on the slide only an entry that is applied or newer than this build; never a skipped one. Once the newest entry on a part was skipped, hash the next edit of that part from deck.json. A quiet skip needs nothing from the person (an undo of an entry that was not applied; a stale line edit a later Make this slide again replaced).",
+              "properties": {
+                "applied": { "type": "array", "items": { "type": "string" } },
+                "theirs": { "type": "array", "items": { "type": "string" } },
+                "skipped": {
+                  "type": "array",
+                  "items": { "type": "object", "required": ["id", "why"], "properties": { "id": { "type": "string" }, "part": { "type": ["string", "null"] }, "why": { "type": "string" }, "quiet": { "type": "boolean" } } }
+                }
+              }
+            },
             "built_from": {
               "type": "object",
               "properties": {
@@ -1577,6 +1695,7 @@
                       "picture_lowres",
                       "text_on_image_contrast",
                       "q_no_hole",
+                      "mock_text_overflow",
                       "layout_repeat",
                       "title_drift",
                       "line_length",
@@ -2620,8 +2739,10 @@
                                     "upload",
                                     "brand",
                                     "generated",
-                                    "production"
-                                  ]
+                                    "production",
+                                    "panel"
+                                  ],
+                                  "description": "panel (package 47): a designed panel from the deck's look on a slot no picture could fill; no key, no run."
                                 },
                                 "key": {
                                   "type": "string",
@@ -2802,6 +2923,92 @@
                                 },
                                 "note": {
                                   "type": "string"
+                                }
+                              }
+                            },
+                            "versions": {
+                              "type": "array",
+                              "maxItems": 64,
+                              "description": "deck-picture-controls: the slot's picture versions, oldest first, as Production keeps a picture's frames (version, parent, kind, asset, job_id, model, edits, picked_at). The current one is the latest picked; a proposal waits for Apply, Keep both or Discard. The full history and the files live in the engine's images cache (versions.json), so a rebuild keeps them; this is the copy the deck carries.",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "version",
+                                  "kind",
+                                  "asset"
+                                ],
+                                "properties": {
+                                  "version": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "parent": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "kind": {
+                                    "enum": [
+                                      "production",
+                                      "brand",
+                                      "generated",
+                                      "edited",
+                                      "original",
+                                      "upload"
+                                    ]
+                                  },
+                                  "asset": {
+                                    "type": "string",
+                                    "pattern": "^img_[0-9a-f]{12}$"
+                                  },
+                                  "job_id": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "edits": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "required": [
+                                        "op"
+                                      ],
+                                      "properties": {
+                                        "op": {
+                                          "type": "string"
+                                        },
+                                        "params": {
+                                          "type": "object"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "picked_at": {
+                                    "type": "string"
+                                  },
+                                  "proposal": {
+                                    "const": true
+                                  }
+                                }
+                              }
+                            },
+                            "removed": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "by",
+                                "at"
+                              ],
+                              "description": "deck-picture-controls: a person removed the picture; the slide uses its text layout and nothing refills the slot until they pick a version.",
+                              "properties": {
+                                "by": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "minLength": 1
                                 }
                               }
                             },
@@ -3013,6 +3220,92 @@
               "pinned": {
                 "type": "boolean",
                 "description": "The runner's stamp of review.pinned.<slide id>: the trim, the red team's reorder and the repair loop leave the slide's words and place alone."
+              },
+              "title_person": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "edit",
+                  "at"
+                ],
+                "properties": {
+                  "edit": {
+                    "type": "string",
+                    "description": "The id of the review.edits entry that last changed these words."
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                },
+                "description": "Package 64 (engine-owned, slide_edit): the title is the person's words, from review.edits."
+              },
+              "blocks": {
+                "type": "array",
+                "description": "Package 64: only the person stamp is described here (the engine owns the rest of a block, deck.schema.json). person {edit, at}: the runner's stamp on a block or a list item whose words a person wrote or had rewritten on the built slide (review.edits); never the human flag, which marks a placeholder only a person can fill.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "person": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "edit",
+                        "at"
+                      ],
+                      "properties": {
+                        "edit": {
+                          "type": "string",
+                          "description": "The id of the review.edits entry that last changed these words."
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "properties": {
+                          "person": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "edit",
+                              "at"
+                            ],
+                            "properties": {
+                              "edit": {
+                                "type": "string",
+                                "description": "The id of the review.edits entry that last changed these words."
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "notes_person": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "edit",
+                  "at"
+                ],
+                "properties": {
+                  "edit": {
+                    "type": "string",
+                    "description": "The id of the review.edits entry that last changed these words."
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                },
+                "description": "Package 64/67: the speaker notes as a person wrote them in the slide view (slide_edit's stamp)."
               }
             }
           }
@@ -3637,6 +3930,31 @@
             }
           }
         },
+        "make_pictures": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "deck-picture-controls: Make pictures when the deck is short. On (the default, also when absent): a build makes draft pictures for the slides short of one, within the deck's picture cap, with no cost card. Off: a cost card waits for a person's yes. The middleware sends on as look.make_pictures.",
+          "properties": {
+            "on": {
+              "type": "boolean",
+              "default": true
+            },
+            "by": {
+              "type": "string",
+              "pattern": "^(human:.+|person)$"
+            },
+            "at": {
+              "type": "string"
+            },
+            "via": {
+              "enum": [
+                "question",
+                "start",
+                "review"
+              ]
+            }
+          }
+        },
         "size": {
           "type": "object",
           "additionalProperties": false,
@@ -3805,6 +4123,53 @@
       "additionalProperties": false,
       "description": "A person's review decisions, outside deck because the runner writes deck whole on every build. The runner stamps them onto the slides (pinned, image approval). Written by the app.",
       "properties": {
+        "appendix": {
+          "type": "array",
+          "maxItems": 500,
+          "description": "Package 67: the person's Move to appendix and Bring back from the slide view, oldest first; the latest for a slide wins, so Bring back undoes a move. The engine moves the slide out of the presented story to the front of the appendix on every build (deck/slide_level.py) and says what it did in deck.meta.appendix_moves. Written by the app.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "slide",
+              "title",
+              "to",
+              "by",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "slide": {
+                "type": "string",
+                "pattern": "^s[0-9]{2,3}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "The slide's title when it was moved: the build finds the slide by it when its id has changed."
+              },
+              "to": {
+                "enum": [
+                  "appendix",
+                  "story"
+                ]
+              },
+              "by": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^human:.+$"
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "pinned": {
           "type": "object",
           "propertyNames": {
@@ -3826,6 +4191,93 @@
               "at": {
                 "type": "string",
                 "minLength": 1
+              }
+            }
+          }
+        },
+        "edits": {
+          "type": "array",
+          "maxItems": 500,
+          "description": "Package 64 (editable Deck slides): the person's changes on built slides, an append-only log in the order they were made. The engine applies every entry on each build, in order (the latest on a part wins), after the stages and before the layout plan, the lean cut, the repair loop and the checks, and stamps the words person {edit, at} on the slide. part is render_web's data-part (s04.title, s04.b2, s04.b2.i3, s04 for slide_again, s04.notes for the speaker notes); op words or rewrite sets the part to after, slide_again sets the slide's title and blocks from after, undo puts back what the part held before the entry named in undoes (an undo is a new entry: nothing is deleted). base_sha is the first 12 or more hex of the sha256 of the part's value as the person saw it (canonical JSON: keys sorted, no spaces); an entry made on words the slide no longer holds is skipped and said on meta.needs_you. Written by the app.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "op",
+              "by",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "part": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^s[0-9]{2,3}(\\.(title|b[0-9]{1,3}(\\.i[0-9]{1,3})?|[a-z][a-z0-9_]{1,23}))?$"
+              },
+              "op": {
+                "enum": [
+                  "words",
+                  "rewrite",
+                  "slide_again",
+                  "undo"
+                ]
+              },
+              "before": {
+                "description": "The part's value as the person saw it: words, a list of words, or an object of a block's fields."
+              },
+              "after": {
+                "description": "The part's new value, in the same shape (slide_again: {title?, blocks?})."
+              },
+              "base_sha": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^([0-9a-f]{12,64})?$",
+                "description": "The first 12 or more hex of the sha256 of the part's value as the person saw it (canonical JSON, keys sorted, no spaces; the page and slide_edit.fingerprint share the rule). Empty for a whole-slide or speaker-notes entry, which names no version."
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 1000
+              },
+              "undoes": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "refs": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": "Package 65: the sources a words entry attaches to its part (Attach a source), or the refs a rewrite carries over from its line. The engine attaches them to the part; an undo takes them back."
+              },
+              "asked_by": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "Package 65: on a rewrite entry (by agent:deck), the person who asked for the line to be written again."
               }
             }
           }
@@ -3873,6 +4325,144 @@
                 "note": {
                   "type": "string"
                 }
+              }
+            }
+          }
+        },
+        "pictures": {
+          "type": "object",
+          "description": "deck-picture-controls: a person's action on a picture in Review, one per slot (the latest), carried to the engine with the review: try_again, change {words, mode parts|redraw}, final (paid, within the deck's cap), pick / apply / keep_both / discard / delete {version}, replace {source, key}, remove (free). The engine applies each once and says what happened in pictures.json. Written by the app.",
+          "propertyNames": {
+            "pattern": "^s[0-9]{2,3}\\.[a-z][a-z0-9_]{1,23}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action",
+              "by",
+              "at"
+            ],
+            "properties": {
+              "action": {
+                "enum": [
+                  "try_again",
+                  "change",
+                  "final",
+                  "pick",
+                  "apply",
+                  "keep_both",
+                  "discard",
+                  "delete",
+                  "replace",
+                  "remove"
+                ]
+              },
+              "by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "words": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 1000
+              },
+              "mode": {
+                "enum": [
+                  "parts",
+                  "redraw",
+                  null
+                ]
+              },
+              "source": {
+                "enum": [
+                  "production",
+                  "brand",
+                  "upload",
+                  "generated",
+                  "version",
+                  null
+                ]
+              },
+              "key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 80
+              }
+            }
+          }
+        },
+        "rewrites": {
+          "type": "array",
+          "maxItems": 400,
+          "description": "Package 65 (editable slides): the person's asks to write one line of a built slide again (Write it again), each with an optional note. The engine acts on each once with Claude: the new words keep every figure of the line and its refs, else the ask is refused in words (run.human.rewrites says which). A done one is appended to review.edits as a rewrite entry. Written by the app.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "part",
+              "before",
+              "by",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+              },
+              "part": {
+                "type": "string",
+                "pattern": "^s[0-9]{2,3}\\.(title|b[0-9]{1,3}(\\.i[0-9]{1,3})?)$"
+              },
+              "before": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              },
+              "refs": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "slide": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "base_sha": {
+                "type": "string",
+                "pattern": "^([0-9a-f]{12,64})?$"
+              },
+              "by": {
+                "type": "string",
+                "pattern": "^human:.+$"
+              },
+              "at": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
@@ -4069,6 +4659,7 @@
                   "picture_lowres",
                   "text_on_image_contrast",
                   "q_no_hole",
+                  "mock_text_overflow",
                   "layout_repeat",
                   "title_drift",
                   "line_length",

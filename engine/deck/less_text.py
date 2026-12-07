@@ -151,8 +151,8 @@ def is_aside(b: dict) -> bool:
 
 def answer_moves(s: dict) -> bool:
     """True for an execution whose copy carries an answer marked ``answer_aside`` (the plan sets ``layout.fit.answer_notes`` on it at lean)."""
-    return s.get("type") == "execution" and not s.get("pinned") and any(
-        b.get("kind") == "copy" and b.get("answer_aside") == "also" and str(b.get("answer") or "").strip() for b in s.get("blocks") or [])
+    return s.get("type") == "execution" and not s.get("pinned") and any(   # a person's own copy (slide_edit's ``person``) keeps its answer
+        b.get("kind") == "copy" and b.get("answer_aside") == "also" and not b.get("person") and str(b.get("answer") or "").strip() for b in s.get("blocks") or [])
 
 
 def answer_aside(s: dict, audience: str = "review") -> list:
@@ -162,7 +162,7 @@ def answer_aside(s: dict, audience: str = "review") -> list:
     if not (on() and (lay.get("fit") or {}).get("answer_notes")) or (lay.get("blocks_sha") and lay["blocks_sha"] != spec.blocks_sha(s, audience)):
         return []
     return [str(b["answer"]).strip() for b in s.get("blocks") or []
-            if b.get("kind") == "copy" and b.get("answer_aside") == "also" and str(b.get("answer") or "").strip()]
+            if b.get("kind") == "copy" and b.get("answer_aside") == "also" and not b.get("person") and str(b.get("answer") or "").strip()]
 
 
 def legal_notes(s: dict) -> list:
@@ -187,7 +187,7 @@ def shown(s_full: dict, blocks: list, audience: str = "review") -> list:
         return blocks
     out = blocks
     if answer_aside(s_full, audience):
-        out = [{**b, "answer": ""} if (b.get("kind") == "copy" and b.get("answer_aside") == "also") else b for b in out]
+        out = [{**b, "answer": ""} if (b.get("kind") == "copy" and b.get("answer_aside") == "also" and not b.get("person")) else b for b in out]
     if s_full.get("type") == "insight":
         mm = spec.moved_map(s_full, audience)
         ev = [i for i, b in enumerate(s_full.get("blocks") or []) if b.get("aside") == "evidence"]

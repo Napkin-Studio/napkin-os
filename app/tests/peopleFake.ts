@@ -137,6 +137,7 @@ export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAd
     list: async () => { hear('list'); return { people: structuredClone(people), agencies: structuredClone(rows) } satisfies PeopleList },
     add: async b => { hear('add', b); throw new PeopleError(409, 'not in this fake') },
     rename: async (id, name) => { hear('rename', id, name); const p = people.find(x => x.id === id)!; p.name = name; return p },
+    closeClaim: async id => { hear('closeClaim', id); const p = people.find(x => x.id === id && !x.removed_at); if (!p) throw new PeopleError(404, `${id} is not on the list.`); if (!p.claimable) throw new PeopleError(409, `${id} has no open claim.`); p.claimable = false; p.claimed_at = now; p.claim_closed_by = ME; return p },
     remove: async id => { hear('remove', id); const p = people.find(x => x.id === id)!; p.removed_at = now; return p },
     agencies: async () => { hear('agencies'); return structuredClone(rows) },
     createAgency: async b => {

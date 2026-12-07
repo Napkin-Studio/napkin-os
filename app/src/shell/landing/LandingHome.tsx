@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolPage } from './ToolPage'
 import type { Manage } from './useLanding'
 import { agencySummary, newsOf, whoIs, type AgencySummary } from './model'
-import { itemsOfTool, liveTools, newDocHref, sendsToBrief, startsFromBrief, toolById, toolHref, toolOfApp, type Tool } from './tools'
+import { CLIENT_TOOL_ORDER, itemsOfTool, liveTools, newDocHref, toolById, toolHref, type Tool } from './tools'
 import { visibleProductions } from '../nui/productionBlank'
 import { useProductionBlank } from '../nui/useProductionBlank'
 import { productionOn } from '../../host/http'
@@ -28,7 +28,8 @@ import { useTrashDesk } from '../nui/trashDesk'
 import type { TrashApi } from '../../host/types'
 import type { Facts } from '../nui/deskData'
 import { useLensDots } from '../nui/lenses'
-import { useTerritoryCounts } from '../nui/useTerritoryCounts'
+import { useDocCounts } from '../nui/useDocCounts'
+import { boardCount } from '../nui/boardCounts'
 import './landing.css'
 
 const NONE: never[] = []
@@ -105,19 +106,8 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   // A tool with a page here: live, and not one that opens outside the shell for a client (none does now: Prod has its
   // page too, features/prod-gallery.clan).
   const routable = useCallback((id: string) => live.has(id) && toolHref({ id }, 'client') === null, [live])
-  // Territories starts from a brief: with none of its documents, or from a "+", the client's Brief opens
-  // and says so; nothing empty is made.
-  const [fromBrief, setFromBrief] = useState<string | null>(null)
-  const startFromBrief = (clientId: string) => {
-    const brief = toolById('brief')!
-    if (!live.has('brief')) { sayingSoon(brief); return }
-    const to: Route = { level: 'tool', client: clientId, tool: 'brief' }
-    setFromBrief(formatRoute(to))
-    go(to)
-  }
-  // A tool's "+": Territories starts from a brief (above), Production starts its film on its own page (a full load), an app starts in the shell.
+  // A tool's "+": Production starts its film on its own page (a full load), an app starts in the shell.
   const startNew = (t: Tool, clientId: string) => {
-    if (startsFromBrief(t)) { startFromBrief(clientId); return }
     const href = newDocHref(t, clientId)
     if (href) window.location.assign(href)
     else if (t.appId) onStart(t.appId, clientId)
@@ -126,7 +116,6 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   const openTool = (clientId: string, t: Tool) => {
     const href = toolHref(t, clientId)
     if (href) window.location.assign(href)
-    else if (sendsToBrief(t, data.items.filter(i => i.client?.id === clientId && toolOfApp(i.app_id)?.id === t.id).length)) startFromBrief(clientId)
     else go({ level: 'tool', client: clientId, tool: t.id })
   }
 
@@ -143,7 +132,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
 
   // A client route must name a client that is here. One that is not (archived,
   // another studio's, mistyped) is corrected to the desk, and a tool that is not
-  // live (Idea, Prod, an app not installed) to its client's page, so the bar,
+  // live (Prod not served, an app not installed) to its client's page, so the bar,
   // the page and the URL agree. The data on screen may be a few seconds old, and
   // the client may be one just made, so an unknown one is looked for afresh once
   // before the route is corrected.
@@ -175,10 +164,10 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   const blank = useProductionBlank(tool?.id === 'prod' ? ofTool : NONE)
   const inTool = tool?.id === 'prod' ? visibleProductions(ofTool, blank) : ofTool
   const lenses = useLensDots(tool?.id === 'research' ? inTool : NONE)
-  const counts = useTerritoryCounts(tool?.id === 'territories' ? inTool : NONE)
+  const boards = useDocCounts(tool?.id === 'ideation' ? inTool : NONE, boardCount)
   // a repeated word is still a change to the region, so it is said again
   const say = soon?.key === key ? soon.text + (soon.n % 2 ? '' : ' ') : arrival(route, {
-    agency: who.agency, client: client?.name, tool: tool?.full, tools: 5, open: inTool.length,
+    agency: who.agency, client: client?.name, tool: tool?.full, tools: CLIENT_TOOL_ORDER.length, open: inTool.length,
   })
 
   let body
@@ -195,8 +184,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         onOpenItem={onOpenDocument}
         onBack={() => go({ level: 'client', client: client.id })}
         lenses={lenses}
-        counts={counts}
-        note={tool.id === 'brief' && fromBrief === key ? 'Territories starts from a brief. Open one, then Portals › Territories.' : undefined}
+        boards={boards}
       />
     )
   } else if (clientId && client) {

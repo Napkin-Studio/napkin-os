@@ -15,6 +15,7 @@ import { mediaUrls } from './lib/media'
 import { extFor, hexOf } from './lib/hash'
 import { idbGet } from './lib/idb'
 import { ModelStore } from './model/store'
+import { ensureVideoPosters } from './lib/videoPoster'
 
 /** Bytes for an asset: this browser first, then the media base by its hash (never an address the document names). */
 export async function assetBytes(a: Pick<DocAsset, 'sha256' | 'origin'>): Promise<Uint8Array | null> {
@@ -42,6 +43,7 @@ async function canvasFile(canvasKey: string, read: ReadCanvas): Promise<{ name: 
 
 /** `canvasKey`: where the project's canvas is kept (read with `read`). `title`: the project's name, for the zip's. */
 export async function exportBundle(store: DocumentStore, canvasKey: string, title?: string, read: ReadCanvas = fromBrowser): Promise<{ blob: Blob; name: string; missing: number }> {
+  await ensureVideoPosters(store)
   const doc = store.get()
   const named = title?.trim() || doc.project.title
   const name = `napkin-${fileSafe(named) || 'project'}-production.zip`

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // A client's dial on the desk, as the mock draws it (buildDial, phase 33):
-// five segments (Brief, Research, Territories, Production, Deck), each with its icon, its
+// five segments (Brief, Research, Ideation, Production, Deck), each with its icon, its
 // name and what is in it ("YOUR CALL", "1 deck", "Agents working", "Nothing
 // yet"), a rim arc for what needs you or runs, and the client's own colour in
 // the hub, which opens the client. 1 to 5 pick a quadrant, Escape closes it.
@@ -17,11 +17,11 @@ import { ToolPaths } from './icons'
 import type { ClientLook } from './deskData'
 import { R, arcD, f1, pol, sector, sectorBox } from './dialGeometry'
 
-/** The dial's five tools, in the mock's order round from the top. */
+/** The dial's tools, in the mock's order round from the top. */
 const QUADRANTS = [
   { id: 'brief', name: 'Brief', noun: ['brief', 'briefs'] },
   { id: 'research', name: 'Research', noun: ['question', 'questions'] },
-  { id: 'territories', name: 'Territories', noun: ['exploration', 'explorations'] },
+  { id: 'ideation', name: 'Ideation', noun: ['board', 'boards'] },
   { id: 'prod', name: 'Production', noun: ['film', 'films'] },
   { id: 'deck', name: 'Deck', noun: ['deck', 'decks'] },
 ] as const
@@ -52,7 +52,7 @@ interface Props {
 
 export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenClient, onClose, focusFirst }: Props) {
   const ref = useRef<HTMLDivElement>(null)
-  // One tab stop for the five quadrants (roving): the arrows move it, and it starts on the first.
+  // One tab stop for the quadrants (roving): the arrows move it, and it starts on the first.
   const [at, setAt] = useState(0)
   const quads = useRef<(HTMLButtonElement | null)[]>([])
   // The quadrant under the pointer, or the one the keyboard is on: its fill shows it (the button above the picture takes the pointer).
@@ -70,7 +70,7 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'Escape') { e.preventDefault(); onClose(); return }
-      if (/^[1-5]$/.test(e.key)) { e.preventDefault(); pick.current(Number(e.key) - 1) }
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= QUADRANTS.length) { e.preventDefault(); pick.current(Number(e.key) - 1) }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -138,7 +138,7 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
         ))}</defs>
         {parts}
       </svg>
-      {/* One real button per quadrant, over the picture and cut to its shape: a name for a screen reader (and getByRole), the keys 1 to 5, the arrows. */}
+      {/* One real button per quadrant, over the picture and cut to its shape: a name for a screen reader (and getByRole), the number keys, the arrows. */}
       {QUADRANTS.map((q, i) => {
         const mine = items.filter(it => toolOfApp(it.app_id)?.id === q.id)
         const st = areaState(mine), on = live.has(q.id), c = mine.length

@@ -10,6 +10,9 @@
 #   scripts/check.sh --list            say which suites would run, run nothing
 #
 # Suites: rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences
+# `deck-flags-on` (ADVISORY, never fails the check) runs the deck suite with DECK_FLAGS=prod, the ten DECK_* flags at their
+# production defaults, and prints the failures; it runs only when named (`--only deck-flags-on`, about 9 minutes). The triage is
+# engine/deck/tests/FLAGS_ON_TRIAGE.md; it becomes a blocking suite when that list is empty.
 # `e2e` (the Playwright smoke in app/e2e against a seeded local stack) runs only when named
 # (`--only e2e`): it needs a browser (`cd app && npx playwright install chromium`) and a cold run
 # builds the shell and napkin-web first.
@@ -46,7 +49,7 @@ for b in chromium chromium-browser google-chrome-stable google-chrome; do
 done
 ALL=(rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences)
 # Suites that only run when named; never part of --all or of what a change reaches.
-OPTIONAL=(e2e)
+OPTIONAL=(e2e deck-flags-on)
 
 base="" range="" only="" list=0 all=0
 while [[ $# -gt 0 ]]; do
@@ -102,7 +105,7 @@ else
         want[rust]=1 ;;
       app/src-tauri/*)
         want[desktop]=1 ;;
-      app/templates/territories/*)  # the Territories schema, fixtures and page: the engine contract test, the CLI conformance case and the app tests read them
+      app/templates/ideation/*)  # the Ideation schema and fixtures: the engine contract test and the CLI conformance case read them; npm run apps packs them
         want[engine]=1; want[conformance]=1; want[frontend]=1 ;;
       app/src/shell/bridge/*)  # the frame scripts napkin-host compiles in (frame.rs)
         want[frontend]=1; want[rust]=1; want[wasm]=1; want[desktop]=1 ;;
@@ -117,7 +120,10 @@ else
         want[middleware]=1 ;;
       mock-backend/*|mock-middleware/*)
         want[mock-backend]=1 ;;
-      production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*|production-tool/canvas-engine/*)
+      production-tool/canvas-engine/*)
+        # napkin-web's image bundles the canvas engine (Dockerfile, production stage); the Ideation page inlines a slice of it
+        want[production-tool]=1; want[image]=1; want[frontend]=1 ;;
+      production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*)
         # napkin-web's image bundles the tool's web app and the canvas engine it imports (Dockerfile, production stage)
         want[production-tool]=1; want[image]=1 ;;
       production-tool/*)
@@ -191,6 +197,8 @@ suite_conformance() {
   node test-sandbox/pipeline/conformance.mjs --clan "$root/target/release/clan"
 }
 suite_frontend() {
+  # tests/ideation.test.ts bundles the canvas engine's slice from its sources (app/scripts/canvas-engine.mjs): its runtime dependencies.
+  ( cd production-tool/canvas-engine && { [[ -f node_modules/rbush/package.json ]] || npm ci --omit=dev --no-audit --no-fund; } ) &&
   ( cd app &&
     { [[ -d node_modules && node_modules/.package-lock.json -nt package-lock.json ]] || npm ci --no-audit --no-fund; } &&
     npm run -s lint && npm test && npm run -s build )
@@ -207,6 +215,13 @@ suite_engine() {
   ( cd engine && uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -c "$PY_DECK_IMPORTS" ) &&
   ( cd engine && PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 DECK_SKIP_GUARD=1 DECK_REQUIRE_SOFFICE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests )
 }
+# ADVISORY: the deck suite as production runs it (all ten DECK_* flags at their defaults). Always exits 0; read the output.
+suite_deck-flags-on() {
+  echo "ADVISORY (non-blocking): deck suite with DECK_FLAGS=prod; see engine/deck/tests/FLAGS_ON_TRIAGE.md"
+  ( cd engine && DECK_FLAGS=prod PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -rf deck/tests ) ||
+    echo "ADVISORY: flags-on deck suite has failures (not blocking)"
+  return 0
+}
 suite_middleware() {
   ( cd server && uv run -q --python 3.12 pytest -q )
 }
@@ -219,6 +234,7 @@ suite_terraform() {
   local cache="${XDG_CACHE_HOME:-$HOME/.cache}/napkin-check"
   mkdir -p "$cache/tf-plugins"
   deploy_paths_lint &&
+  bash infra/scripts/create-users.sh --self-test &&  # the claim derivation still matches napkin-web's vector
   ( cd infra && terraform fmt -check -recursive ) &&
   for env in staging hackathon; do
     ( cd "infra/envs/$env" && export TF_DATA_DIR="$cache/tfdata-$env" TF_PLUGIN_CACHE_DIR="$cache/tf-plugins" &&
@@ -242,7 +258,7 @@ suite_image() {
   docker build -q --target runtime -t napkin-web:check . >/dev/null &&
   docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/production/index.html &&
   docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/deck-maker.app.clan &&
-  docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/territories.app.clan
+  docker run --rm --entrypoint test napkin-web:check -f /srv/napkin/seed/ideation.app.clan
 }
 suite_production-tool() {
   # Installs and the CLAN store build first (the web app builds on clan-store/src/wasm and the canvas

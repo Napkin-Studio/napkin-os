@@ -144,9 +144,14 @@ def test_a_territorys_risks_list_reads_as_sentences_in_the_slides_and_the_append
     for t in st["c"]["territories"]:
         t["risks"] = ["Category safety: a demo can be read as a claim", "Ownability is moderate"]
     deck, inp = _build(st)
-    kv = [r for s in deck["slides"].values() for b in s["blocks"] if b["kind"] == "kv" for r in b["items"]]
+    # the production look presents one routes slide and holds the per-territory slides in the reserve (their text is data there): read both
+    shown = list(deck["slides"].values()) + [r["slide"] for r in deck.get("reserve") or [] if r.get("slide")]
+    kv = [r for s in shown for b in s["blocks"] if b["kind"] == "kv" for r in b["items"]]
     risks = [v for k, v in kv if k == "Risks"]
     assert risks and all(v == "Category safety: a demo can be read as a claim. Ownability is moderate." for v in risks)
+    if spec.RESERVE:   # the production look draws a planned deck (run_deck plans it before it renders): its executions' copy is the mock-up's
+        from deck import layouts
+        deck = layouts.plan(deck)[0]
     texts, _ = _slide_texts(render_pptx.render(deck, inp, tmp_path / "r.pptx", None, [], clean=True, placed=set()))
     render_web.render(deck, inp, tmp_path / "r.html", [], clean=True)
     body = re.sub(r"<script.*?</script>", "", (tmp_path / "r.html").read_text(), flags=re.S)
@@ -162,4 +167,7 @@ def test_an_objective_already_on_slide_two_is_not_said_again_in_the_briefs_words
     deck = assemble.build(inp, st, client="C", project="P", profile=profiles.load("agency_pitch"))
     obj = next(s for s in deck["slides"].values() if s["type"] == "objective")
     said = json.dumps(obj["blocks"])
-    assert "as effective as the big brands" in said and "It should also feel" not in said
+    if spec.FINISH:   # the title and objective state only what the brief states: the brief's words, said once, and the requirement's words are not said again
+        assert said.count("as effective as the big brands") == 1 and "Shoppers should feel" not in said
+    else:
+        assert "as effective as the big brands" in said and "It should also feel" not in said

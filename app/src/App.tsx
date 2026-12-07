@@ -157,7 +157,11 @@ export default function App() {
     window.addEventListener(DOC_LOADED, on)
     return () => window.removeEventListener(DOC_LOADED, on)
   }, [openDocPath])
-  const deskMayRead = !openDocPath || docIn === openDocPath
+  // Nor while a document is being opened (its /d/<doc> answer is on the way), nor before the shell knows
+  // whether the page's link names one (`?open=`, a reload): the desk read every recent document there,
+  // alongside the open it was waiting on (features/doc-open-speed.clan).
+  const [launchPending, setLaunchPending] = useState(true)
+  const deskMayRead = !launchPending && !loading && (!openDocPath || docIn === openDocPath)
   const { facts, refresh: refreshFacts } = useDeskFacts(landing.data?.items ?? null,
     landing.state === 'ready' && !(device && !serverless) && deskMayRead)
   const offlineCopies = useOfflineCopies()
@@ -339,7 +343,7 @@ export default function App() {
     } catch (e) { setError(String(e)) } finally { setLoading(false) }
   }, [runArtifact])
 
-  // The plate's card › New Territories from… (os-bar-portals): the host spins off the document it opened last, so
+  // The plate's card › New from a brief or research… (os-bar-portals): the host spins off the document it opened last, so
   // open the chosen brief or research there, then spin it off; the new document opens as any spin-off does.
   const newFrom = useCallback(async (sourcePath: string, appId: string) => {
     const n = nextOpen()
@@ -419,7 +423,7 @@ export default function App() {
     const entry = window.history.state as unknown
     void Promise.all([host.takeLaunchFile(), hasServer ? signedInUser() : Promise.resolve(null)]).then(([p, u]) => {
       if (p && launchIsMine(entry, u ? u.username : null)) void openPathAs(p, true)
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => setLaunchPending(false))
   }, [openHome, openPathAs])
 
   useEffect(() => {
@@ -646,7 +650,7 @@ export default function App() {
           toolKey={toolOfApp(running.open.manifest.app?.app_id)?.id ?? null}
           onToolPage={docRoute?.level === 'tool' && docClient ? {
             // "All briefs for Client A" (os-bar-portals: ⋯ holds it until the plate's card does).
-            label: `All ${docRoute.tool === 'territories' ? 'Territories' : toolById(docRoute.tool)?.noun[1] ?? 'its documents'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
+            label: `All ${toolById(docRoute.tool)?.noun[1] ?? 'its documents'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
             run: () => leaveTo(docRoute),
           } : null}
           agency={agency}
@@ -707,6 +711,7 @@ export default function App() {
               onOpen={path => { setDeskDecisions(false); void openPath(path) }}
               onClose={() => setDeskDecisions(false)}
               onChanged={path => { refreshFacts(path); void landing.reload() }}
+              mayRead={deskMayRead}
             />
           )}
         </StudioShell>

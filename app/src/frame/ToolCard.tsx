@@ -36,7 +36,7 @@ export function ToolCardPanel({ tool, card, close }: { tool: ToolKey; card: Tool
     const { briefs, research } = card.picker
     return (
       <div className={`fr-card fr-t-${tool}`} data-testid="tool-card">
-        <div className="fr-card-hd"><b>New Territories from…</b><span>Territories start from a brief or research. Pick one of this client’s.</span></div>
+        <div className="fr-card-hd"><b>{card.pickLabel}</b><span>{card.pickLine}</span></div>
         <h4>Briefs</h4>
         {briefs.length ? briefs.map(r => <Row key={r.path} r={r} close={close} />) : <p className="fr-quiet fr-card-pad">No briefs yet.</p>}
         <h4>Research</h4>
@@ -60,7 +60,7 @@ export function ToolCardPanel({ tool, card, close }: { tool: ToolKey; card: Tool
       {shown.length ? shown.map(r => <Row key={r.path} r={r} close={close} />) : <p className="fr-quiet fr-card-pad">{query ? `Nothing called “${query.trim()}”.` : card.empty}</p>}
       <div className="fr-card-acts">
         {card.onNew && <button type="button" role="menuitem" className="fr-ca fr-ca-new" data-testid="card-new" onClick={() => { close(true); card.onNew!() }}>＋ {card.newLabel}</button>}
-        {card.picker && <button type="button" role="menuitem" className="fr-ca fr-ca-new" data-testid="card-new" onClick={() => setPicking(true)}>＋ {card.newLabel}</button>}
+        {card.picker && <button type="button" role="menuitem" className="fr-ca fr-ca-new" data-testid="card-new" onClick={() => setPicking(true)}>＋ {card.pickLabel}</button>}
         {card.onAll && <button type="button" role="menuitem" className="fr-ca" data-testid="card-all" onClick={() => { close(true); card.onAll!() }}>{card.allLabel}</button>}
         <button type="button" role="menuitem" className="fr-ca fr-ca-q" data-testid="card-how" onClick={() => { close(false); card.onHow() }}>{card.howLabel}</button>
       </div>

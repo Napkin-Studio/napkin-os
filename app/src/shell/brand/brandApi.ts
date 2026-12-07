@@ -9,6 +9,7 @@
 // (the device) answers the same path through `handleFromFrame`.
 
 import { host } from '../../host'
+import { sessionReply } from '../../host/session'
 import { BrandError, type BuildAnswer, type ClanRef, type FileRef, type Identified, type JobView, type Ports } from './brandFlow'
 import { unwrap, type Envelope } from './proxyReply'
 
@@ -35,8 +36,9 @@ async function listClans(clientId: string): Promise<ClanRef[]> {
 /** The workspace the host's routes name (`/api/t/{tenant}`): what the build job writes into. */
 let workspaceOnce: Promise<string> | null = null
 function workspace(): Promise<string> {
-  workspaceOnce ??= fetch('/api/session', { credentials: 'same-origin' }).then(async r => {
-    const t = r.ok ? ((await r.json()) as { tenant?: unknown }).tenant : null
+  // The page's one /api/session answer (host/session.ts).
+  workspaceOnce ??= sessionReply().then(r => {
+    const t = r.ok ? (r.body as { tenant?: unknown } | null | undefined)?.tenant : null
     if (typeof t !== 'string' || !t) throw new BrandError('host_unavailable', 'no workspace')
     return t
   })

@@ -77,6 +77,7 @@ ACTION_MAP: dict = {
     "layout_repeat": {"rungs": ("switch_layout",)},
     "line_length": {"rungs": ("switch_layout",)},
     "mostly_empty": {"rungs": ("switch_layout", "left_for_person")},
+    "mock_text_overflow": {"rungs": ("shorten", "switch_layout", "left_for_person")},
     "one_corner": {"rungs": ("switch_layout", "left_for_person")},
     "title_drift": {"rungs": ("engine_fault",)},
     "image_style_mixed": {"rungs": _CONTENT},
@@ -92,7 +93,7 @@ for _c in spec.ISSUE_CHECKS:   # content and evidence checks: a fact, a source, 
         ACTION_MAP[_c] = {"rungs": _CONTENT}
 #: The sentences a person reads, never a model's (the report's fixed table).
 SENTENCES = {
-    "text_overflow": "the text ran past its box", "slot_limit": "the text did not fit its slot", "word_budget": "the slide held more words than its budget",
+    "text_overflow": "the text ran past its box", "mock_text_overflow": "text inside a mock-up ran out of its frame", "slot_limit": "the text did not fit its slot", "word_budget": "the slide held more words than its budget",
     "text_overlap": "two pieces of text overlapped", "text_collision": "text ran out of its box into other text",
     "word_break": "a large word broke across two lines", "off_slide": "something ran off the slide", "margin": "text sat too close to the edge",
     "min_font": "the type was under the readable floor", "contrast": "the text was hard to read against its background",
@@ -101,8 +102,11 @@ SENTENCES = {
     "image_rights": "a picture has no clear rights", "image_missing": "a picture is missing",
     "needs_human": "the slide still says more than one thing: shorten the line or split the slide",
 }
-#: Content findings K4 watches: every validator finding except these (the word budget and the slot checks move with a layout).
-K4_SKIP = ("word_budget",)
+#: Content findings K4 watches: every validator finding except these (the word budget, the lean checks and the slot checks move with a
+#: layout or a shortening: a round that fixes a lean finding must not read as hiding one).
+K4_SKIP = ("word_budget", "lean_words", "paragraph", "title_words")
+#: The lean checks (owner decision 10): on one slide, a fit issue of the same severity is taken before them (select).
+LEAN_CHECKS = ("lean_words", "paragraph", "title_words")
 #: Checklist items the loop's gate treats differently from checklist.json: the run's cost and time, and the words hash (K3 covers the words),
 #: always differ between rounds; a layout swap is the obvious way to break the layout items, so they gate here.
 REPAIR_TIERS_OVERRIDE = {"m_usd": "advisory", "m_seconds": "advisory", "w_words_sha": "advisory", "l_repeat_max2": "gate", "l_variety": "gate"}
@@ -133,6 +137,10 @@ def approval_id(base_deck: dict) -> str:
     rows = sorted((sid, fid, text) for sid in base_deck["order"] for bi in range(len(base_deck["slides"][sid]["blocks"]))
                   for fid, text, _ in eligible_fields(base_deck["slides"][sid], bi))
     return "apv_" + sha(rows)
+
+
+#: The skipped shorten's reason when the run's cap (run_cap) stops it. It can reach the page's notices, so it names no setting.
+RUN_CAP_WHY = "the deck reached its spending limit"
 
 
 def run_cap() -> float:
@@ -171,8 +179,8 @@ def eligible_fields(s: dict, bi: int, moved_items: frozenset = frozenset()) -> l
     ``stages.JUDGED`` a block or item with refs is an evidence carrier and stays on screen (it never reaches a request). These rules are
     code here, not words in the prompt."""
     b = s["blocks"][bi]
-    if b["kind"] not in ("text", "small", "callout", "card", "bullets", "kv") or b.get("human") or b.get("internal") or b.get("basis") == "sourced":
-        return []
+    if b["kind"] not in ("text", "small", "callout", "card", "bullets", "kv") or b.get("human") or b.get("internal") or b.get("basis") == "sourced" or b.get("person"):
+        return []   # a person's own words (slide_edit's ``person`` stamp) stay as written
     if b.get("refs"):
         return []
     out = []
@@ -181,7 +189,7 @@ def eligible_fields(s: dict, bi: int, moved_items: frozenset = frozenset()) -> l
             if ii in moved_items:
                 continue
             if isinstance(it, dict):
-                if it.get("human") or it.get("refs") or it.get("basis") == "sourced" or not str(it.get("text", "")).strip():
+                if it.get("human") or it.get("person") or it.get("refs") or it.get("basis") == "sourced" or not str(it.get("text", "")).strip():
                     continue
                 out.append((f"{bi}.{ii}", str(it["text"]), False))
             elif isinstance(it, list) and len(it) == 2 and b["kind"] == "kv":
@@ -483,7 +491,8 @@ def select(m: dict, policy: dict, deck_order: list, state: dict, pinned: set) ->
         if i["slide"] != I.DECK_KEY and i["slide"] not in pres:
             continue
         cand.append(i)
-    cand.sort(key=lambda i: (SEV_RANK[i["severity"]], deck_order.index(i["slide"]) if i["slide"] in deck_order else 10 ** 6, i["check"], i["id"]))
+    cand.sort(key=lambda i: (SEV_RANK[i["severity"]], deck_order.index(i["slide"]) if i["slide"] in deck_order else 10 ** 6, i["check"] in LEAN_CHECKS,
+                             i["check"], i["id"]))   # a slide's fit issue before its lean one of the same severity: it holds the round's one action
     out, seen = [], set()
     for i in cand:
         if i["slide"] in seen:
@@ -589,6 +598,10 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "this density or slide type keeps its points on the slide"
         if _evidence_slide(s):
             return False, "its evidence stays on screen"
+        if issue.get("check") in LEAN_CHECKS and env["density"] == "lean":
+            # package 33: at lean the plan's density step already moved every point it may to the notes, up to this same cap, so a notes
+            # round would change nothing and spend one of the loop's two rounds: the ladder goes on to the layout and the shortening
+            return False, "the plan already moved every point it may to the notes at this density"
         return True, ""
     if rung in ("add_scrim", "crop_image"):
         return (bool(_image_slot(s, issue)), "no picture on the slide")
@@ -727,7 +740,7 @@ def get_reply(ctx: dict, n: int, request: list, skipped: list) -> tuple:
         left_run = ctx["run_cap"] - ctx["spent"]() - ctx["usd"][0]
         card.update(policy_left=round(left_policy, 4), run_left=round(left_run, 4))
         if card["usd_upper"] > left_policy or card["usd_upper"] > left_run:
-            why = "the estimated cost would pass the deck's cap" if card["usd_upper"] > left_policy else "the estimated cost would pass the run's cap (NAPKIN_DECK_MAX_USD)"
+            why = "the estimated cost would pass the deck's cap" if card["usd_upper"] > left_policy else RUN_CAP_WHY   # plain words: the reason can reach the notices
             skipped.append({"slide": None, "slot": None, "rung": "shorten", "why": why})
             row["why"] = why
             return None, row

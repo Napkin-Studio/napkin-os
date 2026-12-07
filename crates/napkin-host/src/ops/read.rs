@@ -546,9 +546,8 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     let raw_data = yaml_to_json("shared/data.yaml");
     let production = production_upstream(&raw_data);
     let territories = territories_upstream(&raw_data);
-    let carried = (doc.app_id() == Some(TERRITORIES_APP))
-        .then(|| carried_upstream(&raw_data))
-        .flatten();
+    let carries = carries_upstream(doc.app_id());
+    let carried = carries.then(|| carried_upstream(&raw_data)).flatten();
     let deck = m.app.as_ref().is_some_and(|a| a.app_id == DECK_MAKER_APP);
     let brief = if deck {
         brief_upstream(&raw_data)
@@ -560,9 +559,7 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     } else {
         None
     };
-    let brand_clan_ctx = (doc.app_id() == Some(TERRITORIES_APP))
-        .then(|| brand_clan(clan, &raw_data))
-        .flatten();
+    let brand_clan_ctx = carries.then(|| brand_clan(clan, &raw_data)).flatten();
     let mut context = serde_json::json!({
         "document_type": m.document_type,
         "app": m.app.as_ref().map(|a| serde_json::json!({ "name": a.name, "app_id": a.app_id, "version": a.version })),
@@ -588,16 +585,17 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     if let Some(p) = production {
         context["production_upstream"] = p;
     }
-    // A deck spun off from a Territories document is sent that document whole
-    // (its routes, worlds, lines, checks, pictures by link), beside the
-    // index: its sent routes are the deck's territories and the build cannot
-    // read them from the index (territories-spinoff-out-deck).
+    // A deck spun off from an Ideation board (or a Territories document made
+    // before that tool was removed) is sent that document whole (its routes,
+    // worlds, lines, checks, pictures by link), beside the index: its sent
+    // routes are the deck's territories and the build cannot read them from
+    // the index (territories-spinoff-out-deck).
     if let Some(t) = territories {
         context["territories_upstream"] = t;
     }
-    // A Territories document reads the brief and research it was made from
-    // (the engine's input, and the exports): they travel whole beside the
-    // index, or its run finds no brief (territories-live-walk).
+    // An Ideation document reads the brief and research it was
+    // made from (the engine's input, and the exports): they travel whole
+    // beside the index, or its run finds no brief (territories-live-walk).
     if let Some(c) = carried {
         context["carried_upstream"] = c;
     }
@@ -647,11 +645,21 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     context
 }
 
-/// The app id of Territories documents (`make_territories`).
-pub const TERRITORIES_APP: &str = "ie.napkin.territories";
+/// The app id of Ideation documents (`make_ideation`, `docs/contracts/ideation.md`), which carry the brief and
+/// research they were made from, and wear the client's Brand Clan.
+pub const IDEATION_APP: &str = "ie.napkin.ideation";
+
+/// The apps whose documents are sent the brief and research they carry whole (`carried_upstream`) and the Brand
+/// Clan they hold (`brand_clan`): Ideation (Territories was one too until it was removed, features/territories-removal.clan).
+pub const CARRIES_UPSTREAM_APPS: &[&str] = &[IDEATION_APP];
+
+/// Whether a document of `app_id` is one of [`CARRIES_UPSTREAM_APPS`].
+fn carries_upstream(app_id: Option<&str>) -> bool {
+    app_id.is_some_and(|id| CARRIES_UPSTREAM_APPS.contains(&id))
+}
 
 /// `{<id>: frozen copy}` of every entry of `data.upstream` that is a brief or
-/// research (not a kit, not a Production project): what a Territories
+/// research (not a kit, not a Production project): what an Ideation
 /// document's engine reads. `None` when the document carries none.
 fn carried_upstream(data: &Value) -> Option<Value> {
     let up = data.get(UPSTREAM_KEY)?.as_object()?;
@@ -717,8 +725,9 @@ fn brief_upstream(data: &Value) -> Option<Value> {
 /// The most logo bytes a Brand Clan carries to the deck engine in one
 /// context (base64 adds a third): its logos are small pictures.
 const BRAND_LOGOS_MAX: usize = 4 * 1024 * 1024;
+const BRAND_EXAMPLES_MAX: usize = 24 * 1024 * 1024;
 
-/// `{id, version, data, logos}` of the Brand Clan the document wears (its
+/// `{id, version, data, logos, examples}` of the Brand Clan the document wears (its
 /// `lineage.attached[]` entry of app `ie.napkin.brand`, and the frozen copy
 /// at `data.upstream.<id>`), for a Deck's build. `logos` maps each logo
 /// file the host copied in on attach or Update
@@ -737,14 +746,15 @@ fn brand_upstream(clan: &ClanFile, data: &Value) -> Option<Value> {
         return None;
     }
     let mut logos = serde_json::Map::new();
-    let mut total = 0usize;
-    let assets = copy
+    let mut examples = serde_json::Map::new();
+    let logos_assets = copy
         .get("visual")
         .and_then(|v| v.get("logos"))
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    for l in assets {
+    let mut logo_total = 0usize;
+    for l in logos_assets {
         let Some(asset) = l.get("asset").and_then(Value::as_str) else {
             continue;
         };
@@ -752,8 +762,8 @@ fn brand_upstream(clan: &ClanFile, data: &Value) -> Option<Value> {
         let Ok(bytes) = clan.read_entry(&entry) else {
             continue;
         };
-        total += bytes.len();
-        if total > BRAND_LOGOS_MAX {
+        logo_total += bytes.len();
+        if logo_total > BRAND_LOGOS_MAX {
             break;
         }
         logos.insert(
@@ -761,7 +771,146 @@ fn brand_upstream(clan: &ClanFile, data: &Value) -> Option<Value> {
             Value::from(base64::engine::general_purpose::STANDARD.encode(&bytes)),
         );
     }
-    Some(json!({ "id": id, "version": att.version, "data": copy, "logos": logos }))
+    let example_assets = copy
+        .get("imagery")
+        .and_then(|v| v.get("examples"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut example_total = 0usize;
+    for item in example_assets {
+        let Some(asset) = item.get("asset").and_then(Value::as_str) else {
+            continue;
+        };
+        let entry = crate::library::brand_logo_entry(id, asset);
+        let Ok(bytes) = clan.read_entry(&entry) else {
+            continue;
+        };
+        example_total += bytes.len();
+        if example_total > BRAND_EXAMPLES_MAX {
+            break;
+        }
+        examples.insert(
+            entry,
+            Value::from(base64::engine::general_purpose::STANDARD.encode(&bytes)),
+        );
+    }
+    Some(
+        json!({ "id": id, "version": att.version, "data": copy, "logos": logos, "examples": examples }),
+    )
+}
+
+/// The task a Deck's attached files travel with ([`attach_deck_documents`]):
+/// the one that reads `inputs.documents` (middleware-api §12).
+pub const DECK_BUILD_TASK: &str = "build_deck";
+/// The most bytes one attached file sends to a Deck's build, and all of them
+/// together (base64 adds a third). With a Brand Clan's 4 + 24 MB of logos and
+/// examples, the worst case stays under the middleware's 64 MiB body.
+pub const DECK_DOC_MAX_BYTES: usize = 10 * 1024 * 1024;
+pub const DECK_DOCS_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// The most attached files one build reads (the engine takes no more).
+pub const DECK_DOCS_MAX: usize = 20;
+/// The most characters of a file's host-extracted text sent in place of an
+/// oversized file (the deck engine's own cap on a document's text).
+const DECK_DOC_TEXT_MAX: usize = 120_000;
+
+/// For a Deck Maker document's `build_deck` request, put the files the person
+/// attached (`inputs.documents`) beside the context as `attached_documents`,
+/// so the engine reads a PDF, Word, PowerPoint, spreadsheet, email or picture
+/// as a source. Each entry is one of:
+///
+/// - `{name, data}`: the file's bytes in base64, as uploaded (`human/assets/<name>`);
+/// - `{name, text, why}`: a file over the size caps whose text the host
+///   extracted on upload (`human/assets/.extracted/<name>.txt`): its words only;
+/// - `{name, skipped}`: not sent, with the reason a person reads.
+///
+/// An entry whose words the page kept (`text`, package 58) goes as the page
+/// sent it and is not listed. Only this task gets the bytes: a poll
+/// (`job_status`) or any other task does not, nor any other app.
+pub fn attach_deck_documents(
+    doc: &Document,
+    blobs: Option<&dyn BlobStore>,
+    payload: &Value,
+    context: &mut Value,
+) {
+    let deck = doc.app_id() == Some(DECK_MAKER_APP);
+    if !deck || payload.get("task").and_then(Value::as_str) != Some(DECK_BUILD_TASK) {
+        return;
+    }
+    if let Some(list) = deck_documents(doc, blobs) {
+        context["attached_documents"] = list;
+    }
+}
+
+/// The `attached_documents` list of [`attach_deck_documents`]; `None` when no
+/// attached file needs its bytes sent.
+fn deck_documents(doc: &Document, blobs: Option<&dyn BlobStore>) -> Option<Value> {
+    use base64::Engine as _;
+    let data = data_json(doc);
+    let entries = data
+        .get("inputs")
+        .and_then(|i| i.get("documents"))
+        .and_then(Value::as_array)?;
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut total = 0usize;
+    for e in entries {
+        let (name, kept) = match e {
+            Value::String(s) => (s.trim().to_string(), false),
+            Value::Object(o) => (
+                o.get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_string(),
+                o.get("text")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| !t.trim().is_empty()),
+            ),
+            _ => continue,
+        };
+        if name.is_empty() || kept || !seen.insert(name.clone()) {
+            continue;
+        }
+        if out.len() >= DECK_DOCS_MAX {
+            out.push(json!({ "name": name, "skipped": format!("a deck reads at most {DECK_DOCS_MAX} attached files") }));
+            continue;
+        }
+        let Some(bytes) = asset_bytes(doc, blobs, "human/assets/", &name, "") else {
+            out.push(json!({ "name": name, "skipped": "the file is not in this document any more: attach it again" }));
+            continue;
+        };
+        let mb = |n: usize| n / (1024 * 1024);
+        let over = if bytes.len() > DECK_DOC_MAX_BYTES {
+            Some(format!("it is over {} MB", mb(DECK_DOC_MAX_BYTES)))
+        } else if total + bytes.len() > DECK_DOCS_MAX_BYTES {
+            Some(format!(
+                "the attached files together are over {} MB",
+                mb(DECK_DOCS_MAX_BYTES)
+            ))
+        } else {
+            None
+        };
+        match over {
+            None => {
+                total += bytes.len();
+                out.push(json!({
+                    "name": name,
+                    "data": base64::engine::general_purpose::STANDARD.encode(&bytes),
+                }));
+            }
+            Some(why) => {
+                let text = asset_bytes(doc, blobs, "human/assets/.extracted/", &name, ".txt")
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .filter(|t| !t.trim().is_empty() && t.chars().count() <= DECK_DOC_TEXT_MAX);
+                out.push(match text {
+                    Some(t) => json!({ "name": name, "text": t, "why": format!("{why}, so only its words are read") }),
+                    None => json!({ "name": name, "skipped": format!("{why}: attach a smaller copy, or paste what matters into the prompt") }),
+                });
+            }
+        }
+    }
+    (!out.is_empty()).then_some(Value::Array(out))
 }
 
 /// `{document_id, version, title, data}` of the Brand Clan a document holds:
@@ -813,9 +962,10 @@ fn production_upstream(data: &Value) -> Option<Value> {
     Some(json!({ "id": id, "data": whole }))
 }
 
-/// `{id, data}` of the first entry of `data.upstream` that is a Territories
-/// document (routes, the greenlit list and the crew: the contract's required
-/// members, `docs/contracts/territories.md`): the document whole, for the
+/// `{id, data}` of the first entry of `data.upstream` that is a document of
+/// Territories' shape (routes, the greenlit list and the crew: an Ideation
+/// board, `docs/contracts/ideation.md`, or a Territories document made before
+/// that tool was removed): the document whole, for the
 /// Deck's build. The brief and research it was made from sit beside it in
 /// `data.upstream` (the spin-off hoisted them), where the index lists them; they
 /// are not repeated here. `None` when the document carries no such entry.
@@ -1722,16 +1872,15 @@ mod tests {
     }
 
     #[test]
-    fn a_territories_document_gets_its_carried_brief_whole_and_others_get_none() {
-        let data = "upstream:\n  doc-brief:\n    background: Sales are flat.\n    insight: Real beats shiny.\n  doc-kit:\n    kit: {version: 1}\n    colours: [red]\nterritories: []\n";
+    fn an_ideation_document_gets_its_carried_brief_and_research_whole_and_others_get_none() {
+        let data = "upstream:\n  doc-brief:\n    background: Sales are flat.\n    insight: Real beats shiny.\n  doc-research:\n    question: Who travels by rail?\n  doc-kit:\n    kit: {version: 1}\n    colours: [red]\nterritories: []\nboard: {ideas: {}, themes: {}, people: {}}\n";
         let t = open(&doc(
-            "Territories",
-            app("Territories", TERRITORIES_APP, None),
+            "Ideation",
+            app("Ideation", IDEATION_APP, None),
             None,
             &[("shared/data.yaml", data.as_bytes(), None)],
         ));
         let ctx = clan_context_for_agent(&t);
-        // the index is all `data.upstream` holds; the brief itself rides beside it
         assert!(ctx["data"]["upstream"]["doc-brief"]
             .get("background")
             .is_none());
@@ -1739,10 +1888,19 @@ mod tests {
             ctx["carried_upstream"]["doc-brief"]["background"],
             "Sales are flat."
         );
+        assert_eq!(
+            ctx["carried_upstream"]["doc-research"]["question"],
+            "Who travels by rail?"
+        );
         assert!(ctx["carried_upstream"].get("doc-kit").is_none());
         assert!(clan_context_for_agent(&brief())
             .get("carried_upstream")
             .is_none());
+        assert_eq!(CARRIES_UPSTREAM_APPS, &[IDEATION_APP]);
+        assert!(carries_upstream(Some(IDEATION_APP)));
+        // Territories was removed (features/territories-removal.clan): its documents are in Trash, never sent anything
+        assert!(!carries_upstream(Some("ie.napkin.territories")));
+        assert!(!carries_upstream(Some(DECK_MAKER_APP)) && !carries_upstream(None));
     }
 
     #[test]
@@ -1855,6 +2013,141 @@ mod tests {
                 "half": { "territories": [], "crew": [] } } })
             ),
             None
+        );
+    }
+
+    /// A Deck with a PDF, a Word file, an oversized PowerPoint (its words were
+    /// extracted on upload), a file no longer held, and a text file whose words
+    /// the page kept (package 58).
+    fn deck_with_files(big: usize) -> Document {
+        let data = "inputs:\n  prompt: { text: Pitch for Zestcrate }\n  documents:\n    - { name: rate-card.pdf }\n    - name: brief.docx\n    - { name: board.pptx }\n    - { name: gone.pdf }\n    - { name: notes.txt, text: Kept words }\n    - { name: rate-card.pdf }\n";
+        let pdf = b"%PDF-1.4 invented".to_vec();
+        let docx = b"PK\x03\x04 invented".to_vec();
+        let pptx = vec![b'x'; big];
+        let clan = doc(
+            "Zestcrate deck",
+            app("Deck Maker", DECK_MAKER_APP, None),
+            None,
+            &[
+                ("shared/data.yaml", data.as_bytes(), None),
+                ("human/assets/rate-card.pdf", &pdf, None),
+                ("human/assets/brief.docx", &docx, None),
+                ("human/assets/board.pptx", &pptx, None),
+                (
+                    "human/assets/.extracted/board.pptx.txt",
+                    b"Slide one words",
+                    None,
+                ),
+                ("human/assets/notes.txt", b"Kept words", None),
+            ],
+        );
+        open(&clan)
+    }
+
+    #[test]
+    fn a_decks_build_carries_the_bytes_of_its_attached_files() {
+        use base64::Engine as _;
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let deck = deck_with_files(DECK_DOC_MAX_BYTES + 1);
+        let mut ctx = clan_context_for_agent(&deck);
+        assert!(
+            ctx.get("attached_documents").is_none(),
+            "not on the plain context"
+        );
+        attach_deck_documents(
+            &deck,
+            None,
+            &json!({ "task": "build_deck", "input": {} }),
+            &mut ctx,
+        );
+        let got = ctx["attached_documents"]
+            .as_array()
+            .expect("a list")
+            .clone();
+        let names: Vec<&str> = got.iter().map(|e| e["name"].as_str().unwrap()).collect();
+        assert_eq!(
+            names,
+            ["rate-card.pdf", "brief.docx", "board.pptx", "gone.pdf"],
+            "the kept text file and the repeat are not sent"
+        );
+        assert_eq!(got[0]["data"], b64(b"%PDF-1.4 invented"));
+        assert_eq!(got[1]["data"], b64(b"PK\x03\x04 invented"));
+        assert_eq!(
+            got[2]["text"], "Slide one words",
+            "over the cap: its extracted words only"
+        );
+        assert_eq!(
+            got[2]["why"],
+            "it is over 10 MB, so only its words are read"
+        );
+        assert!(got[2].get("data").is_none());
+        assert_eq!(
+            got[3]["skipped"],
+            "the file is not in this document any more: attach it again"
+        );
+    }
+
+    #[test]
+    fn attached_files_go_only_with_a_decks_build() {
+        let deck = deck_with_files(10);
+        for task in ["job_status", "fetch_deck_file", "attach_production"] {
+            let mut ctx = json!({});
+            attach_deck_documents(&deck, None, &json!({ "task": task }), &mut ctx);
+            assert_eq!(ctx, json!({}), "{task} carries no file bytes");
+        }
+        // Another app holding the same files sends none.
+        let other = doc(
+            "Brief",
+            app("Brief Maker", BRIEF_APP, None),
+            None,
+            &[
+                (
+                    "shared/data.yaml",
+                    b"inputs:\n  documents: [{ name: a.pdf }]\n",
+                    None,
+                ),
+                ("human/assets/a.pdf", b"%PDF", None),
+            ],
+        );
+        let mut ctx = json!({});
+        attach_deck_documents(
+            &open(&other),
+            None,
+            &json!({ "task": "build_deck" }),
+            &mut ctx,
+        );
+        assert_eq!(ctx, json!({}));
+    }
+
+    #[test]
+    fn a_file_past_the_total_cap_is_skipped_with_its_reason() {
+        let big = vec![b'p'; DECK_DOC_MAX_BYTES];
+        let clan = doc(
+            "Deck",
+            app("Deck Maker", DECK_MAKER_APP, None),
+            None,
+            &[
+                (
+                    "shared/data.yaml",
+                    b"inputs:\n  documents: [{ name: a.pdf }, { name: b.pdf }]\n",
+                    None,
+                ),
+                ("human/assets/a.pdf", &big, None),
+                ("human/assets/b.pdf", &big, None),
+            ],
+        );
+        let mut ctx = json!({});
+        attach_deck_documents(
+            &open(&clan),
+            None,
+            &json!({ "task": "build_deck" }),
+            &mut ctx,
+        );
+        let got = ctx["attached_documents"].as_array().unwrap();
+        assert!(got[0]["data"].is_string(), "the first fits");
+        assert_eq!(
+            got[1]["skipped"],
+            "the attached files together are over 16 MB: attach a smaller copy, or paste what matters into the prompt"
         );
     }
 }

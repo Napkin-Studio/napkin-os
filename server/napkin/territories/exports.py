@@ -1,6 +1,6 @@
-"""What a person downloads from Territories (feature territories-exports): the board, a one-pager per route, the JSON.
+"""What a person downloads from Ideation (built for Territories, feature territories-exports): the board, a one-pager per route, the JSON.
 
-The files are made here and handed over by ``fetch_territories_file@1`` (``delivery.register_file`` / ``register_family``). The two documents are
+The files are made here and handed over by ``fetch_ideation_file@1`` (``delivery.register_file`` / ``register_family``). The two documents are
 HTML, not PDF: the app gives that HTML to the host's export (``clan.exportDoc('pdf', ...)``), and napkin-web prints it with Chromium, as it prints
 a Brief or the Deck. So this module adds no renderer and no native dependency, and the person gets the file through the host's own download
 path, never a blob link inside the app's sandboxed frame (which has no ``allow-downloads``). The JSON goes the same way (``exportDoc('json', ...)``).
@@ -24,6 +24,7 @@ import json
 import re
 from datetime import datetime
 
+from .. import marks
 from . import delivery
 
 BOARD = "territories-board.html"
@@ -227,7 +228,7 @@ def _upstream(data: dict) -> tuple[dict | None, dict, dict, str]:
             continue
         is_brief = any(text(src.get(k)) for k in ("single_minded_proposition", "objectives", "audience", "insight", "background"))
         if is_brief and brief is None:
-            brief = src
+            brief = marks.without_internal(src)   # Internal only parts are not cited on a route's page
         elif not is_brief and not rdoc:
             rdoc = src
     own, proj = _obj(rdoc.get("projection")), _obj(data.get("projection"))

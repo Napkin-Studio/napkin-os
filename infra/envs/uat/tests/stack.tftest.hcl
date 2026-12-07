@@ -68,8 +68,29 @@ run "plans_with_two_agencies" {
     error_message = "card = after credits, burn = before credits"
   }
   assert {
-    condition     = module.services.web_environment["NAPKIN_AUTH"] == "roster" && module.services.web_environment["NAPKIN_AUTH_ROSTER"] == "/srv/napkin/accounts.tsv" && !contains(keys(module.services.web_environment), "NAPKIN_COGNITO_CLIENT_ID")
-    error_message = "uat signs in from the roster, with no password (features/no-password-sign-in.clan)"
+    condition     = module.services.web_environment["NAPKIN_AUTH"] == "cognito" && contains(keys(module.services.web_environment), "NAPKIN_COGNITO_CLIENT_ID")
+    error_message = "uat signs in with a password from the user pool (features/uat-password-sign-in.clan)"
+  }
+  assert {
+    condition     = module.services.web_environment["NAPKIN_AUTH_ROSTER"] == "/srv/napkin/accounts.tsv"
+    error_message = "uat keeps the People list as the gate, seeded from the image's roster"
+  }
+  assert {
+    condition     = module.identity.temporary_password_validity_days == 90
+    error_message = "uat's temporary passwords (and so the blank-password claims) stay good for 90 days"
+  }
+  # The claim secret's ARN is known only after apply (a mocked resource), so these
+  # read what the plan knows (no override_during: CI runs Terraform 1.10): the
+  # secret's name in the task, and that the role may read as many secrets as the
+  # tasks name. Its value and grant are pinned with known ARNs in
+  # infra/modules/services/tests/people_list.tftest.hcl.
+  assert {
+    condition     = contains(keys(module.services.web_secrets), "NAPKIN_CLAIM_SECRET")
+    error_message = "napkin-web reads the claim secret the identity module makes"
+  }
+  assert {
+    condition     = length(module.services.execution_secret_arns) == length(module.services.web_secrets) + length(module.services.middleware_secret_arns) + length(module.services.deck_secret_arns)
+    error_message = "the execution role may read every task secret, the claim secret included"
   }
   assert {
     condition     = lookup(module.services.web_environment, "NAPKIN_DOGFOOD", "") == "1"
@@ -166,12 +187,16 @@ run "uat_keeps_the_territories_store_on_efs" {
   }
 }
 
-run "uat_territory_pictures_stay_off_and_use_no_middleware_runway_secret" {
+run "uat_ideation_pictures_can_be_turned_off_with_no_middleware_runway_secret" {
   command = plan
+
+  variables {
+    territory_images = false
+  }
 
   assert {
     condition     = !contains(keys(module.services.middleware_environment), "NAPKIN_TERRITORY_IMAGES") && !contains(keys(module.services.middleware_secret_arns), "RUNWAYML_API_SECRET")
-    error_message = "Territories stays off and the Runway key is not added to the middleware"
+    error_message = "territory_images=false turns Make pictures off and the Runway key is not added to the middleware"
   }
   assert {
     condition     = length(data.aws_secretsmanager_secret.runway) == 1 && module.services.deck_secret_arns["RUNWAYML_API_SECRET"] == data.aws_secretsmanager_secret.runway[0].arn
@@ -179,16 +204,12 @@ run "uat_territory_pictures_stay_off_and_use_no_middleware_runway_secret" {
   }
 }
 
-run "uat_territories_pictures_on_use_the_relays_runway_key" {
+run "uat_ideation_pictures_are_on_by_default_and_use_the_relays_runway_key" {
   command = plan
-
-  variables {
-    territory_images = true
-  }
 
   assert {
     condition     = module.services.middleware_environment["NAPKIN_TERRITORY_IMAGES"] == "1" && module.services.middleware_environment["NAPKIN_TERRITORY_IMAGES_MAX_USD"] == "2.00"
-    error_message = "pictures on, USD 2.00 per document (owner, 2026-11-26)"
+    error_message = "Make pictures on, USD 2.00 per document (owner, 2026-11-26 and 2026-12-06)"
   }
   assert {
     condition     = !contains(keys(module.services.middleware_environment), "VISUALS_CLIENT_TO_RUNWAY")

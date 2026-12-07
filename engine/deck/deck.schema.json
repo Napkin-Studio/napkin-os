@@ -265,6 +265,143 @@
       }
      }
     },
+    "slide_edits": {
+     "type": "object",
+     "$comment": "package 64 (slide_edit.apply, run_deck._apply_slide_edits): which review.edits entries this build applied, left to slide_level (theirs) or skipped, by id. The page shows a skipped entry as not applied (never its words on the slide) and hashes the next edit of that part from deck.json. A quiet skip needs nothing (an undo of an entry that was not applied; a stale line edit a later Make this slide again replaced) and is no Needs-you line.",
+     "properties": {
+      "applied": {"type": "array", "items": {"type": "string"}},
+      "theirs": {"type": "array", "items": {"type": "string"}},
+      "skipped": {"type": "array", "items": {"type": "object", "required": ["id", "why"], "properties": {"id": {"type": "string"}, "part": {"type": ["string", "null"]}, "why": {"type": "string"}, "quiet": {"type": "boolean"}}}}
+     }
+    },
+    "needs_you": {
+     "type": "array",
+     "$comment": "the reserve rule (spec.RESERVE): what still needs a person, as data the Deck page lists, never a slide in the client's file (pitch_ready.add_needs). kind: cover, slide, figure_removed, requirement, held, message_unplaced, figure_check, criterion, open_point, check",
+     "items": {
+      "type": "object",
+      "required": [
+       "kind",
+       "text"
+      ],
+      "properties": {
+       "kind": {
+        "enum": [
+         "cover",
+         "slide",
+         "figure_removed",
+         "requirement",
+         "held",
+         "message_unplaced",
+         "figure_check",
+         "criterion",
+         "open_point",
+         "check"
+        ]
+       },
+       "text": {
+        "type": "string"
+       },
+       "slide": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "requirement_coverage": {
+     "type": "object",
+     "$comment": "the reserve rule: each requirement against the presented story (assemble.requirement_coverage; run_deck writes it as coverage.json). table: the coverage table was built (a tender, or asked for by table_id with --add-slide)",
+     "properties": {
+      "table_id": {
+       "type": "string"
+      },
+      "table": {
+       "type": "boolean"
+      },
+      "rows": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "id",
+         "status"
+        ],
+        "properties": {
+         "status": {
+          "enum": [
+           "answered",
+           "rule",
+           "held",
+           "unanswered"
+          ]
+         }
+        }
+       }
+      }
+     }
+    },
+    "present": {
+     "type": "object",
+     "required": [
+      "target",
+      "limit"
+     ],
+     "$comment": "spec.RESERVE (owner 2026-12-05): the presented length of a pitch. target: spec.PRESENT_MAX (10), or the person's ask or own words; limit: the ceiling no build passes, spec.PRESENT_CEILING (15) or a lower limit the buyer, the brief, a document or a hard type states. why: set when the slides that cannot move hold the story past the target",
+     "properties": {
+      "target": {
+       "type": "integer"
+      },
+      "limit": {
+       "type": "integer"
+      },
+      "default": {
+       "type": "integer"
+      },
+      "ceiling": {
+       "type": "integer"
+      },
+      "source": {
+       "type": "string"
+      },
+      "limit_source": {
+       "type": "string"
+      },
+      "asked": {
+       "type": "integer"
+      },
+      "note": {
+       "type": "string"
+      },
+      "presented": {
+       "type": "integer"
+      },
+      "reserved": {
+       "type": "integer"
+      },
+      "why": {
+       "type": "string"
+      },
+      "added": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "id"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "type": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
     "weights": {
      "type": "object",
      "$comment": "the criterion weights the deck is judged on: the buyer's (source brief) or our default split, labelled 'default, not validated' (default_assumption)",
@@ -927,6 +1064,7 @@
          "picture_lowres",
          "text_on_image_contrast",
          "q_no_hole",
+         "mock_text_overflow",
          "layout_repeat",
          "title_drift",
          "line_length",
@@ -1424,9 +1562,84 @@
    "additionalProperties": {
     "$ref": "#/definitions/asset"
    }
+  },
+  "reserve": {
+   "type": "array",
+   "$comment": "spec.RESERVE: the slides a pitch holds as data rather than presents (the backup, and slides past the target); one is built into the deck on request (run_deck --add-slide <id>). The whole slide is kept, so its refs trace every number",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type",
+     "title",
+     "held",
+     "why",
+     "refs",
+     "slide"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^rv-[a-z_]+-[0-9a-f]{8}(-[0-9]+)?$"
+     },
+     "type": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "held": {
+      "enum": [
+       "over_cap",
+       "backup",
+       "to_supply",
+       "client_asks"
+      ]
+     },
+     "why": {
+      "type": "string"
+     },
+     "refs": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "requirements": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "place": {
+      "type": "integer"
+     },
+     "slide": {
+      "type": "object"
+     }
+    }
+   }
   }
  },
  "definitions": {
+  "person_stamp": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "edit",
+    "at"
+   ],
+   "properties": {
+    "edit": {
+     "type": "string",
+     "description": "The id of the review.edits entry that last changed these words."
+    },
+    "at": {
+     "type": "string"
+    }
+   },
+   "$comment": "Package 64 (slide_edit): the runner's stamp on a block or a list item (a dict item; a kv or table row stamps its block) whose words a person wrote or had rewritten on the built slide (review.edits). Not the human flag (a placeholder only a person can fill). lean_cap, the repair loop, less_text and the layout fit leave these words as written; validate still reads them (an unsourced number in them is a numbers_trace error)."
+  },
   "requirement": {
    "type": "object",
    "required": [
@@ -1538,6 +1751,9 @@
     },
     "human": {
      "type": "boolean"
+    },
+    "person": {
+     "$ref": "#/definitions/person_stamp"
     },
     "internal": {
      "type": "boolean",
@@ -2353,6 +2569,14 @@
     "pinned": {
      "type": "boolean",
      "description": "The runner's stamp of review.pinned.<slide id>: the trim, the red team's reorder and the repair loop leave the slide's words and place alone."
+    },
+    "title_person": {
+     "$ref": "#/definitions/person_stamp",
+     "description": "Package 64 (slide_edit): the title is the person's words, from review.edits."
+    },
+    "notes_person": {
+     "$ref": "#/definitions/person_stamp",
+     "description": "Packages 64 and 67 (slide_edit): the speaker notes are the person's words, from a review.edits entry on sNN.notes."
     }
    }
   },
@@ -2414,8 +2638,10 @@
         "upload",
         "brand",
         "generated",
-        "production"
-       ]
+        "production",
+        "panel"
+       ],
+       "description": "panel (package 47): a designed panel from the deck's look on a slot no picture could fill; no key, no run."
       },
       "key": {
        "type": "string",
@@ -2596,6 +2822,92 @@
       },
       "note": {
        "type": "string"
+      }
+     }
+    },
+    "versions": {
+     "type": "array",
+     "maxItems": 64,
+     "description": "deck-picture-controls: the slot's picture versions, oldest first, as Production keeps a picture's frames (version, parent, kind, asset, job_id, model, edits, picked_at). The current one is the latest picked; a proposal waits for Apply, Keep both or Discard. The full history and the files live in the engine's images cache (versions.json), so a rebuild keeps them; this is the copy the deck carries.",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "version",
+       "kind",
+       "asset"
+      ],
+      "properties": {
+       "version": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "parent": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "kind": {
+        "enum": [
+         "production",
+         "brand",
+         "generated",
+         "edited",
+         "original",
+         "upload"
+        ]
+       },
+       "asset": {
+        "type": "string",
+        "pattern": "^img_[0-9a-f]{12}$"
+       },
+       "job_id": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string"
+       },
+       "edits": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "op"
+         ],
+         "properties": {
+          "op": {
+           "type": "string"
+          },
+          "params": {
+           "type": "object"
+          }
+         }
+        }
+       },
+       "picked_at": {
+        "type": "string"
+       },
+       "proposal": {
+        "const": true
+       }
+      }
+     }
+    },
+    "removed": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "by",
+      "at"
+     ],
+     "description": "deck-picture-controls: a person removed the picture; the slide uses its text layout and nothing refills the slot until they pick a version.",
+     "properties": {
+      "by": {
+       "type": "string",
+       "minLength": 1
+      },
+      "at": {
+       "type": "string",
+       "minLength": 1
       }
      }
     },

@@ -246,8 +246,21 @@ export function needsReason(item: LibraryItem): string {
 }
 
 /** What a running or failed document is doing, in words (the run's own label; Failed when it says nothing). */
-export const runWords = (item: LibraryItem): string =>
-  item.run?.label || (item.run?.state === 'failed' ? 'Failed' : 'Running')
+export const runWords = (item: LibraryItem): string => {
+  const label = item.run?.label || (item.run?.state === 'failed' ? 'Failed' : 'Running')
+  return plainStage(label)
+}
+
+const STAGE_WORD: Record<string, string> = { extract: 'Reading', context: 'Planning', draft: 'Writing', judge: 'Checking' }
+
+/** A brief's own stage in agency words: "Working: context (1 of 4)" reads "Working: Planning, step 2 of 4"
+ *  (the run counts steps done, so 1 of 4 is the second step). Any other label is left as it is. */
+export function plainStage(label: string): string {
+  const m = /^Working: (extract|context|draft|judge) \((\d+) of (\d+)\)$/.exec(label)
+  if (!m) return label
+  const total = Number(m[3])
+  return `Working: ${STAGE_WORD[m[1]]}, step ${Math.min(Number(m[2]) + 1, total)} of ${total}`
+}
 
 /**
  * A running job as the bar's chip says it (the mock's "Working · step 1/3"):

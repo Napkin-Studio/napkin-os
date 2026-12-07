@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Territories' JSON file leaves through the host's export, as a Brief's PDF
+//! Ideation's JSON file (built for Territories) leaves through the host's export, as a Brief's PDF
 //! does (territories-exports): the app posts it to `clan://export` with
 //! `kind: "json"`, the host keeps it byte for byte (no legibility script, no
 //! rendering) and `finish_export` hands it over at the destination. An app's
@@ -22,7 +22,7 @@ fn a_json_export_is_kept_as_it_is_and_delivered_as_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let id = DocId::from(dir.path().join("t.clan"));
     let bytes = clan_sdk::create(clan_sdk::CreateOptions {
-        title: "Territories".into(),
+        title: "Ideation".into(),
         brief: "b".into(),
         document_type: None,
         no_render: false,

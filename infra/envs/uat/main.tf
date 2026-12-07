@@ -50,6 +50,11 @@ module "identity" {
   source      = "../../modules/identity"
   name        = local.name
   kms_key_arn = aws_kms_key.data.arn
+  # napkin-uat/web/claim-secret: people already on the People list sign in once
+  # with a blank password (features/uat-password-sign-in.clan); their derived
+  # temporary passwords stay good for 90 days (the module's default is 7)
+  claim_secret                     = true
+  temporary_password_validity_days = 90
 }
 
 module "network" {
@@ -274,11 +279,16 @@ module "services" {
   kms_key_arn                    = aws_kms_key.data.arn
   session_secret_arn             = module.identity.session_secret_arn
   cognito_client_id              = module.identity.client_id
-  # No passwords on UAT, as on staging: a user name and agency on the roster is enough
-  # (owner, 2026-10-05; features/no-password-sign-in.clan). Anyone who knows a
-  # roster name can sign in as that person; sign-ins are logged with their IP.
-  # The user pool stays, so `cognito` here undoes it.
-  web_auth = "roster"
+  # Passwords on UAT (features/uat-password-sign-in.clan): user@agency and a
+  # password from the user pool, with the People list kept as the gate (seeded
+  # once from the image's roster, /srv/napkin/accounts.tsv), so the People page
+  # and agency looks stay. People on the list when this was turned on sign in
+  # once with a blank password and choose their own (the claim secret). UAT is
+  # plain HTTP: throwaway passwords only. `roster` here undoes it (the
+  # People store is untouched, and roster mode accepts password-era cookies).
+  web_auth         = "cognito"
+  web_people_list  = true
+  claim_secret_arn = module.identity.claim_secret_arn
   # The dogfood build: everything consenting accounts do is recorded, bodies
   # included, until the dogfood ends and it is purged (owner, 2026-10-05;
   # features/dogfood-telemetry.clan). Kept as on staging so UAT tests what staging runs.
@@ -304,7 +314,8 @@ module "services" {
   deck_images_max_usd = var.deck_images_max_usd
   deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
-  territory_enabled = var.territory_enabled
+  territory_enabled      = var.territory_enabled
+  ideation_fable_project = var.ideation_fable_project
   middleware_env = merge({
     NAPKIN_RESEARCH_WEB = "tavily" # Tavily, Nova grounding when it fails (server/napkin/websearch.py)
     # Until the middleware takes its scope from the signed-in person's agency,
@@ -312,11 +323,12 @@ module "services" {
     NAPKIN_DEV_ORG      = "org/sandbox"
     NAPKIN_MODEL_ROUTES = "/srv/napkin/server/model-routes.json"
     # As the local stack runs it (napkin-os-wt/stack/start-integrate.sh)
-    NAPKIN_BRIEF_JUDGE        = "jev"
+    # Decided 2026-12-04 by blind tests; a person applies Terraform.
+    NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
     }, var.territory_images ? {
-    # Territories' pictures (features/territories-pictures-frames): Runway, from the middleware process, for the
-    # greenlit routes only, capped per document. Client material goes too (visuals.policy, 2026-11-26).
+    # Ideation's Make pictures (features/ideation-pictures; the engine is territory/frames.py): Runway, from the middleware
+    # process, for the greenlit campaigns only, capped per document. Client material goes too (visuals.policy, 2026-11-26).
     NAPKIN_TERRITORY_IMAGES         = "1"
     NAPKIN_TERRITORY_IMAGES_MAX_USD = "2.00"
   } : {})

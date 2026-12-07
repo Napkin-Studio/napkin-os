@@ -1,10 +1,17 @@
 [
  {
-  "check": "numbers_uncited",
-  "level": "warn",
-  "slide": "s01",
-  "message": "'2027' in \"Fernley Drinks Ltd (FICTIONAL, Cork sparkling iced tea brand): Fernley\" is in the inputs but cited by no ref on this slide",
-  "slide_no": 1
+  "check": "bare_claim",
+  "level": "error",
+  "slide": "s04",
+  "message": "claim with no source and no basis: \"No audience research was supplied, so this insight is a hypothesis to \"",
+  "slide_no": 4
+ },
+ {
+  "check": "bare_claim",
+  "level": "error",
+  "slide": "s05",
+  "message": "claim with no source and no basis: \"Further reasons to believe must come from the client. None were suppli\"",
+  "slide_no": 5
  },
  {
   "check": "word_budget",
@@ -33,6 +40,13 @@
   "slide": "s07",
   "message": "116 words on screen, budget 110 for measurement",
   "slide_no": 7
+ },
+ {
+  "check": "bare_claim",
+  "level": "error",
+  "slide": "s08",
+  "message": "claim with no source and no basis: \"The whole plan rests on an untested hypothesis that tea feels like a h\"",
+  "slide_no": 8
  },
  {
   "check": "internal_leak",

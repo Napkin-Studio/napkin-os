@@ -1,5 +1,5 @@
-"""Step 3 of Territories (feature territories-engine-develop): every route the person keeps is developed into a campaign world, tested against
-the brief, and ranked by a judge who does not know whose it is.
+"""Develop (feature territories-engine-develop, now Ideation's): every campaign built from a theme is developed into a campaign world, tested
+against the brief, and ranked by a judge who does not know whose it is.
 
     from territory import world
     doc, info = world.develop_ex(doc, llm, facts=facts, findings=findings)     # the stage: gates.drive({"develop": world.stage(llm, ...)})
@@ -26,7 +26,6 @@ What the model writes: a world's words and its look, three verdicts per route, a
   the whole result against the contract before it writes, and turns every failure into ``run.error`` in plain words.
 
 Dials move lines without a model: ``world.headlines`` holds the four corners, ``world.lines`` the rest, ``world.dial`` the natural position.
-Dev harness: ``python -m territory.world --doc data.json --facts f.json --findings fi.json [--live]``.
 """
 from __future__ import annotations
 
@@ -36,11 +35,12 @@ import os
 import random
 import re
 import threading
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import carried, compare, contract, gates, insights, ladder, routes
+from . import board, carried, contract, gates, insights, ladder, routes
 from .llm import prompt
 from .routes import NotReady, _Calls, _fit
 
@@ -406,6 +406,15 @@ def _json(ctx, o) -> str:
     return json.dumps(o, ensure_ascii=False, sort_keys=True)   # a Confidential part is sent like any other (2026-11-29)
 
 
+def _built_from(ctx, t: dict) -> dict | None:
+    """On a board (Ideation), what the route's campaign was built from (``board.built_from``: its theme's cards, the insights they come from or
+    rest on, the sources they cite), in words; None for a Territories route, whose context is the ticked insights and the sources in play."""
+    o = t.get("origin") or {}
+    if o.get("kind") != "board":
+        return None
+    return (getattr(ctx, "built_from", None) or {}).get(o.get("theme")) or None
+
+
 def _rules_view(rules: dict | None) -> dict | None:
     if not rules or not rules["ids"]:
         return None
@@ -419,6 +428,10 @@ def _world_user(ctx, batch: list[dict], everyone: list[dict], rules, redo: str |
            "routes": [_route_view(t, handles[t["id"]], lean_of(sorted(x["id"] for x in everyone).index(t["id"])) if t["id"] in {x["id"] for x in everyone} else None)
                       for t in batch],
            "the_whole_set": [{"name": t["name"], "thought": t["thought"]} for t in everyone]}
+    for v, t in zip(obj["routes"], batch):     # a board's route: what its campaign was built from (a Territories route: nothing added)
+        bf = _built_from(ctx, t)
+        if bf:
+            v["built_from"] = bf
     rv = _rules_view(rules)
     if rv:
         obj["category_rules"] = rv
@@ -510,6 +523,10 @@ def run_checks(llm, ctx, devs: list[dict]) -> dict[str, dict]:
     handles = {t["id"]: _handle(i) for i, t in enumerate(devs)}
     obj = {"brief": {k: v for k, v in _brief_of(ctx).items() if k.split(":")[1] in ("smp", "objectives", "audience", "mandatories", "competitor_context", "tone_world_assets", "desired_response")},
            "routes": [{"id": handles[t["id"]], "thought": t["thought"], **_words_of(t)} for t in devs]}
+    for v, t in zip(obj["routes"], devs):      # a board's route: the insights and cards its campaign was built from
+        bf = _built_from(ctx, t)
+        if bf:
+            v["built_from"] = {k: bf[k] for k in ("insights", "cards") if bf.get(k)}
     out, _ = llm("world_checks", prompt("world_checks"), _json(ctx, obj))
     by = {str(c.get("id")): c for c in (out or {}).get("checks") or [] if isinstance(c, dict)}
     return {t["id"]: by.get(handles[t["id"]]) or {} for t in devs}
@@ -522,14 +539,21 @@ def _letter(i: int) -> str:
 def _evidence_view(ctx, t: dict) -> list[str]:
     """What the route rests on, in the words of the research and the brief and without ids: the judge cannot weigh whether a tension is true from
     the route's own words alone."""
-    return [_fit(ctx.ix[c]["text"], 240) for c in t["evidence"] if c in ctx.ix][:5]
+    out = [_fit(ctx.ix[c]["text"], 240) for c in t["evidence"] if c in ctx.ix][:5]
+    bf = _built_from(ctx, t)                    # a board's route rests on its theme's insights too (Territories: unchanged)
+    return out + [_fit(x, 240) for x in bf["insights"] if _fit(x, 240) not in out][:3] if bf else out
+
+
+def _pack_seed(*parts) -> int:
+    """A shuffle seed from the ids, so the judge's letters differ per set of routes and the order tells nothing."""
+    return zlib.crc32(json.dumps(parts, sort_keys=True, ensure_ascii=False, default=str).encode())
 
 
 def judge_view(ctx, devs: list[dict], redo: str | None = None) -> tuple[str, dict[str, str]]:
     """``(the message, {letter: territory id})``. The judge reads the brief and, for each route under a letter, its thought and the words of its
     world. No name, tier, band, distance, heading or id. The letters are shuffled by a seed from the ids, so order tells nothing."""
     order = sorted(devs, key=lambda t: t["id"])
-    random.Random(compare.pack_seed([t["id"] for t in order])).shuffle(order)
+    random.Random(_pack_seed([t["id"] for t in order])).shuffle(order)
     letters = {_letter(i): t["id"] for i, t in enumerate(order)}
     rows = [{"id": _letter(i), "thought": t["thought"], "tension": t.get("tension", ""), "evidence": _evidence_view(ctx, t), **_words_of(t)} for i, t in enumerate(order)]
     brief = {k: v for k, v in _brief_of(ctx).items() if k.split(":")[1] in ("smp", "objectives", "audience", "mandatories", "tone_world_assets", "insight")}
@@ -680,16 +704,13 @@ def ready(doc: dict, *, findings=None) -> tuple[bool, str]:
 
 
 def _problems(doc: dict, ts: list[dict], facts, findings) -> list:
-    """What the host would refuse in what this stage wrote: every route's shape, then ``contract.check`` on the whole document."""
-    ps = contract.validate_all("territory", ts) + contract.validate_all("journey", doc.get("journey") or [])
+    """What the host would refuse in what this stage wrote: every route's shape, then ``contract.check`` on the whole document as it stands
+    with these routes."""
+    ps = contract.validate_all("territory", ts)
     if ps:
         return ps
-    base = contract.example()
-    cand = {**base, "upstream": doc.get("upstream") or {}, "finds": doc.get("finds") or [], "focus": doc["focus"], "crew": doc.get("crew") or [],
-            "expeditions": doc.get("expeditions") or [], "territories": ts, "spread": doc.get("spread") or base["spread"], "actions": doc.get("actions") or [],
-            "journey": doc.get("journey") or base["journey"], "greenlit": [], "sends": [], "asks": [], "notes": doc.get("notes") or []}
-    own = ("territories", "journey")
-    return [p for p in contract.check(cand, facts=facts or [], findings=findings or []) if str(p.path).split("[")[0].split(".")[0] in own]
+    cand = {**doc, "territories": ts}
+    return [p for p in contract.check(cand, facts=facts or [], findings=findings or []) if str(p.path).split("[")[0].split(".")[0] == "territories"]
 
 
 def _fail(doc: dict, message: str, refused: list | None = None, retryable: bool = True) -> dict:
@@ -704,6 +725,8 @@ def _fail(doc: dict, message: str, refused: list | None = None, retryable: bool 
 def _context(doc, facts, findings, sources, marks):
     ctx = routes.Ctx(doc, facts, findings, sources, marks)
     ctx.journey = doc.get("journey") or JOURNEY
+    # a board (Ideation) ticks nothing: each route's context is its theme's cards and what they rest on (``_built_from``)
+    ctx.built_from = board.built_from(doc, facts=facts, findings=findings) if gates.is_board(doc) else {}
     return ctx
 
 
@@ -731,7 +754,7 @@ def _rank_all(doc_ts: list[dict], judged: dict) -> list[dict]:
 def develop_ex(doc: dict, llm, *, facts=None, findings=None, sources=None, marks=None, cancel=None, on_progress=None, force: bool = False) -> tuple[dict, dict]:
     """Develop every live route that is only a thought (``state: found``) into a world with checks, marks, a blind score and a rank. ``doc``
     must be at the point ``gates.next_step`` says Develop runs (``force`` for a dev harness). Returns ``(doc, info)``: the document with the
-    routes developed and ``journey`` set, or the same document with ``run.error`` in words when it could not finish (what finished is kept in
+    routes developed, or the same document with ``run.error`` in words when it could not finish (what finished is kept in
     the spend record, so a retry re-pays nothing that finished). ``info``: ``dropped`` (a world refused, with why), ``repairs``, ``calls``,
     ``packs``, ``figures``."""
     ok, why = ready(doc, findings=findings)
@@ -789,7 +812,6 @@ def develop_ex(doc: dict, llm, *, facts=None, findings=None, sources=None, marks
     info["palette_clash"] = palette_clashes(out_ts)
     d = copy.deepcopy(doc)
     d["territories"] = out_ts
-    d.setdefault("journey", copy.deepcopy(JOURNEY))
     d = _sensitive(d, ctx, packs)
     ps = _problems(d, out_ts, facts, findings)
     if ps:
@@ -808,7 +830,7 @@ def develop(doc: dict, llm, **kw) -> dict:
 
 
 def stage(llm, **kw):
-    """The ``develop`` entry for ``gates.drive``: ``drive(doc, {"explore": routes.stage(...), "develop": world.stage(llm, facts=.., findings=..)})``."""
+    """The ``develop`` entry for ``gates.drive``: ``drive(doc, {"develop": world.stage(llm, facts=.., findings=..)})``."""
     return lambda doc: develop(doc, llm, **kw)
 
 
@@ -952,69 +974,3 @@ def rerank(doc: dict, llm, by: str, *, facts=None, findings=None, sources=None, 
     c = d["run"].setdefault("calls", {"model": 0, "lookups": 0})
     c["model"] = int(c.get("model") or 0) + 1
     return d, []
-
-
-# ---------------------------------------------------------------- the person reads a world: what to show
-
-
-def show(t: dict) -> dict:
-    """What a person may see of a developed route's judging: the rank and nothing else (the /35 score and the dimensions stay stored)."""
-    return {"rank": t.get("rank")}
-
-
-# ---------------------------------------------------------------- dev harness
-
-
-def main(argv=None) -> int:
-    import argparse
-    from .spend import Spend
-    ap = argparse.ArgumentParser(prog="territory.world", description="Dev harness: develop the kept routes of a document that has been through Explore.")
-    ap.add_argument("--doc", required=True, help="data.json (or a harness result with a 'doc' member) at the point Develop runs")
-    ap.add_argument("--facts"), ap.add_argument("--findings")
-    ap.add_argument("--keep", type=int, help="develop only the first N live routes (the rest are parked), for a cheaper check")
-    ap.add_argument("--live", action="store_true", help="paid calls through the model backend the environment names")
-    ap.add_argument("--max-usd", type=float, default=0.75)
-    ap.add_argument("--out", help="where to write the result and the spend log")
-    a = ap.parse_args(argv)
-    load = lambda p: json.loads(Path(p).read_text()) if p else None   # noqa: E731
-    doc, facts, findings = load(a.doc), load(a.facts), load(a.findings)
-    doc = doc.get("doc", doc)
-    if a.keep:
-        n = 0
-        for t in doc["territories"]:
-            if t["status"] == "live" and t["state"] == "found":
-                n += 1
-                if n > a.keep:
-                    t["status"] = "parked"
-    todo = [t for t in doc["territories"] if t["status"] == "live" and t["state"] == "found"]
-    if not a.live:
-        import price_table
-
-        from .llm import STAGE_MODEL
-        from .spend import estimate_call
-        b = -(-len(todo) // CONFIG.batch)
-        est = b * estimate_call("world", STAGE_MODEL["world"]) + estimate_call("world_checks") + estimate_call("judge")
-        print(f"Dry run: no model call made. {len(todo)} routes, {b + 2} calls, estimated ${est:.2f}.")
-        return 0
-    from .llm import LiveLLM
-    sp = Spend(cap_usd=a.max_usd, store=Path(a.out).with_suffix(".spend.json") if a.out else None)
-    llm = sp.wrap(LiveLLM(approved=True))
-    out, info = develop_ex(doc, llm, facts=facts, findings=findings, force=True)
-    err = out["run"].get("error")
-    if err:
-        print("ERROR:", err)
-    for t in sorted(out["territories"], key=lambda t: t.get("rank") or 99):
-        if t.get("state") == "developed" and t["status"] == "live":
-            w = t["world"]
-            print(f"#{t.get('rank')} {t['name']} [{t['tier']}] blind {t.get('blind', {}).get('total')}/35 marks {t['marks']} {w['palette']} {w['type']}")
-            print("   ", w["headlines"]["wq"], "|", w["headlines"]["sl"])
-            print("    checks:", " ".join(f"{c['kind']}={c['status']}" for c in t["checks"]))
-    print("info:", json.dumps({k: v for k, v in info.items() if v}, ensure_ascii=False)[:1500])
-    if a.out:
-        Path(a.out).write_text(json.dumps({"doc": out, "info": info}, indent=1, ensure_ascii=False))
-    print(f"calls {len(sp.lines)}, spent ${sp.total():.3f}")
-    return 1 if err else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

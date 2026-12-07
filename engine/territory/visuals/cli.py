@@ -59,7 +59,7 @@ def _version_for(frames_dir: Path, h: str) -> tuple[int, bool]:
 
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="Frames per territory, from a saved run (text frozen).")
-    ap.add_argument("--from-run", required=True, help="a saved territory run JSON (from territory.run --out)")
+    ap.add_argument("--from-run", required=True, help="a saved territory run JSON (as the former territory.run CLI wrote it; the Deck's fixtures keep some)")
     ap.add_argument("--style", help="the style pack folder (style.yaml + up to 14 images); default: <run folder>/style if it exists, else the built-in default")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--yes-cost", nargs="?", const="", default=None, metavar="CARD_ID",

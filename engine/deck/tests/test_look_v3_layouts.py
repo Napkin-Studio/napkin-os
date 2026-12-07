@@ -29,6 +29,27 @@ def v3(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
 
 
+def _pin_flags_off(monkeypatch):
+    """Every deck feature switch OFF (the suite's default flags-off run): the statement layouts below are drawn from the look-v3 pipeline alone,
+    before the later switches (show the work, less text, picture plan...) merge and move the slides this file reads."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    _pin_flags_off(monkeypatch)
+
+
+@pytest.fixture
+def v3_only(monkeypatch):
+    """The look-v3 layouts on their own: LOOK_V3 on, every later switch off."""
+    _pin_flags_off(monkeypatch)
+    monkeypatch.setattr(spec, "LOOK_V3", True)
+
+
 def _st() -> dict:
     return {k: json.loads((FIX / f).read_text()) for k, f in FILES.items() if (FIX / f).exists()}
 
@@ -76,7 +97,7 @@ def test_every_text_run_passes_aa_under_v3(v3, tmp_path):
     """Every text colour on its ground in a LOOK_V3 render passes WCAG AA (4.5:1, 3:1 for large text): the new layouts and the old."""
     r, prs = _render(_deck(), tmp_path)
     runs = [x for sl in prs.slides for x in qa_render.text_contrasts(sl)]
-    assert len(runs) > 150
+    assert len(runs) > (60 if spec.SHOW_WORK else 150)   # the shipped look says less per slide: fewer runs
     bad = [x for x in runs if x["ratio"] < x["need"]]
     assert not bad, bad[:5]
     # the secondary text the phase-12 render showed faint is in the set, on the paper, at AA
@@ -145,7 +166,7 @@ def test_the_illustrative_tag_stays_legible(v3, tmp_path):
 
 
 # ================================================================================================ the library under the flag
-def test_the_new_layouts_exist_only_under_the_flag(monkeypatch):
+def test_the_new_layouts_exist_only_under_the_flag(monkeypatch, old_look):
     off = layouts.load()
     assert len(off) == 36 and not set(spec.LAYOUT_IDS_V3) & set(off) and not off["close"].get("human_rows")
     monkeypatch.setattr(spec, "LOOK_V3", True)
@@ -180,7 +201,7 @@ def test_the_quote_label_is_the_quotes_caption_not_a_point():
     assert [(p["heading"], p["text"], p["italic"], p["caption"]) for p in pts] == [("", "q", True, spec.ILLUSTRATIVE_QUOTE), ("Head", "body", False, "")]
 
 
-def test_the_planner_maps_the_lumen_roles(v3):
+def test_the_planner_maps_the_lumen_roles(v3_only):
     d = _deck()
     ids = {d["slides"][sid]["type"]: d["slides"][sid]["layout"]["id"] for sid in d["order"]}
     assert ids["objective"] == "statement_points" and ids["real_question"] == "reframe" and ids["insight"] == "statement_points"
@@ -188,7 +209,7 @@ def test_the_planner_maps_the_lumen_roles(v3):
     assert ids["proposition"] == "shift_line" and ids["investment"] == "close"
 
 
-def test_flag_off_keeps_the_old_map():
+def test_flag_off_keeps_the_old_map(old_look):
     d = _deck()
     ids = {d["slides"][sid]["type"]: d["slides"][sid]["layout"]["id"] for sid in d["order"]}
     assert ids["objective"] == "objective_panel" and ids["real_question"] == "emphasis_bar" and ids["proposition"] == "comparison"
@@ -257,7 +278,7 @@ def test_no_word_of_the_old_look_is_lost(tmp_path, monkeypatch):
 
 # ================================================================================================ drawing the layouts
 @pytest.fixture
-def lumen_v3(v3, tmp_path):
+def lumen_v3(v3_only, tmp_path):
     d = _deck()
     r, prs = _render(d, tmp_path)
     return d, r, prs
@@ -419,7 +440,7 @@ def test_hole_findings_follow_the_design_record():
     assert f["check"] == "q_no_hole" and f["level"] == "warn" and "gate 20%" in f["message"]
 
 
-def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch):
+def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch, old_look):
     r, prs = _render(_deck(), tmp_path)
     pptx = tmp_path / "d.pptx"
     pdf = tmp_path / "d.pdf"
@@ -444,7 +465,7 @@ def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch):
 
 
 # ================================================================================================ the web twin
-def test_the_web_deck_draws_the_same_layouts(v3, tmp_path):
+def test_the_web_deck_draws_the_same_layouts(v3_only, tmp_path):
     d = _deck()
     out = tmp_path / "deck.html"
     render_web.render(d, Inputs(brief={}), out)

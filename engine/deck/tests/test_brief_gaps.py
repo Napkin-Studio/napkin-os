@@ -72,6 +72,7 @@ def test_a_prompt_only_deck_shows_what_the_brief_doesnt_tell_us(gaps):
 
 
 def test_the_slide_is_off_with_the_flag_off(monkeypatch):
+    monkeypatch.setattr(spec, "BRIEF_GAPS", False)   # the flag at production default is on: this test is about it off
     monkeypatch.setattr(spec, "FINISH", True)
     monkeypatch.setattr(spec, "LOOK_V3", True)
     d = _sketch()
@@ -153,10 +154,16 @@ def test_the_close_is_a_clean_ask_with_no_blank(gaps):
     words = " ".join(_texts(ask))
     assert ask["status"] == "drafted" and ask["blocks"][0]["kind"] == "statement" and "Every drop has a story" in ask["blocks"][0]["text"]
     assert "[" not in words and "decision date" not in words.lower() and "case stud" not in words and "the team" not in words
-    assert "Answer the questions the brief leaves open" in words
+    if spec.RESERVE:   # under the ten-slide target the close carries the client's first asks in place of the generic line (assemble.fold_asks)
+        assert "Answer the questions the brief leaves open" not in words and "?" in words
+    else:
+        assert "Answer the questions the brief leaves open" in words
     found = validate.run(d, inputs.load(None, prompt_text="x"))
     assert not [f for f in found if f["check"] == "placeholder" and f.get("slide") == next(k for k, v in d["slides"].items() if v is ask)]
-    asks = next(s for s in d["slides"].values() if s.get("role") == "client_asks")
+    asks = next((s for s in d["slides"].values() if s.get("role") == "client_asks"), None)
+    if asks is None:   # under the ten-slide target there is no appendix list (the asks ride on the close)
+        assert spec.RESERVE
+        return
     items = _texts(asks)
     assert asks["title"] == spec.CLIENT_ASKS_TITLE and finish.DECISION_ASK in items and any("budget" in t.lower() for t in items)
 
@@ -251,7 +258,8 @@ def test_frames_that_fit_raise_no_collision(monkeypatch, tmp_path):
 # ------------------------------------------------------------------------------------------------ one call, not four
 
 #: The shape of a captured stage b reply (19 Nov 2026), content invented: fenced JSON, then a paragraph after the fence.
-TRAILING_PROSE = '```json\n{"reframe": {"title": "The job is a shared saving", "line": "Use less, together.", "claims": []}}\n```\n\n' \
+TRAILING_PROSE = '```json\n{"reframe": {"title": "The job is a shared saving", "line": "Use less, together.", "claims": []}, ' \
+                 '"proposition": {"line": "Saving water is something we do together", "rtbs": []}}\n```\n\n' \
                  '**Questions for the client.** The evidence is thin:\n1. What is the baseline?\n2. When is the budget set?'
 
 

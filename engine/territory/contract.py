@@ -1,8 +1,11 @@
-"""The Territories document contract, as code: ONE validator the engine, the host adapters and the tests all call.
+"""The Ideation document contract, as code: ONE validator the engine, the host adapters and the tests all call.
 
-The shape is written once, in ``app/templates/territories/schema.json`` (draft-07, the file the host validates a document
-against). Nothing here restates an enum, a limit or an id pattern: they are read from that file, so the engine can never
-disagree with the host (LESSONS 12). The members, who writes and who reads each: ``docs/contracts/territories.md``.
+The shape is written once, in ``app/templates/ideation/schema.json`` (draft-07, the file the host validates a document against;
+``NAPKIN_IDEATION_TEMPLATE`` overrides where the template lives). Nothing here restates an enum, a limit or an id pattern: they are read
+from that file, so the engine can never disagree with the host (LESSONS 12). The members, who writes and who reads each:
+``docs/contracts/ideation.md``. A route (a campaign) keeps Territories' shape (``territories``, ``greenlit``, ``crew``), which the Deck and
+Production read. Territories itself was removed (features/territories-removal.clan): its schema and fixtures are gone, and the ``board``
+keyword the readers still take is accepted and ignored.
 
 What the engine and every later feature calls::
 
@@ -11,13 +14,11 @@ What the engine and every later feature calls::
     contract.validate(doc)                       # raises ContractError (.problems, .words) on the first bad document
     contract.problems(doc)                       # schema problems only, as [Problem]
     contract.check(doc, facts=f, findings=fi)    # schema + the rules a schema cannot say (ids resolve, bands, gates, text, prices)
-    contract.validate_shape("territory", card)   # one emitted shape: insight, expedition, territory, world, check, picture, ...
+    contract.validate_shape("territory", card)   # one emitted shape: insight, territory, world, check, picture, idea, theme, ...
     contract.enum("band") / contract.limit("territories") / contract.pattern("id_territory")   # read from the schema
     contract.mint("territory", seed)             # a deterministic id (same seed, same id: a resumed run never re-mints)
     contract.refusal_error(problems, "develop")  # a host refusal as run.error, in words a person can read
     contract.lint(doc)                           # text leaks and prices outside the history
-
-Run ``python -m territory.contract lock`` after an additive schema change to refresh ``schema.lock.json``.
 """
 from __future__ import annotations
 
@@ -31,60 +32,83 @@ from functools import lru_cache
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-# Territories runs in-process in the middleware (owner, 2026-11-23): the middleware image must carry this folder's schema.json;
-# an image that does not sets NAPKIN_TERRITORIES_TEMPLATE to where it was copied.
-TEMPLATE = Path(os.environ.get("NAPKIN_TERRITORIES_TEMPLATE") or REPO / "app" / "templates" / "territories")
-SCHEMA_PATH = TEMPLATE / "schema.json"
-LOCK_PATH = TEMPLATE / "schema.lock.json"
-EXAMPLE_DIR = TEMPLATE / "example"
-STATES_DIR = EXAMPLE_DIR / "states"
+# Ideation runs in-process in the middleware: the middleware image carries this folder's schema.json, seed.json and example/data.json;
+# an image that keeps them elsewhere sets NAPKIN_IDEATION_TEMPLATE.
+IDEATION_TEMPLATE = Path(os.environ.get("NAPKIN_IDEATION_TEMPLATE") or REPO / "app" / "templates" / "ideation")
+IDEATION_SCHEMA_PATH = IDEATION_TEMPLATE / "schema.json"
+IDEATION_EXAMPLE_DIR = IDEATION_TEMPLATE / "example"
+IDEATION_STATES_DIR = IDEATION_EXAMPLE_DIR / "states"
 
 # Text that must never reach a person (LESSONS 15). Checked in every string of a document.
 TEXT_LEAKS = ("(to confirm)", "~~", "field is null", "**", "{{", "}}", "[object", "undefined", "NaN", "Traceback", "TODO")
 LEAK_WORDS = re.compile(r"^\s*(None|null|nan|undefined)\s*$|\bis (null|None)\b")
 # Prices live in the decision history only (umbrella decision 6; costs are for the Napkin team, never the product).
 PRICE_KEY = re.compile(r"(cost|price|usd|eur|spend|spent|budget_cap|cap_usd|dollar)", re.I)
+# What a person typed on the board, as they typed it: never linted (a person may write "TODO" or "€29" on a card).
+PERSON_TEXT = (("board", "ideas", None, "text"), ("board", "ideas", None, "instruction"), ("board", "themes", None, "name"),
+               ("board", "themes", None, "line"), ("board", "people", None, "name"))
 
 
 # ---------------------------------------------------------------- the schema
 
 
 @lru_cache(maxsize=1)
+def ideation_schema() -> dict:
+    """The Ideation document's schema."""
+    return json.loads(IDEATION_SCHEMA_PATH.read_text())
+
+
 def schema() -> dict:
-    return json.loads(SCHEMA_PATH.read_text())
+    """The schema every document is validated against: Ideation's."""
+    return ideation_schema()
 
 
-def _defs() -> dict:
-    return schema()["definitions"]
+def is_board(doc) -> bool:
+    """An Ideation document: it carries the ``board`` member."""
+    return isinstance(doc, dict) and "board" in doc
 
 
-def enum(name: str) -> tuple:
-    """The values of the enum definition ``name`` (e.g. ``band``, ``tier``, ``check_kind``)."""
-    d = _defs()[name]
+def schema_of(doc) -> dict:
+    """The schema a document is validated against: Ideation's."""
+    return ideation_schema()
+
+
+def _root(board: bool = False) -> dict:
+    return ideation_schema()
+
+
+def _defs(board: bool = False) -> dict:
+    return _root(board)["definitions"]
+
+
+def enum(name: str, *, board: bool = False) -> tuple:
+    """The values of the enum definition ``name`` (e.g. ``band``, ``tier``, ``check_kind``, ``idea_kind``)."""
+    d = _defs(board)[name]
     if "enum" not in d:
-        raise KeyError(f"{name} is not an enum in the Territories schema")
+        raise KeyError(f"{name} is not an enum in the Ideation schema")
     return tuple(d["enum"])
 
 
-def pattern(name: str) -> re.Pattern:
-    """The compiled id pattern of ``name`` (e.g. ``id_territory``, ``cite``)."""
-    return re.compile(_defs()[name]["pattern"])
+def pattern(name: str, *, board: bool = False) -> re.Pattern:
+    """The compiled id pattern of ``name`` (e.g. ``id_territory``, ``cite``, ``id_idea``)."""
+    return re.compile(_defs(board)[name]["pattern"])
 
 
-def ID_KINDS() -> dict[str, str]:
-    """kind -> definition name for every id the engine mints: ``territory`` -> ``id_territory``."""
-    return {k[3:]: k for k in _defs() if k.startswith("id_")}
+def ID_KINDS(board: bool = False) -> dict[str, str]:
+    """kind -> definition name for every id the engine mints: ``territory`` -> ``id_territory``, ``idea`` -> ``id_idea``."""
+    return {k[3:]: k for k in _defs(board) if k.startswith("id_")}
 
 
-def limit(*path: str, what: str = "maxItems") -> int:
+def limit(*path: str, what: str = "maxItems", board: bool = False) -> int:
     """A schema maximum by member path, e.g. ``limit("territories")``, ``limit("focus", "insights")``,
-    ``limit("expedition", "routes")`` (a definition name first), ``limit("world", "lines")``.
+    ``limit("world", "lines")`` (a definition name first), ``limit("board", "ideas", what="maxProperties")``.
     The engine clamps to these BEFORE it writes: the host refuses a list over its maximum, and the run must never get that far."""
-    node = schema()["properties"].get(path[0]) or _resolve({"$ref": f"#/definitions/{path[0]}"})
+    defs = _defs(board)
+    node = _root(board)["properties"].get(path[0]) or _resolve({"$ref": f"#/definitions/{path[0]}"}, defs)
     for key in path[1:]:
-        node = _resolve(node)
-        node = _resolve((node.get("properties") or {})[key])
-    node = _resolve(node)
+        node = _resolve(node, defs)
+        node = _resolve((node.get("properties") or {})[key], defs)
+    node = _resolve(node, defs)
     if what in node:
         return node[what]
     if node.get("type") == "array" and what.startswith("max") and "maxItems" in node:
@@ -92,9 +116,10 @@ def limit(*path: str, what: str = "maxItems") -> int:
     raise KeyError(f"{'.'.join(path)} has no {what}")
 
 
-def _resolve(node: dict) -> dict:
+def _resolve(node: dict, defs: dict | None = None) -> dict:
+    defs = _defs() if defs is None else defs
     while "$ref" in node:
-        node = _defs()[node["$ref"].rsplit("/", 1)[1]]
+        node = defs[node["$ref"].rsplit("/", 1)[1]]
     return node
 
 
@@ -107,11 +132,11 @@ def band_of(distance: float) -> str:
     raise ValueError(f"distance {distance} is outside 0..1")
 
 
-def mint(kind: str, seed: str) -> str:
+def mint(kind: str, seed: str, *, board: bool = False) -> str:
     """A deterministic id of ``kind`` (``territory`` -> ``t_3fa9c1d2``) from a seed string, so a resumed run never mints a second id
-    for the same thing and a recorded fixture keeps its ids."""
-    name = ID_KINDS()[kind]
-    prefix = _defs()[name]["pattern"][1:].split("_", 1)[0]
+    for the same thing and a recorded fixture keeps its ids (``idea`` -> ``id_3fa9c1d2``: hex only)."""
+    name = ID_KINDS(board)[kind]
+    prefix = _defs(board)[name]["pattern"][1:].split("_", 1)[0]
     hexed = hashlib.sha1(f"{kind}:{seed}".encode()).hexdigest()
     if kind == "picture":
         return f"{prefix}_{hexed[:10]}"
@@ -138,7 +163,7 @@ class ContractError(ValueError):
 
 
 # Plain names for members. A member not listed reads as "an entry": a field name is never shown.
-NOUN = {"territories": "route", "crew": "crew member", "expeditions": "trail", "insights": "insight", "greenlit": "greenlit route",
+NOUN = {"territories": "route", "ideas": "card", "themes": "theme", "people": "person", "undo": "undo step", "crew": "crew member", "expeditions": "trail", "insights": "insight", "greenlit": "greenlit route",
         "asks": "question", "actions": "action", "lookups": "look-up", "notes": "note", "sends": "send", "finds": "find",
         "sources": "source", "world": "campaign world", "checks": "check", "pictures": "picture", "routes": "route", "way": "stop",
         "journey": "journey stop", "run": "run", "focus": "pick", "spread": "spread check"}
@@ -159,6 +184,9 @@ def _place(path) -> str:
     if not parts:
         return "The document"
     head = parts[0]
+    if head == "board" and len(parts) > 1:
+        return {"ideas": "A card", "themes": "A theme", "people": "A person in the room", "board_look": "The board's layout",
+                "undo": "The undo list", "dismissed": "The ignored proposals"}.get(parts[1], "The board")
     if head in ("focus", "run", "spread", "review") and len(parts) > 1 and parts[1] in NOUN and len(parts) > 2 and isinstance(parts[2], int):
         return f"{NOUN[parts[1]].capitalize()} {parts[2] + 1}"
     if len(parts) > 1 and isinstance(parts[1], int):
@@ -223,9 +251,27 @@ def _iter(node: dict, value) -> list[Problem]:
     return uniq
 
 
+# What an Ideation document holds once the engine has worked on it. The schema requires none of them: the host starts every new document
+# as ``{}`` and checks each write against the whole schema, so a person's first card on a new board must pass on its own (runner.prepare
+# fills the rest before the engine's first write). The engine's own output is held to the full set here.
+BOARD_MEMBERS = ("schema_version", "title", "focus", "crew", "territories", "greenlit", "run", "board")
+BOARD_PARTS = ("ideas", "themes", "people")
+
+
 def problems(doc: dict) -> list[Problem]:
     """Schema problems of a whole document (what the host would refuse)."""
-    return _iter(schema(), doc)
+    return _iter(schema_of(doc), doc)
+
+
+def _members(doc: dict) -> list[Problem]:
+    """What an engine-written Ideation document lacks of :data:`BOARD_MEMBERS` (the host would take it; the engine never writes one)."""
+    if not is_board(doc):
+        return []
+    out = [Problem("(document)", "required", f"The document has no {k}.") for k in BOARD_MEMBERS if k not in doc]
+    b = doc.get("board")
+    if isinstance(b, dict):
+        out += [Problem(f"board.{k}", "required", f"The board has no {k}.") for k in BOARD_PARTS if k not in b]
+    return out
 
 
 def validate(doc: dict) -> None:
@@ -234,19 +280,19 @@ def validate(doc: dict) -> None:
         raise ContractError(ps)
 
 
-def validate_shape(kind: str, value, *, index: int | None = None) -> list[Problem]:
-    """Problems of ONE emitted shape against its definition. ``kind`` is a definition name: insight, expedition, crew_member, territory, world,
-    check, picture, greenlit, ask, action, lookup, note, send, find, journey, spread, gate, run. Empty list = valid.
+def validate_shape(kind: str, value, *, index: int | None = None, board: bool = False) -> list[Problem]:
+    """Problems of ONE emitted shape against its definition. ``kind`` is a definition name: insight, crew_member, territory, world, check,
+    picture, greenlit, ask, lookup, note, send, find, gate, run, idea, theme, person, look, undo_entry, ... Empty list = valid.
     The engine calls this on every shape before it writes, so a bad one is caught where it is made."""
-    node = {"$ref": f"#/definitions/{kind}", "definitions": _defs()}
+    node = {"$ref": f"#/definitions/{kind}", "definitions": _defs(board)}
     ps = _iter(node, value)
     if index is not None:
         ps = [Problem(f"[{index}]{p.path if p.path != '(document)' else ''}", p.rule, p.words) for p in ps]
     return ps
 
 
-def validate_all(kind: str, values: list) -> list[Problem]:
-    return [p for i, v in enumerate(values) for p in validate_shape(kind, v, index=i)]
+def validate_all(kind: str, values: list, *, board: bool = False) -> list[Problem]:
+    return [p for i, v in enumerate(values) for p in validate_shape(kind, v, index=i, board=board)]
 
 
 # ---------------------------------------------------------------- the rules a schema cannot say
@@ -263,11 +309,18 @@ def _walk(node, path=()):
         yield path, node
 
 
+def _person_text(path: tuple) -> bool:
+    return any(len(path) == len(p) and all(a is None or a == b for a, b in zip(p, path)) for p in PERSON_TEXT)
+
+
 def lint(doc: dict) -> list[Problem]:
-    """Text leaks (LESSONS 15) and prices outside the decision history (LESSONS 19). ``upstream`` and ``projection`` are carried, not ours: skipped."""
+    """Text leaks (LESSONS 15) and prices outside the decision history (LESSONS 19). ``upstream`` and ``projection`` are carried, not ours: skipped.
+    What a person typed on the board (a card's text and instruction, a theme's name and line, a person's name) is theirs: skipped too."""
     out: list[Problem] = []
     body = {k: v for k, v in doc.items() if k not in ("upstream", "projection")}
     for path, val in _walk(body):
+        if _person_text(path):
+            continue
         label = "".join(f"[{p}]" if isinstance(p, int) else f".{p}" for p in path).lstrip(".")
         for p in path:
             if isinstance(p, str) and PRICE_KEY.search(p):
@@ -319,7 +372,7 @@ def known_cites(doc: dict, facts=None, findings=None) -> set[str]:
 def check(doc: dict, *, facts=None, findings=None) -> list[Problem]:
     """Everything the host would refuse plus what only the contract knows. ``facts``/``findings`` given: ids f_ and fi_ must resolve
     in them (LESSONS 7: upstream content must arrive and be read); omitted: only brief: and x_ ids are resolved."""
-    ps = problems(doc)
+    ps = problems(doc) or _members(doc)
     if ps:
         return ps          # structure first: the rules below assume a well-formed document
     out: list[Problem] = list(lint(doc))
@@ -330,8 +383,7 @@ def check(doc: dict, *, facts=None, findings=None) -> list[Problem]:
     terr = {t["id"]: t for t in doc["territories"]}
     crew = {c["id"]: c for c in doc["crew"]}
     for kind, rows in (("territory", doc["territories"]), ("crew member", doc["crew"]), ("insight", doc["focus"]["insights"]),
-                       ("trail", doc["expeditions"]), ("question", doc.get("asks", [])), ("action", doc.get("actions", [])),
-                       ("look-up", doc.get("lookups", [])), ("note", doc.get("notes", [])), ("send", doc.get("sends", [])),
+                       ("question", doc.get("asks", [])), ("look-up", doc.get("lookups", [])), ("note", doc.get("notes", [])), ("send", doc.get("sends", [])),
                        ("find", doc.get("finds", []))):
         ids = [r["id"] for r in rows]
         for dup in sorted({i for i in ids if ids.count(i) > 1}):
@@ -392,23 +444,8 @@ def check(doc: dict, *, facts=None, findings=None) -> list[Problem]:
     for src in doc["focus"]["sources"]:
         if not cite_ok(src["id"]):
             bad("focus.sources", "cite", f"A source marked in or out of play is not in the document ({src['id']}).")
-    for i, e in enumerate(doc["expeditions"]):
-        if e["crew"] not in crew:
-            bad(f"expeditions[{i}].crew", "ref", f"Trail {i + 1} names a crew member who is not in the crew.")
-        for j in e["insights"]:
-            if j not in insight_ids:
-                bad(f"expeditions[{i}].insights", "ref", f"Trail {i + 1} explores an insight that is not on the pick.")
-        for w in e["way"]:
-            if w.get("cite") and not cite_ok(w["cite"]):
-                bad(f"expeditions[{i}].way", "cite", f"Trail {i + 1} picked up a source the document does not hold ({w['cite']}).")
-        for r in e["routes"]:
-            t = terr.get(r["territory_id"])
-            if not t:
-                bad(f"expeditions[{i}].routes", "ref", f"Trail {i + 1} ends in a route that does not exist.")
-            elif t["crew"] != e["crew"]:
-                bad(f"expeditions[{i}].routes", "ref", f"Trail {i + 1} ends in a route that belongs to another crew member.")
-            elif abs(t["distance"] - r["distance"]) > 1e-9:
-                bad(f"expeditions[{i}].routes", "distance", f"Trail {i + 1} and its route disagree about how far out it is.")
+    if is_board(doc):
+        _check_board(doc, cite_ok, insight_ids, bad)
     findings_rows = (findings.get("findings") if isinstance(findings, dict) else findings) or []
     derived = {f["id"] for f in findings_rows if f.get("status") == "proposed"}
     sensitive = (doc.get("review") or {}).get("sensitive") or {}
@@ -457,6 +494,43 @@ def check(doc: dict, *, facts=None, findings=None) -> list[Problem]:
     return out
 
 
+def _check_board(doc: dict, cite_ok, insight_ids: set, bad) -> None:
+    """What only the contract knows about a board (docs/contracts/ideation.md §3.1): every card's parents, insight, theme and person exist,
+    what a card or theme rests on resolves, and a campaign built from a theme names a theme on the board. A card by an agent names the
+    agent and a person's names none: the schema says that."""
+    board = doc["board"]
+    ideas, themes, people = board["ideas"], board["themes"], board["people"]
+
+    def board_cite_ok(c: str) -> bool:
+        return c in insight_ids if c.startswith("in_") else cite_ok(c)
+
+    for iid, idea in ideas.items():
+        where = f"board.ideas.{iid}"
+        for p in idea.get("parents", []):
+            if p not in ideas:
+                bad(where + ".parents", "ref", f"A card is built on a card that is not on the board ({p}).")
+            elif p == iid:
+                bad(where + ".parents", "ref", "A card is built on itself.")
+        if "from" in idea and idea["from"] not in insight_ids:
+            bad(where + ".from", "ref", f"A card comes from an insight that is not on the board ({idea['from']}).")
+        if idea.get("theme") is not None and idea["theme"] not in themes:
+            bad(where + ".theme", "ref", f"A card sits in a theme that is not on the board ({idea['theme']}).")
+        if "who" in idea and idea["who"] not in people:
+            bad(where + ".who", "ref", f"A card names a person who is not in the room ({idea['who']}).")
+        for key in ("rests_on", "suggested"):
+            for c in idea.get(key, []):
+                if not board_cite_ok(c):
+                    bad(f"{where}.{key}", "cite", f"A card cites a source the document does not hold ({c}).")
+    for tid, theme in themes.items():
+        for c in theme.get("rests_on", []):
+            if not board_cite_ok(c):
+                bad(f"board.themes.{tid}.rests_on", "cite", f"A theme cites a source the document does not hold ({c}).")
+    for i, t in enumerate(doc["territories"]):
+        origin = t.get("origin") or {}
+        if origin.get("kind") == "board" and origin.get("theme") not in themes:
+            bad(f"territories[{i}].origin.theme", "ref", f"Campaign {i + 1} was built from a theme that is not on the board.")
+
+
 def refusal_error(ps: list[Problem], stage: str = "develop") -> dict:
     """A host refusal of an engine reply as ``run.error``: plain words, never a field name, with the refusals listed (done_when 4).
     The run is ``failed`` and ``retryable``; the engine writes this instead of dropping the reply."""
@@ -467,11 +541,11 @@ def refusal_error(ps: list[Problem], stage: str = "develop") -> dict:
     return {"stage": stage, "message": head[:400], "retryable": True, "refused": [w[:300] for w in words]}
 
 
-# ---------------------------------------------------------------- additive-only lock
+# ---------------------------------------------------------------- the schema's shape, as paths
 
 
-def _sig(node: dict) -> dict:
-    node = _resolve(node)
+def _sig(node: dict, defs: dict | None = None) -> dict:
+    node = _resolve(node, defs)
     s: dict = {}
     t = node.get("type")
     if "enum" in node:
@@ -483,76 +557,55 @@ def _sig(node: dict) -> dict:
     return s
 
 
-def snapshot(node: dict | None = None, path: str = "", out: dict | None = None, req: dict | None = None, depth: int = 0) -> dict:
-    """Every member path with its type (and enum values), plus the required sets: what the lock file records."""
+def snapshot(node: dict | None = None, path: str = "", out: dict | None = None, req: dict | None = None, depth: int = 0,
+             *, board: bool = False) -> dict:
+    """Every member path with its type (and enum values), plus the required sets (what an additive-only lock would record).
+    A map keyed by id (``patternProperties``, the board's ideas, themes and people) is walked into its values as ``<map>.*``,
+    so a lock covers what is inside a card."""
     first = out is None
     out, req = ({}, {}) if first else (out, req)
-    node = _resolve(node or schema())
+    defs = _defs(board)
+    node = _resolve(node or _root(board), defs)
     if depth > 12:
         return {"paths": out, "required": req}
     for key, sub in (node.get("properties") or {}).items():
         p = f"{path}.{key}" if path else key
-        out[p] = _sig(sub)
-        snapshot(sub, p, out, req, depth + 1)
+        out[p] = _sig(sub, defs)
+        snapshot(sub, p, out, req, depth + 1, board=board)
+    for sub in (node.get("patternProperties") or {}).values():
+        p = f"{path}.*" if path else "*"
+        out[p] = _sig(sub, defs)
+        snapshot(sub, p, out, req, depth + 1, board=board)
     if node.get("type") == "array" and "items" in node:
         p = path + "[]"
-        out[p] = _sig(node["items"])
-        snapshot(node["items"], p, out, req, depth + 1)
+        out[p] = _sig(node["items"], defs)
+        snapshot(node["items"], p, out, req, depth + 1, board=board)
     if node.get("required"):
         req[path or "(document)"] = sorted(node["required"])
     for k in ("oneOf",):
         for alt in node.get(k) or []:
-            snapshot(alt, path, out, req, depth + 1)
+            snapshot(alt, path, out, req, depth + 1, board=board)
     return {"paths": out, "required": req}
-
-
-def lock_problems() -> list[str]:
-    """What an edit broke of the additive-only rule: a member removed or retyped, an enum value dropped, a member newly required."""
-    locked = json.loads(LOCK_PATH.read_text())
-    now = snapshot()
-    msgs = []
-    for p, sig in locked["paths"].items():
-        cur = now["paths"].get(p)
-        if cur is None:
-            msgs.append(f"removed: {p}")
-            continue
-        if sig.get("type") != cur.get("type"):
-            msgs.append(f"retyped: {p} {sig.get('type')} -> {cur.get('type')}")
-        if set(sig.get("enum", [])) - set(cur.get("enum", [])):
-            msgs.append(f"enum value dropped: {p} {sorted(set(sig['enum']) - set(cur.get('enum', [])))}")
-        if "const" in sig and sig["const"] != cur.get("const"):
-            msgs.append(f"const changed: {p}")
-    for p, req in now["required"].items():
-        new = set(req) - set(locked["required"].get(p, []))
-        if new:
-            msgs.append(f"newly required: {p} {sorted(new)}")
-    return msgs
-
-
-def write_lock() -> None:
-    LOCK_PATH.write_text(json.dumps(snapshot(), indent=1, sort_keys=True) + "\n")
 
 
 # ---------------------------------------------------------------- fixtures
 
 
-def example(name: str = "data") -> dict:
-    """A fixture by name: ``data`` (the finished Linea run), ``facts``, ``findings``, or a state under ``states/`` (``pick``, ``explore``, ...)."""
-    p = EXAMPLE_DIR / f"{name}.json"
+def example(name: str = "data", *, board: bool = False) -> dict:
+    """An Ideation fixture by name: ``data`` (the finished Linea session), ``facts``, ``findings``, or a state under ``states/`` (``empty``,
+    ``ideas``, ``themed``, ``built``)."""
+    p = IDEATION_EXAMPLE_DIR / f"{name}.json"
     if not p.exists():
-        p = STATES_DIR / f"{name}.json"
+        p = IDEATION_STATES_DIR / f"{name}.json"
     return json.loads(p.read_text())
 
 
-def example_states() -> list[str]:
-    return sorted(p.stem for p in STATES_DIR.glob("*.json"))
+def example_states(*, board: bool = False) -> list[str]:
+    return sorted(p.stem for p in IDEATION_STATES_DIR.glob("*.json"))
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["lock"]:
-        write_lock()
-        print(f"wrote {LOCK_PATH}")
-    elif sys.argv[1:2] == ["check"] and len(sys.argv) > 2:
+    if sys.argv[1:2] == ["check"] and len(sys.argv) > 2:
         d = json.loads(Path(sys.argv[2]).read_text())
         ps = check(d, facts=example("facts"), findings=example("findings")) if "--with-example-upstream" in sys.argv else check(d)
         for p in ps:

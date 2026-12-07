@@ -42,6 +42,8 @@ def _bare(pid: str) -> dict:
 def _on(monkeypatch, recipes=True, look=True):
     monkeypatch.setattr(spec, "LOOK_V3", look)
     monkeypatch.setattr(spec, "RECIPES", recipes)
+    monkeypatch.setattr(spec, "RESERVE", False)
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # the arrangement under test is the cap's, not the agency order of show the work   # these slices test the recipe's own length (target and cap); the ten-slide reserve has its own tests
 
 
 # ---------------------------------------------------------------- slice 1: schema, validation, resolver
@@ -264,6 +266,7 @@ def _cap_findings(deck, inp) -> list:
 
 
 def test_the_cap_is_the_types_own_and_advisory_on_spine_types_too(monkeypatch):
+    monkeypatch.setattr(spec, "RESERVE", False)   # built before _on: the ten-slide target would write meta.present and replace the type's own cap
     monkeypatch.setattr(assemble, "_sketch", lambda inp: False)   # the fixture is a prompt alone: a sketch's own limit would silence the cap
     deck, inp = _build("credentials")
     _on(monkeypatch, recipes=False)
@@ -313,7 +316,8 @@ def test_plan_without_prefer_is_todays_plan_byte_for_byte():
     assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True) == json.dumps(c, sort_keys=True)
 
 
-def test_plan_keeps_a_preference_that_fits_with_chosen_by_rule_and_a_recipe_why():
+def test_plan_keeps_a_preference_that_fits_with_chosen_by_rule_and_a_recipe_why(monkeypatch):
+    monkeypatch.setattr(spec, "LOOK_V3", False)   # the shipped look draws the idea in emphasis_bar before any preference (layouts.plan); this slice tests the preference path
     p, _, _ = layouts.plan(_deck(), prefs={"prefer": {"idea": ["cards"]}, "prefer_type": "agency_pitch"})
     lay = p["slides"]["s08"]["layout"]
     assert lay["id"] == "cards" and lay["chosen_by"] == "rule"

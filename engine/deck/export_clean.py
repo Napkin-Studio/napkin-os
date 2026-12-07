@@ -3,7 +3,7 @@
 A built deck is a working draft: its sentences that wait for a person say "To confirm: ...", a line the client never gave is a
 ``[bracketed blank]``, and an internal block explains how a slide was made. That is right in review and wrong in a file that is sent. This
 pass runs on the finished deck, before the layout plan, and moves every such open item OFF the slides and into one appendix slide, "Open
-items to confirm", beside the 'To supply' list. It never rewords: a sentence is kept word for word or moved word for word.
+items to confirm", beside the 'To supply' list (under the ten-slide target, onto meta.needs_you instead: no slide). It never rewords: a sentence is kept word for word or moved word for word.
 
 * A sentence that begins ``To confirm:`` keeps its content (the proposal) and loses the label; its content is listed as an open item.
   A sentence that begins ``To confirm`` with no colon is an open question: it moves to the list whole.
@@ -145,8 +145,9 @@ def _walk(node, found: list, drop_human: bool = False):
 def scrub(deck: dict) -> dict:
     """Move the deck's open items to one appendix slide, in place. Returns ``{items, slides}``: how many were moved and from how many slides."""
     open_items, touched = [], 0
-    divider = next((i for i, k in enumerate(deck["order"]) if deck["slides"][k]["type"] == "appendix"), len(deck["order"]))   # no divider: nothing is behind it
-    for pos, sid in enumerate(deck["order"]):
+    from .validate import presented as _presented   # noqa: PLC0415
+    shown = set(_presented(deck))   # the one presented cut: the divider, the trace, the sources and the needs-a-person list are behind it
+    for sid in deck["order"]:
         s = deck["slides"][sid]
         if s["type"] == "appendix_sources":
             continue
@@ -158,7 +159,7 @@ def scrub(deck: dict) -> dict:
         lab, _ = clean_text(str(s.get("label") or ""))
         if lab.strip():
             s["label"] = lab[:80]
-        presented = pos < divider
+        presented = sid in shown
         planning = take_planning_text(s)
         if planning:
             s["notes"] = "\n".join(planning) + ("\n\n" + str(s.get("notes") or "") if str(s.get("notes") or "").strip() else "")
@@ -167,7 +168,11 @@ def scrub(deck: dict) -> dict:
             touched += 1
             on = str(s.get("title") or s.get("label") or sid)
             open_items += [{"text": f"On \"{on[:70]}\": {x[:_NOTE]}"} for x in found]
-    if open_items:
+    if open_items and isinstance(deck.get("meta", {}).get("present"), dict):   # the reserve rule: the open points are data (meta.needs_you), never a slide
+        from .pitch_ready import add_needs   # noqa: PLC0415
+        for x in open_items:
+            add_needs(deck, "open_point", x["text"])
+    elif open_items:
         from .assemble import LIST_ITEMS, _slide   # noqa: PLC0415
         shown, rest = open_items[:OPEN_MAX], open_items[OPEN_MAX:]
         chunks = [shown[i:i + LIST_ITEMS] for i in range(0, len(shown), LIST_ITEMS)]   # the host takes at most LIST_ITEMS a list
@@ -200,6 +205,17 @@ def client_text(text) -> str:
         return text
     out, _ = clean_text(text)
     return unlabel(strip_ids(out))
+
+
+def sources_line(deck: dict, keys, clean: bool = False, gap: str = " ") -> str:
+    """A slide footer's source keys: ``Sources [1] [3]``, with `` (appendix)`` only where the file holds a Sources page a reader can turn to: a
+    review or working render of a deck with an appendix sources slide. A client file (``clean``, or a deck built for the client) never says it:
+    its Sources page sits past the presented cut, hidden in the .pptx and absent from the PDF and the web show, so the pointer would lead nowhere.
+    ``gap`` is the space before the bracket (the .pptx keeps two)."""
+    line = "Sources " + " ".join(f"[{k}]" for k in list(keys)[:14])
+    client = clean or (deck.get("meta") or {}).get("audience") == "client"
+    page = any((deck["slides"].get(x) or {}).get("type") == "appendix_sources" for x in deck.get("order") or [])
+    return line + (f"{gap}(appendix)" if page and not client else "")
 
 
 def notes_of(notes) -> str:

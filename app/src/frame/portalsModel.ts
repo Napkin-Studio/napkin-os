@@ -301,7 +301,7 @@ export function portalsOf(p: PortalsInput): Portals {
     warnings: make.length ? portalsWarnings(p.gate, p.running) : [],
     make,
     fresh: p.onStartFresh
-      ? { label: `New ${noun.one === 'set of routes' ? 'Territories' : noun.one} for this client`, hint: 'From new notes; this one stays as it is', run: p.onStartFresh }
+      ? { label: `New ${noun.one} for this client`, hint: 'From new notes; this one stays as it is', run: p.onStartFresh }
       : null,
     empty: nothing ? `Nothing is linked to ${noun.this} yet.` : null,
     history: { label: 'Full history', run: p.onHistory },

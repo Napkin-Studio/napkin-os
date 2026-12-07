@@ -14,7 +14,7 @@ import { fitClear } from '../canvas/boards/boards'
 import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
 import { placeBrief } from './canvas'
-import { carriedRoutes, isTerritories, picturesLine, TERRITORIES_APP_ID, type CarriedRoute } from './routes'
+import { carriedRoutes, isTerritories, picturesLine, routesAppId, routesAppName, type CarriedRoute } from './routes'
 import { projectSpine } from './spine'
 
 type Rec = Record<string, unknown>
@@ -90,10 +90,12 @@ export function briefApprovals(chain: ChainEntry[], documentId: string): number 
 export function newRouteNode(from: SpunOffFrom, r: CarriedRoute, upstream: Record<string, Record<string, unknown>> | undefined, version: number, chain: ChainEntry[] = [], now = new Date()): BriefNode {
   const beside = carriedBeside(upstream, from.document_id)
   const { spine, confidential } = projectSpine(beside.brief ? briefAsBriefMaker(beside.brief.data) : {})
+  const source = upstream?.[from.document_id]
+  const appId = routesAppId(isRec(source) ? source : {})
   return {
     id: newId('brief'), v: 1, field_v: {},
-    title: from.title.trim().slice(0, 200) || 'Territories',
-    source: { document_id: from.document_id, app_id: TERRITORIES_APP_ID, data_sha256: from.data_sha256 as BriefNode['source']['data_sha256'], taken: 1, version: Math.max(1, version), at: now.toISOString(), how: 'spinoff' },
+    title: from.title.trim().slice(0, 200) || routesAppName(appId),
+    source: { document_id: from.document_id, app_id: appId, data_sha256: from.data_sha256 as BriefNode['source']['data_sha256'], taken: 1, version: Math.max(1, version), at: now.toISOString(), how: 'spinoff' },
     spine, ...(confidential.length ? { confidential } : {}),
     route: routeCopy(r, version),
     carries: {
@@ -137,7 +139,7 @@ export async function bringCarriedRoutes(env: NodeEnv, from: SpunOffFrom | null,
     const id = newId('spin')
     d.spin_ins[id] = {
       id, v: 1, field_v: {},
-      source: { document_id: got.documentId, app: TERRITORIES_APP_ID, title: got.title.slice(0, 200) },
+      source: { document_id: got.documentId, app: got.appId, title: got.title.slice(0, 200) },
       plan: got.routes.slice(0, 32).map((r) => ({ kind: 'document' as const, title: r.name.slice(0, 200), note: picturesLine(r.pictures).slice(0, 300) })),
       state: 'brought_in',
     }

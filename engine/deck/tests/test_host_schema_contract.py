@@ -100,7 +100,10 @@ def test_a_brief_with_many_open_questions_keeps_every_list_inside_the_schema_cap
     inp.open_questions = [{"question": f"Open question number {i}?", "why": "", "priority": "high"} for i in range(14)]
     deck = _build(inp)
     assert all(len(b["items"]) <= cap for _, b in _bullets(deck))
-    q = [deck["slides"][sid] for sid in deck["order"] if deck["slides"][sid]["type"] == "questions"]
+    # the production look (reserve on) holds the questions slide in the reserve behind the presented story: look in both
+    q = [deck["slides"][sid] for sid in deck["order"] if deck["slides"][sid]["type"] == "questions"] \
+        + [r["slide"] for r in deck.get("reserve") or [] if r.get("slide", {}).get("type") == "questions"]
+    assert all(len(b["items"]) <= cap for r in deck.get("reserve") or [] for b in r.get("slide", {}).get("blocks", []) if b.get("kind") == "bullets")
     assert q and len(q[0]["blocks"][0]["items"]) == assemble.LIST_ITEMS
     assert all(f"Open question number {i}?" in q[0]["notes"] for i in range(assemble.LIST_ITEMS, 14))   # the rest, word for word
 
@@ -117,3 +120,22 @@ def test_many_open_items_run_on_over_appendix_slides_inside_the_schema_cap_and_l
     assert all(len(b["items"]) <= cap for _, b in _bullets(deck))
     carried = " ".join(str(s["blocks"]) + s.get("notes", "") for s in added)
     assert all(f"claim {i}." in carried for i in range(1, 71))
+
+
+def test_the_engines_own_choices_and_the_stop_switch_are_what_the_host_schema_takes(tmp_path):
+    """Package 39: run.auto (the gates the engine passed by itself, which History says as chosen by the deck builder) and
+    inputs.stop_at_every_step (the Start switch) are in the deck schema, shaped as the engine writes and reads them."""
+    from deck import autopick
+    (tmp_path / autopick.FILE["territories"]).write_text(json.dumps({
+        "territories": [{"id": "r1", "name": "Night shift"}, {"id": "r2", "name": "Small hours"}],
+        "ranking": {"order": ["r1", "r2"], "reasons": {"r1": "Ranked first by the Territories judge", "r2": "Ranked second"}}}))
+    (tmp_path / autopick.FILE["idea"]).write_text(json.dumps({"campaign_line": "Sleep is the new night out.", "how_it_answers": "It moves rest into the evening plan."}))
+    assert autopick.record(tmp_path, "territories") and autopick.record(tmp_path, "idea")
+    auto = autopick.view(tmp_path)
+    assert set(auto["skipped"]) == {"territories", "idea"}
+    run_schema = TEMPLATE["properties"]["run"]["properties"]
+    assert "auto" in run_schema, "run.auto is in the deck schema"
+    assert not list(Draft7Validator(run_schema["auto"]).iter_errors(auto))
+    assert auto["approvals"]["territories"]["said"].startswith("Chosen by the deck builder, because ")
+    stop = TEMPLATE["properties"]["inputs"]["properties"]["stop_at_every_step"]
+    assert stop["type"] == "boolean"   # what server.validate_request accepts (test_autopick: test_stop_at_every_step_must_be_a_boolean)

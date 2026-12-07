@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "6e0a42d0eb7873ce4ce3fe4091f8937da09a191729defb0c55ba8be54cf50f1c",
+  "html_sha256": "d5ef40b1b0d88a2ab43366968894f67f0381ae60cb79c948f6ade233a4abfd36",
   "layouts_sha256": "f43329f26a242c340751866616fbcb22b9df63f5582deae032dae4ea0fb9f594",
   "pptx": [
    [
@@ -492,7 +492,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [3]  (appendix)"
+     "Sources [1]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -2015,7 +2015,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2] [3]  (appendix)"
+     "Sources [1] [2]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -3374,8 +3374,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "acc5fc5526b9bf79eb19f99ac7a0ce861ae4fb2542003c2f7bdbc9946a8d49bf",
-  "layouts_sha256": "b65cca947a07263827bf31b93614bcc6b5277535de31aae281e11f2610e9829e",
+  "html_sha256": "468be90c32fa888c2ce759b6a9e08803f17082abc03b2aa4cbe02c5e53d53f63",
+  "layouts_sha256": "cb0fbe0dd97140ae4008afe61959ce5f1863ec0f3b1e73a7e4a5bacc61813b44",
   "pptx": [
    [
     [
@@ -4220,7 +4220,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2]  (appendix)"
+     "Sources [1]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -5150,40 +5150,7 @@
      "What you asked us to do, in your words"
     ],
     [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      1.92,
-      12.03,
-      0.89
-     ],
-     ""
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      1.92,
-      0.07,
-      0.89
-     ],
-     ""
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      1.0,
-      2.12,
-      8.5,
-      0.49
-     ],
-     "Success:"
-    ],
-    [
-     "Rectangle 6",
+     "Rectangle 3",
      "Shape",
      [
       0.65,
@@ -5203,17 +5170,6 @@
       0.3
      ],
      "YOUR BRIEF"
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      6.2,
-      7.0,
-      5.6,
-      0.3
-     ],
-     "Sources [2]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -5363,18 +5319,40 @@
      "Sources"
     ],
     [
-     "slot:table",
-     "GraphicFrame",
+     "Rectangle 3",
+     "Shape",
      [
       0.65,
-      1.54,
-      12.03,
-      5.21
+      3.6,
+      0.09,
+      0.7
      ],
-     null
+     ""
     ],
     [
-     "Rectangle 4",
+     "slot:statement",
+     "Shape",
+     [
+      1.0,
+      3.6,
+      11.68,
+      0.7
+     ],
+     "#: [1]"
+    ],
+    [
+     "slot:support",
+     "Shape",
+     [
+      1.0,
+      4.6,
+      5.33,
+      0.39
+     ],
+     "Source: The person's prompt"
+    ],
+    [
+     "Rectangle 6",
      "Shape",
      [
       0.65,
@@ -5421,7 +5399,7 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "12383a053a51e3a08e12d6483bb712c80680cfef1b01ec0c317c78828529b30b",
+  "html_sha256": "4599e4ad64656fcebf25c555faa6d05f4b8b0d4e5bc852e79d98b0ce8e1b1418",
   "layouts_sha256": "fe6601440aa09f6a68c64bd0b669fae5165e4396540e69ee2439cc2787bf93bd",
   "pptx": [
    [
@@ -6112,7 +6090,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "bb1a5b1baf8159a01bcc9c4c56897e5fbffbbaacff7da32ba28db4fa88f19cca",
+  "html_sha256": "39bc5f5f33b89e28f3a5ae0986feca4cc7766dbfb3856ce5097557b4c6764ca3",
   "layouts_sha256": "8273b1a0c4af069e1cbafb5107a090605da82c5b84e14d7e615adc570460e5ff",
   "pptx": [
    [
@@ -9576,7 +9554,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "b1ee67113506b1612030083998b560c08f2ef999e02549cbf3bfdb56a84e8ca9",
+  "html_sha256": "dff49aa7a874fdb273d3e25208c51d35771710b76e60caafbf742f0ca08ae8ce",
   "layouts_sha256": "35020ad03fe4e5aca4525476031177f701a410d0e635b30abfb523d9948076ab",
   "pptx": [
    [
@@ -11547,7 +11525,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2] [3]  (appendix)"
+     "Sources [1] [2]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -12247,7 +12225,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "36070844a5bd9f0e9fd8c4b3cbb3ad8157e513994aaf223974366338fbfc9052",
+  "html_sha256": "b602d6da264eca5c6c5abd26a13239d43ff5f253e724ee280c9620507da666aa",
   "layouts_sha256": "ed849329594a03fe30f368407c9de82f4968905668ecd38eb5ce61fc2cf7095a",
   "pptx": [
    [
@@ -13205,7 +13183,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [3]  (appendix)"
+     "Sources [1]  (appendix)"
     ],
     [
      "SlideNumber",
@@ -14086,7 +14064,7 @@
       5.6,
       0.3
      ],
-     "Sources [1] [2] [3]  (appendix)"
+     "Sources [1] [2]  (appendix)"
     ],
     [
      "SlideNumber",

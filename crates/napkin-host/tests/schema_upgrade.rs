@@ -14,7 +14,7 @@ use napkin_host::{
     Library, PartStore, Session, Version,
 };
 
-const APP: &str = "ie.napkin.territories";
+const APP: &str = "ie.napkin.ideation";
 
 #[derive(Default)]
 struct MemStore {
@@ -78,8 +78,8 @@ impl Library for MemStore {
     }
 }
 
-/// The app's schema, its `focus.sources` list capped at `cap` (Territories' shape, trimmed).
-/// `title` is required, as Territories' top-level members are: a document made from a template
+/// The app's schema, its `focus.sources` list capped at `cap` (the shape Ideation took from Territories, trimmed).
+/// `title` is required, as Territories' top-level members were: a document made from a template
 /// with no seed has no title yet, so its data is incomplete until its first write lands.
 fn schema(cap: u32) -> String {
     serde_json::json!({
@@ -96,7 +96,7 @@ fn schema(cap: u32) -> String {
 
 fn template(version: &str, cap: u32) -> Vec<u8> {
     let base = create(CreateOptions {
-        title: "Territories".into(),
+        title: "Ideation".into(),
         brief: "fixture".into(),
         document_type: None,
         no_render: false,
@@ -107,7 +107,7 @@ fn template(version: &str, cap: u32) -> Vec<u8> {
         &ClanFile::from_bytes(base).unwrap(),
         AppInfo {
             home: None,
-            name: "Territories".into(),
+            name: "Ideation".into(),
             app_id: APP.into(),
             version: version.into(),
             icon: None,

@@ -5,6 +5,7 @@ stubbed brief_llm and recorded JSON; every client is invented (Lumen Water, Fern
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import types
@@ -94,10 +95,16 @@ def test_objective_slide_is_second_in_the_agency_pitch_and_the_brief_read_back_s
     assert pres[:2] == ["title", "objective"] and "brief_restated" not in pres
     ob = deck["slides"]["s02"]
     assert ob["section"] == "Objective" and ob["status"] == "from_source" and validate.words(ob) <= spec.SLIDE_TYPES["objective"]["words"] == 50
-    assert [i["text"] for i in ob["blocks"][0]["items"]] == ["Cut household use by 5% in 12 months"]
+    items = [i["text"] for i in ob["blocks"][0]["items"]]
+    if spec.RESERVE:   # production: the brief's second objective sits beside the first, and the backup slides are held data, not built behind the divider
+        assert items[0] == "Cut household use by 5% in 12 months" and set(items) <= {"Cut household use by 5% in 12 months", "People see water as worth looking after"}
+        assert "brief_restated" in [r["type"] for r in deck["reserve"]]
+    else:
+        assert items == ["Cut household use by 5% in 12 months"]
     assert all(i["refs"] for i in ob["blocks"][0]["items"]) and "r_01" in ob["requirements"]
-    back = _presented(deck) and [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
-    assert back[0] == "appendix" and "brief_restated" in back
+    if not spec.RESERVE:
+        back = _presented(deck) and [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
+        assert back[0] == "appendix" and "brief_restated" in back
     assert "objective" in spec.SLIDE_TYPES and "objective" not in stages.JUDGED   # a fixed label headline: nothing for the fit judge to read
 
 
@@ -126,7 +133,8 @@ def test_no_objective_in_the_inputs_means_no_objective_slide():
 
 def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_tender():
     """Credentials: position 2. Tender: after the response map, which stays second (compliance first); brief_restated is backup in both."""
-    for pid, want in (("credentials", ["title", "objective", "team"]), ("tender_response", ["title", "scoring", "objective"])):
+    # production (FINISH): a placeholder-only team slide leaves the presented story, so the third slide of the credentials deck is the next real one
+    for pid, want in (("credentials", ["title", "objective", "real_question" if spec.FINISH else "team"]), ("tender_response", ["title", "scoring", "objective"])):
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         _long_doc(inp)
         st = _st(TYPES / pid)
@@ -181,7 +189,7 @@ def test_investor_section_with_one_sentence_three_times_builds_it_once():
     st = {"i": {"cover": {"title": "Dockhand"}, "sections": [{"type": "problem", "title": line, "statement": line, "quotes": [{"text": line, "refs": []}]}]}}
     inp = inputs.load(None, prompt_text="Dockhand matches proof of delivery to invoices.")
     deck = assemble.build_investor(inp, st, client="Dockhand", project="Seed")
-    prob = next(s for s in deck["slides"].values() if s["type"] == "problem")
+    prob = next((s for s in deck["slides"].values() if s["type"] == "problem"), None) or next(r["slide"] for r in deck.get("reserve") or [] if r["type"] == "problem")   # production: a slide past the target is held in deck["reserve"]
     shown = [t for t, _ in validate._texts(prob)]
     assert sum(spec.norm_text(t) == spec.norm_text(line) for t in shown) == 1
 
@@ -237,15 +245,19 @@ def test_respect_stated_limit_is_on_for_every_profile():
 def test_the_agency_pitch_holds_to_a_limit_stated_in_the_prompt():
     """Dockhand said 14 and got 18: the story is cut at the stated limit, the least needed slides go behind the divider, nothing is lost."""
     plain = _build()
-    assert "length" not in plain["meta"] and len(validate.presented(plain)) == 16   # no limit stated: built as before (the risks and competition slides are presented since roadmap item 10)
+    assert "length" not in plain["meta"] and len(validate.presented(plain)) == (10 if spec.RESERVE else 16)   # (production: the reserve aims at ten) no limit stated: built as before (the risks and competition slides are presented since roadmap item 10)
     inp = _brief_inp("Pitch for Lumen Water. No more than 8 slides.")
     deck = _build(inp)
     pres = _presented(deck)
     assert len(pres) == 8 and deck["meta"]["length"]["source"] == "the prompt's stated limit"
-    for keep in ("title", "objective", "insight", "idea", "team", "investment"):
+    for keep in ("title", "objective", "insight", "idea", *(() if spec.FINISH else ("team", "investment"))):   # production: a placeholder-only team or investment slide is not presented
         assert keep in pres
-    back = [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
-    assert back[0] == "appendix" and {"guardrails", "timeline"} <= set(back)
+    if spec.RESERVE:   # production: the slides cut at the limit are held in deck["reserve"], not built behind a divider; nothing is lost
+        assert {"timeline", "team", "investment"} <= {r["type"] for r in deck["reserve"]}
+        assert not {"timeline"} & {s["type"] for s in deck["slides"].values()}
+    else:
+        back = [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
+        assert back[0] == "appendix" and {"guardrails", "timeline"} <= set(back)
     assert sorted(s["type"] for s in plain["slides"].values() if s["type"] != "objective" or True).count("guardrails") == sorted(s["type"] for s in deck["slides"].values()).count("guardrails")
     assert not [f for f in validate.run(deck, inp) if f["check"] == "pitch_length"]
     full = _build(inp, fmt="full")
@@ -271,7 +283,10 @@ def test_a_prompt_only_build_is_a_sketch_of_at_most_ten_slides_and_the_cover_say
         pres = validate.presented(deck)
         assert len(pres) <= spec.SKETCH_MAX_SLIDES == 10, pid
         cover = deck["slides"][pres[0]]
-        assert any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
+        if spec.FINISH:   # production: nothing for the agency is printed on a slide; the sketch label is the cover's speaker note
+            assert spec.SKETCH_LABEL in cover["notes"] and not any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
+        else:
+            assert any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
         assert deck["meta"]["sketch"]["label"] == spec.SKETCH_LABEL and deck["meta"]["sketch"]["tier"] == "prompt"
         assert deck["meta"]["length"]["max_slides"] <= 10 and "sketch" in deck["meta"]["length"]["source"] or deck["meta"]["length"]["source"] != "profile"
         assert validate.words(cover) <= spec.SLIDE_TYPES["title"]["words"]
@@ -381,22 +396,26 @@ def _fake_llm(monkeypatch, replies, ledger=None):
 
     mod.NoClaudeAvailable, mod._stats_scope, mod._loads_lenient, mod._json_call = NoClaudeAvailable, Scope, loads, json_call
     mod.pinned_effort = PinnedEffort
+    mod.call_options = lambda **opts: contextlib.nullcontext()   # package 03: the deck's SDK options (test_calls_survive checks them)
     monkeypatch.setitem(sys.modules, "brief_llm", mod)
     return calls
 
 
+B_OK = '{"ok": 1, "proposition": {"line": "Looking after water starts at your own tap"}}'
+
+
 def test_a_call_records_an_estimated_usd_from_tokens(monkeypatch):
     """Under the CLI transport (tokens, no dollars) each stage records usd from the price table and says it is an estimate."""
-    calls = _fake_llm(monkeypatch, ['{"ok": 1}'])
+    calls = _fake_llm(monkeypatch, [B_OK])   # a stage b reply holds its proposition line (package 12: else it is asked again)
     obj, usage = stages._call("b", "u", "s")
-    assert obj == {"ok": 1} and len(calls) == 1 and "repaired" not in usage
+    assert obj == json.loads(B_OK) and len(calls) == 1 and "repaired" not in usage
     assert usage["usd"] == spec.estimate_usd("claude-opus-5-5", 1000, 400) > 0 and usage["usd_estimated"] is True
 
 
 def test_each_stage_calls_at_its_own_effort(monkeypatch):
     """The stage's effort reaches its pinned-model calls through brief_llm.pinned_effort (no env variable)."""
     for stage in ("b", "fit"):
-        calls = _fake_llm(monkeypatch, ['{"ok": 1}'])
+        calls = _fake_llm(monkeypatch, [B_OK])
         stages._call(stage, "u", "s")
         assert [c["effort"] for c in calls] == [stages.EFFORT[stage]]
 
@@ -491,8 +510,9 @@ def test_the_credentials_questions_slide_is_in_the_presented_spine():
         deck = assemble.build(inp, _st(TYPES / pid), client="Ardent", project="Meeting", profile=profiles.load(pid), fmt=fmt)
         pres = _presented(deck)
         assert "questions" in pres and pres.index("questions") < pres.index("next_step"), fmt
-        q = next(s for s in deck["slides"].values() if s["type"] == "questions")
-        assert "Who attends from your side?" in str(q["blocks"])
+        # production: the brief-gaps slide ("What the brief doesn't tell us") is a questions slide too, so find the one that holds the open question
+        q = next(s for s in deck["slides"].values() if s["type"] == "questions" and "Who attends from your side?" in str(s["blocks"]))
+        assert [x for x in deck["slides"] if deck["slides"][x] is q][0] in validate.presented(deck)
     assert "questions" not in profiles.load(pid)["appendix"]
 
 

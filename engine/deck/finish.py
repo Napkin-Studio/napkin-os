@@ -206,9 +206,17 @@ def merge_repeat(kept: dict, gone: dict) -> None:
 
 
 def sections(story: list) -> None:
-    """Give a presented slide its own section when the one before it has the same section and is of another type."""
-    for prev, sl in zip(story, story[1:]):
-        if sl["section"] == prev["section"] and sl["type"] != prev["type"] and sl["type"] in ROLE_SECTIONS:
+    """Give a presented slide its own section when the one before it has the same section and is of another type, or when the slide
+    its section is named after is not presented (a chart with no real question before it is the barrier, not 'The real question')."""
+    named = {spec.SLIDE_TYPES.get(t, {}).get("section"): t for t in ("real_question",)}
+    shown = {sl["type"] for sl in story}
+    for i, sl in enumerate(story):
+        if sl["type"] not in ROLE_SECTIONS:
+            continue
+        prev = story[i - 1] if i else None
+        same = prev is not None and sl["section"] == prev["section"] and sl["type"] != prev["type"]
+        orphan = sl["section"] in named and named[sl["section"]] not in shown
+        if same or orphan:
             sl["section"] = ROLE_SECTIONS[sl["type"]]
 
 
@@ -401,9 +409,9 @@ _METRIC_MARKET = re.compile(r"(?i)\b(?:ireland|irish|eire|europe|european|eu|uk|
                             r"france|germany|spain|italy|netherlands|belgium|portugal|austria|denmark|sweden|finland|poland)\b|€|\beur\b")
 _US_MARKET = re.compile(r"(?i)\b(?:united states|usa|u\.s\.|america|american)\b|\$|\busd\b")
 #: (pattern, factor, metric unit, the market it marks). US gallons: a 'gallon' figure in English-language research is the US EPA's.
-_UNITS = ((re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:US\s+)?gallons?\b(?!\s*\()", re.I), 3.785411784, "litres", "US"),
-          (re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*miles?\b(?!\s*\()", re.I), 1.609344, "km", "US"),
-          (re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:lbs?|pounds? weight)\b(?!\s*\()", re.I), 0.45359237, "kg", "US"))
+_UNITS = ((re.compile(r"(?<![\w.,/+=])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:US\s+)?gallons?\b(?!\s*\()", re.I), 3.785411784, "litres", "US"),
+          (re.compile(r"(?<![\w.,/+=])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*miles?\b(?!\s*\()", re.I), 1.609344, "km", "US"),
+          (re.compile(r"(?<![\w.,/+=])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:lbs?|pounds? weight)\b(?!\s*\()", re.I), 0.45359237, "kg", "US"))
 
 
 def metric_market(meta: dict | None, text: str = "") -> bool:

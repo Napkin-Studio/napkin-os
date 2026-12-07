@@ -21,6 +21,9 @@ Each sink calls `excluded(...)` with its own sink name and nothing else.
 
 from __future__ import annotations
 
+import copy
+import re
+
 SINKS = ("rag", "layers", "training", "evals")
 FLAGS = {"rag": "no_rag", "layers": "no_layers", "training": "no_training", "evals": "no_evals"}
 # Member entries are addressed by id whatever the document prefix: ids are never remapped (§10.13 item 6).
@@ -102,3 +105,50 @@ def excluded(chain, doc: str | None, path: str | None, sink: str, data: dict | N
 def any_exclusion(licence) -> bool:
     """Whether a mark keeps its part out of any sink: what a view shows as Confidential (presentation only)."""
     return any(exclusions(licence).values())
+
+
+def _drop(node, parts: list) -> None:
+    """Remove the value at ``parts`` ((key, index|None) steps) from ``node`` in place; a path that is not there is ignored."""
+    key, idx = parts[0]
+    if not isinstance(node, dict) or key not in node:
+        return
+    if len(parts) == 1:
+        if idx is None:
+            del node[key]
+        elif isinstance(node[key], list) and 0 <= idx < len(node[key]):
+            del node[key][idx]
+        return
+    nxt = node[key]
+    if idx is not None:
+        nxt = nxt[idx] if isinstance(nxt, list) and 0 <= idx < len(nxt) else None
+    _drop(nxt, parts[1:])
+
+
+def without_internal(data):
+    """A brief's data without the parts marked Internal only (``internal_fields``, data paths like ``insight``, ``objectives.commercial``,
+    ``mandatories[0]``): they never reach a deck, the deck engine, the Production tool or a hand-off. A copy; the document itself is untouched.
+    Data without ``internal_fields`` is returned as it is. Confidential (``confidential_fields``) is a different mark and is not touched."""
+    marked = data.get("internal_fields") if isinstance(data, dict) else None
+    if not isinstance(marked, list) or not marked:
+        return data
+    out = copy.deepcopy(data)
+    for path in marked:
+        steps = []
+        for seg in str(path).split("."):
+            m = re.fullmatch(r"([^\[\]]+)(?:\[(\d+)\])?", seg)
+            if not m:
+                steps = []
+                break
+            steps.append((m.group(1), int(m.group(2)) if m.group(2) else None))
+        if steps:
+            _drop(out, steps)
+    return out
+
+
+def without_internal_upstream(data):
+    """``without_internal`` for a document's data and, the same way, for every frozen brief under its ``upstream`` (and theirs)."""
+    data = without_internal(data)
+    up = data.get("upstream") if isinstance(data, dict) else None
+    if isinstance(up, dict) and up:
+        data = {**data, "upstream": {k: without_internal_upstream(v) if isinstance(v, dict) else v for k, v in up.items()}}
+    return data
