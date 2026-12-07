@@ -356,7 +356,7 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dkstage.nk-asking .aglbox{height:calc(var(--dk-sph,184px) * .45)}
 .dkstage .orbb{appearance:none;display:block;height:100%;aspect-ratio:1;max-width:100%;border:0;background:none;padding:0;margin:0;border-radius:999px;line-height:0;cursor:pointer;touch-action:none}
 .dkstage .orbb>.nk-ag{width:100%;height:100%}
-.dkrun .dkgrid{display:grid;grid-template-columns:minmax(0,1fr) var(--dk-sph,184px) minmax(0,1fr);gap:16px;align-items:start}
+.dkrun .dkgrid{display:grid;grid-template-columns:minmax(0,310px) minmax(280px,440px) minmax(0,310px);justify-content:center;gap:16px;align-items:start}
 .dkrun .rail{display:flex;flex-direction:column;gap:8px;min-width:0}
 .dkrun .score{display:flex;flex-direction:column;align-items:center}
 .dkrun .wsec{display:flex;flex-direction:column;gap:8px}
@@ -369,7 +369,21 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dkrun .wsub{font-size:12px;line-height:1.4;color:var(--ink3);margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
 .dkrun .wchk{position:absolute;top:7px;right:8px;font-size:12px;font-weight:800;color:var(--ok-fg)}
 .dkrun .wchk.now{color:var(--create)} .dkrun .wchk.bad{color:var(--warn-fg)}
-.dkrun .dkask{margin-top:22px}
+.build.stage-only{display:block;max-width:1180px}
+.dkpwrap{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-paper,0 1px 2px rgba(20,20,19,.06));overflow:hidden}
+.dkptop{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+.dkpills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+.dkpill{min-height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--paper,var(--card));font:600 12.5px/1.55 var(--font-ui);color:var(--ink3);display:inline-flex;align-items:center;gap:6px}
+.dkpill[aria-current="step"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.dkpill.done{border-color:var(--ok-fg);color:var(--ok-fg)}
+.dkpill.fail{border-color:var(--warn-fg);color:var(--warn-fg)}
+.dkpwrap>.dkstage{background:var(--nd-desk,var(--soft));padding:18px clamp(8px,2vw,16px) 24px}
+.dkpwrap>.dkstage .dkask{max-width:860px;margin-left:auto;margin-right:auto}
+.dkrun .score .dkask{margin-top:6px}
+.dkrun .score .dkask h1.sm{font-size:24px}
+.dkrun .dkask{text-align:center}
+.dkrun .dkask .u-row{justify-content:center}
+.dkpwrap>.card,.dkpwrap>h1,.dkpwrap>p{margin-left:18px;margin-right:18px}
 .dkrun .dkruntail{margin-top:6px;font-size:13px;color:var(--ink3)}
 @media (max-width:1100px){.dkrun .dkgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"s s" "l r"}.dkrun .score{grid-area:s}.dkrun .rail:first-child{grid-area:l}.dkrun .rail:last-child{grid-area:r}}
 @media (prefers-reduced-motion:reduce){.dkrun .wcard{transition:none}.dkrun .wcard:hover{transform:none}}
@@ -640,8 +654,8 @@ body:has(.present.full) #toast{z-index:2147483001}
    the right), ONE Needs you block edged in the warn colour, ONE main button with its reason under it, quiet one-line folds
    for the rest (checked so far, built from, held back) and one hint line at the foot. No tinted box, no card. */
 .bplain{display:flex;flex-direction:column;gap:16px;min-width:0}
-.bst{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.bst>b{display:flex;align-items:center;min-width:0;font:700 13.5px var(--font-ui);color:var(--nd-ink)}
+.bst{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-width:0}
+.bst>b{display:flex;align-items:center;min-width:max-content;font:700 13.5px var(--font-ui);color:var(--nd-ink)}
 .bst-chip{display:inline-flex;align-items:center;flex:none;margin-left:8px;padding:4px 12px;border-radius:999px;background:color-mix(in srgb,var(--nd-warn) 16%,transparent);color:var(--warn-fg);font:400 11.5px var(--font-mono);letter-spacing:.12em;text-transform:uppercase}
 .bst-chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
 .bst-chip.ok{background:var(--ok-bg);color:var(--ok-fg)}
@@ -6769,6 +6783,14 @@ var DeckSources = (function () {
       (gv.body === 'beats' ? '' : '<p class="note u-mt">' + (none ? 'Pick a territory first. ' : '') + 'Every approve, edit or retry is recorded with who did it.</p>') + asked + more;
   }
 
+  /** The steps as Brief's pills: done ticked, the one at work filled, the failed one marked, the rest outlined. */
+  function stagePills(run) {
+    return '<div class="dkptop"><div class="dkpills" role="list" aria-label="The agents’ steps">' + run.stages.map(function (st, i) {
+      var done = st.status === 'done', failed = st.status === 'failed';
+      return '<span class="dkpill' + (done ? ' done' : failed ? ' fail' : '') + '" role="listitem"' + (st.status === 'now' ? ' aria-current="step"' : '') + '>' +
+        (done ? '✓ ' : failed ? '! ' : '') + (i + 1) + '. ' + esc(st.name) + '</span>';
+    }).join('') + '</div></div>';
+  }
   /** package 62: Brief's and Research's run bar under the working agents, with '← Back to the ask' on its left where theirs is. */
   function runBar(s) {
     return '<div class="runbar">' + flowNav(s, 'build') + '<span class="sp"></span></div>';
@@ -6805,7 +6827,15 @@ var DeckSources = (function () {
     // one-booth: the Booth is one panel. booth-agent: its top is Brief's job block, shown only while an agent works (boothJob); a
     // sign-off waiting for you is said as Brief says it, by the Booth's Needs you and its count (boothWaiting), never an agent card.
     // booth-plain: its body is Brief's side tab, plain (buildWhole): where the build is, what needs you, the one main button, folds.
-    var agent = sideHtml(sideJob = null);   // the working agent is the sphere in the middle on this screen, never also in the Booth (Brief's side block is for in-place work on a finished sheet: Review's Booth, boothJob('review'))
+    // Step 2 is Brief's run screen while the agents work: the stage alone, full width, the steps as pills above it, the sphere and its
+    // boxes below, no list of steps and no Booth beside it (stagePills). An open sign-off is where the person works with the Booth (a beat
+    // or a route opens there), so it keeps both panels.
+    if (!gate) {
+      sideJob = null;
+      return '<main class="build stage-only"><section><div class="dkpwrap">' + stagePills(run) + main + '</div>' + runBar(s) + '</section></main>';
+    }
+    // The working agent is the sphere in the middle, never also in the Booth (Brief's side block is for work in place on a finished sheet: Review's Booth, boothJob('review')).
+    var agent = sideHtml(sideJob = null);
     return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
       '<section>' + main + runBar(s) + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
   }
@@ -6975,9 +7005,10 @@ var DeckSources = (function () {
       L.circleSvg({ agent: who.agent, to: who.to, activity: who.activity, word: who.word, size: 'fill', aria: 'hidden', progress: stepsDone(who) }) + '</button></div>' +
       '<p class="say" data-say aria-live="polite">' + HINT + '</p>';
     // rails: a build under way, as Brief's and Research's runs draw it: what the agent has put on the desk in boxes either side of the sphere
-    var stage = rails ? '<div class="dkgrid"><div class="rail" data-rail="done">' + rails[0] + '</div><div class="score">' + sphere + '</div><div class="rail" data-rail="next">' + rails[1] + '</div></div>' : sphere;
-    return '<div class="dkstage' + (rails ? ' dkrun' : '') + (on ? ' nk-asking' : '') + '" data-nk-stage style="--dk-sph:' + (rails ? Math.min(px, 232) : px) + 'px">' + stage +
-      '<div class="dkask' + (change ? ' enter' : '') + '">' + inner + '</div></div>';
+    var ask = '<div class="dkask' + (change ? ' enter' : '') + '">' + inner + '</div>';
+    // with rails the words sit in the middle column under the sphere, as Brief's caption does; else under the sphere across the stage
+    var stage = rails ? '<div class="dkgrid"><div class="rail" data-rail="done">' + rails[0] + '</div><div class="score">' + sphere + ask + '</div><div class="rail" data-rail="next">' + rails[1] + '</div></div>' : sphere + ask;
+    return '<div class="dkstage' + (rails ? ' dkrun' : '') + (on ? ' nk-asking' : '') + '" data-nk-stage style="--dk-sph:' + (rails ? Math.min(px, 250) : px) + 'px">' + stage + '</div>';
   }
   /** One box on a rail (Brief's wcard): what it is, in words, the thing itself, and a mark: done, under way, or needing a person. */
   function wcard(x) {

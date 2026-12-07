@@ -1627,7 +1627,7 @@ const gateRun = () => ({
 })
 const buildData = (r: unknown) => ({ inputs: { prompt: { client: 'Lumen', project: 'P', text: 'x' } }, run: r })
 // The run's stage in the middle column: the agent's sphere (its box), and under it what it asks or why it waits.
-const stageOf = (h: string) => /<section>(<div class="dkstage[^"]*" data-nk-stage[\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
+const stageOf = (h: string) => /<section>(?:<div class="dkpwrap"><div class="dkptop">[\s\S]*?<\/div><\/div>)?(<div class="dkstage[^"]*" data-nk-stage[\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
 // The right column is the Booth (deck-booth), one panel (one-booth): its head, the working agent's block (role=status), then one body.
 const BOOTH_OPEN = '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from"><div class="booth-hd">'
 // booth-agent (package 31): the working agent is Brief's job block, the whole element as drawn (Build: under the head; Review: under the switch)
@@ -1676,10 +1676,8 @@ test('with no gate the stage shows the waiting sphere, down, and still says it w
   assert.ok(st.includes('>Waiting for the deck builder<') && st.includes('>Not connected to this document yet<'))
   const h = mount(buildData(next)).app.innerHTML
   assert.equal(h.includes('class="dex"'), false)
-  assert.ok(h.includes(BOOTH_OPEN), 'the right column is there')
-  assert.equal(/<aside class="side booth"[\s\S]*class="card wait/.test(h), false, 'the card is not also in the right column')
-  assert.ok(h.includes('<span class="bst-chip plain">Waiting for the deck builder</span>'), 'the Booth names the state as the bar does (package 42)')
-  assert.equal(agentLine(h), SIDE_IDLE, 'nothing runs: the Booth\'s agent block is empty and hidden')
+  assert.equal(h.includes(BOOTH_OPEN), false, 'step 2 has no Booth and no list of steps while the agents work or wait: Brief\'s run screen')
+  assert.ok(h.includes('<div class="dkpills" role="list"'), 'the steps are the pills along the top')
 })
 
 test('the build screens show no percentage and no time range', () => {
@@ -1826,7 +1824,7 @@ test('the hand-off sphere names both agents and carries who takes over', () => {
 for (const n of RUNNING) {
   test(`Build, ${n}: the working agent is the sphere in the middle, as Brief's and Research's runs draw it, not in the Booth; its work is the boxes either side`, () => {
     const f = fixture(n), h = mount(f).app.innerHTML, who = L.agentState(f.run), rv = L.runView(f.run, f.deck)
-    const aside = rightAside(h), [i, of] = stepIn(f.run)
+    const [i, of] = stepIn(f.run)
     assert.ok(i > 0 && of === 8, 'the step and the count are Build’s own list (package 42)')
     // the middle: the run's stage, one pressable sphere that names the agent, the line under it, then the title and the content box
     assert.ok(h.includes('<div class="dkstage dkrun" data-nk-stage'), 'the run\'s stage is drawn, not asking')
@@ -1834,15 +1832,12 @@ for (const n of RUNNING) {
     assert.ok(h.includes(`aria-label="${L.AGENTS[who.agent].name}`), 'the sphere names the working agent')
     assert.ok(h.includes('<p class="say" data-say aria-live="polite">Press the circle to ask what is happening.</p>'))
     assert.ok(h.indexOf('data-orb') < h.indexOf('<h1 class="sm u-mb">'), 'the sphere comes before the title')
-    // the Booth: no agent block and no sphere in it (Brief's block there is for work in place on a finished sheet: Review)
-    assert.equal(agentLine(h), SIDE_IDLE, 'the Booth\'s agent block is empty and hidden on Build')
-    assert.equal((aside.match(/class="nk-ag /g) || []).length, 0, 'no sphere in the Booth')
-    assert.ok(boothBody(h).includes('<p class="bhint" data-booth-hint>Press the circle in the middle to ask what it is working on.</p>'), 'the hint names what can be pressed, and where')
-    assert.equal(/side-agent status|data-say|class="sword/.test(aside), false, 'no old agent card beside it')
-    // booth-plain: the one body opens with where the build is; what was checked is a quiet fold in it
-    assert.ok(boothBody(h).startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip plain">Building</span></b>'), 'the one body opens with where the build is, in the bar’s words')
-    assert.match(boothBody(h), /<button type="button" class="bmain" data-booth-main disabled>Review the deck<\/button><p class="bwhy" data-booth-why>The agents stop at the next sign-off, or when the deck is ready\.<\/p><\/div><details class="bfold" data-checked><summary>Checked so far<small>\d+ of \d+ passed<\/small><\/summary>/, 'greyed, with why; then what was checked')
-    assert.equal((rightAside(h).match(/<section class="bbody"/g) || []).length, 1, 'one body, not stacked cards')
+    // Brief's run screen: no Booth and no list of steps beside it (the agent's block there is for work in place on a finished sheet: Review)
+    assert.equal(h.includes(BOOTH_OPEN), false, 'no Booth on step 2 while the agents work')
+    assert.equal(h.includes('<aside class="frost u-pad">'), false, 'no list of steps beside the stage: the steps are pills along the top')
+    assert.equal((h.match(/<span class="dkpill/g) || []).length, f.run.stages.length, 'one pill a step')
+    assert.equal((h.match(/aria-current="step"/g) || []).filter(() => true).length >= 1, true, 'the step at work is marked')
+    assert.equal(/side-agent status|class="sword/.test(h), false, 'no old agent card')
     // the boxes either side of the sphere (Brief's rails): what is done on the left, what is under way and next on the right, at most four of each
     assert.equal(h.includes('class="card cbox'), false, 'no content box under a running build: its items are the boxes')
     const rows = rv.items as Fx[], done = rows.filter(x => x.status === 'done').length, rest = rows.filter(x => x.status !== 'done').length
@@ -1873,22 +1868,22 @@ test('circleSizeFor: 130 while it works or waits, 60 when a person is needed, on
 })
 
 // booth-agent (package 31): the Booth shows the working agent the way Brief and Research do, and only while one works.
-test('the Booth\'s agent block: on Build it is always empty (the working agent is the sphere in the middle); hidden at a sign-off, on failure, when done and while nothing runs', () => {
-  for (const n of RUNNING) {
-    const h = mount(fixture(n)).app.innerHTML
-    assert.equal(agentLine(h), SIDE_IDLE, n)
-    assert.equal(rightAside(h).includes('nk-ag'), false, `${n}: the agent is in the middle, not the Booth`)
-    assert.ok(h.includes('data-orb'), `${n}: the sphere is in the middle`)
-  }
-  for (const n of ['failed', 'done', 'gate1', 'gate2', 'gate3']) {
+test('the Booth\'s agent block: step 2 has no Booth while the agents work, wait, stop or finish; at a sign-off the Booth is there with its agent block empty', () => {
+  for (const n of [...RUNNING, 'failed', 'done']) {
     const m = mount(fixture(n))
     if (n === 'done') m.click({ go: 'build' }) // a finished run opens on Review
     const h = m.app.innerHTML
+    assert.equal(h.includes(BOOTH_OPEN), false, `${n}: Brief's run screen has no Booth`)
+    assert.equal(h.includes('<span class="nk-ag nk-side"'), false, `${n}: no agent block anywhere but Review's Booth`)
+    if (RUNNING.includes(n)) assert.ok(h.includes('data-orb'), `${n}: the sphere is in the middle`)
+  }
+  for (const n of ['gate1', 'gate2', 'gate3']) {
+    const h = mount(fixture(n)).app.innerHTML
     assert.equal(agentLine(h), SIDE_IDLE, n)
     assert.equal(rightAside(h).includes('nk-ag'), false, `${n}: no sphere in the Booth when no agent is at work`)
   }
-  // waiting for the deck builder (nothing reports progress): nothing runs, so no agent block either
-  assert.equal(agentLine(mount(buildData({ state: 'building', stages: stg([['inputs', 'done'], ['storyline', 'now']]), gate: null, approvals: {} })).app.innerHTML), SIDE_IDLE)
+  // waiting for the deck builder (nothing reports progress): nothing runs, so no Booth either
+  assert.equal(mount(buildData({ state: 'building', stages: stg([['inputs', 'done'], ['storyline', 'now']]), gate: null, approvals: {} })).app.innerHTML.includes(BOOTH_OPEN), false)
 })
 
 test('the agent block is Brief\'s: the same element, the same classes and CSS, drawn by ROLES.sideSet, nothing styled of its own', () => {
@@ -2018,14 +2013,13 @@ test('Build, failed: a failed run opens on Build with the failure, the failed ro
   assert.equal(stepOn(h), 'build', 'failed routes to Build, not Start')
   assert.ok(h.includes('<main class="build'))
   assert.ok(h.includes('>Something failed</h1>') && h.includes(f.run.error.message))
-  // booth-agent: no agent is at work, so the Booth's agent block is hidden (as in Brief); the Booth says the build stopped
-  assert.equal(agentLine(h), SIDE_IDLE)
-  assert.ok(boothBody(h).startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip">Stopped</span></b>'))
+  // Brief's run screen: no Booth and no list of steps beside a failed build either
+  assert.equal(h.includes(BOOTH_OPEN), false)
   const b = box(h)!
   assert.equal(b[1], 'failed')
   assert.ok(b[2].includes('class="crow failed"') && b[2].includes('<span class="pill fail">Failed</span>'))
   assert.match(h, /<button class="btn tall" [^>]*data-retry="check">Try again now<\/button>/)
-  assert.ok(h.includes('<span class="ring failed" aria-hidden="true">!</span>'), 'the stage list marks the failed stage')
+  assert.ok(h.includes('<span class="dkpill fail" role="listitem">! '), 'the pills mark the failed step')
   m.click({ retry: 'check' })
   assert.equal(m.writes.length, 0)
   assert.match(m.toastEl.textContent, /Use Build deck on Start to run a step again/)
@@ -2038,9 +2032,7 @@ test('Build, done: the deck is ready, what to supply is listed, and Open the dec
   m.click({ go: 'build' })
   const h = m.app.innerHTML
   assert.ok(h.includes('>The deck is ready for you</h1>'))
-  // booth-agent: the agents are done, so the Booth's agent block is hidden; the Booth says it is built
-  assert.equal(agentLine(h), SIDE_IDLE)
-  assert.ok(boothBody(h).startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip ok">Built</span></b>'))
+  assert.equal(h.includes(BOOTH_OPEN), false, 'the agents are done: no Booth on step 2')
   const b = box(h)!
   assert.equal(b[1], 'done')
   assert.equal((b[2].match(/class="crow supply"/g) || []).length, 2)
@@ -2189,7 +2181,7 @@ test('Build, gate 2: picking is view state; Pick this territory writes the pick,
   assert.equal(w.gate, null)
   // the next screen, from what was written: the idea stage is next, waiting for the engine
   const h = mount({ ...fixture('gate2'), run: { ...fixture('gate2').run, ...w } }).app.innerHTML
-  assert.ok(h.includes('<span class="ring now" aria-hidden="true">•</span><div><b>One idea and its work</b>'))
+  assert.match(h, /aria-current="step">\d\. One idea and its work<\/span>/, 'the pills mark the idea step as the one at work')
 })
 
 test('Build, gate 2: with no pick Pick this territory is off and says so', () => {
@@ -4598,10 +4590,10 @@ test('golden run: the moment Approve is accepted the Build screen shows the next
   m.click({}, 'approve')
   let h = m.app.innerHTML
   assert.ok(!h.includes('id="approve"'), 'no Approve to press twice')
-  assert.match(h, /Starting/)
+  assert.match(h, /starting/i)
   await settle()
   h = m.app.innerHTML
-  assert.ok(!h.includes('id="approve"') && /Starting/.test(h), 'still under way while the job runs and the engine has not reported')
+  assert.ok(!h.includes('id="approve"') && /starting/i.test(h), 'still under way while the job runs and the engine has not reported')
 })
 
 test('golden run: a job that fails after Approve shows the gate again', async () => {
@@ -5724,8 +5716,7 @@ test('booth-agent: at a sign-off a hidden Booth shows what waits on its edge, an
   // an agent at work with the Booth hidden, then the run stops at a sign-off: the Booth comes in on it, as Brief's does
   const m = mount(fixture('copy'), undefined, {}, { timers: true })
   m.click({ booth: 'hide' })
-  assert.match(m.app.innerHTML, /<main class="build booth-off">/)
-  assert.match(m.app.innerHTML, /class="booth-edge" id="boothEdge"[^>]*aria-label="Open the Booth"/, 'an agent at work: nothing waits for you')
+  assert.match(m.app.innerHTML, /<main class="build stage-only">/, 'an agent at work: Brief\'s run screen, no Booth and no edge tab')
   ;(m.win.__CLAN__ as { data: unknown }).data = fixture('gate2')
   m.fire('clan:dataupdated', {})
   assert.match(m.app.innerHTML, /<main class="build booth-off">[\s\S]*aria-label="Open the Booth, \d+ waiting for you"/)
@@ -5843,7 +5834,7 @@ const plainOf = (h: string) => /<div class="bplain" data-booth-whole>([\s\S]*)<\
 test('booth-plain: with nothing picked the body is one plain column: the title row, one Needs you block, one main button with why, folds, one hint', () => {
   const done = review('done')
   const shots = { review: mount(boothDoc()).app.innerHTML, done: done.app.innerHTML, gate1: mount(buildData(gateRun())).app.innerHTML,
-    gate2: mount(fixture('gate2')).app.innerHTML, running: mount(fixture('copy')).app.innerHTML }
+    gate2: mount(fixture('gate2')).app.innerHTML }   // a build under way has no Booth (Brief's run screen)
   for (const [n, h] of Object.entries(shots)) {
     const p = plainOf(h)
     assert.ok(p.startsWith('<div class="bst"><b>Deck<span class="bst-chip'), `${n}: the title row first`)
@@ -5928,10 +5919,11 @@ test('booth-plain on Build: the main button is the sign-off’s own Approve, gre
   const p = plainOf(g1.app.innerHTML)
   assert.ok(p.includes('<button type="button" class="bmain" data-booth-main data-gate-approve="1" disabled>Approve and continue</button><p class="bwhy" data-booth-why>Finish the beat you are writing (⌘↵) before you approve.</p>'), 'greyed with the sign-off’s own reason')
   assert.ok(p.endsWith('<p class="bhint" data-booth-hint>Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Press the i beside a beat to see here where it comes from and any mandatory it carries.</p>'))
-  // done: the main button goes to Review; still running: greyed, with why
+  // done, stopped or failed, and under way: Brief's run screen, no Booth (done says Open the deck in the stage itself)
   const d = mount(fixture('done')); d.click({ go: 'build' })
-  assert.ok(plainOf(d.app.innerHTML).includes('<span class="bst-chip ok">Built</span>') && plainOf(d.app.innerHTML).includes('<button type="button" class="bmain" data-booth-main data-go="review">Review the deck</button>'))
-  assert.ok(plainOf(mount(fixture('failed')).app.innerHTML).includes('<span class="bst-chip">Stopped</span>'))
+  assert.equal(d.app.innerHTML.includes(BOOTH_OPEN), false)
+  assert.ok(d.app.innerHTML.includes('data-go="review">Open the deck</button>'))
+  assert.equal(mount(fixture('failed')).app.innerHTML.includes(BOOTH_OPEN), false)
   // Go to the sign-off: its card into view, the keyboard on its Approve
   const m = mount(buildData(gateRun())), asked: string[] = []
   assert.ok(plainOf(m.app.innerHTML).includes('<button type="button" class="bfirst" data-booth-go="signoff">Go to the sign-off</button>'))
