@@ -235,6 +235,16 @@ impl RunTracker {
         ids
     }
 
+    /// The document `id` was last heard on, if the tracker knows the job. A job
+    /// id names one document's job: the settle route refuses it for any other
+    /// (`napkin-web` `api::settle_job`, UAT 2026-12-01).
+    pub fn doc_of(&self, id: &str) -> Option<DocId> {
+        let docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+        docs.iter()
+            .find(|(_, jobs)| jobs.contains_key(id))
+            .map(|(d, _)| d.clone())
+    }
+
     /// Forget one job: the middleware no longer knows it (a restart lost
     /// it), so nobody can land it.
     pub fn forget_job(&self, doc: &DocId, id: &str) {
@@ -285,6 +295,19 @@ mod tests {
             job["progress"] = json!({"done": d, "total": n});
         }
         json!({"api": "napkin.middleware/1", "job": job, "change": null})
+    }
+
+    #[test]
+    fn a_job_is_known_on_the_one_document_it_was_heard_on() {
+        let r = RunTracker::new();
+        let (a, b) = (doc("tidewell.clan"), doc("halden.clan"));
+        r.record_at(&b, &reply("job_h", "running", None, None), t(0));
+        r.record_at(&a, &reply("job_t", "failed", None, None), t(0));
+        assert_eq!(r.doc_of("job_h"), Some(b.clone()));
+        assert_eq!(r.doc_of("job_t"), Some(a));
+        assert_eq!(r.doc_of("job_none"), None);
+        r.forget_job(&b, "job_h");
+        assert_eq!(r.doc_of("job_h"), None);
     }
 
     #[test]
