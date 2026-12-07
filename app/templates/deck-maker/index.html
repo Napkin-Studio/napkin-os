@@ -35,7 +35,8 @@
   --canvas:var(--nd-desk); --paper:var(--nd-paper); --card:var(--nd-card); --soft:var(--nd-paper-2); --soft-2:var(--nd-paper-2);
   --frost:color-mix(in srgb,var(--nd-paper) 85%,transparent);
   --line:var(--nd-line); --line-soft:var(--nd-line); --dots:var(--nd-line);
-  --ink:var(--nd-ink); --ink2:var(--nd-muted); --ink3:var(--nd-faint);
+  /* --ink3 is Brief's faint words (#71675A, 4.6:1 or more on the desk, the paper and a card; Review D: #9A9082 read 3.1:1); dark sets its own */
+  --ink:var(--nd-ink); --ink2:var(--nd-muted); --ink3:#71675A;
   --create:var(--ag-act); --create-fg:var(--ag-act-ink); --on-fill:#FFFFFF;
   --tool:var(--ag-base); --tool-ink:color-mix(in oklab,var(--tool) 78%,var(--ink)); --tool-soft:color-mix(in oklab,var(--tool) 10%,transparent);
   /* words in the state colours sit on the desk and cards too: Brief's warn and ok, a little deeper, keep them at 4.5:1 (the deckMaker contrast test) */
@@ -50,7 +51,7 @@
     --nd-desk:color-mix(in srgb,var(--ag-base) 12%,#121110);
     --nd-paper:color-mix(in srgb,var(--ag-base) 9%,#1B1A18);
     --nd-paper-2:#262320; --nd-card:color-mix(in srgb,var(--ag-base) 7%,#201E1B);
-    --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367;
+    --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367; --ink3:#9A9082;
     --nd-line:color-mix(in srgb,var(--ag-base) 16%,#34302A); --nd-line-strong:#CFC6B6;
     --nd-warn:#E09A4B; --nd-warn-soft:#3A2A18; --nd-ok:#5DBB83; --nd-ok-soft:#1C2E23;
     --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
@@ -62,7 +63,7 @@
   --nd-desk:color-mix(in srgb,var(--ag-base) 12%,#121110);
   --nd-paper:color-mix(in srgb,var(--ag-base) 9%,#1B1A18);
   --nd-paper-2:#262320; --nd-card:color-mix(in srgb,var(--ag-base) 7%,#201E1B);
-  --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367;
+  --nd-ink:#EFE9DE; --nd-ink-soft:#D6CEC0; --nd-muted:#A49B8D; --nd-faint:#7B7367; --ink3:#9A9082;
   --nd-line:color-mix(in srgb,var(--ag-base) 16%,#34302A); --nd-line-strong:#CFC6B6;
   --nd-warn:#E09A4B; --nd-warn-soft:#3A2A18; --nd-ok:#5DBB83; --nd-ok-soft:#1C2E23;
   --tool-ink:color-mix(in oklab,var(--tool) 70%,white); --tool-soft:color-mix(in oklab,var(--tool) 22%,transparent);
@@ -125,7 +126,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ag-act);outline
 .flow .fl-st.on{color:var(--nd-ink)}
 .flow .fl-st.on i{background:var(--ag-act);border-color:var(--ag-act);color:var(--ag-act-ink)}
 .flow .fl-st.done i{background:var(--nd-ink);border-color:var(--nd-ink);color:var(--nd-paper)}
-.flow .fl-st:not(.on){opacity:.45}
+.flow .fl-st:not(.on):not(.done){opacity:.45}
 /* the one way between the screens (.flow-go) is Brief's quiet link (.side-link), where the other tools put theirs: under the working
    agents in Brief's run bar ('← Back to the ask'), over the ask as Research's 'Back to where it stopped →', and beside Review's steps */
 .side-link{all:unset;box-sizing:border-box;cursor:pointer;font:600 13px var(--font-ui);color:var(--nd-ink);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ag-base) 55%,transparent);text-underline-offset:3px}
@@ -3573,7 +3574,9 @@ var DeckLogic = (function () {
     var hostPdf = !!(opts && opts.hostPdf);
     var deck = opts && isObj(opts.deck) ? opts.deck : null, pages = deck ? presented(deck).length : 0;
     var rows = exportRowsOf(ex, hostPdf), why = exportWhy(opts && opts.data);
-    rows.forEach(function (r) { r.why = r.ready ? '' : why; });   // package 43: every item that is off says why
+    // package 43: every item that is off says why. Review D, item 8: the engine does not build the animated deck yet, so until one is there
+    // it says Not available yet, never 'Not built yet: build the deck first' on a deck that is built
+    rows.forEach(function (r) { r.why = r.ready ? '' : r.key === 'anim' ? 'Not available yet' : why; if (r.key === 'anim' && !r.ready) r.note = 'Not available yet'; });
     var cc = clientCopyOf(ex, opts && opts.data);
     if (cc.on) {   // package 54: drafts are in these files, so they are named the working copy, and the client copy follows them
       rows.forEach(function (r) { if (r.key !== 'anim') { r.name += WORKING_COPY; r.copy = 'working'; r.copyNote = 'Draft pictures included: for your team, not the client'; } });
@@ -5191,6 +5194,8 @@ var DeckSources = (function () {
   function data() { return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function plainError(m, retry) { return L.plainError(m, retry); }
+  // Review D, item 15: the shortcut as this computer writes it (⌘ on a Mac, Ctrl elsewhere); the keys take both
+  var MOD = /Mac|iPhone|iPad/.test(String((typeof navigator !== 'undefined' && (navigator.platform || navigator.userAgent)) || '')) ? '\u2318' : 'Ctrl+';
   /** A short message at the foot of the page. bad: something went wrong, so it is announced at once (role=alert) and stays 6.5 s; else 3.2 s. */
   function toast(m, bad) {
     var t = document.getElementById('toast');
@@ -6002,7 +6007,7 @@ var DeckSources = (function () {
   /** package 62: Build deck where Brief has Write the brief: at the foot of what you give, on the right, with its line on the left and,
    *  under them, why it cannot build yet (the same button, id and gate as before; syncBuild finds them by id). */
   function buildFoot(s, guard) {
-    return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the recorded run. Live building needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
+    return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the saved example. Building a new deck needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
       '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
       buildGate(guard) + '</div>';
   }
@@ -6051,7 +6056,6 @@ var DeckSources = (function () {
         builtLine(bf, hasText) + '<div class="rule"></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">Web deck</b> to present in a browser, with a presenter view</span></div>' +
         '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
-        '<div class="li"><span class="dot"></span><span><b class="u-strong">Animated deck</b> you can present from HyperFrames</span></div>' +
         '<div class="rule"></div>' + stopAllSwitch(stopAll) + '</div>' +
       library(s) + '</aside></main>';
   }
@@ -6127,7 +6131,7 @@ var DeckSources = (function () {
     return '<div class="beat" draggable="' + (!busy) + '" data-beat-row="' + i + '"><span class="n">' + n + '</span><div class="u-grow">' +
       (ed ? '<div class="ined" id="beatEd" role="textbox" aria-label="Write beat ' + (i + 1) + '" data-ph="Write the beat" contenteditable="plaintext-only" spellcheck="true">' + esc(b.title) + '</div>' +
             '<div class="edbar"><button class="btn sm go" type="button" data-beat-done="' + i + '">Done</button><button class="btn sm" type="button" data-beat-cancel="' + i + '">Cancel</button>' +
-            '<span class="k">⌘↵ Done · Esc Cancel</span><span class="err" id="beatErr" role="alert">' + esc(st.err || '') + '</span></div>'
+            '<span class="k">' + MOD + '↵ Done · Esc Cancel</span><span class="err" id="beatErr" role="alert">' + esc(st.err || '') + '</span></div>'
           : '<button class="bt" type="button" data-beat-edit="' + i + '"' + (busy ? ' disabled' : '') + ' aria-label="Edit beat ' + (i + 1) + ': ' + esc(b.title) + '">' + esc(b.title) + '</button>' +
             '<div class="src' + (b.key === null || b.words === 'yours' ? ' mine' : '') + '">' + esc(src) + '</div>') +
       (st.warn === i && carry ? '<div class="warnbox" role="alert">This beat states a mandatory: “' + esc(carry.text) + '”. Taking it out moves it to ' + esc(carry.to) + '.' +
@@ -6158,7 +6162,7 @@ var DeckSources = (function () {
   /** Approve, Ask the agents, Undo and Reset for an editable gate 1, each disabled with its reason. */
   function storyActions(st) {
     var view_ = L.storyOf(st.base, st.beats, st.agents, false, st.prop, st.propOrig), busy = st.editing !== null;
-    var why = busy ? (st.editing === 'prop' ? 'Finish the proposition you are writing (⌘↵) before you approve.' : 'Finish the beat you are writing (⌘↵) before you approve.') : !st.beats.length ? 'The storyline needs at least one beat.' : '';
+    var why = busy ? (st.editing === 'prop' ? 'Finish the proposition you are writing (' + MOD + '↵) before you approve.' : 'Finish the beat you are writing (' + MOD + '↵) before you approve.') : !st.beats.length ? 'The storyline needs at least one beat.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (view_.changed ? 'Approve my storyline and continue' : 'Approve and continue') + '</button>' +
@@ -6267,7 +6271,7 @@ var DeckSources = (function () {
   }
   function edbar(done, cancel, err) {
     return '<div class="edbar"><button class="btn sm go" type="button" ' + done + '>Done</button><button class="btn sm" type="button" ' + cancel + '>Cancel</button>' +
-      '<span class="k">⌘↵ Done · Esc Cancel</span><span class="err" role="alert">' + esc(err || '') + '</span></div>';
+      '<span class="k">' + MOD + '↵ Done · Esc Cancel</span><span class="err" role="alert">' + esc(err || '') + '</span></div>';
   }
   function stashFields() {
     Object.keys(FIELD_EDS).forEach(function (id) { var el = document.getElementById(id); if (el) fdraft[id] = typeof el.innerText === 'string' ? el.innerText : el.textContent; });
@@ -6379,14 +6383,14 @@ var DeckSources = (function () {
   }
   function terrActions(x, gv) {
     var v = L.terrOf(x.base, x.items, x.agents, false), busy = x.editing !== null;
-    var why = busy ? 'Finish the route you are writing (⌘↵) before you pick.' : !gv.picked ? 'Pick a territory first.' : '';
+    var why = busy ? 'Finish the route you are writing (' + MOD + '↵) before you pick.' : !gv.picked ? 'Pick a territory first.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + esc(gv.approve) + '</button>' +
       '<button class="btn tall" data-terr-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
       '<button class="btn tall" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
-      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs a live run: this deck is a recorded run.' : '')) + '</div></div>' + gstatus(x) +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Try again needs the deck builder, and this deck is a saved example that does not change.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('Every route goes back to how the agents wrote it, and your own routes are taken out.') : '');
   }
   function terrDone() {
@@ -6438,7 +6442,7 @@ var DeckSources = (function () {
   }
   function ideaActions(x, gv) {
     var v = L.ideaOf(x.base, x, x.agents, false), busy = x.editing !== null;
-    var why = busy ? 'Finish the words you are writing (⌘↵) before you approve.' : '';
+    var why = busy ? 'Finish the words you are writing (' + MOD + '↵) before you approve.' : '';
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (v.changed ? 'Approve my idea and continue' : esc(gv.approve)) + '</button>' +
@@ -6446,7 +6450,7 @@ var DeckSources = (function () {
       '<button class="btn tall" data-idea-undo="1"' + dis(!x.hist.length || busy) + '>Undo</button>' +
       '<button class="btn tall" data-g-reset="1"' + dis(!v.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="' + esc(gv.id) + '"', 'Ask the Deck agent to try again', busy, 'retry') +
-      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need a live run: this deck is a recorded run. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
+      '<div class="why" data-g-why>' + esc(why || (isReplay() ? 'Build the work around my idea and Try again need the deck builder, and this deck is a saved example that does not change. Approve still builds on your words.' : '') || (!v.changed ? 'Click the line or the sentence to write your own. Approve keeps the work as it is; Build the work around my idea asks the agents to write it again around your words.' : '')) + '</div></div>' + gstatus(x) +
       (x.ask === 'reset' ? resetAsk('The line and the sentence go back to how the agents wrote them.') : '');
   }
   function ideaDone() {
@@ -6483,8 +6487,8 @@ var DeckSources = (function () {
     return o;
   }
   // Owner (Sai, 2026-11-29): on a replay the asks that need the model are off, said in words; the engine refuses one that arrives anyway.
-  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs a live run: this deck is a recorded run.',
-    own: 'Building the work around your idea needs a live run: this deck is a recorded run.' };
+  var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs the deck builder, and this deck is a saved example that does not change.',
+    own: 'Building the work around your idea needs the deck builder, and this deck is a saved example that does not change.' };
   function isReplay() { var s = d(); return !!(s && s.run && s.run.mode === 'replay'); }
   /** A button that needs a live run: off on a replay, with the reason as its title. */
   function liveBtn(attrs, label, off, kind) {
@@ -6497,7 +6501,7 @@ var DeckSources = (function () {
   function retryPanel(gv) {
     if (!view.retry || view.retry !== gv.id) return '';
     return '<div class="card u-pad u-mt" data-retry-panel><div class="eyebrow">Ask the Deck agent to try again</div>' +
-      '<p class="note">It writes this step once more, from what came before it. It needs a live run: a recorded run says it cannot. Your note goes with it.</p>' +
+      '<p class="note">It writes this step once more, from what came before it. It needs the deck builder: on a saved example it says it cannot. Your note goes with it.</p>' +
       '<div class="u-mt">' + inedField('retryNote', 'Your note for the Deck agent (optional)', '', 'Your note (optional): what to do differently') + '</div>' +
       '<div class="u-row u-mt"><button class="btn go" type="button" data-retry-send="1">Try again</button><button class="btn" type="button" data-retry-cancel="1">Cancel</button></div></div>';
   }
@@ -6823,7 +6827,7 @@ var DeckSources = (function () {
   }
   /** Build's job block, pressed: the content box of what is being done into view. */
   function boothToWork() {
-    try { var b = document.querySelector('main.build .cbox'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* nothing to scroll */ }
+    try { var b = document.querySelector('main.build .cbox'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (e) { /* nothing to scroll */ }
   }
 
   /** Under the stage's sphere while the engine is not connected: a short honest prompt, no time and no progress. */
@@ -7192,7 +7196,7 @@ var DeckSources = (function () {
   // appends a words entry to review.edits; the slide shows the person's words at once (Changed since built) and Update the files, in the
   // whole-deck Booth, puts them in the downloads (updateRow). Owner (2026-12-06): no keep-lock, no ask-first: every change is logged and done as told, and History can undo it.
   var PEDIT = null, PENDING = { edits: [], rewrites: [] }, RW_SENT = {}, ME = '', editSeq = 0;
-  var RW_LIVE = 'Writing a line again needs a live run: this deck is a recorded run.';
+  var RW_LIVE = 'Writing a line again needs the deck builder, and this deck is a saved example that does not change.';
   // :host raises these over the shared sheet's .slide{pointer-events:none!important} (an adopted sheet comes after a <style> in the cascade)
   var PART_CSS = ':host .slide,:host [data-part],:host figure[data-slot]{pointer-events:auto!important}[data-part],figure[data-slot]{cursor:pointer;border-radius:6px;transition:box-shadow .12s}' +
     '[data-part]:hover,figure[data-slot]:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--ag-base,#515BFF) 45%,transparent)}' +
@@ -7349,13 +7353,23 @@ var DeckSources = (function () {
       view.sel = null;
       boothSet({ t: 'pick' });
       render();
+      boothIntoView();
       boothFocus('[data-picback]');
       return true;
     }
     if (view.picPart) picPartClose();
     boothSelect(hit.kind === 'part' ? 'part:' + hit.id : 'slide:' + sid, true);
     render();
+    boothIntoView();
     return true;
+  }
+  /** Review D, item 7: at 1100px and narrower the Booth sits under the slide, so a pick there scrolls it into view (no motion when asked). */
+  function boothIntoView() {
+    try {
+      if (!(typeof window.innerWidth === 'number' && window.innerWidth <= 1100)) return;
+      var b = document.getElementById('booth');
+      if (b && typeof b.scrollIntoView === 'function') b.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    } catch (e) { /* nothing to scroll */ }
   }
   /**
    * A press that is not a control, off the big slide: the title bar or the sketched slide open the slide view (package 67); anywhere else
@@ -7459,6 +7473,31 @@ var DeckSources = (function () {
     if (e.key === 'Escape') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); cancelPartEdit(); }
     else if (e.key === 'Enter') { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); commitPartEdit(); }
   });
+  // Review D, items 9-10: the Export menu and the re-theme menu close on Esc (the keyboard goes back to the button that opened it) and on
+  // a click outside them. Capture phase, so Esc closes the menu and goes no further (it does not also step the Booth back).
+  function closeMenus() {
+    var back = view.exportMenu ? '[data-act="exportmenu"]' : BCL.open ? '[data-bclook="open"]' : '';
+    if (!back) return false;
+    view.exportMenu = false; BCL.open = false; BCL.pick = null;
+    render();
+    try { var b = document.querySelector(back); if (b && typeof b.focus === 'function') b.focus(); } catch (e) { /* the button is gone */ }
+    return true;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!e || e.key !== 'Escape' || !((view.exportMenu && !view.full) || BCL.open)) return;
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation(); else if (e.stopPropagation) e.stopPropagation();
+    closeMenus();
+  }, true);
+  /** A click outside an open menu closes it (the page's one click listener asks first; the click then does what it does). */
+  function menusOutside(e) {
+    var t = e && e.target;
+    if (!(view.exportMenu || BCL.open) || !t || typeof t.closest !== 'function') return;
+    var was = !!view.exportMenu || !!BCL.open;
+    if (view.exportMenu && !t.closest('.expw')) view.exportMenu = false;
+    if (BCL.open && !t.closest('.bclook')) { BCL.open = false; BCL.pick = null; }
+    if (was && !view.exportMenu && !BCL.open && !t.closest('button')) render();   // a button's own action draws the page anyway
+  }
   // A double-click on a part writes it in place, as Edit does.
   document.addEventListener('dblclick', function (e) {
     var p = onStage(e), el = p && partsOn() ? partIn(p) : null, pid = el ? String(el.getAttribute('data-part')) : '';
@@ -7484,6 +7523,7 @@ var DeckSources = (function () {
       ? '<div class="bv-acts"><button type="button" class="btn go" data-part-done="1">Done</button><button type="button" class="btn" data-part-cancel="1">Cancel</button><span class="pkeys">↵ Done · Esc Cancel</span></div>'
       : '<div class="bv-acts">' + (m.canEdit ? '<button type="button" class="btn go" data-part-edit="' + esc(m.id) + '" title="Write it here, on the slide (or double-click it)">Edit</button>' : '') +
         (m.chart ? '' : '<button type="button" class="btn" data-part-rw="' + esc(m.id) + '" aria-expanded="' + (view.prw === m.id) + '"' + (live ? '' : ' disabled title="' + esc(RW_LIVE) + '"') + '>Write it again…</button>') + '</div>' +
+        (m.chart || live ? '' : '<p class="note u-small" data-why-off>' + esc(RW_LIVE) + '</p>') +   // Review D, item 14: why it is off, in sight
         (m.chart ? bnote(m.label === 'List' ? 'Its lines are written one at a time: click one on the slide.' : 'It is drawn from its figures, so it is read here and not written by hand.') : '');
     var rwOpen = !E && live && view.prw === m.id && !m.chart;
     var rwPanel = rwOpen ? '<div class="prw" data-part-rw-panel><label for="rwNote">Anything for the Deck agent? <span class="note">optional</span></label>' +
@@ -7889,7 +7929,7 @@ var DeckSources = (function () {
   // a note), Move to appendix or Bring back, Built from (every source on the slide, so no line needs opening), Why this slide, Layout,
   // the speaker notes written by hand, and History with Undo. No keep-lock and no ask-first (owner, 2026-12-06): each change is the
   // person's, recorded (DeckSlide) and done as told; the deck builds again for those that change what is drawn. ──
-  var SV_REPLAY = 'Writing a slide again needs a live run: this deck is a recorded run.';
+  var SV_REPLAY = 'Writing a slide again needs the deck builder, and this deck is a saved example that does not change.';
   // ── Move to appendix / Bring back: ONE state (DeckSlide.appendixState: the built deck and the person's latest move, net of later ones)
   // for the head over the slide and the slide view, so the two never disagree while a move waits for its build. A move builds the deck
   // again (startBuild, the same run as Update the files): review.edits is applied in order at every build (engine/deck/slide_edit.py),
@@ -7919,7 +7959,7 @@ var DeckSources = (function () {
     var off = busy ? ' disabled title="The deck builder is still working on this deck"' : '';
     var acts = '<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="' + esc(sid) + '" aria-expanded="' + (view.again === sid) + '"' +
         (busy || replay ? ' disabled title="' + esc(busy ? 'The deck builder is still working on this deck' : SV_REPLAY) + '"' : '') + '>Make this slide again…</button>' +
-      moveButton(s, sid, 'slide') + '</div>';
+      moveButton(s, sid, 'slide') + '</div>' + (busy || replay ? '<p class="note u-small" data-why-off>' + esc(busy ? 'The deck builder is still working on this deck.' : SV_REPLAY) + '</p>' : '');
     var box = view.again === sid ? '<div class="stack" data-again-box><p class="note u-small">A note for the writer (optional)</p>' +
       inedField('slAgainNote', 'A note for the writer (optional)', view.againNote || '', 'What should change: warmer, shorter, lead with the figure') +
       '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="again-go" data-sid="' + esc(sid) + '">Make it again</button><button type="button" class="btn sm" data-slide-act="again-x">Cancel</button></div>' +
@@ -7943,7 +7983,7 @@ var DeckSources = (function () {
     var noteEd = view.notesEd === sid;
     var notesBody = noteEd
       ? inedField('slNotesEd', 'Speaker notes: what the presenter says on this slide', view.notesDraft != null ? view.notesDraft : nn.text, 'What the presenter says on this slide') +
-        '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="notes-save" data-sid="' + esc(sid) + '">Save</button><button type="button" class="btn sm" data-slide-act="notes-x">Cancel</button></div><p class="note u-small">⌘↵ save · Esc cancel</p>'
+        '<div class="bv-acts"><button type="button" class="btn go sm" data-slide-act="notes-save" data-sid="' + esc(sid) + '">Save</button><button type="button" class="btn sm" data-slide-act="notes-x">Cancel</button></div><p class="note u-small">' + MOD + '↵ save · Esc cancel</p>'
       : (nn.text ? '<p class="bv-p" data-slide-notes>' + esc(nn.text) + '</p>' : bnote('No notes for this slide.')) +
         (nn.mine ? bnote('Your words: they go into the speaker notes when the deck builds again.') : '') +
         '<div class="bv-acts"><button type="button" class="btn sm" data-slide-act="notes" data-sid="' + esc(sid) + '">Edit the notes</button>' +
@@ -8840,7 +8880,7 @@ var DeckSources = (function () {
   function focusPicker() {
     if (typeof document.querySelector !== 'function') return;
     try {
-      var sec = document.getElementById('deck-type'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      var sec = document.getElementById('deck-type'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
       var c = document.querySelector('#deck-type [role="radio"][tabindex="0"]'); if (c && c.focus) c.focus({ preventScroll: true });
     } catch (e) { /* nothing to focus */ }
   }
@@ -8865,6 +8905,7 @@ var DeckSources = (function () {
   });
 
   document.addEventListener('click', function (e) {
+    menusOutside(e);   // Review D, items 9-10
     if (stageDispatch(e)) return;   // packages 65, 66, 67: one dispatcher for the big slide (a picture, a part, the slide) and the way back
     var t0 = realTarget(e), t = t0 && typeof t0.closest === 'function' ? t0.closest('button') : null;
     if (PEDIT && !(t && t.dataset && (t.dataset.partDone || t.dataset.partCancel || t.dataset.partEdit)) && !commitPartEdit()) return;   // a click elsewhere saves the words
@@ -8888,7 +8929,7 @@ var DeckSources = (function () {
         st.ask = null; snapBeats(st, 'reset'); st.hist[st.hist.length - 1].prop = st.prop; st.beats = st.agents.map(copyBeat); st.prop = st.propOrig; st.warn = null;
         return saveStory('reset to the agents’ version');
       }
-      if (st.editing !== null) { toast('Finish what you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (st.editing !== null) { toast('Finish what you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       if (a.propEdit) { st.editing = 'prop'; st.perr = ''; st.warn = null; clearFields(); return render(); }
       if (a.beatEdit) { st.editing = Number(a.beatEdit); st.draft = null; st.err = ''; st.warn = null; boothSelect('beat:' + st.editing, false); return render(); }
       if (a.beatUp) return beatMove(Number(a.beatUp), Number(a.beatUp) - 1);
@@ -8918,7 +8959,7 @@ var DeckSources = (function () {
       var tx = view.terr;   // gate 2's routes (deck-gate-edits): each change is saved as the person's run.territories_edit
       if (a.terrDone) return terrDone();
       if (a.terrCancel) return terrCancel();
-      if (tx.editing !== null) { toast('Finish the route you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (tx.editing !== null) { toast('Finish the route you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       if (a.terrEdit) { tx.editing = Number(a.terrEdit); tx.err = ''; clearFields(); return render(); }
       if (a.terrAdd) {
         if (tx.items.filter(function (t) { return t.own; }).length >= L.OWN_ROUTES_MAX) { toast('Bring at most ' + L.OWN_ROUTES_MAX + ' routes of your own.'); return; }
@@ -8949,7 +8990,7 @@ var DeckSources = (function () {
       var ix = view.idea;   // gate 3's idea (deck-gate-edits): each change is saved as the person's run.idea_edit
       if (a.ideaDone) return ideaDone();
       if (a.ideaCancel) return ideaCancel();
-      if (ix.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (ix.editing !== null) { toast('Finish the words you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       if (a.ideaEdit) { ix.editing = a.ideaEdit === 'idea' ? 'idea' : 'line'; ix.err = ''; clearFields(); return render(); }
       if (a.ideaUndo) {
         var ih = ix.hist.pop();
@@ -8984,7 +9025,7 @@ var DeckSources = (function () {
     }
     if (a.ownIdea && s.run.gate && s.run.mode === 'replay') { toast(NEEDS_LIVE.own); return; }   // owner, 2026-11-29: off on a replay
     if (a.ownIdea && view.idea && s.run.gate) {   // #264: your own idea; the work is written again around it (a replay puts the words in only)
-      if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+      if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       var own = { line: view.idea.line, idea: view.idea.idea };
       if (!mwOn()) {
         var oq = L.gateRequest(s.run, s.run.gate.id, 'own', 'You', now(), { id: requestId(), own: own });
@@ -9132,7 +9173,7 @@ var DeckSources = (function () {
         render();
         return;
       }
-      toast(s.run.stages.length ? 'Showing the recorded run. Live building needs the deck builder.' : 'Saved. Live building needs the deck builder.');
+      toast(s.run.stages.length ? 'Showing the saved example. Building a new deck needs the deck builder.' : 'Saved. Live building needs the deck builder.');
       return;
     }
     if (a.verify) {
@@ -9239,18 +9280,18 @@ var DeckSources = (function () {
       if (gv.body === 'territories' && !gv.picked) { toast('Pick a territory first.'); return; }
       var story = gv.id === 'storyline' ? storyNow(s) : null, sp = null;   // deck-beat-editor: Approve carries the person's storyline with it
       if (story) {
-        if (story.editing !== null) { toast('Finish the beat you are writing (⌘↵) before you approve.'); return; }
+        if (story.editing !== null) { toast('Finish the beat you are writing (' + MOD + '↵) before you approve.'); return; }
         sp = L.storyPatch(story, 'You', now());
         if (!sp) { toast('Every beat needs words before you approve.'); return; }
       }
       var tx2 = gv.id === 'territories' ? view.terr : null, ix2 = gv.id === 'idea' ? view.idea : null, gp = null;   // deck-gate-edits: gates 2 and 3 too
       if (tx2) {
-        if (tx2.editing !== null) { toast('Finish the route you are writing (⌘↵) before you pick.'); return; }
+        if (tx2.editing !== null) { toast('Finish the route you are writing (' + MOD + '↵) before you pick.'); return; }
         gp = L.terrPatch(tx2, 'You', now());
         if (!gp) { toast('Every route needs a name, and your own a thought, before you pick.'); return; }
       }
       if (ix2) {
-        if (ix2.editing !== null) { toast('Finish the words you are writing (⌘↵) before you approve.'); return; }
+        if (ix2.editing !== null) { toast('Finish the words you are writing (' + MOD + '↵) before you approve.'); return; }
         gp = L.ideaPatch(ix2, 'You', now());
         if (!gp) { toast('The idea needs its line before you approve.'); return; }
       }
@@ -9308,7 +9349,7 @@ var DeckSources = (function () {
       var kind = a.edit ? 'edit' : 'retry', req = s.run.gate ? L.gateRequest(s.run, s.run.gate.id, kind, 'You', now()) : null;
       var asks = kind === 'edit' && s.run.gate && s.run.gate.id === 'storyline' ? storyNow(s) : null;   // deck-beat-editor: the person's beats are the agents' brief
       if (asks) {
-        if (asks.editing !== null) { toast('Finish the beat you are writing first: Done (⌘↵) or Cancel (Esc).'); return; }
+        if (asks.editing !== null) { toast('Finish the beat you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
         var asp = L.storyPatch(asks, 'You', now());
         if (req && asp && asp.storyline_edit) req.storyline_edit = asp.storyline_edit;
       }

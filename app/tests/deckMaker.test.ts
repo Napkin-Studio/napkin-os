@@ -445,7 +445,9 @@ test('Deck wears the same paper as Brief and Research: its resolved surface, ink
     }
     // Brief's old names sit on the panel-v3 tokens in light; in dark its older paper-desk rule outranks them (a more specific
     // selector), so there Deck's old names follow the panel-v3 dark that Brief's new parts and Research both wear
-    for (const t of ['paper', 'card', 'soft', 'ink', 'ink2', 'ink3', 'line', 'line-soft']) {
+    // --ink3 is Brief's own faint words (#71675A in light, #9A9082 on dark): the panel-v3 faint read 3.1:1 (Review D, item 6)
+    assert.equal(resolveToken(d, 'ink3'), scheme === 'light' ? '#71675A' : '#9A9082')
+    for (const t of ['paper', 'card', 'soft', 'ink', 'ink2', 'line', 'line-soft']) {
       assert.equal(resolveToken(d, t), resolveToken(d, ({ paper: 'nd-paper', card: 'nd-card', soft: 'nd-paper-2', ink: 'nd-ink', ink2: 'nd-muted', ink3: 'nd-faint', line: 'nd-line', 'line-soft': 'nd-line' } as Record<string, string>)[t]), `--${t} is an alias`)
       if (scheme === 'light') assert.equal(resolveToken(d, t), resolveToken(b, t), `light: --${t} is Brief's`)
     }
@@ -2378,14 +2380,14 @@ test('approveDeck records the approval like a gate: approvals.deck, a decision, 
 test('exportRows: absent is Not built yet, `true` is ready, an object or a string names its file; the animated deck reads the same', () => {
   const none = L.exportRows(undefined)
   assert.deepEqual(plain(none.map(r => [r.key, r.ready, r.note, r.action])), [
-    ['web', false, 'Not built yet', 'Open'], ['pptx', false, 'Not built yet', 'Download'], ['anim', false, 'Not built yet', 'Get project'], ['pdf', false, 'Not built yet', 'Download']])
+    ['web', false, 'Not built yet', 'Open'], ['pptx', false, 'Not built yet', 'Download'], ['anim', false, 'Not available yet', 'Get project'], ['pdf', false, 'Not built yet', 'Download']])
   const old = L.exportRows({ web: true, pptx: true, anim: true, pdf: true })
   assert.deepEqual(plain(old.map(r => [r.ready, r.file, r.note])), [[true, '', 'Ready to open'], [true, '', 'Notes kept, appendix hidden'], [true, '', 'Project ready'], [true, '', 'Presented slides only']])
   // the older file-name string: ready, by its last path part
   const str = L.exportRows({ web: 'out/index.html', pptx: 'better-with-ballymaloe.pptx', anim: { file: '/x/deck.hf.json' }, pdf: '  ' })
   assert.deepEqual(plain(str.map(r => [r.ready, r.file, r.note])), [[true, 'index.html', 'Ready to open'], [true, 'better-with-ballymaloe.pptx', 'better-with-ballymaloe.pptx'], [true, 'deck.hf.json', 'deck.hf.json'], [false, '', 'Not built yet']])
   const ex = L.exportRows(fixture('export-ready').exports)
-  assert.deepEqual(plain(ex.map(r => [r.ready, r.file, r.note])), [[true, 'index.html', 'Ready to open'], [true, 'better-with-ballymaloe.pptx', 'better-with-ballymaloe.pptx'], [false, '', 'Not built yet'], [true, 'better-with-ballymaloe.pdf', 'better-with-ballymaloe.pdf']])
+  assert.deepEqual(plain(ex.map(r => [r.ready, r.file, r.note])), [[true, 'index.html', 'Ready to open'], [true, 'better-with-ballymaloe.pptx', 'better-with-ballymaloe.pptx'], [false, '', 'Not available yet'], [true, 'better-with-ballymaloe.pdf', 'better-with-ballymaloe.pdf']])
   assert.equal(L.exportRows({ pptx: { file: '/tmp/out/deck.pptx' } })[1].file, 'deck.pptx', 'only the file name, never a path')
   assert.equal(L.exportRows({ pptx: { file: 'x'.repeat(300) } })[1].file.length, 120)
   assert.equal(L.exportRows({ pptx: { file: '  ' } })[1].ready, false)
@@ -2529,7 +2531,7 @@ test('Downloads on Review, exported: Approved in the Export head, the file rows,
   assert.equal(ex.includes('class="chip') || ex.includes('data-nk-agent'), false)
   assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open index.html">Open</button>'))
   assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
-  assert.ok(ex.includes('>Not built yet: build the deck first</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'))
+  assert.ok(ex.includes('>Not available yet</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'), 'the engine does not build it yet: never Not built yet on a built deck (Review D, item 8)')
   assert.ok(ex.includes('data-export="pdf" aria-label="Download better-with-ballymaloe.pdf"'))
   assert.ok(ex.includes('<p class="note rep" data-report><span class="mono eyebrow">Report</span>0 errors, every number traced, placeholders none</p>'))
   assert.ok(ex.includes('9 of 9 to confirm verified · 1 supplied by you · 10 counted as sourced'))
@@ -2548,7 +2550,8 @@ test('Downloads on Review, exported: Approved in the Export head, the file rows,
 
 test('Downloads on Review: with no files every row is Not built yet, and an unapproved deck offers Approve the deck there', () => {
   const none = exportCard(downloads('export-none').app.innerHTML)
-  assert.equal((none.match(/>Not built yet: build the deck first</g) || []).length, 4, 'each says why, in words')
+  assert.equal((none.match(/>Not built yet: build the deck first</g) || []).length, 3, 'each says why, in words')
+  assert.equal((none.match(/>Not available yet</g) || []).length, 1, 'the animated deck: not available yet')
   assert.equal(none.includes('data-deck="approved"') || !none.includes('>Checked<'), true, 'no Checked badge beside Not built yet')
   assert.equal((none.match(/data-export="\w+" disabled/g) || []).length, 4)
   assert.ok(none.includes('data-deck="approved"'))
@@ -2895,7 +2898,7 @@ test('the new targets are 44px, and the waiting words and pending rows meet 4.5:
   const darkRule = /\n:root\[data-color-scheme="dark"\]\{([^}]*)\}/.exec(css)![1]
   assert.equal(osDark.replace(/\s+/g, ''), darkRule.replace(/\s+/g, ''), 'OS dark and data-color-scheme dark are the same tokens')
   for (const [name, t] of Object.entries(themes)) {
-    for (const fg of ['ink2', 'warn-fg', 'ok-fg']) {
+    for (const fg of ['ink2', 'ink3', 'warn-fg', 'ok-fg']) {
       for (const bg of ['card', 'canvas', 'soft']) {
         const f = colourHex(resolveToken(t, fg)), b = colourHex(resolveToken(t, bg))
         assert.ok(f && b, `${name}: --${fg} and --${bg} resolve to colours`)
@@ -2903,7 +2906,7 @@ test('the new targets are 44px, and the waiting words and pending rows meet 4.5:
       }
     }
   }
-  assert.ok(ratio(colourHex(resolveToken(themes.light, 'ink3'))!, colourHex(resolveToken(themes.light, 'card'))!) < 4.5, 'why --ink3 is not used for these words')
+  // Review D, item 6: --ink3 (the small print, eyebrows, the rail's notes) meets 4.5:1 too, in every theme, on every surface above
 })
 
 
@@ -4500,23 +4503,23 @@ test('gate edits: on a replay, Build the work around my idea and Try again are o
   m.click({ ideaEdit: 'line' })
   m.click({ ideaDone: 'line' })
   const h = m.app.innerHTML
-  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs a live run: this deck is a recorded run\.">/)
-  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs a live run: this deck is a recorded run\.">/)
-  assert.ok(h.includes('Build the work around my idea and Try again need a live run: this deck is a recorded run.'))
+  assert.match(h, /data-own-idea="1" disabled title="Building the work around your idea needs the deck builder, and this deck is a saved example that does not change\.">/)
+  assert.match(h, /data-retry="idea" disabled title="Asking the Deck agent to try again needs the deck builder, and this deck is a saved example that does not change\.">/)
+  assert.ok(h.includes('Build the work around my idea and Try again need the deck builder, and this deck is a saved example that does not change.'))
   const before = m.writes.length
   m.click({ ownIdea: '1' })
   m.click({ retry: 'idea' })
   assert.equal(m.writes.length, before, 'nothing is asked on a replay')
   assert.equal(m.app.innerHTML.includes('data-retry-panel'), false)
-  assert.match(m.toastEl.textContent, /needs a live run/)
+  assert.match(m.toastEl.textContent, /needs the deck builder, and this deck is a saved example/)
   m.click({}, 'approve')
   assert.equal((runOf(m.writes.at(-1)!).idea_edit as { line: string }).line, 'My line.', 'the words still go in with Approve')
   for (const [name, base, gate] of [['gate2', BASE2, 'territories']] as const) {
     const g = mount(editable(name, base, { mode: 'replay' }))
-    assert.match(g.app.innerHTML, new RegExp(`data-retry="${gate}" disabled title="Asking the Deck agent to try again needs a live run`))
+    assert.match(g.app.innerHTML, new RegExp(`data-retry="${gate}" disabled title="Asking the Deck agent to try again needs the deck builder, and this deck is a saved example`))
   }
   const s1 = mount(buildData({ ...storyRun(), mode: 'replay' }))
-  assert.match(s1.app.innerHTML, /data-retry="storyline" disabled title="Asking the Deck agent to try again needs a live run/)
+  assert.match(s1.app.innerHTML, /data-retry="storyline" disabled title="Asking the Deck agent to try again needs the deck builder, and this deck is a saved example/)
   const live = await connected(gate3({ mode: 'live' }), els)
   assert.equal(/data-retry="idea" disabled/.test(live.app.innerHTML), false, 'a live run offers Try again')
 })
@@ -6835,10 +6838,11 @@ test('Review, History: shows "chosen by the deck builder" where the deck builder
 
 test('package 43: a format that is off says why from the real state; the sketch is dark only where the big slide is', () => {
   const rows = (data: unknown) => plain(L.exportRows({}, { hostPdf: true, data }).map(r => r.why))
-  assert.deepEqual(rows(undefined), Array(4).fill('Not built yet: build the deck first'))
-  assert.deepEqual(rows({ validation: { errors: 2 } }), Array(4).fill('Held: a number has no source'))
+  const anim = (why: string) => [why, why, 'Not available yet', why]   // the animated deck is not built by the engine yet (Review D, item 8)
+  assert.deepEqual(rows(undefined), anim('Not built yet: build the deck first'))
+  assert.deepEqual(rows({ validation: { errors: 2 } }), anim('Held: a number has no source'))
   const ex = exportCard(downloads('review-ready').app.innerHTML)   // finished, nothing built, not yet signed off
-  assert.equal((ex.match(/>Waiting for your sign-off</g) || []).length, 4)
+  assert.equal((ex.match(/>Waiting for your sign-off</g) || []).length, 3)
   assert.equal(ex.includes('>Checked<'), false, 'no Checked badge when nothing is built')
   assert.equal(L.exportRows({ web: true }, { data: undefined })[0].why, '', 'a ready one has no reason')
   const themed = L.miniLook({ meta: { theme: { colors: { ink: '0B2545' } } } }), plainLook = L.miniLook(null)

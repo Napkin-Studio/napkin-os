@@ -288,7 +288,7 @@ test('Make this slide again: the note box, then the person\'s ask with the note;
   // on a recorded run the button is off, with why, and nothing is written
   const r = mount(doc({ run: { state: 'done', stages: [], gate: null, approvals: {}, mode: 'replay' } }), { me: { actor: 'human:ann', id: 'ann' } })
   r.click({ slide: 's02' })
-  assert.ok(view(r.app.innerHTML)![2].includes('data-slide-act="again" data-sid="s02" aria-expanded="false" disabled title="Writing a slide again needs a live run: this deck is a recorded run.">'))
+  assert.ok(view(r.app.innerHTML)![2].includes('data-slide-act="again" data-sid="s02" aria-expanded="false" disabled title="Writing a slide again needs the deck builder, and this deck is a saved example that does not change.">'))
   r.click({ slideAct: 'again-go', sid: 's02' })
   await tick()
   assert.equal(r.writes.length, 0)
@@ -320,4 +320,32 @@ test('Why this slide opens the slide view at Why this slide and Built from (the 
   assert.equal(view(m.app.innerHTML)?.[1], 'slide')
   assert.ok(m.focused.includes('#svWhy'))
   assert.equal(m.app.innerHTML.includes('id="revidence"'), false)
+})
+
+// ── Review D, items 7, 9, 12-15: menus close on Esc and a click outside; the Booth comes into view on a narrow screen; no smooth scroll
+// for a person who asked for less motion; only steps not reached yet fade; why a button is off is in sight; the shortcut is the platform's ──
+test('the Export menu closes on Esc and on a click outside it', () => {
+  const m = mount(doc())
+  m.click({ act: 'exportmenu' })
+  assert.ok(m.app.innerHTML.includes('data-export-menu'))
+  m.key('Escape')
+  assert.equal(m.app.innerHTML.includes('data-export-menu'), false, 'Esc closes it')
+  assert.ok(m.focused.includes('[data-act="exportmenu"]'), 'the keyboard goes back to Export')
+  m.click({ act: 'exportmenu' })
+  m.press({ 'main.review': {} })   // a click on nothing in particular, outside the menu
+  assert.equal(m.app.innerHTML.includes('data-export-menu'), false, 'a click outside closes it')
+})
+
+test('the page’s small rules: narrow Booth, reduced motion, fading steps, visible reasons, platform shortcuts', () => {
+  assert.match(html, /function boothIntoView\(\) \{[\s\S]{0,200}window\.innerWidth <= 1100/)
+  assert.equal(/behavior: 'smooth'/.test(html), false, 'every smooth scroll asks reducedMotion() first')
+  assert.match(html, /\.flow \.fl-st:not\(\.on\):not\(\.done\)\{opacity:\.45\}/, 'a finished step does not fade')
+  assert.match(html, /data-why-off>' \+ esc\(RW_LIVE\)/)
+  assert.equal(/recorded run/.test(html.replace(/\/\/[^\n]*/g, '')), false, 'no engine word for a saved example')
+  assert.match(html, /var MOD = \/Mac\|iPhone\|iPad\/\.test/)
+  assert.equal(/'[^'\n]*⌘↵/.test(html.split('<script>').pop()!.replace(/\/\/[^\n]*/g, '')), false, 'no Mac-only ⌘↵ in the page’s words')
+  // a recorded run: Make this slide again is off, and says why in sight
+  const r = mount(doc({ run: { state: 'done', stages: [], gate: null, approvals: {}, mode: 'replay' } }))
+  r.click({ slide: 's02' })
+  assert.ok(view(r.app.innerHTML)![2].includes('<p class="note u-small" data-why-off>Writing a slide again needs the deck builder, and this deck is a saved example that does not change.</p>'))
 })
