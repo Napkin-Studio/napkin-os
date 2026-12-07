@@ -61,6 +61,10 @@ test('edits are immutable, keep ids stable and make new ids that never collide',
   assert.equal(M.rules(M.removeRule(r, 'always-show-the-can-upright')).length, M.rules(b).length)
   assert.equal(M.logos(M.putLogo(b, 'human/assets/x.svg', 'New mark')).at(-1)!.asset, 'human/assets/x.svg')
   assert.equal(M.logos(M.putLogo(b, 'human/assets/y.svg', 'ignored', 'mark')).find(l => l.id === 'mark')!.asset, 'human/assets/y.svg')
+  const addedExample = M.addExample(b, 'human/assets/example.webp')
+  const example = M.examples(addedExample).at(-1)!
+  assert.equal(example.rights, 'unknown', 'new example pictures default to reference only')
+  assert.equal(M.examples(M.setExampleRights(addedExample, example.id, 'licensed')).at(-1)!.rights, 'licensed')
 })
 
 test('the words: who, when, plural; marks from the host’s changes', () => {

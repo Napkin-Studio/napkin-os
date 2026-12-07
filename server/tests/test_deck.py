@@ -549,20 +549,32 @@ class BrandHost(IndexHost):
         return c
 
 
-def test_a_deck_wearing_a_brand_clan_sends_it_and_its_logos_to_the_engine(deck, monkeypatch):
+def test_a_deck_wearing_a_brand_clan_sends_it_and_its_logos_and_examples_to_the_engine(deck, monkeypatch):
     """Acceptance A60: Start said the deck wore Copperell Original and the build wore the default look: the Brand Clan never reached the
     engine. The host's carrier goes through as it came; anything not shaped like it is dropped, never forwarded."""
     copy = {"name": "Copperell Original", "kit": {"version": 2}, "visual": {"colours": [{"id": "amber", "hex": "#D99A2B", "role": "accent"}],
             "typography": [{"id": "head", "family": "Libre Caslon", "role": "head"}], "logos": [{"id": "w", "variant": "dark", "asset": "human/assets/ab-w.png"}]}}
     logos = {"human/assets/brand/doc-brand/ab-w.png": "iVBORw0KGgo=", "human/assets/other.png": "eA==", "human/assets/brand/doc-brand/../x": "eA=="}
     fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
-    host = BrandHost(data=deck_data(), schema=SCHEMA, brand={"id": "doc-brand", "version": 2, "data": copy, "logos": logos})
+    examples = {"human/assets/brand/doc-brand/example.webp": "cG5n", "human/assets/brand/other/skip.webp": "eA=="}
+    host = BrandHost(data=deck_data(), schema=SCHEMA, brand={"id": "doc-brand", "version": 2, "data": copy, "logos": logos, "examples": examples})
     build(deck, host)
-    assert fake.posts[0]["brand_upstream"] == {"id": "doc-brand", "version": 2, "data": copy, "logos": {"human/assets/brand/doc-brand/ab-w.png": "iVBORw0KGgo="}}
+    assert fake.posts[0]["brand_upstream"] == {"id": "doc-brand", "version": 2, "data": copy, "logos": {"human/assets/brand/doc-brand/ab-w.png": "iVBORw0KGgo="}, "examples": {"human/assets/brand/doc-brand/example.webp": "cG5n"}}
     for bad in ({"id": "", "data": copy}, {"id": "doc-brand", "data": "x"}, "nope"):
         fake2 = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
         build(deck, BrandHost(data=deck_data(), schema=SCHEMA, brand=bad))
         assert "brand_upstream" not in fake2.posts[0]
+
+
+def test_brand_upstream_caps_examples_independently(deck, monkeypatch):
+    import napkin.handlers.build_deck as handler
+    monkeypatch.setattr(handler, "BRAND_EXAMPLES_MAX", 4)
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    brand = {"id": "doc-brand", "data": {}, "logos": {"human/assets/brand/doc-brand/logo.png": "kept"}, "examples": {
+        "human/assets/brand/doc-brand/a.png": "1234", "human/assets/brand/doc-brand/b.png": "5"}}
+    build(deck, BrandHost(data=deck_data(), schema=SCHEMA, brand=brand))
+    assert fake.posts[0]["brand_upstream"]["logos"] == {"human/assets/brand/doc-brand/logo.png": "kept"}
+    assert fake.posts[0]["brand_upstream"]["examples"] == {"human/assets/brand/doc-brand/a.png": "1234"}
 
 
 PASS = "v1." + "e30" + "." + "c2ln"

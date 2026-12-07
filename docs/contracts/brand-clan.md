@@ -45,7 +45,7 @@ makes the frozen copies in work, and `linked_status`, change only then (attach c
 | `visual.typography[]` | `{id, family, weight, use, role head/body/other}`. `weight` is text: "700", "400 / 600". Naming a family never licenses or embeds it. |
 | `voice.tone` | The tone line. |
 | `voice.rules[]` | `{id, text, kind do/dont}`. Feeds the **words** (Brief, Script). |
-| `imagery.style`, `imagery.bans[]`, `imagery.examples[]` | Style words, banned imagery (strings), example pictures `{id, asset, note?}`. Feeds the **pictures**. |
+| `imagery.style`, `imagery.bans[]`, `imagery.examples[]` | Style words, banned imagery (strings), example pictures `{id, asset, note?, rights?}`. `rights` is `own`, `licensed`, `client_supplied`, `generated`, or `unknown`; missing means `unknown`, which is reference only and is never placed on a slide. `asset` is a PNG, JPEG or WebP under `human/assets/<name>`. Feeds the **pictures**. |
 | `source` | The uploaded brand book of this version's origin: `{file, asset?, kind, pages?, by?, at?}`. |
 | `gaps[]` | `{area, note}`: a section a build could not find. Empty beats wrong; nothing is invented. |
 | `previous_work[]`, `categories_explored[]`, `likes_dislikes[]`, `preferences{}` | **Provisions**: in the shape from day one, empty, no UI. Harvest (parked) fills them later. |
@@ -114,7 +114,7 @@ client is refused (422). `list` answers `default` as that id or null. New work s
 | `rule` | `voice.rules[].id` | `Rule added: “…”`; `Rule changed: “old” becomes “new”`; `Rule removed: “…”` |
 | `imagery_style` | scalar | `Imagery style becomes “…”` |
 | `imagery_ban` | the string | `Imagery ban added: “…”` / `removed` |
-| `example` | `imagery.examples[].id` | `Example picture added` / `replaced` / `removed` |
+| `example` | `imagery.examples[].id` | `Example picture added` / `changed` (asset, note or rights) / `removed` |
 | `source` | scalar | `Source is now <file>` |
 
 Order: logos, colours, typography, tone, rules, imagery, source (stable, see `changes.*.json`). A **proposal** (a newer file) compares a list section only when the
@@ -188,9 +188,9 @@ A Brand Clan link (`brand`) may target **any generating node**—Script, Storybo
 | Production jobs | `voice` for words; `visual`, `imagery` for pictures; the nearest Brand Clan node up the link graph | the document's `lineage.attached[]` and each node's link |
 | Production end card and sizes | the logo (`dark`, else `mark`, else `light`, else any), copied into the project as a picture when the node is placed, swapped or updated (`brand_clans[id].logo`); used when the node is linked and the project has no Brand board logo, which still wins (owner 2026-11-24) | the Brand Clan's asset route |
 
-A frozen copy never holds `app/brand/` (draft, pending, versions): attach takes `shared/data.yaml`, plus the logo files.
+A frozen copy never holds `app/brand/` (draft, pending, versions): attach takes `shared/data.yaml`, plus its logo and example picture files.
 
-**Logo files travel with the copy** (owner, 2026-11-24: "Yes it reaches deck"). When attach, Update or `work.update` carries a Brand Clan, the host also copies each `visual.logos[].asset` file into the work document at `human/assets/brand/<brand document_id>/<file name>` (`napkin_host::library::brand_logo_entry`), so the work holds the logo of the version it holds; a newer logo arrives only with Update. The Deck reads them there (`engine/deck/inputs.py`, `_logo_files`; on the web the host carries the copy and its files to the deck engine beside the upstream index as `brand_upstream`, `docs/contracts/middleware-api.md` §1) and places the `dark` logo (the `mark` when there is no `dark`; SVG, PNG, or a JPEG/WebP turned PNG) on the cover (pptx and web), as the client's own (`for_client`), whatever the Brand Clan is named. A logo whose file is not in the work is held and said ("its file did not reach this deck. Update the Brand Clan on the deck to bring it."), never dropped silently.
+**Logo and example picture files travel with the copy.** When attach, Update or `work.update` carries a Brand Clan, the host copies each `visual.logos[].asset` and `imagery.examples[].asset` file into the work document at `human/assets/brand/<brand document_id>/<file name>` (`napkin_host::library::brand_logo_entry`), so the work holds the files of the version it holds; a newer file arrives only with Update. The web host carries both groups beside the upstream index as `brand_upstream`, `docs/contracts/middleware-api.md` §1. A logo whose file is not in the work is held and said ("its file did not reach this deck. Update the Brand Clan on the deck to bring it."), never dropped silently.
 
 ## 9. Compatibility
 
