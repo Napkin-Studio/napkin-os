@@ -54,8 +54,21 @@ run "plans_with_two_agencies" {
     error_message = "card = after credits, burn = before credits"
   }
   assert {
-    condition     = module.services.web_environment["NAPKIN_AUTH"] == "roster" && module.services.web_environment["NAPKIN_AUTH_ROSTER"] == "/srv/napkin/accounts.tsv" && !contains(keys(module.services.web_environment), "NAPKIN_COGNITO_CLIENT_ID")
-    error_message = "staging signs in from the roster, with no password (features/no-password-sign-in.clan)"
+    condition     = module.services.web_environment["NAPKIN_AUTH"] == "cognito" && contains(keys(module.services.web_environment), "NAPKIN_COGNITO_CLIENT_ID")
+    error_message = "staging signs in with a password from the user pool, as UAT (features/uat-password-sign-in.clan)"
+  }
+  assert {
+    condition     = module.services.web_environment["NAPKIN_AUTH_ROSTER"] == "/srv/napkin/accounts.tsv"
+    error_message = "staging keeps the People list as the gate, seeded from the image's roster"
+  }
+  assert {
+    condition     = module.identity.temporary_password_validity_days == 90
+    error_message = "staging's temporary passwords (and so the blank-password claims) stay good for 90 days"
+  }
+  # The claim secret's ARN is known only after apply (a mocked resource), as in UAT's test.
+  assert {
+    condition     = contains(keys(module.services.web_secrets), "NAPKIN_CLAIM_SECRET")
+    error_message = "napkin-web reads the claim secret the identity module makes"
   }
   assert {
     condition     = lookup(module.services.web_environment, "NAPKIN_DOGFOOD", "") == "1"
@@ -74,7 +87,7 @@ run "plans_with_two_agencies" {
     error_message = "the run log is on EFS, so it outlives a task and napkin-web can read it"
   }
   assert {
-    condition     = !contains(keys(module.services.web_environment), "NAPKIN_PRODUCTION_RELAY_URL") && keys(module.services.web_secrets) == ["NAPKIN_SESSION_SECRET"]
+    condition     = !contains(keys(module.services.web_environment), "NAPKIN_PRODUCTION_RELAY_URL") && !contains(keys(module.services.web_secrets), "NAPKIN_PRODUCTION_RELAY_SECRET") && !contains(keys(module.services.web_secrets), "NAPKIN_PRODUCTION_SERVICE_KEY")
     error_message = "no Production Tool until a person sets the relay (features/os-sign-in.clan, rollout step 4)"
   }
 }

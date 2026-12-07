@@ -44,6 +44,12 @@ module "identity" {
   source      = "../../modules/identity"
   name        = local.name
   kms_key_arn = aws_kms_key.data.arn
+  # napkin-staging/web/claim-secret: people already on the People list sign in
+  # once with a blank password and choose their own (features/uat-password-sign-in.clan,
+  # staging as UAT, owner 2026-12-07); their derived temporary passwords stay good
+  # for 90 days (the module's default is 7)
+  claim_secret                     = true
+  temporary_password_validity_days = 90
 }
 
 module "network" {
@@ -268,11 +274,16 @@ module "services" {
   kms_key_arn                    = aws_kms_key.data.arn
   session_secret_arn             = module.identity.session_secret_arn
   cognito_client_id              = module.identity.client_id
-  # No passwords on staging: a user name and agency on the roster is enough
-  # (owner, 2026-10-05; features/no-password-sign-in.clan). Anyone who knows a
-  # roster name can sign in as that person; sign-ins are logged with their IP.
-  # The user pool stays, so `cognito` here undoes it.
-  web_auth = "roster"
+  # Passwords on staging, as on UAT (features/uat-password-sign-in.clan; owner,
+  # 2026-12-07): user@agency and a password from the user pool, with the People
+  # list kept as the gate (seeded once from the image's roster), so the People
+  # page and agency looks stay. People on the list when this is turned on sign in
+  # once with a blank password and choose their own (the claim secret).
+  # `roster` here undoes it (the People store is untouched, and roster mode
+  # accepts password-era cookies).
+  web_auth         = "cognito"
+  web_people_list  = true
+  claim_secret_arn = module.identity.claim_secret_arn
   # The dogfood build: everything consenting accounts do is recorded, bodies
   # included, until the dogfood ends and it is purged (owner, 2026-10-05;
   # features/dogfood-telemetry.clan). Staging only.
