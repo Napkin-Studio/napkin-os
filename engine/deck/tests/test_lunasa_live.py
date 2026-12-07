@@ -39,8 +39,9 @@ GATES = json.loads((FIX / "gates.json").read_text())
 #: Every deck switch as the cloud builds: all on (spec.flag_on's default, which conftest turns off for the suite).
 SWITCHES = ("DECK_LOOK_V3", "DECK_RECIPES", "DECK_GRAPHICS", "DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK",
             "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT")
-#: The agency order of the real run's ten presented slides (show_work.RANK: no brief gaps here, one execution).
-AGENCY_ORDER = ["title", "objective", "real_question", "insight", "proposition", "territory_choice", "idea", "execution", "concept", "next_step"]
+#: The agency order of the real run's ten presented slides (show_work.RANK: no brief gaps here, one execution). The barrier chart and the
+#: audience fill before the real question and the concept page (show_work.PITCH_FILL), which go to the backup.
+AGENCY_ORDER = ["title", "objective", "chart", "insight", "audience", "proposition", "territory_choice", "idea", "execution", "next_step"]
 #: Errors that are the run's content, not the engine: stage d wrote message lines (R6, R7, R10, R11) for work no presented slide carries
 #: (R7, R10 and R11 are on no slide at all; R6 only on the innovation slide in the backup).
 CONTENT_ERRORS = {("message_carried", "R6"), ("message_carried", "R7"), ("message_carried", "R10"), ("message_carried", "R11")}
@@ -111,6 +112,8 @@ def _routes(run) -> dict:
 
 def test_the_agency_order_applies_when_the_beats_were_not_edited(run):
     assert _types(run) == AGENCY_ORDER
+    chart = next(run["deck"]["slides"][s] for s in run["presented"] if run["deck"]["slides"][s]["type"] == "chart")
+    assert chart["section"] == "The barrier", "no real question is presented, so the chart is not headed 'The real question'"
     assert not run["deck"]["meta"].get("storyline_order"), "gate 1 approved with no edit: the agents' storyline, so no person's order"
     assert (run["deck"]["meta"].get("show_work") or {}).get("mode") == "pitch"
 
@@ -178,7 +181,9 @@ def test_the_notes_keep_their_headings_and_the_review_gets_the_chip(run, monkeyp
     prs = Presentation(str(run["out"] / "deck.pptx"))
     notes = {sid: prs.slides[i].notes_slide.notes_text_frame.text for i, sid in enumerate(run["deck"]["order"]) if prs.slides[i].has_notes_slide}
     by_type = {run["deck"]["slides"][s]["type"]: s for s in run["presented"]}
-    assert "Background:" in notes[by_type["real_question"]]
+    every = {run["deck"]["slides"][s]["type"]: s for s in run["deck"]["order"]}   # the real question is in the backup now
+    rq = every["real_question"]   # its background is kept: in the notes under its heading, or still on the slide when nothing moved it
+    assert "Background:" in notes[rq] or "brief:background" in json.dumps(run["deck"]["slides"][rq]["blocks"])
     assert "Why it works:" in notes[by_type["insight"]]
     pay = run_state.payload(run["out"], run["report"], None, live=False)   # what the app's Review reads
     moved = {sid: sl["notes_moved"] for sid, sl in pay["deck"]["slides"].items() if sl.get("notes_moved")}

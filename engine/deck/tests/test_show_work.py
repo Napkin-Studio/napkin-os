@@ -257,3 +257,28 @@ def test_a_storyline_the_person_set_at_gate_1_keeps_its_beats(on):
     presented = out[:next((i for i, x in enumerate(out) if x["type"] == "appendix"), len(out))]
     assert any(x["type"] == "competition" for x in presented)
     assert not assemble._person_storyline([_sl("title"), _sl("idea")])
+
+
+def _S(*types):
+    return [{"type": t, "title": t} for t in types]
+
+
+def test_a_pitch_fills_with_the_numbers_and_the_audience_before_the_concept_page():
+    """Lúnasa UAT 2026-12-01: with one execution and no brief gaps, the routes and the concept tables took the places of the barrier's
+    numbers and the audience's picture. A pitch now fills with the chart and the audience first; the real question and the concept wait."""
+    S = _S("title", "objective", "real_question", "chart", "insight", "audience", "proposition", "territory_choice", "idea", "execution",
+           "concept", "measurement", "next_step")
+    shown = [x for x in S if x["type"] == "execution"]
+    story, backup = show_work.agency_story(S, shown, 10, mode="pitch")
+    assert [show_work.role(x) for x in story] == ["title", "objective", "chart", "insight", "audience", "proposition", "territory_choice",
+                                                  "idea", "execution", "next_step"]
+    assert [x["type"] for x in backup][:1] == ["concept"] and {"real_question", "measurement"} <= {x["type"] for x in backup}
+
+
+def test_a_work_session_keeps_its_own_fill():
+    S = _S("title", "objective", "real_question", "chart", "insight", "audience", "proposition", "territory_choice", "idea", "execution",
+           "concept", "next_step")
+    shown = [x for x in S if x["type"] == "execution"]
+    story, _ = show_work.agency_story(S, shown, 10, mode="tissue")
+    roles = [show_work.role(x) for x in story]
+    assert "concept" in roles and "audience" not in roles
