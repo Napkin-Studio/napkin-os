@@ -294,6 +294,17 @@ deploy is what switches), then checks `describe-task-definition` as above.
 **Making accounts** (`infra/scripts/create-users.sh`; a person runs it, never an
 agent; the pool id is `terraform output -raw cognito_user_pool_id`):
 
+- *One person, the short way*:
+  `AWS_PROFILE=napkin ./create-users.sh claim visionary@napkin` (more handles
+  may follow). It finds UAT's pool and claim secret itself, names the account
+  from `accounts.uat.tsv`, and makes it, or sets the derived temporary password
+  again on an existing one. The person then signs in once with a **blank**
+  password and chooses their own. The server still has the last word: someone
+  whose claim on the People list is closed (they signed in once already) is
+  refused a blank password and needs `--reset --out` below. It will not make an
+  account for a handle missing from `accounts.uat.tsv` (someone added on the
+  People page later is never claimable; use `--out`), unless
+  `NAPKIN_CLAIM_UNLISTED=1`.
 - *People already on the list* when passwords were turned on (flagged
   claimable once, at the first start in password mode):
   `AWS_PROFILE=napkin ./create-users.sh --claim --claim-secret-id napkin-uat/web/claim-secret <pool-id> accounts.tsv`.
